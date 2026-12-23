@@ -8,6 +8,7 @@ import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, pointsAtHeldInlineStro
 import { isTintOrShade } from "@/lib/takeoff/vectors/legend";
 import { BAND_GAP_PT, LEADER_REACH_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import { besideName } from "@/lib/takeoff/vectors/pipe-names";
 import { printedSize, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // A change to the label votes changes the classes of a page's groups: it moves VECTOR_READING_VERSION (pipeline.ts),
@@ -23,6 +24,16 @@ function leadingVote(tally: ReadonlyMap<NetworkCode, number>) {
   const total = [...tally.values()].reduce((sum, count) => sum + count, 0);
   const [network, count] = [...tally.entries()].sort((left, right) => right[1] - left[1])[0];
   return { network, count, total };
+}
+
+/**
+ * The group of the line that writes this name in its gap (« — EF — », a CAD linetype with text): two strokes of one
+ * group end on each side of the name, on its axis. The line names itself: no leader, no neighbour can say otherwise.
+ */
+function gapGroup(block: LabelBlock, candidates: SegmentIndex, model: PageModel): number | null {
+  const { left, right } = besideName(block, candidates), after = new Set(right.map((id) => model.segmentGroup[id]));
+  const both = [...new Set(left.map((id) => model.segmentGroup[id]))].filter((group) => after.has(group));
+  return both.length === 1 ? both[0] : null;
 }
 
 type LeaderHit = LeaderTrace & { id: number; distance: number; ties?: LeaderHit[] };
@@ -101,6 +112,7 @@ function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHi
  * lie at the end of the leaders of at least LABEL_VOTES.minimum labels naming
  * one network (80 % of its votes) takes that network. Plans whose legend omits
  * a network (chilled water « EG-A / EG-R » beside an air legend) are read this way.
+ * The names a line writes in its own gaps (gapGroup) vote alike, a dark colour's too, or one held as a tint of the legend's.
  * A pipe is drawn as a band, its outline in one colour and its fill in a tint of it, and a leader may end on
  * the pipe drawn beside it: a group whose own votes fall under that agreement still takes the network more than
  * half of them name (3 votes at least, then: 2 agreeing votes classify it by themselves) when
@@ -147,6 +159,20 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   [...labels.filter((block) => !block.label.unlistedFluid), ...labels.filter((block) => block.label.unlistedFluid)].forEach((block) => {
     const { network, unlistedFluid } = block.label, hit = landings.get(block) ?? null, bandAt = bandOf(block);
     if (!network && !unlistedFluid) return;
+    const vote = (member: number, voted: NetworkCode, inGap = false) => {
+      if (model.groups[member].layer !== null || classes[member].class !== null || classes[member].candidates.length > 0
+        || (!inGap && (classes[member].legendReview || isDark(model.groups[member].key.color)))) return;
+      const tally = votes.get(member) ?? new Map<NetworkCode, number>();
+      tally.set(voted, (tally.get(voted) ?? 0) + 1);
+      votes.set(member, tally);
+    };
+    const named = network && !unlistedFluid ? gapGroup(block, candidates, model) : null;
+    // A colour held because it is only a tint of the legend's is named by its own line; an excluded one stays excluded.
+    if (network && named !== null && heldGroups.get(named) !== "non_project") {
+      printedNetworks.set(named, [...(printedNetworks.get(named) ?? []), network]);
+      vote(named, network, true);
+      return;
+    }
     const best = hit && unlistedFluid ? strayLeaderLanding(model, classes, hit.ties ?? [], bandAt, printedNetworks, fluidBands.get(unlistedFluid)) ?? hit : hit;
     if (!best) {
       if (pointsAtHeldInlineStroke(block, candidates, model, classes, heldGroups, correspondences)) heldLabels.add(block);
@@ -195,13 +221,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
     const voters = band && band.foreign.size === 0
       ? [group, ...[...band.reached].filter((member) => member !== group && !isPaleColor(model.groups[member].key.color))]
       : [group];
-    for (const member of voters) {
-      if (model.groups[member].layer !== null || classes[member].class !== null || classes[member].candidates.length > 0 || classes[member].legendReview
-        || isDark(model.groups[member].key.color)) continue;
-      const tally = votes.get(member) ?? new Map<NetworkCode, number>();
-      tally.set(network, (tally.get(network) ?? 0) + 1);
-      votes.set(member, tally);
-    }
+    for (const member of voters) vote(member, network);
   });
   const voted = new Map<number, NetworkCode>();
   for (const [group, tally] of votes) {
@@ -242,7 +262,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
     return { ...block, label: { ...block.label, network }, unlistedTarget: target };
   });
   const assigned = classes.map((entry, group): GroupClass => {
-    if (entry.legendReview) return entry;
+    if (entry.legendReview && !voted.has(group)) return entry;
     const held = unlisted.get(group);
     if (held) {
       const sizes = new Set([...held].flatMap(({ label }) => label.dn === null ? [] : [printedSize(label.dn, label.notation)]));

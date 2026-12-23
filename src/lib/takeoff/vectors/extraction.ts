@@ -50,8 +50,10 @@ import {
 //   skips a missing form: all that comes from the scan.
 //
 // Rules of the reading:
-// - only stroke painting ops are measured (S s B B* b b*). The symbol reader may also ask for small closed fills.
-//   Neither path measures clipping;
+// - only stroke painting ops are measured (S s B B* b b*), and the lines a drawing tool prints as fills (a polyline with a
+//   width): an opaque fill-only quadrilateral of a vivid colour, 0.3 to 7 pt wide and 2.5 times longer at least, is the
+//   stroke of its axis at its width when it is part of a line (wide-lines.mjs), never a radiator alone, unless a closed
+//   stroke outlines it after. The symbol reader may also ask for small closed fills instead. Neither path measures clipping;
 // - a closed stroked subpath is flagged as drawn over its own fill (TI-751: a pipe exported as a filled polygon
 //   and its outline) when its paint also fills it (B family, at ca above 0), or when an earlier fill-only
 //   paint (f, f*), printed (no hidden level, ca above 0, outside a group painted at ca 0) and shown whole by its clip,
@@ -84,7 +86,8 @@ import {
 // 7: the texts of a font embedded without its character table are given back their characters (glyph-index-text.ts).
 // 8: mark a subpath cut by the clip, so a gap there is never mistaken for a pipe crossing.
 // 9: PDFium reads the strokes, and a page that cannot be read whole is refused.
-export const VECTOR_EXTRACTION_VERSION = 9;
+// 10: a line printed as filled quadrilaterals is a stroke of their width (wide-lines.mjs).
+export const VECTOR_EXTRACTION_VERSION = 10;
 export const VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE = 15_000;
 /** V8 heap of the extraction process, measured on the heaviest plans of the bench (TI-662 load criterion). */
 export const VECTOR_EXTRACTION_HEAP_MB = 1536;

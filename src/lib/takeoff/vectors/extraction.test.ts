@@ -82,6 +82,11 @@
 //     same ring as two paints) not flagged, so a pipe outline reads as a loop;
 //     or a stroke alone, a stroke over a fill of another shape, the open
 //     pieces of a clipped outline, or a stroke over a fill its clip hid, flagged.
+// A line printed as a fill (a polyline with a width):
+// 23. Its filled quadrilateral not read, so the pipe is missing, or read as four edges instead of its axis; or a wall (black
+//     or grey), a pale or see-through tint, a square, a triangle, a wide panel or a radiator between two stroked pipes
+//     (wide-lines.test.ts) read as a line; or a fill that a stroke outlines after read twice; or the symbol reader, which
+//     asks for the fills themselves, given lines.
 
 import { countLegendSymbols, DOUBTFUL_COPY } from "@/lib/takeoff/bench/count-pins/legend";
 import {
@@ -526,6 +531,38 @@ describe("extractVectorPage", () => {
       ["#800000", true, false],
       ["#008000", true, true],
     ]);
+  });
+
+  it("reads a line printed as a filled quadrilateral along its axis, at its width", SPAWN, async () => {
+    const ring = "10 100 m 110 100 l 110 106 l 10 106 l h";
+    const bytes = await buildPdf((doc) => {
+      addRawPage(doc, [400, 300], [
+        // Two lines, one slanted and short: a closed rectangle and an open outline that its fill closes.
+        "0.7 0.5 0 rg 10 20 200 3 re f",
+        "300 20 m 330 60 l 327.6 61.8 l 297.6 21.8 l f",
+        // A radiator in its network's colour, and the two pipes that feed it.
+        "1 0 0 rg 250 100 57 5.7 re f 1 0 0 RG 220 103 m 250 103 l S 307 103 m 340 103 l S",
+        // A wall, a pale tint, a see-through tint, a square, a triangle and a panel.
+        "0 g 10 200 60 3 re f 0.4 g 10 210 60 3 re f 1 0.7 0.7 rg 10 220 60 3 re f",
+        "q /Half gs 1 0 0 rg 10 230 60 3 re f Q 1 0 0 rg 100 200 4 4 re f 110 200 m 140 200 l 140 203 l f 200 200 60 20 re f",
+        // A fill its own closed stroke outlines after.
+        `q 0 0 1 rg ${ring} f Q q 0 0 1 RG ${ring} S Q`,
+      ], { ExtGState: doc.context.obj({ Half: doc.context.obj({ ca: 0.5 }) }) });
+    });
+
+    const extraction = await extractVectorPage(bytes, 1);
+
+    const lines = extraction.paths.map(({ group, start, count, closed }) => [extraction.groups[group].color, extraction.groups[group].width, closed,
+      Array.from(extraction.points.subarray(2 * start, 2 * (start + count)), (value) => Math.round(value * 10) / 10)]);
+    expect(lines).toEqual([
+      ["#ff0000", 1, false, [220, 197, 250, 197]],
+      ["#ff0000", 1, false, [307, 197, 340, 197]],
+      ["#0000ff", 1, true, [10, 200, 110, 200, 110, 194, 10, 194, 10, 200]],
+      ["#b28000", 3, false, expect.arrayContaining([10, 278.5, 210])],
+      ["#b28000", 3, false, expect.arrayContaining([298.8, 279.1, 328.8, 239.1])],
+    ]);
+    // The symbol reader is given the two stroked pipes, and no line for a fill.
+    expect((await extractVectorPage(bytes, 1, { includeFilledSymbols: true })).paths.filter(({ count }) => count === 2)).toHaveLength(2);
   });
 
   it("measures a Bezier quarter circle along its arc, not its chord", SPAWN, async () => {

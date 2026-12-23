@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mentionsNetwork, networkOfHead, networkOfLegendText, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
+import { classOfLayerName, mentionsNetwork, networkOfHead, networkOfLegendText, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // A pipe's label naming its network in full (vocabulary.ts networkOfLabelName). What could go wrong, written before the tests:
 // - only the start of the label is read: a second network, a sleeve, a core drilling or a pipe to remove becomes a pipe of
@@ -74,5 +74,46 @@ describe("the network a pipe's label names in full", () => {
     expect(networks(works)).toEqual(all(works, null));
     expect(networks(["Eau froide PER Ø 16 sous fourreau", "Eau froide DN 32 en gaine technique", "Eaux usées PVC Ø 100 vers regard"]))
       .toEqual({ "Eau froide PER Ø 16 sous fourreau": "EF", "Eau froide DN 32 en gaine technique": "EF", "Eaux usées PVC Ø 100 vers regard": "EU" });
+  });
+});
+
+// A layer named in words. What could go wrong: the layer of the apparatus, of a pipe already there or of two networks is
+// taken for a network's pipes; « CH » outside the trade is a room or a chute.
+describe("the network a layer names in words", () => {
+  const classes = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, classOfLayerName(name)]));
+
+  it("is read in full, or as « chauffage » beside its trade", () => {
+    expect(classes(["PLB_EAU FROIDE étage - tracé", "PLB_EAU CHAUDE SANITAIRE", "PLB - Eaux usées - descentes", "PLB_EAUX_VANNES", "PLB_EAU DE PLUIE", "PLB_Eaux usées et eaux vannes",
+      "CVC_CHAUFFAGE_DEPART", "CVC-Boucle CH", "CVC_CHF_RETOUR"]))
+      .toEqual({ "PLB_EAU FROIDE étage - tracé": "EF", "PLB_EAU CHAUDE SANITAIRE": "ECS", "PLB - Eaux usées - descentes": "EU", "PLB_EAUX_VANNES": "EV", "PLB_EAU DE PLUIE": "EP",
+        "PLB_Eaux usées et eaux vannes": "EUV", CVC_CHAUFFAGE_DEPART: "HW-S", "CVC-Boucle CH": "HW", CVC_CHF_RETOUR: "HW-R" });
+  });
+
+  it("is none for apparatus, a pipe already there, two networks or an unclear code", () => {
+    const none = ["CVC_CHAUFFAGE_EQUIPEMENT", "CVC_CH_RADIATEURS", "PLB_Vannes eau froide", "PLB_EAU FROIDE EXISTANT", "PLB_EAUX USEES condensats", "CHAUFFAGE_PLANCHER", "PLB_CH", "CH 12", "CVC_CH_APPAREILS"];
+    expect(classes(none)).toEqual(all(none, null));
+    expect(classes(["TEXTE EAU FROIDE", "MUR LOCAL CHAUFFAGE"])).toEqual({ "TEXTE EAU FROIDE": "texte", "MUR LOCAL CHAUFFAGE": "mur" });
+  });
+
+  it("is none for the panels, works and marks drawn beside a network", () => {
+    const none = ["CVC_CH_PLAFOND RAYONNANT", "CVC_CHAUFFAGE_PANNEAU", "EAUX USEES HACHURES", "EAUX USEES ANNOTATION", "EAUX PLUVIALES ETIQUETTES", "FLECHES EAUX USEES", "SYMB EAUX USEES",
+      "CVC_GRILLE_CH", "EAUX USEES SIPHON", "EAUX PLUVIALES AVALOIRS", "CUVE EAU DE PLUIE", "EAU FROIDE COMPTEUR", "EAU FROIDE NOURRICE"];
+    expect(classes(none)).toEqual(all(none, null));
+  });
+
+  it("is none for the sleeves, ducts, insulation, fixtures and places drawn beside a network, or that it serves: the layer asks", () => {
+    const none = ["EAUX USEES CARNEAUX", "EAUX USEES FOURREAUX", "GAINES EAU FROIDE", "ISOLANT EAU CHAUDE SANITAIRE", "EAU GLACEE ISOLATION", "EAU FROIDE CALORIFUGE", "EAU FROIDE CALORIFUGEAGE",
+      "LAVABOS EAU FROIDE", "EVIER EAU FROIDE", "EAUX VANNES WC", "CHAUFFAGE MOBILIER", "CVC_CH_SOUS STATION", "CVC-CHF-SOUS-STATION", "CHAUFFAGE TREMIES", "EAU FROIDE COUDES"];
+    expect(classes(none)).toEqual(all(none, null));
+    // An insulated pipe is a pipe, a code names its network whatever is beside it, and « GAINE » still tells the air ducts.
+    expect(classes(["EAU FROIDE CALORIFUGEE", "PLB_EF_LAVABOS", "CVC_GAINE_SOUFFLAGE"])).toEqual({ "EAU FROIDE CALORIFUGEE": "EF", PLB_EF_LAVABOS: "EF", CVC_GAINE_SOUFFLAGE: "AS" });
+  });
+
+  it("reads « CHF » and « CHAUF » as the word « chauffage »: a pipe's, never apparatus, a pipe already there or a wall", () => {
+    expect(classes(["CHF", "CHAUF_ALLER", "CVC_CHF_R", "CVC_CHAUFF_D"])).toEqual({ CHF: "HW", CHAUF_ALLER: "HW-S", CVC_CHF_R: "HW-R", CVC_CHAUFF_D: "HW-S" });
+    const none = ["CVC_CHF_RADIATEURS", "CHAUF RADIATEURS", "CVC_CHAUFF_PANNEAUX", "CVC_CHF_EXISTANT"];
+    expect(classes(none)).toEqual(all(none, null));
+    // The codes of the other networks keep their class beside such a word, and a wall stays a wall.
+    expect(classes(["PLB_EF_VANNES", "HW_CHF_RADIATEURS", "MUR CHF"])).toEqual({ PLB_EF_VANNES: "EF", HW_CHF_RADIATEURS: "HW", "MUR CHF": "mur" });
   });
 });

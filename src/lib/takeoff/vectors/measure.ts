@@ -13,20 +13,24 @@ import {
   type Box,
   type Segment,
 } from "@/lib/takeoff/vectors/geometry";
+import { labelFrameStrokes } from "@/lib/takeoff/vectors/label-frames";
+import { riserArrowStrokes } from "@/lib/takeoff/vectors/riser-arrows";
 import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, completeLegendMaterials, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import { connectPipeRuns } from "./pipe-continuity";
 import { gapLabels, type PipeBridge } from "./pipe-gaps";
-import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
+import { joinDashSeries, joinDottedLines, type Dot } from "@/lib/takeoff/vectors/pipe-dashes";
+import { joinNamedGaps } from "@/lib/takeoff/vectors/pipe-names";
 import { spreadSizes, type SizeSeed } from "@/lib/takeoff/vectors/size-spread";
 import { hasPipeSpecification, railCallouts, specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
 import { straightPathIds } from "@/lib/takeoff/vectors/pipe-insulation";
-import { closedOutlineBands } from "@/lib/takeoff/vectors/pipe-outlines";
+import { closedOutlineBands, triangleSeams } from "@/lib/takeoff/vectors/pipe-outlines";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
+import { isGrey, isMidGrey } from "@/lib/takeoff/vectors/colors";
 import { removeRepeatedPipeStrokes, runSegment, trimEnclosedTint } from "@/lib/takeoff/vectors/pipe-strokes";
 import { foldSubNetwork, isDuctSectionLabel, isDuctSizeAlone, preferredSpelling, subNetworkOfLabel, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
-import { findDiagramFrames } from "@/lib/takeoff/vectors/drawing-frames";
+import { findDiagramFrames, findLegendFrames } from "@/lib/takeoff/vectors/drawing-frames";
 import { darkLeaderIndex, traceLeaderTips } from "@/lib/takeoff/vectors/label-leaders";
 import { ANGLE_SPAN, BAND_GAP_PT, BAND_MAX_PT, JOIN_PT, LEADER_REACH_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import { bundle, clippedAt, dropCapsAndFittings, dropParentDoubles, PIPE_BAND, type RawSegment, type Run } from "@/lib/takeoff/vectors/run-bundling";
@@ -155,7 +159,9 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 // for review (tube-runs.ts runsBesideTubes), while a network the page draws in single line is read as before.
 // 27: a pipe drawn at its true width goes on to the axis of the riser it meets and of the pipe it leaves, as it did at an
 // elbow (tube-runs.ts TO_THE_AXIS).
-export const MEASURE_RULE_VERSION = 27;
+// 28: the slanted arrows a sheet draws at its risers in the pen of their network are no pipe; each still leads the name
+// written along it to the pipe it leaves (riser-arrows.ts).
+export const MEASURE_RULE_VERSION = 28;
 
 export type NetworkRun = {
   /** Portions inferred between printed ends, in sheet points. */
@@ -217,6 +223,32 @@ export type NetworkMeasure = {
   labels: { blocks: number; attached: number; unattached: number; superposed: number; incomplete: number };
 };
 
+/** Least share of a layer's ink in colour that makes a coloured layer of it, not a grey one with a few symbols. */
+const COLOURED_LAYER = 0.1;
+
+/**
+ * The mid-grey styles of the layers drawn in colour: in its own layer, a sheet greys the networks of another lot, or those
+ * that are there already, behind the ones it draws. Never pipe, as its near-white strokes.
+ */
+function fadedStyles(model: PageModel) {
+  const { groups } = model.extraction, faded = new Set<number>();
+  groups.forEach(({ layer, color }, style) => { if (layer !== null && isMidGrey(color)) faded.add(style); });
+  if (faded.size === 0) return faded;
+  const coloured = new Map<number, number>(), ink = new Map<number, number>();
+  const at = readStrokes(model);
+  model.segmentStyle.forEach((style, id) => {
+    if (model.segmentNearWhite[id]) return;
+    const group = model.groupOf[style], length = segmentLength(at(id));
+    ink.set(group, (ink.get(group) ?? 0) + length);
+    if (!isGrey(groups[style].color)) coloured.set(group, (coloured.get(group) ?? 0) + length);
+  });
+  for (const style of faded) {
+    const group = model.groupOf[style];
+    if ((coloured.get(group) ?? 0) < COLOURED_LAYER * (ink.get(group) ?? 0) || !coloured.get(group)) faded.delete(style);
+  }
+  return faded;
+}
+
 export function measureNetworks(input: {
   model: PageModel;
   classes: readonly GroupClass[];
@@ -233,25 +265,35 @@ export function measureNetworks(input: {
   const eligible = classes.map(entry => isMeasuredNetwork(entry) || entry.candidates.length > 0);
   const active = eligible.some(Boolean);
   const frames = active ? findDiagramFrames(model, classes, input.viewFrame) : [];
-  const excludedBoxes = [...input.legend.boxes, ...frames];
-  const read: number[] = [];
+  const legendBoxes = active ? [...input.legend.boxes, ...findLegendFrames(model, classes, eligible)] : input.legend.boxes;
+  const excludedBoxes = [...legendBoxes, ...frames];
+  const eligibleStrokes: number[] = [], dots: Dot[] = [];
   let excluded = 0;
   const at = readStrokes(model);
+  const faded = active ? fadedStyles(model) : new Set<number>();
+  /** The strokes of a network's pen that draw no pipe: seams of wide lines, framed labels. */
+  const drawn = active ? [triangleSeams(model), labelFrameStrokes(model, eligible)] : [];
   if (active) model.segmentGroup.forEach((group, id) => {
     if (!eligible[group]) return;
     // A near-white stroke of a network layer is background drawn in that layer, never pipe.
     if (model.segmentNearWhite[id]) return;
+    if (faded.has(model.segmentStyle[id]) || drawn.some((strokes) => strokes.has(id))) return;
     const segment = at(id);
     const mid = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
     if (excludedBoxes.some((box) => boxContains(box, mid))) {
       excluded += 1;
       return;
     }
-    if (segmentLength(segment) > 1e-6) read.push(id);
+    if (segmentLength(segment) > 1e-6) eligibleStrokes.push(id);
+    else dots.push({ x: segment.x0, y: segment.y0, style: model.segmentStyle[id] });
   });
+  // The slanted arrow of a riser is a symbol, drawn in the pen of its network (riser-arrows.ts).
+  const arrows = riserArrowStrokes(model, eligibleStrokes, input.labels);
+  excluded += arrows.strokes.size;
+  const read = arrows.strokes.size ? eligibleStrokes.filter((id) => !arrows.strokes.has(id)) : eligibleStrokes;
   const width = Math.max(model.extraction.width, 1);
   const leaders = input.labels.length || input.tintHeldLabels?.length
-    ? darkLeaderIndex(model, classes, width) : { index: new SegmentIndex([], width) };
+    ? darkLeaderIndex(model, classes, width, undefined, false, arrows.shafts) : { index: new SegmentIndex([], width) };
   const { excluded: retained, review: scopeReview } = retainedExistingSegments(model, classes, input.labels, read,
     block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), LEADER_REACH_PT);
   excluded += retained.size;
@@ -327,7 +369,10 @@ export function measureNetworks(input: {
   const repeated = removeRepeatedPipeStrokes(bands, model.extraction.groups, width, tolerance, bundleMarked, independentlyLabelled);
   // Dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (pipe-dashes.ts).
   const nearbyLabels = gapLabels(input.labels);
-  const distinct = joinDashSeries(repeated, width, { ...tolerance, edge: BAND_GAP_PT }, input.labels.length ? nearbyLabels : undefined);
+  // A line that writes its name in its gaps (« — EF — EF — ») is one pipe too, names included (pipe-names.ts), and so is
+  // a dash-dot line (« — · — »).
+  const lines = joinDottedLines(joinNamedGaps(repeated, width, input.labels), width, dots, RUN_GAP_PT);
+  const distinct = joinDashSeries(lines, width, { ...tolerance, edge: BAND_GAP_PT }, input.labels.length ? nearbyLabels : undefined);
   // The labels held at a detached tint are attached and counted with the others, as fallback evidence of a run's size
   // (splitAtLabelChanges, the seeds below); no other rule sees them.
   const readLabels = input.tintHeldLabels?.length ? [...input.labels, ...input.tintHeldLabels] : input.labels;
@@ -528,7 +573,7 @@ export function measureNetworks(input: {
   return {
     ...(scopeReview.size && { scopeReviewNetworks: [...scopeReview].sort() }),
     rule_version: MEASURE_RULE_VERSION, runs: measuredRuns, totals: measured,
-    excluded: { legend_boxes: [...input.legend.boxes], diagram_frames: frames, segments: excluded },
+    excluded: { legend_boxes: [...legendBoxes], diagram_frames: frames, segments: excluded },
     labels: { blocks: readLabels.length, attached: attachedLabels, unattached: readLabels.length - attachedLabels,
       superposed: readLabels.filter((block) => block.superposed).length, incomplete },
   };

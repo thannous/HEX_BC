@@ -1,6 +1,6 @@
 import { isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isDarkColor as isDark } from "@/lib/takeoff/vectors/colors";
-import { boxContains, returnsToStart, segmentLength, type Box } from "@/lib/takeoff/vectors/geometry";
+import { boxContains, returnsToStart, segmentEntersBox, segmentLength, textCentre, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { BAND_MAX_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 
@@ -69,4 +69,31 @@ export function findDiagramFrames(model: PageModel, classes: readonly GroupClass
     });
   });
   return frames.filter((_, index) => network[index] > 0 && background[index] < 0.05 * network[index]);
+}
+
+/**
+ * A legend's frame takes this share of the page at most. Its title stands in this share of its height, at its top, or just
+ * above it, by this many text heights at most.
+ */
+const LEGEND_FRAME = { page: 0.1, title: 0.15, above: 3 } as const;
+const LEGEND_TITLE = /^\s*l[ée]gendes?\b/i;
+
+/**
+ * The frames of the page's legends: closed dark rectangles headed « Légende… », inside or just above. What they hold is
+ * samples and symbols, whether the reading knows each row's network or not, on a page with layers too. A frame that a
+ * stroke of the networks' groups (`eligible`) touches or crosses is a room with « Légende : voir plan 2 » written by it.
+ */
+export function findLegendFrames(model: PageModel, classes: readonly GroupClass[], eligible: readonly boolean[]): Box[] {
+  const { texts, width, height } = model.extraction;
+  const titles = texts.filter(({ str }) => LEGEND_TITLE.test(str)).map((text) => ({ ...textCentre(text), above: LEGEND_FRAME.above * text.height }));
+  if (titles.length === 0) return [];
+  const headed = drawingFrames(model, classes).filter((frame) => (frame.x1 - frame.x0) * (frame.y1 - frame.y0) <= LEGEND_FRAME.page * width * height
+    && titles.some((title) => boxContains({ ...frame, y0: frame.y0 - title.above }, title) && title.y <= frame.y0 + LEGEND_FRAME.title * (frame.y1 - frame.y0)));
+  if (headed.length === 0) return headed;
+  const at = readStrokes(model), pipes: Segment[] = [];
+  model.segmentGroup.forEach((group, id) => { if (eligible[group] && !model.segmentNearWhite[id]) pipes.push(at(id)); });
+  return headed.filter((frame) => {
+    const inside = { x0: frame.x0 + 1, y0: frame.y0 + 1, x1: frame.x1 - 1, y1: frame.y1 - 1 };
+    return !pipes.some(({ x0, y0, x1, y1 }) => segmentEntersBox(x0, y0, x1, y1, inside) && !(boxContains(inside, { x: x0, y: y0 }) && boxContains(inside, { x: x1, y: y1 })));
+  });
 }

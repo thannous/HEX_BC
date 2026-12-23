@@ -23,8 +23,8 @@ function dashBridges(run: Run, row: NetworkRun): NetworkRun {
   if (!run.dashGaps) return row;
   const point = (t: number) => ({ x: t * run.u.x + run.offset * run.n.x, y: t * run.u.y + run.offset * run.n.y });
   const bridges: PipeBridge[] = [];
-  for (const { lo, hi } of run.dashGaps) {
-    if (lo >= run.a && hi <= run.b) bridges.push({ kind: "dash", from: point(lo), to: point(hi) });
+  for (const { lo, hi, named } of run.dashGaps) {
+    if (lo >= run.a && hi <= run.b) bridges.push({ kind: named ? "text" : "dash", from: point(lo), to: point(hi) });
   }
   return bridges.length ? { ...row, bridges } : row;
 }

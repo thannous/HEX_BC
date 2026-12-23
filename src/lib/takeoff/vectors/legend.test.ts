@@ -125,6 +125,83 @@ describe("legend rows whose sample comes before the text, or whose text names th
     expect(networks([...rows.slice(0, 2), tag("EU", ORANGE)])).toHaveLength(3);
   });
 
+  it("reads no row from codes printed on the drawing: beside a door, on the pipe they name or in a gap of it (version 8)", () => {
+    const at = (code: string, x: number, y: number, ...strokes: Stroke[]): Part => ({ texts: [text(code, x, y)], strokes });
+    const entries = (parts: readonly Part[]) => legendOf(parts).entries.map((entry) => entry.network);
+    // A lone sample, apart from the drawing, is a legend's row.
+    expect(entries([at("EU", 100, 300, stroke(BLUE, 120, 296, 160, 296))])).toEqual(["EU"]);
+    // The leaf of a door, whose frame touches it; the elbow of a duct; the pipe written « — EU — »; a sample too short.
+    expect(entries([at("EU", 100, 300, stroke(BLUE, 120, 296, 160, 296), stroke(BLUE, 160, 296, 160, 340))])).toEqual([]);
+    expect(entries([at("EU", 100, 300, stroke(BLUE, 120, 296, 140, 296), stroke(BLUE, 140, 296, 140, 292))])).toEqual([]);
+    expect(entries([at("EU", 100, 300, stroke(BLUE, 120, 296, 160, 296), stroke(BLUE, 60, 296, 97, 296))])).toEqual([]);
+    expect(entries([at("EU", 100, 300, stroke(BLUE, 112, 296, 122, 296))])).toEqual([]);
+  });
+
+  it("reads no legend from codes stacked on the drawing beside one colour, nor from the names written on parallel pipes (version 8)", () => {
+    const stack = (rows: ReadonlyArray<[code: string, ...colors: string[]]>, before = false) => legendOf(rows.map(([code, ...colors], row): Part => ({
+      texts: [text(code, 300, 300 + 20 * row)],
+      strokes: colors.flatMap((color, k) => [stroke(color, 325 + 12 * k, 296 + 20 * row, 337 + 12 * k, 296 + 20 * row),
+        ...(before ? [stroke(color, 260, 296 + 20 * row, 298, 296 + 20 * row)] : [stroke(color, 337 + 12 * k, 296 + 20 * row, 337 + 12 * k, 280 + 20 * row)])]),
+    }))).entries;
+    // Three names of outlets, each beside the same red radiator and blue door: no colour belongs to one of them.
+    expect(stack([["EU", RED, BLUE], ["EV", RED, BLUE], ["ECS", RED, BLUE]])).toEqual([]);
+    // Three parallel pipes, each interrupted by its name.
+    expect(stack([["EF", BLUE], ["ECS", RED], ["EU", GREEN]], true)).toEqual([]);
+    // A legend of codes shares a colour between two of its rows at most.
+    const legend = ["EF", "ECS", "EU", "EV"].map((code, row) => codeFirst(code, "", row, [BLUE, RED, ORANGE, ORANGE][row]));
+    expect(legendOf(legend).colors.map(({ color, candidates }) => [color, candidates])).toEqual([[BLUE, ["EF"]], [RED, ["ECS"]], [ORANGE, ["EU", "EV"]]]);
+  });
+
+  it("reads a legend too short to be sure by its names only when each of its samples stands apart from the drawing (version 8)", () => {
+    const rows = [sampleFirst("Eau froide en plinthe", 0, BLUE), sampleFirst("Eau froide en faux plafond", 1, CYAN)];
+    const codes = [sampleFirst("EF", 0, BLUE), sampleFirst("EU", 1, ORANGE)];
+    const colorsOf = (parts: readonly Part[]) => legendOf(parts).entries.map((entry) => entry.colors);
+    // One network under two names, or two codes.
+    expect([colorsOf(rows), colorsOf(codes)]).toEqual([[[BLUE], [CYAN]], [[BLUE], [ORANGE]]]);
+    // The same texts at the end of pipes: one of their strokes goes on along another of its colour.
+    const riser = (color: string): Part => ({ texts: [], strokes: [stroke(color, 40, 80, 40, 200)] });
+    expect([colorsOf([...rows, riser(CYAN)]), colorsOf([...codes, riser(ORANGE)])]).toEqual([[], []]);
+  });
+
+  it("reads the trade printed before a network and where its pipe runs after it (version 8)", () => {
+    const read = (texts: readonly string[]) => texts.map(networkOfLegendText);
+    expect(read(["Plomberie - Eau froide sanitaire", "Évacuation eaux usées", "Alimentation ECS", "Cheminement eaux vannes en faux plafond", "Réseau eau froide en plinthe",
+      "Réseau évacuation EU sous dallage", "Eau chaude sanitaire encastrée", "Réseau eau froide enterré", "Plomberie - Bouclage", "Réseau d’adduction d’eau potable", "Eau froide sanitaire adoucie"]))
+      .toEqual(["EF", "EU", "ECS", "EV", "EF", "EU", "ECS", "EF", "RECS", "EF", "EFA"]);
+    // What is left over still names nothing: another fluid, a pipe already there, a thing served, a place alone.
+    expect(read(["Plomberie - Eau froide récupération", "Évacuation eaux usées existante", "Alimentation radiateur", "Réseau en faux plafond", "Plomberie", "Alimentation eau froide et eau chaude sanitaire",
+      "Eau froide sous", "Vanne eau froide"])).toEqual(Array(8).fill(null));
+  });
+
+  it("reads a sample past the slanted name of the arrow drawn beside it (version 8)", () => {
+    const arrow = { ...text("EF", 80, 58), angle: -Math.PI / 4 };
+    const rows = [sampleFirst("Eau froide", 0, BLUE), sampleFirst("Eaux usées", 1, GREEN)];
+    expect(legendOf([{ ...rows[0], texts: [arrow, ...rows[0].texts] }, rows[1]]).entries.map(({ network, colors }) => [network, colors])).toEqual([["EF", [BLUE]], ["EU", [GREEN]]]);
+  });
+
+  it("ends a sample at the first wide blank, before its text or after it: what lies beyond is a stroke of the plan", () => {
+    const colorsOf = (parts: readonly Part[]) => legendOf(parts).entries.map(({ network, colors }) => [network, colors]);
+    const expected = [["EF", [BLUE]], ["EU", [ORANGE]], ["ECS", [RED]]];
+    // A green pipe of the drawing on the row of the cold water, 60 pt (7.5 heights) past the end of its sample.
+    const before = [sampleFirst("Réseau EF en vide sanitaire", 0, BLUE, 1), sampleFirst("Réseau EU", 1, ORANGE, 1), sampleFirst("Réseau ECS", 2, RED, 1)];
+    expect(colorsOf([...before, { texts: [], strokes: [stroke(GREEN, 120, 56, 180, 56)] }])).toEqual(expected);
+    const after = [codeFirst("EF", "", 0, BLUE), codeFirst("EU", "", 1, ORANGE), codeFirst("ECS", "", 2, RED)];
+    expect(colorsOf([...after, { texts: [], strokes: [stroke(GREEN, 160, 56, 220, 56)] }])).toEqual(expected);
+    // Nor does a row whose own sample is black take the colour of the pipe beyond it.
+    expect(colorsOf([sampleFirst("Réseau GAZ", 0, "#000000", 1), ...before.slice(1), { texts: [], strokes: [stroke(GREEN, 120, 56, 180, 56)] }])).toEqual(expected.slice(1));
+  });
+
+  it("keeps a sample drawn dash by dash, in dashes and dots, or as a pair of lines, whole", () => {
+    const row = (label: string, line: number, ...pieces: Array<[color: string, x0: number, x1: number]>): Part =>
+      ({ texts: [text(label, 300, 60 + 24 * line)], strokes: pieces.map(([color, x0, x1]) => stroke(color, x0, 56 + 24 * line, x1, 56 + 24 * line)) });
+    const { entries } = legendOf([
+      row("Eau froide", 0, [BLUE, 240, 252], [BLUE, 260, 272], [BLUE, 280, 292]),
+      row("Eaux usées", 1, [ORANGE, 230, 250], [ORANGE, 257, 258], [ORANGE, 265, 285]),
+      row("Eau chaude sanitaire", 2, [RED, 220, 250], [CYAN, 262, 292]),
+    ]);
+    expect(entries.map(({ network, colors, box }) => [network, colors, box.x0])).toEqual([["EF", [BLUE], 240], ["EU", [ORANGE], 230], ["ECS", [CYAN, RED], 220]]);
+  });
+
   it("keeps the legend in columns when codes printed along the pipes outnumber its rows (version 7)", () => {
     const rows = [sampleFirst("Eau froide (EF)", 0, BLUE), sampleFirst("Eaux usées (EU)", 1, ORANGE), sampleFirst("Eaux pluviales (EP)", 2, GREEN)];
     const tags = Array.from({ length: 6 }, (_, index): Part =>

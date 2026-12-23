@@ -23,7 +23,11 @@ describe("runLayerOf", () => {
 
   it("knows a network by its code when no word names a run, and leaves out what is not one", () => {
     expect(runLayerOf("PLB_EFS")).toMatchObject({ kind: "tube", network: "EF" });
-    for (const name of ["Raccords de canalisation-EFS", "PLB_EFS_TEXTE", "Isolation des gaines-AS", "Gaines techniques", "ARCHI-MURS", "Mobilier"]) expect(runLayerOf(name)).toBeNull();
+    expect(runLayerOf("PLB_EAU FROIDE")).toMatchObject({ kind: "tube", network: "EF" });
+    expect(runLayerOf("CVC_CHF_ALLER")).toMatchObject({ kind: "tube", network: "HW-S" });
+    expect(runLayerOf("CVC_EXTRACTION")).toMatchObject({ kind: "duct", network: "AEX" });
+    for (const name of ["Raccords de canalisation-EFS", "PLB_EFS_TEXTE", "Isolation des gaines-AS", "Gaines techniques", "ARCHI-MURS", "Mobilier",
+      "CVC_CH_PLAFOND RAYONNANT", "CVC_CHF_RADIATEURS", "FLECHES EAUX USEES", "CVC_GRILLE_CH"]) expect(runLayerOf(name)).toBeNull();
   });
 });
 

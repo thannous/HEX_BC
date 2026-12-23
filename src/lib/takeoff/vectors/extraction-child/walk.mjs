@@ -2,6 +2,7 @@ import { boxOf, intersect, multiply, round2 } from "./boxes.mjs";
 import { DOT, FILL, FORM, IMAGE, EVEN_ODD, PATTERN, STROKE } from "./content.mjs";
 import { filledSymbols } from "./filled-symbols.mjs";
 import { PageRefusal } from "./pdf-file.mjs";
+import { isVivid, linesOf, wideLine } from "./wide-lines.mjs";
 
 // The strokes of a page: PDFium's objects paired, one for one and in order, with what the scan of the content listed.
 // The rules are those of extraction.ts.
@@ -118,6 +119,9 @@ export class PageWalk {
     this.box = [0, 0, space.width, space.height];
     this.output = new Output(options);
     this.fills = new FillMemory();
+    /** The fills shaped as wide lines, and the fills a closed stroke outlines after: those are pipes the stroke draws. */
+    this.wideLines = [];
+    this.outlined = new FillMemory();
     this.covered = new Uint8Array(GRID * GRID);
     this.paints = 0;
     // The subpaths of the path being read: their points one after the other, and [start, end, closed] of each.
@@ -130,6 +134,9 @@ export class PageWalk {
     const { api } = this.engine;
     this.level(scan, api.FPDFPage_CountObjects(this.page), (at) => api.FPDFPage_GetObject(this.page, at),
       { ctm: [1, 0, 0, 1, 0, 0], matrix: this.space.matrix, clip: this.box, state: FIRST, layer: null, shown: true, clear: false });
+    for (const { axis, width, layer, color } of linesOf(this.wideLines.filter(({ box }) => !this.outlined.holds(box)))) {
+      this.output.path(axis, 0, 4, 0, this.output.groupOf(layer, color, width, null));
+    }
     return { ...this.output, imageCoverage: this.covered.reduce((sum, cell) => sum + cell, 0) / (GRID * GRID) };
   }
 
@@ -285,7 +292,10 @@ export class PageWalk {
     for (const sub of this.subpaths) {
       sub.box = boxOf(this.xy, sub.start, sub.end);
       // Only a fill its clip shows whole lies under a stroke of its ring: one it hides or cuts covers none or part of it.
-      if (fillUnder && inside(sub.box)) this.fills.add(sub.box);
+      if (!fillUnder || !inside(sub.box)) continue;
+      this.fills.add(sub.box);
+      const line = includeFilledSymbols || look.fillAlpha < 1 ? null : wideLine(this.xy, sub), color = line && this.colorOf(object, look, "fillColor");
+      if (line && color !== PATTERN && isVivid(color)) this.wideLines.push({ ...line, box: sub.box, layer, color });
     }
     if (!kept) return;
     for (const { box } of this.subpaths) {
@@ -315,6 +325,7 @@ export class PageWalk {
   stroke(coords, { start, end, closed, box }, ownFill, clip, inside, style) {
     const whole = !closed ? 0 : ownFill || this.fills.holds(box) ? 2 : 1;
     if (inside(box)) {
+      if (whole === 2) this.outlined.add(box);
       this.output.path(coords, start, end, whole, style());
       return;
     }

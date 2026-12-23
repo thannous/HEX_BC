@@ -27,6 +27,7 @@ const NETWORK_TOKENS: Record<string, NetworkCode> = {
   EP: "EP", EPR: "EP", EPL: "EP", CS: "CS", COND: "COND", VP: "VP", GAZ: "GAZ", RIA: "RIA", SPK: "SPK",
   CHW: "CHW", EG: "CHW", EGVC: "CHW", CHWS: "CHW-S", CHWR: "CHW-R", EGA: "CHW-S", EGD: "CHW-S", EGR: "CHW-R",
   HW: "HW", EC: "HW", ECVC: "HW", HWS: "HW-S", HWR: "HW-R", ECA: "HW-S", ECD: "HW-S", ECR: "HW-R",
+  CHF: "HW", CHAUF: "HW", CHAUFF: "HW",
   GLY: "GLY", GLYS: "GLY-S", GLYR: "GLY-R", HRC: "HRC", HRCS: "HRC-S", HRCR: "HRC-R", CW: "CW", CWS: "CW-S", CWR: "CW-R",
 };
 
@@ -97,11 +98,13 @@ export function classOfLayerName(name: string): VectorClass | null {
   const others = new Set(segments.map((segment) => OTHER_TOKENS[segment]).filter((value): value is OtherClass => value !== undefined));
   if (others.has("texte")) return "texte";
   if (others.has("cotation")) return "cotation";
-  const network = networkOfSegments(segments);
+  // « CHF » and « CHAUF » are read as the word « chauffage »: on the layer of the radiators or of a wall they name no pipe.
+  const noPipe = others.size > 0 || drawsNoPipe(nameWords(segments.join(" ")).join(" "));
+  const network = networkOfSegments(noPipe ? segments.filter((segment) => !HEATING_CODES.has(segment)) : segments);
   if (network) return network;
   if (others.size === 0) {
-    const air = airNetworkOfLayerSegments(segments);
-    if (air) return air;
+    const named = airNetworkOfLayerSegments(segments) ?? networkOfLayerWords(name);
+    if (named) return named;
   }
   return OTHER_PRIORITY.find((candidate) => others.has(candidate)) ?? null;
 }
@@ -208,13 +211,14 @@ export function networkOfLegendCode(text: string): NetworkCode | null {
 // de chaleur » (water or air) are left out. EU with EV is EUV; a directed network takes its direction from « aller »,
 // « départ » or « retour », before or after its name.
 const NETWORK_NAMES: ReadonlyArray<[words: readonly string[], network: NetworkCode]> = ([
-  ["EAU FROIDE", "EF"], ["EAU FROIDE SANITAIRE", "EF"], ["EAU FROIDE ADOUCIE", "EFA"], ["EAU ADOUCIE", "EFA"],
+  ["EAU FROIDE", "EF"], ["EAU FROIDE SANITAIRE", "EF"], ["EAU POTABLE", "EF"], ["ADDUCTION EAU POTABLE", "EF"],
+  ["EAU FROIDE ADOUCIE", "EFA"], ["EAU FROIDE SANITAIRE ADOUCIE", "EFA"], ["EAU ADOUCIE", "EFA"],
   ["EAU CHAUDE SANITAIRE", "ECS"],
   ["BOUCLAGE EAU CHAUDE SANITAIRE", "RECS"], ["BOUCLAGE EAU CHAUDE", "RECS"], ["BOUCLAGE ECS", "RECS"],
   ["RETOUR EAU CHAUDE SANITAIRE", "RECS"], ["RETOUR ECS", "RECS"],
   ["RECYCLAGE EAU CHAUDE SANITAIRE", "RECS"], ["RECYCLAGE ECS", "RECS"], ["RECIRCULATION EAU CHAUDE SANITAIRE", "RECS"], ["RECIRCULATION ECS", "RECS"],
   ["EAUX USEES", "EU"], ["EAU USEE", "EU"], ["EAUX VANNES", "EV"], ["EAU VANNE", "EV"],
-  ["EAUX USEES GRASSES", "EUG"], ["EAUX GRASSES", "EUG"], ["EAUX PLUVIALES", "EP"], ["EAU PLUVIALE", "EP"],
+  ["EAUX USEES GRASSES", "EUG"], ["EAUX GRASSES", "EUG"], ["EAUX PLUVIALES", "EP"], ["EAU PLUVIALE", "EP"], ["EAU PLUIE", "EP"], ["EAUX PLUIE", "EP"], ["EAUX PLUIES", "EP"],
   ["EAUX USEES RELEVEES", "EUR"], ["EAU USEE RELEVEE", "EUR"], ["EAUX USEES REFOULEES", "EUR"], ["REFOULEMENT EAUX USEES", "EUR"],
   ["EAUX USEES HYDROCARBURES", "EUH"], ["EAUX USEES HYDROCARBUREES", "EUH"], ["EAUX HYDROCARBUREES", "EUH"],
   ["COLONNE SECHE", "CS"], ["COLONNES SECHES", "CS"], ["CONDENSATS", "COND"],
@@ -224,8 +228,11 @@ const NETWORK_NAMES: ReadonlyArray<[words: readonly string[], network: NetworkCo
 ] as const).map(([name, network]): [string[], NetworkCode] => [name.split(" "), network]).sort((left, right) => right[0].length - left[0].length);
 const FULL_NAMES = new RegExp(`\\b(?:${NETWORK_NAMES.map(([words]) => words.join(" ")).join("|")})\\b`, "g");
 const NAME_LINK_WORDS = new Set(["D", "DE", "DES", "L", "LES"]);
-/** What carries the fluid: « Réseau de gaz » names the gas, « Réseau sanitaire ECS » the hot water. */
-const NAME_CARRIERS = new Set(["RESEAU", "RESEAUX", "CANALISATION", "CANALISATIONS", "TUYAUTERIE", "TUYAUTERIES"]);
+/** What carries the fluid, or its trade: « Réseau de gaz » names the gas, « Plomberie - Évacuation EU » the waste water. */
+const NAME_CARRIERS = new Set(["RESEAU", "RESEAUX", "CANALISATION", "CANALISATIONS", "TUYAUTERIE", "TUYAUTERIES", "PLOMBERIE",
+  "EVACUATION", "EVACUATIONS", "ALIMENTATION", "ALIMENTATIONS", "CHEMINEMENT", "CHEMINEMENTS", "DISTRIBUTION", "DISTRIBUTIONS", "COLLECTEUR", "COLLECTEURS"]);
+/** Where a legend says its pipe runs, after its network: « en faux plafond », « sous dallage », « encastrée ». */
+const NAME_PLACE = / (?:(?:EN|SOUS|DANS) (?:FAUX PLAFOND|PLAFOND|PLINTHE|DALLAGE|DALLE|GAINE|SOL|VIDE SANITAIRE|APPARENT)|APPARENTE?S?|ENCASTREE?S?|ENTERREE?S?)$/;
 const NAME_SUPPLY = new Set(["ALLER", "DEPART"]);
 const NAME_RETURN = new Set(["RETOUR"]);
 
@@ -252,15 +259,19 @@ function combinedNetwork(networks: ReadonlySet<NetworkCode>): NetworkCode | "two
 /**
  * The network a description names in full (« Eau froide », « Retour eau glacée », « Eaux usées et eaux vannes »):
  * every word belongs to a name, a direction or « et », longest name first. Null when a word is left over (« Eau froide
- * existante »), « two » when it names two networks (« Eau froide et eau chaude sanitaire »).
+ * existante »), « two » when it names two networks (« Eau froide et eau chaude sanitaire »). A legend may print the
+ * trade before the network and where the pipe runs after it (« Plomberie - Eau froide en faux plafond »), and
+ * « Bouclage » alone after its trade.
  * Without `whole`, reading stops at the first word left over: the caller reads the rest (networkOfLabelName).
  */
 function networkOfName(text: string, whole = true): NetworkCode | "two" | null {
-  const words = nameWords(text);
+  const words = whole ? nameWords(text).join(" ").replace(NAME_PLACE, "").split(" ") : nameWords(text);
   const found = new Set<NetworkCode>();
   let supply = false, back = false;
-  const carried = whole && NAME_CARRIERS.has(words[0]);
-  for (let index = carried ? 1 : 0; index < words.length;) {
+  const start = whole ? words.findIndex((word) => !NAME_CARRIERS.has(word)) : 0;
+  const carried = start > 0;
+  if (carried && words.slice(start).join(" ") === "BOUCLAGE") return "RECS";
+  for (let index = Math.max(start, 0); index < words.length;) {
     const name = NETWORK_NAMES.find(([parts]) => parts.every((part, offset) => words[index + offset] === part));
     if (name) {
       found.add(name[1]);
@@ -284,13 +295,43 @@ function networkOfName(text: string, whole = true): NetworkCode | "two" | null {
   return supply === back ? network : supply ? directed.supply : directed.return;
 }
 
+const HEATING_CODES = new Set(["CHF", "CHAUF", "CHAUFF"]);
+/** Heating beside its trade on a layer (« CVC_CH_DEPART »): « CH » elsewhere is a room (« chambre ») or a drop (« chute »). */
+const HEATING_LAYER_CODES = new Set(["CH", ...HEATING_CODES]);
+const HEATING_TRADES = new Set(["CVC", "CVCD", "CVP"]);
+// A work that is no pipe, whose own size a pipe's label prints (« fourreau Ø 63 »), or whose strokes a layer holds:
+const OTHER_WORK = String.raw`\b(?:FOURREAU|GAINE|CAROTTAGE|PERCEMENT|RESERVATION|TREMIE|TRAVERSEE|REGARD|CHAMBRE|TAMPON|SIPHON|AVALOIR|CANIVEAU|GRILLE|CUVE|FOSSE|BALLON|POMPE|COMPTEUR|CLAPET|ROBINET|DISCONNECTEUR|MANCHON|COUDE|REDUCTION|BRIDE)[SX]?\b`;
+/**
+ * What a layer of a network's apparatus, works or marks is named after besides OTHER_WORK: its strokes may be no pipe, or
+ * the pipes that serve it (« LAVABOS EAU FROIDE »). The layer names no network: the reader is asked.
+ */
+const LAYER_APPARATUS = new RegExp(String.raw`${OTHER_WORK}|\b(?:EQUIP\w*|APPAREIL\w*|MATERIEL\w*|RADIATEURS?|PANNEAUX?|RAYONNANTS?|CONVECTEURS?|EMETTEURS?|PLANCHERS?`
+  + String.raw`|VANNES?|ROBINETTERIES?|CHAUDIERES?|CHAUFFERIE|SOUS ?STATIONS?|NOURRICES?|LOCA(?:L|UX)|LAVABOS?|EVIERS?|WC|MOBILIERS?|CARNEAUX?|ISOLANTS?|ISOLATIONS?|CALORIFUGE(?:S|AGES?)?`
+  + String.raw`|SYMB\w*|LEGENDES?|HACHURES?|ANNOT\w*|ETIQUETTES?|FLECHES?)\b`);
+
+/** Whether the words of a layer say that it draws no pipe to lay: apparatus, works or marks, or pipes there already. */
+const drawsNoPipe = (words: string) => LAYER_APPARATUS.test(words.replace(FULL_NAMES, " ")) || NOT_TO_LAY.test(words);
+
+/** The network a layer names in words (« PLB_EAU FROIDE étage »), or null: two networks, apparatus or a pipe not to lay. */
+function networkOfLayerWords(name: string): NetworkCode | null {
+  const segments = layerSegments(name);
+  const heating = segments.some((segment) => HEATING_TRADES.has(segment)) && segments.some((segment) => HEATING_LAYER_CODES.has(segment));
+  const words = nameWords(segments.join(" ")).join(" ");
+  const found = new Set(networksNamedInFull(words));
+  if (heating) found.add("HW");
+  if (found.size === 0 || drawsNoPipe(words)) return null;
+  const network = combinedNetwork(found);
+  if (network === "two") return null;
+  const directed = DIRECTED[network], supply = /\b(?:ALLER|DEPART)\b/.test(words), back = /\bRETOUR\b/.test(words);
+  return !directed || supply === back ? network : supply ? directed.supply : directed.return;
+}
+
 // What the words of a pipe's label say beside its network's name, once every full name is out of them. A fluid named
 // short (« Eaux usées et pluviales », « Eau froide - chaude »: « eau chaude » alone is domestic or heating) or an air duct:
 const OTHER_FLUID = /\b(?:EAUX?|FROIDE|CHAUDE|MITIGEE|ADOUCIE|USEES?|VANNES?|GRASSES|PLUVIALES?|HYDROCARBURE\w*|GLACEE|GLYCOLEE|BOUCL\w+|RECYCL\w+|RECIRCULATION|INCENDIE|VENTILATION|SOUFFLAGE|REPRISE|EXTRACTION|DESENFUMAGE)\b/;
 // A pipe that is there already, or goes away:
 const NOT_TO_LAY = /\b(?:EXIST(?:ANTE?S?)?|DEPOS\w+|CONSERV\w+|MAINTENUE?S?|SUPPRIM\w+|ABANDONN\w+|DESAFFECTE\w*)\b/;
-// A work that is no pipe, whose own size the label prints (« fourreau Ø 63 »):
-const OTHER_WORK = String.raw`\b(?:FOURREAU|GAINE|CAROTTAGE|PERCEMENT|RESERVATION|TREMIE|TRAVERSEE|REGARD|CHAMBRE|TAMPON|SIPHON|AVALOIR|CANIVEAU|GRILLE|CUVE|FOSSE|BALLON|POMPE|COMPTEUR|CLAPET|ROBINET|DISCONNECTEUR|MANCHON|COUDE|REDUCTION|BRIDE)[SX]?\b`;
+// Another work (OTHER_WORK), whose own size the label prints:
 const WORK_BEFORE_SIZE = new RegExp(OTHER_WORK);
 /** After the pipe's size, a work may also say where the pipe runs (« PER Ø 16 sous fourreau », « Ø 100 vers regard »). */
 const WORK_AFTER_SIZE = new RegExp(String.raw`(?<!\b(?:SOUS|DANS|EN|VERS|AUX?|SUR) (?:L[AE] )?)${OTHER_WORK}`);
