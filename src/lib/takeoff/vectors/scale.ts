@@ -54,11 +54,17 @@ import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 //   format is the page's, « unverified » when it differs or is unknown (a cote
 //   is then mandatory). A contradicted calibration keeps the proposed
 //   measurements for review. Counts do not depend on the scale.
+// - Views (rule 10): a printed scale without a cote, confirmed by the format
+//   alone, is denied when the main view AutoCAD wrote in the file is drawn at
+//   another one, or cannot be told (cad-page.ts). The page is then one whose
+//   format is unknown: its pipes may still prove that scale, which is no longer
+//   offered in one gesture (plan-traces/scale.ts).
 
 // 3 (TI-750): a graduated scale bar checks the scale, graduation by graduation, instead of failing it.
 // 8: an oblique tick may consist of two strokes meeting exactly on the dimension.
 // 9: a page drawing its pipes at their true width proves its scale by the diameters its labels print.
-export const SCALE_RULE_VERSION = 9;
+// 10: the views AutoCAD left in the file deny a printed scale that nothing proves.
+export const SCALE_RULE_VERSION = 10;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
@@ -67,7 +73,8 @@ const DENOMINATORS = new Set([1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 2
 const ISO_FORMATS: Record<string, [number, number]> = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], A4: [297, 210] };
 
 export type PageCalibration =
-  | { page: number; denominator: number; source: string; span_pt?: number; reference_m?: number }
+  /** `printed`: the title block's own ratio, retained with nothing but the format to confirm it. */
+  | { page: number; denominator: number; source: string; span_pt?: number; reference_m?: number; printed?: true }
   | { page: number; from: { x: number; y: number }; to: { x: number; y: number }; distance_m: number; source: string };
 
 export type Cote = {
@@ -573,7 +580,7 @@ export function readRevisionScale(page: VectorPageExtraction) {
   if (!title.scale || title.multipleScales) return null;
   const scale = checkPageScale({
     texts: page.texts, width: page.width, height: page.height,
-    index: new RevisionSegmentIndex(page),
+    index: new RevisionSegmentIndex(page), viewScales: page.viewScales,
   }, title);
   return (scale.status === "verified" || scale.status === "format") && scale.denominator !== null
     ? { denominator: scale.denominator, scaleStatus: scale.status }
@@ -586,7 +593,15 @@ type ScaleInput = {
   width: number;
   height: number;
   calibration?: PageCalibration | null;
+  viewScales?: readonly number[];
 };
+
+/**
+ * Whether the views of the file deny a printed scale nothing proves: the main one may be drawn at another, or is not known.
+ * In millimetres or in metres, not in centimetres: 1/5 in millimetres would then pass for 1/50.
+ */
+const deniedByViews = (printed: number, views?: readonly number[]) => views !== undefined &&
+  !(views.length > 0 && views.every((unitsPerMm) => [1, 1000].some((unit) => Math.abs((unitsPerMm * unit) / printed - 1) <= 0.01)));
 
 export function readPageScale(input: ScaleInput): PageScale {
   return checkPageScale(input, cartoucheScale(input.texts));
@@ -600,7 +615,7 @@ function checkPageScale(input: ScaleInput, title: ReturnType<typeof cartoucheSca
     matches: format ? formatMatches(format.mm, page_mm) : null };
   const base = { rule_version: SCALE_RULE_VERSION, cartouche: scale, candidates, format: formatInfo, calibration: null };
   const primary = input.calibration;
-  if (primary) {
+  if (primary && !("printed" in primary && deniedByViews(primary.denominator, input.viewScales))) {
     const reference: [Point, Point] | null = "from" in primary ? [primary.from, primary.to] : null;
     const pageBox = { x0: 0, y0: 0, x1: input.width, y1: input.height };
     const denominator = calibrationDenominator(primary);
@@ -623,7 +638,7 @@ function checkPageScale(input: ScaleInput, title: ReturnType<typeof cartoucheSca
   const cotes = findCotes(input.texts, input.index, scale.denominator);
   if (cotes.some((cote) => !cote.consistent)) return { ...base, status: "unverified", reason: "dimension_mismatch", denominator: null, cotes };
   if (cotes.length > 0) return { ...base, status: "verified", reason: null, denominator: scale.denominator, cotes };
-  if (formatInfo.matches === true) return { ...base, status: "format", reason: null, denominator: scale.denominator, cotes };
+  if (formatInfo.matches === true && !deniedByViews(scale.denominator, input.viewScales)) return { ...base, status: "format", reason: null, denominator: scale.denominator, cotes };
   return { ...base, status: "unverified", reason: formatInfo.matches === false ? "no_dimension_format_differs" : "no_dimension_format_unknown",
     denominator: null, cotes };
 }

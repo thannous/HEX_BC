@@ -64,7 +64,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // and a lone code row no longer adds its colour to a network it names (legend rule 7).
 // 37: pumped waste water (EUR) joins the networks, and « REC » is the return of the hot water where its page bears it out
 // (page-codes.ts); a pipe is measured to the axis of its riser and of the pipe it leaves (measure rule 27).
-export const VECTOR_READING_VERSION = 37;
+// 38: a printed scale that only the format confirms is not used where the views AutoCAD left in the file deny it (scale rule 10).
+export const VECTOR_READING_VERSION = 38;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
 export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {
@@ -161,7 +162,8 @@ function pageContext(model: PageModel, options: ReadOptions, index: () => Segmen
   const { extraction } = model;
   const mode: VectorPageReading["mode"] = isScannedPage(extraction) ? "raster" : extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null) ? "layers" : "colours";
   const pageScale = readPageScale({ texts: extraction.texts, get index() { return index(); },
-    width: extraction.width, height: extraction.height, calibration: options.sheet ? null : options.calibration ?? null });
+    width: extraction.width, height: extraction.height, calibration: options.sheet ? null : options.calibration ?? null,
+    viewScales: options.sheet ? undefined : extraction.viewScales });
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] };
   // The legend's own codes are not pipe labels.
   const mergedLines = mode === "raster" ? undefined : mergeTextLines(extraction.texts);

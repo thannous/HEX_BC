@@ -171,6 +171,8 @@ export type VectorPageExtraction = {
   paths: VectorPath[];
   /** x0, y0, x1, y1… in page space. */
   points: Float32Array;
+  /** The scales the main drawing may have by the views AutoCAD wrote in the file (cad-page.ts): none when that is not sure, absent without views. */
+  viewScales?: number[];
   counts: { operators: number; strokePaths: number; fillPaths: number; clipPaths: number; images: number; imageCoverage: number };
   timings: { operators_ms: number; walk_ms: number; text_ms: number; total_ms: number };
   /** Peak resident memory of the extraction process (its own rusage), for the bounds of TI-662's load criterion. */

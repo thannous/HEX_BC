@@ -255,6 +255,7 @@ async function readSheet(
     width: extraction.width,
     height: extraction.height,
     calibration: null,
+    viewScales: extraction.viewScales,
   });
   const several =
     scale.status === "zoned" ||

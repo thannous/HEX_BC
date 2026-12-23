@@ -121,12 +121,14 @@ export function planTraceRatio(denominator: number) {
  * Never on a page known to carry several scales (zoned, ambiguous: one ratio is not the sheet's), nor where a dimension
  * contradicts it (dimension_mismatch), nor on a calibrated page at all: its calibration is the page's scale, checked
  * or to be corrected, and a ratio posed for the whole sheet would override it outside its checked zones (a calibration
- * whose several scales are not said, at another denominator, included). Nor without a cartouche ratio. Whether the
+ * whose several scales are not said, at another denominator, included). Nor without a cartouche ratio, nor where the format
+ * confirms it and the page still has no scale: the views of its file deny it (vectors/scale.ts, rule 10). Whether the
  * page needs a scale at all is the caller's (handScaleOffer « none »).
  */
 export function cartoucheHandScale(scale: PageScale | null, size: PlanPageSize): RatioHandScale | null {
   const denominator = scale?.cartouche?.denominator;
   if (!scale || !denominator || severalScales(scale) || scale.reason === "dimension_mismatch" || scale.calibration) return null;
+  if (scale.reason === "no_dimension_format_unknown" && scale.format.matches) return null;
   return ratioHandScale(denominator, size);
 }
 
