@@ -666,6 +666,18 @@ describe("useRoomOutlineEditor batch detection (propose_batch)", () => {
     expect(sentSaveDesignations).toEqual(["Pièce A"]);
   });
 
+  it("keeps drawing by hand available when the file does not hold the sheet whole", async () => {
+    const message = "La page 1 ne peut pas être lue en entier : une partie du dessin est coupée ou abîmée dans le fichier.";
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ ok: false, error: { code: "VALIDATION_ERROR", message } }),
+      { status: 422, headers: { "content-type": "application/json" } }));
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Proposer une pièce" }));
+    await act(async () => { await editorRef.current!.place([2, 1.5]); });
+    expect(screen.getByText(message)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Tracer le contour" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Recharger le plan" })).toBeNull();
+  });
+
   it("shows a clear empty message when propose_batch finds no closed room", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(

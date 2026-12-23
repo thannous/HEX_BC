@@ -2,8 +2,9 @@ import "server-only";
 
 import { createVectorDocumentReader, extractVectorPage, type VectorPageExtraction } from "./extraction";
 
-// Limit what stays alive between two reads, independently of the size allowed for one page.
-const REUSE_RSS_LIMIT_KB = 128 * 1024;
+// Limit what stays alive between two reads, independently of the size allowed for one page. A process that holds PDFium
+// and pdf.js peaks at 135 to 140 MB on a page of a few strokes, 150 to 190 MB on one of some thousands.
+const REUSE_RSS_LIMIT_KB = 192 * 1024;
 
 /** Sequential pages of the same PDF, within one operation. Close before moving to the next operation. */
 export function boundedVectorDocument(bytes: Uint8Array, pageLimit: number) {

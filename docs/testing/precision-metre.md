@@ -156,25 +156,23 @@ Ce qu’il faut reprendre dans un essai :
 
 ## Moteur PDF
 
-PDFium donne la même précision que pdf.js : le changer ne rapproche pas des
-95 %. Il extrait 7 fois plus vite en programme compilé et 3 fois en
-WebAssembly, avec 9 et 2 fois moins de mémoire. Chaque clic dans une pièce
-relit toute la page : le propriétaire a donc choisi de passer à PDFium pour le
-confort, le 22 décembre 2026.
+Le serveur lit les traits d’une page avec PDFium, en WebAssembly dans un
+processus Node (`vectors/extraction-child/`). Même précision que pdf.js :
+4,5 millions de traits identiques sur le banc privé. Temps de lecture réduit
+d’un tiers, mémoire aussi. Un plan public de 700 000 traits, jamais lu avant,
+se lit en 7 à 9 s pour une limite de 15 s. Choix du propriétaire, pour le
+confort : chaque clic dans une pièce relit toute la page.
 
-- Passer par WebAssembly dans un processus Node, avec `@hyzyla/pdfium` (MIT).
-  `@embedpdf/pdfium` n’expose pas la fonction qui repère les calques cachés.
-- Remplacer pdf.js sans rien adapter fait échouer 27 des 51 tests
-  d’extraction, dont une dizaine pour de vraies différences : unité de page,
-  calques cachés, transparence, page abîmée acceptée. Sur 316 autres pages
-  publiques, 20 diffèrent, en général peu.
-- Refuser une page lue en partie sans alerte :
-  [#1675](https://github.com/thannous/HEX_BC/issues/1675). Surveiller l’erreur
-  de pdf.js ne suffit pas, un flux coupé n’en produit aucune.
-- Si pdf.js reste quelque part, traiter les opérateurs par blocs au lieu de
-  garder toute la liste de `getOperatorList`. Un plan public qui dépasse
-  `VECTOR_EXTRACTION_HEAP_MB` se lit alors en 10 à 12 s, pour une limite de
-  15 s.
+- `@hyzyla/pdfium` (MIT). `@embedpdf/pdfium` n’expose pas la fonction qui
+  repère les calques cachés.
+- Une page est lue en entier ou refusée, avec sa raison. pdf.js s’arrêtait
+  parfois au milieu sans le dire. Le lecteur du navigateur
+  (`plan-traces/drawn-strokes-pdf.ts`) a encore ce défaut.
+- Les textes restent lus par pdf.js : sur des plans nouveaux, 5 % de ceux de
+  PDFium diffèrent, et une page y change de 8 % en mètres.
+- Le nom d’un crayon (couleur, épaisseur, tirets) garde l’arrondi de pdf.js :
+  les réponses des membres sont rangées sous ce nom.
+- Une page légère lue seule coûte 0,1 s de plus : deux moteurs à charger.
 
 ## Autres voies
 

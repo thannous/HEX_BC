@@ -1570,6 +1570,7 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
       ".githooks/pre-push",
       "config/dependency-audit-policy.json",
       "tools/minimatch-v3-api/index.js",
+      "src/lib/takeoff/vectors/extraction-child/walk.mjs",
     ]) {
       expect(runVitestStep(nodeScript, { event: "pull_request", shard: "2", changedFiles: [fullFallbackPath] }), fullFallbackPath)
         .toEqual({ status: 0, calls: ["run test:ci:node -- --shard=2/2"] });

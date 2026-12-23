@@ -247,6 +247,7 @@ async function proposeRoomOutlineBatchForSheet(jobId: string, loaded: EditableRo
     });
   } catch (error) {
     if (!(error instanceof VectorExtractionError)) throw error;
+    if (error.reason === "incomplete") throw roomOutlineErrors(jobId).invalid(error.message);
     return empty;
   }
   const valid = found.candidates.flatMap((candidate) => {
@@ -313,6 +314,7 @@ export async function runRoomOutlineCommand(
         candidate = parsed.data;
       } catch (error) {
         if (!(error instanceof VectorExtractionError)) throw error;
+        if (error.reason === "incomplete") throw invalid(error.message);
         return empty;
       }
     } else if (command.outline) {

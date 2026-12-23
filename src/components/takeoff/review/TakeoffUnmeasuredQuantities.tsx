@@ -52,11 +52,12 @@ export function TakeoffUnmeasuredQuantities({ messages, items }: { messages: str
   </Alert>;
 }
 
+const SHOWN_CODES: readonly unknown[] = ["QUANTITE_A_VERIFIER", "RENDU_CLASSEMENT_PARTIEL", "PAGE_VECTEUR_REFUSEE"];
+
 export function takeoffUnmeasuredQuantityMessages(warnings: unknown[] | null | undefined) {
   const messages = new Set<string>();
   for (const warning of warnings ?? []) {
-    if (warning && typeof warning === "object" && "code" in warning
-        && (warning.code === "QUANTITE_A_VERIFIER" || warning.code === "RENDU_CLASSEMENT_PARTIEL") &&
+    if (warning && typeof warning === "object" && "code" in warning && SHOWN_CODES.includes(warning.code) &&
         "message" in warning && typeof warning.message === "string") messages.add(warning.message);
   }
   return [...messages];

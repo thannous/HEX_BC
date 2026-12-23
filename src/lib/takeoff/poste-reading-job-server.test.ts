@@ -56,7 +56,7 @@ import { planPosteBatches, POSTE_EXCHANGE_PROMPT_VERSION } from "@/lib/takeoff/p
 import type { TakeoffPlanLaunchManifest } from "@/lib/takeoff/launch-request";
 import type { Poste } from "@/lib/takeoff/poste-list";
 import { logCompletedAuditEvent } from "@/lib/takeoff/processing-audit";
-import { vectorRenderWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
+import { vectorPageWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { buildTakeoffItemAnswersPublication, publishTakeoffItemAnswers } from "@/lib/takeoff/poste-publication-server";
 import { finishPlanReading, posteVectorReadings, readPlanAgainstItemList } from "@/lib/takeoff/poste-reading";
 import {
@@ -302,7 +302,7 @@ describe("buildTakeoffItemAnswersPublication", () => {
     const plan = options.plan ? options.plan(read) : read;
     const owned = options.snapshot === undefined ? job() : job({ preparation_snapshot: options.snapshot });
     return buildTakeoffItemAnswersPublication({ job: owned, items, list: { revisionId: REVISION, revision: 3, itemCount: items.length }, reading,
-      plan, planFile: { kind: "plan_file", plan_file_id: PLAN }, fileName: file.fileName, mimeType: file.mimeType, vectorOutcomes: vectors, renderWarnings: vectorRenderWarnings(vectors),
+      plan, planFile: { kind: "plan_file", plan_file_id: PLAN }, fileName: file.fileName, mimeType: file.mimeType, vectorOutcomes: vectors, renderWarnings: vectorPageWarnings(vectors),
       runMetrics: [], model: "controlled", completedAt: new Date("2026-11-22T09:00:00.000Z"), totalDurationMs: 1_000 });
   }
 

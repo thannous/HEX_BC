@@ -282,10 +282,12 @@ describe("TakeoffReviewPage, refreshing the DPGF comparison (TI-721)", () => {
     expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledTimes(2);
   });
 
-  it("shows the partial drawing warning on the review page", async () => {
-    const message = "Plan fictif.pdf, page 1 — Rendu partiel du classement (annotations du PDF omises). Vérifiez les groupes sur le plan original.";
+  it.each([
+    ["RENDU_CLASSEMENT_PARTIEL", "Plan fictif.pdf, page 1 — Rendu partiel du classement (annotations du PDF omises). Vérifiez les groupes sur le plan original."],
+    ["PAGE_VECTEUR_REFUSEE", "Plan fictif.pdf — La page 1 ne peut pas être lue en entier : une partie du dessin est coupée ou abîmée dans le fichier."],
+  ])("shows on the review page the warning of a page read or drawn in part (%s)", async (code, message) => {
     vi.mocked(fetchTakeoffReview).mockResolvedValue({ ...JOB, result: { ...JOB.result!,
-      warnings: [{ code: "RENDU_CLASSEMENT_PARTIEL", severity: "warning", message }] } });
+      warnings: [{ code, severity: "warning", message }] } });
     vi.mocked(fetchAllTakeoffDpgfComparison).mockResolvedValue(comparison("Mur"));
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
     expect(await screen.findByText(message)).toBeVisible();

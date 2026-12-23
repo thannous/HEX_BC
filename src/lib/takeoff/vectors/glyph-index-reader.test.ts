@@ -9,15 +9,17 @@
 // 5. an annex task opened for a page without glyph indices, opened again for each page, left open, or retried on a
 //    source that cannot be opened, a page that outlasts its time or a font never resolved; a page pdf.js cannot read
 //    that stops the reading of the next ones;
-// 6. a glyph filed under the wrong font when a saved state, a form or an ExtGState changes the font.
+// 6. a glyph filed under the wrong font when a saved state, a form or an ExtGState changes the font;
+// 7. a font decided on from the start of an operator list pdf.js cut short without a word (issue #1675).
 import { PDFDocument, PDFName, PDFNumber, StandardFonts, type PDFObject } from "pdf-lib";
 import type { PDFPageProxy } from "pdfjs-dist";
 import { describe, expect, it, vi } from "vitest";
 
 import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
 import {
-  createGlyphIndexReader, readFontShows, type GlyphIndexPage, type GlyphIndexReader, type GlyphIndexTask,
+  createGlyphIndexReader, type GlyphIndexPage, type GlyphIndexReader, type GlyphIndexTask,
 } from "@/lib/takeoff/vectors/glyph-index-reader";
+import { readFontShows } from "@/lib/takeoff/vectors/glyph-index-shows.mjs";
 import { GLYPH_INDEX_FONT_LIMITS } from "@/lib/takeoff/vectors/glyph-index-text";
 import {
   contoursFor, glyphOf, glyphs, registerGlyphIndexFont, showGlyphs, type GlyphIndexPdfFont,
@@ -31,19 +33,19 @@ const DRAWN = contoursFor(LINES.join(""), 241);
 const CODED = LINES.map(glyphs);
 const ARIAL = { name: "ABCDEF+ArialMT", contours: DRAWN };
 
-type Page = { font?: GlyphIndexPdfFont & { name: string }; lines?: readonly string[]; plain?: readonly string[] };
+type Page = { font?: GlyphIndexPdfFont & { name: string }; lines?: readonly string[]; plain?: readonly string[]; second?: string };
 
-/** A PDF whose pages show their lines in a font coded by glyph index (F1), and their plain lines in Helvetica (F2). */
+/** A PDF whose pages show their lines in a font coded by glyph index (F1), and their plain lines in Helvetica (F2); `second` precedes the second line. */
 async function pdfOf(pages: readonly Page[]) {
   const doc = await PDFDocument.create();
   const helvetica = await doc.embedFont(StandardFonts.Helvetica);
-  for (const { font, lines = LINES, plain = [] } of pages) {
+  for (const { font, lines = LINES, plain = [], second = "" } of pages) {
     const page = doc.addPage([400, 300]);
     const fonts: Record<string, PDFObject> = { F2: helvetica.ref };
     if (font) fonts.F1 = registerGlyphIndexFont(doc, font.name, font);
     page.node.set(PDFName.of("Resources"), doc.context.obj({ Font: doc.context.obj(fonts) }));
     const content = [
-      ...(font ? lines.map((line, index) => `BT /F1 10 Tf 100 ${50 + 30 * index} Td ${showGlyphs(line)} ET`) : []),
+      ...(font ? lines.map((line, index) => `${index === 1 ? second : ""} BT /F1 10 Tf 100 ${50 + 30 * index} Td ${showGlyphs(line)} ET`) : []),
       ...plain.map((line, index) => `BT /F2 10 Tf 20 ${280 - 20 * index} Td (${line}) Tj ET`),
     ];
     page.node.set(PDFName.of("Contents"), doc.context.register(doc.context.stream(content.join("\n"))));
@@ -154,6 +156,13 @@ describe("the browser's reading of a font embedded without its character table",
     const server = (await extractVectorPage(bytes, 1)).texts.map((text) => text.str);
     expect(server).toEqual(["\u0014", "\u0014"]);
     expect(await browserTexts(bytes, 1, reader(bytes, newLog()))).toEqual(server);
+  });
+
+  it("leaves a font as read when pdf.js stops before its last texts, that the server reads whole", SPAWN, async () => {
+    // pdf.js ends the operator list at a layer the page does not declare, and still gives every text.
+    const bytes = await pdfOf([{ font: ARIAL, second: "/OC /Absent BDC EMC" }]);
+    expect(await browserTexts(bytes, 1, reader(bytes, newLog()))).toEqual(CODED);
+    expect((await extractVectorPage(bytes, 1)).texts.map((text) => text.str)).toEqual(LINES);
   });
 
   it("opens one annex task for the pages of a document that hold glyph indices, and closes it once idle", async () => {

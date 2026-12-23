@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { getTakeoffJobDetailByIdOrThrow } from "@/lib/takeoff/job-read-server";
+import { getAuthenticatedTakeoffContext, getTakeoffJobDetailByIdOrThrow } from "@/lib/takeoff/job-read-server";
 import {
   createSupabaseFake,
   M3_PLAN_SET_ID,
@@ -23,6 +23,7 @@ import { roomOutlineCommandSchema } from "@/lib/takeoff/room-outline-contracts";
 import { readRoomOutlineSheetForContext, runRoomOutlineCommand } from "@/lib/takeoff/room-outline-server";
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import { recomputeTakeoffRulesQuietly } from "@/lib/takeoff/rules/recompute-server";
+import { changeSurfaceDeductions } from "@/lib/takeoff/surface-deduction-server";
 import { extractVectorPage, VectorExtractionError } from "@/lib/takeoff/vectors/extraction";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { checkAttestedTakeoffPlan, readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
@@ -347,13 +348,16 @@ function makeHarness(options?: {
         id: PAGE_ID, tenant_id: M3_TENANT_ID, job_id: JOB_ID, plan_file_id: options?.retained === false ? null : FILE_ID,
         source_file_name: "A9.1-sols-fictif.pdf", source_page: 1, reading,
       }, q),
-      takeoff_item_geometries: (q) => servedRows(geometries.map((row) => {
-        const item = itemOf(row.takeoff_item_id);
-        return {
-          ...row,
-          item: item ? { designation: item.designation, is_excluded: item.is_excluded } : { designation: "Bureau 101", is_excluded: false },
-        };
-      }), q),
+      takeoff_item_geometries: (q) => {
+        const match = servedRows(geometries.map((row) => {
+          const item = itemOf(row.takeoff_item_id);
+          return {
+            ...row,
+            item: item ? { designation: item.designation, is_excluded: item.is_excluded } : { designation: "Bureau 101", is_excluded: false },
+          };
+        }), q);
+        return q.cardinality === "many" ? match : { data: (match.data as unknown[])[0] ?? null, error: null };
+      },
       takeoff_items: (q) => {
         if (q.operation !== "select") throw new Error("The caller's client writes items only through the review's save.");
         const match = servedRows(items, q);
@@ -647,6 +651,18 @@ describe("room-outline-server propose_batch", () => {
     expect(result).toEqual({ action: "propose_batch", candidates: [], total: 0, truncated: false });
     expect(proposeRoomOutlineBatch).not.toHaveBeenCalled();
     expect(writes).toHaveLength(0);
+  });
+
+  it("says why when the file does not hold the sheet whole, for a click as for the whole sheet", async () => {
+    const message = "La page 1 ne peut pas être lue en entier : une partie du dessin est coupée ou abîmée dans le fichier.";
+    // Not a conflict: the editors would take the plan for changed and close the drawing by hand.
+    const refusal = { status: 422, message };
+    vi.mocked(extractVectorPage).mockRejectedValue(new VectorExtractionError("incomplete", message));
+    for (const command of [{ action: "propose_batch", page_id: PAGE_ID }, { action: "propose", page_id: PAGE_ID, point: [2, 2] }]) {
+      await expect(runRoomOutlineCommand(roomHarness().context as never, JOB_ID, command)).rejects.toMatchObject(refusal);
+    }
+    vi.mocked(getAuthenticatedTakeoffContext).mockResolvedValue(roomHarness().context as never);
+    await expect(changeSurfaceDeductions(JOB_ID, { action: "propose", item_id: ROOM_ITEM, page_id: PAGE_ID, point: [6, 2] })).rejects.toMatchObject(refusal);
   });
 });
 

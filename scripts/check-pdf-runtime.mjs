@@ -69,6 +69,11 @@ try {
     const pdfjs = path.join(modules, "pdfjs-dist");
     const worker = path.join(pdfjs, "legacy/build/pdf.worker.mjs");
     const word = path.join(modules, "word-extractor/package.json");
+    // The vector extraction's process: its files and PDFium.
+    const vectors = path.resolve(root, "src/lib/takeoff/vectors");
+    const extraction = [path.join(vectors, "glyph-index-shows.mjs"),
+      ...(await readdir(path.join(vectors, "extraction-child"))).filter(file => file.endsWith(".mjs")).map(file => path.join(vectors, "extraction-child", file)),
+      ...["package.json", "LICENSE.md", "THIRD_PARTY_NOTICES.md", "dist/index.esm.js", "dist/pdfium.wasm"].map(file => path.join(modules, "@hyzyla/pdfium", file))];
     const assets = [];
     for (const folder of ["cmaps", "standard_fonts", "iccs", "wasm"]) {
       const dir = path.join(pdfjs, folder);
@@ -82,6 +87,7 @@ try {
       .map(file => path.join(nativeFolder, file));
     assert(canvas.length > 0, "Missing native canvas for the PDF reader.");
     let checkedReaders = 0;
+    let checkedVectors = 0;
     let checkedTraces = 0;
     for (const file of await readdir(appDirectory, { recursive: true })) {
       if (!file.endsWith(".nft.json")) continue;
@@ -91,6 +97,7 @@ try {
       const publicAssets = route.startsWith("assets/pdfjs/");
       let readsPdf = false;
       let readsWord = false;
+      let readsVectors = false;
       for (const source of [candidate.slice(0, -".nft.json".length), ...sources]) {
         if (!source.startsWith(server) || !source.endsWith(".js")) continue;
         if (!chunks.has(source)) {
@@ -100,11 +107,13 @@ try {
           chunks.set(source, {
             pdf: /pdfjs-dist(?!["']\s*:\s*["'][~^]?\d)|@napi-rs\/canvas/.test(code),
             word: /word-extractor(?!["']\s*:\s*["'][~^]?\d)/.test(code),
+            vectors: /extraction-child\/main\.mjs/.test(code),
           });
         }
-        const { pdf, word } = chunks.get(source);
+        const { pdf, word, vectors: vectorReader } = chunks.get(source);
         readsPdf ||= pdf;
         readsWord ||= word;
+        readsVectors ||= vectorReader;
       }
       if (readsPdf || publicAssets) {
         for (const asset of assets) assert(sources.has(asset), `${file} omits ${path.basename(asset)}`);
@@ -113,6 +122,10 @@ try {
         assert(sources.has(worker) && sources.has(path.join(pdfjs, "legacy/build/pdf.mjs")), `${file} omits PDF.js`);
         for (const binding of canvas) assert(sources.has(binding), `${file} omits ${path.basename(binding)}`);
         checkedReaders++;
+      }
+      if (readsVectors) {
+        for (const needed of extraction) assert(sources.has(needed), `${file} omits ${path.basename(needed)}`);
+        checkedVectors++;
       }
       if (readsWord) assert(sources.has(word), `${file} omits the Word reader`);
       if (route === "api/estimates/[versionId]/route.js.nft.json" || route === "api/health/route.js.nft.json" || publicAssets) {
@@ -125,6 +138,7 @@ try {
     }
     assert(checkedTraces > 0, "The application must trace its PDF renderer.");
     assert(checkedReaders > 0, "The application must trace its document readers.");
+    assert(checkedVectors > 0, "The application must trace its vector extraction.");
     report.checkedReaders = checkedReaders;
     report.checkedTraces = checkedTraces;
   }
