@@ -1,24 +1,25 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, type PDFPage } from "pdf-lib";
 
 import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
-import { boxContains, boxesOverlap, textCentre, type Box, type Point } from "@/lib/takeoff/vectors/geometry";
+import { boxArea, boxContains, boxesOverlap, MM_PER_POINT, textCentre, type Box, type Point } from "@/lib/takeoff/vectors/geometry";
 
-// The texts a PDF printed by AutoCAD keeps beside its drawing, which a reading of the painted page leaves out. The page only
-// draws the strokes of a text in a stroke font (SHX), and an annotation titled « AutoCAD SHX Text » has its characters and
-// its frame. On some sheets every diameter is there. They join the page's texts, in the size and direction their strokes
-// are drawn in; one without strokes, or already on the page, is left out.
-// The one entry is withCadPage, around the extraction of a page. A file without them, or that pdf-lib cannot read, gives
-// the page as it was extracted. The frames of the views (/VP) are not read: docs/testing/precision-metre.md says why.
+// What a PDF printed by AutoCAD keeps beside its drawing, which a reading of the painted page leaves out:
+// - its texts in a stroke font (SHX). The page only draws their strokes, and an annotation titled « AutoCAD SHX Text » has
+//   the characters and the frame of each. On some sheets every diameter is there. They join the page's texts, in the size
+//   and direction their strokes are drawn in; one without strokes, or already on the page, is left out;
+// - the scale each view of the sheet is drawn at (/VP). It only denies the title block's (scale.ts): no length is ever
+//   measured at it, docs/testing/precision-metre.md says why.
+// The one entry is withCadPage, around the extraction of a page. A file without them gives the page as it was extracted.
 
 const SHX_TITLE = "AutoCAD SHX Text";
-/** What a file holding them has in its bytes, or compressed in an object stream. */
-const TRACES = [SHX_TITLE, "/ObjStm"];
+/** What a file holding them has in its bytes, or compressed in an object stream; and one holding views. */
+const TRACES = [SHX_TITLE, "/ObjStm"], VIEW_TRACES = ["/VP", "/Measure"];
 /**
  * What a page may ask. This runs in the server's own process, after the extraction's (its heap and its deadline do not cover
  * it): `work` counts every step a crafted file could multiply, a few nanoseconds each; the most crowded sheet known makes
  * 9 million. Past a limit the page keeps the texts it was extracted with.
  */
-const LIMITS = { annotations: 20_000, textLength: 500, /** Points drawn in one frame; three times the longest note known. */ inkPoints: 50_000,
+const LIMITS = { annotations: 20_000, /** Those of a set of a hundred sheets. */ views: 1_000, textLength: 500, /** Points drawn in one frame; three times the longest note known. */ inkPoints: 50_000,
   /** With the page's own, as many as an extraction returns. */ texts: 50_000, work: 50_000_000 } as const;
 type Spend = (steps: number) => void;
 function budget(): Spend {
@@ -26,18 +27,19 @@ function budget(): Spend {
   return (steps) => { work += steps; if (!(work <= LIMITS.work)) throw new Error("work budget"); };
 }
 
-const documents = new WeakMap<Uint8Array, Promise<PDFDocument | null>>();
-/** The document of these bytes, parsed once whatever the number of its pages read. */
-function documentOf(bytes: Uint8Array) {
-  let document = documents.get(bytes);
-  if (!document) {
-    const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    document = TRACES.some((trace) => raw.includes(trace, 0, "latin1"))
-      ? PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }).then((loaded) => (loaded.isEncrypted ? null : loaded)).catch(() => null)
+type CadFile = { document: PDFDocument | null; /** It seems to hold views, whether or not it can be read. */ holdsViews: boolean };
+const files = new WeakMap<Uint8Array, Promise<CadFile | null>>();
+/** The file of these bytes when it may hold something, parsed once whatever the number of its pages read. */
+function fileOf(bytes: Uint8Array) {
+  let file = files.get(bytes);
+  if (!file) {
+    const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), holdsViews = VIEW_TRACES.every((trace) => raw.includes(trace, 0, "latin1"));
+    file = holdsViews || TRACES.some((trace) => raw.includes(trace, 0, "latin1"))
+      ? PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }).catch(() => null).then((document) => ({ document, holdsViews }))
       : Promise.resolve(null);
-    documents.set(bytes, document);
+    files.set(bytes, file);
   }
-  return document;
+  return file;
 }
 
 const arrayAt = (dict: PDFDict, name: string) => { const value = dict.lookup(PDFName.of(name)); return value instanceof PDFArray ? value : null; };
@@ -240,15 +242,56 @@ function shxTexts(annotations: readonly PDFDict[], toPage: (x: number, y: number
   return added;
 }
 
+/** What a layout may measure its paper in (mm, m, inches, cm), in units a millimetre: the scale of the entry of the sheet itself. */
+const PAPER_UNITS = [1, 0.001, 1 / 25.4, 0.1];
+/** In shares of the page: a sheet nobody resized since covers more; a smaller view is a key plan, beside a drawing without an entry. */
+const SHEET_SHARE = 0.5, DRAWING_SHARE = 0.1;
+/** A frame is rounded to whole points. */
+const FRAME_PT = 3, SAME_SIZE = 0.98;
+
+/**
+ * The scales the main drawing of a page may have, in drawing units a millimetre of paper: those of its largest view and of
+ * the views at least half as large. A layout has an entry for its sheet too, as large as the page: alone, it says nothing.
+ * Several are the sheets published together, all written on every page: which views are this one's is not said, so all count.
+ * Empty when an entry cannot be read or when nothing tells the main drawing; absent from a page without views.
+ */
+function mainViewScales(page: PDFPage, { width, height, userUnit }: VectorPageExtraction): number[] | undefined {
+  const entries = page.node.lookup(PDFName.of("VP"));
+  if (!entries || (entries instanceof PDFArray && !entries.size())) return undefined;
+  if (!(entries instanceof PDFArray) || entries.size() > LIMITS.views) return [];
+  const views = dictsOf(entries, LIMITS.views).flatMap((entry) => {
+    const box = boxAt(entry, "BBox", (x, y) => ({ x: x * userUnit, y: y * userUnit })), measure = entry.lookup(PDFName.of("Measure"));
+    if (!box || !(measure instanceof PDFDict)) return [];
+    const [across, up = across] = ["X", "Y"].flatMap((axis) => dictsOf(arrayAt(measure, axis), 1)).map((unit) => unit.lookup(PDFName.of("C")));
+    const perPoint = across instanceof PDFNumber && up instanceof PDFNumber && across.asNumber() === up.asNumber() ? across.asNumber() : 0;
+    return perPoint > 0 ? [{ box, area: boxArea(box), unitsPerMm: perPoint / (MM_PER_POINT * userUnit) }] : [];
+  }).sort((left, right) => right.area - left.area);
+  if (views.length < entries.size()) return [];
+  const [{ box: { x0, y0, x1, y1 }, area: widest }] = views, size = width * height;
+  // A page may have been turned since, its frames left as they were.
+  const fits = Math.max(x1 - x0, y1 - y0) <= Math.max(width, height) + FRAME_PT && Math.min(x1 - x0, y1 - y0) <= Math.min(width, height) + FRAME_PT;
+  if (!fits || widest < SHEET_SHARE * size) return [];
+  const isSheet = (unit: number) => ({ area, unitsPerMm }: typeof views[number]) => area >= SAME_SIZE * widest && Math.abs(unitsPerMm / unit - 1) <= 0.005;
+  const paper = PAPER_UNITS.find((unit) => views.some(isSheet(unit))), drawings = paper ? views.filter((view) => !isSheet(paper)(view)) : views;
+  if (!drawings.length || drawings[0].area < DRAWING_SHARE * size) return [];
+  const several = views.length - drawings.length > 1;
+  return drawings.filter(({ area }) => several || area >= drawings[0].area / 2).map(({ unitsPerMm }) => unitsPerMm);
+}
+
+/** What a part of a page says; `otherwise` when it cannot be read or asks too much. */
+function attempt<T>(read: () => T, otherwise: T): T {
+  try {
+    return read();
+  } catch {
+    return otherwise;
+  }
+}
+
 /** A page's extraction with what AutoCAD wrote beside the drawing; the same extraction when it wrote nothing. */
 export async function withCadPage(bytes: Uint8Array, extraction: VectorPageExtraction): Promise<VectorPageExtraction> {
-  const document = await documentOf(bytes);
-  if (!document) return extraction;
-  try {
-    const page = document.getPage(extraction.page - 1), toPage = pageSpace(page, extraction);
-    const texts = shxTexts(dictsOf(arrayAt(page.node, "Annots"), LIMITS.annotations), toPage, extraction);
-    return texts.length ? { ...extraction, texts: [...extraction.texts, ...texts] } : extraction;
-  } catch {
-    return extraction;
-  }
+  const file = await fileOf(bytes), document = file?.document, page = document ? attempt(() => document.getPage(extraction.page - 1), null) : null;
+  if (!document || !page) return file?.holdsViews ? { ...extraction, viewScales: [] } : extraction;
+  const viewScales = attempt(() => mainViewScales(page, extraction), []);
+  const texts = document.isEncrypted ? [] : attempt(() => shxTexts(dictsOf(arrayAt(page.node, "Annots"), LIMITS.annotations), pageSpace(page, extraction), extraction), []);
+  return texts.length || viewScales ? { ...extraction, ...(texts.length && { texts: [...extraction.texts, ...texts] }), ...(viewScales && { viewScales }) } : extraction;
 }

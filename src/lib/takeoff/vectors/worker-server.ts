@@ -216,7 +216,8 @@ export function preparationCalibration(snapshot: TakeoffPreparationSnapshot | un
     plan?.sheet_scales && plan.sheet_scales.sha256===plan.content_hash &&
     !(conventions.measurement_basis==="calibrated" && calibration?.document_id===documentId && calibration.page===page)) {
     const reading=plan.sheet_scales.pages.find(entry=>entry.page===page);
-    if(reading)return {page,denominator:reading.denominator,source:reading.basis==="confirmed"?"Échelle confirmée en revue des feuilles":"Rapport métrique du cartouche et format de la feuille"};
+    if(reading)return {page,denominator:reading.denominator,...(reading.basis==="confirmed"?{source:"Échelle confirmée en revue des feuilles"}
+      :{source:"Rapport métrique du cartouche et format de la feuille",printed:true as const})};
   }
   if (!conventions || conventions.measurement_basis !== "calibrated" || !calibration) return null;
   if (documentId === null || calibration.document_id !== documentId || calibration.page !== page) return null;
@@ -238,7 +239,8 @@ export function preparationCalibration(snapshot: TakeoffPreparationSnapshot | un
 
 /**
  * The ratio the confirmed preparation retained for a page (its sheet's scale, or its reference calibration), as the vector
- * reader measures that page with it (`preparationCalibration`); null when it retained none.
+ * reader measures that page with it (`preparationCalibration`); null when it retained none. A `printed` one is given as it
+ * is: only the vector reader has the views of the file, which may deny it.
  */
 export function preparationPageScale(snapshot: TakeoffPreparationSnapshot | undefined, documentId: string | null, page: number): number | null {
   const calibration = preparationCalibration(snapshot, documentId, page);

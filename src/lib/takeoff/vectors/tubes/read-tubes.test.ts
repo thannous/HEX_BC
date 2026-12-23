@@ -119,6 +119,12 @@ describe("pipes drawn at their true width", () => {
     expect(read([NETWORKS, ...twice]).scale).toMatchObject({ status: "verified", denominator: 50, pipes: { matched: 12, labels: 12 } });
   });
 
+  it("proves the printed scale of a sheet where the views of its file deny it, and no other", () => {
+    const denied = (scale: string) => readVectorPage({ ...sheet([titleBlock(scale), { texts: [text("Format : A1", 2100, 1625, 8)] }, NETWORKS, ...LABELLED]), viewScales: [] }, { clock: () => 0 }).scale;
+    expect(denied("1/50")).toMatchObject({ status: "verified", denominator: 50, pipes: { matched: 6, labels: 6 } });
+    expect(denied("1/100")).toMatchObject({ status: "unverified", denominator: null });
+  });
+
   it("lets many pipes, never a few, overrule a number read as a dimension of another scale; several scales overrule them all", () => {
     const { scale } = read([titleBlock("1/50"), NETWORKS]);
     const cote = { text: "7", value_m: 7, measured_m: 3, consistent: false } as (typeof scale.cotes)[number];

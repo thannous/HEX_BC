@@ -235,6 +235,18 @@ it("réutilise les dimensions si l’échelle est inconnue", async () => {
     readings: { page: { width: 1190.55, denominator: null, seal: null } },
   });
 });
+it("n’atteste pas l’échelle du cartouche que les vues du fichier contredisent", async () => {
+  const { propose, request } = await setupFiles();
+  const original = vectors.extractVectorPage;
+  vi.spyOn(vectors, "extractVectorPage").mockImplementation(async (bytes, page, options) => ({
+    ...(await original(bytes, page, options)),
+    viewScales: createHash("sha256").update(bytes).digest("hex") === request.page.content_hash ? [77] : [50],
+  }));
+  expect(await propose()).toMatchObject({
+    status: "manual",
+    readings: { page: { denominator: null, seal: null }, reference: { denominator: 50 } },
+  });
+});
 it("explique un défaut géométrique et conserve les deux échelles", async () => {
   const { propose } = await setupFiles();
   const registration = await import("../rules/registration");
