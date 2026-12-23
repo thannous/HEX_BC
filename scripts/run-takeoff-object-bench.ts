@@ -57,7 +57,7 @@ async function main() {
       for (const id of ids) {
         const { file, estimate, examples, folder, renderSeconds } = await prepareSheet(dataset, id, path.resolve(values.prepare), { bookLast: values["book-last"] });
         const count = (state: string) => file.tiles.filter((tile) => tile.state === state).length;
-        console.log(`${id} : ${estimate.zones} zones à envoyer sur ${file.tiles.length} (${count("blank")} sans trait, ${count("masked")} masquées, ${count("image_missing")} sans leur image), `
+        console.log(`${id} : ${estimate.zones} zones à envoyer sur ${file.tiles.length} (${count("blank")} sans trait, ${count("image_missing")} sans leur image), `
           + `${examples} exemples, images faites en ${Math.round(renderSeconds)} s.\n`
           + `  Coût prévu ${usd(estimate.expectedNanoUsd)}, sans cache ${usd(estimate.withoutCacheNanoUsd)}. Plafond conseillé ${usd(estimate.ceilingNanoUsd)}, dont ${usd(estimate.boundPerCallNanoUsd)} retenus par appel.\n`
           + `  Rien n’a été envoyé. Dossier : ${folder}`);
@@ -70,12 +70,11 @@ async function main() {
       for (const id of ids) {
         const { truth, sha256 } = truths.get(id)!;
         const { file: empty } = emptyReading(truth, await displayedPage(await readFile(path.join(dataset, "raw", `${id}.pdf`)), truth.page));
-        const perfect = scoreReading(truth, sha256, (await fakeReading(truth, empty, FAULTS[0]))!.file);
-        const rows = await Promise.all(FAULTS.map(async (fault) => {
-          const faked = await fakeReading(truth, empty, fault);
+        const perfect = scoreReading(truth, sha256, fakeReading(truth, empty, FAULTS[0])!.file);
+        const scored = FAULTS.map((fault) => {
+          const faked = fakeReading(truth, empty, fault);
           return faked && scoreFault(fault, scoreReading(truth, sha256, faked.file), faked.expected, fault === FAULTS[0] ? null : perfect);
-        }));
-        const scored = rows.filter((row) => row !== null);
+        }).filter((row) => row !== null);
         console.log(formatFaults(id, scored));
         wrong += scored.filter((row) => row.gaps.length > 0).length;
       }

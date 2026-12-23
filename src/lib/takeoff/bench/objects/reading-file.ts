@@ -29,8 +29,8 @@ export const ObjectReadingFileSchema = z.strictObject({
     /** The picture sent, and its frame in its own pixels. */
     picture: z.strictObject({ ...SizeSchema, frame: NormalBoxSchema }),
     code: z.string(),
-    /** `waiting`: sent, or to send. The others are never sent: nothing drawn, masked, or the page lacks an embedded image. */
-    state: z.enum(["waiting", "blank", "masked", "image_missing"]),
+    /** `waiting`: sent, or to send. The others are never sent: nothing drawn, or the page lacks an embedded image. */
+    state: z.enum(["waiting", "blank", "image_missing"]),
     /** The model's text as received, null when it was lost. Absent: not sent yet. `complete`: false when it was cut. */
     reply: z.strictObject({ text: z.string().nullable(), complete: z.boolean(), cost_nano_usd: z.number().nonnegative().nullable() }).optional(),
   })).min(1),
@@ -38,7 +38,7 @@ export const ObjectReadingFileSchema = z.strictObject({
 export type ObjectReadingFile = z.infer<typeof ObjectReadingFileSchema>;
 type FileTile = ObjectReadingFile["tiles"][number];
 
-export type ReadZones = { total: number; blank: number; masked: number; read: number; unread: Array<{ tile: number; reason: UnreadReason }> };
+export type ReadZones = { total: number; blank: number; read: number; unread: Array<{ tile: number; reason: UnreadReason }> };
 
 function outcomeOf(tile: FileTile, kinds: readonly string[]): TileOutcome {
   if (tile.state === "image_missing") return { state: "unread", reason: "image_missing" };
@@ -55,7 +55,7 @@ export function readObjectsOf(file: ObjectReadingFile, sureConfidence: number) {
   const page: PageSize = file.page_size;
   const unread = outcomes.flatMap(({ tile, outcome }) => (outcome.state === "unread" ? [{ tile: tile.tile, reason: outcome.reason, frame: tile.frame as NormalBox }] : []));
   const count = (state: FileTile["state"]) => file.tiles.filter((tile) => tile.state === state).length;
-  const zones: ReadZones = { total: file.tiles.length, blank: count("blank"), masked: count("masked"), read: readings.length,
+  const zones: ReadZones = { total: file.tiles.length, blank: count("blank"), read: readings.length,
     unread: unread.map(({ tile, reason }) => ({ tile, reason })) };
   return { ...mergeTiles(readings, page, sureConfidence), zones, unreadFrames: unread.map(({ frame }) => frame),
     /** No zone read saw anything: to be read again. */

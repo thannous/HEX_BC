@@ -2,7 +2,7 @@ import "server-only";
 
 import { PDF_CROP_LIMITS, renderPdfPages, type PdfCropImage } from "@/lib/pdf/page-render-server";
 import type { Box } from "@/lib/takeoff/vectors/geometry";
-import type { TilePicture } from "./grid";
+import type { PageSize, TilePicture } from "./grid";
 import { OBJECT_READER } from "./reader";
 
 /**
@@ -16,8 +16,9 @@ export const OBJECT_RENDER_LIMITS = { maxInputBytes: 128 * 1024 * 1024, maxPages
  * `masks` in points of the displayed page. `droppedImages` above 0: the page embeds an image that could not be drawn,
  * anywhere on it, so no zone of the page may be read as empty (`zoneState`).
  */
-export async function drawPictures(pdf: Uint8Array, page: number, pictures: ReadonlyArray<{ picture: TilePicture; code?: string }>, masks: readonly Box[]) {
-  const crops = pictures.map(({ picture: { box, frame, scale }, code }) => ({ box, frame, scale, ...(code ? { code } : {}) }));
+export async function drawPictures(pdf: Uint8Array, page: number, pictures: ReadonlyArray<{ picture: Pick<TilePicture, "box" | "frame" | "scale">; code?: string; parts?: readonly Box[] }>,
+  masks: readonly Box[]) {
+  const crops = pictures.map(({ picture: { box, frame, scale }, code, parts }) => ({ box, frame, scale, ...(code ? { code } : {}), ...(parts ? { parts: [...parts] } : {}) }));
   const images: PdfCropImage[] = [];
   let droppedImages = 0;
   for (let from = 0; from < crops.length; from += PDF_CROP_LIMITS.count) {
@@ -31,6 +32,17 @@ export async function drawPictures(pdf: Uint8Array, page: number, pictures: Read
     }
   }
   return { images, droppedImages };
+}
+
+/**
+ * What is drawn in each part of a page, down to the faintest tint, on one small picture of it: known before anything is
+ * announced, for the price of opening the page once. A part left pure white is blank; one that is not may still prove
+ * blank once drawn large (`zoneState`).
+ */
+export async function inkOnPage(pdf: Uint8Array, page: number, size: PageSize, parts: readonly Box[], masks: readonly Box[]) {
+  const box = { x0: 0, y0: 0, x1: size.width, y1: size.height };
+  const { images: [image], droppedImages } = await drawPictures(pdf, page, [{ picture: { box, frame: box, scale: PDF_CROP_LIMITS.edgePx / Math.max(size.width, size.height) }, parts }], masks);
+  return { ink: image.partsInk!, droppedImages };
 }
 
 /**

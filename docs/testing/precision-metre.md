@@ -40,7 +40,9 @@ Pour les objets lus sur image : `npm run -s takeoff:bench:objects`, même
 dossier, références dans `truth/objects/`. `--prepare <dossier>` écrit images,
 demandes et coût prévu, sans rien envoyer. `--answers <fichier>` note les
 réponses par position, `--compare` donne l’écart avec un ancien rapport.
-`--fake` contrôle le banc sur une feuille fictive.
+`--fake` contrôle le banc sur une feuille fictive. Une lecture faite dans
+MergeOne se note aussi : son adresse, suivie de `?banc=<id>`, rend le fichier
+attendu par `--answers`.
 
 - **Compter les mètres en place** : bon réseau, bon diamètre, bon endroit.
   Le nombre de lignes à 10 % près trompe : allonger tout de 5 %, sans rien

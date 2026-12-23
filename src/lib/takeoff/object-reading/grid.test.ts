@@ -10,7 +10,7 @@ import { MM_PER_POINT, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 // - two parts of a sheet at two scales are shown at two sizes, or one covers the other;
 // - a point goes to another place on its way to the picture and back;
 // - a zone the masks cover entirely is sent, or one they cover in part is not;
-// - a scale read wrong makes thousands of zones.
+// - a scale read wrong makes thousands of zones, or a large site plan does, masked but for its building.
 
 const page = (widthMm: number, heightMm: number): PageSize => ({ width: widthMm / MM_PER_POINT, height: heightMm / MM_PER_POINT });
 const A0 = page(1189, 841), A1 = page(841, 594);
@@ -60,13 +60,22 @@ describe("the zones of a sheet", () => {
     }
   });
 
-  it("does not send a zone the masks cover, together or alone, and keeps one they cover in part", () => {
-    const [first, second] = ready(A1, [{ box: WHOLE_PAGE, denominator: 50 }]);
+  it("leaves out a zone the masks cover, together or alone, and keeps one they cover in part", () => {
+    const all = ready(A1, [{ box: WHOLE_PAGE, denominator: 50 }]), [first, second] = all;
     const [x0, y0, x1, y1] = first.frame, middle = (x0 + x1) / 2;
-    const masked = (masks: Parameters<typeof readingGrid>[2]) => ready(A1, [{ box: WHOLE_PAGE, denominator: 50 }], masks).filter((tile) => tile.masked).map(({ tile }) => tile);
-    expect(masked([[x0, y0, middle, y1], [middle - 0.01, y0, x1, y1]])).toEqual([first.tile]);
-    expect(masked([[x0, y0, middle, y1], [middle + 0.001, y0, x1, y1]])).toEqual([]);
-    expect(masked([[0, 0, 1, second.frame[3]]])).toEqual([0, 1, 2, 3, 4, 5]);
+    const frames = (masks: Parameters<typeof readingGrid>[2]) => ready(A1, [{ box: WHOLE_PAGE, denominator: 50 }], masks).map(({ frame }) => frame);
+    expect(frames([[x0, y0, middle, y1], [middle - 0.01, y0, x1, y1]])).toEqual(all.slice(1).map(({ frame }) => frame));
+    expect(frames([[x0, y0, middle, y1], [middle + 0.001, y0, x1, y1]])).toHaveLength(all.length);
+    expect(frames([[0, 0, 1, second.frame[3]]])).toEqual(all.slice(6).map(({ frame }) => frame));
+  });
+
+  it("holds the zones to read and no other of a site plan masked but for its building", () => {
+    const [x0, y0, x1, y1] = [0.4, 0.4, 0.5, 0.5];
+    const tiles = ready(A0, [{ box: WHOLE_PAGE, denominator: 500 }], [[0, 0, 1, y0], [0, y1, 1, 1], [0, y0, x0, y1], [x1, y0, 1, y1]]);
+    // Of 79 x 56: more than what is read back at once from the database, and than one drawing can be asked about.
+    expect(tiles).toHaveLength(9 * 6);
+    expect(tiles.map(({ tile }) => tile)).toEqual(tiles.map((_, index) => index));
+    expect(tileAt({ x: 0.45, y: 0.45 }, tiles)).not.toBeNull();
   });
 
   it("refuses a sheet of too many zones, unless its masks bring it back under the limit", () => {

@@ -20,16 +20,19 @@ with required_service_role_privileges(privilege_name) as (
 -- to the service role. Direct access to the private definitions is revoked.
 -- A confirmed external quote is append-only, even for the application server.
 -- Finance exposes a single checked write to the server, no direct table access.
+-- The sheets counted by a reader and their book are written by their checked functions only.
 select is(
   has_table_privilege('service_role', relation.oid, required.privilege_name),
   case when relation.relname='affaire_accepted_quotes' then required.privilege_name in ('SELECT', 'INSERT')
-    when relation.relname='takeoff_item_vertical_send_parts' then required.privilege_name='SELECT'
+    when relation.relname in ('takeoff_item_vertical_send_parts', 'takeoff_object_books', 'takeoff_object_readings',
+      'takeoff_object_reading_tiles') then required.privilege_name='SELECT'
     else relation.relname not in ('takeoff_personal_item_templates', 'finance_plans') end,
   format(
     'service_role %s %s on public.%I',
     case when relation.relname in ('takeoff_personal_item_templates', 'finance_plans')
       or (relation.relname='affaire_accepted_quotes' and required.privilege_name in ('UPDATE','DELETE'))
-      or (relation.relname='takeoff_item_vertical_send_parts' and required.privilege_name<>'SELECT') then 'does not receive' else 'keeps' end,
+      or (relation.relname in ('takeoff_item_vertical_send_parts', 'takeoff_object_books', 'takeoff_object_readings',
+        'takeoff_object_reading_tiles') and required.privilege_name<>'SELECT') then 'does not receive' else 'keeps' end,
     required.privilege_name,
     relation.relname
   )

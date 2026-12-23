@@ -12,16 +12,16 @@ export type NormalBox = readonly [x0: number, y0: number, x1: number, y1: number
 export type PageSize = { width: number; height: number };
 /** A part of the sheet drawn at one scale: the whole page, or a retained frame. */
 export type ReadingArea = { box: NormalBox; denominator: number };
-/** `masked`: the masks cover the whole frame, nothing of it is sent. */
-export type ReadingTile = { tile: number; frame: NormalBox; denominator: number; masked: boolean };
+export type ReadingTile = { tile: number; frame: NormalBox; denominator: number };
 
 /** Beyond it the sheet is not cut at all: a scale read wrong would make millions of zones. */
 const MAX_CELLS = 5_000;
 
 export const WHOLE_PAGE: NormalBox = [0, 0, 1, 1];
 
-/** What of a frame no mask covers, as boxes that do not overlap. */
-function uncovered(frame: NormalBox, masks: readonly NormalBox[]) {
+/** Whether the masks cover the whole of a frame, together or alone. */
+function covered(frame: NormalBox, masks: readonly NormalBox[]) {
+  // What no mask covers yet, as boxes that do not overlap.
   let left: NormalBox[] = [frame];
   for (const [mx0, my0, mx1, my1] of masks) {
     left = left.flatMap(([x0, y0, x1, y1]) => {
@@ -31,12 +31,12 @@ function uncovered(frame: NormalBox, masks: readonly NormalBox[]) {
         .filter((box) => box[2] > box[0] && box[3] > box[1]);
     });
   }
-  return left;
+  return left.length === 0;
 }
 
 const cells = (metres: number) => Math.max(1, Math.ceil(metres / OBJECT_READER.frameM - 1e-6));
 
-/** The zones of a sheet, area by area, row by row; or their number when there are too many to read. */
+/** The zones of a sheet, area by area, row by row, without those the masks cover; or their number when there are too many to read. */
 export function readingGrid(page: PageSize, areas: readonly ReadingArea[], masks: readonly NormalBox[] = []):
   { status: "ready"; tiles: ReadingTile[] } | { status: "too_many"; zones: number } {
   const grids = areas.map(({ box: [x0, y0, x1, y1], denominator }) => ({
@@ -52,11 +52,10 @@ export function readingGrid(page: PageSize, areas: readonly ReadingArea[], masks
     const xs = edges(x0, x1, columns), ys = edges(y0, y1, rows);
     for (let row = 0; row < rows; row += 1) for (let column = 0; column < columns; column += 1) {
       const frame: NormalBox = [xs[column], ys[row], xs[column + 1], ys[row + 1]];
-      tiles.push({ tile: tiles.length, frame, denominator, masked: uncovered(frame, masks).length === 0 });
+      if (!covered(frame, masks)) tiles.push({ tile: tiles.length, frame, denominator });
     }
   }
-  const zones = tiles.filter((tile) => !tile.masked).length;
-  return zones > OBJECT_READER.maxTiles ? { status: "too_many", zones } : { status: "ready", tiles };
+  return tiles.length > OBJECT_READER.maxTiles ? { status: "too_many", zones: tiles.length } : { status: "ready", tiles };
 }
 
 /** A picture of the page: its box and its frame in points, its size, and where the frame lies in its pixels. */

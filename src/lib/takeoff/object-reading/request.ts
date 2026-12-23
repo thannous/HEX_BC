@@ -1,15 +1,19 @@
 import "server-only";
 
-import { ANSWER_RULE, strictOpenAiSchema } from "@/lib/ai/access/openai-api";
+import { ANSWER_RULE, strictOpenAiSchema, type ApiKeyOrderedPart } from "@/lib/ai/access/openai-api";
 import { OPENAI_PRICE_TABLE } from "@/lib/ai/access/openai-pricing";
 import { tileAnswerSchema } from "./answer";
 import type { PromptPart } from "./prompt";
 import { OBJECT_READER } from "./reader";
 
+/** The parts as the key adapter takes them: the pictures are read at their own size. */
+export function orderedParts(parts: readonly PromptPart[]): ApiKeyOrderedPart[] {
+  return parts.map((part) => (part.type === "text" ? part : { type: "image", data: part.data, mimeType: "image/png", detail: OBJECT_READER.detail }));
+}
+
 /**
- * The exact body of one zone's request, as the member's key adapter (openai-api.ts) sends a structured call, with what
- * its transport does not carry yet: parts in order, the picture at its own size, and the end of the constant part.
- * Written by the bench, for a person to read or send; request.test.ts compares it with the adapter's own body.
+ * The exact body of one zone's request, as the member's key adapter (openai-api.ts) sends it. Written by the bench, for
+ * a person to read or send; request.test.ts compares it with the adapter's own body, byte for byte.
  */
 export function objectRequestBody(parts: readonly PromptPart[], kinds: readonly string[]) {
   const schema = strictOpenAiSchema(tileAnswerSchema(kinds));

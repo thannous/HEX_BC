@@ -95,6 +95,31 @@ describe("pictures of the crops mode", () => {
     expect(zone.inkPixels).toBe(50 * 100);
   });
 
+  it("counts the ink of each part, down to a hairline on a much smaller picture, after the masks", SPAWN, async () => {
+    const doc = await PDFDocument.load(await twoSquares());
+    doc.getPage(0).drawLine({ start: { x: 320, y: 300 }, end: { x: 380, y: 300 }, thickness: 0.01, color: rgb(0.8, 0.8, 0.8) });
+    const box = { x0: 0, y0: 0, x1: 600, y1: 400 };
+    const [page] = await pictures(await doc.save(), [{ box, scale: 0.5, frame: box, parts: [
+      { x0: 100, y0: 50, x1: 200, y1: 150 }, { x0: 300, y0: 50, x1: 400, y1: 150 }, { x0: 0, y0: 200, x1: 300, y1: 400 }, { x0: 350, y0: 200, x1: 600, y1: 400 }] }],
+      [{ x0: 390, y0: 240, x1: 510, y1: 360 }]);
+    expect(page.partsInk![0]).toBe(50 * 50);
+    expect(page.partsInk![1]).toBeGreaterThan(20);
+    expect(page.partsInk!.slice(2)).toEqual([0, 0]);
+  });
+
+  it("sees on a small picture of a large page a symbol drawn in shapes too thin to darken a pixel", SPAWN, async () => {
+    const doc = await PDFDocument.create(), size = { width: 5_669, height: 2_384 }, page = doc.addPage([size.width, size.height]);
+    // Strokes exported as filled shapes: a square of 23 points, its sides 0.03 point thick, in black then in light grey.
+    [[500, 0], [2_500, 0.8]].forEach(([left, grey]) => [[0, 0, 23, 0.03], [0, 23, 23, 0.03], [0, 0, 0.03, 23], [23, 0, 0.03, 23]].forEach(([x, y, width, height]) => {
+      page.drawRectangle({ x: left + x, y: 500 + y, width, height, color: rgb(grey, grey, grey) });
+    }));
+    const box = { x0: 0, y0: 0, x1: size.width, y1: size.height }, around = (x: number) => ({ x0: x - 200, y0: 1_600, x1: x + 200, y1: 2_100 });
+    const [whole, own] = await pictures(await doc.save(), [{ box, scale: 3_200 / size.width, frame: box, parts: [around(500), around(2_500), around(4_500)] },
+      { box: around(2_500), scale: 5, frame: around(2_500) }]);
+    expect(own.inkPixels).toBeGreaterThan(100);
+    expect(whole.partsInk!.map((ink) => ink > 0)).toEqual([true, true, false]);
+  });
+
   it("says for every picture that the page lacks an embedded image", SPAWN, async () => {
     const doc = await PDFDocument.create();
     const page = doc.addPage([600, 400]);
@@ -115,6 +140,7 @@ describe("pictures of the crops mode", () => {
       { mode: "crops" as const, crops: Array.from({ length: 9 }, () => crop) },
       { mode: "crops" as const, crops: [{ ...crop, scale: 40 }] },
       { mode: "crops" as const, crops: [{ ...crop, code: "A'B" }] },
+      { mode: "crops" as const, crops: [{ ...crop, parts: [{ x0: 5, y0: 5, x1: 5, y1: 9 }] }] },
       { mode: "crops" as const, crops: [crop], masks: [{ x0: 0, y0: 0, x1: Number.NaN, y1: 1 }] },
     ]) expect((await renderPdfPages(bytes, { pages: [1], image, limits })).status).toBe("failed");
   });
