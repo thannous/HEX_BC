@@ -17,9 +17,14 @@ const read = (text: string | null, complete = true) => readTileAnswer({ text, co
 describe("a zone's answer", () => {
   it("is read when its code, its points and its numbers agree, in the order given", () => {
     expect(read(answer())).toEqual({ state: "read", points: [
-      { kind: "wc", x: 500, y: 600, confidence: 0.9, rank: 0 }, { kind: "vanne", x: 900, y: 700, confidence: 0.3, rank: 1 }] });
+      { kind: "wc", x: 500, y: 600, confidence: 0.9, rank: 0 }, { kind: "vanne", x: 900, y: 700, confidence: 0.3, rank: 1, uncounted: true }] });
     expect(read(answer({ code: " j4xt " })).state).toBe("read");
     expect(read(answer({ objets: [], nombres: { wc: 0, vanne: 0 } }))).toEqual({ state: "read", points: [] });
+  });
+
+  it("keeps as doubts the less sure objects it places beyond the number it announces", () => {
+    const outcome = read(answer({ objets: [object("wc", 1, 1, 0.8), object("wc", 2, 2, 0.95), object("wc", 3, 3, 0.9)], nombres: { wc: 2, vanne: 0 } }));
+    expect(outcome.state === "read" && outcome.points.map(({ uncounted }) => uncounted ?? false)).toEqual([true, false, false]);
   });
 
   it.each([

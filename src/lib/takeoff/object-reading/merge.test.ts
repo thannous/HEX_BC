@@ -99,6 +99,11 @@ describe("what is asked", () => {
     expect(mergeTiles([reading], PAGE, 0.3).objects.map(({ doubt }) => doubt)).toEqual([null, null]);
   });
 
+  it("asks an object its zone placed and did not count, however sure", () => {
+    const reading = zone(0, [["wc", 2, 2]]);
+    expect(seen(merge({ ...reading, points: reading.points.map((point) => ({ ...point, uncounted: true })) }))).toEqual([["wc", 2, 2, "confidence", 0]]);
+  });
+
   it("asks the less sure of two names for one place, except a heater drawn under a sink", () => {
     expect(seen(merge(zone(0, [["wc", 2, 2, 0.8], ["lavabo", 2.05, 2]])))).toEqual([["wc", 2, 2, "other_kind", 0], ["lavabo", 2.05, 2, null, 0]]);
     expect(seen(merge(zone(0, [["evier", 2, 2], ["chauffe-eau", 2.05, 2, 0.8]]))).map((object) => object[3])).toEqual([null, null]);
@@ -130,7 +135,9 @@ describe("against the marks an item already has", () => {
     expect(left(mark("wc", 6 + OBJECT_MERGE.knownMarkM + 0.01, 2))).toEqual([2, 2.4, 6]);
   });
 
-  it("lets one mark stand for one find only", () => {
+  it("lets one mark stand for one find only, and gives each find a mark when there is a way", () => {
     expect(left(mark("wc", 2.2, 2))).toHaveLength(2);
+    // The first find's nearest mark is the only one in reach of the second.
+    expect(left(mark("wc", 2.15, 2), mark("wc", 1.75, 2))).toEqual([6]);
   });
 });

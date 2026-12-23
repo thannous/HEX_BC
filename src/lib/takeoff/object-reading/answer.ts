@@ -7,7 +7,7 @@ import type { TileReply } from "./reader";
  * A zone's answer: its schema, and whether it can be trusted as a reading. A zone is read only when the code printed in
  * its margin came back, the answer is whole, its points lie in the picture and no kind announces more objects than it
  * has points. Anything else is « Non lue », never zero. A kind may announce fewer objects than it has points: the
- * others are doubts.
+ * less sure ones beyond that number are doubts, whatever their confidence says.
  */
 
 const MAX_OBJECTS = 300;
@@ -21,8 +21,8 @@ export function tileAnswerSchema(kinds: readonly string[]) {
 }
 export type TileAnswer = z.infer<ReturnType<typeof tileAnswerSchema>>;
 
-/** `x`, `y` in the pixels of the zone's picture. `rank`: its place in the answer. */
-export type TilePoint = { kind: string; x: number; y: number; confidence: number; rank: number };
+/** `x`, `y` in the pixels of the zone's picture. `rank`: its place in the answer. `uncounted`: placed, and left out of the number announced. */
+export type TilePoint = { kind: string; x: number; y: number; confidence: number; rank: number; uncounted?: true };
 /** Why a zone is not read. The runner adds its own: the picture lacks an image, the reading was stopped. */
 export type UnreadReason = "truncated" | "invalid" | "contradiction" | "code" | "lost" | "image_missing" | "stopped";
 export type TileOutcome = { state: "read"; points: TilePoint[] } | { state: "unread"; reason: UnreadReason };
@@ -46,7 +46,11 @@ export function readTileAnswer(reply: Pick<TileReply, "text" | "complete">, expe
   const placed = new Map<string, number>();
   for (const { sorte } of objets) placed.set(sorte, (placed.get(sorte) ?? 0) + 1);
   if (expected.kinds.some((kind) => nombres[kind] > (placed.get(kind) ?? 0))) return unread("contradiction");
-  return { state: "read", points: objets.map(({ sorte, x, y, confiance }, rank) => ({ kind: sorte, x, y, confidence: confiance, rank })) };
+  const points = objets.map(({ sorte, x, y, confiance }, rank): TilePoint => ({ kind: sorte, x, y, confidence: confiance, rank }));
+  for (const kind of placed.keys()) {
+    for (const point of points.filter((other) => other.kind === kind).sort((a, b) => b.confidence - a.confidence).slice(nombres[kind])) point.uncounted = true;
+  }
+  return { state: "read", points };
 }
 
 /**
