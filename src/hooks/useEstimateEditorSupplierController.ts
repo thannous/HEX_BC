@@ -606,17 +606,18 @@ export function useEstimateEditorSupplierController({
     applyingRef.current = true;
     const generation = ++requestGenerationRef.current;
     writeDialog(targetVersionId, { error: null, isApplying: true });
-    const operation = beginItemsOperation((previous) =>
-      previous.map((item) => updatedById.get(item.id) ?? item)
-    );
-    if (!isItemsOperationCurrent(operation)) return;
-    const updates = updatedLines.map((item) => ({
-      id: item.id,
-      updates: isV3
-        ? { unit_price_ht_cents: item.unit_price_ht_cents, selected_supplier_price_id: item.selected_supplier_price_id }
-        : buildEstimateItemUpdatePayload(item),
-    }));
+    let operation: ReturnType<typeof beginItemsOperation> | undefined;
     try {
+      operation = beginItemsOperation((previous) =>
+        previous.map((item) => updatedById.get(item.id) ?? item)
+      );
+      if (!isItemsOperationCurrent(operation)) return;
+      const updates = updatedLines.map((item) => ({
+        id: item.id,
+        updates: isV3
+          ? { unit_price_ht_cents: item.unit_price_ht_cents, selected_supplier_price_id: item.selected_supplier_price_id }
+          : buildEstimateItemUpdatePayload(item),
+      }));
       const result = isV3
         ? {
             versionToken: await writeEstimateV3SupplierPreselection(
@@ -648,11 +649,11 @@ export function useEstimateEditorSupplierController({
     } catch (caught) {
       if (
         !isCurrentRoute(targetVersionId) ||
-        requestGenerationRef.current !== generation || !isItemsOperationCurrent(operation)
+        requestGenerationRef.current !== generation || (operation && !isItemsOperationCurrent(operation))
       ) {
         return;
       }
-      rollbackItems(operation);
+      if (operation) rollbackItems(operation);
       const isConflict = handleVersionConflict(caught, {
         persistDraft: true,
       });
