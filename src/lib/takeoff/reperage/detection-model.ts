@@ -10,7 +10,10 @@ const stamp = z.object({ id: z.uuid(), revision: z.int().positive() });
 const passage = z.object({
   point,
   framePoint: point,
-  kind: z.enum(["arrow", "ring"]),
+  // A circle is a riser drawn at its true width: its tags say that it goes on through the ceiling, comes from the floor.
+  kind: z.enum(["arrow", "ring", "circle"]),
+  up: z.boolean().optional(),
+  down: z.boolean().optional(),
   label: z.string().nullable(),
   nature: z.string(),
   number: z.string().nullable(),

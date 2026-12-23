@@ -90,7 +90,7 @@ type Vote = { pen: number; outer: number; label: SizedLabel; pair: LabelledPair 
 const familyOfLabel = (block: LabelBlock) => { const fluid = fluidOf(block); return fluid === null ? null : familyOf(fluid); };
 const sizeKey = (block: LabelBlock) => JSON.stringify([fluidOf(block), block.label.dn, block.label.notation, block.label.material]);
 
-const named = (fluid: string | null) => ({ fluid, network: NETWORK_CODES.find((code) => code === fluid) ?? null });
+export const named = (fluid: string | null) => ({ fluid, network: NETWORK_CODES.find((code) => code === fluid) ?? null });
 function identityOf(key: string): TubeIdentity {
   const [fluid, dn, notation, material] = JSON.parse(key) as [string | null, number, SizeNotation | null, MaterialCode | null];
   return { ...named(fluid), dn, notation, material };

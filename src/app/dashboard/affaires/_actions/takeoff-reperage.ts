@@ -4,9 +4,12 @@ import { z } from "zod";
 import { ApiError, unprocessableEntity } from "@/lib/http/api-response";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
-import { pageIdentity, type Page } from "@/lib/takeoff/reperage/model";
+import { pageIdentity, riserHeightsRequest, type Page, type RiserHeights } from "@/lib/takeoff/reperage/model";
+import { withRiserRuns } from "@/lib/takeoff/reperage/riser-register";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { inspectSheet, verifiedScale, pageUrl, readReperage, writeError } from "@/lib/takeoff/reperage/server";
+import { toRegisterPayload } from "@/lib/takeoff/vertical-register";
+import { loadTakeoffVerticalRegister } from "@/lib/takeoff/vertical-register-server";
 import type { Json } from "@/types/database";
 
 const failureMessage = "Impossible de terminer cette étape. Rechargez le plan de repérage puis réessayez.";
@@ -85,19 +88,26 @@ export async function writeReperage(
   });
 }
 
-export async function confirmDetectedVerticals(project: string, ops: Json) {
+/** The confirmed verticals: their marks, and the tronçons of the risers with them, all written or none. */
+export async function confirmDetectedVerticals(project: string, ops: Json, heights: RiserHeights[] = []) {
   return runReperageAction(async () => {
     const ctx = await getAuthenticatedContext();
-    const { error } = await ctx.supabase.rpc("confirm_takeoff_detected_verticals", {
-      p_project_id: z.uuid().parse(project),
-      p_ops: ops,
-    });
+    const args = { p_project_id: z.uuid().parse(project), p_ops: ops };
+    const risers = riserHeightsRequest.parse(heights);
+    let result;
+    if (risers.length) {
+      // Rebuilt from the rubric as stored: the writer refuses it when that is no longer the one the screen read.
+      const { shafts, verticals } = toRegisterPayload(withRiserRuns(await loadTakeoffVerticalRegister({ projectId: project }), risers));
+      result = await ctx.supabase.rpc("confirm_takeoff_risers", { ...args, p_shafts: shafts, p_verticals: verticals });
+    } else result = await ctx.supabase.rpc("confirm_takeoff_detected_verticals", args);
+    const { error } = result;
     if (error?.code === "PGRST202")
       throw new ApiError({
         status: 503,
         code: "SCHEMA_REQUIRED",
         message: "La confirmation des verticales détectées est temporairement indisponible.",
       });
+    if (error?.code === "57014") throw unprocessableEntity("Trop de colonnes à la fois : rien n’est écrit. Ajoutez-les en plusieurs fois.");
     if (error?.message === "REPERAGE_ALLOWANCE_EXISTS" || error?.message === "REPERAGE_ROUTE")
       throw unprocessableEntity(
         (error.details ? error.details + " · " : "") +

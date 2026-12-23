@@ -4,9 +4,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { confirmDetectedVerticals, loadReperage } from "@/app/dashboard/affaires/_actions/takeoff-reperage";
+import { loadTakeoffVerticalRegisterAction } from "@/app/dashboard/affaires/_actions/takeoff-vertical-register";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
-import { normalizeVerticalNature, normalizeVerticalNumber } from "@/lib/takeoff/vertical-register";
+import {
+  frenchMetres,
+  normalizeVerticalNature,
+  normalizeVerticalNumber,
+  type StoredVerticalRegister,
+} from "@/lib/takeoff/vertical-register";
 import { detectionResult } from "@/lib/takeoff/reperage/detection-model";
 import {
   chainPassages,
@@ -16,6 +22,8 @@ import {
   type LocatedPassage,
   type PassageChain,
 } from "@/lib/takeoff/reperage/chain-passages";
+import { chainRisers, riserMetres, riserSpec, type RiserChain } from "@/lib/takeoff/reperage/chain-risers";
+import { giveNumbers, numberRisers, riserEntries, riserHeights, sharedSpots, type RiserEntry } from "@/lib/takeoff/reperage/riser-register";
 import {
   calageOf,
   identity,
@@ -27,6 +35,7 @@ import {
   type Reperage,
 } from "@/lib/takeoff/reperage/model";
 import type { Point } from "@/lib/takeoff/reperage/frame";
+import { DetectedRisers } from "./DetectedRisers";
 
 export type DetectionOverlay = { point: Point; name: string };
 type Props = {
@@ -40,11 +49,21 @@ type Props = {
   received: (data: Reperage | null) => void;
   children: (overlay: DetectionOverlay[], panel: ReactNode) => ReactNode;
 };
-type Suggestion = PassageChain & {
+type Suggestion = (PassageChain | RiserChain) & {
   // A manual edit preserves the reading and viewport, but requires a fresh selection.
   checkedAgainst: Reperage | null;
   note: string | null;
   key: number;
+  /** Its number is a free one the detection gave, not one read, typed or already in the rubric. */
+  given: boolean;
+};
+const isRiser = <C extends PassageChain>(c: C): c is C & RiserChain => "runs" in c;
+/** A circle with a single tag: nothing to count, shown on demand. */
+const single = (c: PassageChain | RiserChain) => isRiser(c) && !c.runs.length;
+const total = (entries: RiserEntry[]) => entries.reduce((sum, { runs }) => sum + riserMetres(runs), 0);
+const unique = (values: (string | null)[]) => {
+  const seen = [...new Set(values.filter(Boolean))];
+  return seen.length === 1 ? seen[0] : null;
 };
 const offsetCount = (n: number) => n + (n > 1 ? " dévoiements" : " dévoiement");
 
@@ -108,25 +127,64 @@ function describe(c: Suggestion, data: Reperage) {
     done,
     stale,
     blocked,
+    /** The passages it would mark. */
+    passages: c.passages.filter((_, i) => !marks[i].same),
   };
 }
+type Proposal = RiserEntry | ReturnType<typeof describe>;
 export function DetectedPassages({ project, data, level, plan, busy, run, reload, received, children }: Props) {
   const [scope, setScope] = useState("level");
   const [items, setItems] = useState<Suggestion[]>([]);
   const [status, setStatus] = useState("");
+  const [showSingles, setShowSingles] = useState(false);
+  // The rubric the risers were compared with, and every riser read, whatever has been added since.
+  const [compared, setCompared] = useState<{ register: StoredVerticalRegister; read: RiserChain[] } | null>(null);
   const ref = referenceOf(data, level.building);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   const update = (key: number, patch: Partial<Suggestion>) =>
     setItems((all) => all.map((c) => (c.key === key ? { ...c, ...patch } : c)));
-  const described = useMemo(() => new Map(items.map((c) => [c.key, describe(c, data)])), [items, data]);
+  const described = useMemo(
+    () => new Map(items.filter((c) => !isRiser(c)).map((c) => [c.key, describe(c, data)])),
+    [items, data],
+  );
   const describedOf = (c: Suggestion) => described.get(c.key)!;
-  const eligible = items.filter((c) => !describedOf(c).blocked);
+  const entries = useMemo(() => {
+    const risers = items.filter(isRiser);
+    const told = compared && ref ? riserEntries(risers, { ...compared, data, frame: ref }) : [];
+    return new Map(told.map((entry, i) => [risers[i].key, entry]));
+  }, [items, data, compared, ref]);
+  const entryOf = (c: Suggestion) => entries.get(c.key)!;
+  const singles = items.filter(single).length;
+  const shown = showSingles ? items : items.filter((c) => !single(c));
+  const proposalOf = (c: Suggestion): Proposal => (isRiser(c) ? entryOf(c) : describedOf(c));
+  const nameOf = (c: Suggestion) => proposalOf(c).name;
+  const eligible = shown.filter((c) => !proposalOf(c).blocked);
   const selected = eligible.filter((c) => c.checkedAgainst === data);
   const names = selected.filter((c) => c.number).map((c) => c.nature + "." + c.number);
   const repeatedName = names.find((name, index) => names.indexOf(name) !== index);
+  const spotsOf = (list: Suggestion[]) => (ref ? sharedSpots(list.map(proposalOf), ref) : new Map<Proposal, Proposal>());
+  const spots = spotsOf(shown);
+  const [clash] = spotsOf(selected);
+  /** Ticks what leaves no question: one proposal per name and per spot. */
+  function checkAll() {
+    const taken = new Set<string>();
+    setItems(
+      items.map((c) => {
+        const { name, blocked } = proposalOf(c);
+        const clear = isRiser(c)
+          ? !c.doubt && !entryOf(c).questions.length && !taken.has(name)
+          : !describedOf(c).marks.some((m) => !m.same && m.other);
+        if (blocked || !clear || spots.has(proposalOf(c))) return { ...c, checkedAgainst: null };
+        taken.add(name);
+        return { ...c, checkedAgainst: data };
+      }),
+    );
+  }
   async function detect() {
     setItems([]);
+    setCompared(null);
+    setShowSingles(false);
     const task = new AbortController();
     controller.current = task;
     const sheets = new Map<string, { cal: NonNullable<ReturnType<typeof calageOf>>; levels: Level[] }>();
@@ -197,15 +255,26 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
         for (const l of levels)
           for (const candidate of answer.candidates) passages.push({ ...candidate, level: l, calage: cal });
       }
-      const chains = chainPassages(passages, ref?.frame_denominator ?? null);
-      setItems(chains.map((c, key) => ({ ...c, key, checkedAgainst: null, note: null })));
+      const symbols = chainPassages(
+        passages.filter((p) => p.kind !== "circle"),
+        ref?.frame_denominator ?? null,
+      );
+      const circles = passages.filter((p) => p.kind === "circle");
+      const risers = circles.length ? await countedRisers(circles, symbols) : [];
+      const found = [...risers.map(({ c, entry }) => ({ ...c, given: !!c.number && !entry.vertical })), ...symbols.map((c) => ({ ...c, given: false }))];
+      setItems(found.map((c, key) => ({ ...c, key, checkedAgainst: null, note: null })));
+      const proposed = symbols.length + risers.filter(({ c, entry }) => !single(c) && !entry.done).length;
+      const added = risers.map(({ entry }) => entry).filter((entry) => !entry.blocked);
+      const doubtful = total(added.filter((entry) => entry.questions.length));
       setStatus(
         [
-          sheets.size
-            ? chains.length + (chains.length > 1 ? " propositions" : " proposition")
-            : "Aucune feuille validée à détecter.",
+          sheets.size ? proposed + (proposed > 1 ? " propositions" : " proposition") : "Aucune feuille validée à détecter.",
+          total(added) && frenchMetres(total(added)) + " m",
+          doubtful && "dont " + frenchMetres(doubtful) + " m à vérifier",
           ...notices,
-        ].join(" · "),
+        ]
+          .filter(Boolean)
+          .join(" · "),
       );
     } catch (error) {
       setStatus(task.signal.aborted ? "Détection annulée." : "Détection interrompue.");
@@ -214,15 +283,35 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
       controller.current = null;
     }
   }
+  /** The risers beside the rubric as it is now, with the altitudes of its levels: the certain ones first. */
+  async function countedRisers(circles: LocatedPassage[], symbols: PassageChain[]) {
+    const register = unwrapTakeoffActionResult(await loadTakeoffVerticalRegisterAction(project));
+    if (!ref || register.stack_revision !== data.stack_revision || register.revision !== data.register_revision) {
+      await reload();
+      throw Error("Le repérage a changé entre-temps. Relancez la détection.");
+    }
+    const rank = (c: RiserChain) => (!c.runs.length ? 2 : c.doubt ? 1 : 0);
+    const chains = chainRisers(circles, register.levels, ref.frame_denominator).sort(
+      (left, right) => rank(left) - rank(right) || left.nature.localeCompare(right.nature),
+    );
+    setCompared({ register, read: chains });
+    const context = { data, register, frame: ref };
+    const numbered = numberRisers(chains, context, symbols.flatMap((c) => (c.number ? c.nature + "." + c.number : [])));
+    return riserEntries(numbered, { ...context, read: chains }).map((entry, i) => ({ c: numbered[i], entry }));
+  }
   async function confirm(group: Suggestion[]) {
     if (!ref || !group.length) return;
-    const verticals = group.map((c) => {
-      const { vertical, marks, blocked, offsets, extra, note } = describedOf(c);
+    const spec = (c: Suggestion) =>
+      isRiser(c)
+        ? riserSpec(c)
+        : { material: unique(c.passages.map((p) => p.material)), diameter: unique(c.passages.map((p) => p.diameter)) };
+    const verticals = group.flatMap((c) => {
+      const riser = isRiser(c) ? entryOf(c) : null;
+      const { vertical, blocked } = riser ?? describedOf(c);
       if (blocked) throw Error("Vérifiez les passages sélectionnés.");
-      const unique = (values: (string | null)[]) => {
-        const seen = [...new Set(values.filter(Boolean))];
-        return seen.length === 1 ? seen[0] : null;
-      };
+      const { marks, offsets, extra, note } = riser ? { marks: [], offsets: [], extra: 0, note: null } : describedOf(c);
+      const passages = riser?.passages ?? c.passages;
+      if (!passages.length) return [];
       return {
         nature: c.nature,
         number: c.number,
@@ -230,9 +319,8 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
         offset_count: offsets.length,
         extra_m: extra,
         extra_note: note || null,
-        material: unique(c.passages.map((p) => p.material)),
-        diameter: unique(c.passages.map((p) => p.diameter)),
-        marks: c.passages.map((p, i) => ({
+        ...spec(c),
+        marks: passages.map((p, i) => ({
           level_id: p.level.id,
           page: identity(p.calage),
           calage: stamp(p.calage),
@@ -240,25 +328,41 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
             x: p.point.x / p.calage.page_width_pt,
             y: p.point.y / p.calage.page_height_pt,
           },
-          expect: marks[i].same ? stamp(marks[i].same!) : null,
+          expect: marks[i]?.same ? stamp(marks[i].same!) : null,
         })),
       };
     });
-    const result = await confirmDetectedVerticals(project, {
-      building: level.building,
-      frame: stamp(ref),
-      register_revision: data.register_revision,
-      stack_revision: data.stack_revision,
-      verticals,
-    });
-    if (!result.ok && result.error.code === "REPERAGE_CONFLICT") {
+    const heights = group.flatMap((c) => (isRiser(c) ? riserHeights(c, entryOf(c)) : []));
+    const result = await confirmDetectedVerticals(
+      project,
+      {
+        building: level.building,
+        fingerprint: data.resets[level.building]?.fingerprint ?? null,
+        frame: stamp(ref),
+        register_revision: data.register_revision,
+        stack_revision: data.stack_revision,
+        verticals,
+      },
+      heights,
+    );
+    // A failure may only be an answer that was lost: what is stored tells whether the confirmation went through.
+    if (
+      !result.ok &&
+      (result.error.code === "REPERAGE_CONFLICT" ||
+        unwrapTakeoffActionResult(await loadReperage(project))?.register_revision !== data.register_revision)
+    ) {
       await reload();
       throw Error("La rubrique a changé : relancez la détection.");
     }
     unwrapTakeoffActionResult(result);
     let next: Reperage | null;
     try {
-      next = unwrapTakeoffActionResult(await loadReperage(project));
+      const [plan, register] = await Promise.all([
+        loadReperage(project),
+        compared && loadTakeoffVerticalRegisterAction(project),
+      ]);
+      next = unwrapTakeoffActionResult(plan);
+      if (compared && register) setCompared({ ...compared, register: unwrapTakeoffActionResult(register) });
     } catch {
       setItems([]);
       throw Error("Confirmation enregistrée. Rechargez le repérage pour voir les nouveaux repères.");
@@ -272,7 +376,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
       next &&
       next.can_write &&
       next.stack_revision === data.stack_revision &&
-      next.register_revision === data.register_revision + 1 &&
+      next.register_revision === data.register_revision + (heights.length ? 1 : 0) + (verticals.length ? 1 : 0) &&
       next.marks.length === data.marks.length + expectedNewMarks &&
       data.marks.every((m) => markRevisions.get(m.id) === m.revision) &&
       next.calages.length === data.calages.length &&
@@ -280,17 +384,21 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
         (c) =>
           calages.get(c.id)?.revision === c.revision && calages.get(c.id)?.frame_denominator === c.frame_denominator,
       );
-    setItems(sameContext ? items.filter((c) => !group.includes(c)).map((c) => ({ ...c, checkedAgainst: null })) : []);
+    const left = items.filter((c) => !group.includes(c)).map((c) => ({ ...c, checkedAgainst: null }));
+    // Another row may have just taken a number that was only given to this one: it takes the next, never that vertical.
+    const names = next?.verticals.map((v) => v.name) ?? [], carried = (c: Suggestion) => c.nature + "." + c.number;
+    giveNumbers(left.filter((c) => c.given && names.includes(carried(c))), [...names, ...left.map(carried)]);
+    setItems(sameContext ? left : []);
     setStatus(
       sameContext
         ? "Confirmation enregistrée."
         : "Confirmation enregistrée. Le repérage a changé, relancez la détection.",
     );
   }
-  const overlays = items.flatMap((c) =>
+  const overlays = shown.flatMap((c) =>
     c.passages
       .filter((p) => p.level.id === level.id && pageKey(p.calage) === pageKey(plan))
-      .map((p) => ({ point: p.point, name: describedOf(c).name })),
+      .map((p) => ({ point: p.point, name: nameOf(c) })),
   );
   const panel = data.can_write && ref && (
     <section aria-label="Détection des verticales" className="space-y-2">
@@ -317,32 +425,43 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
         {status}
         {!ref.frame_denominator && " · échelle inconnue : passages présentés niveau par niveau"}
       </p>
-      {items.length > 0 && (
+      {singles > 0 && (
+        <label className="block">
+          <input type="checkbox" checked={showSingles} onChange={(e) => setShowSingles(e.target.checked)} /> À vérifier :{" "}
+          {singles} {singles > 1 ? "cercles" : "cercle"} à une seule étiquette, non {singles > 1 ? "comptés" : "compté"}
+        </label>
+      )}
+      {shown.length > 0 && (
         <>
-          <Button
-            variant="outline"
-            disabled={busy || !eligible.length}
-            onClick={() =>
-              setItems(
-                items.map((c) => {
-                  const { marks, blocked } = describedOf(c);
-                  return {
-                    ...c,
-                    checkedAgainst: !blocked && !marks.some((m) => !m.same && m.other) ? data : null,
-                  };
-                }),
-              )
-            }
-          >
+          <Button variant="outline" disabled={busy || !eligible.length} onClick={checkAll}>
             Tout cocher
           </Button>{" "}
-          <Button disabled={busy || !selected.length || !!repeatedName} onClick={() => run(() => confirm(selected))}>
+          <Button disabled={busy || !selected.length || !!repeatedName || !!clash} onClick={() => run(() => confirm(selected))}>
             Ajouter la sélection ({selected.length})
           </Button>
           {repeatedName && (
             <p>Plusieurs propositions portent le nom {repeatedName}. Choisissez-en une ou corrigez leurs numéros.</p>
           )}
-          <div className="overflow-auto">
+          {clash && (
+            <p>
+              {clash[1].name} et {clash[0].name} sont au même endroit. Gardez-en une.
+            </p>
+          )}
+          {shown.some(isRiser) && (
+            <DetectedRisers
+              rows={shown.filter(isRiser).map((c) => ({
+                key: c.key,
+                riser: c,
+                entry: entryOf(c),
+                checked: !entryOf(c).blocked && c.checkedAgainst === data,
+              }))}
+              spots={spots}
+              busy={busy}
+              onCheck={(key, checked) => update(key, { checkedAgainst: checked ? data : null })}
+              onNumber={(key, number) => update(key, { number, given: false, checkedAgainst: null })}
+            />
+          )}
+          <div className="overflow-auto" hidden={shown.every(isRiser)}>
             <table className="data-table sheet-table">
               <thead>
                 <tr>
@@ -352,7 +471,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                 </tr>
               </thead>
               <tbody>
-                {items.map((c) => {
+                {shown.filter((c) => !isRiser(c)).map((c) => {
                   const { name, vertical, marks, done, stale, blocked, gaps, offsets, extra, note } = describedOf(c);
                   return (
                     <tr key={c.key}>
@@ -367,6 +486,9 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                           />{" "}
                           {name} (proposé)
                         </label>
+                        {spots.has(describedOf(c)) && (
+                          <div>Au même endroit que {spots.get(describedOf(c))!.name} : une seule des deux.</div>
+                        )}
                         <div>
                           {c.passages[0].level.level}
                           {c.passages.length > 1 && " → " + c.passages.at(-1)!.level.level}

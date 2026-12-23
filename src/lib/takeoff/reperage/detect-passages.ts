@@ -10,7 +10,9 @@ import {
   type Point,
 } from "../vectors/geometry";
 import { BAND_MAX_PT } from "../vectors/measure-tolerances";
-import { isNetworkToken } from "../vectors/vocabulary";
+import { MATERIALS } from "../trade-keys";
+import { isNetworkToken, printedSize } from "../vectors/vocabulary";
+import { readPageRisers } from "../vectors/pipeline";
 import { buildPageModel } from "../vectors/page-model";
 import { withoutTerminalSymbols, type TerminalMark } from "../vectors/terminal-symbols";
 import { affine, type Frame } from "./frame";
@@ -45,6 +47,10 @@ function readLabel(text: string, codes: Map<string, string>) {
     material: /\b(PVC|PEHD|PER|CUIVRE|ACIER|FONTE|INOX|MULTICOUCHE)\b/u.exec(clean)?.[1] ?? null,
   };
 }
+
+/** The nature a network's name gives in the rubric: letters and digits, 8 at most (« EU/EV » : EUEV). */
+const natureOf = (fluid: string) =>
+  fluid.normalize("NFD").toUpperCase().replace(/[^A-Z0-9]/gu, "").slice(0, 8) || "?";
 
 /** Visible geometry only. Two short wings on opposite sides of the same oblique leader
  * identify an arrowhead, including the sides of a filled triangle. Ink colour has no semantic meaning. */
@@ -253,5 +259,25 @@ export function detectPassages(
               : null,
     });
   }
-  return candidates;
+  // Where the sheet draws its risers at their true width, their circles and tags name them. Of the symbols, only a
+  // numbered one away from them still tells something: the others are drops, elbows and arrows of anything else.
+  const risers = readPageRisers(model).filter(({ up, down }) => up || down);
+  check();
+  if (!risers.length) return candidates;
+  return [
+    ...risers.map(({ x, y, fluid, dn, notation, material, up, down }): Passage => ({
+      kind: "circle",
+      up,
+      down,
+      point: { x, y },
+      framePoint: projectSheetPoint(affine(frame), { x, y }),
+      label: null,
+      nature: natureOf(fluid ?? ""),
+      number: null,
+      diameter: printedSize(dn, notation),
+      material: material && (MATERIALS[material].aliases[0]?.toUpperCase() ?? material),
+      warning: null,
+    })),
+    ...candidates.filter((p) => p.number && !risers.some((riser) => distance(riser, p.point) <= 20)),
+  ];
 }

@@ -1,6 +1,14 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { detectPassages } from "./detect-passages";
 import type { VectorPageExtraction } from "../vectors/extraction";
+import type { Riser } from "../vectors/tubes/risers";
+
+// The circles themselves are read in read-tubes.test.ts, on pages drawn at their true width.
+const page = vi.hoisted(() => ({ risers: [] as Riser[] }));
+vi.mock("../vectors/pipeline", () => ({ readPageRisers: () => page.risers }));
+afterEach(() => {
+  page.risers = [];
+});
 
 const frame = { a: 1, b: 0, tx: 10, ty: 20 };
 function sheet(paths: number[][], label = "", x = 117, y = 116, color = "#000000"): VectorPageExtraction {
@@ -114,4 +122,21 @@ it("lit un libellé sur deux lignes comme un seul libellé", () => {
 it("lit un code réseau métier et les extensions alphanumériques de la rubrique", () => {
   expect(detectPassages(sheet(arrow, "RECS.2"), frame)[0]).toMatchObject({ nature: "RECS", number: "2" });
   expect(detectPassages(sheet(arrow, "NX5.3"), frame, ["NX5"])[0]).toMatchObject({ nature: "NX5", number: "3" });
+});
+
+it("propose les cercles étiquetés de la feuille à la place de ses symboles sans numéro", () => {
+  const riser = { x: 200, y: 80, fluid: "EU/EV", network: "EUV", dn: 100, notation: "DN", material: "fonte", outer: 110, up: true, down: false } as const;
+  page.risers = [riser, { ...riser, x: 240, up: false }];
+  const passages = detectPassages(sheet(arrow, "EU Ø100"), frame);
+  expect(passages).toEqual([
+    {
+      kind: "circle", up: true, down: false, point: { x: 200, y: 80 }, framePoint: { x: 210, y: 100 },
+      label: null, nature: "EUEV", number: null, diameter: "DN 100", material: "FONTE", warning: null,
+    },
+  ]);
+  expect(detectPassages(sheet(arrow, "EU.3 PVC Ø100"), frame)).toMatchObject([{ kind: "circle" }, { kind: "arrow", number: "3" }]);
+  page.risers = [{ ...riser, x: 105, y: 105 }];
+  expect(detectPassages(sheet(arrow, "EU.3 PVC Ø100"), frame)).toMatchObject([{ kind: "circle" }]);
+  page.risers = [{ ...riser, up: false }];
+  expect(detectPassages(sheet(arrow, "EU.3 PVC Ø100"), frame)).toMatchObject([{ kind: "arrow" }]);
 });
