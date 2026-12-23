@@ -1,7 +1,9 @@
+import { PDFDocument, PDFName } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import type { VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
+import { extractVectorPage, type VectorPageExtraction, type VectorPath, type VectorText } from "@/lib/takeoff/vectors/extraction";
 import { isRasterExtraction, isScannedPage } from "@/lib/takeoff/vectors/page-images";
+import { vectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
 // Pages covered by images (page-images.ts). What could go wrong, written before the tests:
@@ -9,11 +11,15 @@ import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 // - a scan with the text layer of an OCR, a frame and a few marks is measured from those marks;
 // - a scan under strokes nobody sees (near-white), or stroked in one corner, is taken for a drawing;
 // - a room of that drawing is filled between the few walls stroked over the picture, which holds the others.
+// Pages whose letters are drawn, as filled outlines or as strokes (hasDrawnLetters):
+// - such a page is stored as any other, and the screen cannot say why nothing is measured on it;
+// - a sheet with few drawn letters is not told as the other sheets of its file are;
+// - a plan with its texts and many marks, a scan or a page almost empty is said to have drawn letters.
 // Every page is fictional.
 
 /** An A3 page covered by a picture: labels and grey hatches spread over it, or not, one blue pipe, and a room of 4 m by 3 m at 1/50 when asked. */
-function page(options: { coverage?: number; labels?: boolean; strokes?: number; color?: string; corner?: boolean; room?: boolean } = {}): VectorPageExtraction {
-  const { coverage = 1, labels = true, strokes = 1_600, color = "#606060", corner = false, room = false } = options;
+function page(options: { coverage?: number; labels?: boolean; strokes?: number; color?: string; corner?: boolean; room?: boolean; fills?: number } = {}): VectorPageExtraction {
+  const { coverage = 1, labels = true, strokes = 1_600, color = "#606060", corner = false, room = false, fills = 0 } = options;
   const paths: VectorPath[] = [], coordinates: number[] = [];
   const add = (group: number, ...points: number[]) => {
     paths.push({ group, start: coordinates.length / 2, count: 2, closed: false });
@@ -37,7 +43,7 @@ function page(options: { coverage?: number; labels?: boolean; strokes?: number; 
     texts, paths, points: Float32Array.from(coordinates),
     groups: [{ layer: null, color: "#0000ff", width: 0.7, dash: null }, { layer: null, color, width: 0.3, dash: null },
       ...(room ? [{ layer: "mur", color: "#000000", width: 1, dash: null }] : [])],
-    counts: { operators: 0, strokePaths: paths.length, fillPaths: 0, clipPaths: 0, images: 1, imageCoverage: coverage },
+    counts: { operators: 0, strokePaths: paths.length, fillPaths: fills, clipPaths: 0, images: 1, imageCoverage: coverage },
     timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 },
     memory: { max_rss_kb: 0, heap_used_mb: 0 },
   };
@@ -75,5 +81,30 @@ describe("a page covered by images", () => {
 
   it("is no scan when its images leave part of it uncovered", () => {
     expect(isScannedPage(page({ coverage: 0.89, labels: false, strokes: 0 }))).toBe(false);
+  });
+});
+
+describe("a page whose letters are drawn", () => {
+  const stored = (extraction: VectorPageExtraction) => vectorPageRecord(readVectorPage(extraction), { zone: null, level: null, source: null });
+
+  it.each([
+    ["letters drawn as outlines", { coverage: 0, labels: false, strokes: 0, fills: 2_136 }, true],
+    ["letters drawn as strokes", { coverage: 0, labels: false, strokes: 5_525 }, true],
+    ["its texts among many marks", { coverage: 0, strokes: 5_525, fills: 55_998 }, undefined],
+    ["a scan, many marks over it", { coverage: 1, labels: false, strokes: 5_525, fills: 6_877 }, undefined],
+    ["a page almost empty", { coverage: 0, labels: false, strokes: 999, fills: 1_000 }, undefined],
+  ])("is stored as such, and no other: %s", (_, options, expected) => {
+    expect(stored(page(options)).drawn_letters).toBe(expected);
+  });
+
+  it("is told from a PDF's own content, its letters filled one by one", { timeout: 90_000 }, async () => {
+    const pdf = await PDFDocument.create();
+    const sheet = pdf.addPage([1190.55, 841.89]);
+    const letters = Array.from({ length: 2_000 }, (_, index) => {
+      const x = 20 + (index % 100) * 11, y = 20 + Math.floor(index / 100) * 15;
+      return `${x} ${y} m ${x + 4} ${y} l ${x + 2} ${y + 6} l h f`;
+    });
+    sheet.node.set(PDFName.of("Contents"), pdf.context.register(pdf.context.stream(`100 800 m 900 800 l S ${letters.join(" ")}`)));
+    expect(stored(await extractVectorPage(await pdf.save(), 1)).drawn_letters).toBe(true);
   });
 });

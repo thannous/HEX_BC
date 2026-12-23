@@ -890,7 +890,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         // The lines and the decision wait for the reading's frame rather than mount twice: the keys and the address
         // follow one list, and a dialog or an entry opened on the decision is never lost to the frame's arrival.
         <Suspense fallback={ownFrame("Chargement de la lecture vectorielle…", false)}>
-          <TakeoffVectorViewer key={jobId} jobId={jobId} planSetId={job?.plan_set_id ?? null} focusItemIds={focusIds} attestedPlan={!versionId}
+          <TakeoffVectorViewer key={jobId} jobId={jobId} planSetId={job?.plan_set_id ?? null} projectId={projectId} focusItemIds={focusIds} attestedPlan={!versionId}
             editDeductions={!readOnly} initialSurfaceId={searchParams.get("surface")}
             surfaceReportTarget={returnReview && returnRow?.id && postSurfaceId ? {
               surfaceId: postSurfaceId, answerId: returnReview.answer_id, contributionId: returnRow.id,

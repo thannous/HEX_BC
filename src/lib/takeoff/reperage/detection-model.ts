@@ -22,7 +22,7 @@ const passage = z.object({
   warning: z.string().nullable(),
 });
 export const detectionResult = z.object({
-  status: z.enum(["vector", "scan"]),
+  status: z.enum(["vector", "scan", "drawn_letters"]),
   calage: stamp,
   frame: stamp,
   register_revision: z.int(),

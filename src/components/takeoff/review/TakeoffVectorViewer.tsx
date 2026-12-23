@@ -47,7 +47,7 @@ import styles from "../AtelierTypography.module.css";
 import { ATELIER_PANEL_NAMES, type AtelierPanelName, type AtelierPanels } from "../atelier/atelier-layout";
 import { usePlanMarkView } from "../plan-mark-view";
 import { useTakeoffToolView } from "../takeoff-tool-view";
-import { AtelierInspector, atelierPanelProps, AtelierPlanToolbar, focusAtelierTool, unverifiedScaleWarning, VectorNetworkToggles,
+import { AtelierInspector, atelierPanelProps, AtelierPlanToolbar, DrawnLettersMessage, focusAtelierTool, unverifiedScaleWarning, VectorNetworkToggles,
   type WorkshopPanel, type WorkshopPanelNames } from "./AtelierVectorParts";
 import { fitScale, fittedOrigin, FITTED, type TakeoffVectorViews, type View, viewIn, withView, zoomed } from "./AtelierVectorViews";
 import { PlanBroughtOutline } from "../item-detail/PlanBroughtOutline";
@@ -145,9 +145,11 @@ function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | u
  * of the first of those lines and draws them over the others, dimmed; `fill` lets the viewer take the height of a
  * tool layout panel instead of its fixed frame.
  */
-export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, sourcePage, sourceName, sourcePlanFileId, renderSourcePdf, proofSelection, workshop, fill = false, attestedPlan: attestedByScreen = false,
+export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds, focusRevision = 0, sourcePage, sourceName, sourcePlanFileId, renderSourcePdf, proofSelection, workshop, fill = false, attestedPlan: attestedByScreen = false,
   editDeductions = false, readOnly: readOnlyProp = false, initialSurfaceId = null, surfaceReportTarget, roomReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
   onCalibrationSaved, onRoomOutlineSaved, calibrationDisabled = false, roomAsked = false, onRoomAskSettled }: {
+  /** The affaire, for the way to its dossier from a page that another file of the plan would get read. */
+  projectId?: string;
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
   workshop?: Workshop; sourcePage?: number; sourceName?: string; sourcePlanFileId?: string;
   renderSourcePdf?: (reason: "missing" | "unavailable") => ReactNode;
@@ -843,11 +845,17 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
 
   const canStartTrace = Boolean(trace.sheet?.retained && trace.sheet.scale_usable && trace.sheet.can_validate);
   const shownItems = (page?.items ?? []).filter((item) => !hidden.has(toggleOf(item))).length;
-  const toggles = (atelier: boolean) => <VectorNetworkToggles networks={networks} surfaces={surfaces.length}
+  // Said once: over the workshop's plan (where it also tells why the post has no place), or in the review where the
+  // networks would be listed. The scale is among the letters: unread with them, unless a member gave it; the review
+  // already says so in its « Échelle non vérifiée ». No way out while a gesture on the plan would be lost.
+  const scaleUnread = scaleStatus === "unverified" && !calibration;
+  const drawnLetters = page?.reading.drawn_letters && networks.length === 0 ? <DrawnLettersMessage sayScale={scaleUnread && Boolean(workshop)}
+    projectId={trace.active || capture || editor.draft || editor.pending || roomBusy ? undefined : projectId} /> : null;
+  const toggles = (atelier: boolean) => <VectorNetworkToggles drawnLetters={drawnLetters} networks={networks} surfaces={surfaces.length}
     surfaceArea={surfaces.reduce((total, item) => total + (item.geometry.area_m2 ?? 0), 0)} sources={sources} hidden={hidden}
     disabled={trace.active} toggle={toggle} surfacesName={SURFACES} surfaceColor={SURFACE_COLOR} atelier={atelier} />;
   // The workshop chooses the page in its toolbar and says the scale in a note over the plan.
-  const scaleWarning = scaleStatus === "unverified" ? unverifiedScaleWarning(Boolean(calibration), pageScale?.reason) : null;
+  const scaleWarning = scaleStatus === "unverified" && !(drawnLetters && scaleUnread) ? unverifiedScaleWarning(Boolean(calibration), pageScale?.reason) : null;
   const pageIndex = reading?.pages.findIndex((entry) => entry.id === pageId) ?? -1;
   const settings = reading && <>
     {page && <MeasuredPlanTools key={"tools-"+page.id} page={page} jobId={jobId} readOnly={readOnly}/>}
@@ -1228,7 +1236,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         notice={<>
           {workshop.notice}
           {readingStatus && !sourcePdf && <WorkspaceNote tone={error && !reading ? "danger" : "neutral"}>{readingStatus}</WorkspaceNote>}
-          {planShown && missingLocation && <WorkspaceNote role="status">{workshop.noLocation ?? ATELIER_NO_LOCATION}</WorkspaceNote>}
+          {planShown && missingLocation && !drawnLetters && <WorkspaceNote role="status">{workshop.noLocation ?? ATELIER_NO_LOCATION}</WorkspaceNote>}
+          {planShown && drawnLetters && <WorkspaceNote tone="warning">{drawnLetters}</WorkspaceNote>}
           {planShown && scaleWarning && <WorkspaceNote tone="warning">{scaleWarning}</WorkspaceNote>}
           {planShown && proofStatus && <WorkspaceNote role="status">{proofStatus}</WorkspaceNote>}
           {planShown && unlocatedProof && <WorkspaceNote role="status">{unlocatedProof}</WorkspaceNote>}

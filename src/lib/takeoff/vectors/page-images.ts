@@ -1,7 +1,7 @@
 import { isNearWhite } from "@/lib/takeoff/vectors/colors";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 
-// Pages covered by images: a scan, or a drawing printed over a picture.
+// Pages covered by images: a scan, or a drawing printed over a picture. Pages whose letters are drawings.
 
 export const RASTER_COVERAGE = 0.9;
 
@@ -52,4 +52,16 @@ export function isScannedPage(extraction: Pick<VectorPageExtraction, "counts" | 
   const { quarters, add } = middleQuarters(extraction);
   for (const path of extraction.paths) if (inked[path.group]) add(extraction.points[2 * path.start], extraction.points[2 * path.start + 1]);
   return quarters.filter((count) => count >= DRAWING_STROKES_PER_QUARTER).length < 3;
+}
+
+/**
+ * The marks (strokes and fills) over which a page without a single text has its letters drawn, each a filled outline or a
+ * few strokes. On public plans, all 62 such pages over it hold drawn letters (2,293 marks at least). Under it, a page
+ * may hold some too, or be almost empty: it is not told as one.
+ */
+const DRAWN_LETTERS_MARKS = 2_000;
+
+/** A page whose letters are drawn: neither its labels nor its scale can be read. Told from its counts alone; never a scan. */
+export function hasDrawnLetters(counts: Pick<VectorPageExtraction["counts"], "strokePaths" | "fillPaths" | "imageCoverage"> & { texts: number }) {
+  return counts.texts === 0 && counts.strokePaths + counts.fillPaths > DRAWN_LETTERS_MARKS && counts.imageCoverage < RASTER_COVERAGE;
 }

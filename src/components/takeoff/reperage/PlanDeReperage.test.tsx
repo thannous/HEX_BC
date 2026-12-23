@@ -357,9 +357,13 @@ it.each(["EU", "EP"])("distingue la verticale %s du repère manuel voisin sans p
   }
 });
 
-it.each(["vector", "scan"])(
+it.each([
+  ["vector", "aucun passage détecté"],
+  ["scan", "plan scanné : détection impossible, repérez à la main"],
+  ["drawn_letters", "texte non sélectionnable : étiquettes non lues, repérez à la main"],
+])(
   "poursuit après une feuille illisible et signale une dernière feuille %s sans candidat",
-  async (status) => {
+  async (status, notice) => {
     const data = detectionFixture(),
       user = userEvent.setup();
     const read = vi
@@ -372,9 +376,7 @@ it.each(["vector", "scan"])(
     await user.selectOptions(screen.getByLabelText("Portée de la détection"), "all");
     await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
     expect(await screen.findByRole("checkbox", { name: "Sélectionner EP.1" })).not.toBeChecked();
-    expect(screen.getByText(/R\+1 · page 1 · lecture impossible/u)).toHaveTextContent(
-      status === "scan" ? "R+2 · page 1 · plan scanné" : "R+2 · page 1 · aucun passage détecté",
-    );
+    expect(screen.getByText(/R\+1 · page 1 · lecture impossible/u)).toHaveTextContent(new RegExp(`R\\+2 · page 1 · ${notice}$`, "u"));
     expect(read).toHaveBeenCalledTimes(3);
     expect(actions.confirmDetectedVerticals).not.toHaveBeenCalled();
   },

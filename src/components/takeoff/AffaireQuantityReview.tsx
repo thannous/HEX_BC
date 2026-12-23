@@ -506,7 +506,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
         <h1 id="titre-revue-atelier" ref={heading} tabIndex={-1} className="sr-only">Atelier de métré</h1>
         <div className={styles.stage}>
           {fromAnalysis ? (analysisProof && proofPage
-            ? <TakeoffVectorViewer key={params.get(TAKEOFF_ANALYSIS_POINT_PARAM)} jobId={proofPage.jobId} planSetId={null} sourcePage={page}
+            ? <TakeoffVectorViewer key={params.get(TAKEOFF_ANALYSIS_POINT_PARAM)} jobId={proofPage.jobId} planSetId={null} projectId={projectId} sourcePage={page}
               sourcePlanFileId={proofPage.fileId} focusItemIds={proofPage.vectorItemIds} attestedPlan fill readOnly
               renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} page={page} vectorState={vectorState}
                 attestedJobId={proofPage.jobId} resolution={{ state: "ready", view: {
@@ -536,7 +536,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
           : resolution.state === "error" ? frame(<WorkspaceNote>{resolution.message}</WorkspaceNote>)
           : selected && selectedAnswer && observation && workshopPlan?.planFileId ? <TakeoffToolViewContext.Provider value={toolViews}>
             <TakeoffVectorViewer key={`${proofKey}:${workshopPlan.planFileId}:${visitId ?? ""}`}
-            jobId={selectedAnswer.jobId} planSetId={null} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId} sourceName={workshopPlan.name ?? undefined}
+            jobId={selectedAnswer.jobId} planSetId={null} projectId={projectId} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId} sourceName={workshopPlan.name ?? undefined}
             renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} resolution={resolution} vectorState={vectorState} page={page} evidence={observation.evidence}
               atelierProof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
               workshopZoom={{ value: pdfZoomByProof.get(proofKey) ?? 1, set: setPdfZoom }} />}

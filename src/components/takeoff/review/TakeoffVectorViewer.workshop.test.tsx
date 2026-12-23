@@ -329,6 +329,35 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     expect(screen.getByText(sentence)).toHaveAttribute("data-tone", "warning");
   });
 
+  it("says once, over the plan, that the letters are drawn, with the way to the dossier, in place of the scale and the post not found", async () => {
+    const drawn = page(1, 1, A3, "unverified", "no_scale");
+    const sheet = { ...drawn, reading: { ...drawn.reading, drawn_letters: true }, items: [] as typeof drawn.items };
+    stubReading([sheet]);
+    // « Réseaux » open, as on a wide screen: it keeps its own sentence.
+    const { unmount } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} projectId="affaire-fictive"
+      workshop={workshop({ panels: { ...panels, open: { ...OPEN, networks: true }, control: () => control(true) } })} />);
+    await settle();
+    const note = screen.getAllByText(/non sélectionnable/);
+    expect(note).toHaveLength(1);
+    expect(note[0].closest("[data-tone]")).toHaveAttribute("data-tone", "warning");
+    expect(note[0]).toHaveTextContent("Texte non sélectionnable : échelle et étiquettes non lues. Demandez le DWG ou un PDF au texte sélectionnable.");
+    expect(screen.queryByText(/Échelle non vérifiée \(|Aucun emplacement repéré/)).toBeNull();
+    expect(screen.getByRole("group", { name: "Réseaux" })).toHaveTextContent("Aucun réseau mesuré sur cette page.");
+    expect(screen.getByRole("link", { name: "Voir le dossier" })).toHaveAttribute("href", "/dashboard/affaires/affaire-fictive?view=dossier#intake");
+    unmount();
+
+    // A scale given by hand is read; the pipes drawn on layers of that name are measured without a label.
+    const calibrated = { ...drawn.reading, drawn_letters: true, scale: scale("calibrated") };
+    stubReading([{ ...sheet, reading: calibrated }, { ...page(2, 2), reading: calibrated }]);
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    expect(screen.getByText(/non sélectionnable/)).toHaveTextContent("Texte non sélectionnable : étiquettes non lues. Demandez le DWG ou un PDF au texte sélectionnable.");
+    expect(screen.queryByRole("link", { name: "Voir le dossier" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Page suivante" }));
+    await settle();
+    expect(screen.queryByText(/non sélectionnable/)).toBeNull();
+  });
+
   it("hands the shell the plan shown, its page in the file and a scale it stands behind, and nothing without a plan", async () => {
     stubReading([page(1, 2)]);
     const publish = vi.fn();
