@@ -7,6 +7,7 @@ import type { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
+import { withCadPage, type CadView } from "@/lib/takeoff/vectors/cad-page";
 import { NEAR_WHITE } from "@/lib/takeoff/vectors/colors";
 import { PDF_PATH_GRID_STEPS_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import {
@@ -926,6 +927,8 @@ export type VectorPageExtraction = {
   points: Float32Array;
   counts: { operators: number; strokePaths: number; fillPaths: number; clipPaths: number; images: number; imageCoverage: number };
   timings: { operators_ms: number; walk_ms: number; text_ms: number; total_ms: number };
+  /** The frames AutoCAD drew the page's views in, with their scale (cad-page.ts); absent from any other file. */
+  views?: CadView[];
   /** Peak resident memory of the extraction process (its own rusage), for the bounds of TI-662's load criterion. */
   memory: { max_rss_kb: number; heap_used_mb: number };
 };
@@ -1142,7 +1145,8 @@ function createReader<T>(bytes: Uint8Array, project: (page: PageWithRuns<number[
 }
 
 export function createVectorDocumentReader(bytes: Uint8Array) {
-  return createReader(bytes, expandPage);
+  const { read, close } = createReader(bytes, expandPage);
+  return { read: async (page: number, options?: ExtractionOptions) => withCadPage(bytes, await read(page, options)), close };
 }
 
 async function extractOne<T>(bytes: Uint8Array, page: number, options: ExtractionOptions, project: (page: PageWithRuns<number[]>) => T) {
@@ -1155,8 +1159,8 @@ async function extractOne<T>(bytes: Uint8Array, page: number, options: Extractio
 }
 
 /** Extracts an individual page with the same isolation, deadline and geometry as a document reader. */
-export function extractVectorPage(bytes: Uint8Array, page: number, options: ExtractionOptions = {}) {
-  return extractOne(bytes, page, options, expandPage);
+export async function extractVectorPage(bytes: Uint8Array, page: number, options: ExtractionOptions = {}) {
+  return withCadPage(bytes, await extractOne(bytes, page, options, expandPage));
 }
 
 /** Keep the validated runs only when a whole-page index would exceed a limit.
