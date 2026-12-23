@@ -1,7 +1,7 @@
 import type { ObjectKindHold, ObjectReadingStatus } from "./contracts";
 import type { PageSize } from "./grid";
 import type { Point } from "@/lib/takeoff/vectors/geometry";
-import { newObjects, type FoundObject, type KnownMark, type ScaledObject } from "./merge";
+import { marksOf, newObjects, type FoundObject, type KnownMark, type ScaledObject, type SoughtObject } from "./merge";
 
 /**
  * What a reading found, against what the postes already hold: the same comparison tells the screen what each kind became
@@ -16,37 +16,30 @@ export type ObjectPoste = {
   held: Exclude<ObjectKindHold, "no_poste" | "off"> | null;
   /** The marks that wait for a person on it, on this sheet. */
   to_check: number;
-  /**
-   * The finds nobody decided yet on the poste its kinds went to before (`from`, its answer), and the reading each comes
-   * from: they follow the kind. The seal tells the database that they are still those; null: none.
-   */
-  elsewhere: ReadonlyArray<{ mark: string; from: string; reading: string; kind: string; tile: number; rank: number; x: number; y: number; question: boolean; confidence: number }>;
-  elsewhere_seal: string | null;
-  marks: ReadonlyArray<KnownMark & { mark: string }>;
+  /** The marks nobody decided yet on the poste its kinds went to before: they follow the kind. Where each is, and every place it was seen. */
+  elsewhere: ReadonlyArray<{ mark: string; kind: string; x: number; y: number; places: readonly Point[] }>;
+  marks: readonly KnownMark[];
+  /** Tells the database that `elsewhere` and `marks` are still those. */
+  seal: string;
 };
-/** `reading`: the earlier one that saw it, when it is not the reading published. */
-type Find = ScaledObject & { reading?: string };
-type PosteFinds = { poste: ObjectPoste; finds: Find[] };
-
-/** The person asks to propose one of its kinds although they decided or verified it. */
-const isAsked = (poste: ObjectPoste, again: readonly string[]) => poste.kinds.some((kind) => again.includes(kind)) && (poste.held === "decided" || poste.held === "verified");
-const receives = (poste: ObjectPoste, again: readonly string[]) => poste.answer_id !== null && (poste.held === null || isAsked(poste, again));
+type Leaving = SoughtObject & { mark: string };
+/** `moved`: the marks that come from another poste. */
+type PosteFinds = { poste: ObjectPoste; moved: Leaving[]; finds: ScaledObject[] };
 
 /**
  * The finds that each poste does not know yet. The kinds of one poste are compared together: a mark stands for one find.
- * What an earlier reading had proposed on the poste that a kind leaves goes along, unless this reading saw it too: nothing
- * is taken from a poste without arriving on the other. A mark about to leave a poste stands for nothing there any more, or
- * two kinds that swap their postes would hide each other's finds. `scaleAt`: the scale of the sheet at a point.
+ * The marks proposed on the poste that a kind leaves go along, where the person may have moved them, and each for the find
+ * of its kind that this reading saw there. `scaleAt`: the scale of the sheet at a point.
  */
-export function findsByPoste(found: readonly ScaledObject[], postes: readonly ObjectPoste[], page: PageSize, scaleAt: (point: Point) => number, again: readonly string[] = []): PosteFinds[] {
-  const leaving = new Set(postes.filter((poste) => receives(poste, again)).flatMap(({ elsewhere }) => elsewhere.map(({ mark, from }) => `${from}:${mark}`)));
-  return postes.map((poste) => {
-    const own: Find[] = found.filter(({ kind }) => poste.kinds.includes(kind));
-    const moved = poste.elsewhere.map(({ x, y, question, ...find }): Find => ({ ...find, point: { x, y }, doubt: question ? "confidence" : null, denominator: scaleAt({ x, y }) }));
-    const unseen = newObjects(moved, own.map(({ kind, point }) => ({ kind, places: [point] })), page);
-    return { poste, finds: newObjects([...own, ...unseen], poste.marks.filter(({ mark }) => !leaving.has(`${poste.answer_id}:${mark}`)), page) };
+export const findsByPoste = (found: readonly ScaledObject[], postes: readonly ObjectPoste[], page: PageSize, scaleAt: (point: Point) => number): PosteFinds[] =>
+  postes.map((poste) => {
+    const own = found.filter(({ kind }) => poste.kinds.includes(kind));
+    const seen = marksOf(own, poste.elsewhere.map(({ kind, places }) => ({ kinds: [kind], places })), page);
+    const leaving = poste.elsewhere.map(({ mark, kind, x, y, places }, j): Leaving => ({ mark, kind, point: { x, y }, denominator: scaleAt({ x, y }),
+      places: [...places, ...own.flatMap(({ point }, i) => (seen.get(i) === j ? [point] : []))] }));
+    const fresh = newObjects<ScaledObject | Leaving>([...own.filter((_, i) => !seen.has(i)), ...leaving], poste.marks, page);
+    return { poste, moved: fresh.filter((one): one is Leaving => "mark" in one), finds: fresh.filter((one): one is ScaledObject => !("mark" in one)) };
   });
-}
 
 /** What a person ended themselves: the page verified, the poste decided or sent. */
 const CLOSED = ["verified", "decided", "sent"] as const;
@@ -54,7 +47,7 @@ const CLOSED = ["verified", "decided", "sent"] as const;
 export function kindsOf(kinds: ReadonlyArray<{ key: string; label: string }>, found: readonly FoundObject[], compared: readonly PosteFinds[]): ObjectReadingStatus["kinds"] {
   return kinds.map(({ key, label }) => {
     const own = found.filter(({ kind }) => kind === key), to = compared.find(({ poste }) => poste.kinds.includes(key));
-    const toPropose = to ? to.finds.filter(({ kind }) => kind === key).length : own.length;
+    const toPropose = to ? [...to.finds, ...to.moved].filter(({ kind }) => kind === key).length : own.length;
     const held = !to ? "off" : to.poste.item_id === null ? "no_poste" : to.poste.held;
     return { key, label, objects: own.length, questions: own.filter(({ doubt }) => doubt !== null).length,
       itemId: to?.poste.item_id ?? null, poste: to?.poste.label ?? null, toPropose, held: toPropose > 0 ? held : null,
@@ -66,9 +59,10 @@ const inside = (value: number) => Math.min(1, Math.max(0, value));
 
 /** What public.publish_takeoff_object_marks takes. `again`: the kinds the person asks to propose on a poste they decided or verified. */
 export function publicationOf(compared: readonly PosteFinds[], again: readonly string[] = []) {
-  return compared.flatMap(({ poste, finds }) => {
-    if (!receives(poste, again) || finds.length === 0 && poste.elsewhere.length === 0) return [];
-    return [{ answer_id: poste.answer_id, revision: poste.marks_revision, elsewhere: poste.elsewhere_seal, again: isAsked(poste, again),
-      marks: finds.map(({ reading, kind, tile, rank, point, doubt, confidence }) => ({ reading, kind, tile, rank, x: inside(point.x), y: inside(point.y), question: doubt !== null, confidence })) }];
+  return compared.flatMap(({ poste, moved, finds }) => {
+    const asked = poste.kinds.some((kind) => again.includes(kind)) && (poste.held === "decided" || poste.held === "verified");
+    if (poste.answer_id === null || (poste.held !== null && !asked) || (finds.length === 0 && poste.elsewhere.length === 0)) return [];
+    return [{ answer_id: poste.answer_id, revision: poste.marks_revision, seal: poste.seal, again: asked, moved: moved.map(({ mark }) => mark),
+      marks: finds.map(({ kind, tile, rank, point, doubt, confidence }) => ({ kind, tile, rank, x: inside(point.x), y: inside(point.y), question: doubt !== null, confidence })) }];
   });
 }

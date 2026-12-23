@@ -20,8 +20,8 @@ const enabledKinds = (reading: StoredReading) => sealedObjectBookSchema.parse(re
 export const frameOf = ({ frame }: StoredTile) => frame as unknown as NormalBox;
 const answerOf = ({ answer }: StoredTile): ObjectTileAnswer | null => (answer === null ? null : objectTileAnswerSchema.parse(answer));
 
-/** What the zones answered, the finds merged from those that were read, and what each poste does not know of them. `again`: « Proposer quand même ». */
-export function readingFinds(reading: StoredReading, tiles: readonly StoredTile[], postes: readonly ObjectPoste[], again?: readonly string[]) {
+/** What the zones answered, the finds merged from those that were read, and what each poste does not know of them. */
+export function readingFinds(reading: StoredReading, tiles: readonly StoredTile[], postes: readonly ObjectPoste[]) {
   const kinds = enabledKinds(reading).map(({ key }) => key);
   const answered = tiles.flatMap((tile) => {
     const answer = answerOf(tile);
@@ -35,7 +35,7 @@ export function readingFinds(reading: StoredReading, tiles: readonly StoredTile[
   const { objects } = mergeTiles(readings, pageOf(reading)), scales = new Map(tiles.map(({ tile, denominator }) => [tile, denominator]));
   const scaled = objects.map((object) => ({ ...object, denominator: scales.get(object.tile)! }));
   const scaleAt = ({ x, y }: Point) => (tiles.find((tile) => { const [x0, y0, x1, y1] = frameOf(tile); return x >= x0 && x <= x1 && y >= y0 && y <= y1; }) ?? tiles[0]).denominator;
-  return { outcomes: answered.map(({ outcome }) => outcome), objects, compared: findsByPoste(scaled, postes, pageOf(reading), scaleAt, again) };
+  return { outcomes: answered.map(({ outcome }) => outcome), objects, compared: findsByPoste(scaled, postes, pageOf(reading), scaleAt) };
 }
 
 /** Not ended, and nobody reads it any more. */

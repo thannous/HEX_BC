@@ -13,13 +13,13 @@ const PAGE = { width: 1133.86, height: 1133.86 }, metres = (value: number) => va
 const find = (kind: string, x: number, rank = 0, doubt: ScaledObject["doubt"] = null): ScaledObject =>
   ({ kind, point: { x: metres(x), y: 0.5 }, confidence: doubt ? 0.4 : 0.9, doubt, tile: 3, rank, denominator: 50 });
 const poste = (more: Partial<ObjectPoste>): ObjectPoste =>
-  ({ item_id: "poste-a", kinds: ["vanne"], label: "Vannes", answer_id: "lecture-a", marks_revision: 4, held: null, to_check: 0, elsewhere: [], elsewhere_seal: null, marks: [], ...more });
-const known = (x: number, kind: string | null = null, mark = `repere-${x}`) => ({ mark, kind, places: [{ x: metres(x), y: 0.5 }] });
-/** What an earlier reading proposed on the poste the kind left. */
-const left = (x: number, rank = 0, kind = "vanne", from = "lecture-z") => ({ mark: `${kind}-${x}`, from, reading: "avant", kind, tile: 2, rank, x: metres(x), y: 0.5, question: true, confidence: 0.3 });
+  ({ item_id: "poste-a", kinds: ["vanne"], label: "Vannes", answer_id: "lecture-a", marks_revision: 4, held: null, to_check: 0, elsewhere: [], marks: [], seal: "sceau", ...more });
+const known = (x: number, kind?: string) => ({ kinds: kind ? [kind] : null, places: [{ x: metres(x), y: 0.5 }] });
+/** What was proposed on the poste the kind left, and where the person moved it. */
+const left = (x: number, kind = "vanne", to = x) => ({ mark: `${kind} ${x}`, kind, x: metres(to), y: 0.5, places: [{ x: metres(x), y: 0.5 }, { x: metres(to), y: 0.5 }] });
 const named = (...keys: string[]) => keys.map((key) => ({ key, label: key.toUpperCase() }));
 const compare = (postes: ObjectPoste[], ...finds: ScaledObject[]) => ({ finds, compared: findsByPoste(finds, postes, PAGE, () => 50) });
-const places = (published: ReturnType<typeof publicationOf>) => published.map(({ answer_id: answer, marks }) => [answer, marks.map(({ kind, x }) => `${kind} ${Math.round(x * 20)}`)]);
+const places = (published: ReturnType<typeof publicationOf>) => published.map(({ answer_id: answer, moved, marks }) => [answer, moved, marks.map(({ kind, x }) => `${kind} ${Math.round(x * 20)}`)]);
 
 describe("what the screen is told of each kind", () => {
   it("counts the finds, the questions and what its poste does not have yet", () => {
@@ -60,7 +60,7 @@ describe("what the screen is told of each kind", () => {
 describe("what is published", () => {
   it("names each find, a doubtful one as a question, inside the page", () => {
     const { compared } = compare([poste({})], find("vanne", 2), find("vanne", 20.05, 7, "outside_frame"));
-    expect(publicationOf(compared)).toEqual([{ answer_id: "lecture-a", revision: 4, elsewhere: null, again: false, marks: [
+    expect(publicationOf(compared)).toEqual([{ answer_id: "lecture-a", revision: 4, seal: "sceau", again: false, moved: [], marks: [
       { kind: "vanne", tile: 3, rank: 0, x: 0.1, y: 0.5, question: false, confidence: 0.9 },
       { kind: "vanne", tile: 3, rank: 7, x: 1, y: 0.5, question: true, confidence: 0.4 },
     ] }]);
@@ -69,7 +69,7 @@ describe("what is published", () => {
   it("compares the kinds of one poste together: one mark stands for one find", () => {
     const { compared } = compare([poste({ kinds: ["vanne", "robinet"], marks: [known(2)] })], find("vanne", 2), find("robinet", 2.1, 1));
     expect(publicationOf(compared)[0].marks.map(({ kind }) => kind)).toEqual(["robinet"]);
-    // Decided for one kind on the poste it went to before: the other's finds are not concerned.
+    // Decided for one kind on the poste it went to before, or proposed here for a kind that goes elsewhere now: the other's finds are not concerned.
     const moved = compare([poste({ kinds: ["vanne", "robinet"], marks: [known(2, "vanne")] })], find("robinet", 2), find("vanne", 2, 1)).compared;
     expect(publicationOf(moved)[0].marks.map(({ kind }) => kind)).toEqual(["robinet"]);
   });
@@ -80,33 +80,32 @@ describe("what is published", () => {
     expect(publicationOf(compared, ["vanne", "wc"])).toMatchObject([{ answer_id: "lecture-a", again: true }]);
   });
 
-  it("still takes from another poste the marks its kind left there", () => {
-    const { compared } = compare([poste({ elsewhere: [left(2)], elsewhere_seal: "sceau", marks: [known(2)] })], find("vanne", 2));
-    expect(publicationOf(compared)).toMatchObject([{ answer_id: "lecture-a", elsewhere: "sceau", marks: [] }]);
+  it("takes along the marks that a kind left on another poste, as the person moved them, and proposes their finds no more", () => {
+    const { finds, compared } = compare([poste({ elsewhere: [left(2, "vanne", 2.2), left(6, "vanne", 8)] })], find("vanne", 2), find("vanne", 6, 1), find("vanne", 9, 2));
+    expect(places(publicationOf(compared))).toEqual([["lecture-a", ["vanne 2", "vanne 6"], ["vanne 9"]]]);
+    expect(kindsOf(named("vanne"), finds, compared)[0]).toMatchObject({ toPropose: 3 });
   });
 
-  it("gives the poste a kind goes to what an earlier reading alone had seen, once, as the find it was", () => {
-    const { compared } = compare([poste({ elsewhere: [left(2), left(6, 4), left(9, 5)], marks: [known(9)] })], find("vanne", 2.1, 1));
-    expect(publicationOf(compared)[0]).toMatchObject({ marks: [{ rank: 1 }, { reading: "avant", kind: "vanne", tile: 2, rank: 4, x: metres(6), y: 0.5, question: true, confidence: 0.3 }] });
-    expect(publicationOf(compared)[0].marks).toHaveLength(2);
+  it("still takes from the other poste a mark whose object is known here, without proposing it", () => {
+    const { compared } = compare([poste({ elsewhere: [left(2)], marks: [known(2)] })], find("vanne", 2));
+    expect(publicationOf(compared)).toMatchObject([{ answer_id: "lecture-a", seal: "sceau", moved: [], marks: [] }]);
   });
 
-  it("lets two kinds swap their postes: what leaves a poste no longer hides what arrives at the same place", () => {
-    const swapped = (more: Partial<ObjectPoste> = {}) => [
-      poste({ kinds: ["wc"], elsewhere: [left(2, 0, "wc", "lecture-b")], marks: [known(2, null, "vanne-2"), known(6)] }),
-      poste({ item_id: "poste-b", answer_id: "lecture-b", elsewhere: [left(2, 1, "vanne", "lecture-a")], marks: [known(2, null, "wc-2")], ...more })];
-    expect(places(publicationOf(compare(swapped()).compared))).toEqual([["lecture-a", ["wc 2"]], ["lecture-b", ["vanne 2"]]]);
-    // Seen again by this reading, and a mark that stays: as ever.
-    expect(places(publicationOf(compare(swapped(), find("wc", 2), find("wc", 6, 1), find("vanne", 2, 2)).compared))).toEqual([["lecture-a", ["wc 2"]], ["lecture-b", ["vanne 2"]]]);
-    // A poste that receives nothing takes nothing: what waits on the other stays there, until the person asks.
-    const held = swapped({ held: "decided" });
-    expect(places(publicationOf(compare(held).compared))).toEqual([["lecture-a", []]]);
-    expect(places(publicationOf(findsByPoste([], held, PAGE, () => 50, ["vanne"]), ["vanne"]))).toEqual([["lecture-a", ["wc 2"]], ["lecture-b", ["vanne 2"]]]);
+  it("joins the marks of two kinds on one poste, each with its find: a neighbour's mark hides neither", () => {
+    const joined = [poste({ kinds: ["vanne", "robinet"], elsewhere: [left(2)], marks: [known(2.1)] })];
+    for (const finds of [[find("vanne", 2), find("robinet", 2.1, 1)], [find("robinet", 2.1, 1)]]) {
+      expect(places(publicationOf(compare(joined, ...finds).compared))).toEqual([["lecture-a", ["vanne 2"], []]]);
+    }
   });
 
-  it("still knows, on a third poste, a mark that leaves another one", () => {
-    const { compared } = compare([poste({ kinds: ["wc"], elsewhere: [left(2, 0, "wc", "lecture-c")] }),
-      poste({ item_id: "poste-b", answer_id: "lecture-b", marks: [known(2, null, "wc-2")] })], find("vanne", 2));
-    expect(places(publicationOf(compared))).toEqual([["lecture-a", ["wc 2"]]]);
+  it("lets two kinds swap their postes: what goes elsewhere does not hide what arrives at the same place", () => {
+    const swapped = (more: Partial<ObjectPoste> = {}) => [poste({ kinds: ["wc"], elsewhere: [left(2, "wc")], marks: [known(2, "vanne"), known(6)] }),
+      poste({ item_id: "poste-b", answer_id: "lecture-b", elsewhere: [left(2)], marks: [known(2, "wc")], ...more })];
+    const finds = [find("wc", 2), find("wc", 6, 1), find("vanne", 2, 2)];
+    expect(places(publicationOf(compare(swapped(), ...finds).compared))).toEqual([["lecture-a", ["wc 2"], []], ["lecture-b", ["vanne 2"], []]]);
+    // A poste that receives nothing takes nothing, until the person asks.
+    const { compared } = compare(swapped({ held: "decided" }), ...finds);
+    expect(places(publicationOf(compared))).toEqual([["lecture-a", ["wc 2"], []]]);
+    expect(places(publicationOf(compared, ["vanne"]))).toEqual([["lecture-a", ["wc 2"], []], ["lecture-b", ["vanne 2"], []]]);
   });
 });

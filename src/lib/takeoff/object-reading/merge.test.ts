@@ -128,7 +128,7 @@ describe("against the marks an item already has", () => {
   const { objects } = merge(zone(0, [["wc", 2, 2], ["wc", 2.4, 2], ["wc", 6, 2]]));
   const finds = objects.map((object) => ({ ...object, denominator: 50 }));
   const at = (x: number, y: number) => ({ x: x / SIDE, y: y / SIDE });
-  const mark = (x: number, y: number, kind: string | null = null) => ({ kind, places: [at(x, y)] });
+  const mark = (x: number, y: number, kind?: string) => ({ kinds: kind ? [kind] : null, places: [at(x, y)] });
   const left = (...marks: KnownMark[]) => newObjects(finds, marks, PAGE).map(({ point }) => Number((point.x * SIDE).toFixed(1)));
 
   it("does not propose again what is within 30 cm of one of them, unless it stands for another kind", () => {
@@ -142,12 +142,16 @@ describe("against the marks an item already has", () => {
     expect(left(mark(2.2, 2))).toHaveLength(2);
     // The first find's nearest mark is the only one in reach of the second.
     expect(left(mark(2.15, 2), mark(1.75, 2))).toEqual([6]);
+    // The one left out is not the find the mark comes from.
+    expect(left(mark(2.4, 2))).toEqual([2, 6]);
   });
 
   it("knows a mark that was moved where it was read, and measures at the scale of the find's zone", () => {
-    expect(left({ kind: null, places: [at(9, 9), at(6, 2)] })).toEqual([2, 2.4]);
+    expect(left({ kinds: null, places: [at(9, 9), at(6, 2)] })).toEqual([2, 2.4]);
     const detail = finds.map((find) => ({ ...find, denominator: 5 }));
     // Two metres apart at 1:50 are 20 cm apart in a detail at 1:5.
     expect(newObjects(detail, [mark(8, 2)], PAGE)).toHaveLength(2);
+    // So does one that would come from another item.
+    expect(newObjects([{ ...finds[0], places: [at(9, 9), at(6.1, 2)] }], [mark(6, 2)], PAGE)).toEqual([]);
   });
 });

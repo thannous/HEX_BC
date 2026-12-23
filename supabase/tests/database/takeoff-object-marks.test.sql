@@ -13,7 +13,8 @@ $$;
 
 select ok(not has_function_privilege(member_role, p.oid, 'EXECUTE'), member_role || ' cannot call ' || p.proname)
 from pg_proc p cross join unnest(array['anon', 'authenticated']) as member_role
-where p.proname in ('takeoff_object_poste', 'takeoff_object_marks_elsewhere', 'read_takeoff_object_postes', 'publish_takeoff_object_marks');
+where p.proname in ('takeoff_object_poste', 'takeoff_object_marks_elsewhere', 'takeoff_object_places', 'takeoff_object_compared', 'takeoff_object_generation',
+  'read_takeoff_object_postes', 'publish_takeoff_object_marks');
 
 -- 1: the engineer whose affaire it is, 3: a director, 5: another company's administrator.
 insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at)
@@ -73,19 +74,22 @@ set local session_replication_role = origin;
 create function pg_temp.find(rank integer, x numeric, kind text default 'vanne', question boolean default false) returns jsonb language sql as $$
   select jsonb_build_object('kind', kind, 'tile', 0, 'rank', rank, 'x', x, 'y', 0.5, 'question', question, 'confidence', case when question then 0.4 else 0.9 end)
 $$;
-create function pg_temp.entry(answer integer, revision integer, marks jsonb[] default '{}', again boolean default false, elsewhere text default null) returns jsonb language sql as $$
-  select jsonb_build_array(jsonb_build_object('answer_id', pg_temp.fx(answer), 'revision', revision, 'elsewhere', elsewhere, 'again', again, 'marks', to_jsonb(marks)))
+create function pg_temp.entry(answer integer, revision integer, marks jsonb[] default '{}', again boolean default false, moved uuid[] default '{}', seal text default null) returns jsonb language sql as $$
+  select jsonb_build_array(jsonb_build_object('answer_id', pg_temp.fx(answer), 'revision', revision, 'seal', seal, 'again', again, 'moved', to_jsonb(moved), 'marks', to_jsonb(marks)))
 $$;
+-- An answer without a seal was compared just now.
 create function pg_temp.publish(answers jsonb, reading integer default 501, actor integer default 1, geometry boolean default true) returns void language sql as $$
-  select public.publish_takeoff_object_marks(pg_temp.fx(reading), pg_temp.fx(actor), answers,
+  select public.publish_takeoff_object_marks(pg_temp.fx(reading), pg_temp.fx(actor),
+    (select coalesce(jsonb_agg(e.value || jsonb_build_object('seal', coalesce(e.value ->> 'seal', p.seal))), '[]') from jsonb_array_elements(answers) e
+      left join public.read_takeoff_object_postes(pg_temp.fx(reading)) p on p.answer_id = (e.value ->> 'answer_id')::uuid),
     case when geometry then '{"version":1,"view_box":[0,0,1000,500],"rotation":0,"user_unit":1,"width":1000,"height":500}'::jsonb end)
 $$;
--- The finds that would leave another poste for this one.
-create function pg_temp.elsewhere(item integer) returns jsonb[] language sql as $$
-  select array(select jsonb_array_elements(p.elsewhere) from public.read_takeoff_object_postes(pg_temp.fx(503)) p where p.item_id = pg_temp.fx(item))
+-- The marks that would leave another poste for this one.
+create function pg_temp.elsewhere(item integer) returns uuid[] language sql as $$
+  select array(select (jsonb_array_elements(p.elsewhere) ->> 'mark')::uuid from public.read_takeoff_object_postes(pg_temp.fx(503)) p where p.item_id = pg_temp.fx(item))
 $$;
 create function pg_temp.seal(item integer) returns text language sql as $$
-  select p.elsewhere_seal from public.read_takeoff_object_postes(pg_temp.fx(503)) p where p.item_id = pg_temp.fx(item)
+  select p.seal from public.read_takeoff_object_postes(pg_temp.fx(503)) p where p.item_id = pg_temp.fx(item)
 $$;
 -- The marks of an answer by state, and what the screens count from them.
 create function pg_temp.marks(answer integer) returns text language sql security definer as $$
@@ -244,18 +248,14 @@ set local session_replication_role = replica;
 select pg_temp.answer(1304, 304);
 set local session_replication_role = origin;
 select is(pg_temp.poste(304), '1304 r0 3 connus 1 ailleurs', 'kept, refused and given away before: decided');
-create temp table sealed as select pg_temp.seal(304) as seal;
+create temp table sealed as select pg_temp.seal(304) as seal, (pg_temp.elsewhere(304))[1] as mark;
 grant select on sealed to service_role;
 select pg_temp.decide('accepted', 5);
 select is(pg_temp.poste(304), '1304 r0 3 connus', 'a poste accepted since keeps its marks');
-select is(pg_temp.with_change('select 1', 'select 1', pg_temp.entry(1304, 0, array[pg_temp.find(3, 0.4)], elsewhere => (select seal from sealed))), 'TAKEOFF_OBJECTS_MARKS_CHANGED', 'and nothing takes them');
+select is(pg_temp.with_change('select 1', 'select 1', pg_temp.entry(1304, 0, moved => array(select mark from sealed), seal => (select seal from sealed))), 'TAKEOFF_OBJECTS_MARKS_CHANGED', 'and nothing takes them');
 select is((select array[p.marks_revision::text, p.held] from public.takeoff_object_readings r, private.takeoff_object_poste(r, pg_temp.fx(301)) p where r.id = pg_temp.fx(503)), array['5', 'decided'],
   'so the acceptance still stands');
 select pg_temp.decide('none');
-select is(array[(pg_temp.elsewhere(304))[1] - 'mark'], array[jsonb_build_object('from', pg_temp.fx(1301), 'reading', pg_temp.fx(501), 'kind', 'vanne', 'tile', 0, 'rank', 3, 'x', 0.4, 'y', 0.5, 'question', false, 'confidence', 0.9)],
-  'what follows the kind is the find it was');
-select ok(exists (select 1 from public.read_takeoff_object_postes(pg_temp.fx(503)) p, jsonb_array_elements(p.marks) m
-  where p.item_id = pg_temp.fx(304) and m.value -> 'mark' = (pg_temp.elsewhere(304))[1] -> 'mark') is false and (pg_temp.elsewhere(304))[1] ? 'mark', 'named, so that the poste it leaves stops knowing it');
 -- What is tried here is undone, whatever it said.
 create function pg_temp.tried(steps text[]) returns text language plpgsql as $$
 declare
@@ -266,28 +266,41 @@ begin
   raise exception '%', said;
 exception when others then return sqlerrm;
 end $$;
-select is(pg_temp.tried(array[$$ select pg_temp.edit(1301, jsonb_build_array(pg_temp.gesture(1301, 'move', 0.4, '{"x":0.45,"y":0.5}') - 'answer_id')) $$,
-  $$ select pg_temp.publish(pg_temp.entry(1304, 0, array[pg_temp.find(3, 0.4)], elsewhere => (select seal from sealed)), 503, geometry => false) $$]), 'TAKEOFF_OBJECTS_MARKS_CHANGED',
-  'a mark the person moved since the finds were compared does not arrive where it was');
+create function pg_temp.gone(op text, more jsonb default '{}') returns void language sql as $$
+  select pg_temp.edit(1301, jsonb_build_array(jsonb_build_object('op', op, 'answer_id', pg_temp.fx(1301),
+    'mark_id', (select id from public.takeoff_count_marks where project_id = pg_temp.fx(20) and x = 0.15)) || more))
+$$;
+select is(pg_temp.tried(before || array[$$ select set_config('test.seal', pg_temp.seal(304), true) $$] || since
+  || array[$$ select pg_temp.publish(pg_temp.entry(1304, 0, array[pg_temp.find(7, 0.8)], moved => array(select mark from sealed), seal => current_setting('test.seal')), 503, geometry => false) $$,
+  $$ select concat_ws(' ', pg_temp.marks(1304), 'at', string_agg(m.x::text, ' ' order by m.x)) from public.takeoff_count_marks m join public.takeoff_count_mark_attributions t on t.mark_id = m.id where t.answer_id = pg_temp.fx(1304) $$]), said, why)
+from (values ('{}'::text[], '{}'::text[], 'proposed 2 at 0.4 0.8', 'the mark arrives beside a new find'),
+  (array[$$ select pg_temp.edit(1301, jsonb_build_array(pg_temp.gesture(1301, 'move', 0.4, '{"x":0.45,"y":0.5}') - 'answer_id')) $$], '{}', 'proposed 2 at 0.45 0.8', 'where the person moved it'),
+  ('{}', array[$$ select pg_temp.edit(1301, jsonb_build_array(pg_temp.gesture(1301, 'move', 0.4, '{"x":0.45,"y":0.5}') - 'answer_id')) $$], 'TAKEOFF_OBJECTS_MARKS_CHANGED',
+    'not when it moved since the finds were compared'),
+  (array[$$ select pg_temp.gone('remove', '{"reason":"not_this_item"}') $$], array[$$ select pg_temp.gone('restore') $$], 'TAKEOFF_OBJECTS_MARKS_CHANGED',
+    'nor when another object was put back on the former poste')) as t(before, since, said, why);
 set local role service_role;
-select throws_ok($$ select pg_temp.publish(pg_temp.entry(1304, 0, array[pg_temp.find(3, 0.4)]), geometry => false) $$, '40001', 'TAKEOFF_OBJECTS_MARKS_CHANGED', 'a mark that would leave unseen is refused');
-select lives_ok($$ select pg_temp.publish(pg_temp.entry(1304, 0, pg_temp.elsewhere(304), elsewhere => pg_temp.seal(304)), 503, geometry => false) $$, 'a later reading, which did not see it, publishes it on the new poste');
+select lives_ok($$ select pg_temp.publish(pg_temp.entry(1304, 0, moved => pg_temp.elsewhere(304)), 503, geometry => false) $$, 'a later reading, which did not see it, publishes it on the new poste');
 reset role;
-select is(array[pg_temp.marks(1301), pg_temp.marks(1304), pg_temp.revision(1301)::text], array['removed 3, retained 1', 'proposed 1', '6'], 'one object, one poste');
+select is(array[pg_temp.marks(1301), pg_temp.marks(1304), pg_temp.revision(1301)::text], array['removed 2, retained 1', 'proposed 1', '6'], 'one object, one poste');
+select is(pg_temp.tried(array[$$ select pg_temp.edit(1304, jsonb_build_array(pg_temp.gesture(1304, 'move', 0.4, '{"x":0.42,"y":0.5}') - 'answer_id')) $$,
+  $$ select concat_ws(' ', pg_temp.revision(1301), pg_temp.revision(1304)) $$]), '6 2', 'moved there, it is the matter of its new poste alone');
 select is((select reason_code from public.takeoff_count_mark_events where answer_id = pg_temp.fx(1301) and revision = 6), 'reattributed', 'and the journal of the first one says where it went');
 select is((select source_ref from public.takeoff_count_mark_proposals where answer_id = pg_temp.fx(1304)), 'reading:' || pg_temp.fx(501) || ':vanne', 'the find is still of the reading that saw it');
 select pg_temp.link(301);
 select is(pg_temp.poste(301), '1301 r6 3 connus 1 ailleurs', 'back: what the person decided is known, not what followed the kind');
 set local role service_role;
-select lives_ok($$ select pg_temp.publish(pg_temp.entry(1301, 6, array[pg_temp.find(3, 0.4)], elsewhere => pg_temp.seal(301))) $$, 'the same find is proposed again');
+select lives_ok($$ select pg_temp.publish(pg_temp.entry(1301, 6, moved => pg_temp.elsewhere(301))) $$, 'the mark comes back');
 reset role;
-select is(array[pg_temp.marks(1301), pg_temp.marks(1304)], array['proposed 1, removed 3, retained 1', 'removed 1'], 'on one poste at a time');
+select is(array[pg_temp.marks(1301), pg_temp.marks(1304)], array['proposed 1, removed 2, retained 1', null], 'on one poste at a time');
 select is(pg_temp.tried(array[$$ select pg_temp.publish(pg_temp.entry(1302, pg_temp.revision(1302), array[pg_temp.find(5, 0.4, 'lavabo')])) $$, 'select pg_temp.link(302, 301)',
-  $$ select pg_temp.publish(pg_temp.entry(1301, pg_temp.revision(1301), pg_temp.elsewhere(301), elsewhere => pg_temp.seal(301))
-    || pg_temp.entry(1302, pg_temp.revision(1302), pg_temp.elsewhere(302), elsewhere => pg_temp.seal(302))) $$,
+  $$ select pg_temp.publish(pg_temp.entry(1301, pg_temp.revision(1301), moved => pg_temp.elsewhere(301))
+    || pg_temp.entry(1302, pg_temp.revision(1302), moved => pg_temp.elsewhere(302))) $$,
   $$ select concat_ws(' / ', pg_temp.marks(1301), pg_temp.marks(1302), (select string_agg(distinct split_part(q.source_ref, ':', 3), ' ') from public.takeoff_count_mark_proposals q
-    join public.takeoff_count_mark_attributions t on t.mark_id = q.mark_id and t.answer_id = q.answer_id where q.answer_id = pg_temp.fx(1301) and t.state = 'proposed')) $$]),
-  'proposed 1, removed 4, retained 1 / proposed 1, removed 1, retained 1 / lavabo', 'two kinds swap their postes in one publication');
+    join public.takeoff_count_mark_attributions t on t.mark_id = q.mark_id and t.answer_id = q.answer_id where q.answer_id = pg_temp.fx(1301) and t.state = 'proposed'), (select string_agg(coalesce(m.value ->> 'kinds', 'toutes'), ' ' order by m.value ->> 'kinds')
+    from public.read_takeoff_object_postes(pg_temp.fx(501)) p, jsonb_array_elements(p.marks) m where p.item_id = pg_temp.fx(301))) $$]),
+  'proposed 1, removed 2, retained 1 / proposed 1, retained 1 / lavabo / ["vanne"] ["vanne"] ["vanne"] toutes',
+  'two kinds swap their postes in one publication, and what was decided of the one that left hides nothing of the other');
 
 -- 7. The plan is read again: the new answer starts without marks, and what a person refused does not come back.
 set local session_replication_role = replica;

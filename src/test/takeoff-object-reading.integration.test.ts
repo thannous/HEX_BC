@@ -947,7 +947,7 @@ commit;`);
     expect((await linkKinds({ vanne: postes.siphon.item })).status).toBe(200);
     expect(await summaryOf(postes.siphon)).toEqual({ ...nothingYet, proposed: 15 });
     expect((await linkKinds({ vanne: postes.vanne.item })).status).toBe(200);
-    expect([await summaryOf(postes.siphon), await summaryOf(postes.vanne)]).toEqual([{ ...nothingYet, removed: 15 }, { ...nothingYet, proposed: 15 }]);
+    expect([await summaryOf(postes.siphon), await summaryOf(postes.vanne)]).toEqual([nothingYet, { ...nothingYet, proposed: 15 }]);
     expect(kindOf(await statusOf(whole), "vanne")).toMatchObject({ poste: postes.vanne.label, toPropose: 0, held: null });
     expect([sentZones(), afterwards.length, ledger(whole)]).toEqual([[], 0, paid]);
   });
@@ -992,7 +992,7 @@ commit;`);
     await readToTheEnd();
     expect(kindOf(await accounted(id), "vanne")).toMatchObject({ objects: 14, toPropose: 0, toCheck: 15 });
     expect((await linkKinds({ vanne: postes.evier.item })).status).toBe(200);
-    expect([await summaryOf(postes.vanne), await summaryOf(postes.evier)]).toEqual([{ ...nothingYet, removed: 15 }, { ...nothingYet, proposed: 5 + 15 }]);
+    expect([await summaryOf(postes.vanne), await summaryOf(postes.evier)]).toEqual([nothingYet, { ...nothingYet, proposed: 5 + 15 }]);
   });
 
   it("links a kind to a poste of the affaire's present list only, and saves the rest of a book whose poste left it", async () => {
