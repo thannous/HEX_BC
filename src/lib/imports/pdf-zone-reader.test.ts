@@ -88,11 +88,24 @@ describe("PDF DPGF selection", () => {
     expect(printed([["1", 806, 14], ["480,00", 828, 82]])?.rows).toEqual([["1.1", "Lavabo", "u", "", "1 480,00", ""]]);
   });
 
-  it("asks to check the amount after a minus printed at the left edge of its cell, not after an empty cell's dash", () => {
-    const flagged = { rows: [["1.1", "Lavabo", "u", "", "", ""]], uncertainCells: [{ row: 0, column: 4, reason: "boundary", text: "- 1 250,00" }] };
-    expect(printed([["-", 706, 9], ["1 250,00", 925, 108]])).toMatchObject(flagged);
-    expect(printed([["1,00 -", 658, 74], ["1 250,00", 925, 108]])?.uncertainCells).toContainEqual(flagged.uncertainCells[0]);
+  it("asks to check the amount after a dash that is its minus or the empty cell before it", () => {
+    const toCheck = (text: string) => ({ row: 0, column: 4, reason: "boundary", text });
+    // The minus at the left edge of its cell, past the middle of the two headings, or read with the quantity.
+    expect(printed([["2", 680, 14], ["-", 706, 9], ["1 250,00", 925, 108]])).toMatchObject({
+      rows: [["1.1", "Lavabo", "u", "2", "", ""]], uncertainCells: [toCheck("- 1 250,00")] });
+    expect(printed([["1,00 -", 658, 74], ["1 250,00", 925, 108]])?.uncertainCells).toContainEqual(toCheck("- 1 250,00"));
+    // A dash for no quantity, on the price's side of the middle: the price is not negative.
+    expect(printed([["-", 808, 9], ["320,00", 940, 82]])).toMatchObject({
+      rows: [["1.1", "Lavabo", "u", "", "", ""]], uncertainCells: [toCheck("- 320,00")] });
+    // Under its own heading, the dash can only be the empty quantity. With a quantity, the dash can only be the price's.
     expect(printed([["-", 668, 9], ["1 250,00", 925, 108]])?.rows).toEqual([["1.1", "Lavabo", "u", "", "1 250,00", ""]]);
+    expect(printed([["2", 680, 14], ["-", 808, 9], ["320,00", 940, 82]])).toMatchObject({ rows: [["1.1", "Lavabo", "u", "2", "- 320,00", ""]] });
+  });
+
+  it("keeps a price at the left of its cell when no number can come from the column before", () => {
+    const tariff = ([["Désignation", 20, 140, 120], ["Prix unitaire HT", 400, 200, 120], ["Vanne", 20, 70, 170], ["5,20", 340, 50, 170]] as const)
+      .map(([str, x, w, y]): ZoneToken => ({ str, x, w, y, h: 28 }));
+    expect(readDpgfZoneTable(tariff, { left: 0, right: 800 }, "supplier-prices")?.rows).toEqual([["Vanne", "5,20"]]);
   });
 
   // A DPGF prints the designer's quantity beside an empty one for the bidder (« Q », « Q. Ent »), or a unit price per

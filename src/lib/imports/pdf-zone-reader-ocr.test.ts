@@ -59,30 +59,39 @@ describe("the OCR models", () => {
 });
 
 describe("loneMinuses", () => {
-  // The recognizer's boxes around « 1,00 » and « 1 250,00 », the quantity and the price of a row; `left` is drawn between them.
-  function found(left: (ink: ReturnType<ReturnType<typeof createCanvas>["getContext"]>) => void) {
+  // The recognizer's boxes around « 1,00 » and « 1 250,00 », the quantity and the price of a row; `between` is drawn between them.
+  function found(between: (ink: ReturnType<ReturnType<typeof createCanvas>["getContext"]>) => void, paper = "white", text = "#444") {
     const canvas = createCanvas(500, 60);
     const ink = canvas.getContext("2d");
-    ink.fillStyle = "white";
+    ink.fillStyle = paper;
     ink.fillRect(0, 0, 500, 60);
-    ink.fillStyle = "#444";
-    ink.fillRect(20, 20, 60, 20);
-    ink.fillRect(380, 20, 100, 20);
-    left(ink);
+    ink.fillStyle = text;
+    for (const [left, right] of [[20, 80], [380, 480]]) for (let x = left; x < right; x += 12) ink.fillRect(x, 20, 4, 20);
+    between(ink);
     const { data } = ink.getImageData(0, 0, 500, 60);
     return loneMinuses({ width: 500, height: 60, rgba: data }, [{ str: "1,00", x: 8, y: 48, w: 84, h: 36, confidence: 1 },
       { str: "1 250,00 €", x: 368, y: 48, w: 124, h: 36, confidence: 1 }]);
   }
+  const minus = { str: "-", x: 150, y: 48, w: 9, h: 36, confidence: 0, clipped: false };
 
-  it("finds the short stroke printed alone before an amount, as a word to check", () => {
-    expect(found((ink) => ink.fillRect(150, 30, 9, 3))).toEqual([{ str: "-", x: 150, y: 48, w: 9, h: 36, confidence: 0, clipped: false }]);
+  it.each<[string, Parameters<typeof found>]>([
+    ["alone", [(ink) => ink.fillRect(150, 29, 9, 3)]],
+    ["in bold", [(ink) => ink.fillRect(150, 27, 9, 5)]],
+    ["against the column's rule, in a tight line", [(ink) => {
+      ink.fillRect(148, 0, 2, 60);
+      ink.fillRect(0, 41, 500, 1);
+      ink.fillRect(150, 29, 9, 3);
+    }]],
+    ["in white on a dark line", [(ink) => ink.fillRect(150, 29, 9, 3), "#1f3864", "white"]],
+  ])("finds the short stroke printed before an amount, %s, as a word to check", (_, drawn) => {
+    expect(found(...drawn)).toEqual([minus]);
   });
 
   it("takes no column rule, underline, speck or leader line for a minus", () => {
     expect(found(() => undefined)).toEqual([]);
     expect(found((ink) => {
       ink.fillRect(110, 0, 2, 60);
-      ink.fillRect(130, 41, 12, 2);
+      ink.fillRect(130, 39, 12, 2);
       ink.fillRect(170, 30, 2, 2);
       for (let x = 200; x < 360; x += 18) ink.fillRect(x, 30, 9, 3);
     })).toEqual([]);
