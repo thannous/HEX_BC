@@ -18,6 +18,9 @@ const LISTED_HITS = 300;
 const plural = (count: number, word: string) => `${COUNT_FORMAT.format(count)} ${word}${count > 1 ? "s" : ""}`;
 const seconds = (ms: number) => (ms / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
+/** « 35 % », once a first part of a large scan is read and while others are left. */
+export const readShare = (share: number) => share > 0 && share < 1 ? `${Math.floor(share * 100)} %` : null;
+
 /**
  * The search's panel: the query, « Précédent » / « Suivant », the hits by sheet, and the sheets it cannot read. With
  * `field` false, the query's field stands elsewhere (the poste detail's search over its plan, ItemDetailPlanSearch): the
@@ -45,14 +48,15 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
 }) {
   const read = index.indexes.size + index.failed.size;
   const searched = compactSearchText(query).length >= PLAN_SEARCH_MIN_LENGTH;
-  const scans = [...imageSearch?.read ?? []], unfinished = scans.some(([, share]) => share < 1);
-  // The open page says itself how far its scan is read.
-  const others = scans.filter(([id]) => !(imageSearch?.action && id === imageSearch.current));
-  const scanCount = others.length, partly = others.filter(([, share]) => share < 1).length;
+  // The open page's action says itself how far its scan is read.
+  const own = imageSearch?.action ? imageSearch.current : null;
+  const shareOf = (id: string) => id === own ? null : readShare(imageSearch?.read.get(id) ?? 1);
+  const scanCount = [...imageSearch?.read.keys() ?? []].filter((id) => id !== own).length;
+  const partly = sheets.filter(({ id }) => shareOf(id) && !groups.some((group) => group.sheet.id === id));
   // A scan has its own action or a labelled result. Keep the warning when
   // recognition returned nothing, without timing OCR with the PDF text clock.
   const reading = index.running || index.ms === null;
-  const showSummary = reading || (scanCount ? !groups.some(group => group.scan) : !imageSearch?.action);
+  const showSummary = reading || partly.length > 0 || (scanCount ? !groups.some(group => group.scan) : !imageSearch?.action);
   const position = current ? hits.indexOf(current) + 1 : 0;
   const unreadable = back?.hint ? [] : sheets.filter((sheet) => {
     if (imageSearch?.read.has(sheet.id) || (imageSearch?.current === sheet.id && imageSearch.action)) return false;
@@ -87,7 +91,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
           <Button size="xs" variant="outline" disabled={!reachable.length} onClick={() => step(1)}><ChevronDown aria-hidden="true" />Suivant</Button>
           <span className="text-xs text-muted-foreground" aria-live="polite">
             {!searched ? null : hits.length === 0 ? (index.running ? "Aucun résultat pour l’instant"
-              : unfinished ? "Aucun résultat pour l’instant" : imageSearch?.action ? "Aucun résultat dans le texte" : "Aucun résultat")
+              : partly.length || (own && imageSearch?.read.has(own)) ? "Aucun résultat pour l’instant" : imageSearch?.action ? "Aucun résultat dans le texte" : "Aucun résultat")
               : position ? `Résultat ${COUNT_FORMAT.format(position)} / ${COUNT_FORMAT.format(hits.length)}`
                 : `${plural(hits.length, "résultat")} sur ${plural(groups.length, "feuille")}`}
           </span>
@@ -102,7 +106,8 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
       {showSummary && !back?.hint && (reading || !openDefinitions) && <p className="text-xs text-muted-foreground" role="status">
         {index.running || index.ms === null
           ? `Lecture du texte des plans… ${COUNT_FORMAT.format(read)} / ${plural(index.total, "feuille")}`
-          : scanCount ? `${plural(index.total, "feuille")} lue${index.total > 1 ? "s" : ""} · ${partly ? `${plural(partly, "scan")} lu${partly > 1 ? "s" : ""} en partie` : `${plural(scanCount, "scan")} à vérifier`}`
+          : partly.length ? partly.map(({ id, name }) => `${name} : scan lu à ${shareOf(id)}`).join(" · ")
+          : scanCount ? `${plural(index.total, "feuille")} lue${index.total > 1 ? "s" : ""} · ${plural(scanCount, "scan")} à vérifier`
           : `${plural(index.total, "feuille")} lue${index.total > 1 ? "s" : ""} en ${seconds(index.ms)} s`}
       </p>}
       {imageSearch?.action}
@@ -122,7 +127,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
         <section key={sheet.id} aria-label={sheet.name} className="flex flex-col gap-1">
           <h3 className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
             <span className="min-w-0 break-words">{sheet.name}</span>
-            {scan && <span className="text-xs font-normal text-muted-foreground">{(imageSearch?.read.get(sheet.id) ?? 1) < 1 ? "Scan lu en partie" : "Scan à vérifier"}</span>}
+            {scan && sheet.id !== own && <span className="text-xs font-normal text-muted-foreground">{shareOf(sheet.id) ? `Scan lu à ${shareOf(sheet.id)}` : "Scan à vérifier"}</span>}
             {sheet.level && <span className="text-xs font-normal text-muted-foreground">Niveau {sheet.level}</span>}
             {(!back?.hint || sheetHits.length > 1) && <span className="text-xs font-normal text-muted-foreground">{plural(sheetHits.length, "résultat")}</span>}
           </h3>

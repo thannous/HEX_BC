@@ -5,7 +5,7 @@ import {
 } from "react";
 import { Search } from "lucide-react";
 
-import { PlanSearchPanel } from "@/components/takeoff/review/plan-search/PlanSearchPanel";
+import { PlanSearchPanel, readShare } from "@/components/takeoff/review/plan-search/PlanSearchPanel";
 import { planSearchStore, type PlanSearchSource } from "@/components/takeoff/review/plan-search/plan-search-index";
 import { usePlanSearchShortcut } from "@/components/takeoff/review/plan-search/plan-search-shortcut";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { itemDetailPlanPdfSource, type ItemDetailPageFrame, type ItemDetailPlan } from "./ItemDetailPlanPane";
-import { readShare, TradeLabelSearch, useTradeLabels, type TradeTarget } from "./TradeLabelSearch";
+import { TradeLabelSearch, useTradeLabels, type TradeTarget } from "./TradeLabelSearch";
 import styles from "./item-detail.module.css";
 
 /** The page of the plan shown that a sheet of this search is: its id ends with « #page ». */
@@ -156,19 +156,19 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
   const scanAction = searched && trade.available && pageText && !pageText.pieces.length && scan && scan.share < 1 ? (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground" role="status">
-        {scan.failed ? scanShare ? `Lecture interrompue à ${scanShare}` : "Lecture impossible" : scan.reading ? scanShare ? `Lecture du scan ${scanShare}` : "Lecture du scan…"
+        {scan.phase === "failed" ? scanShare ? `Lecture interrompue à ${scanShare}` : "Lecture impossible" : scan.phase === "reading" ? scanShare ? `Lecture du scan ${scanShare}` : "Lecture du scan…"
           : scanShare ? `Scan lu à ${scanShare}` : "Page sans texte"} · p. {plan.page}
       </span>
       <Button size="xs" variant="outline" onClick={() => {
         input.current?.focus();
-        if (scan.reading) trade.stop();
+        if (scan.phase === "reading") trade.stop();
         else void trade.read();
-      }}>{scan.reading ? "Arrêter" : scan.failed ? "Réessayer" : scanShare ? "Continuer" : "Lire le scan"}</Button>
+      }}>{scan.phase === "reading" ? "Arrêter" : scanShare ? "Reprendre" : scan.phase === "failed" ? "Réessayer" : "Lire le scan"}</Button>
     </div>
   ) : null;
   const field = !offered ? null : (
     <ItemDetailPlanSearchField inputRef={input} query={query} count={count} open={open} onOpen={show}
-      reading={trade.reading && (readShare(trade.reading.share) ?? "…")} onClose={() => setOpen(false)} step={step}
+      reading={!scan?.phase ? null : scan.phase === "reading" ? scanShare ? `Lecture ${scanShare}` : "Lecture…" : scan.phase === "failed" ? "Lecture interrompue" : scan.share ? "Scan lu" : null} onClose={() => setOpen(false)} step={step}
       onQuery={(value) => {
         trade.clear();
         if (value) setAsked(true);
@@ -222,7 +222,7 @@ function ItemDetailPlanSearchField({ inputRef, query, count, reading, open, onOp
   inputRef: RefObject<HTMLInputElement | null>;
   query: string;
   count: number | undefined;
-  /** How far the reading of the scan is, while the card that says it is closed. */
+  /** What the reading of the scan is doing, while the card that says it is closed. */
   reading: string | null;
   open: boolean;
   onOpen: () => void;
@@ -268,7 +268,7 @@ function ItemDetailPlanSearchField({ inputRef, query, count, reading, open, onOp
           }} />
         {/* Its help beside it, read whether the card is open or not (the card's own says it again, shown). */}
         <span id={help} className="sr-only">Ctrl+F ou ⌘+F. Majuscules, accents et espaces ignorés. Entrée : résultat suivant.</span>
-        {reading && !open ? <span className={styles.planSearchCount}><span className="sr-only">Lecture du scan </span>{reading}</span>
+        {reading && !open ? <span role="status" className={styles.planSearchCount}>{reading}</span>
           : count !== undefined ? <span className={styles.planSearchCount}>{COUNT_FORMAT.format(count)}<span className="sr-only">{count > 1 ? " résultats" : " résultat"}</span></span> : null}
       </div>
       <div id={card} role="region" aria-label="Résultats de la recherche dans le plan" className={styles.planSearchCard} hidden={!open}

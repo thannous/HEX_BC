@@ -5,6 +5,7 @@ import type { PDFPageProxy } from "pdfjs-dist";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { readShare } from "@/components/takeoff/review/plan-search/PlanSearchPanel";
 import { indexPlanSheet, type PlanSearchHit, type PlanSearchSheetIndex } from "@/lib/takeoff/plan-search";
 import type { Point } from "@/lib/takeoff/vectors/geometry";
 import type { PdfPageState } from "@/components/takeoff/review/usePdfPage";
@@ -13,6 +14,9 @@ type Detector = typeof import("@/lib/takeoff/plan-trade-detection");
 type Reading = { index: PlanSearchSheetIndex; method: "Texte PDF" | "Lecture du scan"; /** The share of the sheet read so far, 1 once whole. */ share: number };
 /** `share` and `hits` are of what is read so far, also when the reading failed or was stopped on the way. */
 type Result = { status: "loading" | "ready" | "failed"; imageOnly: boolean; share: number; method: Reading["method"] | null; hits: PlanSearchHit[] };
+
+/** How far the open page is read as an image, and what its reading is doing. */
+type PageScan = { share: number; phase: "reading" | "failed" | "done" | null };
 
 export type TradeTarget = {
   itemId: string;
@@ -53,8 +57,9 @@ export function useTradeLabels(target: TradeTarget | undefined, source: string |
   const [detector, setDetector] = useState<Detector | null>(null);
   const [answer, setAnswer] = useState<{ key: string; imageOnly: boolean } | null>(null);
   // A large scan takes minutes. Its reading belongs to the sheet: it goes on while the card is closed or another poste is opened.
-  const job = useRef<{ sheetId: string; entry: string; controller: AbortController } | null>(null);
-  const [state, setState] = useState<{ entry: string; failed: boolean } | null>(null);
+  const job = useRef<{ entry: string; controller: AbortController } | null>(null);
+  const [state, setState] = useState<{ entry: string; phase: "reading" | "failed" | "done" } | null>(null);
+  const lastSheet = useRef<string | null>(null);
   const sheetId = source && `${source}#${page}`;
   const designation = target?.designation;
   const key = JSON.stringify([sheetId, target?.itemId, designation]);
@@ -87,7 +92,8 @@ export function useTradeLabels(target: TradeTarget | undefined, source: string |
   useEffect(() => setAnswer(null), [key]);
   useEffect(() => {
     // While the plan of the next poste is looked up, no sheet is shown for a moment. It is often the same one.
-    if (!sheetId || job.current?.sheetId === sheetId) return;
+    if (!sheetId || lastSheet.current === sheetId) return;
+    lastSheet.current = sheetId;
     job.current?.controller.abort();
     job.current = null;
     setState(null);
@@ -96,6 +102,9 @@ export function useTradeLabels(target: TradeTarget | undefined, source: string |
     job.current?.controller.abort();
     job.current = null;
   }, []);
+  // The end of a reading is told by the closed field, until the card is opened.
+  const over = open && state?.phase === "done";
+  useEffect(() => { if (over) setState(null); }, [over]);
   const label = useMemo(() => designation && detector ? detector.tradeSearchLabel(designation) : null, [designation, detector]);
   const entryOf = (imageOnly: boolean) => imageOnly ? `image:${sheetId}` : `${sheetId}`;
   const read = async (imageOnly = false) => {
@@ -105,24 +114,24 @@ export function useTradeLabels(target: TradeTarget | undefined, source: string |
     if (cache?.get(entry)?.share === 1 || job.current?.entry === entry) return;
     job.current?.controller.abort();
     const controller = new AbortController();
-    job.current = { sheetId, entry, controller };
-    setState({ entry, failed: false });
+    job.current = { entry, controller };
+    setState({ entry, phase: "reading" });
     const store = (reading: Reading) => setStored((old) => {
       const entries = new Map(old?.source === source ? old.entries : undefined);
       entries.delete(entry);
       if (entries.size >= 4) entries.delete(entries.keys().next().value!);
       return { source, entries: entries.set(entry, reading) };
     });
-    let failed = false;
+    let phase: "done" | "failed" = "done";
     try {
       const reading = await readSheet(target, sheet, sheetId, previous, controller.signal, imageOnly, store);
       if (!controller.signal.aborted) store(reading);
     } catch {
-      failed = true;
+      phase = "failed";
     }
     if (controller.signal.aborted) return;
     job.current = null;
-    setState(failed ? { entry, failed } : null);
+    setState({ entry, phase });
   };
   const search = (imageOnly = false) => {
     if (!detector || !label) return;
@@ -132,22 +141,19 @@ export function useTradeLabels(target: TradeTarget | undefined, source: string |
   const asked = answer?.key === key ? answer : null;
   const shown = asked && cache?.get(entryOf(asked.imageOnly));
   const hits = useMemo(() => shown && detector && designation ? detector.detectTradeLabels(shown.index, designation) : [], [shown, detector, designation]);
-  const at = asked && state?.entry === entryOf(asked.imageOnly) ? state : null;
-  const result: Result | null = asked && (at || shown) ? { status: at ? at.failed ? "failed" : "loading" : "ready", imageOnly: asked.imageOnly,
+  const phase = asked && state?.entry === entryOf(asked.imageOnly) && state.phase !== "done" ? state.phase : null;
+  const result: Result | null = asked && (phase || shown) ? { status: phase === "reading" ? "loading" : phase ?? "ready", imageOnly: asked.imageOnly,
     share: shown?.share ?? 0, method: shown?.method ?? null, hits } : null;
-  // The open page read as an image, for free search: what a stopped reading had found stays searchable.
-  const scan = sheetId ? { share: cache?.get(sheetId)?.share ?? 0, reading: state?.entry === sheetId && !state.failed, failed: state?.entry === sheetId && state.failed } : null;
-  const reading = state && !state.failed ? { share: cache?.get(state.entry)?.share ?? 0 } : null;
-  return { detector, label, result, search, read, scans, scanShares, scan, reading, stop, clear: () => setAnswer(null), available: target?.pdfPage?.pageNumber === page };
+  // The open page read as an image, whoever asked for it: what a stopped reading had found stays searchable.
+  const scan: PageScan | null = sheetId ? { share: scanShares.get(sheetId) ?? 0, phase: state?.phase ?? null } : null;
+  return { detector, label, result, search, read, scans, scanShares, scan, stop, clear: () => setAnswer(null), available: target?.pdfPage?.pageNumber === page };
 }
 
-/** « 35 % », once a first part of a large scan is read. */
-export const readShare = (share: number) => share > 0 && share < 1 ? `${Math.floor(share * 100)} %` : null;
-
-export function TradeLabelSearch({ label, page, result, available, search, stop, reset, go, current, step }: {
+export function TradeLabelSearch({ label, page, result, scan, available, search, stop, reset, go, current, step }: {
   label: string;
   page: number;
   result: Result | null;
+  scan: PageScan | null;
   available: boolean;
   search: (imageOnly?: boolean) => void;
   stop: () => void;
@@ -159,21 +165,23 @@ export function TradeLabelSearch({ label, page, result, available, search, stop,
   const hits = result?.hits ?? [];
   const position = current ? hits.indexOf(current) + 1 : 0;
   const found = `${position ? position + " / " : ""}${hits.length} mention${hits.length > 1 ? "s" : ""} à vérifier`;
-  const share = result && readShare(result.share);
-  const said = !result ? "Recherche aussi les variantes du libellé."
-    : result.status === "failed" ? share ? `${hits.length ? found + " · l" : "L"}ecture interrompue à ${share}` : "Lecture impossible. Vérifiez le plan ou réessayez."
-      : result.status === "loading" ? share ? `${hits.length ? found + " · lecture" : "Lecture du scan ·"} ${share}` : "Lecture de la page en cours…"
-        : share ? `${hits.length ? found : "Aucune mention sûre"} · scan lu à ${share}`
-          : hits.length ? `${found} · ${result.method}` : "Aucune mention sûre. Vérifiez le dessin.";
+  const status = result ? result.status : scan?.phase === "reading" ? "loading" : null;
+  const share = readShare((result ?? scan)?.share ?? 0);
+  const said = status === "loading" ? !share ? "Lecture de la page en cours…"
+      : hits.length ? `${found} · lecture ${share}` : `Lecture du scan · ${share}. Quelques minutes, vous pouvez continuer à travailler.`
+    : status === "failed" ? share ? `${hits.length ? found + " · l" : "L"}ecture interrompue à ${share}` : "Lecture impossible. Vérifiez le plan ou réessayez."
+      : status === "ready" ? share ? `${hits.length ? found : "Aucune mention pour l’instant"} · scan lu à ${share}`
+        : hits.length ? `${found} · ${result!.method}` : "Aucune mention sûre. Vérifiez le dessin."
+        : share ? `Scan lu à ${share}` : "Recherche aussi les variantes du libellé.";
   return <div className="space-y-2 p-4">
     <div className="flex items-center justify-between gap-2">
       <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{label} · p. {page}</span>
       <div className="flex shrink-0 gap-1">
-        {result?.status === "loading" ? <Button size="xs" variant="ghost" onClick={stop}>Arrêter</Button>
-          : result && (result.status === "ready" || hits.length > 0) && <Button size="xs" variant="ghost" onClick={reset}>Effacer</Button>}
-        {(!result || result.status === "failed" || (result.status === "ready" && share)) &&
+        {status === "loading" ? <Button size="xs" variant="outline" onClick={stop}>Arrêter</Button>
+          : (hits.length > 0 || (status === "ready" && !share)) && <Button size="xs" variant="ghost" onClick={reset}>Effacer</Button>}
+        {(!result || status === "failed" || (status === "ready" && share)) &&
           <Button size="xs" variant="secondary" disabled={!available} onClick={() => search(result?.imageOnly)}>
-            {!result ? "Repérer ce poste" : result.status === "failed" ? "Réessayer" : "Continuer"}
+            {!result ? "Repérer ce poste" : share ? "Reprendre" : "Réessayer"}
           </Button>}
       </div>
     </div>
