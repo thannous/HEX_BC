@@ -13,7 +13,7 @@
 .page-head-link:hover { color: var(--foreground); text-decoration-color: currentColor; }
 .page-head-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .page-head-separator { color: var(--subtle-foreground); }
-.page-head-title { font-family: var(--font-display-family); font-size: var(--type-screen-title); line-height: var(--line-height-snug); font-weight: 500; letter-spacing: var(--tracking-heading); color: var(--foreground); overflow-wrap: anywhere; }
+.page-head-title { font-family: var(--font-display-family); font-size: var(--type-screen-title); line-height: var(--line-height-snug); font-weight: 500; letter-spacing: var(--tracking-heading); font-variant-numeric: normal; color: var(--foreground); overflow-wrap: anywhere; }
 .page-head-context { font-size: var(--font-size-xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); overflow-wrap: anywhere; }
 .page-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
 .page-head-facts { font-size: var(--font-size-xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); overflow-wrap: anywhere; }

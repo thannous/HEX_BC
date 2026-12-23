@@ -6,7 +6,7 @@
   --accent: var(--primary);
   display: grid;
   gap: var(--space-4);
-  padding: calc(var(--space-2) + var(--space-1)) 0 var(--space-8);
+  padding-block-end: var(--space-8);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-reading);
   font-variant-numeric: tabular-nums;
@@ -27,9 +27,7 @@
 .row, .load, .team, .actions, .foot, .tabs { flex-wrap: wrap; }
 .actions button { color: var(--accent); width: fit-content; font-weight: 600; font-size: var(--font-size-xs); }
 .actions button:hover, .lineDetails a:hover, .legend a:hover { text-decoration: underline; }
-.primary, .secondary { font-weight: 620; font-size: var(--font-size-xs); padding: var(--space-2) var(--space-4); border-radius: var(--radius-control); justify-content: center; }
-.secondary { background: var(--paper); border: 1px solid var(--edge); }
-.secondary:hover { border-color: var(--muted-foreground); }
+.primary { font-weight: 620; font-size: var(--font-size-xs); padding: var(--space-2) var(--space-4); border-radius: var(--radius-control); justify-content: center; }
 .primary { color: var(--action-primary-foreground); background: var(--action-primary); }
 .primary:hover { background: var(--action-primary-hover); }
 .top, .bottom, .stack { display: grid; gap: var(--space-4); min-width: 0; }
