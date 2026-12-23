@@ -78,6 +78,20 @@ describe("cadNetworks", () => {
     expect(read([duct], [...edges(duct, [0, 0], [6000, 0], 1100), line(duct, 6000, -550, 6000, 550)])).toMatchObject([{ size: 1100, length: 6 }]);
   });
 
+  it("counts edges once where the runs drawn by one line are the longest", () => {
+    const plan = (on: string) => [...edges(on, [0, 0], [6000, 0], 114.3), line(on, 0, 5000, 30000, 5000)];
+    expect(read(["Tuyau EU DN100"], plan("Tuyau EU DN100"))).toMatchObject([{ size: 100, length: 30 }, { size: 114.3, length: 6 }]);
+    expect(read(["Tuyau EU"], plan("Tuyau EU"))).toMatchObject([{ size: 114.3, length: 6 }, { size: null, length: 30 }]);
+    expect(read(["Gaine-Soufflage"], [...edges("Gaine-Soufflage", [0, 0], [6000, 0], 400), line("Gaine-Soufflage", 0, 5000, 30000, 5000)])).toMatchObject([{ size: 400, length: 6 }, { size: null, length: 30 }]);
+    expect(read(["Tuyau EU"], [...plan("Tuyau EU"), line("Tuyau EU", 0, 0, 6000, 0)])).toMatchObject([{ size: 114.3, length: 6 }, { size: null, length: 30 }]);
+    // 200 mm apart, two pipes as well as two edges.
+    expect(read(["Tuyau EU"], [0, 200, 5000].map((y) => line("Tuyau EU", 0, y, y > 200 ? 30000 : 6000, y)))).toMatchObject([{ size: null, length: 42 }]);
+  });
+
+  it("measures a network of bends alone", () => {
+    expect(read(["Canalisation-EU"], [arc("Canalisation-EU", 0, 0, 5000, 0, 180)])).toMatchObject([{ network: "EU", size: null, length: 15.708 }]);
+  });
+
   it("leaves out a layer that only marks risers where the others draw their edges and their axis", () => {
     const layers = ["Canalisation-EFS", "CanalisationEFS", "CanalisationEP"];
     expect(read(layers, [...edges("Canalisation-EFS", [0, 0], [6000, 0], 42.4), line("CanalisationEFS", 0, 0, 6000, 0), line("CanalisationEP", 0, 900, 90, 990), line("CanalisationEP", 0, 990, 90, 900)]))

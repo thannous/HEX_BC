@@ -177,15 +177,22 @@ function runsOf(group: Group): { runs: CadRun[]; axes: boolean; single: boolean 
   for (const [{ from, to }, { nearest, sides }] of beside) frequency.set(slot(nearest), (frequency.get(slot(nearest)) ?? 0) + (to - from) * (sides.size === 1 ? 1 : INNER));
   const often = (gap: number) => frequency.get(slot(gap)) ?? 0;
   rest.sort((p, q) => often(q.gap) - often(p.gap) || p.gap - q.gap);
+  const sure = new Map<number, number>();
   let paired = 0, widest = 0;
   for (const { a, b, gap } of rest) {
     const length = take([a, b], group.flexible ? 0 : gap / 2);
-    if (length > 0) { add(sizeOf(gap, group.kind), length); paired += length; widest = Math.max(widest, gap); }
+    if (length === 0) continue;
+    const size = sizeOf(gap, group.kind);
+    add(size, length);
+    if (group.size !== null || isMade(size, group.kind)) sure.set(size, (sure.get(size) ?? 0) + length);
+    paired += length;
+    widest = Math.max(widest, gap);
   }
 
-  // Hardly anything goes by two: a run is one line here, of the length it is drawn.
-  if (axes.size === 0 && 2 * paired < total / 2) {
-    return { runs: [{ ...own(group), size: group.size, length: total + group.curved }], axes: false, single: true };
+  // Hardly anything goes by two: a run is one line here, of the length it is drawn, but for edges that cannot be two runs.
+  if (axes.size === 0 && 2 * paired <= total / 2) {
+    const lines = total + group.curved - 2 * [...sure.values()].reduce((sum, length) => sum + length, 0);
+    return { runs: [...[...sure].map(([size, length]) => ({ ...own(group), size, length })), { ...own(group), size: group.size, length: lines }], axes: false, single: true };
   }
 
   // A few centimetres at a width no maker has: two edges of different runs.
@@ -227,10 +234,11 @@ function axisLinesOf(segments: readonly Segment[], pairs: readonly Pair[], size:
     const drawn = segments.filter((segment) => segment.layer === layer);
     const between = drawn.filter((segment) => centred.get(segment)?.some(([left]) => left.layer !== layer));
     if (lengthOf(between) > lengthOf(drawn) / 10) { for (const segment of drawn) axes.add(segment); continue; }
-    // With its edges on one layer, an axis is one line in three. Tubes at even spaces are now and then in the middle of
+    // With its edges on one layer, an axis is one line in three of those with a neighbour. Tubes at even spaces are now and then in the middle of
     // each other: those are edges.
     const inside = drawn.filter((segment) => centred.get(segment)?.some(([left, right]) => left.layer === layer && !centred.has(left) && !centred.has(right)));
-    if (lengthOf(inside) > lengthOf(drawn) / 4) for (const segment of inside) axes.add(segment);
+    const beside = drawn.filter((segment) => near.get(segment)?.some(({ other }) => other.layer === layer));
+    if (lengthOf(inside) > lengthOf(beside) / 4) for (const segment of inside) axes.add(segment);
   }
   return axes;
 }
@@ -350,6 +358,9 @@ const KNOWN: Record<CadRunKind, readonly number[]> = {
   tube: [...new Set(DIAMETER_TABLE.map(({ od_mm }) => od_mm))],
   duct: [80, 100, 125, 150, 160, 200, 250, 300, 315, 350, 355, 400, 450, 500, 550, 560, 600, 630, 650, 700, 710, 750, 800, 900, 1000, 1100, 1120, 1200, 1250],
 };
+
+/** A width that tells two edges: that of a made duct, or of a tube no one spaces two pipes by, 26.9 or 114.3 mm and not 200. */
+const isMade = (size: number, kind: CadRunKind) => KNOWN[kind].includes(size) && (kind === "duct" || size % 5 !== 0);
 
 /** Millimetres of a space between two edges: the made size it is within 0.3 mm of, else whole. */
 function sizeOf(gap: number, kind: CadRunKind): number {
