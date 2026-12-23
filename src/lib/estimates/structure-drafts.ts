@@ -2196,49 +2196,6 @@ export async function getEstimateStructureDraft(
   };
 }
 
-function collectSubtreeIds(
-  rootIds: string[],
-  nodesByParent: Map<string, EstimateStructureDraftNodePayload[]>
-) {
-  const collected = new Set<string>();
-  const visit = (nodeId: string) => {
-    if (collected.has(nodeId)) return;
-    collected.add(nodeId);
-    const children = nodesByParent.get(nodeId) ?? [];
-    children.forEach((child) => visit(child.id));
-  };
-
-  rootIds.forEach((rootId) => visit(rootId));
-  return collected;
-}
-
-function buildDraftNodeMaps(nodes: EstimateStructureDraftNodePayload[]) {
-  const byId = new Map<string, EstimateStructureDraftNodePayload>();
-  const byParent = new Map<string, EstimateStructureDraftNodePayload[]>();
-
-  const visit = (node: EstimateStructureDraftNodePayload) => {
-    byId.set(node.id, node);
-    const key = node.parent_id ?? ROOT_PARENT_KEY;
-    const siblings = byParent.get(key);
-    if (siblings) {
-      siblings.push(node);
-    } else {
-      byParent.set(key, [node]);
-    }
-
-    node.children.forEach(visit);
-  };
-
-  nodes.forEach(visit);
-  byParent.forEach((siblings) => {
-    siblings.sort((left, right) => left.order_index - right.order_index);
-  });
-  return {
-    byId,
-    byParent,
-  };
-}
-
 function validateDraftOverrideMap(
   overrides: ApplyEstimateStructureDraftInput["overrides"]
 ) {
@@ -2255,19 +2212,6 @@ function validateDraftOverrideMap(
     byNodeId.set(override.node_id, override);
   });
   return byNodeId;
-}
-
-function computeSectionPath(
-  section: MutableExistingSection,
-  sectionById: Map<string, MutableExistingSection>
-) {
-  const parts: string[] = [];
-  let cursor: MutableExistingSection | undefined = section;
-  while (cursor) {
-    parts.unshift(toNonEmptyString(cursor.title) ?? "Section");
-    cursor = cursor.parent_id ? sectionById.get(cursor.parent_id) : undefined;
-  }
-  return parts.join(" > ");
 }
 
 function throwEstimateStructureDraftApplyRpcErrorIfNeeded(error: {
@@ -2355,7 +2299,7 @@ export async function applyEstimateStructureDraft(
     throw mapSupabaseError(existingItemsError, "Impossible de charger la structure cible.");
   }
 
-  const existingItems = (existingItemsData ?? []) as EstimateItemRow[];
+  const existingItems = existingItemsData ?? [];
   if (input.mode === "create_empty" && existingItems.length > 0) {
     throw conflict(
       "Le mode créer a vide est réservé aux versions sans structure existante.",
@@ -2364,27 +2308,24 @@ export async function applyEstimateStructureDraft(
     );
   }
 
-  const nodeMaps = buildDraftNodeMaps(loaded.nodes);
-  const rootNodeIds = new Set(
+  const rootById = new Map(
     loaded.nodes
       .filter((node) => node.parent_id === null)
-      .map((node) => node.id)
+      .map((node) => [node.id, node] as const)
   );
-
-  input.selected_root_node_ids.forEach((nodeId) => {
-    if (!rootNodeIds.has(nodeId)) {
+  const selectedRoots = input.selected_root_node_ids.map((nodeId) => {
+    const root = rootById.get(nodeId);
+    if (!root) {
       throw badRequest(
         "selected_root_node_ids doit contenir uniquement des lots racine.",
         { node_id: nodeId },
         "ESTIMATE_STRUCTURE_DRAFT_SELECTED_ROOT_REQUIRED"
       );
     }
+    return root;
   });
 
-  const selectedSubtreeIds = collectSubtreeIds(
-    input.selected_root_node_ids,
-    nodeMaps.byParent
-  );
+  const selectedSubtreeIds = new Set(flattenDraftNodes(selectedRoots).map((node) => node.id));
   const overrideByNodeId = validateDraftOverrideMap(input.overrides);
 
   overrideByNodeId.forEach((_, nodeId) => {
@@ -2422,7 +2363,6 @@ export async function applyEstimateStructureDraft(
   const plannedCreates: EstimateStructureDraftPlannedCreate[] = [];
   const plannedUpdates: EstimateStructureDraftPlannedUpdate[] = [];
   const applicationRows: EstimateStructureDraftApplicationInsert[] = [];
-  let createdCount = 0;
   let mergedCount = 0;
   let skippedCount = 0;
 
@@ -2432,7 +2372,6 @@ export async function applyEstimateStructureDraft(
     const siblings = existingSectionsByParent.get(key);
     if (siblings) {
       siblings.push(section);
-      siblings.sort((left, right) => left.position - right.position);
     } else {
       existingSectionsByParent.set(key, [section]);
     }
@@ -2498,10 +2437,10 @@ export async function applyEstimateStructureDraft(
     );
   };
 
-  const applyNode = async (
+  const applyNode = (
     node: EstimateStructureDraftNodePayload,
     parentItemId: string | null
-  ): Promise<string | null> => {
+  ): void => {
     const override = overrideByNodeId.get(node.id);
     const action = override?.action ?? node.default_action;
     const renameTo = toNonEmptyString(override?.rename_to) ?? null;
@@ -2509,7 +2448,7 @@ export async function applyEstimateStructureDraft(
 
     if (action === "skip") {
       skippedCount += 1;
-      return null;
+      return;
     }
 
     if (action === "merge") {
@@ -2542,7 +2481,6 @@ export async function applyEstimateStructureDraft(
 
         mergeTarget.title = renameTo;
         mergeTarget.normalized_label = normalizeSectionTitleKey(renameTo);
-        mergeTarget.path = computeSectionPath(mergeTarget, sectionById);
       }
 
       applicationRows.push({
@@ -2557,11 +2495,8 @@ export async function applyEstimateStructureDraft(
       mergedCount += 1;
       mergedItemIds.add(mergeTarget.id);
 
-      for (const child of node.children) {
-        await applyNode(child, mergeTarget.id);
-      }
-
-      return mergeTarget.id;
+      node.children.forEach((child) => applyNode(child, mergeTarget.id));
+      return;
     }
 
     const insertedId = randomUUID();
@@ -2579,20 +2514,16 @@ export async function applyEstimateStructureDraft(
     };
     plannedCreates.push(insertPayload);
 
-    const mutableSection: MutableExistingSection = {
+    registerSection({
       id: insertPayload.id,
       parent_id: insertPayload.parent_id,
       position: insertPayload.position,
       title: insertPayload.title,
       normalized_label: normalizeSectionTitleKey(insertPayload.title),
       hierarchy_level: node.hierarchy_level,
+      // Only the generated preview shows a path.
       path: "",
-    };
-    mutableSection.path = computeSectionPath(mutableSection, new Map([
-      ...sectionById,
-      [mutableSection.id, mutableSection],
-    ]));
-    registerSection(mutableSection);
+    });
 
     applicationRows.push({
       tenant_id: tenantId,
@@ -2603,23 +2534,12 @@ export async function applyEstimateStructureDraft(
       applied_action: "create",
       applied_by: userId,
     });
-    createdCount += 1;
     createdItemIds.push(insertPayload.id);
 
-    for (const child of node.children) {
-      await applyNode(child, insertPayload.id);
-    }
-
-    return insertPayload.id;
+    node.children.forEach((child) => applyNode(child, insertPayload.id));
   };
 
-  for (const rootNodeId of input.selected_root_node_ids) {
-    const rootNode = nodeMaps.byId.get(rootNodeId);
-    if (!rootNode) {
-      throw badRequest("Noeud racine introuvable.");
-    }
-    await applyNode(rootNode, null);
-  }
+  selectedRoots.forEach((root) => applyNode(root, null));
 
   const appliedAt = new Date().toISOString();
   const { data: applyRpcData, error: applyRpcError } = await supabase.rpc(
@@ -2662,7 +2582,7 @@ export async function applyEstimateStructureDraft(
     draft_id: draftId,
     version_id: versionId,
     mode: input.mode,
-    created_count: createdCount,
+    created_count: createdItemIds.length,
     merged_count: mergedCount,
     skipped_count: skippedCount,
     created_item_ids: createdItemIds,
