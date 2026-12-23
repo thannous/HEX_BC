@@ -38,7 +38,7 @@ describe("affaire register continuation contract", () => {
           severityDecision: null,
           followUp: {
             ownerUserId: null,
-            ownerName: "Marie Curie",
+            ownerName: "\t-Équipe Études",
             dueDate: "2026-03-20",
             updatedAt: "2026-03-14T09:00:00.000Z",
             updatedByUserId: null,
@@ -154,6 +154,7 @@ describe("affaire register continuation contract", () => {
     );
     expect(exportResult.csvContent).toContain("section;type;severite;statut");
     expect(exportResult.csvContent).toContain("'=Base tarifaire a confirmer");
+    expect(exportResult.csvContent).toContain(";'\t-Équipe Études;2026-03-20;");
     expect(exportResult.csvContent).toContain(
       "Exclusions;Pièce manquante;Attention;Rejetée;Variante volontairement exclue du perimetre"
     );

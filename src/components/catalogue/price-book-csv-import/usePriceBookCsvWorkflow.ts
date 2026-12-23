@@ -16,6 +16,8 @@ import {
   type PriceBookProfile,
   type PriceBookValidationResult,
 } from "@/lib/catalogue/csv-import";
+import { restoreNeutralizedText } from "@/lib/catalogue/mergeone-workbook-format";
+import { toSemicolonCsvLine } from "@/lib/csv-security";
 
 import type {
   BulkCreatePricesResponse,
@@ -31,7 +33,6 @@ import {
   buildUniqueValues,
   createCanonicalPriceImport,
   downloadBlob,
-  escapeCsvCell,
   isCsvFile,
   resolveCurrentStep,
 } from "@/components/catalogue/price-book-csv-import/utils";
@@ -219,7 +220,9 @@ export function usePriceBookCsvWorkflow({
         throw new Error("Le format détecté n’est pas CSV.");
       }
 
-      const nextRows = parsed.rows;
+      // The corrections exported below can be loaded again: their text cells come back as the file wrote them.
+      const nextRows = parsed.rows.map((row): ParsedImportRow => Object.fromEntries(Object.entries(row)
+        .map(([column, value]) => [column, typeof value === "string" ? restoreNeutralizedText(value) : value])));
       if (nextRows.length === 0) {
         throw new Error("Le fichier CSV ne contient aucune ligne de données.");
       }
@@ -488,7 +491,7 @@ export function usePriceBookCsvWorkflow({
     const lines = [
       "line_number;error_code;error_message;raw_supplier;raw_product;raw_price;suggested_fix",
       ...validation.rejectedRows.map((row) =>
-        [
+        toSemicolonCsvLine([
           String(row.lineNumber),
           row.errorCode,
           row.reason,
@@ -496,9 +499,7 @@ export function usePriceBookCsvWorkflow({
           row.rawProduct,
           row.rawPrice,
           row.suggestedFix ?? "",
-        ]
-          .map((value) => escapeCsvCell(value))
-          .join(";")
+        ])
       ),
     ];
 

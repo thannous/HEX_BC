@@ -1,3 +1,4 @@
+import { neutralizeCsvFormulaCell } from "@/lib/csv-security";
 import type {
   TakeoffDpgfComparisonProof,
   TakeoffDpgfComparisonRow,
@@ -138,8 +139,8 @@ export function sortRows(rows: TakeoffDpgfComparisonRow[], sortKey: SortKey) {
 
 function toCsvCell(value: string | number | null | undefined) {
   if (value === null || value === undefined) return "";
-  const stringValue = String(value).replaceAll("\"", "\"\"");
-  return `"${stringValue}"`;
+  const text = typeof value === "string" ? neutralizeCsvFormulaCell(value) : String(value);
+  return `"${text.replaceAll("\"", "\"\"")}"`;
 }
 
 /** The review's rows as CSV. TI-696: with the total the gap is judged on and the quantity the application retains. */

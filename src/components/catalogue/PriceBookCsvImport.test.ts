@@ -45,6 +45,17 @@ function analyzeSelectedFile() {
   fireEvent.click(screen.getByRole("button", { name: /Analyser/i }));
 }
 
+/** What the real CSV worker reads in a file. */
+async function readWithCsvWorker(text: string): Promise<{ rows: Record<string, string>[]; rowLineNumbers: number[] }> {
+  await import("@/workers/csv-parser.worker");
+  const bytes = new TextEncoder().encode(text);
+  const buffer = new ArrayBuffer(bytes.length);
+  new Uint8Array(buffer).set(bytes);
+  const postMessage = vi.spyOn(self, "postMessage").mockImplementation(() => {});
+  self.onmessage!(new MessageEvent("message", { data: { requestId: "corrections", buffer } }));
+  return postMessage.mock.lastCall![0];
+}
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -127,5 +138,32 @@ describe("PriceBookCsvImport", () => {
     expect(createdAnchors[0].href).toBe("blob:price-book-corrections");
     expect(anchorClickMock).toHaveBeenCalledTimes(1);
     expect(revokeObjectURLMock).toHaveBeenCalledWith("blob:price-book-corrections");
+  });
+
+  it("exports the texts of the rows to fix as text cells and reads them back unchanged", async () => {
+    const lookups = { ...TEST_LOOKUPS, products: [{ id: "11111111-1111-4111-8111-111111111111", designation: "-Tube\rcoudé" }] };
+    const source = { fournisseur: "+Clim Fictive", designation: "-Tube\rcoudé", prix: "10,00" };
+    fetchApiMock.mockResolvedValue(TEST_IMPORT_RESPONSE);
+    parseFileMock.mockResolvedValueOnce({ mode: "worker", parser: "csv", rows: [source], rowLineNumbers: [2] });
+    const createObjectURLMock = vi.fn<(object: Blob | MediaSource) => string>(() => "blob:corrections");
+    URL.createObjectURL = createObjectURLMock;
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    render(createElement(PriceBookCsvImport, { onImported: vi.fn(), lookups }));
+    const exportCorrections = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: /Exporter les corrections CSV/i }));
+      return (createObjectURLMock.mock.lastCall![0] as Blob).text();
+    };
+    selectCsvFile(new File(["header"], "prix.csv", { type: "text/csv" }));
+    analyzeSelectedFile();
+    const corrections = await exportCorrections();
+    expect(corrections).toContain(";'+Clim Fictive;\"'-Tube\rcoudé\";10,00;");
+
+    parseFileMock.mockResolvedValueOnce({ mode: "worker", parser: "csv", ...(await readWithCsvWorker(corrections)) });
+    selectCsvFile(new File([corrections], "prix_import_corrections.csv", { type: "text/csv" }));
+    analyzeSelectedFile();
+    // The article is found again and the supplier is still the file's own: the same row to fix, the same export.
+    expect(await exportCorrections()).toBe(corrections);
   });
 });

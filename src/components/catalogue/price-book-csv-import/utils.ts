@@ -44,13 +44,6 @@ export function getProfileLabel(profile: PriceBookProfile | null): string | null
   return "Format CSV standard";
 }
 
-export function escapeCsvCell(value: string): string {
-  if (!value.includes(";") && !value.includes("\n") && !value.includes("\"")) {
-    return value;
-  }
-  return `"${value.replace(/"/g, "\"\"")}"`;
-}
-
 export function resolveCurrentStep(input: {
   hasRows: boolean;
   hasValidation: boolean;
