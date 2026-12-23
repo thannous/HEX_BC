@@ -43,6 +43,7 @@ import {
   type EstimateVersionRow,
   type EstimateVersionTotalsPatch,
 } from "@/lib/estimates/editor-items";
+import { resolveActionError } from "@/lib/estimates/editor-presentation";
 import { resolveEstimateV3RuleUnit } from "@/lib/estimates/v3-editor";
 import type { EstimateV3EditorWriter } from "@/lib/estimates/v3-editor-writer";
 import type { Database } from "@/types/database";
@@ -320,14 +321,6 @@ function toTrackableCorrections(
       },
     ];
   });
-}
-
-function resolveActionError(
-  error: unknown,
-  fallback: string,
-  resolveErrorMessage: (message: string) => string
-) {
-  return resolveErrorMessage(error instanceof Error ? error.message : fallback);
 }
 
 export function useEstimateEditorSuggestionsController({

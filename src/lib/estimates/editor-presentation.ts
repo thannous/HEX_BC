@@ -37,3 +37,11 @@ export function resolveEstimateActionError(message: string) {
   }
   return message;
 }
+
+export function resolveActionError(
+  error: unknown,
+  fallback: string,
+  resolveErrorMessage: (message: string) => string
+) {
+  return resolveErrorMessage(error instanceof Error ? error.message : fallback);
+}
