@@ -97,7 +97,7 @@ describe("takeoff bench item key reader", () => {
   });
 
   it("never reads the currency of a price as the network of pumped waste water", () => {
-    for (const text of ["Tube PVC DN 40 : 12,50 EUR", "Tube PVC DN 40 (EUR HT)", "Tube PVC DN 40, EUR/ml", "Tube PVC DN 40, eur", "Tube PVC DN 40 (PU EUR)", "Tube PVC DN 40, prix en EUR"]) {
+    for (const text of ["Tube PVC DN 40 : 12,50 EUR", "Tube PVC DN 40 (EUR HT)", "Tube PVC DN 40, EUR/ml", "Tube PVC DN 40, eur", "Tube PVC DN 40 (PU EUR)", "Tube PVC DN 40, prix en EUR", "Tube PVC DN 40 : 12,50 (EUR)"]) {
       expect(read(text)).toMatchObject({ status: "unreadable", reason: "network_missing" });
     }
   });

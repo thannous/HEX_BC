@@ -133,6 +133,15 @@ describe("the views AutoCAD frames", () => {
   });
 });
 
+describe("a page whose unit is not a point", () => {
+  it("counts the views in millimetres of the paper", async () => {
+    const doc = await PDFDocument.create(), sheet = doc.addPage([842, 595]);
+    sheet.node.set(PDFName.of("VP"), doc.context.obj([{ BBox: [20, 20, 500, 500], Measure: { X: [{ C: PDFNumber.of((50 * 25.4) / 72) }] } }]));
+    const page = { page: 1, pages: 1, width: 1684, height: 1190, rotate: 0, userUnit: 2, texts: [], paths: [], points: new Float32Array() } as unknown as VectorPageExtraction;
+    expect((await withCadPage(await doc.save(), page)).views).toEqual([{ box: { x0: 40, y0: 190, x1: 1000, y1: 1150 }, unitsPerMm: expect.closeTo(25, 5) }]);
+  });
+});
+
 describe("any other file", () => {
   const extraction = { page: 1, pages: 1, width: 842, height: 595, rotate: 0, userUnit: 1, texts: [], paths: [], points: new Float32Array() } as unknown as VectorPageExtraction;
   it("gives back the very same extraction", async () => {

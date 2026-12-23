@@ -253,7 +253,7 @@ function partOf<T>(read: () => T[]): T[] {
 }
 
 /** The views of a page, the sheet of paper itself (a millimetre for a millimetre) left out. */
-function viewsOf(page: PDFPage, toPage: (x: number, y: number) => Point): CadView[] {
+function viewsOf(page: PDFPage, userUnit: number, toPage: (x: number, y: number) => Point): CadView[] {
   const spend = budget();
   return dictsOf(arrayAt(page.node, "VP"), LIMITS.views).flatMap((view) => {
     const measure = view.lookup(PDFName.of("Measure")), box = boxAt(view, "BBox", toPage);
@@ -261,7 +261,7 @@ function viewsOf(page: PDFPage, toPage: (x: number, y: number) => Point): CadVie
     const perPoint = scale?.lookup(PDFName.of("C"));
     // A named unit is a scale someone gave by hand in a PDF reader, not the frame of a drawing.
     if (!box || !(perPoint instanceof PDFNumber) || textAt(scale, "U", spend)?.trim()) return [];
-    const unitsPerMm = perPoint.asNumber() / MM_PER_UNIT;
+    const unitsPerMm = perPoint.asNumber() / (MM_PER_UNIT * userUnit);
     return unitsPerMm > 0 && Math.abs(unitsPerMm - 1) > 0.001 ? [{ box, unitsPerMm }] : [];
   });
 }
@@ -272,7 +272,7 @@ export async function withCadPage(bytes: Uint8Array, extraction: VectorPageExtra
   if (!document) return extraction;
   try {
     const page = document.getPage(extraction.page - 1), toPage = pageSpace(page, extraction);
-    const views = partOf(() => viewsOf(page, toPage)), texts = partOf(() => shxTexts(dictsOf(arrayAt(page.node, "Annots"), LIMITS.annotations), toPage, extraction));
+    const views = partOf(() => viewsOf(page, extraction.userUnit, toPage)), texts = partOf(() => shxTexts(dictsOf(arrayAt(page.node, "Annots"), LIMITS.annotations), toPage, extraction));
     return !views.length && !texts.length ? extraction
       : { ...extraction, ...(texts.length && { texts: [...extraction.texts, ...texts] }), ...(views.length && { views }) };
   } catch {

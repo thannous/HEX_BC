@@ -103,6 +103,23 @@ describe("a sheet and the views of its file", () => {
     expect(read(one, [...views, { box: { x0: 700, y0: 200, x1: 840, y1: 290 }, unitsPerMm: 10 }]).scale.zones).toHaveLength(2);
   });
 
+  it("never gives the plan's scale to a pipe that only crosses a view at another one", () => {
+    // From 150 to 717 pt across a view that holds neither its ends nor its middle.
+    const crossed = { x0: 200, y0: 280, x1: 380, y1: 320 };
+    const { scale, metres } = read(one, [{ box: PLAN, unitsPerMm: 50 }, { box: crossed, unitsPerMm: 20 }]);
+    expect(scale).toMatchObject({ status: "zoned", zones: [{ denominator: 50 }, { denominator: 20 }] });
+    expect(metres).not.toContain(12.5);
+    expect(metres.reduce<number>((sum, value) => sum + (value ?? 0), 0)).toBeLessThanOrEqual(2.5);
+  });
+
+  it("reads the dimensions of a detail at the detail's scale, never as proof against the plan", async () => {
+    // 2.00, 1.00 and 1.60 m at 1/20 in the lower left corner of the sheet.
+    const page = await sheet(["ECHELLE : 1/50"], { text: "2.00", mm: 100 }, { text: "1.00", mm: 50 }, { text: "1.60", mm: 80 });
+    const views = [{ box: PLAN, unitsPerMm: 50 }, { box: { x0: 130, y0: 460, x1: 480, y1: 600 }, unitsPerMm: 20 }];
+    expect(read(page, [views[0]]).scale.reason).toBe("dimension_mismatch");
+    expect(read(page, views)).toMatchObject({ scale: { status: "verified", denominator: 50 }, metres: [12.5] });
+  });
+
   it("measures a small view at its own scale, and leaves out one that has no usual scale", () => {
     const small = { x0: 840, y0: 100, x1: 1090, y1: 400 };
     const plan = read(one, [{ box: PLAN, unitsPerMm: 50 }, { box: small, unitsPerMm: 100 }]);

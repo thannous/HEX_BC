@@ -1,5 +1,5 @@
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
-import { boxArea, boxContains, boxesOverlap, type Box, type Segment, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
+import { boxArea, boxContains, boxesOverlap, segmentEntersBox, textCentre, type Box, type Segment, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
 import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 import { cartoucheScale, COTE_RELATIVE_TOLERANCE, findCotes, isSameScale, readPageScale, SCALE_ZONE_LIMIT, USUAL_SCALES, type Cote, type PageScale, type ScaleZone } from "@/lib/takeoff/vectors/scale";
 
@@ -8,8 +8,9 @@ import { cartoucheScale, COTE_RELATIVE_TOLERANCE, findCotes, isSameScale, readPa
 // printed scale.
 // - A view has the printed scale: it is verified, whatever a number read as a dimension says; unless several dimensions
 //   agree with one another on another scale. A view beside it at another scale (a detail) is measured at its own as soon as a
-//   pipe is drawn in it (scale-regions.ts); at no usual scale (a principle diagram, a key plan fitted to its frame), its
-//   lengths are left out. When nothing says which view a stroke belongs to, the page has no one scale.
+//   pipe is drawn in it or crosses it (scale-regions.ts), and its dimensions say nothing of the plan's; at no usual scale
+//   (a principle diagram, a key plan fitted to its frame), its lengths are left out. When nothing says which view a stroke
+//   belongs to, the page has no one scale.
 // - None has it: a sheet printed « to fit », or a title block nobody changed. The dimensions of the page decide, for the
 //   scale they are nearest to. Without any, the page waits for a calibration, both scales shown: lengths are never
 //   corrected on the file's word alone.
@@ -77,6 +78,12 @@ function dimensionsDisagree(cotes: readonly Cote[], otherScales: readonly number
   });
 }
 
+/** The texts of the plan, those of its views at another scale left out: a text belongs to the smallest view it lies in. */
+function textsOfPlan(texts: VectorPageExtraction["texts"], views: readonly ScaledView[], denominator: number) {
+  const smallestFirst = views.toReversed();
+  return texts.filter((text) => (smallestFirst.find(({ box }) => boxContains(box, textCentre(text)))?.denominator ?? denominator) === denominator);
+}
+
 /** How far dimensions are from what they measure, on average. */
 const offBy = (cotes: PageScale["cotes"]) => (cotes.length ? cotes.reduce((sum, { deviation }) => sum + deviation, 0) / cotes.length : Infinity);
 
@@ -91,10 +98,12 @@ export function scaleOfViews(scale: PageScale, extraction: Views & Pick<VectorPa
     const { denominator } = views.find((one) => isSameScale(one.denominator, calibration.denominator)) ?? views[0];
     return { ...unchanged, scale: { ...scale, view: { denominator } } };
   }
-  const at = (denominator: number) => findCotes(extraction.texts, index(), denominator);
   const base = views.find(({ box, denominator }) => printed.includes(denominator) && boxArea(box) >= VIEW_SHARE * extraction.width * extraction.height);
   const { denominator } = base ?? views[0], view = { denominator };
   const apart = { plan: views.filter((one) => one.denominator === denominator), aside: views.filter((one) => one.denominator !== denominator) };
+  const texts = apart.aside.length ? textsOfPlan(extraction.texts, views, denominator) : extraction.texts;
+  const at = (one: number) => findCotes(texts, index(), one);
+  if (apart.aside.length && scale.cotes.length) scale = { ...scale, cotes: at(printed[0]) };
   if (base) {
     return dimensionsDisagree(scale.reason === "ambiguous_scale" ? at(denominator) : scale.cotes, otherUnits.map((times) => denominator * times), at)
       ? { ...unchanged, scale: { ...scale, status: "unverified", reason: "dimension_mismatch", denominator: null, view } }
@@ -106,9 +115,9 @@ export function scaleOfViews(scale: PageScale, extraction: Views & Pick<VectorPa
   return { ...unchanged, scale: scale.status === "verified" ? { ...scale, view } : { ...scale, status: "unverified", reason: "view_scale_differs", denominator: null, view } };
 }
 
-/** The views some pipe of a page measured at one scale runs in, or ends in. */
+/** The views some pipe of a page measured at one scale runs in, ends in or crosses. */
 export function viewsWithRuns(runs: readonly { segment: Segment }[], views: readonly ScaledView[]): ScaledView[] {
-  return views.filter(({ box }) => runs.some(({ segment: { x0, y0, x1, y1 } }) => [0, 0.5, 1].some((t) => boxContains(box, { x: x0 + t * (x1 - x0), y: y0 + t * (y1 - y0) }))));
+  return views.filter(({ box }) => runs.some(({ segment: { x0, y0, x1, y1 } }) => boxContains(box, { x: x0, y: y0 }) || boxContains(box, { x: x1, y: y1 }) || segmentEntersBox(x0, y0, x1, y1, box)));
 }
 
 /** The plan and the views at another scale, as zones of the page; null when nothing says which one a stroke belongs to. */
