@@ -13,6 +13,7 @@ import { isRectangularNotation, subNetworkOfLabel } from "@/lib/takeoff/vectors/
 const TOUCH_PT = 0.6;
 const STRAIGHT_COS = 0.9998;
 const ASIDE_PT = 0.3;
+const SAME_END_PT = 0.05;
 
 /**
  * Where a pipe is measured to when it meets a riser or leaves a main pipe: true, their axes, as at every elbow, fittings
@@ -102,6 +103,21 @@ function joinFittings(chains: readonly Chain[], rings: readonly Ring[], mm: numb
     return { x0: from?.x ?? x0, y0: from?.y ?? y0, x1: to?.x ?? x1, y1: to?.y ?? y1 };
   });
   const mains = new SegmentIndex(segments, 1);
+  /** How far an end may go before another piece of its own pipe, drawn on the same axis: that piece covers the rest of the way. */
+  const free = (end: End, to: number) => {
+    const { tube } = chains[end.chain];
+    for (const id of mains.near(end.at, to)) {
+      if (id === end.chain || chains[id].tube.pen !== tube.pen) continue;
+      const { x0, y0, x1, y1 } = segments[id], dx = x1 - x0, dy = y1 - y0;
+      // Two pipes side by side are a diameter apart at least.
+      if (Math.abs(dy * end.ux - dx * end.uy) > 0.03 * segmentLength(segments[id])
+        || Math.abs((y0 - end.at.y) * end.ux - (x0 - end.at.x) * end.uy) > tube.outer / 2 / mm) continue;
+      const [near, far] = [[x0, y0], [x1, y1]].map(([x, y]) => (x - end.at.x) * end.ux + (y - end.at.y) * end.uy).sort((left, right) => left - right);
+      // Of two pieces ending together, one goes on.
+      if (far > SAME_END_PT || (far >= -SAME_END_PT && id < end.chain)) to = Math.min(to, Math.max(0, near));
+    }
+    return to;
+  };
   // A circle of the size of no pipe of its pen is a valve's body or a pump's, not a riser.
   const drawn = [...new Map(chains.map(({ tube: { pen, outer } }) => [`${pen} ${outer}`, { pen, outer }])).values()];
   const risers = !TO_THE_AXIS ? [] : rings.filter((ring) => drawn.some(({ pen, outer }) => pen === ring.pen && Math.abs(ring.diameter * mm - outer) <= RISER.size(outer)));
@@ -125,7 +141,7 @@ function joinFittings(chains: readonly Chain[], rings: readonly Ring[], mm: numb
       const toFace = by - chains[id].tube.outer / 2 / mm / Math.abs(cross), goal = TO_THE_AXIS ? by : toFace;
       if (along >= 0 && along <= length && goal > 0 && by <= end.reach + chains[id].tube.outer / 2 / mm) to = Math.min(to, goal);
     }
-    if (to < Infinity) move(end, to);
+    if (to < Infinity) move(end, free(end, to));
   }
   return chains.map((chain, id) => {
     const { x0, y0, x1, y1 } = chain.segment, from = moved.get(ends[2 * id]), to = moved.get(ends[2 * id + 1]);

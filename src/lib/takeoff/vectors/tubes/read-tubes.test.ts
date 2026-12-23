@@ -163,6 +163,10 @@ describe("pipes drawn at their true width", () => {
     for (const other of [circle(RED, 54, [15_000, 0]), circle(BLUE, 54, [15_000, 60]), circle(BLUE, 54, [15_200, 0]), circle(BLUE, 120, [14_980, 0]), circle(BLUE, 22, [14_950, 0])]) {
       expect(measured(alone, other)).toEqual(["EF DN 54: 2.9"]);
     }
+    // The same metres never twice: a fitting drawn over the pipe, or a piece set a little aside, lets the other one go on.
+    const riser = circle(ORANGE, 110, [14_000, 13_000]), piece = (from: number, to: number, aside = 0) => tube(ORANGE, 110, [14_000 + from, 13_000 + aside], [14_000 + to, 13_000 + aside]);
+    expect(measured(riser, piece(67, 3_000), piece(250, 330, 5))).toEqual(["EU DN 100: 0.08", "EU DN 100: 3"]);
+    expect(measured(riser, piece(67, 240), piece(268, 3_000, 6))).toEqual(["EU DN 100: 0.24", "EU DN 100: 2.76"]);
   });
 
   it("crosses a passage something else covers in one pipe and says so, never an opening nor the foot of a loop", () => {
