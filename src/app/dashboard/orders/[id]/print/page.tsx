@@ -46,7 +46,7 @@ export default async function OrderPrintPage({
     await assertCompletePurchaseOrderSnapshot(supabase, id, order.edit_revision, order.purchase_order_items.length);
   } catch (error) {
     return (
-      <div className="mx-auto max-w-5xl">
+      <div>
         <PageHeader title="Lecture du bon de commande interrompue" />
         <Alert variant="danger">
           {error instanceof Error ? error.message : "Lecture incomplète ou modifiée. Rechargez la commande."}
@@ -71,7 +71,7 @@ export default async function OrderPrintPage({
   const printTitle = draft ? "BROUILLON_" + sanitizeDownloadFilename(orderNumberLabel) : order.document_filename?.replace(/\.pdf$/i, "") ?? sanitizeDownloadFilename(rawTitle);
 
   return (
-    <div className="mx-auto max-w-5xl print:max-w-none">
+    <div>
       <PrintTitle title={printTitle} />
       <PageHeader
         className="no-print"

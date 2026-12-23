@@ -296,7 +296,7 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
   }
 
   return (
-    <div className="mx-auto max-w-5xl animate-fade-in">
+    <div className="max-w-5xl animate-fade-in">
       <PageHeader
         breadcrumbs={[
           { label: "Bons de commande", href: "/dashboard/orders" },

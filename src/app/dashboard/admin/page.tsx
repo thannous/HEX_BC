@@ -86,7 +86,7 @@ export default async function AdminHubPage() {
   const takeoffEnabled = await isTakeoffEnabled(tenantId);
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader
         className="animate-slide-in stagger-1"
         title="Administration"

@@ -116,7 +116,7 @@ export default async function OrderPage({
     await assertCompletePurchaseOrderSnapshot(supabase, id, order.edit_revision, order.purchase_order_items.length);
   } catch (error) {
     return (
-      <div className="mx-auto max-w-5xl">
+      <div>
         <PageHeader title="Lecture du bon de commande interrompue" />
         <Alert variant="danger">
           {error instanceof Error ? error.message : "Lecture incomplète ou modifiée. Rechargez la commande."}
@@ -221,7 +221,7 @@ export default async function OrderPage({
   const quietAction = buttonVariants({ variant: "outline", size: "lg" });
 
   return (
-    <div className="@container/order mx-auto max-w-[75rem] animate-fade-in print:[container-type:normal]">
+    <div className="@container/order animate-fade-in print:[container-type:normal]">
       <PageHeader
         className="no-print mb-2"
         breadcrumbs={breadcrumbs}

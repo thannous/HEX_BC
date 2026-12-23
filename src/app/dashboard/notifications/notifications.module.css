@@ -1,17 +1,9 @@
 .page {
   box-sizing: border-box;
   inline-size: 100%;
-  padding-block: var(--space-6);
   container-type: inline-size;
   color: var(--foreground);
   font-family: var(--font-geist, var(--font-body-family, sans-serif));
-}
-
-.title {
-  margin-block-end: var(--space-4);
-  font-size: var(--type-screen-title);
-  line-height: var(--line-height-snug);
-  font-weight: var(--font-weight-semibold);
 }
 
 .list {

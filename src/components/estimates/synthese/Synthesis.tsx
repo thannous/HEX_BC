@@ -4,8 +4,10 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
-import { ArrowLeft, ArrowUpRight, CheckCircle2, CircleAlert, ClipboardCheck,
+import { ArrowUpRight, CheckCircle2, CircleAlert, ClipboardCheck,
   Files, List, LockKeyhole, Printer, RefreshCw, Sparkles } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { useAssistantScreen, useDashboardAssistant } from "@/components/assistant/dock-context";
 import { EstimateTaxRateIssues } from "@/components/estimates/EstimateTaxRateIssues";
 import { plural } from "@/lib/text/plural";
@@ -180,29 +182,29 @@ function Finance({ data, money, base }: { data: EstimateSynthesis; money(cents: 
 }
 
 export function Synthesis(props: Props) {
-  const { versionId, projectName, versionNumber, customer, reference, preliminary, summary, currency, total, children } = props;
+  const { versionId, projectId, projectName, versionNumber, customer, reference, preliminary, summary, currency, total, children } = props;
   const base = "/dashboard/estimates/" + versionId;
   const [filter, select] = useState("");
   const selected = summary?.roles.some(role => role.id === filter) ? filter : "";
   const money = (value: number) => currency ? formatCurrency(value, currency) : "Devise inconnue";
   return <div className={styles.page}>
-    <Link href={base + "/edit"} prefetch={false} className={styles.back}><ArrowLeft size={14}/>Retour au chiffrage</Link>
-    <header className={styles.header}>
-      <div>
-        <h1>Synthèse avant envoi</h1>
-        <div className={styles.identity}><strong>{projectName}</strong>
-          {[customer, reference].filter(Boolean).join(" · ")}
-          <span>{preliminary ? "Préchiffrage" : "Devis"} V{versionNumber}</span>
-        </div>
-      </div>
-      <div className={styles.total}>
-        <strong>{money(total)} HT</strong>
-        {summary && <small>{plural(summary.lots, "lot")} · {plural(summary.lines.length, "ligne")}</small>}
-      </div>
-      <Link href={base + "/print"} prefetch={false} target="_blank" rel="noopener" className={styles.secondary}>
-        <Printer size={16}/>Aperçu et impression<ArrowUpRight size={13}/>
-      </Link>
-    </header>
+    <PageHeader
+      breadcrumbs={[
+        { label: "Affaires", href: "/dashboard/affaires" },
+        { label: projectName, href: `/dashboard/affaires/${projectId}` },
+        { label: `${preliminary ? "Préchiffrage" : "Devis"} V${versionNumber}`, href: base + "/edit" },
+      ]}
+      className="mb-0"
+      title="Synthèse avant envoi"
+      context={<strong className="text-base text-foreground tabular-nums">{money(total)} HT</strong>}
+      description={[
+        customer, reference,
+        summary && plural(summary.lots, "lot"), summary && plural(summary.lines.length, "ligne"),
+      ].filter(Boolean).join(" · ")}
+      actions={<Link href={base + "/print"} prefetch={false} target="_blank" rel="noopener" className={buttonVariants({ variant: "outline" })}>
+        <Printer aria-hidden="true"/>Aperçu et impression<ArrowUpRight aria-hidden="true"/>
+      </Link>}
+    />
     {summary && currency ? <div className={styles.top}>
       <Breakdown data={summary} base={base} money={money} selected={selected} select={select}/>
       <Workload data={summary} selected={selected} select={select}/>

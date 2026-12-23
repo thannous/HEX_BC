@@ -8,7 +8,7 @@ export default async function CompanyTermsPage() {
   const context = await getAuthenticatedContext();
   const settings = await readTermsSettings(context);
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         breadcrumbs={[{ label: "Mon profil", href: "/dashboard/profile" }, { label: "Entreprise" }]}
         title="Conditions générales de vente"

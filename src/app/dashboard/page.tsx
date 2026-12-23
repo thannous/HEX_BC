@@ -24,7 +24,7 @@ export default async function DashboardPage({ searchParams }: Readonly<{
   const preparation = await dashboardPreparation(data.affaires.map(item => item.projectId));
   // The rail and the sidebar lead to every space: the home page keeps only its own action and the affaires.
   return (
-    <div className="mx-auto w-full max-w-[1440px]">
+    <div>
       <h1 className="sr-only">Accueil</h1>
       <FirstAffaire empty={canCreateAffaire && data.counters.totalCount === 0} engineer={role === "engineer"}>
         <DashboardAffaires

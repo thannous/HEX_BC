@@ -2,6 +2,7 @@ import {
   CircleCheckIcon, CircleSlashIcon, CircleXIcon, ClipboardCheckIcon, MailWarningIcon, TriangleAlertIcon,
 } from "lucide-react";
 
+import { PageHeader } from "@/components/layout/page-header";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -47,8 +48,8 @@ export default async function NotificationsPage({
   const awaitingWords = assemblyReviewWords(awaitingReview);
 
   return (
-    <section aria-labelledby="notifications-title" className={styles.page}>
-      <h1 id="notifications-title" className={styles.title}>Notifications</h1>
+    <section aria-label="Notifications" className={styles.page}>
+      <PageHeader title="Notifications" />
       {/* What waits now, not a dated notice: it leaves the page once the ouvrages are validated. */}
       {awaitingReview > 0 && (
         <Card className={cn(styles.row, styles.standing)} role="status">

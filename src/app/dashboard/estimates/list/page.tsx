@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader } from "@/components/layout/page-header";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useActionFeedback, useFeedbackRouter as useRouter } from "@/components/navigation/NavigationFeedback";
@@ -417,24 +418,27 @@ export default function EstimatesPage() {
 
   return (
     <div className={styles.page} data-testid="estimate-list-page">
-      <header className={styles.heading}>
-        <h1>Chiffrages</h1>
-        <div className={styles.actions}>
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" size="lg" />}>
-              Outils <ChevronDownIcon aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className={styles.menu}>
-              <DropdownMenuItem render={<Link href="/dashboard/analytics" />}>Tableau de bord</DropdownMenuItem>
-              <DropdownMenuItem render={<Link href="/dashboard/estimates/templates" />}>Modèles de chiffrage</DropdownMenuItem>
-              <DropdownMenuItem render={<Link href="/dashboard/estimates/assemblies" />}>Ouvrages</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Link className={buttonVariants({ variant: "primary", size: "lg" })} href="/dashboard/estimates/new">
-            <PlusIcon aria-hidden="true" /> Nouveau chiffrage
-          </Link>
-        </div>
-      </header>
+      <PageHeader
+        className="mb-0"
+        title="Chiffrages"
+        actions={
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="outline" size="lg" />}>
+                Outils <ChevronDownIcon aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className={styles.menu}>
+                <DropdownMenuItem render={<Link href="/dashboard/analytics" />}>Tableau de bord</DropdownMenuItem>
+                <DropdownMenuItem render={<Link href="/dashboard/estimates/templates" />}>Modèles de chiffrage</DropdownMenuItem>
+                <DropdownMenuItem render={<Link href="/dashboard/estimates/assemblies" />}>Ouvrages</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Link className={buttonVariants({ variant: "primary", size: "lg" })} href="/dashboard/estimates/new">
+              <PlusIcon aria-hidden="true" /> Nouveau chiffrage
+            </Link>
+          </>
+        }
+      />
 
       {!isLoading && rawEstimates.length > 0 ? (
         <section aria-label="Synthèse des chiffrages" className={styles.summary}>

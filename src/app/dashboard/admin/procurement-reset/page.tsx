@@ -299,7 +299,7 @@ export default async function ProcurementResetPage({
   const storageSkipped = firstParam(params, "storageSkipped") === "1";
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="max-w-5xl">
       <PageHeader
         breadcrumbs={[
           { label: "Administration", href: "/dashboard/admin" },

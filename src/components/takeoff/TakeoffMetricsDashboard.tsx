@@ -74,7 +74,7 @@ const PAGE_DESCRIPTION =
 /** Reading content: the page keeps the board's measure, its cards two by two from 80rem where they are short. */
 function MetricsPage({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto min-w-0 max-w-[70rem] space-y-6">
+    <div className="min-w-0 space-y-6">
       <PageHeader
         breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
         title="Suivi des métrés"

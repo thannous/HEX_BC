@@ -517,7 +517,7 @@ export default function EditOrderPage() {
   // Only draft orders can be edited.
   if (order && !isDraft) {
     return (
-      <div className="mx-auto max-w-5xl animate-fade-in">
+      <div className="max-w-5xl animate-fade-in">
         <PageHeader
           breadcrumbs={breadcrumbs}
           title="Modifier"
@@ -536,7 +536,7 @@ export default function EditOrderPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl animate-fade-in">
+    <div className="max-w-5xl animate-fade-in">
       <PageHeader
         breadcrumbs={breadcrumbs}
         title={displayReference ? "Modifier" : "Modifier le bon de commande"}
