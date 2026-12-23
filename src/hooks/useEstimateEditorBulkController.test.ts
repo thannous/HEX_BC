@@ -193,7 +193,6 @@ function createHarness(input: HarnessInput = {}) {
       remainingParents.clear();
     }
   );
-  const reloadItems = vi.fn().mockResolvedValue(undefined);
 
   const rendered = renderHook(() =>
     useEstimateEditorBulkController({
@@ -217,7 +216,6 @@ function createHarness(input: HarnessInput = {}) {
       pushHistoryCommand,
       recreateItemsFromSnapshots,
       applySiblingOrder,
-      reloadItems,
       v3Writer: input.v3Writer,
     })
   );
@@ -240,7 +238,6 @@ function createHarness(input: HarnessInput = {}) {
     recreateItemsFromSnapshots,
     applySiblingOrder,
     siblingOrderSnapshots,
-    reloadItems,
   };
 }
 

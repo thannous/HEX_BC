@@ -21,6 +21,7 @@ import {
   type EstimateVersionRow,
   type EstimateVersionTotalsPatch,
 } from "@/lib/estimates/editor-items";
+import { resolveActionError } from "@/lib/estimates/editor-presentation";
 import { toFiniteNumber } from "@/lib/estimates/editor-values";
 import { applyLinePatch } from "@/lib/estimates/line-nature";
 import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
@@ -93,7 +94,6 @@ type EstimateEditorBulkControllerInput = {
     idMap?: Map<string, string>,
     isCurrentScope?: () => boolean
   ) => Promise<void | boolean>;
-  reloadItems: () => Promise<void>;
   /**
    * Lot 2, sous-lot 2.6 (revue, F26-22) : sur une v3, les lignes modifiées, déplacées ou supprimées en lot partent
    * par l'écrivain de lot (saisies seulement, recalcul et vérification D12) ; absent en v1 (chemins historiques).
@@ -204,11 +204,7 @@ export function useEstimateEditorBulkController({
         }
         rollbackItems(operation);
         if (!handleVersionConflict(error, { persistDraft: true })) {
-          reportError(
-            resolveErrorMessage(
-              error instanceof Error ? error.message : failureMessage
-            )
-          );
+          reportError(resolveActionError(error, failureMessage, resolveErrorMessage));
         }
         throw error;
       }
@@ -253,72 +249,76 @@ export function useEstimateEditorBulkController({
     ]
   );
 
-  const applyBulkMajoration = useCallback(
-    async (itemIds: string[], coefficient: number) => {
-      if (!(await guardBulkAction("appliquer la majoration en lot"))) return;
+  /** The selected lines a grouped action may write now, or null once the refusal is reported. */
+  const selectBulkLines = useCallback(
+    async (actionLabel: string, itemIds: string[]): Promise<EstimateItem[] | null> => {
+      if (!(await guardBulkAction(actionLabel))) return null;
       if (!getVersionSnapshot()) {
         reportError("Version introuvable.");
-        return;
+        return null;
       }
-
       const selectedIds = new Set(itemIds);
       const selectedLines = getItemsSnapshot().filter(
         (item): item is EstimateItem =>
           item.item_type === "line" && selectedIds.has(item.id)
       );
-      if (selectedLines.length === 0) return;
-
+      if (selectedLines.length === 0) return null;
       reportError(null);
+      return selectedLines;
+    },
+    [getItemsSnapshot, getVersionSnapshot, guardBulkAction, reportError]
+  );
+
+  /** Writes `after` as one history entry; answers whether it was written. */
+  const commitBulkLines = useCallback(
+    async ({ label, before, after, messages, buildUpdate }: {
+      label: string;
+      before: EstimateItem[];
+      after: EstimateItem[];
+      messages: { apply: string; undo: string; redo: string };
+      buildUpdate?: (line: EstimateItem) => EstimateItemUpdatePayload;
+    }): Promise<boolean> => {
+      try {
+        if (!(await applyBulkLineState(after, messages.apply, undefined, buildUpdate))) return false;
+        pushHistoryCommand({
+          label,
+          undo: (context) => applyBulkLineState(before, messages.undo, context?.isCurrentScope, buildUpdate),
+          redo: (context) => applyBulkLineState(after, messages.redo, context?.isCurrentScope, buildUpdate),
+        });
+        return true;
+      } catch {
+        // applyBulkLineState already restored state and reported the failure.
+        return false;
+      }
+    },
+    [applyBulkLineState, pushHistoryCommand]
+  );
+
+  const applyBulkMajoration = useCallback(
+    async (itemIds: string[], coefficient: number) => {
+      const selectedLines = await selectBulkLines("appliquer la majoration en lot", itemIds);
+      if (!selectedLines) return;
       const normalizedCoefficient = Math.max(
         toFiniteNumber(coefficient, 1),
         0
       );
-      const updatedLines = selectedLines.map((item) =>
-        normalizeLine({
-          ...item,
-          h_mo_majoration: normalizedCoefficient,
-        })
-      );
-
-      try {
-        if (
-          !(await applyBulkLineState(
-            updatedLines,
-            "Impossible d'appliquer la majoration en lot."
-          ))
-        ) {
-          return;
-        }
-        pushHistoryCommand({
-          label: "bulk-majoration",
-          undo: async (context) => {
-            return applyBulkLineState(
-              selectedLines,
-              "Impossible d'annuler la majoration en lot.",
-              context?.isCurrentScope
-            );
-          },
-          redo: async (context) => {
-            return applyBulkLineState(
-              updatedLines,
-              "Impossible de réappliquer la majoration en lot.",
-              context?.isCurrentScope
-            );
-          },
-        });
-      } catch {
-        // applyBulkLineState already restored state and reported the failure.
-      }
+      await commitBulkLines({
+        label: "bulk-majoration",
+        before: selectedLines,
+        after: selectedLines.map((item) =>
+          normalizeLine({
+            ...item,
+            h_mo_majoration: normalizedCoefficient,
+          })
+        ),
+        messages: {
+          apply: "Impossible d'appliquer la majoration en lot.",
+          undo: "Impossible d'annuler la majoration en lot.",
+          redo: "Impossible de réappliquer la majoration en lot.",
+        },
+      });
     },
-    [
-      applyBulkLineState,
-      getItemsSnapshot,
-      getVersionSnapshot,
-      guardBulkAction,
-      normalizeLine,
-      pushHistoryCommand,
-      reportError,
-    ]
+    [commitBulkLines, normalizeLine, selectBulkLines]
   );
 
   // Grid cells written together (paste, fill down, clear on a range): one
@@ -329,13 +329,13 @@ export function useEstimateEditorBulkController({
     async (entries: ReadonlyArray<EstimateEditorCellPatchEntry>): Promise<boolean> => {
       if (entries.length === 0) return false;
       if (!(await guardBulkAction("modifier les cellules sélectionnées"))) return false;
-      if (!getVersionSnapshot()) {
+      const currentVersion = getVersionSnapshot();
+      if (!currentVersion) {
         reportError("Version introuvable.");
         return false;
       }
 
-      const currentVersion = getVersionSnapshot();
-      if (entries.some(({ expectedVersion }) => expectedVersion && (!currentVersion ||
+      if (entries.some(({ expectedVersion }) => expectedVersion && (
           expectedVersion.id !== currentVersion.id || !sameEstimateVersionToken(expectedVersion.token, currentVersion.updated_at)))) {
         reportError("Le devis a changé. Rouvrez les prix de vente.");
         return false;
@@ -361,47 +361,23 @@ export function useEstimateEditorBulkController({
         }
       }
       reportError(null);
-      const updatedLines = selectedLines.map((item) => normalizeLine(applyLinePatch(item, patchById.get(item.id) ?? {})));
-
-      try {
-        if (
-          !(await applyBulkLineState(
-            updatedLines,
-            "Impossible de modifier les cellules sélectionnées."
-          ))
-        ) {
-          return false;
-        }
-        pushHistoryCommand({
-          label: "bulk-cell-patch",
-          undo: async (context) => {
-            return applyBulkLineState(
-              selectedLines,
-              "Impossible d'annuler la modification des cellules.",
-              context?.isCurrentScope
-            );
-          },
-          redo: async (context) => {
-            return applyBulkLineState(
-              updatedLines,
-              "Impossible de réappliquer la modification des cellules.",
-              context?.isCurrentScope
-            );
-          },
-        });
-        return true;
-      } catch {
-        // applyBulkLineState already restored state and reported the failure.
-        return false;
-      }
+      return commitBulkLines({
+        label: "bulk-cell-patch",
+        before: selectedLines,
+        after: selectedLines.map((item) => normalizeLine(applyLinePatch(item, patchById.get(item.id) ?? {}))),
+        messages: {
+          apply: "Impossible de modifier les cellules sélectionnées.",
+          undo: "Impossible d'annuler la modification des cellules.",
+          redo: "Impossible de réappliquer la modification des cellules.",
+        },
+      });
     },
     [
-      applyBulkLineState,
+      commitBulkLines,
       getItemsSnapshot,
       getVersionSnapshot,
       guardBulkAction,
       normalizeLine,
-      pushHistoryCommand,
       reportError,
     ]
   );
@@ -535,10 +511,8 @@ export function useEstimateEditorBulkController({
             persistDraft: true,
           });
           if (!hasConflict) triggerVersionReload();
-          const baseMessage = resolveErrorMessage(
-            error instanceof Error
-              ? error.message
-              : "Impossible de supprimer toutes les lignes sélectionnées."
+          const baseMessage = resolveActionError(
+            error, "Impossible de supprimer toutes les lignes sélectionnées.", resolveErrorMessage
           );
           reportError(
             `Suppression partielle détectée (${deletedCount}/${selectedLines.length}) : ${baseMessage}. La version a été rechargee; vérifiez les lignes puis réessayez.`
@@ -547,13 +521,7 @@ export function useEstimateEditorBulkController({
         }
 
         if (!handleVersionConflict(error, { persistDraft: true })) {
-          reportError(
-            resolveErrorMessage(
-              error instanceof Error
-                ? error.message
-                : "Impossible de supprimer les lignes sélectionnées."
-            )
-          );
+          reportError(resolveActionError(error, "Impossible de supprimer les lignes sélectionnées.", resolveErrorMessage));
         }
       }
     },
@@ -614,125 +582,53 @@ export function useEstimateEditorBulkController({
         position: nextPosition++,
       }));
 
-      try {
-        if (
-          !(await applyBulkLineState(
-            movedLines,
-            "Impossible de déplacer les lignes sélectionnées.",
-            undefined,
-            buildPlacedLineUpdatePayload
-          ))
-        ) {
-          return;
-        }
-        pushHistoryCommand({
-          label: "bulk-move-lines",
-          undo: async (context) => {
-            return applyBulkLineState(
-              selectedLines,
-              "Impossible d'annuler le déplacement des lignes.",
-              context?.isCurrentScope,
-              buildPlacedLineUpdatePayload
-            );
-          },
-          redo: async (context) => {
-            return applyBulkLineState(
-              movedLines,
-              "Impossible de réappliquer le déplacement des lignes.",
-              context?.isCurrentScope,
-              buildPlacedLineUpdatePayload
-            );
-          },
-        });
-      } catch {
-        // applyBulkLineState already restored state and reported the failure.
-      }
+      await commitBulkLines({
+        label: "bulk-move-lines",
+        before: selectedLines,
+        after: movedLines,
+        messages: {
+          apply: "Impossible de déplacer les lignes sélectionnées.",
+          undo: "Impossible d'annuler le déplacement des lignes.",
+          redo: "Impossible de réappliquer le déplacement des lignes.",
+        },
+        buildUpdate: buildPlacedLineUpdatePayload,
+      });
     },
     [
-      applyBulkLineState,
       buildPlacedLineUpdatePayload,
+      commitBulkLines,
       getItemsSnapshot,
       getVersionSnapshot,
       guardBulkAction,
-      pushHistoryCommand,
       reportError,
     ]
   );
 
   const bulkSetCategory = useCallback(
     async (itemIds: string[], categoryId: string | null) => {
-      if (!(await guardBulkAction("appliquer la catégorie en lot"))) return;
-      if (!getVersionSnapshot()) {
-        reportError("Version introuvable.");
-        return;
-      }
-      const selectedIds = new Set(itemIds);
-      const selectedLines = getItemsSnapshot().filter(
-        (item): item is EstimateItem =>
-          item.item_type === "line" && selectedIds.has(item.id)
-      );
-      if (selectedLines.length === 0) return;
-      const updatedLines = selectedLines.map((line) => ({
-        ...line,
-        category_id: categoryId,
-      }));
-
-      reportError(null);
-      try {
-        if (
-          !(await applyBulkLineState(
-            updatedLines,
-            "Impossible d'appliquer la catégorie en lot."
-          ))
-        ) {
-          return;
-        }
-        pushHistoryCommand({
-          label: "bulk-set-category",
-          undo: async (context) => {
-            return applyBulkLineState(
-              selectedLines,
-              "Impossible d'annuler la catégorie en lot.",
-              context?.isCurrentScope
-            );
-          },
-          redo: async (context) => {
-            return applyBulkLineState(
-              updatedLines,
-              "Impossible de réappliquer la catégorie en lot.",
-              context?.isCurrentScope
-            );
-          },
-        });
-      } catch {
-        // applyBulkLineState already restored state and reported the failure.
-      }
+      const selectedLines = await selectBulkLines("appliquer la catégorie en lot", itemIds);
+      if (!selectedLines) return;
+      await commitBulkLines({
+        label: "bulk-set-category",
+        before: selectedLines,
+        after: selectedLines.map((line) => ({
+          ...line,
+          category_id: categoryId,
+        })),
+        messages: {
+          apply: "Impossible d'appliquer la catégorie en lot.",
+          undo: "Impossible d'annuler la catégorie en lot.",
+          redo: "Impossible de réappliquer la catégorie en lot.",
+        },
+      });
     },
-    [
-      applyBulkLineState,
-      getItemsSnapshot,
-      getVersionSnapshot,
-      guardBulkAction,
-      pushHistoryCommand,
-      reportError,
-    ]
+    [commitBulkLines, selectBulkLines]
   );
 
   const bulkSetLaborRole = useCallback(
     async (itemIds: string[], laborRoleId: string | null) => {
-      if (!(await guardBulkAction("appliquer le rôle MO en lot"))) return;
-      if (!getVersionSnapshot()) {
-        reportError("Version introuvable.");
-        return;
-      }
-      const selectedIds = new Set(itemIds);
-      const selectedLines = getItemsSnapshot().filter(
-        (item): item is EstimateItem =>
-          item.item_type === "line" && selectedIds.has(item.id)
-      );
-      if (selectedLines.length === 0) return;
-
-      reportError(null);
+      const selectedLines = await selectBulkLines("appliquer le rôle MO en lot", itemIds);
+      if (!selectedLines) return;
       // A role is labor: a « Fournitures seules » line becomes « Fournitures + pose », as when it is typed on one line.
       // The whole line is written, nature included, so the batch writer does not promote it in our place.
       const updatedLines = selectedLines.map((line) => {
@@ -748,46 +644,18 @@ export function useEstimateEditorBulkController({
         return normalizeLine(applyLinePatch(line, patch));
       });
 
-      try {
-        if (
-          !(await applyBulkLineState(
-            updatedLines,
-            "Impossible d'appliquer le rôle MO en lot."
-          ))
-        ) {
-          return;
-        }
-        pushHistoryCommand({
-          label: "bulk-set-labor-role",
-          undo: async (context) => {
-            return applyBulkLineState(
-              selectedLines,
-              "Impossible d'annuler le rôle MO en lot.",
-              context?.isCurrentScope
-            );
-          },
-          redo: async (context) => {
-            return applyBulkLineState(
-              updatedLines,
-              "Impossible de réappliquer le rôle MO en lot.",
-              context?.isCurrentScope
-            );
-          },
-        });
-      } catch {
-        // applyBulkLineState already restored state and reported the failure.
-      }
+      await commitBulkLines({
+        label: "bulk-set-labor-role",
+        before: selectedLines,
+        after: updatedLines,
+        messages: {
+          apply: "Impossible d'appliquer le rôle MO en lot.",
+          undo: "Impossible d'annuler le rôle MO en lot.",
+          redo: "Impossible de réappliquer le rôle MO en lot.",
+        },
+      });
     },
-    [
-      applyBulkLineState,
-      getItemsSnapshot,
-      getVersionSnapshot,
-      guardBulkAction,
-      isLaborSplitEnabled,
-      normalizeLine,
-      pushHistoryCommand,
-      reportError,
-    ]
+    [commitBulkLines, isLaborSplitEnabled, normalizeLine, selectBulkLines]
   );
 
   const actions = useMemo(

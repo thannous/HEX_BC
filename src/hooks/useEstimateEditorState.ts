@@ -1471,7 +1471,6 @@ export function useEstimateEditorState({
     pushHistoryCommand,
     recreateItemsFromSnapshots,
     applySiblingOrder,
-    reloadItems,
     v3Writer: isV3 ? ESTIMATE_V3_EDITOR_WRITER : undefined,
   });
   const {
