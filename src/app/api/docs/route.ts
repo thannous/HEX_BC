@@ -108,10 +108,9 @@ export async function GET(request: Request) {
   }
 
   const format = resolveResponseFormat(request);
-  const spec = generateOpenApiDocument();
 
   if (format === "json") {
-    return NextResponse.json(spec, {
+    return NextResponse.json(generateOpenApiDocument(), {
       status: 200,
       headers: {
         "Cache-Control": "no-store",
