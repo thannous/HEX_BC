@@ -3,8 +3,7 @@ import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import {
   MM_PER_POINT, type SegmentGrid, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
 } from "@/lib/takeoff/vectors/geometry";
-import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
-import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
+import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 
 // Scale of a page (TI-662 step 2): the cartouche scale, checked by a cote.
 // - Cartouche: a « 1/n » or « 1 : n » text labelled by « Échelle » / « Scale »
@@ -47,8 +46,8 @@ import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 // - Pipes (rule 9): without a dimension that checks it, the labels of the pipes prove the scale when the edges they
 //   point at are, at that scale and no other, as far apart as the diameters they print (tubes/scale-proof.ts):
 //   most of them must agree, and their mean width match it closely, or the sheet was printed « to fit ».
-// - View (rule 10): the frame a PDF printed by AutoCAD keeps of each view verifies the printed scale, or contradicts it
-//   (view-scale.ts).
+// - View (rule 10): the frame a PDF printed by AutoCAD keeps of each view verifies the printed scale, or contradicts it,
+//   a ratio the preparation took from the title block included (view-scale.ts).
 // - Status: « calibrated » with a page calibration unless a separate cote
 //   contradicts it; « unverified » without cartouche scale, with
 //   an ambiguous one, or with any inconsistent cote; « verified » with at
@@ -67,11 +66,12 @@ export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
 export const FORMAT_TOLERANCE = { relative: 0.01, absoluteMm: 3 } as const;
-const DENOMINATORS = new Set([1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 500, 1000, 2000, 2500, 5000]);
+export const USUAL_SCALES: ReadonlySet<number> = new Set([1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 500, 1000, 2000, 2500, 5000]);
 const ISO_FORMATS: Record<string, [number, number]> = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], A4: [297, 210] };
 
 export type PageCalibration =
-  | { page: number; denominator: number; source: string; span_pt?: number; reference_m?: number }
+  /** `basis`: the preparation took the ratio from the title block, no member measured it. */
+  | { page: number; denominator: number; source: string; basis?: "title_block"; span_pt?: number; reference_m?: number }
   | { page: number; from: { x: number; y: number }; to: { x: number; y: number }; distance_m: number; source: string };
 
 export type Cote = {
@@ -106,6 +106,8 @@ export function excludedScaleView(zones: readonly ScaleZone[] | undefined, index
 export const CROSSING_PREVIEW_LIMIT = 80;
 export type ScaleReason =
   | "no_scale" | "ambiguous_scale" | "dimension_mismatch" | "no_dimension_format_differs" | "no_dimension_format_unknown" | "view_scale_differs" | null;
+/** Whether the page itself proves the scale of its title block wrong: by a dimension, or by the view its file keeps. */
+export const isContradictedScale = (reason: string | null | undefined) => reason === "dimension_mismatch" || reason === "view_scale_differs";
 
 export type PageScale = {
   zones?: ScaleZone[];
@@ -159,7 +161,7 @@ export function cartoucheScale(texts: readonly VectorText[]) {
   // Every scale of a text (« ECHELLES : 1/50 - 1/20 » names two).
   const scales = texts.flatMap((text) => [...text.str.matchAll(SCALE_PATTERN)].map(match => ({ text, denominator: Number(match[1]),
     folio: SHEET_NUMBER_PREFIX.test(text.str.slice(0, match.index + match[0].indexOf("1"))) })));
-  const values = scales.filter(entry => DENOMINATORS.has(entry.denominator));
+  const values = scales.filter(entry => USUAL_SCALES.has(entry.denominator));
   const labels = texts.filter((text) => LABEL_PATTERN.test(text.str));
   const marked = new Set(scales.filter(({ text, denominator, folio }) => !folio && denominator > 0 &&
     (LABEL_PATTERN.test(text.str) || labels.some(label => label !== text && near(label, text)))));
@@ -571,21 +573,6 @@ export function calibrationDenominator(calibration: PageCalibration) {
   return sheetMm > 0 ? (calibration.distance_m * 1000) / sheetMm : NaN;
 }
 
-/** Transfer between revisions accepts only an unambiguous printed scale.
- * The worker can zone an ambiguous page, but never turn it into a single
- * verified scale. The check uses the worker's visible lines and dimension checks. */
-export function readRevisionScale(page: VectorPageExtraction) {
-  const title = cartoucheScale(page.texts);
-  if (!title.scale || title.multipleScales) return null;
-  const scale = checkPageScale({
-    texts: page.texts, width: page.width, height: page.height,
-    index: new RevisionSegmentIndex(page),
-  }, title);
-  return (scale.status === "verified" || scale.status === "format") && scale.denominator !== null
-    ? { denominator: scale.denominator, scaleStatus: scale.status }
-    : null;
-}
-
 type ScaleInput = {
   texts: readonly VectorText[];
   index: SegmentGrid;
@@ -595,12 +582,8 @@ type ScaleInput = {
 };
 
 export function readPageScale(input: ScaleInput): PageScale {
-  return checkPageScale(input, cartoucheScale(input.texts));
-}
-
-function checkPageScale(input: ScaleInput, title: ReturnType<typeof cartoucheScale>): PageScale {
   const page_mm: [number, number] = [Math.round(input.width * MM_PER_POINT), Math.round(input.height * MM_PER_POINT)];
-  const { scale, ambiguous, candidates, multipleScales } = title;
+  const { scale, ambiguous, candidates, multipleScales } = cartoucheScale(input.texts);
   const format = cartoucheFormat(input.texts);
   const formatInfo = { cartouche: format?.text ?? null, cartouche_mm: format?.mm ?? null, page_mm,
     matches: format ? formatMatches(format.mm, page_mm) : null };
@@ -632,6 +615,15 @@ function checkPageScale(input: ScaleInput, title: ReturnType<typeof cartoucheSca
   if (formatInfo.matches === true) return { ...base, status: "format", reason: null, denominator: scale.denominator, cotes };
   return { ...base, status: "unverified", reason: formatInfo.matches === false ? "no_dimension_format_differs" : "no_dimension_format_unknown",
     denominator: null, cotes };
+}
+
+/** Two scales this close are one: the frame of a view (view-scale.ts) is known to the last digit. */
+export const isSameScale = (left: number, right: number) => Math.abs(left / right - 1) <= 0.005;
+
+/** The scale the file draws the plan at, when the page is measured at another: a ruler set on the drawing is good to 2 %. */
+export function otherViewScale({ view, calibration, denominator }: { view?: { denominator: number }; calibration?: { reference_span_pt?: number } | null; denominator: number | null }): number | null {
+  if (!view || !denominator || isSameScale(view.denominator, denominator)) return null;
+  return calibration?.reference_span_pt !== undefined && Math.abs(view.denominator / denominator - 1) <= COTE_RELATIVE_TOLERANCE ? null : view.denominator;
 }
 
 /** The « n » of a « 1/n » scale as shown to the operator: whole, or with one decimal. */

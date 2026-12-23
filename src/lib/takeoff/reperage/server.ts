@@ -252,9 +252,8 @@ async function readSheet(
   const model = buildPageModel(extraction);
   const index = new SegmentIndex(model.segments, Math.max(1, extraction.width));
   const printed = readPageScale({ texts: extraction.texts, index, width: extraction.width, height: extraction.height, calibration: null });
-  const checked = scaleOfViews(printed, extraction, () => index);
-  // The plan keeps its printed scale beside a detail at another one: the passages are on the plan.
-  const scale = checked.reason === "ambiguous_scale" ? printed : checked;
+  // Beside a detail at another scale, the plan's: the passages are on the plan.
+  const { scale } = scaleOfViews(printed, extraction, () => index);
   const several =
     scale.status === "zoned" ||
     scale.reason === "ambiguous_scale" ||

@@ -877,4 +877,7 @@ it("gives the reading against the list each page's retained ratio, a reference l
   expect(preparationPageScale(snapshot,documentId,3)).toBeCloseTo(50,6);
   expect(preparationPageScale(snapshot,"autre-document",2)).toBeNull();
   expect(preparationPageScale(undefined,documentId,2)).toBeNull();
+  // The reader checks the title block's own ratio against the views of the file, never one a member confirmed.
+  expect([1,2].map(page=>preparationCalibration(snapshot,documentId,page))).toMatchObject([{denominator:20,basis:"title_block"},{denominator:50}]);
+  expect(preparationCalibration(snapshot,documentId,2)).not.toHaveProperty("basis");
 });

@@ -275,7 +275,7 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
           {scale ? (
             <Badge variant={scale.status === "unverified" ? "warning" : "neutral"}>
               <StateSign kind={scale.status === "unverified" ? "proposed" : "validated"} />
-              Échelle {scale.denominator ? `1/${formatDenominator(scale.denominator)} ` : ""}{SCALE_LABELS[scale.status]}
+              Échelle {scale.denominator ? `1/${formatDenominator(scale.denominator)} ` : ""}{scale.status === "verified" && !scale.consistent_cotes ? "vérifiée par le dessin" : SCALE_LABELS[scale.status]}
             </Badge>
           ) : null}
           {reading.detection != null ? <span className="typo-data px-2">Détection {Math.round(reading.detection * 100)} %</span> : null}

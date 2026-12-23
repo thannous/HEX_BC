@@ -5,7 +5,7 @@ import { activeCalibrationChecks, calibrationPerimeter, surfaceScaleUsable } fro
 import { MM_PER_POINT, pointScaleZone, pointsToGeometryMetres, segmentEntersBox, segmentScaleZone, type Box } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
-import { excludedScaleView, formatDenominator, printedScales, toLengthMetres } from "@/lib/takeoff/vectors/scale";
+import { excludedScaleView, formatDenominator, isContradictedScale, printedScales, toLengthMetres } from "@/lib/takeoff/vectors/scale";
 
 /**
  * Which scale a hand measure may use, and why not (TI-662's rules, applied to a tracé). The verdict on a page's reading
@@ -127,7 +127,7 @@ export function planTraceRatio(denominator: number) {
  */
 export function cartoucheHandScale(scale: PageScale | null, size: PlanPageSize): RatioHandScale | null {
   const denominator = scale?.cartouche?.denominator;
-  if (!scale || !denominator || severalScales(scale) || scale.reason === "dimension_mismatch" || scale.reason === "view_scale_differs" || scale.calibration) return null;
+  if (!scale || !denominator || severalScales(scale) || isContradictedScale(scale.reason) || scale.calibration) return null;
   return ratioHandScale(denominator, size);
 }
 

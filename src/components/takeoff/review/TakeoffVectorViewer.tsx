@@ -40,7 +40,8 @@ import { takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse }
 import { activeCalibrationChecks, calibrationZone, saveCalibrationCheckResultSchema,
   type CalibrationCheck, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
 import { pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
-import { formatDenominator } from "@/lib/takeoff/vectors/scale";
+import { planTraceRatio } from "@/lib/takeoff/plan-traces/scale";
+import { formatDenominator, otherViewScale } from "@/lib/takeoff/vectors/scale";
 import { COUNT_FORMAT } from "@/lib/format/fr";
 import { buildEditableRoomFromVectorItem, isExcludedVectorSurface } from "./room-outline-viewer-helpers";
 import styles from "../AtelierTypography.module.css";
@@ -847,7 +848,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     surfaceArea={surfaces.reduce((total, item) => total + (item.geometry.area_m2 ?? 0), 0)} sources={sources} hidden={hidden}
     disabled={trace.active} toggle={toggle} surfacesName={SURFACES} surfaceColor={SURFACE_COLOR} atelier={atelier} />;
   // The workshop chooses the page in its toolbar and says the scale in a note over the plan.
-  const scaleWarning = scaleStatus === "unverified" ? unverifiedScaleWarning(Boolean(calibration), pageScale) : null;
+  const viewScale = scaleStatus === "calibrated" && pageScale ? otherViewScale(pageScale) : null;
+  const scaleWarning = scaleStatus === "unverified" ? unverifiedScaleWarning(Boolean(calibration), pageScale)
+    : viewScale ? `Le fichier dessine ce plan au ${planTraceRatio(viewScale)} : vérifiez la calibration sur une cote.` : null;
   const pageIndex = reading?.pages.findIndex((entry) => entry.id === pageId) ?? -1;
   const settings = reading && <>
     {page && <MeasuredPlanTools key={"tools-"+page.id} page={page} jobId={jobId} readOnly={readOnly}/>}
@@ -918,7 +921,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       }} />}
     <div className="flex flex-wrap gap-2">
       <Badge variant={scaleStatus === "unverified" ? "warning" : "neutral"}>
-        Échelle {geometryDenominator ? `1/${formatDenominator(geometryDenominator)} ` : ""}{SCALE_LABELS[scaleStatus]}
+        Échelle {geometryDenominator ? `1/${formatDenominator(geometryDenominator)} ` : ""}{scaleStatus === "verified" && pageScale?.view?.denominator === geometryDenominator ? "donnée par le fichier" : SCALE_LABELS[scaleStatus]}
       </Badge>
       {page?.reading.detection != null ? <Badge variant="info">Détection {Math.round(page.reading.detection * 100)} %</Badge> : null}
     </div>

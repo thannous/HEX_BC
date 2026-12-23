@@ -11,7 +11,7 @@ export type RulePageCandidate = {
   plan_file_id: string | null;
   source_file_name: string | null;
   source_page: number;
-  /** The page's scale is contradicted by a cote (dimension_mismatch). */
+  /** The page's scale is contradicted by a cote or by its own view (isContradictedScale). */
   scale_mismatch: boolean;
 };
 

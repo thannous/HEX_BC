@@ -14,7 +14,7 @@ import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfac
 import type { ZoneSheet } from "../sheet-zones";
 import { DETAIL_TITLE, measureAtLocalScales, reviewedScaleZones } from "@/lib/takeoff/vectors/scale-regions";
 import { provePageScale } from "@/lib/takeoff/vectors/tubes/scale-proof";
-import { scaleOfViews } from "@/lib/takeoff/vectors/view-scale";
+import { scaleOfViews, viewsWithRuns, zonesOfViews } from "@/lib/takeoff/vectors/view-scale";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // The vector reading of one page (TI-662 steps 1 to 4):
@@ -153,16 +153,21 @@ export function compareNetworkReadings(model: PageModel, calibration: PageCalibr
 function pageContext(model: PageModel, options: ReadOptions, index: () => SegmentGrid) {
   const { extraction } = model;
   const mode: VectorPageReading["mode"] = isScannedPage(extraction) ? "raster" : extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null) ? "layers" : "colours";
-  const printedScale = readPageScale({ texts: extraction.texts, get index() { return index(); },
-    width: extraction.width, height: extraction.height, calibration: options.sheet ? null : options.calibration ?? null });
-  const pageScale = options.sheet || mode === "raster" ? printedScale : scaleOfViews(printedScale, extraction, index);
+  const calibration = options.sheet ? null : options.calibration ?? null;
+  const checked = (given: PageCalibration | null) => {
+    const printed = readPageScale({ texts: extraction.texts, get index() { return index(); }, width: extraction.width, height: extraction.height, calibration: given });
+    return options.sheet || mode === "raster" ? { scale: printed, plan: [], aside: [] } : scaleOfViews(printed, extraction, index);
+  };
+  // A ratio the preparation took from the title block is the title block's own word: the views check it as such.
+  const claimed = extraction.views && calibration && "denominator" in calibration && calibration.basis === "title_block" ? checked(null) : null;
+  const views = claimed?.scale.view ? claimed : checked(calibration);
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] };
   // The legend's own codes are not pipe labels.
   const mergedLines = mode === "raster" ? undefined : mergeTextLines(extraction.texts);
   const labels = !mergedLines ? [] : namePageCodes(readMergedLabelBlocks(mergedLines, { air: true })
     .filter((block) => !legend.boxes.some((box) => boxContains(box, block.centre))), mergedLines);
-  const scale = options.sheet || !labels.length ? pageScale : scaleProvenByPipes(pageScale, (printed) => provePageScale(model, labels, printed));
-  return { model, mode, pageScale: scale, legend, labels, mergedLines } as const;
+  const scale = options.sheet || !labels.length ? views.scale : scaleProvenByPipes(views.scale, (printed) => provePageScale(model, labels, printed));
+  return { model, mode, pageScale: scale, views, legend, labels, mergedLines } as const;
 }
 
 function classifyPage(context: ReturnType<typeof pageContext>, options: ReadOptions) {
@@ -177,16 +182,23 @@ function classifyPage(context: ReturnType<typeof pageContext>, options: ReadOpti
 }
 
 function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOptions, index: () => SegmentGrid) {
-  const { model, mode, pageScale, legend, labels, tintHeldLabels } = page;
+  const { model, mode, views, legend, labels, tintHeldLabels } = page;
   const { extraction } = model;
   let { classes } = page;
   if (mode !== "raster" && options.decisions && options.decisions.size > 0) classes = applyDecisions(model, classes, options.decisions);
   if (options.correspondences && options.correspondences.size > 0) {
     classes = applyCorrespondences(model, classes, options.correspondences, options.correspondenceSource ?? "document");
   }
+  const measured = (denominator: number | null) => measureNetworks({ model, classes, legend, labels, tintHeldLabels, denominator });
+  // A view at another scale counts as soon as the page has a pipe in it: it is measured apart from the plan, or the page has
+  // no one scale.
+  const whole = views.aside.length && page.pageScale.denominator ? measured(page.pageScale.denominator) : null;
+  const aside = whole ? viewsWithRuns(whole.runs, views.aside) : [];
+  const viewZones = aside.length && page.pageScale.denominator ? zonesOfViews(page.pageScale.denominator, views.plan, aside) : null;
+  const pageScale: PageScale = aside.length && !viewZones ? { ...page.pageScale, status: "unverified", reason: "ambiguous_scale", denominator: null } : page.pageScale;
   // Keep the measurements derived from a contradicted calibration as proposals for review.
   const local = mode === "raster" ? null : measureAtLocalScales({ sheet: options.sheet, model, classes,
-    get index() { return index(); }, scale: pageScale, legend, labels, tintHeldLabels });
+    get index() { return index(); }, scale: pageScale, viewZones, legend, labels, tintHeldLabels });
   // A preparation can attest a ruler without identifying its view. Never apply it to a printed detail with an unresolved frame.
   const unboundedDetail = !local && pageScale.calibration?.multiple_scales &&
     (pageScale.cartouche === null || extraction.texts.some(text => DETAIL_TITLE.test(text.str)));
@@ -196,9 +208,7 @@ function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOpti
     ? { ...pageScale, status: "unverified", reason: "ambiguous_scale", denominator: null }
     : pageScale);
   const measurementDenominator = local || rasterZones || unboundedDetail ? null : scale.denominator ?? scale.calibration?.denominator ?? null;
-  const networks = mode === "raster" ? null : local?.networks ?? measureNetworks({
-    model, classes, legend, labels, tintHeldLabels, denominator: measurementDenominator,
-  });
+  const networks = mode === "raster" ? null : local?.networks ?? (whole && !aside.length ? whole : measured(measurementDenominator));
   const groups: VectorGroupReading[] = model.groups.map((group, position) => ({
     id: group.id, layer: group.layer, layerName: group.layerName, colors: group.colors, width: group.width, dash: group.dash,
     paths: group.paths, segments: group.segments, closed: group.closed, nearWhite: group.nearWhite, grey: group.grey,
@@ -215,7 +225,9 @@ function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions
   const { extraction } = model;
   const { classes, local, scale, measurementDenominator, networks, groups } = measureDrawing(page, options, index);
   // The walls of a page covered by images are in the images: none to fill between, even where its pipes are strokes.
-  const surfaces = local?.surfaces ?? readRoomSurfaces(extraction, measurementDenominator, isRasterExtraction(extraction) ? undefined : { model, classes, mergedLines: page.mergedLines });
+  const surfaces = local?.surfaces ?? readRoomSurfaces(extraction, measurementDenominator, isRasterExtraction(extraction) ? undefined : { model, classes, mergedLines: page.mergedLines })
+    // The scale of the page is not that of a room drawn in a view at another one.
+    .map((room) => (page.views.aside.some(({ box }) => boxContains(box, room.anchor)) ? { ...room, polygon_m2: null, deviation: null } : room));
   const reading: VectorPageReading = {
     version: VECTOR_READING_VERSION, page: extraction.page, mode, size_pt: [round(extraction.width), round(extraction.height)],
     userUnit: extraction.userUnit, rotate: extraction.rotate,
