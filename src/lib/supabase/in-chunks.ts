@@ -8,6 +8,11 @@
 export const IN_FILTER_CHUNK_SIZE = 150;
 const DEFAULT_CHUNK_CONCURRENCY = 4;
 
+/** Consecutive slices of `values`, each of `size` at most. */
+export function chunk<T>(values: readonly T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(values.length / size) }, (_, index) => values.slice(index * size, (index + 1) * size));
+}
+
 /**
  * Runs `select` across chunks of `values` with bounded concurrency (default 4)
  * and concatenates rows in deterministic chunk order. The first error stops
@@ -26,11 +31,7 @@ export async function selectInChunks<Row, ErrorType>(
     return { data: data ?? [], error: null };
   }
 
-  const chunks: string[][] = [];
-  for (let start = 0; start < values.length; start += IN_FILTER_CHUNK_SIZE) {
-    chunks.push(values.slice(start, start + IN_FILTER_CHUNK_SIZE));
-  }
-
+  const chunks = chunk(values, IN_FILTER_CHUNK_SIZE);
   const concurrency = Math.max(1, Math.min(options?.concurrency ?? DEFAULT_CHUNK_CONCURRENCY, chunks.length));
   const results: Array<Row[]> = new Array(chunks.length);
   let nextIndex = 0;

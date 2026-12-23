@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { mapSupabaseError, unprocessableEntity } from "@/lib/http/api-response";
+import { chunk } from "@/lib/supabase/in-chunks";
 import type {
   TakeoffCarryOverLinkState,
   TakeoffCarryOverStatus,
@@ -89,19 +90,6 @@ function toUniqueUuids(values: Array<string | null | undefined>): string[] {
   }
 
   return [...unique];
-}
-
-function chunkArray<T>(items: T[], chunkSize: number): T[][] {
-  if (items.length === 0) {
-    return [];
-  }
-
-  const chunks: T[][] = [];
-  for (let index = 0; index < items.length; index += chunkSize) {
-    chunks.push(items.slice(index, index + chunkSize));
-  }
-
-  return chunks;
 }
 
 function normalizeTakeoffJobRows(rows: unknown[]): z.infer<typeof takeoffJobSummaryRowSchema>[] {
@@ -226,12 +214,11 @@ export async function linkTakeoffJobsFromSourceVersionToTargetVersion(input: {
   );
 
   let linkedCount = 0;
-  const chunks = chunkArray(payload, CHUNK_SIZE);
 
-  for (const chunk of chunks) {
+  for (const batch of chunk(payload, CHUNK_SIZE)) {
     const { data, error } = await input.supabase
       .from("takeoff_version_links" as never)
-      .upsert(chunk as never, {
+      .upsert(batch as never, {
         onConflict: "takeoff_job_id,target_version_id",
         ignoreDuplicates: true,
       })

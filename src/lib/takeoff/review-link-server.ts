@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { chunk } from "@/lib/supabase/in-chunks";
 import type { Database } from "@/types/database";
 import { readAnalysisJobRow, readAnalysisLaunchRequestRow } from "./analysis-job-rows-server";
 import type { TakeoffLinkJobFacts } from "./review-link";
@@ -23,14 +24,11 @@ function readFailure(error: { code?: string; message: string }): never {
   throw mapSupabaseError({ ...error, code: error.code ?? "UNKNOWN" }, "Impossible de retrouver l’analyse de ce lien.");
 }
 
-const chunks = <T,>(values: readonly T[]) => Array.from({ length: Math.ceil(values.length / CHUNK) },
-  (_, index) => values.slice(index * CHUNK, (index + 1) * CHUNK));
-
 /** The jobs among these that were read against their affaire's list, as the member reads them (two reads per 200 jobs). */
 export async function readTakeoffJobsReadingList(supabase: Client, tenantId: string, jobIds: readonly (string | null)[]) {
   const ids = [...new Set(jobIds.filter((id): id is string => typeof id === "string" && UUID.test(id)).map((id) => id.toLowerCase()))];
   const reading = new Set<string>();
-  for (const part of chunks(ids)) {
+  for (const part of chunk(ids, CHUNK)) {
     const { data: jobs, error } = await supabase.from("takeoff_jobs").select("id, launch_request_id")
       .eq("tenant_id", tenantId).in("id", part).not("launch_request_id", "is", null);
     if (error) readFailure(error);
@@ -62,7 +60,7 @@ export async function readTakeoffJobsReadingListOrNone(supabase: Client, tenantI
 export async function readTakeoffRequestsReadingList(supabase: Client, tenantId: string, requestIds: readonly (string | null)[]) {
   const ids = [...new Set(requestIds.filter((id): id is string => typeof id === "string" && UUID.test(id)).map((id) => id.toLowerCase()))];
   const sealed = new Set<string>();
-  for (const part of chunks(ids)) {
+  for (const part of chunk(ids, CHUNK)) {
     const { data, error } = await supabase.from("takeoff_launch_requests").select("id")
       .eq("tenant_id", tenantId).in("id", part).not("item_list_revision_id", "is", null);
     if (error) readFailure(error);
