@@ -1,6 +1,9 @@
 import type { RegisterDocumentDecision } from "./register-documents";
 import { z } from "zod";
 
+import { toSemicolonCsvLine } from "@/lib/csv-security";
+import { asRecord } from "@/lib/value-guards";
+
 export const registerAnswerSourceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("client"), name: z.string().trim().min(1).max(200) }),
   z.object({ kind: z.literal("takeoff"), revision: z.number().int().positive() }),
@@ -279,18 +282,6 @@ export type AffaireRegisterBusinessLocation = {
   sourceFileName: string | null;
 };
 
-const affaireRegisterBusinessLocationSchema = z
-  .object({
-    scopeType: affaireRegisterScopeTypeSchema,
-    scopeId: z.string().uuid().nullable(),
-    scopeRef: z.string().trim().max(120).nullable(),
-    scopeLabel: z.string().trim().min(1).max(180),
-    versionId: z.string().uuid().nullable(),
-    sourceDocumentId: z.string().uuid().nullable(),
-    sourceFileName: z.string().trim().min(1).max(255).nullable(),
-  })
-  .strict();
-
 export type AffaireRegisterTimelineEvent = {
   id: string;
   entryId: string;
@@ -520,14 +511,6 @@ export type AffaireRegisterRevalidationRequest = z.infer<
   typeof affaireRegisterRevalidationRequestSchema
 >;
 
-function encodeBase64(binary: string) {
-  return btoa(binary);
-}
-
-function decodeBase64(value: string) {
-  return atob(value);
-}
-
 function bytesToBinary(bytes: Uint8Array) {
   let binary = "";
 
@@ -543,130 +526,76 @@ function binaryToBytes(binary: string) {
 }
 
 function encodeBase64Url(value: string) {
-  const base64 = encodeBase64(bytesToBinary(UTF8_ENCODER.encode(value)));
+  const base64 = btoa(bytesToBinary(UTF8_ENCODER.encode(value)));
   return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/u, "");
 }
 
 function decodeBase64Url(value: string) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const padding = normalized.length % 4 === 0 ? "" : "=".repeat(4 - (normalized.length % 4));
-  return UTF8_DECODER.decode(binaryToBytes(decodeBase64(`${normalized}${padding}`)));
+  return UTF8_DECODER.decode(binaryToBytes(atob(`${normalized}${padding}`)));
 }
 
-const affaireRegisterRevalidationSearchParamSchema = z.literal("required");
+function firstSearchParam(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function parseSearchParam<T>(schema: z.ZodType<T>, value: string | string[] | undefined): T | null {
+  const parsed = schema.safeParse(firstSearchParam(value)?.trim());
+  return parsed.success ? parsed.data : null;
+}
 
 export function parseAffaireRegisterStatusSearchParam(
   value: string | string[] | undefined
 ) {
-  const normalized = Array.isArray(value) ? value[0] : value;
-  const parsed = affaireRegisterEntryStatusSchema.safeParse(normalized?.trim());
-  return parsed.success ? parsed.data : null;
+  return parseSearchParam(affaireRegisterEntryStatusSchema, value);
 }
 
 export function parseAffaireRegisterSeveritySearchParam(
   value: string | string[] | undefined
 ) {
-  const normalized = Array.isArray(value) ? value[0] : value;
-  const parsed = affaireRegisterEntrySeveritySchema.safeParse(normalized?.trim());
-  return parsed.success ? parsed.data : null;
+  return parseSearchParam(affaireRegisterEntrySeveritySchema, value);
 }
 
 export function parseAffaireRegisterKindSearchParam(
   value: string | string[] | undefined
 ) {
-  const normalized = Array.isArray(value) ? value[0] : value;
-  const parsed = affaireRegisterEntryKindSchema.safeParse(normalized?.trim());
+  return parseSearchParam(affaireRegisterEntryKindSchema, value);
+}
+
+function readMetadataField<T>(metadata: unknown, key: string, schema: z.ZodType<T>): T | null {
+  const parsed = schema.safeParse(asRecord(metadata)?.[key]);
   return parsed.success ? parsed.data : null;
 }
 
 export function extractAffaireRegisterContinuationDecision(
   metadata: unknown
 ): AffaireRegisterContinuationDecision | null {
-  if (
-    typeof metadata !== "object" ||
-    metadata === null ||
-    Array.isArray(metadata) ||
-    !("continuationDecision" in metadata)
-  ) {
-    return null;
-  }
-
-  const parsed = affaireRegisterContinuationDecisionSchema.safeParse(
-    (metadata as Record<string, unknown>).continuationDecision
-  );
-  return parsed.success ? parsed.data : null;
+  return readMetadataField(metadata, "continuationDecision", affaireRegisterContinuationDecisionSchema);
 }
 
 export function extractAffaireRegisterSeverityDecision(
   metadata: unknown
 ): AffaireRegisterSeverityDecision | null {
-  if (
-    typeof metadata !== "object" ||
-    metadata === null ||
-    Array.isArray(metadata) ||
-    !("severityDecision" in metadata)
-  ) {
-    return null;
-  }
-
-  const parsed = affaireRegisterSeverityDecisionSchema.safeParse(
-    (metadata as Record<string, unknown>).severityDecision
-  );
-  return parsed.success ? parsed.data : null;
+  return readMetadataField(metadata, "severityDecision", affaireRegisterSeverityDecisionSchema);
 }
 
 export function extractAffaireRegisterFollowUp(
   metadata: unknown
 ): AffaireRegisterFollowUp | null {
-  if (
-    typeof metadata !== "object" ||
-    metadata === null ||
-    Array.isArray(metadata) ||
-    !("followUp" in metadata)
-  ) {
-    return null;
-  }
-
-  const parsed = affaireRegisterFollowUpSchema.safeParse(
-    (metadata as Record<string, unknown>).followUp
-  );
-  return parsed.success ? parsed.data : null;
+  return readMetadataField(metadata, "followUp", affaireRegisterFollowUpSchema);
 }
 
 export function extractAffaireRegisterClientClarificationRequest(
   metadata: unknown
 ): AffaireRegisterClientClarificationRequest | null {
-  if (
-    typeof metadata !== "object" ||
-    metadata === null ||
-    Array.isArray(metadata) ||
-    !("clientClarificationRequest" in metadata)
-  ) {
-    return null;
-  }
-
-  const parsed = affaireRegisterClientClarificationRequestSchema.safeParse(
-    (metadata as Record<string, unknown>).clientClarificationRequest
-  );
-  return parsed.success ? parsed.data : null;
+  return readMetadataField(metadata, "clientClarificationRequest", affaireRegisterClientClarificationRequestSchema);
 }
 
 export function extractAffaireRegisterRevalidationRequest(
   metadata: unknown
 ): AffaireRegisterRevalidationRequest | null {
-  if (
-    typeof metadata !== "object" ||
-    metadata === null ||
-    Array.isArray(metadata) ||
-    !("revalidationRequest" in metadata)
-  ) {
-    return null;
-  }
-
-  const parsed = affaireRegisterRevalidationRequestSchema.safeParse(
-    (metadata as Record<string, unknown>).revalidationRequest
-  );
-  return parsed.success ? parsed.data : null;
+  return readMetadataField(metadata, "revalidationRequest", affaireRegisterRevalidationRequestSchema);
 }
 
 export function canAffaireRegisterEntryContinueWithHypothesis(
@@ -717,15 +646,9 @@ export function buildAffaireRegisterContinuationHypothesisText(input: {
   return `Continuation acceptée sans ${normalized}. Hypothèse documentaire à confirmer avant remise.`;
 }
 
-export function buildAffaireRegisterBusinessLocation(input: {
-  scopeType: AffaireRegisterScopeType;
-  scopeId: string | null;
-  scopeRef: string | null;
-  scopeLabel: string;
-  versionId: string | null;
-  sourceDocumentId: string | null;
-  sourceFileName: string | null;
-}): AffaireRegisterBusinessLocation {
+export function buildAffaireRegisterBusinessLocation(
+  input: AffaireRegisterBusinessLocation
+): AffaireRegisterBusinessLocation {
   return {
     scopeType: input.scopeType,
     scopeId: input.scopeId,
@@ -737,65 +660,10 @@ export function buildAffaireRegisterBusinessLocation(input: {
   };
 }
 
-export function resolveAffaireRegisterBusinessLocation(input: {
-  metadata: unknown;
-  scopeType: AffaireRegisterScopeType;
-  scopeId: string | null;
-  scopeRef: string | null;
-  scopeLabel: string;
-  versionId: string | null;
-  sourceDocumentId: string | null;
-  sourceFileName: string | null;
-}) {
-  const persistedLocation = extractAffaireRegisterBusinessLocation(input.metadata);
-  const liveLocation = buildAffaireRegisterBusinessLocation({
-    scopeType: input.scopeType,
-    scopeId: input.scopeId,
-    scopeRef: input.scopeRef,
-    scopeLabel: input.scopeLabel,
-    versionId: input.versionId,
-    sourceDocumentId: input.sourceDocumentId,
-    sourceFileName: input.sourceFileName,
-  });
-
-  return persistedLocation ? { ...persistedLocation, ...liveLocation } : liveLocation;
-}
-
 export function extractAffaireRegisterBusinessImpact(
   metadata: unknown
 ): AffaireRegisterBusinessImpact[] | null {
-  if (
-    typeof metadata !== "object" ||
-    metadata === null ||
-    Array.isArray(metadata) ||
-    !("businessImpact" in metadata)
-  ) {
-    return null;
-  }
-
-  const parsed = z
-    .array(affaireRegisterBusinessImpactSchema)
-    .max(8)
-    .safeParse((metadata as Record<string, unknown>).businessImpact);
-  return parsed.success ? parsed.data : null;
-}
-
-export function extractAffaireRegisterBusinessLocation(
-  metadata: unknown
-): AffaireRegisterBusinessLocation | null {
-  if (
-    typeof metadata !== "object" ||
-    metadata === null ||
-    Array.isArray(metadata) ||
-    !("structuredLocation" in metadata)
-  ) {
-    return null;
-  }
-
-  const parsed = affaireRegisterBusinessLocationSchema.safeParse(
-    (metadata as Record<string, unknown>).structuredLocation
-  );
-  return parsed.success ? parsed.data : null;
+  return readMetadataField(metadata, "businessImpact", z.array(affaireRegisterBusinessImpactSchema).max(8));
 }
 
 export function buildAffaireRegisterDerivedMetadata(input: {
@@ -817,24 +685,8 @@ export function buildAffaireRegisterDerivedMetadata(input: {
 }) {
   return {
     ...input.metadata,
-    businessImpact: deriveAffaireRegisterBusinessImpact({
-      kind: input.kind,
-      code: input.code,
-      severity: input.severity,
-      status: input.status,
-      clientClarificationRequest: input.clientClarificationRequest,
-      continuationDecision: input.continuationDecision,
-      revalidationRequest: input.revalidationRequest,
-    }),
-    structuredLocation: buildAffaireRegisterBusinessLocation({
-      scopeType: input.scopeType,
-      scopeId: input.scopeId,
-      scopeRef: input.scopeRef,
-      scopeLabel: input.scopeLabel,
-      versionId: input.versionId,
-      sourceDocumentId: input.sourceDocumentId,
-      sourceFileName: input.sourceFileName,
-    }),
+    businessImpact: deriveAffaireRegisterBusinessImpact(input),
+    structuredLocation: buildAffaireRegisterBusinessLocation(input),
   } satisfies Record<string, unknown>;
 }
 
@@ -899,7 +751,7 @@ export function deriveAffaireRegisterBusinessImpact(input: {
 export function parseAffaireRegisterCursorSearchParam(
   value: string | string[] | undefined
 ) {
-  const normalized = Array.isArray(value) ? value[0] : value;
+  const normalized = firstSearchParam(value);
   if (!normalized) {
     return null;
   }
@@ -916,19 +768,13 @@ export function parseAffaireRegisterCursorSearchParam(
 export function parseAffaireRegisterFocusSearchParam(
   value: string | string[] | undefined
 ) {
-  const normalized = Array.isArray(value) ? value[0] : value;
-  const parsed = z.string().uuid().safeParse(normalized?.trim());
-  return parsed.success ? parsed.data : null;
+  return parseSearchParam(z.string().uuid(), value);
 }
 
 export function parseAffaireRegisterRevalidationSearchParam(
   value: string | string[] | undefined
 ) {
-  const normalized = Array.isArray(value) ? value[0] : value;
-  const parsed = affaireRegisterRevalidationSearchParamSchema.safeParse(
-    normalized?.trim()
-  );
-  return parsed.success;
+  return firstSearchParam(value)?.trim() === "required";
 }
 
 export function encodeAffaireRegisterCursor(cursor: AffaireRegisterCursor) {
@@ -959,46 +805,17 @@ export function buildAffaireRegisterSearchHref(input: {
 }) {
   const params = new URLSearchParams(input.searchParams.toString());
 
-  if (input.status) {
-    params.set(AFFAIRE_REGISTER_STATUS_QUERY_PARAM, input.status);
-  } else {
-    params.delete(AFFAIRE_REGISTER_STATUS_QUERY_PARAM);
-  }
-
-  if (input.severity) {
-    params.set(AFFAIRE_REGISTER_SEVERITY_QUERY_PARAM, input.severity);
-  } else {
-    params.delete(AFFAIRE_REGISTER_SEVERITY_QUERY_PARAM);
-  }
-
-  if (input.kind) {
-    params.set(AFFAIRE_REGISTER_KIND_QUERY_PARAM, input.kind);
-  } else {
-    params.delete(AFFAIRE_REGISTER_KIND_QUERY_PARAM);
-  }
-
-  if (input.revalidationRequired) {
-    params.set(AFFAIRE_REGISTER_REVALIDATION_QUERY_PARAM, "required");
-  } else {
-    params.delete(AFFAIRE_REGISTER_REVALIDATION_QUERY_PARAM);
-  }
-
-  if (input.blockingOnly) {
-    params.set(AFFAIRE_REGISTER_BLOCKING_QUERY_PARAM, "1");
-  } else {
-    params.delete(AFFAIRE_REGISTER_BLOCKING_QUERY_PARAM);
-  }
-
-  if (input.cursor) {
-    params.set(AFFAIRE_REGISTER_CURSOR_QUERY_PARAM, input.cursor);
-  } else {
-    params.delete(AFFAIRE_REGISTER_CURSOR_QUERY_PARAM);
-  }
-
-  if (input.focusEntryId) {
-    params.set(AFFAIRE_REGISTER_FOCUS_QUERY_PARAM, input.focusEntryId);
-  } else {
-    params.delete(AFFAIRE_REGISTER_FOCUS_QUERY_PARAM);
+  for (const [name, value] of [
+    [AFFAIRE_REGISTER_STATUS_QUERY_PARAM, input.status],
+    [AFFAIRE_REGISTER_SEVERITY_QUERY_PARAM, input.severity],
+    [AFFAIRE_REGISTER_KIND_QUERY_PARAM, input.kind],
+    [AFFAIRE_REGISTER_REVALIDATION_QUERY_PARAM, input.revalidationRequired && "required"],
+    [AFFAIRE_REGISTER_BLOCKING_QUERY_PARAM, input.blockingOnly && "1"],
+    [AFFAIRE_REGISTER_CURSOR_QUERY_PARAM, input.cursor],
+    [AFFAIRE_REGISTER_FOCUS_QUERY_PARAM, input.focusEntryId],
+  ] as const) {
+    if (value) params.set(name, value);
+    else params.delete(name);
   }
 
   const query = params.toString();
@@ -1028,20 +845,6 @@ export function buildAffaireRegisterHubHref(input: {
 /** The register hub of an affaire, scrolled to the register section. */
 export function buildAffaireRegisterSectionHref(input: Parameters<typeof buildAffaireRegisterHubHref>[0]) {
   return buildAffaireRegisterHubHref(input) + "#register";
-}
-
-function escapeAffaireRegisterCsvCell(value: string) {
-  const safeValue = /^[=+\-@]/.test(value) ? `'${value}` : value;
-
-  if (!/[;"\n\r]/.test(safeValue)) {
-    return safeValue;
-  }
-
-  return `"${safeValue.replace(/"/g, "\"\"")}"`;
-}
-
-function toAffaireRegisterCsvLine(values: string[]) {
-  return values.map((value) => escapeAffaireRegisterCsvCell(value)).join(";");
 }
 
 function resolveAffaireRegisterReviewExportSection(
@@ -1093,19 +896,12 @@ function resolveAffaireRegisterReviewExportRationale(
     return entry.clientClarificationRequest?.comment?.trim() || "Retour client attendu";
   }
 
-  if (entry.continuationDecision?.comment?.trim()) {
-    return entry.continuationDecision.comment.trim();
-  }
-
-  if (entry.followUp?.comment?.trim()) {
-    return entry.followUp.comment.trim();
-  }
-
-  if (entry.severityDecision?.comment?.trim()) {
-    return entry.severityDecision.comment.trim();
-  }
-
-  return null;
+  return (
+    entry.continuationDecision?.comment?.trim() ||
+    entry.followUp?.comment?.trim() ||
+    entry.severityDecision?.comment?.trim() ||
+    null
+  );
 }
 
 function compareAffaireRegisterReviewExportRows(
@@ -1138,15 +934,8 @@ export function buildAffaireRegisterReviewExport(input: {
   entries: AffaireRegisterEntry[];
 }) {
   const generatedAt = input.generatedAt ?? new Date().toISOString();
-  const includedEntries = input.entries.filter(
-    (entry) =>
-      entry.status === "open" ||
-      entry.status === "rejected" ||
-      entry.status === "clarify_with_client" ||
-      isAffaireRegisterEntryRevalidationRequired(entry)
-  );
-
-  const rows = includedEntries
+  const rows = input.entries
+    .filter((entry) => entry.status !== "validated")
     .map((entry) => {
       const section = resolveAffaireRegisterReviewExportSection(entry);
       const impacts = [...(entry.businessImpact ?? [])];
@@ -1203,19 +992,13 @@ export function buildAffaireRegisterReviewExport(input: {
   const blockingRows = activeRows.filter((row) =>
     row.businessImpacts.includes("blocks_submission")
   );
-  const clarificationCount = activeRows.filter(
-    (row) => row.section === "clarification"
-  ).length;
-  const revalidationCount = activeRows.filter(
-    (row) => row.section === "revalidation"
-  ).length;
-  const hypothesisCount = activeRows.filter(
-    (row) => row.section === "hypothesis"
-  ).length;
+  const countOf = (section: AffaireRegisterReviewExportSection) =>
+    rows.filter((row) => row.section === section).length;
+  const clarificationCount = countOf("clarification");
+  const revalidationCount = countOf("revalidation");
+  const hypothesisCount = countOf("hypothesis");
   const exclusionCount = exclusionRows.length;
-  const missingPieceCount = activeRows.filter(
-    (row) => row.section === "missing_piece"
-  ).length;
+  const missingPieceCount = countOf("missing_piece");
   const reviewNoteLines = [
     `Revue interne registre - ${input.projectLabel}`,
     [
@@ -1239,7 +1022,7 @@ export function buildAffaireRegisterReviewExport(input: {
   ].filter((line) => line && line.trim().length > 0);
 
   const csvLines = [
-    toAffaireRegisterCsvLine([
+    toSemicolonCsvLine([
       "section",
       "type",
       "severite",
@@ -1253,7 +1036,7 @@ export function buildAffaireRegisterReviewExport(input: {
       "rationale",
     ]),
     ...rows.map((row) =>
-      toAffaireRegisterCsvLine([
+      toSemicolonCsvLine([
         row.sectionLabel,
         row.kindLabel,
         row.severityLabel,

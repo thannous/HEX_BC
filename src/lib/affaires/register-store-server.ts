@@ -19,7 +19,7 @@ import {
   affaireRegisterScopeTypeSchema,
   extractAffaireRegisterContinuationDecision,
   extractAffaireRegisterRevalidationRequest,
-  resolveAffaireRegisterBusinessLocation,
+  buildAffaireRegisterBusinessLocation,
   type AffaireRegisterEntry,
   type AffaireRegisterEventType,
   type AffaireRegisterEntryKind,
@@ -186,8 +186,7 @@ export function toAffaireRegisterEntry(
     continuationDecision,
     revalidationRequest,
   });
-  const location = resolveAffaireRegisterBusinessLocation({
-    metadata: row.metadata,
+  const location = buildAffaireRegisterBusinessLocation({
     scopeType: row.scope_type,
     scopeId: row.scope_id,
     scopeRef: row.scope_ref,
