@@ -44,12 +44,15 @@ describe("a zone's answer", () => {
   });
 });
 
-it("asks for the page again only when every zone answered and none saw anything", () => {
+it("asks for the page again when none of the zones read saw anything, however many failed", () => {
   const empty: TileOutcome = { state: "read", points: [] }, unread: TileOutcome = { state: "unread", reason: "lost" };
   const full: TileOutcome = { state: "read", points: [{ kind: "wc", x: 1, y: 1, confidence: 0.1, rank: 0 }] };
   expect(readsNothing([empty, empty])).toBe(true);
   expect(readsNothing([empty, full])).toBe(false);
-  // A zone that failed is said unread on its own; a page without a zone to read has nothing to read again.
-  expect(readsNothing([empty, unread])).toBe(false);
+  // A failed zone does not make the zero of the others a real one.
+  expect(readsNothing([empty, unread])).toBe(true);
+  expect(readsNothing([full, unread])).toBe(false);
+  // No zone read at all: each is said unread, and nothing said « nothing ».
+  expect(readsNothing([unread])).toBe(false);
   expect(readsNothing([])).toBe(false);
 });

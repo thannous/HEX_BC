@@ -2,7 +2,9 @@ import type { OrganCode } from "@/lib/takeoff/bench/keys";
 
 /**
  * The kinds of objects a book starts from: a name, the rule the person who measures confirms, and the organs whose items
- * may receive the count. Trade words only, nothing of how one office draws. The rules are those the trials were run with.
+ * may receive the count. Trade words only, nothing of how one office draws. The rules are those the trials were run with,
+ * but for the valves: there, « vanne » also took the small stop valves, a kind of their own here. A result on `vanne`
+ * alone does not compare with the published figures.
  */
 export type ObjectKind = {
   key: string;

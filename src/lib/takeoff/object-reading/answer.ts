@@ -50,12 +50,12 @@ export function readTileAnswer(reply: Pick<TileReply, "text" | "complete">, expe
 }
 
 /**
- * Every zone with something drawn in it answered « nothing »: the page is to be read again, whatever each zone says.
- * An empty answer is what a model gives when it did not look.
+ * No zone that was read saw anything: the page is to be read again, whatever each zone says. An empty answer is what a
+ * model gives when it did not look, and some answers cut or lost beside the empty ones make their zero no truer.
  */
 export function readsNothing(outcomes: readonly TileOutcome[]) {
   const read = outcomes.filter((outcome) => outcome.state === "read");
-  return read.length > 0 && read.length === outcomes.length && read.every((outcome) => outcome.points.length === 0);
+  return read.length > 0 && read.every((outcome) => outcome.points.length === 0);
 }
 
 /** A zone as the merge takes it: where it lies on the page, where its frame lies in its picture, what was read. */

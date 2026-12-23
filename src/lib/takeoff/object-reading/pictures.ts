@@ -3,6 +3,7 @@ import "server-only";
 import { PDF_CROP_LIMITS, renderPdfPages, type PdfCropImage } from "@/lib/pdf/page-render-server";
 import type { Box } from "@/lib/takeoff/vectors/geometry";
 import type { TilePicture } from "./grid";
+import { OBJECT_READER } from "./reader";
 
 /**
  * A sheet of a building weighs far more than what the thumbnails were bounded for. An A3 key plan pasted at 460 dpi is
@@ -13,7 +14,7 @@ export const OBJECT_RENDER_LIMITS = { maxInputBytes: 128 * 1024 * 1024, maxPages
 /**
  * The pictures of one page, zones (with their code) or examples, a process for every PDF_CROP_LIMITS.count of them.
  * `masks` in points of the displayed page. `droppedImages` above 0: the page embeds an image that could not be drawn,
- * anywhere on it, so no zone of the page may be read as empty.
+ * anywhere on it, so no zone of the page may be read as empty (`zoneState`).
  */
 export async function drawPictures(pdf: Uint8Array, page: number, pictures: ReadonlyArray<{ picture: TilePicture; code?: string }>, masks: readonly Box[]) {
   const crops = pictures.map(({ picture: { box, frame, scale }, code }) => ({ box, frame, scale, ...(code ? { code } : {}) }));
@@ -30,4 +31,13 @@ export async function drawPictures(pdf: Uint8Array, page: number, pictures: Read
     }
   }
   return { images, droppedImages };
+}
+
+/**
+ * Whether a zone's picture is to be sent. The missing image comes before the ink: a scan that could not be drawn leaves
+ * white paper, and its zones are not read, never without a line.
+ */
+export function zoneState({ inkPixels }: Pick<PdfCropImage, "inkPixels">, droppedImages: number): "image_missing" | "blank" | "waiting" {
+  if (droppedImages > 0) return "image_missing";
+  return inkPixels < OBJECT_READER.minInkPixels ? "blank" : "waiting";
 }

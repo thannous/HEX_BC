@@ -6,12 +6,16 @@ import { pointOnPage, type NormalBox, type PageSize } from "./grid";
 /**
  * The objects of a sheet from the answers of its zones. Everything is judged in real metres on the page. Two points of
  * one zone are never one object: a hot and a cold valve stand side by side. The distances were checked on 7 sheets read
- * twice: the same object given by two zones stood 1 to 10 cm apart, two real valves on either side of a border 19 cm.
+ * twice: the same object given by two zones stood 1 to 10 cm apart, two real valves on either side of a border 18 cm.
  */
 export const OBJECT_MERGE = {
   /** A point this far outside its frame may be a centre badly placed: a question. Further, it is another zone's. */
   outsideM: 0.1,
-  /** Two zones' points of one kind this close are the same object, seen from both sides of their border. */
+  /**
+   * Two zones' points of one kind this close are the same object, seen from both sides of their border. The limit of the
+   * method: two real valves closer than this, one on each side, count as one and nobody is asked. `dropped.duplicates`
+   * says how many points were left out that way.
+   */
   sameObjectM: 0.12,
   /** Up to there they may be: both are kept and the less sure one is asked. */
   maybeSameObjectM: 0.25,
@@ -37,7 +41,8 @@ export type MergedObjects = {
   dropped: { outside: number; duplicates: number };
 };
 
-type Placed = FoundObject & { denominator: number };
+/** `edge`: just outside the frame of its zone. */
+type Placed = FoundObject & { denominator: number; edge: boolean };
 
 /** Real metres between two points of the page; null between two scales, whose parts of the sheet never touch. */
 function metresBetween(left: Pick<Placed, "point" | "denominator">, right: Pick<Placed, "point" | "denominator">, page: PageSize) {
@@ -67,28 +72,37 @@ function nearestPairs<L, R>(left: readonly L[], right: readonly R[], reach: numb
 
 const surest = (a: Placed, b: Placed) => b.confidence - a.confidence || a.tile - b.tile || a.rank - b.rank;
 
-export function mergeTiles(readings: readonly TileReading[], page: PageSize, sureConfidence: number = OBJECT_MERGE.sureConfidence): MergedObjects {
-  const inside: Placed[] = [], edge: Placed[] = [];
-  let outside = 0, duplicates = 0;
-  for (const { tile, frame, framePx, denominator, points } of readings) {
-    for (const { kind, x, y, confidence, rank } of points) {
-      const point = pointOnPage({ x, y }, framePx, frame);
-      const over = metresOutside(point, frame, page, denominator);
-      if (over > OBJECT_MERGE.outsideM) outside += 1;
-      else (over > 0 ? edge : inside).push({ kind, point, confidence, tile, rank, denominator, doubt: confidence < sureConfidence ? "confidence" : null });
-    }
-  }
+/** A zone says best what lies in its own frame. */
+const bestPlaced = (a: Placed, b: Placed) => Number(a.edge) - Number(b.edge) || surest(a, b);
 
-  // One object seen by two zones: the surer point stays. Zone by zone, so that one point stands for one other at most.
+export function mergeTiles(readings: readonly TileReading[], page: PageSize, sureConfidence: number = OBJECT_MERGE.sureConfidence): MergedObjects {
+  let outside = 0, duplicates = 0;
+  // Zone after zone, whatever the order the answers came in: the points compared first decide for the next ones.
+  const zones = readings.toSorted((a, b) => a.tile - b.tile).map(({ tile, frame, framePx, denominator, points }) => points.flatMap(({ kind, x, y, confidence, rank }): Placed[] => {
+    const point = pointOnPage({ x, y }, framePx, frame);
+    const over = metresOutside(point, frame, page, denominator);
+    if (over > OBJECT_MERGE.outsideM) {
+      outside += 1;
+      return [];
+    }
+    // A point just outside is its neighbour's object: asked, unless the neighbour gives it too.
+    const edge = over > 0;
+    return [{ kind, point, confidence, tile, rank, denominator, edge, doubt: confidence < sureConfidence ? "confidence" : edge ? "outside_frame" : null }];
+  }));
+
+  // One object seen by several zones: the best placed point stays. A zone's points are compared together with the
+  // objects of the zones before it, one to one: they stand for as many objects as the zone saw.
   const kept: Placed[] = [];
-  for (const kind of [...new Set(inside.map((object) => object.kind))].sort(byText)) {
+  for (const kind of [...new Set(zones.flat().map((object) => object.kind))].sort(byText)) {
     const objects: Placed[] = [];
-    for (const tile of new Set(inside.map((object) => object.tile))) {
-      const own = inside.filter((object) => object.kind === kind && object.tile === tile);
+    for (const zone of zones) {
+      const own = zone.filter((object) => object.kind === kind);
       const given = new Set<Placed>();
       for (const { i, j, apart } of nearestPairs(objects, own, OBJECT_MERGE.maybeSameObjectM, (a, b) => metresBetween(a, b, page))) {
-        const [first, second] = [objects[i], own[j]].sort(surest);
+        const [first, second] = [objects[i], own[j]].sort(bestPlaced);
         if (apart < OBJECT_MERGE.sameObjectM) {
+          // What was asked of the point left out is still to be asked of the one that stands for it.
+          if (second.doubt === "same_object") first.doubt ??= second.doubt;
           objects[i] = first;
           given.add(own[j]);
           duplicates += 1;
@@ -97,13 +111,6 @@ export function mergeTiles(readings: readonly TileReading[], page: PageSize, sur
       objects.push(...own.filter((object) => !given.has(object)));
     }
     kept.push(...objects);
-  }
-  // A point just outside its frame is its neighbour's object, unless the neighbour did not see it.
-  for (const object of edge.sort(surest)) {
-    const seen = kept.some((other) => other.kind === object.kind && other.tile !== object.tile
-      && (metresBetween(other, object, page) ?? Infinity) < OBJECT_MERGE.sameObjectM);
-    if (seen) duplicates += 1;
-    else kept.push({ ...object, doubt: object.doubt ?? "outside_frame" });
   }
   // Two names for one place: the less sure one is asked.
   kept.sort(surest);

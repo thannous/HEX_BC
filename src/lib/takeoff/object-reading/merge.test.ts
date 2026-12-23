@@ -81,6 +81,15 @@ describe("a point outside its frame", () => {
   it("does not hide another object of the zone that gave it", () => {
     expect(merge(zone(0, [["vanne", 9.98, 4], ["vanne", 10.05, 4]]), zone(1, [])).objects).toHaveLength(2);
   });
+
+  it("stands for one object of the next zone: of two that it saw, one is asked when that zone gave a single point", () => {
+    // A hot and a cold valve 12 cm apart, both placed 2 cm out; the next zone gives the hot one only.
+    const pair = merge(zone(0, [["vanne", 10.02, 4], ["vanne", 10.02, 4.12]]), zone(1, [["vanne", 10.02, 4.01, 0.6]]));
+    expect(seen(pair)).toEqual([["vanne", 10.02, 4.12, "outside_frame", 0], ["vanne", 10.02, 4.01, null, 1]]);
+    expect(pair.dropped).toEqual({ outside: 0, duplicates: 1 });
+    // One inside, one just out, and a single point on the other side: it is the nearest one's double, not both's.
+    expect(seen(merge(zone(0, [["vanne", 9.95, 4], ["vanne", 10.05, 4]]), zone(1, [["vanne", 10.02, 4]])))).toEqual([["vanne", 9.95, 4, null, 0], ["vanne", 10.02, 4, null, 1]]);
+  });
 });
 
 describe("what is asked", () => {
@@ -100,6 +109,14 @@ describe("what is asked", () => {
 it("gives the same objects whatever the order the zones answered in", () => {
   const zones = [zone(0, [["wc", 9.97, 9.97, 0.6], ["vanne", 9.9, 3]]), zone(1, [["wc", 10.02, 9.98], ["vanne", 10.09, 3, 0.8]]), zone(3, [["wc", 10.02, 10.02, 0.7]])];
   expect(merge(...zones.toReversed())).toEqual(merge(...zones));
+  // One object near a corner, badly placed by three zones: compared as the answers came, they made one object or two.
+  const [a, b, c] = [zone(0, [["wc", 9.93, 9.94, 0.59]]), zone(1, [["wc", 10.06, 9.98, 0.52]]), zone(3, [["wc", 10.01, 10.05, 0.7]])];
+  for (const order of [[a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]) expect(merge(...order)).toEqual(merge(a, b, c));
+});
+
+it("still asks an object that may be another's double once a third zone gave it again, surer", () => {
+  const [near, other, again] = [zone(0, [["wc", 9.9, 9.95, 0.6]]), zone(1, [["wc", 10.05, 9.95, 0.8]]), zone(2, [["wc", 9.9, 10.03, 0.7]])];
+  expect(seen(merge(near, other, again)).map((object) => object[3])).toEqual([null, "same_object"]);
 });
 
 describe("against the marks an item already has", () => {
