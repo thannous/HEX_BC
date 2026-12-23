@@ -584,6 +584,16 @@ describe("extractVectorPage", () => {
     expect(groups.filter(({ hidden }) => !hidden).map(({ key, layerName, length_pt }) => [layerName, key.width, Math.round(length_pt)])).toEqual([["EF", 3, 200]]);
   });
 
+  it("keeps the short branch printed as a fill on a line that a stroke outlines", SPAWN, async () => {
+    const ring = "10 100 m 390 100 l 390 103 l 10 103 l h";
+    const bytes = await buildPdf((doc) => { addRawPage(doc, [400, 300], [`0 0 1 rg ${ring} f 200 103 3 80 re f`, `0 0 1 RG ${ring} S`]); });
+
+    const { groups } = buildPageModel(await extractVectorPage(bytes, 1));
+
+    // The line is drawn by its outline, and by nothing else; its branch of 80 pt is too short to be a line alone.
+    expect(groups.map(({ key, length_pt }) => [key.width, Math.round(length_pt)])).toEqual([[1, 766], [3, 80]]);
+  });
+
   it("measures a Bezier quarter circle along its arc, not its chord", SPAWN, async () => {
     const k = 0.5522847498;
     const bytes = await buildPdf((doc) => {

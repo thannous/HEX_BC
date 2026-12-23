@@ -134,7 +134,9 @@ export class PageWalk {
     const { api } = this.engine;
     this.level(scan, api.FPDFPage_CountObjects(this.page), (at) => api.FPDFPage_GetObject(this.page, at),
       { ctm: [1, 0, 0, 1, 0, 0], matrix: this.space.matrix, clip: this.box, state: FIRST, layer: null, shown: true, clear: false });
-    for (const { axis, width, layer, color, cut } of linesOf(this.wideLines.filter(({ box, color }) => !this.outlined.get(color)?.holds(box)))) {
+    // An outlined piece still shows that its branch goes on; the stroke draws it, so its axis is not written.
+    for (const { box, axis, width, layer, color, cut } of linesOf(this.wideLines)) {
+      if (this.outlined.get(color)?.holds(box)) continue;
       this.output.path(axis, 0, 4, cut ? 2 + cut : 0, this.output.groupOf(layer, color, width, null, null, true));
     }
     return { ...this.output, imageCoverage: this.covered.reduce((sum, cell) => sum + cell, 0) / (GRID * GRID) };
