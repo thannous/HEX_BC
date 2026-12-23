@@ -134,6 +134,22 @@ export function applyOptimisticTemplateInsertion(
   return [...shiftedExistingItems, ...insertedItems];
 }
 
+export function orderedChildIds(items: readonly EstimateItem[], parentId: string | null) {
+  return items
+    .filter((item) => item.parent_id === parentId)
+    .sort((left, right) => left.position - right.position)
+    .map((item) => item.id);
+}
+
+/** An update that numbers the listed rows from 1 in this order and leaves the others as they are. */
+export function placeInOrder(orderedIds: readonly string[]) {
+  const positionById = new Map(orderedIds.map((id, index) => [id, index + 1]));
+  return (items: EditorEstimateItem[]) => items.map((item) => {
+    const position = positionById.get(item.id);
+    return position === undefined ? item : { ...item, position };
+  });
+}
+
 export function buildSiblingOrderByParent(sourceItems: EstimateItem[]) {
   const siblingsByParent = new Map<string | null, EstimateItem[]>();
 

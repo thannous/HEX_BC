@@ -168,6 +168,36 @@ describe("useEstimateEditorOrderingController reorder", () => {
   });
 });
 
+describe("useEstimateEditorOrderingController reorder history", () => {
+  it("replays the previous and the new order, and rolls a refused replay back", async () => {
+    const harness = createHarness({
+      items: [
+        createItem("a", { parent_id: "section", position: 1 }),
+        createItem("b", { parent_id: "section", position: 2 }),
+        createItem("other", { parent_id: null, position: 7 }),
+      ],
+    });
+    const positions = () => harness.getItems().map((item) => item.position);
+
+    await act(async () => harness.result.current.actions.reorder("section", ["b", "a"]));
+    expect(positions()).toEqual([2, 1, 7]);
+    const command = readHistoryCommand(harness.pushHistoryCommand);
+    expect(command.label).toBe("reorder");
+
+    await act(async () => { await command.undo(); });
+    expect(positions()).toEqual([1, 2, 7]);
+    expect(clientMocks.reorderEstimateItems).toHaveBeenLastCalledWith("version-1", "section", ["a", "b"]);
+
+    clientMocks.reorderEstimateItems.mockRejectedValueOnce(new Error("refused"));
+    await act(async () => { await expect(command.redo()).rejects.toThrow("refused"); });
+    expect(positions()).toEqual([1, 2, 7]);
+
+    await act(async () => { await command.redo(); });
+    expect(positions()).toEqual([2, 1, 7]);
+    expect(clientMocks.reorderEstimateItems).toHaveBeenLastCalledWith("version-1", "section", ["b", "a"]);
+  });
+});
+
 describe("useEstimateEditorOrderingController move", () => {
 
   it.each([
