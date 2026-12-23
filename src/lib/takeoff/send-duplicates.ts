@@ -3,6 +3,7 @@ import { estimateLineTakeoffItemIds } from "@/lib/takeoff/page-contributions";
 import { lengthFactor, replacementQuantities } from "@/lib/takeoff/page-replacement";
 import type { TakeoffPageDecision } from "@/lib/takeoff/page-replacement-contracts";
 import { quantityReductionsSchema, type QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
+import type { CountedReadings } from "@/lib/takeoff/rules/counted-readings";
 import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import { ZONE_OVERLAP } from "@/lib/takeoff/rules/zone-overlap";
 import { duplicateExclusionReason, zoneOverlapGuidance } from "@/lib/takeoff/targeted-review";
@@ -20,6 +21,8 @@ import { byText } from "@/lib/text/compare";
 //   it (sendDuplicateScope): not when the send replaces it, nor when its quantity was changed by hand.
 // - What the gesture took is kept in the takeoff, so it is read again for each estimate chosen: where the other line does
 //   not count, the band would be counted nowhere, and the takeoff is not sent there until it is put back.
+// - A sheet read again is compared by the reading the estimate counts (sendCountedReadings): its earlier lines, still in
+//   the database, would make a group of three of an isolated pair, and the band would be counted twice (#1673).
 // - Once sent, a line that gave way depends on the other one: a later send that replaces that one, and draws the band no
 //   more, says which line to look at again. It blocks nothing.
 
@@ -33,18 +36,51 @@ export type SendDuplicateItem = Omit<ApplyGuardItem, "quantity"> & {
  * those already there. `replaced`: the lines the page decisions take out of it.
  */
 export type SendDuplicateScope = { jobId: string; sent: ReadonlySet<string>; inEstimate: ReadonlySet<string>; replaced: ReadonlySet<string> };
-export type SendEstimateLine = { quantity: number | string | null; unit_code: string | null; description: string | null;
+export type SendEstimateLine = { id?: string; title?: string | null; quantity: number | string | null; unit_code: string | null; description: string | null;
   source_job_id: string | null; source_metadata: unknown };
-/** A line of another takeoff, with its controls evaluated beside this one's lines. */
+/** A line of another takeoff, with its sheet and its controls evaluated beside this one's lines. */
 export type SendOtherLine = { id: string; job_id: string; designation: string; unit: string; quantity: number; is_excluded: boolean;
-  quantity_reductions: unknown; rule_results: readonly TakeoffRuleResult[] };
+  quantity_reductions: unknown; zone?: string | null; rule_results: readonly TakeoffRuleResult[] };
+
+/**
+ * What the page decisions take out of the estimate, by line of it. A quantity the estimator typed and keeps is not touched
+ * by the send: neither its old lines nor its new ones make it.
+ */
+function givenUpLines(decisions: readonly TakeoffPageDecision[]) {
+  const taken = decisions.flatMap((page) => page.lines.filter((line) => line.action !== "keep" && line.take !== "keep_mine"));
+  return new Map([...Map.groupBy(taken, (line) => line.estimate_item_id)]
+    .map(([line, entries]) => [line, new Set(entries.flatMap((entry) => entry.item_ids))]));
+}
+const linesOf = (givenUp: ReturnType<typeof givenUpLines>) => new Set([...givenUp.values()].flatMap((ids) => [...ids]));
+
+/**
+ * What the estimate counts once this takeoff is sent, for its controls to compare each sheet by one reading. In doubt a
+ * line counts, and its duplicate stays shown: a line of the estimate holds its sources whatever its quantity became by
+ * hand, and still holds one that another line gives up; one that names none holds its whole takeoff (engines 1 and 2),
+ * or, pasted, the lines of its name.
+ */
+export function sendCountedReadings(input: { sent: readonly string[]; estimateLines: readonly SendEstimateLine[];
+  decisions: readonly TakeoffPageDecision[] }): CountedReadings {
+  const held = new Set(input.sent);
+  const jobs = new Set<string>();
+  const names = new Set<string>();
+  const givenUp = givenUpLines(input.decisions);
+  const nameOf = (name: string) => name.normalize("NFC").trim().toLowerCase();
+  for (const line of input.estimateLines) {
+    const ids = estimateLineTakeoffItemIds(line.source_metadata, line.source_job_id);
+    for (const id of ids) if (!line.id || !givenUp.get(line.id)?.has(id)) held.add(id);
+    if (ids.length > 0) continue;
+    if (line.source_job_id) jobs.add(line.source_job_id);
+    else if (line.title) names.add(nameOf(line.title));
+  }
+  return { counts: (line) => held.has(line.id) || jobs.has(line.job_id) || names.has(nameOf(line.designation)),
+    replaced: new Set([...linesOf(givenUp)].filter((id) => !held.has(id))) };
+}
 
 export function sendDuplicateScope(input: { jobId: string; sent: readonly string[]; estimateLines: readonly SendEstimateLine[];
   others: readonly SendOtherLine[]; decisions: readonly TakeoffPageDecision[] }): SendDuplicateScope {
   const measured = new Map(input.others.map((line) => [line.id, line]));
-  // A quantity the estimator typed and keeps is not touched by the send: neither its old lines nor its new ones make it.
-  const replaced = new Set(input.decisions.flatMap((page) => page.lines.flatMap((line) =>
-    line.action === "keep" || line.take === "keep_mine" ? [] : line.item_ids)));
+  const replaced = linesOf(givenUpLines(input.decisions));
   const typed = new Set(input.decisions.flatMap((page) => page.pairs.flatMap((pair) => page.lines.some((line) =>
     line.estimate_item_id === pair.estimate_item_id && line.take === "keep_mine") ? [pair.takeoff_item_id] : [])));
   const inEstimate = input.estimateLines.flatMap((line) => {
@@ -82,8 +118,12 @@ export function openSendDuplicates(items: readonly SendDuplicateItem[], scope: S
   return open;
 }
 
-/** What the gesture took of this takeoff's lines, and whether the estimate chosen (null: none yet) counts the other line. */
-export function settledSendDuplicates(items: readonly SendDuplicateItem[], scope: SendDuplicateScope | null): TakeoffSendDuplicates["settled"] {
+/**
+ * What the gesture took of this takeoff's lines, and whether the estimate chosen (null: none yet) counts the other line.
+ * That line may be of an earlier reading of its sheet, compared no more: it is named from the other takeoffs' lines.
+ */
+export function settledSendDuplicates(items: readonly SendDuplicateItem[], scope: SendDuplicateScope | null,
+  others: readonly SendOtherLine[] = []): TakeoffSendDuplicates["settled"] {
   const own = new Map(items.map((item) => [item.id, item]));
   const counts = (id: string) => !scope || (own.has(id) ? scope.sent.has(id) && !own.get(id)!.is_excluded : scope.inEstimate.has(id));
   return items.flatMap((item): TakeoffSendDuplicates["settled"] => {
@@ -91,7 +131,10 @@ export function settledSendDuplicates(items: readonly SendDuplicateItem[], scope
       && entry.at_send === (item.is_excluded ? "set_aside" : "reduced") ? [entry] : []);
     if (taken.length === 0) return [];
     const partners = (item.rule_results ?? []).find((result) => result.rule === "zone_overlap")?.details?.partners ?? [];
-    const other = partners.find((partner) => taken.some((entry) => entry.partner_item_id === partner.item_id));
+    const isOther = (lineId: string) => taken.some((entry) => entry.partner_item_id === lineId);
+    const earlier = others.find((line) => isOther(line.id));
+    const other = partners.find((partner) => isOther(partner.item_id))
+      ?? (earlier && { designation: earlier.designation, zone: earlier.zone ?? null });
     return [{ item_id: item.id, designation: item.designation, unit: item.unit, quantity: item.quantity, updated_at: item.updated_at,
       restores: item.is_excluded ? null : Math.round(item.quantity * 1000 + taken.reduce((total, entry) => total + entry.removed_mm, 0)) / 1000,
       counted: taken.every((entry) => counts(entry.partner_item_id)), other: other ? named(other) : null }];

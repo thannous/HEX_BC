@@ -4,6 +4,7 @@ import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import {
   openSendDuplicates,
   orphanedSendDuplicates,
+  sendCountedReadings,
   sendDuplicateScope,
   settledSendDuplicates,
   type SendDuplicateItem,
@@ -124,6 +125,39 @@ const decision = (lines: Decided[], pairs: Array<[number, number]> = []): Decisi
   decision: "replace", reason_code: null, note: null,
   lines: lines.map(({ line: n, ...entry }) => ({ ...entry, estimate_item_id: id(n), expected_updated_at: "2026-12-01T00:00:00Z" })),
   pairs: pairs.map(([item, target]) => ({ takeoff_item_id: id(item), estimate_item_id: id(target) })) });
+
+describe("sendCountedReadings", () => {
+  const estimate = (source_job_id: string | null, source_metadata: unknown, line = 90) =>
+    ({ id: id(line), title: "Ligne", quantity: 3, unit_code: "m", description: null, source_job_id, source_metadata });
+  const countedBy = (estimateLines: ReturnType<typeof estimate>[], decisions: Decision[] = []) =>
+    sendCountedReadings({ sent: [id(1)], estimateLines, decisions });
+  const counts = (...estimateLines: ReturnType<typeof estimate>[]) => [1, 2, 11, 12].map((n) => countedBy(estimateLines)
+    .counts({ id: id(n), job_id: n < 10 ? JOB : SENT_JOB, designation: `Ligne ${n}` }));
+
+  it("counts the lines sent and those the estimate names, whatever their quantity became", () => {
+    expect(counts()).toEqual([true, false, false, false]);
+    expect(counts({ ...estimate(SENT_JOB, { takeoff_item_id: id(11) }), quantity: 40 })).toEqual([true, false, true, false]);
+  });
+
+  it("counts the whole takeoff of a line that names no source, and the lines of its name when it comes from none", () => {
+    expect(counts(estimate(SENT_JOB, null))).toEqual([true, false, true, true]);
+    expect(counts(estimate(null, null))).toEqual([true, false, false, false]);
+    expect(counts({ ...estimate(null, null), title: " ligne 12" })).toEqual([true, false, false, true]);
+  });
+
+  it("no longer counts a line this send takes out, unless another line of the estimate keeps it", () => {
+    const [first, copy] = [estimate(SENT_JOB, { takeoff_item_id: id(11) }), estimate(SENT_JOB, { takeoff_item_id: id(11) }, 91)];
+    const update = { take: null, action: "update" as const, item_ids: [id(11)] };
+    const of = (estimateLines: ReturnType<typeof estimate>[], ...lines: Decided[]) => {
+      const counted = countedBy(estimateLines, [decision(lines)]);
+      return [counted.counts({ id: id(11), job_id: SENT_JOB, designation: "Ligne 11" }), [...counted.replaced]];
+    };
+    expect(of([first], { line: 90, ...update })).toEqual([false, [id(11)]]);
+    expect(of([first, copy], { line: 90, ...update }, { line: 91, ...update })).toEqual([false, [id(11)]]);
+    expect(of([first, copy], { line: 90, ...update }, { line: 91, ...update, action: "keep" })).toEqual([true, []]);
+    expect(of([first, copy], { line: 90, ...update })).toEqual([true, []]);
+  });
+});
 
 describe("sendDuplicateScope", () => {
   /** An estimate line that holds these takeoff lines, equal lengths grouped. */
