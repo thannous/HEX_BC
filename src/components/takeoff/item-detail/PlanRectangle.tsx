@@ -34,7 +34,8 @@ export function PlanRectangle({ frame, label, exclusion = false, testId = "plan-
   label: string;
   exclusion?: boolean;
   testId?: string;
-  onAdd: (box: Box) => void;
+  /** `from`, `to`: the two corners as they were laid, for a gesture that joins two points. */
+  onAdd: (box: Box, from: CountMarkPoint, to: CountMarkPoint) => void;
   onCancel: () => void;
 }) {
   const layer = useRef<HTMLDivElement>(null);
@@ -42,6 +43,8 @@ export function PlanRectangle({ frame, label, exclusion = false, testId = "plan-
   const help = useId();
   const [start, setStart] = useState<CountMarkPoint | null>(null);
   const [cursor, setCursor] = useState<CountMarkPoint | null>(null);
+  // The target of the keyboard: a pointer has its own.
+  const [byKey, setByKey] = useState(false);
   const size = { width: frame.size.width * frame.scale, height: frame.size.height * frame.scale };
   useEffect(() => { layer.current?.focus({ preventScroll: true }); }, []);
   const point = cursor ?? { x: Math.max(0, Math.min(1, (frame.frame.width / 2 - frame.offset.x) / size.width)),
@@ -57,7 +60,7 @@ export function PlanRectangle({ frame, label, exclusion = false, testId = "plan-
       event.preventDefault();
       event.stopPropagation();
       if (event.key === "Escape") onCancel();
-      else if (start) onAdd(planRectangle(start, point));
+      else if (start) onAdd(planRectangle(start, point), start, point);
       else { setStart(point); setCursor(point); }
       return;
     }
@@ -65,6 +68,7 @@ export function PlanRectangle({ frame, label, exclusion = false, testId = "plan-
     if (!next) return;
     event.preventDefault();
     event.stopPropagation();
+    setByKey(true);
     setCursor(next);
     frame.centre(next);
   }
@@ -83,7 +87,9 @@ export function PlanRectangle({ frame, label, exclusion = false, testId = "plan-
         event.currentTarget.setPointerCapture?.(event.pointerId);
       }}
       onPointerMove={(event) => {
-        if (event.isPrimary) setCursor(pointAt(event));
+        if (!event.isPrimary) return;
+        setByKey(false);
+        setCursor(pointAt(event));
       }}
       onLostPointerCapture={() => { drag.current = null; }}
       onPointerUp={(event) => {
@@ -92,14 +98,17 @@ export function PlanRectangle({ frame, label, exclusion = false, testId = "plan-
         event.stopPropagation();
         drag.current = null;
         const to = pointAt(event);
-        if (Math.hypot(event.clientX - down.x, event.clientY - down.y) >= 4) onAdd(planRectangle(down.point, to));
-        else if (start) onAdd(planRectangle(start, to));
+        if (Math.hypot(event.clientX - down.x, event.clientY - down.y) >= 4) onAdd(planRectangle(down.point, to), down.point, to);
+        else if (start) onAdd(planRectangle(start, to), start, to);
         else setStart(to);
       }}>
       <p id={help} className="sr-only">Glissez ou cliquez sur deux coins. Au clavier, déplacez la cible avec les flèches et confirmez chaque coin avec Entrée. Échap annule.</p>
       {start || drag.current ? <PlanOutline box={planRectangle(start ?? drag.current!.point, point)} exclusion={exclusion} /> : null}
-      <span aria-hidden="true" className="pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-primary"
-        style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }} />
+      {byKey ? (
+        <span aria-hidden="true" data-testid="plan-rectangle-target" style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
+          className="pointer-events-none absolute grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center text-primary
+            before:absolute before:h-full before:w-0.5 before:bg-current after:absolute after:h-0.5 after:w-full after:bg-current" />
+      ) : null}
     </div>
   );
 }

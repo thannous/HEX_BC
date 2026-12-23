@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { TilePoint, TileReading } from "./answer";
 import type { NormalBox, PageSize } from "./grid";
-import { mergeTiles, newObjects, OBJECT_MERGE, type FoundObject } from "./merge";
+import { mergeTiles, newObjects, OBJECT_MERGE, type FoundObject, type KnownMark } from "./merge";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 
 // The objects of a sheet from the answers of its zones. Ways to count wrong:
@@ -126,18 +126,28 @@ it("still asks an object that may be another's double once a third zone gave it 
 
 describe("against the marks an item already has", () => {
   const { objects } = merge(zone(0, [["wc", 2, 2], ["wc", 2.4, 2], ["wc", 6, 2]]));
-  const mark = (kind: string, x: number, y: number) => ({ kind, point: { x: x / SIDE, y: y / SIDE } });
-  const left = (...marks: ReturnType<typeof mark>[]) => newObjects(objects, marks, PAGE, 50).map(({ point }) => Number((point.x * SIDE).toFixed(1)));
+  const finds = objects.map((object) => ({ ...object, denominator: 50 }));
+  const at = (x: number, y: number) => ({ x: x / SIDE, y: y / SIDE });
+  const mark = (x: number, y: number, kind: string | null = null) => ({ kind, places: [at(x, y)] });
+  const left = (...marks: KnownMark[]) => newObjects(finds, marks, PAGE).map(({ point }) => Number((point.x * SIDE).toFixed(1)));
 
-  it("does not propose again what is within 30 cm of one of the same kind, refused or not", () => {
-    expect(left(mark("wc", 2.1, 2.1))).toEqual([2.4, 6]);
-    expect(left(mark("lavabo", 2, 2))).toEqual([2, 2.4, 6]);
-    expect(left(mark("wc", 6 + OBJECT_MERGE.knownMarkM + 0.01, 2))).toEqual([2, 2.4, 6]);
+  it("does not propose again what is within 30 cm of one of them, unless it stands for another kind", () => {
+    expect(left(mark(2.1, 2.1))).toEqual([2.4, 6]);
+    expect(left(mark(2.1, 2.1, "wc"))).toEqual([2.4, 6]);
+    expect(left(mark(2, 2, "lavabo"))).toEqual([2, 2.4, 6]);
+    expect(left(mark(6 + OBJECT_MERGE.knownMarkM + 0.01, 2))).toEqual([2, 2.4, 6]);
   });
 
   it("lets one mark stand for one find only, and gives each find a mark when there is a way", () => {
-    expect(left(mark("wc", 2.2, 2))).toHaveLength(2);
+    expect(left(mark(2.2, 2))).toHaveLength(2);
     // The first find's nearest mark is the only one in reach of the second.
-    expect(left(mark("wc", 2.15, 2), mark("wc", 1.75, 2))).toEqual([6]);
+    expect(left(mark(2.15, 2), mark(1.75, 2))).toEqual([6]);
+  });
+
+  it("knows a mark that was moved where it was read, and measures at the scale of the find's zone", () => {
+    expect(left({ kind: null, places: [at(9, 9), at(6, 2)] })).toEqual([2, 2.4]);
+    const detail = finds.map((find) => ({ ...find, denominator: 5 }));
+    // Two metres apart at 1:50 are 20 cm apart in a detail at 1:5.
+    expect(newObjects(detail, [mark(8, 2)], PAGE)).toHaveLength(2);
   });
 });

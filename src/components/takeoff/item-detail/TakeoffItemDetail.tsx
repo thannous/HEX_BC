@@ -23,6 +23,7 @@ import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLaye
 import { CountSymbolReviewProvider, useGuidingSymbols } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { CountSymbolReviewReader } from "@/components/takeoff/count-marks/CountSymbolReview";
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
+import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/countMarksContext";
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { NewPosteOnPlanProvider, usePendingPointing, type NewPosteOnPlan } from "@/components/takeoff/count-marks/NewPosteOnPlan";
 import { MANUAL_POSTE_REASON } from "@/lib/takeoff/manual-poste-contracts";
@@ -136,6 +137,7 @@ import { locatableObservations } from "@/lib/takeoff/count-mark-locate-contracts
 import { ITEM_DECISION_LABELS, describeItemLineState, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 
+import { readerIdentity } from "./readerIdentity";
 import styles from "./item-detail.module.css";
 
 /**
@@ -192,6 +194,8 @@ const OFFERED_GESTURES = ["accept_measured", "set_aside", "enter_quantity", "inc
 type Props = {
   viewerKey?: string;
   projectId: string;
+  /** « Compter les objets » is open to the company: « Actions » leads there from the sheet shown. */
+  objectsOffered?: boolean;
   address: ItemDetailAddress;
   reader: ItemDetailReader;
   /** The query of the page (the table's parameters and the page's own), kept by every move and by the way back. */
@@ -261,22 +265,11 @@ type Outside = ItemDetailLineRead & { line: ItemDetailLine; carried?: boolean };
 /** The pause before the plan is read once more on its own, after a failure that may pass. */
 const PLAN_READ_AGAIN_AFTER_MS = 1_000;
 
-const readers = new WeakMap<ItemDetailReader, number>();
-const identities = { next: 0 };
-/** The identity of a reader: the detail is rebuilt from nothing for another one. */
 // Under 64rem, columns and sheets as before: the list open, what frames the review folded, the rest as the frame folds it.
 const NARROW_PANELS = { postes: true, findings: false, cadre: false } as const;
 // From 64rem, windows against the end rail: the post at first, and the quote's contribution where the plan has one (the
 // only place to act on a plan already sent); the others one press away.
 const WINDOW_PANELS = { postes: false, poste: true, findings: false, cadre: false, apport: true } as const;
-
-function readerIdentity(reader: ItemDetailReader) {
-  const known = readers.get(reader);
-  if (known !== undefined) return known;
-  identities.next += 1;
-  readers.set(reader, identities.next);
-  return identities.next;
-}
 
 export function TakeoffItemDetail(props: Props) {
   const { projectId, viewerKey, address } = props;
@@ -315,7 +308,7 @@ function analysisQueue(analysis: AnalysisReview | undefined) {
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, returnTo, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
   refresh = null, onShown, confirming = false, analysis, hrefForAddress: givenHrefForAddress, reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
-  onScopeApplied, otherPlans, openAddress, openingNotice = null, onPosteAdded, onPosteRemoved }: Props) {
+  onScopeApplied, otherPlans, openAddress, openingNotice = null, onPosteAdded, onPosteRemoved, objectsOffered }: Props) {
   const version = refresh?.version ?? 0;
   // The list of the perimeter's reader: another reader (another perimeter, analysis or member) starts its list afresh,
   // in place (see the reset below), so that the plan, the panels and the windows stay. An analysis's opening holds its
@@ -860,6 +853,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const [focusList, setFocusList] = useState(false);
   const focusPostes = useEffectEvent(() => {
     if (guidingSymbols) return;
+    // An address that ends on the marks opens their sheet: the list neither folds it nor takes the focus.
+    if (narrow && window.location.hash === `#${COUNT_MARKS_PANEL_ID}`) return;
     if (narrow) panels.set("postes", true);
     if (narrow || panels.open.postes) setFocusList(true);
     else screen.current?.querySelector<HTMLElement>(PLAN_REGION)?.focus({ preventScroll: true });
@@ -1321,7 +1316,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   );
   const marksPanel = blocked ? null
     : <CountMarksPanel key={`reperes:${itemId}`} sent={!!sentJob} confirmationHref={confirmationHref} sheet className={styles.marksPanel}
-      measured={marksMeasure} />;
+      measured={marksMeasure} objectsOf={objectsOffered ? itemId : null} />;
   const layersSheet = useMemo<PlanLayersSheetTarget | null>(() => (
     !blocked && !hideItem && view && view.document.kind !== "unavailable" && view.plan.contentSha256
       ? { planLogicalId: view.plan.key, planContentSha256: view.plan.contentSha256,
@@ -1435,6 +1430,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     const scopedHandTarget = !hasPlanAreas || planAreasVerified ? handTarget : null;
     const pipeAvailable = process.env.NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS === "1" && showItem && !hideItem && !blocked && !hasPlanAreas && scopedHandTarget;
     const onPipe = pipeAvailable ? () => openPipe.current?.() : undefined;
+    const actionsMenu = <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe}
+      objects={objectsOffered && view?.plan.planFileId ? { projectId, planFileId: view.plan.planFileId, page: opening.page } : null} />;
     // The windows' rail buttons, and from 64rem the zone of tabs under the list and the poste (ItemDetailEndColumn).
     const windows = itemDetailWindows(panels, { toDecide, posteWarning: posteTag?.variant === "warning" ? posteTag.label : null,
       findings: reviewFindingsCount ?? 0, has: { postes: Boolean(postesPanel), poste: Boolean(postePanel),
@@ -1577,14 +1574,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan>}
                 endRail={windows.main.length || windows.context.length || showItem || addPoste || (analysis && reviewAction)
                   ? <ItemDetailWindowsRail main={windows.main} tools={showItem} context={windows.context}
-                    actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe} />, send: analysis ? reviewAction?.("rail") : null,
+                    actions={{ onNewPoste: addPoste, menu: actionsMenu, send: analysis ? reviewAction?.("rail") : null,
                       steps: blocked || queueIndex === null ? null : { ...steps, index: queueIndex, total: navigationTotal } }} /> : null}
                 onNarrowChange={setNarrow} keepPanels
                 aboveSheets={showItem ? <WithItemPlan key={itemId}>{(plan) => <ItemDetailPlanBars plan={plan} />}</WithItemPlan> : null}
                 bottom={showItem ? <WithItemPlan key={itemId}>{(plan) => <ItemDetailPlanToolbar plan={plan}
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                   countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}
-                  posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} actions={<ItemDetailActionsMenu shown roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe} />} />}</WithItemPlan> : null} />
+                  posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} actions={actionsMenu} />}</WithItemPlan> : null} />
             </ItemDetailWindowTabsScope>
             </CountSymbolReviewReader>
               </PlanLayersScope></AnnotationScope>

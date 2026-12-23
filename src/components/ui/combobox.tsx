@@ -285,7 +285,7 @@ function Combobox({
                     value={item.value}
                     label={option?.label ?? item.value}
                     disabled={option?.disabled}
-                    className="relative flex cursor-default items-center gap-2 rounded-control py-2 pr-8 pl-4 text-sm text-foreground outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:text-subtle-foreground data-[highlighted]:bg-muted data-[selected]:font-medium"
+                    className="relative flex cursor-default items-center gap-2 rounded-control py-2 pr-8 pl-4 text-sm text-foreground outline-none select-none pointer-coarse:min-h-11 data-[disabled]:pointer-events-none data-[disabled]:text-subtle-foreground data-[highlighted]:bg-muted data-[selected]:font-medium"
                   >
                     <span className="min-w-0 flex-1 break-words">{option?.label ?? item.value}</span>
                     <ComboboxPrimitive.ComboboxItemIndicator className="absolute right-2 flex size-4 items-center justify-center text-primary">
@@ -302,7 +302,7 @@ function Combobox({
                     onCreate?.(creatable)
                     setQuery("")
                   }}
-                  className="relative flex cursor-default items-center gap-2 rounded-control py-2 pr-4 pl-4 text-sm font-medium text-primary outline-none select-none data-[highlighted]:bg-muted"
+                  className="relative flex cursor-default items-center gap-2 rounded-control py-2 pr-4 pl-4 text-sm font-medium text-primary outline-none select-none pointer-coarse:min-h-11 data-[highlighted]:bg-muted"
                 >
                   <PlusIcon aria-hidden="true" className="size-4 shrink-0" />
                   <span className="min-w-0 flex-1 break-words">{createLabel(creatable)}</span>

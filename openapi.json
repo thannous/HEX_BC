@@ -10633,7 +10633,7 @@
           "Takeoff"
         ],
         "summary": "Enregistrer le carnet des objets à compter",
-        "description": "Opérateur du métré de l’affaire, module Métré actif, comptage des objets ouvert (sinon 404). Remplace le carnet entier au-dessus de la révision vue : un exemple est un cadre sur la copie d’un plan, aucune image n’est stockée. Une lecture déjà lancée garde le carnet qu’elle a scellé.",
+        "description": "Opérateur du métré de l’affaire, module Métré actif, comptage des objets ouvert (sinon 404). Remplace le carnet entier au-dessus de la révision vue : un exemple est un cadre sur la copie d’un plan, aucune image n’est stockée. Une lecture déjà lancée garde le carnet qu’elle a scellé ; seules les zones masquées depuis s’y ajoutent, pour les images qu’il lui reste à dessiner. Quand une sorte change de poste ou en reçoit un, ce que la dernière lecture complète de chaque feuille, et celles arrêtées depuis, ont trouvé pour elle est proposé sur ce poste, gratuitement ; ce qui était encore à vérifier sur l’ancien le quitte. Si cela échoue, le carnet reste enregistré et la lecture dit ce qui reste à proposer.",
         "parameters": [
           {
             "name": "projectId",
@@ -10713,6 +10713,108 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Une sorte nomme un poste qui n’est pas de cette affaire : rien n’est écrit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/affaires/{projectId}/takeoff/object-book/pictures": {
+      "get": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Voir les exemples encadrés du carnet des objets",
+        "description": "Lecteurs de l’affaire, module Métré actif, comptage des objets ouvert (sinon 404). Chaque exemple du carnet enregistré, découpé dans son plan à son cadre, zones masquées en blanc. À part du carnet : le dessin prend quelques secondes. N’écrit rien et n’envoie rien.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Affaire cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffObjectBookPicturesProjectIdParameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Une image PNG en base64 par cadre (empreinte du plan, page et cadre) ; null quand l’exemple est à encadrer de nouveau.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffObjectBookPicturesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
                 }
               }
             }
@@ -10967,7 +11069,7 @@
           "Takeoff"
         ],
         "summary": "Suivre la lecture des objets d’une feuille",
-        "description": "Lecteurs de l’affaire, module Métré actif, comptage des objets ouvert (sinon 404). Les zones et leur état, les objets trouvés et rapprochés d’une zone à l’autre, ce que la lecture a coûté et ce qu’elle peut encore coûter. « interrupted » : plus rien ne lit une lecture qui n’est pas finie. Avec « banc », le fichier brut des réponses que takeoff:bench:objects sait noter, à la place de l’état. N’écrit rien.",
+        "description": "Lecteurs de l’affaire, module Métré actif, comptage des objets ouvert (sinon 404). Les zones et leur état, les objets trouvés et rapprochés d’une zone à l’autre, ce que la lecture a coûté et ce qu’elle peut encore coûter ; pour chaque sorte, ses objets, ses questions, le poste du carnet où ils sont proposés, combien ne le sont pas encore et pourquoi. « interrupted » : plus rien ne lit une lecture qui n’est pas finie. Avec « banc », le fichier brut des réponses que takeoff:bench:objects sait noter, à la place de l’état. N’écrit rien.",
         "parameters": [
           {
             "name": "projectId",
@@ -11074,8 +11176,8 @@
         "tags": [
           "Takeoff"
         ],
-        "summary": "Arrêter, reprendre une lecture ou relire des zones",
-        "description": "Opérateur du métré de l’affaire, module Métré actif, comptage des objets ouvert (sinon 404). « stop » n’envoie plus rien ; les zones déjà parties arrivent et sont gardées. « resume » n’envoie que les zones qui attendent, « reread » n’envoie que les zones non lues qui sont nommées, deux fois au plus chacune, et laisse les autres en attente : tous deux demandent la personne qui a lancé la lecture, sur son ordinateur, et au besoin un nouveau plafond, qui couvre aussi ce que la lecture a déjà coûté. Une zone lue n’est jamais renvoyée.",
+        "summary": "Arrêter, reprendre une lecture, relire des zones ou proposer ses objets",
+        "description": "Opérateur du métré de l’affaire, module Métré actif, comptage des objets ouvert (sinon 404). « stop » n’envoie plus rien ; les zones déjà parties arrivent et sont gardées. « resume » n’envoie que les zones qui attendent, « reread » n’envoie que les zones non lues qui sont nommées, deux fois au plus chacune, et laisse les autres en attente : tous deux demandent la personne qui a lancé la lecture, sur son ordinateur, et au besoin un nouveau plafond, qui couvre aussi ce que la lecture a déjà coûté. Une zone lue n’est jamais renvoyée. « publish » propose sur leurs postes les objets qu’ils n’ont pas encore, à vérifier, gratuitement et sans rien compter ; il ne demande ni cette personne ni son ordinateur, et répété n’ajoute rien. Un poste déjà décidé ou vérifié est laissé tel quel, sauf pour les sortes nommées dans « again ».",
         "parameters": [
           {
             "name": "projectId",
@@ -11097,7 +11199,7 @@
           }
         ],
         "requestBody": {
-          "description": "Le geste, les zones à relire, et le nouveau plafond confirmé ou aucun.",
+          "description": "Le geste ; les zones à relire et le nouveau plafond confirmé ou aucun ; ou les sortes à proposer quand même.",
           "required": true,
           "content": {
             "application/json": {
@@ -11159,7 +11261,7 @@
             }
           },
           "409": {
-            "description": "MergeOne ouvert ailleurs que sur l’ordinateur du membre, lecture déjà en cours, dernières zones encore attendues, plan remplacé, zone déjà lue deux fois ou lecteur changé depuis : rien n’est envoyé.",
+            "description": "MergeOne ouvert ailleurs que sur l’ordinateur du membre, lecture déjà en cours, dernières zones encore attendues, plan remplacé, zone déjà lue deux fois, lecteur changé depuis ou repères modifiés au même moment : rien n’est envoyé ni proposé.",
             "content": {
               "application/json": {
                 "schema": {
@@ -74580,6 +74682,37 @@
         ],
         "additionalProperties": false
       },
+      "GetAffaireTakeoffObjectBookPicturesProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ApiTakeoffObjectBookPicturesResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
       "FindAffaireTakeoffObjectReadingProjectIdParameter": {
         "type": "string",
         "format": "uuid",
@@ -74808,6 +74941,97 @@
                       "additionalProperties": false
                     }
                   },
+                  "kinds": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "objects": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "questions": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "itemId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "poste": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "toPropose": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "held": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "no_poste",
+                                "off",
+                                "poste_removed",
+                                "not_on_sheet",
+                                "plan_replaced",
+                                "not_counted",
+                                "sent",
+                                "not_ready",
+                                "decided",
+                                "verified"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "toCheck": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "checked": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "label",
+                        "objects",
+                        "questions",
+                        "itemId",
+                        "poste",
+                        "toPropose",
+                        "held",
+                        "toCheck",
+                        "checked"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "nothing": {
                     "type": "boolean"
                   },
@@ -74845,6 +75069,7 @@
                   "mine",
                   "tiles",
                   "objects",
+                  "kinds",
                   "nothing",
                   "costNanoUsd",
                   "heldNanoUsd",
@@ -75299,6 +75524,97 @@
                   "additionalProperties": false
                 }
               },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "objects": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "questions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "itemId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "poste": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "toPropose": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "held": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "no_poste",
+                            "off",
+                            "poste_removed",
+                            "not_on_sheet",
+                            "plan_replaced",
+                            "not_counted",
+                            "sent",
+                            "not_ready",
+                            "decided",
+                            "verified"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "toCheck": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "checked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "label",
+                    "objects",
+                    "questions",
+                    "itemId",
+                    "poste",
+                    "toPropose",
+                    "held",
+                    "toCheck",
+                    "checked"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "nothing": {
                 "type": "boolean"
               },
@@ -75336,6 +75652,7 @@
               "mine",
               "tiles",
               "objects",
+              "kinds",
               "nothing",
               "costNanoUsd",
               "heldNanoUsd",
@@ -75579,6 +75896,97 @@
                   "additionalProperties": false
                 }
               },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "objects": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "questions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "itemId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "poste": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "toPropose": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "held": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "no_poste",
+                            "off",
+                            "poste_removed",
+                            "not_on_sheet",
+                            "plan_replaced",
+                            "not_counted",
+                            "sent",
+                            "not_ready",
+                            "decided",
+                            "verified"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "toCheck": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "checked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "label",
+                    "objects",
+                    "questions",
+                    "itemId",
+                    "poste",
+                    "toPropose",
+                    "held",
+                    "toCheck",
+                    "checked"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "nothing": {
                 "type": "boolean"
               },
@@ -75616,6 +76024,7 @@
               "mine",
               "tiles",
               "objects",
+              "kinds",
               "nothing",
               "costNanoUsd",
               "heldNanoUsd",
@@ -75747,6 +76156,28 @@
               "action",
               "tiles",
               "payment"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "publish"
+              },
+              "again": {
+                "maxItems": 24,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                }
+              }
+            },
+            "required": [
+              "action",
+              "again"
             ],
             "additionalProperties": false
           }
@@ -75966,6 +76397,97 @@
                   "additionalProperties": false
                 }
               },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "objects": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "questions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "itemId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "poste": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "toPropose": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "held": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "no_poste",
+                            "off",
+                            "poste_removed",
+                            "not_on_sheet",
+                            "plan_replaced",
+                            "not_counted",
+                            "sent",
+                            "not_ready",
+                            "decided",
+                            "verified"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "toCheck": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "checked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "label",
+                    "objects",
+                    "questions",
+                    "itemId",
+                    "poste",
+                    "toPropose",
+                    "held",
+                    "toCheck",
+                    "checked"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "nothing": {
                 "type": "boolean"
               },
@@ -76003,6 +76525,7 @@
               "mine",
               "tiles",
               "objects",
+              "kinds",
               "nothing",
               "costNanoUsd",
               "heldNanoUsd",

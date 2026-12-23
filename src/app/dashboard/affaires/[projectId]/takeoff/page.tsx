@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 
-import { AffaireQuantityReview, TakeoffItemDetailScreen } from "../_components/TakeoffScreens";
+import { AffaireQuantityReview, ObjectReadingScreen, TakeoffItemDetailScreen } from "../_components/TakeoffScreens";
 import { TakeoffEarlierAnalysisScreen } from "@/components/takeoff/TakeoffEarlierAnalysis";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { getUserContext } from "@/lib/auth/server";
@@ -16,6 +16,9 @@ import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { ITEM_DETAIL_ANALYSIS_PARAM, itemTableReturnHref, readItemDetailAddress, readItemDetailPerimeter } from "@/lib/takeoff/item-detail-address";
 import { openAnalysisPerimeter } from "@/lib/takeoff/analysis-perimeter-server";
 import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
+import { OBJECT_SHEET_PARAM } from "@/lib/takeoff/object-reading/href";
+import { objectReadingOffered } from "@/lib/takeoff/object-reading/offered-server";
+import { readObjectSheet } from "@/lib/takeoff/object-reading/screen-server";
 import { TAKEOFF_ITEM_DETAIL_PARAMS } from "@/lib/takeoff/review-href";
 import { resolveTakeoffReviewLink } from "@/lib/takeoff/review-link";
 import { readSentCountProofKey } from "@/lib/takeoff/sent-count-proof-server";
@@ -76,6 +79,18 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
       sdkPilot={sdkPilot} sdkTestTransport={sdkPilot && !process.env.VERCEL && process.env.MERGEONE_ATELIER_UI_SDK_TEST_TRANSPORT === "1"} />;
   }
 
+  // « Compter les objets » on a sheet (`?objets=…&page=…`): not found while the company does not have it.
+  if (query[OBJECT_SHEET_PARAM] !== undefined) {
+    const planFileId = query[OBJECT_SHEET_PARAM], page = Number(query.page ?? 1);
+    if (typeof planFileId !== "string" || !isAffaireId(planFileId) || !Number.isInteger(page) || page < 1) notFound();
+    const sheet = await readObjectSheet(projectId, planFileId).catch((error: unknown) => {
+      if ((error as { status?: number }).status === 404) return null;
+      throw error;
+    });
+    if (!sheet || (sheet.pageCount !== null && page > sheet.pageCount)) notFound();
+    return <ObjectReadingScreen projectId={projectId} sheet={sheet} page={page} />;
+  }
+
   // The detail of an item opened from the table of items (`?poste=…`): the same page, its address and its reads
   // (the table's routes, which check the member's access to the affaire), the table one step back. In the analysis
   // perimeter (`posteAnalyse=…`, the poste then optional) the postes one analysis read on its plan, opened with the
@@ -91,18 +106,19 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
     const header = Promise.all([
       fetchAffaireProjectBasic(projectId),
       detail.kind === "detail" ? readSentCountProofKey(projectId, detail.address) : null,
+      objectReadingOffered(tenantId),
     ]);
     header.catch(() => undefined);
     const opening = perimeter.kind === "analysis" ? await openAnalysisPerimeter({ projectId, jobId: perimeter.jobId,
       planKey: perimeter.planKey, versionId: query.versionId as string | undefined, search }) : null;
     if (perimeter.kind === "analysis" && !opening) notFound();
-    const [project, sentCountProofKey] = await header.catch(notFoundOrRethrow);
+    const [project, sentCountProofKey, objectsOffered] = await header.catch(notFoundOrRethrow);
     return (
       // The detail takes the whole height: a tool screen, its trail in the shell's status bar (at the start of its top
       // row under 64rem), no line of its own over the plan, which would move it.
       <div className="flex h-full min-h-0 flex-col">
         <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Chargement du poste…</p>}>
-          <TakeoffItemDetailScreen projectId={projectId} viewerKey={`${tenantId}:${profile?.id ?? ""}`} sentCountProofKey={sentCountProofKey}
+          <TakeoffItemDetailScreen projectId={projectId} viewerKey={`${tenantId}:${profile?.id ?? ""}`} sentCountProofKey={sentCountProofKey} objectsOffered={objectsOffered}
             analysis={opening?.analysis} reviewNavigation={opening?.navigation}
             trail={[
               { label: "Affaires", href: "/dashboard/affaires" },

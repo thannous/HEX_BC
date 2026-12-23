@@ -25,7 +25,7 @@ afterEach(() => { cleanup(); finds.mockReset(); vi.clearAllMocks(); localStorage
 function openProposal(pages: number[]) {
   const sheet: PlanSheet = {
     planSetId: null, revision: 1, objective: "count", predecessor: null, items: [],
-    listRevisionId: null, marker: null, tokenCeiling: 10000, handOffered: false, canPrepare: false,
+    listRevisionId: null, marker: null, tokenCeiling: 10000, handOffered: false, objectsOffered: false, canPrepare: false,
     rows: [{ id: "copie", key: "plan-a", name: "Feuille fictive", pages: [], pageCount: 2,
       confirmed: true, attempts: [], pending: 1, hand: null,
       proposals: [{ jobId: "job", id: "réponse", itemId: "poste", label: "Robinet", quantity: 3, unit: "u", pages }],
@@ -81,7 +81,7 @@ it("la mesure manuelle d’un plan analysé suit l’autorisation de l’entrepr
   const job = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const sheet: PlanSheet = {
     planSetId: null, revision: 1, objective: "count", predecessor: job, items: [],
-    listRevisionId: null, marker: null, tokenCeiling: 10000, handOffered: true, canPrepare: false,
+    listRevisionId: null, marker: null, tokenCeiling: 10000, handOffered: true, objectsOffered: false, canPrepare: false,
     rows: [{ id: "copie", key: "plan-a", name: "Feuille fictive", pages: [], pageCount: 2,
       confirmed: true, pending: 0, proposals: [], hand: {state:"analysed",job_id:job,plan_file_id:"copie",plan_key:"plan-a",
         name:"Feuille fictive",page_count:2,pages:null,reason:null},
@@ -104,7 +104,7 @@ it("la mesure manuelle d’un plan analysé suit l’autorisation de l’entrepr
 
 const fresh: PlanSheet = {
   planSetId: "jeu", revision: 1, objective: null, predecessor: null, items: [],
-  listRevisionId: null, marker: null, tokenCeiling: 10000, handOffered: false, canPrepare: true,
+  listRevisionId: null, marker: null, tokenCeiling: 10000, handOffered: false, objectsOffered: false, canPrepare: true,
   rows: [{ id: "copie", key: "plan-a", name: "Feuille fictive", pages: [], pageCount: 2,
     confirmed: false, attempts: [], pending: null, hand: null, proposals: [] }],
 };
@@ -265,6 +265,18 @@ it("propose la mesure manuelle déjà ouverte seulement si elle reste proposée 
   await user.keyboard("{Escape}");
   view.rerender(plans(manual.rows));
   expect(screen.queryByRole("link", { name: /Reprendre/ })).toBeNull();
+});
+
+it("ouvre « Compter les objets » depuis le menu d’un plan, seulement si l’entreprise l’a", async () => {
+  const user = userEvent.setup();
+  const view = render(<TakeoffPlanSheet sheet={{ ...fresh, objectsOffered: true }} projectId="projet" viewerKey="tenant:member" canLaunch />);
+  await user.click(screen.getByRole("button", { name: "Actions du plan Feuille fictive" }));
+  expect(await screen.findByRole("menuitem", { name: "Compter les objets" })).toHaveAttribute("href", "/dashboard/affaires/projet/takeoff?objets=copie&page=1");
+  await user.keyboard("{Escape}");
+  view.rerender(<TakeoffPlanSheet sheet={fresh} projectId="projet" viewerKey="tenant:member" canLaunch />);
+  const menu = screen.queryByRole("button", { name: "Actions du plan Feuille fictive" });
+  if (menu) await user.click(menu);
+  expect(screen.queryByRole("menuitem", { name: "Compter les objets" })).toBeNull();
 });
 
 it("distingue la liste actuelle des alertes par plan et suit la fin de la relance", async () => {

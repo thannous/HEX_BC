@@ -18,7 +18,7 @@ export async function GET(request: Request, { params }: Params) {
   }
 }
 
-/** « Arrêter », « Reprendre », « Relire ». */
+/** « Arrêter », « Reprendre », « Relire », « Proposer ». */
 export async function POST(request: Request, { params }: Params) {
   try {
     const { projectId, readingId } = await uuidRouteParamsOr404(params, "Lecture introuvable.", "projectId", "readingId");

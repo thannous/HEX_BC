@@ -22,8 +22,11 @@ vi.mock("@/lib/takeoff/sent-count-proof-server", () => ({ readSentCountProofKey:
 vi.mock("@/lib/takeoff/analysis-point-proof-server", () => ({ readTakeoffAnalysisPointProof: vi.fn() }));
 vi.mock("@/lib/takeoff/earlier-analysis-server", () => ({ readEarlierTakeoffAnalysis: vi.fn() }));
 vi.mock("@/lib/takeoff/analysis-perimeter-server", () => ({ openAnalysisPerimeter: vi.fn() }));
+vi.mock("@/lib/takeoff/object-reading/offered-server", () => ({ objectReadingOffered: vi.fn(async () => false) }));
+vi.mock("@/lib/takeoff/object-reading/screen-server", () => ({ readObjectSheet: vi.fn() }));
 vi.mock("../_components/TakeoffScreens", () => ({
   TakeoffItemDetailScreen: function Screen() { return null; },
+  ObjectReadingScreen: () => null,
   AffaireQuantityReview: () => null,
 }));
 vi.mock("@/components/takeoff/TakeoffEarlierAnalysis", () => ({ TakeoffEarlierAnalysisScreen: () => null }));
@@ -35,6 +38,8 @@ import { getUserContext } from "@/lib/auth/server";
 import { openAnalysisPerimeter } from "@/lib/takeoff/analysis-perimeter-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
+import { objectReadingOffered } from "@/lib/takeoff/object-reading/offered-server";
+import { readObjectSheet } from "@/lib/takeoff/object-reading/screen-server";
 
 import AffaireTakeoffPage from "./page";
 
@@ -102,6 +107,33 @@ describe("the takeoff page's poste detail", () => {
     if (opens) vi.mocked(openAnalysisPerimeter).mockResolvedValue(null);
     expect(await visit(query)).toEqual({ notFound: true });
     if (!opens) expect(openAnalysisPerimeter).not.toHaveBeenCalled();
+  });
+});
+
+describe("« Compter les objets » on the takeoff page", () => {
+  const SHEET = { planFileId: PLAN, name: "Plan fictif.pdf", pageCount: 2, projectName: "Affaire fictive", canWrite: true, plan: null };
+
+  it("opens the sheet asked for, its page checked against the plan's", async () => {
+    vi.mocked(readObjectSheet).mockResolvedValue(SHEET);
+    const { element } = await visit({ objets: PLAN, page: "2" }) as { element: ReactElement<Record<string, unknown>> };
+    expect(element.props).toEqual({ projectId: PROJECT, sheet: SHEET, page: 2 });
+    for (const query of [{ objets: PLAN, page: "3" }, { objets: PLAN, page: "0" }, { objets: "plan" }, { objets: [PLAN, PLAN] }]) {
+      expect(await visit(query)).toEqual({ notFound: true });
+    }
+  });
+
+  it("is « not found » while the company does not have it, and says any other failure", async () => {
+    vi.mocked(readObjectSheet).mockRejectedValueOnce(Object.assign(new Error("Le comptage n’est pas ouvert."), { status: 404 }));
+    expect(await visit({ objets: PLAN })).toEqual({ notFound: true });
+    vi.mocked(readObjectSheet).mockRejectedValueOnce(Object.assign(new Error("lecture impossible"), { status: 500 }));
+    await expect(visit({ objets: PLAN })).rejects.toThrow("lecture impossible");
+  });
+
+  it("tells the poste's detail whether the company has it", async () => {
+    vi.mocked(objectReadingOffered).mockResolvedValueOnce(true);
+    expect(screenOf((await visit({ poste: ITEM })).element)?.props.objectsOffered).toBe(true);
+    expect(objectReadingOffered).toHaveBeenCalledWith("tenant");
+    expect(screenOf((await visit({ poste: ITEM })).element)?.props.objectsOffered).toBe(false);
   });
 });
 

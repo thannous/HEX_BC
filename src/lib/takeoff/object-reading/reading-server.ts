@@ -12,9 +12,10 @@ import { sealedObjectBookSchema, type ObjectReadingCommand, type ObjectReadingLa
 import { confirmObjectReadingPayment, estimateEuroCents, offerObjectReadingPayment, readObjectReadingPayment, sealObjectReadingPayment } from "./payment-server";
 import { OBJECT_PROMPT_VERSION } from "./prompt";
 import { OBJECT_READER } from "./reader";
+import { publishAsked, readObjectPostes, readStored, unpublished } from "./publish-server";
 import { runObjectReading, type ObjectReadingRun } from "./run-server";
 import { prepareObjectReading, reopenObjectReading } from "./sheet-server";
-import { objectReadingFile, objectReadingStatus, READING_COLUMNS } from "./status";
+import { isInterrupted, objectReadingFile, objectReadingStatus } from "./status";
 
 const READ_FAILURE = "Impossible de lire cette lecture.";
 /** What a reading is made with. Another one is another reading: it never ends this one. */
@@ -34,21 +35,11 @@ async function assertReadHere() {
 const readAfterwards = (run: ObjectReadingRun) => after(() => runObjectReading(run));
 
 /** With the member's own session: what they may not see is not found. */
-async function readStored({ context, project }: ObjectReadingAccess, readingId: string) {
-  const client = context.supabase;
-  const [reading, tiles] = await Promise.all([
-    client.from("takeoff_object_readings").select(READING_COLUMNS).eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", readingId).maybeSingle(),
-    client.from("takeoff_object_reading_tiles").select("tile, frame, denominator, state, attempts, answer, unread_reason, cost_nano_usd, held_nano_usd")
-      .eq("reading_id", readingId).order("tile"),
-  ]);
-  if (reading.error ?? tiles.error) throw mapSupabaseError((reading.error ?? tiles.error)!, READ_FAILURE);
-  if (!reading.data) throw objectReadingError("TAKEOFF_OBJECTS_NOT_FOUND");
-  return { reading: reading.data, tiles: tiles.data ?? [] };
-}
+const readOwn = ({ context, scope }: ObjectReadingAccess, readingId: string) => readStored(context.supabase, scope, readingId);
 
 export async function readObjectReading(access: ObjectReadingAccess, readingId: string): Promise<ObjectReadingStatus> {
-  const { reading, tiles } = await readStored(access, readingId);
-  return objectReadingStatus(reading, tiles, { userId: access.context.userId, now: Date.now() });
+  const { reading, tiles } = await readOwn(access, readingId);
+  return objectReadingStatus(reading, tiles, { userId: access.context.userId, now: Date.now(), postes: await readObjectPostes(access, readingId) });
 }
 
 /** The reading of a sheet that is not ended, else the last one that did, whoever launched it: where a screen opened anew starts from. */
@@ -60,7 +51,7 @@ export async function readLatestObjectReading(access: ObjectReadingAccess, { sha
 }
 
 export async function readObjectReadingFile(access: ObjectReadingAccess, readingId: string, document: string) {
-  const { reading, tiles } = await readStored(access, readingId);
+  const { reading, tiles } = await readOwn(access, readingId);
   return objectReadingFile(reading, tiles, document);
 }
 
@@ -102,14 +93,20 @@ export async function launchObjectReading(access: ObjectReadingAccess, launch: O
   return readObjectReading(access, started.reading_id);
 }
 
-/** « Arrêter », « Reprendre » and « Relire ». What was read is kept, and never asked again. */
+/** « Arrêter », « Reprendre », « Relire » and « Proposer ». What was read is kept, and never asked again. */
 export async function commandObjectReading(access: ObjectReadingAccess, readingId: string, command: ObjectReadingCommand): Promise<ObjectReadingStatus> {
   const { service, scope } = access;
   // The database's functions know the reading only: this is where it is checked to be this affaire's.
-  const { reading, tiles } = await readStored(access, readingId);
+  const { reading, tiles } = await readOwn(access, readingId);
   if (command.action === "stop") {
     const { error } = await service.rpc("stop_takeoff_object_reading", { p_reading: readingId, p_actor: scope.userId });
     if (error) throw objectReadingFailure(error, "Impossible d’arrêter la lecture.");
+    // The process that reads proposes what it found once it has ended: here nobody does any more.
+    if (isInterrupted(reading, Date.now())) await publishAsked(access, readingId).catch((failure: unknown) => unpublished(readingId, failure));
+    return readObjectReading(access, readingId);
+  }
+  if (command.action === "publish") {
+    await publishAsked(access, readingId, command.again);
     return readObjectReading(access, readingId);
   }
   if (reading.created_by !== scope.userId) throw objectReadingError("TAKEOFF_OBJECTS_NOT_PAYER");

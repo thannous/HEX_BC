@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as readMarks, POST as editMarks } from "@/app/api/affaires/[projectId]/takeoff/count-marks/route";
 import { GET as readBook, PUT as writeBook } from "@/app/api/affaires/[projectId]/takeoff/object-book/route";
+import { GET as readPictures } from "@/app/api/affaires/[projectId]/takeoff/object-book/pictures/route";
 import { GET as find, POST as ask } from "@/app/api/affaires/[projectId]/takeoff/object-readings/route";
 import { GET as follow, POST as command } from "@/app/api/affaires/[projectId]/takeoff/object-readings/[readingId]/route";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
@@ -17,7 +19,8 @@ import { FICTION_ID, fictionalObjectSheet } from "@/lib/takeoff/bench/fictional-
 import { FAULTS, fakeReading } from "@/lib/takeoff/bench/objects/fake";
 import { ObjectReadingFileSchema } from "@/lib/takeoff/bench/objects/reading-file";
 import { scoreReading } from "@/lib/takeoff/bench/objects/report";
-import type { ObjectBook, ObjectReadingPreview, ObjectReadingStatus } from "@/lib/takeoff/object-reading/contracts";
+import type { CountMarksEditRequest, CountMarksView } from "@/lib/takeoff/count-marks-contracts";
+import { exampleKey, type ObjectBook, type ObjectReadingPreview, type ObjectReadingStatus } from "@/lib/takeoff/object-reading/contracts";
 import { examplePicture } from "@/lib/takeoff/object-reading/grid";
 import { imageTokens, OBJECT_READER, textTokens } from "@/lib/takeoff/object-reading/reader";
 import { createTakeoffPreparationSnapshot, takeoffPreparationSourceSchema } from "@/lib/takeoff/preparation";
@@ -31,11 +34,13 @@ import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
 // the member's key, and a provider that answers here. Ways it could lie:
 // - a zone sent twice, or paid without being counted: after a stop, a crash, a refusal of the provider, a cut answer;
 // - a picture that leaves before the switch, the payer and the money left were checked;
+// - a place that the person hid, sent all the same;
 // - an answer paid and thrown away: the database away for a moment, another server that takes over;
 // - more zones sent than the person asked for, or on a sheet that is no longer the one they were shown;
 // - someone who reads, writes or pays without the right to;
 // - a ceiling passed, or another amount sealed than the one shown;
-// - a fault taken for « nothing here ».
+// - a fault taken for « nothing here »;
+// - a find lost, proposed twice, brought back after a person took it away, or counted before their click.
 // Run by `npm run db:ci:local` after the RLS matrix. Fictional sheet and key only: nothing leaves this machine.
 
 const enabled = process.env.MERGEONE_DATABASE_INTEGRATION === "1";
@@ -49,10 +54,10 @@ let directory = "";
 const afterwards: Array<() => Promise<void>> = [];
 const server = new AsyncLocalStorage<{ dead: boolean; writing: number }>();
 /** The pictures as drawn, so that the provider knows what it was shown; drawn for real when `real`. */
-const drawing = { real: false, exampleImagesMissing: 0, pictures: new Map<string, { code?: string; width: number; height: number }>() };
+const drawing = { real: false, exampleImagesMissing: 0, pictures: new Map<string, { code?: string; width: number; height: number; masks: number }>() };
 const waits: number[] = [];
-/** Until when the database does not answer; a wait lasts here a hundredth of its time. */
-let awayUntil = 0;
+/** Until when the database does not answer; a wait lasts here a hundredth of its time. Whether it refuses the marks only. */
+let awayUntil = 0, marksAway = false;
 const HASTE = 100;
 /** Where MergeOne is opened: on the member's computer, except where a test says otherwise. */
 const opened = { on: HOST };
@@ -77,7 +82,7 @@ vi.mock("@/lib/pdf/page-render-server", async (original) => {
     const result = quick ? { pages: [{ droppedImages: example ? drawing.exampleImagesMissing : 0, crops: image.crops.map(({ box, scale }) => ({
       mimeType: "image/png", data: Buffer.from(randomUUID()).toString("base64"), bytes: 27, inkPixels: 1_000,
       width: Math.round((box.x1 - box.x0) * scale), height: Math.round((box.y1 - box.y0) * scale) })) }] } as never : await real.renderPdfPages(pdf, options);
-    result.pages[0].crops?.forEach((crop, i) => { if (crop) drawing.pictures.set(crop.data, { code: image.crops[i].code, width: crop.width, height: crop.height }); });
+    result.pages[0].crops?.forEach((crop, i) => { if (crop) drawing.pictures.set(crop.data, { code: image.crops[i].code, width: crop.width, height: crop.height, masks: image.masks?.length ?? 0 }); });
     return result;
   };
   return { ...real, renderPdfPages };
@@ -104,9 +109,9 @@ let sheet: Sheet, connectionId = "";
 type Asked = { zone: number; input: number; most: number; text: string; nth: number };
 /**
  * Everything the server asked, in order: `check` and `reserve` of a zone in the ledger, `count` and `read` of its picture,
- * with the sizes of the examples shown beside it.
+ * with the sizes of the examples shown beside it, and how many places were white on its page and on each of theirs.
  */
-const asked: Array<{ what: "check" | "reserve" | "count" | "read"; zone: number; examples?: string }> = [];
+const asked: Array<{ what: "check" | "reserve" | "count" | "read"; zone: number; examples?: string; masks?: number[] }> = [];
 const requests: string[] = [];
 type Counted = { zone: number; input: number; picture: { width: number; height: number } };
 const provider = { answer: null as ((asked: Asked) => Response | Promise<Response> | undefined) | null, count: null as ((counted: Counted) => Response | number | undefined) | null,
@@ -130,7 +135,7 @@ async function answer(endpoint: string, body: { max_output_tokens: number; input
   const { zone, text } = provider.answers.get(pictures.at(-1)!.code!)!;
   const input = blocks.reduce((sum, one) => sum + textTokens(one.text?.length ?? 0), 0) + pictures.reduce((sum, picture) => sum + imageTokens(picture), 0);
   provider.kept = input - imageTokens(pictures.at(-1)!) - textTokens(blocks.at(-2)!.text!.length);
-  asked.push({ what: endpoint.endsWith("input_tokens") ? "count" : "read", zone, examples: sizes(pictures.slice(0, -1)) });
+  asked.push({ what: endpoint.endsWith("input_tokens") ? "count" : "read", zone, examples: sizes(pictures.slice(0, -1)), masks: pictures.map(({ masks }) => masks) });
   if (endpoint.endsWith("input_tokens")) {
     const counted = provider.count?.({ zone, input, picture: pictures.at(-1)! }) ?? input;
     return typeof counted === "number" ? Response.json({ input_tokens: counted }) : counted;
@@ -194,6 +199,7 @@ beforeAll(async () => {
     if (url.origin === new URL(backend).origin) {
       if (Date.now() < awayUntil) throw new TypeError("fetch failed");
       requests.push(url.pathname);
+      if (marksAway && url.pathname.endsWith("/rpc/publish_takeoff_object_marks")) throw new TypeError("fetch failed");
       if (url.pathname.endsWith("/rpc/reserve_takeoff_object_tile")) {
         const { p_tile: zone, p_bound: bound } = JSON.parse(String(init?.body)) as { p_tile: number; p_bound?: number };
         asked.push({ what: bound === undefined ? "check" : "reserve", zone });
@@ -264,7 +270,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
-  [asked.length, requests.length, waits.length, afterwards.length, drawing.real, awayUntil, opened.on] = [0, 0, 0, 0, false, 0, HOST];
+  [asked.length, requests.length, waits.length, afterwards.length, drawing.real, awayUntil, marksAway, opened.on] = [0, 0, 0, 0, false, 0, false, HOST];
   Object.assign(provider, { answer: null, count: null, flying: 0, most: 0, mostBeforeFirst: 0, answered: 0 });
 });
 
@@ -473,6 +479,33 @@ describe.runIf(enabled)("« Compter les objets »", () => {
     await readToTheEnd();
     expect(await accounted(id)).toMatchObject({ state: "done" });
     expect([sentZones().length, new Set(sentZones()).size]).toEqual([22, 22]);
+  });
+
+  it("hides what was masked once the reading had started: from the pictures left, from their examples, and a zone all white is not sent", { timeout: 60_000 }, async () => {
+    drawing.real = true;
+    const { id } = await launch(1000), { data: book } = await call<ObjectBook>(readBook, "object-book");
+    provider.answer = async ({ text, input }) => {
+      if (provider.answered === 0) await act(id, { action: "stop" });
+      return reply(text, input);
+    };
+    await readToTheEnd();
+    const before = sentZones(), hidden = (await accounted(id)).tiles.findLast(({ state }) => state === "waiting")!;
+    const [example] = book.kinds.flatMap(({ examples }) => examples), whites = () => [...new Set(asked.flatMap(({ masks }) => masks?.join(" ") ?? []))];
+    expect(whites()).toEqual([[...Array(6).fill(0), book.masks.length].join(" ")]);
+    const save = (masks: ObjectBook["masks"], revision: number) => call<ObjectBook>(writeBook, "object-book", { ...book, masks, revision }, "PUT");
+    // One taken away since stays hidden: the zones already read were read without it.
+    const saved = await save([...book.masks.slice(1), { sha256: sha256Hex(sheet.pdfs[FICTION_ID]), page: 1, box: hidden.frame }, { sha256: example.sha256, page: 1, box: [0.98, 0.98, 1, 1] }], book.revision);
+    [asked.length, provider.answer] = [0, null];
+    try {
+      expect((await act(id, { action: "resume", payment: null })).status).toBe(202);
+      await readToTheEnd();
+    } finally {
+      expect((await save(book.masks, saved.data.revision)).status).toBe(200);
+    }
+    const status = await accounted(id);
+    expect([status.state, status.tiles[hidden.tile].state, count(status, "read")]).toEqual(["done", "blank", 21]);
+    expect(whites()).toEqual([[...Array(6).fill(1), book.masks.length + 1].join(" ")]);
+    expect([...before, ...sentZones()].sort((a, b) => a - b)).toEqual(status.tiles.filter(({ state }) => state === "read").map(({ tile }) => tile));
   });
 
   it("shows every zone the same examples, at the scale of the zones, once resumed too and with the first retained frame masked", async () => {
@@ -719,14 +752,35 @@ describe.runIf(enabled)("« Compter les objets »", () => {
     expect(await act(id, { action: "stop" })).toMatchObject({ status: 202, data: { state: "stopped" } });
   });
 
+  it("shows the person each example they framed, and which one is to be framed again", async () => {
+    drawing.real = true;
+    const { data: book } = await call<ObjectBook>(readBook, "object-book");
+    const [{ box, ...place }] = book.kinds.flatMap(({ examples }) => examples), gone = { ...place, sha256: "0".repeat(64), box };
+    const kinds = book.kinds.map((kind, i) => (i === 0 ? { ...kind, examples: [...kind.examples, gone] } : kind));
+    const saved = await call<ObjectBook>(writeBook, "object-book", { ...book, kinds }, "PUT");
+    expect(saved.status).toBe(200);
+    try {
+      const { data: pictures } = await call<Record<string, string | null>>(readPictures, "object-book/pictures");
+      const examples = kinds.flatMap((kind) => kind.examples);
+      expect(Object.keys(pictures).sort()).toEqual(examples.map(exampleKey).sort());
+      expect(pictures[exampleKey(gone)]).toBeNull();
+      const longest = Object.values(pictures).flatMap((data) => (data ? [Buffer.from(data, "base64")] : [])).map((png) => Math.max(png.readUInt32BE(16), png.readUInt32BE(20)));
+      expect(longest).toEqual(examples.slice(1).map(() => 160));
+      expect(asked).toEqual([]);
+    } finally {
+      await call(writeBook, "object-book", { ...book, revision: saved.data.revision }, "PUT");
+    }
+  });
+
   it("is read by who sees the affaire, written by who operates it, and paid by who launched it only", async () => {
     const { id, body } = await launch(), mine = session;
     const { data: book } = await call<ObjectBook>(readBook, "object-book");
     const reading = `object-readings/${id}`;
-    const reads = () => Promise.all([call(readBook, "object-book"), lastRead(), call(follow, reading), call(follow, `${reading}?banc=x`)]);
+    const reads = () => Promise.all([call(readBook, "object-book"), call(readPictures, "object-book/pictures"), lastRead(), call(follow, reading), call(follow, `${reading}?banc=x`)]);
     const pays = () => Promise.all([call(command, reading, { action: "resume", payment: null }), call(command, reading, { action: "reread", tiles: [0], payment: null })]);
     const writes = async () => [...await Promise.all([call(writeBook, "object-book", book, "PUT"), call(ask, "object-readings", { action: "preview", ...at }),
-      call(ask, "object-readings", body), call(ask, "object-readings", { ...body, intentKey: randomUUID() }), call(command, reading, { action: "stop" })]), ...await pays()];
+      call(ask, "object-readings", body), call(ask, "object-readings", { ...body, intentKey: randomUUID() }), call(command, reading, { action: "stop" }),
+      call(command, reading, { action: "publish", again: [] })]), ...await pays()];
     const answers = (all: Array<{ status: number; code?: string }>) => [...new Set(all.map(({ status, code }) => (code ? `${status} ${code}` : `${status}`)))];
     try {
       for (const stranger of [await someone("engineer", randomUUID()), await someone("viewer"), await someone("engineer")]) {
@@ -772,7 +826,7 @@ describe.runIf(enabled)("« Compter les objets »", () => {
       for (const [handler, address, body, method] of [
         [readBook, "object-book"], [writeBook, "object-book", { revision: 0, kinds: [], masks: [] }, "PUT"],
         [find, "object-readings"], [ask, "object-readings", { action: "preview", ...at }], [follow, `object-readings/${reading}`], [follow, `object-readings/${reading}?banc=x`],
-        [command, `object-readings/${reading}`, { action: "stop" }],
+        [command, `object-readings/${reading}`, { action: "stop" }], [command, `object-readings/${reading}`, { action: "publish", again: [] }],
       ] as Array<[unknown, string, object?, string?]>) {
         expect(await call(handler, address, body, method), `${method ?? ""} ${address}`).toMatchObject({ status: 404, code: "TAKEOFF_OBJECTS_DISABLED" });
       }
@@ -780,6 +834,173 @@ describe.runIf(enabled)("« Compter les objets »", () => {
     } finally {
       switchOn();
     }
+  });
+
+  // The postes ------------------------------------------------------------------------------------------------------
+
+  type Poste = { item: string; answer: string; label: string };
+  const poste = (label: string): Poste => ({ item: randomUUID(), answer: randomUUID(), label: `${label} (fictif)` });
+  const postes = { wc: poste("WC posés"), lavabo: poste("Lavabos"), vanne: poste("Vannes"), siphon: poste("Siphons"), evier: poste("Éviers") };
+
+  /** The poste as its review screen reads it. */
+  const marksOf = async ({ answer: id }: Poste) => (await call<CountMarksView>(readMarks, `count-marks?reponse=${id}&page=1`)).data;
+  const summaryOf = async (of: Poste) => {
+    const { summary: { proposed, toAttribute, retained, removed, quantity } } = await marksOf(of);
+    return { proposed, toAttribute, retained, removed, quantity };
+  };
+  /** The last reading that went to the end of the sheet. */
+  let whole = "";
+  const nothingYet = { proposed: 0, toAttribute: 0, retained: 0, removed: 0, quantity: null };
+  /** The gestures of the review screen. */
+  const check = async (of: Poste, gestures: CountMarksEditRequest["gestures"]) => expect(await call(editMarks, "count-marks",
+    { intentKey: randomUUID(), revisions: { [of.answer]: (await marksOf(of)).revision }, gestures })).toMatchObject({ status: 200 });
+  const kindOf = ({ kinds }: ObjectReadingStatus, key: string) => kinds.find((kind) => kind.key === key)!;
+  const linkKinds = async (links: Record<string, string>) => {
+    const { data: book } = await call<ObjectBook>(readBook, "object-book");
+    return call<ObjectBook>(writeBook, "object-book", { ...book, kinds: book.kinds.map((kind) => ({ ...kind, itemId: links[kind.key] ?? kind.itemId })) }, "PUT");
+  };
+
+  it("proposes what an interrupted reading had found once the person stops it", async () => {
+    // Five postes of the affaire, that the plan's analysis found nothing for; the readings above are out of the way.
+    const list = Object.values(postes), revision = randomUUID(), sha256 = sha256Hex(sheet.pdfs[FICTION_ID]);
+    psql(`delete from public.takeoff_object_readings where project_id = '${ids.project}';
+begin;
+set local session_replication_role = replica;
+insert into public.takeoff_list_revisions (id, tenant_id, project_id, revision, cause, sources, item_count, content_sha256, gesture_sha256, intent_key, created_by)
+  values ('${revision}', '${ids.tenant}', '${ids.project}', 1, 'item_added', '{}', ${list.length}, repeat('1', 64), repeat('a', 64), '${randomUUID()}', '${ids.user}');
+insert into public.takeoff_item_answer_publications (job_id, tenant_id, project_id, launch_request_id, launch_unit_key, list_revision_id, result_id, exchange_version, prompt_version, pages,
+    answer_count, unlisted_findings, content_sha256, attempt_sha256)
+  values ('${ids.job}', '${ids.tenant}', '${ids.project}', '${randomUUID()}', 'fictif', '${revision}', '${randomUUID()}', '1', 'fictif', '{1}', ${list.length}, '[]', repeat('d', 64), repeat('e', 64));
+${list.map(({ item, answer: id, label }, i) => `insert into public.takeoff_list_items (id, tenant_id, project_id, origin_kind, created_in_revision, created_by)
+  values ('${item}', '${ids.tenant}', '${ids.project}', 'manual', 1, '${ids.user}');
+insert into public.takeoff_list_revision_entries (revision_id, tenant_id, project_id, item_id, position, source_key, label, expected_unit, origin_kind, origin)
+  values ('${revision}', '${ids.tenant}', '${ids.project}', '${item}', ${i + 1}, 'manual:${item}', '${label}', 'u', 'manual', '{"kind":"manual"}');
+insert into public.takeoff_item_answers (id, tenant_id, project_id, job_id, list_revision_id, item_id, plan_file_id, plan_logical_id, plan_generation,
+    plan_content_sha256, outcome, searched_pages, unreadable_pages, reasons, reason_code, observation_count, contribution_count, reading_revision, content_sha256)
+  values ('${id}', '${ids.tenant}', '${ids.project}', '${ids.job}', '${revision}', '${item}', '${ids.sheet}', '${ids.sheet}', '1', '${sha256}', 'not_found', '{1}', '{}',
+    '[{"code":"NOT_FOUND","by":"model","text":"Fictif","chunk_id":null}]', 'NOT_FOUND', 0, 0, 1, repeat('c', 64));`).join("\n")}
+commit;`);
+    expect((await linkKinds({ wc: postes.wc.item, lavabo: postes.lavabo.item })).status).toBe(200);
+
+    const { id } = await launch(), life = { dead: false, writing: 0 };
+    provider.answer = () => {
+      if (provider.answered < 8) return undefined;
+      life.dead = true;
+      return never();
+    };
+    void server.run(life, readToTheEnd);
+    await vi.waitFor(() => expect(life).toEqual({ dead: true, writing: 0 }), { timeout: 20_000 });
+    endLease(id);
+    const cut = await statusOf(id), found = kindOf(cut, "wc").objects;
+    expect(found).toBeGreaterThan(0);
+    expect([cut.state, kindOf(cut, "wc").toPropose, await summaryOf(postes.wc)]).toEqual(["interrupted", found, nothingYet]);
+    expect(kindOf((await act(id, { action: "stop" })).data, "wc")).toMatchObject({ objects: found, toPropose: 0, held: null });
+    expect(await summaryOf(postes.wc)).toEqual({ ...nothingYet, proposed: found });
+  });
+
+  it("proposes each kind on its poste, the doubtful finds as questions, adds only what is missing, and counts nothing", async () => {
+    const { id } = await launch();
+    for (const said of provider.answers.values()) said.text = said.text.replace(/("sorte":"lavabo"[^}]*"confiance":)0\.9/g, (_, before) => `${before}0.2`);
+    await readToTheEnd();
+    const status = await accounted(id);
+    expect(status.state).toBe("done");
+    expect(kindOf(status, "wc")).toEqual({ key: "wc", label: "WC", objects: 10, questions: 0, itemId: postes.wc.item, poste: postes.wc.label, toPropose: 0, held: null, toCheck: 10, checked: false });
+    expect(kindOf(status, "lavabo")).toMatchObject({ objects: 10, questions: 10, toPropose: 0, held: null });
+    // Without a poste, its finds are kept and said.
+    expect(kindOf(status, "vanne")).toMatchObject({ objects: 15, questions: 0, itemId: null, poste: null, toPropose: 15, held: "no_poste" });
+    expect(await summaryOf(postes.wc)).toEqual({ ...nothingYet, proposed: 10 });
+    const { summary, marks, edit } = await marksOf(postes.lavabo);
+    expect([summary.proposed + summary.toAttribute, summary.toAttribute > 0, summary.quantity, edit.allowed]).toEqual([10, true, null, true]);
+    expect(new Set(marks.flatMap(({ proposals }) => proposals.map(({ method }) => method)))).toEqual(new Set(["sheet_object"]));
+  });
+
+  it("adds no double when the sheet is read again, and does not bring back what a person took away", async () => {
+    const [gone, kept, moved] = (await marksOf(postes.wc)).marks;
+    await check(postes.wc, [{ op: "remove", answer_id: postes.wc.answer, mark_id: gone.markId, reason: "not_this_item" }, { op: "retain", answer_id: postes.wc.answer, mark_id: kept.markId },
+      { op: "move", mark_id: moved.markId, x: moved.x, y: moved.y + 0.02 }]);
+    const before = await summaryOf(postes.wc), { id } = await launch();
+    expect(before).toMatchObject({ removed: 1, quantity: null });
+    await readToTheEnd();
+    expect(kindOf(await accounted(id), "wc")).toMatchObject({ objects: 10, toPropose: 0, held: null });
+    expect(await summaryOf(postes.wc)).toEqual(before);
+    whole = id;
+  });
+
+  it("proposes what was already read once a kind has a poste, and moves it when the poste changes, without paying again", async () => {
+    // Stopped before anything was read, a newer one does not hide what the sheet gave.
+    const { id: stopped } = await launch();
+    await act(stopped, { action: "stop" });
+    await readToTheEnd();
+    const paid = ledger(whole);
+    expect((await linkKinds({ vanne: postes.siphon.item })).status).toBe(200);
+    expect(await summaryOf(postes.siphon)).toEqual({ ...nothingYet, proposed: 15 });
+    expect((await linkKinds({ vanne: postes.vanne.item })).status).toBe(200);
+    expect([await summaryOf(postes.siphon), await summaryOf(postes.vanne)]).toEqual([{ ...nothingYet, removed: 15 }, { ...nothingYet, proposed: 15 }]);
+    expect(kindOf(await statusOf(whole), "vanne")).toMatchObject({ poste: postes.vanne.label, toPropose: 0, held: null });
+    expect([sentZones(), afterwards.length, ledger(whole)]).toEqual([[], 0, paid]);
+  });
+
+  it("leaves a poste the person verified alone, says so, and proposes on it when they ask", async () => {
+    await check(postes.siphon, [{ op: "verify", answer_id: postes.siphon.answer, pages: [1] }]);
+    const before = await summaryOf(postes.siphon);
+    await linkKinds({ "siphon-de-sol": postes.siphon.item });
+    for (const again of [[], ["vanne"]]) {
+      expect(kindOf((await act(whole, { action: "publish", again })).data, "siphon-de-sol")).toMatchObject({ objects: 13, toPropose: 13, held: "verified" });
+    }
+    expect(await summaryOf(postes.siphon)).toEqual(before);
+    expect(kindOf((await act(whole, { action: "publish", again: ["siphon-de-sol"] })).data, "siphon-de-sol")).toMatchObject({ toPropose: 0, held: null });
+    expect(await summaryOf(postes.siphon)).toEqual({ ...before, proposed: 13, quantity: null });
+  });
+
+  it("says what could not be proposed, and proposes it once when two people ask together, from anywhere", async () => {
+    const mine = session;
+    marksAway = true;
+    expect((await linkKinds({ evier: postes.evier.item })).status).toBe(200);
+    expect(kindOf(await statusOf(whole), "evier")).toMatchObject({ poste: postes.evier.label, toPropose: 5, held: null });
+    expect((await act(whole, { action: "publish", again: [] })).status).toBeGreaterThanOrEqual(400);
+    marksAway = false;
+    opened.on = "mergeone.example.test";
+    session = await someone("admin");
+    try {
+      const both = await Promise.all([1, 2, 3].map(() => act(whole, { action: "publish", again: [] })));
+      expect(both.map(({ status, data }) => [status, kindOf(data, "evier").toPropose])).toEqual([[202, 0], [202, 0], [202, 0]]);
+    } finally {
+      session = mine;
+    }
+    expect(await summaryOf(postes.evier)).toEqual({ ...nothingYet, proposed: 5 });
+  });
+
+  it("loses nothing that an earlier reading alone had seen when the kind goes to another poste", async () => {
+    expect(await summaryOf(postes.vanne)).toEqual({ ...nothingYet, proposed: 15 });
+    const { id } = await launch(), said = [...provider.answers.values()].find(({ text }) => text.includes('"sorte":"vanne"'))!;
+    const answer = JSON.parse(said.text) as { objets: Array<{ sorte: string }>; nombres: Record<string, number> };
+    answer.objets.splice(answer.objets.findIndex(({ sorte }) => sorte === "vanne"), 1);
+    answer.nombres.vanne -= 1;
+    said.text = JSON.stringify(answer);
+    await readToTheEnd();
+    expect(kindOf(await accounted(id), "vanne")).toMatchObject({ objects: 14, toPropose: 0, toCheck: 15 });
+    expect((await linkKinds({ vanne: postes.evier.item })).status).toBe(200);
+    expect([await summaryOf(postes.vanne), await summaryOf(postes.evier)]).toEqual([{ ...nothingYet, removed: 15 }, { ...nothingYet, proposed: 5 + 15 }]);
+  });
+
+  it("links a kind to a poste of the affaire's present list only, and saves the rest of a book whose poste left it", async () => {
+    const { data: before } = await call<ObjectBook>(readBook, "object-book");
+    const refused = { status: 422, code: "TAKEOFF_OBJECTS_POSTE_UNKNOWN" };
+    expect(await linkKinds({ evier: randomUUID() })).toMatchObject(refused);
+    // An updated DPGF without the sinks nor the basins: the kind of the first is linked, not that of the second.
+    const updated = randomUUID(), gone = [postes.evier.item, postes.lavabo.item];
+    await linkKinds({ lavabo: postes.wc.item });
+    psql(`begin;
+set local session_replication_role = replica;
+insert into public.takeoff_list_revisions (id, tenant_id, project_id, revision, cause, sources, item_count, content_sha256, gesture_sha256, intent_key, created_by)
+  select '${updated}', tenant_id, project_id, 2, 'proposal', '{}', 3, repeat('2', 64), repeat('b', 64), '${randomUUID()}', created_by from public.takeoff_list_revisions where project_id = '${ids.project}';
+insert into public.takeoff_list_revision_entries (revision_id, tenant_id, project_id, item_id, position, source_key, label, expected_unit, origin_kind, origin)
+  select '${updated}', tenant_id, project_id, item_id, position, source_key, label, expected_unit, origin_kind, origin from public.takeoff_list_revision_entries
+  where project_id = '${ids.project}' and item_id not in ('${gone.join("', '")}');
+commit;`);
+    expect(await linkKinds({ lavabo: postes.lavabo.item })).toMatchObject(refused);
+    expect((await linkKinds({ wc: postes.vanne.item })).status).toBe(200);
+    expect((await call<ObjectBook>(readBook, "object-book")).data.kinds.find(({ key }) => key === "evier")).toEqual(before.kinds.find(({ key }) => key === "evier"));
   });
 
   it("reads nothing more once the affaire is deleted, and leaves nothing behind", async () => {

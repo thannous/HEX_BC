@@ -2,12 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 
-import { OBJECT_BOOK_LIMITS, OBJECT_READING_STOPS, objectBookSchema, objectReadingRefusal, objectTileAnswerSchema } from "./contracts";
+import { OBJECT_BOOK_LIMITS, OBJECT_KIND_HOLDS, OBJECT_READING_STOPS, objectBookSchema, objectReadingRefusal, objectTileAnswerSchema } from "./contracts";
 
 // Where the server, the database and the screen could disagree: a book one accepts and the other refuses, a refusal
 // that reaches the person as a code, a paid answer the database cannot store.
 
-const migration = fs.readFileSync(path.join(process.cwd(), "supabase/migrations/20261223040000_takeoff_object_reading.sql"), "utf8");
+const [migration, marksMigration] = ["20261223040000_takeoff_object_reading.sql", "20261223064000_takeoff_object_marks.sql"]
+  .map((name) => fs.readFileSync(path.join(process.cwd(), "supabase/migrations", name), "utf8"));
 const planFileId = "0b7ec000-0000-4000-8000-000000000100", sha256 = "a".repeat(64);
 const example = { planFileId, sha256, page: 1, box: [0.1, 0.1, 0.2, 0.2], sentence: "Deux triangles tête-bêche" };
 const kind = { key: "vanne", label: "Vanne", counts: "vanne d’arrêt", excludes: "", itemId: null, enabled: true, examples: [example] };
@@ -65,6 +66,15 @@ it("has a sentence for every refusal and every stop of the database", () => {
   expect(Object.keys(OBJECT_READING_STOPS)).toEqual(expect.arrayContaining([...ends, "PERSON"]));
   // The database keeps a reason of its own shape only (takeoff_object_readings.stop_reason).
   expect(Object.keys(OBJECT_READING_STOPS).filter((reason) => !/^[A-Z][A-Z_]{1,59}$/.test(reason))).toEqual([]);
+});
+
+it("has a sentence for every refusal of the marks, and for every reason to hold them back", () => {
+  const raised = [...new Set(marksMigration.match(/TAKEOFF_OBJECTS_[A-Z_]+/g))];
+  expect(raised.length).toBeGreaterThan(4);
+  expect(raised.filter((code) => objectReadingRefusal(code) === null)).toEqual([]);
+  const held = [...marksMigration.matchAll(/then '([a-z_]+)'$/gm)].map(([, reason]) => reason);
+  // The database knows nothing of a kind without a poste, nor of one that the book no longer counts.
+  expect([...held, "no_poste", "off"].sort()).toEqual(Object.keys(OBJECT_KIND_HOLDS).sort());
 });
 
 it("keeps an answer the database can store", () => {

@@ -301,6 +301,9 @@ describe("words", () => {
     const read = { ...label, method: "label_ocr", sourceRef: "image:LAVABO" };
     expect(countMarkOriginLabel(mark(1, { proposals: [read] }), {}, VIEWER))
       .toBe("Proposé par l'analyse · Libellé « LAVABO » lu dans une image du plan");
+    const seen = { ...label, method: "sheet_object", methodVersion: "objets-v1", sourceRef: null, subtype: "Lavabo" };
+    expect(countMarkOriginLabel(mark(1, { proposals: [seen], movedBy: VIEWER }), {}, VIEWER))
+      .toBe("Proposé par la lecture de la feuille · Corrigé par vous");
   });
 
   it("says what each event of the journal did, before and after, with its reason", () => {
@@ -312,6 +315,8 @@ describe("words", () => {
       reasonCode: null, reasonText: null })).toBe("Retenu (était : nouvelle lecture à examiner) (objet distinct)");
     expect(countMarkEventLabel({ gesture: "verify", before: null, after: { retained: 3 }, reasonCode: null, reasonText: null }))
       .toBe("Page vérifiée : 3 repères retenus");
+    expect(countMarkEventLabel({ gesture: "proposed", before: null, after: { proposed: 3, object_reading: id(74) }, reasonCode: null, reasonText: null }))
+      .toBe("Proposé par la lecture de la feuille");
   });
 });
 

@@ -116,8 +116,9 @@ export type WorkspacePanelState = {
 };
 
 /** The shared choice of one panel, for a screen's scope; give it to useWorkspacePanel where the panel is drawn. Created
- *  open, it was asked open now (the count entered, a guided review starting): the panel used last. */
-export function useWorkspacePanelState(initial: boolean): WorkspacePanelState {
+ *  open, it was asked open now (the count entered, a guided review starting): the panel used last. `anchor`: the panel's
+ *  id, that a link ends with to arrive on the panel open. */
+export function useWorkspacePanelState(initial: boolean, anchor?: string): WorkspacePanelState {
   const [state, setState] = React.useState({ open: initial, asks: 0 });
   const [asked] = React.useState(() => initial ? nextSheetUse() : 0);
   const used = React.useRef(asked);
@@ -126,6 +127,7 @@ export function useWorkspacePanelState(initial: boolean): WorkspacePanelState {
     if (open) use();
     setState((current) => open ? { open, asks: current.asks + 1 } : current.open ? { ...current, open } : current);
   }, [use]);
+  React.useEffect(() => { if (anchor && window.location.hash === `#${anchor}`) set(true); }, [anchor, set]);
   const usedAt = React.useCallback(() => used.current, []);
   return { open: state.open, asks: state.asks, set, usedAt, use };
 }
