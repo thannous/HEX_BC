@@ -163,7 +163,7 @@ function runsOf(group: Group): { runs: CadRun[]; axes: boolean; single: boolean 
 
   // The edges, two by two. A bundle has as many spaces between its tubes as tubes: the sizes are told by the lines with
   // a neighbour on one side only, the outer ones, and the most frequent goes first.
-  const axes = axisLinesOf(segments, pairs);
+  const axes = axisLinesOf(segments, pairs, group.size);
   const rest = pairs.filter(({ a, b, gap }) => a.layer === b.layer && !axes.has(a) && !axes.has(b) && isWidth(gap, group.size));
   const beside = new Map<Segment, { nearest: number; sides: Set<boolean> }>();
   for (const { a, b, gap } of rest) for (const [one, other] of [[a, b], [b, a]]) {
@@ -204,10 +204,11 @@ function runsOf(group: Group): { runs: CadRun[]; axes: boolean; single: boolean 
 }
 
 /**
- * The lines that are no edge: an axis, in the middle of its two edges. A layer of its own that draws axes also draws
+ * The lines that are no edge: an axis, in the middle of its two edges, those as far apart as the size their layer
+ * announces. A layer of its own that draws axes also draws
  * the marks of its risers, so that nothing of it is an edge.
  */
-function axisLinesOf(segments: readonly Segment[], pairs: readonly Pair[]): Set<Segment> {
+function axisLinesOf(segments: readonly Segment[], pairs: readonly Pair[], size: number | null): Set<Segment> {
   const near = new Map<Segment, { gap: number; other: Segment }[]>();
   for (const { a, b } of pairs) {
     push(near, a, { gap: offsetFrom(a, b), other: b });
@@ -218,7 +219,7 @@ function axisLinesOf(segments: readonly Segment[], pairs: readonly Pair[]): Set<
     // On its own layer, nothing is closer to an axis than its edges.
     if (left.gap <= 0 || (left.other.layer === line.layer && others.some(({ gap, other }) => other.layer === line.layer && Math.abs(gap) < left.gap - CENTRED))) continue;
     for (const right of others) {
-      if (right.gap < 0 && right.other.layer === left.other.layer && Math.abs(left.gap + right.gap) <= CENTRED) push(centred, line, [left.other, right.other]);
+      if (right.gap < 0 && right.other.layer === left.other.layer && Math.abs(left.gap + right.gap) <= CENTRED && isWidth(left.gap - right.gap, size)) push(centred, line, [left.other, right.other]);
     }
   }
   const axes = new Set<Segment>();

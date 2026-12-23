@@ -4,7 +4,7 @@ import { stripAccents } from "@/lib/text/fold";
 import { measurementUnitToken, normalizeMeasurementUnit } from "@/lib/units/normalize";
 import type { ItemTemplateSheet } from "./item-template-file-read";
 
-const QUANTITY_SCALE = 1_000_000;
+export const QUANTITY_SCALE = 1_000_000;
 const QUANTITY_LIMIT = 1_000_000_000 * QUANTITY_SCALE;
 const NOTE_PREFIX = "Relevé BIM · ";
 const DOCUMENT_ID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;

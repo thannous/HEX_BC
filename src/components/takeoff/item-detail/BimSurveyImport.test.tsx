@@ -77,6 +77,18 @@ describe("a plan or a model of the dossier", () => {
     await waitFor(() => expect(rows()[0]).toContain(" · 60"));
   });
 
+  it("shows centimetres and joins the exact metres", async () => {
+    drawing({ ...PLAN, entities: [line("Tuyau EF Ø25", 0, 0, 6004.4, 0), line("Tuyau EC Ø25", 0, 900, 4004.4, 900)] });
+    const onImport = await open("Alimentation EF", "ml");
+    await screen.findByRole("table");
+    expect(rows().map((row) => row.split(" · ").at(-1))).toEqual(["6", "4"]);
+    fireEvent.click(screen.getByRole("button", { name: "Sélectionner les lignes filtrées" }));
+    expect(screen.getByText("Sélection · 2 lignes · 10,01 ml")).toBeVisible();
+    addFileToDossier.mockResolvedValueOnce({ ok: true, documentId: SURVEY, fileName: "Relevé BIM.csv" });
+    fireEvent.click(screen.getByRole("button", { name: "Joindre le relevé et continuer" }));
+    await waitFor(() => expect(onImport).toHaveBeenCalledWith(expect.objectContaining({ quantity: 10.0088 })));
+  });
+
   it("asks for the unit of a plan only where metres are wanted", async () => {
     const unknown = { ...PLAN, header: [[9, "$ACADVER"], [1, "AC1027"]] } satisfies DxfFixture;
     drawing(unknown);

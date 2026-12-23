@@ -66,6 +66,6 @@ describe("surveyCsv", () => {
     expect(surveyCsv({
       objects: [{ name: "=Vanne;DN 20", kind: "object", nature: "", count: 3 }],
       runs: [{ network: "EU", nature: "Canalisation", size: "Ø 100 mm", length: 12.3446, approximate: false }, { network: "EU", nature: "Canalisation", size: "Ø 50 mm", length: 0.0001, approximate: false }],
-    }).slice(1).trim().split("\r\n")).toEqual(["Désignation;Nature;Réseau;Taille;Quantité;Unité;Mesure", "Canalisation;;EU;Ø 100 mm;12,34;m;", "\"'=Vanne;DN 20\";;;;3;u;"]);
+    }).slice(1).trim().split("\r\n")).toEqual(["Désignation;Nature;Réseau;Taille;Quantité;Unité;Mesure", "Canalisation;;EU;Ø 100 mm;12,3446;m;", "\"'=Vanne;DN 20\";;;;3;u;"]);
   });
 });

@@ -13,7 +13,7 @@ import { RegisterTableScroll } from "@/components/ui/register-card";
 import { Textarea } from "@/components/ui/textarea";
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import {
-  bimSurveyEntryNote, bimSurveySearchText, bimSurveyUnitFromHeading, daluxSurveyUrl, makeBimSurveyCsv,
+  QUANTITY_SCALE, bimSurveyEntryNote, bimSurveySearchText, bimSurveyUnitFromHeading, daluxSurveyUrl, makeBimSurveyCsv,
   readBimSurveySheet, readBimSurveyValue, totalBimSurvey, type BimSurveyColumns,
 } from "@/lib/takeoff/bim-survey";
 import { itemTemplateSheetIncomplete, readItemTemplateFile, type ItemTemplateFileContent } from "@/lib/takeoff/item-template-file-read";
@@ -22,6 +22,7 @@ import { isSurveyedModel } from "@/lib/takeoff/model-survey";
 import { DossierModelSurvey, type DossierModel } from "./DossierModelSurvey";
 
 const ROWS_PER_PAGE = 30;
+const MODEL_QUANTITY = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 const ACCEPT = ".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv";
 type Sheets = Extract<ItemTemplateFileContent, { kind: "sheets" }>;
 type Loaded = { fileName: string; content: Sheets; sheetIndex: number; headingRow?: number };
@@ -312,7 +313,7 @@ export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, 
                       checked={selected.has(row.number)} disabled={!value} onChange={() => toggle(row.number)} />
                     {!model && row.number}
                   </label></th>
-                  {shownColumns.map(index => <td key={index} className="max-w-64 whitespace-normal break-words">{row.cells[index] || "—"}</td>)}
+                  {shownColumns.map(index => <td key={index} className="max-w-64 whitespace-normal break-words">{model && value && index === quantity ? MODEL_QUANTITY.format(value.scaled / QUANTITY_SCALE) : row.cells[index] || "—"}</td>)}
                 </tr>;
               })}</tbody>
             </table>
@@ -327,7 +328,7 @@ export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, 
       <div className="sticky -bottom-6 z-10 -mb-6 space-y-2 border-t border-border bg-surface pt-2 pb-6">
         {loaded && data && <p role="status" className="text-sm">
           {uiFill(uiText(picked.length > 1 ? "Sélection · {count} lignes" : "Sélection · {count} ligne"), { count: picked.length })}
-          {total.error ? picked.length > 0 && ` · ${message(total.error)}` : ` · ${formatEntryQuantity(total.quantity, total.unit)}`}
+          {total.error ? picked.length > 0 && ` · ${message(total.error)}` : ` · ${model ? `${MODEL_QUANTITY.format(total.quantity)} ${total.unit}` : formatEntryQuantity(total.quantity, total.unit)}`}
         </p>}
         {error && <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{error}</p>}
         <DialogFooter>

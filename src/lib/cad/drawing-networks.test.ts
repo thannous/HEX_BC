@@ -65,6 +65,8 @@ describe("cadNetworks", () => {
 
   it("does not take the space between two single pipes for the size their layer announces", () => {
     expect(read(["Tuyau EU DN100"], [line("Tuyau EU DN100", 0, 0, 6000, 0), line("Tuyau EU DN100", 0, 200, 6000, 200)])).toMatchObject([{ size: 100, length: 12 }]);
+    expect(read(["Tuyau EU DN100"], [0, 200, 400].map((y) => line("Tuyau EU DN100", 0, y, 6000, y)))).toMatchObject([{ size: 100, length: 18 }]);
+    expect(read(["Tuyau EU DN100"], [...edges("Tuyau EU DN100", [0, 0], [6000, 0], 114.3), line("Tuyau EU DN100", 0, 0, 6000, 0)])).toMatchObject([{ size: 114.3, length: 6 }]);
     expect(read(["Tuyau EU DN100"], edges("Tuyau EU DN100", [0, 0], [6000, 0], 114.3))).toMatchObject([{ size: 114.3, length: 6 }]);
   });
 

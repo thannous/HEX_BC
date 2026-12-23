@@ -131,12 +131,13 @@ export function ifcSurvey(model: IfcModel, filter: IfcFilter): CadSurvey {
   };
 }
 
-const metresOf = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2, useGrouping: false }).format;
+// The import into a poste adds millionths: rounded sooner, the total drifts.
+const metresOf = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6, useGrouping: false }).format;
 
 /** The survey as a CSV file: Excel opens it, and the BIM survey of a poste reads it. */
 export function surveyCsv({ objects, runs }: Pick<CadSurvey, "objects" | "runs">): string {
   const lines = ["Désignation;Nature;Réseau;Taille;Quantité;Unité;Mesure"];
-  for (const run of runs) if (metresOf(run.length) !== "0") lines.push([cadCsvCell(run.nature), "", cadCsvCell(run.network), cadCsvCell(run.size), metresOf(run.length), "m", run.approximate ? "≈ sur la forme" : ""].join(";"));
+  for (const run of runs) if (run.length >= 0.005) lines.push([cadCsvCell(run.nature), "", cadCsvCell(run.network), cadCsvCell(run.size), metresOf(run.length), "m", run.approximate ? "≈ sur la forme" : ""].join(";"));
   for (const object of objects) lines.push([cadCsvCell(object.name), cadCsvCell(object.nature), "", "", object.count, "u", ""].join(";"));
   return `﻿${lines.join("\r\n")}\r\n`;
 }
