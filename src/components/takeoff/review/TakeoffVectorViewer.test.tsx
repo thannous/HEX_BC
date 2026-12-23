@@ -245,6 +245,34 @@ describe("TakeoffVectorViewer, class sources and Decisions (TI-662 L3d)", () => 
   });
 });
 
+// A page whose letters are drawn holds neither label nor scale: the review said « Aucun réseau mesuré sur cette page. »
+// and a scale not verified, never why nor what to do.
+describe("TakeoffVectorViewer, a page whose letters are drawn", () => {
+  it("says why the page measures nothing and what to ask for, once, where the networks would be listed", async () => {
+    documents.set(UPLOAD, { pages: 2, failing: new Set() });
+    stubPdfjs();
+    const unread = { ...reading, scale: { ...reading.scale, status: "unverified", reason: "no_scale", denominator: null } };
+    const pages = [{ ...page(1, null, 1, "plan.pdf"), reading: { ...unread, drawn_letters: true }, items: [] },
+      { ...page(2, null, 2, "plan.pdf"), reading: unread, items: [] }];
+    stubFetch({ pages, source_download_url: UPLOAD }, {});
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} projectId="affaire-fictive" />);
+    await settle();
+    const networks = screen.getByRole("group", { name: "Réseaux" });
+    // The scale is already said unverified above.
+    expect(screen.getByText("Échelle non vérifiée")).toBeInTheDocument();
+    expect(networks).toHaveTextContent("Texte non sélectionnable : étiquettes non lues. Demandez le DWG ou un PDF au texte sélectionnable.");
+    expect(within(networks).getByRole("link", { name: "Voir le dossier" })).toHaveAttribute("href", "/dashboard/affaires/affaire-fictive?view=dossier#intake");
+    expect(screen.getAllByText(/non sélectionnable/)).toHaveLength(1);
+    expect(screen.queryByText(/Aucun réseau mesuré|Échelle non vérifiée \(/)).toBeNull();
+    // Any other page without a measure keeps its sentences.
+    fireEvent.change(screen.getByLabelText("Page lue"), { target: { value: pages[1].id } });
+    await settle();
+    expect(networks).toHaveTextContent("Aucun réseau mesuré sur cette page.");
+    expect(screen.getByText("Échelle non vérifiée (no_scale) : ni longueur ni surface sur cette page.")).toBeInTheDocument();
+    expect(screen.queryByText(/non sélectionnable/)).toBeNull();
+  });
+});
+
 // TI-719, written before the fix: the page of the line in focus (the targeted review's focusItemIds) was chosen in an
 // effect, which runs after the reading and its page list are shown. A page picked in between was replaced by that
 // line's page. beforePassiveEffectsOf replays that ordering on every run.

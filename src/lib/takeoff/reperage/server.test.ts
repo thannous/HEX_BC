@@ -282,3 +282,25 @@ it("vérifie l’écriture et le calage validé avant toute lecture de la feuill
   await expect(detectOnSheet("affaire", body, signal)).rejects.toMatchObject({ status: 409 });
   expect(createServiceRoleClient).not.toHaveBeenCalled();
 });
+// The bits of a drawn letter pass for arrows: such a sheet proposed dozens of nameless verticals.
+it.each([
+  ["vector", 2, "avec ses", 6_877],
+  ["drawn_letters", 0, "sans", 6_877],
+  ["vector", 2, "sans", 40],
+])("dit la feuille à détecter %s, %i flèches proposées, %s textes et %i remplissages", async (status, arrows, texts, fillPaths) => {
+  const { request } = await setupFiles();
+  const files = from.getMockImplementation()!;
+  from.mockImplementation((table: string) => {
+    if (table !== "takeoff_page_calages") return files(table);
+    const chain = { select: () => chain, eq: () => chain, abortSignal: () => answer([{ ...body.support, role: "reference" }]) };
+    return chain;
+  });
+  const original = vectors.extractVectorPage;
+  vi.spyOn(vectors, "extractVectorPage").mockImplementation(async (bytes, page, options) => {
+    const read = await original(bytes, page, options);
+    return { ...read, texts: texts === "avec ses" ? read.texts : [], counts: { ...read.counts, fillPaths } };
+  });
+  const { reference: sheet, stack_revision, building } = request;
+  const answered = await detectOnSheet("affaire", { page: sheet, stack_revision, building } as never, new AbortController().signal);
+  expect(answered).toMatchObject({ status, candidates: Array(arrows).fill({ kind: "arrow" }) });
+});

@@ -83047,7 +83047,8 @@
                 "type": "string",
                 "enum": [
                   "vector",
-                  "scan"
+                  "scan",
+                  "drawn_letters"
                 ]
               },
               "calage": {
@@ -179958,6 +179959,10 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "drawn_letters": {
+                          "type": "boolean",
+                          "const": true
                         },
                         "scope_review_networks": {
                           "maxItems": 40,

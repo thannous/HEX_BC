@@ -21,7 +21,7 @@ import { assertPreparationProjectAccess } from "../preparation-repository";
 import { sha256Hex } from "../sha256";
 import { extractVectorPage } from "../vectors/extraction";
 import { detectPassages } from "./detect-passages";
-import { isRasterExtraction } from "../vectors/pipeline";
+import { hasDrawnLetters, isRasterExtraction } from "../vectors/page-images";
 import type { detectionRequest, detectionResult } from "./detection-model";
 import { buildPageModel } from "../vectors/page-model";
 import { SegmentIndex } from "../vectors/geometry";
@@ -562,12 +562,14 @@ export async function detectOnSheet(
     )
       throw replaced();
     const scanned = isRasterExtraction(extraction);
-    const candidates = scanned
+    // The bits of a drawn letter pass for arrows, and no label names the true ones: nothing is proposed, as on a scan.
+    const drawnLetters = hasDrawnLetters({ ...extraction.counts, texts: extraction.texts.length });
+    const candidates = scanned || drawnLetters
       ? []
       : detectPassages(extraction, cal, register.data?.takeoff_verticals.map((v) => v.nature) ?? [], check);
     check();
     return {
-      status: scanned ? "scan" : "vector",
+      status: scanned ? "scan" : drawnLetters ? "drawn_letters" : "vector",
       candidates,
       calage: stamp(cal),
       frame: stamp(ref),

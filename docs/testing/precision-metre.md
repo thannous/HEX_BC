@@ -1,10 +1,9 @@
 # Précision du métré : ce qui a été essayé
 
-À lire avant de vouloir améliorer la lecture des plans. Cette page garde les
-résultats des essais du 22 décembre 2026, les voies écartées et les pièges
-de mesure, pour ne pas refaire le même chemin.
+À lire avant d’améliorer la lecture des plans : résultats des essais des 22 et
+23 décembre 2026, voies écartées et pièges de mesure.
 
-L’objectif est de 95 % sur les longueurs et de 95 % sur les objets comptés.
+L’objectif est de 95 % sur les longueurs et sur les objets comptés.
 **Aucun des deux n’est prouvé.** Sauf mention contraire, les taux viennent
 d’un seul bâtiment, qui a aussi servi à régler le lecteur de tuyaux. Ce sont
 des meilleurs cas, pas ce qu’un nouveau plan donnera.
@@ -17,8 +16,7 @@ Les chemins partent de `src/lib/takeoff/`.
    Compter à part les petites vannes d’un mitigeur ?
 2. Obtenir un second bâtiment, avec un métré fait à la main. Figer les règles
    avant d’ouvrir ses plans.
-3. Prendre ensuite les lignes « À faire » des tableaux. Ne pas refaire les
-   lignes « Écarté ».
+3. Prendre ensuite les lignes « À faire » des tableaux, pas les « Écarté ».
 
 Mettre un modèle de vision en production demande l’accord du propriétaire :
 fournisseur, plans envoyés, dépense. Les scripts d’essai et le correcteur sont
@@ -32,9 +30,9 @@ npm run -s takeoff:bench:tubes -- \
 ```
 
 Le dossier contient `raw/<id>.pdf` et `truth/tubes/<id>.json`. Lire « bon
-réseau et DN », « juste parmi le lu » et « lus loin m ». Les plans, les
-références et les rapports restent hors du dépôt. Les plans de réserve ne
-servent ni à regarder, ni à régler.
+réseau et DN », « juste parmi le lu » et « lus loin m ». Plans,
+références et rapports restent hors du dépôt. Les plans de réserve ne servent
+ni à regarder, ni à régler.
 
 Pour les objets lus sur image : `npm run -s takeoff:bench:objects`, même
 dossier, références dans `truth/objects/`. `--prepare <dossier>` écrit images,
@@ -103,15 +101,14 @@ Sur 59 morceaux de plans de plusieurs bureaux d’études, la recherche par
 exemple encadré place 18 % des objets seule et 35 % après questions. Deux
 modèles de vision, de deux fournisseurs, en trouvent 97 % et 99 %. Ces
 morceaux ont été choisis autour des objets, sans les cas douteux : ce sont des
-meilleurs cas. Le produit refuse 3 feuilles sur 9. Sans ces refus techniques,
-il proposerait 61 % des objets, surtout en questions.
+meilleurs cas. Le produit refuse 3 feuilles sur 9. Sans ces refus, il
+proposerait 61 % des objets, surtout en questions.
 
 Sur cinq feuilles entières d’un même bâtiment, presque tout le gain vient
-d’une seule petite vanne, plus du tiers des objets. La première règle ne la
+d’une seule petite vanne, plus du tiers des objets, que la première règle ne
 demandait pas. La ligne a été corrigée après le premier essai, sur les mêmes
 feuilles. Le modèle A regarde chaque morceau une fois. Le modèle B peut
-agrandir, et sa seconde consigne le lui demandait. Ils ne se comparent donc
-pas à égalité.
+agrandir, sa seconde consigne le lui demandait : comparaison inégale.
 
 | Consigne | A | A sans cette vanne | B | B sans cette vanne |
 | --- | --- | --- | --- | --- |
@@ -122,18 +119,18 @@ pas à égalité.
 | Règle corrigée et carnet complet | 91 % | 91 % | 97 % | 94 % |
 
 Seuls les objets visibles sur la feuille comptent. La référence a été corrigée
-après les réponses, et aucune personne ne l’a contrôlée. Pour B, le carnet
-n’ajoute rien de mesurable sur ce bâtiment.
+après les réponses, sans contrôle humain. Pour B, le carnet n’ajoute rien de
+mesurable sur ce bâtiment.
 
-Sur une feuille d’un autre bureau d’études, A et B trouvent environ neuf
-objets sur dix. Près de la moitié des réponses de A y sont mauvaises, contre
-une sur cinq au plus pour B. La ligne corrigée pour le premier bâtiment y a
-fait apparaître de fausses vannes chez A.
+Sur une feuille d’un autre bureau, A et B trouvent environ neuf objets sur dix.
+Près de la moitié des réponses de A y sont mauvaises, contre une sur cinq au
+plus pour B. La ligne corrigée pour le premier bâtiment y a fait apparaître de
+fausses vannes chez A.
 
 Ce qu’il faut reprendre dans un essai :
 
 - **Faire valider la règle par le métreur avant l’essai**, sorte par sorte :
-  ce qui compte, ce qui ne compte pas.
+  ce qui compte ou non.
 - **Faire un carnet par affaire** : une image encadrée et une phrase par
   sorte d’objet, prises dans les plans de ce bureau, hors des zones notées.
   Images et phrases aident chacune à trouver. Seules les deux ensemble ont
@@ -145,8 +142,8 @@ Ce qu’il faut reprendre dans un essai :
 - **Couvrir la feuille bout à bout.** Un objet compte dans le morceau qui
   contient son centre. Une marge grisée d’un mètre montre ce qui est coupé.
 - **Se méfier d’un décalage constant.** Un modèle peut mesurer depuis le bord
-  du dessin au lieu du bord de l’image. Ses points semblent alors tous faux.
-- **Une réponse vide n’est pas zéro.** Trop d’images dans une même demande
+  du dessin au lieu du bord de l’image. Ses points semblent tous faux.
+- **Une réponse vide n’est pas zéro.** Trop d’images dans une demande
   donnent des listes vides. Les traiter comme non lues.
 - **Croiser deux modèles pour trier, pas pour trouver plus.** À deux, ils
   trouvent 97 % des objets, comme B seul. Accord : l’objet est compté.
@@ -162,8 +159,8 @@ Le serveur lit les traits d’une page avec PDFium, en WebAssembly dans un
 processus Node (`vectors/extraction-child/`). Même précision que pdf.js :
 4,5 millions de traits identiques sur le banc privé. Temps de lecture réduit
 d’un tiers, mémoire aussi. Un plan public de 700 000 traits, jamais lu avant,
-se lit en 7 à 9 s pour une limite de 15 s. Choix du propriétaire, pour le
-confort : chaque clic dans une pièce relit toute la page.
+se lit en 7 à 9 s, limite 15 s. Choix du propriétaire : chaque clic dans une
+pièce relit toute la page.
 
 - `@hyzyla/pdfium` (MIT). `@embedpdf/pdfium` n’expose pas la fonction qui
   repère les calques cachés.
@@ -181,18 +178,19 @@ confort : chaque clic dans une pièce relit toute la page.
 | Voie | Constat | Avis |
 | --- | --- | --- |
 | Demander le DWG | Les calques nomment les réseaux. Retirer le numéro ajouté par Revit aux noms de blocs regroupe les objets par famille | Lu et contrôlé par MergeOne, voir [releve-dwg-ifc.md](releve-dwg-ifc.md) |
-| Demander l’IFC des fluides et celui de l’architecte | Longueur, réseau et diamètre, verticales comprises. Contrôler le fichier : dans un autre, 30 % des tuyaux seulement ont une longueur écrite | Lu et contrôlé par MergeOne, voir [releve-dwg-ifc.md](releve-dwg-ifc.md) |
+| Demander l’IFC des fluides et celui de l’architecte | Longueur, réseau et diamètre, verticales comprises. Contrôler le fichier : dans un autre, 30 % des tuyaux seulement ont une longueur écrite | De même |
 | Lire les commentaires « AutoCAD SHX Text » du PDF | Sur certaines feuilles étrangères, les diamètres n’existent que là. Absent du banc, qui ne montre aucun gain | Fait (`vectors/cad-page.ts`) |
 | Contrôler l’échelle du cartouche par les vues d’AutoCAD (`/VP`) | Retirée si seul le format la confirme et que la vue principale en a une autre ou reste incertaine, sauf pour les lectures en image. Sur 169 pages publiques, 13 n’avaient qu’elle, toutes fausses : 1/100 écrit, 1/119 à 1/305 dessiné. Un dessin en cm ou un lot de feuilles peut perdre une échelle juste | Fait (`vectors/cad-page.ts`) |
 | Donner à la page l’échelle de ses vues | Un détail agrandi dans une vue garde l’échelle de la vue : longueurs fausses, pour 2 pages gagnées sur 169 | Écarté |
-| Redresser une étiquette penchée avant de la lire en image | Diamètres lus : de 4 à 81 %, sur des images propres dont l’angle est connu | Utile pour les scans |
+| Redresser une étiquette penchée avant de la lire en image | Diamètres lus : de 4 à 81 %, images propres, angle connu | Utile pour les scans |
+| Lire les lettres dessinées en contours | Copies propres de nos feuilles : 0 % sans textes, 91 % avec les lettres relues comme avec les vraies. 11 vraies pages françaises : 0 m avec diamètre, et des Ø inventés à la place de C, G, 5 ou 8 | Écarté tant que les plans français sans calques sont mal lus. L’écran demande le DWG |
 | PP-OCRv6 | Pas meilleur que le modèle actuel | Écarté |
 | Entraîner un détecteur (RF-DETR) | Demande des plans annotés de plusieurs bureaux | Plus tard |
-| SAM 3 | Cherché par le nom de l’objet : moins de la moitié trouvés, dans un essai publié. Avec un exemple encadré, aucun essai sur des plans | Écarté par le nom |
+| SAM 3 | Cherché par le nom : moins de la moitié des objets, dans un essai publié. Avec un exemple encadré, aucun essai sur des plans | Écarté par le nom |
 
 **Licences.** OpenTakeoff est sous AGPL : reprendre des idées, jamais du code.
 MuPDF et YOLO sont sous AGPL ou payants. T-Rex2 et GeCo3 sont réservés à la
 recherche. Les dessins de LegendSpot sont interdits d’usage commercial.
 
-**Taux annoncés ailleurs.** Aucun outil trouvé ne publie un taux de mètres par
-réseau et par diamètre sur de vrais plans.
+**Ailleurs.** Aucun outil trouvé ne publie un taux de mètres par réseau et par
+diamètre sur de vrais plans.

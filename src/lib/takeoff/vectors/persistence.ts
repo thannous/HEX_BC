@@ -6,6 +6,7 @@ import { isAirNetwork, NETWORK_CODES, MATERIAL_CODES, type NetworkCode } from "@
 import { takeoffTextPrintsLevel } from "@/lib/takeoff/page-triage";
 import { CANDIDATE_FILTER_REASONS } from "@/lib/takeoff/vectors/candidate-filter";
 import { pointsToGeometryMetres, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+import { hasDrawnLetters } from "@/lib/takeoff/vectors/page-images";
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
 import type { ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
 import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
@@ -137,6 +138,8 @@ export const VectorPageRecordSchema = z.object({
     .max(VECTOR_PAGE_LIMITS.surfaces),
   /** Groups the review must still decide on the whole page (classify.ts groupsToReview); absent from rows of before it. */
   to_review: count.optional(),
+  /** The page's letters are drawn (page-images.ts hasDrawnLetters); absent otherwise and from rows of before it. */
+  drawn_letters: z.literal(true).optional(),
   scope_review_networks: z.array(z.enum(NETWORK_CODES)).max(NETWORK_CODES.length).optional(),
   decisions: VectorPageDecisionsSchema.optional(),
 }).strict();
@@ -237,6 +240,7 @@ export function vectorPageRecord(reading: VectorPageReading, location: VectorPag
     })),
     groups_total: reading.groups.length,
     to_review: reading.counts.to_review,
+    ...(hasDrawnLetters(reading.counts) && { drawn_letters: true }),
     ...(reading.networks?.scopeReviewNetworks && { scope_review_networks: reading.networks.scopeReviewNetworks }),
     labels: reading.networks ? {
       blocks: reading.networks.labels.blocks, attached: reading.networks.labels.attached,

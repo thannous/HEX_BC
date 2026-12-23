@@ -251,6 +251,8 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
         }
         if (answer.status === "scan")
           notices.push(sheetName + " · plan scanné : détection impossible, repérez à la main");
+        else if (answer.status === "drawn_letters")
+          notices.push(sheetName + " · texte non sélectionnable : étiquettes non lues, repérez à la main");
         else if (!answer.candidates.length) notices.push(sheetName + " · aucun passage détecté");
         for (const l of levels)
           for (const candidate of answer.candidates) passages.push({ ...candidate, level: l, calage: cal });

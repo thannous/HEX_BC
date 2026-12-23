@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode, RefObject } from "react";
+import Link from "next/link";
 import { ChevronLeft, ChevronRight, Hand, LoaderCircle, Maximize2, Minus, MousePointer2, Plus, Route, SquareDashed, X } from "lucide-react";
 
 import { uiString } from "@/components/i18n/ui-copy";
@@ -21,6 +22,7 @@ import {
   type WorkspacePanelControl,
   type WorkspaceToolbarOption,
 } from "@/components/workspace";
+import { affaireSectionHref } from "@/lib/affaires/sections";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
 import styles from "../AtelierTypography.module.css";
@@ -59,6 +61,15 @@ export function unverifiedScaleWarning(calibrated: boolean, reason: string | nul
     : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue.";
 }
 
+/** Why a page whose letters are drawn (page-images.ts hasDrawnLetters) measures nothing, and what gets it read: another
+ *  file of the plan, added in the affaire's dossier. */
+export function DrawnLettersMessage({ sayScale, projectId }: { sayScale: boolean; projectId: string | undefined }) {
+  return <>
+    <span>Texte non sélectionnable : {sayScale ? "échelle et étiquettes" : "étiquettes"} non lues. Demandez le DWG ou un PDF au texte sélectionnable.</span>{" "}
+    {projectId ? <Link className="shrink-0 whitespace-nowrap underline underline-offset-4 pointer-coarse:py-2" href={`${affaireSectionHref(projectId, "dossier")}#intake`}>Voir le dossier</Link> : null}
+  </>;
+}
+
 /** The page shown in the toolbar: « Page 2 / 5 » between its arrows, or the page a sheet fixes, saying so. With
  *  `choice`, the reading between the arrows opens the list of every page read (« Page lue »). */
 export type WorkshopPageControl = { position: string; fixed?: string; previous?: () => void; next?: () => void;
@@ -69,9 +80,11 @@ const isolating = (event: { nativeEvent: Event }) => (event.nativeEvent as Mouse
 
 /**
  * The toggle of each network of the page and of its surfaces: a checkbox shows or hides it, Alt-click shows it alone.
- * `atelier` draws them as the workshop's rows (a colour tick, the length in figures); the review keeps its list.
+ * `atelier` draws them as the workshop's rows (a colour tick, the length in figures); the review keeps its list, where
+ * `drawnLetters` says why it is empty (the workshop says it over the plan).
  */
-export function VectorNetworkToggles({ networks, surfaces, surfaceArea, sources, hidden, disabled, toggle, surfacesName, surfaceColor, atelier }: {
+export function VectorNetworkToggles({ drawnLetters, networks, surfaces, surfaceArea, sources, hidden, disabled, toggle, surfacesName, surfaceColor, atelier }: {
+  drawnLetters?: ReactNode;
   networks: readonly VectorNetwork[];
   surfaces: number;
   surfaceArea: number;
@@ -112,7 +125,8 @@ export function VectorNetworkToggles({ networks, surfaces, surfaceArea, sources,
   </>;
   return <>
     <div role="group" aria-label="Réseaux" className="flex flex-col gap-1">
-      {networks.length === 0 ? <p className="text-xs text-muted-foreground">Aucun réseau mesuré sur cette page.</p> : null}
+      {drawnLetters ? <p className="text-xs text-warning">{drawnLetters}</p>
+        : networks.length === 0 ? <p className="text-xs text-muted-foreground">Aucun réseau mesuré sur cette page.</p> : null}
       {networks.map((entry) => (
         <label key={entry.name} className="flex flex-wrap items-center gap-x-2 text-sm" title="Alt-clic : n’afficher que ce réseau">
           <input type="checkbox" checked={!hidden.has(entry.name)} aria-label={`Afficher ${entry.name}`}
