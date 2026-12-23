@@ -8,14 +8,9 @@ import { parseEstimateEditorData, type EstimateEditorData } from "@/lib/estimate
 export type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"] & {
   selected_reference_price?: import("./reference-quantity").SelectedReferencePrice;
   selected_supplier_details?: import("@/lib/estimates/supplier-offer-conditions").SelectedSupplierDetails | null;
-  source_provider?: string | null;
-  source_job_id?: string | null;
-  source_file_name?: string | null;
-  source_page?: number | null;
   source_level?: string | null;
   source_version_number?: number | null;
   source_extracted_at?: string | null;
-  source_metadata?: unknown;
   line_truth?: EstimateLineTruth | null;
 };
 

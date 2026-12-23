@@ -107,10 +107,6 @@ async function resolveWriting(owner: ChatGptOwner, request?: { offerId?: string 
     : "Choisissez le modèle du compte ChatGPT dans Mon profil.", "chatgpt", "chatgpt_plan");
 }
 
-export async function getTakeoffPreparationAssistanceCapabilities(owner: ChatGptOwner): Promise<TakeoffPreparationAssistanceCapabilities> {
-  return { writing: (await resolveWriting(owner)).writing, decisions: getOpenAiDecisionsCapability() };
-}
-
 /** One structured answer on the resolved route; its failure is the caller's, with no other route tried. */
 async function writeProposals<T>(route: WritingRoute, owner: ChatGptOwner, prompt: string, schema: z.ZodType<T>, promptVersion: string): Promise<{
   data: T; provider: TakeoffPreparationWritingProvider; model: string; tokenCount: number;

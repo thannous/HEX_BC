@@ -10,7 +10,6 @@ import {
   isWorkbookId,
   parseWorkbookCents,
   parseWorkbookNumber,
-  parseYesNo,
   workbookKey,
   type KitColumnKey,
   type KitLineColumnKey,
@@ -19,11 +18,13 @@ import {
 } from "@/lib/catalogue/mergeone-workbook-format";
 import type { MergeOneRawCell, MergeOneRawRow } from "@/lib/catalogue/mergeone-workbook-read";
 import {
+  LineReader,
+  NOT_IN_COMPANY,
+  diffFields,
   displayCents,
   displayQuantity,
   sheetPreview,
   type CataloguePlan,
-  type MergeOneFieldChange,
   type MergeOnePreviewRow,
   type MergeOneSheetPreview,
   type PlanSnapshot,
@@ -133,7 +134,6 @@ export type KitPlan = { sheets: MergeOneSheetPreview[]; kits: KitPayload[] };
 export type KitPlanInput = { kits?: readonly MergeOneRawRow[]; kitLines?: readonly MergeOneRawRow[] };
 
 const column = <Key extends string>(columns: readonly MergeOneColumn<Key>[], key: Key) => columns.findIndex((entry) => entry.key === key);
-const headerOf = <Key extends string>(columns: readonly MergeOneColumn<Key>[], key: Key) => columns[column(columns, key)].header;
 
 /** The kit IDs, codes and names and the article references the file names: what the server loads. */
 export function kitSheetsLookups(input: KitPlanInput) {
@@ -168,34 +168,9 @@ export function kitSheetsLookups(input: KitPlanInput) {
 
 // ---------------------------------------------------------------------------------------------------------------
 
-class Cells<Key extends string> {
-  readonly errors: string[] = [];
-  constructor(private readonly columns: readonly MergeOneColumn<Key>[], private readonly cells: readonly MergeOneRawCell[]) {}
-
-  raw(key: Key) {
-    return this.cells[column(this.columns, key)] ?? null;
-  }
-
-  header(key: Key) {
-    return headerOf(this.columns, key);
-  }
-
-  text(key: Key, max: number) {
-    const value = cellText(this.raw(key));
-    if (value.length > max) {
-      this.errors.push(`« ${this.header(key)} » dépasse ${max} caractères.`);
-      return null;
-    }
-    return value || null;
-  }
-
-  required(key: Key, max: number) {
-    const value = this.text(key, max);
-    if (value === null && cellText(this.raw(key)).length <= max) this.errors.push(`« ${this.header(key)} » est obligatoire.`);
-    return value;
-  }
-
-  number(key: Key, decimals: number, { min = 0, max = 999_999_999 }: { min?: number; max?: number } = {}) {
+class KitLineReader<Key extends string> extends LineReader<Key> {
+  /** A number of the kit sheets, between bounds. */
+  override number(key: Key, decimals: number, { min = 0, max = 999_999_999 }: { min?: number; max?: number } = {}) {
     const parsed = parseWorkbookNumber(this.raw(key), decimals);
     if (!parsed.ok) {
       this.errors.push(`« ${this.header(key)} » n’est pas un nombre à ${decimals} décimales au plus.`);
@@ -207,22 +182,8 @@ class Cells<Key extends string> {
     }
     return parsed.value;
   }
-
-  yesNo(key: Key) {
-    const parsed = parseYesNo(this.raw(key));
-    if (!parsed.ok) {
-      this.errors.push(`« ${this.header(key)} » attend « oui » ou « non ».`);
-      return false;
-    }
-    return parsed.value ?? false;
-  }
 }
 
-function diff(fields: Array<{ header: string; before: string; after: string }>): MergeOneFieldChange[] {
-  return fields.filter((field) => field.before !== field.after).map((field) => ({ field: field.header, before: field.before, after: field.after }));
-}
-
-const NOT_IN_COMPANY = "Cet ID MergeOne n’existe pas dans votre entreprise : rien n’est écrit pour cette ligne.";
 const LINE_TYPE_BY_LABEL = new Map(Object.entries(KIT_LINE_TYPES).map(([costType, label]) => [workbookKey(label), costType as KitLineCostType]));
 const lineTypeLabel = (costType: string) => KIT_LINE_TYPES[costType as KitLineCostType] ?? costType;
 
@@ -280,7 +241,7 @@ export function planKitSheets(
     const seenNames = new Map<string, number>();
     const seenIds = new Map<string, number>();
     for (const line of input.kits) {
-      const read = new Cells<KitColumnKey>(KIT_COLUMNS, line.cells);
+      const read = new KitLineReader<KitColumnKey>(KIT_COLUMNS, line.cells);
       const idText = cellText(read.raw("id"));
       const code = read.text("code", 100);
       const name = read.required("name", 255);
@@ -332,7 +293,7 @@ export function planKitSheets(
       }
 
       const header = { name: name ?? "", reference_code: code, unit: unit ?? "", description };
-      const changes = existing ? diff([
+      const changes = existing ? diffFields([
         { header: read.header("code"), before: existing.reference_code ?? "", after: code ?? "" },
         { header: read.header("name"), before: existing.name, after: name ?? "" },
         { header: read.header("unit"), before: existing.unit, after: unit ?? "" },
@@ -381,7 +342,7 @@ export function planKitSheets(
   if (input.kitLines) {
     const seenLines = new Map<string, number>();
     for (const line of input.kitLines) {
-      const read = new Cells<KitLineColumnKey>(KIT_LINE_COLUMNS, line.cells);
+      const read = new KitLineReader<KitLineColumnKey>(KIT_LINE_COLUMNS, line.cells);
       const kitIdText = cellText(read.raw("kit_id"));
       const kitCode = read.text("kit_code", 100);
       const position = read.number("position", 0, { min: 1, max: 2_147_483_647 });
@@ -552,7 +513,7 @@ export function planKitSheets(
       }
 
       const currentRole = current.labor_role_id ? roleNames.get(current.labor_role_id) ?? "" : "";
-      const changes = diff([
+      const changes = diffFields([
         { header: read.header("line_type"), before: lineTypeLabel(current.cost_type), after: lineTypeLabel(costType) },
         { header: read.header("product_reference"), before: currentProduct?.reference?.trim() ?? "", after: productReference ?? "" },
         { header: read.header("title"), before: current.title, after: title },

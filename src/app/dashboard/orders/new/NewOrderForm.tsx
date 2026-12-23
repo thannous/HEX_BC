@@ -7,7 +7,6 @@ import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 import { PlusIcon } from "lucide-react";
 
 import {
-  PURCHASE_ORDER_TAX_RATE_ERROR,
   PurchaseOrderDocument,
   type OrderItemData,
 } from "@/components/PurchaseOrderDocument";
@@ -20,18 +19,13 @@ import { PageHeader } from "@/components/layout/page-header";
 import { SupplierCreateModal, type SupplierCreateResult } from "@/components/SupplierCreateModal";
 import { Alert } from "@/components/ui/alert";
 import { useUserContext } from "@/lib/auth/user-context";
-import {
-  computeLineTotals,
-  computeOrderTotals,
-} from "@/lib/order-calculations";
-import { parseEuroToCents } from "@/lib/money";
-import { formatDecimalInput, parseRateBp } from "@/lib/numeric-input/parsers";
+import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { PURCHASE_ORDER_DEFAULT_TAX_RATE_BP } from "@/lib/purchase-orders/line-kinds";
-import { parseOrderQuantityInput } from "@/lib/purchase-orders/quantities";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 import type { CompanyBank } from "@/lib/purchase-orders/templates";
 import { useOrderTemplate } from "../templates/TemplatePicker";
+import { computeDraftOrder, newDraftItem, type DraftItem } from "../_components/draft-lines";
 import { OrderDocumentViewport } from "../_components/OrderDocumentViewport";
 import { OrderFormActions } from "../_components/OrderFormActions";
 import { readOrderProjects } from "../_components/order-pickers";
@@ -39,26 +33,6 @@ import { useOrderPickers } from "../_components/use-order-pickers";
 import { OrderDeliveryFields, siteDelivery } from "../_components/OrderDeliveryFields";
 import { emptyDelivery } from "@/lib/purchase-orders/delivery";
 import { useDeliveryDateState } from "../_components/use-delivery-date-state";
-
-type DraftItem = {
-  key: string;
-  designation: string;
-  quantityInput: string;
-  unitInput: string;
-  unitPriceEuros: string;
-  taxRateInput: string;
-};
-
-function newDraftItem(taxRateBp = PURCHASE_ORDER_DEFAULT_TAX_RATE_BP): DraftItem {
-  return {
-    key: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-    designation: "",
-    quantityInput: "1",
-    unitInput: "",
-    unitPriceEuros: "",
-    taxRateInput: formatDecimalInput(taxRateBp / 100),
-  };
-}
 
 export default function NewOrderForm({ library }: { library: CompanyBank | null }) {
   const { tenantId } = useUserContext();
@@ -162,44 +136,7 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
   }
 
   // Keep every row, including invalid input, until the user corrects or removes it.
-  const computed = items.map((item) => {
-    const quantity = parseOrderQuantityInput(item.quantityInput);
-    const unitPriceCents = parseEuroToCents(item.unitPriceEuros);
-    const taxRateBp = parseRateBp(item.taxRateInput);
-    let error: string | null = taxRateBp === null
-      ? PURCHASE_ORDER_TAX_RATE_ERROR
-      : !item.designation.trim()
-      ? "renseignez la désignation."
-      : quantity === null
-        ? "saisissez une quantité de 0,001 à 2 147 483 647, avec au maximum trois décimales."
-        : !item.unitInput.trim()
-          ? "confirmez l’unité avant de créer la ligne ou de modifier sa quantité ou son prix."
-          : unitPriceCents === null || unitPriceCents < 0
-            ? "renseignez un prix unitaire HT valide."
-            : null;
-    let totals = { lineTotalHtCents: 0, lineTaxCents: 0, lineTotalTtcCents: 0 };
-    if (!error && quantity !== null && unitPriceCents !== null && taxRateBp !== null) {
-      try {
-        totals = computeLineTotals({ quantity, unitPriceHtCents: unitPriceCents, taxRateBp });
-      } catch {
-        error = "le montant dépasse la limite autorisée. Réduisez la quantité ou le prix.";
-      }
-    }
-    return { quantity, unitPriceCents, taxRateBp, error, ...totals };
-  });
-
-  const invalidLineIndex = computed.findIndex((line) => line.error);
-  let totalsError = invalidLineIndex >= 0
-    ? `Ligne ${invalidLineIndex + 1} : ${computed[invalidLineIndex].error}`
-    : null;
-  let orderTotals = { totalHtCents: 0, totalTaxCents: 0, totalTtcCents: 0 };
-  if (!totalsError) {
-    try {
-      orderTotals = computeOrderTotals(computed);
-    } catch {
-      totalsError = "Le total de la commande dépasse la limite autorisée.";
-    }
-  }
+  const { computed, orderTotals, totalsError } = computeDraftOrder(items);
 
   const documentItems: OrderItemData[] = items.map((item, index) => ({
     key: item.key,
@@ -229,9 +166,8 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
       return;
     }
 
-    const invalidIndex = computed.findIndex((line) => line.error);
-    if (invalidIndex >= 0 || totalsError) {
-      setFormError(invalidIndex >= 0 ? `Ligne ${invalidIndex + 1} : ${computed[invalidIndex].error}` : totalsError);
+    if (totalsError) {
+      setFormError(totalsError);
       return;
     }
 

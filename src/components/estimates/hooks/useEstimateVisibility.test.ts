@@ -81,11 +81,6 @@ describe("useEstimateVisibility", () => {
         taxRateBp: 2000,
         sectionCalculation: {
           marginMode: "fixed",
-          marginTiers: [],
-          globalCoefficient: 1,
-          discountMode: "simple",
-          discountStepsBp: [],
-          calcEngineVersion: 1,
         },
         laborRateById: new Map(),
         isLaborSplitEnabled: false,
@@ -119,7 +114,7 @@ describe("useEstimateVisibility", () => {
     const { result } = renderHook(() => useEstimateVisibility({
       items, qualityFilter: "to_price", qualityFlagsByItemId: { missing: ["missing_price"] }, marginMultiplier: 1, discountCents: 0,
       taxRateBp: 2_000, laborRateById: new Map(), isLaborSplitEnabled: false,
-      sectionCalculation: { marginMode: "fixed", marginTiers: [], globalCoefficient: 1, discountMode: "simple", discountStepsBp: [], calcEngineVersion: 1 },
+      sectionCalculation: { marginMode: "fixed" },
     }));
     expect([...result.current.visibleLineIds].sort()).toEqual(["missing", "not-priced"]);
   });
@@ -151,22 +146,18 @@ describe("useEstimateVisibility", () => {
     };
     const calculation = {
       marginMode: "fixed" as const,
-      marginTiers: [],
-      globalCoefficient: 1.1,
-      discountMode: "simple" as const,
-      discountStepsBp: [],
     };
 
     const legacy = renderHook(() =>
       useEstimateVisibility({
         ...base,
-        sectionCalculation: { ...calculation, calcEngineVersion: 1 },
+        sectionCalculation: calculation,
       })
     );
     const fromStoredAmounts = renderHook(() =>
       useEstimateVisibility({
         ...base,
-        sectionCalculation: { ...calculation, calcEngineVersion: 1, useStoredLineAmounts: true },
+        sectionCalculation: { ...calculation, useStoredLineAmounts: true },
       })
     );
 

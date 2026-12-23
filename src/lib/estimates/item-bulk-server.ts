@@ -32,12 +32,7 @@ export async function bulkUpdateEstimateItems(
   const { version } = await getVersionAccessOrThrow(supabase, versionId, context);
 
   assertDraftStatus(version.status);
-  await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  await assertDraftLockOwnedByCurrentUser({ ...context, versionId });
   assertVersionConcurrencyToken(version.updated_at, concurrencyToken);
 
   // Nothing to write: the checks above are the whole call (the takeoff apply uses it

@@ -59,8 +59,6 @@ export const CONSULTATION_LINE_TEMPLATE_MAX = 300;
 
 export const CONSULTATION_MESSAGE_FIELDS = ["affaire", "fournisseur", "lignes", "livraison"] as const;
 export const CONSULTATION_LINE_FIELDS = ["quantité", "désignation", "référence", "ligne", "conditionnement"] as const;
-export type ConsultationMessageField = (typeof CONSULTATION_MESSAGE_FIELDS)[number];
-export type ConsultationLineField = (typeof CONSULTATION_LINE_FIELDS)[number];
 type TemplateKind = "message" | "line";
 
 const FIELDS: Record<TemplateKind, readonly string[]> = {

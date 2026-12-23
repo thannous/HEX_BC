@@ -17,7 +17,6 @@ export const CURRENT_ESTIMATE_SEAL_PAYLOAD_VERSION = 4;
  * Il n'existe pas de « charge 5 » : 5 reste le marqueur du sceau lié à l'offre.
  */
 export const ENGINE_V3_ESTIMATE_SEAL_PAYLOAD_VERSION = 6;
-export const UNIFIED_ESTIMATE_SEAL_PAYLOAD_VERSION = 3;
 export const PREVIOUS_ESTIMATE_SEAL_PAYLOAD_VERSION = 2;
 export const LEGACY_ESTIMATE_SEAL_PAYLOAD_VERSION = 1;
 

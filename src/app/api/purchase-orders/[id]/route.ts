@@ -3,13 +3,9 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { jsonApiError } from "@/lib/http/api-response";
 import { drainProcurementStorageCleanupOutbox } from "@/lib/procurement/storage-cleanup-outbox";
-import {
-  canWritePurchaseOrders,
-  getAccessiblePurchaseOrderOrNull,
-} from "@/lib/purchase-orders/access";
 import { computeTotalsFromInputs, OrderTotalNegativeError } from "@/lib/order-calculations";
 import { updatePurchaseOrderSchema, purchaseOrderWriteReceiptSchema } from "@/lib/purchase-orders/schemas";
-import type { OrderStatus } from "@/lib/purchase-orders/lifecycle";
+import { readWritablePurchaseOrder } from "@/lib/purchase-orders/writable-order-server";
 import { purchaseOrderInputError, purchaseOrderWriteError, toPurchaseOrderLinePayload } from "@/lib/purchase-orders/write";
 import type { Json } from "@/types/database";
 
@@ -29,36 +25,12 @@ export async function PUT(
     return jsonApiError(error);
   }
 
-  const { supabase, userId, tenantId } = context;
+  const { supabase } = context;
 
-  const existingOrder = await getAccessiblePurchaseOrderOrNull<{
-    id: string;
-    status: OrderStatus;
-    tenant_id: string;
-  }>(supabase, id, "id, status, tenant_id");
+  const { order, response } = await readWritablePurchaseOrder(context, id);
+  if (response) return response;
 
-  if (!existingOrder) {
-    return NextResponse.json(
-      { error: "Bon de commande introuvable." },
-      { status: 404 }
-    );
-  }
-
-  if (existingOrder.tenant_id !== tenantId) {
-    return NextResponse.json(
-      { error: "Bon de commande introuvable." },
-      { status: 404 }
-    );
-  }
-
-  if (!(await canWritePurchaseOrders(supabase, userId, existingOrder.tenant_id))) {
-    return NextResponse.json(
-      { error: "Cette action est réservée aux administrateurs et aux chiffreurs." },
-      { status: 403 }
-    );
-  }
-
-  if (existingOrder.status !== "draft") {
+  if (order.status !== "draft") {
     return NextResponse.json(
       { error: "Seuls les bons de commande en brouillon peuvent être modifiés." },
       { status: 403 }
@@ -121,36 +93,12 @@ export async function DELETE(
     return jsonApiError(error);
   }
 
-  const { supabase, userId, tenantId } = context;
+  const { supabase } = context;
 
-  const existingOrder = await getAccessiblePurchaseOrderOrNull<{
-    id: string;
-    status: OrderStatus;
-    tenant_id: string;
-  }>(supabase, id, "id, status, tenant_id");
+  const { order, response } = await readWritablePurchaseOrder(context, id);
+  if (response) return response;
 
-  if (!existingOrder) {
-    return NextResponse.json(
-      { error: "Bon de commande introuvable." },
-      { status: 404 }
-    );
-  }
-
-  if (existingOrder.tenant_id !== tenantId) {
-    return NextResponse.json(
-      { error: "Bon de commande introuvable." },
-      { status: 404 }
-    );
-  }
-
-  if (!(await canWritePurchaseOrders(supabase, userId, existingOrder.tenant_id))) {
-    return NextResponse.json(
-      { error: "Cette action est réservée aux administrateurs et aux chiffreurs." },
-      { status: 403 }
-    );
-  }
-
-  if (existingOrder.status !== "draft") {
+  if (order.status !== "draft") {
     return NextResponse.json(
       { error: "Seuls les bons de commande en brouillon peuvent être supprimés." },
       { status: 403 }
@@ -175,13 +123,13 @@ export async function DELETE(
 
   try {
     await drainProcurementStorageCleanupOutbox({
-      tenantId: existingOrder.tenant_id,
+      tenantId: order.tenant_id,
       limit: 25,
     });
   } catch (error) {
     console.error("Purchase order Storage cleanup drain failed", {
       orderId: id,
-      tenantId: existingOrder.tenant_id,
+      tenantId: order.tenant_id,
       error,
     });
   }

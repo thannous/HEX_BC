@@ -5,7 +5,10 @@ import { useEstimateEditorItemsOperation } from "@/hooks/useEstimateEditorItemsO
 
 import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
 
-import type { EstimateEditorHistoryCommand } from "@/hooks/useEstimateEditorHistoryController";
+import type {
+  EstimateEditorHistoryCommand,
+  EstimateEditorHistoryCommandContext,
+} from "@/hooks/useEstimateEditorHistoryController";
 import { moveEstimateItem, reorderEstimateItems } from "@/lib/estimates/items-client";
 import {
   applyInterParentMoveOptimistically,
@@ -15,6 +18,32 @@ import {
   type EstimateItemMovePayload,
   type EstimateVersionRow,
 } from "@/lib/estimates/editor-items";
+import { orderedChildIds } from "@/lib/estimates/editor-item-tree";
+import { resolveActionError } from "@/lib/estimates/editor-presentation";
+
+function hasPendingCreation(items: readonly EditorEstimateItem[], ids: readonly string[]) {
+  const wantedIds = new Set(ids);
+  return items.some((item) =>
+    wantedIds.has(item.id) && (isPendingCreateEstimateItem(item) || isTempEstimateItemId(item.id)));
+}
+
+function withChildOrder(items: EditorEstimateItem[], parentId: string | null, orderedIds: readonly string[]) {
+  const positionById = new Map(orderedIds.map((id, index) => [id, index + 1]));
+  return items.map((item) => {
+    const position = item.parent_id === parentId ? positionById.get(item.id) : undefined;
+    return position === undefined ? item : { ...item, position };
+  });
+}
+
+function persistMoveItem(versionId: string, move: EstimateItemMovePayload) {
+  return moveEstimateItem(versionId, {
+    item_id: move.itemId,
+    from_parent_id: move.fromParentId,
+    to_parent_id: move.toParentId,
+    ordered_source_ids: move.orderedSourceIds,
+    ordered_target_ids: move.orderedTargetIds,
+  });
+}
 
 type EstimateEditorOrderingControllerInput = {
   document?: EstimateEditorDocument;
@@ -44,17 +73,37 @@ export function useEstimateEditorOrderingController({
   const { beginItemsOperation, isItemsOperationCurrent, rollbackItems, acceptItemsReceipt } = useEstimateEditorItemsOperation({
     document, getItemsSnapshot, setItems,
   });
-  const persistMoveItem = useCallback(
-    async (versionId: string, move: EstimateItemMovePayload) => {
-      return moveEstimateItem(versionId, {
-        item_id: move.itemId,
-        from_parent_id: move.fromParentId,
-        to_parent_id: move.toParentId,
-        ordered_source_ids: move.orderedSourceIds,
-        ordered_target_ids: move.orderedTargetIds,
-      });
+  /** Undo or redo: optimistic rows, write, receipt; rolls back and rethrows, or answers false for a superseded command. */
+  const replay = useCallback(
+    async (
+      context: EstimateEditorHistoryCommandContext | undefined,
+      update: (items: EditorEstimateItem[]) => EditorEstimateItem[],
+      send: (versionId: string) => ReturnType<typeof moveEstimateItem | typeof reorderEstimateItems>
+    ) => {
+      const currentVersion = getVersionSnapshot();
+      if (!currentVersion) throw new Error("Version introuvable.");
+      const operation = beginItemsOperation(update(getItemsSnapshot()));
+      if (!isItemsOperationCurrent(operation)) return false;
+      try {
+        const receipt = await send(currentVersion.id);
+        if (!isItemsOperationCurrent(operation) || (context && !context.isCurrentScope())) return false;
+        if (!acceptItemsReceipt(operation, { version: receipt.versionToken })) return false;
+        setTotalsOutOfSync(false);
+      } catch (error) {
+        if (!isItemsOperationCurrent(operation) || (context && !context.isCurrentScope())) return false;
+        rollbackItems(operation);
+        throw error;
+      }
     },
-    []
+    [
+      acceptItemsReceipt,
+      beginItemsOperation,
+      getItemsSnapshot,
+      getVersionSnapshot,
+      isItemsOperationCurrent,
+      rollbackItems,
+      setTotalsOutOfSync,
+    ]
   );
 
   const reorder = useCallback(
@@ -65,33 +114,17 @@ export function useEstimateEditorOrderingController({
       }
 
       const snapshot = getItemsSnapshot();
-      const hasPendingCreation = orderedIds.some((id) => {
-        const item = snapshot.find((candidate) => candidate.id === id);
-        return Boolean(
-          item &&
-            (isPendingCreateEstimateItem(item) ||
-              isTempEstimateItemId(item.id))
-        );
-      });
-      if (hasPendingCreation) {
+      if (hasPendingCreation(snapshot, orderedIds)) {
         reportError(
           "Impossible de réordonner tant que des éléments en création ne sont pas synchronisés."
         );
         return;
       }
 
-      const previousOrderedIds = snapshot
-        .filter((item) => item.parent_id === parentId)
-        .sort((left, right) => left.position - right.position)
-        .map((item) => item.id);
+      const previousOrderedIds = orderedChildIds(snapshot, parentId);
       if (previousOrderedIds.join("|") === orderedIds.join("|")) return;
 
-      const updated = snapshot.map((item) => {
-        if (item.parent_id !== parentId) return item;
-        const index = orderedIds.indexOf(item.id);
-        return index === -1 ? item : { ...item, position: index + 1 };
-      });
-      const operation = beginItemsOperation(updated);
+      const operation = beginItemsOperation(withChildOrder(snapshot, parentId, orderedIds));
       if (!isItemsOperationCurrent(operation)) return;
 
       const versionSnapshot = getVersionSnapshot();
@@ -107,66 +140,15 @@ export function useEstimateEditorOrderingController({
         if (!isItemsOperationCurrent(operation) || getVersionSnapshot()?.id !== targetVersionId) return;
         if (!acceptItemsReceipt(operation, { version: receipt.versionToken })) return;
 
+        const replayOrder = (ids: string[]): EstimateEditorHistoryCommand["undo"] => (context) => replay(
+          context,
+          (items) => withChildOrder(items, parentId, ids),
+          (versionId) => reorderEstimateItems(versionId, parentId, ids)
+        );
         pushHistoryCommand({
           label: "reorder",
-          undo: async (context) => {
-            const currentVersion = getVersionSnapshot();
-            if (!currentVersion) throw new Error("Version introuvable.");
-            const undoSnapshot = getItemsSnapshot();
-            const undoOperation = beginItemsOperation(
-              undoSnapshot.map((item) => {
-                if (item.parent_id !== parentId) return item;
-                const index = previousOrderedIds.indexOf(item.id);
-                return index === -1
-                  ? item
-                  : { ...item, position: index + 1 };
-              })
-            );
-            if (!isItemsOperationCurrent(undoOperation)) return false;
-            try {
-              const receipt = await reorderEstimateItems(
-                currentVersion.id,
-                parentId,
-                previousOrderedIds
-              );
-              if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
-              if (!acceptItemsReceipt(undoOperation, { version: receipt.versionToken })) return false;
-              setTotalsOutOfSync(false);
-            } catch (error) {
-              if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
-              rollbackItems(undoOperation);
-              throw error;
-            }
-          },
-          redo: async (context) => {
-            const currentVersion = getVersionSnapshot();
-            if (!currentVersion) throw new Error("Version introuvable.");
-            const redoSnapshot = getItemsSnapshot();
-            const redoOperation = beginItemsOperation(
-              redoSnapshot.map((item) => {
-                if (item.parent_id !== parentId) return item;
-                const index = orderedIds.indexOf(item.id);
-                return index === -1
-                  ? item
-                  : { ...item, position: index + 1 };
-              })
-            );
-            if (!isItemsOperationCurrent(redoOperation)) return false;
-            try {
-              const receipt = await reorderEstimateItems(
-                currentVersion.id,
-                parentId,
-                orderedIds
-              );
-              if (!isItemsOperationCurrent(redoOperation) || (context && !context.isCurrentScope())) return false;
-              if (!acceptItemsReceipt(redoOperation, { version: receipt.versionToken })) return false;
-              setTotalsOutOfSync(false);
-            } catch (error) {
-              if (!isItemsOperationCurrent(redoOperation) || (context && !context.isCurrentScope())) return false;
-              rollbackItems(redoOperation);
-              throw error;
-            }
-          },
+          undo: replayOrder(previousOrderedIds),
+          redo: replayOrder(orderedIds),
         });
       } catch {
         if (!isItemsOperationCurrent(operation) || getVersionSnapshot()?.id !== targetVersionId) return;
@@ -184,8 +166,8 @@ export function useEstimateEditorOrderingController({
       acceptItemsReceipt,
       beginItemsOperation,
       isItemsOperationCurrent,
+      replay,
       rollbackItems,
-      setTotalsOutOfSync,
     ]
   );
 
@@ -207,19 +189,7 @@ export function useEstimateEditorOrderingController({
       }
 
       const snapshot = getItemsSnapshot();
-      const hasPendingCreation = [
-        itemId,
-        ...orderedSourceIds,
-        ...orderedTargetIds,
-      ].some((id) => {
-        const item = snapshot.find((candidate) => candidate.id === id);
-        return Boolean(
-          item &&
-            (isPendingCreateEstimateItem(item) ||
-              isTempEstimateItemId(item.id))
-        );
-      });
-      if (hasPendingCreation) {
+      if (hasPendingCreation(snapshot, [itemId, ...orderedSourceIds, ...orderedTargetIds])) {
         reportError(
           "Impossible de déplacer tant que des éléments en création ne sont pas synchronisés."
         );
@@ -228,14 +198,8 @@ export function useEstimateEditorOrderingController({
 
       const movedItem = snapshot.find((item) => item.id === itemId);
       if (!movedItem) return;
-      const previousSourceOrderedIds = snapshot
-        .filter((item) => item.parent_id === fromParentId)
-        .sort((left, right) => left.position - right.position)
-        .map((item) => item.id);
-      const previousTargetOrderedIds = snapshot
-        .filter((item) => item.parent_id === toParentId)
-        .sort((left, right) => left.position - right.position)
-        .map((item) => item.id);
+      const previousSourceOrderedIds = orderedChildIds(snapshot, fromParentId);
+      const previousTargetOrderedIds = orderedChildIds(snapshot, toParentId);
 
       const movePayload: EstimateItemMovePayload = {
         itemId,
@@ -289,60 +253,20 @@ export function useEstimateEditorOrderingController({
         if (!isItemsOperationCurrent(operation) || getVersionSnapshot()?.id !== targetVersionId) return;
         if (!acceptItemsReceipt(operation, { version: receipt.versionToken })) return;
         setTotalsOutOfSync(false);
+        const replayMove = (payload: EstimateItemMovePayload): EstimateEditorHistoryCommand["undo"] => (context) => replay(
+          context,
+          (items) => applyInterParentMoveOptimistically(items, payload),
+          (versionId) => persistMoveItem(versionId, payload)
+        );
         pushHistoryCommand({
           label: "move-item",
-          undo: async (context) => {
-            const currentVersion = getVersionSnapshot();
-            if (!currentVersion) throw new Error("Version introuvable.");
-            const undoSnapshot = getItemsSnapshot();
-            const undoOperation = beginItemsOperation(
-              applyInterParentMoveOptimistically(
-                undoSnapshot,
-                undoMovePayload
-              )
-            );
-            if (!isItemsOperationCurrent(undoOperation)) return false;
-            try {
-              const receipt = await persistMoveItem(currentVersion.id, undoMovePayload);
-              if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
-              if (!acceptItemsReceipt(undoOperation, { version: receipt.versionToken })) return false;
-              setTotalsOutOfSync(false);
-            } catch (error) {
-              if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
-              rollbackItems(undoOperation);
-              throw error;
-            }
-          },
-          redo: async (context) => {
-            const currentVersion = getVersionSnapshot();
-            if (!currentVersion) throw new Error("Version introuvable.");
-            const redoSnapshot = getItemsSnapshot();
-            const redoOperation = beginItemsOperation(
-              applyInterParentMoveOptimistically(redoSnapshot, movePayload)
-            );
-            if (!isItemsOperationCurrent(redoOperation)) return false;
-            try {
-              const receipt = await persistMoveItem(currentVersion.id, movePayload);
-              if (!isItemsOperationCurrent(redoOperation) || (context && !context.isCurrentScope())) return false;
-              if (!acceptItemsReceipt(redoOperation, { version: receipt.versionToken })) return false;
-              setTotalsOutOfSync(false);
-            } catch (error) {
-              if (!isItemsOperationCurrent(redoOperation) || (context && !context.isCurrentScope())) return false;
-              rollbackItems(redoOperation);
-              throw error;
-            }
-          },
+          undo: replayMove(undoMovePayload),
+          redo: replayMove(movePayload),
         });
       } catch (error) {
         if (!isItemsOperationCurrent(operation) || getVersionSnapshot()?.id !== targetVersionId) return;
         rollbackItems(operation);
-        reportError(
-          resolveErrorMessage(
-            error instanceof Error
-              ? error.message
-              : "Impossible de déplacer l'élément."
-          )
-        );
+        reportError(resolveActionError(error, "Impossible de déplacer l'élément.", resolveErrorMessage));
       }
     },
     [
@@ -350,9 +274,9 @@ export function useEstimateEditorOrderingController({
       getVersionSnapshot,
       isMutationBlocked,
       mutationBlockedMessage,
-      persistMoveItem,
       pushHistoryCommand,
       reorder,
+      replay,
       reportError,
       resolveErrorMessage,
       acceptItemsReceipt,

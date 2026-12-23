@@ -511,12 +511,7 @@ export async function trackCorrection(input: {
   );
   assertDraftStatus(version.status);
 
-  await assertDraftLockOwnedByCurrentUser({
-    supabase: context.supabase,
-    tenantId: context.tenantId,
-    userId: context.userId,
-    versionId: input.versionId,
-  });
+  await assertDraftLockOwnedByCurrentUser({ ...context, versionId: input.versionId });
 
   const allowedRuleIds = await loadAllowedRuleIdsForTracking({
     context,

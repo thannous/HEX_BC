@@ -775,6 +775,37 @@ export function buildTakeoffRiskCandidates(
   };
 }
 
+/** The row of an alert as the radar and the direction dashboard read it, for normalizeRiskAlertRow. */
+export const ESTIMATE_RISK_ALERTS_SELECT = [
+  "id",
+  "created_at",
+  "updated_at",
+  "tenant_id",
+  "project_id",
+  "version_id",
+  "takeoff_job_id",
+  "scope_type",
+  "scope_ref",
+  "scope_id",
+  "scope_label",
+  "cause_code",
+  "severity",
+  "status",
+  "risk_score",
+  "margin_bucket",
+  "line_id",
+  "lot_id",
+  "reason_labels",
+  "provenance",
+  "metadata",
+  "review_note",
+  "reviewed_at",
+  "reviewed_by",
+  "is_active",
+  "first_detected_at",
+  "last_detected_at",
+].join(", ");
+
 export function normalizeRiskAlertRow(
   row: Record<string, unknown>
 ): TakeoffRiskAlert | null {

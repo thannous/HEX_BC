@@ -1,15 +1,6 @@
-import type { EstimateVersionView } from "@/lib/estimates/editor-items";
 import { CONNECTION_LOST_MESSAGE, isConnectionFailure, OUTCOME_UNKNOWN_MESSAGE } from "@/lib/http/user-error-message";
 
-/** What the estimate editor shows of its data: the project's name, the last save, a copy target, an action's error. */
-
-export function getProjectName(
-  value: EstimateVersionView["estimate_projects"]
-) {
-  if (!value) return "";
-  if (Array.isArray(value)) return value[0]?.name ?? "";
-  return value.name ?? "";
-}
+/** What the estimate editor shows of its data: the last save, a copy target, an action's error. */
 
 export function resolveLatestSavedAt(
   first: string | null | undefined,
@@ -43,4 +34,12 @@ export function resolveEstimateActionError(message: string, connectionLost: stri
 /** For what adds lines without a key: after a cut, the lines may be there, and adding them again would double the price. */
 export function resolveEstimateCreationError(message: string) {
   return resolveEstimateActionError(message, OUTCOME_UNKNOWN_MESSAGE);
+}
+
+export function resolveActionError(
+  error: unknown,
+  fallback: string,
+  resolveErrorMessage: (message: string) => string
+) {
+  return resolveErrorMessage(error instanceof Error ? error.message : fallback);
 }

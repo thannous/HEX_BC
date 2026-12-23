@@ -64,7 +64,6 @@ export {
   ESTIMATE_GATING_FLAG_KEYS,
   ESTIMATE_GATING_FLAG_META,
   type EstimateGatingFlagKey,
-  type EstimateGatingFlagMeta,
   type EstimateGatingSeverity,
 } from "@/lib/estimates/gating-policy";
 

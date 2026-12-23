@@ -1,20 +1,14 @@
 import {
-  type JsonRecord,
   toNumber,
   getRootPayload,
   extractEntity,
   libraryListPath,
   parseLibraryList,
-  pickRecordArray,
 } from "@/lib/estimates/client-json";
 import { jsonRequest } from "@/lib/estimates/client-http";
 import { requestJson } from "@/lib/estimates/client-requests";
 import { type EstimateItem, parseEstimateItems } from "@/lib/estimates/editor-read-client";
-import type { Database } from "@/types/database";
 import { isRecord, toNonEmptyString } from "@/lib/value-guards";
-
-type EstimateTemplateItem =
-  Database["public"]["Tables"]["estimate_template_items"]["Row"];
 
 export type EstimateTemplateSummary = {
   id: string;
@@ -25,10 +19,6 @@ export type EstimateTemplateSummary = {
   createdAt: string;
   updatedAt: string;
   itemCount: number;
-};
-
-export type EstimateTemplateDetail = EstimateTemplateSummary & {
-  items: EstimateTemplateItem[];
 };
 
 export type CreateEstimateTemplatePayload = {
@@ -97,24 +87,6 @@ function parseEstimateTemplateSummaryEntity(
   };
 }
 
-function parseEstimateTemplateDetail(payload: unknown): EstimateTemplateDetail {
-  const root = getRootPayload(payload);
-  const templateEntity = extractEntity(root, ["template"]);
-  const summary = parseEstimateTemplateSummaryEntity(templateEntity);
-  if (!summary) {
-    throw new Error("Impossible de récupérer le template.");
-  }
-
-  const items = pickRecordArray<EstimateTemplateItem>(
-    (templateEntity as JsonRecord | null)?.items ?? (isRecord(root) ? root.items : null)
-  );
-
-  return {
-    ...summary,
-    items,
-  };
-}
-
 function parseInstantiateTemplateResult(payload: unknown) {
   const root = getRootPayload(payload);
   if (!isRecord(root)) {
@@ -180,20 +152,6 @@ export async function fetchEstimateTemplates(options?: {
   );
 
   return parseLibraryList(payload, "templates", parseEstimateTemplateSummaryEntity);
-}
-
-export async function fetchEstimateTemplate(
-  templateId: string
-): Promise<EstimateTemplateDetail> {
-  const payload = await requestJson<unknown>(
-    `/api/estimates/templates/${templateId}`,
-    {
-      method: "GET",
-    },
-    "Impossible de charger le template."
-  );
-
-  return parseEstimateTemplateDetail(payload);
 }
 
 export async function createEstimateTemplate(

@@ -85,4 +85,4 @@ export function isAssistantShortcut(event: ShortcutEvent) {
   return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "j";
 }
 
-export { modalDialogOpen, OPEN_MODAL_SELECTOR } from "@/lib/modal-dialog";
+export { modalDialogOpen } from "@/lib/modal-dialog";

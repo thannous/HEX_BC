@@ -135,9 +135,9 @@ type Phase = "idle" | "reading" | "choosing-columns" | "changing-catalogue" | "i
 type Mode = "articles" | "supplier-references";
 type Report = CostingWorkbookImportReport | CostingWorkbookSupplierReferenceReport;
 type Replacement = {
-  rows: CostingWorkbookRows; name: string; replay?: ReturnType<typeof reapplyWorkbookJournal>;
+  rows: CostingWorkbookRows; replay?: ReturnType<typeof reapplyWorkbookJournal>;
   /** The file the rows come from: kept to read its other sheets once it replaces the one on screen. */
-  file?: File;
+  file: File;
   /** Another sheet of the file on screen, not another file: the question before losing work says so. */
   sheetChange?: boolean;
 };
@@ -190,11 +190,12 @@ export function CostingWorkbookImport({
   const [columnPreferences, setColumnPreferences, columnsChosen] = useWorkbookColumnPreferences(profile?.id);
   const [mode, setMode] = useState<Mode>("articles");
   const modeRef = useRef<Mode>("articles");
-  const [fileName, setFileName] = useState<string | null>(null);
-  /** The file on screen, kept to read another of its sheets: set only when a file replaces it, never on a cancel. */
-  const fileRef = useRef<File | null>(null);
-  /** The same file, for the other sheets the import reads beside the articles (dated prices, kits). */
+  /**
+   * The file on screen, kept to read another of its sheets, and those the import reads beside the articles (dated
+   * prices, kits): set only when a file replaces it, never on a cancel.
+   */
   const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const fileName = sourceFile?.name ?? null;
   const [recognised, setRecognised] = useState<RecognisedColumn[]>([]);
   /** Columns left to the office at load because several headers of the file could be them. */
   const [undecided, setUndecided] = useState<CostingWorkbookCompetingHeaders[]>([]);
@@ -238,7 +239,6 @@ export function CostingWorkbookImport({
   const [notice, setNotice] = useState<string | null>(null);
   const [skippedCorrections, setSkippedCorrections] = useState<SkippedCorrection[]>([]);
   const [rejectedWorkbookEdits, setRejectedWorkbookEdits] = useState<RejectedWorkbookEdit[]>([]);
-  const fileNameRef = useRef<string | null>(null);
   const sheetNameRef = useRef<string>(COSTING_WORKBOOK_SHEET);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const correctionsInputRef = useRef<HTMLInputElement>(null);
@@ -366,13 +366,13 @@ export function CostingWorkbookImport({
               : undefined,
           }),
         // Kept with a confirmed import, so that the office recognises it among its imports.
-        source_name: confirm ? fileNameRef.current?.slice(0, 255) : undefined,
+        source_name: confirm ? fileName?.slice(0, 255) : undefined,
         // The server then refuses, as this screen does, a costing-shaped sheet whose « Type_ligne » is missing.
         layout: costingShapeRef.current ? "costing" : "list",
       }, sheetNameRef.current);
     } catch (bodyError) {
       const message = bodyError instanceof CostingWorkbookFileError ? bodyError.message : UNREADABLE_FILE;
-      return { ok: false, aborted: false, message, retry: false, stale: false, code: null, lost: false };
+      return { ok: false, aborted: false, message, retry: false, code: null, lost: false };
     }
     try {
       const response = await fetch(forSuppliers ? ENDPOINT + "/supplier-references" : ENDPOINT, {
@@ -391,10 +391,10 @@ export function CostingWorkbookImport({
       } else if (isReport(data)) {
         return { ok: true, report: data };
       }
-      return { ok: false, aborted: false, message: "Réponse inattendue du serveur. Réessayez dans un instant.", retry: true, stale: false, code: null, lost: true };
+      return { ok: false, aborted: false, message: "Réponse inattendue du serveur. Réessayez dans un instant.", retry: true, code: null, lost: true };
     } catch {
       if (signal?.aborted) return { ok: false, aborted: true };
-      return { ok: false, aborted: false, message: NETWORK_FAILURE, retry: true, stale: false, code: null, lost: true };
+      return { ok: false, aborted: false, message: NETWORK_FAILURE, retry: true, code: null, lost: true };
     }
   }
 
@@ -533,13 +533,12 @@ export function CostingWorkbookImport({
     // A preview is drawn from the rows: once they lose a required column (a header mapping undone), the one on
     // screen can no longer be read against them, and the next answer is the format refusal. Otherwise it stays until
     // the new one replaces it, a row set aside or taken back included: the office keeps its place in the table.
-    const canKeepPreview = readable;
     function showPreview() {
       onApply?.();
       advanceRevision();
       setDuplicateSearch(null);
       setEdits(nextEdits);
-      setPreviews((previous) => (canKeepPreview ? { [mode]: previous[mode] } : {}));
+      setPreviews((previous) => (readable ? { [mode]: previous[mode] } : {}));
       setResults({});
       runPreview(mode, nextRows, supplyTypeChoices, supplyTypeRows, { coalesce: true });
     }
@@ -614,7 +613,7 @@ export function CostingWorkbookImport({
     setPhase("reading");
     try {
       const next: Replacement = {
-        rows: await readCostingWorkbookFile(await file.arrayBuffer(), wanted), name: file.name, sheetChange: wanted !== undefined, file,
+        rows: await readCostingWorkbookFile(await file.arrayBuffer(), wanted), sheetChange: wanted !== undefined, file,
       };
       if (!isCurrentRevision(expected)) return;
       // A corrections file exported from here has its own button: read as a workbook, it would replace the preview.
@@ -662,10 +661,9 @@ export function CostingWorkbookImport({
   }, [fileTicket, visible, canImport, profile, locked, editorDirty, replacement, recapOpen]);
 
   function chooseSheet(wanted: string) {
-    const file = fileRef.current;
-    if (!file || wanted === sheet?.name || locked || editorDirty || phaseRef.current !== "idle" || previewQueue.isPending()) return;
+    if (!sourceFile || wanted === sheet?.name || locked || editorDirty || phaseRef.current !== "idle" || previewQueue.isPending()) return;
     setError(null);
-    void loadWorkbook(file, wanted);
+    void loadWorkbook(sourceFile, wanted);
   }
 
   /**
@@ -683,11 +681,12 @@ export function CostingWorkbookImport({
   }
 
   function configureWorkbook(next: Replacement, keep: boolean) {
-    if (mode === "articles" && offerColumnChoice(
-      next.name, next.rows, applyWorkbookFileEdits(next.rows, startingEdits(next, keep).edits),
-      () => replaceWorkbook(next, keep),
-    )) return;
-    replaceWorkbook(next, keep);
+    const start = startingEdits(next, keep);
+    const show = () => replaceWorkbook(next, keep, start);
+    // The corrected sheet is built for the display dialog alone: not once a display is chosen.
+    if (mode === "articles" && !columnsChosen
+      && offerColumnChoice(next.file.name, next.rows, applyWorkbookFileEdits(next.rows, start.edits), show)) return;
+    show();
   }
 
   /** The display dialog, on a first workbook only: once a display is chosen, a workbook goes straight to its preview. */
@@ -704,23 +703,20 @@ export function CostingWorkbookImport({
     return true;
   }
 
-  function replaceWorkbook(next: Replacement, keep: boolean) {
+  function replaceWorkbook(
+    next: Replacement, keep: boolean,
+    { edits: nextEdits, recognised: nextRecognised, undecided: nextUndecided }: ReturnType<typeof startingEdits>,
+  ) {
     const reapplied = keep ? next.replay : undefined;
     const kept = reapplied?.edits ?? [];
-    const { edits: nextEdits, recognised: nextRecognised, undecided: nextUndecided } = startingEdits(next, keep);
     if (layoutWorkbook.current !== next.rows) layoutWorkbook.current = null;
     advanceRevision();
     setReplacement(null);
     setColumnChoice(null);
     setBaseRows(next.rows);
-    setFileName(next.name);
+    setSourceFile(next.file);
     setFileGeneration((current) => current + 1);
     assistant.loadProviders();
-    fileNameRef.current = next.name;
-    if (next.file) {
-      fileRef.current = next.file;
-      setSourceFile(next.file);
-    }
     sheetNameRef.current = workbookFileSheet(next.rows)?.name ?? COSTING_WORKBOOK_SHEET;
     costingShapeRef.current = workbookFileCostingShape(next.rows);
     setCostingShape(costingShapeRef.current);
@@ -809,7 +805,7 @@ export function CostingWorkbookImport({
     setSkippedCorrections([]);
     // A write can change the catalogue that the other mode's preview was based on.
     setPreviews({ [mode]: preview });
-    const startedImport = `l’import « ${fileNameRef.current ?? "sans nom"} » lancé à ${IMPORT_HOUR.format(new Date())}`;
+    const startedImport = `l’import « ${fileName ?? "sans nom"} » lancé à ${IMPORT_HOUR.format(new Date())}`;
     const outcome = await send(mode, rows, true, {
       selectedRows,
       expectedTenantId,
@@ -1221,10 +1217,10 @@ export function CostingWorkbookImport({
       ) : (
         <Alert variant="warning">Seuls les administrateurs et les ingénieurs peuvent importer un classeur d’articles.</Alert>
       )}
-      {canImport && baseRows && sourceFile && fileName ? (
+      {canImport && sourceFile ? (
         <>
-          <WorkbookPurchasesPanel file={sourceFile} fileName={fileName} disabled={phase === "importing"} />
-          <WorkbookKitsPanel file={sourceFile} fileName={fileName} disabled={phase === "importing"} />
+          <WorkbookPurchasesPanel file={sourceFile} fileName={sourceFile.name} disabled={phase === "importing"} />
+          <WorkbookKitsPanel file={sourceFile} fileName={sourceFile.name} disabled={phase === "importing"} />
         </>
       ) : null}
       {canImport && rows && originalRows && inspection ? (

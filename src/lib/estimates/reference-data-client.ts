@@ -4,35 +4,11 @@ import { requestJson } from "@/lib/estimates/client-requests";
 import type { Database } from "@/types/database";
 import type { LaborRole } from "@/lib/estimates/editor-items";
 
-type EstimateCategory =
-  Database["public"]["Tables"]["estimate_categories"]["Row"];
-
 type MarginTier = Database["public"]["Tables"]["margin_tiers"]["Row"];
 type SuggestionRule =
   Database["public"]["Tables"]["estimate_suggestion_rules"]["Row"];
 
 export type SuggestionRuleFeedback = "accept" | "reject";
-
-export async function createEstimateCategory(
-  versionId: string,
-  category: Pick<
-    Database["public"]["Tables"]["estimate_categories"]["Insert"],
-    "name" | "color" | "position"
-  >
-): Promise<EstimateCategory> {
-  const payload = await requestJson<unknown>(
-    `/api/estimates/${versionId}/categories`,
-    jsonRequest("POST", category),
-    "Impossible de créer la catégorie."
-  );
-
-  const entity = extractEntity(payload, ["category", "item"]);
-  if (!entity) {
-    throw new Error("Impossible de créer la catégorie.");
-  }
-
-  return entity as EstimateCategory;
-}
 
 export async function createEstimateLaborRole(
   versionId: string,

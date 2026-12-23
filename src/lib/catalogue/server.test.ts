@@ -12,8 +12,14 @@ vi.mock("@/lib/supabase/server", () => ({
 import { POST as postPrices } from "@/app/api/prices/route";
 import {
   bulkCreateSupplierPricesAtomic,
+  createCatalogueItem,
   createMissingPriceImportEntities,
+  deleteCatalogueItem,
+  deleteMaterialIndex,
+  deleteSupplierPrice,
   linkMappedRowsToCatalogue,
+  updateCatalogueItem,
+  updateMaterialIndex,
 } from "@/lib/catalogue/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -316,6 +322,63 @@ describe("catalogue server regressions", () => {
     expect(insertedPayloads).toEqual([]);
     expect(result.created_catalogue_count).toBe(0);
     expect(result.linked_count).toBe(1);
+  });
+
+  /** One table that answers a write as PostgREST does: a column it lacks and an emptied required date are refused. */
+  function stubTable(missing: string) {
+    const stored: unknown[] = [];
+    const write = (payload: Record<string, unknown>) => {
+      const error = missing in payload
+        ? { code: "PGRST204", message: `Could not find the '${missing}' column of 'products' in the schema cache` }
+        : payload.index_date === null
+          ? { code: "23502", message: 'null value in column "index_date" of relation "material_indices" violates not-null constraint' }
+          : null;
+      if (!error) stored.push({ ...payload });
+      const result = Promise.resolve({ data: error ? null : { id: PRODUCT_ID, ...payload }, error });
+      return { select: () => ({ single: () => result, maybeSingle: () => result }) };
+    };
+    vi.mocked(createSupabaseServerClient).mockResolvedValue({
+      ...createAuthenticatedSupabaseBase(),
+      from: () => ({ insert: write, update: (payload: Record<string, unknown>) => ({ eq: () => write(payload) }) }),
+    } as never);
+    return stored;
+  }
+
+  it("keeps the stored date of a material index whose date is emptied", async () => {
+    const stored = stubTable("tax_rate_bp");
+    await updateMaterialIndex({ action: "update", id: PRODUCT_ID, item: { label: "Inox 304L", index_date: null } });
+    expect(stored).toEqual([{ label: "Inox 304L" }]);
+
+    await expect(updateMaterialIndex({ action: "update", id: PRODUCT_ID, item: { index_date: null } }))
+      .rejects.toMatchObject({ status: 400, message: "Aucun champ de mise à jour valide." });
+  });
+
+  it("writes an article sent with the VAT rate articles no longer carry", async () => {
+    const stored = stubTable("tax_rate_bp");
+    await createCatalogueItem({ reference: "TUB-1", hex_code: null, designation: "Tube", tax_rate_bp: 2000, unit: null, notes: null, is_active: true });
+    await updateCatalogueItem({ action: "update", id: PRODUCT_ID, item: { designation: "Tube inox", tax_rate_bp: 1000 } });
+    expect(stored).toEqual([
+      { reference: "TUB-1", designation: "Tube", unit_price_cents: 0, is_active: true },
+      { designation: "Tube inox" },
+    ]);
+  });
+
+  it.each([
+    [deleteCatalogueItem, "products", "Ligne catalogue introuvable.", "Impossible de supprimer la ligne catalogue."],
+    [deleteSupplierPrice, "supplier_pricebook", "Prix fournisseur introuvable.", "Impossible de supprimer le prix fournisseur."],
+    [deleteMaterialIndex, "material_indices", "Indice matière introuvable.", "Impossible de supprimer l'indice matière."],
+  ])("deletes one row, or says it is missing or held (%o)", async (remove, table, missing, refused) => {
+    const answer = vi.fn();
+    const from = vi.fn(() => ({ delete: () => ({ eq: () => ({ select: () => ({ maybeSingle: answer }) }) }) }));
+    vi.mocked(createSupabaseServerClient).mockResolvedValue({ ...createAuthenticatedSupabaseBase(), from } as never);
+
+    answer.mockResolvedValueOnce({ data: { id: PRODUCT_ID }, error: null });
+    await expect(remove(PRODUCT_ID)).resolves.toEqual({ deleted_id: PRODUCT_ID });
+    expect(from).toHaveBeenCalledWith(table);
+    answer.mockResolvedValueOnce({ data: null, error: null });
+    await expect(remove(PRODUCT_ID)).rejects.toMatchObject({ status: 404, message: missing });
+    answer.mockResolvedValueOnce({ data: null, error: { code: "23503", message: "still referenced" } });
+    await expect(remove(PRODUCT_ID)).rejects.toMatchObject({ status: 400, message: refused });
   });
 
   it("sends an atomic price import in one transactional RPC", async () => {

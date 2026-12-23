@@ -2,6 +2,7 @@
 
 import { SheetCode, useCategoryCodes } from "@/components/SheetCode";
 import { CreationCode } from "@/components/CreationCode";
+import { EMPTY_SUPPLIER_FORM, supplierFormPayload, type SupplierFormState } from "@/components/supplier-form";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { BriefcaseIcon, PencilIcon, PlusIcon, RotateCwIcon, SearchIcon, TrashIcon } from "lucide-react";
@@ -70,42 +71,12 @@ const SUPPLIERS_SORT_OPTIONS: SortOption[] = [
   { key: "created_at", label: "Date d'ajout", defaultDirection: "desc" },
 ];
 
-type SupplierFormState = {
-  name: string;
-  address: string;
-  city: string;
-  postal_code: string;
-  country: string;
-  email: string;
-  phone: string;
-  contact_name: string;
-  siret: string;
-  vat_number: string;
-  payment_terms: string;
-};
-
-const EMPTY_FORM: SupplierFormState = {
-  name: "",
-  address: "",
-  city: "",
-  postal_code: "",
-  country: "France",
-  email: "",
-  phone: "",
-  contact_name: "",
-  siret: "",
-  vat_number: "",
-  payment_terms: "",
-};
-
-
-
 /** TI-689: shown instead of the buttons on a supplier the member may not change. */
 const SHARED_BASE_NOTE = "Base commune";
 
 export default function SuppliersPage() {
   const confirm = useConfirm();
-  const [formState, setFormState] = useState<SupplierFormState>(EMPTY_FORM);
+  const [formState, setFormState] = useState<SupplierFormState>(EMPTY_SUPPLIER_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [codeDirty, setCodeDirty] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -150,14 +121,14 @@ export default function SuppliersPage() {
     setFormError(null);
     setIsSubmitting(false);
     setEditingId(null);
-    setFormState(EMPTY_FORM);
+    setFormState(EMPTY_SUPPLIER_FORM);
   }, []);
 
   const openCreateForm = useCallback(() => {
     setFormError(null);
     setIsSubmitting(false);
     setEditingId(null);
-    setFormState(EMPTY_FORM);
+    setFormState(EMPTY_SUPPLIER_FORM);
     setIsFormOpen(true);
   }, []);
 
@@ -205,20 +176,7 @@ export default function SuppliersPage() {
     setFormError(null);
     setIsSubmitting(true);
 
-    const payload = {
-      name: formState.name.trim(),
-      address: formState.address.trim() || null,
-      city: formState.city.trim() || null,
-      postal_code: formState.postal_code.trim() || null,
-      country: formState.country.trim() || null,
-      email: formState.email.trim() || null,
-      phone: formState.phone.trim() || null,
-      contact_name: formState.contact_name.trim() || null,
-      siret: formState.siret.trim() || null,
-      vat_number: formState.vat_number.trim() || null,
-      payment_terms: formState.payment_terms.trim() || null,
-      is_active: true,
-    };
+    const payload = supplierFormPayload(formState);
 
     try {
       await fetchApi("/api/suppliers", {

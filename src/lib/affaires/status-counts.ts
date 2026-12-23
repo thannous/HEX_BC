@@ -13,7 +13,7 @@ function toSafeCount(value: unknown) {
   return Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0;
 }
 
-export function normalizeAffaireCounters(row: AffaireCountersRow) {
+export function normalizeAffaireCounters(row: Partial<AffaireCountersRow>) {
   const filteredCount = toSafeCount(row.filtered_count);
   const draft = toSafeCount(row.draft_count);
   const sending = toSafeCount(row.sending_count);

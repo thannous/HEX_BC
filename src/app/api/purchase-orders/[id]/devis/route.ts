@@ -5,13 +5,10 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { jsonApiError } from "@/lib/http/api-response";
 import { validateFileForUpload } from "@/lib/file-validation";
-import {
-  canWritePurchaseOrders,
-  getAccessiblePurchaseOrderOrNull,
-} from "@/lib/purchase-orders/access";
-import type { OrderStatus } from "@/lib/purchase-orders/lifecycle";
+import { getAccessiblePurchaseOrderOrNull } from "@/lib/purchase-orders/access";
 import { DEVIS_LINK_SECONDS, signDevisLinks } from "@/lib/purchase-orders/devis-links-server";
 import { toDevisResponseItem } from "@/lib/purchase-orders/devis-response";
+import { readWritablePurchaseOrder } from "@/lib/purchase-orders/writable-order-server";
 import { DEVIS_BUCKET } from "@/lib/storage/buckets";
 
 function normalizeDisplayName(value: FormDataEntryValue | null, fallback: string) {
@@ -116,7 +113,7 @@ export async function POST(
     return jsonApiError(error);
   }
 
-  const { supabase, userId, tenantId } = context;
+  const { supabase, userId } = context;
 
   if (!formData) {
     return NextResponse.json({ error: "Invalid form payload" }, { status: 400 });
@@ -135,32 +132,8 @@ export async function POST(
     return NextResponse.json({ error: validation.error }, { status: 400 });
   }
 
-  const order = await getAccessiblePurchaseOrderOrNull<{
-    id: string;
-    tenant_id: string;
-    status: OrderStatus;
-  }>(supabase, id, "id, tenant_id, status");
-
-  if (!order) {
-    return NextResponse.json(
-      { error: "Bon de commande introuvable." },
-      { status: 404 }
-    );
-  }
-
-  if (order.tenant_id !== tenantId) {
-    return NextResponse.json(
-      { error: "Bon de commande introuvable." },
-      { status: 404 }
-    );
-  }
-
-  if (!(await canWritePurchaseOrders(supabase, userId, order.tenant_id))) {
-    return NextResponse.json(
-      { error: "Cette action est réservée aux administrateurs et aux chiffreurs." },
-      { status: 403 }
-    );
-  }
+  const { order, response } = await readWritablePurchaseOrder(context, id);
+  if (response) return response;
 
   if (order.status === "canceled") {
     return NextResponse.json(

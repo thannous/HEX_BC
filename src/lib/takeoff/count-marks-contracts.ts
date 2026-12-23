@@ -232,11 +232,9 @@ export const countMarksEditResultSchema = z.object({
   added: z.array(z.object({ key: uuid, markId: uuid }).strict()),
   summaries: z.record(uuid, countMarkSummarySchema),
 }).strict();
-export type CountMarksEditResult = z.infer<typeof countMarksEditResultSchema>;
 
 export const TAKEOFF_COUNT_MARK_EVENT_GESTURES = ["proposed", "add", "move", "remove", "restore", "retain", "reattribute_out",
   "reattribute_in", "verify", "same_object"] as const;
-export type TakeoffCountMarkEventGesture = (typeof TAKEOFF_COUNT_MARK_EVENT_GESTURES)[number];
 
 /** What supported a retained mark, as the journal kept it: one line per source proposal, its observation's words cut. */
 const evidenceSchema = z.object({

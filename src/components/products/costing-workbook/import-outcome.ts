@@ -15,7 +15,7 @@ export type Outcome =
   | { ok: true; report: Report }
   | { ok: false; aborted: true }
   | {
-    ok: false; aborted: false; message: string; retry: boolean; stale: boolean; code: string | null;
+    ok: false; aborted: false; message: string; retry: boolean; code: string | null;
     /** The server's own answer did not arrive (network, gateway) or cannot be read: what it did is unknown. */
     lost: boolean;
     /** What an import that stopped half-way had already created (COSTING_WORKBOOK_IMPORT_INCOMPLETE). */
@@ -63,5 +63,5 @@ export function refusal(status: number, payload: unknown, sheet: string): Extrac
   // Any server failure, even one with the server's own words, or a body that is not the server's refusal: nothing
   // says what was written before it.
   const lost = status >= 500 || !error;
-  return { ok: false, aborted: false, message: message ?? fallback, retry, stale, code, lost, ...(isReport(created) ? { created } : {}) };
+  return { ok: false, aborted: false, message: message ?? fallback, retry, code, lost, ...(isReport(created) ? { created } : {}) };
 }

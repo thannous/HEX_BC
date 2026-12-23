@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { MapPinIcon, PencilIcon, PlusIcon, RotateCwIcon, SearchIcon, TrashIcon } from "lucide-react";
 
+import { EMPTY_DELIVERY_SITE_FORM, deliverySiteFormPayload, type DeliverySiteFormState } from "@/components/delivery-site-form";
 import { ReferentielFormField } from "@/components/catalogue/ReferentielFormField";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { EmptyState, EmptyTableRow } from "@/components/layout/empty-state";
@@ -55,25 +56,6 @@ const SITES_SORT_OPTIONS: SortOption[] = [
   { key: "created_at", label: "Date d'ajout", defaultDirection: "desc" },
 ];
 
-type DeliverySiteFormState = {
-  name: string;
-  project_code: string;
-  address: string;
-  city: string;
-  postal_code: string;
-  contact_name: string;
-  contact_phone: string;
-};
-
-const EMPTY_FORM: DeliverySiteFormState = {
-  name: "",
-  project_code: "",
-  address: "",
-  city: "",
-  postal_code: "",
-  contact_name: "",
-  contact_phone: "",
-};
 
 const NO_ACTIVE_COMPANY_MESSAGE = "Aucune entreprise active : les chantiers ne peuvent pas être chargés.";
 
@@ -83,7 +65,7 @@ export default function SitesPage() {
   // The directory of the active company. Row policies show a member of several companies the sites of all of them (#620).
   const { tenantId } = useUserContext();
 
-  const [formState, setFormState] = useState<DeliverySiteFormState>(EMPTY_FORM);
+  const [formState, setFormState] = useState<DeliverySiteFormState>(EMPTY_DELIVERY_SITE_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -124,14 +106,14 @@ export default function SitesPage() {
     setFormError(null);
     setIsSubmitting(false);
     setEditingId(null);
-    setFormState(EMPTY_FORM);
+    setFormState(EMPTY_DELIVERY_SITE_FORM);
   }, []);
 
   const openCreateForm = useCallback(() => {
     setFormError(null);
     setIsSubmitting(false);
     setEditingId(null);
-    setFormState(EMPTY_FORM);
+    setFormState(EMPTY_DELIVERY_SITE_FORM);
     setIsFormOpen(true);
   }, []);
 
@@ -163,16 +145,7 @@ export default function SitesPage() {
     setFormError(null);
     setIsSubmitting(true);
 
-    const payload = {
-      name: formState.name.trim(),
-      project_code: formState.project_code.trim() || null,
-      address: formState.address.trim() || null,
-      city: formState.city.trim() || null,
-      postal_code: formState.postal_code.trim() || null,
-      contact_name: formState.contact_name.trim() || null,
-      contact_phone: formState.contact_phone.trim() || null,
-      is_active: true,
-    };
+    const payload = deliverySiteFormPayload(formState);
 
     const { error } = editingId
       ? await supabase

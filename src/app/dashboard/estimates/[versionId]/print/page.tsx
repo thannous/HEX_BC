@@ -12,19 +12,10 @@ import {
 import { LABOR_SPLIT_FEATURE_FLAG_KEY } from "@/lib/feature-flag-keys";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { getUserContext } from "@/lib/auth/server";
-import {
-  computeEstimateTotals,
-  computeReadOnlyTotals,
-  computeStoredDiscountCents,
-} from "@/lib/estimate-calculations";
 import { EstimateEngineUnavailableNotice } from "@/components/estimates/EstimateEngineUnavailableNotice";
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { resolveEstimateAmountsSource } from "@/lib/estimates/engine/amounts-source";
 import { requireHistoricalEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
-import {
-  loadMarginTiersForTotals,
-  resolveRenderMarginMode,
-} from "@/lib/estimates/margin-tiers-loader";
 import { toSafeEstimateErrorLogDetails } from "@/lib/estimates/logging";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { OFFER_CLIENT_CONTACT_EMBED, type OfferClientContactRow } from "@/lib/estimates/offer-client-contact";
@@ -39,6 +30,7 @@ import { normalizeEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
+import { loadHistoricalTotals } from "../historical-totals-server";
 import { NativePdfPreview, OfferReferencesLink } from "./NativePdfActions";
 import { EstimatePrintLayoutButton } from "./EstimatePrintLayoutButton";
 import { EstimateV3PrintPage } from "./EstimateV3PrintPage";
@@ -53,10 +45,6 @@ type EstimateVersion =
   Database["public"]["Tables"]["estimate_versions"]["Row"] & {
     estimate_projects: PrintProject | PrintProject[] | null;
   };
-type LaborRoleRate = Pick<
-  Database["public"]["Tables"]["labor_roles"]["Row"],
-  "id" | "hourly_rate_cents"
->;
 type PrintPageProps = {
   params?: Promise<{ versionId: string }>;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -177,108 +165,9 @@ export default async function PrintEstimatePage({
     : await isFeatureEnabled(version.tenant_id, LABOR_SPLIT_FEATURE_FLAG_KEY, {
         supabase,
       });
-  const laborRoleIds = preserveStoredSnapshot ? [] : Array.from(
-    new Set(
-      items
-        .flatMap((item) => [
-          item.labor_role_id,
-          item.labor_role_atelier_id,
-          item.labor_role_chantier_id,
-        ])
-        .filter((value): value is string => Boolean(value))
-    )
-  );
-  const laborRateById: Record<string, number> = {};
-
-  if (laborRoleIds.length > 0) {
-    const laborRolesResult = await supabase
-      .from("labor_roles")
-      .select("id, hourly_rate_cents")
-      .in("id", laborRoleIds);
-
-    if (laborRolesResult.error) {
-      notFound();
-    }
-
-    ((laborRolesResult.data ?? []) as LaborRoleRate[]).forEach((role) => {
-      laborRateById[role.id] = role.hourly_rate_cents ?? 0;
-    });
-  }
-
-  const lineItemsForTotals = items
-    .filter((item) => item.item_type === "line")
-    .map((item) => ({
-      ...item,
-      labor_role_hourly_rate_cents: item.labor_role_id
-        ? (laborRateById[item.labor_role_id] ?? 0)
-        : 0,
-      labor_role_atelier_hourly_rate_cents: item.labor_role_atelier_id
-        ? (laborRateById[item.labor_role_atelier_id] ?? 0)
-        : 0,
-      labor_role_chantier_hourly_rate_cents: item.labor_role_chantier_id
-        ? (laborRateById[item.labor_role_chantier_id] ?? 0)
-        : 0,
-    }));
-  // EST-E26 (T6, étape 6) : injecter le barème du tenant (marginTiers requis).
-  // Hors brouillon, le mode est figé sur "fixed" : un devis transmis affiche
-  // la marge qu'il a persistée, pas le barème du jour (cf. resolveRenderMarginMode).
-  const renderMarginMode = resolveRenderMarginMode(
-    version.status,
-    version.margin_mode
-  );
-  const marginTiers =
-    !preserveStoredSnapshot && renderMarginMode === "tiered"
-      ? await loadMarginTiersForTotals({ supabase, tenantId: version.tenant_id })
-      : [];
-  const computedTotals = preserveStoredSnapshot
-    ? computeReadOnlyTotals({
-          items,
-          version,
-          discountCents: computeStoredDiscountCents(version, items),
-          laborRateById: new Map(),
-          isLaborSplitEnabled: false,
-          marginTiers: [],
-          roundingMode: version.rounding_mode,
-          roundingStepCents: version.rounding_step_cents,
-          calcEngineVersion,
-        })
-    : (() => {
-        const baseTotals = computeEstimateTotals({
-          lineItems: lineItemsForTotals,
-          marginMultiplier: version.margin_multiplier,
-          marginMode: renderMarginMode,
-          marginTiers,
-          isLaborSplitEnabled,
-          discountCents: 0,
-          discountMode: version.discount_mode,
-          discountStepsBp: version.discount_steps,
-          globalCoefficient: version.global_coefficient,
-          taxRateBp: version.tax_rate_bp,
-          roundingMode: version.rounding_mode,
-          roundingStepCents: version.rounding_step_cents,
-        });
-        const fallbackDiscountCents =
-          version.discount_amount_cents ??
-          (baseTotals.saleSubtotalCents > 0
-            ? Math.round(
-                (baseTotals.saleSubtotalCents * version.discount_bp) / 10000
-              )
-            : 0);
-        return computeEstimateTotals({
-          lineItems: lineItemsForTotals,
-          marginMultiplier: version.margin_multiplier,
-          marginMode: renderMarginMode,
-          marginTiers,
-          isLaborSplitEnabled,
-          discountCents: fallbackDiscountCents,
-          discountMode: version.discount_mode,
-          discountStepsBp: version.discount_steps,
-          globalCoefficient: version.global_coefficient,
-          taxRateBp: version.tax_rate_bp,
-          roundingMode: version.rounding_mode,
-          roundingStepCents: version.rounding_step_cents,
-        });
-      })();
+  const { laborRateById, totals: computedTotals } = await loadHistoricalTotals({
+    supabase, version, items, calcEngineVersion, preserveStoredSnapshot, isLaborSplitEnabled,
+  });
   const discountCents = computedTotals.discountCents;
   const appliedMarginMultiplier = computedTotals.appliedMarginMultiplier;
   const totalHtCents = computedTotals.saleTotalCents;

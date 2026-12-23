@@ -10,6 +10,7 @@ import type {
   SortState,
   UseTableFilterReturn,
 } from "./types";
+import { foldText } from "@/lib/text/fold";
 
 // Get nested value from object using dot notation (e.g., "suppliers.name")
 function getNestedValue(obj: Record<string, unknown>, path: string): unknown {
@@ -30,14 +31,6 @@ function getNestedValue(obj: Record<string, unknown>, path: string): unknown {
   }
 
   return current;
-}
-
-// Normalize French text for accent-insensitive search
-function normalizeText(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
 }
 
 function isDateRangeEmpty(value: DateRangeValue): boolean {
@@ -107,12 +100,12 @@ export function useTableFilter<T extends Record<string, unknown>>(
     const searchFields = searchFieldsKey ? searchFieldsKey.split("|") : [];
 
     if (deferredSearch && searchFields.length > 0) {
-      const searchNormalized = normalizeText(deferredSearch);
+      const searchNormalized = foldText(deferredSearch);
       result = result.filter((item) =>
         searchFields.some((field) => {
           const value = getNestedValue(item, field);
           if (value === null || value === undefined) return false;
-          return normalizeText(String(value)).includes(searchNormalized);
+          return foldText(String(value)).includes(searchNormalized);
         })
       );
     }

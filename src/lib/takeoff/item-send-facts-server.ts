@@ -3,8 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
-import { mapSupabaseError } from "@/lib/http/api-response";
-import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { TakeoffError, TakeoffErrorCode, throwTakeoffDatabaseError as failed } from "@/lib/takeoff/errors";
 import { readManualAnswerItems, readSealedItemListItems } from "@/lib/takeoff/item-list-server";
 import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import type {
@@ -113,10 +112,6 @@ const draftSchema = z.object({
       estimate_item_id: uuid, answer_id: uuid, observation_ids: z.array(uuid) })),
   })),
 });
-
-function failed(error: { message?: string } | null, message: string, jobId: string): never {
-  throw toTakeoffError(mapSupabaseError(error as never, message), { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
-}
 
 function unreadable(jobId: string, message: string): never {
   throw new TakeoffError({ status: 500, code: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId, message,

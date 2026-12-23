@@ -351,8 +351,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // radar) is read alone and shown beside it. Read once per item not yet in the queue.
   const itemId = address.itemId;
   const found = queue.find(itemId);
+  const outsideHere = outside?.line.itemId === itemId ? outside : null;
   useEffect(() => {
-    if (queue.find(itemId) || (outside?.line.itemId === itemId && !outside.carried)) return;
+    if (queue.find(itemId) || (outsideHere && !outsideHere.carried)) return;
     const done = beginList({ screen: listScreen, item: itemId });
     setLoad({ state: "loading" });
     void reader.readQueue({ kind: "focus", itemId }).then(async (page) => {
@@ -402,14 +403,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   if (listOf.reader !== reader) {
     const before = listOf.queue.find(itemId);
     const beforePage = before?.page ?? (anchor !== null ? listOf.queue.page(anchor) : null);
-    const beforeLine = fresh[itemId]?.line ?? before?.page.page.lines[before.index] ?? (outside?.line.itemId === itemId ? outside.line : null);
+    const beforeLine = fresh[itemId]?.line ?? before?.page.page.lines[before.index] ?? outsideHere?.line ?? null;
     setListOf({ reader, queue, seeded: seed ? new Set([...listOf.seeded, seed]) : listOf.seeded });
     setLoad({ state: seed ? "ready" : "loading" });
     setOutside(beforeLine && !queue.find(itemId) ? { line: beforeLine, carried: true, canReview: rights ?? false,
       names: { ...(beforePage?.names ?? {}), ...(outside?.names ?? {}) },
-      plans: fresh[itemId]?.plans ?? (outside?.line.itemId === itemId ? outside.plans : beforePage?.plans) ?? [],
-      listRevisionId: fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : beforePage?.listRevisionId),
-      listOrigin: fresh[itemId]?.listOrigin ?? (outside?.line.itemId === itemId ? outside.listOrigin : beforePage?.listOrigin),
+      plans: fresh[itemId]?.plans ?? (outsideHere ?? beforePage)?.plans ?? [],
+      listRevisionId: fresh[itemId]?.listRevisionId ?? (outsideHere ?? beforePage)?.listRevisionId,
+      listOrigin: fresh[itemId]?.listOrigin ?? (outsideHere ?? beforePage)?.listOrigin,
       evidence: beforePage?.evidence } : null);
     setAnchor(seed?.initial.page.offset ?? null);
     setFresh({});
@@ -419,13 +420,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     setRevision((value) => value + 1);
     keepFocus.current = !analysis;
   }
-  const read = found?.page.page.lines[found.index] ?? (outside?.line.itemId === itemId ? outside.line : null);
+  const read = found?.page.page.lines[found.index] ?? outsideHere?.line ?? null;
   const gone = itemId in fresh && !fresh[itemId]?.line;
   const storedLine = unconfirmed[itemId] ? null : itemId in fresh ? fresh[itemId]?.line ?? null : read;
   const context = found?.page ?? (anchor !== null ? queue.page(anchor) : null);
   const canReview = rights ?? false;
   const storedEvidence = fresh[itemId]?.evidence?.[itemId] ?? context?.evidence?.[itemId] ?? null;
-  const plans = fresh[itemId]?.plans ?? (outside?.line.itemId === itemId ? outside.plans : context?.plans);
+  const plans = fresh[itemId]?.plans ?? (outsideHere ?? context)?.plans;
   const line = useMemo(() => storedLine && canReview && storedLine.coverage.answered === 0 && plans
     ? { ...storedLine, remeasurePlans: plans.map(({ key }) => key) } : storedLine, [storedLine, canReview, plans]);
   // A notice belongs to the item it was said for.
@@ -745,13 +746,15 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     answer && canRetain && showPosteDecision && onGesture && choice.kind === "reading"
       && !offer("accept_measured").offered ? review : null,
   );
+  // A collapsed « Poste sélectionné » panel (a sheet under 64rem) is opened first; the focus follows once it is shown.
+  const showEvidence = () => {
+    panels.set("poste", true);
+    setFocusEvidence(true);
+  };
   const latestActions = useRef<TakeoffToolActions>({ move: () => undefined, prepare: () => false, evidence: () => undefined });
   latestActions.current = {
     move: (step) => void move(step),
-    evidence() {
-      panels.set("poste", true);
-      setFocusEvidence(true);
-    },
+    evidence: showEvidence,
     prepare(requested, prefill) {
       if (!line || !onGesture || confirming) return false;
       if (requested === "accept_measured" && retention) {
@@ -782,7 +785,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const offeredNow = line && !gone && choice.kind !== "mismatch" && load.state === "ready"
     ? OFFERED_GESTURES.filter((requested) => offer(requested).offered) : null;
   const offeredKey = offeredNow?.join(",") ?? null;
-  const tableScope = readItemTableAddress(new URLSearchParams(tableQuery), ITEM_TABLE_PARAM_PREFIX).scope;
+  const tableAddress = useMemo(() => readItemTableAddress(new URLSearchParams(tableQuery), ITEM_TABLE_PARAM_PREFIX), [tableQuery]);
+  const tableScope = tableAddress.scope;
   // A BIM survey's entry is the whole affaire's: offered in that perimeter alone (a plan's or an analysis's list is a plan's).
   const unmeasuredSurvey = Boolean(line && offeredNow && !offeredNow.includes("enter_quantity")
     && tableScope.kind === "affaire" && canReview && onGesture && canEnterUnmeasuredBimSurvey(line));
@@ -812,11 +816,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     if (!action) return;
     event.preventDefault();
     if (action.kind === "move") void move(action.step);
-    else if (action.kind === "evidence") {
-      // A collapsed « Poste sélectionné » panel (a sheet under 64rem) is opened first; the focus follows once it is shown.
-      panels.set("poste", true);
-      setFocusEvidence(true);
-    } else if (action.kind === "back") back();
+    else if (action.kind === "evidence") showEvidence();
+    else if (action.kind === "back") back();
     else gesture(action.gesture, action.initial);
   };
   // The same keys read on the document from 64rem (ItemDetailKeys), where the list may be closed; never Échap, which
@@ -824,10 +825,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // has under the eyes: with « Poste sélectionné » closed, the first press opens it and decides nothing, the next one decides.
   const onKeyAction = (action: ItemDetailKeyAction) => {
     if (action.kind === "move") void move(action.step);
-    else if (action.kind === "evidence") {
-      panels.set("poste", true);
-      setFocusEvidence(true);
-    } else if (action.kind === "gesture") {
+    else if (action.kind === "evidence") showEvidence();
+    else if (action.kind === "gesture") {
       if (panels.open.poste) gesture(action.gesture, action.initial);
       else panels.set("poste", true);
     }
@@ -877,7 +876,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   }, [analysis, itemId]);
 
   // The queue as read so far (`revision` follows its pages), the item outside the filter first.
-  const shownLines = revision >= 0 ? [...(outside && outside.line.itemId === itemId && !found ? [outside.line] : []), ...(context?.page.lines ?? [])]
+  const shownLines = revision >= 0 ? [...(outsideHere && !found ? [outsideHere.line] : []), ...(context?.page.lines ?? [])]
     .map((entry) => fresh[entry.itemId]?.line ?? entry) : [];
   // Group by the refreshed answers in one pass. They do not change the order of the frozen queue.
   const visibleLines: ItemDetailLine[] = [];
@@ -955,29 +954,28 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const proofAnswer = answer && (!view || (view.reading?.jobId === answer.jobId && view.reading.answer?.answerId === answer.answerId)) ? answer : null;
   const toolPlanIdentity = useToolPlanIdentity(itemId, key, opening.page, documentKey, proofAnswer?.answerId, proofAnswer?.revision);
   // Its place in the list: under the gap filter, the items read again since that left it are counted as the table would.
-  const gaps = useMemo(() => readItemTableAddress(new URLSearchParams(tableQuery), ITEM_TABLE_PARAM_PREFIX).filter.gap === "review",
-    [tableQuery]);
+  const gaps = tableAddress.filter.gap === "review";
   const settled = gaps ? Object.entries(fresh).filter(([id, entry]) => queue.find(id) && !entry?.line?.gap?.requiresReview).length : 0;
   const toolQueue = useMemo(() => (queueIndex === null ? null : { index: queueIndex, total: navigationTotal, gaps, settled }),
     [queueIndex, navigationTotal, gaps, settled]);
   const canDecide = canReview && Boolean(onGesture);
   // An entry whose outcome is unknown: the item is named, none of its quantities is, until it is read again.
   const unknownState = unconfirmed[itemId] ? `${UNKNOWN_ITEM_STATE} · ${unconfirmed[itemId] === "reading" ? READING_ITEM_STATE : "Poste à relire"}` : null;
-  const listRevisionId = fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null;
+  const blockedBy = unknownState ?? toolError;
+  const blocked = blockedBy !== null;
+  const listRevisionId = fresh[itemId]?.listRevisionId ?? (outsideHere ?? context)?.listRevisionId ?? null;
   const toolView = useMemo<TakeoffToolViews["detail"] | null>(() => {
-    if (unknownState) return { query: tableQuery, error: unknownState };
-    if (toolError) return { query: tableQuery, error: toolError };
+    if (blockedBy) return { query: tableQuery, error: blockedBy };
     if (!line || offeredKey === null) return null;
     const offered = TAKEOFF_TOOL_GESTURES.filter((requested) => offeredKey.split(",").includes(requested)
       || (requested === "accept_measured" && retention));
     return { query: tableQuery, revisionId: listRevisionId, line, planName: toolPlanName, planIdentity: toolPlanIdentity,
       decision: showPosteDecision ? { shown: true } : { shown: false, pending: decisionPending, message: decisionMessage },
       queue: toolQueue, canDecide, offered, retention, confirming, actions: toolActions };
-  }, [toolError, tableQuery, listRevisionId, offeredKey, line, toolPlanName, toolPlanIdentity, showPosteDecision, decisionPending, decisionMessage,
-    toolQueue, canDecide, retention, confirming, toolActions, unknownState]);
+  }, [blockedBy, tableQuery, listRevisionId, offeredKey, line, toolPlanName, toolPlanIdentity, showPosteDecision, decisionPending, decisionMessage,
+    toolQueue, canDecide, retention, confirming, toolActions]);
   useTakeoffToolView("detail", hideItem ? null : toolView);
 
-  const blocked = Boolean(unconfirmed[itemId]) || load.state === "missing" || gone || load.state === "error" || choice.kind === "mismatch";
   // « Nouveau poste » from the plan: offered on the current reading of a plan not sent (the marks' tools show it to an
   // operator only); once created, the poste is shown on the same sheet and its pointing armed (CountMarksScope).
   // The pointing waits for the poste created only while it is the one shown (usePendingPointing).
@@ -1088,17 +1086,16 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // The poste the dialog was opened on.
   const [verticalFor, setVerticalFor] = useState<string | null>(null);
   const [verticalWrites, setVerticalWrites] = useState(0);
+  const measureChanged = onMeasureChanged ?? rereadItem;
   const verticalWritten = (result: PosteVerticalPartResult) => {
     setVerticalFor(null);
     setVerticalWrites((value) => value + 1);
     setNotice(result.part.active ? RUBRIC_POSTE_SENTENCES[result.action === "set" ? "added" : "updated"](
       formatRubricQuantity(result.part.quantity, result.part.measure, result.part.unit)) : RUBRIC_POSTE_SENTENCES.withdrawn);
-    if (onMeasureChanged) onMeasureChanged(itemId); else rereadItem(itemId);
+    measureChanged(itemId);
   };
   // A refusal of the part's gesture (the poste or the rubric changed meanwhile): the poste is read again with its part.
-  const verticalStale = () => {
-    if (onMeasureChanged) onMeasureChanged(itemId); else rereadItem(itemId);
-  };
+  const verticalStale = () => measureChanged(itemId);
   // The part's block also stands on a poste whose unit no longer takes a vertical: its part is to withdraw from there.
   const verticalPart = line && (verticalMeasure || line.verticalPart?.active || affaireParts) && !hideItem ? (obtainOffers: boolean) => (
     <PosteVerticalPartSection key={itemId} projectId={projectId} itemId={itemId} line={line} wholeAffaire={!planScope}
@@ -1196,8 +1193,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const card = unconfirmed[itemId] ? (
     <div role="alert" className="rounded-card border border-border bg-surface p-4 text-sm">État inconnu · {read?.label ?? "Poste"}. {unconfirmed[itemId] === "reading"
       ? "Relecture en cours…" : <Button variant="outline" onClick={() => rereadItem(itemId, true)}>Relire le poste</Button>}</div>
-  ) : load.state === "missing" || gone ? <Alert variant="danger">{TAKEOFF_TOOL_NOT_FOUND}</Alert>
-    : load.state === "error" || choice.kind === "mismatch" ? <Alert variant="danger">{toolError}</Alert> : null;
+  ) : toolError ? <Alert variant="danger">{toolError}</Alert> : null;
   const showItem = !blocked && !hideItem;
   // « Surbrillance du poste »: a poste counted in pieces, its answer's marks read in the scope.
   const highlightAnswer = showItem && marksAnswer && (isTakeoffCountUnit(line?.expectedUnit) || isTakeoffCountUnit(marksMeasure?.unit))
@@ -1339,7 +1335,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
         <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
           neverReadMessage={neverReadMessage}
-          writtenReview={!olderReading && !blocked && address.marksRevision === undefined && choice.kind === "reading" && choice.current
+          writtenReview={!olderReading && address.marksRevision === undefined && choice.kind === "reading" && choice.current
             ? <WrittenQuantityReview line={line} marksPlan={countScope === "current" ? choice.planKey : undefined}
               onShow={source => go({ planKey: source.planKey, jobId: source.jobId, page: source.page, answerId: source.answerId,
                 observationId: source.observationId, source: null },
@@ -1351,8 +1347,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           handAnalysis={<ItemDetailHandAnalysis projectId={projectId} plan={handAnalysisPlan} onOpened={openedByHand} />}
           entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
             line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}
-            onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}
-          removal={canReview && !hideItem && line.origin === "manual" ? <RemoveManualPoste key={viewer + line.itemId} projectId={projectId}
+            onRefresh={uncertain => measureChanged(line.itemId, uncertain)} />}
+          removal={canReview && line.origin === "manual" ? <RemoveManualPoste key={viewer + line.itemId} projectId={projectId}
             itemId={line.itemId} label={line.label} onRemoved={posteRemoved} /> : null}
           showPosteDecision={showPosteDecision} primaryAccept={!reviewAction} countScope={countScope} retainedScope={retainedScope}
           vectorLength={vectorLength}
@@ -1390,7 +1386,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               <Button size="xs" variant="outline" onClick={() => void measure.mutate()}>Relire la mesure</Button></>)}
           historicalEvidence={historical}
           documentState={documentState} names={names} outsideFilter={!found && outside !== null && !outside.carried}
-          listOrigin={fresh[itemId]?.listOrigin ?? (outside?.line.itemId === itemId ? outside.listOrigin : context?.listOrigin) ?? null}
+          listOrigin={fresh[itemId]?.listOrigin ?? (outsideHere ?? context)?.listOrigin ?? null}
           wholeAffaire={tableScope.kind === "affaire"}
           historyVersion={version} onRefused={historyRefused} historyScope={`lecteur-${readerIdentity(reader)}`}
           proof={chosen.kind === "reading" && !chosen.current ? resolution.state === "ready" ? "proven"
@@ -1428,7 +1424,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   function renderWorkspace({ search: planSearch, pageCount, planAreasVerified, planAreasWrongCopy }: ItemPlanWorkspace) {
     const planAreas = planAreasVerified ? handPlan?.planAreas : undefined;
     const scopedHandTarget = !hasPlanAreas || planAreasVerified ? handTarget : null;
-    const pipeAvailable = process.env.NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS === "1" && showItem && !hideItem && !blocked && !hasPlanAreas && scopedHandTarget;
+    const pipeAvailable = process.env.NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS === "1" && showItem && !hasPlanAreas && scopedHandTarget;
     const onPipe = pipeAvailable ? () => openPipe.current?.() : undefined;
     const actionsMenu = <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe}
       objects={objectsOffered && view?.plan.planFileId ? { projectId, planFileId: view.plan.planFileId, page: opening.page } : null} />;
@@ -1499,7 +1495,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                         onPage={(next) => go({ page: next, observationId: null })} locate={highlightLocate}
                         observations={answer?.answerId === highlightAnswer.answerId ? answer.observations : NO_OBSERVATIONS}
                         planText={itemDetailPlanText(plan)}
-                        findInRooms={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading && showItem
+                        findInRooms={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading
                           ? () => setMeasureAsk(performance.now()) : undefined} /> : null}
                       {/* Above the highlight's veil, under the poste's own elements. */}
                       {layersSheet ? <AlreadyTakenLayer frame={frame} itemId={itemId} onOpenItem={openItemOnSheet} /> : null}

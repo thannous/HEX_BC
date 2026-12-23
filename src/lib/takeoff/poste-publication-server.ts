@@ -28,7 +28,7 @@ import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
  * the job's end, written in one transaction by the worker under its lease. The command reads the request, the unit and
  * the sealed list revision itself; it is given only what the reading produced, and what today's end of a job takes.
  */
-export type { TakeoffItemAnswer, TakeoffItemAnswerObservation } from "@/lib/takeoff/poste-publication-size";
+export type { TakeoffItemAnswer } from "@/lib/takeoff/poste-publication-size";
 
 export type TakeoffItemAnswersPublication = {
   p_job_id: string;

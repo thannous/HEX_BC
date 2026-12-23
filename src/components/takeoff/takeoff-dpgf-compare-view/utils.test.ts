@@ -126,4 +126,13 @@ describe("the quantity a review states for a DPGF line", () => {
     const [header, line] = csv.split("\n").map((entry) => entry.split(","));
     expect(line[header.indexOf("quantite_retenue")]).toBe("\"10.3\"");
   });
+
+  it("exports text cells as text and leaves numbers as numbers", () => {
+    const csv = buildRowsCsv([{ ...row({ unit: "u", reference: 5, measured: 2, deltaPercent: -60 }), line_label: " - Vanne \"DN 20\"", delta_absolute: -3 }],
+      { reliable_match: "", to_confirm: "", significant_gap: "Écart", unlinked: "", forced_manual: "" });
+    const [header, line] = csv.split("\n").map((entry) => entry.split(","));
+    const cell = (name: string) => line[header.indexOf(name)];
+    expect([cell("ligne"), cell("unite"), cell("delta_absolu"), cell("delta_percent")])
+      .toEqual(["\"' - Vanne \"\"DN 20\"\"\"", "\"u\"", "\"-3\"", "\"-60\""]);
+  });
 });

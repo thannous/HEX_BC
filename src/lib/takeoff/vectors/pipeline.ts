@@ -65,7 +65,13 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 37: pumped waste water (EUR) joins the networks, and « REC » is the return of the hot water where its page bears it out
 // (page-codes.ts); a pipe is measured to the axis of its riser and of the pipe it leaves (measure rule 27).
 // 38: a printed scale that only the format confirms is not used where the views AutoCAD left in the file deny it (scale rule 10).
-export const VECTOR_READING_VERSION = 38;
+// 39: French drawings without layers. Codes written on the drawing are no legend (legend rule 8), and the slanted arrows of
+// its risers are no pipe (measure rule 28). A line that writes its name in its gaps takes that network (label-votes.ts) and
+// is measured names included (pipe-names.ts), as a dash-dot line is (pipe-dashes.ts); « CHf » names the heating. Left out as
+// well: the mid-grey strokes of a coloured network layer, the seam between the two filled triangles of a wide line
+// (pipe-outlines.ts), the samples of a framed legend (drawing-frames.ts), and the frame and leader of a label drawn in
+// the pen of its network (label-frames.ts).
+export const VECTOR_READING_VERSION = 39;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
 export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {

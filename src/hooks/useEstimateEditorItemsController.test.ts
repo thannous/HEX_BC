@@ -666,6 +666,30 @@ describe("useEstimateEditorItemsController", () => {
     expect(dependencies.pushHistoryCommand).not.toHaveBeenCalled();
   });
 
+  it.each(["addSection", "addLine"] as const)("undoes %s by deleting the created row and redoes it under its new id", async (action) => {
+    const row = (id: string) => (action === "addSection" ? createSection(id) : createItem(id));
+    mocks.createEstimateItem.mockResolvedValueOnce(row("created")).mockResolvedValueOnce(row("recreated"));
+    const { result, dependencies } = renderController({ version: createVersion(), initialItems: [] });
+    const ids = () => result.current.items.map((item) => item.id);
+
+    await act(async () => result.current.actions[action](null));
+    expect(ids()).toEqual(["created"]);
+    const command = dependencies.pushHistoryCommand.mock.calls[0]![0];
+    expect(command.label).toBe(action === "addSection" ? "add-section" : "add-line");
+
+    await act(async () => { await command.undo(); });
+    expect(ids()).toEqual([]);
+    expect(mocks.deleteEstimateItem).toHaveBeenLastCalledWith("version-1", "created");
+
+    await act(async () => { await command.redo(); });
+    expect(ids()).toEqual(["recreated"]);
+
+    mocks.deleteEstimateItem.mockRejectedValueOnce(new Error("refused"));
+    await act(async () => { await expect(command.undo()).rejects.toThrow("refused"); });
+    expect(mocks.deleteEstimateItem).toHaveBeenLastCalledWith("version-1", "recreated");
+    expect(ids()).toEqual(["recreated"]);
+  });
+
   it("undoes a subtree delete parent-first with remapped order and redoes the new root id", async () => {
     const deletedSection = createSection("section-old", { position: 1 });
     const deletedChild = createItem("line-old", {

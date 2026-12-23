@@ -12,7 +12,7 @@ import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
 import { itemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 import { ITEM_TABLE_PARAM_PREFIX, itemTableLineDetailHref, itemTableReturnHref } from "@/lib/takeoff/item-detail-address";
 import { fetchItemTable } from "@/lib/takeoff/item-table-client";
-import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
+import { findSectionTitle, itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 
 import { currentPlanRef, runPlanCommand } from "./takeoff-plan-command";
@@ -35,8 +35,6 @@ type ShownDetail = Extract<TakeoffToolViews["detail"], { line: unknown }>;
 type PrepareRequest = Omit<Extract<TakeoffReviewAction, { type: "prepare" }>, "prefill"> & { prefill: TakeoffToolPrefill };
 
 const queryOf = (url: URL) => url.searchParams.toString();
-const normalizeSection = (value: string) => value.trim().normalize("NFD").replace(/\p{M}/gu, "")
-  .toLocaleLowerCase("fr").replaceAll("œ", "oe").replaceAll("æ", "ae");
 
 /**
  * The guided review of the gaps on the affaire's takeoff page (TI-745): the page filters the items whose gap to the DPGF
@@ -66,9 +64,8 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
     if (section === null) return readItemTableAddress(from.searchParams, ITEM_TABLE_PARAM_PREFIX).filter.sections;
     const overview = await fetchItemTable(projectId, readItemTableAddress(new URLSearchParams()), false);
     const titles = (overview.facets.sections ?? []).map(({ value }) => value);
-    const matching = titles.filter((title) => normalizeSection(title) === normalizeSection(section));
-    const found = matching.find((title) => title === section) ?? (matching.length === 1 ? matching[0] : null);
-    if (found === null) return matching.length > 1 ? `Plusieurs sections correspondent à « ${section} ».` : `Section inconnue : « ${section} ».`;
+    const { found, ambiguous } = findSectionTitle(titles, section);
+    if (found === null) return ambiguous ? `Plusieurs sections correspondent à « ${section} ».` : `Section inconnue : « ${section} ».`;
     return [found];
   }
 

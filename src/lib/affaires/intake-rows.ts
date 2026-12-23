@@ -86,10 +86,6 @@ type AffaireIntakeSupabaseInsertTable = {
   insert: (values: unknown) => PromiseLike<unknown>;
 };
 
-type AffaireIntakeSupabaseDeleteTable = {
-  delete: () => AffaireIntakeSupabaseMutationQuery;
-};
-
 type AffaireIntakeSupabaseSelectQuery = PromiseLike<{ data: unknown[] | null; error: unknown; count?: number | null }> & {
   order(column: string, options?: { ascending?: boolean }): AffaireIntakeSupabaseSelectQuery;
   range(from: number, to: number): AffaireIntakeSupabaseSelectQuery;
@@ -190,13 +186,6 @@ export function getAffaireIntakeSelectTable(
   table: string
 ) {
   return supabase.from(table) as AffaireIntakeSupabaseSelectTable;
-}
-
-export function getAffaireIntakeDeleteTable(
-  supabase: AffaireIntakeSupabaseClient,
-  table: string
-) {
-  return supabase.from(table) as AffaireIntakeSupabaseDeleteTable;
 }
 
 export function getAffaireIntakeUpdateTable(

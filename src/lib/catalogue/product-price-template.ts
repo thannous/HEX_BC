@@ -10,7 +10,6 @@ import {
 } from "@/lib/catalogue/product-price-template-client";
 
 export {
-  TEMPLATE_FILE_URL,
   TEMPLATE_VERSION,
   type ProductPriceTemplateIssue,
   type ProductPriceTemplateParseResult,

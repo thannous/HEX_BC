@@ -1,6 +1,6 @@
 import { PLAN_SELECTION_LIMIT } from "@/lib/takeoff/plan-selection-limit";
 import { getAffaireDossierState, type AffaireDossierState, type AffaireIntakeReviewableDocument } from "@/lib/affaires/intake";
-import type { TakeoffExecutionSelection, TakeoffPreparationSource } from "@/lib/takeoff/preparation";
+import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { describePosteReadingBounds, type PosteReadingBoundsFacts } from "@/lib/takeoff/poste-reading-bounds-text";
 import { sayTakeoffReason, type TakeoffReasonCopyKey } from "@/lib/takeoff/launch-reason-copy";
 import { isTakeoffKeyStopMessage } from "@/lib/takeoff/visible-status";
@@ -69,11 +69,6 @@ export type TakeoffMandateIssue = Extract<TakeoffLaunchMandateReason,
 const REASONS = new Set<string>([...TAKEOFF_LAUNCH_DOSSIER_REASONS, ...TAKEOFF_LAUNCH_MANDATE_REASONS, ...TAKEOFF_LAUNCH_TRANSIENT_REASONS,
   ...TAKEOFF_LAUNCH_CLOSURE_REASONS]);
 
-/**
- * The selection a mandate is given under: the execution selection of Mon profil on this Mac, and the authorization of
- * the connection it was read from. A disconnection, a lost access or a reconnection gives another authorization.
- */
-export type TakeoffMandateSelection = TakeoffExecutionSelection & { authorizationId: string };
 export function isTakeoffLaunchReason(value: unknown): value is TakeoffLaunchReason {
   return typeof value === "string" && REASONS.has(value);
 }

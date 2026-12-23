@@ -1,6 +1,7 @@
 "use client";
 
 import { CreationCode } from "@/components/CreationCode";
+import { EMPTY_SUPPLIER_FORM, supplierFormPayload, type SupplierFormState } from "@/components/supplier-form";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
@@ -31,38 +32,10 @@ export type SupplierCreateResult = {
   email: string | null;
 };
 
-type SupplierFormState = {
-  name: string;
-  address: string;
-  city: string;
-  postal_code: string;
-  country: string;
-  email: string;
-  phone: string;
-  contact_name: string;
-  siret: string;
-  vat_number: string;
-  payment_terms: string;
-};
-
 type SupplierCreateModalProps = {
   open: boolean;
   onClose: () => void;
   onCreated?: (supplier: SupplierCreateResult) => void;
-};
-
-const EMPTY_FORM: SupplierFormState = {
-  name: "",
-  address: "",
-  city: "",
-  postal_code: "",
-  country: "France",
-  email: "",
-  phone: "",
-  contact_name: "",
-  siret: "",
-  vat_number: "",
-  payment_terms: "",
 };
 
 const COUNTRY_OPTIONS = [
@@ -77,7 +50,7 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const nameRef = useRef<HTMLInputElement | null>(null);
 
-  const [formState, setFormState] = useState<SupplierFormState>(EMPTY_FORM);
+  const [formState, setFormState] = useState<SupplierFormState>(EMPTY_SUPPLIER_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -85,7 +58,7 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
     if (!open) return;
 
     queueMicrotask(() => {
-      setFormState(EMPTY_FORM);
+      setFormState(EMPTY_SUPPLIER_FORM);
       setFormError(null);
       setIsSubmitting(false);
     });
@@ -99,28 +72,14 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
     event.preventDefault();
     setFormError(null);
 
-    const name = formState.name.trim();
-    if (!name) {
+    if (!formState.name.trim()) {
       setFormError("Le nom du fournisseur est obligatoire.");
       return;
     }
 
     setIsSubmitting(true);
 
-    const payload = {
-      name,
-      address: formState.address.trim() || null,
-      city: formState.city.trim() || null,
-      postal_code: formState.postal_code.trim() || null,
-      country: formState.country.trim() || null,
-      email: formState.email.trim() || null,
-      phone: formState.phone.trim() || null,
-      contact_name: formState.contact_name.trim() || null,
-      siret: formState.siret.trim() || null,
-      vat_number: formState.vat_number.trim() || null,
-      payment_terms: formState.payment_terms.trim() || null,
-      is_active: true,
-    };
+    const payload = supplierFormPayload(formState);
 
     const { data, error } = await supabase
       .from("suppliers")

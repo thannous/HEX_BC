@@ -9,13 +9,12 @@ import { readTenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
 import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-creation";
 import { requireEstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
 import { DEFAULT_MAX_SECTION_DEPTH } from "@/lib/estimates/hierarchy";
-import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readDpgfMappedFacts } from "@/lib/takeoff/dpgf-comparison-repository";
 import { readStoredDpgfComposition } from "@/lib/takeoff/dpgf-composition";
-import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { TakeoffError, TakeoffErrorCode, throwTakeoffDatabaseError as failed } from "@/lib/takeoff/errors";
 import {
   destinationMeasureReviewsSchema,
   itemSendPreviewRequestSchema,
@@ -149,10 +148,6 @@ const RULE_MESSAGES: Record<ItemSendRuleEffectKind, string> = {
   price_ignored: "Règle « Fixer le prix » sans effet ici : les prix ne sont jamais modifiés par le métré.",
   assembly_indicated: "Règle « Remplacer par un ouvrage » : la quantité du poste est gardée, l’ouvrage n’est qu’indiqué.",
 };
-
-function failed(error: { message?: string } | null, message: string, jobId: string): never {
-  throw toTakeoffError(mapSupabaseError(error as never, message), { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
-}
 
 const conflict = (jobId: string, guard: string, message: string, retryable = false) => new TakeoffError({ status: 409,
   code: TakeoffErrorCode.CONFLICT, message, details: { guard }, retryable, jobId });

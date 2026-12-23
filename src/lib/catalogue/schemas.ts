@@ -5,32 +5,14 @@ import { isValidDateOnly } from "@/lib/date-only";
 import { resolvePriceValidity } from "@/lib/catalogue/price-validity";
 import { SUPPLIER_OFFER_VALIDITY_STATES } from "@/lib/catalogue/supplier-offer-validity";
 import { PRODUCT_CATALOGUE_STATUSES } from "@/lib/catalogue/product-validation";
+import {
+  UUID_ERROR_MESSAGE,
+  nonNegativeIntegerSchema,
+  optionalTextSchema,
+  optionalTextUpdateSchema,
+  requiredTextSchema,
+} from "@/lib/catalogue/directory-schemas";
 import { rejectEmptyUpdatePayload } from "@/lib/http/request";
-
-const UUID_ERROR_MESSAGE = "Identifiant invalide.";
-
-const requiredTextSchema = z
-  .string()
-  .trim()
-  .min(1, "Ce champ est requis.");
-
-const optionalTextSchema = z
-  .union([z.string(), z.null()])
-  .optional()
-  .transform((value) => {
-    if (typeof value !== "string") return null;
-    const trimmed = value.trim();
-    return trimmed.length > 0 ? trimmed : null;
-  });
-
-const optionalTextUpdateSchema = z
-  .union([z.string(), z.null(), z.undefined()])
-  .transform((value) => {
-    if (value === undefined) return undefined;
-    if (typeof value !== "string") return null;
-    const trimmed = value.trim();
-    return trimmed.length > 0 ? trimmed : null;
-  });
 
 const optionalHttpUrlSchema = optionalTextSchema.superRefine((value, ctx) => {
   if (value === null) return;
@@ -49,7 +31,6 @@ const optionalHttpUrlSchema = optionalTextSchema.superRefine((value, ctx) => {
 });
 const positiveIntegerSchema = z.number().int().min(1, "Valeur numerique invalide.");
 const positiveNumberSchema = z.number().gt(0, "Valeur numerique invalide.");
-const nonNegativeIntegerSchema = z.number().int().min(0, "Valeur numerique invalide.");
 const nonNegativeNumberSchema = z.number().min(0, "Valeur numerique invalide.");
 const optionalUuidSchema = z.union([
   z.string().uuid(UUID_ERROR_MESSAGE),

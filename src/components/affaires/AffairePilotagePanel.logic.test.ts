@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildPilotageExceptions, buildPilotageSteps } from "./AffairePilotagePanel.logic";
+import { buildPilotageExceptions } from "./AffairePilotagePanel.logic";
 
 const plansSummary = {
   planSetCount: 1, latestJob: { id: "job-1", status: "action_required", label: "Échec à corriger" },
@@ -22,10 +22,5 @@ describe("the affaire overview of a stopped analysis", () => {
     const exceptions = buildPilotageExceptions({ projectId: "p", intakeWorkspace: null as never, dpgfSource: {} as never,
       plansSummary: { ...(plansSummary as object), failureReasonLabel: null } as never, registerSummary: null, approvalSummary: null });
     expect(exceptions.find((exception) => exception.id === "takeoff-action-required")?.summary).not.toMatch(/action de votre part/);
-    const steps = buildPilotageSteps({ intakeWorkspace: null as never, dpgfSource: {} as never,
-      plansSummary: { ...(plansSummary as object), failureReasonLabel: null } as never, approvalSummary: null,
-      currentVersion: null as never, lineCount: 0, takeoffEnabled: true });
-    const metre = steps.find((step) => step.key === "metre");
-    expect(metre?.summary).not.toMatch(/Une action est requise/);
   });
 });

@@ -10,6 +10,7 @@ import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react"
 import type { EstimateEditorHistoryCommand } from "@/hooks/useEstimateEditorHistoryController";
 import { computeEstimateLineValues } from "@/lib/estimate-calculations";
 import { computeLineHoursFromHoursPerUnit } from "@/lib/affaires/import-flow";
+import { BLANK_LABOR_SPLIT, BLANK_LINE_INPUTS, buildBlankEstimateLine } from "@/lib/estimates/blank-line";
 import type { ClipboardPreviewValues } from "@/lib/estimates/clipboard";
 import { batchEstimateOperations } from "@/lib/estimates/batch-operations-client";
 import { deleteEstimateItem, reorderEstimateItems } from "@/lib/estimates/items-client";
@@ -20,6 +21,8 @@ import {
   type EstimateItemInsertPayload,
   type EstimateVersionRow,
 } from "@/lib/estimates/editor-items";
+import { orderedChildIds, placeInOrder } from "@/lib/estimates/editor-item-tree";
+import { resolveActionError } from "@/lib/estimates/editor-presentation";
 import { toFiniteNumber } from "@/lib/estimates/editor-values";
 import { getDefaultSectionTitleForLevel } from "@/lib/estimates/hierarchy";
 import { multiplyToStoredEstimateNumeric } from "@/lib/estimates/stored-item-numeric";
@@ -42,26 +45,6 @@ type RowPlacement = {
   insertAfterId: string | null;
   placeFirst?: boolean;
 };
-
-/** Inputs of a blank line, as the section's « + Ligne » button creates it. */
-const BLANK_LINE_INPUTS = {
-  quantity: 1,
-  unit_price_ht_cents: 0,
-  k_fo: 1,
-  h_mo: 0,
-  h_mo_majoration: 1,
-  k_mo: 1,
-  pu_ht_cents: 0,
-  labor_role_hourly_rate_cents: 0,
-  h_mo_atelier: 0,
-  k_mo_atelier: 1,
-  labor_role_atelier_id: null,
-  labor_role_atelier_hourly_rate_cents: 0,
-  h_mo_chantier: 0,
-  k_mo_chantier: 1,
-  labor_role_chantier_id: null,
-  labor_role_chantier_hourly_rate_cents: 0,
-} as const;
 
 type EstimateEditorPasteControllerInput = {
   document?: EstimateEditorDocument;
@@ -224,10 +207,7 @@ export function useEstimateEditorPasteController({
         return null;
       }
       const { parentId: targetParentId, insertAfterId, placeFirst = false } = placement;
-      const beforeOrderedIds = snapshot
-        .filter((item) => item.parent_id === targetParentId)
-        .sort((left, right) => left.position - right.position)
-        .map((item) => item.id);
+      const beforeOrderedIds = orderedChildIds(snapshot, targetParentId);
       let lastPosition = snapshot
         .filter((item) => item.parent_id === targetParentId)
         .reduce((maximum, item) => Math.max(maximum, item.position), 0);
@@ -328,13 +308,7 @@ export function useEstimateEditorPasteController({
         if (messages.refused && isEstimateApiError(error) && [400, 401, 403, 404, 409, 413, 422].includes(error.status) && error.code && error.code !== "BATCH_OUTCOME_UNKNOWN") {
           throw new Error(messages.refused + " " + error.message);
         }
-        throw new Error(
-          resolveErrorMessage(
-            error instanceof Error
-              ? error.message
-              : messages.create
-          )
-        );
+        throw new Error(resolveActionError(error, messages.create, resolveErrorMessage));
       }
 
       if (!isDocumentCurrent() || getVersionSnapshot()?.id !== targetVersionId) return null;
@@ -345,26 +319,14 @@ export function useEstimateEditorPasteController({
       const insertedIds = createdItems.map((item) => item.id);
       const mergedItems = document ? getItemsSnapshot() : [...snapshot, ...createdItems];
       if (!document) setItems(mergedItems);
-      const currentOrderedIds = mergedItems
-        .filter((item) => item.parent_id === targetParentId)
-        .sort((left, right) => left.position - right.position)
-        .map((item) => item.id);
+      const currentOrderedIds = orderedChildIds(mergedItems, targetParentId);
       let afterOrderedIds = currentOrderedIds;
-      if (placeFirst && !insertAfterId) {
-        afterOrderedIds = [...insertedIds, ...currentOrderedIds.filter((itemId) => !insertedIds.includes(itemId))];
-      } else if (insertAfterId) {
-        const withoutInserted = currentOrderedIds.filter(
-          (itemId) => !insertedIds.includes(itemId)
-        );
-        const anchorIndex = withoutInserted.indexOf(insertAfterId);
-        afterOrderedIds =
-          anchorIndex >= 0
-            ? [
-                ...withoutInserted.slice(0, anchorIndex + 1),
-                ...insertedIds,
-                ...withoutInserted.slice(anchorIndex + 1),
-              ]
-            : [...withoutInserted, ...insertedIds];
+      if (insertAfterId || placeFirst) {
+        const insertedIdSet = new Set(insertedIds);
+        const others = currentOrderedIds.filter((itemId) => !insertedIdSet.has(itemId));
+        const anchorIndex = insertAfterId ? others.indexOf(insertAfterId) : -1;
+        const start = insertAfterId && anchorIndex < 0 ? others.length : anchorIndex + 1;
+        afterOrderedIds = [...others.slice(0, start), ...insertedIds, ...others.slice(start)];
       }
 
       if (afterOrderedIds.join("|") !== currentOrderedIds.join("|")) {
@@ -375,30 +337,11 @@ export function useEstimateEditorPasteController({
             afterOrderedIds
           ))) return null;
           if (!isDocumentCurrent() || getVersionSnapshot()?.id !== targetVersionId) return null;
-          const nextPositionById = new Map<string, number>();
-          afterOrderedIds.forEach((itemId, index) => {
-            nextPositionById.set(itemId, index + 1);
-          });
-          if (!document) setItems((previous) =>
-            previous.map((item) =>
-              nextPositionById.has(item.id)
-                ? {
-                    ...item,
-                    position: nextPositionById.get(item.id) ?? item.position,
-                  }
-                : item
-            )
-          );
+          if (!document) setItems(placeInOrder(afterOrderedIds));
         } catch (error) {
           if (!isDocumentCurrent() || getVersionSnapshot()?.id !== targetVersionId) return null;
           await reloadItems();
-          throw new Error(
-            resolveErrorMessage(
-              error instanceof Error
-                ? error.message
-                : messages.reposition
-            )
-          );
+          throw new Error(resolveActionError(error, messages.reposition, resolveErrorMessage));
         }
       }
       setTotalsOutOfSync(false);
@@ -443,21 +386,7 @@ export function useEstimateEditorPasteController({
                 restoredBeforeOrder
               ))) return false;
               if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
-              const nextPositionById = new Map<string, number>();
-              restoredBeforeOrder.forEach((itemId, index) => {
-                nextPositionById.set(itemId, index + 1);
-              });
-              if (!document) setItems((previous) =>
-                previous.map((item) =>
-                  nextPositionById.has(item.id)
-                    ? {
-                        ...item,
-                        position:
-                          nextPositionById.get(item.id) ?? item.position,
-                      }
-                    : item
-                )
-              );
+              if (!document) setItems(placeInOrder(restoredBeforeOrder));
             }
             if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
             setTotalsOutOfSync(false);
@@ -485,9 +414,7 @@ export function useEstimateEditorPasteController({
             (itemId) => recreated.idMap.get(itemId) ?? itemId
           );
           if (!document) setItems([...redoSnapshot, ...recreated.createdItems]);
-          const nextPositionById = new Map(remappedAfterOrder.map((id, index) => [id, index + 1]));
-          const redoOperation = beginItemsOperation((previous) => previous.map((item) =>
-            nextPositionById.has(item.id) ? { ...item, position: nextPositionById.get(item.id)! } : item));
+          const redoOperation = beginItemsOperation(placeInOrder(remappedAfterOrder));
           if (!isItemsOperationCurrent(redoOperation)) return false;
           pendingUndoIds = createdItems.map(
             (item) => recreated.idMap.get(item.id) ?? item.id
@@ -638,6 +565,7 @@ export function useEstimateEditorPasteController({
           );
           const lineValues = computeEstimateLineValues(
             {
+              ...BLANK_LINE_INPUTS,
               quantity,
               unit_price_ht_cents: unitPriceHtCents,
               tax_rate_bp: settings.tax_rate_bp,
@@ -645,16 +573,6 @@ export function useEstimateEditorPasteController({
               h_mo: hMo,
               h_mo_majoration: hMoMajoration,
               k_mo: kMo,
-              pu_ht_cents: 0,
-              labor_role_hourly_rate_cents: 0,
-              h_mo_atelier: 0,
-              k_mo_atelier: 1,
-              labor_role_atelier_id: null,
-              labor_role_atelier_hourly_rate_cents: 0,
-              h_mo_chantier: 0,
-              k_mo_chantier: 1,
-              labor_role_chantier_id: null,
-              labor_role_chantier_hourly_rate_cents: 0,
             },
             {
               marginMultiplier: settings.margin_multiplier,
@@ -684,15 +602,8 @@ export function useEstimateEditorPasteController({
             line_total_ht_cents: lineValues.saleLineCents,
             line_tax_cents: lineValues.taxLineCents,
             line_total_ttc_cents: lineValues.ttcLineCents,
+            ...(isLaborSplitEnabled ? BLANK_LABOR_SPLIT : {}),
           };
-          if (isLaborSplitEnabled) {
-            payload.h_mo_atelier = 0;
-            payload.k_mo_atelier = 1;
-            payload.labor_role_atelier_id = null;
-            payload.h_mo_chantier = 0;
-            payload.k_mo_chantier = 1;
-            payload.labor_role_chantier_id = null;
-          }
           return payload;
           });
         },
@@ -718,48 +629,9 @@ export function useEstimateEditorPasteController({
             ? { parentId: anchor.id, insertAfterId: null, placeFirst: true }
             : { parentId: anchor.parent_id ?? null, insertAfterId: anchor.id };
         },
-        buildPayloads: ({ versionId, settings, placement, nextPosition }) => {
-          const lineValues = computeEstimateLineValues(
-            { ...BLANK_LINE_INPUTS, tax_rate_bp: settings.tax_rate_bp },
-            {
-              marginMultiplier: settings.margin_multiplier,
-              taxRateBp: settings.contractor_role === "subcontractor" ? 0 : settings.tax_rate_bp,
-              isLaborSplitEnabled,
-            }
-          );
-          // Same payload as the section's « + Ligne » button: the server sets the K FO base of a v3 line.
-          const payload: EstimateItemInsertPayload = {
-            version_id: versionId,
-            parent_id: placement.parentId,
-            item_type: "line",
-            position: nextPosition(),
-            title: "Nouvelle ligne",
-            description: null,
-            quantity: 1,
-            unit_price_ht_cents: 0,
-            tax_rate_bp: settings.tax_rate_bp,
-            k_fo: 1,
-            h_mo: 0,
-            h_mo_majoration: 1,
-            k_mo: 1,
-            pu_ht_cents: lineValues.puHtCents,
-            labor_role_id: null,
-            category_id: null,
-            supply_type_id: null,
-            product_id: null,
-            selected_supplier_price_id: null,
-            line_total_ht_cents: lineValues.saleLineCents,
-            line_tax_cents: lineValues.taxLineCents,
-            line_total_ttc_cents: lineValues.ttcLineCents,
-          };
-          if (isLaborSplitEnabled) {
-            Object.assign(payload, {
-              h_mo_atelier: 0, k_mo_atelier: 1, labor_role_atelier_id: null,
-              h_mo_chantier: 0, k_mo_chantier: 1, labor_role_chantier_id: null,
-            });
-          }
-          return [payload];
-        },
+        buildPayloads: ({ versionId, settings, placement, nextPosition }) => [buildBlankEstimateLine({
+          versionId, parentId: placement.parentId, position: nextPosition(), settings, isLaborSplitEnabled,
+        })],
       }),
     [insertRows, isLaborSplitEnabled]
   );

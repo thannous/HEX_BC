@@ -15,6 +15,7 @@ import {
   v3VersionSettingsFields,
 } from "@/lib/estimates/v3-schemas";
 import { rejectEmptyUpdatePayload } from "@/lib/http/request";
+import { isRecord } from "@/lib/value-guards";
 
 const UUID_ERROR_MESSAGE = "Identifiant invalide.";
 const AID_TOO_LONG_ERROR_MESSAGE = "AID trop long.";
@@ -31,6 +32,23 @@ function isValidDateOnly(value: string) {
   if (Number.isNaN(parsed.getTime())) return false;
   return parsed.toISOString().slice(0, 10) === value;
 }
+
+/** `z.preprocess` callback: maps an object body; any other value reaches the schema as it is. */
+const fromRecord = (map: (record: Record<string, unknown>) => unknown) => (value: unknown) =>
+  isRecord(value) ? map(value) : value;
+
+/** `superRefine` callback: one issue per repeated entry, at its index; the first one is kept. */
+const rejectDuplicates = <T>(message: string, keyOf: (entry: T) => unknown = (entry) => entry, path: string[] = []) =>
+  (entries: T[], ctx: z.RefinementCtx) => {
+    const seen = new Set<unknown>();
+    entries.forEach((entry, index) => {
+      const key = keyOf(entry);
+      if (seen.has(key)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: [index, ...path] });
+      }
+      seen.add(key);
+    });
+  };
 
 const requiredTextSchema = z
   .string()
@@ -271,12 +289,7 @@ const createEstimatePayloadSchema = z
   });
 
 export const createEstimateSchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
+  fromRecord((record) => {
     const rawCreationMode = record.creation_mode ?? record.creationMode;
     const creationMode =
       rawCreationMode === "linkedDpgfSource"
@@ -289,7 +302,7 @@ export const createEstimateSchema = z.preprocess(
       version: record.version,
       creation_mode: creationMode,
     };
-  },
+  }),
   createEstimatePayloadSchema.and(createEstimateSelectorSchema)
 );
 
@@ -370,6 +383,17 @@ export const sendEstimateSchema = z.object({
   message: z.string().trim().min(1, "Message obligatoire.").max(5000, "Message trop long."),
 });
 
+export const estimatePdfLayoutSchema = z.object({
+  preset: z.enum(["client_detailed", "decision_summary", "fo_mo"]),
+  detailLevel: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal("lines")]),
+  priceMode: z.enum(["total_only", "unit_and_total", "fo_mo_and_total"]),
+  density: z.enum(["compact", "standard", "comfortable"]),
+  showNumbering: z.boolean(),
+  showSectionSubtotals: z.boolean(),
+  conditionsPlacement: z.enum(["auto", "new_page"]),
+  includeTerms: z.boolean(),
+});
+
 const emptyPayloadSchema = z.object({}).strict();
 
 function normalizeOptionalEmptyPayload(value: unknown) {
@@ -422,8 +446,8 @@ const laborSplitItemFields = {
   labor_role_chantier_id: nullableUuidSchema.optional(),
 } as const;
 
-const createLineItemSchema = z.object({
-  item_type: z.literal("line"),
+/** Same rule: the fields a line takes at creation and in an update, in two groups to keep their order. */
+const lineContentFields = {
   line_nature: z.enum(ESTIMATE_LINE_NATURES).optional(),
   parent_id: nullableUuidSchema.optional(),
   position: positiveIntegerSchema.optional(),
@@ -440,12 +464,21 @@ const createLineItemSchema = z.object({
   k_mo: nonNegativeNumberSchema.optional(),
   ...laborSplitItemFields,
   ...v3LineItemFields,
+} as const;
+
+const lineReferenceFields = {
   labor_role_id: nullableUuidSchema.optional(),
   category_id: nullableUuidSchema.optional(),
   supply_type_id: nullableUuidSchema.optional(),
   product_id: nullableUuidSchema.optional(),
   selected_supplier_price_id: nullableUuidSchema.optional(),
   fo_price_origin: foPriceOriginSchema.nullable().optional(),
+} as const;
+
+const createLineItemSchema = z.object({
+  item_type: z.literal("line"),
+  ...lineContentFields,
+  ...lineReferenceFields,
   source_provider: optionalNullableTextSchema.optional(),
   source_job_id: nullableUuidSchema.optional(),
   source_file_name: optionalNullableTextSchema.optional(),
@@ -455,32 +488,12 @@ const createLineItemSchema = z.object({
 export const createEstimateItemSchema = z.discriminatedUnion("item_type", [createSectionItemSchema, createLineItemSchema]);
 
 const updateEstimateItemFields = {
-  line_nature: z.enum(ESTIMATE_LINE_NATURES).optional(),
-  parent_id: nullableUuidSchema.optional(),
-  position: positiveIntegerSchema.optional(),
-  title: requiredTextSchema.optional(),
-  aid: optionalAidSchema.optional(),
-  description: optionalNullableTextSchema.optional(),
-  quantity: nonNegativeNumberSchema.optional(),
-  unit_price_ht_cents: nonNegativeIntegerSchema.optional(),
-  tax_rate_bp: taxRateBpSchema.optional(),
-  k_fo: nonNegativeNumberSchema.optional(),
-  k_fo_manual: z.boolean().optional(),
-  h_mo: nonNegativeNumberSchema.optional(),
-  h_mo_majoration: nonNegativeNumberSchema.optional(),
-  k_mo: nonNegativeNumberSchema.optional(),
-  ...laborSplitItemFields,
-  ...v3LineItemFields,
+  ...lineContentFields,
   pu_ht_cents: nonNegativeIntegerSchema.optional(),
   line_total_ht_cents: nonNegativeIntegerSchema.optional(),
   line_tax_cents: nonNegativeIntegerSchema.optional(),
   line_total_ttc_cents: nonNegativeIntegerSchema.optional(),
-  labor_role_id: nullableUuidSchema.optional(),
-  category_id: nullableUuidSchema.optional(),
-  supply_type_id: nullableUuidSchema.optional(),
-  product_id: nullableUuidSchema.optional(),
-  selected_supplier_price_id: nullableUuidSchema.optional(),
-  fo_price_origin: foPriceOriginSchema.nullable().optional(),
+  ...lineReferenceFields,
 } as const;
 
 const updateEstimateItemDataSchema = z
@@ -492,53 +505,33 @@ const updateEstimateItemDataSchema = z
   })
   .superRefine(rejectEmptyUpdatePayload);
 
+function rejectIdOnlyUpdate(payload: object, ctx: z.RefinementCtx) {
+  if (Object.keys(payload).length > 1) return;
+  ctx.addIssue({
+    code: z.ZodIssueCode.custom,
+    message: "Aucun champ de mise à jour fourni.",
+    path: [],
+  });
+}
+
 export const updateEstimateItemSchema = z
   .object({
     id: uuidSchema,
     ...updateEstimateItemFields,
     item_type: estimateItemTypeSchema.optional(),
   })
-  .superRefine((payload, ctx) => {
-    if (Object.keys(payload).length > 1) return;
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "Aucun champ de mise à jour fourni.",
-      path: [],
-    });
-  });
+  .superRefine(rejectIdOnlyUpdate);
 
 const bulkUpdateEstimateItemSchema = z
   .object({
     id: uuidSchema,
     ...updateEstimateItemFields,
   })
-  .superRefine((payload, ctx) => {
-    if (Object.keys(payload).length > 1) return;
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "Aucun champ de mise à jour fourni.",
-      path: [],
-    });
-  });
+  .superRefine(rejectIdOnlyUpdate);
 
 export const bulkUpdateEstimateItemsSchema = z
   .array(bulkUpdateEstimateItemSchema)
-  .superRefine((payload, ctx) => {
-    const ids = new Set<string>();
-
-    payload.forEach((entry, index) => {
-      if (!ids.has(entry.id)) {
-        ids.add(entry.id);
-        return;
-      }
-
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "updates doit contenir des identifiants uniques.",
-        path: [index, "id"],
-      });
-    });
-  });
+  .superRefine(rejectDuplicates("updates doit contenir des identifiants uniques.", (entry) => entry.id, ["id"]));
 
 export const bulkUpdateEstimateVersionPatchSchema = z
   .object({
@@ -708,17 +701,10 @@ export const batchOperationsSchema = z.object({
 
 export const estimateSupplierComparisonsRequestSchema = z
   .preprocess(
-    (value) => {
-      if (!value || typeof value !== "object" || Array.isArray(value)) {
-        return value;
-      }
-
-      const record = value as Record<string, unknown>;
-      return {
-        item_ids: record.item_ids ?? record.itemIds,
-        all_items: record.all_items ?? record.allItems,
-      };
-    },
+    fromRecord((record) => ({
+      item_ids: record.item_ids ?? record.itemIds,
+      all_items: record.all_items ?? record.allItems,
+    })),
     z.object({
       item_ids: z
         .array(uuidSchema)
@@ -763,22 +749,15 @@ export const estimateSupplierComparisonsRequestSchema = z
   });
 
 export const estimatePurchaseOrderDraftGroupSchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      supplier_id: record.supplier_id ?? record.supplierId,
-      delivery_site_id: record.delivery_site_id ?? record.deliverySiteId,
-      delivery_site_updated_at: record.delivery_site_updated_at ?? record.deliverySiteUpdatedAt,
-      item_ids: record.item_ids ?? record.itemIds,
-      expected_delivery_date:
-        record.expected_delivery_date ?? record.expectedDeliveryDate,
-      notes: record.notes,
-    };
-  },
+  fromRecord((record) => ({
+    supplier_id: record.supplier_id ?? record.supplierId,
+    delivery_site_id: record.delivery_site_id ?? record.deliverySiteId,
+    delivery_site_updated_at: record.delivery_site_updated_at ?? record.deliverySiteUpdatedAt,
+    item_ids: record.item_ids ?? record.itemIds,
+    expected_delivery_date:
+      record.expected_delivery_date ?? record.expectedDeliveryDate,
+    notes: record.notes,
+  })),
   z.object({
     supplier_id: uuidSchema,
     delivery_site_id: uuidSchema,
@@ -814,18 +793,11 @@ export const estimatePurchaseOrderDraftGroupSchema = z.preprocess(
 }));
 
 export const estimatePurchaseOrderDraftsCreateSchema = z
-  .preprocess((value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      idempotency_key: record.idempotency_key ?? record.idempotencyKey,
-      reviewed_lines: record.reviewed_lines ?? record.reviewedLines,
-      groups: record.groups,
-    };
-  }, z.object({
+  .preprocess(fromRecord((record) => ({
+    idempotency_key: record.idempotency_key ?? record.idempotencyKey,
+    reviewed_lines: record.reviewed_lines ?? record.reviewedLines,
+    groups: record.groups,
+  })), z.object({
     idempotency_key: uuidSchema,
     reviewed_lines: z.array(z.object({
       item_id: uuidSchema,
@@ -887,14 +859,7 @@ export const createLaborRoleSchema = z.object({
   position: nonNegativeIntegerSchema.optional(),
 });
 
-export const updateLaborRoleSchema = z
-  .object({
-    name: requiredTextSchema.optional(),
-    hourly_rate_cents: nonNegativeIntegerSchema.optional(),
-    is_active: z.boolean().optional(),
-    position: nonNegativeIntegerSchema.optional(),
-  })
-  .superRefine(rejectEmptyUpdatePayload);
+export const updateLaborRoleSchema = createLaborRoleSchema.partial().superRefine(rejectEmptyUpdatePayload);
 
 const marginTierMultiplierSchema = z
   .number()
@@ -908,13 +873,7 @@ export const createMarginTierSchema = z.object({
   position: nonNegativeIntegerSchema.optional(),
 });
 
-export const updateMarginTierSchema = z
-  .object({
-    threshold_cents: nonNegativeIntegerSchema.optional(),
-    multiplier: marginTierMultiplierSchema.optional(),
-    position: nonNegativeIntegerSchema.optional(),
-  })
-  .superRefine(rejectEmptyUpdatePayload);
+export const updateMarginTierSchema = createMarginTierSchema.partial().superRefine(rejectEmptyUpdatePayload);
 
 export const createSuggestionRuleSchema = z.object({
   name: requiredTextSchema,
@@ -930,21 +889,7 @@ export const createSuggestionRuleSchema = z.object({
   is_active: z.boolean().optional(),
 });
 
-export const updateSuggestionRuleSchema = z
-  .object({
-    name: requiredTextSchema.optional(),
-    match_type: z.literal("keyword").optional(),
-    match_value: requiredTextSchema.optional(),
-    unit: optionalNullableTextSchema.optional(),
-    category_id: nullableUuidSchema.optional(),
-    k_fo: nullableNonNegativeNumberSchema.optional(),
-    apply_kfo_manually: z.boolean().optional(),
-    k_mo: nullableNonNegativeNumberSchema.optional(),
-    labor_role_id: nullableUuidSchema.optional(),
-    position: nonNegativeIntegerSchema.optional(),
-    is_active: z.boolean().optional(),
-  })
-  .superRefine(rejectEmptyUpdatePayload);
+export const updateSuggestionRuleSchema = createSuggestionRuleSchema.partial().superRefine(rejectEmptyUpdatePayload);
 
 export const suggestionRuleFeedbackValueSchema = z.enum(["accept", "reject"]);
 
@@ -991,18 +936,11 @@ export const purgeSuggestionLearningSchema = z.object({
 });
 
 export const createEstimateTemplateFromVersionSchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      source_version_id: record.source_version_id ?? record.sourceVersionId,
-      name: record.name,
-      description: record.description,
-    };
-  },
+  fromRecord((record) => ({
+    source_version_id: record.source_version_id ?? record.sourceVersionId,
+    name: record.name,
+    description: record.description,
+  })),
   z.object({
     source_version_id: uuidSchema,
     name: templateNameSchema,
@@ -1024,22 +962,15 @@ export const listEstimateTemplatesQuerySchema = z.object({
 });
 
 export const instantiateEstimateFromTemplateSchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      project_id: record.project_id ?? record.projectId,
-      project_name: record.project_name ?? record.projectName,
-      version_title: record.version_title ?? record.versionTitle,
-      date_devis: record.date_devis ?? record.dateDevis,
-      validite_jours: record.validite_jours ?? record.validiteJours,
-      project_notes: record.project_notes ?? record.projectNotes,
-      expected_calc_engine_version: record.expected_calc_engine_version ?? record.expectedCalcEngineVersion,
-    };
-  },
+  fromRecord((record) => ({
+    project_id: record.project_id ?? record.projectId,
+    project_name: record.project_name ?? record.projectName,
+    version_title: record.version_title ?? record.versionTitle,
+    date_devis: record.date_devis ?? record.dateDevis,
+    validite_jours: record.validite_jours ?? record.validiteJours,
+    project_notes: record.project_notes ?? record.projectNotes,
+    expected_calc_engine_version: record.expected_calc_engine_version ?? record.expectedCalcEngineVersion,
+  })),
   z
     .object({
       project_id: uuidSchema.optional(),
@@ -1068,7 +999,8 @@ export const instantiateEstimateFromTemplateSchema = z.preprocess(
           project_id: uuidSchema,
         }),
         z.object({
-          project_name: z.string().trim().min(1, "Champ obligatoire."),
+          // `abort` : sans lui, zod fusionne quand même ce "" avec le null de la partie gauche, et lève une exception.
+          project_name: z.string().trim().min(1, { message: "Champ obligatoire.", abort: true }),
         }),
       ])
     )
@@ -1105,37 +1037,15 @@ const importEstimateSectionIdsSchema = z
   .array(uuidSchema)
   .min(1, "section_ids ne peut pas être vide.")
   .max(100, "section_ids ne peut pas contenir plus de 100 sections.")
-  .superRefine((sectionIds, ctx) => {
-    const uniqueIds = new Set<string>();
-
-    sectionIds.forEach((sectionId, index) => {
-      if (!uniqueIds.has(sectionId)) {
-        uniqueIds.add(sectionId);
-        return;
-      }
-
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "section_ids doit contenir des identifiants uniques.",
-        path: [index],
-      });
-    });
-  });
+  .superRefine(rejectDuplicates("section_ids doit contenir des identifiants uniques."));
 
 export const importEstimateSectionsSchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      source_version_id:
-        record.source_version_id ?? record.sourceVersionId,
-      section_ids: record.section_ids ?? record.sectionIds,
-      mode: record.mode,
-    };
-  },
+  fromRecord((record) => ({
+    source_version_id:
+      record.source_version_id ?? record.sourceVersionId,
+    section_ids: record.section_ids ?? record.sectionIds,
+    mode: record.mode,
+  })),
   z.object({
     source_version_id: uuidSchema,
     section_ids: importEstimateSectionIdsSchema,
@@ -1211,38 +1121,16 @@ const estimateStructureDraftNodeIdsSchema = z
   .array(uuidSchema)
   .min(1, "selected_root_node_ids ne peut pas être vide.")
   .max(200, "selected_root_node_ids ne peut pas contenir plus de 200 noeuds.")
-  .superRefine((nodeIds, ctx) => {
-    const uniqueIds = new Set<string>();
-
-    nodeIds.forEach((nodeId, index) => {
-      if (!uniqueIds.has(nodeId)) {
-        uniqueIds.add(nodeId);
-        return;
-      }
-
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "selected_root_node_ids doit contenir des identifiants uniques.",
-        path: [index],
-      });
-    });
-  });
+  .superRefine(rejectDuplicates("selected_root_node_ids doit contenir des identifiants uniques."));
 
 const estimateStructureDraftOverrideSchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      node_id: record.node_id ?? record.nodeId,
-      action: record.action,
-      rename_to: record.rename_to ?? record.renameTo,
-      merge_into_item_id:
-        record.merge_into_item_id ?? record.mergeIntoItemId ?? null,
-    };
-  },
+  fromRecord((record) => ({
+    node_id: record.node_id ?? record.nodeId,
+    action: record.action,
+    rename_to: record.rename_to ?? record.renameTo,
+    merge_into_item_id:
+      record.merge_into_item_id ?? record.mergeIntoItemId ?? null,
+  })),
   z.object({
     node_id: uuidSchema,
     action: estimateStructureDraftNodeActionSchema,
@@ -1252,19 +1140,12 @@ const estimateStructureDraftOverrideSchema = z.preprocess(
 );
 
 export const applyEstimateStructureDraftSchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      mode: record.mode,
-      selected_root_node_ids:
-        record.selected_root_node_ids ?? record.selectedRootNodeIds,
-      overrides: record.overrides,
-    };
-  },
+  fromRecord((record) => ({
+    mode: record.mode,
+    selected_root_node_ids:
+      record.selected_root_node_ids ?? record.selectedRootNodeIds,
+    overrides: record.overrides,
+  })),
   z.object({
     mode: estimateStructureDraftApplyModeSchema,
     selected_root_node_ids: estimateStructureDraftNodeIdsSchema,
@@ -1275,23 +1156,7 @@ export const applyEstimateStructureDraftSchema = z.preprocess(
 const versionZeroSelectedLotsSchema = z
   .array(z.string().trim().min(1, "Lot invalide.").max(160, "Lot trop long."))
   .max(50, "selected_lots ne peut pas contenir plus de 50 lots.")
-  .superRefine((lots, ctx) => {
-    const seen = new Set<string>();
-
-    lots.forEach((lot, index) => {
-      const normalized = lot.trim().toLowerCase();
-      if (!seen.has(normalized)) {
-        seen.add(normalized);
-        return;
-      }
-
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "selected_lots doit contenir des valeurs uniques.",
-        path: [index],
-      });
-    });
-  });
+  .superRefine(rejectDuplicates("selected_lots doit contenir des valeurs uniques.", (lot) => lot.trim().toLowerCase()));
 
 export const generateVersionZeroDraftSchema = z.preprocess(
   (value) => {
@@ -1318,17 +1183,10 @@ export const generateVersionZeroDraftSchema = z.preprocess(
 );
 
 export const reviewVersionZeroLineSchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      review_status: record.review_status ?? record.reviewStatus,
-      edited_values: record.edited_values ?? record.editedValues ?? null,
-    };
-  },
+  fromRecord((record) => ({
+    review_status: record.review_status ?? record.reviewStatus,
+    edited_values: record.edited_values ?? record.editedValues ?? null,
+  })),
   z.object({
     review_status: versionZeroLineReviewStatusSchema.refine(
       (status) => status !== "pending",
@@ -1394,48 +1252,34 @@ export const importLinkedDpgfSourceSchema = z.preprocess(
 );
 
 export const listEstimateImportSourcesQuerySchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      exclude_version_id:
-        record.exclude_version_id ?? record.excludeVersionId ?? null,
-    };
-  },
+  fromRecord((record) => ({
+    exclude_version_id:
+      record.exclude_version_id ?? record.excludeVersionId ?? null,
+  })),
   z.object({
     exclude_version_id: nullableUuidSchema.optional(),
   })
 );
 
 const estimateAssemblyItemSchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      title: record.title,
-      unit: record.unit,
-      k_fo: record.k_fo ?? record.kFo,
-      k_mo: record.k_mo ?? record.kMo,
-      labor_role_id: record.labor_role_id ?? record.laborRoleId,
-      supply_type_id: record.supply_type_id ?? record.supplyTypeId,
-      default_quantity: record.default_quantity ?? record.defaultQuantity,
-      h_mo: record.h_mo ?? record.laborHours,
-      position: record.position,
-      cost_type: record.cost_type ?? record.costType,
-      unit_cost_ht_cents: record.unit_cost_ht_cents ?? record.unitCostHtCents,
-      loss_coeff_bp: record.loss_coeff_bp ?? record.lossCoeffBp,
-      yield_value: record.yield_value ?? record.yieldValue,
-      yield_unit: record.yield_unit ?? record.yieldUnit,
-      source_metadata: record.source_metadata ?? record.sourceMetadata,
-      product_id: record.product_id ?? record.productId,
-    };
-  },
+  fromRecord((record) => ({
+    title: record.title,
+    unit: record.unit,
+    k_fo: record.k_fo ?? record.kFo,
+    k_mo: record.k_mo ?? record.kMo,
+    labor_role_id: record.labor_role_id ?? record.laborRoleId,
+    supply_type_id: record.supply_type_id ?? record.supplyTypeId,
+    default_quantity: record.default_quantity ?? record.defaultQuantity,
+    h_mo: record.h_mo ?? record.laborHours,
+    position: record.position,
+    cost_type: record.cost_type ?? record.costType,
+    unit_cost_ht_cents: record.unit_cost_ht_cents ?? record.unitCostHtCents,
+    loss_coeff_bp: record.loss_coeff_bp ?? record.lossCoeffBp,
+    yield_value: record.yield_value ?? record.yieldValue,
+    yield_unit: record.yield_unit ?? record.yieldUnit,
+    source_metadata: record.source_metadata ?? record.sourceMetadata,
+    product_id: record.product_id ?? record.productId,
+  })),
   z.object({
     title: requiredTextSchema,
     unit: optionalNullableTextSchema.optional(),
@@ -1461,37 +1305,15 @@ const estimateAssemblyItemSchema = z.preprocess(
 const estimateAssemblyItemsSchema = z
   .array(estimateAssemblyItemSchema)
   .max(50, "Un ouvrage ne peut pas contenir plus de 50 lignes.")
-  .superRefine((items, ctx) => {
-    const positions = new Set<number>();
-
-    items.forEach((item, index) => {
-      if (!positions.has(item.position)) {
-        positions.add(item.position);
-        return;
-      }
-
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Les positions des lignes doivent être uniques.",
-        path: [index, "position"],
-      });
-    });
-  });
+  .superRefine(rejectDuplicates("Les positions des lignes doivent être uniques.", (item) => item.position, ["position"]));
 
 const estimateAssemblyMemberSchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      child_assembly_id:
-        record.child_assembly_id ?? record.childAssemblyId,
-      quantity: record.quantity,
-      position: record.position,
-    };
-  },
+  fromRecord((record) => ({
+    child_assembly_id:
+      record.child_assembly_id ?? record.childAssemblyId,
+    quantity: record.quantity,
+    position: record.position,
+  })),
   z.object({
     child_assembly_id: uuidSchema,
     quantity: nonNegativeNumberSchema,
@@ -1528,21 +1350,14 @@ const estimateAssemblyMembersSchema = z
 
 
 export const createEstimateAssemblySchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      name: record.name,
-      description: record.description,
-      reference_code: record.reference_code ?? record.referenceCode,
-      unit: record.unit,
-      items: record.items,
-      members: record.members,
-    };
-  },
+  fromRecord((record) => ({
+    name: record.name,
+    description: record.description,
+    reference_code: record.reference_code ?? record.referenceCode,
+    unit: record.unit,
+    items: record.items,
+    members: record.members,
+  })),
   z.object({
     name: assemblyNameSchema,
     description: optionalNullableTextSchema.optional(),
@@ -1574,45 +1389,14 @@ export const createEstimateAssemblySchema = z.preprocess(
 });
 
 export const updateEstimateAssemblySchema = z
-  .preprocess(
-    (value) => {
-      if (!value || typeof value !== "object" || Array.isArray(value)) {
-        return value;
-      }
-
-      const record = value as Record<string, unknown>;
-      const payload: Record<string, unknown> = {};
-
-      if (Object.prototype.hasOwnProperty.call(record, "name")) {
-        payload.name = record.name;
-      }
-      if (Object.prototype.hasOwnProperty.call(record, "description")) {
-        payload.description = record.description;
-      }
-      if (Object.prototype.hasOwnProperty.call(record, "reference_code")) {
-        payload.reference_code = record.reference_code;
-      }
-      if (Object.prototype.hasOwnProperty.call(record, "unit")) {
-        payload.unit = record.unit;
-      }
-      if (Object.prototype.hasOwnProperty.call(record, "items")) {
-        payload.items = record.items;
-      }
-      if (Object.prototype.hasOwnProperty.call(record, "members")) {
-        payload.members = record.members;
-      }
-
-      return payload;
-    },
-    z.object({
-      name: assemblyNameSchema.optional(),
-      description: optionalNullableTextSchema.optional(),
-      reference_code: optionalNullableTextSchema.optional(),
-      unit: optionalNullableTextSchema.optional(),
-      items: estimateAssemblyItemsSchema.optional(),
-      members: estimateAssemblyMembersSchema.optional(),
-    })
-  )
+  .object({
+    name: assemblyNameSchema.optional(),
+    description: optionalNullableTextSchema.optional(),
+    reference_code: optionalNullableTextSchema.optional(),
+    unit: optionalNullableTextSchema.optional(),
+    items: estimateAssemblyItemsSchema.optional(),
+    members: estimateAssemblyMembersSchema.optional(),
+  })
   .superRefine(rejectEmptyUpdatePayload);
 
 export const assemblyReviewSchema = z.object({
@@ -1677,18 +1461,11 @@ export const assemblyPriceOptionsQuerySchema = z.object({
 });
 
 export const insertAssemblyIntoVersionSchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      version_id: record.version_id ?? record.versionId,
-      after_item_id: record.after_item_id ?? record.afterItemId ?? null,
-      price_choices: record.price_choices ?? record.priceChoices ?? [],
-    };
-  },
+  fromRecord((record) => ({
+    version_id: record.version_id ?? record.versionId,
+    after_item_id: record.after_item_id ?? record.afterItemId ?? null,
+    price_choices: record.price_choices ?? record.priceChoices ?? [],
+  })),
   z.object({
     version_id: uuidSchema,
     after_item_id: nullableUuidSchema.optional(),
@@ -1699,17 +1476,10 @@ export const insertAssemblyIntoVersionSchema = z.preprocess(
 );
 
 export const insertTemplateIntoVersionSchema = z.preprocess(
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      version_id: record.version_id ?? record.versionId,
-      after_item_id: record.after_item_id ?? record.afterItemId ?? null,
-    };
-  },
+  fromRecord((record) => ({
+    version_id: record.version_id ?? record.versionId,
+    after_item_id: record.after_item_id ?? record.afterItemId ?? null,
+  })),
   z.object({
     version_id: uuidSchema,
     after_item_id: nullableUuidSchema.optional(),
@@ -1717,15 +1487,13 @@ export const insertTemplateIntoVersionSchema = z.preprocess(
 );
 
 export {
-  importEstimateSectionsClientResultSchema as importEstimateSectionsResultSchema,
   type ImportEstimateSectionsClientResult as ImportEstimateSectionsResult,
 } from "@/lib/estimates/section-copy-contracts";
 export {
-  importLinkedDpgfSourceClientResultSchema as importLinkedDpgfSourceResultSchema,
   type ImportLinkedDpgfSourceClientResult as ImportLinkedDpgfSourceResult,
 } from "@/lib/estimates/linked-dpgf-contracts";
 
-export { estimateVersionEventSchema, type EstimateVersionEvent } from "@/lib/estimates/write-response-contracts";
+export { type EstimateVersionEvent } from "@/lib/estimates/write-response-contracts";
 
 
 export type CreateEstimateInput = z.infer<typeof createEstimateSchema>;

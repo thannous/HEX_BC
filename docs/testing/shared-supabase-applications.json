@@ -2407,6 +2407,48 @@
         "Avis de sécurité inchangés à 245, mêmes catégories et mêmes objets avant et après.",
         "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-23",
+      "title": "Base partagée · réseau EUR des eaux usées relevées (#1682)",
+      "migrations": [
+        "20261222160000_takeoff_vector_network_eur"
+      ],
+      "checks": [
+        "Appliquée après la fusion de #1682 dans main (50c11d2eb). Reçu ajouté après coup, d’après une relecture de la base le 23 décembre 2026 à 15:50 UTC.",
+        "Version distante 20261223031651, l’une des trois entrées qui font passer le registre de 633 (reçu de #1671) à 636 (reçu de #1692).",
+        "SQL enregistré identique au fichier Git, sans ses lignes begin et commit : 578 caractères, SHA-256 93bb5d38f43ae2bae808aa08795c12ea940ce8b08f917e2964d7a4cc34096b59.",
+        "D’après le fichier, la contrainte des réseaux de takeoff_internal.vector_correspondences accepte EUR. Aucune ligne réécrite.",
+        "Relecture sans écriture. Les fonctions n’ont pas été exécutées, les avis de sécurité n’ont pas été relevés."
+      ]
+    },
+    {
+      "date": "2026-12-23",
+      "title": "Base partagée · colonnes verticales confirmées en une fois (#1684)",
+      "migrations": [
+        "20261223020000_confirm_takeoff_risers_at_once"
+      ],
+      "checks": [
+        "Appliquée après la fusion de #1684 dans main (27682781b). Reçu ajouté après coup, d’après une relecture de la base le 23 décembre 2026 à 15:50 UTC.",
+        "Version distante 20261223040557, l’une des trois entrées qui font passer le registre de 633 (reçu de #1671) à 636 (reçu de #1692).",
+        "SQL enregistré identique au fichier Git : 2509 caractères, SHA-256 c2c9c5f8299a956b37a236817bb8aa770a1d174d38a35fd5993eb28621321460.",
+        "D’après le fichier, une fonction en plus, confirm_takeoff_risers, sans SECURITY DEFINER et réservée au rôle authenticated. Aucune ligne réécrite.",
+        "Relecture sans écriture. Les fonctions n’ont pas été exécutées, les avis de sécurité n’ont pas été relevés."
+      ]
+    },
+    {
+      "date": "2026-12-23",
+      "title": "Base partagée · lecture d’une feuille zone par zone pour compter ses objets (#1687)",
+      "migrations": [
+        "20261223040000_takeoff_object_reading"
+      ],
+      "checks": [
+        "Appliquée après la fusion de #1687 dans main (612613f9d). Reçu ajouté après coup, d’après une relecture de la base le 23 décembre 2026 à 15:50 UTC.",
+        "Version distante 20261223064329, l’une des trois entrées qui font passer le registre de 633 (reçu de #1671) à 636 (reçu de #1692).",
+        "SQL enregistré identique au fichier Git, sans ses lignes begin et commit : 32146 caractères, SHA-256 46aa32550c743c0140b02d969a81b8fd7a2e1dbedf6bded79a76ed690580db4b.",
+        "D’après le fichier, quatre tables nouvelles, toutes sous RLS, et leurs fonctions. Aucune ligne existante réécrite.",
+        "Relecture sans écriture. Les fonctions n’ont pas été exécutées, les avis de sécurité n’ont pas été relevés."
+      ]
     }
   ]
 }

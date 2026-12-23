@@ -145,7 +145,6 @@ type EstimateEditorTableChromeProps = {
   versionSaleSplit: { foTotal: number; moTotal: number };
   mobileListNode?: ReactNode;
   showFullTableOnMobile?: boolean;
-  actionError: string | null;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   isLaborSplitEnabled?: boolean;
   dynamicGridStyle?: CSSProperties;
@@ -203,7 +202,6 @@ export function EstimateEditorTableChrome({
   versionSaleSplit,
   mobileListNode,
   showFullTableOnMobile = false,
-  actionError,
   scrollContainerRef,
   isLaborSplitEnabled,
   dynamicGridStyle,
@@ -306,28 +304,6 @@ export function EstimateEditorTableChrome({
 
           {tableNoticeNode ? (
             <div className="mt-2">{tableNoticeNode}</div>
-          ) : null}
-
-          {actionError ? (
-            <div
-              className="alert alert-error mt-4"
-              data-testid="estimate-editor-table-error-alert"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <path d="m15 9-6 6" />
-                <path d="m9 9 6 6" />
-              </svg>
-              {actionError}
-            </div>
           ) : null}
 
         </div>

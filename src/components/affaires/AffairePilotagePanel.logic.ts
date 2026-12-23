@@ -17,15 +17,7 @@ import type { CockpitSurfaceId } from "@/lib/cockpit/suggestions";
 import { takeoffDpgfExceptionsHref } from "@/lib/takeoff/review-href";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 
-export type PilotageStepStatus = "done" | "in_progress" | "blocked" | "waiting";
 export type PilotageExceptionSeverity = "critical" | "warning" | "info";
-
-export type PilotageStep = {
-  key: "dossier" | "brief" | "devis" | "metre" | "validation";
-  label: string;
-  status: PilotageStepStatus;
-  summary: string;
-};
 
 export type PilotageAction =
   | {
@@ -149,100 +141,6 @@ function countDocumentsNeedingReview(intakeWorkspace: AffairePilotageWorkspace) 
   }
 
   return intakeWorkspace.documents.filter(isAffaireIntakeDocumentNeedingReview).length;
-}
-
-export function buildPilotageSteps(input: {
-  intakeWorkspace: AffairePilotageWorkspace;
-  dpgfSource: AffaireHubDpgfSourceResult;
-  plansSummary: AffaireHubPlansSummaryData | null;
-  approvalSummary: EstimateApprovalSummary | null;
-  currentVersion: AffairePilotageCurrentVersion;
-  lineCount: number;
-  structureMode?: AffairePilotageStructureMode;
-  takeoffEnabled: boolean;
-}) {
-  const latestJob = input.plansSummary?.latestJob ?? null;
-  const takeoffCoverageAvailable =
-    input.plansSummary?.coveragePercent != null &&
-    input.plansSummary?.exceptionCount != null;
-
-  let metreStep: PilotageStep;
-  if (!input.takeoffEnabled) {
-    metreStep = {
-      key: "metre",
-      label: "Métré & preuves",
-      status: "waiting",
-      summary: "Le métré assisté n'est pas activé pour cette affaire.",
-    };
-  } else if ((input.plansSummary?.planSetCount ?? 0) === 0) {
-    metreStep = {
-      key: "metre",
-      label: "Métré & preuves",
-      status: "waiting",
-      summary: "Ajoutez des plans pour lancer l'analyse et comparer les quantités.",
-    };
-  } else if (latestJob?.status === "action_required") {
-    metreStep = {
-      key: "metre",
-      label: "Métré & preuves",
-      status: "blocked",
-      summary:
-        input.plansSummary?.failureReasonLabel ??
-        "La dernière analyse des plans n’a pas abouti.",
-    };
-  } else if (latestJob?.status === "review_required") {
-    const exceptionCount = input.plansSummary?.exceptionCount;
-    metreStep = {
-      key: "metre",
-      label: "Métré & preuves",
-      status: "blocked",
-      summary:
-        typeof exceptionCount === "number" && exceptionCount > 0
-          ? `${exceptionCount} écart${exceptionCount > 1 ? "s" : ""} majeur${exceptionCount > 1 ? "s" : ""} à revoir.`
-          : takeoffCoverageAvailable
-            ? "La revue des métrés reste requise avant d'appliquer les quantités dans le devis."
-            : "La revue des métrés reste requise, mais le résumé comparé est indisponible.",
-    };
-  } else if (
-    latestJob &&
-    (latestJob.status === "queued" ||
-      latestJob.status === "processing" ||
-      latestJob.status === "provider_pending")
-  ) {
-    metreStep = {
-      key: "metre",
-      label: "Métré & preuves",
-      status: "in_progress",
-      summary: `${latestJob.label}.`,
-    };
-  } else if ((input.plansSummary?.exceptionCount ?? 0) > 0) {
-    metreStep = {
-      key: "metre",
-      label: "Métré & preuves",
-      status: "blocked",
-      summary: `${input.plansSummary?.exceptionCount ?? 0} écart${(input.plansSummary?.exceptionCount ?? 0) > 1 ? "s" : ""} majeur${(input.plansSummary?.exceptionCount ?? 0) > 1 ? "s" : ""} à revoir.`,
-    };
-  } else if (latestJob && latestJob.status === "completed") {
-    const coveragePercent = input.plansSummary?.coveragePercent;
-    metreStep = {
-      key: "metre",
-      label: "Métré & preuves",
-      status: "done",
-      summary:
-        typeof coveragePercent === "number"
-          ? `${coveragePercent} % des postes sont couverts par l'analyse.`
-          : "Analyse des plans disponible dans l'affaire.",
-    };
-  } else {
-    metreStep = {
-      key: "metre",
-      label: "Métré & preuves",
-      status: "in_progress",
-      summary: "Les plans sont synchronisés et l'analyse peut être relancée.",
-    };
-  }
-
-  return [metreStep] satisfies PilotageStep[];
 }
 
 export function buildPilotageExceptions(input: {

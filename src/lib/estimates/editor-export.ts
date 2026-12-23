@@ -107,12 +107,8 @@ export type SupplierComparisonsByItemId = Map<
   SupplierComparisonAlternative[]
 >;
 
-function resolveItemTitle(
-  value: string | null | undefined,
-  fallback: string
-): string {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : fallback;
+function resolveItemTitle(value: string | null | undefined): string {
+  return value?.trim() || "Sans titre";
 }
 
 export function resolveEstimateCurrency(
@@ -350,7 +346,7 @@ export function buildSectionPathResolver(
       const parent = byId.get(currentParentId);
       if (!parent) break;
       if (parent.item_type === "section") {
-        parts.push(resolveItemTitle(parent.title, "Sans titre"));
+        parts.push(resolveItemTitle(parent.title));
       }
       currentParentId = parent.parent_id;
     }
@@ -396,7 +392,7 @@ export function buildEstimateLineExportRows(input: {
 
       return {
         section_path: resolveSectionPath(item),
-        designation: resolveItemTitle(item.title, "Sans titre"),
+        designation: resolveItemTitle(item.title),
         quality_flags: qualityFlagsLabel,
         unit: item.description?.trim() ?? "",
         quantity: item.quantity ?? "",

@@ -23,15 +23,19 @@ function dashBridges(run: Run, row: NetworkRun): NetworkRun {
   if (!run.dashGaps) return row;
   const point = (t: number) => ({ x: t * run.u.x + run.offset * run.n.x, y: t * run.u.y + run.offset * run.n.y });
   const bridges: PipeBridge[] = [];
-  for (const { lo, hi } of run.dashGaps) {
-    if (lo >= run.a && hi <= run.b) bridges.push({ kind: "dash", from: point(lo), to: point(hi) });
+  for (const { lo, hi, named } of run.dashGaps) {
+    if (lo >= run.a && hi <= run.b) bridges.push({ kind: named ? "text" : "dash", from: point(lo), to: point(hi) });
   }
   return bridges.length ? { ...row, bridges } : row;
 }
 
+/** The blanks of a pipe's dashes: a name the pipe writes in its own gap leaves it a continuous one. */
+const blanksOf = (row: NetworkRun) => row.bridges?.filter(({ kind }) => kind === "dash") ?? [];
+
 function pitch(row: NetworkRun, end: End) {
-  if (!row.bridges || row.bridges.length < 2) return 0;
-  const { from, to } = row.bridges[end ? row.bridges.length - 1 : 0];
+  const blanks = blanksOf(row);
+  if (blanks.length < 2) return 0;
+  const { from, to } = blanks[end ? blanks.length - 1 : 0];
   return Math.hypot(to.x - from.x, to.y - from.y);
 }
 
@@ -82,7 +86,7 @@ export function connectPipeRuns({ runs, raw, attached, result, edits, index, nea
     for (const left of ends) {
       const a = pipeTip(row.segment, left);
       const blocks = nearbyLabels(a.at, LABEL_GAP_PT);
-      const reach = row.bridges ? 10 : blocks.length ? LABEL_GAP_PT : CROSSING_GAP_PT;
+      const dashed = blanksOf(row).length > 0, reach = dashed ? 10 : blocks.length ? LABEL_GAP_PT : CROSSING_GAP_PT;
       const nearby = index.near(a.at, reach);
       if (nearby.length > 128) continue;
       for (const j of nearby) {
@@ -91,8 +95,8 @@ export function connectPipeRuns({ runs, raw, attached, result, edits, index, nea
         for (const right of ends) {
           const b = pipeTip(other.segment, right);
           const gap = alignedGap(a, b);
-          const elbow = row.bridges && other.bridges && dashElbow(a, b, pitch(row, left), pitch(other, right));
-          if (!elbow && (gap === null || row.bridges || other.bridges)) continue;
+          const elbow = dashed && blanksOf(other).length > 0 && dashElbow(a, b, pitch(row, left), pitch(other, right));
+          if (!elbow && (gap === null || dashed || blanksOf(other).length > 0)) continue;
           if (excludedBoxes.some(box => Math.max(a.at.x, b.at.x) >= box.x0 && Math.min(a.at.x, b.at.x) <= box.x1
             && Math.max(a.at.y, b.at.y) >= box.y0 && Math.min(a.at.y, b.at.y) <= box.y1)) continue;
           const text = gap !== null && gap > CROSSING_GAP_PT ? gapLabel(a, b, blocks) : null;
@@ -124,7 +128,7 @@ export function connectPipeRuns({ runs, raw, attached, result, edits, index, nea
       const source = a.dn === null && b.dn !== null ? b : a;
       const { segment, length_pt } = extend(a, left, far);
       const joined = { ...source, segment, length_pt, label: source.label ?? a.label ?? b.label,
-        material: source.material ?? a.material ?? b.material, bridges: [bridge] };
+        material: source.material ?? a.material ?? b.material, bridges: [...a.bridges ?? [], ...b.bridges ?? [], bridge] };
       // The centre of a wide label can be outside the normal attachment radius
       // of both printed ends. Keep the actual evidence that spans the blank.
       if (text && text.label.network === source.network && !attached.has(text)) {

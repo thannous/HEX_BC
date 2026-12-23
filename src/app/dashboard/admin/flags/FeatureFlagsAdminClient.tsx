@@ -15,104 +15,17 @@ import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
-import { resolveEnvelopeErrorMessage } from "@/lib/estimates/client-errors";
 import { normalizeFeatureFlagKey } from "@/lib/feature-flag-keys";
+import {
+  allFeatureFlagsKey,
+  fetchAllFeatureFlags,
+  patchFeatureFlag,
+  type FeatureFlagRecord,
+  type FeatureFlagsResponse,
+} from "@/lib/feature-flags-client";
 import { featureFlagsKey } from "@/hooks/useFeatureFlag";
 
-type FeatureFlagRecord = {
-  tenant_id: string;
-  flag_key: string;
-  enabled: boolean;
-  value: string | null;
-};
-
-type FeatureFlagsResponse = {
-  tenant_id: string;
-  flags: FeatureFlagRecord[];
-};
-
-type ApiEnvelope<T> = {
-  ok?: boolean;
-  data?: T;
-  error?: { message?: string };
-};
-
 type StatusFilter = "all" | "enabled" | "disabled";
-
-async function fetchFeatureFlags([
-  route,
-  tenantId,
-]: readonly [string, string, "include-inactive"]): Promise<FeatureFlagsResponse> {
-  const query = new URLSearchParams({
-    tenant_id: tenantId,
-    include_inactive: "true",
-  }).toString();
-  const response = await fetch(`${route}?${query}`, { cache: "no-store" });
-  const payload = (await response.json().catch(() => null)) as unknown;
-
-  if (!response.ok) {
-    throw new Error(
-      resolveEnvelopeErrorMessage(payload, "Impossible de charger les fonctionnalités.")
-    );
-  }
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("Réponse des fonctionnalités invalide.");
-  }
-
-  const envelope = payload as ApiEnvelope<FeatureFlagsResponse>;
-  if (!envelope.ok || !envelope.data) {
-    throw new Error(
-      resolveEnvelopeErrorMessage(payload, "Réponse des fonctionnalités invalide.")
-    );
-  }
-  return envelope.data;
-}
-
-async function patchFeatureFlag(input: {
-  tenantId: string;
-  flagKey: string;
-  enabled: boolean;
-  value?: string | null;
-}) {
-  const requestBody: {
-    tenant_id: string;
-    flag_key: string;
-    enabled: boolean;
-    value?: string | null;
-  } = {
-    tenant_id: input.tenantId,
-    flag_key: input.flagKey,
-    enabled: input.enabled,
-  };
-
-  if (Object.prototype.hasOwnProperty.call(input, "value")) {
-    requestBody.value = input.value ?? null;
-  }
-
-  const response = await fetch("/api/feature-flags", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(requestBody),
-  });
-  const payload = (await response.json().catch(() => null)) as unknown;
-
-  if (!response.ok) {
-    throw new Error(
-      resolveEnvelopeErrorMessage(payload, "Impossible de mettre à jour la fonctionnalité.")
-    );
-  }
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("Réponse des fonctionnalités invalide.");
-  }
-
-  const envelope = payload as ApiEnvelope<{ flag: FeatureFlagRecord }>;
-  if (!envelope.ok || !envelope.data?.flag) {
-    throw new Error(
-      resolveEnvelopeErrorMessage(payload, "Réponse des fonctionnalités invalide.")
-    );
-  }
-  return envelope.data.flag;
-}
 
 function FlagStatus({ enabled }: { enabled: boolean }) {
   return (
@@ -138,10 +51,9 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const { mutate: mutateGlobal } = useSWRConfig();
-  const swrKey = ["/api/feature-flags", tenantId, "include-inactive"] as const;
   const { data, error, isLoading, isValidating, mutate } = useSWR<FeatureFlagsResponse>(
-    swrKey,
-    fetchFeatureFlags
+    allFeatureFlagsKey(tenantId),
+    fetchAllFeatureFlags
   );
 
   const filteredFlags = useMemo(() => {

@@ -1,6 +1,5 @@
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
-import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import {
   PRICE_VALIDITY_ERROR,
@@ -11,7 +10,10 @@ import { isSupplierOfferValidityState } from "@/lib/catalogue/supplier-offer-val
 import { getAuthenticatedTenantContext, readAuthenticatedUser } from "@/lib/auth/tenant-context";
 import { SUPPLIER_OFFER_ZERO_PRICE_KIND_ERROR } from "@/lib/estimates/supplier-offer-price";
 import { listSupplyTypes } from "@/lib/catalogue/supply-types-server";
-import { toErrorResponse as toSharedErrorResponse } from "@/lib/http/errors";
+import {
+  mapPostgrestError,
+  toErrorResponse as toSharedErrorResponse,
+} from "@/lib/http/errors";
 
 import type {
   BulkCreateSupplierPricesAtomicInput,
@@ -36,8 +38,8 @@ import type {
   UpdateSupplierPriceInput,
   UpdateSupplierOfferInput,
 } from "./schemas";
-import { asRecord } from "@/lib/value-guards";
-import { ApiError } from "@/lib/http/api-error";
+import { asFiniteNumber, asRecord } from "@/lib/value-guards";
+import { ApiError, apiErrorFactories, type ApiErrorFactoryInit } from "@/lib/http/api-error";
 import { PRODUCT_REFERENCE_TAKEN, compactRecord } from "@/lib/catalogue/product-writes";
 import { productReferenceTaken, proposeStoredProductReference } from "@/lib/catalogue/product-reference-naming-server";
 import { foldWords } from "@/lib/text/fold";
@@ -47,30 +49,7 @@ type JsonRecord = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type RuntimeSupabase = SupabaseClient<any>;
 
-type ApiErrorCode =
-  | "BAD_REQUEST"
-  | "UNAUTHORIZED"
-  | "FORBIDDEN"
-  | "NOT_FOUND"
-  | "CONFLICT"
-  | "VALIDATION_ERROR"
-  | "INTERNAL_ERROR";
-
-type ApiErrorBody = {
-  code: ApiErrorCode | string;
-  message: string;
-  details?: unknown;
-};
-
-export type ApiSuccessResponse<T> = {
-  ok: true;
-  data: T;
-};
-
-export type ApiFailureResponse = {
-  ok: false;
-  error: ApiErrorBody;
-};
+export { ok } from "@/lib/http/api-response";
 
 export type CatalogueItemRecord = {
   id: string;
@@ -152,21 +131,11 @@ export type PriceImportSuggestion = {
 };
 
 export class CatalogueApiError extends Error {
-  readonly status: 400 | 401 | 403 | 404 | 409 | 500;
-  readonly code: ApiErrorCode | string;
+  readonly status: ApiErrorFactoryInit["status"];
+  readonly code: string;
   readonly details?: unknown;
 
-  constructor({
-    status,
-    code,
-    message,
-    details,
-  }: {
-    status: 400 | 401 | 403 | 404 | 409 | 500;
-    code: ApiErrorCode | string;
-    message: string;
-    details?: unknown;
-  }) {
+  constructor({ status, code, message, details }: ApiErrorFactoryInit) {
     super(message);
     this.name = "CatalogueApiError";
     this.status = status;
@@ -175,80 +144,10 @@ export class CatalogueApiError extends Error {
   }
 }
 
-export function ok<T>(data: T, status: 200 | 201 = 200) {
-  return NextResponse.json<ApiSuccessResponse<T>>(
-    {
-      ok: true,
-      data,
-    },
-    { status },
-  );
-}
+const catalogueErrors = apiErrorFactories((init) => new CatalogueApiError(init));
 
-export function badRequest(
-  message: string,
-  details?: unknown,
-  code = "BAD_REQUEST",
-) {
-  return new CatalogueApiError({
-    status: 400,
-    code,
-    message,
-    details,
-  });
-}
-
-function unauthorized(message = "Unauthorized") {
-  return new CatalogueApiError({
-    status: 401,
-    code: "UNAUTHORIZED",
-    message,
-  });
-}
-
-function forbidden(
-  message = "Accès refusé.",
-  details?: unknown,
-  code = "FORBIDDEN",
-) {
-  return new CatalogueApiError({
-    status: 403,
-    code,
-    message,
-    details,
-  });
-}
-
-function notFound(message: string, details?: unknown, code = "NOT_FOUND") {
-  return new CatalogueApiError({
-    status: 404,
-    code,
-    message,
-    details,
-  });
-}
-
-function conflict(message: string, details?: unknown, code = "CONFLICT") {
-  return new CatalogueApiError({
-    status: 409,
-    code,
-    message,
-    details,
-  });
-}
-
-function internalError(
-  message = "Une erreur interne est survenue.",
-  details?: unknown,
-  code: ApiErrorCode | string = "INTERNAL_ERROR",
-) {
-  return new CatalogueApiError({
-    status: 500,
-    code,
-    message,
-    details,
-  });
-}
+export const { badRequest } = catalogueErrors;
+const { unauthorized, forbidden, notFound, conflict, internalError } = catalogueErrors;
 
 function mapSupabaseError(
   error: PostgrestError,
@@ -284,15 +183,9 @@ function mapSupabaseError(
     return badRequest(PRICE_VALIDITY_ERROR, error, "BAD_REQUEST");
   }
 
-  if (
-    error.code === "42501" ||
-    normalizedMessage.includes("row-level security")
-  ) {
+  // The shared mapping reads the message only; here the details count too.
+  if (normalizedMessage.includes("row-level security")) {
     return forbidden("Accès refusé.", error, "FORBIDDEN");
-  }
-
-  if (error.code === "PGRST116") {
-    return notFound("Ressource introuvable.", error, "NOT_FOUND");
   }
 
   if (
@@ -312,19 +205,7 @@ function mapSupabaseError(
     return conflict("L'URL fournisseur diffère de la fiche existante.", error);
   }
 
-  if (error.code === "23505") {
-    return conflict("Conflit de données.", error, "CONFLICT");
-  }
-
-  if (
-    error.code === "23503" ||
-    error.code === "23514" ||
-    error.code === "22P02"
-  ) {
-    return badRequest(fallbackMessage, error, "BAD_REQUEST");
-  }
-
-  return badRequest(fallbackMessage, error, "BAD_REQUEST");
+  return mapPostgrestError(error, fallbackMessage, catalogueErrors);
 }
 
 function fromZodError(error: ZodError): CatalogueApiError {
@@ -373,12 +254,6 @@ function normalizeToken(value: unknown) {
   return "";
 }
 
-function tokenize(value: string): Set<string> {
-  const normalized = foldWords(value);
-  if (!normalized) return new Set();
-  return new Set(normalized.split(" ").filter(Boolean));
-}
-
 function scoreSuggestionMatch(source: string, candidate: string): number {
   const sourceToken = foldWords(source);
   const candidateToken = foldWords(candidate);
@@ -398,9 +273,8 @@ function scoreSuggestionMatch(source: string, candidate: string): number {
     return 0.8;
   }
 
-  const sourceWords = tokenize(sourceToken);
-  const candidateWords = tokenize(candidateToken);
-  if (sourceWords.size === 0 || candidateWords.size === 0) return 0;
+  const sourceWords = new Set(sourceToken.split(" "));
+  const candidateWords = new Set(candidateToken.split(" "));
 
   let overlap = 0;
   sourceWords.forEach((word) => {
@@ -411,142 +285,81 @@ function scoreSuggestionMatch(source: string, candidate: string): number {
   return overlap / denominator;
 }
 
-function extractMissingColumn(error: PostgrestError): string | null {
-  const message = `${error.message ?? ""} ${error.details ?? ""}`;
-  const matches = [
-    message.match(/could not find the ['\"]?([a-zA-Z0-9_]+)['\"]? column/i),
-    message.match(/column ['\"]?([a-zA-Z0-9_]+)['\"]?/i),
-  ];
-
-  for (const match of matches) {
-    if (match?.[1]) {
-      return match[1];
-    }
-  }
-
-  return null;
-}
-
-function isFunctionMissingError(error: PostgrestError) {
-  const message = `${error.message ?? ""} ${error.details ?? ""}`.toLowerCase();
-  return (
-    error.code === "PGRST202" || message.includes("could not find the function")
-  );
-}
-
-async function insertSingleWithFallback(
+async function insertRow(
   supabase: RuntimeSupabase,
   table: string,
   payload: JsonRecord,
   fallbackMessage: string,
 ): Promise<JsonRecord> {
-  const attemptPayload = compactRecord(payload);
-  // K-07: Track silently dropped columns
-  const droppedColumns: string[] = [];
+  const { data, error } = await supabase
+    .from(table)
+    .insert(compactRecord(payload))
+    .select("*")
+    .single();
 
-  for (let index = 0; index < 8; index += 1) {
-    const { data, error } = await supabase
-      .from(table)
-      .insert(attemptPayload)
-      .select("*")
-      .single();
-
-    if (!error) {
-      if (droppedColumns.length > 0) {
-        console.warn(
-          `[catalogue] insertSingleWithFallback: dropped columns [${droppedColumns.join(", ")}] from table "${table}"`,
-        );
-      }
-      return (data ?? {}) as JsonRecord;
-    }
-
-    const missingColumn = extractMissingColumn(error);
-    if (!missingColumn || !(missingColumn in attemptPayload)) {
-      throw mapSupabaseError(error, fallbackMessage);
-    }
-
-    droppedColumns.push(missingColumn);
-    delete attemptPayload[missingColumn];
+  if (error) {
+    throw mapSupabaseError(error, fallbackMessage);
   }
 
-  throw badRequest(fallbackMessage);
+  return (data ?? {}) as JsonRecord;
 }
 
-async function updateSingleWithFallback(
+async function updateRow(
   supabase: RuntimeSupabase,
   table: string,
   id: string,
   payload: JsonRecord,
   fallbackMessage: string,
 ): Promise<JsonRecord> {
-  const attemptPayload = compactRecord(payload);
-
-  for (let index = 0; index < 8; index += 1) {
-    if (Object.keys(attemptPayload).length === 0) {
-      throw badRequest("Aucun champ de mise à jour valide.");
-    }
-
-    const { data, error } = await supabase
-      .from(table)
-      .update(attemptPayload)
-      .eq("id", id)
-      .select("*")
-      .maybeSingle();
-
-    if (!error) {
-      if (!data) {
-        throw notFound("Ressource introuvable.");
-      }
-      return data as JsonRecord;
-    }
-
-    const missingColumn = extractMissingColumn(error);
-    if (!missingColumn || !(missingColumn in attemptPayload)) {
-      throw mapSupabaseError(error, fallbackMessage);
-    }
-
-    delete attemptPayload[missingColumn];
+  const patch = compactRecord(payload);
+  if (Object.keys(patch).length === 0) {
+    throw badRequest("Aucun champ de mise à jour valide.");
   }
 
-  throw badRequest(fallbackMessage);
+  const { data, error } = await supabase
+    .from(table)
+    .update(patch)
+    .eq("id", id)
+    .select("*")
+    .maybeSingle();
+
+  if (error) {
+    throw mapSupabaseError(error, fallbackMessage);
+  }
+
+  if (!data) {
+    throw notFound("Ressource introuvable.");
+  }
+
+  return data as JsonRecord;
 }
 
-async function insertManyWithFallback(
-  supabase: RuntimeSupabase,
+async function deleteRow(
   table: string,
-  payload: JsonRecord[],
+  id: string,
   fallbackMessage: string,
-): Promise<JsonRecord[]> {
-  let attemptPayload = payload.map((row) => compactRecord(row));
+  notFoundMessage: string,
+) {
+  const { supabase } = await getAuthenticatedContext();
 
-  for (let index = 0; index < 8; index += 1) {
-    const { data, error } = await supabase
-      .from(table)
-      .insert(attemptPayload)
-      .select("*");
+  const { data, error } = await supabase
+    .from(table)
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
 
-    if (!error) {
-      return (data ?? []) as JsonRecord[];
-    }
-
-    const missingColumn = extractMissingColumn(error);
-    if (!missingColumn) {
-      throw mapSupabaseError(error, fallbackMessage);
-    }
-
-    const hasColumn = attemptPayload.some((row) => missingColumn in row);
-    if (!hasColumn) {
-      throw mapSupabaseError(error, fallbackMessage);
-    }
-
-    attemptPayload = attemptPayload.map((row) => {
-      const nextRow = { ...row };
-      delete nextRow[missingColumn];
-      return nextRow;
-    });
+  if (error) {
+    throw mapSupabaseError(error, fallbackMessage);
   }
 
-  throw badRequest(fallbackMessage);
+  if (!data) {
+    throw notFound(notFoundMessage);
+  }
+
+  return {
+    deleted_id: id,
+  };
 }
 
 async function getAuthenticatedContext() {
@@ -554,11 +367,7 @@ async function getAuthenticatedContext() {
     await readAuthenticatedUser();
   const supabase = typedClient as unknown as RuntimeSupabase;
 
-  if (userError) {
-    throw unauthorized();
-  }
-
-  if (!user) {
+  if (userError || !user) {
     throw unauthorized();
   }
 
@@ -581,26 +390,6 @@ const LINK_MAPPED_ROWS_RPC = "link_mapped_rows_to_catalogue";
 
 function currentDateIso() {
   return new Date().toISOString().slice(0, 10);
-}
-
-function chunkItems<T>(items: T[], size: number): T[][] {
-  if (items.length === 0) return [];
-
-  const safeSize = Math.max(1, size);
-  const chunks: T[][] = [];
-
-  for (let start = 0; start < items.length; start += safeSize) {
-    chunks.push(items.slice(start, start + safeSize));
-  }
-
-  return chunks;
-}
-
-function asNumber(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-  return null;
 }
 
 function asSafeInteger(value: unknown, fallback = 0) {
@@ -694,7 +483,7 @@ function normalizeMaterialIndexRecord(row: JsonRecord): MaterialIndexRecord {
       : typeof row.effective_date === "string"
         ? row.effective_date
         : null;
-  const indexValue = asNumber(row.index_value) ?? asNumber(row.value);
+  const indexValue = asFiniteNumber(row.index_value) ?? asFiniteNumber(row.value);
 
   return {
     ...(row as MaterialIndexRecord),
@@ -712,45 +501,31 @@ export async function listCatalogueItems(input: CatalogueListQueryInput) {
 
   const search = input.search?.trim();
 
-  const buildQuery = (excludeInactive: boolean) => {
-    let query = supabase
-      .from(CATALOGUE_TABLE)
-      .select("*")
-      .eq("tenant_id", tenantId)
-      .order("updated_at", { ascending: false })
-      .limit(input.limit);
+  let query = supabase
+    .from(CATALOGUE_TABLE)
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .order("updated_at", { ascending: false })
+    .limit(input.limit);
 
-    if (excludeInactive) {
-      query = query.eq("is_active", true);
-    }
-
-    // TI-690: a lookup that prices on its own (the assembly editor) never reads a draft article.
-    if (input.validated_only) {
-      query = query.eq("catalogue_status", "validated");
-    }
-
-    if (input.id) {
-      query = query.eq("id", input.id);
-    }
-
-    if (search) {
-      query = query.or(orIlike(["reference", "designation"], `%${ilikeLiteral(search)}%`));
-    }
-
-    return query;
-  };
-
-  let { data, error } = await buildQuery(!input.include_inactive);
-
-  if (
-    error &&
-    !input.include_inactive &&
-    extractMissingColumn(error) === "is_active"
-  ) {
-    const fallbackResult = await buildQuery(false);
-    data = fallbackResult.data;
-    error = fallbackResult.error;
+  if (!input.include_inactive) {
+    query = query.eq("is_active", true);
   }
+
+  // TI-690: a lookup that prices on its own (the assembly editor) never reads a draft article.
+  if (input.validated_only) {
+    query = query.eq("catalogue_status", "validated");
+  }
+
+  if (input.id) {
+    query = query.eq("id", input.id);
+  }
+
+  if (search) {
+    query = query.or(orIlike(["reference", "designation"], `%${ilikeLiteral(search)}%`));
+  }
+
+  const { data, error } = await query;
 
   if (error) {
     throw mapSupabaseError(error, "Impossible de charger le catalogue.");
@@ -934,11 +709,10 @@ export async function createCatalogueItem(input: CreateCatalogueItemInput) {
     reference,
     designation: input.designation,
     unit_price_cents: input.unit_price_cents ?? 0,
-    tax_rate_bp: input.tax_rate_bp,
     is_active: input.is_active,
   };
 
-  const row = await insertSingleWithFallback(
+  const row = await insertRow(
     supabase,
     CATALOGUE_TABLE,
     payload,
@@ -963,11 +737,10 @@ export async function updateCatalogueItem(input: UpdateCatalogueItemInput) {
       : undefined,
     designation: input.item.designation,
     unit_price_cents: input.item.unit_price_cents,
-    tax_rate_bp: input.item.tax_rate_bp,
     is_active: input.item.is_active,
   };
 
-  const row = await updateSingleWithFallback(
+  const row = await updateRow(
     supabase,
     CATALOGUE_TABLE,
     input.id,
@@ -981,29 +754,7 @@ export async function updateCatalogueItem(input: UpdateCatalogueItemInput) {
 }
 
 export async function deleteCatalogueItem(id: string) {
-  const { supabase } = await getAuthenticatedContext();
-
-  const { data, error } = await supabase
-    .from(CATALOGUE_TABLE)
-    .delete()
-    .eq("id", id)
-    .select("id")
-    .maybeSingle();
-
-  if (error) {
-    throw mapSupabaseError(
-      error,
-      "Impossible de supprimer la ligne catalogue.",
-    );
-  }
-
-  if (!data) {
-    throw notFound("Ligne catalogue introuvable.");
-  }
-
-  return {
-    deleted_id: id,
-  };
+  return deleteRow(CATALOGUE_TABLE, id, "Impossible de supprimer la ligne catalogue.", "Ligne catalogue introuvable.");
 }
 
 type MappedRowCandidate = {
@@ -1233,14 +984,19 @@ export async function linkMappedRowsToCatalogue(input: LinkMappedRowsInput) {
       is_active: true,
     }));
 
-    const inserted = await insertManyWithFallback(
-      supabase,
-      CATALOGUE_TABLE,
-      payload,
-      "Impossible de créer les lignes catalogue depuis les lignes mappées.",
-    );
+    const { data: inserted, error } = await supabase
+      .from(CATALOGUE_TABLE)
+      .insert(payload)
+      .select("*");
 
-    createdRows = inserted.map((row) => normalizeCatalogueRecord(row));
+    if (error) {
+      throw mapSupabaseError(
+        error,
+        "Impossible de créer les lignes catalogue depuis les lignes mappées.",
+      );
+    }
+
+    createdRows = ((inserted ?? []) as JsonRecord[]).map((row) => normalizeCatalogueRecord(row));
 
     for (const row of createdRows) {
       allRowsMap.set(row.id, row);
@@ -1282,25 +1038,11 @@ export async function linkMappedRowsToCatalogue(input: LinkMappedRowsInput) {
       link_rows: rpcPayload,
     });
 
-    if (error && !isFunctionMissingError(error)) {
+    if (error) {
       throw mapSupabaseError(
         error,
         "Impossible de persister les liaisons catalogue.",
       );
-    }
-
-    if (error && isFunctionMissingError(error)) {
-      const { error: fallbackError } = await supabase
-        .from("dpgf_catalogue_links")
-        .upsert(rpcPayload, { onConflict: "tenant_id,mapped_row_id" })
-        .select("id");
-
-      if (fallbackError) {
-        throw mapSupabaseError(
-          fallbackError,
-          "Impossible de persister les liaisons catalogue.",
-        );
-      }
     }
   }
 
@@ -1310,11 +1052,9 @@ export async function linkMappedRowsToCatalogue(input: LinkMappedRowsInput) {
       candidates.map((candidate) => [candidate.id, candidate.payload]),
     );
 
-    const linkChunks = chunkItems(links, 100);
-
-    for (const chunk of linkChunks) {
+    for (let start = 0; start < links.length; start += 100) {
       await Promise.all(
-        chunk.map(async (link) => {
+        links.slice(start, start + 100).map(async (link) => {
           const currentPayload = payloadByRowId.get(link.mapped_row_id);
           if (!currentPayload) return;
 
@@ -1401,6 +1141,14 @@ function readSupplierFacet(value: unknown): Array<{ id: string; name: string }> 
   });
 }
 
+const NO_OFFER_CONDITIONS = {
+  transport_mode: null as string | null,
+  zero_price_kind: null as string | null,
+  estimate_unit_code: null as string | null,
+  estimate_units_per_purchase_unit: null as number | null,
+  purchase_rounding: null as string | null,
+};
+
 export async function listSupplierPricesPage(input: PricesPageQueryInput) {
   const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
   const rpcInput = {
@@ -1459,10 +1207,7 @@ export async function listSupplierPricesPage(input: PricesPageQueryInput) {
   // The pagination RPC predates freight conditions. Enrich only the visible
   // offer IDs; keep its authoritative shared SKU/URL projection intact.
   const priceIds = pageRows.map((row) => row.id).filter((id): id is string => typeof id === "string");
-  const transportById = new Map<string, string | null>();
-  const zeroPriceKindById = new Map<string, string | null>();
-  const conversionById = new Map<string, { estimate_unit_code: string | null;
-    estimate_units_per_purchase_unit: number | null; purchase_rounding: string | null }>();
+  const conditionsById = new Map<string, typeof NO_OFFER_CONDITIONS>();
   if (priceIds.length > 0) {
     const { data, error } = await supabase.from(SUPPLIER_PRICES_TABLE)
       .select("id, transport_mode, zero_price_kind, estimate_unit_code, estimate_units_per_purchase_unit, purchase_rounding")
@@ -1470,21 +1215,19 @@ export async function listSupplierPricesPage(input: PricesPageQueryInput) {
       .in("id", priceIds);
     if (error) throw mapSupabaseError(error, "Impossible de charger les conditions de transport des offres.");
     data?.forEach((offer) => {
-      transportById.set(offer.id, offer.transport_mode);
-      zeroPriceKindById.set(offer.id, offer.zero_price_kind);
-      conversionById.set(offer.id, { estimate_unit_code: offer.estimate_unit_code,
+      conditionsById.set(offer.id, {
+        transport_mode: offer.transport_mode,
+        zero_price_kind: offer.zero_price_kind,
+        estimate_unit_code: offer.estimate_unit_code,
         estimate_units_per_purchase_unit: offer.estimate_units_per_purchase_unit === null ? null : Number(offer.estimate_units_per_purchase_unit),
-        purchase_rounding: offer.purchase_rounding });
+        purchase_rounding: offer.purchase_rounding,
+      });
     });
   }
 
   const items = pageRows.map((row) => ({
     ...normalizeSupplierPriceRecord(row),
-    transport_mode: transportById.get(String(row.id)) ?? null,
-    zero_price_kind: zeroPriceKindById.get(String(row.id)) ?? null,
-    estimate_unit_code: conversionById.get(String(row.id))?.estimate_unit_code ?? null,
-    estimate_units_per_purchase_unit: conversionById.get(String(row.id))?.estimate_units_per_purchase_unit ?? null,
-    purchase_rounding: conversionById.get(String(row.id))?.purchase_rounding ?? null,
+    ...(conditionsById.get(String(row.id)) ?? NO_OFFER_CONDITIONS),
     _supplierName:
       typeof row.supplier_name === "string"
         ? row.supplier_name
@@ -1721,7 +1464,7 @@ export async function updateSupplierPrice(input: UpdateSupplierPriceInput) {
     "valid_to",
   );
 
-  const row = await updateSingleWithFallback(
+  const row = await updateRow(
     supabase,
     SUPPLIER_PRICES_TABLE,
     input.id,
@@ -1748,29 +1491,7 @@ export async function updateSupplierPrice(input: UpdateSupplierPriceInput) {
 }
 
 export async function deleteSupplierPrice(id: string) {
-  const { supabase } = await getAuthenticatedContext();
-
-  const { data, error } = await supabase
-    .from(SUPPLIER_PRICES_TABLE)
-    .delete()
-    .eq("id", id)
-    .select("id")
-    .maybeSingle();
-
-  if (error) {
-    throw mapSupabaseError(
-      error,
-      "Impossible de supprimer le prix fournisseur.",
-    );
-  }
-
-  if (!data) {
-    throw notFound("Prix fournisseur introuvable.");
-  }
-
-  return {
-    deleted_id: id,
-  };
+  return deleteRow(SUPPLIER_PRICES_TABLE, id, "Impossible de supprimer le prix fournisseur.", "Prix fournisseur introuvable.");
 }
 
 export async function updateSupplierOffer(input: UpdateSupplierOfferInput) {
@@ -1785,8 +1506,6 @@ export async function updateSupplierOffer(input: UpdateSupplierOfferInput) {
   }
   return { item: normalizeSupplierPriceRecord(data as JsonRecord) };
 }
-
-type BulkCreateSupplierPricesMode = "rpc";
 
 function buildBulkCreateSupplierPricesPayload(
   input: BulkCreateSupplierPricesInput,
@@ -1818,52 +1537,33 @@ function buildBulkCreateSupplierPricesPayload(
   });
 }
 
-async function bulkCreateSupplierPricesWithSupabase(
-  supabase: RuntimeSupabase,
-  input: BulkCreateSupplierPricesInput,
-): Promise<{ created_count: number; mode: BulkCreateSupplierPricesMode }> {
-  const rpcPayload = buildBulkCreateSupplierPricesPayload(input);
-  const fallbackMessage = "Impossible de créer les prix fournisseur en masse.";
-
-  const { data, error } = await supabase.rpc(BULK_CREATE_PRICES_RPC, {
-    price_rows: rpcPayload,
-  });
-
-  if (!error) {
-    const createdCount = typeof data === "number" ? data : input.length;
-    return {
-      created_count: createdCount,
-      mode: "rpc",
-    };
-  }
-
-  throw mapSupabaseError(error, fallbackMessage);
-}
-
 export async function bulkCreateSupplierPrices(
   input: BulkCreateSupplierPricesInput,
 ) {
   const { supabase } = await getAuthenticatedContext();
-  return bulkCreateSupplierPricesWithSupabase(supabase, input);
+
+  const { data, error } = await supabase.rpc(BULK_CREATE_PRICES_RPC, {
+    price_rows: buildBulkCreateSupplierPricesPayload(input),
+  });
+
+  if (error) {
+    throw mapSupabaseError(error, "Impossible de créer les prix fournisseur en masse.");
+  }
+
+  return {
+    created_count: typeof data === "number" ? data : input.length,
+    mode: "rpc",
+  };
 }
 
 export async function bulkCreateSupplierPricesAtomic(
   input: BulkCreateSupplierPricesAtomicInput,
 ) {
-  const { supabase } = await getAuthenticatedContext();
-
   // A single PostgreSQL function call is one transaction. Do not split this
   // path into client-side batches: catalogue metadata and prices must roll back
   // together if any row fails.
-  const result = await bulkCreateSupplierPricesWithSupabase(
-    supabase,
-    input.items,
-  );
-
-  return {
-    created_count: result.created_count,
-    mode: "atomic-rpc",
-  };
+  const { created_count } = await bulkCreateSupplierPrices(input.items);
+  return { created_count, mode: "atomic-rpc" };
 }
 
 export async function listMaterialIndices(input: IndicesListQueryInput) {
@@ -1907,7 +1607,7 @@ export async function createMaterialIndex(input: CreateMaterialIndexInput) {
     throw badRequest("Le champ index_value est requis.");
   }
 
-  const row = await insertSingleWithFallback(
+  const row = await insertRow(
     supabase,
     MATERIAL_INDICES_TABLE,
     {
@@ -1939,7 +1639,7 @@ export async function updateMaterialIndex(input: UpdateMaterialIndexInput) {
     Object.prototype.hasOwnProperty.call(input.item, "index_date") ||
     Object.prototype.hasOwnProperty.call(input.item, "effective_date");
 
-  const row = await updateSingleWithFallback(
+  const row = await updateRow(
     supabase,
     MATERIAL_INDICES_TABLE,
     input.id,
@@ -1947,7 +1647,8 @@ export async function updateMaterialIndex(input: UpdateMaterialIndexInput) {
       index_code: hasIndexCode ? resolveIndexCode(input.item) : undefined,
       label: input.item.label,
       index_value: hasIndexValue ? resolveIndexValue(input.item) : undefined,
-      index_date: hasIndexDate ? resolveIndexDate(input.item) : undefined,
+      // The column takes no null: an emptied date keeps the stored one.
+      index_date: hasIndexDate ? (resolveIndexDate(input.item) ?? undefined) : undefined,
       unit: input.item.unit ?? undefined,
       source: input.item.source,
       metadata: input.item.metadata,
@@ -1961,26 +1662,7 @@ export async function updateMaterialIndex(input: UpdateMaterialIndexInput) {
 }
 
 export async function deleteMaterialIndex(id: string) {
-  const { supabase } = await getAuthenticatedContext();
-
-  const { data, error } = await supabase
-    .from(MATERIAL_INDICES_TABLE)
-    .delete()
-    .eq("id", id)
-    .select("id")
-    .maybeSingle();
-
-  if (error) {
-    throw mapSupabaseError(error, "Impossible de supprimer l'indice matière.");
-  }
-
-  if (!data) {
-    throw notFound("Indice matière introuvable.");
-  }
-
-  return {
-    deleted_id: id,
-  };
+  return deleteRow(MATERIAL_INDICES_TABLE, id, "Impossible de supprimer l'indice matière.", "Indice matière introuvable.");
 }
 
 export async function bulkUpsertMaterialIndices(
@@ -2020,48 +1702,16 @@ export async function bulkUpsertMaterialIndices(
     index_rows: rpcPayload,
   });
 
-  if (!error) {
-    const upsertedCount = typeof data === "number" ? data : input.length;
-    return {
-      upserted_count: upsertedCount,
-      mode: "rpc" as const,
-    };
-  }
-
-  if (!isFunctionMissingError(error)) {
+  if (error) {
     throw mapSupabaseError(
       error,
       "Impossible de synchroniser les indices en masse.",
     );
   }
 
-  const fallbackRows = rpcPayload.map((item) => ({
-    index_code: item.index_code,
-    label: item.label,
-    index_value: item.index_value,
-    index_date: item.index_date,
-    unit: item.unit,
-    source: item.source,
-    metadata: item.metadata,
-  }));
-
-  const { data: upserted, error: upsertError } = await supabase
-    .from(MATERIAL_INDICES_TABLE)
-    .upsert(fallbackRows, {
-      onConflict: "tenant_id,index_code,index_date",
-    })
-    .select("id");
-
-  if (upsertError) {
-    throw mapSupabaseError(
-      upsertError,
-      "Impossible de synchroniser les indices en masse.",
-    );
-  }
-
   return {
-    upserted_count: (upserted ?? []).length,
-    mode: "fallback-upsert" as const,
+    upserted_count: typeof data === "number" ? data : input.length,
+    mode: "rpc",
   };
 }
 

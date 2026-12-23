@@ -30,7 +30,7 @@ export async function insertTemplateIntoVersion(input: {
   afterItemId?: string | null;
 }) {
   const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
+  const { supabase, tenantId } = context;
   const { version, project } = await getVersionAccessOrThrow(
     supabase,
     input.versionId,
@@ -38,12 +38,7 @@ export async function insertTemplateIntoVersion(input: {
   );
 
   assertDraftStatus(version.status);
-  await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId: input.versionId,
-    userId,
-  });
+  await assertDraftLockOwnedByCurrentUser({ ...context, versionId: input.versionId });
 
   await loadEstimateTemplateOrThrow({
     supabase,

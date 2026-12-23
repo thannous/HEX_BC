@@ -25,6 +25,7 @@ import {
   type EstimateVersionRow,
   type EstimateVersionTotalsPatch,
 } from "@/lib/estimates/editor-items";
+import { resolveActionError } from "@/lib/estimates/editor-presentation";
 import { toFiniteNumber } from "@/lib/estimates/editor-values";
 import type {
   EstimateSupplierComparisonAlternativeContract,
@@ -407,6 +408,20 @@ export function useEstimateEditorSupplierController({
     []
   );
 
+  /** Patches this version's dialog, starting from an empty one when the state still belongs to another version. */
+  const writeDialog = useCallback((
+    versionId: string,
+    patch: Partial<SupplierDialogState> | ((dialog: SupplierDialogState) => Partial<SupplierDialogState>)
+  ) => setScopedDialogState((previous) => {
+    const dialog = previous.routeVersionId === versionId ? previous.dialog : EMPTY_DIALOG_STATE;
+    return { routeVersionId: versionId, dialog: { ...dialog, ...(typeof patch === "function" ? patch(dialog) : patch) } };
+  }), []);
+  /** Patches this version's dialog only while it is the one shown: a late reply never opens another. */
+  const patchDialog = useCallback((versionId: string, patch: Partial<SupplierDialogState>) =>
+    setScopedDialogState((previous) => previous.routeVersionId === versionId
+      ? { ...previous, dialog: { ...previous.dialog, ...patch } }
+      : previous), []);
+
   const selectableItemIds = useMemo(
     () => new Set(review.proposals.map((proposal) => proposal.item_id)),
     [review.proposals]
@@ -439,14 +454,7 @@ export function useEstimateEditorSupplierController({
     const targetVersionId = versionSnapshot.id;
     const generation = ++requestGenerationRef.current;
     reportError(null);
-    setScopedDialogState({
-      routeVersionId: targetVersionId,
-      dialog: {
-        ...EMPTY_DIALOG_STATE,
-        isOpen: true,
-        isLoading: true,
-      },
-    });
+    writeDialog(targetVersionId, { ...EMPTY_DIALOG_STATE, isOpen: true, isLoading: true });
     try {
       const response = await fetch(
         `/api/estimates/${targetVersionId}/supplier-comparisons`,
@@ -474,20 +482,10 @@ export function useEstimateEditorSupplierController({
         return;
       }
       const nextReview = normalizeSupplierPreselectionReview(payload);
-      setScopedDialogState((previous) =>
-        previous.routeVersionId === targetVersionId
-          ? {
-              ...previous,
-              dialog: {
-                ...previous.dialog,
-                review: nextReview,
-                selectedItemIds: nextReview.proposals.map(
-                  (proposal) => proposal.item_id
-                ),
-              },
-            }
-          : previous
-      );
+      patchDialog(targetVersionId, {
+        review: nextReview,
+        selectedItemIds: nextReview.proposals.map((proposal) => proposal.item_id),
+      });
     } catch (caught) {
       if (
         !isCurrentRoute(targetVersionId) ||
@@ -495,32 +493,15 @@ export function useEstimateEditorSupplierController({
       ) {
         return;
       }
-      const nextError = resolveErrorMessage(
-        caught instanceof Error
-          ? caught.message
-          : "Impossible de charger la preselection fournisseurs."
-      );
-      setScopedDialogState((previous) =>
-        previous.routeVersionId === targetVersionId
-          ? {
-              ...previous,
-              dialog: { ...previous.dialog, error: nextError },
-            }
-          : previous
-      );
+      patchDialog(targetVersionId, {
+        error: resolveActionError(caught, "Impossible de charger la preselection fournisseurs.", resolveErrorMessage),
+      });
     } finally {
       if (
         isCurrentRoute(targetVersionId) &&
         requestGenerationRef.current === generation
       ) {
-        setScopedDialogState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? {
-                ...previous,
-                dialog: { ...previous.dialog, isLoading: false },
-              }
-            : previous
-        );
+        patchDialog(targetVersionId, { isLoading: false });
       }
     }
   }, [
@@ -529,78 +510,41 @@ export function useEstimateEditorSupplierController({
     isCurrentRoute,
     isMutationBlocked,
     mutationBlockedMessage,
+    patchDialog,
     reportError,
     resolveErrorMessage,
     routeVersionId,
+    writeDialog,
   ]);
 
   const close = useCallback(() => {
     if (!isCurrentRoute(routeVersionId) || applyingRef.current) return;
     requestGenerationRef.current += 1;
-    setScopedDialogState((previous) => {
-      const currentDialog =
-        previous.routeVersionId === routeVersionId
-          ? previous.dialog
-          : EMPTY_DIALOG_STATE;
-      return {
-        routeVersionId,
-        dialog: {
-          ...currentDialog,
-          isOpen: false,
-          error: null,
-          isLoading: false,
-        },
-      };
-    });
-  }, [isCurrentRoute, routeVersionId]);
+    writeDialog(routeVersionId, { isOpen: false, error: null, isLoading: false });
+  }, [isCurrentRoute, routeVersionId, writeDialog]);
 
   const toggleItem = useCallback(
     (itemId: string, checked: boolean) => {
       if (!isCurrentRoute(routeVersionId)) return;
-      setScopedDialogState((previous) => {
-        const currentDialog =
-          previous.routeVersionId === routeVersionId
-            ? previous.dialog
-            : EMPTY_DIALOG_STATE;
-        const currentIds = currentDialog.selectedItemIds;
-        const nextIds = checked
-          ? currentIds.includes(itemId)
-            ? currentIds
-            : [...currentIds, itemId]
-          : currentIds.includes(itemId)
-            ? currentIds.filter((candidate) => candidate !== itemId)
-            : currentIds;
-        return {
-          routeVersionId,
-          dialog: { ...currentDialog, selectedItemIds: nextIds },
-        };
-      });
+      writeDialog(routeVersionId, ({ selectedItemIds: currentIds }) => ({
+        selectedItemIds: currentIds.includes(itemId) === checked
+          ? currentIds
+          : checked
+            ? [...currentIds, itemId]
+            : currentIds.filter((candidate) => candidate !== itemId),
+      }));
     },
-    [isCurrentRoute, routeVersionId]
+    [isCurrentRoute, routeVersionId, writeDialog]
   );
 
   const toggleAll = useCallback(
     (checked: boolean) => {
       if (!isCurrentRoute(routeVersionId)) return;
-      setScopedDialogState((previous) => {
-        const currentDialog =
-          previous.routeVersionId === routeVersionId
-            ? previous.dialog
-            : EMPTY_DIALOG_STATE;
-        return {
-          routeVersionId,
-          dialog: {
-            ...currentDialog,
-            selectedItemIds: checked
-              ? currentDialog.review.proposals.map(
-                  (proposal) => proposal.item_id
-                )
-              : [],
-          },
-        };
-      });
+      writeDialog(routeVersionId, (dialog) => ({
+        selectedItemIds: checked ? dialog.review.proposals.map((proposal) => proposal.item_id) : [],
+      }));
     },
-    [isCurrentRoute, routeVersionId]
+    [isCurrentRoute, routeVersionId, writeDialog]
   );
 
   const apply = useCallback(async () => {
@@ -608,15 +552,7 @@ export function useEstimateEditorSupplierController({
     if (!isCurrentRoute(routeVersionId) || applyingRef.current) return;
     const scope = document?.captureScope();
     if (isMutationBlocked) {
-      setScopedDialogState((previous) => ({
-        routeVersionId,
-        dialog: {
-          ...(previous.routeVersionId === routeVersionId
-            ? previous.dialog
-            : EMPTY_DIALOG_STATE),
-          error: mutationBlockedMessage,
-        },
-      }));
+      writeDialog(routeVersionId, { error: mutationBlockedMessage });
       return;
     }
     if (!(await ensureGroupedActionCanProceed("appliquer la preselection fournisseurs"))) {
@@ -626,15 +562,7 @@ export function useEstimateEditorSupplierController({
 
     const versionSnapshot = getVersionSnapshot();
     if (!versionSnapshot || versionSnapshot.id !== routeVersionId) {
-      setScopedDialogState((previous) => ({
-        routeVersionId,
-        dialog: {
-          ...(previous.routeVersionId === routeVersionId
-            ? previous.dialog
-            : EMPTY_DIALOG_STATE),
-          error: "Version introuvable.",
-        },
-      }));
+      writeDialog(routeVersionId, { error: "Version introuvable." });
       return;
     }
     const targetVersionId = versionSnapshot.id;
@@ -642,15 +570,7 @@ export function useEstimateEditorSupplierController({
       selectedProposals.map((proposal) => [proposal.item_id, proposal])
     );
     if (selectedByItemId.size === 0) {
-      setScopedDialogState((previous) => ({
-        routeVersionId,
-        dialog: {
-          ...(previous.routeVersionId === routeVersionId
-            ? previous.dialog
-            : EMPTY_DIALOG_STATE),
-          error: "Sélectionnez au moins une preselection fournisseur.",
-        },
-      }));
+      writeDialog(routeVersionId, { error: "Sélectionnez au moins une preselection fournisseur." });
       return;
     }
     const snapshot = getItemsSnapshot();
@@ -659,15 +579,7 @@ export function useEstimateEditorSupplierController({
         item.item_type === "line" && selectedByItemId.has(item.id)
     );
     if (selectedLines.length === 0) {
-      setScopedDialogState((previous) => ({
-        routeVersionId,
-        dialog: {
-          ...(previous.routeVersionId === routeVersionId
-            ? previous.dialog
-            : EMPTY_DIALOG_STATE),
-          error: "Aucune ligne eligible sélectionnée.",
-        },
-      }));
+      writeDialog(routeVersionId, { error: "Aucune ligne eligible sélectionnée." });
       return;
     }
     const updatedLines = selectedLines.map((item) => {
@@ -687,41 +599,25 @@ export function useEstimateEditorSupplierController({
           snapshot.map((item) => updatedById.get(item.id) ?? item)
         );
     if (!isV3 && !versionTotalsPatch) {
-      setScopedDialogState((previous) => ({
-        routeVersionId,
-        dialog: {
-          ...(previous.routeVersionId === routeVersionId
-            ? previous.dialog
-            : EMPTY_DIALOG_STATE),
-          error: "Impossible de calculer les totaux du devis.",
-        },
-      }));
+      writeDialog(routeVersionId, { error: "Impossible de calculer les totaux du devis." });
       return;
     }
 
     applyingRef.current = true;
     const generation = ++requestGenerationRef.current;
-    setScopedDialogState((previous) => ({
-      routeVersionId: targetVersionId,
-      dialog: {
-        ...(previous.routeVersionId === targetVersionId
-          ? previous.dialog
-          : EMPTY_DIALOG_STATE),
-        error: null,
-        isApplying: true,
-      },
-    }));
-    const operation = beginItemsOperation((previous) =>
-      previous.map((item) => updatedById.get(item.id) ?? item)
-    );
-    if (!isItemsOperationCurrent(operation)) return;
-    const updates = updatedLines.map((item) => ({
-      id: item.id,
-      updates: isV3
-        ? { unit_price_ht_cents: item.unit_price_ht_cents, selected_supplier_price_id: item.selected_supplier_price_id }
-        : buildEstimateItemUpdatePayload(item),
-    }));
+    writeDialog(targetVersionId, { error: null, isApplying: true });
+    let operation: ReturnType<typeof beginItemsOperation> | undefined;
     try {
+      operation = beginItemsOperation((previous) =>
+        previous.map((item) => updatedById.get(item.id) ?? item)
+      );
+      if (!isItemsOperationCurrent(operation)) return;
+      const updates = updatedLines.map((item) => ({
+        id: item.id,
+        updates: isV3
+          ? { unit_price_ht_cents: item.unit_price_ht_cents, selected_supplier_price_id: item.selected_supplier_price_id }
+          : buildEstimateItemUpdatePayload(item),
+      }));
       const result = isV3
         ? {
             versionToken: await writeEstimateV3SupplierPreselection(
@@ -749,63 +645,28 @@ export function useEstimateEditorSupplierController({
         updates,
       })) return;
       setTotalsOutOfSync(false);
-      setScopedDialogState((previous) =>
-        previous.routeVersionId === targetVersionId
-          ? {
-              ...previous,
-              dialog: {
-                ...previous.dialog,
-                isOpen: false,
-                selectedItemIds: [],
-                error: null,
-              },
-            }
-          : previous
-      );
+      patchDialog(targetVersionId, { isOpen: false, selectedItemIds: [], error: null });
     } catch (caught) {
       if (
         !isCurrentRoute(targetVersionId) ||
-        requestGenerationRef.current !== generation || !isItemsOperationCurrent(operation)
+        requestGenerationRef.current !== generation || (operation && !isItemsOperationCurrent(operation))
       ) {
         return;
       }
-      rollbackItems(operation);
+      if (operation) rollbackItems(operation);
       const isConflict = handleVersionConflict(caught, {
         persistDraft: true,
       });
-      const nextError = isConflict
-        ? null
-        : resolveErrorMessage(
-            caught instanceof Error
-              ? caught.message
-              : "Impossible d'appliquer la preselection fournisseurs."
-          );
-      setScopedDialogState((previous) =>
-        previous.routeVersionId === targetVersionId
-          ? {
-              ...previous,
-              dialog: {
-                ...previous.dialog,
-                isOpen: isConflict ? false : previous.dialog.isOpen,
-                error: nextError,
-              },
-            }
-          : previous
-      );
+      patchDialog(targetVersionId, isConflict
+        ? { isOpen: false, error: null }
+        : { error: resolveActionError(caught, "Impossible d'appliquer la preselection fournisseurs.", resolveErrorMessage) });
     } finally {
       if (
         isCurrentRoute(targetVersionId) &&
         requestGenerationRef.current === generation
       ) {
         applyingRef.current = false;
-        setScopedDialogState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? {
-                ...previous,
-                dialog: { ...previous.dialog, isApplying: false },
-              }
-            : previous
-        );
+        patchDialog(targetVersionId, { isApplying: false });
       }
     }
   }, [
@@ -824,10 +685,12 @@ export function useEstimateEditorSupplierController({
     isMutationBlocked,
     mutationBlockedMessage,
     normalizeLine,
+    patchDialog,
     resolveErrorMessage,
     routeVersionId,
     selectedProposals,
     setTotalsOutOfSync,
+    writeDialog,
   ]);
 
   const eligibleCount = useMemo(

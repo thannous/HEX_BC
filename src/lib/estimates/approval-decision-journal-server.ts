@@ -1,6 +1,7 @@
 import type { EstimateApprovalDecisionEventRow, NormalizedDecisionComment } from "@/lib/estimates/approval-types";
 import { normalizeThresholdValue } from "@/lib/estimates/rule-evaluation";
 import { normalizeEstimateApprovalDecision, resolveApprovalDecisionOutcome, type EstimateApprovalDecisionComment, type EstimateApprovalDecisionEvent, type EstimateApprovalDecisionFilter, type EstimateApprovalDecisionJournal, type EstimateApprovalDecisionRule, type EstimateApprovalDecisionScope } from "@/lib/estimates/approval-decision-journal";
+import { toSemicolonCsvLine } from "@/lib/csv-security";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
@@ -261,20 +262,6 @@ function normalizeEstimateApprovalDecisionEventRow(
   };
 }
 
-function escapeCsvCell(value: string) {
-  const safeValue = /^[=+\-@]/.test(value) ? `'${value}` : value;
-
-  if (!/[;"\n\r]/.test(safeValue)) {
-    return safeValue;
-  }
-
-  return `"${safeValue.replace(/"/g, "\"\"")}"`;
-}
-
-function toApprovalDecisionCsvLine(values: string[]) {
-  return values.map((value) => escapeCsvCell(value)).join(";");
-}
-
 function toApprovalDecisionCsvDecisionLabel(
   decision: EstimateApprovalDecisionFilter
 ) {
@@ -293,7 +280,7 @@ export function buildEstimateApprovalDecisionJournalCsv(
   journal: Pick<EstimateApprovalDecisionJournal, "events">
 ) {
   const lines = [
-    toApprovalDecisionCsvLine([
+    toSemicolonCsvLine([
       "date_decision",
       "decision",
       "auteur",
@@ -306,7 +293,7 @@ export function buildEstimateApprovalDecisionJournalCsv(
       "nb_portees",
     ]),
     ...journal.events.map((event) =>
-      toApprovalDecisionCsvLine([
+      toSemicolonCsvLine([
         event.occurredAt,
         toApprovalDecisionCsvDecisionLabel(event.decision),
         resolveDecisionEventActorLabel({

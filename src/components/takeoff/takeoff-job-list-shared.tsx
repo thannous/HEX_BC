@@ -1,5 +1,4 @@
 import type {
-  TakeoffJobOperatorState,
   TakeoffProcessingStrategy,
   TakeoffProviderBatchState,
   TakeoffActivityPlan,
@@ -135,31 +134,6 @@ export function getProviderBatchStateLabel(input: {
   }
 
   return PROVIDER_BATCH_STATE_LABEL_MAP[input.state] ?? input.state;
-}
-
-export function getProviderBatchStateBadgeVariant(
-  state: TakeoffProviderBatchState | null | undefined
-): "neutral" | "info" | "success" | "warning" | "danger" {
-  if (state === "succeeded") return "success";
-  if (state === "failed" || state === "cancelled" || state === "expired") {
-    return "danger";
-  }
-  if (state === "unknown") return "warning";
-  if (state === "submitted" || state === "pending" || state === "running") {
-    return "info";
-  }
-  return "neutral";
-}
-
-export function getOperatorStateBadgeVariant(
-  state: TakeoffJobOperatorState | null | undefined
-): "neutral" | "info" | "success" | "warning" | "danger" {
-  if (state === "provider_failed") return "danger";
-  if (state === "orphan_to_reconcile") return "warning";
-  if (state === "submitted_to_provider" || state === "awaiting_provider_result") {
-    return "info";
-  }
-  return "neutral";
 }
 
 export function getConfidenceBadgeVariant(

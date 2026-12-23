@@ -1,4 +1,4 @@
-import { compareSizes, readSize } from "@/lib/material-requests/size-keys";
+import { readSize } from "@/lib/material-requests/size-keys";
 import { foldText } from "@/lib/text/fold";
 
 export type ProductReferenceIdentity = {
@@ -74,43 +74,4 @@ export function referenceValveType(article: ProductReferenceIdentity) {
     return valve === "boisseau" || valve === "spherique" ? "boisseau" : valve ?? null;
   }
   return null;
-}
-
-function referenceGeneralType(article: ProductReferenceIdentity) {
-  const family = referenceFamily(article);
-  if (family) return family;
-  for (const value of [article.product_type, article.designation]) {
-    const match = /^(bride|contre-bride|manchon|bouchon|clapet|collier|raccord|adaptateur|te|flexible|filtre|pompe|joint|purgeur|thermometre|manometre|support|collet)\b/.exec(foldText(value ?? "").trim());
-    if (match && match[1] !== "raccord") return match[1];
-  }
-  return null;
-}
-
-const identitySignals: ReadonlyArray<readonly [string, (input: ProductReferenceIdentity) => string | null]> = [
-  ["Type d’article", referenceGeneralType], ["Variante d’article", referenceValveType],
-  ["Matière", referenceMaterial], ["Nuance", referenceGrade], ["Angle", referenceAngle],
-  ["Pression", referencePressure], ["Raccordement", referenceConnection], ["Épaisseur", referenceThickness],
-];
-
-export function productReferenceEvidenceKey(article: ProductReferenceIdentity) {
-  return JSON.stringify([referenceSize(article), ...identitySignals.map(([, read]) => read(article))]);
-}
-
-export function hasProductReferenceAgreement(left: ProductReferenceIdentity, right: ProductReferenceIdentity) {
-  if (compareSizes(referenceSize(left), referenceSize(right)) === "same") return true;
-  return identitySignals.filter(([, read]) => {
-    const known = read(left);
-    return known !== null && known === read(right);
-  }).length >= 2;
-}
-
-/** Only explicit technical disagreements count. A missing field is not evidence of a different product. */
-export function productReferenceConflicts(left: ProductReferenceIdentity, right: ProductReferenceIdentity): string[] {
-  const differences = identitySignals.flatMap(([field, read]) => {
-    const first = read(left);
-    const second = read(right);
-    return first && second && first !== second ? [field] : [];
-  });
-  if (compareSizes(referenceSize(left), referenceSize(right)) === "different") differences.unshift("Dimensions");
-  return differences;
 }

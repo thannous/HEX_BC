@@ -2,12 +2,11 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import { mapSupabaseError } from "@/lib/http/api-response";
 import { renderPdfPages } from "@/lib/pdf/page-render-server";
 import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { TakeoffError, TakeoffErrorCode, throwTakeoffDatabaseError as readFailure } from "@/lib/takeoff/errors";
 import {
   getAuthenticatedTakeoffContext,
   getTakeoffJobDetailByIdOrThrow,
@@ -87,10 +86,6 @@ const ANNOTATION_SELECT = ["id", "source_kind", "source_id", "content_hash", "re
 
 function notFound(message: string): never {
   throw new TakeoffError({ status: 404, code: TakeoffErrorCode.NOT_FOUND, message, retryable: false });
-}
-
-function readFailure(error: unknown, message: string): never {
-  throw toTakeoffError(mapSupabaseError(error as never, message), { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false });
 }
 
 function conflict(reason: string, message: string, details: Record<string, unknown> = {}): never {

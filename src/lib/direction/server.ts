@@ -1,5 +1,7 @@
 import { readRolePolicy } from "@/lib/auth/role-policy-server";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
+import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
+import { chunk } from "@/lib/supabase/in-chunks";
 import { readAllRows, readAllRowsInChunks, type CompleteRowsQuery } from "@/lib/supabase/read-all";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
@@ -13,7 +15,7 @@ import { resolveFixedDiscountSignal, type FixedDiscountSignal } from "@/lib/esti
 import { loadCanonicalFixedDiscountEvidence } from "@/lib/estimates/fixed-discount-evidence-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
-import { normalizeRiskAlertRow } from "@/lib/takeoff/risk-radar";
+import { ESTIMATE_RISK_ALERTS_SELECT, normalizeRiskAlertRow } from "@/lib/takeoff/risk-radar";
 import type {
   TakeoffRiskAlert,
   TakeoffRiskStatus,
@@ -168,6 +170,8 @@ type EmbeddedProject = {
 
 const DIRECTION_PORTFOLIO_PAGE_SIZE = 24;
 const DIRECTION_BATCH_SIZE = 100;
+const DIRECTION_VERSION_SELECT =
+  "id, tenant_id, project_id, version_number, status, approval_status, total_ht_cents, margin_bp, margin_multiplier, margin_mode, calc_engine_version, content_revision, calc_snapshot_content_revision, calc_snapshot_context, discount_bp, discount_amount_cents, gross_ht_cents, discount_applied_cents, updated_at, date_devis, validite_jours, estimate_projects!inner(id, user_id, name, client_name, is_archived, submission_deadline_at, lot_name)";
 
 function toJsonValue<T>(value: T, fallback: T): T {
   try {
@@ -185,43 +189,23 @@ function getSafeErrorMessage(error: unknown) {
   return "Erreur direction inconnue.";
 }
 
-function chunkItems<T>(items: readonly T[], size: number) {
-  const chunks: T[][] = [];
+/** One read per batch of ids, all started together; the rows come back in the order of the ids' batches. */
+async function readInBatches<Row>(
+  ids: readonly string[],
+  message: string,
+  read: (batch: string[]) => PromiseLike<{ data: unknown; error: PostgrestError | null }>
+) {
+  const batches = await Promise.all(
+    chunk(ids, DIRECTION_BATCH_SIZE).map(async (batch) => {
+      const { data, error } = await read(batch);
+      if (error) {
+        throw mapSupabaseError(error, message);
+      }
 
-  for (let index = 0; index < items.length; index += size) {
-    chunks.push(items.slice(index, index + size));
-  }
-
-  return chunks;
-}
-
-function cloneDirectionSyntheticAlert(
-  alert: DirectionSyntheticAlert
-): DirectionSyntheticAlert {
-  return {
-    ...alert,
-    reasons: [...alert.reasons],
-    alertIds: [...alert.alertIds],
-    lotLabels: [...alert.lotLabels],
-  };
-}
-
-function cloneDirectionPortfolioCard(
-  card: DirectionPortfolioCard
-): DirectionPortfolioCard {
-  return {
-    ...card,
-    lotLabels: [...card.lotLabels],
-    alerts: card.alerts.map(cloneDirectionSyntheticAlert),
-  };
-}
-
-function resolveEmbeddedProject(value: VersionRow["estimate_projects"]): EmbeddedProject | null {
-  if (Array.isArray(value)) {
-    return value[0] ?? null;
-  }
-
-  return value ?? null;
+      return (data ?? []) as Row[];
+    })
+  );
+  return batches.flat();
 }
 
 function assertDirectionAccess(role: TenantRole) {
@@ -389,10 +373,7 @@ const listLatestDirectionVersions = cache(async function listLatestDirectionVers
 
   const { data, error } = await readAllRows(() => context.supabase
     .from("estimate_versions")
-    .select(
-      "id, tenant_id, project_id, version_number, status, approval_status, total_ht_cents, margin_bp, margin_multiplier, margin_mode, calc_engine_version, content_revision, calc_snapshot_content_revision, calc_snapshot_context, discount_bp, discount_amount_cents, gross_ht_cents, discount_applied_cents, updated_at, date_devis, validite_jours, estimate_projects!inner(id, user_id, name, client_name, is_archived, submission_deadline_at, lot_name)",
-      { count: "exact" }
-    )
+    .select(DIRECTION_VERSION_SELECT, { count: "exact" })
     .eq("tenant_id", context.tenantId)
     .neq("status", "archived")
     .eq("estimate_projects.is_archived", false)
@@ -425,9 +406,7 @@ const getDirectionVersionById = cache(async function getDirectionVersionById(
 
   const { data, error } = await context.supabase
     .from("estimate_versions")
-    .select(
-      "id, tenant_id, project_id, version_number, status, approval_status, total_ht_cents, margin_bp, margin_multiplier, margin_mode, calc_engine_version, content_revision, calc_snapshot_content_revision, calc_snapshot_context, discount_bp, discount_amount_cents, gross_ht_cents, discount_applied_cents, updated_at, date_devis, validite_jours, estimate_projects!inner(id, user_id, name, client_name, is_archived, submission_deadline_at, lot_name)"
-    )
+    .select(DIRECTION_VERSION_SELECT)
     .eq("tenant_id", context.tenantId)
     .eq("id", versionId)
     .eq("project_id", projectId)
@@ -454,26 +433,15 @@ async function listReviewCyclesByVersionId(versionIds: string[]) {
   }
 
   const context = await getAuthenticatedContext();
-  const cycleRows = (
-    await Promise.all(
-      chunkItems(versionIds, DIRECTION_BATCH_SIZE).map(async (batch) => {
-        const { data: cycles, error: cyclesError } = await context.supabase
-          .from("estimate_review_cycles" as never)
-          .select("id, version_id, requested_at" as never)
-          .is("decision" as never, null).is("superseded_at" as never, null)
-          .in("version_id" as never, batch as never);
-
-        if (cyclesError) {
-          throw mapSupabaseError(
-            cyclesError,
-            "Impossible de charger les cycles de revue ouverts."
-          );
-        }
-
-        return (cycles ?? []) as ReviewCycleRow[];
-      })
-    )
-  ).flat();
+  const cycleRows = await readInBatches<ReviewCycleRow>(
+    versionIds,
+    "Impossible de charger les cycles de revue ouverts.",
+    (batch) => context.supabase
+      .from("estimate_review_cycles" as never)
+      .select("id, version_id, requested_at" as never)
+      .is("decision" as never, null).is("superseded_at" as never, null)
+      .in("version_id" as never, batch as never)
+  );
   const cyclesByVersionId = new Map<string, ReviewCycleRow>();
   for (const row of cycleRows) {
     const current = cyclesByVersionId.get(row.version_id);
@@ -486,28 +454,16 @@ async function listReviewCyclesByVersionId(versionIds: string[]) {
   const reviewerStateByCycleId = new Map<string, ReviewerState>();
 
   if (cycleIds.length > 0) {
-    const reviewerStateRows = (
-      await Promise.all(
-        chunkItems(cycleIds, DIRECTION_BATCH_SIZE).map(async (batch) => {
-          const { data: reviewerStates, error: reviewerStatesError } =
-            await context.supabase
-              .from("approval_queue_reviewer_states" as never)
-              .select("cycle_id, state" as never)
-              .eq("tenant_id" as never, context.tenantId as never)
-              .eq("reviewer_id" as never, context.userId as never)
-              .in("cycle_id" as never, batch as never);
-
-          if (reviewerStatesError) {
-            throw mapSupabaseError(
-              reviewerStatesError,
-              "Impossible de charger les états de revue direction."
-            );
-          }
-
-          return (reviewerStates ?? []) as ReviewerStateRow[];
-        })
-      )
-    ).flat();
+    const reviewerStateRows = await readInBatches<ReviewerStateRow>(
+      cycleIds,
+      "Impossible de charger les états de revue direction.",
+      (batch) => context.supabase
+        .from("approval_queue_reviewer_states" as never)
+        .select("cycle_id, state" as never)
+        .eq("tenant_id" as never, context.tenantId as never)
+        .eq("reviewer_id" as never, context.userId as never)
+        .in("cycle_id" as never, batch as never)
+    );
 
     for (const row of reviewerStateRows) {
       reviewerStateByCycleId.set(row.cycle_id, row.state);
@@ -530,26 +486,18 @@ async function listLatestJobsByVersionId(versionIds: string[], listReadings = tr
   }
 
   const context = await getAuthenticatedContext();
-  const jobRows = (
-    await Promise.all(
-      chunkItems(versionIds, DIRECTION_BATCH_SIZE).map(async (batch) => {
-        const { data, error } = await readAllRows(() => context.supabase
-          .from("takeoff_jobs" as never)
-          .select("id, estimate_version_id, status, created_at, completed_at" as never, { count: "exact" })
-          .in("estimate_version_id" as never, batch as never)
-          .in("status" as never, ["completed", "applied"] as never)
-          .order("estimate_version_id" as never, { ascending: true })
-          .order("completed_at" as never, { ascending: false })
-          .order("created_at" as never, { ascending: false }));
-
-        if (error) {
-          throw mapSupabaseError(error, "Impossible de charger les derniers jobs métrés.");
-        }
-
-        return (data ?? []) as TakeoffJobRow[];
-      })
-    )
-  ).flat();
+  const jobRows = await readInBatches<TakeoffJobRow>(
+    versionIds,
+    "Impossible de charger les derniers jobs métrés.",
+    (batch) => readAllRows(() => context.supabase
+      .from("takeoff_jobs" as never)
+      .select("id, estimate_version_id, status, created_at, completed_at" as never, { count: "exact" })
+      .in("estimate_version_id" as never, batch as never)
+      .in("status" as never, ["completed", "applied"] as never)
+      .order("estimate_version_id" as never, { ascending: true })
+      .order("completed_at" as never, { ascending: false })
+      .order("created_at" as never, { ascending: false }))
+  );
   const jobs = new Map<string, TakeoffJobRow>();
   for (const row of jobRows) {
     if (!jobs.has(row.estimate_version_id)) {
@@ -570,55 +518,16 @@ async function listRiskAlertsByVersionId(versionIds: string[]) {
   }
 
   const context = await getAuthenticatedContext();
-  const alertRows = (
-    await Promise.all(
-      chunkItems(versionIds, DIRECTION_BATCH_SIZE).map(async (batch) => {
-        const { data, error } = await readAllRows(() => context.supabase
-          .from("estimate_risk_alerts" as never)
-          .select(
-            [
-              "id",
-              "created_at",
-              "updated_at",
-              "tenant_id",
-              "project_id",
-              "version_id",
-              "takeoff_job_id",
-              "scope_type",
-              "scope_ref",
-              "scope_id",
-              "scope_label",
-              "cause_code",
-              "severity",
-              "status",
-              "risk_score",
-              "margin_bucket",
-              "line_id",
-              "lot_id",
-              "reason_labels",
-              "provenance",
-              "metadata",
-              "review_note",
-              "reviewed_at",
-              "reviewed_by",
-              "is_active",
-              "first_detected_at",
-              "last_detected_at",
-            ].join(", ") as never,
-            { count: "exact" }
-          )
-          .eq("tenant_id" as never, context.tenantId as never)
-          .eq("is_active" as never, true as never)
-          .in("version_id" as never, batch as never));
-
-        if (error) {
-          throw mapSupabaseError(error, "Impossible de charger les alertes de risque.");
-        }
-
-        return (data ?? []) as Array<Record<string, unknown>>;
-      })
-    )
-  ).flat();
+  const alertRows = await readInBatches<Record<string, unknown>>(
+    versionIds,
+    "Impossible de charger les alertes de risque.",
+    (batch) => readAllRows(() => context.supabase
+      .from("estimate_risk_alerts" as never)
+      .select(ESTIMATE_RISK_ALERTS_SELECT as never, { count: "exact" })
+      .eq("tenant_id" as never, context.tenantId as never)
+      .eq("is_active" as never, true as never)
+      .in("version_id" as never, batch as never))
+  );
   const alertsByVersionId = new Map<string, TakeoffRiskAlert[]>();
 
   for (const row of alertRows) {
@@ -679,7 +588,7 @@ async function listDirectionPlansMetricsByProjectId(
   });
 
   const registerRows = await Promise.all(
-    chunkItems(versions, DIRECTION_BATCH_SIZE).map(async (batch) => {
+    chunk(versions, DIRECTION_BATCH_SIZE).map(async (batch) => {
       const projectIds = batch.map((version) => version.project_id);
       const versionIds = batch.map((version) => version.id);
       const { data, error } = await (readAllRowsInChunks(projectIds, (pageIds) => context.supabase
@@ -732,99 +641,30 @@ async function listDirectionPlansMetricsByProjectId(
     return metricsByProjectId;
   }
 
+  const countRows = async (table: string, column: string, ids: string[], message: string) => {
+    const rows = await readInBatches<Record<string, string>>(ids, message, (batch) =>
+      readAllRows(() => context.supabase
+        .from(table as never)
+        .select(`${column}, id` as never, { count: "exact" })
+        .eq("tenant_id" as never, context.tenantId as never)
+        .in(column as never, batch as never)));
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      counts.set(row[column], (counts.get(row[column]) ?? 0) + 1);
+    }
+    return counts;
+  };
   const jobIds = jobs.map((job) => job.jobId);
-  const jobIdBatches = chunkItems(jobIds, DIRECTION_BATCH_SIZE);
-  const versionIdBatches = chunkItems(
-    [...new Set(jobs.map((job) => job.versionId))],
-    DIRECTION_BATCH_SIZE
-  );
-  const versionIdByJobId = new Map(jobs.map((job) => [job.jobId, job.versionId]));
-
-  const [linkRows, decisionRows, estimateItemRows] = await Promise.all([
-    Promise.all(
-      jobIdBatches.map(async (batch) => {
-        const { data, error } = await readAllRows(() => context.supabase
-          .from("takeoff_dpgf_links" as never)
-          .select("takeoff_job_id, id" as never, { count: "exact" })
-          .eq("tenant_id" as never, context.tenantId as never)
-          .in("takeoff_job_id" as never, batch as never));
-
-        if (error) {
-          throw mapSupabaseError(
-            error,
-            "Impossible de charger la couverture DPGF direction."
-          );
-        }
-
-        return (data ?? []) as Array<{ takeoff_job_id: string }>;
-      })
-    ),
-    Promise.all(
-      jobIdBatches.map(async (batch) => {
-        const { data, error } = await readAllRows(() => context.supabase
-          .from("takeoff_dpgf_review_decisions" as never)
-          .select("takeoff_job_id, id" as never, { count: "exact" })
-          .eq("tenant_id" as never, context.tenantId as never)
-          .in("takeoff_job_id" as never, batch as never));
-
-        if (error) {
-          throw mapSupabaseError(
-            error,
-            "Impossible de charger les exceptions DPGF direction."
-          );
-        }
-
-        return (data ?? []) as Array<{ takeoff_job_id: string }>;
-      })
-    ),
-    Promise.all(
-      versionIdBatches.map(async (batch) => {
-        const { data, error } = await readAllRows(() => context.supabase
-          .from("estimate_items" as never)
-          .select("version_id, id" as never, { count: "exact" })
-          .eq("tenant_id" as never, context.tenantId as never)
-          .in("version_id" as never, batch as never));
-
-        if (error) {
-          throw mapSupabaseError(
-            error,
-            "Impossible de charger les lignes DPGF direction."
-          );
-        }
-
-        return (data ?? []) as Array<{ version_id: string }>;
-      })
-    ),
+  const versionIds = [...new Set(jobs.map((job) => job.versionId))];
+  const [linkCountByJobId, decisionCountByJobId, estimateItemCountByVersionId] = await Promise.all([
+    countRows("takeoff_dpgf_links", "takeoff_job_id", jobIds, "Impossible de charger la couverture DPGF direction."),
+    countRows("takeoff_dpgf_review_decisions", "takeoff_job_id", jobIds, "Impossible de charger les exceptions DPGF direction."),
+    countRows("estimate_items", "version_id", versionIds, "Impossible de charger les lignes DPGF direction."),
   ]);
 
-  const linkCountByJobId = new Map<string, number>();
-  for (const row of linkRows.flat()) {
-    linkCountByJobId.set(
-      row.takeoff_job_id,
-      (linkCountByJobId.get(row.takeoff_job_id) ?? 0) + 1
-    );
-  }
-
-  const decisionCountByJobId = new Map<string, number>();
-  for (const row of decisionRows.flat()) {
-    decisionCountByJobId.set(
-      row.takeoff_job_id,
-      (decisionCountByJobId.get(row.takeoff_job_id) ?? 0) + 1
-    );
-  }
-
-  const estimateItemCountByVersionId = new Map<string, number>();
-  for (const row of estimateItemRows.flat()) {
-    estimateItemCountByVersionId.set(
-      row.version_id,
-      (estimateItemCountByVersionId.get(row.version_id) ?? 0) + 1
-    );
-  }
-
-  for (const { jobId, projectId } of jobs) {
+  for (const { jobId, projectId, versionId } of jobs) {
     const current = metricsByProjectId.get(projectId);
-    const versionId = versionIdByJobId.get(jobId);
-    if (!current || !versionId) {
+    if (!current) {
       continue;
     }
 
@@ -844,7 +684,7 @@ async function resolveDirectionFixedDiscount(context: Awaited<ReturnType<typeof 
   const captured = resolveFixedDiscountSignal(version);
   const calcEngineVersion = resolveCalcEngineVersionForDisplay(version);
   if (captured.state !== "unavailable" || calcEngineVersion === null) return captured;
-  const project = resolveEmbeddedProject(version.estimate_projects);
+  const project = resolveEmbeddedOne(version.estimate_projects);
   if (!project) return { state: "unavailable" };
   try {
     const evidence = await loadCanonicalFixedDiscountEvidence({
@@ -866,7 +706,7 @@ async function resolveDirectionMarginBp(context: Awaited<ReturnType<typeof getAu
   const captured = resolveEffectiveMarginBp(version);
   const engine = resolveEstimateEngineVersionForDisplay(version);
   if (captured !== null || engine === null || !usesSaleCoefficients(engine) || version.status !== "draft") return captured;
-  const project = resolveEmbeddedProject(version.estimate_projects);
+  const project = resolveEmbeddedOne(version.estimate_projects);
   if (!project) return null;
   try {
     const evidence = await loadV3MarginEvidence({
@@ -897,7 +737,7 @@ export const fetchDirectionProjectSignals = cache(
         listRiskAlertsByVersionId([version.id]),
       ]);
 
-    const project = resolveEmbeddedProject(version.estimate_projects);
+    const project = resolveEmbeddedOne(version.estimate_projects);
     if (!project) return { latestJobId: null, marginBp: null, alerts: [] };
 
     const [plansMetricsByProjectId, marginBp, fixedDiscountSignal] = await Promise.all([
@@ -1017,7 +857,7 @@ export async function fetchDirectionDashboardPageData(
   const visibleOwners: DirectionDashboardPageData["ownerOptions"] = [...ownerOptions];
   if (context.tenantRole === "director") {
     const ids = [...new Set(versions.flatMap(version => {
-      const owner = resolveEmbeddedProject(version.estimate_projects)?.user_id;
+      const owner = resolveEmbeddedOne(version.estimate_projects)?.user_id;
       return owner && !profileById.has(owner) ? [owner] : [];
     }))];
     for (let offset = 0; offset < ids.length; offset += 100) {
@@ -1033,7 +873,7 @@ export async function fetchDirectionDashboardPageData(
   const now = Date.now();
   const filteredCards = versions
     .map((version): DirectionPortfolioCard | null => {
-      const project = resolveEmbeddedProject(version.estimate_projects);
+      const project = resolveEmbeddedOne(version.estimate_projects);
       if (!project) {
         return null;
       }
@@ -1115,8 +955,7 @@ export async function fetchDirectionDashboardPageData(
       }
 
       return left.projectName.localeCompare(right.projectName, "fr-FR");
-    })
-    .map(cloneDirectionPortfolioCard);
+    });
 
   const totalCards = filteredCards.length;
   const totalPages = Math.max(
@@ -1133,7 +972,7 @@ export async function fetchDirectionDashboardPageData(
   const weeklyCount = filteredCards.filter((card) => isWithinHorizon(card.submissionDeadlineAt, "this_week", now)).length;
 
   const alerts = filteredCards
-    .flatMap((card) => card.alerts.map(cloneDirectionSyntheticAlert))
+    .flatMap((card) => card.alerts)
     .sort((left, right) => {
       const levelDelta =
         (right.level === "critical" ? 3 : right.level === "warning" ? 2 : 1) -
@@ -1178,27 +1017,12 @@ export async function fetchDirectionDashboardPageData(
   );
 
   return {
-    summary: toJsonValue(summary, {
-      totalAffaires: 0,
-      criticalCount: 0,
-      weeklyCount: 0,
-      validationPendingCount: 0,
-    }),
+    summary,
     cards: toJsonValue(cards, []),
     alerts: toJsonValue(alerts, []),
-    ownerOptions: toJsonValue(
-      visibleOwners.map((option) => ({ ...option })),
-      []
-    ),
-    lotOptions: toJsonValue(lotOptions, []),
-    pagination: toJsonValue(pagination, {
-      page: 1,
-      pageSize: DIRECTION_PORTFOLIO_PAGE_SIZE,
-      totalCards: 0,
-      totalPages: 1,
-      hasPreviousPage: false,
-      hasNextPage: false,
-    }),
+    ownerOptions: visibleOwners,
+    lotOptions,
+    pagination,
   };
 }
 

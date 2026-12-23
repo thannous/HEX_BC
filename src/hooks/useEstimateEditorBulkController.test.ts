@@ -193,7 +193,6 @@ function createHarness(input: HarnessInput = {}) {
       remainingParents.clear();
     }
   );
-  const reloadItems = vi.fn().mockResolvedValue(undefined);
 
   const rendered = renderHook(() =>
     useEstimateEditorBulkController({
@@ -217,7 +216,6 @@ function createHarness(input: HarnessInput = {}) {
       pushHistoryCommand,
       recreateItemsFromSnapshots,
       applySiblingOrder,
-      reloadItems,
       v3Writer: input.v3Writer,
     })
   );
@@ -240,7 +238,6 @@ function createHarness(input: HarnessInput = {}) {
     recreateItemsFromSnapshots,
     applySiblingOrder,
     siblingOrderSnapshots,
-    reloadItems,
   };
 }
 
@@ -316,6 +313,24 @@ describe("useEstimateEditorBulkController", () => {
     expect(clientMocks.bulkUpdateEstimateItems).not.toHaveBeenCalled();
     expect(clientMocks.deleteEstimateItem).not.toHaveBeenCalled();
     expect(harness.pushHistoryCommand).not.toHaveBeenCalled();
+  });
+
+  it("keeps both edits when one save barrier releases two bulk actions together", async () => {
+    const line = createLine("line-1");
+    const harness = createHarness({ items: [line] });
+    const barrier = createDeferred<boolean>();
+    harness.ensureGroupedActionCanProceed.mockReturnValue(barrier.promise);
+
+    await act(async () => {
+      const majoration = harness.result.current.actions.applyBulkMajoration([line.id], 2);
+      const category = harness.result.current.actions.bulkSetCategory([line.id], "category-new");
+      barrier.resolve(true);
+      await Promise.all([majoration, category]);
+    });
+
+    // The second action reads the line the first one has just changed.
+    expect(harness.getItems()[0]).toMatchObject({ h_mo_majoration: 2, category_id: "category-new" });
+    expect(clientMocks.bulkUpdateEstimateItems).toHaveBeenCalledTimes(2);
   });
 
   it("writes the grid cells of several lines in one request and one history entry", async () => {

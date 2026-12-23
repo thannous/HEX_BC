@@ -143,12 +143,7 @@ export async function POST(
       throw forbidden("Cette version est en lecture seule.", undefined, "READ_ONLY");
     }
 
-    await assertDraftLockOwnedByCurrentUser({
-      supabase: context.supabase,
-      tenantId: context.tenantId,
-      userId: context.userId,
-      versionId,
-    });
+    await assertDraftLockOwnedByCurrentUser({ ...context, versionId });
 
     await assertItemBelongsToVersion({
       context,

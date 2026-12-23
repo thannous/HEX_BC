@@ -41,7 +41,7 @@ describe("approval decision journal", () => {
           rulesTriggered: [
             {
               ruleId: "rule-3",
-              label: "-Seuil montant HT",
+              label: " -Seuil montant HT",
               signalKey: "total_ht_cents",
               message: "Le montant HT depasse le seuil.",
               thresholdValue: 300000,
@@ -57,6 +57,6 @@ describe("approval decision journal", () => {
     expect(csv).toContain("\"'=HYPERLINK(\"\"https://example.com\"\")\"");
     expect(csv).toContain("'@Lot CFO");
     expect(csv).toContain("'=Lot CFO: @Confirmer la variante");
-    expect(csv).toContain("'-Seuil montant HT");
+    expect(csv).toContain("' -Seuil montant HT");
   });
 });

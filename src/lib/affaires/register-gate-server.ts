@@ -23,7 +23,6 @@ import {
   extractAffaireRegisterRevalidationRequest,
   isAffaireRegisterEntryRevalidationRequired,
   isAffaireRegisterEntryResolved,
-  resolveAffaireRegisterBusinessLocation,
   type AffaireRegisterClientClarificationRequest,
   type AffaireRegisterContinuationDecision,
   type AffaireRegisterEntryKind,
@@ -287,8 +286,7 @@ function buildAffaireRegisterGateSummary(
           : null;
       },
       get location() {
-        return resolveAffaireRegisterBusinessLocation({
-          metadata: row.metadata,
+        return buildAffaireRegisterBusinessLocation({
           scopeType: this.scopeType ?? "project",
           scopeId: this.scopeId ?? null,
           scopeRef: this.scopeRef ?? null,

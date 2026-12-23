@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { EMPTY_DELIVERY_SITE_FORM, deliverySiteFormPayload, type DeliverySiteFormState } from "@/components/delivery-site-form";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,30 +30,10 @@ export type DeliverySiteCreateResult = {
   contact_phone: string | null;
 };
 
-type DeliverySiteFormState = {
-  name: string;
-  project_code: string;
-  address: string;
-  city: string;
-  postal_code: string;
-  contact_name: string;
-  contact_phone: string;
-};
-
 type DeliverySiteCreateModalProps = {
   open: boolean;
   onClose: () => void;
   onCreated?: (site: DeliverySiteCreateResult) => void;
-};
-
-const EMPTY_FORM: DeliverySiteFormState = {
-  name: "",
-  project_code: "",
-  address: "",
-  city: "",
-  postal_code: "",
-  contact_name: "",
-  contact_phone: "",
 };
 
 export function DeliverySiteCreateModal({
@@ -63,7 +44,7 @@ export function DeliverySiteCreateModal({
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const nameRef = useRef<HTMLInputElement | null>(null);
 
-  const [formState, setFormState] = useState<DeliverySiteFormState>(EMPTY_FORM);
+  const [formState, setFormState] = useState<DeliverySiteFormState>(EMPTY_DELIVERY_SITE_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -71,7 +52,7 @@ export function DeliverySiteCreateModal({
     if (!open) return;
 
     queueMicrotask(() => {
-      setFormState(EMPTY_FORM);
+      setFormState(EMPTY_DELIVERY_SITE_FORM);
       setFormError(null);
       setIsSubmitting(false);
     });
@@ -88,24 +69,14 @@ export function DeliverySiteCreateModal({
     event.preventDefault();
     setFormError(null);
 
-    const name = formState.name.trim();
-    if (!name) {
+    if (!formState.name.trim()) {
       setFormError("Le nom du chantier est obligatoire.");
       return;
     }
 
     setIsSubmitting(true);
 
-    const payload = {
-      name,
-      project_code: formState.project_code.trim() || null,
-      address: formState.address.trim() || null,
-      city: formState.city.trim() || null,
-      postal_code: formState.postal_code.trim() || null,
-      contact_name: formState.contact_name.trim() || null,
-      contact_phone: formState.contact_phone.trim() || null,
-      is_active: true,
-    };
+    const payload = deliverySiteFormPayload(formState);
 
     const { data, error } = await supabase
       .from("delivery_sites")

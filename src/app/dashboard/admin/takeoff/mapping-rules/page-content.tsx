@@ -1,34 +1,9 @@
 import { redirect } from "next/navigation";
-import type { ComponentType } from "react";
 
 import { getUserContext } from "@/lib/auth/server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 
-type MappingRulesManagerProps = {
-  tenantId: string;
-};
-
-async function loadMappingRulesManager(): Promise<ComponentType<MappingRulesManagerProps>> {
-  const managerModule = (await import("@/components/takeoff/MappingRulesManager")) as {
-    MappingRulesManager?: ComponentType<MappingRulesManagerProps>;
-    default?: ComponentType<MappingRulesManagerProps>;
-  };
-  const managerComponent = managerModule.MappingRulesManager ?? managerModule.default;
-
-  if (!managerComponent) {
-    throw new Error("MappingRulesManager export is missing.");
-  }
-
-  return managerComponent;
-}
-
-type AdminTakeoffMappingRulesPageInput = {
-  loadManager?: () => Promise<ComponentType<MappingRulesManagerProps>>;
-};
-
-export async function renderAdminTakeoffMappingRulesPage(
-  input: AdminTakeoffMappingRulesPageInput = {}
-) {
+export async function renderAdminTakeoffMappingRulesPage() {
   const { profile, tenantId } = await getUserContext();
 
   if (!profile || !tenantId || profile.tenant_role !== "admin") {
@@ -40,7 +15,7 @@ export async function renderAdminTakeoffMappingRulesPage(
     redirect("/dashboard");
   }
 
-  const MappingRulesManager = await (input.loadManager ?? loadMappingRulesManager)();
+  const { MappingRulesManager } = await import("@/components/takeoff/MappingRulesManager");
 
-  return <MappingRulesManager tenantId={tenantId} />;
+  return <MappingRulesManager />;
 }

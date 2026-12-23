@@ -3,6 +3,14 @@ export function neutralizeCsvFormulaCell(value: string): string {
   return /^[\p{Cc}\p{Cf}\s]*[=+\-@]/u.test(value) ? `'${value}` : value;
 }
 
+/** One semicolon-separated line of text cells. */
+export function toSemicolonCsvLine(values: string[]): string {
+  return values.map((value) => {
+    const safeValue = neutralizeCsvFormulaCell(value);
+    return /[;"\n\r]/.test(safeValue) ? `"${safeValue.replace(/"/g, "\"\"")}"` : safeValue;
+  }).join(";");
+}
+
 export function serializeSpreadsheetCsv(
   rows: readonly (readonly (string | number)[])[],
   utils: Pick<typeof import("xlsx").utils, "aoa_to_sheet" | "sheet_to_csv">,

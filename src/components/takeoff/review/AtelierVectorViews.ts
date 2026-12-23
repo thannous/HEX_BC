@@ -33,12 +33,12 @@ export function fitScale(base: Size, area: WorkspaceArea, contextual: boolean): 
   return Math.min(area.width / base.width, contextual && area.height > 0 ? area.height / base.height : Infinity);
 }
 
-/** Where a fitted page's top-left corner lies: centred in the workshop's free area, at the frame's corner elsewhere. */
-export function fittedOrigin(base: Size, area: WorkspaceArea, fit: number, contextual: boolean) {
-  return contextual ? {
+/** Where a fitted page's top-left corner lies: centred in the workshop's free area. */
+export function fittedOrigin(base: Size, area: WorkspaceArea, fit: number) {
+  return {
     x: area.x + Math.max(0, (area.width - base.width * fit) / 2),
     y: area.y + Math.max(0, (area.height - base.height * fit) / 2),
-  } : { x: 0, y: 0 };
+  };
 }
 
 const measured = (area: WorkspaceArea | undefined): area is WorkspaceArea => Boolean(area && area.width > 0 && area.height > 0);
@@ -57,8 +57,8 @@ export function viewIn(view: View, base: Size | null, area: WorkspaceArea): View
   const before = view.area;
   const fitBefore = fitScale(base, before, true);
   const fitAfter = fitScale(base, area, true);
-  const originBefore = fittedOrigin(base, before, fitBefore, true);
-  const originAfter = fittedOrigin(base, area, fitAfter, true);
+  const originBefore = fittedOrigin(base, before, fitBefore);
+  const originAfter = fittedOrigin(base, area, fitAfter);
   // The page point at the old centre is at `centre - origin - offset` pixels from the page's corner, at the same
   // scale before and after: only the corner moves, by the centres' and the origins' difference.
   const centre = (part: WorkspaceArea) => ({ x: part.x + part.width / 2, y: part.y + part.height / 2 });
@@ -86,7 +86,7 @@ export function broughtView({ box, base, fit, area, broughtFor }: {
 }): View {
   const zoom = zoomedBy(1, broughtScale({ box, page: base, area, fitted: fit, ceiling: fit * BRING_MAX_ZOOM }) / fit, BRING_MAX_ZOOM);
   const scale = fit * zoom;
-  const origin = fittedOrigin(base, area, fit, true);
+  const origin = fittedOrigin(base, area, fit);
   const centre = { x: (box.x0 + box.x1) / 2 * base.width * scale, y: (box.y0 + box.y1) / 2 * base.height * scale };
   return { zoom, area, broughtFor, offset: {
     x: area.x + area.width / 2 - origin.x - centre.x, y: area.y + area.height / 2 - origin.y - centre.y,

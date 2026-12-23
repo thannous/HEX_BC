@@ -118,13 +118,7 @@ export async function freezeEstimateDocumentForSend(
   }
   assertDraftStatus(version.status);
   try {
-    await assertDraftLockOwnedByCurrentUser({
-      supabase,
-      tenantId,
-      versionId,
-      userId,
-      draftLockSessionId,
-    });
+    await assertDraftLockOwnedByCurrentUser({ ...context, versionId, draftLockSessionId });
   } catch (error) {
     if (
       error instanceof ApiError && error.code === "CONFLICT" &&
@@ -177,13 +171,7 @@ export async function patchEstimateStatus(
   }
   const draftLockSessionId = normalizeEstimateDraftLockSessionId(options.draftLockSessionId);
   if (version.status === "draft") {
-    await assertDraftLockOwnedByCurrentUser({
-      supabase,
-      tenantId,
-      versionId,
-      userId,
-      draftLockSessionId,
-    });
+    await assertDraftLockOwnedByCurrentUser({ ...context, versionId, draftLockSessionId });
   }
 
   if (version.status === input.status) {

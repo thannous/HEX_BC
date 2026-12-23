@@ -268,7 +268,6 @@ export function AffairePersistedProjectDetails({
       documents={savedValues.deadline ? undefined : documents}
       onCodeDirtyChange={setCodeDirty}
       mode={mode}
-      description="Renseignez ou corrigez le contexte projet sans quitter l'affaire."
       values={mode === "view" ? savedValues : draftValues}
       iconKey={(mode === "edit" ? draftValues : savedValues).projectType ?? "building"}
       onTenderChange={(changes) => { setDraftValues((current) => ({ ...current, ...changes })); setErrorMessage(null); }}

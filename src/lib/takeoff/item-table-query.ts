@@ -89,3 +89,15 @@ export function withItemTableParams(search: string, params: Record<string, strin
   }
   return next;
 }
+
+const foldedTitle = (value: string) => value.trim().normalize("NFD").replace(/\p{M}/gu, "")
+  .toLocaleLowerCase("fr").replaceAll("œ", "oe").replaceAll("æ", "ae");
+
+/** The section a request names, whatever its case and accents: the exact title first, else the only one that matches. */
+export function findSectionTitle(titles: readonly string[], requested: string): { found: string | null; ambiguous: boolean } {
+  const matching = titles.filter((title) => foldedTitle(title) === foldedTitle(requested));
+  return {
+    found: matching.find((title) => title === requested) ?? (matching.length === 1 ? matching[0] : null),
+    ambiguous: matching.length > 1,
+  };
+}

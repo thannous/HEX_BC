@@ -45,12 +45,8 @@ import {
   type EstimateStructureModeSummary,
 } from "@/lib/estimates/structure-mode";
 export {
-  buildAffaireSubmissionReadinessSnapshot,
   fetchAffaireHubFinishLineSummary,
   type AffaireHubFinishLineSummaryResult,
-  type AffaireSubmissionReadinessGroup,
-  type AffaireSubmissionReadinessResult,
-  type AffaireSubmissionReadinessStatus,
 } from "@/lib/affaires/finish-line-server";
 import {
   classifyTakeoffPlanSetSource,
@@ -62,6 +58,7 @@ import {
   type AffairePreliminaryStructureCapability,
 } from "@/lib/affaires/intake";
 import { fetchTakeoffDpgfSummaryForHub } from "@/lib/takeoff/dpgf-comparison-server";
+import { toProcessingStrategy, toProviderBatchState } from "@/lib/takeoff/operator-state";
 import {
   getTakeoffFailureReasonLabel,
   resolveTakeoffVisibleJobStatus,
@@ -460,29 +457,15 @@ function toNullableSafeInteger(
   return null;
 }
 
-function toBase64Url(input: string): string {
-  return Buffer.from(input, "utf8")
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/g, "");
-}
-
-function fromBase64Url(input: string): string {
-  const normalized = input.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = `${normalized}${"=".repeat((4 - (normalized.length % 4)) % 4)}`;
-  return Buffer.from(padded, "base64").toString("utf8");
-}
-
 function encodeAffaireCursor(payload: AffaireCursorPayload): string {
-  return toBase64Url(JSON.stringify(payload));
+  return Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
 }
 
 function decodeAffaireCursor(cursor: string): AffaireCursorPayload {
   let decoded: unknown;
 
   try {
-    decoded = JSON.parse(fromBase64Url(cursor));
+    decoded = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
   } catch {
     throw badRequest("Curseur de pagination invalide.", undefined, "BAD_REQUEST");
   }
@@ -624,33 +607,17 @@ function assertAffaireCursorMatchesSort(
   }
 }
 
-function getAffaireCursorValue(
-  item: AffaireListItem,
-  sort: AffaireSort
-): string | number {
-  switch (sort) {
-    case "name":
-      return item.projectName;
-    case "totalHtCents":
-      return item.currentTotalHtCents ?? 0;
-    default:
-      return item.currentUpdatedAt;
-  }
-}
-
 function createAffaireCursorPayload(
   item: AffaireListItem,
   sort: AffaireSort
 ): AffaireCursorPayload {
-  const value = getAffaireCursorValue(item, sort);
-
   switch (sort) {
     case "name":
-      return { sort, value: String(value), projectId: item.projectId };
+      return { sort, value: item.projectName, projectId: item.projectId };
     case "totalHtCents":
-      return { sort, value: Number(value), projectId: item.projectId };
+      return { sort, value: item.currentTotalHtCents ?? 0, projectId: item.projectId };
     default:
-      return { sort, value: String(value), projectId: item.projectId };
+      return { sort, value: item.currentUpdatedAt, projectId: item.projectId };
   }
 }
 
@@ -884,25 +851,15 @@ export function buildAffaireHubReadinessSnapshot(input: {
     input.preliminaryStructureCanOpen === true ||
     input.lineCount > 0 ||
     continuedWithHypothesisCount > 0;
-  const lacksWorkingBasis =
-    briefStatus !== "confirme" &&
-    input.preliminaryStructureCanOpen !== true &&
-    input.lineCount === 0 &&
-    continuedWithHypothesisCount === 0;
   const hasCriticalRegisterReservations =
     criticalOpenCount > 0 || criticalRevalidationRequiredCount > 0;
 
   let status: AffaireHubReadinessStatus = "ready";
-  if (reviewDocumentsCount > 0) {
-    status = "not_ready";
-  } else if (lacksWorkingBasis) {
+  if (reviewDocumentsCount > 0 || !workingBasisEstablished) {
     status = "not_ready";
   } else if (
     confirmedCriticalMissingPiecesCount > 0 ||
-    hasCriticalRegisterReservations
-  ) {
-    status = workingBasisEstablished ? "ready_with_reservations" : "not_ready";
-  } else if (
+    hasCriticalRegisterReservations ||
     warningMissingPiecesCount > 0 ||
     clarifyWithClientCount > 0 ||
     continuedWithHypothesisCount > 0 ||
@@ -1103,117 +1060,62 @@ async function fetchAffaireHubSummaryWithContext(
       ? Promise.resolve(toAffaireHubVersionSummary(currentVersion))
       : toAffaireHubVersionSummaryWithLiveMargin(context, project, currentVersion);
 
-  let lineCount = 0;
-  let hubReadiness: AffaireHubReadinessResult | null = null;
-  let structureContinuation: AffairePreliminaryStructureCapability | null = null;
-  let structureMode: EstimateStructureModeSummary | null = null;
-  if (currentVersion) {
-    const [
-      lineItemsResult,
-      intakeResult,
-      registerGateSummaryResult,
-      dpgfSource,
-    ] = await Promise.all([
-      readHubLines(context, project.id, currentVersion.id, options.afterApproval
-        ? { before: currentVersion, after: options.afterApproval } : undefined),
-      Promise.resolve(fetchAffaireIntakeWorkspace(project.id)).catch(() => null),
-      Promise.resolve(
-        fetchAffaireRegisterGateSummary({
-          supabase: context.supabase as never,
-          projectId: project.id,
-          versionId: currentVersion.id,
-        })
-      ).catch(() => null),
-      Promise.resolve(fetchAffaireHubDpgfSourceWithContext(context, project)).catch(
-        () => null
-      ),
-    ]);
+  const [lineItemsResult, intakeResult, registerGateSummaryResult, dpgfSource] = await Promise.all([
+    currentVersion
+      ? readHubLines(context, project.id, currentVersion.id, options.afterApproval
+        ? { before: currentVersion, after: options.afterApproval } : undefined)
+      : null,
+    Promise.resolve(fetchAffaireIntakeWorkspace(project.id)).catch(() => null),
+    Promise.resolve(
+      fetchAffaireRegisterGateSummary({
+        supabase: context.supabase as never,
+        projectId: project.id,
+        versionId: currentVersion?.id ?? null,
+      })
+    ).catch(() => null),
+    currentVersion
+      ? Promise.resolve(fetchAffaireHubDpgfSourceWithContext(context, project)).catch(() => null)
+      : null,
+  ]);
 
-    if (lineItemsResult.error) {
-      // The count of the same read used to fail first, with this message.
-      throw mapSupabaseError(
-        lineItemsResult.error,
-        "Impossible de compter les lignes de la version."
-      );
-    }
+  if (lineItemsResult?.error) {
+    // The count of the same read used to fail first, with this message.
+    throw mapSupabaseError(
+      lineItemsResult.error,
+      "Impossible de compter les lignes de la version."
+    );
+  }
 
-    lineCount = lineItemsResult.data?.length ?? 0;
-    structureMode = Array.isArray(lineItemsResult.data)
-      ? resolveEstimateStructureModeSummary({
-          items: lineItemsResult.data as Array<{
-            item_type?: "section" | "line" | null;
-            source_provider?: string | null;
-          }>,
-          linkedDpgfSource: dpgfSource
-            ? {
-                importStatus: dpgfSource.importStatus,
-                mappedRowCount: dpgfSource.mappedRowCount,
-              }
-            : null,
-        })
-      : null;
-
-    if (intakeResult) {
-      structureContinuation = resolveAffairePreliminaryStructureCapability({
+  const lineCount = lineItemsResult?.data?.length ?? 0;
+  const structureMode: EstimateStructureModeSummary | null = Array.isArray(lineItemsResult?.data)
+    ? resolveEstimateStructureModeSummary({
+        items: lineItemsResult.data as Array<{
+          item_type?: "section" | "line" | null;
+          source_provider?: string | null;
+        }>,
+        linkedDpgfSource: dpgfSource
+          ? {
+              importStatus: dpgfSource.importStatus,
+              mappedRowCount: dpgfSource.mappedRowCount,
+            }
+          : null,
+      })
+    : null;
+  const structureContinuation: AffairePreliminaryStructureCapability | null = intakeResult
+    ? resolveAffairePreliminaryStructureCapability({
         briefDraft: intakeResult.briefOutdated ? null : intakeResult.briefDraft,
         documents: intakeResult.documents,
-      });
-    }
-
-    if (intakeResult && registerGateSummaryResult) {
-      hubReadiness = buildAffaireHubReadinessSnapshot({
+      })
+    : null;
+  const hubReadiness: AffaireHubReadinessResult | null = intakeResult && registerGateSummaryResult
+    ? buildAffaireHubReadinessSnapshot({
         lineCount,
         briefStatus: intakeResult.briefOutdated ? null : intakeResult.briefDraft?.status ?? null,
         preliminaryStructureCanOpen: structureContinuation?.canOpen ?? false,
-        intakeReadiness: intakeResult.readiness
-          ? {
-              reviewDocumentsCount: intakeResult.readiness.reviewDocumentsCount,
-              confirmedMissingPiecesCount:
-                intakeResult.readiness.confirmedMissingPiecesCount,
-              confirmedCriticalMissingPiecesCount:
-                intakeResult.readiness.confirmedCriticalMissingPiecesCount,
-            }
-          : null,
+        intakeReadiness: intakeResult.readiness,
         registerGateSummary: registerGateSummaryResult,
-      });
-    }
-  } else {
-    const [intakeResult, registerGateSummaryResult] = await Promise.all([
-      Promise.resolve(fetchAffaireIntakeWorkspace(project.id)).catch(() => null),
-      Promise.resolve(
-        fetchAffaireRegisterGateSummary({
-          supabase: context.supabase as never,
-          projectId: project.id,
-          versionId: null,
-        })
-      ).catch(() => null),
-    ]);
-
-    if (intakeResult) {
-      structureContinuation = resolveAffairePreliminaryStructureCapability({
-        briefDraft: intakeResult.briefOutdated ? null : intakeResult.briefDraft,
-        documents: intakeResult.documents,
-      });
-    }
-
-    if (intakeResult && registerGateSummaryResult) {
-      hubReadiness = buildAffaireHubReadinessSnapshot({
-        lineCount: 0,
-        briefStatus: intakeResult.briefOutdated ? null : intakeResult.briefDraft?.status ?? null,
-        preliminaryStructureCanOpen: structureContinuation?.canOpen ?? false,
-        intakeReadiness: intakeResult.readiness
-          ? {
-              reviewDocumentsCount: intakeResult.readiness.reviewDocumentsCount,
-              confirmedMissingPiecesCount:
-                intakeResult.readiness.confirmedMissingPiecesCount,
-              confirmedCriticalMissingPiecesCount:
-                intakeResult.readiness.confirmedCriticalMissingPiecesCount,
-            }
-          : null,
-        registerGateSummary: registerGateSummaryResult,
-      });
-    }
-  }
+      })
+    : null;
 
   const versionsCount = versions.length;
   // Une version courante vide ne suffit pas au démarrage quand une autre version de l'affaire a des lignes.
@@ -1321,39 +1223,11 @@ const fetchAffaireHubDpgfSourceWithContext = requestCache(async (
 
 async function resolveTakeoffReviewVersionId(input: {
   context: AffaireContext;
-  projectId: string;
   sourceVersionId: string | null;
   jobId: string;
-  currentVersionId?: string | null;
+  currentVersionId: string | null;
 }) {
-  const currentVersionId =
-    input.currentVersionId !== undefined
-      ? input.currentVersionId
-      : await (async () => {
-          const { data: currentVersionData, error: currentVersionError } =
-            await input.context.supabase
-              .from("estimate_versions")
-              .select("id" as never)
-              .eq("tenant_id" as never, input.context.tenantId as never)
-              .eq("project_id" as never, input.projectId as never)
-              .order("version_number" as never, { ascending: false })
-              .order("updated_at" as never, { ascending: false })
-              .limit(1)
-              .maybeSingle();
-
-          if (currentVersionError) {
-            throw mapSupabaseError(
-              currentVersionError,
-              "Impossible de résoudre la version courante pour la revue du métré."
-            );
-          }
-
-          const currentVersionRow = (currentVersionData ?? null) as { id: string } | null;
-          return currentVersionRow && typeof currentVersionRow.id === "string"
-            ? currentVersionRow.id
-            : null;
-        })();
-
+  const { currentVersionId } = input;
   if (!currentVersionId || currentVersionId === input.sourceVersionId) {
     return input.sourceVersionId;
   }
@@ -1639,7 +1513,6 @@ async function fetchAffaireHubPlansSummaryWithContext(
       latestJobRow.status === "completed" || latestJobRow.status === "applied";
     const reviewVersionId = await resolveTakeoffReviewVersionId({
       context,
-      projectId: project.id,
       sourceVersionId: latestJobRow.estimate_version_id,
       jobId: latestJobRow.id,
       currentVersionId,
@@ -1684,22 +1557,8 @@ async function fetchAffaireHubPlansSummaryWithContext(
 
     const mapped = resolveTakeoffVisibleJobStatus({
       status: latestJobRow.status,
-      processingStrategy:
-        latestJobRow.processing_strategy === "sync" ||
-        latestJobRow.processing_strategy === "batch"
-          ? latestJobRow.processing_strategy
-          : null,
-      providerBatchState:
-        latestJobRow.provider_batch_state === "submitted" ||
-        latestJobRow.provider_batch_state === "pending" ||
-        latestJobRow.provider_batch_state === "running" ||
-        latestJobRow.provider_batch_state === "succeeded" ||
-        latestJobRow.provider_batch_state === "failed" ||
-        latestJobRow.provider_batch_state === "cancelled" ||
-        latestJobRow.provider_batch_state === "expired" ||
-        latestJobRow.provider_batch_state === "unknown"
-          ? latestJobRow.provider_batch_state
-          : null,
+      processingStrategy: toProcessingStrategy(latestJobRow.processing_strategy),
+      providerBatchState: toProviderBatchState(latestJobRow.provider_batch_state),
       exceptionCount,
       compareSummaryUnavailable:
         isCompletedOrApplied && reviewVersionId !== null &&
@@ -2014,10 +1873,16 @@ async function buildAffaireManagerQueueSummaryWithContext(
   context: AffaireContext,
   query: NormalizedAffaireListQuery
 ): Promise<{
+  counters: AffaireCountersResult;
   items: AffaireListItem[];
   summary: AffaireManagerQueueSummary;
   readinessByProjectId: Map<string, AffaireHubReadinessResult | null>;
 }> {
+  const counters = await fetchAffaireCountersWithContext(context, query);
+  assertManagerQueueWithinLimits({
+    deadlineAt: Number.POSITIVE_INFINITY,
+    projectCount: counters.filteredCount,
+  });
   const deadlineAt = Date.now() + MANAGER_QUEUE_TIME_BUDGET_MS;
   const items = await fetchAllAffaireListItemsWithContext(
     context,
@@ -2032,6 +1897,7 @@ async function buildAffaireManagerQueueSummaryWithContext(
     await classifyAffaireManagerQueueWithContext(context, items, deadlineAt);
 
   return {
+    counters,
     items,
     summary: {
       counts: buildManagerQueueCounts(readinessByProjectId),
@@ -2046,7 +1912,7 @@ async function fetchAffaireCountersWithContext(
   query: Pick<NormalizedAffaireListQuery, "q" | "status" | "favoritesOnly">
 ): Promise<AffaireCountersResult> {
   if (context.rolePolicy?.[context.tenantRole].open === "none") {
-    return { totalCount: 0, filteredCount: 0, statusCounts: { draft: 0, sending: 0, sent: 0, accepted: 0, archived: 0 } };
+    return normalizeAffaireCounters({});
   }
   const { data, error } = await context.supabase.rpc("get_affaires_counters", {
     p_tenant_id: context.tenantId,
@@ -2060,38 +1926,14 @@ async function fetchAffaireCountersWithContext(
     throw mapSupabaseError(error, "Impossible de charger les compteurs affaires.");
   }
 
-  const row = ((data ?? [])[0] as AffaireCountersRow | undefined) ?? {
-    total_count: 0,
-    filtered_count: 0,
-    draft_count: 0,
-    sending_count: 0,
-    sent_count: 0,
-    accepted_count: 0,
-    archived_count: 0,
-  };
-
-  return normalizeAffaireCounters(row);
+  return normalizeAffaireCounters(((data ?? [])[0] as AffaireCountersRow | undefined) ?? {});
 }
 
 async function fetchAffaireManagerFilteredPageDataWithContext(
   context: AffaireContext,
   query: NormalizedAffaireListQuery
 ): Promise<AffairePageDataResult> {
-  const baseQuery = {
-    ...query,
-    manager: "all" as const,
-    cursor: null,
-  };
-
-  const baseCounters = await fetchAffaireCountersWithContext(context, baseQuery);
-  assertManagerQueueWithinLimits({
-    deadlineAt: Number.POSITIVE_INFINITY,
-    projectCount: baseCounters.filteredCount,
-  });
-  const managerQueueData = await buildAffaireManagerQueueSummaryWithContext(
-    context,
-    baseQuery
-  );
+  const managerQueueData = await buildAffaireManagerQueueSummaryWithContext(context, query);
 
   if (managerQueueData.summary.incompleteCount > 0) {
     throw new Error("MANAGER_QUEUE_CLASSIFICATION_INCOMPLETE");
@@ -2107,7 +1949,7 @@ async function fetchAffaireManagerFilteredPageDataWithContext(
   return {
     list: paginateAffaireItems(filteredItems, query),
     counters: {
-      totalCount: baseCounters.totalCount,
+      totalCount: managerQueueData.counters.totalCount,
       filteredCount: filteredItems.length,
       statusCounts: buildStatusCounts(filteredItems),
     },
@@ -2120,16 +1962,7 @@ export async function fetchAffaireManagerQueueSummary(
 ): Promise<AffaireManagerQueueSummary> {
   const context = await getAuthenticatedContext();
   const query = normalizeAffaireListQuery(input);
-  const counters = await fetchAffaireCountersWithContext(context, query);
-  assertManagerQueueWithinLimits({
-    deadlineAt: Number.POSITIVE_INFINITY,
-    projectCount: counters.filteredCount,
-  });
-  const result = await buildAffaireManagerQueueSummaryWithContext(context, {
-    ...query,
-    manager: "all",
-    cursor: null,
-  });
+  const result = await buildAffaireManagerQueueSummaryWithContext(context, query);
   return result.summary;
 }
 

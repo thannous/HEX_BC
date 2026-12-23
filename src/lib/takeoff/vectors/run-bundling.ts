@@ -30,8 +30,8 @@ export type Run = {
   a: number; b: number; offset: number; width: number; u: Point; n: Point; network: NetworkCode | null; candidates: NetworkCode[];
   /** Ends, along u, of the strokes the run is made of: where its sections may change DN. */
   breaks: number[];
-  /** Successive blanks of a proven dash series, along u. */
-  dashGaps?: { lo: number; hi: number }[];
+  /** Successive blanks of a proven dash series, along u, and the gaps the line writes its name in (`named`). */
+  dashGaps?: { lo: number; hi: number; named?: true }[];
   /** Present when paired outlines change width along this pipe; null inside the intervening fitting. */
   profileWidth?: number | null;
   /** The original, bounded rails on which a leader can land after they collapse onto this axis. */

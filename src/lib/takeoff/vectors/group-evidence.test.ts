@@ -366,7 +366,7 @@ describe("a band along a network and the legend's own row for the group (group-r
   });
 
   it("keeps the band of a stroke whose row names a network in another layout, or whose colour is only a tint of a sample's", () => {
-    for (const label of ["B2 · EG - acier DN 40", "Eau glacée sous dalle"]) {
+    for (const label of ["B2 · EG - acier DN 40", "Eau glacée zone 2"]) {
       const network = read([[label, ORANGE]], [line(ORANGE, 300, 397, 900, 397)]).of(ORANGE);
       expect(network.legend_matches, label).toEqual([{ block: 1, row: 3, texts: [label], exact: true }]);
       expect(network.otherLegendRow, label).toBeUndefined();
@@ -401,7 +401,7 @@ describe("a band along a network and the legend's own row for the group (group-r
     expect(beside.otherLegendRow).toBeUndefined();
     expect(ruleClassOf(beside)).toEqual(BAND);
     // With a row of its own that names a network, its own row counts, not the cover's.
-    const rowed = read([["QRS-A", LIGHT], ["Eau glacée sous dalle", ORANGE]], [cover, line(ORANGE, 300, 397, 900, 397, { width: 1.5 })]).of(ORANGE, 1.5);
+    const rowed = read([["QRS-A", LIGHT], ["Eau glacée zone 2", ORANGE]], [cover, line(ORANGE, 300, 397, 900, 397, { width: 1.5 })]).of(ORANGE, 1.5);
     expect(rowed.otherLegendRow).toBeUndefined();
     expect(ruleClassOf(rowed)).toEqual(BAND);
     // The cover in two pieces that leave the middle of the stroke bare, or twice over the same length: the length they

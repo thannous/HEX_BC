@@ -34,7 +34,6 @@ type DropzoneState =
 type IntakeDropzoneProps = {
   projectId: string;
   onUploadComplete: (uploadId: string) => void;
-  onRefresh?: () => void;
   compact?: boolean;
   hideSurface?: boolean;
   onUploadEvent?: (event: IntakeUploadEvent) => void;

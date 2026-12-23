@@ -6,7 +6,6 @@ export const TEMPLATE_VERSION = "3.0";
  * invalider les fichiers deja remplis ; leur famille n'est plus reprise.
  */
 export const SUPPORTED_TEMPLATE_VERSIONS = ["1.0", "2.0", "3.0"] as const;
-export const TEMPLATE_FILE_URL = "/templates/hex-bc-produits-tarifs-v3.xlsx";
 /** Les lignes d'exemple du gabarit : leur reference commence ainsi, et l'import les ignore. */
 export const TEMPLATE_EXAMPLE_PREFIX = "EXEMPLE-";
 

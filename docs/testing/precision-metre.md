@@ -89,6 +89,41 @@ est le vrai diamètre extérieur, ce qui prouve l’échelle et le diamètre san
 - La bande commune à deux feuilles est déjà traitée par « Compter une seule
   fois ». Cas restant : [#1673](https://github.com/thannous/HEX_BC/issues/1673).
 
+## Plans d’autres bureaux d’études
+
+Pages publiques, version de lecture 38 → 39. Réglage : 13 pages de 10 bureaux.
+Jamais vus : 16 pages de 11 autres bureaux. **Ce second lot est désormais ouvert :
+juger la suite sur des pages neuves.** Références faites par un modèle, sans
+contrôle humain. « Sans » : calques enlevés. Environ 20 questions par page.
+
+| % des mètres | Réglage | Sans | Jamais vus | Sans |
+| --- | --- | --- | --- | --- |
+| Bon réseau, sans aide | 53 → 77 | 26 → 49 | 35 → 52 | 31 → 48 |
+| Bon réseau, après réponses | 71 → 89 | 63 → 80 | 61 → 80 | 57 → 83 |
+| Hors tuyau, sans aide | 48 → 15 | 16 → 9 | 26 → 20 | 28 → 17 |
+| Hors tuyau, après réponses | 53 → 17 | 35 → 15 | 38 → 25 | 40 → 23 |
+| Bon diamètre (si connu), sans aide | 11 → 14 | 0 → 6 | 33 → 33 | 33 → 33 |
+
+Jamais vus : gain dû surtout à 2 bureaux sans aide. En moyenne par bureau, 22 → 29 %
+sans aide et 56 → 75 % après réponses. Premier bâtiment inchangé : 93 %.
+
+Écarté : reconnaître une flèche à son nom sans vérifier que rien ne repart de ce
+bout, tout droit ou en tournant. « — EF — EF — » y perd plus de la moitié de ses
+mètres, une culotte sa jambe en biais.
+
+Limite : trois tuyaux en biais ou plus, de même longueur, 30 mm de papier au plus,
+avec leur réseau écrit au bout dans leur sens, une flèche au pied, ou coupés par une
+flèche ou une vanne, passent encore pour des flèches de montée, sans question.
+
+À faire :
+
+- traits larges imprimés en 2 triangles ;
+- cadres d’étiquette en 4 traits ;
+- diamètre écrit seul, dans ou près du tuyau ;
+- paires de tirets prises pour 2 bords de tuyau ;
+- textes dessinés en traits ;
+- larges flèches pleines, gaines d’air en couleur de réseau.
+
 ## Objets
 
 Le produit cherche un symbole à partir d’un exemple encadré, ou envoie des

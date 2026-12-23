@@ -225,10 +225,6 @@ function normalizeOptionalText(value: unknown): string | null {
   return text.length > 0 ? text : null;
 }
 
-export function parseLocalizedNumber(value: unknown): number | null {
-  return parseDecimalInput(value);
-}
-
 function resolveMappedPayload(payload: JsonRecord): JsonRecord | null {
   const embeddedMappedRow = asRecord(payload.mapped_row);
   return embeddedMappedRow ?? payload;

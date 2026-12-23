@@ -9,6 +9,7 @@ import { z } from "zod";
 import { IN_FILTER_CHUNK_SIZE } from "@/lib/supabase/in-chunks";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { canonicalJson } from "@/lib/takeoff/canonical-json";
 import { resolveTakeoffLinePage } from "@/lib/takeoff/page-contributions";
 import { pageSurfaceBasisSchema, readPageSurfaceMeasure, type PageSurfaceBasis, type PageSurfaceMeasure } from "@/lib/takeoff/page-surface-basis";
 import { quantityReductionsSchema } from "@/lib/takeoff/quantity-reductions";
@@ -98,19 +99,9 @@ async function readGeometries(supabase: ServiceClient, tenantId: string, jobIds:
   return rows;
 }
 
-/** JSON with object keys sorted: stored jsonb comes back with its keys in another order than the code builds them. */
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    return `{${Object.entries(value as Record<string, unknown>).filter(([, entry]) => entry !== undefined)
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([key, entry]) => `${JSON.stringify(key)}:${canonical(entry)}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
-
+/** Stored jsonb comes back with its keys in another order than the code builds them. */
 function sameJson(left: unknown, right: unknown) {
-  return canonical(left) === canonical(right);
+  return canonicalJson(left) === canonicalJson(right);
 }
 
 function pageSurfaceQuantity(item: ItemRow, results: readonly TakeoffRuleResult[] | undefined): RuleResultWrite["surface_quantity"] {

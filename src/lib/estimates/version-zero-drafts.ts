@@ -22,8 +22,7 @@ import { selectInChunks } from "@/lib/supabase/in-chunks";
 import {
   assertDraftLockOwnedByCurrentUser,
   assertDraftStatus,
-  getVersionAccessOrThrow,
-  type VersionAccessQuery,
+  type AuthenticatedContext,
 } from "@/lib/estimates/server-context";
 import {
   assignVersionZeroLotKeys,
@@ -44,19 +43,25 @@ import type {
   VersionZeroLotStatus,
 } from "./schemas";
 import { assertCanWriteEstimateWorkflows } from "./write-access";
-import { getConfidenceLabel, pickStringArray, toJson } from "@/lib/estimates/draft-ai-shared";
+import {
+  getConfidenceLabel,
+  getDraftVersionAccessOrThrow,
+  pickStringArray,
+  toJson,
+  type DraftProjectAccess,
+  type DraftVersionAccessRow,
+} from "@/lib/estimates/draft-ai-shared";
 import type { VersionZeroDraftSummary } from "@/lib/estimates/editor-read-contracts";
 import type {
   VersionZeroReview,
   VersionZeroReviewLine,
   VersionZeroReviewLot,
 } from "@/lib/estimates/version-zero-draft-contracts";
-import { toNonEmptyString } from "@/lib/value-guards";
+import { dedupeLabels } from "@/lib/text/dedupe-labels";
+import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 
 type Supabase = SupabaseClient<Database>;
 type JsonRecord = Record<string, unknown>;
-type TenantRole = Database["public"]["Enums"]["tenant_role"];
-type EstimateVersionRow = Database["public"]["Tables"]["estimate_versions"]["Row"];
 type EstimateVersionZeroDraftRow =
   Database["public"]["Tables"]["estimate_version_zero_drafts"]["Row"];
 type EstimateVersionZeroLotRow =
@@ -69,40 +74,6 @@ type EstimateVersionZeroLineInsert =
   Database["public"]["Tables"]["estimate_version_zero_lines"]["Insert"];
 type EstimateVersionZeroApplicationInsert =
   Database["public"]["Tables"]["estimate_version_zero_applications"]["Insert"];
-type MaterializeVersionZeroDraftRpcResult =
-  Database["public"]["Functions"]["materialize_estimate_version_zero_draft"]["Returns"][number];
-
-type AuthenticatedContext = {
-  supabase: Supabase;
-  userId: string;
-  tenantId: string;
-  tenantRole: TenantRole;
-};
-
-type EmbeddedProjectAccess = {
-  id: string;
-  tenant_id: string;
-  user_id: string;
-  name: string;
-  reference: string | null;
-  client_name: string | null;
-  notes: string | null;
-  is_archived: boolean;
-};
-
-type VersionAccessRow = Pick<
-  EstimateVersionRow,
-  | "id"
-  | "project_id"
-  | "status"
-  | "margin_multiplier"
-  | "tax_rate_bp"
-  | "updated_at"
-  | "calc_engine_version"
-> & {
-  estimate_projects: EmbeddedProjectAccess | EmbeddedProjectAccess[] | null;
-};
-
 
 type AffaireBriefRow = {
   id: string;
@@ -127,19 +98,7 @@ type AffaireBriefSourceLinkRow = {
   rationale: string | null;
 };
 
-type EstimateItemRow = Database["public"]["Tables"]["estimate_items"]["Row"] & {
-  source_provider?: string | null;
-  source_job_id?: string | null;
-  source_file_name?: string | null;
-  source_page?: number | null;
-  source_metadata?: Json | null;
-  source_extracted_at?: string | null;
-};
-
-export type VersionZeroReviewEvidence = {
-  type: "fact" | "hypothesis" | "inference" | "risk";
-  text: string;
-};
+type EstimateItemRow = Database["public"]["Tables"]["estimate_items"]["Row"];
 
 export type {
   VersionZeroDraftSummary,
@@ -182,33 +141,6 @@ type InternalVersionZeroGeneration = {
   lots: InternalVersionZeroLot[];
   summaryText: string | null;
   generationMetadata: JsonRecord;
-};
-
-type VersionZeroGeminiLine = {
-  title: string;
-  description: string | null;
-  quantity: number | null;
-  unit: string | null;
-  confidence: number;
-  provenance: string[];
-  facts: string[];
-  hypotheses: string[];
-  inferences: string[];
-  missing_signals: string[];
-  risk_signals: string[];
-};
-
-type VersionZeroGeminiLot = {
-  lot_label: string;
-  status: VersionZeroLotStatus;
-  confidence: number;
-  provenance: string[];
-  facts: string[];
-  hypotheses: string[];
-  inferences: string[];
-  missing_signals: string[];
-  risk_signals: string[];
-  lines: VersionZeroGeminiLine[];
 };
 
 const VERSION_ZERO_ACTIVE_STATUSES: VersionZeroDraftStatus[] = [
@@ -260,21 +192,7 @@ const VersionZeroGeminiSchema = z.object({
     .default([]),
 });
 
-function uniqueStrings(values: Array<string | null | undefined>) {
-  const seen = new Set<string>();
-  const result: string[] = [];
-
-  values.forEach((value) => {
-    const normalized = toNonEmptyString(value);
-    if (!normalized) return;
-    const key = normalized.toLowerCase();
-    if (seen.has(key)) return;
-    seen.add(key);
-    result.push(normalized);
-  });
-
-  return result;
-}
+type VersionZeroGeminiLot = z.infer<typeof VersionZeroGeminiSchema>["lots"][number];
 
 function clampConfidence(value: number | null | undefined) {
   if (!Number.isFinite(value ?? Number.NaN)) return 0.45;
@@ -282,29 +200,12 @@ function clampConfidence(value: number | null | undefined) {
 }
 
 function toJsonRecord(value: unknown): JsonRecord {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return {};
-  }
-  return value as JsonRecord;
+  return asRecord(value) ?? {};
 }
 
 function readStringArrayFromJson(value: Json) {
   return pickStringArray(value, 64);
 }
-
-function extractLotMetadata(row: EstimateVersionZeroLotRow) {
-  return toJsonRecord(row.metadata);
-}
-
-function extractLineMetadata(row: EstimateVersionZeroLineRow) {
-  return toJsonRecord(row.metadata);
-}
-
-const VERSION_ZERO_VERSION_ACCESS: VersionAccessQuery = {
-  mode: "owner_or_admin_on_active_project",
-  versionColumns: "id, project_id, status, margin_multiplier, tax_rate_bp, updated_at, calc_engine_version",
-  projectColumns: "name, reference, client_name, notes",
-};
 
 async function assertVersionIsEmpty(input: {
   supabase: Supabase;
@@ -384,13 +285,13 @@ async function loadBriefSourceLinks(input: {
   return (response.data ?? []) as AffaireBriefSourceLinkRow[];
 }
 
-function filterRelevantEntries(entries: string[], lotLabel: string, fallbackLimit = 2) {
+function filterRelevantEntries(entries: string[], lotLabel: string) {
   const normalizedLot = normalizeVersionZeroLotKey(lotLabel);
   const relevant = entries.filter((entry) =>
     normalizeVersionZeroLotKey(entry).includes(normalizedLot) ||
     normalizedLot.includes(normalizeVersionZeroLotKey(entry))
   );
-  return relevant.length > 0 ? relevant : entries.slice(0, fallbackLimit);
+  return relevant.length > 0 ? relevant : entries.slice(0, 2);
 }
 
 function buildFallbackLots(input: {
@@ -402,35 +303,35 @@ function buildFallbackLots(input: {
   const assumptions = pickStringArray(input.brief.assumptions, 8);
   const vigilancePoints = pickStringArray(input.brief.vigilance_points, 8);
   const missingElements = pickStringArray(input.brief.missing_elements, 8);
-  const sourceFiles = uniqueStrings(input.sourceLinks.map((link) => link.source_file_name));
+  const sourceFiles = dedupeLabels(input.sourceLinks.map((link) => link.source_file_name));
 
   return input.lotLabels.map((lotLabel, index) => {
-    const relevantScope = filterRelevantEntries(scope, lotLabel, 2);
-    const relevantMissing = filterRelevantEntries(missingElements, lotLabel, 2);
-    const relevantVigilance = filterRelevantEntries(vigilancePoints, lotLabel, 2);
+    const relevantScope = filterRelevantEntries(scope, lotLabel);
+    const relevantMissing = filterRelevantEntries(missingElements, lotLabel);
+    const relevantVigilance = filterRelevantEntries(vigilancePoints, lotLabel);
     const lotAssumptions = assumptions.slice(0, 2);
-    const provenance = uniqueStrings([
+    const provenance = dedupeLabels([
       ...sourceFiles.slice(0, 3).map((name) => `Brief confirme: ${name}`),
       input.brief.summary,
     ]);
-    const facts = uniqueStrings([
+    const facts = dedupeLabels([
       input.brief.project_object,
       ...relevantScope,
     ]).slice(0, 4);
-    const hypotheses = uniqueStrings([
+    const hypotheses = dedupeLabels([
       ...lotAssumptions,
       relevantScope.length === 0 ? `Le perimetre détaillé du lot ${lotLabel} reste à confirmer.` : null,
     ]).slice(0, 4);
-    const inferences = uniqueStrings([
+    const inferences = dedupeLabels([
       relevantScope.length > 0
         ? `Le lot ${lotLabel} doit être structure à partir des éléments explicites du brief.`
         : `Le lot ${lotLabel} necessite une decomposition manuelle complémentaire.`,
     ]);
-    const riskSignals = uniqueStrings([
+    const riskSignals = dedupeLabels([
       ...relevantVigilance,
       "Aucun prix automatique n'est propose par EST-384 sans validation humaine.",
     ]).slice(0, 4);
-    const missingSignals = uniqueStrings([
+    const missingSignals = dedupeLabels([
       ...relevantMissing,
       relevantScope.length === 0 ? `Manque de détails operatoires pour le lot ${lotLabel}.` : null,
     ]).slice(0, 4);
@@ -448,7 +349,7 @@ function buildFallbackLots(input: {
             proposedUnit: null,
             confidence: relevantMissing.length === 0 ? 0.63 : 0.52,
             provenance,
-            facts: uniqueStrings([entry, input.brief.project_object]).slice(0, 3),
+            facts: dedupeLabels([entry, input.brief.project_object]).slice(0, 3),
             hypotheses: [...hypotheses],
             inferences: [...inferences],
             missingSignals: [...missingSignals],
@@ -472,17 +373,14 @@ function buildFallbackLots(input: {
             },
           ];
 
-    const confidence =
-      lines.length > 0
-        ? lines.reduce((total, line) => total + line.confidence, 0) / lines.length
-        : null;
+    const confidence = lines.reduce((total, line) => total + line.confidence, 0) / lines.length;
     const hasMissingCoverage = relevantMissing.length > 0 || relevantScope.length === 0;
 
     return {
       key: normalizeVersionZeroLotKey(lotLabel),
       label: lotLabel,
       order: index,
-      status: lines.length === 0 ? "missing" : hasMissingCoverage ? "partial" : "generated",
+      status: hasMissingCoverage ? "partial" : "generated",
       confidence,
       provenance,
       facts,
@@ -503,11 +401,7 @@ async function generateModelLots(input: {
   sourceLinks: AffaireBriefSourceLinkRow[];
   lotLabels: string[];
 }) {
-  if (input.lotLabels.length === 0) {
-    return null;
-  }
-
-  const sourceFiles = uniqueStrings(input.sourceLinks.map((link) => link.source_file_name));
+  const sourceFiles = dedupeLabels(input.sourceLinks.map((link) => link.source_file_name));
   const prompt = [
     "Tu prepares une V0 de devis batiment relue par un humain.",
     "Contraintes obligatoires:",
@@ -538,6 +432,21 @@ async function generateModelLots(input: {
   }, input.requireExecution);
 }
 
+function mergeSignals(
+  generated: VersionZeroGeminiLot | VersionZeroGeminiLot["lines"][number],
+  fallbackLot: InternalVersionZeroLot
+) {
+  const merge = (first: string[], second: string[]) => dedupeLabels([...first, ...second]).slice(0, 8);
+  return {
+    provenance: merge(generated.provenance, fallbackLot.provenance),
+    facts: merge(generated.facts, fallbackLot.facts),
+    hypotheses: merge(generated.hypotheses, fallbackLot.hypotheses),
+    inferences: merge(generated.inferences, fallbackLot.inferences),
+    missingSignals: merge(generated.missing_signals, fallbackLot.missingSignals),
+    riskSignals: merge(generated.risk_signals, fallbackLot.riskSignals),
+  };
+}
+
 function mergeGeneratedLots(input: {
   fallbackLots: InternalVersionZeroLot[];
   aiLots: VersionZeroGeminiLot[] | null;
@@ -561,58 +470,15 @@ function mergeGeneratedLots(input: {
               proposedQuantity: line.quantity,
               proposedUnit: line.unit,
               confidence: clampConfidence(line.confidence),
-              provenance: uniqueStrings([...line.provenance, ...fallbackLot.provenance]).slice(
-                0,
-                8
-              ),
-              facts: uniqueStrings([...line.facts, ...fallbackLot.facts]).slice(0, 8),
-              hypotheses: uniqueStrings([
-                ...line.hypotheses,
-                ...fallbackLot.hypotheses,
-              ]).slice(0, 8),
-              inferences: uniqueStrings([
-                ...line.inferences,
-                ...fallbackLot.inferences,
-              ]).slice(0, 8),
-              missingSignals: uniqueStrings([
-                ...line.missing_signals,
-                ...fallbackLot.missingSignals,
-              ]).slice(0, 8),
-              riskSignals: uniqueStrings([
-                ...line.risk_signals,
-                ...fallbackLot.riskSignals,
-              ]).slice(0, 8),
+              ...mergeSignals(line, fallbackLot),
             }))
           : fallbackLot.lines;
 
       return {
         ...fallbackLot,
-        status:
-          aiLot.status ??
-          (lines.length === 0
-            ? "missing"
-            : fallbackLot.missingSignals.length > 0
-              ? "partial"
-              : "generated"),
+        status: aiLot.status,
         confidence: clampConfidence(aiLot.confidence),
-        provenance: uniqueStrings([...aiLot.provenance, ...fallbackLot.provenance]).slice(0, 8),
-        facts: uniqueStrings([...aiLot.facts, ...fallbackLot.facts]).slice(0, 8),
-        hypotheses: uniqueStrings([
-          ...aiLot.hypotheses,
-          ...fallbackLot.hypotheses,
-        ]).slice(0, 8),
-        inferences: uniqueStrings([
-          ...aiLot.inferences,
-          ...fallbackLot.inferences,
-        ]).slice(0, 8),
-        missingSignals: uniqueStrings([
-          ...aiLot.missing_signals,
-          ...fallbackLot.missingSignals,
-        ]).slice(0, 8),
-        riskSignals: uniqueStrings([
-          ...aiLot.risk_signals,
-          ...fallbackLot.riskSignals,
-        ]).slice(0, 8),
+        ...mergeSignals(aiLot, fallbackLot),
         lines,
       } satisfies InternalVersionZeroLot;
     }
@@ -740,10 +606,6 @@ function toSummaryText(value: Json) {
   );
 }
 
-function parseSelectedLots(value: Json) {
-  return readStringArrayFromJson(value);
-}
-
 async function loadRelevantDrafts(input: {
   supabase: Supabase;
   tenantId: string;
@@ -784,7 +646,13 @@ async function loadDraftOrThrow(input: {
 }
 
 function normalizeReviewLine(row: EstimateVersionZeroLineRow): VersionZeroReviewLine {
-  const metadata = extractLineMetadata(row);
+  const metadata = toJsonRecord(row.metadata);
+  const proposed = {
+    title: row.proposed_title,
+    description: row.proposed_description,
+    quantity: row.proposed_quantity,
+    unit: row.proposed_unit,
+  };
   const effective =
     row.review_status === "edited"
       ? {
@@ -795,12 +663,7 @@ function normalizeReviewLine(row: EstimateVersionZeroLineRow): VersionZeroReview
             row.edited_quantity !== null ? Number(row.edited_quantity) : row.proposed_quantity,
           unit: row.edited_unit !== null ? row.edited_unit : row.proposed_unit,
         }
-      : {
-          title: row.proposed_title,
-          description: row.proposed_description,
-          quantity: row.proposed_quantity,
-          unit: row.proposed_unit,
-        };
+      : proposed;
 
   return {
     id: row.id,
@@ -810,12 +673,7 @@ function normalizeReviewLine(row: EstimateVersionZeroLineRow): VersionZeroReview
     generationOrigin: readVersionZeroLineOrigin(metadata.generation_origin),
     confidence: clampConfidence(row.confidence),
     confidenceLabel: getConfidenceLabel(clampConfidence(row.confidence)),
-    proposed: {
-      title: row.proposed_title,
-      description: row.proposed_description,
-      quantity: row.proposed_quantity,
-      unit: row.proposed_unit,
-    },
+    proposed,
     edited: {
       title: row.edited_title,
       description: row.edited_description,
@@ -837,7 +695,7 @@ function normalizeReviewLot(input: {
   row: EstimateVersionZeroLotRow;
   lines: EstimateVersionZeroLineRow[];
 }) {
-  const metadata = extractLotMetadata(input.row);
+  const metadata = toJsonRecord(input.row.metadata);
   return {
     id: input.row.id,
     key: input.row.lot_key,
@@ -946,8 +804,8 @@ async function refreshDraftStatus(input: {
 
 async function buildDraftSummary(input: {
   context: AuthenticatedContext;
-  version: VersionAccessRow;
-  project: EmbeddedProjectAccess;
+  version: DraftVersionAccessRow;
+  project: DraftProjectAccess;
 }) {
   const [confirmedBrief, drafts, isVersionEmpty] = await Promise.all([
     loadConfirmedBrief({
@@ -1002,7 +860,7 @@ async function buildDraftSummary(input: {
       status: nextStatus,
       createdAt: activeDraft.created_at,
       materializedAt: activeDraft.materialized_at,
-      selectedLots: parseSelectedLots(activeDraft.selected_lots),
+      selectedLots: readStringArrayFromJson(activeDraft.selected_lots),
       counts,
       summaryText: toSummaryText(activeDraft.summary),
       state: "active",
@@ -1017,19 +875,14 @@ async function buildDraftSummary(input: {
     isVersionEmpty,
     canGenerate:
       confirmedBrief !== null && isVersionEmpty && input.version.status === "draft",
-    availableLots: uniqueStrings(pickStringArray(confirmedBrief?.lots ?? [], 20)),
+    availableLots: dedupeLabels(pickStringArray(confirmedBrief?.lots ?? [], 20)),
     activeDraft: activeDraftSummary,
   } satisfies VersionZeroDraftSummary;
 }
 
 async function loadVersionZeroDraftSummary(versionId: string) {
   const context = await getAuthenticatedContext();
-  const { version, project } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    context.supabase,
-    versionId,
-    context,
-    VERSION_ZERO_VERSION_ACCESS
-  );
+  const { version, project } = await getDraftVersionAccessOrThrow(context, versionId);
 
   return buildDraftSummary({
     context,
@@ -1057,12 +910,7 @@ export async function generateVersionZeroDraft(input: {
   const context = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(context.tenantRole);
   const { supabase, tenantId, userId } = context;
-  const { version, project } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    supabase,
-    input.versionId,
-    context,
-    VERSION_ZERO_VERSION_ACCESS
-  );
+  const { version, project } = await getDraftVersionAccessOrThrow(context, input.versionId);
   // Lot 2, sous-lot 2.8 (P-14) : refusée dans une v3 pendant le lot 2, avec le message nommé.
   if (usesPerUnitLabor(resolveEstimateEngineVersion(version))) throw new EstimateEngineUnavailableError();
 
@@ -1123,8 +971,8 @@ export async function generateVersionZeroDraft(input: {
         .filter((node) => node.parent_id === null)
         .map((node) => node.label) ?? [];
       const briefLots = pickStringArray(brief.lots, 20);
-      const availableLots = uniqueStrings([...briefLots, ...structureLots]);
-      const selectedLots = input.selectedLots?.length ? uniqueStrings(input.selectedLots) : availableLots;
+      const availableLots = dedupeLabels([...briefLots, ...structureLots]);
+      const selectedLots = input.selectedLots?.length ? dedupeLabels(input.selectedLots) : availableLots;
 
       if (selectedLots.length === 0) {
         throw badRequest(
@@ -1170,7 +1018,7 @@ export async function generateVersionZeroDraft(input: {
           cost_cents: spentNanoUsd === null ? aiResult?.costCents ?? null : Math.round(spentNanoUsd / 10_000_000),
           cost_nano_usd: spentNanoUsd,
           duration_ms: aiResult?.durationMs ?? null,
-          source_file_names: uniqueStrings(sourceLinks.map((entry) => entry.source_file_name)),
+          source_file_names: dedupeLabels(sourceLinks.map((entry) => entry.source_file_name)),
           selected_lots: selectedLots,
           structure_preview_root_count: structureLots.length,
           failure_message: failure instanceof Error ? failure.message : null,
@@ -1197,12 +1045,7 @@ export async function fetchVersionZeroReview(input: {
   refreshStatus?: boolean;
 }) {
   const context = await getAuthenticatedContext();
-  const { version, project } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    context.supabase,
-    input.versionId,
-    context,
-    VERSION_ZERO_VERSION_ACCESS
-  );
+  const { version, project } = await getDraftVersionAccessOrThrow(context, input.versionId);
 
   const draft = await loadDraftOrThrow({
     supabase: context.supabase,
@@ -1230,7 +1073,7 @@ export async function fetchVersionZeroReview(input: {
       createdAt: draft.created_at,
       updatedAt: draft.updated_at,
       materializedAt: draft.materialized_at,
-      selectedLots: parseSelectedLots(draft.selected_lots),
+      selectedLots: readStringArrayFromJson(draft.selected_lots),
       summaryText: toSummaryText(draft.summary),
       generationMetadata: toJsonRecord(draft.generation_metadata),
       counts,
@@ -1254,12 +1097,7 @@ export async function reviewVersionZeroLine(input: {
   const context = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(context.tenantRole);
   const { supabase, tenantId, userId } = context;
-  const { version } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    supabase,
-    input.versionId,
-    context,
-    VERSION_ZERO_VERSION_ACCESS
-  );
+  const { version } = await getDraftVersionAccessOrThrow(context, input.versionId);
 
   assertDraftStatus(version.status);
   await assertDraftLockOwnedByCurrentUser({
@@ -1301,28 +1139,23 @@ export async function reviewVersionZeroLine(input: {
 
   const payload: Database["public"]["Tables"]["estimate_version_zero_lines"]["Update"] = {
     review_status: input.reviewStatus,
-    edited_title:
-      input.reviewStatus === "edited"
-        ? toNonEmptyString(input.editedValues?.title) ?? lineData.proposed_title
-        : null,
-    edited_description:
-      input.reviewStatus === "edited"
-        ? input.editedValues?.description === undefined
-          ? lineData.proposed_description
-          : toNonEmptyString(input.editedValues.description)
-        : null,
-    edited_quantity:
-      input.reviewStatus === "edited"
-        ? input.editedValues?.quantity === undefined
-          ? lineData.proposed_quantity
-          : input.editedValues.quantity ?? null
-        : null,
-    edited_unit:
-      input.reviewStatus === "edited"
-        ? input.editedValues?.unit === undefined
-          ? lineData.proposed_unit
-          : toNonEmptyString(input.editedValues.unit)
-        : null,
+    ...(input.reviewStatus === "edited"
+      ? {
+          edited_title: toNonEmptyString(input.editedValues?.title) ?? lineData.proposed_title,
+          edited_description:
+            input.editedValues?.description === undefined
+              ? lineData.proposed_description
+              : toNonEmptyString(input.editedValues.description),
+          edited_quantity:
+            input.editedValues?.quantity === undefined
+              ? lineData.proposed_quantity
+              : input.editedValues.quantity,
+          edited_unit:
+            input.editedValues?.unit === undefined
+              ? lineData.proposed_unit
+              : toNonEmptyString(input.editedValues.unit),
+        }
+      : { edited_title: null, edited_description: null, edited_quantity: null, edited_unit: null }),
   };
 
   const { error: updateError } = await supabase
@@ -1385,18 +1218,6 @@ function throwVersionZeroMaterializationRpcErrorIfNeeded(error: {
   }
 }
 
-function isVersionZeroMaterializationRpcMissing(error: {
-  code?: string | null;
-  message?: string | null;
-  details?: string | null;
-}) {
-  const normalized = [error.message ?? "", error.details ?? ""].join(" ").toLowerCase();
-  return (
-    error.code === "PGRST202" ||
-    normalized.includes("materialize_estimate_version_zero_draft")
-  );
-}
-
 export async function materializeVersionZeroDraft(input: {
   versionId: string;
   draftId: string;
@@ -1404,12 +1225,7 @@ export async function materializeVersionZeroDraft(input: {
   const context = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(context.tenantRole);
   const { supabase, tenantId, userId } = context;
-  const { version } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    supabase,
-    input.versionId,
-    context,
-    VERSION_ZERO_VERSION_ACCESS
-  );
+  const { version } = await getDraftVersionAccessOrThrow(context, input.versionId);
   // Lot 2, sous-lot 2.8 (P-14) : refusée dans une v3 pendant le lot 2, avec le message nommé.
   if (usesPerUnitLabor(resolveEstimateEngineVersion(version))) throw new EstimateEngineUnavailableError();
 
@@ -1616,21 +1432,10 @@ export async function materializeVersionZeroDraft(input: {
 
   if (rpcError) {
     throwVersionZeroMaterializationRpcErrorIfNeeded(rpcError);
-    if (isVersionZeroMaterializationRpcMissing(rpcError)) {
-      throw internalError(
-        "La materialisation atomique de la V0 n'est pas disponible.",
-        rpcError,
-        "EST384_MATERIALIZE_RPC_MISSING"
-      );
-    }
     throw mapSupabaseError(rpcError, "Impossible de matérialiser la V0.");
   }
 
-  const rpcResult = Array.isArray(rpcData)
-    ? ((rpcData[0] as MaterializeVersionZeroDraftRpcResult | undefined) ?? null)
-    : null;
-
-  if (!rpcResult) {
+  if (!Array.isArray(rpcData) || !rpcData[0]) {
     throw badRequest("Impossible de matérialiser la V0.");
   }
 

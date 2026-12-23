@@ -5,9 +5,9 @@ type EstimateNumberingItem = {
   item_type: "section" | "line";
 };
 
-function sortByPositionThenId(
-  left: EstimateNumberingItem,
-  right: EstimateNumberingItem
+export function sortByPositionThenId(
+  left: Pick<EstimateNumberingItem, "id" | "position">,
+  right: Pick<EstimateNumberingItem, "id" | "position">
 ) {
   if (left.position !== right.position) {
     return left.position - right.position;

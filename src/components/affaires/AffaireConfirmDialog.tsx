@@ -35,7 +35,6 @@ export type AffaireConfirmDialogProps = {
 /**
  * Confirmation for affaire deletions and archives that stays open while the request runs
  * and shows the server error in place (useConfirm resolves before the request starts).
- * Same props as the legacy ConfirmModal, so the delete/archive hooks are unchanged.
  */
 export function AffaireConfirmDialog({
   open,

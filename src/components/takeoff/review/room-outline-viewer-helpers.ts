@@ -42,15 +42,12 @@ export function isExcludedVectorSurface(
 export function buildExistingRoomSurfaces(
   surfaces: readonly VectorItem[],
   savedRoomLabels: ReadonlyMap<string, string>,
-  surfaceLabels: readonly ViewerSurfaceLabel[],
-  removedRoomIds?: ReadonlySet<string>,
+  surfaceLabelsById: ReadonlyMap<string, ViewerSurfaceLabel>,
 ): ExistingRoomSurface[] {
-  const labelMap = new Map(surfaceLabels.map((line) => [line.id, line]));
   return surfaces.flatMap((item) => {
-    if (isExcludedVectorSurface(item, labelMap, savedRoomLabels, removedRoomIds)) return [];
     if (!item.geometry.area_m2 || !item.geometry.polygon_m) return [];
     const label = savedRoomLabels.get(item.takeoff_item_id)
-      ?? labelMap.get(item.takeoff_item_id)?.designation
+      ?? surfaceLabelsById.get(item.takeoff_item_id)?.designation
       ?? item.dxf_label
       ?? "Surface mesurée";
     return [{ itemId: item.takeoff_item_id, designation: label, geometry: item.geometry }];
@@ -148,12 +145,9 @@ export function applyRemovedRoomToReading(
 export function buildRoomSheetSurfaces(
   surfaces: readonly VectorItem[],
   savedRoomLabels: ReadonlyMap<string, string>,
-  surfaceLabels: readonly ViewerSurfaceLabel[],
-  removedRoomIds?: ReadonlySet<string>,
+  surfaceLabelsById: ReadonlyMap<string, ViewerSurfaceLabel>,
 ): ShownRoomSurfaceSummary[] {
-  const labelMap = new Map(surfaceLabels.map((line) => [line.id, line]));
   return surfaces.flatMap((item) => {
-    if (isExcludedVectorSurface(item, labelMap, savedRoomLabels, removedRoomIds)) return [];
     const area = item.geometry.area_m2;
     if (!area) return [];
     const polygon = item.geometry.polygon_m;
@@ -171,7 +165,7 @@ export function buildRoomSheetSurfaces(
       bounds = [round(minX), round(minY), round(maxX), round(maxY)];
     }
     const label = savedRoomLabels.get(item.takeoff_item_id)
-      ?? labelMap.get(item.takeoff_item_id)?.designation
+      ?? surfaceLabelsById.get(item.takeoff_item_id)?.designation
       ?? item.dxf_label
       ?? "Surface mesurée";
     return [{ id: item.takeoff_item_id, designation: label, surface_m2: area, bounds_m: bounds }];
@@ -181,7 +175,7 @@ export function buildRoomSheetSurfaces(
 export function buildPageRoomSummary({
   page,
   surfaces,
-  surfaceLabels,
+  surfaceLabelsById,
   savedRoomLabels,
   savedRoomFinishTags,
   removedRoomIds,
@@ -191,7 +185,7 @@ export function buildPageRoomSummary({
 }: {
   page: VectorReadingPage | null;
   surfaces: readonly VectorItem[];
-  surfaceLabels: readonly ViewerSurfaceLabel[];
+  surfaceLabelsById: ReadonlyMap<string, ViewerSurfaceLabel>;
   savedRoomLabels: ReadonlyMap<string, string>;
   savedRoomFinishTags: ReadonlyMap<string, string | null>;
   removedRoomIds?: ReadonlySet<string>;
@@ -200,13 +194,12 @@ export function buildPageRoomSummary({
   canEditSheet?: boolean;
 }): RoomOutlineSummary {
   if (!page) return buildRoomOutlineSummary([]);
-  const labelMap = new Map(surfaceLabels.map((line) => [line.id, line]));
   const sheetName = page.surface_sheet?.name ?? page.source_file_name ?? sourceName ?? "Plan";
   const sheetRevision = page.surface_sheet?.index ?? null;
   return buildRoomOutlineSummary(
     surfaces.flatMap((item) => {
-      if (isExcludedVectorSurface(item, labelMap, savedRoomLabels, removedRoomIds)) return [];
-      const line = labelMap.get(item.takeoff_item_id);
+      if (isExcludedVectorSurface(item, surfaceLabelsById, savedRoomLabels, removedRoomIds)) return [];
+      const line = surfaceLabelsById.get(item.takeoff_item_id);
       if (line?.is_excluded) return [];
       const scaleUsable =
         item.surface_scale_usable ??
@@ -272,21 +265,21 @@ export function buildEditableRoomFromVectorItem({
   item,
   savedRoomLabels,
   savedRoomFinishTags,
-  surfaceLabels,
+  surfaceLabelsById,
   newReports,
 }: {
   pageId: string;
   item: VectorItem;
   savedRoomLabels: ReadonlyMap<string, string>;
   savedRoomFinishTags: ReadonlyMap<string, string | null>;
-  surfaceLabels: readonly ViewerSurfaceLabel[];
+  surfaceLabelsById: ReadonlyMap<string, ViewerSurfaceLabel>;
   newReports: ReadonlyMap<string, SurfaceDeductionReport>;
 }): EditableSavedRoom | null {
   if (!item.room_outline || (item.geometry.polygon_m?.length ?? 0) < 6) return null;
   const outline = polygonPoints(item.geometry.polygon_m!);
   if (outline.length < 3) return null;
   const label = savedRoomLabels.get(item.takeoff_item_id)
-    ?? surfaceLabels.find((line) => line.id === item.takeoff_item_id)?.designation
+    ?? surfaceLabelsById.get(item.takeoff_item_id)?.designation
     ?? item.dxf_label
     ?? "Surface mesurée";
   const finishTag = savedRoomFinishTags.has(item.takeoff_item_id)

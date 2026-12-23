@@ -3,25 +3,12 @@
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { CockpitSuggestion } from "@/lib/cockpit/suggestions";
-import { cn } from "@/lib/utils";
 import {
   buildAffaireFlowPanelModel, buildManualEstimateHref, ensureDocumentPriorities, isDpgfSourceImported,
   type AffaireFlowHierarchyPanelProps, type AffaireFlowPanelAction as PanelAction,
 } from "./AffaireFlowHierarchyPanel.model";
 import { AffaireEmptyDossierStep } from "./AffaireEmptyDossierStep";
 import { IntakeCategoryCard } from "./IntakeCategoryCard";
-
-function getActionClassName(variant: PanelAction["variant"]) {
-  if (variant === "primary") {
-    return buttonVariants({ variant: "primary", size: "md" });
-  }
-
-  if (variant === "secondary") {
-    return cn(buttonVariants({ variant: "outline", size: "md" }));
-  }
-
-  return buttonVariants({ variant: "ghost", size: "md" });
-}
 
 function ActionButton({
   action,
@@ -32,7 +19,7 @@ function ActionButton({
 }) {
   if (action.kind === "href") {
     return (
-      <Link href={action.href} className={getActionClassName(action.variant)}>
+      <Link href={action.href} className={buttonVariants({ variant: action.variant, size: "md" })}>
         {action.label}
       </Link>
     );
@@ -41,7 +28,7 @@ function ActionButton({
   return (
     <Button
       type="button"
-      variant={action.variant === "primary" ? "primary" : action.variant === "secondary" ? "outline" : "ghost"}
+      variant={action.variant}
       onClick={() => onExecuteSuggestion?.(action.suggestion)}
     >
       {action.label}
@@ -62,8 +49,7 @@ export function AffaireFlowHierarchyPanel(props: Readonly<AffaireFlowHierarchyPa
   })).filter(group => group.documents.length > 1);
   const actions = [model.primaryAction, ...model.aides]
     .filter((action): action is PanelAction => Boolean(action))
-    .filter(action => action.kind !== "suggestion" || (props.onExecuteSuggestion &&
-      !(props.hidePreparationAction && action.suggestion.intent === "analyze_plans")))
+    .filter(action => action.kind !== "suggestion" || props.onExecuteSuggestion)
     .filter((action, index, list) => list.findIndex(other => other.key === action.key || other.label === action.label) === index);
 
   if (model.showEmptyUploadCard && canChoose) return (

@@ -72,7 +72,6 @@ export const takeoffPreviewConversionResultSchema = takeoffPreviewConversionResp
 export type TakeoffApplySummary = z.infer<typeof takeoffApplySummarySchema>;
 export type TakeoffApplyResponse = z.infer<typeof takeoffApplyResponseSchema>;
 export type TakeoffJobSummary = z.infer<typeof takeoffJobSummaryResponseSchema>;
-export type TakeoffJobMetrics = TakeoffJobSummary["metrics"];
 
 export function parseTakeoffApplyResponse(payload: unknown, identity: { jobId: string; versionId?: string; targetSectionId?: string | null }) {
   const response = parseTakeoffResponse(takeoffApplyResponseSchema, payload);

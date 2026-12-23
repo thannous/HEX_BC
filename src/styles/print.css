@@ -71,10 +71,6 @@
     min-height: auto !important;
   }
 
-  .dashboard-sidebar {
-    display: none !important;
-  }
-
   .flex.min-h-screen {
     display: block !important;
   }
@@ -169,7 +165,6 @@
     print-color-adjust: exact !important;
   }
 
-  .delivery-badge,
   .delivery-badge-orange,
   .sidebar-accent,
   .table-head {

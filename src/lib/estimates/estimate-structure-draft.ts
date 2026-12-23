@@ -69,17 +69,6 @@ export type StickySummaryCounts = {
   duplicateCount: number;
 };
 
-const STRONG_SIGNAL_SOURCE_KINDS = new Set<
-  EstimateStructureDraft["sources"][number]["kind"]
->([
-  "linked_dpgf",
-  "primary_cctp",
-  "historical_versions",
-  "template_library",
-  "project_notes",
-  "confirmed_brief",
-]);
-
 export function sourceKindLabel(
   kind: EstimateStructureDraft["sources"][number]["kind"],
 ) {
@@ -162,15 +151,7 @@ export function isAssemblyOnlyWeakSignalMode(
 ) {
   const usedKinds = sources.filter((source) => source.used).map((source) => source.kind);
 
-  if (usedKinds.length === 0) {
-    return false;
-  }
-
-  const hasStrongUsedSource = usedKinds.some((kind) =>
-    STRONG_SIGNAL_SOURCE_KINDS.has(kind),
-  );
-
-  return !hasStrongUsedSource && usedKinds.every((kind) => kind === "assembly_library");
+  return usedKinds.length > 0 && usedKinds.every((kind) => kind === "assembly_library");
 }
 
 export function getDefaultSelectedRootIds(draft: EstimateStructureDraft) {

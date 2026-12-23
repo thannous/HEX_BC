@@ -17,7 +17,7 @@ import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
 import { findTakeoffPreparationCopyReceipt, recordTakeoffPreparationCopy } from "@/lib/takeoff/preparation-copy-provenance-server";
 import type { TakeoffJobCreateResponse } from "@/lib/takeoff/job-creation-input";
 import {
-  assumeTakeoffLaunchRequest, isTakeoffLaunchActive, launchTakeoffRelaunch, readAffaireTakeoffLaunchState,
+  assumeTakeoffLaunchRequest, isTakeoffLaunchActive, launchTakeoffRelaunch,
   stopTakeoffLaunchRequest,
 } from "@/lib/takeoff/launch-request-server";
 import { readAffaireTakeoffZone } from "@/lib/takeoff/affaire-takeoff-zone-server";
@@ -233,13 +233,6 @@ export async function readRelaunchPlanChoiceAction(input: z.input<typeof relaunc
     const { projectId, predecessorJobId, singlePlan, planSetId } = relaunchPlanChoiceSchema.parse(input);
     return readRelaunchPlanChoice(await getAuthenticatedContext(), projectId, predecessorJobId, singlePlan, planSetId);
   }, "Impossible de lire les plans à relancer.");
-}
-
-export async function readTakeoffLaunchStateAction(input: z.input<typeof takeoffLaunchStateSchema>) {
-  return runSafeTakeoffAction(async () => {
-    const { projectId } = takeoffLaunchStateSchema.parse(input);
-    return readAffaireTakeoffLaunchState(await getAuthenticatedContext(), projectId);
-  }, "Impossible de lire le métré de l'affaire. Rechargez la page.");
 }
 
 /** The takeoff's zone on the affaire's page, read again while it is shown: reading never spends nor writes. */

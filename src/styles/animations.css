@@ -2,86 +2,6 @@
    Animations — Swiss + Stripe polish
    ======================================== */
 
-/* Shimmer — skeleton loading (gradient slide) */
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-/* countUp — KPI number entrance */
-@keyframes countUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* scaleIn — dropdown/popover entrance */
-@keyframes scaleIn {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* slideUp — card stagger entrance */
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Utility classes */
-.animate-shimmer {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    color-mix(in oklab, var(--surface) 40%, transparent) 50%,
-    transparent 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.8s ease-in-out infinite;
-}
-
-.animate-count-up {
-  animation: countUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-scale-in {
-  animation: scaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-slide-up {
-  animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-/* onboarding-pulse — subtle border glow for onboarding CTA */
-@keyframes onboarding-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 15%, transparent); }
-  50% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--primary) 5%, transparent); }
-}
-
-.animate-onboarding-pulse {
-  animation: onboarding-pulse 2s ease-in-out infinite;
-}
-
 /* Respect prefers-reduced-motion */
 /* Pending navigation: fixed geometry, compositor-only motion, no fake percentage. */
 .navigation-feedback {
@@ -138,11 +58,4 @@
 @media (prefers-reduced-motion: reduce) {
   .navigation-feedback__bar { animation: none; }
   .navigation-feedback { transition-duration: 0s; }
-  .animate-shimmer,
-  .animate-count-up,
-  .animate-scale-in,
-  .animate-slide-up,
-  .animate-onboarding-pulse {
-    animation: none;
-  }
 }

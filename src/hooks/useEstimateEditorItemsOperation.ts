@@ -41,8 +41,6 @@ export function useEstimateEditorItemsOperation(input: {
     setItems(operation.snapshot);
     return true;
   }, [setItems]);
-  const acceptItemsOperation = useCallback((operation: ItemsOperation) =>
-    !("cancelled" in operation) && (!("document" in operation) || operation.document.acceptItemsOperation(operation.operation)), []);
   const releaseItemsOperation = useCallback((operation: ItemsOperation) => {
     if ("document" in operation) operation.document.releaseItemsOperation(operation.operation);
   }, []);
@@ -63,5 +61,5 @@ export function useEstimateEditorItemsOperation(input: {
     applyVersionToken?.(receipt.version.updated_at, undefined, receipt.version.content_revision);
     return true;
   }, [applyVersionToken]);
-  return { beginItemsOperation, isItemsOperationCurrent, isItemsDocumentCurrent, rollbackItems, acceptItemsOperation, releaseItemsOperation, acceptItemsReceipt, acceptDeletedItems };
+  return { beginItemsOperation, isItemsOperationCurrent, isItemsDocumentCurrent, rollbackItems, releaseItemsOperation, acceptItemsReceipt, acceptDeletedItems };
 }

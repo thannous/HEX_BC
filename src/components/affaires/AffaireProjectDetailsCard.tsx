@@ -142,8 +142,6 @@ type AffaireProjectDetailsCardProps = {
   projectId?: string;
   documents?: readonly DossierDocument[];
   onCodeDirtyChange?: (dirty: boolean) => void;
-  title?: string;
-  description?: string;
   values: AffaireProjectDetailsValues;
   iconKey?: ProjectIconKey;
   /** Override the default icon with a custom slot (e.g. ProjectIconPicker) */

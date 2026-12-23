@@ -59,7 +59,7 @@ export async function updateEstimateItem(
   concurrencyToken?: string
 ) {
   const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
+  const { supabase, tenantId } = context;
   const { version, project } = await getVersionAccessOrThrow(
     supabase,
     versionId,
@@ -70,12 +70,7 @@ export async function updateEstimateItem(
   if (concurrencyToken !== undefined) {
     assertVersionConcurrencyToken(version.updated_at, concurrencyToken);
   }
-  await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  await assertDraftLockOwnedByCurrentUser({ ...context, versionId });
 
   const { data: currentItem, error: currentItemError } = await supabase
     .from("estimate_items")

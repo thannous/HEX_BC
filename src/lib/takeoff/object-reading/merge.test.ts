@@ -104,9 +104,12 @@ describe("what is asked", () => {
     expect(seen(merge({ ...reading, points: reading.points.map((point) => ({ ...point, uncounted: true })) }))).toEqual([["wc", 2, 2, "confidence", 0]]);
   });
 
-  it("asks the less sure of two names for one place, except a heater drawn under a sink", () => {
+  it("asks the less sure of two names for one place, except kinds drawn one on the other", () => {
     expect(seen(merge(zone(0, [["wc", 2, 2, 0.8], ["lavabo", 2.05, 2]])))).toEqual([["wc", 2, 2, "other_kind", 0], ["lavabo", 2.05, 2, null, 0]]);
     expect(seen(merge(zone(0, [["evier", 2, 2], ["chauffe-eau", 2.05, 2, 0.8]]))).map((object) => object[3])).toEqual([null, null]);
+    // A small stop valve stands on the urinal it feeds; a real valve there is another name for it, and asked.
+    expect(seen(merge(zone(0, [["urinoir", 2, 2, 0.8], ["petit-robinet-arret", 2.02, 2]]))).map((object) => object[3])).toEqual([null, null]);
+    expect(seen(merge(zone(0, [["vanne", 2, 2, 0.8], ["petit-robinet-arret", 2.02, 2]]))).map((object) => object[3])).toEqual(["other_kind", null]);
     expect(seen(merge(zone(0, [["wc", 2, 2, 0.8], ["lavabo", 2.12, 2]]))).map((object) => object[3])).toEqual([null, null]);
   });
 });

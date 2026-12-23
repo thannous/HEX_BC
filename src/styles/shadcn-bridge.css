@@ -43,9 +43,8 @@
   --chart-4: var(--brand-orange);
   --chart-5: var(--info);
 
-  /* La sidebar reelle est un degrade pilote par .dashboard-sidebar dans
-     legacy.css ; ces tokens n'existent que pour les composants shadcn qui les
-     referencent, afin qu'ils ne rendent pas transparent. */
+  /* Ces tokens n'existent que pour les composants shadcn qui les referencent,
+     afin qu'ils ne rendent pas transparent. */
   --sidebar: var(--brand-blue);
   --sidebar-foreground: #ffffff;
   --sidebar-primary: var(--brand-canvas);

@@ -193,7 +193,7 @@ const letter = (character: string | undefined) => character !== undefined && /^[
 const networkCompound = (value: string, token: string, joiner: number, beyond: number) =>
   JOINER.test(value[joiner] ?? "") && letter(value[beyond]) && isNetworkToken(token);
 
-/** Each line's tokens, read once per text: findLabelHits runs over the same lines for every term of every answer. */
+/** Each line's tokens, read once per text: prepareLabelSearch runs over the same lines for every term of every answer. */
 const lineTokens = new WeakMap<VectorText, { str: string; tokens: readonly LabelToken[] }>();
 function tokensOf(line: VectorText) {
   const known = lineTokens.get(line);
@@ -237,6 +237,10 @@ function indexLabels(lines: readonly LabelLine[]) {
   };
 }
 
+/**
+ * Finds the occurrences of the terms on merged text lines, whole tokens only, outside the excluded places, each place
+ * once. A network code matches whole compounds only: « EU » is not the first half of « EU-EV », whose own term is « EU-EV ».
+ */
 export function prepareLabelSearch(lines: readonly LabelLine[], keep: (point: Point) => boolean) {
   let index: ReturnType<typeof indexLabels> | undefined;
   let queries = 0;
@@ -246,14 +250,6 @@ export function prepareLabelSearch(lines: readonly LabelLine[], keep: (point: Po
     if (!index && lines.length >= 128 && ++queries >= 3) index = indexLabels(lines);
     return collectLabelHits(index ? index(wanted) : lines, wanted, keep, firstOnly);
   };
-}
-
-/**
- * The occurrences of the terms on merged text lines, whole tokens only, outside the excluded places, each place once. A
- * network code matches whole compounds only: « EU » is not the first half of « EU-EV », whose own term is « EU-EV ».
- */
-export function findLabelHits(lines: readonly LabelLine[], terms: readonly string[], keep: (point: Point) => boolean): LabelHit[] {
-  return prepareLabelSearch(lines, keep)(terms);
 }
 
 // Most observations have few hits. For a dense sheet, only a box in a
