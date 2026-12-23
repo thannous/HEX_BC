@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { normalizeFeatureFlagKey } from "@/lib/feature-flag-keys";
 import {
+  allFeatureFlagsKey,
   fetchAllFeatureFlags,
   patchFeatureFlag,
   type FeatureFlagRecord,
@@ -49,9 +50,8 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const { mutate: mutateGlobal } = useSWRConfig();
-  const swrKey = ["/api/feature-flags", tenantId, "include-inactive"] as const;
   const { data, error, isLoading, isValidating, mutate } = useSWR<FeatureFlagsResponse>(
-    swrKey,
+    allFeatureFlagsKey(tenantId),
     fetchAllFeatureFlags
   );
 

@@ -13,6 +13,7 @@ const {
 
 vi.mock("swr", () => ({
   default: swrMock,
+  useSWRConfig: () => ({ mutate: vi.fn() }),
 }));
 
 import { SuggestionLearningAdminClient } from "@/app/dashboard/admin/suggestion-learning/SuggestionLearningAdminClient";

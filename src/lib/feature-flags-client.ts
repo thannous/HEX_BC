@@ -12,6 +12,11 @@ export type FeatureFlagsResponse = {
   flags: FeatureFlagRecord[];
 };
 
+/** The cache key of `fetchAllFeatureFlags`, never that of `useFeatureFlag`, whose entry holds the active flags only. */
+export function allFeatureFlagsKey(tenantId: string) {
+  return ["/api/feature-flags", tenantId, "include-inactive"] as const;
+}
+
 /** Every flag of the tenant, inactive ones included: the admin screens' read. */
 export async function fetchAllFeatureFlags([
   route,
@@ -38,6 +43,9 @@ export async function fetchAllFeatureFlags([
     throw new Error(
       resolveEnvelopeErrorMessage(payload, "Réponse des fonctionnalités invalide.")
     );
+  }
+  if (!Array.isArray(envelope.data.flags)) {
+    throw new Error("Réponse des fonctionnalités invalide.");
   }
   return envelope.data;
 }
