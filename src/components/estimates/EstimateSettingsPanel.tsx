@@ -7,7 +7,7 @@ import { legacyPricingInputs, settingsAnchor } from "@/lib/estimates/settings-an
 import { ExclusionsProposalContext, useProposalSaveShortcut } from "./editor/proposal-context";
 import { useContext, useEffect, useState } from "react";
 import { NumberInput, parseLocalizedNumberInput } from "@/components/ui-legacy/NumberInput";
-import { MarginTiersExplanation } from "@/components/estimates/MarginTiersExplanation";
+import { MarginTiersExplanation, MarginTiersHelp } from "@/components/estimates/MarginTiersExplanation";
 import { getCommercialRoundingOptions } from "@/components/estimates/rounding-options";
 import {
   EstimateV3SettingsSection,
@@ -39,9 +39,11 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input, controlSizes, controlSurface } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 import { Loader2Icon } from "lucide-react";
 import { type DiscountMode, type EstimateSettingsState } from "@/lib/estimates/editor-settings-state";
@@ -64,6 +66,7 @@ type EstimateSettingsPanelProps = {
    * (v1), le panneau est inchangé.
    */
   v3?: EstimateV3SettingsController | null;
+  missingSupplyCostCount?: number;
   /**
    * TI-682, lot C, PR 4 : titres des lignes réservées dans l'offre ; présents, un bouton insère dans les précisions
    * le paragraphe qui les liste, éditable.
@@ -137,6 +140,7 @@ export function EstimateSettingsPanel({
   onChange,
   onSave,
   v3 = null,
+  missingSupplyCostCount,
   reservedLineTitles = [],
   provisionalQuantityMentions = [],
   exclusionRecallLines = [],
@@ -303,7 +307,7 @@ export function EstimateSettingsPanel({
 
       <section className={SECTION_CLASS}>
       {references.length > 0 && <Disclosure label={BASIS_TITLE} count={references.length} className="mb-4 text-sm">
-        <p className="my-2 text-muted-foreground">Liste figée pour cette version. Pour la modifier, ouvrez le dossier de l’affaire.</p>
+        <p className="my-2 text-muted-foreground">Liste figée. À modifier dans le dossier de l’affaire.</p>
         <ul className="list-disc pl-4">{references.map((name,i) => <li key={i} className="wrap-anywhere">{displayReference(name)}</li>)}</ul>
       </Disclosure>}
       <div className={FIELD_CLASS} data-testid="estimate-exclusions-section">
@@ -313,13 +317,20 @@ export function EstimateSettingsPanel({
           Préchiffrage sans valeur contractuelle
         </label>
         {splitBasis(toggled).limits.length > OFFER_LIMITS_MAX_LENGTH && <p className="text-xs">Raccourcissez les précisions pour ajouter la mention.</p>}
-        <FieldLabel htmlFor="estimate-exclusions" className={cn(SECTION_TITLE_CLASS, "text-foreground!")}>
-          Précisions et exclusions particulières
-        </FieldLabel>
+        <div className="flex items-center gap-1">
+          <FieldLabel htmlFor="estimate-exclusions" className={cn(SECTION_TITLE_CLASS, "text-foreground!")}>
+            Précisions et exclusions particulières
+          </FieldLabel>
+          <InfoPopover size="sm" label="Aide : mots-clés des précisions" title="Mots-clés des précisions">
+            <ul className="list-disc space-y-2 pl-4">
+              <li>« Résumé : » ou « Historique : » en début de ligne, en tête du texte : affiché en couverture.</li>
+              <li>« Travaux supplémentaires » en titre, puis une ligne par taux : « Intervention | 50 € HT/h ».</li>
+              <li>« Délai d’exécution : » en fin de texte, suivi du délai (160 caractères maximum) : affiché sous le total.</li>
+            </ul>
+          </InfoPopover>
+        </div>
         <FieldDescription id="estimate-exclusions-hint" className="text-xs">
-          Indiquez les prestations et limites propres à cette offre. En tête, commencez vos lignes par « Résumé : » ou « Historique : » pour les afficher en couverture.
-          Sous le titre « Travaux supplémentaires », saisissez une ligne par taux au format « Intervention | 50 € HT/h ».
-          Terminez par « Délai d’exécution : » suivi du délai (160 caractères maximum) pour l’afficher sous le total.
+          Prestations et limites propres à cette offre.
         </FieldDescription>
         <Textarea
           id={settingsAnchor("exclusions", false)!}
@@ -377,13 +388,11 @@ export function EstimateSettingsPanel({
               Rappeler les lignes PM, NC et HL
             </Button>
             <span className="text-xs text-muted-foreground">
-              {recallPlan.missing.length} ligne{recallPlan.missing.length > 1 ? "s" : ""} « Pour mémoire », « Non chiffrée » ou
-              « Hors lot » à rappeler sous « Non compris ».
+              {plural(recallPlan.missing.length, "ligne")} PM, NC ou HL à rappeler sous « Non compris ».
             </span>
             {recallPlan.overflow > 0 ? (
               <p role="alert" className="w-full text-xs text-danger" data-testid="estimate-exclusion-recall-overflow">
-                Le rappel ne tient pas dans les 5000 caractères des précisions : il manque {recallPlan.overflow} caractère
-                {recallPlan.overflow > 1 ? "s" : ""}. Rien n&apos;est inséré : raccourcissez le texte ou des titres de ligne.
+                Texte trop long de {plural(recallPlan.overflow, "caractère")} (5 000 au plus). Rien n’est inséré.
               </p>
             ) : null}
           </div>
@@ -402,8 +411,8 @@ export function EstimateSettingsPanel({
               Insérer les mentions de quantité provisionnelle
             </Button>
             <span className="text-xs text-muted-foreground">
-              {missingProvisionalMentions.length} mention{missingProvisionalMentions.length > 1 ? "s" : ""} à écrire : l&apos;envoi
-              attend la phrase de chaque ligne telle qu&apos;elle est aujourd&apos;hui ; retirez une phrase devenue fausse.
+              {plural(missingProvisionalMentions.length, "mention")} à écrire avant l’envoi. Retirez les phrases devenues
+              fausses.
             </span>
             {provisionalPlan.overflow > 0 ? (
               <p role="alert" className="w-full text-xs text-danger" data-testid="estimate-provisional-mentions-overflow">
@@ -459,6 +468,7 @@ export function EstimateSettingsPanel({
           contractorRoleField={contractorRoleField}
           commonSections={commonSections}
           headingAside={glossary}
+          missingSupplyCostCount={missingSupplyCostCount}
         />
       ) : (
       <div className="estimate-settings-grid flex flex-col-reverse gap-6 lg:grid lg:grid-cols-3 lg:gap-8">
@@ -497,10 +507,9 @@ export function EstimateSettingsPanel({
           {marginMode === "fixed" ? (
             <div className={FIELD_CLASS}>
               <FieldLabel htmlFor={legacyPricingInputs.margin}>Marge</FieldLabel>
-              <div id="estimate-margin-hint" className="space-y-1 text-xs text-muted-foreground">
-                <p>Multiplicateur appliqué au coût. Ex. : 1.20 = marge de 20 %.</p>
-                <p>Ex. : coût 1 000 € × 1.20 = vente 1 200 € (200 € de marge)</p>
-              </div>
+              <p id="estimate-margin-hint" className="text-xs text-muted-foreground">
+                Coefficient appliqué au coût : 1,20 = 20 % de marge.
+              </p>
               <div className="flex items-center gap-4">
                 <NumberInput
                   id={legacyPricingInputs.margin}
@@ -546,7 +555,10 @@ export function EstimateSettingsPanel({
             </div>
           ) : (
             <div>
-              <p className={GROUP_TITLE_CLASS}>Tranches configurées</p>
+              <div className="flex items-center gap-1">
+                <p className={GROUP_TITLE_CLASS}>Tranches configurées</p>
+                <MarginTiersHelp tiers={marginTiers} currency={settings.currency} />
+              </div>
               <MarginTiersExplanation
                 tiers={marginTiers}
                 currency={settings.currency}
@@ -559,9 +571,7 @@ export function EstimateSettingsPanel({
                   ? "Barème actuel, présenté à titre d'information : il ne recalcule pas ce devis figé."
                   : settings.margin_tiers?.length
                   ? "Barème de votre organisation."
-                  : "Barème par défaut, faute de tranches définies pour votre organisation."}
-                {" "}Un administrateur peut modifier le barème dans la section
-                « Tranches de marge » ci-dessous.
+                  : "Barème par défaut."}
               </p>
               {marginTiers.length > 0 ? (
                 <div className="space-y-2">
@@ -618,8 +628,8 @@ export function EstimateSettingsPanel({
                 />
                 {settings.discount_amount_cents == null && (settings.discount_bp ?? 0) > 0 && (
                   <p className="text-sm text-muted-foreground">
-                    Remise historique de {formatPercent((settings.discount_bp ?? 0) / 100, 2)} : elle suit le montant du devis.
-                    Une nouvelle saisie fixe la remise en montant.
+                    Remise historique de {formatPercent((settings.discount_bp ?? 0) / 100, 2)} . Une nouvelle
+                    saisie la fixe en montant.
                   </p>
                 )}
               </div>
@@ -627,8 +637,7 @@ export function EstimateSettingsPanel({
               <div className="rounded-control border border-border bg-surface-subtle p-4">
                 <p className="mb-2 text-sm font-semibold text-foreground">Remises historiques conservées</p>
                 <p className="text-sm text-muted-foreground">
-                  Ce devis conserve ses remises successives et son coefficient
-                  global. Ils restent en lecture seule pour préserver les montants.
+                  Lecture seule, pour préserver les montants.
                 </p>
                 <p className="mt-2 text-sm text-foreground">
                   Coefficient global : ×{formatDecimal(globalCoefficient, 2)}
@@ -647,7 +656,6 @@ export function EstimateSettingsPanel({
               <label className="estimate-toggle">
                 <input
                   type="checkbox"
-                  className="accent-primary"
                   checked={taxEnabled}
                   disabled={isReadOnly}
                   onChange={(event) => {
@@ -711,9 +719,7 @@ export function EstimateSettingsPanel({
               ))}
             </NativeSelect>
             <FieldDescription id="estimate-rounding-hint" className="text-xs">
-              Les nouveaux choix arrondissent le TTC au palier inférieur, sans
-              descendre sous le HT. Un montant déjà exact reste inchangé.
-              L’arrondi ne s’applique pas en autoliquidation.
+              TTC arrondi au palier inférieur, jamais sous le HT. Sans effet en autoliquidation.
             </FieldDescription>
           </div>
           </section>
@@ -723,7 +729,6 @@ export function EstimateSettingsPanel({
         <div className="estimate-summary">
           <div className="estimate-summary__header">
             <h3>Résumé</h3>
-            <p>Calculs en temps réel</p>
           </div>
 
           {totals ? (
@@ -789,10 +794,6 @@ export function EstimateSettingsPanel({
                       )}
                     </strong>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Optionnel, cet ajustement s’applique uniquement au total TTC
-                    à payer.
-                  </p>
                 </>
               ) : null}
               <div className="estimate-summary__row estimate-summary__row--total">

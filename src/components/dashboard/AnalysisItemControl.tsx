@@ -162,19 +162,19 @@ function ControlForm({ address, item, stale, onClose, onDone, onBusyChange, relo
         : <CircleAlert aria-hidden className="size-4 text-warning" />}
         {address.answerId ? "Lecture du poste incomplète" : changed ? "Quantité modifiée · à justifier" : checkLabel}</p>
       {!check && <p>{original.reason}</p>}
-      {original.quantity === null ? <p>Aucune quantité retenue sur ce plan. Les autres ouvrages restent inchangés.</p> :
+      {original.quantity === null ? <p>Aucune quantité retenue sur ce plan.</p> :
       <p><strong>Mesure conservée · {String(original.quantity).replace(".", ",")} {original.unit}</strong>
         {original.proof && original.proof !== original.reason && <span className="block text-xs text-muted-foreground">{original.proof}</span>}</p>}
     </div>
     {checking ? <div role="status" className="space-y-1 py-2">
       <p className="flex items-center gap-2 font-semibold"><LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />Contrôle IA en cours</p>
-      <p>Seul cet ouvrage est contrôlé. Vous pouvez fermer le volet et revenir ici.</p>
+      <p>Vous pouvez fermer ce volet.</p>
     </div> : !manual ? <>
       {check && <div role="status" className="space-y-1 py-1">
         {check.evidence && <p>{check.evidence}</p>}
       </div>}
       {!matched && original.canCheck && <div className="space-y-2">
-        <p>Seul cet ouvrage sera contrôlé sur la page {original.page}. La mesure et les autres ouvrages restent inchangés.</p>
+        <p>Contrôle de cet ouvrage seul, page {original.page}.</p>
         {offer && <p className="font-medium">{offer.label} · {offer.model}</p>}
         <Button className="w-full" disabled={stale || !!step} onClick={() => void recheck()}>
           <ScanSearch aria-hidden />{step ? "Vérification des réglages…" : offer ? "Confirmer le contrôle IA" : "Relancer le contrôle IA"}
@@ -203,7 +203,7 @@ function ControlForm({ address, item, stale, onClose, onDone, onBusyChange, relo
           <h4 className="font-semibold">{matched && !changed ? "Calcul à vérifier" : "Dernier contrôle IA"}</h4>
           <p>{check.evidence}</p>
         </div>}
-        {!address.answerId && !preview && <p className="text-muted-foreground">Aperçu du plan indisponible. Vérifiez la quantité avec votre source.</p>}
+        {!address.answerId && !preview && <p className="text-muted-foreground">Aperçu indisponible. Vérifiez sur votre source.</p>}
         {address.answerId && <p>Relevez la quantité sur le plan et indiquez votre source.</p>}
         <Field><FieldLabel htmlFor={id + "-quantity"}>Quantité retenue{original.unit && " (" + original.unit + ")"}</FieldLabel>
           <Input id={id + "-quantity"} inputMode="decimal" value={quantity} aria-invalid={Boolean(quantity) && !validQuantity}

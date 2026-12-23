@@ -330,6 +330,7 @@ export function EstimateEditorPage({
     setScrollFocusTarget(null);
   }, [scrollFocusItemId, scrollFocusTarget]);
   const drawerProps = readyMeta?.drawerProps ?? null;
+  const missingSupplyCostCount = summaryBarProps?.missingSupplyCostCount;
   const v3Grid = readyMeta?.v3Grid ?? null;
   const onOpenSettings = summaryBarProps?.onOpenSettings;
   const onOpenVersionZero = toolbarProps?.isVersionZeroActionDisabled ? undefined : toolbarProps?.onOpenVersionZeroDialog;
@@ -452,10 +453,10 @@ export function EstimateEditorPage({
     () =>
       drawerProps ? (
         <div data-testid="estimate-editor-drawer-region">
-          {drawerProps.isOpen ? <MemoizedEstimateEditorDrawer {...drawerProps} /> : null}
+          {drawerProps.isOpen ? <MemoizedEstimateEditorDrawer {...drawerProps} missingSupplyCostCount={missingSupplyCostCount} /> : null}
         </div>
       ) : null,
-    [drawerProps]
+    [drawerProps, missingSupplyCostCount]
   );
 
   if (model.meta.kind === "missing-version") {

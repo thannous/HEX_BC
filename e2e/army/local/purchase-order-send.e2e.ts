@@ -61,7 +61,7 @@ armyTest(
     await expect(screen.getByRole("button", "Envoyer au fournisseur…", { exact: true })).toHaveCount(0);
     await expect(screen.getByRole("link", "Modifier", { exact: true })).toHaveCount(0);
     await expect(screen.getByRole("button", "Confirmer la commande…", { exact: true })).toBeVisible();
-    await expect(screen.getByText("Modèle conservé · Classique", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Modèle : Classique", { exact: true })).toBeVisible();
     const summary = await apiRequest<Envelope<{ orders: Array<{ id: string; status: string }> }>>(browser, "GET", `${one}/orders`);
     expect(summary.body.data.orders.map((entry) => [entry.id, entry.status])).toEqual([[order.id, "sent"]]);
 

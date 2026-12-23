@@ -84,7 +84,7 @@ describe("Accès à la validation depuis un blocage", () => {
     open({ permissions: admin });
     expect(screen.queryByRole("combobox")).toBeNull();
     const button = screen.getByRole("button", { name: "Valider directement" });
-    expect(button).toHaveAccessibleDescription(/historique sans envoyer de mail/);
+    expect(button).toHaveAccessibleDescription(/inscrite à l’historique, sans e-mail/);
     expect(approveEstimateDirectlyAction).not.toHaveBeenCalled();
     fireEvent.click(button);
     expect(button).toBeDisabled();

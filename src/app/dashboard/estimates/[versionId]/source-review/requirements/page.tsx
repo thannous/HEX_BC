@@ -1,10 +1,8 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { SourceCoverageWorkspace } from "@/components/estimates/source-coverage/SourceCoverageWorkspace";
 import reading from "@/components/estimates/estimate-reading.module.css";
 import { PageHeader } from "@/components/layout/page-header";
-import { buttonVariants } from "@/components/ui/button";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { ApiError } from "@/lib/http/api-response";
 import { coverageQuerySchema } from "@/lib/estimates/source-coverage-contracts";
@@ -34,8 +32,13 @@ export default async function SourceCoveragePage({ params, searchParams }: Reado
   }
   const scope = { actorId: context.userId, tenantId: context.tenantId, versionId: workspace.versionId };
   return <div className={reading.page}>
-    <PageHeader className={reading.header} title="Exigences du CCTP" description="Reliez les prescriptions identifiées au chiffrage et conservez les faits de chaque arbitrage."
-      actions={<Link href={`/dashboard/estimates/${workspace.versionId}/source-review`} prefetch={false} className={buttonVariants({ variant: "outline" })}>Référence CCTP</Link>} />
+    <PageHeader className={reading.header}
+      breadcrumbs={[
+        { label: "Affaires", href: "/dashboard/affaires" },
+        { label: "Devis", href: `/dashboard/estimates/${workspace.versionId}` },
+        { label: "Référence CCTP", href: `/dashboard/estimates/${workspace.versionId}/source-review` },
+      ]}
+      title="Exigences du CCTP" />
     <SourceCoverageWorkspace key={`${scope.tenantId}:${scope.actorId}:${scope.versionId}`} scope={scope} initialWorkspace={workspace} proposal={proposal} />
   </div>;
 }

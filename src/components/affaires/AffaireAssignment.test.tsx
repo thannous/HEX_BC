@@ -83,7 +83,7 @@ describe("transmission d’une affaire", () => {
     expect(confirm).toBeDisabled();
     await actor.selectOptions(dialog.getByLabelText("Nouveau responsable"), "engineer-2");
     expect(dialog.getByRole("status")).toHaveTextContent("Emma Fictive perdra l’accès");
-    expect(dialog.getByText(/Le brief peut nécessiter une actualisation/)).toBeVisible();
+    expect(dialog.getByText(/Le brief pourra demander une actualisation/)).toBeVisible();
     expect(assign).not.toHaveBeenCalled();
     await actor.click(confirm);
     expect(assign).toHaveBeenCalledWith({ projectId: "p1", ownerUserId: "engineer-2", expectedOwnerUserId: "engineer-1" });

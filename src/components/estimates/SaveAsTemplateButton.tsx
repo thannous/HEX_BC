@@ -116,7 +116,7 @@ export function SaveAsTemplateButton({ versionId, className }: SaveAsTemplateBut
           <DialogHeader>
             <DialogTitle>Sauvegarder comme modèle</DialogTitle>
             <DialogDescription>
-              Le modèle reprend les sections, les lignes et les paramètres de cette version.
+              Reprend les sections, les lignes et les paramètres.
             </DialogDescription>
           </DialogHeader>
 
@@ -151,10 +151,10 @@ export function SaveAsTemplateButton({ versionId, className }: SaveAsTemplateBut
             </Field>
 
             <DialogFooter>
-              <Button type="button" variant="outline" size="lg" onClick={closeModal} disabled={isSubmitting}>
+              <Button type="button" variant="outline" size="md" onClick={closeModal} disabled={isSubmitting}>
                 Annuler
               </Button>
-              <Button type="submit" size="lg" loading={isSubmitting}>
+              <Button type="submit" size="md" loading={isSubmitting}>
                 Enregistrer
               </Button>
             </DialogFooter>

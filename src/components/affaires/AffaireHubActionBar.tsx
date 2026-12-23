@@ -15,6 +15,7 @@ import {
   PlusIcon,
   RulerIcon,
   ShoppingCartIcon,
+  SparklesIcon,
   SplitIcon,
 } from "lucide-react";
 
@@ -29,7 +30,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 
 const ACTION_CLASS = "max-sm:w-full max-sm:gap-1 max-sm:whitespace-nowrap max-sm:px-2 max-sm:text-xs";
@@ -68,13 +68,11 @@ export function AffaireHubActionBar({
   const showCompare = versionsCount > 1;
   // The takeoff's zone, whatever its state: the menu never launches an analysis itself.
   const showTakeoffZone = takeoffEnabled && plansSummary && plansSummary.planFileCount > 0;
-  const hasPlans = (plansSummary?.planSetCount ?? 0) > 0;
   const takeoffHref = `/dashboard/affaires/${summary.project.id}?view=takeoff`;
   const exportHref = `/dashboard/estimates/${currentVersion.id}/print`;
   // The estimate page holds the status, the send and the acceptance, which the supply budget waits for (TI-691).
   const estimatePageHref = `/dashboard/estimates/${currentVersion.id}`;
   const estimatePageTitle = "Statut, envoi et acceptation du devis";
-  const showTakeoffInBar = takeoffEnabled && (!freshStart || hasPlans);
   const showVersionZero =
     currentVersion.status === "draft" &&
     isEstimateAiDraftEnabled() &&
@@ -83,22 +81,9 @@ export function AffaireHubActionBar({
   // The journey panel below holds the page's single primary action: the bar stays secondary.
   return (
     <div className="action-bar animate-fade-in stagger-1 max-sm:!grid max-sm:grid-cols-2 max-sm:gap-2 lg:flex-nowrap lg:justify-end">
-      {showTakeoffInBar ? (
-        <Link
-          href={takeoffHref}
-          className={buttonVariants({ variant: "outline", size: "md", className: "col-span-full min-h-11 w-full sm:min-h-9 sm:w-auto" })}
-        >
-          Ouvrir les métrés
-        </Link>
-      ) : null}
-
       <Link
         href={`/dashboard/estimates/${currentVersion.id}/edit`}
-        className={cn(
-          buttonVariants({ variant: quiet ? "outline" : "primary", size: "md" }),
-          "min-h-11 sm:min-h-9",
-          ACTION_CLASS
-        )}
+        className={buttonVariants({ variant: quiet ? "outline" : "primary", size: "md", className: ACTION_CLASS })}
       >
         <PencilIcon aria-hidden="true" />
         Éditer V{currentVersion.versionNumber}
@@ -108,29 +93,10 @@ export function AffaireHubActionBar({
         <Link
           href={estimatePageHref}
           title={estimatePageTitle}
-          className={cn(buttonVariants({ variant: "outline", size: "md", className: cn("min-h-11 sm:min-h-9", ACTION_CLASS) }))}
+          className={buttonVariants({ variant: "outline", size: "md", className: ACTION_CLASS })}
         >
           <FileTextIcon aria-hidden="true" />
           Page du devis
-        </Link>
-      )}
-
-      {showVersionZero ? (
-        <Link
-          href={`/dashboard/estimates/${currentVersion.id}/edit?openVersionZero=1`}
-          className={cn(buttonVariants({ variant: "outline", size: "md", className: "col-span-full min-h-11 sm:min-h-9" }))}
-        >
-          {versionZeroSummary?.activeDraft ? "Revoir la V0 IA" : "Générer la V0"}
-        </Link>
-      ) : null}
-
-      {freshStart ? null : (
-        <Link
-          href={exportHref}
-          className={cn(buttonVariants({ variant: "outline", size: "md", className: cn("min-h-11 sm:min-h-9", ACTION_CLASS) }))}
-        >
-          <DownloadIcon aria-hidden="true" />
-          Exporter
         </Link>
       )}
 
@@ -140,7 +106,7 @@ export function AffaireHubActionBar({
             <Button
               variant="outline"
               size="md"
-              className={cn("min-h-11 sm:min-h-9", ACTION_CLASS)}
+              className={ACTION_CLASS}
             />
           }
         >
@@ -152,26 +118,29 @@ export function AffaireHubActionBar({
           takeoffZoneChosen.current = false;
           return document.getElementById("metre");
         }}>
-          {takeoffEnabled && !showTakeoffInBar ? (
-            <DropdownMenuItem className="min-h-10 px-2" render={<Link href={takeoffHref} />}>
+          {takeoffEnabled ? (
+            <DropdownMenuItem render={<Link href={takeoffHref} />}>
               <RulerIcon aria-hidden="true" />
               Ouvrir les métrés
             </DropdownMenuItem>
           ) : null}
-          {freshStart ? (
-            <>
-              <DropdownMenuItem className="min-h-10 px-2" render={<Link href={estimatePageHref} title={estimatePageTitle} />}>
-                <FileTextIcon aria-hidden="true" />
-                Page du devis
-              </DropdownMenuItem>
-              <DropdownMenuItem className="min-h-10 px-2" render={<Link href={exportHref} />}>
-                <DownloadIcon aria-hidden="true" />
-                Exporter
-              </DropdownMenuItem>
-            </>
+          {showVersionZero ? (
+            <DropdownMenuItem render={<Link href={`/dashboard/estimates/${currentVersion.id}/edit?openVersionZero=1`} />}>
+              <SparklesIcon aria-hidden="true" />
+              {versionZeroSummary?.activeDraft ? "Revoir la V0 IA" : "Générer la V0"}
+            </DropdownMenuItem>
           ) : null}
+          {freshStart ? (
+            <DropdownMenuItem render={<Link href={estimatePageHref} title={estimatePageTitle} />}>
+              <FileTextIcon aria-hidden="true" />
+              Page du devis
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuItem render={<Link href={exportHref} />}>
+            <DownloadIcon aria-hidden="true" />
+            Exporter
+          </DropdownMenuItem>
           <DropdownMenuItem
-            className="min-h-10 px-2"
             render={<Link href={`/dashboard/affaires/${summary.project.id}/demandes-materiel`} />}
           >
             <ClipboardListIcon aria-hidden="true" />
@@ -179,14 +148,12 @@ export function AffaireHubActionBar({
           </DropdownMenuItem>
           {/* Where the affaire's money is read: the supplies' budget against what was ordered (TI-691). */}
           <DropdownMenuItem
-            className="min-h-10 px-2"
             render={<Link href={`/dashboard/affaires/${summary.project.id}/demandes-materiel#${SUPPLY_COST_ANCHOR}`} />}
           >
             <ShoppingCartIcon aria-hidden="true" />
             Coût des fournitures
           </DropdownMenuItem>
           <DropdownMenuItem
-            className="min-h-10 px-2"
             disabled={pendingAction !== null}
             onSelect={onDuplicate}
           >
@@ -194,7 +161,6 @@ export function AffaireHubActionBar({
             {pendingAction === "duplicate" ? "Duplication…" : "Nouvelle version"}
           </DropdownMenuItem>
           <DropdownMenuItem
-            className="min-h-10 px-2"
             disabled={pendingAction !== null}
             onSelect={onCreateVariant}
           >
@@ -203,22 +169,21 @@ export function AffaireHubActionBar({
           </DropdownMenuItem>
           {showCompare ? (
             <DropdownMenuItem
-              className="min-h-10 px-2"
-              render={<Link href={`/dashboard/estimates/${currentVersion.id}/diff`} />}
+                render={<Link href={`/dashboard/estimates/${currentVersion.id}/diff`} />}
             >
               <GitCompareArrowsIcon aria-hidden="true" />
               Comparer les versions
             </DropdownMenuItem>
           ) : null}
           {takeoffEnabled && currentVersion.status === "accepted" && (plansSummary?.planSetCount ?? 0) >= 2 ? (
-            <DropdownMenuItem className="min-h-10 px-2"
+            <DropdownMenuItem
               render={<Link href={`/dashboard/affaires/${summary.project.id}/plans/comparer?devis=${currentVersion.id}`} />}>
               <GitCompareArrowsIcon aria-hidden="true" />
               Comparer les jeux de plans
             </DropdownMenuItem>
           ) : null}
           {showTakeoffZone ? (
-            <DropdownMenuItem className="min-h-10 px-2" onSelect={() => { takeoffZoneChosen.current = true; onOpenTakeoffZone(); }}>
+            <DropdownMenuItem onSelect={() => { takeoffZoneChosen.current = true; onOpenTakeoffZone(); }}>
               <PanelsTopLeftIcon aria-hidden="true" />
               État du métré
             </DropdownMenuItem>

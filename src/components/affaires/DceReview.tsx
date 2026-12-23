@@ -4,9 +4,11 @@ import { Fragment, useMemo, useState } from "react";
 import { conflictingRetention, selectRevision } from "@/lib/affaires/dce-selection";
 import { DceRevisionCompare } from "./DceRevisionCompare";
 import dynamic from "next/dynamic";
-import { Bookmark, BookOpen, Check, ChevronRight, Download, Eye, Star, Undo2 } from "lucide-react";
+import { BookOpen, Check, ChevronRight, Download, Eye, Undo2 } from "lucide-react";
 import { previewKind } from "@/lib/affaires/dce-preview";
 import { Button } from "@/components/ui/button";
+import { Chip, ChipRow } from "@/components/ui/chips";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -97,7 +99,7 @@ function Piece({
     >
       <div className="flex min-h-12 min-w-0 items-center">
         <DceColumns nature={nature} selectable={selectable}
-          checkbox={<input type="checkbox" className="size-4 shrink-0 accent-primary" checked={checked}
+          checkbox={<input type="checkbox" className="shrink-0" checked={checked}
             aria-label={"Sélectionner " + row.file.path} onChange={toggle} />}
           actions={<ReadingButtons inList guide={guide} row={row} retained={value === "keep"} />}
           format={<span className={"min-w-11 rounded-tag px-1 py-1 text-center text-xs font-semibold " + formatTone(ext)}>
@@ -391,7 +393,7 @@ export function DceReview({
   const [checked, select] = useState(new Set<number>());
   const [conflict, setConflict] = useState(false);
   const conflictMessage = conflict && <p role="alert" className="text-sm text-warning">
-    Plusieurs versions de la même pièce seraient retenues. Utilisez « Comparer les indices » pour confirmer votre choix.
+    Plusieurs versions de la même pièce. Confirmez avec « Comparer les indices ».
   </p>;
   const { decisions: values, lots } = selection;
   const query = searchText(search.trim());
@@ -524,7 +526,7 @@ export function DceReview({
     <div className="@container space-y-4 pb-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1 basis-60">
-          <h2 className="text-xl font-semibold">{positions && positions.at(-1)?.id !== positions[0]?.id ? "Dossier de travail" : "Tri des pièces"}</h2>
+          <h2 className="text-lg font-semibold">{positions && positions.at(-1)?.id !== positions[0]?.id ? "Dossier de travail" : "Tri des pièces"}</h2>
           <p className="mt-1 wrap-anywhere">
             <strong>{lots.join(" · ")}</strong> · {rows.length} fichiers conservés
           </p>
@@ -552,55 +554,38 @@ export function DceReview({
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label="Filtrer les pièces" className="flex w-full flex-wrap items-center gap-1">
-          <Button type="button" size="sm" variant={main ? "primary" : "outline"}
-            aria-pressed={main} onClick={() => show("main")}>
-            <Bookmark aria-hidden className="fill-current" /> Principales ({principal.items.length})
-          </Button>
-          <Button type="button" size="sm" variant={personal ? "primary" : "outline"}
-            aria-pressed={personal} onClick={() => show("favorites")}>
-            <Star aria-hidden className="fill-current" /> Mes favoris ({favorites.length})
-          </Button>
-          <Button type="button" size="sm" variant={filter === "basis" ? "primary" : "outline"}
-            aria-pressed={filter === "basis"} onClick={() => show("basis")}>
-            Base du chiffrage ({basis.length})
-          </Button>
-          {([...decisions, "all"] as const).map((f) => (
-            <Button
-              type="button"
-              key={f}
-              variant={filter === f ? "primary" : "ghost"}
-              size="sm"
-              className="px-2"
-              aria-pressed={filter === f}
-              onClick={() => show(f, true)}
-            >
-              {f === "all" ? "Toutes" : formats[f]} ({f === "all" ? rows.length : stats[f]})
-            </Button>
-          ))}
-          {books.length > 0 && (
-            <Button
-              type="button"
-              size="sm"
-              variant={excel ? "primary" : "outline"}
-              aria-pressed={excel}
-              onClick={() => show("books", true)}
-            >
-              Classeurs ({books.length})
-            </Button>
-          )}
-          {(plans.length > 0 || study) && (
-            <Button
-              type="button"
-              size="sm"
-              variant={study ? "primary" : "outline"}
-              aria-pressed={study}
-              onClick={() => show("plans", true)}
-            >
-              <BookOpen aria-hidden />
-              Plans à étudier ({plans.length})
-            </Button>
-          )}
+        <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2">
+          <ChipRow label="Filtrer les pièces" className="items-center gap-1">
+            <Chip variant="filter" count={principal.items.length} aria-pressed={main} onClick={() => show("main")}>
+              Principales
+            </Chip>
+            <InfoPopover size="sm" label="Signet et étoile" title="Signet et étoile">
+              Le signet corrige les principales. L’étoile ajoute un favori personnel.
+            </InfoPopover>
+            <Chip variant="filter" count={favorites.length} aria-pressed={personal} onClick={() => show("favorites")}>
+              Mes favoris
+            </Chip>
+            <Chip variant="filter" count={basis.length} aria-pressed={filter === "basis"} onClick={() => show("basis")}>
+              Base du chiffrage
+            </Chip>
+            {([...decisions, "all"] as const).map((f) => (
+              <Chip key={f} variant="filter" count={f === "all" ? rows.length : stats[f]}
+                aria-pressed={filter === f} onClick={() => show(f, true)}>
+                {f === "all" ? "Toutes" : formats[f]}
+              </Chip>
+            ))}
+            {books.length > 0 || plans.length > 0 || study ? <span aria-hidden className="mx-1 h-6 w-px bg-border" /> : null}
+            {books.length > 0 && (
+              <Chip variant="filter" count={books.length} aria-pressed={excel} onClick={() => show("books", true)}>
+                Classeurs
+              </Chip>
+            )}
+            {(plans.length > 0 || study) && (
+              <Chip variant="filter" count={plans.length} aria-pressed={study} onClick={() => show("plans", true)}>
+                Plans à étudier
+              </Chip>
+            )}
+          </ChipRow>
           <div className="w-full @3xl:ml-auto @3xl:w-64">
             <Input
               aria-label="Rechercher une pièce"
@@ -617,21 +602,11 @@ export function DceReview({
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 empty:hidden">
         {reading.last ? (
           <ReadingUndo reading={reading} row={rows[reading.last.index]} />
-        ) : main ? (
-          <p className="max-w-prose text-sm text-muted-foreground">
-            {hasLinks && groupFormats
-              ? "Ouvrez un format ou dépliez le titre pour gérer les fichiers séparément. Un format marqué comme lu suffit pour avancer d’une ligne."
-              : "Le signet ajuste les principales parmi les pièces retenues. L’étoile ajoute une pièce à vos favoris."}
-          </p>
-        ) : personal ? (
-          <p className="text-sm text-muted-foreground">Vos étoiles restent visibles ici, même après un changement de classement.</p>
-        ) : <p className="max-w-prose text-sm text-muted-foreground">
-          Validez les pièces retenues pour constituer la base du chiffrage.
-          {version && " Ouvrez « Références du devis » pour vérifier et figer la liste."}
-          {" "}Seules les pièces cochées et validées dans les références seront citées.
+        ) : main || personal ? null : <p className="max-w-prose text-sm text-muted-foreground">
+          Seules les pièces validées dans « Références du devis » seront citées.
         </p>}
         {version && positions && onBusy && (
           <DceBasis key={version.id + id} project={project} positions={positions}
@@ -644,6 +619,9 @@ export function DceReview({
           onClick={() => setGroupFormats(!groupFormats)}>
           {groupFormats && <Check aria-hidden />} Grouper les formats
         </Button>}
+        {hasLinks && <InfoPopover size="sm" label="Formats groupés" title="Formats groupés">
+          Un format marqué comme lu suffit pour avancer d’une ligne.
+        </InfoPopover>}
         {hasLinks && groupFormats && <span className="text-sm text-muted-foreground">
           {plural(lines.length, "ligne")} pour {relevant.length} fichiers
         </span>}
@@ -658,19 +636,13 @@ export function DceReview({
             </span>
           </>
         )}
-        {excel && !checked.size && (
-          <span className="text-sm text-muted-foreground">
-            Ouvrez un classeur pour retrouver les feuilles et les lignes repérées. Aucune quantité ajoutée au
-            métré.
-          </span>
-        )}
         {study && !checked.size && relevant.length > 0 && (
           <>
             <Button type="button" size="sm" variant="outline" onClick={() => preview(relevant[0])}>
               <Eye aria-hidden /> Commencer la lecture
             </Button>
             <span className="text-sm text-muted-foreground">
-              Ordre et rôles suggérés selon le lot, les noms et les extraits. Aucune échelle validée.
+              Ordre suggéré. Aucune échelle validée.
             </span>
           </>
         )}
@@ -758,15 +730,12 @@ export function DceReview({
             </Button></>
           ) : !query && filter === "review" && !stats.review
             ? "Toutes les pièces ont été vérifiées."
-            : filter === "basis" && !query ? "Dans Retenues, sélectionnez les pièces à citer puis cliquez sur Retenir pour les valider."
+            : filter === "basis" && !query ? "Aucune pièce validée. Retenez-les depuis « Retenues »."
               : query && filter !== "all" && rows.some(row => row.search.includes(query))
                 ? <Button type="button" variant="link" onClick={() => show("all", true)}>Voir les résultats dans tout le dossier</Button>
                 : "Aucune pièce dans cette vue."}
         </p>
       )}
-      <p className="text-sm text-muted-foreground">
-        Cliquez sur le titre pour consulter la pièce ou ses détails. Tous les originaux sont conservés.
-      </p>
       {active && reader && (
         <DcePreview
           guide={guide}

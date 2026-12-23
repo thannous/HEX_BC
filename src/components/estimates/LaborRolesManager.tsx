@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 
 type LaborRole = Database["public"]["Tables"]["labor_roles"]["Row"];
 
+const INVALID_RATE_MESSAGE = "Taux horaire invalide : deux décimales au plus.";
+
 type LaborRolesManagerProps = {
   roles: LaborRole[];
   isSaving: boolean;
@@ -65,7 +67,7 @@ export function LaborRolesManager({
     const trimmedName = newName.trim();
     const rateCents = parseEuroToCents(newRate.trim() || "0");
     if (rateCents === null || rateCents < 0) {
-      setFormError("Saisissez un taux horaire valide, avec au plus deux décimales.");
+      setFormError(INVALID_RATE_MESSAGE);
       return;
     }
 
@@ -87,7 +89,7 @@ export function LaborRolesManager({
     const trimmedName = draft.name.trim();
     const rateCents = parseEuroToCents(draft.rate.trim() || "0");
     if (rateCents === null || rateCents < 0) {
-      setFormError("Saisissez un taux horaire valide, avec au plus deux décimales.");
+      setFormError(INVALID_RATE_MESSAGE);
       return;
     }
     setFormError(null);
@@ -181,7 +183,7 @@ export function LaborRolesManager({
         aria-label="Rôles main-d'œuvre"
         tabIndex={0}
       >
-        <table className="data-table">
+        <table className="register-table" data-register="atelier">
           <thead>
             <tr>
               <th scope="col">Rôle</th>
@@ -253,7 +255,6 @@ export function LaborRolesManager({
                       <label className="estimate-toggle">
                         <input
                           type="checkbox"
-                          className="accent-primary"
                           checked={active}
                           aria-label={`Rôle ${role.name} actif`}
                           disabled={!canManage || isSaving || !priced}

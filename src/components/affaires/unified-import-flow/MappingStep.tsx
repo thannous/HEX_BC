@@ -18,9 +18,9 @@ import {
   type SuggestionsData,
 } from "./types";
 import { ArrowRightIcon } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { LoadingState } from "@/components/layout/loading-state";
+import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { cn } from "@/lib/utils";
 
 const LazyColumnMapper = dynamic(
   () =>
@@ -146,13 +146,8 @@ export function MappingStep({
 
   if (isLoading) {
     return (
-      <div data-slot="card" className="rounded-card border border-border bg-surface p-8 text-center">
-        <div className="mx-auto flex items-center justify-center gap-2">
-          <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-primary" />
-          <span className="text-sm text-muted-foreground">
-            Analyse des colonnes…
-          </span>
-        </div>
+      <div data-slot="card" className="rounded-card border border-border bg-surface p-card">
+        <LoadingState label="Analyse des colonnes…" />
       </div>
     );
   }
@@ -212,15 +207,11 @@ export function MappingStep({
 
       <div className="flex items-center justify-between">
         {onBack ? (
-          <button type="button" className={cn(buttonVariants({ variant: "outline", size: "md" }))} onClick={onBack}>
-            Retour
-          </button>
+          <Button variant="outline" onClick={onBack}>Retour</Button>
         ) : (
           <div />
         )}
-        <button
-          type="button"
-          className={buttonVariants({ variant: "primary", size: "lg" })}
+        <Button
           disabled={!isMappingValid}
           onClick={() =>
             onNext({
@@ -229,11 +220,9 @@ export function MappingStep({
             })
           }
         >
-          <span className="flex items-center gap-2">
-            Suivant : Aperçu
-            <ArrowRightIcon aria-hidden="true" size={16} />
-          </span>
-        </button>
+          Suivant : Aperçu
+          <ArrowRightIcon aria-hidden="true" size={16} />
+        </Button>
       </div>
     </div>
   );

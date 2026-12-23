@@ -4,9 +4,10 @@ import { useCallback, useRef, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
-import { EstimateSendBlockerList } from "@/components/estimates/EstimateSendBlockers";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { EstimateSendBlockerList, sendBlockersTitle } from "@/components/estimates/EstimateSendBlockers";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { DRAFT_LOCK_HEARTBEAT_INTERVAL_MS } from "@/hooks/useDraftLock";
 import {
@@ -117,7 +118,7 @@ export function EstimateStatusActions({
       };
       try {
         if (typeof updatedAt !== "string" || updatedAt.trim().length === 0) {
-          throw new Error("Le devis n’a pas de jeton de concurrence. Rechargez la page avant de réessayer.");
+          throw new Error("La page n’est plus à jour. Rechargez-la avant de réessayer.");
         }
         const requiresDraftLock = currentStatus === "draft";
         if (requiresDraftLock) {
@@ -219,7 +220,7 @@ export function EstimateStatusActions({
     const providerId = providerMessageId.trim();
     if (!providerId) {
       setError(
-        "Indiquez l'identifiant du message chez le fournisseur avant de marquer l'envoi."
+        "Saisissez l’identifiant du message pour marquer l’envoi."
       );
       return;
     }
@@ -239,12 +240,12 @@ export function EstimateStatusActions({
         }
       );
       if (!response.ok) {
-        setError("Impossible de marquer l'email comme envoyé.");
+        setError("L’e-mail n’a pas pu être marqué comme envoyé. Réessayez.");
         return;
       }
       router.refresh();
     } catch {
-      setError("Impossible de marquer l'email comme envoyé.");
+      setError("L’e-mail n’a pas pu être marqué comme envoyé. Réessayez.");
     } finally {
       setIsPending(false);
     }
@@ -270,24 +271,25 @@ export function EstimateStatusActions({
       {emailDispatchProblem ? (
         <Alert
           variant="warning"
-          className="mt-2 px-4 py-2 text-xs"
+          className="mb-4"
           data-testid="estimate-email-dispatch-problem"
         >
           <AlertDescription>
             <p>
-              Envoi email{" "}
               {emailDispatchProblem.status === "unknown"
-                ? "indéterminé"
-                : "échoué"}
-              {emailDispatchProblem.lastErrorMessage
-                ? ` : ${emailDispatchProblem.lastErrorMessage}`
-                : "."}
+                ? "Envoi par e-mail indéterminé : le message est peut-être parti."
+                : "Envoi par e-mail échoué."}
             </p>
-            <div className="mt-2 flex flex-wrap gap-2">
+            {emailDispatchProblem.lastErrorMessage ? (
+              <Disclosure label="Détail technique">
+                <p className="text-xs break-words">{emailDispatchProblem.lastErrorMessage}</p>
+              </Disclosure>
+            ) : null}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="primary"
-                size="xs"
+                size="sm"
                 disabled={isPending || isRefreshing}
                 onClick={() => {
                   setSendModalMounted(true);
@@ -301,9 +303,9 @@ export function EstimateStatusActions({
                   <Input
                     type="text"
                     size="sm"
-                    className="h-7 w-full max-w-56 text-xs"
-                    placeholder="Identifiant du message fournisseur"
-                    aria-label="Identifiant du message chez le fournisseur email"
+                    className="w-full max-w-56"
+                    placeholder="Identifiant du message"
+                    aria-label="Identifiant du message chez le fournisseur d’e-mail"
                     value={providerMessageId}
                     disabled={isPending}
                     onChange={(event) => setProviderMessageId(event.target.value)}
@@ -311,7 +313,7 @@ export function EstimateStatusActions({
                   <Button
                     type="button"
                     variant="outline"
-                    size="xs"
+                    size="sm"
                     disabled={isPending || providerMessageId.trim().length === 0}
                     onClick={() => void handleMarkEmailSent()}
                   >
@@ -323,11 +325,11 @@ export function EstimateStatusActions({
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
         {showEmailButton && (
           <Button
             type="button"
-            variant="primary"
+            variant="outline"
             size="sm"
             disabled={isPending || isRefreshing}
             onClick={() => {
@@ -337,10 +339,10 @@ export function EstimateStatusActions({
             leftIcon={SEND_ICON}
           >
             {currentStatus === "draft"
-              ? "Envoyer par email"
+              ? "Envoyer par e-mail"
               : currentStatus === "sending"
                 ? "Reprendre l’envoi"
-                : "Renvoyer par email"}
+                : "Renvoyer par e-mail"}
           </Button>
         )}
         {transitions.map((transition) => (
@@ -358,14 +360,16 @@ export function EstimateStatusActions({
         ))}
       </div>
       {displayedError && (
-        <p className="mt-2 text-xs text-danger" role="alert">
+        <p className="mt-2 text-sm text-danger" role="alert">
           {displayedError}
         </p>
       )}
       {sendBlockers && currentStatus === "draft" ? (
-        <Alert variant="warning" className="mt-2 px-4 py-2 text-xs" data-testid="estimate-send-blockers-alert">
+        <Alert variant="warning" className="mt-4" data-testid="estimate-send-blockers-alert">
+          <AlertTitle>{sendBlockersTitle(sendBlockers.length)}</AlertTitle>
           <AlertDescription>
             <EstimateSendBlockerList
+              dense
               flags={sendBlockers}
               approvalReason={approvalReason}
               versionId={versionId}
@@ -377,7 +381,7 @@ export function EstimateStatusActions({
         </Alert>
       ) : null}
       {notice ? (
-        <p className="mt-2 text-xs text-success" role="status">
+        <p className="mt-2 text-sm text-success" role="status">
           {notice}
         </p>
       ) : null}

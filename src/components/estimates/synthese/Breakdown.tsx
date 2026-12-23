@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { EstimateSynthesis, SynthesisLine } from "@/lib/estimates/estimate-synthesis";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import styles from "./synthesis.module.css";
 
 export function number(value: number, digits = 2) {
@@ -30,30 +31,27 @@ function Bar({ value, total, text, color }: { value: number; total: number; text
 
 function Labor({ data, money, selected, select }: Props) {
   return <>
-    <div className={styles.roleScroll}>
-      <table className={styles.roles}>
-        <thead><tr><th>Métier</th><th>Heures de base</th><th>Coût MO</th></tr></thead>
+    {!data.roles.length ? <p className={styles.muted}>Aucune heure de main-d’œuvre renseignée.</p> : <div className={styles.roleScroll}>
+      <table className="register-table">
+        <thead><tr><th>Métier</th><th data-figure>Heures de base</th><th data-figure>Coût MO</th></tr></thead>
         <tbody>{data.roles.map(role =>
-          <tr key={role.id} data-active={role.id === selected}>
+          <tr key={role.id} data-selected={role.id === selected || undefined}>
             <td>
               <Button variant="ghost" size="xs" className="h-auto whitespace-normal px-0 flex-wrap justify-start" type="button" aria-pressed={role.id === selected}
                 onClick={() => select(role.id === selected ? "" : role.id)}>
                 {role.label} <small>{role.rate ? money(role.rate) + "/h" : "Taux à vérifier"}</small>
               </Button>
             </td>
-            <td><Bar value={role.hours} total={data.hours} text={number(role.hours) + " h"} color="var(--brand-blue-light)" /></td>
-            <td><Bar value={role.cents} total={data.labor} text={money(role.cents)} color="var(--success)" /></td>
+            <td data-figure><Bar value={role.hours} total={data.hours} text={number(role.hours) + " h"} color="var(--brand-blue-light)" /></td>
+            <td data-figure><Bar value={role.cents} total={data.labor} text={money(role.cents)} color="var(--success)" /></td>
           </tr>)}</tbody>
-        <tfoot><tr><th>Total</th><td>{number(data.hours)} h</td><td>{money(data.labor)}</td></tr></tfoot>
+        <tfoot><tr><th>Total</th><td data-figure>{number(data.hours)} h</td><td data-figure>{money(data.labor)}</td></tr></tfoot>
       </table>
-    </div>
-    {!data.roles.length && <p className={styles.muted}>Aucune heure de main-d’œuvre renseignée.</p>}
+    </div>}
     <div className={styles.foot}>
       <span>Coûts avant coefficient de vente</span>
       <Disclosure label="Calcul">
-        <p>Les heures de base additionnent l’atelier et le chantier quand ils sont distingués.
-          Les coûts tiennent compte des taux horaires et des coefficients de main-d’œuvre.
-          Sélectionnez un métier pour isoler sa charge.</p>
+        <p>Heures : atelier + chantier. Coûts : taux horaire et coefficient de main-d’œuvre compris.</p>
       </Disclosure>
     </div>
   </>;
@@ -117,13 +115,16 @@ function Donut({ data, view, money, base }: Props & { view: View }) {
 export function Breakdown(props: Props) {
   const [view, setView] = useState<View>("Main-d’œuvre");
   return <section className={styles.card}>
-    <div className={styles.row}>
-      <h2>Répartition</h2>
-      <div role="group" aria-label="Répartition" className={styles.tabs}>
-        {views.map(tab => <Button variant="ghost" size="xs" key={tab} type="button" aria-pressed={view === tab}
-          onClick={() => setView(tab)}>{tab}</Button>)}
+    <Tabs value={view} onValueChange={(next) => setView(next as View)} className={styles.breakdown}>
+      <div className={styles.row}>
+        <h2>Répartition</h2>
+        <TabsList variant="line" aria-label="Répartition" className="group-data-horizontal/tabs:pointer-coarse:h-11">
+          {views.map(tab => <TabsTrigger key={tab} value={tab}>{tab}</TabsTrigger>)}
+        </TabsList>
       </div>
-    </div>
-    {view === "Main-d’œuvre" ? <Labor {...props}/> : <Donut key={view} view={view} {...props}/>}
+      {views.map(tab => <TabsContent key={tab} value={tab} className={styles.view}>
+        {tab === "Main-d’œuvre" ? <Labor {...props}/> : <Donut view={tab} {...props}/>}
+      </TabsContent>)}
+    </Tabs>
   </section>;
 }

@@ -13,10 +13,13 @@ import {
   type CockpitOpenSurfaceEventDetail,
 } from "@/lib/cockpit/events";
 import { AFFAIRE_INTAKE_MAX_BATCH_FILE_BYTES, AFFAIRE_INTAKE_MAX_BATCH_FILES } from "@/lib/affaires/intake-limits";
+import { Alert } from "@/components/ui/alert";
 import { AffaireFileDropSurface } from "./AffaireFileDropSurface";
 import { PlanExportImport } from "./PlanExportImport";
 import type { PlanExportOrigin } from "@/lib/affaires/plan-export-origin";
 import { userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
+import { Button } from "@/components/ui/button";
 import { CheckIcon } from "lucide-react";
 import type { IntakeUploadEvent, IntakeUploadResult } from "./IntakeUploadFeedback";
 
@@ -111,13 +114,13 @@ function extractUploadErrorMessage(payload: unknown, status: number) {
 function validateFile(file: File): string | null {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   if (!AFFAIRE_INTAKE_ALLOWED_EXTENSIONS.includes(ext as (typeof AFFAIRE_INTAKE_ALLOWED_EXTENSIONS)[number])) {
-    return `"${file.name}" : extension .${ext} non supportee.`;
+    return `"${file.name}" : extension .${ext} non prise en charge.`;
   }
   if (file.size <= 0) {
     return `"${file.name}" est vide.`;
   }
   if (file.size > AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES) {
-    return `"${file.name}" depasse ${AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL}.`;
+    return `"${file.name}" dépasse ${AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL}.`;
   }
   return null;
 }
@@ -159,12 +162,12 @@ export function IntakeDropzone({
       setClientErrors(errors);
 
       if (validFiles.length === 0) {
-        setAnnouncement(`${errors.length} fichier${errors.length > 1 ? "s" : ""} rejete${errors.length > 1 ? "s" : ""} localement.`);
+        setAnnouncement(`${plural(errors.length, "fichier refusé", "fichiers refusés")}.`);
         return false;
       }
 
       setState({ phase: "uploading", fileCount: validFiles.length });
-      setAnnouncement(`Upload de ${validFiles.length} fichier${validFiles.length > 1 ? "s" : ""} en cours…`);
+      setAnnouncement(`Envoi de ${plural(validFiles.length, "fichier")}…`);
 
       // Bound each request without imposing an aggregate limit on the selection.
       const batches: File[][] = [];
@@ -199,7 +202,7 @@ export function IntakeDropzone({
           const payload = await response.json().catch(() => null);
           if (!response.ok) throw new Error(extractUploadErrorMessage(payload, response.status));
           const data = extractUploadResponseData(payload);
-          if (!data || data.files.length !== files.length) throw new Error("Réponse upload invalide.");
+          if (!data || data.files.length !== files.length) throw new Error("Réponse d’envoi invalide.");
           results.push(...data.files);
           onUploadEvent?.({ type: "completed", batchId, files: data.files });
           onUploadComplete(data.uploadId);
@@ -220,7 +223,7 @@ export function IntakeDropzone({
         const rejected = results.length - uploaded;
         const parts: string[] = [];
         if (uploaded > 0) parts.push(`${uploaded} téléversé${uploaded > 1 ? "s" : ""}`);
-        if (rejected > 0) parts.push(`${rejected} rejete${rejected > 1 ? "s" : ""}`);
+        if (rejected > 0) parts.push(`${rejected} refusé${rejected > 1 ? "s" : ""}`);
         setAnnouncement(parts.join(", ") + ".");
       }
       return !failures.length && !rejectedFiles.length && results.every(file => file.status === "uploaded");
@@ -295,32 +298,19 @@ export function IntakeDropzone({
                 <CheckIcon className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
               ) : (
                 <span className="shrink-0 text-xs font-medium text-danger">
-                  {file.rejectionReason ?? "Rejete"}
+                  {file.rejectionReason ?? "Refusé"}
                 </span>
               )}
             </div>
           ))}
-          <button
-            type="button"
-            onClick={reset}
-            className="mt-1 text-xs font-medium text-primary hover:underline"
-          >
-            Fermer le resume
-          </button>
+          <Button type="button" variant="ghost" size="sm" onClick={reset}>Fermer le résumé</Button>
         </div>
       )}
 
       {state.phase === "error" && (
-        <div className="mt-2 rounded-control border border-danger/20 bg-error-light px-4 py-2 text-sm text-danger" role="alert">
+        <Alert variant="danger" className="mt-2" action={<Button type="button" variant="outline" size="sm" onClick={reset}>Réessayer</Button>}>
           {state.message}
-          <button
-            type="button"
-            onClick={reset}
-            className="ml-2 text-xs font-medium underline"
-          >
-            Réessayer
-          </button>
-        </div>
+        </Alert>
       )}
 
       {/* Live announcements for screen readers */}

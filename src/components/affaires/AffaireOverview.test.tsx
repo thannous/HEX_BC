@@ -134,7 +134,7 @@ describe("the affaire's overview, from the plan to the price", () => {
     const card = within(progress).getByRole("region", { name: "Du plan au prix" });
     expect(within(card).getByText("Étape 1 sur 7")).toBeVisible();
     expect(steps().map((step) => step.querySelector("[id$='-title']")?.textContent)).toEqual([
-      "Pièces reçues", "Brief à confirmer", "Préparation du métré", "Lecture des plans", "Revue des quantités", "Chiffrage V1", "Remise",
+      "Pièces reçues", "Brief à confirmer", "Préparation du métré", "Lecture des plans", "Revue des quantités", "Devis V1", "Remise",
     ]);
     // The current step leads to its place and says what it asks now, with its action.
     expect(within(card).getByRole("link", { name: "1. Pièces reçues" })).toHaveAttribute("href", `${HUB}?view=dossier`);
@@ -147,7 +147,7 @@ describe("the affaire's overview, from the plan to the price", () => {
     expect(within(total).getByText("—")).toBeVisible();
     expect(within(total).getByText("Aucune ligne chiffrée")).toBeVisible();
     // The study's tools stay folded under the steps, whatever the step.
-    await userEvent.click(within(card).getByText("Choisir la base du devis et les métrés"));
+    await userEvent.click(within(card).getByText("Base du devis et métrés"));
     expect(within(card).getByText("Bases du devis")).toBeVisible();
   });
 
@@ -219,9 +219,9 @@ describe("the affaire's overview, from the plan to the price", () => {
     })} />);
     const total = within(screen.getByRole("region", { name: "Total HT" }));
     expect(total.getByText("Total HT provisoire · V1 brouillon")).toBeVisible();
-    expect(total.getByText("2 lignes sans prix de fourniture")).toBeVisible();
+    expect(total.getByText("2 prix d’achat manquants")).toBeVisible();
     expect(steps()[5]).toHaveTextContent("En cours");
-    expect(within(steps()[5]).getByRole("link", { name: /Chiffrage V1/ })).toBeVisible();
+    expect(within(steps()[5]).getByRole("link", { name: /Devis V1/ })).toBeVisible();
   });
 
   it("opens the estimate from the current chiffrage step, and splits the total where the margin is shown", () => {
@@ -232,7 +232,7 @@ describe("the affaire's overview, from the plan to the price", () => {
         globalCoefficient: 1, discountCents: 0 }, sections: [], versionEvolution: [], currentVersionId: "version-1" },
     })} />);
     const card = screen.getByRole("region", { name: "Du plan au prix" });
-    expect(within(card).getByRole("link", { name: "6. Chiffrage V1" })).toHaveAttribute("href", "/dashboard/estimates/version-1/edit");
+    expect(within(card).getByRole("link", { name: "6. Devis V1" })).toHaveAttribute("href", "/dashboard/estimates/version-1/edit");
     expect(within(card).getByRole("link", { name: "Reprendre le devis" })).toHaveAttribute("href", "/dashboard/estimates/version-1/edit");
     const total = screen.getByRole("region", { name: "Total HT" });
     expect(within(total).getByText(/1\s418,44\s€/)).toBeVisible();
@@ -315,7 +315,7 @@ describe("the points to handle", () => {
     const card = screen.getByRole("region", { name: "Points à traiter" });
     const items = within(within(card).getByRole("list", { name: "Points à traiter" })).getAllByRole("listitem");
     const summary = items.find((item) => item.textContent?.includes(`${criticalOpenCount} point${criticalOpenCount > 1 ? "s" : ""} critique`))!;
-    expect(summary).toHaveTextContent("Traitez d'abord les points qui bloquent la lecture fiable du dossier");
+    expect(summary).toHaveTextContent(/bloque(nt)? la suite du chiffrage/);
     expect(within(summary).getByRole("link", { name: "Ouvrir le registre" }))
       .toHaveAttribute("href", `${HUB}?registerStatus=open&registerSeverity=critical#register`);
   });
@@ -540,8 +540,7 @@ describe("the plan reading, as the takeoff zone says it", () => {
       expect(occurrences(card(), "erminée")).toBe(1);
       expect(card()).not.toHaveTextContent("Lecture terminée");
       expect(card()).not.toHaveTextContent("écart");
-      // Under the row: what validating does and the one action, no title nor sentence restating the row.
-      expect(currentStep()).toHaveTextContent("Les quantités que vous retenez sont ensuite envoyées au devis.");
+      // Under the row: the one action, no title nor sentence restating the row.
       expect(within(currentStep()!).queryByRole("heading")).toBeNull();
       expect(occurrences(card(), "à valider")).toBe(1);
       expect(within(card()).getByRole("link", { name: "Ouvrir la revue" })).toHaveAttribute("href", "/review-read");
@@ -956,7 +955,7 @@ describe("what the overview offers each member", () => {
     expect(within(card).getByText("Étape 3 sur 7")).toBeVisible();
     expect(within(card).queryByRole("link", { name: "Préparer le métré" })).toBeNull();
     expect(within(card).queryByRole("link", { name: "3. Préparation du métré" })).toBeNull();
-    expect(within(card).getByText(/Les plans attendent leur préparation/)).toBeVisible();
+    expect(within(card).getByText("Un membre qui chiffre l’affaire doit préparer les plans.")).toBeVisible();
     unmount();
 
     render(<AffaireOverview {...overviewProps({ ...props, takeoffZone: NEVER_LAUNCHED, readOnlyReview: true })} />);

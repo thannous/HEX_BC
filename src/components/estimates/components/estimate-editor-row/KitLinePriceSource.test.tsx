@@ -145,7 +145,7 @@ describe("KitLinePriceSource", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Source du prix de Tube" }));
     const form = await screen.findByRole("form", { name: "Source du prix de Tube" });
-    expect((await within(form).findByTestId("kit-line-current-tariff-expired")).textContent).toContain("est expiré depuis le 06/12/2026");
+    expect((await within(form).findByTestId("kit-line-current-tariff-expired")).textContent).toContain("expiré le 06/12/2026. La ligne garde son prix");
     expect(within(form).getAllByRole("radio").some((radio) => (radio as HTMLInputElement).checked)).toBe(false);
     expect((within(form).getByRole("button", { name: "Appliquer" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(form).getByRole("button", { name: "Annuler" }));

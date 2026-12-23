@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { CheckCheck, Link2, Plus, Truck } from "lucide-react";
 
 import { useToast } from "@/components/feedback/toast-provider";
+import { EmptyState } from "@/components/layout/empty-state";
 import { SupplyTypeSuppliersDialog } from "@/components/products/SupplyTypeSuppliersDialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -16,6 +17,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import type { MaterialRequestLineAlert } from "@/lib/material-requests/alerts";
 import type { MaterialRequestBlockedLine, MaterialRequestOrderLink } from "@/lib/material-requests/client";
 import type { MaterialRequestLine } from "@/lib/material-requests/contracts";
@@ -145,9 +147,9 @@ function linkHint(
   proposalsOf: MaterialRequestEditorApi["proposalsOf"],
 ): string | null {
   const unlinked = drafts.filter((line) => !line.product_id);
-  if (unlinked.length === 0) return "Rien à rattacher d’un coup : toutes les lignes en brouillon ont un article.";
+  if (unlinked.length === 0) return "Toutes les lignes en brouillon ont un article.";
   if (unlinked.some((line) => proposalsOf(line.id).status !== "ready")) return null;
-  return "Rien à rattacher d’un coup : aucune ligne ne porte une référence ou un nom usuel connus, sans réserve. Rattachez les articles ligne par ligne (« Rattacher », « Chercher ou créer ») ; un nom usuel mémorisé au rattachement sera reconnu ensuite.";
+  return "Aucune référence connue : rattachez les articles ligne par ligne.";
 }
 
 /**
@@ -158,12 +160,12 @@ function supplierHint(lines: readonly MaterialRequestLine[], read: (lineId: stri
   const linked = lines.filter((line) => line.product_id);
   const without = linked.filter((line) => !line.supplier_id);
   if (linked.length === 0) {
-    return { text: "Aucun fournisseur à retenir : un fournisseur se propose une fois l’article de la ligne rattaché.", missing: 0 };
+    return { text: "Fournisseurs proposés une fois les articles rattachés.", missing: 0 };
   }
-  if (without.length === 0) return { text: "Aucun fournisseur à retenir : toutes les lignes rattachées en ont un.", missing: 0 };
+  if (without.length === 0) return { text: "Toutes les lignes rattachées ont un fournisseur.", missing: 0 };
   if (!without.every((line) => read(line.id))) return null;
   return {
-    text: `Aucun fournisseur à retenir : rien n’en propose pour ${without.length > 1 ? `les ${without.length} lignes rattachées` : "la ligne rattachée"} sans fournisseur. Donnez un fournisseur privilégié à la famille de l’article, ou choisissez-le sur la ligne.`,
+    text: `Aucun fournisseur proposé pour ${plural(without.length, "ligne", "lignes")} : choisissez-le sur la ligne ou par famille.`,
     missing: without.length,
   };
 }
@@ -194,6 +196,7 @@ export function MaterialRequestLines({
   orderedLine,
   orderStatusKnown,
   toolbar,
+  onOpenOriginal,
   canEditCatalogue = false,
   canCreateSupplyType = false,
 }: Readonly<{
@@ -205,6 +208,8 @@ export function MaterialRequestLines({
   orderStatusKnown: boolean;
   /** Actions shown beside the lines (original, message, previous requests). */
   toolbar?: ReactNode;
+  /** Opens the original of the request, where its message is split into lines. */
+  onOpenOriginal: () => void;
   /** May set a supply type's preferred supplier here (admins and engineers): the gap is filled in place. */
   canEditCatalogue?: boolean;
   /** May add a supply type while creating the article a line names (admins only). */
@@ -483,7 +488,7 @@ export function MaterialRequestLines({
             <span className="text-sm text-muted-foreground" title="Enregistrez les corrections pour pouvoir valider.">Corrections en cours</span>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {toolbar}
           {canWrite ? (
             <Button ref={addLineButton} type="button" variant={lines.length === 0 ? "primary" : "outline"} size="sm" disabled={busy} onClick={() => void addLine()}>
@@ -532,9 +537,7 @@ export function MaterialRequestLines({
         <Alert variant="warning">
           <AlertDescription>
             <p>
-              {editor.reopenedByRequestChange > 1
-                ? `${editor.reopenedByRequestChange} lignes validées sont repassées en brouillon : elles comptaient sur la matière présumée de la demande, qui vient de changer.`
-                : "1 ligne validée est repassée en brouillon : elle comptait sur la matière présumée de la demande, qui vient de changer."}
+              {plural(editor.reopenedByRequestChange, "ligne repassée", "lignes repassées")} en brouillon : la matière présumée a changé.
             </p>
             <Button type="button" variant="outline" size="sm" className="mt-2" onClick={editor.dismissReopened}>
               Compris
@@ -599,7 +602,7 @@ export function MaterialRequestLines({
         <>
           {/* A sheet of cells on the whole width from 1080 px, cards below it: see `MaterialRequestLineRow`. */}
           <div className={cn(
-            "sheet:rounded-control sheet:border sheet:border-border sheet:bg-surface",
+            "mr-sheet sheet:rounded-control sheet:border sheet:border-border sheet:bg-surface",
             selectAll && "sheet:[--mr-selection-width:2.25rem]",
           )}>
             {/*
@@ -615,7 +618,7 @@ export function MaterialRequestLines({
                 selectAll || sureLinks.length > 0 || proposedSuppliers.length > 0 ? "flex flex-wrap items-center gap-x-2 gap-y-1" : "hidden",
                 "sheet:items-stretch sheet:gap-0 sheet:rounded-t-control sheet:border-b sheet:border-border sheet:bg-surface-subtle sheet:font-medium sheet:text-muted-foreground max-sheet:mb-4",
                 // Stuck under the shell's header, and at the top of the window once the scroll has sent it away.
-                "sheet:sticky sheet:top-(--shell-top-offset) sheet:z-10",
+                "mr-sheet-row sheet:sticky sheet:top-(--shell-top-offset) sheet:z-10",
                 LINE_GRID,
               )}
             >
@@ -653,7 +656,7 @@ export function MaterialRequestLines({
                       <div
                         key={column}
                         className={cn(
-                          "min-w-0 items-center gap-2 max-sheet:contents sheet:flex sheet:border-l sheet:border-border sheet:px-2 sheet:py-2 xl:px-2",
+                          "min-w-0 items-center gap-2 max-sheet:contents sheet:flex sheet:border-l sheet:border-border sheet:px-2 sheet:py-2",
                           at,
                           column === "quantity" && "sheet:justify-end",
                         )}
@@ -661,8 +664,8 @@ export function MaterialRequestLines({
                         <span aria-hidden="true" className="hidden min-w-0 truncate sheet:block">
                           {short ? (
                             <>
-                              <span className="xl:hidden">{short}</span>
-                              <span className="max-xl:hidden">{title}</span>
+                              <span className="2xl:hidden">{short}</span>
+                              <span className="max-2xl:hidden">{title}</span>
                             </>
                           ) : (
                             title
@@ -700,13 +703,11 @@ export function MaterialRequestLines({
 
         </>
       ) : canWrite ? (
-        <div className="rounded-control border border-dashed border-border bg-surface-subtle px-4 py-6 text-center">
-          <p className="text-sm text-muted-foreground">
-            {data.request.source_text?.trim()
-              ? "Découpez le message reçu en lignes (« Découper le texte en lignes », dans l’original) ; ou recopiez la demande ligne par ligne."
-              : "Collez le message du technicien (« Coller un message », dans l’original) pour le découper ; ou recopiez la demande ligne par ligne."}
-          </p>
-        </div>
+        <EmptyState variant="compact" title="Aucune ligne" action={(
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onOpenOriginal}>
+            {data.request.source_text?.trim() ? "Découper le message" : "Coller un message"}
+          </Button>
+        )} />
       ) : null}
       </div>
       </div>
@@ -717,15 +718,12 @@ export function MaterialRequestLines({
           </Button>
         ) : null}
         {linkNothing || (supplierNothing && (drafts.length > 0 || supplierNothing.missing > 0)) ? (
-          <details className="text-xs text-muted-foreground">
-            <summary role="button" className="w-fit cursor-pointer rounded-tag px-1 py-2 font-medium hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-              Détails des propositions
-            </summary>
-            <div className="mt-2 space-y-1">
+          <Disclosure label="Détails des propositions">
+            <div className="space-y-1 text-sm text-muted-foreground">
               {linkNothing ? <p>{linkNothing}</p> : null}
               {supplierNothing ? <p>{supplierNothing.text}</p> : null}
             </div>
-          </details>
+          </Disclosure>
         ) : null}
         {canWrite && linkReport ? (
           <div role="status" className="space-y-1 text-sm text-foreground">

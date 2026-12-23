@@ -168,7 +168,7 @@ describe("EstimateCreationWizard", () => {
       ).toBeDisabled();
     });
     expect(
-      screen.getByText(/Aucun modèle disponible actuellement/),
+      screen.getByText("Aucun modèle disponible."),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Créer le chiffrage/ }));

@@ -306,9 +306,9 @@ describe("EstimateSendGatingDialog", () => {
   it("withholds the override while a « Non chiffrée » line is still to classify", () => {
     renderDialog([flag("missing_price", "Prix manquant"), flag("not_priced_unclassified", "Lignes non chiffrées à classer")]);
     expect(screen.queryByRole("button", { name: "Forcer l'envoi" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Les lignes non chiffrées se classent avant l'envoi/)).toBeInTheDocument();
+    expect(screen.getByText(/Forçage indisponible : il reste une ligne à classer/)).toBeInTheDocument();
     // TI-682, lot C, PR 4: the honest way out is named.
-    expect(screen.getByText(/un administrateur déclare la réserve sur la ligne/)).toBeInTheDocument();
+    expect(screen.getByText(/un administrateur y déclare une réserve/)).toBeInTheDocument();
   });
   // TI-682, lot C (D25): an excluded necessary service says why before it leaves. The send window lists the lines and
   // takes the reason on the spot; no override is offered while one remains.
@@ -342,7 +342,7 @@ describe("EstimateSendGatingDialog", () => {
     it("withholds the override and names each line by its title and status", () => {
       renderReasonDialog();
       expect(screen.queryByRole("button", { name: "Forcer l'envoi" })).not.toBeInTheDocument();
-      expect(screen.getByText(/Les lignes exclues après « Non chiffrée » se justifient avant l'envoi/)).toBeInTheDocument();
+      expect(screen.getByText(/Forçage indisponible : il reste .* un motif/)).toBeInTheDocument();
       expect(screen.getByTestId("estimate-send-gating-status-reason-line")).toHaveTextContent("Calorifuge des réseaux");
       expect(screen.getByText("Hors lot")).toBeInTheDocument();
       expect(screen.getByText(/jamais transmis au client/)).toBeInTheDocument();
@@ -441,7 +441,7 @@ describe("EstimateSendGatingDialog", () => {
       renderReserveDialog([flag("missing_price", "Prix manquant"), limits], open);
       expect(screen.queryByRole("button", { name: "Forcer l'envoi" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled();
-      expect(screen.getByText(/le forçage n'est pas proposé tant que les précisions sont vides/)).toBeInTheDocument();
+      expect(screen.getByText(/Forçage indisponible : il reste .* une précision à écrire/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Rédiger les précisions" }));
       expect(open).toHaveBeenCalledTimes(1);
     });

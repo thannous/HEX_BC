@@ -104,9 +104,9 @@ function SupplierResponse({ batch, recipient: r, editable, today, patch, scope, 
     patch({ internalNote: value });
   }
   return <fieldset aria-label={r.supplier}
-    className="@container/supplier min-w-0 space-y-2 rounded-card border border-brand-blue/35 bg-surface px-4 pb-2 shadow-sm focus-within:border-brand-blue focus-within:ring-1 focus-within:ring-brand-blue">
-    <div className="-mx-4 flex flex-wrap items-center gap-2 rounded-t-[inherit] border-b border-brand-blue/15 bg-brand-blue/5 px-4 py-2">
-        <h4 className="mr-auto min-w-0 break-words font-semibold text-brand-blue">{r.supplier}</h4>
+    className="@container/supplier min-w-0 space-y-2 rounded-card border border-border bg-surface px-4 pb-2">
+    <div className="-mx-4 flex flex-wrap items-center gap-2 border-b border-border-subtle px-4 py-2">
+        <h4 className="mr-auto min-w-0 break-words font-semibold">{r.supplier}</h4>
         {summary.total !== null && <strong className="text-sm tabular-nums">{formatCurrency(summary.total, batch.currency)} HT hors frais</strong>}
         <span className="text-xs tabular-nums text-muted-foreground">{summary.answered}/{summary.requested} prix</span>
         <Badge variant={expired ? "danger" : complete ? "success" : summary.answered ? "info" : "neutral"}>
@@ -304,7 +304,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
       {(!recipient.requested || doc) && <Disclosure label="Aperçu et exports" folds={!!recipient.requested} className="self-start">
       <section className="min-w-0 space-y-4 rounded-card border border-border bg-surface p-4">
         <h3 className="font-semibold">Aperçu fournisseur</h3>
-        <p className="text-xs text-muted-foreground">Brouillon MergeOne à copier dans votre messagerie. Aucun envoi depuis cette page.</p>
+        <p className="text-xs text-muted-foreground">À copier dans votre messagerie : rien n’est envoyé d’ici.</p>
         {doc && <><p className="break-words font-medium">{doc.subject}</p>
           {doc.address && <p className="break-all text-sm">À {doc.address}</p>}
           <Button type="button" variant="ghost" disabled={!editable} onClick={async () => {
@@ -314,7 +314,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
         {doc ? <pre className="whitespace-pre-wrap break-words rounded-control border border-border p-4 font-sans"
           data-testid="supply-consultation-preview">{doc.parts.map((line, i) =>
             <span key={i}>{i > 0 && "\n"}{doc.headings.includes(i) ? <u>{line}</u> : line}</span>)}</pre>
-          : <p role="alert">Vérifiez le destinataire, la date, les désignations et les caractéristiques. Retirez les mentions de prix, de marge ou de concurrents.</p>}
+          : <p role="alert">Vérifiez le destinataire et la date. Relisez le texte et retirez prix, marge et concurrents.</p>}
         {doc?.logo && <Image src={doc.logo} width={140} height={60} unoptimized alt="Logo de signature" className="h-auto" />}
         <Button type="button" variant="outline" disabled={!message || !editable || recipient.deadline < today} onClick={async () => {
           if (!message || !await ready()) return;
@@ -328,7 +328,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
             setCopied("Brouillon copié."); }
           catch { setCopied("Copie indisponible. Sélectionnez le texte de l’aperçu."); }
         }}>Copier le brouillon</Button>
-        {doc && !doc.token && <p role="status">Pour exporter cet ancien brouillon en Excel, ouvrez Besoins, revoyez la sélection et confirmez une nouvelle version.</p>}
+        {doc && !doc.token && <p role="status">Ancien brouillon : confirmez une nouvelle version dans Besoins pour l’exporter.</p>}
         <Button type="button" variant="outline" disabled={!doc?.token || !message || !editable || recipient.deadline < today}
           onClick={() => void excel()}>Exporter Excel</Button>
         <Button type="button" variant="outline" disabled={!doc || !editable || recipient.deadline < today}

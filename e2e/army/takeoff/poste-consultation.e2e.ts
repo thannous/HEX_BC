@@ -125,7 +125,7 @@ armyTest("TI834 les deux plans alimentent les demandes séparées et une révisi
     await expect(preview).toContainText("PN16");
     await dialog.getByRole("button", "Réponses et comparaison", { exact: true }).tap();
     await expect(dialog.getByLabel("Prix HT de " + title + " chez Négoce B", { exact: true })).toHaveValue("");
-    await dialog.getByRole("checkbox", /Conserver les brouillons/).check();
+    await dialog.getByRole("checkbox", /Garder brouillons et offres/).check();
     await expect(dialog).toContainText("Consultation enregistrée sur votre compte.");
     // Simulate a second device with the same authenticated user and no consultation cache.
     await browser.evaluate(() => {
@@ -136,7 +136,7 @@ armyTest("TI834 les deux plans alimentent les demandes séparées et une révisi
     });
     await browser.reload();
     await open();
-    await expect(dialog.getByRole("checkbox", /Conserver les brouillons/)).not.toBeChecked();
+    await expect(dialog.getByRole("checkbox", /Garder brouillons et offres/)).not.toBeChecked();
     await dialog.getByRole("button", "Brouillons", { exact: true }).tap();
     await dialog.getByLabel("Historique des consultations", { exact: true }).selectOption({ value: "0" });
     await expect(preview).toContainText("80 ml");

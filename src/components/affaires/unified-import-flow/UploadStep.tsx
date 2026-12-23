@@ -16,7 +16,8 @@ import {
   type IntakeDpgfCandidate,
 } from "./types";
 import { UploadIcon } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { LoadingState } from "@/components/layout/loading-state";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
@@ -269,19 +270,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
     <div className="space-y-4">
       {waitingForParse ? (
         <div data-slot="card" className="rounded-card border border-border bg-surface p-card">
-          <div className="flex items-center gap-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-primary/10">
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-foreground">
-                Traitement en cours…
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Le serveur analyse votre fichier. Cela peut prendre quelques secondes.
-              </p>
-            </div>
-          </div>
+          <LoadingState label="Analyse du fichier…" />
         </div>
       ) : (
         <div data-slot="card" className="rounded-card border border-border bg-surface p-card">
@@ -381,33 +370,16 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
                 >
                   Changer de fichier
                 </button>
-                <button
-                  type="button"
-                  className={buttonVariants({ variant: "primary", size: "md" })}
-                  onClick={() => void handleSubmit()}
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? (
-                    <span className="flex items-center gap-2">
-                      <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-on-dark/30 border-t-on-dark" />
-                      Import…
-                    </span>
-                  ) : (
-                    "Lancer l'import"
-                  )}
-                </button>
+                <Button loading={isSubmitting} onClick={() => void handleSubmit()}>
+                  {isSubmitting ? "Import…" : "Lancer l'import"}
+                </Button>
               </div>
             </div>
           )}
 
           {selectedFile && getFileExtension(selectedFile.name) === "pdf" && !fileError ? (
             isReviewingPdf ? (
-              <div className="mt-4 rounded-control border border-primary bg-primary/5 px-4 py-4">
-                <div className="flex items-center gap-4 text-sm text-foreground-secondary">
-                  <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
-                  Détection des tableaux puis validation explicite…
-                </div>
-              </div>
+              <LoadingState className="mt-4" label="Détection des tableaux puis validation explicite…" />
             ) : pdfReview ? (
               <div className="mt-4">
                 <TabularPdfReviewPanel
@@ -477,7 +449,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
           <div className="h-2 w-full overflow-hidden rounded-full bg-border">
             {uploadProgress !== null ? (
               <div
-                className="h-full rounded-full bg-primary transition-all duration-300"
+                className="h-full rounded-full bg-primary transition-[width] duration-200 ease-out motion-reduce:transition-none"
                 style={{ width: `${uploadProgress}%` }}
               />
             ) : (

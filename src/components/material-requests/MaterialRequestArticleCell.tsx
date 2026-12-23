@@ -57,7 +57,7 @@ export function learnableWords(words: string | null, article?: Pick<MaterialRequ
 }
 
 /** What a usual name does, said under the choice that teaches it. */
-export const LEARN_ALIAS_HINT = "Pour toute l’équipe : les prochaines demandes qui l’écrivent proposeront cet article.";
+export const LEARN_ALIAS_HINT = "Reconnu ensuite dans les demandes de toute l’équipe.";
 
 /** « Mémoriser « coude 90 » comme nom usuel »: unchecked unless the office checks it. */
 export function LearnAliasChoice({
@@ -135,7 +135,7 @@ export function IncompleteArticle({
   }
   return (
     <div className="space-y-1 text-xs text-muted-foreground">
-      <p>{`Fiche de l’article sans ${missing.join(" ni ")} : complétez-la une fois, les prochaines lignes la reprendront.`}</p>
+      <p>{`Fiche de l’article sans ${missing.join(" ni ")}.`}</p>
       <Link href={sheetHref} className={linkClass}>
         Compléter la fiche de l’article
       </Link>

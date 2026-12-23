@@ -32,8 +32,8 @@ function getTeamARegisterSection(ui: NativeUi) {
 // The study panel (status, hero and dominant action) is folded under the steps « Du plan au prix ».
 async function openTeamAStudyPanel(ui: NativeUi) {
  await expect(ui.getByRole("region", { name: "Du plan au prix" })).toBeVisible();
- const studyPanel = ui.locator("details").filter({ has: ui.getByText("Choisir la base du devis et les métrés", { exact: true }) });
- await studyPanel.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
+ const studyPanel = ui.locator('[data-slot="disclosure"]').filter({ has: ui.getByRole("button", { name: "Base du devis et métrés", exact: true }) });
+ await studyPanel.getByRole("button", { name: "Base du devis et métrés", exact: true }).click();
  await expect(studyPanel.getByRole("region", { name: "Base du devis", exact: true })).toBeVisible();
  return studyPanel;
 }

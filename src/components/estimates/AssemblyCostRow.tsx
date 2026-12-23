@@ -396,18 +396,18 @@ export function AssemblyCostRow({
             </NativeSelect>
           )}
           {reason("supply_reason") === "third" &&
-            <span>Pose conservée. Les autres fournitures restent à notre charge.</span>}
+            <span>Pose conservée ; les autres fournitures restent à notre charge.</span>}
         </div>
       )}
       {isArticleToChooseLine(counted) && (
         <p className={style.notice}>
-          Article à choisir : liez la ligne à un article du catalogue ou saisissez son coût.
+          Choisissez un article du catalogue ou saisissez un coût.
         </p>
       )}
       {hoursNote && <p className={style.notice}>{hoursNote}</p>}
       {item.articleRoleNotTaken && !item.laborRoleId && (
         <p className={style.notice}>
-          Rôle de main-d’œuvre de l’article non repris. Choisissez un rôle dans votre liste.
+          Rôle de l’article non repris. Choisissez-en un dans la liste.
         </p>
       )}
       <div hidden={!detail} id={id + "-detail"} className={style.detail}>
@@ -497,8 +497,8 @@ export function AssemblyCostRow({
             <p>{article ? "Prix de référence" : "Prix saisi"} × quantité × K FO {PRECISE_FORMAT.format(cost.kFo)} · {kFoOrigin}.</p>
             <p>
               {manual
-                ? "K FO manuel conservé au devis. Effacez le coefficient pour revenir au mode automatique."
-                : "Le devis utilise cette base sauf si le transport ou une préférence du chiffreur change le coefficient."}
+                ? "K FO manuel. Effacez-le pour revenir à l’automatique."
+                : "Base du devis, sauf transport ou préférence du chiffreur."}
             </p>
             {family ? (
               <p>

@@ -64,10 +64,10 @@ describe("BriefTakeoffPreparation", () => {
   it("names the pieces that wait for their analysis before the launch, with the way to the documents", async () => {
     const onOpenDocuments = vi.fn();
     show(BRIEF_REVIEW_SECTIONS, vi.fn(), vi.fn(), true, { waitingPieces: ["Réseau fictif.pdf"], onOpenDocuments });
-    const notice = await screen.findByText(/« Réseau fictif\.pdf » est encore à classer dans le dossier\./);
+    const notice = await screen.findByText(/« Réseau fictif\.pdf » reste à classer\./);
     expect(notice).toBeVisible();
     // The band above no longer says the brief can be confirmed, just over the piece that refuses it.
-    expect(screen.getByText("Le brief se confirme une fois les pièces du dossier classées ou retirées.")).toBeVisible();
+    expect(screen.getByText("Classez ou retirez les pièces du dossier pour confirmer le brief.")).toBeVisible();
     expect(screen.queryByText("Le brief sera confirmé au lancement.")).not.toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Ouvrir les documents" }));
     expect(onOpenDocuments).toHaveBeenCalledTimes(1);

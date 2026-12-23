@@ -13,12 +13,15 @@ import { PageLayout } from "@/components/layout/page-layout";
 import { PageTabs } from "@/components/layout/page-tabs";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
-import { Card } from "@/components/ui/card";
+import { NotFilled } from "@/components/ui/not-filled";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
+import { registerColumnTells } from "@/components/ui/register-columns";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
+import { plural } from "@/lib/text/plural";
 import { IconButton } from "@/components/ui/icon-button";
 import { TableFilterBar } from "@/components/TableFilterBar";
 import type { SortOption } from "@/components/TableFilterBar";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -71,8 +74,6 @@ const EMPTY_FORM: DeliverySiteFormState = {
   contact_name: "",
   contact_phone: "",
 };
-
-const TABLE_COLUMNS = 6;
 
 const NO_ACTIVE_COMPANY_MESSAGE = "Aucune entreprise active : les chantiers ne peuvent pas être chargés.";
 
@@ -244,18 +245,46 @@ export default function SitesPage() {
   // Without an active company nothing is read and nothing could be saved: say so instead of an empty directory.
   const noActiveCompany = !tenantId;
   const emptyTitle = sites.length === 0 ? "Aucun chantier" : "Aucun résultat";
-  const emptyDescription = sites.length === 0 ? undefined : "Modifiez vos filtres pour voir plus de résultats.";
   const emptyIcon = sites.length === 0 ? <MapPinIcon /> : <SearchIcon />;
+
+  // A column nobody filled says nothing: read over the whole list, never over a search.
+  const shows = {
+    code: registerColumnTells(sites.map((site) => site.project_code)),
+    city: registerColumnTells(sites.map((site) => site.city)),
+    contact: registerColumnTells(sites.map((site) => site.contact_name)),
+    phone: registerColumnTells(sites.map((site) => site.contact_phone)),
+  };
+  const columnCount = 2 + Object.values(shows).filter(Boolean).length;
+
+  const siteName = (site: DeliverySite) => (
+    <Button
+      type="button"
+      variant="link"
+      aria-label={`Modifier ${site.name}`}
+      className="min-h-11! justify-start text-start [font-size:inherit] font-semibold whitespace-normal text-foreground md:min-h-0! md:pointer-coarse:min-h-11!"
+      onClick={() => openEditForm(site)}
+    >
+      {site.name}
+    </Button>
+  );
+
+  const siteActions = (site: DeliverySite) => (
+    <RowActionsMenu
+      name={site.name}
+      actions={[
+        { label: "Modifier", icon: <PencilIcon />, onSelect: () => openEditForm(site) },
+        { label: "Supprimer", icon: <TrashIcon />, destructive: true, onSelect: () => void onDelete(site) },
+      ]}
+    />
+  );
 
   const header = (
     <PageHeader
       title="Chantiers"
+      context={sites.length ? plural(sites.length, "chantier") : undefined}
       actions={
         <>
           <Button
-            variant="primary"
-            size="lg"
-            className="min-h-11 flex-1 sm:flex-none"
             leftIcon={<PlusIcon aria-hidden="true" />}
             onClick={openCreateForm}
             disabled={noActiveCompany}
@@ -264,8 +293,7 @@ export default function SitesPage() {
           </Button>
           <IconButton
             variant="outline"
-            size="icon-lg"
-            className="size-11"
+            size="icon"
             label={isValidating ? "Actualisation en cours" : "Actualiser les chantiers"}
             disabled={isValidating || noActiveCompany}
             onClick={() => void mutate()}
@@ -398,19 +426,18 @@ export default function SitesPage() {
         </DialogContent>
       </Dialog>
 
-      <TableFilterBar
-        data={sites}
-        onDataChange={setDisplayedSites}
-        search={{
-          placeholder: "Rechercher par nom, code projet ou ville…",
-          fields: ["name", "project_code", "city"],
-        }}
-        sortOptions={SITES_SORT_OPTIONS}
-        resultCountLabel="chantiers"
-        showResultCount
-      />
-
-      <Card className="overflow-hidden">
+      <RegisterCard flush aria-label="Chantiers">
+        <TableFilterBar
+          data={sites}
+          onDataChange={setDisplayedSites}
+          search={{
+            placeholder: "Rechercher par nom, code projet ou ville…",
+            fields: ["name", "project_code", "city"],
+          }}
+          sortOptions={SITES_SORT_OPTIONS}
+          resultCountLabel="chantiers"
+          showResultCount={displayedSites.length !== sites.length}
+        />
         <h2 className="sr-only" id="section-liste-des-chantiers">Liste des chantiers</h2>
         {loadError ? (
           <div className="p-4">
@@ -418,157 +445,87 @@ export default function SitesPage() {
           </div>
         ) : null}
 
-        <div className="xl:hidden" role="region" aria-labelledby="section-liste-des-chantiers">
+        <div className="md:hidden" role="region" aria-labelledby="section-liste-des-chantiers">
           {isLoading ? (
             <LoadingState label="Chargement des chantiers…" />
           ) : displayedSites.length === 0 ? (
-            <EmptyState
-              variant="plain"
-              icon={emptyIcon}
-              title={emptyTitle}
-              description={emptyDescription}
-            />
+            <EmptyState variant="plain" icon={emptyIcon} title={emptyTitle} />
           ) : (
-            <ul className="grid gap-4 p-4 sm:p-4 lg:grid-cols-2">
+            <ul className="divide-y divide-border-subtle">
               {displayedSites.map((site) => (
-                <li key={site.id} className="min-w-0 rounded-control border border-border bg-surface p-4">
-                  <div className="flex min-w-0 items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <h3 className="break-words font-semibold text-foreground">{site.name}</h3>
-                      {site.city ? <p className="mt-1 text-sm text-muted-foreground">{site.city}</p> : null}
-                    </div>
-                    {site.project_code ? (
-                      <Badge variant="accent" className="max-w-[45%]">
-                        <span className="truncate">{site.project_code}</span>
-                      </Badge>
-                    ) : null}
-                  </div>
-
-                  <div className="mt-4 space-y-2 text-sm empty:hidden">
-                    {site.contact_name ? (
-                      <p className="text-foreground-secondary">
-                        <span className="font-medium text-foreground">Contact :</span>{" "}
-                        {site.contact_name}
-                      </p>
-                    ) : null}
+                <li key={site.id} className="flex min-w-0 items-start gap-2 px-6 py-2">
+                  <div className="min-w-0 flex-1 py-2 text-sm">
+                    <h3 className="break-words">{siteName(site)}</h3>
+                    {site.project_code ? <p className="typo-data mt-1">{site.project_code}</p> : null}
+                    {site.city ? <p className="mt-1 text-muted-foreground">{site.city}</p> : null}
+                    {site.contact_name ? <p className="mt-1 text-foreground-secondary">{site.contact_name}</p> : null}
                     {site.contact_phone ? (
-                      <a
-                        href={`tel:${site.contact_phone}`}
-                        className="block break-all text-primary hover:underline"
-                      >
+                      <a href={`tel:${site.contact_phone}`} className="mt-1 block break-all text-primary hover:underline">
                         {site.contact_phone}
                       </a>
                     ) : null}
                   </div>
-
-                  <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle pt-4">
-                    <Button
-                      variant="outline"
-                      size="md"
-                      aria-label={`Modifier ${site.name}`}
-                      onClick={() => openEditForm(site)}
-                    >
-                      Modifier
-                    </Button>
-                    <Button
-                      variant="danger"
-                      size="md"
-                      aria-label={`Supprimer ${site.name}`}
-                      onClick={() => void onDelete(site)}
-                    >
-                      Supprimer
-                    </Button>
-                  </div>
+                  {siteActions(site)}
                 </li>
               ))}
             </ul>
           )}
         </div>
 
-        <div
-          className="relative hidden overflow-x-auto xl:block"
-          role="region"
-          aria-label="Liste des chantiers"
-          tabIndex={0}
-        >
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Nom</th>
-                <th scope="col">Code projet</th>
-                <th scope="col">Ville</th>
-                <th scope="col">Contact</th>
-                <th scope="col">Téléphone</th>
-                <th scope="col" className="text-right">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
+        <div className="register-table-frame hidden md:block">
+          <RegisterTableScroll label="Liste des chantiers">
+            <table className="register-table" data-register="synthese">
+              <thead>
                 <tr>
-                  <td colSpan={TABLE_COLUMNS} className="p-0">
-                    <LoadingState label="Chargement des chantiers…" />
-                  </td>
+                  <th scope="col">Nom</th>
+                  {shows.code && <th scope="col">Code projet</th>}
+                  {shows.city && <th scope="col">Ville</th>}
+                  {shows.contact && <th scope="col" data-fold-below="60">Contact</th>}
+                  {shows.phone && <th scope="col">Téléphone</th>}
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ) : displayedSites.length === 0 ? (
-                <EmptyTableRow
-                  colSpan={TABLE_COLUMNS}
-                  icon={emptyIcon}
-                  title={emptyTitle}
-                  description={emptyDescription}
-                />
-              ) : (
-                displayedSites.map((site) => (
-                  <tr key={site.id}>
-                    <td className="font-semibold text-foreground">{site.name}</td>
-                    <td>
-                      {site.project_code ? (
-                        <Badge variant="accent">{site.project_code}</Badge>
-                      ) : (
-                        "-"
-                      )}
-                    </td>
-                    <td>{site.city ?? "-"}</td>
-                    <td>{site.contact_name ?? "-"}</td>
-                    <td>
-                      {site.contact_phone ? (
-                        <a href={`tel:${site.contact_phone}`} className="text-primary hover:underline">
-                          {site.contact_phone}
-                        </a>
-                      ) : (
-                        "-"
-                      )}
-                    </td>
-                    <td className="text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          aria-label={`Modifier ${site.name}`}
-                          leftIcon={<PencilIcon aria-hidden="true" />}
-                          onClick={() => openEditForm(site)}
-                        >
-                          Modifier
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          aria-label={`Supprimer ${site.name}`}
-                          leftIcon={<TrashIcon aria-hidden="true" />}
-                          onClick={() => void onDelete(site)}
-                        >
-                          Supprimer
-                        </Button>
-                      </div>
+              </thead>
+              <tbody>
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={columnCount} className="p-0">
+                      <LoadingState label="Chargement des chantiers…" />
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : displayedSites.length === 0 ? (
+                  <EmptyTableRow colSpan={columnCount} icon={emptyIcon} title={emptyTitle} />
+                ) : (
+                  displayedSites.map((site) => (
+                    <tr key={site.id}>
+                      <td className="whitespace-normal">
+                        {siteName(site)}
+                        {site.contact_name ? (
+                          <p data-unfold-below="60" className="pb-2 text-xs text-muted-foreground">{site.contact_name}</p>
+                        ) : null}
+                      </td>
+                      {shows.code && <td className="typo-data">{site.project_code || <NotFilled />}</td>}
+                      {shows.city && <td>{site.city || <NotFilled />}</td>}
+                      {shows.contact && <td data-fold-below="60">{site.contact_name || <NotFilled />}</td>}
+                      {shows.phone && (
+                        <td>
+                          {site.contact_phone ? (
+                            <a href={`tel:${site.contact_phone}`} className="text-primary hover:underline">
+                              {site.contact_phone}
+                            </a>
+                          ) : <NotFilled />}
+                        </td>
+                      )}
+                      <td className="text-right">{siteActions(site)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </RegisterTableScroll>
         </div>
-      </Card>
+      </RegisterCard>
     </PageLayout>
   );
 }

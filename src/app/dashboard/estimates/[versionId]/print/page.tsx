@@ -142,7 +142,7 @@ export default async function PrintEstimatePage({
     return <section className="mx-auto my-8 max-w-3xl space-y-4">
       <h1 className="text-xl font-bold">{preliminary ? "Préchiffrage" : "Devis"} V{version.version_number}</h1>
       {verified?.valid ? <>
-        <p>Ce document a été émis avec une annexe. Pour retrouver toutes les pages, imprimez le PDF original.</p>
+        <p>Émis avec une annexe : imprimez le PDF original pour avoir toutes les pages.</p>
         <EstimatePrintLayoutButton versionId={versionId} revision={version.content_revision} initialLayout={previewLayout.layout} locked />
       </> : <p>La copie émise ne peut pas être vérifiée. L’impression est indisponible.</p>}
     </section>;

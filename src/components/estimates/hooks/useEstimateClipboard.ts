@@ -102,7 +102,7 @@ const CLIPBOARD_TARGET_FIELD_LABELS: Record<ClipboardMappingTarget, string> = {
   h_mo_per_unit: "Heures MO par unité (h/u)",
   control_unit_price: "Prix Unitaire (contrôle, non collé)",
   // Sub-lot 2.8: OPTIMA « Taux horaire », the rate that chooses the labour role of a v3 paste.
-  hourly_rate: "Taux horaire (non collé ; choisit le rôle MO d’un devis au moteur 3)",
+  hourly_rate: "Taux horaire (non collé ; sert à choisir le rôle MO)",
 };
 
 function isTextEditingTarget(target: EventTarget | null) {
@@ -247,7 +247,7 @@ export function useEstimateClipboard({
       default:
         return {
           value: "", options: [{ value: "", label: "Choisir un rôle" }, ...options], blocking: true,
-          message: "Choisissez le rôle MO des lignes collées : aucun rôle unique au taux horaire collé.",
+          message: "Choisissez le rôle MO des lignes collées : aucun ne correspond au taux.",
         };
     }
   }, [pasteLaborRoleResolution, v3Paste]);

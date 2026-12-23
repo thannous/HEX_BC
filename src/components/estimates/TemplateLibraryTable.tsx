@@ -1,72 +1,74 @@
 "use client";
 
-import { LayoutTemplateIcon } from "lucide-react";
+import Link from "next/link";
 
 import { TemplateActionMenu } from "@/components/estimates/TemplateActionMenu";
-import reading from "@/components/estimates/estimate-reading.module.css";
-import { EmptyTableRow } from "@/components/layout/empty-state";
+import { EmptyState } from "@/components/layout/empty-state";
+import { buttonVariants } from "@/components/ui/button";
+import { OneLine } from "@/components/ui/one-line";
+import { RegisterTableScroll } from "@/components/ui/register-card";
 import type { EstimateTemplateSummary } from "@/lib/estimates/templates-client";
+import { formatDay } from "@/lib/format/fr";
 
 type TemplateLibraryTableProps = {
   templates: EstimateTemplateSummary[];
+  /** The search that left nothing, when there is one. */
+  searched: boolean;
   busyTemplateId: string | null;
   onRename: (template: EstimateTemplateSummary) => void;
   onDuplicate: (template: EstimateTemplateSummary) => void;
   onDelete: (template: EstimateTemplateSummary) => void;
 };
 
-function formatDate(dateIso: string) {
-  const parsed = new Date(dateIso);
-  if (Number.isNaN(parsed.getTime())) return "-";
-  const day = String(parsed.getDate()).padStart(2, "0");
-  const month = String(parsed.getMonth() + 1).padStart(2, "0");
-  const year = parsed.getFullYear();
-  return `${day}/${month}/${year}`;
-}
-
 export function TemplateLibraryTable({
   templates,
+  searched,
   busyTemplateId,
   onRename,
   onDuplicate,
   onDelete,
 }: TemplateLibraryTableProps) {
+  if (templates.length === 0) {
+    return searched ? (
+      <EmptyState variant="plain" title="Aucun modèle ne correspond" />
+    ) : (
+      <EmptyState
+        variant="plain"
+        title="Aucun modèle"
+        description="Depuis un chiffrage : « Plus d’actions », puis « Sauvegarder comme modèle »."
+        action={<Link href="/dashboard/estimates/list" className={buttonVariants({ variant: "outline" })}>Voir les chiffrages</Link>}
+      />
+    );
+  }
   return (
-    <div
-      className={reading.libraryViewport}
-      role="region"
-      aria-label="Modèles de chiffrage"
-      tabIndex={0}
-    >
-      <table className={reading.libraryTable} role="table">
-        <thead role="rowgroup">
-          <tr role="row">
-            <th scope="col" role="columnheader">Nom</th>
-            <th scope="col" role="columnheader">Description</th>
-            <th scope="col" role="columnheader">Lignes</th>
-            <th scope="col" role="columnheader">Créé le</th>
-            <th scope="col" role="columnheader">Actions</th>
+    <RegisterTableScroll label="Modèles de chiffrage" className="register-table-frame">
+      <table className="register-table" data-register="synthese">
+        <thead>
+          <tr>
+            <th scope="col">Nom</th>
+            <th scope="col" data-fold-below="48">Description</th>
+            <th scope="col" data-figure>Lignes</th>
+            <th scope="col">Créé le</th>
+            <th scope="col"><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
-        <tbody role="rowgroup">
-          {templates.length === 0 ? (
-            <EmptyTableRow
-              colSpan={5}
-              icon={<LayoutTemplateIcon />}
-              title="Aucun modèle disponible"
-            />
-          ) : (
-            templates.map((template) => (
-              <tr key={template.id} className={reading.libraryRow} role="row">
-                <td role="cell">
-                  <div className="font-semibold text-foreground">{template.name}</div>
+        <tbody>
+          {templates.map((template) => {
+            const description = template.description?.trim();
+            return (
+              <tr key={template.id}>
+                <td className="font-medium text-foreground">
+                  {template.name}
+                  {description ? (
+                    <p data-unfold-below="48" className="text-xs font-normal text-muted-foreground">{description}</p>
+                  ) : null}
                 </td>
-                <td role="cell" className="text-foreground-secondary">
-                  {template.description?.trim() || "-"}
+                <td data-fold-below="48" className="max-w-96 text-foreground-secondary">
+                  <OneLine>{description || "—"}</OneLine>
                 </td>
-                <td role="cell" className="tabular-nums" data-label="Lignes">{template.itemCount}</td>
-                <td role="cell" data-label="Créé le" className="whitespace-nowrap">{formatDate(template.createdAt)}</td>
-                <td role="cell">
+                <td data-figure>{template.itemCount}</td>
+                <td className="typo-data whitespace-nowrap">{formatDay(template.createdAt)}</td>
+                <td className="text-end">
                   <TemplateActionMenu
                     itemName={template.name}
                     disabled={busyTemplateId === template.id}
@@ -76,10 +78,10 @@ export function TemplateLibraryTable({
                   />
                 </td>
               </tr>
-            ))
-          )}
+            );
+          })}
         </tbody>
       </table>
-    </div>
+    </RegisterTableScroll>
   );
 }

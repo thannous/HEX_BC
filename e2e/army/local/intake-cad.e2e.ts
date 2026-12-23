@@ -377,7 +377,7 @@ armyTest("CAD03 converts a DWG of the dossier and reads it: layers, quantities a
 
   await screen.getByRole("button", "Calques et quantités", { exact: true }).click();
   await expect(screen.getByRole("heading", "Quantités lues", { exact: true })).toBeVisible();
-  await expect(screen.getByText("DWG AutoCAD 2018, converti par LibreDWG · 3 calques · 103,94 m de tracé · 10 blocs", { exact: true })).toBeVisible();
+  await expect(screen.getByText("DWG AutoCAD 2018, converti · 3 calques · 103,94 m de tracé · 10 blocs", { exact: true })).toBeVisible();
   // The spaces of a French number are not those of the keyboard.
   const totals = () => browser.evaluate(() => Object.fromEntries([...document.querySelectorAll(".document-cad-panel dl > div")]
     .map(row => [row.querySelector("dt")?.textContent ?? "", (row.querySelector("dd")?.textContent ?? "").replace(/\s/g, " ")])));
@@ -412,10 +412,10 @@ armyTest("CAD03 converts a DWG of the dossier and reads it: layers, quantities a
   await expect(screen.getByText("3 calques · 103,63 m de tracé · 10 blocs", { exact: true })).toBeVisible({ timeout: 120_000 });
   await expect.poll(inked, { timeout: 15_000 }).toBeGreaterThan(200);
   await screen.getByRole("button", "Calques et quantités", { exact: true }).click();
-  await expect(screen.getByText("DWG AutoCAD 2000, converti par LibreDWG · 3 calques · 103,63 m de tracé · 10 blocs", { exact: true })).toBeVisible();
+  await expect(screen.getByText("DWG AutoCAD 2000, converti · 3 calques · 103,63 m de tracé · 10 blocs", { exact: true })).toBeVisible();
   expect(await totals()).toEqual({ "Tracé": "103,63 m", "Tracé des blocs": "6 019,55 m", "Contours fermés": "133,6 m²", "Hachures": "0,12 m²", "Blocs posés": "10" });
   await expect(splineApproximation).toBeVisible();
-  await screen.getByText("Objets non lus (14)", { exact: true }).click();
+  await screen.getByRole("button", { name: "Objets non lus 14", exact: true }).click();
   await expect(screen.getByText("WIPEOUT × 2", { exact: true })).toBeVisible();
   await expect(screen.getByText("ACAD_TABLE × 1", { exact: true })).toBeVisible();
   await expect.poll(inked, { timeout: 15_000 }).toBeGreaterThan(200);

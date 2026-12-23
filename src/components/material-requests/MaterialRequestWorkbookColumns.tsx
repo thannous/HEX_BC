@@ -78,7 +78,7 @@ export function MaterialRequestWorkbookColumns({
         <>
           <Alert variant="info"><AlertDescription>
             {preview.first_rows.length > 0
-              ? "MergeOne ne reconnaît pas les titres de cet onglet. Choisissez la ligne qui porte les titres des colonnes, puis indiquez la colonne de chaque information."
+              ? "Titres non reconnus : choisissez leur ligne, puis la colonne de chaque information."
               : "Cet onglet ne contient rien dans ses 50 premières lignes. Choisissez un autre onglet."}
           </AlertDescription></Alert>
           {preview.first_rows.length > 0 && (

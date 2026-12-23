@@ -5,10 +5,12 @@ import { useId } from "react";
 
 import { useApprovalTarget } from "../EstimateApprovalSection";
 
-import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { FieldLabel } from "@/components/ui/field";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
@@ -21,6 +23,7 @@ import {
 
 import type { EstimateApprovalSubmissionOverview } from "./shared";
 import {
+  APPROVAL_SECTION_CLASS,
   formatCount,
   percentLabel,
   resolveSubmissionSignalAction,
@@ -28,28 +31,11 @@ import {
 
 type CorrectionChecklist = NonNullable<EstimateApprovalSummary["correctionChecklist"]>;
 type SubmissionSignal = EstimateApprovalSummary["submissionReadiness"]["blockers"][number];
-type ReasonApprovalStatus = EstimateApprovalSummary["reasons"][number]["approvalStatus"];
 
 const INLINE_LINK_CLASS =
   "rounded-tag font-medium text-primary underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 const EMPTY_ESTIMATE_MESSAGE = "Le devis doit contenir au moins une ligne pour être soumis.";
-
-function resolveReasonStatus(status: ReasonApprovalStatus): {
-  label: string;
-  variant: NonNullable<BadgeProps["variant"]>;
-} {
-  switch (status) {
-    case "approved":
-      return { label: "Approuvée", variant: "success" };
-    case "pending":
-      return { label: "En revue", variant: "info" };
-    case "rejected":
-      return { label: "À reprendre", variant: "danger" };
-    default:
-      return { label: "À soumettre", variant: "outline" };
-  }
-}
 
 function groupSubmissionSignals(
   signals: EstimateApprovalSummary["submissionReadiness"]["blockers"],
@@ -88,17 +74,17 @@ function SubmissionSignalList({
   tone: "danger" | "warning";
 }>) {
   return (
-    <div className="mt-4 space-y-4">
+    <div className="mt-2 space-y-4">
       {groups.map((group) => (
-        <div key={group.category} className="space-y-2">
+        <div key={group.category}>
           <p
-            className={`text-xs font-semibold uppercase tracking-wider ${
+            className={`typo-meta ${
               tone === "danger" ? "text-danger" : "text-warning"
             }`}
           >
             {group.label}
           </p>
-          <ul className="space-y-2">
+          <ul className="divide-y divide-border">
             {group.items.map((entry: SubmissionSignal) => {
               const action = resolveSubmissionSignalAction({
                 projectId,
@@ -108,9 +94,7 @@ function SubmissionSignalList({
               return (
                 <li
                   key={entry.id}
-                  className={`rounded-control border bg-surface px-4 py-4 ${
-                    tone === "danger" ? "border-danger-border" : "border-warning-border"
-                  }`}
+                  className="py-2"
                 >
                   <p className="break-words text-sm font-semibold text-foreground">
                     {entry.label}
@@ -119,7 +103,7 @@ function SubmissionSignalList({
                     {entry.message}
                   </p>
                   {action ? (
-                    <Link href={action.href} className={`mt-4 inline-flex text-xs ${INLINE_LINK_CLASS}`}>
+                    <Link href={action.href} className={`mt-1 inline-flex text-xs ${INLINE_LINK_CLASS}`}>
                       {action.label}
                     </Link>
                   ) : null}
@@ -197,7 +181,7 @@ export function EstimateApprovalSubmissionPanel({
       </span>}
     >
       <p className="text-xs text-foreground-secondary">
-        Ces alertes ne bloquent pas la validation interne. Certaines peuvent empêcher l’envoi au client.
+        Sans effet sur la validation interne ; certaines bloquent l’envoi au client.
       </p>
       <SubmissionSignalList projectId={projectId} groups={alertGroups} tone="warning" />
     </Disclosure>
@@ -206,7 +190,7 @@ export function EstimateApprovalSubmissionPanel({
 
   if (onApproveDirectly && !showSubmitPanel) {
     return (
-      <section className="space-y-2">
+      <section className={`space-y-2 ${APPROVAL_SECTION_CLASS}`}>
         {alerts}
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="primary" disabled={isPending}
@@ -219,25 +203,23 @@ export function EstimateApprovalSubmissionPanel({
           </Button>
         </div>
         <p id={directHintId} className="text-xs text-muted-foreground">
-          La validation directe inscrit votre décision dans l’historique sans envoyer de mail.
+          Décision inscrite à l’historique, sans e-mail.
         </p>
       </section>
     );
   }
 
   return (
-    <section className="@container rounded-control border border-border bg-surface-subtle p-4">
+    <section className={APPROVAL_SECTION_CLASS}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="text-sm font-semibold text-foreground">
             {showSubmitPanel ? "Préparer la validation interne" : "Demander une revue interne"}
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            {showSubmitPanel && !isResubmission && summary.submissionReadiness.blockers.length > 0
-              ? "Corrigez les points ci-dessous pour pouvoir soumettre le devis."
-              : showSubmitPanel && summary.availableReviewers.length > 0 && !isResubmission
-                ? "À la confirmation, le validateur peut recevoir un mail. Le client ne reçoit rien."
-                : "La demande reste interne. Le client ne reçoit rien."}
+            {showSubmitPanel && summary.availableReviewers.length > 0 && !isResubmission
+              ? "Le validateur peut recevoir un e-mail. Le client ne reçoit rien."
+              : "La demande reste interne. Le client ne reçoit rien."}
           </p>
         </div>
         <Button
@@ -252,7 +234,7 @@ export function EstimateApprovalSubmissionPanel({
           {showSubmitPanel
             ? "Fermer"
             : isResubmission
-              ? "Resoumettre"
+              ? "Soumettre de nouveau"
               : "Soumettre à validation"}
         </Button>
       </div>
@@ -266,19 +248,12 @@ export function EstimateApprovalSubmissionPanel({
       {showSubmitPanel ? (
         <div
           id={submitPanelId}
-          className="mt-4 space-y-4 border-t border-border pt-4"
+          className="mt-4 space-y-4"
         >
           {blockerGroups.length > 0 && (
-            <section className="rounded-control border border-danger-border bg-danger-subtle p-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <h4 className="text-sm font-semibold text-danger">
-                    Points bloquants
-                  </h4>
-                  <p className="mt-1 text-xs text-foreground-secondary">
-                    Ces points empêchent la soumission tant qu&apos;ils restent ouverts.
-                  </p>
-                </div>
+            <section>
+              <div className="flex items-center justify-between gap-4">
+                <h4 className="text-sm font-semibold text-danger">Points bloquants</h4>
                 <Badge variant="danger" size="sm">
                   {summary.submissionReadiness.blockers.length}
                 </Badge>
@@ -310,8 +285,8 @@ export function EstimateApprovalSubmissionPanel({
                 </NativeSelect>
               </div>
             ) : (
-              <p className="rounded-control border border-dashed border-border bg-surface px-4 py-4 text-sm text-foreground-secondary">
-                Aucun validateur (administrateur ou direction) n&apos;est disponible pour cette organisation.
+              <p className="text-sm text-foreground-secondary">
+                Aucun validateur disponible (administrateur ou direction).
               </p>
             )}
 
@@ -333,135 +308,46 @@ export function EstimateApprovalSubmissionPanel({
           </div>
 
           {alerts}
-          <Disclosure label="Indicateurs et règles de validation">
-            <div className="mt-2 space-y-2">
-              <div className="grid gap-4 @sm:grid-cols-2">
-                <article className="rounded-control border border-border bg-surface px-4 py-4">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Couverture
-                  </p>
-                  <p className="mt-2 text-lg font-semibold text-foreground">
-                    {percentLabel(submissionOverview.coveragePercent)}
-                  </p>
-                  {submissionOverview.coveragePercent === null ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Analyse métrés indisponible.{" "}
-                      <Link
-                        href={`/dashboard/affaires/${projectId}/takeoff`}
-                        className={INLINE_LINK_CLASS}
-                      >
-                        Ouvrir Plans & métrés
-                      </Link>
-                      .
-                    </p>
-                  ) : null}
-                </article>
-                <article className="rounded-control border border-border bg-surface px-4 py-4">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Exceptions
-                  </p>
-                  <p className="mt-2 text-lg font-semibold text-foreground">
-                    {formatCount(submissionOverview.exceptionCount)}
-                  </p>
-                  {submissionOverview.exceptionCount === null ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Revue des écarts indisponible.{" "}
-                      <Link
-                        href={`/dashboard/affaires/${projectId}/takeoff`}
-                        className={INLINE_LINK_CLASS}
-                      >
-                        Ouvrir Plans & métrés
-                      </Link>
-                      .
-                    </p>
-                  ) : null}
-                </article>
-                <article className="rounded-control border border-border bg-surface px-4 py-4">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Hypothèses ouvertes
-                  </p>
-                  <p className="mt-2 text-lg font-semibold text-foreground">
-                    {formatCount(submissionOverview.openAssumptionCount)}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {submissionOverview.openMissingPieceCount === null ||
-                    submissionOverview.clarifyWithClientCount === null ? (
-                      <>
-                        Registre affaire indisponible.{" "}
-                        <Link
-                          href={`/dashboard/affaires/${projectId}?registerStatus=open`}
-                          className={INLINE_LINK_CLASS}
-                        >
-                          Ouvrir le registre
-                        </Link>
-                        .
-                      </>
-                    ) : (
-                      <>
-                        Pièces manquantes :{" "}
-                        {formatCount(submissionOverview.openMissingPieceCount)}. Clarifications
-                        client : {formatCount(submissionOverview.clarifyWithClientCount)}.
-                      </>
-                    )}
-                  </p>
-                </article>
-                <article className="rounded-control border border-border bg-surface px-4 py-4">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Marge
-                  </p>
-                  <p className="mt-2 text-lg font-semibold text-foreground">
-                    {percentLabel(submissionOverview.marginPercent)}
-                  </p>
-                  {submissionOverview.marginPercent === null ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Marge indisponible.{" "}
-                      <Link
-                        href={`/dashboard/estimates/${versionId}/edit`}
-                        className={INLINE_LINK_CLASS}
-                      >
-                        Ouvrir le devis
-                      </Link>
-                      .
-                    </p>
-                  ) : null}
-                </article>
-              </div>
-
-              <section className="rounded-control border border-border bg-surface p-4">
-                <h4 className="text-sm font-semibold text-foreground">
-                  Règles déclenchées
-                </h4>
-                {summary.reasons.length > 0 ? (
-                  <ul className="mt-4 space-y-2">
-                    {summary.reasons.map((reason) => {
-                      const status = resolveReasonStatus(reason.approvalStatus);
-                      return (
-                        <li
-                          key={`${reason.ruleId}-${reason.approvalId ?? "pending"}`}
-                          className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <p className="min-w-0 break-words text-sm font-semibold text-foreground">
-                              {reason.label}
-                            </p>
-                            <Badge variant={status.variant} size="sm">
-                              {status.label}
-                            </Badge>
-                          </div>
-                          <p className="mt-1 break-words text-sm text-foreground-secondary">
-                            {reason.message}
-                          </p>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <p className="mt-4 text-sm text-muted-foreground">
-                    Aucune règle d&apos;approbation active sur cette version.
-                  </p>
-                )}
-              </section>
-            </div>
+          <Disclosure label="Indicateurs">
+            <KeyFigureGrid>
+              <KeyFigure
+                label="Couverture"
+                value={submissionOverview.coveragePercent === null ? null : percentLabel(submissionOverview.coveragePercent)}
+                note={submissionOverview.coveragePercent === null ? (
+                  <>
+                    Métrés non analysés.{" "}
+                    <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={INLINE_LINK_CLASS}>Ouvrir Plans & métrés</Link>
+                  </>
+                ) : undefined}
+              />
+              <KeyFigure
+                label="Exceptions"
+                value={submissionOverview.exceptionCount === null ? null : formatCount(submissionOverview.exceptionCount)}
+                note={submissionOverview.exceptionCount === null ? (
+                  <>
+                    Revue des écarts indisponible.{" "}
+                    <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={INLINE_LINK_CLASS}>Ouvrir Plans & métrés</Link>
+                  </>
+                ) : undefined}
+              />
+              <KeyFigure
+                label="Hypothèses ouvertes"
+                value={submissionOverview.openAssumptionCount === null ? null : formatCount(submissionOverview.openAssumptionCount)}
+                note={submissionOverview.openMissingPieceCount === null || submissionOverview.clarifyWithClientCount === null ? (
+                  <>
+                    Registre de l’affaire indisponible.{" "}
+                    <Link href={`/dashboard/affaires/${projectId}?registerStatus=open`} className={INLINE_LINK_CLASS}>Ouvrir le registre</Link>
+                  </>
+                ) : `Pièces manquantes : ${formatCount(submissionOverview.openMissingPieceCount)} · À clarifier avec le client : ${formatCount(submissionOverview.clarifyWithClientCount)}`}
+              />
+              <KeyFigure
+                label="Marge"
+                value={submissionOverview.marginPercent === null ? null : percentLabel(submissionOverview.marginPercent)}
+                note={submissionOverview.marginPercent === null ? (
+                  <Link href={`/dashboard/estimates/${versionId}/edit`} className={INLINE_LINK_CLASS}>Ouvrir le devis</Link>
+                ) : undefined}
+              />
+            </KeyFigureGrid>
           </Disclosure>
 
           <div
@@ -477,7 +363,7 @@ export function EstimateApprovalSubmissionPanel({
               {isPending
                 ? "En cours…"
                 : isResubmission
-                  ? "Confirmer la resoumission"
+                  ? "Confirmer la nouvelle soumission"
                   : "Confirmer la soumission"}
             </Button>
             {isEmpty ? (
@@ -487,17 +373,17 @@ export function EstimateApprovalSubmissionPanel({
             ) : null}
             {!isResubmission && requestableReasonsCount === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Aucune règle de validation n&apos;est actuellement déclenchée sur cette version.
+                Aucune règle de validation déclenchée.
               </p>
             ) : null}
             {isResubmission && correctionChecklist && !correctionChecklist.allTreated ? (
               <p className="text-xs text-danger">
-                Traitez tous les items de correction avant de resoumettre.
+                Traitez toutes les corrections avant de soumettre de nouveau.
               </p>
             ) : null}
             {summary.submissionReadiness.blockers.length > 0 ? (
               <p className="text-xs text-danger">
-                Corrigez les points bloquants avant d&apos;envoyer à la validation.
+                Corrigez les points bloquants avant de soumettre.
               </p>
             ) : null}
             {summary.activeCycle !== null ? (

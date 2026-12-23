@@ -57,10 +57,10 @@ describe("waitingPiecesNotice — the pieces whose analysis the confirmation wai
   it("names the piece, or the first three of several", () => {
     expect(waitingPiecesNotice([])).toBeNull();
     expect(waitingPiecesNotice(["Réseau fictif.pdf"]))
-      .toBe("« Réseau fictif.pdf » est encore à classer dans le dossier. Le brief ne se confirme pas et le métré ne se lance pas tant que cette pièce n’est pas classée ou retirée.");
+      .toBe("« Réseau fictif.pdf » reste à classer. Classez ou retirez cette pièce pour confirmer le brief et lancer le métré.");
     expect(waitingPiecesNotice(["A.pdf", "B.pdf", "C.pdf", "D.pdf", "E.pdf"]))
-      .toBe("5 pièces sont encore à classer dans le dossier : « A.pdf », « B.pdf », « C.pdf » et 2 autres. Le brief ne se confirme pas et le métré ne se lance pas tant qu’elles ne sont pas classées ou retirées.");
+      .toBe("5 pièces restent à classer : « A.pdf », « B.pdf », « C.pdf » et 2 autres. Classez-les ou retirez-les pour confirmer le brief et lancer le métré.");
     expect(waitingPiecesNotice(["A.pdf", "B.pdf"]))
-      .toBe("2 pièces sont encore à classer dans le dossier : « A.pdf », « B.pdf ». Le brief ne se confirme pas et le métré ne se lance pas tant qu’elles ne sont pas classées ou retirées.");
+      .toBe("2 pièces restent à classer : « A.pdf », « B.pdf ». Classez-les ou retirez-les pour confirmer le brief et lancer le métré.");
   });
 });

@@ -5,6 +5,8 @@ import {
   isAssemblyOnlyWeakSignalMode,
   sourceKindLabel,
 } from "@/lib/estimates/estimate-structure-draft";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
 
 type SourcesStepProps = {
   draft: EstimateStructureDraft | null;
@@ -12,15 +14,6 @@ type SourcesStepProps = {
   draftError: string | null;
   sourceCoverageSummary: string | null;
 };
-
-function SummaryTile({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-control border border-border bg-surface-subtle p-4">
-      <dt className="text-xs tracking-widest text-muted-foreground uppercase">{label}</dt>
-      <dd className="mt-2 text-2xl font-semibold text-foreground tabular-nums">{value}</dd>
-    </div>
-  );
-}
 
 export function SourcesStep({
   draft,
@@ -36,25 +29,25 @@ export function SourcesStep({
     <div className="space-y-4">
       {isLoadingDraft ? (
         <Alert variant="info">
-          Génération de l&apos;aperçu de structure et consolidation des preuves…
+          Préparation des lots proposés…
         </Alert>
       ) : null}
       {draftError ? <Alert variant="danger">{draftError}</Alert> : null}
       {draft ? (
         <>
           {draft.generationKind === "fallback" && draft.nodes.length > 0 ? (
-            <Alert variant="info">Aperçu de secours construit à partir des sources, sans résultat de l’IA.</Alert>
+            <Alert variant="info">Lots tirés des sources, sans réponse de l’IA.</Alert>
           ) : null}
-          <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <SummaryTile label="Lots proposés" value={draft.summary.rootCount} />
-            <SummaryTile label="Nouveaux" value={draft.summary.newCount} />
-            <SummaryTile label="Fusions" value={draft.summary.mergeCount} />
-            <SummaryTile label="Doublons" value={draft.summary.duplicateCount} />
-            <SummaryTile
+          <KeyFigureGrid framed label="Résumé de la proposition">
+            <KeyFigure label="Lots proposés" value={draft.summary.rootCount} />
+            <KeyFigure label="Nouveaux" value={draft.summary.newCount} />
+            <KeyFigure label="Fusions" value={draft.summary.mergeCount} />
+            <KeyFigure label="Doublons" value={draft.summary.duplicateCount} />
+            <KeyFigure
               label="Confiance faible"
               value={draft.summary.lowConfidenceCount}
             />
-          </dl>
+          </KeyFigureGrid>
 
           <section
             aria-labelledby="estimate-structure-draft-sources-title"
@@ -75,18 +68,16 @@ export function SourcesStep({
             </div>
             {isAssemblyOnlyWeakMode ? (
               <Alert variant="warning" className="mt-4">
-                Contexte pauvre détecté : aucune source métier forte n&apos;alimente l&apos;aperçu.
-                Les suggestions issues uniquement des ouvrages sont marquées en faible confiance
-                et ne sont pas présélectionnées.
+                Peu de sources : les lots tirés des seuls ouvrages ne sont pas cochés.
               </Alert>
             ) : null}
             {draft.nodes.length === 0 ? (
               <Alert variant="danger" role="status" className="mt-4">
-                <AlertTitle>Aucune suggestion défendable</AlertTitle>
+                <AlertTitle>Aucun lot proposé</AlertTitle>
                 <AlertDescription className="mt-1">
                   {isAssemblyOnlyWeakMode
-                    ? "Les ouvrages disponibles restent visibles comme contexte, mais aucun lot n'est proposé sans corroboration plus solide de l'affaire."
-                    : "Les sources disponibles ne permettent pas de proposer une structure IA suffisamment explicable pour cette version."}
+                    ? "Les ouvrages seuls ne suffisent pas."
+                    : "Pas assez de sources dans l’affaire."}
                 </AlertDescription>
               </Alert>
             ) : null}

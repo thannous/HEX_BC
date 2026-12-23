@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
@@ -11,7 +12,7 @@ import { AffaireDocumentDesk } from "./AffaireDocumentDesk";
 import { OverviewPiecesCard } from "./AffaireOverviewCards";
 import { addressOpensDocuments } from "./useAffaireDocumentsDrawer";
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), useRouter: () => ({}) }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => "/", useRouter: () => ({}) }));
 vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ readAffaireIntakeAiOptions: vi.fn(), retryAffaireDocumentAnalysis: vi.fn(), deleteAffaireIntakeDocument: vi.fn() }));
 vi.mock("@/components/ai/useProfileKeyCeiling", () => ({ useProfileKeyCeiling: vi.fn() }));
 vi.mock("./PlanDocumentTools", () => ({ PlanDocumentTools: () => null }));
@@ -69,6 +70,13 @@ it("offers the download in the full list only for an explicit selection", () => 
   expect(screen.queryByRole("button", action)).not.toBeInTheDocument();
 });
 
+const rowActions = (fileName: string) => screen.getByRole("button", { name: "Actions pour " + fileName });
+
+async function choose(fileName: string, action: string) {
+  await userEvent.click(rowActions(fileName));
+  await userEvent.click(await screen.findByRole("menuitem", { name: action }));
+}
+
 it("opens the selected file from the actual overview link, shows sheet rows and imports only on request", async () => {
   const files = [row("first", "Autre.xlsx"), row("second", "Lot-08.xlsx")];
   const overview = render(<OverviewPiecesCard projectId={projectId} documents={files} />);
@@ -103,8 +111,8 @@ it("waits for the updated dossier before offering a second analysis or announcin
   render(<AffaireDocumentDesk canManage projectId={projectId} projectName="Les Tilleuls"
     workspace={{ projectId, uploadId: null, documents: files, canManageDocuments: true, missingPieces: [], briefDraft: null }}
     onReload={onReload} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
-  const retry = screen.getByRole("button", { name: "Relancer l’analyse de Plan.pdf" });
-  await act(async () => { fireEvent.click(retry); });
+  const retry = rowActions("Plan.pdf");
+  await choose("Plan.pdf", "Relancer l’analyse");
   expect(onReload).toHaveBeenCalledOnce();
   expect(retry).toBeDisabled();
   expect(screen.queryByText("Classement conservé.")).not.toBeInTheDocument();
@@ -130,8 +138,8 @@ it("keeps a failed analysis refresh across a deep link dismissal and a general d
     onReload={onReload} onOverview={vi.fn()} onImportDpgf={vi.fn()} />;
   history.replaceState(null, "", "/?intakeDocument=plan#intake");
   const { rerender } = render(drawer(true, "plan:"));
-  const retry = () => screen.getByRole("button", { name: "Relancer l’analyse de Plan.pdf" });
-  await act(async () => { fireEvent.click(retry()); });
+  const retry = () => rowActions("Plan.pdf");
+  await choose("Plan.pdf", "Relancer l’analyse");
   await act(async () => { reading.resolve(false); });
   expect(retry()).toBeDisabled();
   rerender(drawer(false, "plan:"));
@@ -155,8 +163,8 @@ it("keeps the document closable and retries only the read when reconciliation fa
   render(<AffaireDocumentDesk canManage projectId={projectId} projectName="Les Tilleuls"
     workspace={{ projectId, uploadId: null, documents: files, canManageDocuments: true, missingPieces: [], briefDraft: null }}
     onReload={onReload} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
-  const retry = screen.getByRole("button", { name: "Relancer l’analyse de Plan.pdf" });
-  await act(async () => { fireEvent.click(retry); });
+  const retry = rowActions("Plan.pdf");
+  await choose("Plan.pdf", "Relancer l’analyse");
   fireEvent.click(screen.getByRole("button", { name: "Détails de Plan.pdf" }));
   const dialog = await screen.findByRole("dialog", { name: "Document et détails" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Fermer" }));
@@ -165,7 +173,7 @@ it("keeps the document closable and retries only the read when reconciliation fa
   expect(screen.queryByText("Classement conservé.")).not.toBeInTheDocument();
   expect(retry).toBeDisabled();
   const reload = screen.getByRole("button", { name: "Actualiser le dossier" });
-  expect(reload.closest('[role="alert"]')).toHaveTextContent(/Impossible d’actualiser le classement/);
+  expect(reload.closest('[role="alert"]')).toHaveTextContent(/Classement non actualisé/);
   await act(async () => { fireEvent.click(reload); });
   expect(onReload).toHaveBeenCalledTimes(2);
   expect(retryAffaireDocumentAnalysis).toHaveBeenCalledOnce();
@@ -244,13 +252,12 @@ it("requires explicit confirmation for the exact row, regardless of the checked 
   const reload = showSharedList([row("a", "A.pdf"), row("b", "B.pdf")]);
   const check = screen.getByRole("checkbox", { name: "Sélectionner A.pdf" });
   fireEvent.click(check);
-  const trash = screen.getByRole("button", { name: "Supprimer B.pdf" });
-  fireEvent.click(trash);
+  await choose("B.pdf", "Supprimer la copie de l’affaire");
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("B.pdf");
   fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
   expect(remove).not.toHaveBeenCalled();
   expect(check).toBeChecked();
-  fireEvent.click(trash);
+  await choose("B.pdf", "Supprimer la copie de l’affaire");
   fireEvent.click(await screen.findByRole("button", { name: "Confirmer la suppression" }));
   await waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(remove).toHaveBeenCalledExactlyOnceWith({ projectId, documentId: "b" });
@@ -262,8 +269,10 @@ it("keeps Drive removal distinct and prevents removal while processing", async (
     sourceName: "A.pdf", sourceUrl: "https://example.org", folderId: null, folderName: null,
     revision: null, linkedAt: "2026-01-01", connectionAvailable: true } },
     { ...row("b", "B.pdf"), classificationStatus: "processing" }]);
-  expect(screen.getByRole("button", { name: "Supprimer B.pdf" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Retirer le lien vers A.pdf" }));
+  await userEvent.click(rowActions("B.pdf"));
+  expect(await screen.findByRole("menuitem", { name: "Supprimer la copie de l’affaire" })).toHaveAttribute("aria-disabled", "true");
+  await userEvent.keyboard("{Escape}");
+  await choose("A.pdf", "Retirer le lien de l’affaire");
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("Le fichier reste dans Google Drive.");
   fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
 });
@@ -287,7 +296,7 @@ it("opens local upload and Google Drive directly from the dossier", async () => 
 
 it("keeps details available without a trash action in read-only mode", async () => {
   showSharedList([row("a", "A.pdf")], false);
-  expect(screen.queryByRole("button", { name: "Supprimer A.pdf" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Actions pour A.pdf" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Détails de A.pdf" }));
   expect(await screen.findByRole("dialog", { name: "Document et détails" })).toBeVisible();
 });
@@ -342,12 +351,11 @@ it.each([null, { offerId: "stale", notice: "Plafond précédent." }])("requires 
   vi.mocked(useProfileKeyCeiling).mockReturnValue(previous);
   vi.mocked(readAffaireIntakeAiOptions).mockResolvedValue({ ...preset, defaultSource: "personal_api_key" });
   showSharedList([retryFile("a")]);
-  const retry = screen.getByRole("button", { name: "Relancer l’analyse de a.pdf" });
-  await act(async () => { fireEvent.click(retry); });
+  await choose("a.pdf", "Relancer l’analyse");
   expect(retryAffaireDocumentAnalysis).not.toHaveBeenCalled();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByText(/Plafond de .*Cliquez à nouveau/)).toBeVisible();
-  await act(async () => { fireEvent.click(retry); });
+  await choose("a.pdf", "Relancer l’analyse");
   expect(retryAffaireDocumentAnalysis).toHaveBeenCalledOnce();
 });
 
@@ -360,7 +368,7 @@ it("retries through configured Decisions without a personal grant", async () => 
     },
   });
   showSharedList([retryFile("a")]);
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Relancer l’analyse de a.pdf" })); });
+  await choose("a.pdf", "Relancer l’analyse");
   expect(retryAffaireDocumentAnalysis).toHaveBeenCalledExactlyOnceWith({
     projectId, choice: { source: "rules_only" }, documentIds: ["a"], firstAnalysisIds: [],
   });
@@ -371,13 +379,12 @@ it("never switches to a paid key on a disconnected plan, and reads the profile a
     ...preset.sources, chatgpt_plan: { available: false, message: "Forfait déconnecté." },
   } });
   const reload = showSharedList([retryFile("a")]);
-  const retry = screen.getByRole("button", { name: "Relancer l’analyse de a.pdf" });
-  await act(async () => { fireEvent.click(retry); });
+  await choose("a.pdf", "Relancer l’analyse");
   expect(screen.getByText("Forfait déconnecté.")).toHaveAttribute("role", "alert");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(retryAffaireDocumentAnalysis).not.toHaveBeenCalled();
   expect(reload).not.toHaveBeenCalled();
-  await act(async () => { fireEvent.click(retry); });
+  await choose("a.pdf", "Relancer l’analyse");
   expect(screen.queryByText("Forfait déconnecté.")).toBeNull();
   expect(retryAffaireDocumentAnalysis).toHaveBeenCalledOnce();
 });
@@ -386,10 +393,11 @@ it("holds a single retry during the profile read and aborts without a connection
   const pending = Promise.withResolvers<IntakeAiOptions>();
   vi.mocked(readAffaireIntakeAiOptions).mockReturnValueOnce(pending.promise);
   showSharedList([retryFile("a")]);
-  const retry = screen.getByRole("button", { name: "Relancer l’analyse de a.pdf" });
-  fireEvent.click(retry);
+  const retry = rowActions("a.pdf");
+  await choose("a.pdf", "Relancer l’analyse");
   expect(retry).toBeDisabled();
   fireEvent.click(retry);
+  expect(screen.queryByRole("menuitem")).toBeNull();
   await act(async () => { pending.resolve({ ...preset, planConnectionId: null }); });
   expect(readAffaireIntakeAiOptions).toHaveBeenCalledOnce();
   expect(retryAffaireDocumentAnalysis).not.toHaveBeenCalled();
@@ -398,7 +406,7 @@ it("holds a single retry during the profile read and aborts without a connection
 
 it("keeps initial analysis confirmation for a file never analysed", async () => {
   showSharedList([row("a", "a.pdf")]);
-  fireEvent.click(screen.getByRole("button", { name: "Analyser a.pdf" }));
+  await choose("a.pdf", "Analyser");
   expect(await screen.findByRole("dialog", { name: "Analyser les pièces" })).toBeVisible();
   expect(retryAffaireDocumentAnalysis).not.toHaveBeenCalled();
 });

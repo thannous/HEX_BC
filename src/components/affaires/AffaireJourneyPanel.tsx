@@ -8,6 +8,7 @@ import { ArrowRight } from "lucide-react";
 
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
 import type { CockpitSurfaceId } from "@/lib/cockpit/suggestions";
 import type { PilotageAction } from "./AffairePilotagePanel.logic";
@@ -80,7 +81,7 @@ export function StageContent({ title, sentence, items, action, secondary, childr
 
 /** The study's tools (the estimate's base and the takeoffs), folded under the step that leads the study. */
 export function StudyTools({ children }: { children?: ReactNode }) {
-  return children ? <details className="affaire-stage-tools"><summary>Choisir la base du devis et les métrés</summary>{children}</details> : null;
+  return children ? <Disclosure label="Base du devis et métrés" className="mt-2">{children}</Disclosure> : null;
 }
 
 /**
@@ -95,6 +96,8 @@ export function JourneyStageContent({ stage, journey, hash = "", underStep = fal
   underStep?: boolean;
 }) {
   const titled = (title: string) => underStep ? undefined : title;
+  // Under a step the page's head holds the one ink action.
+  const actionVariant = underStep ? "outline" : "primary";
   const { projectId, projectName, intakeWorkspace, currentVersion, onOpenDocuments, onOpenSurface } = props;
   const documents = intakeWorkspace?.documents ?? [];
   // The hub's alert « Dossier non lu » says it, with its « Réessayer »: never a second time here.
@@ -102,12 +105,12 @@ export function JourneyStageContent({ stage, journey, hash = "", underStep = fal
   if (stage === "cadrage" && journey.waitingCount > 0) {
     return <StageContent title={titled("Pièces à classer")}
       sentence="Classez les nouvelles pièces avant de revoir le brief."
-      action={onOpenDocuments ? <Button size="lg" onClick={onOpenDocuments}>Ouvrir les documents<ArrowRight aria-hidden="true" /></Button>
+      action={onOpenDocuments ? <Button variant={actionVariant} onClick={onOpenDocuments}>Ouvrir les documents<ArrowRight aria-hidden="true" /></Button>
         : <JourneyLink href={affaireSectionHref(projectId, "dossier")}>Voir le dossier</JourneyLink>} />;
   }
   if (stage === "cadrage" && intakeWorkspace?.briefOutdated && !journey.reviewCount && !journey.processingCount) {
     return <StageContent title={titled("Brief à actualiser")}
-      sentence="Actualisez le brief avant le métré pour reprendre le dossier, les notes de chiffrage et les décisions du registre."
+      sentence="Actualisez le brief avant le métré."
       action={<JourneyLink href="#brief">Actualiser le brief</JourneyLink>} />;
   }
   if (stage === "cadrage" && intakeWorkspace?.briefDraft && !journey.briefConfirmed &&
@@ -115,38 +118,37 @@ export function JourneyStageContent({ stage, journey, hash = "", underStep = fal
     return <StageContent title={titled("Vérifier le périmètre")}
       sentence={intakeWorkspace.briefDraft.scope[0] || "Vérifiez les lots, les hypothèses et les pièces manquantes."}
       action={onOpenSurface
-        ? <Button size="lg" onClick={() => onOpenSurface("brief-confirm")}>Ouvrir le brief<ArrowRight aria-hidden="true" /></Button>
+        ? <Button variant={actionVariant} onClick={() => onOpenSurface("brief-confirm")}>Ouvrir le brief<ArrowRight aria-hidden="true" /></Button>
         : <JourneyLink href="#brief">Consulter le brief</JourneyLink>}
       secondary={onOpenDocuments ? <Button variant="ghost" onClick={onOpenDocuments}>Ouvrir les documents</Button> : undefined} />;
   }
   if (stage === "cadrage" && !intakeWorkspace?.briefDraft && documents.length > 0 && !journey.reviewCount && !journey.processingCount &&
     documents.every(doc => doc.classificationStatus === "classified")) {
     return <StageContent title={titled("Préparer le brief")}
-      sentence="Les pièces sont classées. Précisez les lots et les consignes pour l’équipe."
       action={<JourneyLink href={affaireSectionHref(projectId, "dossier")}>Préparer le brief</JourneyLink>}
       secondary={onOpenDocuments ? <Button variant="ghost" onClick={onOpenDocuments}>Ouvrir les documents</Button> : undefined} />;
   }
   if (stage === "cadrage") return <StageContent
     title={titled(documents.length === 0 ? "Documents de l'affaire" : journey.reviewCount ? "Vérifier les documents reçus" : journey.processingCount ? AFFAIRE_INTAKE_PROCESSING_LABEL : journey.briefConfirmed ? "Dossier confirmé" : "Confirmer le brief de l'affaire")}
-    sentence={journey.reviewCount ? underStep ? <UiText value="Vérifiez le classement des pièces avant de confirmer le périmètre." /> : `${journey.reviewCount} pièce${journey.reviewCount > 1 ? "s restent" : " reste"} à classer avant de confirmer le périmètre de l'étude.`
-      : journey.processingCount ? underStep ? <UiText value="Vous pouvez déjà consulter les pièces reçues." /> : "Le classement se poursuit. Vous pouvez consulter les pièces déjà reçues."
-        : journey.briefConfirmed ? underStep ? <UiText value="Les documents restent consultables." /> : "Le périmètre de l'étude a été confirmé. Les documents restent consultables."
+    sentence={journey.reviewCount ? underStep ? undefined : `${journey.reviewCount} pièce${journey.reviewCount > 1 ? "s" : ""} à classer avant de confirmer le périmètre.`
+      : journey.processingCount ? underStep ? <UiText value="Vous pouvez déjà consulter les pièces reçues." /> : "Classement en cours."
+        : journey.briefConfirmed ? undefined
           : "Confirmez le classement des pièces pour préparer le brief."}
-    action={onOpenDocuments ? <Button size="lg" onClick={onOpenDocuments}>Ouvrir les documents<ArrowRight aria-hidden="true" /></Button> : null}
+    action={onOpenDocuments ? <Button variant={actionVariant} onClick={onOpenDocuments}>Ouvrir les documents<ArrowRight aria-hidden="true" /></Button> : null}
     secondary={intakeWorkspace?.briefDraft ? <JourneyLink href="#brief">Consulter le brief</JourneyLink> : null}
   />;
   if (stage === "etude") return <StageContent
     title={titled(props.lineCount > 0 ? "Poursuivre le chiffrage" : "Structurer le devis")}
-    sentence={props.lineCount > 0 ? underStep ? <UiText value="Vérifiez les quantités, les prix et les preuves utiles à l'étude." />
-      : `${props.lineCount} ligne${props.lineCount > 1 ? "s" : ""} dans la version courante. Vérifiez les quantités, les prix et les preuves utiles à l'étude.` : "Démarrez en manuel ou choisissez la base du devis selon les pièces du dossier."}
-    action={<Link href={estimateHref(projectId, currentVersion)} className={buttonVariants({ variant: "primary", size: "lg" })}>{currentVersion ? "Reprendre le devis" : "Créer un devis"}<ArrowRight aria-hidden="true" /></Link>}
+    sentence={props.lineCount > 0 ? underStep ? undefined
+      : `${props.lineCount} ligne${props.lineCount > 1 ? "s" : ""} dans la version courante.` : "Démarrez en manuel ou depuis une pièce du dossier."}
+    action={<Link href={estimateHref(projectId, currentVersion)} className={buttonVariants({ variant: actionVariant })}>{currentVersion ? "Reprendre le devis" : "Créer un devis"}<ArrowRight aria-hidden="true" /></Link>}
   >
     {props.plansError ? <p role="alert">Les métrés sont indisponibles. Rechargez la page avant de préparer la remise.</p> : null}
   </StageContent>;
   if (stage === "remise") return <StageContent
     title={titled(journey.accepted ? "Devis accepté par le client" : currentVersion?.status === "archived" ? "Version archivée" : currentVersion?.status === "sent" ? "Devis envoyé au client" : currentVersion?.status === "sending" ? "Envoi à reprendre" : "Remettre l’offre au client")}
-    sentence={journey.accepted ? "L'accord du client est enregistré sur cette version." : currentVersion?.status === "sent" ? underStep ? <UiText value="Retrouvez le document de cette version ci-dessous." />
-      : "La réponse du client reste attendue. Retrouvez le document de cette version ci-dessous." : "Vérifiez la validation et les points bloquants, puis préparez le PDF et l'email client."}
+    sentence={journey.accepted ? "L'accord du client est enregistré sur cette version." : currentVersion?.status === "sent" ? underStep ? undefined
+      : "Réponse du client attendue." : "Levez les points bloquants, puis préparez le PDF et l’e-mail."}
   >
     {journey.canShowOutput ? <AffaireFinishLineActions projectId={projectId} projectName={projectName} currentVersion={currentVersion} finishLineSummary={props.finishLineSummary} recipientEmail={props.recipientEmail} /> : null}
   </StageContent>;

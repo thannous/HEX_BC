@@ -108,7 +108,7 @@ function RegisterDetail({ entry, answer, synced, onAnswer, index, count, onMove,
     </Disclosure>}
     {(!decideDocument || entry.status !== "open" || panel.note) &&
       <div className="grid gap-1 text-sm"><strong>{panel.title}</strong>
-        {(entry.status !== "open" || panel.note) && <p className="text-foreground-secondary">{panel.description}</p>}
+        {panel.description && <p className="text-foreground-secondary">{panel.description}</p>}
         {panel.note && <p><strong>{panel.note.label} · </strong>{panel.note.value}</p>}
       </div>}
     {!isReadOnly && <div role="group" aria-label="Actions de statut" className="grid gap-2">
@@ -168,7 +168,6 @@ export function RegisterEntryList({ items, hasActiveFilters, focusedEntryId, ...
   return <div ref={ref} className="reg-workspace">
     {!rows.length ? <RegisterCardNote className="flex-wrap gap-x-2 py-2">
       <span className="text-foreground-secondary">{hasActiveFilters ? "Aucun point ne correspond à ces filtres." : "Aucun point à traiter pour le moment."}</span>
-      <span>{hasActiveFilters ? "Revenez à Tous pour consulter l’ensemble du registre." : "Les hypothèses et pièces manquantes apparaîtront ici."}</span>
     </RegisterCardNote> :
     <div role="list" aria-label="Points du registre" className="reg-list" data-split={wide && Boolean(chosen)}
       style={wide && chosen ? {gridTemplateRows: "repeat(" + rows.length + ", max-content) 1fr"} : undefined}>

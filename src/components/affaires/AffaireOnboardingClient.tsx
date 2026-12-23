@@ -18,6 +18,7 @@ import {
 import { BlueprintCreationAnimation } from "@/components/affaires/BlueprintCreationAnimation";
 import { ProjectIconPicker, type ProjectIconKey } from "@/components/affaires/ProjectIconPicker";
 import { JourneyPageHead } from "@/components/journey/JourneyPage";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 const INITIAL_METADATA: AffaireProjectDetailsValues = {
@@ -101,11 +102,16 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
     }
   }, [redirectUrl, router]);
 
-  if (incomplete) return <section className="space-y-4">
-    <h2 className="text-lg font-semibold">Affaire créée · pièces à redéposer</h2>
-    <ul role="alert">{incomplete.failures.map((item, index) => <li key={index}>{item}</li>)}</ul>
+  if (incomplete) return <div className="space-y-4">
+    <JourneyPageHead trail={[{ label: "Affaires", href: "/dashboard/affaires" }]} title="Affaire créée" />
+    <Alert variant="warning" role="alert">
+      <AlertTitle>Pièces à redéposer</AlertTitle>
+      <AlertDescription>
+        <ul>{incomplete.failures.map((item, index) => <li key={index} className="wrap-anywhere">{item}</li>)}</ul>
+      </AlertDescription>
+    </Alert>
     <Button onClick={() => router.push(incomplete.url)}>Ouvrir l’affaire</Button>
-  </section>;
+  </div>;
   return (
     <div className="animate-fade-in">
       <AnimatePresence>
@@ -116,7 +122,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
           />
         )}
       </AnimatePresence>
-      <JourneyPageHead trail={[{ label: "Affaires", href: "/dashboard/affaires" }]} title="Nouvelle affaire" stage="Cadrage" />
+      <JourneyPageHead trail={[{ label: "Affaires", href: "/dashboard/affaires" }]} title="Nouvelle affaire" />
 
       <DirectNavigation current="dossier" hint="La préparation sera disponible après la création." />
       <AffaireProjectDetailsCard
@@ -179,14 +185,12 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
           <>
             <Button
               variant="outline"
-              size="lg"
               onClick={() => onCancel ? onCancel() : router.push("/dashboard/affaires")}
               disabled={saveBusy}
             >
               Annuler
             </Button>
             <Button
-              size="lg"
               onClick={handleCreate}
               disabled={!hasProjectName || saveBusy}
               loading={saveBusy}

@@ -56,7 +56,7 @@ describe("draft email recovery", () => {
     const initial = props();
     const first = render(<SendEstimateModal {...initial} />);
     await user.click(screen.getByRole("button", { name: "Envoyer" }));
-    await screen.findByText(/Fermez.*relisez/i);
+    await screen.findByText(/Rechargez.*relisez/i);
     const original = readPendingEstimateEmail(VERSION_ID);
     expect(original).toMatchObject({ concurrencyToken: OLD, requiresDraftReview: true });
     expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled();
@@ -90,13 +90,13 @@ describe("draft email recovery", () => {
     } }, { status: 409 }));
     const first = render(<SendEstimateModal {...props()} />);
     await user.click(screen.getByRole("button", { name: "Envoyer" }));
-    await screen.findByText(/Fermez.*relisez/i);
+    await screen.findByText(/Rechargez.*relisez/i);
     const pending = readPendingEstimateEmail(VERSION_ID);
     first.unmount();
     mocks.fetchEstimateEditorData.mockResolvedValue({ version: { id: VERSION_ID, status: "draft", updated_at: "2026-10-28T12:02:00.000Z" } });
     render(<SendEstimateModal {...props(NEW)} />);
     await user.click(screen.getByRole("button", { name: "Envoyer" }));
-    await screen.findByText(/Fermez.*relisez/i);
+    await screen.findByText(/Rechargez.*relisez/i);
     expect(fetch).toHaveBeenCalledOnce();
     expect(readPendingEstimateEmail(VERSION_ID)).toEqual(pending);
   });
@@ -110,7 +110,7 @@ describe("draft email recovery", () => {
     } }, { status: 409 })).mockImplementationOnce(async (url, init) => receipt(url, init));
     const first = render(<SendEstimateModal {...props(before)} />);
     await user.click(screen.getByRole("button", { name: "Envoyer" }));
-    await screen.findByText(/Fermez.*relisez/i);
+    await screen.findByText(/Rechargez.*relisez/i);
     const id = readPendingEstimateEmail(VERSION_ID)?.requestId;
     first.unmount();
     mocks.fetchEstimateEditorData.mockResolvedValue({ version: { id: VERSION_ID, status: "draft", updated_at: after } });
@@ -131,7 +131,7 @@ describe("draft email recovery", () => {
     const initial = props();
     const first = render(<SendEstimateModal {...initial} />);
     await user.click(screen.getByRole("button", { name: "Envoyer" }));
-    await screen.findByText(/Fermez.*relisez/i);
+    await screen.findByText(/Rechargez.*relisez/i);
     const id = readPendingEstimateEmail(VERSION_ID)?.requestId;
     first.unmount();
     mocks.fetchEstimateEditorData.mockResolvedValue({ version: { id: VERSION_ID, status: "draft", updated_at: OLD } });

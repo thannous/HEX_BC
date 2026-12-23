@@ -145,8 +145,9 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
   reading: OverviewReading;
   canPrepareTakeoff: boolean;
 }) {
+  // Outlined: the page's head holds the one ink action.
   const primary = (label: string, href: string) =>
-    <Link href={href} className={buttonVariants({ variant: "primary", size: "lg" })}><UiText value={label} /><ArrowRight aria-hidden="true" /></Link>;
+    <Link href={href} className={buttonVariants({ variant: "outline" })}><UiText value={label} /><ArrowRight aria-hidden="true" /></Link>;
   const zoneLink = (label: string, href: string) => canPrepareTakeoff ? primary(label, href) : null;
   switch (step.id) {
     case "pieces":
@@ -168,9 +169,9 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
       }
       if (!canPrepareTakeoff) {
         return <StageContent
-          sentence={<UiText value="Les plans attendent leur préparation : un membre qui chiffre l’affaire choisit les plans à lire, leur échelle et les conventions." />} />;
+          sentence={<UiText value="Un membre qui chiffre l’affaire doit préparer les plans." />} />;
       }
-      return <StageContent sentence={<UiText value="Choisissez les plans à lire, leur échelle et les conventions avant la lecture." />}
+      return <StageContent sentence={<UiText value="Choisissez les plans, leur échelle et les conventions." />}
         action={zoneLink("Préparer le métré", affaireTakeoffZoneHref(props.projectId, { openOptions: true }))}
         secondary={props.currentVersion || props.canCreateEstimate
           ? <JourneyLink href={estimateHref(props.projectId, props.currentVersion)}>Chiffrer sans métré</JourneyLink> : undefined} />;
@@ -178,11 +179,10 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
       return step.state === "blocked"
         ? <StageContent sentence={reading.message !== null ? <TakeoffReasonText message={reading.message} /> : <UiText value="Le métré indique ce qui a arrêté la lecture." />}
           action={primary("Ouvrir le métré", affaireSectionHref(props.projectId, "takeoff"))} />
-        : <StageContent sentence={<UiText value="L’avancement se met à jour ici ; les quantités proposées seront ensuite à valider." />}
+        : <StageContent sentence={<UiText value="Les quantités proposées seront à valider." />}
           action={primary("Suivre la lecture", affaireSectionHref(props.projectId, "takeoff"))} />;
     case "revue":
       return <StageContent
-        sentence={step.tasks?.length ? undefined : <UiText value="Les quantités que vous retenez sont ensuite envoyées au devis." />}
         items={step.tasks?.length ? <StepTasks tasks={step.tasks} /> : undefined}
         action={step.href ? primary("Ouvrir la revue", step.href) : null} />;
     case "chiffrage":
@@ -322,9 +322,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
     ...(missingCategories.length > 0 && props.onOpenSurface && !listed.hasOpenMissingPiece && critical === 0 ? [{
       id: "missing-pieces",
       title: uiText("Pièces complémentaires"),
-      sentence: criticalCategoryMissing
-        ? uiText("Le dossier reste incomplet sur des pièces critiques.")
-        : uiText("Le dossier peut avancer, mais certaines pièces restent utiles pour fiabiliser la suite."),
+      sentence: criticalCategoryMissing ? uiText("Le dossier reste incomplet sur des pièces critiques.") : undefined,
       tag: SEVERITY_TAGS[criticalCategoryMissing ? "critical" : "info"],
       action: <JourneyAction action={{ kind: "surface", label: uiText("Ajouter d’autres pièces"), surfaceId: "intake-upload" }} onOpenSurface={props.onOpenSurface} />,
     }] : []),
@@ -403,13 +401,13 @@ export function AffaireOverview(props: AffaireOverviewProps) {
               {detail ? "Vue synthétique" : "Détail du parcours"}
             </Button>}>
             {detail ? <Steps label="Du plan au prix" steps={stepRows} /> : <>
-              <dl className="grid grid-cols-2 gap-2 text-sm @xl:grid-cols-4">
-                {statuses.map(([label, state]) => <div key={label} className="min-w-0 border-l-2 border-border px-2">
+              <dl className="mb-4 grid grid-cols-2 gap-4 text-sm @xl:grid-cols-4">
+                {statuses.map(([label, state]) => <div key={label} className="min-w-0">
                   <dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-semibold">{state}</dd>
                 </div>)}
               </dl>
               {importedLines > 0 && !props.dpgfSource && <p className="text-sm text-muted-foreground">
-                {plural(importedLines, "ligne issue", "lignes issues")} d’une DPGF. Historique d’import indisponible sur ce compte.
+                {plural(importedLines, "ligne issue", "lignes issues")} d’une DPGF, historique d’import non accessible.
               </p>}
               {props.takeoffEnabled && plansReceived > 0 && !plansReady && !props.plansError && (
                 <SectionLink projectId={projectId} section="dossier" onSelect={onSelectSection}>Vérifier le classement et les zones des plans</SectionLink>

@@ -32,8 +32,8 @@ type EstimateSendBlockersProps = SendBlockerNavigation & {
   /** Compact access from the editor toolbar. */
   collapsible?: boolean;
   /**
-   * Each blocker as one row, its name beside what lifts it, without title or sentence: the finalisation panel already
-   * says the send is blocked (TI-855).
+   * Each blocker as one row, its name and description beside what lifts it, without a title: the owner of the list
+   * already says the send is blocked (TI-855).
    */
   dense?: boolean;
   /**
@@ -50,13 +50,13 @@ type EstimateSendBlockersProps = SendBlockerNavigation & {
 function forceNote(flags: readonly DisplaySendBlocker[]) {
   const unforceable = flags.filter((flag) => isNeverForcedSendBlocker(flag.key));
   if (unforceable.length === 0) return "Un administrateur peut aussi forcer l’envoi.";
-  const one = unforceable.length === 1;
-  if (unforceable.length === flags.length) {
-    return one
-      ? "Aucun forçage ne la laisse partir : elle se corrige dans le devis."
-      : "Aucun forçage ne les laisse partir : elles se corrigent dans le devis.";
-  }
-  return `Un administrateur peut forcer l’envoi, sauf pour ${unforceable.map((flag) => `« ${flag.label} »`).join(", ")} : aucun forçage ne ${one ? "la" : "les"} laisse partir.`;
+  if (unforceable.length === flags.length) return "Aucun forçage possible : à corriger dans le devis.";
+  return `Un administrateur peut forcer l’envoi, sauf pour ${unforceable.map((flag) => `« ${flag.label} »`).join(", ")}.`;
+}
+
+/** How many points hold the send, said the same way wherever they are listed. */
+export function sendBlockersTitle(count: number) {
+  return count === 1 ? "Un point bloque l’envoi." : `${count} points bloquent l’envoi.`;
 }
 
 /**
@@ -95,20 +95,26 @@ export function EstimateSendBlockerList({
   onPdfReady,
 }: Readonly<DisplayProps>) {
   const [open, setOpen] = useState(false);
+  const approval = approvalReason && flags.some(flag => flag.key === "rule_violation") ? (
+    <div className="space-y-1 text-xs">
+      <p>{approvalReason}</p>
+      <a href="#approval" className={LINK_CLASS}>Voir la validation interne</a>
+    </div>
+  ) : null;
   if (dense) {
     return (
+      <>
       <ul className="divide-y divide-border" aria-label="Points bloquant l’envoi" data-testid="estimate-finalization-blockers">
         {flags.map((flag, index) => {
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const { target } = flag;
           return (
-            <li key={`${flag.key}-${index}`} title={flag.description} data-blocker={flag.key}
+            <li key={`${flag.key}-${index}`} data-blocker={flag.key}
               className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
-              <span className="min-w-0 text-sm font-medium text-foreground">
-                <UiText value={flag.label} />
-                {/* The description stays out of sight on a row this short; it is still read out. */}
-                <span className="sr-only"> : <UiText value={flag.description} /></span>
-              </span>
+              <div className="min-w-0 flex-1 basis-40">
+                <p className="text-sm font-medium text-foreground"><UiText value={flag.label} /></p>
+                <p className="mt-1 text-xs text-foreground-secondary"><UiText value={flag.description} /></p>
+              </div>
               {target?.kind === "lines" ? (
                 <EstimateSendBlockerLineScope target={target} versionId={versionId} onShowLine={onShowLine} />
               ) : category === "pdf" ? (
@@ -119,7 +125,7 @@ export function EstimateSendBlockerList({
               ) : formatSendBlockerRegisterAction(flag) ? (
                 projectId ? (
                   <Link href={buildSendBlockerRegisterHref(projectId, flag)} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                    Registre affaire
+                    Registre de l’affaire
                   </Link>
                 ) : null
               ) : (
@@ -133,20 +139,22 @@ export function EstimateSendBlockerList({
           );
         })}
       </ul>
+      {approval}
+      </>
     );
   }
   const count = flags.length;
   // The editor counts other warnings separately. Here only send blockers count.
-  const title = count === 1 ? "Un point bloque l’envoi." : `${count} points bloquent l’envoi.`;
+  const title = sendBlockersTitle(count);
   const list = (
     <>
-      <ul className="space-y-2" aria-label="Points bloquant l’envoi">
+      <ul className="divide-y divide-border" aria-label="Points bloquant l’envoi">
         {flags.map((flag, index) => {
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const registerAction = formatSendBlockerRegisterAction(flag);
           const { target } = flag;
           return (
-            <li key={`${flag.key}-${index}`} className="rounded-control border border-border bg-surface px-4 py-2 text-foreground">
+            <li key={`${flag.key}-${index}`} className="py-2 text-foreground">
               <p className="text-sm font-semibold">
                 <UiText value={flag.label} />
               </p>
@@ -168,7 +176,7 @@ export function EstimateSendBlockerList({
                   <p className="text-xs font-medium text-primary">{registerAction}</p>
                   {projectId ? (
                     <Link href={buildSendBlockerRegisterHref(projectId, flag)} className={LINK_CLASS}>
-                      Ouvrir le registre affaire
+                      Registre de l’affaire
                     </Link>
                   ) : null}
                 </div>
@@ -185,12 +193,7 @@ export function EstimateSendBlockerList({
           );
         })}
       </ul>
-      {approvalReason && flags.some(flag => flag.key === "rule_violation") && (
-        <div className="space-y-1 text-xs">
-          <p>{approvalReason}</p>
-          <a href="#approval" className={LINK_CLASS}>Voir la validation interne</a>
-        </div>
-      )}
+      {approval}
       {showForceNote ? <p className="text-xs">{forceNote(flags)}</p> : null}
     </>
   );

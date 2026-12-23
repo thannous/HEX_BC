@@ -48,7 +48,7 @@ export default async function AcceptedQuotePage({ params }: {
         <h2 className="font-semibold text-success">Référence figée · {formatCurrency(frozen.total_ht_cents, currency)} HT</h2>
         {frozen.discountCents > 0 && <p>Remise globale HT de {formatCurrency(frozen.discountCents, currency)} déduite du total des postes. Les écarts seront valorisés aux prix unitaires avant remise.</p>}
         {result.plansEnabled ? <>
-        <p>Choisissez les plans qui ont servi au devis et le jeu d’exécution. Confirmez les indices de référence avant de relever les écarts.</p>
+        <p>Choisissez les plans du devis et ceux d’exécution, puis confirmez les indices.</p>
         <div className="flex flex-wrap items-center gap-4">
           <Link className="rounded-control bg-action-primary px-4 py-2 text-sm font-semibold text-action-primary-foreground"
             href={`${plans}/comparer?devis=${frozen.id}`}>Comparer les jeux de plans</Link>

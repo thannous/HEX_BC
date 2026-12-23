@@ -5,6 +5,7 @@ import { PlusIcon } from "lucide-react";
 import { dashboardPreparation } from "@/lib/affaires/dashboard-preparation";
 import { FirstAffaire } from "@/components/dashboard/FirstAffaire";
 import { DashboardAffaires } from "@/components/dashboard/DashboardAffaires";
+import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { parseDashboardQuery } from "@/lib/affaires/dashboard-query";
 import { fetchAffaireDashboardWorkspace } from "@/lib/affaires/server";
@@ -22,22 +23,21 @@ export default async function DashboardPage({ searchParams }: Readonly<{
   const canCreateAffaire = allows(profile, "create");
 
   const preparation = await dashboardPreparation(data.affaires.map(item => item.projectId));
+  const first = data.counters.totalCount === 0;
+  const head = (
+    <PageHeader
+      title="Accueil"
+      actions={canCreateAffaire && !first ? (
+        <Link href="/dashboard/affaires/new" prefetch={false} className={buttonVariants({ variant: "primary", size: "md" })}>
+          <PlusIcon aria-hidden="true" /> Nouvelle affaire
+        </Link>
+      ) : undefined}
+    />
+  );
   // The rail and the sidebar lead to every space: the home page keeps only its own action and the affaires.
   return (
-    <div>
-      <h1 className="sr-only">Accueil</h1>
-      <FirstAffaire empty={canCreateAffaire && data.counters.totalCount === 0} engineer={role === "engineer"}>
-        <DashboardAffaires
-          preparation={preparation}
-          data={data}
-          query={query}
-          action={canCreateAffaire ? (
-            <Link href="/dashboard/affaires/new" prefetch={false} className={buttonVariants({ variant: "primary", size: "md" })}>
-              <PlusIcon aria-hidden="true" /> Nouvelle affaire
-            </Link>
-          ) : null}
-        />
-      </FirstAffaire>
-    </div>
+    <FirstAffaire head={head} empty={canCreateAffaire && first} engineer={role === "engineer"}>
+      <DashboardAffaires preparation={preparation} data={data} query={query} />
+    </FirstAffaire>
   );
 }

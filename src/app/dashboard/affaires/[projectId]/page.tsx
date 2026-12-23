@@ -259,12 +259,12 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
 
   if (timelineResult.status === "rejected") {
     sectionErrors.timeline =
-      "Impossible de charger la timeline des versions pour le moment.";
+      "Historique des versions non chargé. Rechargez la page.";
   }
 
   if (dpgfSourceResult.status === "rejected") {
     sectionErrors.dpgfSource =
-      "Impossible de charger la section Source DPGF pour le moment.";
+      "DPGF source non chargée. Rechargez la page.";
   }
 
   if (marginResult.status === "rejected") {
@@ -298,7 +298,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       plansSummary = plansSummaryResult.value;
     } else {
       sectionErrors.plansSummary =
-        "Impossible de charger le résumé plans & métrés pour le moment.";
+        "Plans et métrés non chargés. Rechargez la page.";
     }
 
     if (projectVersionsResult?.status === "fulfilled") {

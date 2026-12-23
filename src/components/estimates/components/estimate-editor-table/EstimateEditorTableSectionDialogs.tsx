@@ -2,10 +2,17 @@
 
 import {
   type RefObject,
+  useId,
   useLayoutEffect,
   useRef,
 } from "react";
 
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { type UseEstimateSectionDialogsResult } from "@/components/estimates/hooks/useEstimateSectionDialogs";
 
 type SectionContextMeta = {
@@ -103,6 +110,8 @@ export function EstimateEditorTableSectionDialogs({
   onCloseSaveAsAssemblyDialog,
   onConfirmSaveAsAssembly,
 }: EstimateEditorTableSectionDialogsProps) {
+  const targetId = useId();
+  const nameId = useId();
   const sectionContextMenuRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const menu = sectionContextMenuRef.current;
@@ -228,157 +237,97 @@ export function EstimateEditorTableSectionDialogs({
         </div>
       ) : null}
 
-      {duplicateSectionDialogSectionId ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
-          data-testid="estimate-duplicate-section-dialog-backdrop"
+      <Dialog
+        open={duplicateSectionDialogSectionId !== null}
+        closeOnOutsidePress={false}
+        onOpenChange={(open) => {
+          if (!open && !isDuplicateSectionPending) onCloseDuplicateSectionDialog();
+        }}
+      >
+        <DialogContent
+          size="md"
+          showCloseButton={!isDuplicateSectionPending}
+          data-testid="estimate-duplicate-section-dialog"
         >
-          <div
-            className="dashboard-card w-full max-w-xl p-6 shadow-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="duplicate-section-dialog-title"
-            data-testid="estimate-duplicate-section-dialog"
-          >
-            <div className="mb-4 flex items-start justify-between gap-4">
-              <div>
-                <h2
-                  id="duplicate-section-dialog-title"
-                  className="text-lg font-semibold text-slate-800"
-                >
-                  Dupliquer vers un autre devis
-                </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Choisissez une version en brouillon.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={onCloseDuplicateSectionDialog}
+          <DialogHeader>
+            <DialogTitle>Dupliquer vers un autre devis</DialogTitle>
+            <DialogDescription>Choisissez une version en brouillon.</DialogDescription>
+          </DialogHeader>
+          {availableSectionDuplicateTargets.length === 0 ? (
+            <Alert variant="info">Aucun devis brouillon disponible en cible.</Alert>
+          ) : (
+            <div className="grid gap-2">
+              <FieldLabel htmlFor={targetId}>Devis cible</FieldLabel>
+              <NativeSelect
+                id={targetId}
+                value={duplicateSectionTargetVersionId}
+                onChange={(event) => onDuplicateSectionTargetVersionIdChange(event.target.value)}
                 disabled={isDuplicateSectionPending}
               >
-                Fermer
-              </button>
+                {availableSectionDuplicateTargets.map((target) => (
+                  <option key={target.versionId} value={target.versionId}>
+                    {target.label}
+                  </option>
+                ))}
+              </NativeSelect>
             </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={onCloseDuplicateSectionDialog} disabled={isDuplicateSectionPending}>
+              Annuler
+            </Button>
+            <Button
+              onClick={() => void onConfirmDuplicateSectionToVersion()}
+              loading={isDuplicateSectionPending}
+              disabled={!duplicateSectionTargetVersionId || availableSectionDuplicateTargets.length === 0}
+            >
+              Dupliquer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-            {availableSectionDuplicateTargets.length === 0 ? (
-              <div className="alert alert-info">
-                Aucun devis brouillon disponible en cible.
-              </div>
-            ) : (
-              <label className="form-label block">
-                Devis cible
-                <select
-                  className="input mt-2 w-full"
-                  value={duplicateSectionTargetVersionId}
-                  onChange={(event) =>
-                    onDuplicateSectionTargetVersionIdChange(event.target.value)
-                  }
-                  disabled={isDuplicateSectionPending}
-                >
-                  {availableSectionDuplicateTargets.map((target) => (
-                    <option key={target.versionId} value={target.versionId}>
-                      {target.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            <div className="mt-6 flex items-center justify-end gap-4">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={onCloseDuplicateSectionDialog}
-                disabled={isDuplicateSectionPending}
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void onConfirmDuplicateSectionToVersion()}
-                disabled={
-                  isDuplicateSectionPending ||
-                  !duplicateSectionTargetVersionId ||
-                  availableSectionDuplicateTargets.length === 0
-                }
-              >
-                {isDuplicateSectionPending ? "Duplication..." : "Dupliquer"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {saveAsAssemblyDialogSectionId ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
-          data-testid="estimate-save-as-assembly-dialog-backdrop"
+      <Dialog
+        open={saveAsAssemblyDialogSectionId !== null}
+        closeOnOutsidePress={false}
+        onOpenChange={(open) => {
+          if (!open && !isSaveAsAssemblyPending) onCloseSaveAsAssemblyDialog();
+        }}
+      >
+        <DialogContent
+          size="md"
+          showCloseButton={!isSaveAsAssemblyPending}
+          initialFocus={saveAsAssemblyNameInputRef}
+          data-testid="estimate-save-as-assembly-dialog"
         >
-          <div
-            className="dashboard-card w-full max-w-xl p-6 shadow-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="save-as-assembly-dialog-title"
-            data-testid="estimate-save-as-assembly-dialog"
-          >
-            <div className="mb-4 flex items-start justify-between gap-4">
-              <div>
-                <h2
-                  id="save-as-assembly-dialog-title"
-                  className="text-lg font-semibold text-slate-800"
-                >
-                  Enregistrer comme ouvrage
-                </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Les lignes de cette section seront enregistrées comme ouvrage réutilisable.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={onCloseSaveAsAssemblyDialog}
-                disabled={isSaveAsAssemblyPending}
-              >
-                Fermer
-              </button>
-            </div>
-
-            <label className="form-label block">
-              Nom de l&apos;ouvrage
-              <input
-                ref={saveAsAssemblyNameInputRef}
-                className="input mt-2 w-full"
-                type="text"
-                value={saveAsAssemblyName}
-                onChange={(event) => onSaveAsAssemblyNameChange(event.target.value)}
-                disabled={isSaveAsAssemblyPending}
-              />
-            </label>
-
-            <div className="mt-6 flex items-center justify-end gap-4">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={onCloseSaveAsAssemblyDialog}
-                disabled={isSaveAsAssemblyPending}
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void onConfirmSaveAsAssembly()}
-                disabled={isSaveAsAssemblyPending || !saveAsAssemblyName.trim()}
-              >
-                {isSaveAsAssemblyPending ? "Enregistrement..." : "Enregistrer"}
-              </button>
-            </div>
+          <DialogHeader>
+            <DialogTitle>Enregistrer comme ouvrage</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <FieldLabel htmlFor={nameId}>Nom de l&apos;ouvrage</FieldLabel>
+            <Input
+              id={nameId}
+              ref={saveAsAssemblyNameInputRef}
+              type="text"
+              value={saveAsAssemblyName}
+              onChange={(event) => onSaveAsAssemblyNameChange(event.target.value)}
+              disabled={isSaveAsAssemblyPending}
+            />
           </div>
-        </div>
-      ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={onCloseSaveAsAssemblyDialog} disabled={isSaveAsAssemblyPending}>
+              Annuler
+            </Button>
+            <Button
+              onClick={() => void onConfirmSaveAsAssembly()}
+              loading={isSaveAsAssemblyPending}
+              disabled={!saveAsAssemblyName.trim()}
+            >
+              Enregistrer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

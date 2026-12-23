@@ -25,7 +25,7 @@ export function SaleForm({ query, currency, unit, cancel, saved }: {
     const quantity = Number(value("quantity").replace(",", "."));
     if (!cents || cents < 0 || cents > MAX_CENTS || !/^\d+([.,]\d{1,2})?$/.test(value("pu")) ||
         !/^\d+([.,]\d{1,3})?$/.test(value("quantity")) || !(quantity > 0 && quantity < 1e9)) {
-      return setError("Vérifiez le PU positif au centime et la quantité positive à trois décimales maximum.");
+      return setError("PU positif au centime, quantité positive à 3 décimales au plus.");
     }
     setSaving(true);
     const ok = await recordSaleReference({

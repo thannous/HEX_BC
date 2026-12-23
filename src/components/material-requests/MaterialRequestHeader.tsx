@@ -282,9 +282,9 @@ export function MaterialRequestSummary({ editor, technicianName }: Readonly<{
     ? supplierOptions.find((option) => option.id === request.presumed_supplier_id)?.label ?? "Fournisseur retiré de la liste"
     : null;
   const entries = [
-    { name: "Technicien", value: request.technician_id ? technicianName ?? "Technicien retiré de la liste" : "Non renseigné" },
+    request.technician_id ? { name: "Technicien", value: technicianName ?? "Technicien retiré de la liste" } : null,
     { name: "Demandée le", value: formatDateOnly(request.requested_on) },
-    { name: "Réception", value: request.delivery_place ? MATERIAL_REQUEST_DELIVERY_PLACE_LABELS[request.delivery_place] : "Non précisée" },
+    request.delivery_place ? { name: "Réception", value: MATERIAL_REQUEST_DELIVERY_PLACE_LABELS[request.delivery_place] } : null,
     request.needed_on || request.is_urgent
       ? { name: "Besoin", value: [request.needed_on && formatDateOnly(request.needed_on), request.is_urgent && "Urgent"].filter(Boolean).join(" · "), pending: request.is_urgent }
       : null,
@@ -298,13 +298,14 @@ export function MaterialRequestSummary({ editor, technicianName }: Readonly<{
       value: request.supplier_confirmed ? supplier : `${supplier} (à confirmer)`,
       pending: !request.supplier_confirmed,
     } : null,
+    request.note ? { name: "Note", value: request.note } : null,
   ];
   return (
-    <dl aria-label="Informations de la demande" className="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-2 sm:gap-x-8">
+    <dl aria-label="Informations de la demande" className="mb-2 flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-sm">
       {entries.map((entry) => entry ? (
-        <div key={entry.name} className="min-w-0">
-          <dt className="text-xs text-muted-foreground">{entry.name}</dt>
-          <dd className={cn("break-words text-sm font-medium text-foreground", entry.pending && "text-warning")}>{entry.value}</dd>
+        <div key={entry.name} className="flex min-w-0 gap-1">
+          <dt className="shrink-0 text-muted-foreground">{entry.name}</dt>
+          <dd className={cn("min-w-0 break-words font-medium text-foreground", entry.pending && "text-warning")}>{entry.value}</dd>
         </div>
       ) : null)}
     </dl>
@@ -414,15 +415,15 @@ export function MaterialRequestHeader({
           <Proposal
             pendingLabel="Matière à confirmer"
             confirmedLabel="Matière confirmée"
-            pendingHelp="C’est une proposition : elle ne vaut pour aucune ligne tant que vous ne l’avez pas confirmée."
-            confirmedHelp="Elle vaut pour les lignes de l’affaire qui n’indiquent pas de matière."
+            pendingHelp="Sans effet tant qu’elle n’est pas confirmée."
+            confirmedHelp="S’applique aux lignes sans matière."
             confirmAction="Confirmer la matière"
             undoLabel="Annuler la confirmation de la matière"
             hasValue={Boolean(request.presumed_material)}
             confirmed={request.material_confirmed}
             canWrite={canWrite}
             unsaved={materialUnsaved}
-            unsavedHelp="La matière saisie n’est pas encore enregistrée : confirmez-la une fois qu’elle l’est."
+            unsavedHelp="Matière en cours d’enregistrement."
             // The confirmation names the material shown here: if it was changed elsewhere since, the
             // server confirms nothing and says so.
             onChange={(material_confirmed) =>
@@ -453,15 +454,15 @@ export function MaterialRequestHeader({
           <Proposal
             pendingLabel="Fournisseur à confirmer"
             confirmedLabel="Fournisseur confirmé"
-            pendingHelp="C’est une indication lue en tête de demande : à confirmer avant de s’y fier."
-            confirmedHelp="Il est proposé sur les lignes qui n’indiquent pas de fournisseur."
+            pendingHelp="Lu en tête de demande, à confirmer."
+            confirmedHelp="Proposé sur les lignes sans fournisseur."
             confirmAction="Confirmer le fournisseur"
             undoLabel="Annuler la confirmation du fournisseur"
             hasValue={Boolean(request.presumed_supplier_id)}
             confirmed={request.supplier_confirmed}
             canWrite={canWrite}
             unsaved={supplierUnsaved}
-            unsavedHelp="Le fournisseur choisi n’est pas encore enregistré : confirmez-le une fois qu’il l’est."
+            unsavedHelp="Fournisseur en cours d’enregistrement."
             onChange={(supplier_confirmed) =>
               updateRequest(
                 supplier_confirmed && request.presumed_supplier_id

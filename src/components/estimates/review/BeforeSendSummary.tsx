@@ -33,7 +33,7 @@ function DpgfChoice({ dpgf, disabled, annotated, choose }: {
       <Button type="button" disabled={!pending || disabled} onClick={() => choose(id)}>Comparer cette DPGF</Button>
     </div>
     {status}
-    {pending && annotated && <p className="text-warning">Copiez vos décisions si nécessaire. Le changement de pièce relance les contrôles liés à cette référence.</p>}
+    {pending && annotated && <p className="text-warning">Changer de pièce relance ses contrôles. Copiez d’abord vos décisions.</p>}
   </div>;
 }
 

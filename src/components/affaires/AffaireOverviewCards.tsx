@@ -7,6 +7,7 @@ import { NavigationLink as Link } from "@/components/navigation/NavigationFeedba
 import { Badge } from "@/components/ui/badge";
 import { DefinitionList } from "@/components/ui/definition-list";
 import { KeyFigure } from "@/components/ui/key-figure";
+import { NotFilled } from "@/components/ui/not-filled";
 import { NumberedItems, type NumberedItem } from "@/components/ui/numbered-items";
 import { OneLine } from "@/components/ui/one-line";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ import { estimateStatusLabel } from "@/lib/estimates/status";
 import { formatEUR } from "@/lib/money";
 
 import { PIECE_STATES } from "./AffaireDossierOverview";
+import { missingPricesLabel } from "./missing-prices";
 import { keptDocuments, type OverviewVersion } from "./AffaireOverview.model";
 
 const MARGIN = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -91,8 +93,9 @@ export function OverviewTotalCard({ version, lineCount, marginPercent, marginAna
     ? marginAnalysis.global : null;
   const label = version ? `Total HT${provisional ? " provisoire" : ""} · V${version.versionNumber} ${estimateStatusLabel(version.status).toLowerCase()}` : "Total HT";
   const notes = [
-    missingPrices > 0 ? `${missingPrices} ligne${missingPrices > 1 ? "s" : ""} sans prix de fourniture` : null,
-    !analysis && marginPercent !== null ? `Marge ${MARGIN.format(marginPercent)} %` : null,
+    missingPrices > 0 ? missingPricesLabel(missingPrices) : null,
+    // A margin read while purchase prices are missing would be wrong: a dash beside their count.
+    !analysis && marginPercent !== null ? `Marge ${missingPrices > 0 ? "—" : `${MARGIN.format(marginPercent)} %`}` : null,
   ].filter(Boolean).join(" · ");
   const margin = analysis ? Math.max(0, analysis.marginEurCents) : 0;
   return (
@@ -100,7 +103,10 @@ export function OverviewTotalCard({ version, lineCount, marginPercent, marginAna
       <KeyFigure label={label} value={priced ? formatEUR(version.totalHtCents) : null}
         note={!version ? "Aucun devis pour l’instant" : !priced ? "Aucune ligne chiffrée"
           : notes || undefined} />
-      {priced && analysis ? <>
+      {priced && analysis && missingPrices > 0 ? <DefinitionList items={[
+        { term: "Déboursé sec", value: <NotFilled label="Non calculé" /> },
+        { term: "Marge", value: <NotFilled label="Non calculée" /> },
+      ]} /> : priced && analysis ? <>
         <StackedBar label="Répartition du total HT" segments={[
           { value: analysis.costCents, tone: "ink", label: "Déboursé sec", valueText: formatEUR(analysis.costCents) },
           { value: margin, tone: "soft", label: "Marge", valueText: formatEUR(analysis.marginEurCents) },
@@ -142,8 +148,12 @@ export function registerPoints(projectId: string, entries: readonly AffaireRegis
       id: `register-${entry.id}`,
       title: entry.text,
       tag: rank === 0 ? ENTRY_TAGS.critical : rank === 1 ? ENTRY_TAGS.clarify : ENTRY_TAGS.info,
-      sentence: earlier ? "Hypothèse antérieure · à comparer au brief" : `${registerKindLabel(entry)} · ${entry.scopeLabel}`,
+      // What it is, its source and its way into the register, on one line; the affaire's name is the page's title already.
       action: <div className="affaire-point-actions">
+        <span className="text-muted-foreground">
+          {earlier ? "Hypothèse antérieure · à comparer au brief"
+            : [registerKindLabel(entry), entry.scopeType !== "project" && entry.scopeLabel].filter(Boolean).join(" · ")}
+        </span>
         {entry.sourceDocumentId && entry.sourceFileName ? <a className="journey-text-action affaire-point-source" href={pieceHref(projectId, entry.sourceDocumentId)}>
           <OneLine>{entry.sourceFileName}</OneLine>
         </a> : null}
@@ -217,7 +227,7 @@ export function OverviewPiecesCard({ projectId, documents, onSelectSection, onIm
           <thead>
             <tr>
               <th scope="col">Pièce</th>
-              <th scope="col">Type</th>
+              <th scope="col" className="affaire-piece-type">Type</th>
               {showIndex ? <th scope="col" className="affaire-piece-index">Indice</th> : null}
               <th scope="col" className="affaire-piece-status">État</th>
             </tr>
@@ -229,7 +239,7 @@ export function OverviewPiecesCard({ projectId, documents, onSelectSection, onIm
                 <tr key={document.documentId}>
                   <th scope="row">
                     <a className="affaire-overview-piece" href={pieceHref(projectId, document.documentId)}>
-                      {reference ? <span className="typo-data">{reference}</span> : null}
+                      {reference && !document.fileName.includes(reference) ? <span className="typo-data">{reference}</span> : null}
                       <OneLine>{document.fileName}</OneLine>
                     </a>
                   </th>

@@ -8,6 +8,7 @@ import {
 } from "@/lib/estimates/v3-editor";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { displayUnit } from "@/lib/units/display";
 import { EstimateV3LineRows, type DraftLineText } from "./EstimateV3LineRows";
 import reading from "@/components/estimates/estimate-reading.module.css";
 
@@ -31,16 +32,19 @@ export function EstimateV3DraftTotals({
   currency,
 }: Readonly<{ summary: EstimateV3SummaryView; currency: SupportedEstimateCurrency }>) {
   const money = (cents: number) => formatCurrency(cents, currency);
+  const discounted = summary.discountAppliedCents !== 0;
+  const rounded = summary.commercialRoundingCents > 0;
+  // One line per fact: no gross total without a deduction, no total of VAT beside its only rate.
   const rows: Array<{ label: string; value: string; primary?: boolean }> = [
-    { label: "HT brut", value: money(summary.grossHtCents) },
-    { label: "Remise commerciale", value: money(summary.discountAppliedCents === 0 ? 0 : -summary.discountAppliedCents) },
-    ...(summary.commercialRoundingCents > 0 ? [{ label: "Arrondi commercial", value: money(-summary.commercialRoundingCents) }] : []),
+    ...(discounted || rounded ? [{ label: "HT brut", value: money(summary.grossHtCents) }] : []),
+    ...(discounted ? [{ label: "Remise commerciale", value: money(-summary.discountAppliedCents) }] : []),
+    ...(rounded ? [{ label: "Arrondi commercial", value: money(-summary.commercialRoundingCents) }] : []),
     { label: "HT net", value: money(summary.totalHtCents), primary: true },
     ...summary.taxByRate.map((row) => ({
       label: `TVA ${formatEstimateV3TaxRate(row.rateBp)} % sur ${money(row.baseCents)}`,
       value: money(row.taxCents),
     })),
-    { label: "TVA", value: money(summary.totalTaxCents) },
+    ...(summary.taxByRate.length === 1 ? [] : [{ label: "TVA", value: money(summary.totalTaxCents) }]),
     { label: "TTC à payer", value: money(summary.payableTtcCents) },
   ];
   return (
@@ -65,11 +69,12 @@ export function EstimateV3DraftSummary({
   const lines = items.filter((item) => item.item_type === "line").map((line): DraftLineText => ({
     title: line.title,
     quantity: line.quantity === null ? "—" : QUANTITY_FORMAT.format(line.quantity),
-    unit: line.unit_code ? { code: line.unit_code, label: formatEstimateV3UnitLabel(line.unit_code) } : null,
+    unit: line.unit_code ? { code: displayUnit(line.unit_code), label: formatEstimateV3UnitLabel(line.unit_code) } : null,
     status: STATUS_LABELS.get(line.pricing_status ?? "priced") ?? line.pricing_status,
     tax: line.tax_rate_bp === null ? "—" : `${formatEstimateV3TaxRate(line.tax_rate_bp)} %`,
     price: money(line.pu_ht_cents),
-    total: money(line.line_total_ht_cents),
+    // Not priced yet: no amount, where an included line does say 0,00 €.
+    total: line.pricing_status === "not_priced" ? "—" : money(line.line_total_ht_cents),
   }));
   // Widths have to agree even between rows whose layout runs independently.
   const large = lines.length >= 256;
@@ -102,12 +107,8 @@ export function EstimateV3DraftSummary({
   return (
     <Card className={reading.linePanel} data-testid="estimate-v3-draft-summary">
       <div className={reading.panelHeading}>
-        <h2 className={reading.panelTitle}>
-          {issued ? "Devis émis au moteur de calcul 3" : "Brouillon au moteur de calcul 3"}
-        </h2>
-        <p className={reading.caption}>
-          {issued ? "Montants figés à l’émission." : "Montants enregistrés du brouillon."}
-        </p>
+        <h2 className={reading.panelTitle}>Lignes du devis</h2>
+        {issued ? <p className={reading.caption}>Montants figés à l’émission.</p> : null}
       </div>
       <EstimateV3DraftTotals summary={summary} currency={currency} />
       {large ? (

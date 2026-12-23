@@ -60,7 +60,7 @@ export function useDeleteAffaire() {
       ? {
           open: true,
           title: "Supprimer l'affaire",
-          message: `Êtes-vous sûr de vouloir supprimer définitivement l'affaire « ${target.projectName} » ? Ses versions, chiffrages, métrés et historiques directement rattachés seront aussi supprimés. Les documents associés ne seront plus accessibles depuis l'affaire. Cette action est irréversible.`,
+          message: `« ${target.projectName} » sera supprimée définitivement, avec ses versions, chiffrages, métrés et historiques. Ses documents ne seront plus accessibles. Cette action est irréversible.`,
           confirmLabel: deleting ? "Suppression…" : "Supprimer",
           variant: "danger" as const,
           confirmDisabled: deleting,

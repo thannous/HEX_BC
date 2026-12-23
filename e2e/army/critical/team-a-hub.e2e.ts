@@ -44,7 +44,7 @@ armyTest("HUB02 a fresh affaire keeps its manual path without requiring a DPGF",
   const manualLink = screen.getByRole("link", "Continuer en manuel", { exact: true });
   const editorPath = `/dashboard/estimates/${estimate.versionId}/edit?entry=manual`;
   await expect(manualLink).toHaveAttribute("href", editorPath);
-  await expect(screen.getByText("Sans documents ? Ouvrez un devis vierge et complétez-le à votre rythme.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Sans documents ?", { exact: true })).toBeVisible();
   await manualLink.click();
   await expect(browser).toHaveURL(editorPath);
   await expect(screen.getByRole("heading", "Éditer le chiffrage", { exact: true })).toBeVisible();
@@ -60,7 +60,7 @@ armyTest("HUB02 a fresh affaire keeps its manual path without requiring a DPGF",
   await expect(screen.getByRole("link", "Aperçu et impression")).toHaveAttribute("href", base + "/print");
   await expect(screen.getByText("PDF absent", { exact: true })).toBeVisible();
   await expect(screen.getByRole("dialog", "Vérification avant envoi")).toHaveCount(0);
-  await screen.getByRole("link", "Retour au chiffrage").click();
+  await screen.getByRole("link", /^(Devis|Préchiffrage) V1$/).click();
   await expect(browser).toHaveURL(base + "/edit");
   await expect(screen.getByTestId("estimate-page-toolbar-send-button")).toBeEnabled();
   await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
@@ -224,7 +224,7 @@ const namedBlockers = (browser: ArmyUi["browser"]) => browser.evaluate(() => Arr
   document.querySelectorAll("[aria-label='Points bloquant l’envoi'] > li"),
   (item) => Array.from(item.querySelectorAll("p"), (line) => line.textContent?.trim() ?? ""),
 ));
-const MISSING_PDF = ["PDF absent", "Aucun document PDF n'est généré pour cette version. Lancez une génération avant l'envoi."];
+const MISSING_PDF = ["PDF absent", "Générez le PDF avant l’envoi."];
 
 /** Confirms the PDF layout dialog the blocker's « Générer le PDF » opens. */
 async function generatePdfFromDialog(screen: ArmyUi["screen"]) {
@@ -245,12 +245,12 @@ armyTest("HUB14 the affaire leads to its draft's estimate page, which names the 
   await expect(screen.getByRole("link", "Éditer V1", { exact: true })).toHaveAttribute("href", `${estimatePage}/edit`);
   const pageLink = screen.getByRole("link", "Page du devis", { exact: true });
   await expect(pageLink).toHaveAttribute("href", estimatePage);
-  // The version card leads to the same page, draft or not.
-  await expect(screen.getByRole("link", /^Version 1\b/)).toHaveAttribute("href", estimatePage);
+  // The version's row leads to the same page, draft or not.
+  await expect(screen.getByRole("link", /^V1\b/)).toHaveAttribute("href", estimatePage);
   await app.screenshot("HUB14-affaire-estimate-page-link");
   await pageLink.click();
   await expect(browser).toHaveURL(estimatePage);
-  await expect(screen.getByRole("heading", "Chiffrage V1", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Devis V1", { exact: true })).toBeVisible();
   await waitForHydration(browser);
 
   // Named as the page opens, beside « Marquer envoyé », before any status request.
@@ -377,7 +377,7 @@ nativeTest("optional dossier documents allow a blank or sparse manual estimate",
   // The main flow must also offer manual work before a line or brief exists.
   await page.app.open(`/dashboard/affaires/${projectId}?view=overview`);
   // The study's tools stay folded under the steps « Du plan au prix », whatever the step.
-  await page.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
+  await page.getByText("Base du devis et métrés", { exact: true }).click();
   await expect(page.getByRole("link", { name: "Démarrer sur une page blanche", exact: true })).toBeVisible();
   await expect(page.getByText("Le dossier reste incomplet. Ajoutez les pièces manquantes avant de poursuivre le chiffrage.", { exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Démarrer sur une page blanche", exact: true }).click();

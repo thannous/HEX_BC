@@ -137,7 +137,7 @@ export function DeliverySiteCreateModal({
       <DialogContent size="lg" initialFocus={nameRef}>
         <DialogHeader>
           <DialogTitle>Nouveau chantier</DialogTitle>
-          <DialogDescription>Ajoutez une adresse de livraison sans quitter le bon de commande.</DialogDescription>
+          <DialogDescription className="sr-only">Ajoutez une adresse de livraison sans quitter le bon de commande.</DialogDescription>
         </DialogHeader>
 
         <form className="flex min-h-0 flex-col gap-6" onSubmit={onSubmit}>

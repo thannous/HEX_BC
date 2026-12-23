@@ -141,7 +141,7 @@ export function MixedPdfParts({
       </Button>
       {data && (
         <>
-          <p>Les pages consécutives de même catégorie forment une pièce. Vérifiez les pages à classer.</p>
+          <p>Les pages voisines de même catégorie forment une pièce.</p>
           {categories.map((category, i) => (
             <label className="block" key={i}>
               Page {i + 1}

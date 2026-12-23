@@ -1,15 +1,39 @@
+import { InfoPopover } from "@/components/ui/info-popover";
 import { resolveMarginMultiplier, type MarginTier } from "@/lib/estimates/margin-tiers";
 import { formatDecimal } from "@/lib/format/fr";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 
+const EXAMPLE_COST_CENTS = 100_000;
+
+/** The rule of the scale and its example, folded beside the title of the tiers. */
+export function MarginTiersHelp({ tiers, currency = "EUR" }: Readonly<{
+  tiers: MarginTier[];
+  currency?: SupportedEstimateCurrency;
+}>) {
+  const multiplier = resolveMarginMultiplier(EXAMPLE_COST_CENTS, tiers);
+  return (
+    <InfoPopover size="sm" label="Aide : calcul du barème" title="Calcul du barème">
+      <div className="space-y-2">
+        <p>Le coefficient du seuil atteint s’applique à tout le devis, pas par tranches.</p>
+        <p>
+          Exemple : coût de {formatCurrency(EXAMPLE_COST_CENTS, currency)} × {formatDecimal(multiplier, 2)} ={" "}
+          {formatCurrency(Math.round(EXAMPLE_COST_CENTS * multiplier), currency)} avant coefficient global, remise et TVA.
+        </p>
+        <p>Au passage d’un seuil, le prix peut baisser si le coefficient suivant est plus faible.</p>
+      </div>
+    </InfoPopover>
+  );
+}
+
 type MarginTiersExplanationProps = {
-  tiers?: MarginTier[];
+  tiers: MarginTier[];
   currency?: SupportedEstimateCurrency;
   costSubtotalCents?: number;
   storedMarginMultiplier?: number;
   isFrozen?: boolean;
 };
 
+/** The coefficient this quote takes from the scale; nothing while its cost is not known. */
 export function MarginTiersExplanation({
   tiers,
   currency = "EUR",
@@ -17,44 +41,21 @@ export function MarginTiersExplanation({
   storedMarginMultiplier,
   isFrozen = false,
 }: MarginTiersExplanationProps) {
-  const hasStoredMultiplier = storedMarginMultiplier !== undefined;
-  const hasCurrentCost = !isFrozen && !hasStoredMultiplier && costSubtotalCents !== undefined;
-  const exampleCost = hasCurrentCost ? costSubtotalCents : 100_000;
-  const exampleMultiplier = tiers
-    ? resolveMarginMultiplier(exampleCost, tiers)
-    : 1.2;
-
+  if (storedMarginMultiplier !== undefined || isFrozen) {
+    return (
+      <p className="my-2 text-sm text-foreground-secondary">
+        {storedMarginMultiplier !== undefined
+          ? `Coefficient appliqué au devis figé : ×${formatDecimal(storedMarginMultiplier, 2)}.`
+          : "Coefficient appliqué inconnu pour ce devis figé."}
+        {" "}Ses montants enregistrés sont conservés.
+      </p>
+    );
+  }
+  if (costSubtotalCents === undefined) return null;
   return (
-    <div className="my-4 space-y-2 text-sm text-foreground-secondary">
-      <p>
-        Le coût total HT des lignes, avant marge, détermine le seuil atteint.
-        Le coefficient de ce seuil s’applique à l’ensemble des lignes du devis.
-        Le montant n’est pas découpé en tranches progressives.
-      </p>
-      {hasStoredMultiplier || isFrozen ? (
-        <p>
-          {hasStoredMultiplier
-            ? `Coefficient appliqué au devis figé : ×${formatDecimal(storedMarginMultiplier, 2)}.`
-            : "Le coefficient appliqué n'est pas disponible dans l'historique de ce devis figé."}
-          {" "}Ses montants enregistrés sont conservés.
-        </p>
-      ) : hasCurrentCost ? (
-        <p>
-          Pour ce devis : coût de {formatCurrency(exampleCost, currency)} →
-          {" "}coefficient ×{formatDecimal(exampleMultiplier, 2)} selon le barème.
-        </p>
-      ) : (
-        <p>
-          Exemple : coût de {formatCurrency(exampleCost, currency)} ×
-          {" "}{formatDecimal(exampleMultiplier, 2)} =
-          {" "}{formatCurrency(Math.round(exampleCost * exampleMultiplier), currency)}
-          {" "}avant coefficient global, remise et TVA.
-        </p>
-      )}
-      <p className="text-xs text-muted-foreground">
-        Au passage d’un seuil, le nouveau coefficient porte sur tout le coût :
-        le prix peut diminuer si le coefficient du seuil suivant est plus faible.
-      </p>
-    </div>
+    <p className="my-2 text-sm text-foreground-secondary">
+      Pour ce devis : coût de {formatCurrency(costSubtotalCents, currency)} →
+      {" "}coefficient ×{formatDecimal(resolveMarginMultiplier(costSubtotalCents, tiers), 2)} selon le barème.
+    </p>
   );
 }

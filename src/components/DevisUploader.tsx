@@ -13,6 +13,7 @@ import {
   formatFileSize,
   validateFileForUpload,
 } from "@/lib/file-validation";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 import { FileTypeIcon } from "./FileTypeIcon";
@@ -200,7 +201,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
 
     setIsUploading(true);
     setGlobalError(null);
-    setAnnouncement(`Envoi de ${pendingItems.length} fichier(s) en cours…`);
+    setAnnouncement(`Envoi de ${plural(pendingItems.length, "fichier", "fichiers")}…`);
 
     let successfulUploads = 0;
 
@@ -215,7 +216,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
 
     if (successfulUploads > 0) {
       setSuccessCount(successfulUploads);
-      setAnnouncement(`${successfulUploads} fichier(s) envoyé(s) avec succès.`);
+      setAnnouncement(`${plural(successfulUploads, "fichier envoyé", "fichiers envoyés")}.`);
       await mutate(apiUrl);
       onUploadComplete?.();
     }
@@ -300,7 +301,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
               ou <span className="font-medium text-primary">parcourez</span> votre ordinateur
             </p>
             <p className="mt-4 text-xs text-muted-foreground">
-              PDF, images, Excel, emails · Max {MAX_FILE_SIZE_LABEL} par fichier
+              PDF, images, Excel, e-mails · {MAX_FILE_SIZE_LABEL} max. par fichier
             </p>
           </div>
         )}

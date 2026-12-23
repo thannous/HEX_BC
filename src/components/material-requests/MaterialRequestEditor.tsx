@@ -9,6 +9,7 @@ import { MessageSquareText } from "lucide-react";
 import { LoadingState } from "@/components/layout/loading-state";
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   deleteMaterialRequest,
@@ -38,9 +39,9 @@ const STEP_PARAM = "etape";
 /** The affaire's page frame around the request: its trail goes through « Achats », the affaire's list of requests. */
 type RequestPageHeader = { projectId: string; projectName: string; listHref: string };
 
-function requestHeader(pageHeader: RequestPageHeader, actions?: ReactNode) {
+function requestHeader(pageHeader: RequestPageHeader, actions?: ReactNode, tag?: ReactNode) {
   return <AffairePageHead projectId={pageHeader.projectId} projectName={pageHeader.projectName}
-    parents={[{ label: <UiText value="Achats" />, href: pageHeader.listHref }]} title="Demande de matériel" actions={actions} />;
+    parents={[{ label: <UiText value="Achats" />, href: pageHeader.listHref }]} title="Demande de matériel" tag={tag} actions={actions} />;
 }
 
 /** The step named in the address, when it names one: a reload or a shared link opens the same step. */
@@ -68,6 +69,7 @@ function ReadyEditor({
   const materialListId = `${ids}-materials`;
   const [technicians, setTechnicians] = useState<MaterialRequestTechnician[]>([]);
   const [messageOpen, setMessageOpen] = useState(false);
+  const [originalOpen, setOriginalOpen] = useState<boolean>();
   const [historyOpen, setHistoryOpen] = useState(false);
   const { data, canWrite, projectId, requestId, alertsByLine } = editor;
   const requestFieldsId = `${ids}-request-fields`;
@@ -158,8 +160,6 @@ function ReadyEditor({
     className: "min-w-0 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
   });
   const headerActions = (
-    <div className="flex w-full min-w-0 items-start justify-between gap-4 md:max-w-[min(49vw,45rem)] md:items-center md:gap-6">
-      <MaterialRequestSummary editor={editor} technicianName={technician?.name ?? null} />
       <MaterialRequestOptions
         canWrite={canWrite}
         technicianName={technician?.name ?? null}
@@ -176,8 +176,8 @@ function ReadyEditor({
           }
         }}
       />
-    </div>
   );
+  const readOnlyTag = canWrite ? null : <Badge>Lecture seule</Badge>;
 
   return (
     <Tabs
@@ -186,18 +186,9 @@ function ReadyEditor({
       onValueChange={(value) => openStep(value as RequestStepKey)}
       className="material-request-editor space-y-0"
     >
-      {pageHeader ? requestHeader(pageHeader, headerActions) : <div className="mb-4">{headerActions}</div>}
-      {data.request.note ? (
-        <dl className="mb-2 flex min-w-0 items-baseline gap-4">
-          <dt className="text-xs text-muted-foreground">Note</dt>
-          <dd className="min-w-0 break-words text-sm font-medium text-foreground">{data.request.note}</dd>
-        </dl>
-      ) : null}
-      {canWrite ? null : (
-        <Alert variant="info">
-          <AlertDescription>Vous consultez cette demande en lecture seule.</AlertDescription>
-        </Alert>
-      )}
+      {pageHeader ? requestHeader(pageHeader, headerActions, readOnlyTag)
+        : <div className="mb-2 flex items-center justify-between gap-4">{readOnlyTag}<div className="ms-auto">{headerActions}</div></div>}
+      <MaterialRequestSummary editor={editor} technicianName={technician?.name ?? null} />
       <MaterialRequestSteps steps={model.steps} active={step} idBase={ids} />
       {/* Each step has the whole width of the page: the lines are a table, as in the estimate editor. */}
       <div className="min-w-0">
@@ -220,15 +211,16 @@ function ReadyEditor({
               editor={editor}
               materialListId={materialListId}
               headingId={`${ids}-lines`}
+              onOpenOriginal={() => setOriginalOpen(true)}
               orderedLine={orders.orderedLine}
               orderStatusKnown={orders.status === "ready" && !orders.refreshing && !orders.creating}
               canEditCatalogue={canEditCatalogue}
               canCreateSupplyType={canCreateSupplyType}
               toolbar={
-                // The technician's previous requests are among the options of the request, behind its gear.
+                // The technician's previous requests are among the options of the request, behind its menu.
                 <>
-                  <MaterialRequestOriginalDialog editor={editor} />
-                  <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1" onClick={() => setMessageOpen(true)}>
+                  <MaterialRequestOriginalDialog editor={editor} open={originalOpen} onOpenChange={setOriginalOpen} />
+                  <Button type="button" variant="outline" size="sm" onClick={() => setMessageOpen(true)}>
                     <MessageSquareText aria-hidden="true" />
                     Message au technicien
                   </Button>

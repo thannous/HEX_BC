@@ -10,6 +10,7 @@ import {
 } from "@/components/estimates/estimate-creation-wizard/shared";
 import { FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input, controlSizes, controlSurface } from "@/components/ui/input";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   parseRatePercentDraft,
@@ -37,16 +38,16 @@ function SaleCoefficientFields({
     <div
       role="group"
       aria-labelledby="wiz-sale-coefficients-label"
-      aria-describedby="wiz-sale-coefficients-hint"
       className="flex min-w-0 flex-col gap-2 sm:col-span-2"
     >
-      <span id="wiz-sale-coefficients-label" className="text-sm font-medium text-foreground">
-        Coefficients de vente <span aria-hidden="true">*</span>
-      </span>
-      <FieldDescription id="wiz-sale-coefficients-hint" className="text-xs">
-        PU = déboursé fourniture × coefficient FO + déboursé main-d&apos;œuvre × coefficient MO. Nombre
-        supérieur à 0 et au plus 10, 4 décimales au plus.
-      </FieldDescription>
+      <div className="flex items-center gap-1">
+        <span id="wiz-sale-coefficients-label" className="text-sm font-medium text-foreground">
+          Coefficients de vente <span aria-hidden="true">*</span>
+        </span>
+        <InfoPopover size="sm" label="Aide : coefficients de vente" title="Coefficients de vente">
+          PU = fourniture × coefficient FO + main-d’œuvre × coefficient MO
+        </InfoPopover>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {SALE_COEFFICIENT_INPUTS.map(({ field, id, label }) => (
           <div key={field} className="flex min-w-0 flex-col gap-2">
@@ -194,7 +195,7 @@ export function PricingStep({
           ))}
         </NativeSelect>
         <FieldDescription id="wiz-rounding-hint" className="text-xs">
-          Le HT net est arrondi au palier inférieur. L’écart est une remise HT, puis la TVA est calculée.
+          HT arrondi au palier inférieur : l’écart est une remise, la TVA se calcule ensuite.
         </FieldDescription>
       </div>
 
@@ -213,7 +214,7 @@ export function PricingStep({
           ))}
         </NativeSelect>
         <FieldDescription id="wiz-project-family-hint" className="text-xs">
-          Champ optionnel, mémorisé dans les notes du projet lors de la création.
+          Facultatif.
         </FieldDescription>
       </div>
     </div>

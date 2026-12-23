@@ -12,6 +12,7 @@ import { NavigationLink as Link } from "@/components/navigation/NavigationFeedba
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { AFFAIRE_SECTION_LABELS } from "@/lib/affaires/sections";
 import type { AffaireHubVersionSummary } from "@/lib/affaires/server";
 import { estimateStatusLabel } from "@/lib/estimates/status";
@@ -47,15 +48,15 @@ export type AffaireOverviewHead = {
 
 function OverviewActions({ head }: { head: AffaireOverviewHead }) {
   return <>
-    {head.onAddDocuments ? <Button variant="outline" size="lg" onClick={head.onAddDocuments}><Plus aria-hidden="true" />Ajouter des pièces</Button> : null}
-    {head.estimate ? <Link href={head.estimate.href} className={buttonVariants({ variant: "primary", size: "lg" })}>{head.estimate.label}</Link> : null}
+    {head.onAddDocuments ? <Button variant="outline" onClick={head.onAddDocuments}><Plus aria-hidden="true" />Ajouter des pièces</Button> : null}
+    {head.estimate ? <Link href={head.estimate.href} className={buttonVariants({ variant: "primary" })}>{head.estimate.label}</Link> : null}
   </>;
 }
 
 /**
  * The hub's head, the affaire pages' frame (AffairePageHead). On the overview the trail ends on the affaire's name, its
  * h1, with its status, the interlocutor and the page's actions (« Modifier la fiche » a quiet first one), then its known
- * facts on one line (reference, client, scope, remise date). In the other sections the trail ends on the section's
+ * facts on one line (reference, client, scope, remise date, the person in charge). In the other sections the trail ends on the section's
  * name, with the stage, the version and the interlocutor. The fiche is the overview's: a section offers no « Modifier la
  * fiche ». The hub's sections (with its section switch) stand under the head. Access to the fiche is independent of estimate actions.
  */
@@ -95,6 +96,7 @@ export function AffaireHubHeader({
   /** The hub's sections, shown under the head where the shell does not show them. */
   navigation?: PageNavigation;
 }>) {
+  const member = useOptionalUserContext()?.profile?.tenant_role;
   const addressee = interlocutor ? <span data-testid="affaire-interlocutor">À l’attention de {interlocutor}</span> : null;
   // The hub has its own row (with its section switch), never the address's.
   const sections = navigation ? <AffaireSectionsUnderHead navigation={navigation} /> : false;
@@ -115,12 +117,10 @@ export function AffaireHubHeader({
           saved.lotName || overview.scope,
           saved.deadline ? <span key="deadline">Remise le <span className="typo-data">{formatSubmissionDeadline(deadlineFromInput(saved.deadline))}</span></span>
             : overview.deadline ? <span key="deadline">Remise à confirmer · {formatLongDay(overview.deadline)}</span> : "Remise à fixer",
+          member ? <AffaireAssignment key="charge" projectId={projectId} /> : null,
         ])}
         actions={<>
-          <div className="flex min-w-0 max-w-full flex-col items-end">
-            {edit?.("ghost")}
-            <AffaireAssignment projectId={projectId} />
-          </div>
+          {edit?.("ghost")}
           <OverviewActions head={!readOnlyReview ? overview : { ...overview, onAddDocuments: undefined }} />
         </>}
         sections={sections} />
@@ -146,7 +146,7 @@ export function AffaireHubHeader({
       {heading(values, null)}
       <p className="affaire-hub-notice" role="note">
         <Badge variant="neutral">Mode revue</Badge>
-        <span>Consultation uniquement : les actions d&apos;édition sont réservées aux ingénieurs.</span>
+        <span>Lecture seule : modification réservée aux ingénieurs.</span>
       </p>
     </>
   );

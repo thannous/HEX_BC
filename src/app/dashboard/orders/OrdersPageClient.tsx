@@ -15,7 +15,8 @@ import { ServerTableFilterBar } from "@/components/TableFilterBar";
 import type { DateRangeValue, FilterConfig, FilterState, FilterValue, SortOption, SortState } from "@/components/TableFilterBar";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { IconButton } from "@/components/ui/icon-button";
+import { RegisterCard } from "@/components/ui/register-card";
 import { useToast } from "@/components/feedback/toast-provider";
 
 import { OrderExpandedDetails } from "./_components/OrderExpandedDetails";
@@ -362,7 +363,7 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
     [suppliers, sites, openDirectory, lookups, lookupsError]
   );
 
-  const renderActions = (order: PurchaseOrderListRow, triggerClassName?: string) => (
+  const renderActions = (order: PurchaseOrderListRow) => (
     <OrderRowMenu
       order={order}
       isDownloading={downloadingOrderId === order.id}
@@ -370,7 +371,6 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
       onChangeStatus={() => setStatusOrder({ id: order.id, reference: order.reference, status: order.status, affaire: isAffaireOrder(order),
         requiresValidation: namingEnabled && (order.status === "canceled" || (order.status === "draft" && !order.internal_validation_revision)) })}
       onDelete={() => void handleDeleteOrder(order)}
-      triggerClassName={triggerClassName}
     />
   );
 
@@ -391,17 +391,12 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
     <div className="animate-fade-in">
       <PageHeader
         title="Bons de commande"
-                actions={
+        actions={
           <>
-            <Button
-              variant="outline"
-              size="md"
-              disabled={isValidating}
-              onClick={() => { void mutate(); void refreshLookups(); }}
-              leftIcon={<RotateCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined} />}
-            >
-              {isValidating ? "Chargement…" : "Actualiser"}
-            </Button>
+            <Link href="/dashboard/orders/new" className={buttonVariants({ variant: "primary", size: "md" })}>
+              <PlusIcon aria-hidden="true" />
+              Nouveau bon de commande
+            </Link>
             <ExportDropdown
               onExportExcel={() => void runExport("excel")}
               onExportCSV={() => void runExport("csv")}
@@ -411,13 +406,14 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
             <Link href="/dashboard/orders/templates" className={buttonVariants({ variant: "outline", size: "md" })}>
               Modèles
             </Link>
-            <Link
-              href="/dashboard/orders/new"
-              className={buttonVariants({ variant: "primary", size: "lg", className: "w-full sm:w-auto" })}
-            >
-              <PlusIcon aria-hidden="true" />
-              Nouveau bon de commande
-            </Link>
+            <IconButton
+              variant="outline"
+              size="icon"
+              label={isValidating ? "Actualisation en cours" : "Actualiser les bons de commande"}
+              disabled={isValidating}
+              onClick={() => { void mutate(); void refreshLookups(); }}
+              icon={<RotateCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined} />}
+            />
           </>
         }
       />
@@ -428,29 +424,27 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
         </Alert>
       ) : null}
 
-      <ServerTableFilterBar
-        searchValue={searchValue}
-        searchPlaceholder="Rechercher par référence…"
-        onSearchChange={setSearchValue}
-        filterState={filterState}
-        onFilterChange={setFilter}
-        sortState={sortState}
-        onSortChange={(key, direction = "asc") => { setSortState({ key, direction }); setPage(1); }}
-        onClearAll={() => { setSearchValue(""); setDebouncedSearch(""); setFilterState({}); setPage(1); }}
-        filteredCount={totalItems}
-        totalCount={totalOrders}
-        isPending={isPending}
-        filters={filterConfig}
-        sortOptions={SORT_OPTIONS}
-        resultCountLabel="commandes"
-      />
-
-      <section aria-label="Bons de commande" aria-busy={isPending}>
-        <Card className="overflow-hidden">
+      <RegisterCard flush aria-label="Bons de commande" aria-busy={isPending}>
+        <ServerTableFilterBar
+          searchValue={searchValue}
+          searchPlaceholder="Rechercher par référence…"
+          onSearchChange={setSearchValue}
+          filterState={filterState}
+          onFilterChange={setFilter}
+          sortState={sortState}
+          onSortChange={(key, direction = "asc") => { setSortState({ key, direction }); setPage(1); }}
+          onClearAll={() => { setSearchValue(""); setDebouncedSearch(""); setFilterState({}); setPage(1); }}
+          filteredCount={totalItems}
+          totalCount={totalOrders}
+          isPending={isPending}
+          filters={filterConfig}
+          sortOptions={SORT_OPTIONS}
+          resultCountLabel="bons"
+        />
         <h2 className="sr-only">Résultats</h2>
         <OrdersCardList
           orders={orders}
-          renderActions={(order) => renderActions(order, "size-11")}
+          renderActions={renderActions}
           empty={empty}
         />
 
@@ -458,7 +452,7 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
           orders={orders}
           expandedOrderIds={expandedOrderIds}
           onToggleExpand={handleToggleExpand}
-          renderActions={(order) => renderActions(order)}
+          renderActions={renderActions}
           renderExpanded={(order) => (
             <OrderExpandedDetails
               order={order}
@@ -481,13 +475,13 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
           itemsLabel="Commandes"
           page={page}
           totalPages={totalPages}
+          total={totalItems}
           pageSize={size}
           pageSizes={[50, 100] as const}
           onPageChange={setPage}
           onPageSizeChange={nextSize => { setSize(nextSize); setPage(1); }}
         />
-        </Card>
-      </section>
+      </RegisterCard>
 
       <DevisPreviewModal
         key={previewDevis?.id ?? "devis-preview-closed"}

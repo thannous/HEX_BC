@@ -1335,9 +1335,8 @@ describe("MaterialRequestEditor", () => {
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect((writes()[0].body as { lines: unknown[] }).lines).toEqual(read.slice(0, 300));
-    const notice = await screen.findByText(/lignes lues dans ce message/);
-    expect(notice).toHaveTextContent("302 lignes lues dans ce message, 300 créées en brouillon : une demande en compte 300 au plus.");
-    expect(notice).toHaveTextContent("Les 2 dernières sont à reprendre à la main, à partir du message qui reste affiché ci-dessus.");
+    const notice = await screen.findByText(/lignes créées sur/);
+    expect(notice).toHaveTextContent("300 lignes créées sur 302 lues (300 au plus par demande). Reprenez les 2 dernières à la main.");
     expect(screen.queryByRole("button", { name: "Découper le texte en lignes" })).not.toBeInTheDocument();
     expect(screen.getByText(/^article 1\s+article 2$/)).toBeVisible();
   });
@@ -1650,7 +1649,7 @@ describe("MaterialRequestEditor", () => {
       const confirm = screen.getByRole("button", { name: "Confirmer la matière" });
       expect(confirm).toHaveAttribute("aria-disabled", "true");
       expect(confirm).toHaveAccessibleDescription(
-        "La matière saisie n’est pas encore enregistrée : confirmez-la une fois qu’elle l’est.",
+        "Matière en cours d’enregistrement.",
       );
 
       // Pressing it leaves the field, which saves the material; it confirms nothing while that save runs.
@@ -1960,7 +1959,7 @@ describe("the steps of a request", () => {
     const lines = [ready({ price_quote_id: "77777777-7777-4777-8777-777777777777", unit_price_ht_cents: 100 })];
     await open(lines, { ready_line_ids: [LINE_A], can_create: false });
 
-    expect(await screen.findByText("Faites créer les bons de commande", { exact: true })).toBeVisible();
+    expect(await screen.findByText(/Demandez à un collègue habilité/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Créer les brouillons de commande/ })).not.toBeInTheDocument();
   });
 
@@ -2179,7 +2178,7 @@ describe("a lighter lines table (TI-690)", () => {
     const disclosure = await screen.findByRole("button", { name: "Détails des propositions" });
     expect(screen.queryByRole("button", { name: /^Rattacher les références et noms connus/ })).not.toBeInTheDocument();
     await user.click(disclosure);
-    expect(screen.getByText(/^Rien à rattacher d’un coup : aucune ligne ne porte une référence ou un nom usuel connus/)).toBeVisible();
+    expect(screen.getByText("Aucune référence connue : rattachez les articles ligne par ligne.")).toBeVisible();
   });
 });
 

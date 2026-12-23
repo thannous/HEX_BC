@@ -13,6 +13,7 @@ import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { foldWords } from "@/lib/text/fold";
 import { plural } from "@/lib/text/plural";
 import { displayUnit } from "@/lib/units/display";
+import { InfoPopover } from "@/components/ui/info-popover";
 
 export const filters = { all: "Tous les postes", obtain: "Prix à obtenir", ...priceLabels, labor: "Pose à compléter",
   quantities: "Quantités à revoir", controls: "Contrôles liés", others: "Hors chiffrage" };
@@ -111,11 +112,13 @@ export function StudyWorks(props: Props) {
         {consult && study.canConsult && <Button type="button" onClick={() => consult(toPrice.map(r => r.id))}>Préparer la consultation</Button>}
       </>}
     </div>
-    <div className="flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
-      <span>{plural(visible.length, "poste")} · {plural(groups.size, "ouvrage ou rubrique", "ouvrages ou rubriques")}</span>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <span className="mr-auto">{plural(visible.length, "poste")} · {plural(groups.size, "ouvrage ou rubrique", "ouvrages ou rubriques")}</span>
       {groups.size > 1 && <Coverage rows={visible} money={props.money} />}
-      <p className="w-full">Avant remise générale, sur les postes affichés avec quantité, achats et pose renseignés.
-        {toPrice.length > 0 && " Les quantités à revoir restent vides dans le CSV."}</p>
+      <InfoPopover size="sm" label="Aide : couverture des postes" title="Couverture des postes">
+        <p>Avant remise générale. Postes complets seulement (quantité, achats, pose).</p>
+      </InfoPopover>
+      {toPrice.length > 0 && <p className="w-full">Les quantités à revoir restent vides dans le CSV.</p>}
     </div>
     {!visible.length && <p>Aucun poste dans cette sélection.</p>}
     {[...groups].slice(0, limit).map(([id, lines]) => {

@@ -25,6 +25,9 @@ export type EstimateApprovalSubmissionOverview = {
   marginPercent: number | null;
 };
 
+/** The parts of the approval card, one under the other, a hairline between them. */
+export const APPROVAL_SECTION_CLASS = "@container border-t border-border-subtle pt-4 first:border-t-0 first:pt-0";
+
 export const SUBMIT_PANEL_QUERY_PARAM = "approvalSubmit";
 
 type BadgeVariant = NonNullable<BadgeProps["variant"]>;
@@ -96,7 +99,7 @@ export const DECISION_META: Record<
     badgeVariant: "danger",
     buttonLabel: "Renvoyer en correction",
     requiresComment: true,
-    successTitle: "Retour correction envoyé",
+    successTitle: "Renvoyé en correction",
   },
 };
 
@@ -112,7 +115,7 @@ export const REVIEW_SCOPE_ORDER = [
 export function formatDateTime(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
-    return "-";
+    return "—";
   }
 
   return DATE_TIME_FORMATTER.format(date);

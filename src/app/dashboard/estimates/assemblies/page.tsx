@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { PlusIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
+import { PlusIcon, RefreshCwIcon } from "lucide-react";
 import useSWR from "swr";
 
+import { FilterRow } from "@/components/TableFilterBar";
 import { AssemblyLibraryActionsMenu } from "@/components/catalogue/AssemblyLibraryActionsMenu";
+import { ListPagination } from "@/components/catalogue/ListPagination";
 import {
   AssemblyEditorDialog,
   type AssemblyEditorInput,
@@ -16,9 +18,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import {
   AWAITING_REVIEW_PARAM, AWAITING_REVIEW_STATES, AWAITING_REVIEW_VALUE, awaitingReview, pendingAssemblyControls,
 } from "@/lib/estimates/assembly-review";
-import { ActiveColumnFilters, type ColumnFilters } from "@/components/estimates/AssemblyColumnFilter";
+import { ActiveColumnFilters, AssemblyColumnFilter, type ColumnFilters } from "@/components/estimates/AssemblyColumnFilter";
 import type { AssemblyLibraryBrowse } from "@/lib/estimates/schemas";
-import { AssemblyLibraryTable } from "@/components/estimates/AssemblyLibraryTable";
+import { AssemblyLibraryTable, FOLDED_COLUMNS } from "@/components/estimates/AssemblyLibraryTable";
 import { LibraryNameDialog } from "@/components/estimates/LibraryNameDialog";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
@@ -30,9 +32,10 @@ import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error
 import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { FieldLabel } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { RegisterCard } from "@/components/ui/register-card";
+import { plural } from "@/lib/text/plural";
 import {
   createEstimateAssembly,
   deleteEstimateAssembly,
@@ -58,7 +61,7 @@ function describeDimensionVariants(outcome: DimensionVariantsCreation) {
   );
   const created = outcome.created.length > 0
     ? `${outcome.created.length} ${outcome.created.length > 1 ? "kits créés" : "kit créé"} : ${outcome.created.map((kit) => kit.name).join(", ")}.${
-      rounded.length > 0 ? ` Temps MO arrondi au millième d’heure : ${rounded.join(", ")} ; ajustez la quantité ou les heures dans ces kits.` : ""
+      rounded.length > 0 ? ` Temps arrondi au millième d’heure : ${rounded.join(", ")}. Ajustez la quantité ou les heures.` : ""
     }`
     : null;
   const notCreated = outcome.not_created.length > 0
@@ -91,6 +94,11 @@ export default function EstimateAssembliesPage() {
     setFilters({});
     setOffset(0);
   }, []);
+  const applyFilters = useCallback((next: ColumnFilters) => {
+    setFilters(next);
+    setOffset(0);
+  }, []);
+  const hasFilters = !!Object.keys(filters).length || !!search.trim();
   const [reviewing, setReviewing] = useState<{ rows: EstimateAssemblySummary[]; series: boolean } | null>(null);
   const [busyAssemblyId, setBusyAssemblyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -158,11 +166,11 @@ export default function EstimateAssembliesPage() {
           const review = savedAssembly.review;
           const remaining = review && awaitingReview(review) && pendingAssemblyControls(review);
           setSuccessMessage(remaining ? `Ouvrage enregistré. À vérifier · ${remaining}`
-            : awaitingReview(review) ? "Ouvrage enregistré. Validation requise avant utilisation en devis." : "Ouvrage mis à jour.");
+            : awaitingReview(review) ? "Ouvrage enregistré. À valider avant de servir en devis." : "Ouvrage mis à jour.");
         } else {
           savedAssembly = await createEstimateAssembly(input);
           resetFilters();
-          setSuccessMessage("Brouillon enregistré. Ouvrez Fiabilité pour le contrôler avant utilisation en devis.");
+          setSuccessMessage("Brouillon enregistré. À contrôler dans Fiabilité avant de servir en devis.");
         }
         setRefreshedAssemblies((previous) => ({
           ...previous,
@@ -301,7 +309,6 @@ export default function EstimateAssembliesPage() {
     <PageLayout tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
       <PageHeader
         title="Bibliothèque d'ouvrages"
-        description="Créez et réutilisez des groupes de lignes préconfigurés dans vos chiffrages."
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -326,67 +333,42 @@ export default function EstimateAssembliesPage() {
         {loadError ? <Alert variant="danger">{loadError.message}</Alert> : null}
       </div>
 
-      <Card className={reading.libraryFrame}>
-        <div className={reading.libraryToolbar}>
-          <div>
-            <FieldLabel htmlFor="assembly-mode" className="mb-2">Rechercher dans</FieldLabel>
-            <NativeSelect id="assembly-mode" value={mode} onChange={event => {
-              setMode(event.target.value as typeof mode);
-              setOffset(0);
-            }}>
-              <option value="name">Nom</option>
-              <option value="code">Nom et code</option>
-              <option value="all">Partout</option>
-            </NativeSelect>
-          </div>
-          <div className={reading.librarySearch}>
-            <FieldLabel htmlFor="assembly-search" className="mb-2">
-              Rechercher
-            </FieldLabel>
-            <div className="relative">
-              <SearchIcon
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                id="assembly-search"
-                type="search"
-                className="pl-8"
-                placeholder={mode === "name" ? "Nom de l’ouvrage" : mode === "code" ? "Nom ou code" : "Nom, code, description ou composant"}
-                value={search}
-                onChange={(event) => { setSearch(event.target.value); setOffset(0); }}
-              />
-            </div>
-          </div>
+      <RegisterCard flush className="@container/ouvrages">
+        <FilterRow
+          label="Filtres des ouvrages"
+          onClear={hasFilters ? resetFilters : undefined}
+          count={page && (!assemblies.length ? "Aucun résultat" : offset || page.hasMore
+            ? (offset + 1) + " – " + (offset + assemblies.length)
+            : plural(assemblies.length, "ouvrage"))}
+        >
+          <NativeSelect size="sm" aria-label="Rechercher dans" value={mode} onChange={event => {
+            setMode(event.target.value as typeof mode);
+            setOffset(0);
+          }}>
+            <option value="name">Nom</option>
+            <option value="code">Nom et code</option>
+            <option value="all">Partout</option>
+          </NativeSelect>
+          <Input
+            type="search"
+            size="sm"
+            aria-label="Rechercher"
+            placeholder={mode === "name" ? "Nom de l’ouvrage" : mode === "code" ? "Nom ou code" : "Nom, code, description ou composant"}
+            value={search}
+            onChange={(event) => { setSearch(event.target.value); setOffset(0); }}
+          />
           <Button variant="outline" disabled={!assemblies.some(row => awaitingReview(row.review))}
             onClick={() => setReviewing({ rows: assemblies, series: true })}>Valider par série</Button>
-          <Button
-            variant="outline"
-            size="md"
-            onClick={() => void mutate()}
-            loading={isValidating}
-            leftIcon={<RefreshCwIcon aria-hidden="true" />}
-          >
-            Actualiser
-          </Button>
-        </div>
-
-        {(!!Object.keys(filters).length || search.trim() || offset > 0 || page?.hasMore) && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-xs">
-            <ActiveColumnFilters filters={filters} onFilter={next => { setFilters(next); setOffset(0); }} />
-            {(!!Object.keys(filters).length || !!search.trim()) &&
-              <Button size="xs" variant="ghost" onClick={resetFilters}>Tout effacer</Button>}
-            <span role="status" className="ml-auto text-muted-foreground">
-              {page && (!assemblies.length ? "Aucun résultat" : offset || page.hasMore
-                ? (offset + 1) + " – " + (offset + assemblies.length)
-                : assemblies.length + (assemblies.length === 1 ? " ouvrage" : " ouvrages"))}
-            </span>
-            {(offset > 0 || page?.hasMore) && <>
-              <Button size="xs" variant="outline" disabled={!offset || isLoading} onClick={() => setOffset(n => Math.max(0, n - 100))}>Précédent</Button>
-              <Button size="xs" variant="outline" disabled={!page?.hasMore || isLoading} onClick={() => setOffset(n => n + 100)}>Suivant</Button>
-            </>}
+          <IconButton label="Actualiser" variant="outline" size="icon" icon={<RefreshCwIcon aria-hidden="true" />}
+            loading={isValidating} onClick={() => void mutate()} />
+          <div className="flex items-center gap-4 text-xs text-foreground-secondary">
+            <AssemblyColumnFilter column="description" filters={filters} onFilter={applyFilters} />
+            {FOLDED_COLUMNS.map(column => <span key={column} className="@min-[60rem]/ouvrages:hidden">
+              <AssemblyColumnFilter column={column} filters={filters} onFilter={applyFilters} />
+            </span>)}
           </div>
-        )}
+          <ActiveColumnFilters filters={filters} onFilter={applyFilters} />
+        </FilterRow>
         {isLoading ? (
           <LoadingState label="Chargement des ouvrages…" />
         ) : (
@@ -394,8 +376,8 @@ export default function EstimateAssembliesPage() {
             key={catalogueRevision}
             assemblies={assemblies}
             filters={filters}
-            hasQuery={!!search.trim() || !!Object.keys(filters).length || offset > 0}
-            onFilter={next => { setFilters(next); setOffset(0); }}
+            hasQuery={hasFilters || offset > 0}
+            onFilter={applyFilters}
             supplyTypes={supplyTypes}
             laborRoles={laborRoles}
             refreshedAssemblies={refreshedAssemblies}
@@ -409,7 +391,15 @@ export default function EstimateAssembliesPage() {
             loadAssembly={fetchEstimateAssembly}
           />
         )}
-      </Card>
+        <ListPagination
+          label="Pagination des ouvrages"
+          pending={isLoading}
+          hasPrevious={offset > 0}
+          hasNext={!!page?.hasMore}
+          onPrevious={() => setOffset(n => Math.max(0, n - 100))}
+          onNext={() => setOffset(n => n + 100)}
+        />
+      </RegisterCard>
 
       {reviewing && <AssemblyReviewDialog {...reviewing} laborRoles={laborRoles} onClose={() => setReviewing(null)}
         onSaved={(count, validated) => {
@@ -428,7 +418,7 @@ export default function EstimateAssembliesPage() {
           onProductSaved={() => {
             setRefreshedAssemblies({});
             setCatalogueRevision(revision => revision + 1);
-            void mutate().catch(() => setActionError("Article enregistré. Actualisez la bibliothèque pour voir les changements."));
+            void mutate().catch(() => setActionError("Article enregistré. Actualisez la bibliothèque pour le voir."));
           }}
           onReviewSaved={async () => {
             if (!editingAssembly) return;
@@ -440,7 +430,7 @@ export default function EstimateAssembliesPage() {
               setActionError(null);
             } catch {
               closeModal();
-              setActionError("Contrôle enregistré. Rouvrez l’ouvrage pour actualiser sa fiche.");
+              setActionError("Contrôle enregistré. Rouvrez l’ouvrage pour le voir.");
             }
             void refreshOptions();
           }}

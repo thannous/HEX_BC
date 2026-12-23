@@ -1554,7 +1554,7 @@ if (!existsSync(liveProbePath)) test("ASSIST10 written corrections change the op
     await expect.poll(async () => (await requests()).length, DEV_SERVER_WORK).toBe(1);
     const [{ id: requestId }] = await requests();
     // The list behind the chatbox reads its requests again: the new one is there without a reload.
-    await expect(browser.locator(`ul[aria-label="Demandes de matériel"] a[href="/dashboard/affaires/${projectId}/demandes-materiel/${requestId}"]`))
+    await expect(browser.locator(`table[aria-label="Demandes de matériel"] a[href="/dashboard/affaires/${projectId}/demandes-materiel/${requestId}"]`))
       .toHaveCount(1, DEV_SERVER_WORK);
     const saved = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${requestId}`);
     expect(saved.status).toBe(200);

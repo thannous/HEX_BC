@@ -30,6 +30,7 @@ import {
   type PurchaseOrderLineKind,
 } from "@/lib/purchase-orders/line-kinds";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { useUserContext } from "@/lib/auth/user-context";
 import { euroInputFromCents, parseEuroToCents } from "@/lib/money";
 import { formatDecimalInput, parseRateBp } from "@/lib/numeric-input/parsers";
@@ -518,15 +519,14 @@ export default function EditOrderPage() {
   // Only draft orders can be edited.
   if (order && !isDraft) {
     return (
-      <div className="max-w-5xl animate-fade-in">
+      <div className="animate-fade-in">
         <PageHeader
           breadcrumbs={breadcrumbs}
           title="Modifier"
         />
         <Alert variant="warning">
-          <AlertTitle>Ce bon de commande n’est plus modifiable.</AlertTitle>
+          <AlertTitle>Ce bon n’est plus modifiable.</AlertTitle>
           <AlertDescription>
-            Seuls les bons de commande en brouillon peuvent être modifiés.{" "}
             <Link href={detailHref} className="font-medium text-primary underline underline-offset-4">
               Retour au bon de commande
             </Link>
@@ -537,7 +537,7 @@ export default function EditOrderPage() {
   }
 
   return (
-    <div className="max-w-5xl animate-fade-in">
+    <div className="animate-fade-in">
       <PageHeader
         breadcrumbs={breadcrumbs}
         title={displayReference ? "Modifier" : "Modifier le bon de commande"}
@@ -555,15 +555,15 @@ export default function EditOrderPage() {
         <form noValidate id="order-form" onSubmit={onSaveOrder} aria-label={`Modifier le bon de commande ${reference}`}>
           {items.some((item) => item.sourceLinked) ? (
             <p className="mb-4 text-sm text-muted-foreground">
-              Les lignes issues du devis gardent leur origine et leur unité connue. Les corrections de quantité ou de prix sont historisées ; retirer une ligne ne rend pas le besoin disponible pour un nouvel achat.
+              Retirer une ligne ne remet pas le besoin à commander.
             </p>
           ) : null}
           {items.some((item) => item.fromRequest) ? (
             <p className="mb-4 text-sm text-muted-foreground">
-              Les lignes de la demande gardent le prix du devis retenu, leur unité, leur imputation et leur lien avec la demande. Ajoutez ici le port du fournisseur ou une remise globale.
+              Les prix viennent du devis retenu. Ajoutez ici le port ou une remise.
             </p>
           ) : null}
-          <OrderDocumentViewport label={`Bon de commande ${reference} en cours de modification`}>
+          <OrderDocumentViewport className="max-w-[210mm]" label={`Bon de commande ${reference} en cours de modification`}>
             <PurchaseOrderDocument
               template={order?.template}
               editable={true}
@@ -611,13 +611,12 @@ export default function EditOrderPage() {
           </OrderDocumentViewport>
 
           {revisionConflict ? (
-            <Alert variant="warning" className="mb-4">
+            <Alert variant="warning" className="mb-4" action={(
+              <Button type="button" size="sm" variant="outline" onClick={() => window.location.reload()}>Recharger la commande</Button>
+            )}>
               <AlertTitle>Relecture nécessaire</AlertTitle>
               <AlertDescription>
-                Votre saisie reste affichée. Le rechargement remplacera cette saisie par la dernière version enregistrée.{" "}
-                <button type="button" className="font-medium underline" onClick={() => window.location.reload()}>
-                  Recharger la commande
-                </button>
+                Recharger remplacera votre saisie par la dernière version enregistrée.
               </AlertDescription>
             </Alert>
           ) : null}

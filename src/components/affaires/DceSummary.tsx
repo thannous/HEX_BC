@@ -1,13 +1,14 @@
 import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
+import { StackedBar, StackedBarSwatch, type StackedBarSegment } from "@/components/ui/stacked-bar";
 import { counts, decisions, formats } from "./dce-presentation";
 
-const colors = {
-  keep: "bg-success",
-  review: "bg-warning",
-  reference: "bg-primary/60",
-  skip: "bg-muted-foreground",
+const tones: Record<(typeof decisions)[number], StackedBarSegment["tone"]> = {
+  keep: "success",
+  review: "warning",
+  reference: "strong",
+  skip: "soft",
 };
 
 export function DceMethod({ volume, extracts }: { volume: number; extracts: number }) {
@@ -20,30 +21,20 @@ export function DceMethod({ volume, extracts }: { volume: number; extracts: numb
         {volume.toLocaleString("fr", { maximumFractionDigits: 1 })} Mio · {extracts} extraits lus
       </p>
       <p>
-        Les propositions reposent sur les chemins des fichiers et les extraits lisibles, dans la limite des
-        deux premières pages de chaque PDF. Pour Excel, la lecture porte sur les valeurs enregistrées des
-        feuilles visibles, jusqu’à 256 lignes par feuille et 5 000 lignes par classeur de 16 Mio maximum.
-        Les macros et les formules ne sont pas exécutées. Les scans et maquettes ne sont pas interprétés. Aucun envoi à l’IA
-        à cette étape.
+        Tri d’après les chemins et les deux premières pages de chaque PDF ; pour Excel, les feuilles visibles
+        (256 lignes par feuille, 5 000 par classeur). Scans et maquettes ne sont pas lus. Rien n’est envoyé à l’IA.
       </p>
       <p>
-        Pour des fichiers de taille et d’empreintes SHA-256 identiques, le tri privilégie un exemplaire
-        exploitable du lot choisi et écarte les copies. Vos classements manuels sont prioritaires.
+        Fichiers identiques : un seul exemplaire est gardé dans le lot choisi. Vos classements passent avant.
       </p>
       <p>
-        « Principales » regroupe les pièces retenues jugées essentielles d’après les titres, les cartouches,
-        les vues et les tableaux repérés, sans limite de nombre. Les feuilles de détail restent dans les
-        retenues. Le signet permet de corriger cette sélection. L’étoile ajoute un
-        favori personnel, quel que soit le classement. Ces choix et la lecture ne valident aucune pièce pour le devis.
+        « Principales » : pièces retenues jugées essentielles. Le signet corrige ce choix, l’étoile ajoute un
+        favori personnel. Aucune pièce n’est validée pour le devis.
       </p>
+      <p>« Pour information » : à consulter, hors métré et chiffrage.</p>
       <p>
-        « Pour information » regroupe les pièces à consulter pour comprendre le projet et les liens
-        entre lots. Elles restent hors métré et chiffrage.
-      </p>
-      <p>
-        Les originaux sont conservés, même pour les pièces écartées. Seules les pièces retenues et
-        exploitables sont copiées pour le chiffrage, jusqu’à 50 Mo par pièce. Les ajouts précédents sont
-        conservés.
+        Les originaux sont conservés. Seules les pièces retenues sont copiées pour le chiffrage, 50 Mo par pièce
+        au plus.
       </p>
     </Disclosure>
   );
@@ -79,7 +70,7 @@ export function DceSummary({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 flex-1 basis-64">
-          <p className="text-xl font-semibold">
+          <p className="text-sm font-semibold">
             {!lots.length
               ? "Lots à définir"
               : stats.review
@@ -104,7 +95,7 @@ export function DceSummary({
             {total} {total === 1 ? "fichier conservé" : "fichiers conservés"}
           </p>
         </div>
-        <Button type="button" onClick={open}>
+        <Button type="button" variant="outline" onClick={open}>
           {saved === "interrupted"
             ? "Reprendre l’ajout"
             : proposed
@@ -117,16 +108,12 @@ export function DceSummary({
       </div>
       {lots.length > 0 && (
         <div>
-          <div aria-hidden className="flex h-2 gap-1 overflow-hidden rounded-full">
-            {decisions.map(
-              (key) =>
-                stats[key] > 0 && <span key={key} className={colors[key]} style={{ flex: stats[key] }} />,
-            )}
-          </div>
+          <StackedBar label="Répartition des pièces"
+            segments={decisions.map(key => ({ value: stats[key], tone: tones[key], label: formats[key] }))} />
           <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
             {decisions.map((key) => (
               <li key={key} className="flex items-center gap-2 text-muted-foreground">
-                <span aria-hidden className={"size-2 rounded-tag " + colors[key]} />
+                <StackedBarSwatch tone={tones[key]} />
                 <strong className="tabular-nums text-foreground">{stats[key]}</strong>
                 {formats[key].toLowerCase()}
               </li>

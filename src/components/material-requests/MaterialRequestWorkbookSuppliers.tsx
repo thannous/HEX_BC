@@ -31,8 +31,7 @@ export function MaterialRequestWorkbookSuppliers({ names, rights, options, choic
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Ces noms ne correspondent à aucun fournisseur connu, ou à plusieurs. Associer un nom l’enregistre pour les prochains imports.
-        Les lignes d’un nom laissé de côté sont importées sans fournisseur.
+        Un nom associé est retenu pour les prochains imports ; sinon, ses lignes arrivent sans fournisseur.
       </p>
       {rights.reason && <p className="text-sm">{rights.reason}</p>}
       <ul className="space-y-4">

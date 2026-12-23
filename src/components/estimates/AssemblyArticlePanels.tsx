@@ -142,7 +142,7 @@ export function ArticleCost(props: Line & { total: number }) {
         <Fact label="Pose" value={cost.missingHours ? "—" : formatHours(cost.adjusted * length)} />
         <Fact label="Coût HT de la ligne" value={formatAssemblyAmount(cost.cents * length, partial(cost))} />
       </dl>
-      <p className="text-xs text-muted-foreground">Projection du coût arrondi de la ligne, sans modifier le kit.</p>
+      <p className="text-xs text-muted-foreground">Projection : le kit ne change pas.</p>
     </section>
   </div>;
 }
@@ -210,21 +210,17 @@ export function ArticleComparison({ product, item, cost, laborRoles, supplyTypes
         </tbody>
       </table>
     </div>
-    {mismatch && <Alert variant="warning">Les unités diffèrent. Vérifiez la quantité et l’unité de la ligne avant de reprendre les réglages.</Alert>}
-    {differentPrice && <Alert variant="warning">Le prix du catalogue a changé. Les montants affichés utilisent le prix de la ligne.</Alert>}
+    {mismatch && <Alert variant="warning">Unités différentes : vérifiez la quantité et l’unité de la ligne.</Alert>}
+    {differentPrice && <Alert variant="warning">Le prix du catalogue a changé ; ces montants gardent celui de la ligne.</Alert>}
     {defaults.labor_role_id && !role && <p className="text-warning">Métier indisponible. Le kit garde son métier actuel.</p>}
-    {cost.automatic && <p className="text-xs text-muted-foreground">K FO automatique dans l’ouvrage et le devis. Reprendre celui de l’article le fixe sur la ligne.</p>}
+    {cost.automatic && <p className="text-xs text-muted-foreground">K FO automatique. Reprendre celui de l’article le fixe sur la ligne.</p>}
     <Notice cost={cost} />
     <dl className="flex flex-wrap justify-between gap-2">
       {canApply && <Fact label="Après reprise" value={formatAssemblyAmount(projected.cents, partial(projected))} />}
       <Fact label="Coût actuel HT" value={formatAssemblyAmount(cost.cents, partial(cost))} />
       {canApply && !partial(cost) && !partial(projected) && <Fact label="Écart du kit" value={(delta > 0 ? "+" : "") + formatDraftCost(delta)} />}
     </dl>
-    <p className="text-xs text-muted-foreground">
-      {choices.length > 0
-        ? "Seuls les réglages cochés seront repris dans ce kit. Le prix et la quantité restent inchangés."
-        : "Les réglages absents du catalogue sont indiqués par un tiret et ne comptent pas comme des écarts."}
-    </p>
+    {choices.length > 0 && <p className="text-xs text-muted-foreground">Le prix et la quantité ne changent pas.</p>}
     {choices.length > 0 && <Button variant="outline" disabled={!canApply} className="h-auto min-h-10 whitespace-normal"
       onClick={() => update(patch)}>
       <SlidersHorizontal aria-hidden="true" /> Reprendre les réglages du catalogue

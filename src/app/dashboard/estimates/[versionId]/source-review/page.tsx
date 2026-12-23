@@ -36,8 +36,13 @@ export default async function SourceReferencePage({ params, searchParams }: Read
   const scope = { actorId: context.userId, tenantId: context.tenantId, versionId: review.versionId };
   return (
     <div className={reading.page}>
-      <PageHeader className={reading.header} title="Référence CCTP" description="Conservez le document consulté et confirmez la référence de ce chiffrage."
-        actions={<div className="flex flex-wrap gap-2"><Link href={`/dashboard/estimates/${review.versionId}/source-review/requirements`} prefetch={false} className={buttonVariants({ variant: "outline" })}>Exigences du CCTP</Link><Link href={`/dashboard/estimates/${review.versionId}`} prefetch={false} className={buttonVariants({ variant: "outline" })}>Retour au chiffrage</Link></div>} />
+      <PageHeader className={reading.header}
+        breadcrumbs={[
+          { label: "Affaires", href: "/dashboard/affaires" },
+          { label: "Devis", href: `/dashboard/estimates/${review.versionId}` },
+        ]}
+        title="Référence CCTP"
+        actions={<Link href={`/dashboard/estimates/${review.versionId}/source-review/requirements`} prefetch={false} className={buttonVariants({ variant: "outline" })}>Exigences du CCTP</Link>} />
       <SourceReferenceWorkspace key={`${scope.tenantId}:${scope.actorId}:${scope.versionId}`} scope={scope}
         initialReview={review} documents={documents} canReplay={context.tenantRole === "admin" || context.tenantRole === "engineer"} />
     </div>

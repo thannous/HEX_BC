@@ -44,12 +44,13 @@ it("keeps the count, actions and delivery details and shows only distinct filena
       }} />
     </ToastProvider>,
   );
-  expect(screen.getByRole("status")).toHaveTextContent("1 commande");
+  expect(screen.getByRole("status")).toHaveTextContent("1 bon");
   expect(screen.queryByText("Tous les bons")).toBeNull();
   expect(screen.getByRole("button", { name: "Exporter" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Actualiser" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Actualiser les bons de commande" })).toBeEnabled();
   for (const text of ["Destination", "Atelier", "Livraison prévue", "À déterminer"]) {
-    expect(screen.getAllByText(text)).toHaveLength(2); // Table and mobile card.
+    // Table and mobile card; the table says the destination again under the supplier where its column is folded.
+    expect(screen.getAllByText(text)).toHaveLength(text === "Atelier" ? 3 : 2);
   }
   fireEvent.click(screen.getByRole("button", { name: "Afficher le détail du bon BC-001" }));
   expect(await screen.findByText("Transport.pdf")).toBeVisible();
@@ -134,9 +135,9 @@ it("keeps the exact total on search, and loads both directories on the first fil
   const directoryReads = () => requests.filter((url) => url.includes("view=lookups"));
   render(<ToastProvider><OrdersPageClient readId="filters" directoryScope={scope} initialPage={page} /></ToastProvider>);
 
-  expect(screen.getByRole("status")).toHaveTextContent("2 commandes");
+  expect(screen.getByRole("status")).toHaveTextContent("2 bons");
   await user.type(screen.getByRole("searchbox"), "BC-001");
-  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 sur 2 commandes"));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 sur 2 bons"));
   expect(directoryReads()).toEqual([]);
   const supplier = screen.getByRole("button", { name: "Filtrer par Fournisseur" });
   supplier.focus();
@@ -190,7 +191,7 @@ it("refreshes directories when restoring the same server snapshot or requesting 
   const directory = <ToastProvider><OrdersPageClient readId="visits" initialPage={page} /></ToastProvider>;
   const first = render(directory);
   expect(reads).toBe(0);
-  await user.click(screen.getByRole("button", { name: "Actualiser" }));
+  await user.click(screen.getByRole("button", { name: "Actualiser les bons de commande" }));
   await waitFor(() => expect(reads).toBe(1));
   first.unmount();
   render(directory);
@@ -236,7 +237,7 @@ it("refreshes a directory opened while a confirmed deletion was pending", async 
   await waitFor(() => expect(reads).toBe(2));
   await user.type(screen.getByRole("searchbox"), "BC-002");
   await waitFor(() => expect(searched).toBe(true));
-  expect(await screen.findByText("commande")).toHaveTextContent(/^1 commande$/);
+  expect(await screen.findByText("bon")).toHaveTextContent(/^1 bon$/);
 });
 
 it.each(["lookups", "page", "csv", "xlsx"])("closes the old directory if %s finds a different account", async (action) => {

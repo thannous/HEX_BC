@@ -157,13 +157,13 @@ describe("PricesManager paginé", () => {
     for (const filter of props.filters) {
       expect(stateKeys).toContain(filter.key);
     }
-    expect(props.filters.map((f) => f.key)).toEqual(["supplier_id", "unit", "state"]);
+    expect(props.filters.map((f) => f.key)).toEqual(["supplier_id", "unit"]);
   });
 
   it("changes server pages through the URL", async () => {
     const user = userEvent.setup();
     render(createElement(PricesManager));
-    expect(screen.getByText("1 / 3")).toBeInTheDocument();
+    expect(screen.getByText("1–25 sur 51")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Suivant" }));
     expect(routerPushMock).toHaveBeenCalledWith(expect.stringContaining("page=2"), { scroll: false });
     expect(screen.queryByText(/Limite de 400 résultats/i)).not.toBeInTheDocument();
@@ -248,7 +248,7 @@ describe("PricesManager, même présentation que Produits", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Prix fournisseurs" })).toBeInTheDocument();
     expect(screen.getByText("80 tarifs · 4 fournisseurs")).toBeInTheDocument();
     expect(filterBarPropsSpy.mock.calls.at(-1)?.[0]).toMatchObject({ totalInHeader: true });
-    expect(screen.getByText("Lignes 1–25")).toBeInTheDocument();
+    expect(screen.getByText("1–25 sur 51")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ajouter un tarif" })).toBeInTheDocument();
     expect(screen.queryByText("Modèle officiel produits + tarifs")).not.toBeInTheDocument();
     expect(screen.queryByText("Total prix")).not.toBeInTheDocument();
@@ -260,7 +260,7 @@ describe("PricesManager, même présentation que Produits", () => {
     const user = userEvent.setup();
     render(createElement(PricesManager));
 
-    await user.click(screen.getByRole("button", { name: "Ouvrir les actions des prix fournisseurs" }));
+    await user.click(screen.getByRole("button", { name: "Plus · Actions des prix fournisseurs" }));
     const items = (await screen.findAllByRole("menuitem")).map((entry) => entry.textContent);
     expect(items).toEqual(expect.arrayContaining([
       "Importer le modèle produits + tarifs", "Importer un CSV de prix", "Mode avancé (JSON)", "Historique des imports",
@@ -269,7 +269,7 @@ describe("PricesManager, même présentation que Produits", () => {
     await user.click(screen.getByRole("menuitem", { name: "Importer un CSV de prix" }));
     expect(await screen.findByTestId("csv-import")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Ouvrir les actions des prix fournisseurs" }));
+    await user.click(screen.getByRole("button", { name: "Plus · Actions des prix fournisseurs" }));
     await user.click(await screen.findByRole("menuitem", { name: "Mode avancé (JSON)" }));
     expect(await screen.findByTestId("bulk-json")).toBeInTheDocument();
   });
@@ -305,6 +305,33 @@ describe("PricesManager, même présentation que Produits", () => {
 
     await user.click(screen.getByRole("button", { name: "Expirés 8" }));
     expect(routerPushMock).toHaveBeenLastCalledWith("/dashboard/prices?missing_supplier_reference=1", { scroll: false });
+  });
+
+  it("plusieurs états se cumulent : un compteur s'ajoute aux états déjà filtrés, et se retire seul", async () => {
+    const user = userEvent.setup();
+    searchParamsState.value = "state=expired";
+    const view = render(createElement(PricesManager));
+    await user.click(screen.getByRole("button", { name: "À surveiller 12" }));
+    expect(routerPushMock).toHaveBeenLastCalledWith("/dashboard/prices?state=expired&state=watch", { scroll: false });
+    view.unmount();
+
+    searchParamsState.value = "state=expired&state=watch";
+    render(createElement(PricesManager));
+    expect(screen.getByRole("button", { name: "Expirés 8" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "À surveiller 12" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Expirés 8" }));
+    expect(routerPushMock).toHaveBeenLastCalledWith("/dashboard/prices?state=watch", { scroll: false });
+  });
+
+  it("page d'une affaire : la liste d'abord, l'import CSV derrière son bouton visible", async () => {
+    const user = userEvent.setup();
+    render(createElement(PricesManager, {
+      header: ({ counts, actions }) => createElement("header", null, createElement("p", null, counts), actions),
+    }));
+    expect(screen.getByText("80 tarifs · 4 fournisseurs")).toBeInTheDocument();
+    expect(screen.queryByTestId("csv-import")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Importer un CSV de prix" }));
+    expect(await screen.findByTestId("csv-import")).toBeInTheDocument();
   });
 
   it("montre chaque tarif en ligne : référence fournisseur manquante signalée, état du tarif, menu de ligne", async () => {

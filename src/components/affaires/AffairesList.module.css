@@ -1,158 +1,31 @@
-/* The list, its cards and its popups opt into the same interface roles. */
-.page,
-.popup,
-.tip {
-  font-family: var(--font-geist, sans-serif);
-}
-
+/* The hint of a row's icon buttons. */
 .tip {
   font-size: var(--type-caption);
-  line-height: var(--line-height-compact);
-}
-
-.page,
-.popup {
-  font-size: var(--type-body);
-  line-height: var(--line-height-normal);
-}
-
-.page :global(.table-filter-bar__count),
-.page [data-slot="badge"] {
-  font-size: var(--type-caption);
-}
-
-.page [data-slot="badge"] {
-  height: auto;
-  min-block-size: 1.25rem;
-  line-height: var(--line-height-compact);
-}
-
-/* A pill's count reads as a figure beside its word, not as a second pill inside it: mono, quieter than the word by its
-   colour (the muted text passes 4.5:1 on the pill's paper), never by an opacity that would drop it below. Pressed, it
-   takes the pill's ink text. */
-.filters button[aria-pressed] > span:not([aria-hidden]) {
-  min-inline-size: 0;
-  height: auto;
-  padding: 0;
-  background: none;
-  font-family: var(--font-mono-family);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-weight-medium);
-  color: var(--muted-foreground);
-}
-
-.filters button[aria-pressed="true"] > span:not([aria-hidden]) {
-  color: inherit;
-}
-
-.filters :global(.table-filter-bar__search),
-.filters :global(.sort-button) {
-  min-inline-size: 0;
-  border-color: var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-}
-
-.filters :global(.table-filter-bar__search) {
-  gap: var(--space-2);
-  padding-inline: var(--space-4);
-}
-
-.filters :global(.table-filter-bar__search-icon) {
-  width: auto;
-  height: auto;
-}
-
-.filters :global(.table-filter-bar__search-input),
-.filters :global(.sort-button) {
-  height: auto;
-  min-block-size: 2.25rem;
-  font-size: var(--type-action);
-}
-
-.filters :global(.table-filter-bar__search-input) {
-  min-inline-size: 0;
-  padding-inline-end: var(--space-6);
-}
-
-.filters :global(.table-filter-bar__search:focus-within) {
-  border: 1px solid var(--ring);
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  box-shadow: none;
-}
-
-.filters :global(.table-filter-bar__search:focus-within) :global(.table-filter-bar__search-icon) {
-  color: var(--primary);
-}
-
-.filterChips {
-  display: contents;
-}
-
-.filterChips [role="group"] {
-  gap: var(--space-1);
-}
-
-.filters :global(.sort-button) {
-  padding-inline: calc(var(--space-2) + var(--space-1));
-}
-
-/* Every control of the filter line shares one height, so pills, search and sort sit on one line. */
-.filters button[aria-pressed],
-.chip {
-  height: auto;
-  min-block-size: 2.25rem;
-  max-inline-size: 100%;
-  gap: var(--space-1);
-  padding: var(--space-1) calc(var(--space-2) + var(--space-1));
-  font-size: var(--type-action);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-compact);
-  white-space: normal;
-}
-
-.chip[aria-pressed="true"] {
-  border-color: var(--primary);
-  background-color: var(--primary);
-  color: var(--primary-foreground);
-}
-
-.chip[aria-pressed="true"]:hover {
-  background-color: var(--brand-blue-light);
-}
-
-.page :global(.table-filter-bar__clear),
-.page :global(.journey-result-row) button,
-.page [role="toolbar"] button,
-.page nav[aria-label] button,
-.popup :is([role="menuitem"], [role="menuitemradio"], button) {
-  font-size: var(--type-action);
-}
-
-.page :global(.journey-result-row) button,
-.page [role="toolbar"] button,
-.page nav[aria-label] button {
-  max-inline-size: 100%;
-  white-space: normal;
-}
-
-.page [role="toolbar"] button {
-  height: auto;
-  min-block-size: var(--density-input-h);
-}
-
-.popup[role="menu"] {
-  max-inline-size: var(--available-width);
 }
 
 .cards {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
 }
 
-/* The list's card: the manager's queue on top in expert mode, then the register table to the card's edges. */
-.register :global(.register-table) {
-  min-inline-size: 56rem;
+/* The list's card: the filters, the manager's queue in expert mode, then the register table to the card's edges. */
+.register .registerTable {
+  min-inline-size: 44rem;
+}
+
+/* On a phone each affaire is its own card: the list's card gives its paper and its edge away. */
+@media (width < 48rem) {
+  .register.register {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .register.register > :global(.table-filter-bar) {
+    margin-block-end: var(--space-4);
+    padding: 0;
+    border: 0;
+  }
 }
 
 .queue {
@@ -160,18 +33,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-2) var(--space-6);
   border-block-end: 1px solid var(--border-subtle);
 }
 
-.queueChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .queueNote {
-  flex-basis: 100%;
   font-size: var(--font-size-xs);
   color: var(--muted-foreground);
 }
@@ -186,7 +52,7 @@
 }
 
 .actionsCell {
-  inline-size: 7.5rem;
+  inline-size: 1%;
   text-align: end;
 }
 
@@ -202,18 +68,17 @@
   rotate: 90deg;
 }
 
-.check {
-  display: block;
-  inline-size: 1rem;
-  block-size: 1rem;
-  accent-color: var(--primary);
-  cursor: pointer;
+/* The name, its client and the favourite share one line: the cell's width bounds them, the client gives way first. */
+.nameCell {
+  inline-size: 50%;
+  max-inline-size: 0;
 }
 
-/* The name and its client share one line: the cell's width bounds both, the client gives way first. */
-.nameCell {
-  inline-size: 40%;
-  max-inline-size: 0;
+.nameLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
 }
 
 .nameLink {
@@ -241,8 +106,8 @@
 }
 
 .client {
-  flex: 1 1 0;
-  min-inline-size: 4rem;
+  flex: 0 100 auto;
+  min-inline-size: 0;
   color: var(--muted-foreground);
 }
 
@@ -258,13 +123,25 @@
   max-inline-size: 10rem;
 }
 
-.none {
-  color: var(--muted-foreground);
+.registerTable td.date {
+  padding-inline-start: var(--space-6);
+}
+
+.registerTable tr > th:nth-last-child(2) {
+  padding-inline-start: var(--space-6);
+}
+
+.foldedFacts {
+  margin-block-end: var(--space-4);
+  font-size: var(--font-size-sm);
+}
+
+.foldedFacts:empty {
+  margin: 0;
 }
 
 .states {
   display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
@@ -283,13 +160,6 @@
 
 .details h3 {
   margin-block-end: var(--space-2);
-}
-
-.detailsLinks {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
 }
 
 .detailsNote {
@@ -390,94 +260,4 @@
   font-size: var(--font-size-sm);
   color: var(--muted-foreground);
   cursor: pointer;
-}
-
-.empty h3,
-.popup [data-slot="alert-dialog-title"] {
-  font-size: var(--type-panel-title);
-}
-
-.empty p,
-.popup [data-slot="alert-dialog-description"] {
-  font-size: var(--type-body);
-}
-
-/* Below the widest screens the search takes its own line and the pills, favourites and sort share the next. */
-@media (width < 90rem) {
-  .searchField {
-    flex-basis: 100%;
-  }
-}
-
-@media (width <= 48rem) {
-  .filters {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-2);
-  }
-
-  .searchField {
-    grid-column: 1 / -1;
-  }
-
-  .filterChips {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    overflow-x: auto;
-    padding: var(--space-1);
-  }
-
-  .filterChips [role="group"] {
-    flex: none;
-    flex-wrap: nowrap;
-  }
-
-  .filterChips button[aria-pressed] {
-    flex: none;
-    white-space: nowrap;
-  }
-
-  /* Keep the outline inside the chip, including at the edges of the scrollport. */
-  .filterChips button[aria-pressed]:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: -4px;
-  }
-
-  .filterChips button[aria-pressed="true"]:focus-visible {
-    outline-color: var(--primary-foreground);
-  }
-
-  .filters :global(.sort-control) {
-    inline-size: auto;
-  }
-
-  .filterChips button[aria-pressed],
-  .filters :global(.sort-button),
-  .filters :global(.table-filter-bar__search-input),
-  .filters :global(.table-filter-bar__search-clear),
-  .page :global(.table-filter-bar__clear),
-  .sortMenu [role="menuitemradio"] {
-    min-block-size: 2.75rem;
-    min-inline-size: 2.75rem;
-  }
-
-  .filters :global(.table-filter-bar__search-input) {
-    padding-inline-end: var(--space-12);
-  }
-
-  .filters :global(.table-filter-bar__search-clear) {
-    inset-inline: auto 0;
-  }
-}
-
-@media (width < 32rem) {
-  .filters :global(.sort-button) {
-    padding-inline: var(--space-2);
-  }
-
-  .filters :global(.sort-button__label),
-  .filters :global(.sort-button__arrow) {
-    display: none;
-  }
 }

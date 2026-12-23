@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { V3SiteCostDialog } from "@/components/estimates/v3/V3SiteCostControl";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -66,7 +67,7 @@ export default function SupplyConsultationDialog(props: Props) {
     <DialogContent size="xl" className="sm:max-w-5xl">
       <DialogHeader>
         <DialogTitle>Prix d’achat et consultations</DialogTitle>
-        <DialogDescription>Quantités du brouillon enregistré et du métré retenu. La préparation ne modifie ni le devis ni le catalogue. Aucun envoi ni commande.</DialogDescription>
+        <DialogDescription>Rien n’est envoyé ni commandé. Le devis ne change pas.</DialogDescription>
       </DialogHeader>
       {content}
     </DialogContent>
@@ -328,7 +329,8 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
     <div className="min-w-0 space-y-4">
     {!inline && browsing && batch && <h2 className="text-xl font-semibold">{batchTitle(batch)}</h2>}
     <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
-      {!inline && status === "empty" && "Les modifications seront enregistrées dans votre compte pour cette affaire."}
+
+
       {status === "saved" && "Consultation enregistrée sur votre compte."}
       {status === "saving" && "Enregistrement en cours…"}
       {status === "failed" && <>Enregistrement impossible. Gardez cet onglet ouvert.
@@ -336,7 +338,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
       {status === "tooLarge" && "Consultation trop volumineuse. Réduisez la taille des logos avant de réessayer."}
       {status === "legacy" && <>Ce brouillon est uniquement sur cet appareil.
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(true)}>Enregistrer sur mon compte</Button></>}
-      {status === "conflict" && <>Une autre version existe sur votre compte ({sync.other()?.names || "sans fournisseur"}, {sync.other()?.batches.length} version(s)). La copie affichée n’a pas remplacé celle du compte.
+      {status === "conflict" && <>Une autre version existe sur votre compte ({sync.other()?.names || "sans fournisseur"}, {plural(sync.other()?.batches.length ?? 0, "version")}). Elle n’a pas été remplacée.
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(false)}>Charger la version du compte</Button>
         <Button type="button" variant="outline" disabled={pending} onClick={() => void resolve(true)}>Garder cette copie</Button></>}
     </div>
@@ -346,16 +348,16 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
         setStorageFailed(!ok);
         if (ok) setKeep(e.target.checked);
       }} />
-      Conserver les brouillons et les offres en copie locale sur cet appareil après fermeture de l’onglet. À réserver à un profil personnel.
+      Garder brouillons et offres sur cet appareil après fermeture. À éviter sur un poste partagé.
     </label>}
     {storageFailed && <p role="alert">Copie locale indisponible ou modifiée dans une autre fenêtre.</p>}
     {notice && <p role="status">{notice}</p>}
     {historical && <p className="text-sm text-muted-foreground">Ancienne version du {new Date(batch.created).toLocaleString("fr-FR")} · Lecture seule</p>}
-    {!historical && !!changes.length && <div role="alert" className="space-y-1 rounded-control border border-warning p-4">
-      <strong>Consultation à actualiser</strong>
+    {!historical && !!changes.length && <Alert role="alert" variant="warning">
+      <AlertTitle>Consultation à actualiser</AlertTitle>
       {changes.map((c, i) => <p key={i}>{c}</p>)}
-      <p>Confirmez les nouvelles quantités dans les besoins. La consultation précédente reste consultable.</p>
-    </div>}
+      <p>Quantités changées : confirmez-les dans Besoins.</p>
+    </Alert>}
     <fieldset disabled={locked} className="min-w-0 space-y-4">
       {inline && browsing && !batch && <div className="space-y-2 rounded-card border border-border bg-surface p-4">
         <h2 className="text-lg font-semibold">{tab === "drafts" ? "Aucune demande envoyée" : tab === "offers" ? "Aucune réponse reçue" : "Aucun prix à vérifier"}</h2>
@@ -370,10 +372,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
           work={work} change={change} focus={onFocus ? async id => { if (await beforeClose.current()) { onClose(); onFocus(id); } } : undefined} />
       </>}
       {!savedSelection && tab === "prepare" && <>
-        {inline ? <div>
-          <h2 className="text-lg font-semibold">Préparez la demande de prix</h2>
-          <p className="text-sm text-muted-foreground">Vérifiez les articles cochés. Vous pourrez ensuite adapter chaque brouillon à son fournisseur.</p>
-        </div> : <h3 className="font-semibold">Tous les articles sélectionnés, filtres levés</h3>}
+        {inline ? <h2 className="text-lg font-semibold">Préparez la demande de prix</h2> : <h3 className="font-semibold">Tous les articles sélectionnés, filtres levés</h3>}
         {unfinished && <div className="flex flex-wrap items-center gap-2 rounded-control border border-warning p-2 text-sm" role="status">
           <p>Un article en cours de saisie ne figure pas dans la sélection.</p>
           <Button type="button" variant="outline" onClick={() => setTab("needs")}>Terminer la saisie</Button>

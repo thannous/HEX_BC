@@ -54,12 +54,12 @@ export const ESTIMATE_QUALITY_FLAG_META: Record<
   missing_labor_role: {
     label: "Rôle de main-d’œuvre manquant",
     description:
-      "Un temps de main-d’œuvre est saisi mais aucun rôle n’est sélectionné.",
+      "Heures saisies sans rôle.",
   },
   line_nature_mismatch: {
     label: "Nature de ligne incohérente",
     description:
-      "La ligne contient des fournitures ou de la main-d’œuvre exclues par la nature sélectionnée. Corrigez la nature ou les valeurs avant publication.",
+      "Fournitures ou pose saisies malgré la nature choisie. Corrigez la nature ou les valeurs.",
   },
   supplier_price_outdated: {
     label: "Prix fournisseur obsolète",
@@ -69,7 +69,7 @@ export const ESTIMATE_QUALITY_FLAG_META: Record<
   labor_split_incomplete: {
     label: "Split MO incomplet",
     description:
-      "Le split atelier/chantier est incomplet : une seule des deux composantes est renseignée.",
+      "Une seule des deux parts, atelier ou chantier, est renseignée.",
   },
   price_outlier: {
     label: "Prix atypique",
@@ -79,17 +79,17 @@ export const ESTIMATE_QUALITY_FLAG_META: Record<
   quantity_outlier: {
     label: "Quantité atypique",
     description:
-      "La quantité s’écarte nettement de celles des autres lignes de même unité.",
+      "Quantité très différente des autres lignes de même unité.",
   },
   imposed_pu_below_computed: {
     label: "PU imposé sous le PU calculé",
     description:
-      "Le PU de vente imposé est inférieur au PU que donnent les coûts et les coefficients de vente : un choix commercial à confirmer.",
+      "PU imposé inférieur au PU calculé : à confirmer.",
   },
   imposed_pu_below_cost: {
     label: "PU imposé sous le déboursé",
     description:
-      "Au PU imposé, la ligne se vend sous son déboursé sec : sa marge est négative.",
+      "Au PU imposé, la ligne se vend à perte.",
   },
 };
 

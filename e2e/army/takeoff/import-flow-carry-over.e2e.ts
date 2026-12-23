@@ -240,10 +240,7 @@ describe("VNEXT US-6.1 - import flow carry-over", { session: "army", tags: ["cri
     await page.getByRole("button", { name: /Suivant : Aperçu/i }).click();
     await page.getByRole("button", { name: /Suivant : Confirmation/i }).click();
 
-    const carryOverCard = page
-      .locator("div")
-      .filter({ has: page.getByText("Reprise du métré", { exact: true }) })
-      .first();
+    const carryOverCard = page.getByRole("region", { name: "Reprise du métré à surveiller depuis V1", exact: true });
 
     await expect(carryOverCard).toContainText("Reprise du métré à surveiller depuis V1");
     await expect(carryOverCard).toContainText(

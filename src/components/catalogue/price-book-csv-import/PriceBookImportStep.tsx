@@ -9,6 +9,8 @@ type PriceBookImportStepProps = {
   isSubmitting: boolean;
   isResolving: boolean;
   isCreatingMissing: boolean;
+  /** Some rows still need a correction: the import leaves them out. */
+  correctionsLeft: boolean;
   importSummary: ImportSummary | null;
   onSubmitImport: () => Promise<void>;
 };
@@ -18,20 +20,21 @@ export function PriceBookImportStep({
   isSubmitting,
   isResolving,
   isCreatingMissing,
+  correctionsLeft,
   importSummary,
   onSubmitImport,
 }: Readonly<PriceBookImportStepProps>) {
   return (
-    <div className="rounded-control border border-border bg-surface-subtle p-4">
-      <h3 className="text-sm font-semibold text-foreground">Étape 4 — Importer</h3>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Vous pouvez importer les lignes prêtes maintenant, même si des corrections restent à faire.
-      </p>
+    <div className="border-t border-border-subtle pt-4">
+      <h3 className="text-sm font-semibold text-foreground">Import</h3>
+      {correctionsLeft ? (
+        <p className="mt-1 text-xs text-muted-foreground">Les lignes à corriger ne seront pas importées.</p>
+      ) : null}
 
       <div className="mt-4">
         <Button
           variant="primary"
-          size="lg"
+          size="md"
           onClick={() => void onSubmitImport()}
           disabled={!canSubmit || isResolving || isCreatingMissing}
           loading={isSubmitting}

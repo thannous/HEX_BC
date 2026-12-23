@@ -110,7 +110,7 @@ export function EstimatePdfDownloadButton({
       setErrorMessage(null);
       try {
         if (onBeforeGenerate && !(await onBeforeGenerate())) {
-          throw new Error("Synchronisez les modifications du devis avant de préparer le PDF.");
+          throw new Error("Enregistrez le devis avant de préparer le PDF.");
         }
         const initial = await requestEstimatePdfGeneration(versionId, {
           force: true,

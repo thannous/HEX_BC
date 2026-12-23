@@ -70,10 +70,6 @@ const SOURCE_TYPE_LABELS: Record<string, string> = {
   library: "Bibliothèque",
 };
 
-/** Native checkbox kept for keyboard, `toBeChecked` and Playwright `check()`. */
-const NATIVE_CHECKBOX_CLASS =
-  "mt-1 size-4 shrink-0 cursor-pointer rounded-tag accent-primary disabled:cursor-not-allowed disabled:opacity-50";
-
 const GUIDANCE_CLASS = "mt-2 rounded-control border px-4 py-2 text-xs";
 
 type NextStep = "parent" | "subdetail" | "select" | "ready";
@@ -241,7 +237,6 @@ export function GeneratedOuvrageCandidateCard({
       <div className="flex items-start gap-4">
         <input
           type="checkbox"
-          className={NATIVE_CHECKBOX_CLASS}
           checked={candidate.selected}
           onChange={() => onToggleSelect(candidate.candidateId)}
           aria-label={`Sélectionner ${candidate.designation}`}
@@ -284,7 +279,7 @@ export function GeneratedOuvrageCandidateCard({
           {nextStep === "subdetail" && (
             <div className={cn(GUIDANCE_CLASS, "border-info-border bg-info-subtle")}>
               <p className="font-medium text-info">
-                Ligne complète. Validez le sous-détail pour débloquer l&apos;insertion.
+                Ligne complète. Validez le sous-détail pour l’insérer.
               </p>
             </div>
           )}
@@ -535,7 +530,7 @@ function EditMode({
     >
       <div className="space-y-4">
         <p className="text-xs font-medium text-foreground-secondary">
-          Complétez la ligne pour débloquer la sélection et l&apos;insertion.
+          Complétez la ligne pour la sélectionner.
         </p>
         <div className="space-y-2">
           <FieldLabel htmlFor={`${fieldId}-designation`} className="text-xs">

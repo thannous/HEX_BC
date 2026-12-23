@@ -107,8 +107,8 @@ export function TechnicianHistorySheet({
         <SheetHeader className="pr-12">
           <SheetTitle>Demandes précédentes de {technician.name}</SheetTitle>
           <SheetDescription>
-            Ses dix dernières demandes, toutes affaires confondues.
-            {canCopy ? " Une ligne recopiée arrive en brouillon, avec sa quantité à vérifier." : ""}
+            Dix dernières demandes, toutes affaires.
+            {canCopy ? " Quantités à vérifier après recopie." : ""}
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-4 px-4 pb-6">

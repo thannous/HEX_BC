@@ -5,14 +5,13 @@ import { notFound } from "next/navigation";
 
 import { PencilIcon, PrinterIcon } from "lucide-react";
 
-import { DeleteOrderButton } from "@/components/DeleteOrderButton";
 import { type DevisItem } from "@/components/DevisList";
 import { DevisManager } from "@/components/DevisManager";
 import { PageHeader } from "@/components/layout/page-header";
 import { PurchaseOrderStatusUpdater } from "@/components/PurchaseOrderStatusUpdater";
 import { OrderLifecycle, type OrderLifecycleLine } from "@/components/purchase-orders/OrderLifecycle";
 import { OrderValidation } from "@/components/purchase-orders/OrderValidation";
-import { OnlineBasket } from "@/components/purchase-orders/OnlineBasket";
+import { OrderMoreActions } from "@/components/purchase-orders/OrderMoreActions";
 import { OrderSendButton, OrderSendHistory } from "@/components/purchase-orders/OrderSend";
 import { PurchaseOrderDocument } from "@/components/PurchaseOrderDocument";
 import { affaireHref, orderRequestOrigin } from "@/lib/purchase-orders/order-lines";
@@ -185,7 +184,7 @@ export default async function OrderPage({
       })}
       attachmentFilename={order.document_filename ?? purchaseOrderPdfFilename(order.reference)}
       routing={sendRouting()}
-      primary={affaireOrder}
+      primary
     />
   ) : null;
   const lifecycleLines: OrderLifecycleLine[] = items.map((item) => ({
@@ -219,8 +218,15 @@ export default async function OrderPage({
         { label: "Bons de commande", href: "/dashboard/orders" },
         { label: order.reference },
       ];
-  // On an order of an affaire, the step's action leads; the page's own actions stay quiet.
-  const quietAction = buttonVariants({ variant: "outline", size: "lg" });
+  const quietAction = buttonVariants({ variant: "outline", size: "md" });
+  // Beside the reference: the status, unless the selector of an order without affaire already says it.
+  const statusTag = affaireOrder || approved
+    ? <PurchaseOrderStatusBadge status={order.status} validated={Boolean(approved)} /> : null;
+  const facts = [
+    supplier?.name,
+    order.expected_delivery_date ? `Livraison : ${formatOrderDate(order.expected_delivery_date)}` : null,
+    order.manual_delivery && !order.project_id ? "Frais généraux" : null,
+  ].filter(Boolean).join(" · ");
 
   return (
     <div className="@container/order animate-fade-in print:[container-type:normal]">
@@ -228,54 +234,34 @@ export default async function OrderPage({
         className="no-print mb-2"
         breadcrumbs={breadcrumbs}
         title={order.reference}
+        tag={statusTag}
+        description={facts}
         actions={
           <>
             {affaireOrder ? null : <PurchaseOrderStatusUpdater orderId={order.id} status={order.status}
               statuses={needsValidation || (naming.data && order.status === "canceled") ? ["draft", "canceled"] : undefined} />}
             {affaireOrder ? null : sendAction}
-            {showOnlineBasket ? <OnlineBasket orderId={order.id} /> : null}
             {isDraft ? (
-              <Link
-                className={affaireOrder ? quietAction : buttonVariants({ variant: "primary", size: "lg" })}
-                href={`/dashboard/orders/${order.id}/edit`}
-              >
+              <Link className={quietAction} href={`/dashboard/orders/${order.id}/edit`}>
                 <PencilIcon aria-hidden="true" />
                 Modifier
               </Link>
             ) : null}
-            <Link
-              className={affaireOrder ? quietAction : buttonVariants({ variant: "primary", size: "lg" })}
-              href={`/dashboard/orders/${order.id}/print?print=1`}
-            >
+            <Link className={quietAction} href={`/dashboard/orders/${order.id}/print?print=1`}>
               <PrinterIcon aria-hidden="true" />
               Imprimer / PDF
             </Link>
             {isDraft ? (
-              <DeleteOrderButton orderId={order.id} orderReference={order.reference} />
+              <OrderMoreActions orderId={order.id} orderReference={order.reference} basket={showOnlineBasket} />
             ) : null}
           </>
         }
       />
 
-      <div className="no-print flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-        <PurchaseOrderStatusBadge status={order.status} validated={Boolean(approved)} />
-        {supplier && <span className="font-medium text-foreground-secondary">{supplier.name}</span>}
-        {order.expected_delivery_date && <span>Livraison : {formatOrderDate(order.expected_delivery_date)}</span>}
-        {order.manual_delivery && !order.project_id && <span>Frais généraux</span>}
-        {order.project_id && affaire && (
-          <Link
-            href={affaireHref(order.project_id)}
-            className="font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            Affaire : {affaire.name}
-          </Link>
-        )}
-      </div>
-
-      <div className="mx-auto grid max-w-[210mm] grid-cols-1 items-start gap-x-6 @min-[1140px]/order:max-w-none @min-[1140px]/order:grid-cols-[210mm_minmax(0,1fr)] @min-[1140px]/order:grid-rows-[auto_1fr] print:block">
+      <div className="grid max-w-[210mm] grid-cols-1 items-start gap-x-6 @min-[1140px]/order:max-w-none @min-[1140px]/order:grid-cols-[210mm_minmax(0,1fr)] @min-[1140px]/order:grid-rows-[auto_1fr] print:block">
         <div className="no-print min-w-0 [overflow-wrap:anywhere]">
           {approved && <p className="mt-4 text-sm text-muted-foreground">
-            Toute modification demandera une nouvelle validation interne. Le numéro restera identique.
+            Une modification demandera une nouvelle validation.
           </p>}
           {affaireOrder ? (
             <OrderLifecycle
@@ -307,8 +293,8 @@ export default async function OrderPage({
             <DraftTemplatePicker library={library} key={order.edit_revision} tenantId={order.tenant_id}
               orderId={order.id} revision={order.edit_revision} template={template} />
           ) : (
-            <p className="no-print mt-4 rounded-card border border-border bg-surface p-4 text-sm text-muted-foreground">
-              Modèle conservé · {template?.model.title ?? "Présentation d’origine"}
+            <p className="no-print mt-4 text-sm text-muted-foreground">
+              Modèle : {template?.model.title ?? "présentation d’origine"}
             </p>
           )}
         </div>
@@ -330,7 +316,7 @@ export default async function OrderPage({
             canManage={canManageDevis}
             // TI-691: the supplier's quote is joined on the request; here, what proves and follows the order.
             hint={fromRequest
-              ? "Confirmation du fournisseur, bon de livraison… Le devis du fournisseur se joint sur la demande."
+              ? "Le devis se joint à la demande de matériel."
               : undefined}
           />
           <OrderLineHistory orderId={order.id} />

@@ -18,6 +18,8 @@ import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-pric
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { formatCurrency } from "@/lib/money";
 import type { SupplierPreselectionDialogProps } from "@/hooks/estimate-editor-view-props";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
 
 function formatAlternativeLabel(unitPriceCents: number) {
   return formatCurrency(unitPriceCents, "EUR");
@@ -82,29 +84,16 @@ export function SupplierPreselectionDialog({
         <DialogHeader>
           <DialogTitle>Présélection fournisseurs</DialogTitle>
           <DialogDescription>
-            TIMAX préremplit uniquement les cas simples. Les exceptions restent
-            visibles pour arbitrage avant application.
+            Seuls les cas simples sont préremplis.
           </DialogDescription>
         </DialogHeader>
 
         {error ? <Alert variant="danger">{error}</Alert> : null}
 
         {summaryTiles.length > 0 ? (
-          <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            {summaryTiles.map((tile) => (
-              <div
-                key={tile.label}
-                className="rounded-control border border-border bg-surface-subtle p-4"
-              >
-                <dt className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
-                  {tile.label}
-                </dt>
-                <dd className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
-                  {tile.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <KeyFigureGrid framed label="Résumé de la présélection">
+            {summaryTiles.map((tile) => <KeyFigure key={tile.label} label={tile.label} value={tile.value} />)}
+          </KeyFigureGrid>
         ) : null}
 
         {isLoading ? (
@@ -134,7 +123,6 @@ export function SupplierPreselectionDialog({
               <label className="flex items-center gap-2 text-sm text-foreground-secondary">
                 <input
                   type="checkbox"
-                  className="size-4 accent-primary"
                   checked={allSelected}
                   onChange={(event) => onToggleAll(event.target.checked)}
                   disabled={isApplying}
@@ -149,17 +137,17 @@ export function SupplierPreselectionDialog({
               aria-labelledby="supplier-preselection-proposals-title"
               tabIndex={0}
             >
-              <table className="data-table">
+              <table className="register-table">
                 <thead>
                   <tr>
-                    <th className="w-12">
+                    <th scope="col" className="w-12">
                       <span aria-hidden="true">Sél.</span>
                       <span className="sr-only">Sélection</span>
                     </th>
-                    <th>Ligne</th>
-                    <th>Actuel</th>
-                    <th>Présélection</th>
-                    <th>Explication</th>
+                    <th scope="col">Ligne</th>
+                    <th scope="col">Actuel</th>
+                    <th scope="col">Présélection</th>
+                    <th scope="col">Explication</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -170,7 +158,6 @@ export function SupplierPreselectionDialog({
                         <td>
                           <input
                             type="checkbox"
-                            className="size-4 accent-primary"
                             checked={isSelected}
                             disabled={isApplying}
                             onChange={(event) =>
@@ -179,12 +166,11 @@ export function SupplierPreselectionDialog({
                             aria-label={`Sélectionner ${proposal.item_title}`}
                           />
                         </td>
-                        <td>
-                          <p className="font-medium text-foreground">
+                        <td className="min-w-48 py-1 whitespace-normal"><p className="font-medium text-foreground">
                             {proposal.item_title}
                           </p>
                         </td>
-                        <td className="text-xs text-foreground-secondary">
+                        <td className="py-1 text-xs whitespace-normal text-foreground-secondary">
                           {proposal.current_alternative ? (
                             <div className="space-y-1">
                               <p>{proposal.current_alternative.supplier_name}</p>
@@ -198,7 +184,7 @@ export function SupplierPreselectionDialog({
                             "Aucune sélection"
                           )}
                         </td>
-                        <td className="text-xs text-foreground-secondary">
+                        <td className="py-1 text-xs whitespace-normal text-foreground-secondary">
                           <div className="space-y-1">
                             <p className="font-semibold text-foreground">
                               {proposal.proposed_alternative.supplier_name}
@@ -211,7 +197,7 @@ export function SupplierPreselectionDialog({
                             <p>{proposal.proposed_alternative.product_designation}</p>
                           </div>
                         </td>
-                        <td className="text-xs text-foreground-secondary">
+                        <td className="py-1 text-xs whitespace-normal text-foreground-secondary">
                           {proposal.explanation}
                         </td>
                       </tr>

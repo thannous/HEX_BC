@@ -147,7 +147,7 @@ function buildVersionOptions(input: {
       versionNumber: input.currentVersion.versionNumber,
       mode: "existing_draft",
       label: `Utiliser ${versionBusinessLabel(input.currentVersion.versionNumber)} (brouillon courant)`,
-      helper: `Le métré sera rattaché directement au brouillon ${versionBusinessLabel(input.currentVersion.versionNumber)}.`,
+      helper: `Rattaché au brouillon ${versionBusinessLabel(input.currentVersion.versionNumber)}.`,
     });
     seen.add(input.currentVersion.id);
   }
@@ -162,7 +162,7 @@ function buildVersionOptions(input: {
       versionNumber: version.versionNumber,
       mode: "create_draft_from_source",
       label: `Créer un brouillon depuis ${versionBusinessLabel(version.versionNumber)}`,
-      helper: `Un nouveau brouillon sera créé depuis ${versionBusinessLabel(version.versionNumber)} avant lancement.`,
+      helper: `Un brouillon sera créé depuis ${versionBusinessLabel(version.versionNumber)}.`,
     });
     seen.add(version.id);
   }
@@ -181,7 +181,7 @@ function buildVersionOptions(input: {
           : `Créer un brouillon depuis ${versionBusinessLabel(input.currentVersion.versionNumber)}`,
       helper:
         input.currentVersion.status === "draft"
-          ? `Le métré sera rattaché directement au brouillon ${versionBusinessLabel(input.currentVersion.versionNumber)}.`
+          ? `Rattaché au brouillon ${versionBusinessLabel(input.currentVersion.versionNumber)}.`
           : `Un nouveau brouillon sera créé depuis ${versionBusinessLabel(input.currentVersion.versionNumber)} avant lancement.`,
     });
   }
@@ -536,12 +536,12 @@ function LaunchMetreDialogContent({
             ? "Analyse enregistrée, démarrage en attente"
             : "Analyse transmise au traitement",
         description: existingStatus
-          ? `${resolvedVersionLabel} — consultez cette analyse dans le centre d’activité.`
+          ? `${resolvedVersionLabel} · suivez cette analyse dans Métrés.`
           : recoveryUnconfirmed
-          ? `${resolvedVersionLabel} — le démarrage immédiat et l'enregistrement de la reprise n'ont pas pu être confirmés. Ouvrez le centre d'activité pour réessayer avec l'identifiant ${createdJobId}.`
+          ? `${resolvedVersionLabel} · analyse créée, démarrage non confirmé. Réessayez depuis cette analyse, dans Métrés.`
           : queuedForRecovery
-            ? `${resolvedVersionLabel} — la demande est conservée et sera reprise automatiquement. Suivez son état dans le centre d'activité des métrés.`
-            : `${resolvedVersionLabel} — ${planFileCount} fichier${planFileCount > 1 ? "s" : ""} de plan. Prochaine étape : suivre l'analyse dans le centre d'activité des métrés.`,
+            ? `${resolvedVersionLabel} · démarrage en attente, reprise automatique.`
+            : `${resolvedVersionLabel} · ${planFileCount} plan${planFileCount > 1 ? "s" : ""}. Suivez l’analyse dans Métrés.`,
         durationMs: 6000,
       };
       if (queuedForRecovery || recoveryUnconfirmed) {
@@ -578,10 +578,11 @@ function LaunchMetreDialogContent({
     versionLabel,
   ]);
 
+  const createVersionLink = <Link href={`/dashboard/estimates/new?projectId=${projectId}`} className={buttonVariants({ variant: "outline" })}>Créer une première version</Link>;
   const content = <>
           {launchSuccess ? (
-            <div aria-live="polite" className={cn("flex flex-col items-center gap-4 py-4 text-center",
-              asPage && "mx-auto max-w-lg rounded-card border border-border bg-surface p-6")}>
+            <div aria-live="polite" className={cn("flex flex-col gap-4",
+              asPage ? "max-w-lg items-start rounded-card border border-border bg-surface p-6" : "items-center py-4 text-center")}>
               <StateSign kind={launchRecoveryUnconfirmed ? "blocking" : launchAlreadyRunning || launchQueuedForRecovery ? "proposed" : "validated"} className="size-6" />
               <h3 className="text-lg font-semibold text-foreground">
                 {launchAlreadyRunning
@@ -596,13 +597,13 @@ function LaunchMetreDialogContent({
               </h3>
               <p className="text-sm text-muted-foreground">
                 {launchSuccessVersionLabel ?? versionLabel ?? "Brouillon"}
-                {launchPlanFileCount !== null ? ` — ${launchPlanFileCount} fichier${launchPlanFileCount > 1 ? "s" : ""} de plan.` : "."}
+                {launchPlanFileCount !== null ? ` · ${launchPlanFileCount} plan${launchPlanFileCount > 1 ? "s" : ""}.` : "."}
                 {launchAlreadyRunning
-                  ? " Aucune autre analyse n’a été lancée : suivez celle-ci depuis l’état du métré de l’affaire."
+                  ? " Suivez-la dans l’état du métré."
                   : launchExistingAnalysis
-                  ? " Consultez son état dans le centre d’activité."
+                  ? " Suivez-la dans Métrés."
                   : launchRecoveryUnconfirmed
-                  ? " La reprise automatique n'a pas pu être confirmée : ouvrez le centre d'activité et relancez cette analyse."
+                  ? " Reprise non confirmée. Réessayez depuis cette analyse, dans Métrés."
                   : launchQueuedForRecovery
                     ? " La demande est conservée et sera reprise automatiquement."
                     : " Le traitement a accepté la demande."}
@@ -612,20 +613,14 @@ function LaunchMetreDialogContent({
                 href={`/dashboard/affaires/${projectId}/takeoff?job=${launchedJob}&structureDevis=1`}>
                 Voir la structure du devis
               </Link>}
-              <div className="flex w-full flex-col gap-2 pt-2 sm:w-auto sm:flex-row sm:items-center sm:justify-center sm:gap-4">
-                <button
-                  type="button"
-                  className={cn(buttonVariants({ variant: "outline", size: "md" }), "h-10 w-full sm:w-auto")}
-                  onClick={() => onOpenChange(false)}
-                >
-                  Fermer
-                </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Fermer</Button>
                 <Link
                   href={`/dashboard/affaires/${projectId}/takeoff`}
-                  className={cn(buttonVariants({ variant: "primary", size: "md" }), "h-10 w-full sm:w-auto")}
+                  className={buttonVariants()}
                   onClick={() => onOpenChange(false)}
                 >
-                  Centre d&apos;activité
+                  Voir dans Métrés
                 </Link>
               </div>
             </div>
@@ -650,7 +645,7 @@ function LaunchMetreDialogContent({
                   disabled={pageNavigating || isSubmitting}
                   launchDisabled={!hasTargetVersion || launchMode.kind === "save_only"}
                   launchNotice={launchMode.kind === "save_only" ? launchMode.reason
-                    : asPage && !hasTargetVersion ? "Le métré se lance sur une version de devis : créez-en une première." : null}
+                    : asPage && !hasTargetVersion ? "Créez d’abord une version du devis." : null}
                   launchRecovery={launchMode.kind === "save_only" ? launchRecovery : undefined}
                   launchWaiting={launchMode.kind === "save_only" ? launchMode.waiting ?? null : null}
                   // A launch request reads the list of items where the order is active: the page offers to choose it.
@@ -686,7 +681,7 @@ function LaunchMetreDialogContent({
                     </NativeSelect>
                     {planSetsLoadError && <Alert variant="warning"><AlertDescription>La liste complète des jeux n’a pas pu être actualisée. <button type="button" className="underline" onClick={() => void reloadPlanSets()}>Réessayer</button></AlertDescription></Alert>}
                   </div>}
-                  destinationControls={!versionMode ? !asPage && <p className="text-sm text-muted-foreground">Sans devis à ce stade : l’analyse se relit dans sa revue, et la version de devis qui reçoit ses quantités se choisit à leur envoi au tableau de chiffrage.</p> : <div className="space-y-2">
+                  destinationControls={!versionMode ? !asPage && <p className="text-sm text-muted-foreground">Sans devis pour l’instant : vous choisirez la version au moment d’envoyer les quantités.</p> : <div className="space-y-2">
                     <label className="block text-sm font-medium" htmlFor="launch-metre-target-version">Version cible</label>
                     <NativeSelect id="launch-metre-target-version" value={selectedVersionOption?.id ?? ""} onChange={(event) => {
                       const next = event.target.value;
@@ -699,7 +694,7 @@ function LaunchMetreDialogContent({
                   </div>}
 
                 />
-              ) : <div className="space-y-4 py-4 text-center"><p className="text-sm text-muted-foreground">Aucun jeu de plans exploitable n&apos;est disponible pour cette affaire.</p><Link href={`/dashboard/affaires/${projectId}/plans`} className={buttonVariants({ variant: "outline" })}>Voir les plans</Link>{planSetsLoadError && <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => void reloadPlanSets()}>Réessayer</button>}</div>}
+              ) : <div className="space-y-4 py-4 text-center"><p className="text-sm text-muted-foreground">Aucun plan exploitable dans cette affaire.</p><Link href={`/dashboard/affaires/${projectId}/plans`} className={buttonVariants({ variant: "outline" })}>Voir les plans</Link>{planSetsLoadError && <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => void reloadPlanSets()}>Réessayer</button>}</div>}
               {planChoice && (
                 <section aria-label="Plans à relire" className="space-y-4 rounded-control border p-4">
                   <p className="text-sm"><TakeoffReasonText message={describeTakeoffRelaunchChoice(planChoice.choice)} /></p>
@@ -729,8 +724,8 @@ function LaunchMetreDialogContent({
               {otherTabCommand && (
                 <Alert variant="warning">
                   <AlertDescription>
-                    {otherTabCommand.planReading ? <>Une lecture de plan attend son reçu. Rouvrez ce plan dans les{" "}
-                      <Link className="underline" href={`/dashboard/affaires/${projectId}/takeoff`}>Métrés</Link> pour retrouver la demande.</> : <>
+                    {otherTabCommand.planReading ? <>Une lecture de plan n’est pas confirmée. Rouvrez ce plan dans les{" "}
+                      <Link className="underline" href={`/dashboard/affaires/${projectId}/takeoff`}>Métrés</Link>.</> : <>
                     Un lancement envoyé depuis un autre onglet attend encore sa réponse. Mettez-le de côté,
                     puis confirmez les plans que vous souhaitez lancer.
                     <Button type="button" variant="ghost" size="sm" disabled={pageNavigating || isSubmitting} onClick={() => {
@@ -748,7 +743,9 @@ function LaunchMetreDialogContent({
                   Préparer la liste des postes
                 </Link></>}
               </AlertDescription></Alert>}
-              {!hasTargetVersion && <Alert variant="warning"><AlertDescription>Créez d&apos;abord une première version pour lancer l&apos;analyse sur une cible de chiffrage.<div className="mt-4"><Link href={`/dashboard/estimates/new?projectId=${projectId}`} className={buttonVariants({ variant: "outline" })}>Créer une première version</Link></div></AlertDescription></Alert>}
+              {/* As a page, the preparation's launch notice already says why: only the way out is left to offer. */}
+              {!hasTargetVersion && (asPage && selectedPlanSet && hasPlanFiles ? createVersionLink
+                : <Alert variant="warning" action={createVersionLink}>Créez d’abord une version du devis.</Alert>)}
             </div>
 
           )}

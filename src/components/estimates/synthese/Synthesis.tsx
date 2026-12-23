@@ -4,8 +4,9 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
-import { ArrowUpRight, CheckCircle2, CircleAlert, ClipboardCheck,
-  Files, List, LockKeyhole, Printer, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowUpRight, ClipboardCheck, Printer, RefreshCw, Sparkles } from "lucide-react";
+import { missingPricesLabel } from "@/components/affaires/missing-prices";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { useAssistantScreen, useDashboardAssistant } from "@/components/assistant/dock-context";
@@ -74,9 +75,9 @@ function Controls({ versionId, projectId, checks, lines, review, currency, taxIs
   useAssistantScreen(review?.assistant ? { projectId, screen: { screen: "estimate_editor", versionId } } : null);
   const reason = approvalReason(checks?.blocking ?? [], currency);
   const blocked = !!checks?.blocking.length || taxIssues.length > 0;
-  const issue = !checks || blocked;
-  const count = taxIssues.length + (checks?.blocking.reduce((n, flag) => n + Math.max(1, flag.count), 0) ?? 0);
-  const details = (flags: Flag[]) => <EstimateGateDetails flags={flags} versionId={versionId}
+  // As many points as the estimate's page and the editor count: the lines each one touches stay beside it.
+  const points = (checks?.blocking.length ?? 0) + (taxIssues.length > 0 ? 1 : 0);
+  const details = (flags: Flag[], untitled = false) => <EstimateGateDetails flags={flags} untitled={untitled} versionId={versionId}
     projectId={projectId} lines={lines} refresh={refresh} navigation={{
       onOpenSettings: section => router.push(base + "/edit?openSettings=" + section),
       onOpenVersionZero: () => router.push(base + "/edit?openVersionZero=1"),
@@ -84,61 +85,48 @@ function Controls({ versionId, projectId, checks, lines, review, currency, taxIs
 
   return <div className={styles.stack}>
     <section className={styles.card}>
-      <div className={styles.notice}>
-        <span className={issue ? styles.danger : styles.good}>{issue ? <LockKeyhole/> : <CheckCircle2/>}</span>
-        <div>
-          <div className={styles.row}>
-            <h2>{!checks ? "Contrôles indisponibles" : !taxIssues.length && reason ? "Approbation interne requise"
-              : blocked ? "Envoi bloqué" : "Aucun blocage détecté"}</h2>
-            {!!count && <span className={styles.danger}>{plural(count, "blocage")}</span>}
-          </div>
-          {!checks && <p role="alert">Impossible de confirmer les contrôles de cette version. Actualisez la synthèse.</p>}
-          <EstimateTaxRateIssues versionId={versionId} issues={taxIssues}/>
-          {reason && <p>{reason}</p>}
-          {!!checks?.blocking.length && !reason && details(checks.blocking)}
-          {checks && !blocked && <p>Vérifiez la version avant de poursuivre. L’envoi reste une action distincte.</p>}
-          <div className={styles.actions}>
-            <Link prefetch={false} href={base + "#approval"} className={styles.primary}>
-              <ClipboardCheck size={15}/>Ouvrir la validation<ArrowUpRight size={13}/>
-            </Link>
-            <Button variant="ghost" size="xs" type="button" onClick={refresh} disabled={refreshing}>
-              <RefreshCw size={13}/>{refreshing ? "Actualisation…" : "Actualiser"}
-            </Button>
-          </div>
-        </div>
+      <div className={styles.row}>
+        <h2>{!checks ? "Contrôles indisponibles" : !taxIssues.length && reason ? "Approbation interne requise"
+          : blocked ? "Envoi bloqué" : "Aucun blocage détecté"}</h2>
+        {points > 0 ? <Badge variant="danger">{plural(points, "point bloquant", "points bloquants")}</Badge> : null}
+      </div>
+      {!checks && <p role="alert">Impossible de confirmer les contrôles de cette version. Actualisez la synthèse.</p>}
+      <EstimateTaxRateIssues versionId={versionId} issues={taxIssues}/>
+      {reason && <p>{reason}</p>}
+      {!!checks?.blocking.length && !reason && details(checks.blocking)}
+      <div className={styles.actions}>
+        <Link prefetch={false} href={base + "#approval"} className={buttonVariants({ variant: "primary" })}>
+          <ClipboardCheck aria-hidden="true"/>Ouvrir la validation
+        </Link>
+        <Button variant="outline" type="button" onClick={refresh} disabled={refreshing}
+          leftIcon={<RefreshCw aria-hidden="true"/>}>
+          {refreshing ? "Actualisation…" : "Actualiser"}
+        </Button>
       </div>
     </section>
     {!!checks?.warnings.length && <section className={styles.card}>
-      <div className={styles.row}><h2>Points à vérifier</h2><span className={styles.warn}>Non bloquants</span></div>
-      {checks.warnings.map(flag => {
-        const mo = flag.key === "labor_split_incomplete";
-        const docs = flag.key === "missing_pieces_pending";
-        return <Disclosure key={flag.key} className={styles.warning}
-          count={plural(flag.count, docs ? "pièce" : mo ? "ligne" : "point")}
-          label={<span className={styles.warningLabel}>
-            <span className={styles.warn}>{docs ? <Files/> : <CircleAlert/>}</span>
-            <span><strong>{mo ? "Main-d’œuvre" : docs ? "Pièces du dossier" : flag.label}</strong>
-              <small>{mo ? "Les heures sont saisies en atelier ou sur chantier uniquement."
-                : docs ? "Des pièces restent à identifier ou à classer." : flag.description}</small>
-            </span>
-          </span>}>
-          {details([flag])}
-        </Disclosure>;
-      })}
+      <div className={styles.row}><h2>Points à vérifier</h2><Badge variant="warning">Non bloquants</Badge></div>
+      <div className={styles.folds}>
+        {checks.warnings.map(flag => {
+          const mo = flag.key === "labor_split_incomplete";
+          const docs = flag.key === "missing_pieces_pending";
+          return <Disclosure key={flag.key}
+            count={plural(flag.count, docs ? "pièce" : mo ? "ligne" : "point")}
+            label={mo ? "Répartition atelier / chantier incomplète"
+              : docs ? "Pièces à identifier ou à classer" : flag.label}>
+            {details([mo ? { ...flag, description: "Une seule des deux parts, atelier ou chantier, est renseignée." } : flag], true)}
+          </Disclosure>;
+        })}
+      </div>
     </section>}
-    {review && <section className={styles.card + " " + styles.review}>
-      <div className={styles.notice}>
-        <span className={styles.blue}><Sparkles/></span>
-        <div>
-          <div className={styles.row}><h2>Revue de fin d’étude{review.assistant ? " · IA" : ""}</h2>
-            <span className={styles.blue}>Facultative</span></div>
-          <p>Contrôlez les quantités, les prix unitaires et les justificatifs.
-            {review.assistant ? " Vous pourrez ensuite préparer une question pour l’IA."
-              : " L’assistant IA est indisponible sur cette instance."}</p>
-          <Button type="button" className={styles.primary} onClick={() => setOpen(true)}>
-            <Sparkles size={15}/>Ouvrir la revue
-          </Button>
-        </div>
+    {review && <section className={styles.card}>
+      <div className={styles.row}><h2>Revue de fin d’étude{review.assistant ? " · IA" : ""}</h2>
+        <Badge variant="outline">Facultative</Badge></div>
+      <div className={styles.row}>
+        <p>Quantités, prix unitaires et justificatifs.</p>
+        <Button type="button" variant="outline" onClick={() => setOpen(true)} leftIcon={<Sparkles aria-hidden="true"/>}>
+          Ouvrir la revue
+        </Button>
       </div>
       {open && <Review open owner={review.owner} projectId={projectId} versionId={versionId}
         token={review.token} items={lines.map(line => ({ ...line, item_type: "line" }))}
@@ -151,40 +139,45 @@ function Controls({ versionId, projectId, checks, lines, review, currency, taxIs
   </div>;
 }
 
-function Finance({ data, money, base }: { data: EstimateSynthesis; money(cents: number): string; base: string }) {
+function Finance({ data, money, base, missingPrices }: {
+  data: EstimateSynthesis; money(cents: number): string; base: string; missingPrices: number;
+}) {
   const cost = data.supplies + data.labor;
   const margin = data.net - cost;
+  // Without every purchase price, neither the dry cost nor the margin says anything true: a dash and what is missing.
+  const partial = missingPrices > 0;
   return <section className={styles.card}>
     <h2>Synthèse financière HT</h2>
     <dl className={styles.financial}>
       <div><dt>Achats et locations</dt><dd>{money(data.supplies)}</dd></div>
       <div><dt>Main-d’œuvre</dt><dd>{money(data.labor)}</dd></div>
-      <div><dt>{data.missingRate ? "Déboursé partiel" : "Déboursé total"}</dt><dd>{money(cost)}</dd></div>
+      <div><dt>{data.missingRate && !partial ? "Déboursé partiel" : "Déboursé total"}{partial && <small>{missingPricesLabel(missingPrices)}</small>}</dt>
+        <dd>{partial ? "—" : money(cost)}</dd></div>
       {data.missingRate ? <div><dt>Marge indisponible</dt><dd><Link href={base + "/edit"} prefetch={false}>Vérifier les taux horaires</Link></dd></div> :
-      <div><dt>Marge brute {data.net > 0 && <span className={margin < 0 ? styles.danger : styles.good}>
-        {number(100 * margin / data.net, 1)} % du HT</span>}</dt><dd>{money(margin)}</dd></div>}
+      <div><dt>Marge brute {!partial && data.net > 0 && <Badge variant={margin < 0 ? "danger" : "success"} size="sm">
+        {number(100 * margin / data.net, 1)} % du HT</Badge>}</dt><dd data-missing={partial || undefined}>{partial ? "—" : money(margin)}</dd></div>}
     </dl>
-    {!!data.lines.length && <Disclosure className={styles.lineDetails}
-      label={<span className={styles.detailLabel}><List size={15}/>Détail des lignes ({data.lines.length})</span>}>
-      <div>
-        <table>
-          <thead><tr><th>Désignation</th><th>Heures</th><th>{data.grossLines ? "Brut HT" : "Net HT"}</th></tr></thead>
+    {!!data.lines.length && <Disclosure label="Détail des lignes" count={data.lines.length}>
+      <div className={styles.scroll}>
+        <table className="register-table">
+          <thead><tr><th>Désignation</th><th data-figure>Heures</th><th data-figure>{data.grossLines ? "Brut HT" : "Net HT"}</th></tr></thead>
           <tbody>{data.lines.map(line => <tr key={line.id}>
             <td><Link prefetch={false} href={base + "/edit?focusItemId=" + line.id}>{line.title}</Link></td>
-            <td>{number(line.hours)} h</td><td>{line.net === null ? "—" : money(line.net)}</td>
+            <td data-figure>{number(line.hours)} h</td><td data-figure>{line.net === null ? "—" : money(line.net)}</td>
           </tr>)}</tbody>
         </table>
-        {data.grossLines && data.lineTotal !== data.net &&
-          <p>Coefficient global et remise · {money(data.net - data.lineTotal)}</p>}
       </div>
+      {data.grossLines && data.lineTotal !== data.net &&
+        <p>Coefficient global et remise · {money(data.net - data.lineTotal)}</p>}
     </Disclosure>}
   </section>;
 }
 
 export function Synthesis(props: Props) {
-  const { versionId, projectId, projectName, versionNumber, customer, reference, preliminary, summary, currency, total, children } = props;
+  const { versionId, projectId, projectName, versionNumber, customer, reference, preliminary, summary, currency, total, checks, children } = props;
   const base = "/dashboard/estimates/" + versionId;
   const [filter, select] = useState("");
+  const missingPrices = [...checks?.blocking ?? [], ...checks?.warnings ?? []].find(flag => flag.key === "missing_price")?.count ?? 0;
   const selected = summary?.roles.some(role => role.id === filter) ? filter : "";
   const money = (value: number) => currency ? formatCurrency(value, currency) : "Devise inconnue";
   return <div className={styles.page}>
@@ -214,7 +207,7 @@ export function Synthesis(props: Props) {
     <div className={styles.bottom}>
       <Controls {...props}/>
       <div className={styles.stack}>
-        {summary && currency && <Finance data={summary} base={base} money={money}/>}
+        {summary && currency && <Finance data={summary} base={base} money={money} missingPrices={missingPrices}/>}
         {children}
       </div>
     </div>

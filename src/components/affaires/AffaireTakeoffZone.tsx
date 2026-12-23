@@ -3,7 +3,7 @@
 import { ConsultationEntry } from "@/components/estimates/consultation/ConsultationEntry";
 import dynamic from "next/dynamic";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftIcon, BellIcon, ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
+import { ArrowLeftIcon, BellIcon, SlidersHorizontalIcon } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { LaunchMetreDialogMode } from "@/components/affaires/LaunchMetreDialog";
@@ -19,6 +19,7 @@ import { NavigationLink as Link } from "@/components/navigation/NavigationFeedba
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
+import { Disclosure } from "@/components/ui/disclosure";
 import { OneLine } from "@/components/ui/one-line";
 import { PreparationHeaderSlot } from "@/components/takeoff/preparation-header-slot";
 import { AFFAIRE_TAKEOFF_ZONE_ID } from "@/lib/affaires/hub-panels";
@@ -296,7 +297,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       {leaveError && <Alert variant="danger"><AlertDescription>{leaveError}</AlertDescription></Alert>}
       <PreparationHeaderSlot.Provider value={headerSlot}>
       {props.briefOutdated ? <div className="flex flex-wrap items-center gap-2 text-sm">
-        <p>Le dossier a changé. Vérifiez le classement des pièces et actualisez le brief avant de préparer le métré.</p>
+        <p>Le dossier a changé. Actualisez le brief avant de préparer le métré.</p>
         <Button variant="outline" onClick={() => void leavePreparation(props.onReviewBrief)}>Revoir le brief</Button>
       </div> : props.briefDraft?.status === "a_confirmer" ? <BriefTakeoffPreparation
         projectId={projectId}
@@ -325,7 +326,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         onBusyChange={setPreparing}
         launchRecovery={recovery && <div className="space-y-2">
           <h4 className="text-sm font-semibold">Reprendre la demande existante</h4>
-          <p className="text-sm text-muted-foreground">Si son périmètre a déjà été fixé, la demande le conserve. Vos options modifiées s’appliqueront alors à un prochain métré.</p>
+          <p className="text-sm text-muted-foreground">Si son périmètre est déjà fixé, la demande le garde ; vos nouvelles options serviront au prochain métré.</p>
           <TakeoffAssumeControls key={`${recovery.requestId}:${recovery.revision}`}
             projectId={projectId} requestId={recovery.requestId} revision={recovery.revision} action="resume"
             waitingReason={!keyReplaced && model?.message && shown?.request?.reason ? { code: shown.request.reason, message: model.message } : undefined}
@@ -428,13 +429,13 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         {facts.length > 0 ? <DefinitionList items={facts} className="border-t border-border-subtle pt-4 [&_dd]:min-w-0" /> : null}
         {withheldPassages.length > 0 ? (
           <p className="text-xs text-muted-foreground">
-            Passages chiffrés du CCTP non transmis au lecteur de plans, gardés pour la comparaison : {withheldPassages
+            Passages chiffrés du CCTP non transmis au lecteur : {withheldPassages
               .map((piece) => `${piece.name} (${piece.passages})`).join(", ")}.
           </p>
         ) : null}
         {unreadPages.length > 0 ? (
           <p className="text-xs text-muted-foreground">
-            Pages du CCTP dont le texte n’a pas été lu en entier, non transmises au lecteur de plans : {unreadPages
+            Pages du CCTP lues en partie, non transmises au lecteur de plans : {unreadPages
               .map((piece) => `${piece.name} (${piece.unreadPages})`).join(", ")}.
           </p>
         ) : null}
@@ -446,7 +447,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
               {model.dossierChange.replaced.length > 0 ? <li>Remplacés : {model.dossierChange.replaced.map((piece) => piece.name).join(", ")}</li> : null}
               {model.dossierChange.removed.length > 0 ? <li>Retirés : {model.dossierChange.removed.map((piece) => piece.name).join(", ")}</li> : null}
             </ul>
-            <p className="mt-1 text-xs text-muted-foreground">L’analyse ne change pas d’elle-même : relancez-la depuis les options du métré pour en tenir compte.</p>
+            <p className="mt-1 text-xs text-muted-foreground">L’analyse n’en tient pas compte tant que vous ne la relancez pas.</p>
             {dialogMode ? <Button type="button" variant="link" className="h-auto! min-h-11 px-0 sm:min-h-0"
               onClick={() => openOptions("relaunch")} loading={checkingOptions === "relaunch"} disabled={checkingOptions !== null}>
               Relancer depuis les options
@@ -496,13 +497,8 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       ) : null}
       {/* A reading of several plans: each plan's review under one disclosure, by name, never as many identical buttons. */}
       {model.planReviews.length > 0 ? (
-        <details className="group mt-2">
-          <summary className={cn(buttonVariants({ variant: "outline", size: "md" }), ACTION_CLASS,
-            "cursor-pointer list-none sm:min-h-11 [&::-webkit-details-marker]:hidden")}>
-            Revoir un plan <span className="typo-data">({model.planReviews.length})</span>
-            <ChevronDownIcon aria-hidden="true" className="transition-transform group-open:rotate-180 motion-reduce:transition-none" />
-          </summary>
-          <ul aria-label="Plans de l’analyse" className="mt-2 grid gap-1 sm:grid-cols-2">
+        <Disclosure label="Revoir un plan" count={model.planReviews.length} className="mt-2">
+          <ul aria-label="Plans de l’analyse" className="grid gap-1 sm:grid-cols-2">
             {model.planReviews.map((review) => (
               <li key={review.key} className="min-w-0">
                 <Link href={review.href} className="flex min-h-11 items-center rounded-control px-2 text-sm text-primary hover:bg-secondary">
@@ -511,7 +507,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       ) : null}
     </section>
   );

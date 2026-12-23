@@ -604,11 +604,11 @@ armyTest(
     await expect(screen.getByRole("button", /^Retenir les fournisseurs proposés \(\d+\)$/)).toHaveCount(0);
     await proposalDetails.tap();
     await expect(screen.getByText(
-      "Rien à rattacher d’un coup : aucune ligne ne porte une référence ou un nom usuel connus, sans réserve. Rattachez les articles ligne par ligne (« Rattacher », « Chercher ou créer ») ; un nom usuel mémorisé au rattachement sera reconnu ensuite.",
+      "Aucune référence connue : rattachez les articles ligne par ligne.",
       { exact: true },
     )).toBeVisible({ timeout: 30_000 });
     await expect(screen.getByText(
-      "Aucun fournisseur à retenir : un fournisseur se propose une fois l’article de la ligne rattaché.",
+      "Fournisseurs proposés une fois les articles rattachés.",
       { exact: true },
     )).toBeVisible();
 
@@ -618,7 +618,7 @@ armyTest(
     await screen.getByLabel("Message reçu, tel quel", { exact: true }).fill("50 coudes DN50, 10 manchons DN15\n4 tés égaux DN50");
     await screen.getByRole("button", "Enregistrer le message", { exact: true }).tap();
     await expect(screen.getByText(
-      "Message enregistré. Les lignes ne suivent pas d’elles-mêmes : redécoupez le message pour les remplacer.",
+      "Message enregistré. Redécoupez-le pour remplacer les lignes.",
       { exact: true },
     )).toBeVisible({ timeout: 30_000 });
     await screen.getByRole("button", "Redécouper le message", { exact: true }).tap();

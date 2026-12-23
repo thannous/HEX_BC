@@ -43,7 +43,7 @@ export default function AnalysisResume({ selection, onBusyChange, onClose, onDon
       title="Reprendre le métré" inlineResume={{ onBusyChange }} onClose={onClose} onDone={onDone} /> : <>
       {sheet === undefined ? <p role="status">Vérification du relevé…</p> : <>
         <p role="alert">{sheet
-          ? "Ce relevé ne correspond plus à la dernière lecture ou aux réglages actuels."
+          ? "Relevé dépassé : la lecture ou les réglages ont changé."
           : "Impossible de vérifier le relevé et vos droits de reprise."} Aucune lecture lancée.</p>
         <Link prefetch={false} onClick={onNavigate} className="block font-medium text-primary underline" href={href}>
           Vérifier le métré

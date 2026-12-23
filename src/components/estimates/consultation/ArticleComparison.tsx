@@ -30,7 +30,7 @@ export function ArticleComparison(props: ComparisonProps) {
   return <section className="space-y-2 pt-2">
     <h3 className="font-semibold">Comparaison par article</h3>
     <p className="text-xs text-muted-foreground">
-      Prix unitaires HT en {currency}. Ouvrez un article pour voir les délais et les sources. La reprise dans le devis nécessite votre confirmation.
+      Prix unitaires HT en {currency}.
     </p>
     <div role="region" aria-label="Prix par fournisseur" tabIndex={0}
       className="@container/comparison max-h-[65vh] overflow-auto rounded-card border border-border-strong focus-visible:outline-2 focus-visible:outline-ring">

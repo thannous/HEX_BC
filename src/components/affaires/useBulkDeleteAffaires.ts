@@ -41,7 +41,7 @@ export function useBulkDeleteAffaires({
       setTargetIds(null);
       onCompleted(completedIds);
     } catch (error) {
-      setErrorMessage(userErrorMessage(error, "Échec de la suppression groupee."));
+      setErrorMessage(userErrorMessage(error, "Suppression impossible. Réessayez."));
     } finally {
       setDeleting(false);
     }
@@ -55,7 +55,9 @@ export function useBulkDeleteAffaires({
       ? {
           open: true,
           title: `Supprimer ${targetCount} affaire${targetCount > 1 ? "s" : ""}`,
-          message: `Vous allez supprimer définitivement ${targetCount} affaire${targetCount > 1 ? "s" : ""} sélectionnée${targetCount > 1 ? "s" : ""}. Leurs versions, chiffrages, métrés et historiques directement rattachés seront aussi supprimés. Les documents associés ne seront plus accessibles depuis ces affaires. Seules les affaires dont toutes les versions sont en brouillon seront supprimées. Cette action est irréversible.`,
+          message: targetCount > 1
+            ? "Suppression définitive des versions, chiffrages, métrés et historiques de ces affaires. Leurs documents ne seront plus accessibles. Seules les affaires dont toutes les versions sont en brouillon seront supprimées. Cette action est irréversible."
+            : "Suppression définitive des versions, chiffrages, métrés et historiques de cette affaire. Ses documents ne seront plus accessibles. Elle n’est supprimée que si toutes ses versions sont en brouillon. Cette action est irréversible.",
           confirmLabel: deleting
             ? "Suppression…"
             : `Supprimer ${targetCount} affaire${targetCount > 1 ? "s" : ""}`,

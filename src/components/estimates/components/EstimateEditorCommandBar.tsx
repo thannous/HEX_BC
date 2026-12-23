@@ -257,7 +257,7 @@ export function EstimateEditorCommandBar({
       size="md"
       className="min-h-10 text-foreground-secondary"
       onClick={openCommandPalette}
-      title="Rechercher une action sans parcourir les menus. Raccourci : Ctrl+K."
+      title="Rechercher une action (Ctrl+K)"
       aria-keyshortcuts="Control+K"
       data-testid="estimate-editor-command-palette-button"
     >
@@ -462,7 +462,7 @@ export function EstimateEditorCommandBar({
               aria-expanded={controlsOpen}
               aria-haspopup="dialog"
               aria-controls={CONTROLS_PANEL_ID}
-              title="Vérifier le chiffrage avant l’envoi : finalisation, anomalies et traitements groupés."
+              title="Finalisation, anomalies et traitements groupés"
               data-testid="estimate-editor-controls-button"
             >
               Contrôles
@@ -555,9 +555,9 @@ export function EstimateEditorCommandBar({
                       data-testid="estimate-editor-kfo-refresh-status"
                     >
                       {kfoRefresh.automaticCount === 0
-                        ? "Aucune ligne en K FO automatique : les coefficients saisis à la main sont conservés."
+                        ? "Aucun K FO automatique dans ce devis."
                         : kfoRefresh.staleCount === 0
-                          ? "Tous les K FO automatiques suivent les coefficients enregistrés."
+                          ? "K FO automatiques à jour."
                           : `${kfoRefresh.staleCount} ligne${kfoRefresh.staleCount > 1 ? "s" : ""} à mettre à jour avec les coefficients enregistrés.`}
                     </p>
                     <Button
@@ -759,7 +759,7 @@ export function EstimateEditorCommandBar({
             aria-expanded={displayOpen}
             aria-haspopup="dialog"
             aria-controls={DISPLAY_PANEL_ID}
-            title="Choisir la structure visible et les colonnes, ouvrir le paramétrage."
+            title="Structure, colonnes et paramétrage"
             data-testid="estimate-editor-display-button"
           >
             Affichage
@@ -850,14 +850,14 @@ export function EstimateEditorCommandBar({
                 )}
                 {control?.setShowTax && (
                   <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm">
-                    <input type="checkbox" className="size-4 accent-primary" checked={control.showTax}
+                    <input type="checkbox" checked={control.showTax}
                       onChange={(event) => control.setShowTax?.(event.target.checked)} />
                     Afficher la TVA par ligne
                   </label>
                 )}
                 {isLaborSplitEnabled && onWorkshopHiddenChange ? (
                   <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm">
-                    <input type="checkbox" className="size-4 accent-primary" checked={!hideWorkshop}
+                    <input type="checkbox" checked={!hideWorkshop}
                       onChange={(event) => onWorkshopHiddenChange(!event.target.checked)} />
                     Afficher les colonnes atelier
                   </label>
@@ -907,7 +907,6 @@ export function EstimateEditorCommandBar({
                       >
                         <input
                           type="checkbox"
-                          className="size-4 accent-primary"
                           checked={columnVisibleColumns.has(column)}
                           onChange={() => onToggleColumn(column)}
                         />
@@ -935,7 +934,7 @@ export function EstimateEditorCommandBar({
                   </Button>
                 ) : null}
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Préférences personnelles enregistrées sur ce navigateur. Le document client reste indépendant.
+                  Réglage de ce navigateur ; le document client ne change pas.
                 </p>
               </section>
               {onOpenSettings ? (

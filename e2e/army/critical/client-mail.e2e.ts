@@ -45,6 +45,7 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
   const body = panel.getByLabel("Message", { exact: true });
   const prepare = async () => {
     await open(`/dashboard/estimates/${version}`);
+    await screen.getByTestId("estimate-detail-more-actions").click();
     await screen.getByTestId("prepare-client-mail").click();
     await expect(subject).toBeVisible();
   };

@@ -7,7 +7,7 @@ import type {
   EstimatePurchaseOrderDraftBlockedReason,
   EstimatePurchaseOrderDraftPreparation,
 } from "@/lib/estimates/purchase-order-draft-contracts";
-import { cn } from "@/lib/utils";
+import { plural } from "@/lib/text/plural";
 
 import { formatReasonLabel, formatReasonSummary, orderStatusLabel } from "./AffaireOrderDraftsPanel.labels";
 
@@ -27,20 +27,9 @@ export function renderBlockedLines({
   versionHref: string | null;
 }) {
   return (
-    <article className="mt-4 rounded-card border border-warning-border bg-warning-subtle/70 p-4">
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <p className="text-sm font-semibold text-foreground">
-            À traiter avant la création
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {preparation.summary.blockedLines} ligne
-            {preparation.summary.blockedLines > 1
-              ? "s restent"
-              : " reste"}{" "}
-            hors brouillon pour garder une création fiable.
-          </p>
-        </div>
+    <article className="mt-6 border-t border-border-subtle pt-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h4 className="text-md font-semibold">À traiter avant la création</h4>
         <div className="flex flex-wrap gap-2">
           {blockedReasonCounts.map(([reason, count]) => (
             <Badge key={reason} variant="warning">
@@ -49,58 +38,32 @@ export function renderBlockedLines({
           ))}
         </div>
       </div>
+      <p className="mt-1 text-sm text-muted-foreground">{plural(preparation.summary.blockedLines, "ligne")} hors brouillon.</p>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <ul className="mt-4 divide-y divide-border-subtle border-y border-border-subtle">
         {blockedLinesPreview.map((line) => (
-          <div
-            key={line.itemId}
-            className="rounded-card border border-warning-border bg-surface px-4 py-4"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold text-foreground">
-                  {line.itemTitle}
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {line.reasonDetail ?? formatReasonLabel(line.reason)}
-                </p>
-              </div>
-              <Badge variant="warning">
-                Quantité : {line.quantity ?? "-"}
-              </Badge>
+          <li key={line.itemId} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
+            <div className="min-w-0">
+              <p className="font-medium">{line.itemTitle}</p>
+              <p className="text-muted-foreground">{line.reasonDetail ?? formatReasonLabel(line.reason)}</p>
             </div>
-          </div>
+            <span className="shrink-0">Quantité : {line.quantity ?? "—"}</span>
+          </li>
         ))}
-      </div>
+      </ul>
 
       {preparation.blockedLines.length > MAX_BLOCKED_LINES ? (
-        <p className="mt-4 text-xs text-muted-foreground">
-          {preparation.blockedLines.length - MAX_BLOCKED_LINES} autre
-          {preparation.blockedLines.length - MAX_BLOCKED_LINES > 1
-            ? "s"
-            : ""}{" "}
-          ligne
-          {preparation.blockedLines.length - MAX_BLOCKED_LINES > 1
-            ? "s restent"
-            : " reste"}{" "}
-          a traiter dans la même logique.
+        <p className="mt-2 text-sm text-muted-foreground">
+          et {plural(preparation.blockedLines.length - MAX_BLOCKED_LINES, "autre ligne", "autres lignes")} à traiter.
         </p>
       ) : null}
 
-      <div className="mt-4 flex flex-wrap gap-4">
-        <Link
-          href={`/dashboard/affaires/${projectId}/prices`}
-          className={cn(
-            buttonVariants({ variant: "outline", size: "md" }),
-          )}
-        >
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Link href={`/dashboard/affaires/${projectId}/prices`} className={buttonVariants({ variant: "outline" })}>
           Revoir les fournisseurs
         </Link>
         {versionHref ? (
-          <Link
-            href={versionHref}
-            className={buttonVariants({ variant: "ghost", size: "md" })}
-          >
+          <Link href={versionHref} className={buttonVariants({ variant: "ghost" })}>
             Reprendre le devis
           </Link>
         ) : null}
@@ -111,40 +74,32 @@ export function renderBlockedLines({
 
 export function renderTransferredLines(preparation: EstimatePurchaseOrderDraftPreparation) {
   return (
-    <article className="mt-4 rounded-card border border-border bg-surface-subtle p-4">
-      <h4 className="text-sm font-semibold text-foreground">
-        Lignes déjà transférées
-      </h4>
+    <article className="mt-6 border-t border-border-subtle pt-6">
+      <h4 className="text-md font-semibold">Lignes déjà transférées</h4>
       <p className="mt-1 text-sm text-muted-foreground">
         Ces lignes restent rattachées à leur préparation. Une annulation
         ou une suppression ne permet pas de les commander à nouveau ici.
       </p>
-      <ul className="mt-4 grid gap-4">
+      <ul className="mt-4 divide-y divide-border-subtle border-y border-border-subtle">
         {preparation.transferredLines.map((line) => (
           <li
             key={`${line.purchaseOrderId}:${line.itemId}`}
-            className="rounded-control border border-border bg-surface px-4 py-4"
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm"
           >
-            <p className="font-medium text-foreground">
-              {line.itemTitle}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Quantité transférée : {line.quantity} · {line.reference} ·{" "}
-              {orderStatusLabel(line.status)}
-            </p>
-            {line.status === "canceled" ? (
-              <p className="mt-1 text-sm text-muted-foreground">
-                Commande annulée, hors engagements actifs.
+            <div className="min-w-0">
+              <p className="font-medium">{line.itemTitle}</p>
+              <p className="text-muted-foreground">
+                Quantité transférée : {line.quantity} · {line.reference} ·{" "}
+                {orderStatusLabel(line.status)}
               </p>
-            ) : null}
+              {line.status === "canceled" ? (
+                <p className="text-muted-foreground">
+                  Commande annulée, hors engagements actifs.
+                </p>
+              ) : null}
+            </div>
             {line.canOpen && line.status !== "deleted" ? (
-              <Link
-                href={`/dashboard/orders/${line.purchaseOrderId}`}
-                className={cn(
-                  buttonVariants({ variant: "ghost", size: "md" }),
-                  "mt-2",
-                )}
-              >
+              <Link href={`/dashboard/orders/${line.purchaseOrderId}`} className={buttonVariants({ variant: "ghost" })}>
                 Consulter la commande {line.reference}
               </Link>
             ) : null}

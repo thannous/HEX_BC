@@ -22,9 +22,9 @@ const IMPORT_STATUS: Record<string, { label: string; variant: BadgeVariant }> = 
 };
 
 const MAPPING_STATUS: Record<string, { label: string; variant: BadgeVariant }> = {
-  mapped: { label: "Mappé", variant: "success" },
-  partial: { label: "Partiel", variant: "warning" },
-  unmapped: { label: "Non mappé", variant: "neutral" },
+  mapped: { label: "Faites", variant: "success" },
+  partial: { label: "Partielles", variant: "warning" },
+  unmapped: { label: "À faire", variant: "neutral" },
 };
 
 /**
@@ -104,7 +104,7 @@ export function AffaireListRowDetails({
                 value: <Badge variant={importStatus.variant} size="sm">{importStatus.label}</Badge>,
               }] : []),
               ...(mappingStatus ? [{
-                term: "Mapping",
+                term: "Colonnes",
                 mono: false,
                 value: <Badge variant={mappingStatus.variant} size="sm">{mappingStatus.label}</Badge>,
               }] : []),
@@ -115,26 +115,13 @@ export function AffaireListRowDetails({
           <p className={styles.detailsNote}>Aucune DPGF importée</p>
         )}
       </section>
-      <nav aria-label={`Actions rapides de ${projectName}`} className={styles.detailsLinks}>
-        <h3 className="typo-meta">Actions rapides</h3>
-        <Link href={`/dashboard/affaires/${projectId}`} className="journey-text-action">
-          Ouvrir l’affaire<ArrowRightIcon size={14} aria-hidden="true" />
-        </Link>
-        {current ? (
-          <Link
-            href={current.status === "draft" ? `/dashboard/estimates/${current.id}/edit` : `/dashboard/estimates/${current.id}`}
-            className="journey-text-action"
-          >
-            {current.status === "draft" ? "Éditer le chiffrage" : "Voir le chiffrage"}
-            <ArrowRightIcon size={14} aria-hidden="true" />
-          </Link>
-        ) : null}
-        {current ? (
-          <Link href={`/dashboard/estimates/${current.id}/print`} className="journey-text-action">
+      {current ? (
+        <div>
+          <Link href={`/dashboard/estimates/${current.id}/print`} aria-label={`Exporter le chiffrage de ${projectName}`} className="journey-text-action">
             Exporter<ArrowRightIcon size={14} aria-hidden="true" />
           </Link>
-        ) : null}
-      </nav>
+        </div>
+      ) : null}
     </div>
   );
 }

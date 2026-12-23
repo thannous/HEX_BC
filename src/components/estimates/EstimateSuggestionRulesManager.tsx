@@ -218,10 +218,6 @@ export function EstimateSuggestionRulesManager({
           <h2 className="text-lg font-semibold text-foreground">
             Base de chiffrage
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Définissez des règles pour suggérer la catégorie de devis, l&apos;unité, les
-            coefficients et le rôle MO.
-          </p>
         </div>
       </div>
 
@@ -361,7 +357,7 @@ export function EstimateSuggestionRulesManager({
         aria-label="Règles de la base de chiffrage"
         tabIndex={0}
       >
-        <table className="data-table">
+        <table className="register-table" data-register="atelier">
           <thead>
             <tr>
               <th scope="col">Règle</th>
@@ -570,7 +566,6 @@ export function EstimateSuggestionRulesManager({
                       <label className="estimate-toggle">
                         <input
                           type="checkbox"
-                          className="accent-primary"
                           checked={draft.is_active}
                           aria-label={`Règle ${rule.name} active`}
                           onChange={(event) =>

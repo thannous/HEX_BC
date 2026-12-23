@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Download } from "lucide-react";
 
 import { downloadBlob } from "@/lib/browser-download";
+import { InfoPopover } from "@/components/ui/info-popover";
 import type { CadModel } from "@/lib/cad/fcstd";
 import { cadModelFileName, formatCadDimension, formatCadQuantity } from "@/lib/cad/messages";
 import { cadModelCsv, cadModelKinds } from "@/lib/cad/model-quantities";
@@ -40,24 +41,24 @@ export function IntakeCadModel({ model, fileName, open = false }: { model: CadMo
       <section aria-labelledby="cad-model-title">
         <header>
           <h3 id="cad-model-title">Objets de la maquette</h3>
+          <InfoPopover size="sm" label="Aide : Origine des dimensions" title="Origine des dimensions">
+            <p>Les natures et les dimensions sont celles que FreeCAD a enregistrées pour chaque objet ; la longueur additionne sa propriété « Length ». Rien n’est mesuré sur les solides.</p>
+          </InfoPopover>
         </header>
-        <table className="sheet-table" aria-label="Objets par nature">
+        <table className="register-table" data-register="atelier" aria-label="Objets par nature">
           <thead>
-            <tr><th scope="col">Nature</th><th scope="col">Nombre</th><th scope="col">Longueur</th></tr>
+            <tr><th scope="col">Nature</th><th scope="col" data-figure>Nombre</th><th scope="col" data-figure>Longueur</th></tr>
           </thead>
           <tbody>
             {kinds.map((row) => (
               <tr key={row.kind}>
                 <td>{row.kind}</td>
-                <td>{row.count.toLocaleString("fr-FR")}</td>
-                <td>{row.length && `${formatCadQuantity(row.length.total / 1000)} m${row.length.objects < row.count ? ` (${row.length.objects} sur ${row.count})` : ""}`}</td>
+                <td data-figure>{row.count.toLocaleString("fr-FR")}</td>
+                <td data-figure>{row.length && `${formatCadQuantity(row.length.total / 1000)} m${row.length.objects < row.count ? ` (${row.length.objects} sur ${row.count})` : ""}`}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="document-cad-hint document-cad-model-note">
-          Les natures et les dimensions sont celles que FreeCAD a enregistrées pour chaque objet ; la longueur additionne sa propriété « Length ». Rien n’est mesuré sur les solides.
-        </p>
         <button type="button" className="document-desk-button" onClick={exportObjects}>
           <Download size={14} />
           Exporter les objets (CSV)
@@ -66,7 +67,7 @@ export function IntakeCadModel({ model, fileName, open = false }: { model: CadMo
 
       <details open={open}>
         <summary>Objets et dimensions ({listed.toLocaleString("fr-FR")})</summary>
-        <table aria-label="Objets et dimensions" className="sheet-table document-cad-objects">
+        <table aria-label="Objets et dimensions" className="register-table document-cad-objects" data-register="atelier">
           <thead>
             <tr><th scope="col">Objet</th><th scope="col">Nature</th><th scope="col">Dimensions</th></tr>
           </thead>

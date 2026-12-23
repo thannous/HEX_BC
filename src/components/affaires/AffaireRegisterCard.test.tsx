@@ -429,9 +429,10 @@ describe("AffaireRegisterCard", () => {
     const form = screen.getByRole("region", { name: "Ajouter un point manuel" });
     const add = within(form).getByRole("button", { name: "Ajouter au registre" });
     expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription("Décrivez le point.");
     fireEvent.change(within(form).getByLabelText("Texte"), { target: { value: "Réservation fictive à vérifier" } });
     expect(add).toBeEnabled();
-    expect(add).toHaveAccessibleDescription("Prêt à ajouter. Le point sera créé en statut ouvert et historisé.");
+    expect(within(form).queryByText("Décrivez le point.")).toBeNull();
     fireEvent.click(within(form).getByRole("button", { name: "Fermer" }));
     expect(screen.queryByRole("region", { name: "Ajouter un point manuel" })).toBeNull();
     expect(screen.getByRole("button", { name: "Ajouter un point" })).toBeVisible();
@@ -460,8 +461,8 @@ describe("AffaireRegisterCard", () => {
 
   it("pages through the register from the card's foot", () => {
     renderRegister({ registerPage: registerPage({ nextCursor: "curseur-fictif" }) });
-    expect(screen.getByRole("button", { name: "Revenir au début" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Charger les points suivants" }));
+    expect(screen.getByRole("button", { name: "Précédent" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Suivant" }));
     expect(String(replace.mock.calls.at(-1)?.[0])).toContain("registerCursor=curseur-fictif");
   });
 });

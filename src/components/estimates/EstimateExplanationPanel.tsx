@@ -35,6 +35,7 @@ import type {
   PriceExplanationGeneration,
   PriceExplanationSettings,
 } from "@/lib/estimates/explanation-schemas";
+import { plural } from "@/lib/text/plural";
 
 type EstimateExplanationPanelProps = {
   open: boolean;
@@ -551,8 +552,8 @@ function EstimateExplanationPanelContent({
             </SheetTitle>
             <SheetDescription className="mt-1 text-foreground-secondary">
               {kind === "price"
-                ? "Consultez l’explication de cette ligne ou générez-en une avec l’IA. Le prix du devis reste inchangé."
-                : "Lecture seule. Le delta reste purement explicatif."}
+                ? "Le prix du devis ne change pas."
+                : "Lecture seule."}
             </SheetDescription>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -593,7 +594,7 @@ function EstimateExplanationPanelContent({
             <div className="rounded-control border border-border bg-surface p-4">
               <p className="text-xs text-muted-foreground">Provenance</p>
               <p className="mt-1 text-sm font-semibold text-foreground">
-                {explanation.provenance.length} source(s)
+                {plural(explanation.provenance.length, "source")}
               </p>
             </div>
             <div className="rounded-control border border-border bg-surface p-4">

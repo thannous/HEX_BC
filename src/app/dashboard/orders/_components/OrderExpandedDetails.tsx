@@ -9,7 +9,8 @@ import { FileTypeIcon } from "@/components/FileTypeIcon";
 import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import { NotFilled } from "@/components/ui/not-filled";
+import { RegisterTableScroll } from "@/components/ui/register-card";
 import { formatLotPrice, lineKindOf, signedLineAmount } from "@/lib/purchase-orders/order-lines";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatFileSize } from "@/lib/file-validation";
@@ -34,35 +35,11 @@ type OrderExpandedDetailsProps = {
   onPreview: (devis: DevisItemRow) => void;
 };
 
-function SectionHeading({
-  icon,
-  title,
-  count,
-  tone,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  count?: number;
-  tone: "accent" | "brand";
-}) {
+function SectionHeading({ title, count }: { title: string; count?: number }) {
   return (
-    <div className="flex items-center gap-4">
-      <span
-        aria-hidden="true"
-        className={
-          tone === "accent"
-            ? "flex size-8 items-center justify-center rounded-control bg-brand-accent/10 text-brand-accent-dark [&_svg]:size-4"
-            : "flex size-8 items-center justify-center rounded-control bg-primary/10 text-primary [&_svg]:size-4"
-        }
-      >
-        {icon}
-      </span>
+    <div className="flex items-baseline gap-2">
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-      {count ? (
-        <Badge variant={tone} size="sm">
-          {count}
-        </Badge>
-      ) : null}
+      {count ? <span className="typo-meta">{count}</span> : null}
     </div>
   );
 }
@@ -81,64 +58,47 @@ function OrderedItems({ items }: { items: LazyRows<OrderItemRow> | undefined }) 
         headingLevel={4}
         icon={<ShoppingBagIcon aria-hidden="true" />}
         title="Aucun article"
-        className="rounded-control border border-dashed border-border bg-surface"
       />
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-control border border-border-subtle bg-surface">
-      <table className="sheet-table w-full text-sm">
-        <thead className="bg-surface-subtle">
+    <RegisterTableScroll label="Articles commandés">
+      <table className="register-table" data-register="atelier">
+        <thead>
           <tr>
-            <th scope="col" className="px-cell-x py-cell-y text-left text-xs font-semibold text-muted-foreground">
-              Désignation
-            </th>
-            <th scope="col" className="w-20 px-cell-x py-cell-y text-center text-xs font-semibold text-muted-foreground">
-              Qté
-            </th>
-            <th scope="col" className="w-24 px-cell-x py-cell-y text-center text-xs font-semibold text-muted-foreground">
-              Unité
-            </th>
-            <th scope="col" className="w-32 px-cell-x py-cell-y text-right text-xs font-semibold text-muted-foreground">
-              P.U. HT
-            </th>
-            <th scope="col" className="w-32 px-cell-x py-cell-y text-right text-xs font-semibold text-muted-foreground">
-              Total HT
-            </th>
+            <th scope="col">Désignation</th>
+            <th scope="col" data-figure>Qté</th>
+            <th scope="col">Unité</th>
+            <th scope="col" data-figure>P.U. HT</th>
+            <th scope="col" data-figure>Total HT</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border-subtle">
+        <tbody>
           {items.map((item) => (
             <tr key={item.id}>
-              <td className="px-cell-x py-cell-y text-foreground-secondary">
-                {item.designation?.trim() || item.reference?.trim() || "-"}
+              <td className="whitespace-normal">
+                {item.designation?.trim() || item.reference?.trim() || <NotFilled label="Sans désignation" />}
               </td>
-              <td className="px-cell-x py-cell-y text-center font-semibold tabular-nums text-foreground-secondary">
-                {formatOrderQuantity(item.quantity)}
-              </td>
-              <td className="px-cell-x py-cell-y text-center text-foreground-secondary">
-                {item.unit || "Unité à confirmer"}
-              </td>
-              <td className="px-cell-x py-cell-y text-right font-mono tabular-nums text-foreground-secondary">
+              <td data-figure>{formatOrderQuantity(item.quantity)}</td>
+              <td>{item.unit || "Unité à confirmer"}</td>
+              <td data-figure>
                 {/* TI-691: a price given for a lot (« 3,42 € les 100 »), a discount subtracted; others as before. */}
                 {lineKindOf(item.line_kind) === "discount"
                   ? formatEUR(signedLineAmount(item.unit_price_ht_cents, "discount"))
                   : formatLotPrice(item.unit_price_ht_cents, item.price_per)}
                 {(item.price_per ?? 1) > 1 ? null : (
-                  <p className="mt-1 font-sans text-xs text-muted-foreground">
+                  <p className="font-sans text-xs text-muted-foreground">
                     {item.price_unit ? `par ${item.price_unit}` : "Unité du prix à confirmer"}
                   </p>
                 )}
               </td>
-              <td className="px-cell-x py-cell-y text-right font-mono font-semibold tabular-nums text-foreground">
-                {formatEUR(item.line_total_ht_cents)}
-              </td>
+              <td data-figure>{formatEUR(item.line_total_ht_cents)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </RegisterTableScroll>
   );
 }
 
@@ -162,18 +122,16 @@ function AttachedDevis({
         headingLevel={4}
         icon={<FileTextIcon aria-hidden="true" />}
         title="Aucun document joint"
-        description="Les devis fournisseurs apparaîtront ici."
-        className="rounded-control border border-dashed border-border bg-surface"
       />
     );
   }
 
   return (
-    <ul className="space-y-2" aria-label="Documents joints">
+    <ul className="divide-y divide-border-subtle" aria-label="Documents joints">
       {devis.map((item) => (
         <li
           key={item.id}
-          className="flex flex-wrap items-center gap-4 rounded-control border border-border-subtle bg-surface p-4 transition-colors hover:border-border"
+          className="flex flex-wrap items-center gap-4 py-2"
         >
           <FileTypeIcon mimeType={item.mimeType} filename={item.originalFilename} className="!h-10 !w-10 !rounded-control" />
           <div className="min-w-0 flex-1">
@@ -202,7 +160,7 @@ function AttachedDevis({
               </Button>
             ) : null}
             <Button
-              variant="primary"
+              variant="ghost"
               size="sm"
               leftIcon={<DownloadIcon aria-hidden="true" />}
               onClick={() => {
@@ -238,16 +196,16 @@ export function OrderExpandedDetails({
   return (
     <div className="space-y-6">
       <div className="space-y-4">
-        <SectionHeading icon={<ShoppingBagIcon />} title="Articles commandés" count={itemCount} tone="accent" />
+        <SectionHeading title="Articles commandés" count={itemCount} />
         <OrderedItems items={items} />
       </div>
 
       <div className="space-y-4 border-t border-border pt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <SectionHeading icon={<FileTextIcon />} title="Documents joints" count={order.devis_count} tone="brand" />
+          <SectionHeading title="Documents joints" count={order.devis_count} />
           <Link
             href={`/dashboard/orders/${order.id}`}
-            className={buttonVariants({ variant: "ghost", size: "sm", className: "text-primary" })}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
             aria-label={`Gérer les documents du bon ${order.reference}`}
           >
             <ExternalLinkIcon aria-hidden="true" />
@@ -257,7 +215,7 @@ export function OrderExpandedDetails({
 
         {order.status === "draft" ? (
           isUploaderOpen ? (
-            <div className="rounded-control border border-border bg-surface p-4">
+            <div>
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h4 className="text-sm font-medium text-foreground-secondary">Ajouter des documents</h4>
                 <Button variant="ghost" size="sm" onClick={onCloseUploader}>

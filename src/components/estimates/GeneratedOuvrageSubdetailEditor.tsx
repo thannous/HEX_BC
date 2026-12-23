@@ -30,6 +30,7 @@ import type {
   GeneratedOuvrageSubdetailResult,
 } from "@/lib/estimates/generated-ouvrages";
 import { displayUnit } from "@/lib/units/display";
+import { plural } from "@/lib/text/plural";
 
 type GeneratedOuvrageSubdetailEditorProps = {
   candidateLabel: string;
@@ -236,7 +237,7 @@ function GeneratedOuvrageSubdetailEditorForm({
       }
       const cost = computeComponentDsCents(component);
       if (!Number.isInteger(cost) || cost < 0 || (component.status !== "rejected" && cost > MAX_CENTS)) {
-        return "Le coût calculé dépasse la limite autorisée. Corrigez le prix ou la quantité.";
+        return "Coût au-delà de la limite. Corrigez le prix ou la quantité.";
       }
       return null;
     } catch {
@@ -335,7 +336,7 @@ function GeneratedOuvrageSubdetailEditorForm({
   function numberError(component: EditableComponent, field: GeneratedOuvrageNumericField, fieldId: string) {
     const error = component.numericErrors[field];
     return error ? <p id={fieldId + "-" + field + "-error"} className="text-xs text-danger" role="alert">
-      {error}{component.status === "rejected" ? " Ce composant est écarté ; sa dernière valeur valide sera conservée." : ""}
+      {error}{component.status === "rejected" ? " Composant écarté ; sa dernière valeur valide est gardée." : ""}
     </p> : null;
   }
 
@@ -536,20 +537,19 @@ function GeneratedOuvrageSubdetailEditorForm({
           </p>
           <h4 className="mt-1 text-sm font-semibold text-foreground">{candidateLabel}</h4>
           <p className="mt-1 text-xs text-muted-foreground">
-            Validation humaine requise avant insertion. Les coûts restent indicatifs
-            tant que les hypothèses ne sont pas confirmées.
+            Coûts indicatifs tant que les hypothèses ne sont pas confirmées.
           </p>
           {reviewStateIsCurrent ? (
             <p className="mt-2 text-xs font-medium text-success">
-              Revue enregistrée. Aucun changement local depuis la validation.
+              Validation enregistrée.
             </p>
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
           <Badge variant="neutral" size="sm">
             {retainedComponents.length === components.length
-              ? `${components.length} composant(s)`
-              : `${retainedComponents.length} retenu(s) sur ${components.length}`}
+              ? plural(components.length, "composant")
+              : `${plural(retainedComponents.length, "retenu")} sur ${components.length}`}
           </Badge>
           <Badge variant="info" size="sm">
             DS {hasCostOverflow ? "à corriger" : formatCurrency(dsCents, "EUR")}
@@ -566,12 +566,12 @@ function GeneratedOuvrageSubdetailEditorForm({
 
       {laborHours === null ? (
         <p role="alert" className="mt-4 text-sm text-danger">
-          Les heures calculées dépassent la limite de stockage. Corrigez la quantité ou le rendement avant validation.
+          Heures au-delà de la limite. Corrigez la quantité ou le rendement.
         </p>
       ) : null}
 
       {hasCostOverflow ? <p role="alert" className="mt-4 text-sm text-danger">
-        Le coût ou le prix cible calculé dépasse la limite autorisée. Corrigez la composition avant validation.
+        Coût ou prix cible au-delà de la limite. Corrigez la composition.
       </p> : null}
 
       {subdetail.summary.riskSignals.length > 0 ? (
@@ -631,12 +631,10 @@ function GeneratedOuvrageSubdetailEditorForm({
                       {component.designation || "Composant sans désignation"}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {component.quantity} {displayUnit(component.unit ?? "u")} · DS{" "}
+                      {component.quantity} {displayUnit(component.unit ?? "u")} · déboursé{" "}
                       {formatCurrency(componentDsCents, "EUR")}
-                      {" · "}
-                      {component.facts.length} fait(s), {component.hypotheses.length} hypothèse(s),
-                      {" "}
-                      {component.inferences.length} inférence(s), {component.sources.length} source(s)
+                      {component.hypotheses.length > 0 && ` · ${plural(component.hypotheses.length, "hypothèse")}`}
+                      {` · ${plural(component.sources.length, "source")}`}
                     </p>
                   </div>
                 </div>

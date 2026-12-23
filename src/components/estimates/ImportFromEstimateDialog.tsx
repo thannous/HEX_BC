@@ -29,6 +29,7 @@ import type {
   EstimateImportSourceVersion,
 } from "@/lib/estimates/section-copy-contracts";
 import type { ImportFromEstimateDialogProps } from "@/hooks/estimate-editor-view-props";
+import { plural } from "@/lib/text/plural";
 
 function formatSourceLabel(source: EstimateImportSourceVersion) {
   const title = source.title?.trim();
@@ -48,13 +49,13 @@ const IMPORT_MODE_OPTIONS: Array<{
     value: "append",
     label: "Ajouter à la suite",
     description:
-      "Crée toujours une nouvelle section (suffixe « (import) » en cas de conflit de titre).",
+      "Toujours une nouvelle section, suffixe « (import) » si le titre existe.",
   },
   {
     value: "merge",
     label: "Fusionner",
     description:
-      "Ajoute les lignes dans la section existante de même titre, ou crée la section si elle est absente.",
+      "Dans la section de même titre, créée si elle manque.",
   },
 ];
 
@@ -266,7 +267,6 @@ export function ImportFromEstimateDialog({
                   <label className="inline-flex items-center gap-2 text-sm text-foreground-secondary">
                     <input
                       type="checkbox"
-                      className="size-4 accent-primary"
                       checked={selectedSectionIds.length === sections.length}
                       onChange={(event) => {
                         if (event.target.checked) {
@@ -292,7 +292,6 @@ export function ImportFromEstimateDialog({
                       <span className="inline-flex min-w-0 items-center gap-2">
                         <input
                           type="checkbox"
-                          className="size-4 shrink-0 accent-primary"
                           checked={selectedSectionSet.has(section.id)}
                           onChange={(event) => {
                             setSelectedSectionIds((previous) => {
@@ -309,14 +308,14 @@ export function ImportFromEstimateDialog({
                         </span>
                       </span>
                       <span className="shrink-0 tabular-nums text-foreground-secondary">
-                        {section.lineCount} ligne(s) · {formatEUR(section.totalHtCents)}
+                        {plural(section.lineCount, "ligne")} · {formatEUR(section.totalHtCents)}
                       </span>
                     </label>
                   ))}
                 </div>
                 <div className="rounded-control border border-border bg-surface-subtle p-4 text-sm text-foreground-secondary">
-                  Sélection : {selectedSummary.sectionCount} section(s),{" "}
-                  {selectedSummary.lineCount} ligne(s), total HT{" "}
+                  Sélection : {plural(selectedSummary.sectionCount, "section")},{" "}
+                  {plural(selectedSummary.lineCount, "ligne")}, total HT{" "}
                   {formatEUR(selectedSummary.totalHtCents)}.
                 </div>
               </>
@@ -351,7 +350,6 @@ export function ImportFromEstimateDialog({
                 >
                   <input
                     type="radio"
-                    className="mt-1 size-4 shrink-0 accent-primary"
                     name="import-mode"
                     value={option.value}
                     checked={mode === option.value}

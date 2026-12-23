@@ -56,7 +56,7 @@ export function OrderSendButton(props: OrderSendProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant={props.primary ? "primary" : "outline"} size="lg" type="button" onClick={() => setOpen(true)}>
+      <Button variant={props.primary ? "primary" : "outline"} type="button" onClick={() => setOpen(true)}>
         <MailIcon aria-hidden="true" />
         Envoyer au fournisseur…
       </Button>
@@ -127,19 +127,17 @@ function OrderSendDialog({
         <DialogHeader>
           <DialogTitle>Envoyer le bon {reference} au fournisseur</DialogTitle>
           <DialogDescription>
-            Le bon part par e-mail, en pièce jointe PDF ({attachmentFilename}). Il passe « Envoyée » dès que le service
-            d’e-mail a accepté le message.
+            Pièce jointe : {attachmentFilename}. Le bon passera à « Envoyée » dès l’acceptation du message.
           </DialogDescription>
         </DialogHeader>
         {routing === "redirect" ? (
           <Alert variant="info">
-            Mode test : les e-mails sont redirigés vers la boîte de test. Le fournisseur ne recevra rien ; son adresse
-            apparaîtra dans l’objet du message reçu par la boîte de test.
+            Mode test : le message part vers la boîte de test. Le fournisseur ne recevra rien.
           </Alert>
         ) : null}
         {routing === "unconfigured" ? (
           <Alert variant="warning">
-            L’envoi d’e-mails n’est pas configuré sur ce serveur : l’envoi sera refusé et le bon restera en brouillon.
+            L’envoi d’e-mails n’est pas configuré : le bon restera en brouillon.
           </Alert>
         ) : null}
         <div className="flex flex-col gap-1">
@@ -165,7 +163,7 @@ function OrderSendDialog({
           <Textarea id={`${fieldId}-message`} rows={9} maxLength={PURCHASE_ORDER_SEND_MESSAGE_MAX} value={message}
             onChange={(event) => setMessage(event.target.value)} />
         </div>
-        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+        {error ? <Alert variant="danger">{error}</Alert> : null}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" size="lg" type="button" disabled={sending} />}>Annuler</DialogClose>
           <Button variant="primary" size="lg" type="button" loading={sending} onClick={() => void submit()}>

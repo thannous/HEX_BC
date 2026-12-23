@@ -438,7 +438,8 @@ describe("consultation of suppliers", () => {
     // TI-691: the office may retouch the text before copying it.
     expect(message).not.toHaveAttribute("readonly");
     // The line without supplier is said apart, with what to do, and is in no message.
-    expect(screen.getByText("Sans fournisseur : choisissez-le sur la ligne, à l’étape Lignes.")).toBeVisible();
+    expect(screen.getByText("Sans fournisseur :")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Choisir les fournisseurs, à l’étape Lignes" })).toBeVisible();
     expect(screen.getByText("Bride plate DN 50")).toBeVisible();
     expect(screen.getByRole("button", { name: "Préparer une consultation pour Négoce Alpha" })).toHaveTextContent("À consulter");
 
@@ -1518,7 +1519,7 @@ describe("consultation of suppliers", () => {
     await user.tab();
     await waitFor(() => expect(row("Remise :")).toBe(`Remise : −${euros(30000)} HT`));
     expect(within(card).getByRole("button", { name: "Retenir ce devis (Négoce Alpha)" })).toBeDisabled();
-    expect(within(card).getByText("Pour retenir ce devis, ramenez sa remise au montant de ses lignes et de son port, hors taxes et TVA comprise, au plus.")).toBeVisible();
+    expect(within(card).getByText("Pour retenir ce devis, sa remise ne doit pas dépasser ses lignes et son port.")).toBeVisible();
   });
 
   it("holds the retain while a shipping or discount shown is not saved, until it is saved or given up (19c)", async () => {
@@ -1633,10 +1634,12 @@ describe("consultation of suppliers", () => {
     expect(within(card).getByRole("link", { name: "devis-alpha.pdf" })).toBeVisible();
     expect(within(section).queryByRole("textbox")).not.toBeInTheDocument();
     expect(within(section).queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(within(card).queryAllByRole("button")).toEqual([]);
+    // The one button of the card unfolds the message that was sent: it reads, it writes nothing.
+    expect(within(card).queryAllByRole("button").map((button) => button.textContent)).toEqual(["Message envoyé"]);
     expect(within(group).queryAllByRole("button")).toEqual([]);
     expect(within(section).queryAllByRole("button").map((button) => button.getAttribute("aria-label") || button.textContent?.trim()).sort()).toEqual([
       "Consulter le devis Négoce Alpha du 12/11/2026 (Reçu)",
+      "Message envoyé",
     ].sort());
     expect(section.querySelector('input[type="file"]')).toBeNull();
     expect(writes()).toEqual([]);
@@ -1769,7 +1772,7 @@ describe("the member's message template and the retouch before copying (TI-691)"
 
     // A retouch names the technician's reference: said, not blocked; Gamma's text is not touched.
     await user.type(beta, " (comme le 471205 et na-4471)");
-    const warning = screen.getByText(/Ce message en concurrence cite une référence connue : 471205, NA-4471/);
+    const warning = screen.getByText(/Ce message cite une référence connue \(471205, NA-4471\)/);
     expect(warning).toBeVisible();
     expect(gamma).toHaveValue("Bonjour Dépôt Gamma :\n- 20 u Coude 90°, DN 50, Inox 316L");
     expect(screen.getAllByText(/cite une référence connue/)).toHaveLength(1);
@@ -1846,15 +1849,15 @@ describe("the message block of one supplier (TI-691)", () => {
     const { rerender } = render(<ConsultationMessageBlock supplierName="Négoce Alpha" message={"Bonjour\n- 2 u Coude"} consultation={free} onSend={onSend} />);
     const message = screen.getByRole("textbox", { name: "Message pour Négoce Alpha" });
     await user.type(message, " svp");
-    expect(screen.queryByText(/Le texte généré a changé/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ont changé depuis votre retouche/)).not.toBeInTheDocument();
     rerender(<ConsultationMessageBlock supplierName="Négoce Alpha" message={"Bonjour\n- 2 u Coude\n- 4 u Té"} consultation={free} onSend={onSend} />);
     expect(message).toHaveValue("Bonjour\n- 2 u Coude svp");
-    expect(screen.getByText(/Le texte généré a changé depuis votre retouche/)).toBeVisible();
+    expect(screen.getByText(/ont changé depuis votre retouche/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Consultation envoyée à Négoce Alpha" }));
     expect(onSend).toHaveBeenCalledWith("Bonjour\n- 2 u Coude svp");
     await user.click(screen.getByRole("button", { name: "Rétablir le texte généré" }));
     expect(message).toHaveValue("Bonjour\n- 2 u Coude\n- 4 u Té");
-    expect(screen.queryByText(/Le texte généré a changé/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ont changé depuis votre retouche/)).not.toBeInTheDocument();
   });
 
   it("shows a text over the recorded bound whole, says it, and offers neither copy nor record (22)", () => {
@@ -1899,7 +1902,7 @@ describe("review of PR #463 (TI-691)", () => {
     render(<ConsultationMessageBlock supplierName="Comptoir Bêta" message="Bonjour" knownReferences={["NA-4471"]} consultation={{ sent: null, busyElsewhere: false, unread: null }} onSend={vi.fn()} />);
     const message = screen.getByRole("textbox", { name: "Message pour Comptoir Bêta" });
     await user.type(message, " (comme le na 4471)");
-    const warning = screen.getByText(/cite une référence connue : NA-4471/);
+    const warning = screen.getByText(/cite une référence connue \(NA-4471\)/);
     expect(message.getAttribute("aria-describedby")?.split(" ")).toContain(warning.id);
   });
 });

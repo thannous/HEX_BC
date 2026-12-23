@@ -9,7 +9,7 @@ type BadgeVariant = NonNullable<BadgeProps["variant"]>;
 const APPROVAL_BADGE: Record<string, { label: string; variant: BadgeVariant }> = {
   required: { label: "À valider", variant: "warning" },
   in_review: { label: "En revue", variant: "info" },
-  approved: { label: "Approuvée", variant: "success" },
+  approved: { label: "Approuvé", variant: "success" },
   changes_requested: { label: "À reprendre", variant: "danger" },
 };
 
@@ -25,11 +25,11 @@ export function AffaireStateBadges({ item, className }: Readonly<{ item: StateIt
   return (
     <span className={className}>
       {status ? (
-        <EstimateStatusBadge status={status} />
+        <EstimateStatusBadge status={status} size="sm" />
       ) : (
         <span className="text-muted-foreground">Aucun chiffrage</span>
       )}
-      {approval ? <Badge variant={approval.variant}>{approval.label}</Badge> : null}
+      {approval ? <Badge variant={approval.variant} size="sm">{approval.label}</Badge> : null}
     </span>
   );
 }

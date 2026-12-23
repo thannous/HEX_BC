@@ -21,8 +21,6 @@ type ApplicationStepProps = {
   submitError: string | null;
 };
 
-const RADIO_CLASS = "mt-1 size-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed";
-
 export function ApplicationStep({
   hasExistingItems,
   mode,
@@ -51,7 +49,6 @@ export function ApplicationStep({
           <label className="flex cursor-pointer items-start gap-4 rounded-control border border-border p-4 has-checked:border-primary/40 has-checked:bg-primary/5">
             <input
               type="radio"
-              className={RADIO_CLASS}
               name="estimate-structure-apply-mode"
               checked={mode === "merge_existing"}
               onChange={() => onModeChange("merge_existing")}
@@ -73,7 +70,6 @@ export function ApplicationStep({
           >
             <input
               type="radio"
-              className={RADIO_CLASS}
               name="estimate-structure-apply-mode"
               checked={mode === "create_empty"}
               onChange={() => onModeChange("create_empty")}
@@ -99,11 +95,8 @@ export function ApplicationStep({
           id="estimate-structure-overrides-title"
           className="text-sm font-semibold text-foreground"
         >
-          Ajustements par nœud
+          Ajustements par lot
         </h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Fait : seules les cibles de fusion compatibles avec le parent final sont proposées.
-        </p>
         <div className="mt-4 space-y-4">
           {selectedNodes.map((node) => (
             <OverrideCard
@@ -119,7 +112,7 @@ export function ApplicationStep({
 
       {hasInvalidMergeConfiguration ? (
         <Alert variant="warning">
-          Corrigez les nœuds signalés avant d&apos;appliquer la structure : certaines fusions n&apos;ont pas de cible compatible.
+          Corrigez les lots signalés avant d’appliquer.
         </Alert>
       ) : null}
       {submitError ? <Alert variant="danger">{submitError}</Alert> : null}

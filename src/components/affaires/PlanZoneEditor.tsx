@@ -202,7 +202,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
       {saving && <span>Enregistrement…</span>}
     </div>
     {combined && (!stored || dirty) && <p>{zones.length
-      ? "Si les cadres vous conviennent, validez le repérage sans pointer de cote. « Mesurer par cadre » sert aux vues indépendantes."
+      ? "Cadres corrects ? Validez-les, sans pointer de cote. « Mesurer par cadre » sert aux vues indépendantes."
       : "Ajoutez un cadre autour des vues à repérer. Vous pouvez laisser l’échelle vide."}</p>}
     {separate && <p>Seuls les cadres cochés seront mesurés. Vérifiez leur échelle sur une cote ou annulez pour lire les vues ensemble.</p>}
     {!source.onRetain && stale && !retained && <p role="alert">Le PDF a changé. Enregistrer ces cadres remplacera les anciens sur toutes les pages. Vérifiez à nouveau le métré.</p>}

@@ -93,7 +93,7 @@ armyTest("PU01 the offer form declares a bar of 3 m rounded up to whole bars", o
   await screen.getByLabel("Unité du devis", { exact: true }).selectOption({ value: "ml" });
   await screen.getByLabel("Quantité par unité d'achat", { exact: true }).fill("3");
   await screen.getByLabel("Arrondi à l'unité d'achat", { exact: true }).selectOption({ value: "ceil" });
-  await screen.getByRole("button", "Enregistrer l’offre", { exact: true }).tap();
+  await screen.getByRole("button", "Enregistrer", { exact: true }).tap();
   await expect(offerList.getByText("3 ml par barre", { exact: false }).first()).toBeVisible({ timeout: 30_000 });
   const saved = await priceItem(browser, fixture, offers.p4Bar.id);
   await recordEvidence(army, "pu01-offer", saved);

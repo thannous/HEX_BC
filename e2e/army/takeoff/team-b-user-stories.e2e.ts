@@ -24,6 +24,16 @@ function createEstimateViaWizard(page: Page, options: Parameters<typeof createWi
   return createWizard(hydratedUi(page, origin), options, page.army);
 }
 
+/** The prices of an affaire open on their list: the CSV import, and the lookups it reads, start with its own button. */
+async function openAffairePriceImport(page: Page, projectId: string) {
+  const pricesListed = page.browser.waitForResponse(/\/api\/prices\?/, { timeout: 60_000 });
+  await page.goto(`/dashboard/affaires/${projectId}/prices`);
+  await expect(page.getByRole("heading", { name: "Prix fournisseurs", exact: true })).toBeVisible();
+  // The client reads this list after hydration: the button then responds.
+  expect((await pricesListed).status).toBe(200);
+  await page.getByRole("button", { name: "Importer un CSV de prix", exact: true }).click();
+}
+
 async function createHierarchyFixture(page: Page) {
   const ids = await createEstimateViaWizard(page, {
     projectName: `${page.army.runPrefix} US63 hierarchy`, title: "ARMY Team B hierarchy",
@@ -538,7 +548,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await ensureMapping(page, "commentaire", "notes");
 
     await page.getByRole("button", { name: /Suivant : Aperçu/i }).click();
-    await expect(page.getByText("Structure du DPGF")).toBeVisible();
+    await expect(page.getByText("Structure de la DPGF")).toBeVisible();
     await expect(page.getByLabel("Type de Eaux usées")).toHaveValue("section");
     await expect(page.getByLabel("Type de EUEV")).toHaveValue("section");
     await page.getByLabel("Niveau de EUEV").selectOption({ value: "2" });
@@ -624,8 +634,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       page.browser.waitForResponse(/\/rest\/v1\/suppliers\?/, { timeout: 60_000 }),
       page.browser.waitForResponse(/\/rest\/v1\/products\?/, { timeout: 60_000 }),
     ]);
-    await page.goto(`/dashboard/affaires/${ids.projectId}/prices`);
-    await expect(page.getByRole("heading", { name: "Prix fournisseurs", exact: true })).toBeVisible();
+    await openAffairePriceImport(page, ids.projectId);
     for (const response of await lookups) expect(response.status).toBe(200);
 
     await page.getByLabel("Fichier CSV", { exact: true }).setInputFiles(fixtureFile(page, "us41-guided.csv", Buffer.from(
@@ -635,13 +644,13 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
         ].join("\n"),
         "utf8"
       )));
-    await expect(page.getByText("us41-guided.csv", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^us41-guided\.csv/)).toBeVisible();
 
     await page.getByRole("button", { name: "Analyser" }).first().click();
-    await expect(page.getByRole("heading", { name: /Étape 1 [—-] Charger le CSV/i })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Étape 2 [—-] Associer les colonnes/i })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Étape 3 [—-] Résoudre les inconnus/i })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Étape 4 [—-] Importer/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Charger le CSV", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inconnus", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Import", exact: true })).toBeVisible();
     await expect(page.getByRole("cell", { name: /Fournisseur inconnu/i }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Importer les lignes prêtes/i })).toBeDisabled();
   });
@@ -667,8 +676,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       await route.fallback();
     });
     try {
-      await page.goto(`/dashboard/affaires/${ids.projectId}/prices`);
-      await expect(page.getByRole("heading", { name: "Prix fournisseurs", exact: true })).toBeVisible();
+      await openAffairePriceImport(page, ids.projectId);
       let requestTimer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([suppliersPending, new Promise<never>((_, reject) => {
         requestTimer = setTimeout(() => reject(new Error("The import never requested its supplier lookups.")), 60_000);
@@ -679,7 +687,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
         ["fournisseur;reference_produit;prix_unitaire;devise", `${knownSupplier.name};${page.army.runPrefix}-REF;21.00;EUR`].join("\n"),
         "utf8"
       )));
-      await expect(page.getByText("us41-lookups.csv", { exact: true })).toBeVisible();
+      await expect(page.getByText(/^us41-lookups\.csv/)).toBeVisible();
       // Analysing against empty lookups would mark existing suppliers and products as unknown.
       await expect(page.getByRole("button", { name: "Analyser" })).toBeDisabled();
     } finally {
@@ -687,10 +695,10 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     }
 
     await expect(page.getByText("Chargement des référentiels pour l’import…")).toBeHidden();
-    await expect(page.getByText("us41-lookups.csv", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^us41-lookups\.csv/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Analyser" })).toBeEnabled();
     await page.getByRole("button", { name: "Analyser" }).click();
-    await expect(page.getByRole("heading", { name: /Étape 2 [—-] Associer les colonnes/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
     await expect(page.getByText("Fournisseurs inconnus : 0 · Produits inconnus : 1", { exact: true })).toBeVisible();
   });
 
@@ -707,15 +715,14 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       page.browser.waitForResponse(/\/rest\/v1\/products\?/, { timeout: 60_000 }),
     ]);
     const initialLookups = lookupReads();
-    await page.goto(`/dashboard/affaires/${ids.projectId}/prices`);
-    await expect(page.getByRole("heading", { name: "Prix fournisseurs", exact: true })).toBeVisible();
+    await openAffairePriceImport(page, ids.projectId);
     for (const response of await initialLookups) expect(response.status).toBe(200);
 
     await page.getByLabel("Fichier CSV", { exact: true }).setInputFiles(fixtureFile(page, "us41-create-missing.csv", Buffer.from(
       ["fournisseur;reference_produit;prix_unitaire;devise", `${supplierName};${productReference};21.00;EUR`].join("\n"),
       "utf8"
     )));
-    await expect(page.getByText("us41-create-missing.csv", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^us41-create-missing\.csv/)).toBeVisible();
     const importCreated = page.browser.waitForResponse(/\/api\/imports$/, { timeout: 60_000 });
     await page.getByRole("button", { name: "Analyser" }).click();
     const importResponse = await importCreated;
@@ -742,10 +749,9 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
 
     // Same file, mapping, canonical trace and preview, revalidated against the reloaded lookups.
     await expect(page.getByText("Création assistée terminée : 1 fournisseur(s), 1 produit(s).", { exact: true })).toBeVisible();
-    await expect(page.getByText("us41-create-missing.csv", { exact: true })).toBeVisible();
-    await expect(page.getByText("Trace canonique liée", { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Étape 2 [—-] Associer les colonnes/i })).toBeVisible();
-    await expect(page.getByText(/^1 ligne\(s\) détectée\(s\), 4 colonne\(s\) associée\(s\) automatiquement\.$/)).toBeVisible();
+    await expect(page.getByText(/^us41-create-missing\.csv/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
+    await expect(page.getByText("1 ligne · 4 colonnes associées", { exact: true })).toBeVisible();
     await expect(page.getByText("Fournisseurs inconnus : 0 · Produits inconnus : 0", { exact: true })).toBeVisible();
     await expectSummaryValue(page, "Importables", "1");
     await expect(page.getByRole("button", { name: /Importer les lignes prêtes/i })).toBeEnabled();
@@ -781,8 +787,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       await route.fulfill({ status: 500, headers: { "access-control-allow-origin": "*" },
         json: { code: "ARMY", message: "Lookup read refused by the test", details: null, hint: null } });
     });
-    await page.goto(`/dashboard/affaires/${ids.projectId}/prices`);
-    await expect(page.getByRole("heading", { name: "Prix fournisseurs", exact: true })).toBeVisible();
+    await openAffairePriceImport(page, ids.projectId);
     const failure = page.getByRole("alert").filter({ hasText: "Impossible de charger les fournisseurs et produits existants." });
     await expect(failure).toBeVisible();
     expect(failedSupplierReads).toBeGreaterThan(0);
@@ -791,7 +796,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       ["fournisseur;reference_produit;prix_unitaire;devise", `${knownSupplier.name};${page.army.runPrefix}-REF;21.00;EUR`].join("\n"),
       "utf8"
     )));
-    await expect(page.getByText("us41-lookups-failed.csv", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^us41-lookups-failed\.csv/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Analyser" })).toBeDisabled();
 
     failSupplierReads = false;
@@ -802,10 +807,10 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await failure.getByRole("button", { name: "Réessayer" }).click();
     for (const response of await retriedLookups) expect(response.status).toBe(200);
     await expect(failure).toBeHidden();
-    await expect(page.getByText("us41-lookups-failed.csv", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^us41-lookups-failed\.csv/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Analyser" })).toBeEnabled();
     await page.getByRole("button", { name: "Analyser" }).click();
-    await expect(page.getByRole("heading", { name: /Étape 2 [—-] Associer les colonnes/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
     await expect(page.getByText("Fournisseurs inconnus : 0 · Produits inconnus : 1", { exact: true })).toBeVisible();
   });
 
@@ -837,14 +842,14 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       await expect(page.getByRole("heading", { name: "Prix fournisseurs", exact: true })).toBeVisible();
       // The client reads this list after hydration: the page menu then responds.
       expect((await pricesListed).status).toBe(200);
-      await page.getByRole("button", { name: "Ouvrir les actions des prix fournisseurs", exact: true }).click();
+      await page.getByRole("button", { name: "Plus · Actions des prix fournisseurs", exact: true }).click();
       await page.getByRole("menuitem", { name: "Importer un CSV de prix", exact: true }).click();
       await expect(page.getByText("Chargement des référentiels pour l’import…")).toBeVisible();
       await page.getByLabel("Fichier CSV", { exact: true }).setInputFiles(fixtureFile(page, "us41-lookups-hung.csv", Buffer.from(
         ["fournisseur;reference_produit;prix_unitaire;devise", `${knownSupplier.name};${page.army.runPrefix}-REF;21.00;EUR`].join("\n"),
         "utf8"
       )));
-      await expect(page.getByText("us41-lookups-hung.csv", { exact: true })).toBeVisible();
+      await expect(page.getByText(/^us41-lookups-hung\.csv/)).toBeVisible();
       await expect(page.getByRole("button", { name: "Analyser" })).toBeDisabled();
 
       // The read never answers: only a bounded wait on the client can turn it into a failure.
@@ -864,10 +869,10 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await failure.getByRole("button", { name: "Réessayer" }).click();
     for (const response of await retriedLookups) expect(response.status).toBe(200);
     await expect(failure).toBeHidden();
-    await expect(page.getByText("us41-lookups-hung.csv", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^us41-lookups-hung\.csv/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Analyser" })).toBeEnabled();
     await page.getByRole("button", { name: "Analyser" }).click();
-    await expect(page.getByRole("heading", { name: /Étape 2 [—-] Associer les colonnes/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
     await expect(page.getByText("Fournisseurs inconnus : 0 · Produits inconnus : 1", { exact: true })).toBeVisible();
   });
 
@@ -1037,7 +1042,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       expect(preparedGroup?.lines?.map((line) => line.item_id)).toEqual([lineId]);
       await gotoHydrated(page, `/dashboard/affaires/${projectId}#finish-line-orders`);
       const purchasePanel = page.locator("#finish-line-orders");
-      await expect(purchasePanel.getByText("Brouillons proposés", { exact: true })).toBeVisible();
+      await expect(purchasePanel.getByRole("heading", { name: /^Brouillons proposés/ })).toBeVisible();
       await purchasePanel.getByRole("combobox", { name: "Chantier de livraison" }).selectOption({ value: siteId });
       await purchasePanel.getByRole("checkbox", { name: "À déterminer", exact: true }).uncheck();
       await expect(purchasePanel.getByRole("checkbox", { name: "À déterminer", exact: true })).not.toBeChecked();
@@ -1156,7 +1161,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
 
     // The study's tools stay folded under the steps « Du plan au prix », whatever the step.
     await expect(page.getByRole("region", { name: "Du plan au prix", exact: true })).toBeVisible();
-    await page.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
+    await page.getByText("Base du devis et métrés", { exact: true }).click();
     const flowHierarchy = page.getByRole("region", { name: "Base du devis", exact: true });
     await expect(flowHierarchy).toBeVisible();
     await expect(flowHierarchy.getByRole("button", { name: "Confirmer 1 pièce à revoir", exact: true })).toBeVisible();

@@ -266,7 +266,6 @@ export function AssemblyArticlesPicker({
                 <label className="flex items-center gap-4 rounded-control px-2 py-1 text-sm hover:bg-surface-subtle">
                   <input
                     type="checkbox"
-                    className="size-4 accent-primary"
                     aria-label={`Choisir ${label}`}
                     checked={chosen.has(article.id)}
                     disabled={disabled}

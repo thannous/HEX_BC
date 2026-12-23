@@ -135,7 +135,7 @@ const TAKEOFF_LINE = { prFo: 0, hPerUnit: null, hMo: 0, net: 0, tax: 0, ttc: 0, 
 const REVIEW_EXPECTED = {
   creationCoefficients: { response: [201, true], saleCoefficients: [1, 1.5] },
   // Marque nette en direct de S1 : ⌈(6 947 354 − 5 519 222) × 10 000 / 6 947 354⌋ = 2 056 pb (déboursé de FROZEN, sans remise).
-  hubMargin: { unavailable: false, percent: "20.6 %", coefficient: false },
+  hubMargin: { unavailable: false, percent: "20,6 %", coefficient: false },
   copyFreeze: {
     batch: [200, true, true],
     linesAfterBatch: [...expectedLines(S3_VAT10, 1000), FOR_MEMORY_LINE],
@@ -416,12 +416,12 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   // V3P-14 : la marge du résumé financier d'une v3 n'est jamais la marge historique (multiplicateur 1 → « 0.0 % ») ; celle du
   // brouillon, sans gel, est sa marque nette en direct (lot 3.2, entrée 4).
   const hubMarginText = normalized(await browser.evaluate(() => {
-    const label = Array.from(document.querySelectorAll("#financial p")).find(node => node.textContent?.trim() === "Marge appliquée");
+    const label = Array.from(document.querySelectorAll("#financial dt")).find(node => node.textContent?.trim() === "Marge");
     return label?.parentElement?.textContent ?? "";
   }));
   await recordEvidence(army, "v3p-hub-margin", { projectId, versionId: oracleId, actual: hubMarginText });
   review.hubMargin = {
-    unavailable: hubMarginText.includes("Indisponible"), percent: hubMarginText.match(/-?\d+\.\d %/)?.[0] ?? null,
+    unavailable: hubMarginText.includes("Indisponible"), percent: hubMarginText.match(/-?\d+,\d %/)?.[0] ?? null,
     coefficient: hubMarginText.includes("Coeff."),
   };
 

@@ -355,7 +355,7 @@ armyTest("GC01 excluded components survive restoration reload application export
     await totalLabor.getByLabel("Coût unitaire HT (€)", { exact: true }).fill("0"); await totalLabor.getByLabel("Quantité", { exact: true }).fill("600000000"); await ui.browser.keyboard.press("Tab");
     const totalBefore = await p.capture("overflow-total-hours-before"); await totalLabor.getByRole("button", "Dupliquer", { exact: true }).click();
     const totalAfter = await p.capture("overflow-total-hours-after"), totalLocal = await localSubdetail(ui, p);
-    const totalAlert = "Les heures calculées dépassent la limite de stockage. Corrigez la quantité ou le rendement avant validation.";
+    const totalAlert = "Heures au-delà de la limite. Corrigez la quantité ou le rendement.";
     const totalSave = componentSection(ui, p.s).getByRole("button", /^(Valider|Revalider) le sous-détail$/);
     await recordEvidence(ui.army, "GC01-overflow-total-hours-observed", { individualHours: 600000000, individualCost: 0, combinedHours: 1200000000,
       local: totalLocal, before: totalBefore, after: totalAfter, saveDisabled: await totalSave.isDisabled(), errorHeadings: await pageErrors(ui),

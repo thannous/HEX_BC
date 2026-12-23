@@ -1,16 +1,18 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { ChevronRight, ClipboardList, Plus } from "lucide-react";
+import { ClipboardList, Plus } from "lucide-react";
 
 import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { NotFilled } from "@/components/ui/not-filled";
+import { RegisterCard } from "@/components/ui/register-card";
 import { fetchMaterialRequests } from "@/lib/material-requests/client";
 import { useMaterialRequestsChanged } from "@/lib/material-requests/changed";
-import type { MaterialRequestListItem, MaterialRequestSummary } from "@/lib/material-requests/contracts";
+import type { MaterialRequestListItem } from "@/lib/material-requests/contracts";
 
 import { formatDateOnly, materialRequestHref } from "./format";
 import { LoadFailure } from "./LoadFailure";
@@ -18,71 +20,74 @@ import { NewMaterialRequestDialog } from "./NewMaterialRequestDialog";
 import { useRetryableLoad } from "./useRetryableLoad";
 import { plural } from "@/lib/text/plural";
 
-function validationProgress(request: MaterialRequestSummary): string {
-  return `${plural(request.validated_line_count, "ligne validée", "lignes validées")} sur ${request.line_count}`;
-}
-
 /**
- * What is left to order (TI-691): said plainly once some lines are in an order, so that a request whose last line
- * stayed behind does not read as done.
- */
-function OrderingProgress({ request }: Readonly<{ request: MaterialRequestListItem }>) {
-  if (request.line_count === 0 || request.to_order_line_count == null) return null;
-  // « Commandé » is said of a confirmed order only (the supply cost's word): here, a line is in a purchase order or not.
-  if (request.to_order_line_count === 0) {
-    if (request.validated_line_count === request.line_count) return null; // Already covered by the stage badge.
-    return <span className="font-medium text-success">Toutes les lignes ont leur bon de commande</span>;
-  }
-  const lines = plural(request.to_order_line_count, "ligne", "lignes");
-  return request.has_orders ? (
-    <Badge variant="warning">{`${lines} sans bon de commande`}</Badge>
-  ) : (
-    <span>{`${lines} à commander`}</span>
-  );
-}
-
-/**
- * Where the request stands in the purchase, in a few words, from what the list knows. It numbers a step only when
- * it is sure of it (the lines): past them, the list does not know whether a line is priced, so it says what is left
- * rather than a step the request's own page could contradict. Nothing is said when the orders could not be read.
+ * Where the request stands in the purchase, in one badge, from what the list knows. Past the lines, the list does not
+ * know whether a line is priced, so it says what is left rather than a step the request's own page could contradict;
+ * once some lines are in an order, it counts those left behind (TI-691), so that the request does not read as done.
+ * Nothing is said when the orders could not be read.
  */
 function requestStage(request: MaterialRequestListItem): { label: string; variant: "neutral" | "warning" | "info" | "success" } | null {
   if (request.line_count === 0) return { label: "Lignes à saisir", variant: "neutral" };
-  if (request.validated_line_count < request.line_count) return { label: "Étape 1 · Lignes", variant: "warning" };
+  if (request.validated_line_count < request.line_count) return { label: "Lignes à valider", variant: "warning" };
   if (request.to_order_line_count == null) return null;
   if (request.to_order_line_count === 0) return { label: "Bons de commande faits", variant: "success" };
+  if (request.has_orders) {
+    return { label: `${plural(request.to_order_line_count, "ligne", "lignes")} sans bon de commande`, variant: "warning" };
+  }
   return { label: "À chiffrer ou à commander", variant: "info" };
 }
 
-function RequestRow({ projectId, request }: Readonly<{ projectId: string; request: MaterialRequestListItem }>) {
-  const done = request.line_count > 0 && request.validated_line_count === request.line_count;
-  const stage = requestStage(request);
+function RequestsTable({ projectId, requests }: Readonly<{ projectId: string; requests: readonly MaterialRequestListItem[] }>) {
+  // A column no request fills is not shown.
+  const needed = requests.some((request) => request.needed_on);
+  const files = requests.some((request) => request.file_count > 0);
   return (
-    <li>
-      <Link
-        href={materialRequestHref(projectId, request.id)}
-        className="flex items-center gap-4 px-4 py-4 transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-      >
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-foreground">
-            <span>Demande du {formatDateOnly(request.requested_on)}</span>
-            <span className="font-normal text-muted-foreground">·</span>
-            <span>{request.technician_name ?? "Technicien non renseigné"}</span>
-            {request.is_urgent ? <Badge variant="danger">Urgent</Badge> : null}
-            {stage ? <Badge variant={stage.variant}>{stage.label}</Badge> : null}
-          </p>
-          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground empty:hidden">
-            {request.line_count > 0 ? (
-              <span className={done ? "font-medium text-success" : undefined}>{validationProgress(request)}</span>
-            ) : null}
-            <OrderingProgress request={request} />
-            {request.needed_on ? <span>Pour le {formatDateOnly(request.needed_on)}</span> : null}
-            {request.file_count > 0 ? <span>{plural(request.file_count, "photo", "photos")}</span> : null}
-          </p>
-        </div>
-        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      </Link>
-    </li>
+    <div className="register-table-frame overflow-x-auto">
+      <table className="register-table" data-register="synthese" aria-label="Demandes de matériel">
+        <thead>
+          <tr>
+            <th scope="col">Demande</th>
+            <th scope="col" data-fold-below="48">Technicien</th>
+            <th scope="col" data-fold-below="36">Lignes</th>
+            {needed ? <th scope="col" data-fold-below="48">Besoin</th> : null}
+            {files ? <th scope="col" data-figure data-fold-below="60">Pièces</th> : null}
+            <th scope="col">État</th>
+          </tr>
+        </thead>
+        <tbody>
+          {requests.map((request) => {
+            const stage = requestStage(request);
+            return (
+              <tr key={request.id}>
+                <th scope="row">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Link href={materialRequestHref(projectId, request.id)}
+                      className="inline-flex items-center font-medium text-foreground underline-offset-4 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">
+                      {`Demande du ${formatDateOnly(request.requested_on)}`}
+                    </Link>
+                    {request.is_urgent ? <Badge variant="danger">Urgent</Badge> : null}
+                  </span>
+                  <span data-unfold-below="48" className="text-xs font-normal text-muted-foreground">
+                    {[request.technician_name, request.needed_on ? `besoin ${formatDateOnly(request.needed_on)}` : null].filter(Boolean).join(" · ")}
+                  </span>
+                </th>
+                <td data-fold-below="48">{request.technician_name ?? <NotFilled label="Technicien non renseigné" />}</td>
+                <td data-fold-below="36" className="tabular-nums">
+                  {request.line_count > 0 ? `${request.validated_line_count} / ${request.line_count} validées` : <NotFilled label="Aucune saisie" />}
+                </td>
+                {needed ? (
+                  <td data-fold-below="48">
+                    {request.needed_on ? <span className="typo-data">{formatDateOnly(request.needed_on)}</span> : <NotFilled />}
+                  </td>
+                ) : null}
+                {files ? <td data-figure data-fold-below="60">{request.file_count > 0 ? request.file_count : <NotFilled label="Aucune pièce" />}</td> : null}
+                <td>{stage ? <Badge variant={stage.variant}>{stage.label}</Badge> : <NotFilled label="État non connu" />}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -101,7 +106,6 @@ export function MaterialRequestsList({ projectId }: Readonly<{ projectId: string
    * since the dialog refuses to close while it is.
    */
   const [opening, setOpening] = useState(0);
-  const headingId = useId();
 
   if (error && !list) {
     return <LoadFailure title="Les demandes de matériel n’ont pas pu être affichées." message={error} onRetry={reload} />;
@@ -122,42 +126,17 @@ export function MaterialRequestsList({ projectId }: Readonly<{ projectId: string
   ) : null;
 
   return (
-    <section aria-labelledby={headingId} className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <h2 id={headingId} className="typo-h3 text-foreground">
-            Demandes de matériel
-          </h2>
-          {list.items.length > 0 ? (
-            <Badge variant="neutral">{list.items.length}</Badge>
-          ) : null}
-        </div>
-        {list.items.length > 0 ? newRequest : null}
-      </div>
-      {list.items.length === 0 ? (
-        <EmptyState
-          icon={<ClipboardList />}
-          title="Aucune demande de matériel"
-          headingLevel={3}
-          description={
-            list.canWrite
-              ? "Recopiez ici le papier, le SMS ou l’appel d’un technicien : l’original reste à côté des lignes."
-              : undefined
-          }
-          action={newRequest}
-        />
-      ) : (
-        <>
-          <ul
-            aria-label="Demandes de matériel"
-            className="divide-y divide-border overflow-hidden rounded-control border border-border bg-surface"
-          >
-            {list.items.map((request) => (
-              <RequestRow key={request.id} projectId={projectId} request={request} />
-            ))}
-          </ul>
-        </>
-      )}
+    <>
+      <RegisterCard
+        flush
+        title="Demandes de matériel"
+        fact={list.items.length > 0 ? plural(list.items.length, "demande", "demandes") : undefined}
+        actions={list.items.length > 0 ? newRequest : undefined}
+      >
+        {list.items.length > 0
+          ? <RequestsTable projectId={projectId} requests={list.items} />
+          : <EmptyState variant="plain" icon={<ClipboardList />} title="Aucune demande de matériel" action={newRequest} />}
+      </RegisterCard>
       {list.canWrite ? (
         <NewMaterialRequestDialog
           key={opening}
@@ -173,6 +152,6 @@ export function MaterialRequestsList({ projectId }: Readonly<{ projectId: string
           }
         />
       ) : null}
-    </section>
+    </>
   );
 }

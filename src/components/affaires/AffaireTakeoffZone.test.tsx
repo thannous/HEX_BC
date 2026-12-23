@@ -173,7 +173,7 @@ describe("AffaireTakeoffZone", () => {
     const launch = await openPreparation(user);
     const resume = await launch.findByRole("button", { name: "Reprendre avec ma clé API" });
     expect(launch.getByRole("heading", { name: "Reprendre la demande existante" })).toBeVisible();
-    expect(launch.getByText(/Si son périmètre a déjà été fixé/)).toBeVisible();
+    expect(launch.getByText(/Si son périmètre est déjà fixé, la demande le garde/)).toBeVisible();
     expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: { kind: "save_only", reason:
       "La clé API OpenAI du payeur a été remplacée ou retirée. Reprenez avec votre propre connexion.",
       waiting: { label: "En attente", itemList: false, reason: null } } }));
@@ -334,8 +334,8 @@ describe("AffaireTakeoffZone", () => {
     // Named in the zone, readable without a press (round 4 of the redesign's review: it hid behind « 1 pièce »).
     expect(within(screen.getByRole("list", { name: "Pièces non lues" })).getByText(/CCTP scanné\.pdf \(sans texte lisible/)).toBeVisible();
     // Each line names only the pieces it counts something of.
-    expect(screen.getByText(/Passages chiffrés du CCTP non transmis au lecteur de plans.* : CCTP lot 9\.pdf \(3\)\./)).toBeInTheDocument();
-    expect(screen.getByText(/Pages du CCTP dont le texte n’a pas été lu en entier.* : CCTP lot 11\.pdf \(4\)\./)).toBeInTheDocument();
+    expect(screen.getByText(/Passages chiffrés du CCTP non transmis au lecteur : CCTP lot 9\.pdf \(3\)\./)).toBeInTheDocument();
+    expect(screen.getByText(/Pages du CCTP lues en partie, non transmises au lecteur de plans : CCTP lot 11\.pdf \(4\)\./)).toBeInTheDocument();
   });
 
   // A reading of eleven plans: its state once (the badge), what to do once, one muted line of facts, one review in ink
@@ -356,8 +356,8 @@ describe("AffaireTakeoffZone", () => {
     expect(within(zone).getByText(`11 plans · ${formatAffaireTakeoffZoneDate("2026-12-07T22:53:00.000Z")}`)).toBeVisible();
     expect(within(zone).getAllByRole("link", { name: /^Revoir/ }).map((link) => [link.textContent, link.getAttribute("href")]))
       .toEqual([["Revoir le dernier plan lu", "/review/job-11"]]);
-    const disclosure = within(zone).getByText("Revoir un plan").closest("summary")!;
-    expect(disclosure).toHaveTextContent("Revoir un plan (11)");
+    const disclosure = within(zone).getByRole("button", { name: "Revoir un plan 11" });
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
     await userEvent.setup().click(disclosure);
     const plans = within(zone).getByRole("list", { name: "Plans de l’analyse" });
     expect(within(plans).getAllByRole("link").map((link) => link.textContent)).toEqual(["Plan RDC.pdf",

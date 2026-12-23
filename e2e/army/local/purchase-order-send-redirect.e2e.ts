@@ -32,7 +32,7 @@ armyTest(
 
     const dialog = await openSendDialog(ui, order);
     await expect(dialog.getByText(
-      "Mode test : les e-mails sont redirigés vers la boîte de test. Le fournisseur ne recevra rien ; son adresse apparaîtra dans l’objet du message reçu par la boîte de test.",
+      "Mode test : le message part vers la boîte de test. Le fournisseur ne recevra rien.",
     )).toBeVisible();
     await expect(dialog.getByLabel("Destinataire", { exact: true })).toHaveValue(supplierEmail);
     await dialog.getByLabel("Objet", { exact: true }).fill(subject);

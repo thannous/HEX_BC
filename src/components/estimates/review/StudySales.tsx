@@ -11,6 +11,8 @@ import { saleComparison, type HistoryResult } from "@/lib/estimates/review/sales
 import type { StudySubject } from "@/lib/estimates/review/study";
 import { displayUnit } from "@/lib/units/display";
 import type { ReviewSession } from "./useBeforeSendReview";
+import { plural } from "@/lib/text/plural";
+import { InfoPopover } from "@/components/ui/info-popover";
 
 type Props = { session: ReviewSession; subjects: StudySubject[]; selected: string; choose(id: string): void;
   money(cents: number): string; focus(id: string): void; disabled: boolean };
@@ -67,7 +69,7 @@ function References({ session, subject, status, money, disabled }: Pick<Props, "
         {ref.project} · V{ref.number}
       </a>
       <span>Devis du {frenchDateOnly(ref.date)}</span>
-      <span>{QUANTITY_FORMAT.format(ref.quantity)} {displayUnit(subject.unit)} · {ref.occurrences} poste(s)</span>
+      <span>{QUANTITY_FORMAT.format(ref.quantity)} {displayUnit(subject.unit)} · {plural(ref.occurrences, "poste")}</span>
       <strong className="tabular-nums">{perUnit(ref.cents)}</strong>
     </div>}</RecentSales>
   </div>;
@@ -77,12 +79,21 @@ export function StudySales({ subjects, selected, choose, ...props }: Props) {
   const [status, setStatus] = useState<"accepted" | "sent">("accepted");
   const target = selected ? subjects.find(s => s.id === selected) : subjects[0];
   return <section className="grid gap-2">
-    <h3 className="font-semibold">Historique des prix de vente HT</h3>
-    <p className="text-xs text-muted-foreground">Même article du catalogue ou même kit de composition identique, dans la même devise.
-      Prix figés avant remise générale. Une référence par affaire, hors affaire en cours. Aucune reprise automatique.</p>
-    {selected && !target ? <div><p>Ce poste n’est plus comparable. Vérifiez le devis et les composants.</p>
+    <div>
+      <div className="flex items-center gap-2">
+        <h3 className="font-semibold">Historique des prix de vente HT</h3>
+        <InfoPopover label="Aide : prix comparés" title="Prix comparés">
+          <p>Même article du catalogue ou même kit de composition identique, dans la même devise. Un libellé seul ou un kit
+            sans quantité ni unité prouvées ne suffit pas.</p>
+          <p>Une référence par affaire, hors affaire en cours. Aucune reprise automatique.</p>
+          <p>PU du kit = somme de ses composants ÷ nombre de kits.</p>
+        </InfoPopover>
+      </div>
+      <p className="text-xs text-muted-foreground">Prix figés, avant remise générale.</p>
+    </div>
+    {selected && !target ? <div><p>Ce poste n’est plus comparable.</p>
       <Button type="button" variant="outline" onClick={() => choose("")}>Revenir à la liste</Button></div> :
-      !target ? <p>Aucun article ou kit identifiable avec certitude dans cette sélection. Un libellé seul ou un kit sans quantité ni unité prouvées ne suffit pas.</p> : <>
+      !target ? <p>Aucun article ou kit identifié avec certitude dans cette sélection.</p> : <>
       <div className="flex flex-wrap gap-2">
         <label className="grid min-w-0 flex-1 basis-64 gap-1">Article ou ouvrage
           <NativeSelect value={target.id} onChange={e => choose(e.target.value)}>
@@ -95,7 +106,6 @@ export function StudySales({ subjects, selected, choose, ...props }: Props) {
           </NativeSelect>
         </label>
       </div>
-      {target.kit && <p className="text-xs">PU du kit calculé sur la somme brute de ses composants divisée par le nombre de kits.</p>}
       <References key={target.id + status + props.session.token} {...props} subject={target} status={status} />
       <Button type="button" className="justify-self-start" variant="link" onClick={() => props.focus(target.lines[0])}>
         Retrouver le poste dans le devis

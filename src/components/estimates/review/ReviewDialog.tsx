@@ -16,6 +16,7 @@ import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { extractOffer } from "./extract-offer";
 import type { ReviewScope } from "./ReviewTools";
+import { plural } from "@/lib/text/plural";
 
 const phases = [
   ["Fiabiliser le chiffrage", topics.slice(0,4)],
@@ -158,11 +159,11 @@ function ReviewBody({ projectId, versionId, token, lines, close, focus, settings
         <label><input type="checkbox" checked={inputs.wrap === "oui"} onChange={e => update("wrap", e.target.checked ? "oui" : "non")} /> Prévoir le calorifuge</label>
       </>}
       {theme === "offre" && <label className="grid gap-1 sm:col-span-2" data-agent-hidden="">
-        PDF et Excel client · lecture locale de quatre fichiers maximum, 20 Mio chacun
+        PDF et Excel client · 4 fichiers, 20 Mo chacun
         <Input type="file" accept=".xlsx,.pdf" multiple onChange={e => {
           reset(); const selected = Array.from(e.currentTarget.files ?? []);
           if (selected.length > 4 || selected.some(f => f.size > 20*1024*1024)) {
-            setFiles([]); e.currentTarget.value = ""; setError("Sélectionnez jusqu’à quatre fichiers de 20 Mio maximum chacun.");
+            setFiles([]); e.currentTarget.value = ""; setError("4 fichiers au plus, 20 Mo chacun.");
           } else setFiles(selected);
         }} />
       </label>}
@@ -173,10 +174,10 @@ function ReviewBody({ projectId, versionId, token, lines, close, focus, settings
     {error && <p role="alert" className="text-danger">{error}</p>}
     {report && <>
       <div className="grid gap-1 rounded-control bg-surface-subtle p-4 text-sm" role="status">
-        <strong>{report.total + local.length} élément(s) · {report.devise}</strong>
+        <strong>{plural(report.total + local.length, "élément")} · {report.devise}</strong>
         {report.limites.map((note, i) => <p key={i}>{note}</p>)}
         {dirty && <p className="font-semibold text-danger">Les conditions ont changé. Recalculez les paniers.</p>}
-        {theme === "offre" && <p>Relisez les images, les coordonnées, le logo, les indices et la pagination sur les originaux.</p>}
+        {theme === "offre" && <p>Relisez sur les originaux : images, coordonnées, logo, indices, pagination.</p>}
       </div>
       {(theme === "contradictions" || theme === "decision") && <div className="flex flex-wrap items-center gap-4">
         <Link className="underline" href={"/dashboard/estimates/" + versionId + "/source-review/requirements"}>Vérifier le CCTP</Link>
@@ -185,7 +186,7 @@ function ReviewBody({ projectId, versionId, token, lines, close, focus, settings
         <Button type="button" size="sm" variant="outline" onClick={settings}>Ouvrir les précisions</Button>
       </div>}
       {["detail","reseaux","repetitions"].includes(theme) && <Link className="flex items-center gap-2 underline" href={"/dashboard/affaires/" + projectId + "/takeoff"}><MapPinned size={16}/>Ouvrir les métrés</Link>}
-      {!cards.length && <p>Aucun élément à présenter dans ce périmètre. Vérifiez les sources disponibles.</p>}
+      {!cards.length && <p>Rien à signaler dans ce périmètre.</p>}
       {cards.map((card, i) => {
         const href = linkFor(card);
         const supplier = card.fournisseur;
@@ -212,7 +213,7 @@ function ReviewBody({ projectId, versionId, token, lines, close, focus, settings
       })}
       {report.suite != null && !dirty && <Button variant="outline" disabled={busy} onClick={() => void run(true)}>Afficher la suite</Button>}
       <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface py-2" data-agent-confirm="">
-        <span className="text-xs text-muted-foreground">Sélection temporaire · {checked.length} retenu(s)</span>
+        <span className="text-xs text-muted-foreground">Sélection temporaire · {plural(checked.length, "retenu")}</span>
         <Button variant="outline" size="sm" disabled={!checked.length || dirty || busy} onClick={() => void copy()}>
           {copied ? <Check /> : <ClipboardList />}{copied ? "Copié" : "Copier la sélection"}
         </Button>
@@ -229,7 +230,7 @@ export function ReviewDialog(props: Props) {
     <DialogContent size="xl" data-agent-confirm="">
       <DialogHeader>
         <DialogTitle>Revue du chiffrage</DialogTitle>
-        <DialogDescription>Contrôlez le brouillon enregistré. Les simulations ne modifient ni les prix ni les quantités.</DialogDescription>
+        <DialogDescription>Sur le brouillon enregistré. Les simulations ne changent ni les prix ni les quantités.</DialogDescription>
       </DialogHeader>
       {props.beforeSend && <Button type="button" variant="outline" className="self-start" onClick={() => {
         props.close();

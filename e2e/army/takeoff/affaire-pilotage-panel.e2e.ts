@@ -752,7 +752,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
       .getByRole("link", { name: "Remise", exact: true }).click();
     const pilotageSection = page.getByRole("region", { name: "Remise et commandes", exact: true });
-    await expect(pilotageSection.getByText("Vérifiez la validation et les points bloquants, puis préparez le PDF et l'email client.", { exact: true })).toBeVisible();
+    await expect(pilotageSection.getByRole("heading", { name: "Documents et envoi", exact: true })).toBeVisible();
     await expect(page.locator("#finish-line-output")).toHaveCount(1);
     await expect(page.locator("#finish-line-orders")).toHaveCount(0);
     await expect(pilotageSection.getByText("Finish line", { exact: true })).toHaveCount(0);
@@ -791,12 +791,12 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     await clickWithin(pilotageSection, "button", "Préparer l'envoi");
     await expect(
-      page.getByRole("heading", { name: /Envoyer le devis par email/i })
+      page.getByRole("heading", { name: /Envoyer le devis par e-mail/i })
     ).toBeVisible();
     await expect(page.getByLabel("Objet *")).toHaveValue(`Devis - ${page.army.runPrefix} ${projectName} V1`);
     await page.getByRole("button", { name: "Annuler" }).click();
     await expect(
-      page.getByRole("heading", { name: /Envoyer le devis par email/i })
+      page.getByRole("heading", { name: /Envoyer le devis par e-mail/i })
     ).not.toBeVisible();
   });
 
@@ -846,7 +846,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(pilotageSection).toBeVisible({ timeout: 30_000 });
 
     await expect(
-      pilotageSection.getByText("Brouillons par fournisseur, sans ressaisie")
+      pilotageSection.getByRole("heading", { name: "Préparation des achats", exact: true })
     ).toBeVisible();
     await expect(pilotageSection.getByText("À traiter avant la création")).toBeVisible();
     await expect(pilotageSection.getByText("Brouillons proposés")).toBeVisible();
@@ -891,16 +891,19 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await page.goto(`/dashboard/affaires/${projectId}?view=overview`, { waitUntil: "domcontentloaded" });
 
     // The study's tools stay folded under the steps, whatever the step.
-    await page.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
+    await page.getByText("Base du devis et métrés", { exact: true }).click();
     await expect(page.getByRole("region", { name: "Base du devis", exact: true })).toBeVisible();
     await expect(page.getByText("Reprise par l’ancien parcours")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Ouvrir l’ancien parcours" })).toHaveCount(0);
     // The action bar and its link to the affaire's takeoffs belong to « Chiffrage ».
     const navigation = page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true });
     await navigation.getByRole("link", { name: "Chiffrage", exact: true }).click();
-    const affaireTakeoffLink = page.getByRole("link", { name: "Ouvrir les métrés", exact: true });
+    await page.getByRole("button", { name: "Plus", exact: true }).click();
+    const affaireTakeoffLink = page.getByRole("menuitem", { name: "Ouvrir les métrés", exact: true });
     await expect(affaireTakeoffLink).toBeVisible();
     await expect(affaireTakeoffLink).toHaveAttribute("href", `/dashboard/affaires/${projectId}?view=takeoff`);
+    await page.keyboard.press("Escape");
+    await expect(affaireTakeoffLink).not.toBeVisible();
 
     // The Métrés tab keeps the affaire's navigation visible after a version has been created.
     const metres = navigation.getByRole("link", { name: "Métrés", exact: true });

@@ -95,13 +95,13 @@ export function RegisterAnswer({ projectId, versionId, briefContext, entry, sour
     <p id={id + "-hint"} className="text-xs text-muted-foreground" aria-live="polite">
       {missing ? (entry.code === "missing_bpu_dqe"
         ? targets.length === 1 ? "Réponse pour le " + targets[0] + " uniquement. L’autre décision est conservée."
-          : "Réponse commune au BPU et au DQE. Pour des réponses différentes, détaillez chaque pièce."
-        : "Une réponse suffit pour traiter le point. Elle ne déclare pas la pièce reçue.")
-        : synced?.kind === "takeoff" ? "Enregistré dans le métré. Confirmez la réponse pour clôturer ce point."
-        : synced?.kind === "client" && synced.name !== client ? "Le client a changé. Reprenez la valeur de la fiche avant de confirmer."
-        : tool === "client" ? "Cette réponse sera conservée au registre. Le client se modifie sur la fiche."
-        : entry.scopeType === "project" ? "La prochaine synthèse du brief relira cette réponse. Les mesures sur plan restent à valider séparément."
-        : "La réponse et son auteur seront conservés dans l’historique."}
+          : "Réponse commune au BPU et au DQE."
+        : "La pièce ne sera pas marquée reçue.")
+        : synced?.kind === "takeoff" ? "Enregistré dans le métré. Confirmez pour clôturer."
+        : synced?.kind === "client" && synced.name !== client ? "Le client de la fiche a changé. Reprenez sa valeur."
+        : tool === "client" ? "Pour changer le client, modifiez la fiche."
+        : entry.scopeType === "project" ? "Reprise à la prochaine synthèse du brief. Les mesures restent à valider."
+        : null}
     </p>
     {error && <p role="alert" className="text-danger">{error}</p>}
     {(missing || !!answer.trim()) && <Button size="sm" className="justify-self-start" onClick={submit} disabled={blocked || !answer.trim() || answer.length > 320}>

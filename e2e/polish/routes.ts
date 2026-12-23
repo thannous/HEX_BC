@@ -62,7 +62,7 @@ export const POLISH_ROUTES: PolishRoute[] = [
   {
     id: "estimate-detail",
     path: "/dashboard/estimates/:versionId",
-    heading: /^Chiffrage V\d+$/,
+    heading: /^(Devis|Préchiffrage) V\d+$/,
     tags: ["estimates"],
   },
   {

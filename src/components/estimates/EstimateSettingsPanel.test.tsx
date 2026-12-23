@@ -188,7 +188,7 @@ describe("EstimateSettingsPanel", () => {
     render(<ControlledEstimateSettingsPanel initialSettings={{ ...baseSettings, exclusions: "Non compris\n- Compte prorata\n\nCompris\n- Essais" }}
       exclusionRecallLines={[{ id: "a", title: "Réseaux sous dallage", statusLabel: "Pour mémoire" },
         { id: "b", title: "Compte prorata", statusLabel: "Hors lot" }]} />);
-    expect(screen.getByText(/1 ligne « Pour mémoire », « Non chiffrée » ou/u)).toBeInTheDocument();
+    expect(screen.getByText(/1 ligne PM, NC ou HL à rappeler/u)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Rappeler les lignes PM, NC et HL" }));
     expect(screen.getByRole("textbox", { name: "Précisions et exclusions particulières" }))
       .toHaveValue("Non compris\n- Compte prorata\n- Réseaux sous dallage (Pour mémoire)\n\nCompris\n- Essais");
@@ -200,7 +200,7 @@ describe("EstimateSettingsPanel", () => {
     render(<ControlledEstimateSettingsPanel initialSettings={{ ...baseSettings, exclusions: full }}
       exclusionRecallLines={[{ id: "a", title: "Réseaux sous dallage", statusLabel: "Pour mémoire" }]} />);
     expect(screen.getByRole("button", { name: "Rappeler les lignes PM, NC et HL" })).toBeDisabled();
-    expect(screen.getByTestId("estimate-exclusion-recall-overflow")).toHaveTextContent("Rien n'est inséré");
+    expect(screen.getByTestId("estimate-exclusion-recall-overflow")).toHaveTextContent("Rien n’est inséré");
   });
 
   it("offers no insertion without a reserved line, nor read-only", () => {

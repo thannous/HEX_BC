@@ -1,23 +1,22 @@
 import { estimatePreviewCompany } from "@/lib/estimates/offer-company-server";
 import { PreliminaryNotice } from "@/components/estimate-document/PreliminaryNotice";
-import { preliminaryOffer } from "@/lib/estimates/preliminary";
+import { PRELIMINARY_LABEL, preliminaryOffer } from "@/lib/estimates/preliminary";
 import { headers } from "next/headers";
 import { getEstimateSendBlockers } from "@/lib/estimates/version-lifecycle-server";
-import Link from "next/link";
 import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { notFound } from "next/navigation";
-import { GitCompareArrowsIcon, PencilIcon } from "lucide-react";
+import { PencilIcon } from "lucide-react";
 
 import { renderInitialEstimate } from "./initial-estimate";
 import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
 import { EstimateDocument } from "@/components/EstimateDocument";
 import { PageHeader } from "@/components/layout/page-header";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { RegisterCard } from "@/components/ui/register-card";
 import { NativePdfActions } from "./print/NativePdfActions";
-import { PrepareClientMailButton } from "@/components/estimates/client-mail/PrepareClientMailButton";
-import { EstimateDetailActionsMenu } from "@/components/estimates/EstimateDetailActionsMenu";
+import { EstimateDetailActions } from "@/components/estimates/EstimateDetailActions";
 import { EstimateApprovalActions } from "@/components/estimates/EstimateApprovalActions";
 import { EstimateApprovalDecisionJournalCard } from "@/components/estimates/EstimateApprovalDecisionJournalCard";
 import { EstimateApprovalSection } from "@/components/estimates/EstimateApprovalSection";
@@ -66,7 +65,8 @@ import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/esti
 import { listEstimateProjectVersions, listEstimateVersionVariants } from "@/lib/estimates/version-list-server";
 import { canAccessApprovalResource, canAccessOwnerResource } from "@/lib/estimates/server-context";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
-import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
+import { formatDay } from "@/lib/format/fr";
+import { normalizeEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { readProposedRecipientEmail } from "@/lib/customers/repository";
@@ -102,7 +102,7 @@ function computeExpiryInfo(dateDevis: string | null, validiteJours: number | nul
   const now = new Date();
   const expired = now > expiryDate;
   return {
-    expiryDate: expiryDate.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }),
+    day: formatDay(expiryDate),
     expired,
   };
 }
@@ -212,8 +212,7 @@ function EstimateDeliveryPanel({
   if (!hasActions && !emailDispatch.lastSend) return null;
 
   return (
-    <Card className={reading.panelHeading}>
-      <h2 className={reading.panelTitle}>Envoi du devis</h2>
+    <RegisterCard title="Envoi du devis">
       {hasActions ? (
         <EstimateStatusActions
           approvalReason={approvalReason?.message}
@@ -229,7 +228,7 @@ function EstimateDeliveryPanel({
         />
       ) : null}
       <EstimateLastSendLine send={emailDispatch.lastSend} />
-    </Card>
+    </RegisterCard>
   );
 }
 
@@ -257,6 +256,61 @@ async function resolveSealIntegrity(
     }
   }
   return { state, hashPrefix };
+}
+
+/** The head of the page, the same for every engine: the version's state, its client, how long it holds, its actions. */
+function EstimateHead({ version, versionId, seal, canEditVersion, canCompare, canPrepareMail, hasSourceReference }: Readonly<{
+  version: EstimateVersion;
+  versionId: string;
+  seal: { state: SealIntegrityState; hashPrefix: string | null };
+  canEditVersion: boolean;
+  canCompare: boolean;
+  canPrepareMail: boolean;
+  hasSourceReference?: boolean;
+}>) {
+  const project = resolveEmbeddedOne(version.estimate_projects);
+  const { preliminary } = preliminaryOffer(version.exclusions);
+  const title = `${preliminary ? PRELIMINARY_LABEL : "Devis"} V${version.version_number}`;
+  const draft = version.status === "draft";
+  const expiry = preliminary ? null : computeExpiryInfo(version.date_devis, version.validite_jours);
+  return (
+    <PageHeader
+      className={reading.header}
+      breadcrumbs={[
+        { label: "Affaires", href: "/dashboard/affaires" },
+        ...(version.project_id && project?.name
+          ? [{ label: project.name, href: `/dashboard/affaires/${version.project_id}` }]
+          : []),
+        { label: title },
+      ]}
+      title={title}
+      tag={
+        <>
+          <span className="contents" data-testid="estimate-status"><EstimateStatusBadge status={version.status} /></span>
+          {draft ? null : <SealIntegrityBadge state={seal.state} hashPrefix={seal.hashPrefix} />}
+          {expiry?.expired ? <Badge variant="danger">Expiré le {expiry.day}</Badge> : null}
+        </>
+      }
+      context={[
+        project?.client_name,
+        version.title?.trim() !== project?.name?.trim() ? version.title?.trim() : null,
+        expiry && !expiry.expired ? `valable jusqu’au ${expiry.day}` : null,
+      ].filter(Boolean).join(" · ")}
+      actions={
+        <>
+          <NativePdfActions versionId={versionId} revision={version.content_revision} emphasis={draft ? "outline" : "primary"} />
+          <EstimateDetailActions versionId={versionId} versionStatus={version.status} canEditVersion={canEditVersion}
+            canCompare={canCompare} canPrepareMail={canPrepareMail} hasSourceReference={hasSourceReference} />
+          {canEditVersion ? (
+            <NavigationLink className={buttonVariants({ variant: draft ? "primary" : "outline", size: "md" })} href={`/dashboard/estimates/${versionId}/edit`}>
+              <PencilIcon aria-hidden="true" />
+              Éditer
+            </NavigationLink>
+          ) : null}
+        </>
+      }
+    />
+  );
 }
 
 /**
@@ -299,81 +353,15 @@ async function renderEstimateV3Detail(input: {
   await assertEstimateVersionUnchanged({ supabase: input.supabase, version });
   const summary = readStoredEstimateV3DraftSummary(version, items);
   const currency = normalizeEstimateCurrency(version.currency) ?? "EUR";
-  const expiry = preliminaryOffer(version.exclusions).preliminary ? null : computeExpiryInfo(version.date_devis, version.validite_jours);
   return (
     <div className={reading.page}>
-      <PageHeader
-        className={reading.header}
-        breadcrumbs={[
-          { label: "Affaires", href: "/dashboard/affaires" },
-          ...(version.project_id && project?.name
-            ? [{ label: project.name, href: `/dashboard/affaires/${version.project_id}` }]
-            : []),
-          { label: `Chiffrage V${version.version_number}` },
-        ]}
-        title={`Chiffrage V${version.version_number}`}
-        description={version.title?.trim() !== project?.name?.trim() ? version.title?.trim() : undefined}
-        tag={<SealIntegrityBadge state={seal.state} hashPrefix={seal.hashPrefix} />}
-        actions={
-          <>
-            {input.canCompareVersions && versionTimeline.pagination.total_count > 1 ? (
-              <Link
-                className={buttonVariants({ variant: "outline", size: "md" })}
-                href={`/dashboard/estimates/${versionId}/diff`}
-              >
-                <GitCompareArrowsIcon aria-hidden="true" />
-                Comparer
-              </Link>
-            ) : null}
-            <NativePdfActions versionId={versionId} revision={version.content_revision} />
-            {input.canPrepareClientMail ? <PrepareClientMailButton versionId={versionId} /> : null}
-            <EstimateDetailActionsMenu versionId={versionId} versionStatus={version.status} canEditVersion={input.canEditVersion} />
-            {input.canEditVersion ? (
-              <NavigationLink className={buttonVariants({ variant: "primary", size: "md" })} href={`/dashboard/estimates/${versionId}/edit`}>
-                <PencilIcon aria-hidden="true" />
-                Éditer
-              </NavigationLink>
-            ) : null}
-          </>
-        }
-      />
-      <Card>
-        <dl className={reading.metrics}>
-          <div className="min-w-0">
-            <dt className={reading.caption}>Projet</dt>
-            <dd className="mt-1 break-words text-sm font-semibold text-foreground">{project?.name ?? "—"}</dd>
-            {project?.client_name ? (
-              <dd className={reading.caption}>{project.client_name}</dd>
-            ) : null}
-          </div>
-          <div className="min-w-0">
-            <dt className={reading.caption}>Statut</dt>
-            <dd className="mt-1">
-              <EstimateStatusBadge status={version.status} />
-            </dd>
-          </div>
-          <div className="min-w-0">
-            <dt className={reading.caption}>Total HT</dt>
-            <dd className={reading.amount}>{formatCurrency(summary.totalHtCents, currency)}</dd>
-          </div>
-          <div className="min-w-0">
-            <dt className={reading.caption}>Total TTC</dt>
-            <dd className={reading.amount}>{formatCurrency(summary.payableTtcCents, currency)}</dd>
-            {expiry ? (
-              <dd className={`mt-1 text-xs ${expiry.expired ? "text-danger" : "text-muted-foreground"}`}>
-                {expiry.expired ? "Expiré le" : "Valide jusqu’au"} {expiry.expiryDate}
-              </dd>
-            ) : null}
-          </div>
-        </dl>
-      </Card>
+      <EstimateHead version={version} versionId={versionId} seal={seal} canEditVersion={input.canEditVersion}
+        canCompare={input.canCompareVersions && versionTimeline.pagination.total_count > 1} canPrepareMail={input.canPrepareClientMail} />
       {preliminaryOffer(version.exclusions).preliminary && <PreliminaryNotice />}
       <div className={reading.detailColumns}>
         <EstimateV3DraftSummary summary={summary} items={items} currency={currency} issued={version.status !== "draft"} />
         <div className={reading.sidebar}>
           <EstimateDeliveryPanel version={version} approvalSummary={input.approvalSummary} initialBlockers={input.initialBlockers} projectName={project?.name} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
-          {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
-          <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
           <EstimateApprovalSection>
             {input.approvalSummary ? (
               <EstimateApprovalSummaryCard summary={input.approvalSummary}>
@@ -397,6 +385,8 @@ async function renderEstimateV3Detail(input: {
               </EstimateApprovalSummaryCard>
             ) : null}
           </EstimateApprovalSection>
+          {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
+          <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
           {input.approvalJournal ? (
             <EstimateApprovalDecisionJournalCard versionId={versionId} initialJournal={input.approvalJournal} />
           ) : null}
@@ -644,87 +634,10 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
 
   await assertEstimateVersionUnchanged({ supabase, version });
 
-  const expiry = preliminaryOffer(version.exclusions).preliminary ? null : computeExpiryInfo(version.date_devis, version.validite_jours);
-  const breadcrumbs = [
-    { label: "Affaires", href: "/dashboard/affaires" },
-    ...(version.project_id && project?.name
-      ? [{ label: project.name, href: `/dashboard/affaires/${version.project_id}` }]
-      : []),
-    { label: `Chiffrage V${version.version_number}` },
-  ];
-
   return (
     <div className={reading.page}>
-      <PageHeader
-        className={reading.header}
-        breadcrumbs={breadcrumbs}
-        title={`Chiffrage V${version.version_number}`}
-        tag={<SealIntegrityBadge state={seal.state} hashPrefix={seal.hashPrefix} />}
-        actions={
-          <>
-            <Link
-              className={buttonVariants({ variant: "outline", size: "md" })}
-              href={`/dashboard/estimates/${versionId}/source-review`}
-              prefetch={false}
-            >
-              Référence CCTP
-            </Link>
-            {canCompareVersions && versionTimeline.pagination.total_count > 1 ? (
-              <Link
-                className={buttonVariants({ variant: "outline", size: "md" })}
-                href={`/dashboard/estimates/${versionId}/diff`}
-              >
-                <GitCompareArrowsIcon aria-hidden="true" />
-                Comparer
-              </Link>
-            ) : null}
-            <NativePdfActions versionId={versionId} revision={version.content_revision} />
-            {canPrepareClientMail ? <PrepareClientMailButton versionId={versionId} /> : null}
-            <EstimateDetailActionsMenu versionId={versionId} versionStatus={version.status} canEditVersion={canEditVersion} />
-            {canEditVersion ? (
-              <NavigationLink
-                className={buttonVariants({ variant: "primary", size: "md" })}
-                href={`/dashboard/estimates/${versionId}/edit`}
-              >
-                <PencilIcon aria-hidden="true" />
-                Éditer
-              </NavigationLink>
-            ) : null}
-          </>
-        }
-      />
-
-      <Card>
-        <dl className={reading.metrics}>
-          <div className="min-w-0">
-            <dt className={reading.caption}>Projet</dt>
-            <dd className="mt-1 break-words text-sm font-semibold text-foreground">{project?.name ?? "—"}</dd>
-            {project?.client_name ? (
-              <dd className="text-xs text-muted-foreground">{project.client_name}</dd>
-            ) : null}
-          </div>
-          <div className="min-w-0">
-            <dt className={reading.caption}>Statut</dt>
-            <dd className="mt-1">
-              <EstimateStatusBadge status={version.status} />
-            </dd>
-          </div>
-          <div className="min-w-0">
-            <dt className={reading.caption}>Total HT</dt>
-            <dd className={reading.amount}>{formatCurrency(totalHtCents ?? 0, currency)}</dd>
-          </div>
-          <div className="min-w-0">
-            <dt className={reading.caption}>Total TTC</dt>
-            <dd className={reading.amount}>{formatCurrency(totalTtcCents ?? 0, currency)}</dd>
-            {expiry ? (
-              <dd className={`mt-1 text-xs ${expiry.expired ? "text-danger" : "text-muted-foreground"}`}>
-                {expiry.expired ? "Expiré le" : "Valide jusqu’au"} {expiry.expiryDate}
-              </dd>
-            ) : null}
-          </div>
-        </dl>
-      </Card>
-
+      <EstimateHead version={version} versionId={versionId} seal={seal} canEditVersion={canEditVersion}
+        canCompare={canCompareVersions && versionTimeline.pagination.total_count > 1} canPrepareMail={canPrepareClientMail} hasSourceReference />
       <div className={reading.detailColumns}>
         <div className="min-w-0">
           <EstimateDocument
@@ -783,27 +696,25 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
               </EstimateApprovalSummaryCard>
             ) : null}
           </EstimateApprovalSection>
-          {approvalJournal ? (
-            <EstimateApprovalDecisionJournalCard
-              versionId={versionId}
-              initialJournal={approvalJournal}
-            />
-          ) : null}
           <EstimateTimeline
             currentVersionId={versionId}
             versions={versionTimeline.items}
             pagination={versionTimeline.pagination}
             inVersionCurrency
           />
+          {approvalJournal ? (
+            <EstimateApprovalDecisionJournalCard
+              versionId={versionId}
+              initialJournal={approvalJournal}
+            />
+          ) : null}
         </div>
       </div>
-      <div>
-        <VariantComparisonTable
-          currentVersionId={versionId}
-          baseVersionId={variantComparison.base_version_id}
-          items={variantComparison.items}
-        />
-      </div>
+      <VariantComparisonTable
+        currentVersionId={versionId}
+        baseVersionId={variantComparison.base_version_id}
+        items={variantComparison.items}
+      />
     </div>
   );
 }

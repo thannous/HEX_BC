@@ -84,7 +84,7 @@ function readinessTestFor(fixtureFileVariable: string) {
 const readinessTest = readinessTestFor("E2E_PURCHASE_READINESS_FIXTURE_PATH");
 const failureTest = readinessTestFor("E2E_PURCHASE_READINESS_FAILURE_FIXTURE_PATH");
 
-const preparedMessage = "Toutes les lignes fournisseur ont déjà été transférées. Consultez les commandes existantes.";
+const preparedMessage = "Toutes les lignes sont déjà transférées.";
 const unavailableMessage = "Préparation indisponible. Rechargez pour vérifier les lignes.";
 function countText(counts: Counts) {
   return `${counts.draftable_lines} ligne${counts.draftable_lines > 1 ? "s" : ""} préparable${counts.draftable_lines > 1 ? "s" : ""} · ` +

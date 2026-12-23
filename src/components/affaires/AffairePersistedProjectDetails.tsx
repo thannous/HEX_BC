@@ -253,10 +253,10 @@ export function AffairePersistedProjectDetails({
   // The fiche's edit form ends with its two actions, in its card's foot.
   const editButtons = mode === "edit" ? (
     <>
-      <Button variant="outline" size="lg" onClick={cancel} disabled={isPending}>
+      <Button variant="outline" onClick={cancel} disabled={isPending}>
         Annuler
       </Button>
-      <Button size="lg" onClick={save} disabled={codeDirty} loading={isPending}>
+      <Button onClick={save} disabled={codeDirty} loading={isPending}>
         Enregistrer
       </Button>
     </>
@@ -323,7 +323,7 @@ export function AffairePersistedProjectDetails({
   if (!compact) return card;
 
   const edit = (variant: "ghost" | "outline") => (
-    <Button className={mode === "edit" ? "invisible" : undefined} variant={variant} size="lg" onClick={startEditing}>
+    <Button className={mode === "edit" ? "invisible" : undefined} variant={variant} onClick={startEditing}>
       <Pencil aria-hidden="true" />Modifier la fiche
     </Button>
   );

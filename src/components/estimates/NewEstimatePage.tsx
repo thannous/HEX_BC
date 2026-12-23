@@ -45,7 +45,7 @@ export function NewEstimatePage({
   function handleCreated(versionId: string, result?: EstimateCreationResult) {
     if (result?.templateConversion) {
       toast.warning({
-        title: "Modèle converti au moteur de calcul 3",
+        title: "Modèle adapté au calcul actuel",
         description: describeTemplateConversion(result.templateConversion),
         durationMs: 15_000,
       });

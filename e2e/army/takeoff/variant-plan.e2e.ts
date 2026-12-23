@@ -138,10 +138,11 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
   await gate.getByRole("button", { name: "Fermer", exact: true }).click();
   expect((await readEstimate(browser, variant.id)).version.status).toBe("draft");
   await app.open(variantPath);
+  await page.getByTestId("estimate-detail-more-actions").click();
   await page.getByRole("link", { name: "Comparer", exact: true }).click();
   await expect(page.getByRole("region", { name: "Montants par version" })).toContainText(/150,00\s*€/);
-  await expect(page.getByText("Écart net HT", { exact: true })).toBeVisible();
-  await expect(page.locator("dd").filter({ hasText: /\+40,00\s*€/ })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Écart", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell").filter({ hasText: /\+40,00\s*€/ })).toBeVisible();
   const comparison = await app.screenshot("variante-equipements-ecart-ht");
   const openedProofs = new Map<string, string>();
   for (const item of equipment.filter(({ option }) => option)) {

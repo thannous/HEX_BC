@@ -96,8 +96,8 @@ function OfferReserveForm({
       <DialogHeader>
         <DialogTitle>Réserve écrite dans l&apos;offre</DialogTitle>
         <DialogDescription>
-          « {line.title} » part « Non chiffrée » : le client lit ce statut sur la ligne, et l&apos;offre le dit dans ses
-          précisions et limites de prestation, qui ne peuvent pas rester vides. La base et le motif restent internes.
+          « {line.title} » : le client lit « Non chiffrée » sur la ligne et dans les précisions. La base et le motif
+          restent internes.
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
@@ -144,7 +144,7 @@ function OfferReserveForm({
               maxLength={2000}
               disabled={disabled}
               placeholder={basis === "indicative_quantities"
-                ? "Référence de l'article du règlement de la consultation (10 à 500 caractères)"
+                ? "Article du règlement de la consultation (10 à 500 caractères)"
                 : "10 à 500 caractères"}
               onChange={(event) => setNote(event.target.value)}
             />

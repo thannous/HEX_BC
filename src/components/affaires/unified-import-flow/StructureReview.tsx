@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { NativeSelect } from "@/components/ui/native-select";
 import { workbookRowLabel, worksheetRow } from "@/lib/imports/row-location";
-import { UiText } from "@/components/i18n/ui-copy";
+import { plural } from "@/lib/text/plural";
 
 /** A candidate's row, worded as the item list words it (« Ligne 5 de la feuille (ligne du tableau 3) »). */
 function candidateRowLabel(candidate: StructurePreviewData["candidates"][number], sheetFirstRow: number | null | undefined) {
@@ -114,9 +114,9 @@ export function StructureReview({
   if (!preview.candidates.length && !notPricedRows && !validationError) {
     return (
       <p className="text-sm text-foreground-secondary">
-        {preview.summary.total_rows} ligne(s) lue(s)
+        {plural(preview.summary.total_rows, "ligne lue", "lignes lues")}
         {preview.summary.zero_price_rows > 0 && ` · ${preview.summary.zero_price_rows} sans prix source`}
-        {preview.summary.ignored_footer_rows > 0 && ` · ${preview.summary.ignored_footer_rows} en pied de tableau ignorée(s)`}
+        {preview.summary.ignored_footer_rows > 0 && ` · ${plural(preview.summary.ignored_footer_rows, "ligne")} de pied de tableau hors import`}
       </p>
     );
   }
@@ -129,7 +129,7 @@ export function StructureReview({
             id="structure-review-title"
             className="text-sm font-semibold text-foreground"
           >
-            Structure du DPGF
+            Structure de la DPGF
           </h3>
           <p className="mt-1 max-w-2xl text-xs text-muted-foreground">
             {notPricedRows > 0
@@ -139,28 +139,27 @@ export function StructureReview({
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
           <Badge variant="info">
-            {preview.summary.candidate_rows} titre(s)
+            {plural(preview.summary.candidate_rows, "titre")}
           </Badge>
           {notPricedRows > 0 ? (
             <Badge variant="warning">
-              {notPricedRows} ligne(s) « Non chiffrée »
+              {plural(notPricedRows, "ligne")} « Non chiffrée »
             </Badge>
           ) : null}
           {preview.summary.zero_price_rows > 0 ? (
             <Badge variant="warning">
-              {preview.summary.zero_price_rows} ligne(s) sans prix source
+              {plural(preview.summary.zero_price_rows, "ligne")} sans prix source
             </Badge>
           ) : null}
           <Badge>
-            <UiText value="{count} pied(s) ignoré(s)" values={{ count: preview.summary.ignored_footer_rows }} />
+            {plural(preview.summary.ignored_footer_rows, "pied ignoré", "pieds ignorés")}
           </Badge>
         </div>
       </div>
 
       {preview.candidates.length === 0 ? (
-        <p className="mt-4 rounded-card border border-border bg-surface-subtle px-4 py-4 text-sm text-muted-foreground">
-          Aucun titre candidat n&apos;a été détecté. Toutes les lignes opérationnelles
-          seront importées dans la section racine.
+        <p className="mt-4 text-sm text-muted-foreground">
+          Aucun titre détecté : toutes les lignes vont dans la section racine.
         </p>
       ) : (
         <div className="mt-4 space-y-2">

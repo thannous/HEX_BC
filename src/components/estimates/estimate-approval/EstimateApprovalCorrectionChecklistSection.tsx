@@ -10,6 +10,7 @@ import type {
 
 import { ChangesSummarySection } from "./ChangesSummarySection";
 import {
+  APPROVAL_SECTION_CLASS,
   CORRECTION_STATUS_META,
   SCOPE_LABELS,
   formatDateTime,
@@ -40,41 +41,33 @@ export function EstimateApprovalCorrectionChecklistSection({
   }
 
   return (
-    <section className="rounded-control border border-border bg-surface p-4">
+    <section className={APPROVAL_SECTION_CLASS}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-foreground">
-            Checklist de correction
+            Corrections à traiter
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
             Cycle {correctionChecklist.sourceCycleNumber} renvoyé le{" "}
             {formatDateTime(correctionChecklist.decisionAt)}.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="neutral" size="sm">
-            {correctionChecklist.totalCount} item
-            {correctionChecklist.totalCount > 1 ? "s" : ""}
-          </Badge>
-          <Badge variant="warning" size="sm">
-            {correctionChecklist.pendingCount} à traiter
-          </Badge>
-        </div>
+        <Badge variant={correctionChecklist.pendingCount > 0 ? "warning" : "success"} size="sm">
+          {correctionChecklist.pendingCount} à traiter
+        </Badge>
       </div>
 
-      <ul className="mt-4 space-y-4">
+      <ul className="mt-2 divide-y divide-border-subtle">
         {correctionChecklist.items.map((item) => {
           const statusMeta = CORRECTION_STATUS_META[item.status];
           return (
             <li
               key={item.id}
-              className="rounded-control border border-border-subtle bg-surface-subtle p-4"
+              className="py-4"
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    {SCOPE_LABELS[item.scopeType]}
-                  </p>
+                  <p className="typo-meta">{SCOPE_LABELS[item.scopeType]}</p>
                   <p className="mt-1 break-words text-sm font-semibold text-foreground">
                     {item.scopeLabel}
                   </p>
@@ -84,13 +77,14 @@ export function EstimateApprovalCorrectionChecklistSection({
                 </Badge>
               </div>
               <p className="mt-2 break-words text-sm text-foreground-secondary">{item.comment}</p>
-              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 empty:hidden">
                 {item.href ? (
                   <Link
                     href={item.href}
+                    aria-label={`Ouvrir ${item.scopeLabel}`}
                     className="rounded-tag text-xs font-medium text-primary underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
-                    Ouvrir la cible
+                    Ouvrir
                   </Link>
                 ) : null}
                 {item.lastTreatedAt ? (
@@ -106,7 +100,7 @@ export function EstimateApprovalCorrectionChecklistSection({
                 ) : null}
               </div>
               {canInteractWithChecklist ? (
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-2 flex flex-wrap gap-2">
                   <Button
                     variant="success"
                     size="sm"

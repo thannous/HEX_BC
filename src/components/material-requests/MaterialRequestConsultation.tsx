@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Check, CheckCheck, FileText, Paperclip, TriangleAlert, X } from "lucide-react";
+import { Check, CheckCheck, FileText, Paperclip, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
 import { materialRequestFileUrl, type MaterialRequestSupplierOption } from "@/lib/material-requests/client";
 import { competitionNeedsType, consultationLineOf } from "@/lib/material-requests/consultation-message";
@@ -97,7 +99,7 @@ function retainBlocker(
       : "Pour retenir ce devis, marquez-le reçu.";
   }
   if (unpriced > 0) return `Pour retenir ce devis, saisissez le prix de chaque ligne (${missing}).`;
-  if (discountTooLarge) return "Pour retenir ce devis, ramenez sa remise au montant de ses lignes et de son port, hors taxes et TVA comprise, au plus.";
+  if (discountTooLarge) return "Pour retenir ce devis, sa remise ne doit pas dépasser ses lignes et son port.";
   return draftNames.length > 0 ? linesNotValidated(draftNames) : null;
 }
 
@@ -233,7 +235,7 @@ function SupplierGroupCard({
     );
 
   return (
-    <div role="group" aria-labelledby={headingId} className="min-w-0 space-y-4 rounded-control border border-border bg-surface p-4">
+    <div role="group" aria-labelledby={headingId} className="min-w-0 space-y-4 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 id={headingId} className="min-w-0 break-words text-base font-semibold text-foreground">
           {group.supplierName}
@@ -805,15 +807,14 @@ function QuoteCard({
         </div>
       ) : null}
       {gapText ? (
-        <div className="flex flex-wrap items-start gap-4 rounded-control border border-warning-border bg-warning-subtle p-4 text-sm text-warning">
-          <TriangleAlert aria-hidden="true" className="mt-1 size-5 shrink-0" />
-          <div className="min-w-0 flex-1"><p className="font-semibold">{gap !== null && gap > 0 ? "+" : ""}{formatEUR(gap ?? 0)} d’écart</p><p className="sr-only">{gapText}</p></div>
-          {editable && gap !== null ? (
-            <Button type="button" size="sm" variant="outline" loading={busy === "charge"} disabled={busy !== null} onClick={() => void countGap()}>
-              {gap > 0 ? `Compter ${formatEUR(gap)} en port` : `Compter ${formatEUR(-gap)} en remise`}
-            </Button>
-          ) : null}
-        </div>
+        <Alert variant="warning" action={editable && gap !== null ? (
+          <Button type="button" size="sm" variant="outline" loading={busy === "charge"} disabled={busy !== null} onClick={() => void countGap()}>
+            {gap > 0 ? `Compter ${formatEUR(gap)} en port` : `Compter ${formatEUR(-gap)} en remise`}
+          </Button>
+        ) : null}>
+          <p className="font-semibold">{gap !== null && gap > 0 ? "+" : ""}{formatEUR(gap ?? 0)} d’écart</p>
+          <p className="sr-only">{gapText}</p>
+        </Alert>
       ) : null}
       <div className="mr-quote-files"><QuoteFiles editor={editor} quotes={quotes} quote={quote} editable={editable} visible={visible} /></div>
 
@@ -900,12 +901,9 @@ function QuoteCard({
         </p>
       ) : null}
 
-      <details className="border-t border-border pt-2 text-xs">
-        <summary className="cursor-pointer font-medium text-foreground-secondary focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring">
-          Message envoyé
-        </summary>
-        <p className="mt-1 whitespace-pre-line break-words text-foreground">{quote.message}</p>
-      </details>
+      <Disclosure label="Message envoyé" className="border-t border-border">
+        <p className="whitespace-pre-line break-words text-sm text-foreground">{quote.message}</p>
+      </Disclosure>
     </article>
   );
 }
@@ -1010,7 +1008,7 @@ export function MaterialRequestConsultation({ editor, quotes, affaireName, headi
         })}
         {groups.filter((group) => group.lines.length > 0 && group.lines.every((line) => line.price_quote_id)).map((group) => <div key={`priced:${group.supplierId}`} hidden={activeSupplierId !== group.supplierId} role="group" aria-label={group.supplierName} className="border-t border-border px-6 py-4 text-sm text-muted-foreground">Toutes ses lignes ont leur prix retenu.</div>)}
       </MaterialRequestWorkspace> : null}
-      {without.length > 0 ? <div className="rounded-control border border-dashed border-border p-4"><p className="text-sm font-medium">{canWrite ? "Sans fournisseur : choisissez-le sur la ligne, à l’étape Lignes." : "Sans fournisseur :"}</p><ul className="mt-2 list-disc pl-6 text-sm">{without.map((line) => <li key={line.id}>{lineTitle(line)}</li>)}</ul>{canWrite && onGoToLines ? <Button type="button" variant="link" size="sm" onClick={onGoToLines}>Choisir les fournisseurs, à l’étape Lignes</Button> : null}</div> : null}
+      {without.length > 0 ? <div className="rounded-control border border-dashed border-border p-4"><p className="text-sm font-medium">Sans fournisseur :</p><ul className="mt-2 list-disc pl-6 text-sm">{without.map((line) => <li key={line.id}>{lineTitle(line)}</li>)}</ul>{canWrite && onGoToLines ? <Button type="button" variant="link" size="sm" onClick={onGoToLines}>Choisir les fournisseurs, à l’étape Lignes</Button> : null}</div> : null}
     </section>
   );
 }

@@ -18,27 +18,27 @@ type RegisterRemedy = {
 
 const REGISTER_REMEDIES: Record<string, RegisterRemedy> = {
   critical_missing_pieces: {
-    action: "Récupérez ou requalifiez ces pièces critiques avant de reprendre l'envoi.",
+    action: "Récupérez ces pièces ou requalifiez-les.",
     status: "open", severity: "critical", kind: "missing_piece",
   },
   critical_open_questions: {
-    action: "Traitez ces points critiques dans le registre affaire avant de reprendre l'envoi.",
+    action: "À traiter dans le registre de l’affaire.",
     status: "open", severity: "critical", kind: "assumption",
   },
   client_missing_documents_required: {
-    action: "Revenez sur les demandes de pièces client pour solder ou requalifier ces attentes documentaires.",
+    action: "À traiter dans le registre de l’affaire.",
     status: "clarify_with_client", severity: null, kind: "missing_piece",
   },
   client_clarification_required: {
-    action: "Revenez sur le registre affaire pour lever ou requalifier ces clarifications client.",
+    action: "À traiter dans le registre de l’affaire.",
     status: "clarify_with_client", severity: null, kind: "assumption",
   },
   missing_pieces_pending: {
-    action: "Passez par le registre affaire pour solder ou assumer explicitement ces pièces manquantes.",
+    action: "À traiter dans le registre de l’affaire.",
     status: "open", severity: null, kind: "missing_piece",
   },
   open_questions_pending: {
-    action: "Passez par le registre affaire pour solder ou assumer explicitement ces points ouverts.",
+    action: "À traiter dans le registre de l’affaire.",
     status: "open", severity: null, kind: "assumption",
   },
 };

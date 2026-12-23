@@ -82,16 +82,16 @@ export function RegisterTransitionDialog({
           showCloseButton={!isMutationPending}
           footerNoteId={noteId}
           footerNote={missingReason
-            ? <TaskReason kind="blocking">Précisez le motif en quelques mots pour la prochaine synthèse du brief.</TaskReason>
+            ? <TaskReason kind="blocking">Précisez le motif.</TaskReason>
             : isConfirmDisabled
             ? <TaskReason kind="blocking">Cochez au moins une étape à relancer.</TaskReason>
             : "Rien n’est enregistré avant votre confirmation."}
           actions={
             <>
-              <Button variant="outline" size="lg" disabled={isMutationPending} onClick={onClose}>
+              <Button variant="outline" disabled={isMutationPending} onClick={onClose}>
                 Annuler
               </Button>
-              <Button size="lg" loading={isMutationPending} disabled={disabled}
+              <Button loading={isMutationPending} disabled={disabled}
                 aria-describedby={disabled ? noteId : undefined} onClick={onConfirm}>
                 {prompt.actionLabel}
               </Button>
@@ -110,7 +110,6 @@ export function RegisterTransitionDialog({
                 : []),
             ]}
           >
-            <p className="m-0 text-sm text-muted-foreground">{prompt.description}</p>
             <ul className="m-0 flex list-disc flex-col gap-1 ps-4 text-sm text-foreground-secondary">
               {prompt.impactItems.map((item) => <li key={item}>{item}</li>)}
             </ul>
@@ -132,7 +131,7 @@ export function RegisterTransitionDialog({
             {closing && pendingTransition.nextStatus === "rejected" && !transitionComment.trim() && (
               <Button variant="outline" size="sm" onClick={() => onChangeComment("Doublon")}>Doublon</Button>
             )}
-            {closing && <p className="text-sm text-muted-foreground">Le brief relira cette décision à la prochaine synthèse. Vous choisirez ce qui sera repris.</p>}
+            {closing && <p className="text-sm text-muted-foreground">Reprise au choix dans la prochaine synthèse du brief.</p>}
           </TaskSection>
 
           {pendingTransition.kind === "request_revalidation" ? (
@@ -167,7 +166,7 @@ export function RegisterTransitionDialog({
                     className="flex min-h-11 cursor-pointer items-center gap-2 border-t border-border-subtle text-sm text-foreground-secondary">
                     <input
                       type="checkbox"
-                      className="accent-primary"
+                      className="shrink-0"
                       checked={revalidationForm.impactedStages.includes(value as AffaireRegisterRevalidationImpactedStage)}
                       onChange={() => onToggleRevalidationStage(value as AffaireRegisterRevalidationImpactedStage)}
                     />

@@ -265,7 +265,7 @@ export function SupplierComparisonPanel({
                         {ageDays !== null
                           ? `Prix vieux de ${ageDays} jour${ageDays > 1 ? "s" : ""}`
                           : "Prix ancien"}
-                        {" "}({staleThresholdLabel}) : vérifiez-le auprès du fournisseur avant de le retenir.
+                        {" "}({staleThresholdLabel})  : à vérifier auprès du fournisseur.
                       </p>
                     ) : null}
 

@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -79,6 +79,13 @@ function createAssemblyDetail(
       }),
     ],
   };
+}
+
+/** The text of a row's cells, by the header of their column. */
+function cells(row: HTMLElement): Record<string, string> {
+  const headers = within(row.closest("table")!).getAllByRole("columnheader");
+  return Object.fromEntries(within(row).getAllByRole("cell")
+    .map((cell, index) => [headers[index]!.textContent!, cell.textContent!.replace(/\s/g, " ")]));
 }
 
 describe("AssemblyLibraryTable", () => {
@@ -168,8 +175,7 @@ describe("AssemblyLibraryTable", () => {
       onDuplicate: vi.fn(), onDelete: vi.fn(),
       loadAssembly: async (id: string) => createAssemblyDetail(id === complete.id ? complete : historic),
     }));
-    const cost = (name: string) => screen.getByRole("button", { name: `Modifier ${name}` }).closest("tr")!
-      .querySelector('[data-label="Coût direct"]')!.textContent!.replace(/\s/g, " ");
+    const cost = (name: string) => cells(screen.getByRole("button", { name: `Modifier ${name}` }).closest("tr")!)["Coût direct"];
     expect(cost("Faux plafond")).toBe("30,00 € / uLignes : 0,00 €");
     expect(cost("Ouvrage complet")).toBe("30,00 € / u");
 
@@ -211,7 +217,7 @@ describe("AssemblyLibraryTable", () => {
       loadAssembly: vi.fn().mockResolvedValue(detail),
     }));
 
-    expect(screen.getByText("1 sans prix de référence")).toBeVisible();
+    expect(screen.getByText("1 sans prix")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /Afficher le contenu de Faux plafond/i }));
     expect(await screen.findByText("Sans prix de référence")).toBeVisible();
     expect(screen.getByText("Sans prix")).toBeVisible();
@@ -291,7 +297,6 @@ describe("AssemblyLibraryTable", () => {
     render(<AssemblyLibraryTable assemblies={[assembly]} laborRoles={[]} busyAssemblyId={null} onEdit={vi.fn()}
       onRename={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onReview={onReview} loadAssembly={vi.fn()} />);
     expect(screen.getByText("À vérifier")).toBeVisible();
-    expect(screen.getByText("2 alertes")).toBeVisible();
     expect(screen.getByText("0/10")).toBeVisible();
     const button = screen.getByRole("button", { name: "Fiabilité de Faux plafond" });
     expect(button).toHaveTextContent("1/3");
@@ -341,11 +346,10 @@ describe("AssemblyLibraryTable", () => {
     }));
 
     const [kitRow, bareRow] = screen.getAllByRole("row").slice(1);
-    const text = (row: HTMLElement, label: string) => row.querySelector(`td[data-label="${label}"]`)?.textContent?.replace(/\s/g, " ");
     expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(
-      ["Nom", "Code", "Statut", "Fiabilité", "Note", "Unité", "Coût direct", "Contenu", "Description", "Créé le", "Actions"]
+      ["Nom", "Code", "Statut", "Fiabilité", "Note", "Unité", "Coût direct", "Contenu", "Créé le", "Actions"]
     );
-    expect([text(kitRow, "Code"), text(kitRow, "Unité"), text(kitRow, "Coût direct")]).toEqual(["K_Fictif_15", "ml", "47,14 € / ml"]);
-    expect([text(bareRow, "Code"), text(bareRow, "Unité"), text(bareRow, "Coût direct")]).toEqual(["-", "-", "0,00 €"]);
+    expect(cells(kitRow)).toMatchObject({ Code: "K_Fictif_15", "Unité": "ml", "Coût direct": "47,14 € / ml" });
+    expect(cells(bareRow)).toMatchObject({ Code: "—", "Unité": "—", "Coût direct": "0,00 €" });
   });
 });

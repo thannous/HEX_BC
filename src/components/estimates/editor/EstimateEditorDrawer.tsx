@@ -48,6 +48,7 @@ export function EstimateEditorDrawer({
   onChangeSettings,
   onSaveSettings,
   v3Settings = null,
+  missingSupplyCostCount,
   showMarginTiers = true,
   laborRoles,
   onCreateRole,
@@ -74,7 +75,7 @@ export function EstimateEditorDrawer({
   auditLogs,
   onRefreshAuditLogs,
   formatAuditTimestamp,
-}: EstimateEditorDrawerProps) {
+}: EstimateEditorDrawerProps & { missingSupplyCostCount?: number }) {
   const [confirmClose, setConfirmClose] = useState(false);
   const [savingBeforeClose, setSavingBeforeClose] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -131,13 +132,13 @@ export function EstimateEditorDrawer({
           <DialogContent size="md" showCloseButton={false} initialFocus={continueEditingRef}>
             <DialogHeader>
               <DialogTitle>Enregistrer les modifications du paramétrage ?</DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="sr-only">
                 Vos modifications ne sont pas encore enregistrées. Vous pouvez les enregistrer, les abandonner ou continuer à modifier le paramétrage.
               </DialogDescription>
             </DialogHeader>
             {saveError && (
               <Alert variant="danger">
-                L’enregistrement n’a pas abouti. Le paramétrage reste ouvert ; vérifiez les erreurs avant de réessayer.
+                Enregistrement impossible : corrigez les champs signalés.
               </Alert>
             )}
             <DialogFooter>
@@ -187,6 +188,7 @@ export function EstimateEditorDrawer({
             onChange={onChangeSettings}
             onSave={onSaveSettings}
             v3={v3Settings}
+            missingSupplyCostCount={missingSupplyCostCount}
           />
 
           <LaborRolesManager
@@ -259,7 +261,7 @@ export function EstimateEditorDrawer({
                   tabIndex={0}
                   data-testid="estimate-editor-drawer-audit-table"
                 >
-                  <table className="data-table">
+                  <table className="register-table" data-register="atelier">
                     <thead>
                       <tr>
                         <th scope="col">Date</th>

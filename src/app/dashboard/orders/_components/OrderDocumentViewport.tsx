@@ -15,7 +15,7 @@ export function OrderDocumentViewport({ label, children, className }: OrderDocum
   return (
     <div className={cn("print:m-0", className)}>
       <p className="no-print mb-1 text-xs text-muted-foreground md:hidden">
-        Document au format A4 : faites-le défiler horizontalement pour tout voir.
+        Faites défiler pour voir tout le document.
       </p>
       <div
         role="region"

@@ -188,7 +188,7 @@ export function EstimateArticleSheet({
     () =>
       mode === "view"
         ? `Article associé à la ligne « ${lineTitle} ».`
-        : "Recherchez un article du catalogue. Sa désignation et son prix deviennent l’instantané de la ligne.",
+        : "La désignation et le prix sont copiés sur la ligne ; ils ne suivront pas le catalogue.",
     [lineTitle, mode],
   );
 

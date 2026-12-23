@@ -333,7 +333,7 @@ export function AffaireCustomerField({ value, onChange, inputId, onWritePending 
         // Wide, the list shows « Prénom Nom — Fonction » whole; « Fiche client » goes under it on a narrow card.
         <div className="affaire-fiche-field affaire-fiche-wide">
           <label htmlFor={contactId}>Destinataire de l’offre</label>
-          <p className="m-0 text-xs text-muted-foreground">Fiche client sélectionnée · Le lien sera enregistré avec l’affaire.</p>
+          <p className="m-0 text-xs text-muted-foreground">Fiche client sélectionnée</p>
           <div className="flex min-w-0 flex-wrap gap-2">
             <NativeSelect
               id={contactId}

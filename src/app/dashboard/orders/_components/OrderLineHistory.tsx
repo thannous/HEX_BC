@@ -1,10 +1,11 @@
 "use client";
 
-import { ChevronDown, History } from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
 
 import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { LoadingState } from "@/components/layout/loading-state";
 import { formatEUR } from "@/lib/money";
 import { formatOrderQuantity } from "@/lib/purchase-orders/quantities";
@@ -38,16 +39,16 @@ async function fetchHistory(url: string): Promise<HistoryEvent[]> {
 function SnapshotRow({ label, snapshot }: { label: string; snapshot: LineSnapshot }) {
   return (
     <tr>
-      <th scope="row" className="px-1 py-2 text-left font-medium">{label}</th>
-      <td className="px-1 py-2 text-right tabular-nums">
+      <th scope="row">{label}</th>
+      <td data-figure>
         {typeof snapshot.quantity === "number" ? formatOrderQuantity(snapshot.quantity) : "—"}
       </td>
-      <td className="px-1 py-2">
+      <td>
         {typeof snapshot.unit === "string" && snapshot.unit.trim() ? snapshot.unit : "Unité à confirmer"}
       </td>
-      <td className="px-1 py-2 text-right tabular-nums">
+      <td data-figure>
         {typeof snapshot.unit_price_ht_cents === "number" ? formatEUR(snapshot.unit_price_ht_cents) : "—"}
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="font-sans text-xs text-muted-foreground">
           {typeof snapshot.price_unit === "string" && snapshot.price_unit.trim() ? `par ${snapshot.price_unit}` : "Unité du prix à confirmer"}
         </p>
       </td>
@@ -69,27 +70,13 @@ export function OrderLineHistory({ orderId }: { orderId: string }) {
   );
 
   return (
-    <details
-      className="group min-w-0 rounded-card border border-border bg-surface [overflow-wrap:anywhere]"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-card p-4 text-sm font-semibold hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-        <History aria-hidden="true" className="size-4 text-muted-foreground" />
-        Historique des lignes
-        <ChevronDown aria-hidden="true" className="ml-auto size-4 text-muted-foreground group-open:rotate-180" />
-      </summary>
+    <Disclosure label="Historique des lignes" open={open} onOpenChange={setOpen} className="[overflow-wrap:anywhere]">
       {open ? (
-        <div className="space-y-4 px-4 pb-4">
-          <p className="text-xs text-muted-foreground">
-            Les corrections de quantité et de prix conservent l’origine des lignes. Elles ne modifient pas le reçu de préparation initial.
-          </p>
+        <div className="space-y-4">
           {isLoading ? <LoadingState label="Chargement de l’historique…" /> : null}
           {error ? (
-            <Alert variant="danger">
-              Impossible de charger l’historique des lignes.{" "}
-              <button type="button" className="font-medium underline" onClick={() => void mutate()}>
-                Réessayer
-              </button>
+            <Alert variant="danger" action={<Button size="sm" variant="outline" type="button" onClick={() => void mutate()}>Réessayer</Button>}>
+              Impossible de charger l’historique des lignes.
             </Alert>
           ) : null}
           {events?.length === 0 ? <p className="text-xs text-muted-foreground">Aucune modification de ligne enregistrée.</p> : null}
@@ -106,14 +93,14 @@ export function OrderLineHistory({ orderId }: { orderId: string }) {
                   </time>
                 </p>
                 <div className="mt-2 overflow-x-auto">
-                  <table className="sheet-table w-full text-xs">
+                  <table className="register-table" data-register="atelier">
                     <caption className="sr-only">Valeurs de la ligne {designation}</caption>
-                    <thead className="text-xs text-muted-foreground">
+                    <thead>
                       <tr>
-                        <th scope="col" className="px-1 py-2 text-left">État</th>
-                        <th scope="col" className="px-1 py-2 text-right">Quantité</th>
-                        <th scope="col" className="px-1 py-2 text-left">Unité</th>
-                        <th scope="col" className="px-1 py-2 text-right">P.U. HT</th>
+                        <th scope="col">État</th>
+                        <th scope="col" data-figure>Quantité</th>
+                        <th scope="col">Unité</th>
+                        <th scope="col" data-figure>P.U. HT</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -127,6 +114,6 @@ export function OrderLineHistory({ orderId }: { orderId: string }) {
           })}
         </div>
       ) : null}
-    </details>
+    </Disclosure>
   );
 }

@@ -240,8 +240,7 @@ async function importWorkbook(ui: Ui, army: ArmyState, projectId: string, lot: L
   await expect(screen.getByText("Coefficients du classeur proposés : FO 1,3 · MO 1,3", { exact: true })).toBeVisible({ timeout: 120_000 });
   await expect(screen.getByText("Aucun écart supérieur à 0,5 c avec « Prix Unitaire »", { exact: true })).toBeVisible();
   // TI-534 : l'aperçu annonce le K FO 1,02 des lignes créées, que le contrôle (provision 1) ne voit pas.
-  await expect(screen.getByText("Le K FO paramétré est appliqué à la création. Sans famille FO, sa base est 1,02 : " +
-    "le prix créé inclut alors 2 % sur la part fourniture.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("K FO appliqué à la création. Sans famille, sa base 1,02 ajoute 2 % à la fourniture.", { exact: true })).toBeVisible();
   const nextPreview = screen.getByRole("button", "Suivant : Confirmation", { exact: true });
   await expect(nextPreview).toBeEnabled({ timeout: 30_000 });
   await nextPreview.tap();
@@ -393,7 +392,7 @@ async function expectLargeDownloads(ui: Ui, army: ArmyState, projectId: string, 
   const steps = ui.screen.getByRole("region", "Du plan au prix", { exact: true });
   await steps.getByRole("button", "Détail du parcours", { exact: true }).tap();
   await expect(steps.getByText("1900 lignes", { exact: true })).toBeVisible();
-  await expect(steps.getByRole("link", "6. Chiffrage V2", { exact: true })).toHaveAttribute("aria-current", "step");
+  await expect(steps.getByRole("link", "6. Devis V2", { exact: true })).toHaveAttribute("aria-current", "step");
   const navigation = ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
   await navigation.getByRole("link", "Remise", { exact: true }).tap();
   const submission = ui.screen.getByRole("region", "Remise et commandes", { exact: true });

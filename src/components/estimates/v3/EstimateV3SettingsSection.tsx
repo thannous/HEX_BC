@@ -4,6 +4,7 @@ import { settingsAnchor } from "@/lib/estimates/settings-anchor";
 import type { ReactNode } from "react";
 import { Loader2Icon } from "lucide-react";
 
+import { missingPricesLabel } from "@/components/affaires/missing-prices";
 import { TaxRatePropagationDialog } from "@/components/estimates/v3/TaxRatePropagationDialog";
 import { UiText } from "@/components/i18n/ui-copy";
 import { Alert } from "@/components/ui/alert";
@@ -36,6 +37,7 @@ type EstimateV3SettingsSectionProps = {
   commonSections?: ReactNode;
   /** Rendu à droite du titre « Prix et taxes » (bascule du glossaire) ; un enfant `basis-full` passe dessous. */
   headingAside?: ReactNode;
+  missingSupplyCostCount?: number;
 };
 
 const FIELD_CLASS = "flex min-w-0 flex-col gap-2";
@@ -178,12 +180,19 @@ function SummaryRow({ label, value, className }: Readonly<{ label: string; value
   );
 }
 
-function V3Summary({ breakdown, currency }: Readonly<{ breakdown: EstimateV3Breakdown; currency: SupportedEstimateCurrency }>) {
+function V3Summary({ breakdown, currency, missingSupplyCostCount }: Readonly<{
+  breakdown: EstimateV3Breakdown;
+  currency: SupportedEstimateCurrency;
+  missingSupplyCostCount: number;
+}>) {
   const { totals } = breakdown;
   const money = (cents: number) => formatCurrency(cents, currency);
   return (
     <div className="estimate-summary__list">
-      <SummaryRow label="Déboursé" value={money(totals.cost_subtotal_cents)} />
+      <SummaryRow
+        label={missingSupplyCostCount > 0 ? `Déboursé · ${missingPricesLabel(missingSupplyCostCount)}` : "Déboursé"}
+        value={missingSupplyCostCount > 0 ? "—" : money(totals.cost_subtotal_cents)}
+      />
       <SummaryRow label="HT brut" value={money(totals.gross_ht_cents)} />
       {totals.discount_applied_cents > 0 ? (
         <SummaryRow label="Remise commerciale" value={`−${money(totals.discount_applied_cents)}`} />
@@ -216,6 +225,7 @@ export function EstimateV3SettingsSection({
   contractorRoleField,
   commonSections,
   headingAside,
+  missingSupplyCostCount = 0,
 }: Readonly<EstimateV3SettingsSectionProps>) {
   const { draft } = controller;
   const currency = draft?.currency ?? fallbackCurrency;
@@ -264,7 +274,7 @@ export function EstimateV3SettingsSection({
           </div>
           {controller.unavailableMessage ? (
             <Alert variant="danger">
-              Réglages du moteur de calcul 3 illisibles : {controller.unavailableMessage}
+              Réglages illisibles : {controller.unavailableMessage}
             </Alert>
           ) : null}
 
@@ -368,7 +378,7 @@ export function EstimateV3SettingsSection({
             <p>Aperçu avant enregistrement</p>
           </div>
           {breakdown ? (
-            <V3Summary breakdown={breakdown} currency={currency} />
+            <V3Summary breakdown={breakdown} currency={currency} missingSupplyCostCount={missingSupplyCostCount} />
           ) : (
             <p role="status" className="estimate-summary__placeholder">
               {controller.preview?.error ? "Aperçu indisponible : vérifiez les lignes." : "Chargement…"}
@@ -378,8 +388,8 @@ export function EstimateV3SettingsSection({
             <p className="mt-2 text-xs text-warning">
               <UiText
                 value={missingRates === 1
-                  ? "{count} ligne sans taux horaire. Son coût de main-d’œuvre reste à chiffrer."
-                  : "{count} lignes sans taux horaire. Leur coût de main-d’œuvre reste à chiffrer."}
+                  ? "{count} ligne sans taux horaire : main-d’œuvre à chiffrer."
+                  : "{count} lignes sans taux horaire : main-d’œuvre à chiffrer."}
                 values={{ count: missingRates }}
               />
             </p>

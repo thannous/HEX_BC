@@ -18,8 +18,6 @@ export function PriceBookCsvImport(props: Readonly<PriceBookCsvImportProps>) {
       <PriceBookUploadStep
         fileInputRef={workflow.fileInputRef}
         selectedFile={workflow.selectedFile}
-        sourceImportId={workflow.sourceImportId}
-        detectedEncoding={workflow.detectedEncoding}
         detectedProfile={workflow.detectedProfile}
         currentStep={workflow.currentStep}
         showProgress={workflow.showProgress}
@@ -69,6 +67,7 @@ export function PriceBookCsvImport(props: Readonly<PriceBookCsvImportProps>) {
             isResolving={workflow.actionState.isResolving}
             isCreatingMissing={workflow.actionState.isCreatingMissing}
             importSummary={workflow.importSummary}
+            correctionsLeft={workflow.validation.rejectedRowsCount > 0}
             onSubmitImport={workflow.submitImport}
           />
         </div>

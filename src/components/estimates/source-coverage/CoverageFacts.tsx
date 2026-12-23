@@ -5,7 +5,7 @@ export function CoverageFact({ fact }: { fact: CoverageTargetFact }) {
   if (fact.kind === "register") return <div className="space-y-1 text-sm"><p className="font-medium">{fact.text}</p>
     <p>{fact.entryKind === "assumption" ? "Hypothèse" : "Pièce manquante"} · {({ open: "Ouverte", validated: "Validée", rejected: "Rejetée", clarify_with_client: "À clarifier avec le client" })[fact.status]} · {fact.active ? "Active" : "Inactive"}</p>
     <p>Portée du registre : {({ project: "Affaire", lot: "Lot DPGF", line: "Ligne", exception: "Exception déclarée" })[fact.scopeType]}{fact.scopeLabel ? ` · ${fact.scopeLabel}` : ""}</p>
-    {fact.scopeType === "exception" && fact.scopeRef ? <p>Référence de cette portée : {fact.scopeRef}. Son rapprochement avec l’exigence repose sur la justification du lien.</p> : null}
+    {fact.scopeType === "exception" && fact.scopeRef ? <p>Référence : {fact.scopeRef}.</p> : null}
   </div>;
   return <div className="space-y-1 text-sm"><p className="font-medium">{fact.title}</p>
     <p>{fact.quantity === null ? "Quantité non précisée" : fact.quantity.toLocaleString("fr-FR")} {displayUnit(fact.unit) || "Unité non précisée"}

@@ -178,7 +178,7 @@ armyTest("REG02 blocking register includes old client decisions and revalidation
   await insertEntries(f, extra);
   await ui.app.open("/dashboard/affaires/" + f.projectId + "?view=register");
   const register = ui.screen.getByRole("region", "Points à traiter", { exact: true });
-  await expect(register.getByRole("button", "Charger les points suivants", { exact: true })).toBeEnabled();
+  await expect(register.getByRole("button", "Suivant", { exact: true })).toBeEnabled();
   await expect(register.getByRole("button", "Traiter Retour client critique ancien", { exact: true })).toHaveCount(0);
   await register.getByRole("button", "Bloquants 4", { exact: true }).click();
   await expect(register.getByTestId("register-entry")).toHaveCount(4);

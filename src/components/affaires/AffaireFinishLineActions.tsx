@@ -16,10 +16,12 @@ import {
   isPdfFinishLineFlag,
   resolveSubmissionReadiness,
 } from "./AffairePilotagePanel.logic";
-import { ArrowRightIcon, Ban, TriangleAlert } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { Ban, TriangleAlert } from "lucide-react";
+import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { estimateStatusLabel } from "@/lib/estimates/status";
 import { userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 type AffaireFinishLineActionsProps = {
@@ -57,12 +59,6 @@ function canSendEstimateByEmail(
   );
 }
 
-function formatVersionLabel(
-  currentVersion: NonNullable<AffaireFinishLineActionsProps["currentVersion"]>
-) {
-  return `Version ${currentVersion.versionNumber}`;
-}
-
 function getSendActionState(
   currentVersion: AffaireFinishLineActionsProps["currentVersion"],
   finishLineSummary: AffaireFinishLineActionsProps["finishLineSummary"]
@@ -70,7 +66,7 @@ function getSendActionState(
   if (currentVersion?.status === "sending") {
     return {
       status: "warning" as const,
-      note: "Un envoi est déjà réservé. Reprenez-le avec les mêmes données pour terminer la livraison sans créer de doublon.",
+      note: "Un envoi est déjà engagé. Reprenez-le avec les mêmes données pour éviter un doublon.",
       disabled: false,
     };
   }
@@ -78,7 +74,7 @@ function getSendActionState(
   if (currentVersion && !canSendEstimateByEmail(currentVersion)) {
     return {
       status: "unavailable" as const,
-      note: `L'envoi par email reste réservé aux versions brouillon ou envoyées. Ce devis est ${estimateStatusLabel(currentVersion.status).toLowerCase()}.`,
+      note: `Devis ${estimateStatusLabel(currentVersion.status).toLowerCase()} : il ne peut plus être envoyé.`,
       disabled: true,
     };
   }
@@ -87,7 +83,7 @@ function getSendActionState(
   if (!submissionReadiness) {
     return {
       status: "waiting" as const,
-      note: "Rechargez la page avant de lancer une sortie client.",
+      note: "Contrôles non chargés. Rechargez la page.",
       disabled: true,
     };
   }
@@ -95,7 +91,7 @@ function getSendActionState(
   if (submissionReadiness.status === "ready") {
     return {
       status: "ready" as const,
-      note: "Le mail joint le PDF de la version visible ici. Une confirmation explicite reste demandée.",
+      note: "L'e-mail joint le PDF de cette version. Vous confirmerez l'envoi à l'étape suivante.",
       disabled: false,
     };
   }
@@ -103,7 +99,7 @@ function getSendActionState(
   if (submissionReadiness.status === "warning") {
     return {
       status: "warning" as const,
-      note: `${submissionReadiness.alerts.length} point${submissionReadiness.alerts.length > 1 ? "s" : ""} reste${submissionReadiness.alerts.length > 1 ? "nt" : ""} à vérifier avant l'envoi final.`,
+      note: `${plural(submissionReadiness.alerts.length, "point")} à vérifier avant l’envoi.`,
       disabled: false,
     };
   }
@@ -116,7 +112,7 @@ function getSendActionState(
     return {
       status: "blocked" as const,
       note: hasOnlyPdfBlocker
-        ? "Générez d'abord le PDF ici, puis préparez l'email depuis la même zone."
+        ? "Générez d’abord le PDF."
         : null,
       disabled: true,
     };
@@ -126,7 +122,7 @@ function getSendActionState(
     status: "unavailable" as const,
     note:
       submissionReadiness.errorMessage ??
-      "Les préconditions d'envoi sont indisponibles pour le moment.",
+      "Contrôles avant envoi indisponibles. Rechargez la page.",
     disabled: true,
   };
 }
@@ -181,106 +177,68 @@ export function AffaireFinishLineActions({
   }, [currentVersion, isExportingBdc, toast]);
 
   return (
-    <div
-      id="finish-line-output"
-      className="mt-4 rounded-card border border-border bg-surface-subtle/70 p-4 scroll-mt-24"
-    >
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Documents et envoi
-          </p>
-        </div>
-        <Badge
-          variant={
-            sendActionState.status === "ready"
-              ? "success"
-              : sendActionState.status === "warning"
-                ? "warning"
-                : sendActionState.status === "blocked"
-                  ? "danger"
-                  : "info"
-          }
-          className="self-start"
-        >
-          {currentVersion
-            ? `${formatVersionLabel(currentVersion)} · ${estimateStatusLabel(currentVersion.status)}`
-            : "Aucune version"}
-        </Badge>
+    <section id="finish-line-output" aria-labelledby="finish-line-output-title" className="mt-6 scroll-mt-24 border-t border-border-subtle pt-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h3 id="finish-line-output-title" className="text-lg font-semibold">Documents et envoi</h3>
+        {currentVersion ? (
+          <span className="flex items-center gap-2 text-sm">
+            <span className="typo-data">V{currentVersion.versionNumber}</span>
+            <EstimateStatusBadge status={currentVersion.status} />
+          </span>
+        ) : null}
       </div>
 
       {!currentVersion ? (
-        <div className="mt-4 rounded-card border border-dashed border-border-strong bg-surface px-4 py-4">
-          <p className="text-sm text-muted-foreground">
-            Créez d&apos;abord une version de devis pour centraliser la sortie client.
-          </p>
-          <Link
-            href={`/dashboard/estimates/new?projectId=${projectId}`}
-            className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-primary transition-colors hover:text-brand-blue-dark"
-          >
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <p className="text-muted-foreground">Aucun devis à envoyer.</p>
+          <Link href={`/dashboard/estimates/new?projectId=${projectId}`} className={buttonVariants({ variant: "outline" })}>
             Créer un devis
-            <ArrowRightIcon aria-hidden="true" size={14} />
           </Link>
         </div>
       ) : (
         <>
-          <div className="mt-4 grid gap-4 xl:grid-cols-3">
-            <article className="rounded-card border border-border bg-surface p-4">
-              <p className="text-sm font-semibold text-foreground">PDF du devis</p>
-              <p className="mt-2 text-sm leading-normal text-muted-foreground">
-                {currentVersion.status === "draft"
-                  ? `Préparez le PDF de la ${formatVersionLabel(currentVersion).toLowerCase()}, puis téléchargez-le une fois prêt.`
-                  : `Téléchargez le PDF original de la ${formatVersionLabel(currentVersion).toLowerCase()} lorsqu’il est disponible.`}
-              </p>
-              <div className="mt-4" data-testid="affaire-finish-line-pdf">
-                <EstimatePdfDownloadButton
-                  versionId={currentVersion.id}
-                  versionStatus={currentVersion.status}
-                  // Layout-only: a className already selects the outline/md button; self-start keeps
-                  // the auto width of its neighbours instead of stretching across the column.
-                  className="self-start"
-                  label="Préparer le PDF"
-                  processingLabel="Génération du PDF…"
-                  showInlineError={false}
-                  onSuccess={() => {
-                    const successMessage = `PDF prêt pour la version V${currentVersion.versionNumber}.`;
-                    setPdfFeedback({ tone: "success", message: successMessage });
-                    toast.success({
-                      title: "PDF prêt",
-                      description: successMessage,
-                    });
-                    router.refresh();
-                  }}
-                  onError={(message) => {
-                    setPdfFeedback({ tone: "error", message });
-                  }}
-                />
+          <div className="mt-4 grid gap-y-6 max-xl:divide-y max-xl:divide-border-subtle xl:grid-cols-3 xl:divide-x xl:divide-border-subtle max-xl:[&>article:not(:first-child)]:pt-6 xl:[&>article:not(:first-child)]:pl-6 xl:[&>article:not(:last-child)]:pr-6">
+            <article className="min-w-0">
+              <h4 className="text-sm font-semibold">PDF du devis</h4>
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div data-testid="affaire-finish-line-pdf">
+                  <EstimatePdfDownloadButton
+                    versionId={currentVersion.id}
+                    versionStatus={currentVersion.status}
+                    // Layout-only: a className already selects the outline/md button.
+                    className="self-start"
+                    label="Préparer le PDF"
+                    processingLabel="Génération du PDF…"
+                    showInlineError={false}
+                    onSuccess={() => {
+                      const successMessage = `PDF prêt pour la version V${currentVersion.versionNumber}.`;
+                      setPdfFeedback({ tone: "success", message: successMessage });
+                      toast.success({
+                        title: "PDF prêt",
+                        description: successMessage,
+                      });
+                      router.refresh();
+                    }}
+                    onError={(message) => {
+                      setPdfFeedback({ tone: "error", message });
+                    }}
+                  />
+                </div>
+                <Link href={`/dashboard/estimates/${currentVersion.id}/print`} className={buttonVariants({ variant: "link" })}>
+                  Voir la version imprimable
+                </Link>
               </div>
-              <Link
-                href={`/dashboard/estimates/${currentVersion.id}/print`}
-                className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-primary transition-colors hover:text-brand-blue-dark"
-              >
-                Voir la version imprimable
-                <ArrowRightIcon aria-hidden="true" size={14} />
-              </Link>
               {pdfFeedback ? (
-                <p
-                  className={`mt-4 text-xs font-medium ${
-                    pdfFeedback.tone === "error"
-                      ? "text-danger"
-                      : "text-success"
-                  }`}
-                >
+                <p role={pdfFeedback.tone === "error" ? "alert" : "status"}
+                  className={cn("mt-4 text-sm font-medium", pdfFeedback.tone === "error" ? "text-danger" : "text-success")}>
                   {pdfFeedback.message}
                 </p>
               ) : null}
             </article>
 
-            <article className="rounded-card border border-border bg-surface p-4">
+            <article className="min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-foreground">
-                  Email client
-                </p>
+                <h4 className="text-sm font-semibold">E-mail client</h4>
                 <Badge
                   variant={
                     sendActionState.status === "ready"
@@ -301,7 +259,7 @@ export function AffaireFinishLineActions({
                         : "En attente"}
                 </Badge>
               </div>
-              {sendActionState.note && <p className="mt-2 text-sm leading-normal text-muted-foreground">
+              {sendActionState.note && <p className="mt-2 text-sm text-muted-foreground">
                 {sendActionState.note}
               </p>}
               {checks.length > 0 && <ul className="mt-2 space-y-2 text-sm" aria-label="Contrôles avant envoi">
@@ -321,52 +279,32 @@ export function AffaireFinishLineActions({
                   </li>;
                 })}
               </ul>}
-              <div className="mt-4" data-testid="affaire-finish-line-email">
-                <button
-                  type="button"
-                  className={buttonVariants({ variant: "primary", size: "md" })}
-                  onClick={() => setSendModalOpen(true)}
-                  disabled={sendActionState.disabled || isRefreshingPdf}
-                >
-                  {currentVersion.status === "sending"
-                    ? "Reprendre l'envoi"
-                    : "Préparer l'envoi"}
-                </button>
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div data-testid="affaire-finish-line-email">
+                  <Button onClick={() => setSendModalOpen(true)} disabled={sendActionState.disabled || isRefreshingPdf}>
+                    {currentVersion.status === "sending" ? "Reprendre l'envoi" : "Préparer l'envoi"}
+                  </Button>
+                </div>
+                {/* Sent another way, or accepted: both are marked on the estimate page (TI-691). */}
+                {currentVersion.status === "draft" || (currentVersion.status === "sent" && !currentVersion.preliminary) ? (
+                  <Link href={`/dashboard/estimates/${currentVersion.id}`} className={buttonVariants({ variant: "link" })}>
+                    {currentVersion.status === "draft"
+                      ? "Marquer envoyé sur la page du devis"
+                      : "Marquer accepté sur la page du devis"}
+                  </Link>
+                ) : null}
               </div>
-              {/* Sent another way, or accepted: both are marked on the estimate page (TI-691). */}
-              {currentVersion.status === "draft" || (currentVersion.status === "sent" && !currentVersion.preliminary) ? (
-                <Link
-                  href={`/dashboard/estimates/${currentVersion.id}`}
-                  className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-primary transition-colors hover:text-brand-blue-dark"
-                >
-                  {currentVersion.status === "draft"
-                    ? "Marquer envoyé sur la page du devis"
-                    : "Marquer accepté sur la page du devis"}
-                  <ArrowRightIcon aria-hidden="true" size={14} />
-                </Link>
-              ) : null}
             </article>
 
-            <article className="rounded-card border border-border bg-surface p-4">
-              <p className="text-sm font-semibold text-foreground">
-                Export BDC
-              </p>
-              <p className="mt-2 text-sm leading-normal text-muted-foreground">
-                Exporte la {formatVersionLabel(currentVersion).toLowerCase()} en BDC V1.1 sans quitter
-                l&apos;affaire.
-              </p>
+            <article className="min-w-0">
+              <h4 className="text-sm font-semibold">Export BDC</h4>
               <div className="mt-4" data-testid="affaire-finish-line-bdc">
-                <button
-                  type="button"
-                  className={cn(buttonVariants({ variant: "outline", size: "md" }))}
-                  onClick={() => void handleExportBdc()}
-                  disabled={isExportingBdc}
-                >
+                <Button variant="outline" onClick={() => void handleExportBdc()} loading={isExportingBdc}>
                   {isExportingBdc ? "Export du BDC…" : "Exporter le BDC"}
-                </button>
+                </Button>
               </div>
               {bdcError ? (
-                <p className="mt-4 text-xs font-medium text-danger" role="alert">
+                <p className="mt-4 text-sm font-medium text-danger" role="alert">
                   {bdcError}
                 </p>
               ) : null}
@@ -391,6 +329,6 @@ export function AffaireFinishLineActions({
 
         </>
       )}
-    </div>
+    </section>
   );
 }

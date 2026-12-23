@@ -31,8 +31,7 @@ function Finish({ study, result, focus, show, full }: Pick<Props, "study" | "res
   const summary = result.report.bilan!;
   return <section className="grid gap-2">
     <h3 className="font-semibold">Avant remise · version complète</h3>
-    <p>Seuls les contrôles d’envoi et le circuit d’approbation du devis déterminent la remise.
-      Les filtres et les notes de cette revue ne lèvent aucun blocage.</p>
+    <p>Cette revue ne lève aucun blocage : seuls les contrôles d’envoi et l’approbation décident.</p>
     <p className="font-medium">{summary.alertes} alertes · {summary.aVerifier} contrôles à vérifier · {full.missing + full.replace} PU d’achat à obtenir</p>
     {dpgf && <p>{dpgfSummary(dpgf)}</p>}
     {decisions.length > 0 && <Disclosure label="Mes décisions sur cette version" count={decisions.length}>
@@ -134,7 +133,7 @@ export function StudyWorkspace({ study, session, view, setView, result, focus, m
     {!study.bookRead && <p className="text-warning">Justificatifs tarifaires non contrôlés. Les montants saisis restent à vérifier.</p>}
     {tab === "works" && (study.emptyKits.length > 0 || !scoped.some(row => row.kit)) && <p className="text-xs text-muted-foreground">
       {study.emptyKits.length ? "Sous-détail indisponible pour " + study.emptyKits.join(", ") + "." :
-        "Sous-détail indisponible · aucun kit détaillé dans ce périmètre."} Seuls les postes enregistrés sont comptés.
+        "Aucun kit détaillé dans ce périmètre."} Seuls les postes enregistrés sont comptés.
     </p>}
     {error && <p role="alert">Signalement temporaire. Le stockage local est indisponible.</p>}
     <div className="flex flex-wrap gap-x-4 gap-y-1 border-b border-border" role="group" aria-label="Rubriques de la revue">
@@ -158,7 +157,7 @@ export function StudyWorkspace({ study, session, view, setView, result, focus, m
         <Button type="button" variant="ghost" onClick={() => patch({ point: undefined })}>Tous les contrôles</Button>
       </div>
       {renderPoint(point)}
-    </> : <>{lot && <p>Contrôles sur la version complète, tous périmètres confondus.</p>}{children}</>)}
+    </> : <>{lot && <p>Contrôles sur toute la version.</p>}{children}</>)}
     {tab === "finish" && <Finish study={study} result={result} focus={focus}
       show={controls} full={full} />}
   </div>;

@@ -1,11 +1,10 @@
 "use client";
 
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import {
   BoxesIcon,
   ChevronRightIcon,
   CopyIcon,
-  EllipsisIcon,
   LayersIcon,
   MessageSquareTextIcon,
   PencilIcon,
@@ -14,20 +13,16 @@ import {
 } from "lucide-react";
 
 import { EditCellButton } from "@/components/data-table/EditCellButton";
-import reading from "@/components/estimates/estimate-reading.module.css";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
 import { ProductEditLink } from "@/components/products/ProductEditLink";
 import { UiText } from "@/components/i18n/ui-copy";
 import { EmptyTableRow } from "@/components/layout/empty-state";
+import { LoadingState } from "@/components/layout/loading-state";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { RegisterTableScroll } from "@/components/ui/register-card";
+import { formatDay } from "@/lib/format/fr";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { displayUnit } from "@/lib/units/display";
 import { cn } from "@/lib/utils";
@@ -42,12 +37,18 @@ import { isArticleToChooseLine } from "@/lib/estimates/assembly-article-link";
 import { formatAssemblyTargetPrice } from "@/lib/estimates/assembly-target-price";
 import { formatEUR, quantityAmountCents } from "@/lib/money";
 import { ComponentKind, KitContents, LaborRate } from "./AssemblyKitContents";
-import { awaitingReview, pendingAssemblyControls, reviewLabels } from "@/lib/estimates/assembly-review";
+import { awaitingReview, reviewLabels } from "@/lib/estimates/assembly-review";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { AssemblyColumnFilter, columns, type ColumnFilters } from "./AssemblyColumnFilter";
 import { AssemblyCostGapNotice } from "./AssemblyCostGapNotice";
 import { assemblyCostGap } from "@/lib/estimates/assembly-metrics";
+
+/** The description reads in the opened row; its filter stands in the page's row of filters. */
+const tableColumns = (Object.keys(columns) as (keyof typeof columns)[]).filter(column => column !== "description");
+/** The columns that leave a narrow table: the opened row says them, the cost its unit. The page keeps their filters. */
+export const FOLDED_COLUMNS = ["score", "unit", "from"] as const satisfies readonly (keyof typeof columns)[];
+const foldBelow = (column: keyof typeof columns) => FOLDED_COLUMNS.some(folded => folded === column) ? "60" : undefined;
 
 type AssemblyLibraryTableProps = {
   filters?: ColumnFilters;
@@ -68,16 +69,7 @@ type AssemblyLibraryTableProps = {
   loadAssembly: (assemblyId: string) => Promise<EstimateAssemblyDetail>;
 };
 
-function formatDate(dateIso: string) {
-  const parsed = new Date(dateIso);
-  if (Number.isNaN(parsed.getTime())) return "-";
-  const day = String(parsed.getDate()).padStart(2, "0");
-  const month = String(parsed.getMonth() + 1).padStart(2, "0");
-  const year = parsed.getFullYear();
-  return `${day}/${month}/${year}`;
-}
-
-function formatNumber(value: number | null | undefined, fallback = "-") {
+function formatNumber(value: number | null | undefined, fallback = "—") {
   if (value === null || value === undefined) return fallback;
   return new Intl.NumberFormat("fr-FR", {
     maximumFractionDigits: 2,
@@ -118,13 +110,13 @@ function formatContentCount(lineCount: number, memberCount: number) {
 
 /** The ouvrage's direct cost for one unit, « 47,14 € / ml ». */
 function formatDirectCost(assembly: EstimateAssemblySummary) {
-  if (assembly.directCostCents === undefined) return "-";
+  if (assembly.directCostCents === undefined) return "—";
   const unit = assembly.unit?.trim();
   return unit ? `${formatCurrency(assembly.directCostCents)} / ${displayUnit(unit)}` : formatCurrency(assembly.directCostCents);
 }
 
 function formatLinesWithoutReferencePrice(count: number) {
-  return `${count} sans prix de référence`;
+  return `${count} sans prix`;
 }
 
 function formatLegacyGeneratedText(value: string) {
@@ -140,6 +132,7 @@ function formatLegacyGeneratedText(value: string) {
 type AssemblyContentPreviewProps = {
   assembly: EstimateAssemblySummary;
   detail: EstimateAssemblyDetail | undefined;
+  description: string;
   laborRoles: EstimateAssemblyLaborRole[];
   supplyTypes?: EstimateAssemblySupplyType[];
   isLoading: boolean;
@@ -147,93 +140,70 @@ type AssemblyContentPreviewProps = {
   onRetry: () => void;
 };
 
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-1">
+      <dt className="typo-meta">{label}</dt>
+      <dd className="typo-data font-medium text-foreground">{children}</dd>
+    </div>
+  );
+}
+
 function AssemblyContentPreview({
   assembly,
   laborRoles,
   supplyTypes,
   detail,
+  description,
   isLoading,
   error,
   onRetry,
 }: AssemblyContentPreviewProps) {
-
+  const review = assembly.review;
   return (
-    <div className={reading.libraryPreview}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <p className={reading.panelTitle}>
-          Contenu de l&apos;ouvrage
+    <div className="grid min-w-0 gap-4">
+      {description ? <p className="max-w-prose text-sm whitespace-pre-wrap text-muted-foreground">{description}</p> : null}
+      <dl className="flex flex-wrap gap-x-8 gap-y-2">
+        <Fact label="Référence">{detail?.referenceCode ?? assembly.referenceCode ?? assembly.id.slice(0, 8)}</Fact>
+        <Fact label="Coût direct">{formatCurrency(detail?.directCostCents ?? assembly.directCostCents)}</Fact>
+        <Fact label="Temps MO total">
+          {formatNumber(detail ? previewLaborHours(detail) : assembly.averageTimeHours, "0")} h
+        </Fact>
+        <Fact label="Prix cible">{formatAssemblyTargetPrice(detail?.targetPriceCents ?? assembly.targetPriceCents)}</Fact>
+        <Fact label="Note interne">{review?.score != null ? review.score + "/10" : "—"}</Fact>
+        <Fact label="Créé le">{formatDay(assembly.createdAt)}</Fact>
+      </dl>
+      {review?.note ? (
+        <p className="max-w-prose text-sm whitespace-pre-wrap">
+          <span className="text-muted-foreground">Commentaire interne · </span>{review.note}
         </p>
-        <Badge variant="outline">
-          {formatContentCount(
-            detail?.items.length ?? assembly.itemCount,
-            detail?.members?.length ?? assembly.memberCount ?? 0
-          )}
-        </Badge>
-      </div>
+      ) : null}
 
-      <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-control border border-border bg-surface px-4 py-2">
-          <span className="text-xs text-muted-foreground">Référence</span>
-          <p className="mt-1 font-mono text-sm font-semibold text-foreground">
-            {detail?.referenceCode ?? assembly.referenceCode ?? assembly.id.slice(0, 8)}
-          </p>
-        </div>
-        <div className="rounded-control border border-border bg-surface px-4 py-2">
-          <span className="text-xs text-muted-foreground">Coût direct</span>
-          <p className="mt-1 text-sm font-semibold text-foreground">
-            {formatCurrency(detail?.directCostCents ?? assembly.directCostCents)}
-          </p>
-        </div>
-        <div className="rounded-control border border-border bg-surface px-4 py-2">
-          <span className="text-xs text-muted-foreground">Temps MO total</span>
-          <p className="mt-1 text-sm font-semibold text-foreground">
-            {formatNumber(detail ? previewLaborHours(detail) : assembly.averageTimeHours, "0")} h
-          </p>
-        </div>
-        <div className="rounded-control border border-border bg-surface px-4 py-2">
-          <span className="text-xs text-muted-foreground">Prix cible</span>
-          <p className="mt-1 text-sm font-semibold text-foreground">
-            {formatAssemblyTargetPrice(
-              detail?.targetPriceCents ?? assembly.targetPriceCents
-            )}
-          </p>
-        </div>
-      </div>
-
-      {detail ? <AssemblyCostGapNotice assembly={detail} className="mb-4" /> : null}
+      {detail ? <AssemblyCostGapNotice assembly={detail} /> : null}
 
       {!isLoading && !error && detail?.members?.length ? (
-        <div
-          className={reading.previewTableFrame}
-          role="region"
-          aria-label={`Sous-ouvrages de ${assembly.name}`}
-          tabIndex={0}
-        >
-          <table className={reading.libraryTable} role="table">
-            <thead role="rowgroup">
-              <tr role="row">
-                <th scope="col" role="columnheader">Sous-ouvrage</th>
-                <th scope="col" role="columnheader">Référence</th>
-                <th scope="col" role="columnheader">Quantité</th>
-                <th scope="col" role="columnheader">Coût intégré</th>
+        <RegisterTableScroll label={`Sous-ouvrages de ${assembly.name}`}>
+          <table className="register-table" data-register="atelier">
+            <thead>
+              <tr>
+                <th scope="col">Sous-ouvrage</th>
+                <th scope="col">Référence</th>
+                <th scope="col" data-figure>Quantité</th>
+                <th scope="col" data-figure>Coût intégré</th>
               </tr>
             </thead>
-            <tbody role="rowgroup">
+            <tbody>
               {[...detail.members]
                 .sort((first, second) => first.position - second.position)
                 .map((member) => (
-                  <tr className={`${reading.libraryRow} ${reading.previewRow}`} key={member.id} role="row">
-                    <td role="cell" className="font-semibold text-foreground">
+                  <tr key={member.id}>
+                    <td className="min-w-64 py-1 font-medium whitespace-normal text-foreground">
                       <ComponentKind kit /> {member.child_assembly?.name ?? "Ouvrage indisponible"}
                       <KitContents id={member.child_assembly_id} laborRoles={laborRoles} />
                     </td>
-                    <td role="cell" data-label="Référence" className="font-mono">
-                      {member.child_assembly?.reference_code ?? "-"}
-                    </td>
-                    <td role="cell" data-label="Quantité" className="font-mono">
-                      {formatNumber(member.quantity, "0")}
-                    </td>
-                    <td role="cell" data-label="Coût intégré" className="text-right font-mono font-semibold">
+                    <td className="font-mono">{member.child_assembly?.reference_code ?? "—"}</td>
+                    <td data-figure>{formatNumber(member.quantity, "0")}</td>
+                    <td data-figure>
                       {formatCurrency(
                         quantityAmountCents(member.quantity, member.child_assembly?.ds_cents ?? 0)
                       )}
@@ -242,53 +212,37 @@ function AssemblyContentPreview({
                 ))}
             </tbody>
           </table>
-        </div>
+        </RegisterTableScroll>
       ) : null}
 
-
       {isLoading ? (
-        <div
-          className="rounded-control border border-border bg-surface px-4 py-6 text-sm text-muted-foreground"
-          role="status"
-        >
-          Chargement du contenu…
-        </div>
+        <LoadingState label="Chargement du contenu…" className="justify-start py-2" />
       ) : error ? (
-        <Alert variant="danger">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <span>{error}</span>
-            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-              Réessayer
-            </Button>
-          </div>
+        <Alert variant="danger" action={<Button variant="outline" size="sm" onClick={onRetry}>Réessayer</Button>}>
+          {error}
         </Alert>
       ) : detail?.items.length ? (
-        <div
-          className={reading.previewTableFrame}
-          role="region"
-          aria-label={`Lignes de ${assembly.name}`}
-          tabIndex={0}
-        >
-          <table className={reading.libraryTable} role="table">
-            <thead role="rowgroup">
-              <tr role="row">
-                <th scope="col" role="columnheader">Désignation</th>
-                <th scope="col" role="columnheader">Type</th>
-                <th scope="col" role="columnheader">Unité</th>
-                <th scope="col" role="columnheader">Qté</th>
-                <th scope="col" role="columnheader">H MO</th>
-                <th scope="col" role="columnheader">Coût unitaire</th>
-                <th scope="col" role="columnheader">Rôle MO</th>
-                <th scope="col" role="columnheader">K FO</th>
-                <th scope="col" role="columnheader">K MO</th>
+        <RegisterTableScroll label={`Lignes de ${assembly.name}`}>
+          <table className="register-table" data-register="atelier">
+            <thead>
+              <tr>
+                <th scope="col">Désignation</th>
+                <th scope="col">Type</th>
+                <th scope="col">Unité</th>
+                <th scope="col" data-figure>Qté</th>
+                <th scope="col" data-figure>H MO</th>
+                <th scope="col" data-figure>Coût unitaire</th>
+                <th scope="col">Rôle MO</th>
+                <th scope="col" data-figure>K FO</th>
+                <th scope="col" data-figure>K MO</th>
               </tr>
             </thead>
-            <tbody role="rowgroup">
+            <tbody>
               {[...detail.items]
                 .sort((first, second) => first.position - second.position)
                 .map((item) => (
-                  <tr className={`${reading.libraryRow} ${reading.previewRow}`} key={item.id} role="row">
-                    <td role="cell" className="font-medium text-foreground">
+                  <tr key={item.id}>
+                    <td className="min-w-64 py-1 font-medium whitespace-normal text-foreground">
                       <AssemblyIllustration className="mr-2 inline-block h-8 w-10" title={item.title} type={item.cost_type} />
                       {item.cost_type === "material" && <ComponentKind />}{" "}
                       <ProductEditLink productId={item.product_id}>{formatLegacyGeneratedText(item.title)}</ProductEditLink>
@@ -309,15 +263,15 @@ function AssemblyContentPreview({
                         </span>
                       ) : null}
                     </td>
-                    <td role="cell" data-label="Type">
+                    <td>
                       {formatCostType(item.cost_type)}
                       {item.cost_type !== "labor" && supplyTypes && <span className="block text-xs text-info">{supplyTypes.find((family) => family.id === item.supply_type_id)?.name ?? "Non classé"}</span>}
                     </td>
-                    <td role="cell" data-label="Unité">{displayUnit(item.unit?.trim()) || "-"}</td>
-                    <td role="cell" data-label="Qté" className="font-mono">
+                    <td>{displayUnit(item.unit?.trim()) || "—"}</td>
+                    <td data-figure>
                       {formatNumber(item.default_quantity)}
                     </td>
-                    <td role="cell" data-label="H MO" className="font-mono">
+                    <td data-figure>
                       {`${formatNumber(
                         typeof item.h_mo === "number"
                           ? item.h_mo
@@ -326,29 +280,27 @@ function AssemblyContentPreview({
                             : 0,
                       )} h`}
                     </td>
-                    <td role="cell" data-label="Coût unitaire" className="font-mono">
+                    <td data-figure>
                       {(item.linked_article && !item.linked_article.has_reference_price) || isArticleToChooseLine(item)
                         ? "Sans prix"
                         : formatCurrency(item.unit_cost_ht_cents)}
                     </td>
-                    <td role="cell" data-label="Rôle MO">
+                    <td>
                       <LaborRate roles={laborRoles} id={item.labor_role_id} />
                     </td>
-                    <td role="cell" data-label="K FO" className="font-mono">
+                    <td data-figure>
                       {formatNumber(item.k_fo, "1")}
                     </td>
-                    <td role="cell" data-label="K MO" className="font-mono">
+                    <td data-figure>
                       {formatNumber(item.k_mo, "1")}
                     </td>
                   </tr>
                 ))}
             </tbody>
           </table>
-        </div>
+        </RegisterTableScroll>
       ) : (
-        <div className="rounded-control border border-dashed border-border-strong bg-surface px-4 py-6 text-sm text-muted-foreground">
-          Cet ouvrage ne contient aucune ligne directe.
-        </div>
+        <p className="text-sm text-muted-foreground">Cet ouvrage ne contient aucune ligne directe.</p>
       )}
     </div>
   );
@@ -432,200 +384,161 @@ export function AssemblyLibraryTable({
   }
 
   return (
-    <div
-      className={cn(reading.libraryViewport, reading.assemblyViewport)}
-      role="region"
-      aria-label="Bibliothèque d'ouvrages"
-      tabIndex={0}
-    >
-      <table className={reading.libraryTable} role="table">
-        <thead role="rowgroup">
-          <tr role="row">
-            {(Object.keys(columns) as (keyof typeof columns)[]).map(column =>
-              <th key={column} scope="col" role="columnheader">
-                {onFilter ? <AssemblyColumnFilter column={column} filters={filters} onFilter={onFilter} /> : columns[column]}
-              </th>)}
-            <th scope="col" role="columnheader">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          {assemblies.length === 0 ? (
-            <EmptyTableRow
-              colSpan={11}
-              icon={<BoxesIcon />}
-              title={hasQuery ? "Aucun ouvrage correspondant" : <UiText value="Aucun ouvrage disponible" />}
-              description={hasQuery ? "Modifiez la recherche ou retirez un filtre." :
-                <UiText value="Créez un ouvrage pour réutiliser un groupe de lignes dans vos chiffrages." />}
-            />
-          ) : (
-            assemblies.map((assembly) => {
-              const review = assembly.review;
-              const checks = review ? [review.composition, review.prices, review.time].filter(Boolean).length : 0;
-              const description = formatLegacyGeneratedText(assembly.description?.trim() || "");
-              const isBusy = busyAssemblyId !== null;
-              const edit = () => onEdit(assembly);
-              const code = assembly.referenceCode?.trim();
-              const isExpanded = expandedIds.has(assembly.id);
-              const detail =
-                refreshedAssemblies?.[assembly.id] ?? detailById[assembly.id];
-              const isLoadingDetail = loadingIds.has(assembly.id);
-              const loadError = loadErrorById[assembly.id];
-              const previewId = "assembly-preview-" + assembly.id;
-              const lineCost = assemblyCostGap(assembly);
-              return (
-                <Fragment key={assembly.id}>
-                  <tr className={reading.libraryRow} role="row">
-                    <td role="cell">
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          onClick={() => toggleAssembly(assembly)}
-                          aria-controls={previewId}
-                          aria-expanded={isExpanded}
-                          aria-label={
-                            isExpanded
-                              ? "Masquer le contenu de " + assembly.name
-                              : "Afficher le contenu de " + assembly.name
-                          }
-                        >
-                          <ChevronRightIcon
-                            aria-hidden="true"
-                            className={cn(
-                              "transition-transform motion-reduce:transition-none",
-                              isExpanded && "rotate-90"
-                            )}
-                          />
-                        </Button>
-                        <EditCellButton disabled={isBusy} onClick={edit} className="font-semibold text-foreground">
-                          {assembly.name}
-                        </EditCellButton>
-                      </div>
-                    </td>
-                    <td role="cell" data-label="Code" className="font-mono text-xs">
-                      {code ? (
-                        <EditCellButton disabled={isBusy} onClick={edit} className="line-clamp-2 font-mono text-xs">
-                          {code}
-                        </EditCellButton>
-                      ) : "-"}
-                    </td>
-                    <td role="cell" data-label="Statut">
-                      {review && <Badge variant={review.state === "validated" ? "success" : review.state === "review" ? "warning" : "neutral"} size="sm">
-                        {reviewLabels[review.state]}
-                      </Badge>}
-                    </td>
-                    <td role="cell" data-label="Fiabilité">
-                      {review && (awaitingReview(review) && onReview ?
-                        <Button type="button" variant="link" size="xs" className="px-0" onClick={() => onReview(assembly)}
-                          aria-label={"Fiabilité de " + assembly.name}>
-                          {checks}/3 · Vérifier
-                        </Button> : review.state === "legacy" ? "—" : checks + "/3")}
-                      {review?.state === "review" && checks > 0 && checks < 3 &&
-                        <p className="text-xs text-warning">À vérifier · {pendingAssemblyControls(review)}</p>}
-                      {awaitingReview(review) && !!review?.issues.length &&
-                        <p className="text-xs text-warning" title={review.issues.join("\n")}>
-                          {review.issues.length} {review.issues.length === 1 ? "alerte" : "alertes"}
-                        </p>}
-                    </td>
-                    <td role="cell" data-label="Note">
-                      <div className="flex items-center gap-1 whitespace-nowrap tabular-nums">
-                        {review?.score != null ? review.score + "/10" : "—"}
-                        {review?.note && <Tooltip>
-                          <TooltipTrigger render={<Button variant="ghost" size="icon-xs" aria-label={"Commentaire interne de " + assembly.name}
-                            onClick={() => setComment({ name: assembly.name, text: review.note })} />}>
-                            <MessageSquareTextIcon aria-hidden="true" className="size-4 text-info" />
-                          </TooltipTrigger>
-                          <TooltipContent><span className="line-clamp-6 whitespace-pre-wrap break-words">{review.note}</span></TooltipContent>
-                        </Tooltip>}
-                      </div>
-                    </td>
-                    <td role="cell" data-label="Unité">{displayUnit(assembly.unit?.trim()) || "-"}</td>
-                    <td role="cell" data-label="Coût direct" className="tabular-nums whitespace-nowrap">
-                      {formatDirectCost(assembly)}
-                      {lineCost !== null && <p className="text-xs text-warning">Lignes : {formatCurrency(lineCost)}</p>}
-                      {awaitingReview(assembly.review) && !!assembly.review?.issues.length && <p className="text-xs text-warning">À compléter</p>}
-                    </td>
-                    <td role="cell" data-label="Contenu">
-                      {formatContentCount(assembly.itemCount, assembly.memberCount ?? 0)}
-                      {assembly.itemsWithoutReferencePrice ? (
-                        <Badge variant="warning" size="sm" className="ml-2">
-                          {formatLinesWithoutReferencePrice(assembly.itemsWithoutReferencePrice)}
-                        </Badge>
-                      ) : null}
-                    </td>
-                    <td role="cell" data-label="Description" className="text-foreground-secondary">
-                      <span className="line-clamp-1 max-w-44 text-xs" title={description}>{description || "—"}</span>
-                    </td>
-                    <td role="cell" data-label="Créé le" className="whitespace-nowrap">{formatDate(assembly.createdAt)}</td>
-                    <td role="cell">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          disabled={isBusy}
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Actions pour ${assembly.name}`}
+    <div className="register-table-frame">
+      <RegisterTableScroll label="Bibliothèque d'ouvrages" className="[--register-sticky-start:16rem]">
+        <table className="register-table">
+          <thead>
+            <tr>
+              {tableColumns.map(column =>
+                <th key={column} scope="col" data-figure={column === "min" ? "" : undefined}
+                  data-sticky={column === "name" ? "start" : undefined} data-fold-below={foldBelow(column)}>
+                  {onFilter ? <AssemblyColumnFilter column={column} filters={filters} onFilter={onFilter} /> : columns[column]}
+                </th>)}
+              <th scope="col" data-sticky="end">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {assemblies.length === 0 ? (
+              <EmptyTableRow
+                colSpan={tableColumns.length + 1}
+                icon={<BoxesIcon />}
+                title={hasQuery ? "Aucun ouvrage correspondant" : <UiText value="Aucun ouvrage disponible" />}
+                description={hasQuery ? "Modifiez la recherche ou retirez un filtre." : undefined}
+              />
+            ) : (
+              assemblies.map((assembly) => {
+                const review = assembly.review;
+                const checks = review ? [review.composition, review.prices, review.time].filter(Boolean).length : 0;
+                const isBusy = busyAssemblyId !== null;
+                const edit = () => onEdit(assembly);
+                const code = assembly.referenceCode?.trim();
+                const isExpanded = expandedIds.has(assembly.id);
+                const detail =
+                  refreshedAssemblies?.[assembly.id] ?? detailById[assembly.id];
+                const isLoadingDetail = loadingIds.has(assembly.id);
+                const loadError = loadErrorById[assembly.id];
+                const previewId = "assembly-preview-" + assembly.id;
+                const lineCost = assemblyCostGap(assembly);
+                return (
+                  <Fragment key={assembly.id}>
+                    <tr>
+                      <td data-sticky="start" className="w-full max-w-0 min-w-64">
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => toggleAssembly(assembly)}
+                            aria-controls={previewId}
+                            aria-expanded={isExpanded}
+                            aria-label={
+                              isExpanded
+                                ? "Masquer le contenu de " + assembly.name
+                                : "Afficher le contenu de " + assembly.name
+                            }
+                          >
+                            <ChevronRightIcon
+                              aria-hidden="true"
+                              className={cn(
+                                "transition-transform motion-reduce:transition-none",
+                                isExpanded && "rotate-90"
+                              )}
                             />
-                          }
-                        >
-                          <EllipsisIcon aria-hidden="true" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-64">
-                          <DropdownMenuItem onSelect={edit}>
-                            <PencilIcon aria-hidden="true" />
-                            Éditer
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => onRename(assembly)}>
-                            <TypeIcon aria-hidden="true" />
-                            Renommer
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => onDuplicate(assembly)}>
-                            <CopyIcon aria-hidden="true" />
-                            Dupliquer
-                          </DropdownMenuItem>
-                          {onDecline ? (
-                            <DropdownMenuItem onSelect={() => onDecline(assembly)}>
-                              <LayersIcon aria-hidden="true" />
-                              Décliner sur d’autres dimensions
-                            </DropdownMenuItem>
-                          ) : null}
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem variant="destructive" onSelect={() => onDelete(assembly)}>
-                            <Trash2Icon aria-hidden="true" />
-                            Supprimer
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </td>
-                  </tr>
-                  {isExpanded ? (
-                    <tr id={previewId} className={reading.libraryExpanded} role="row">
-                      <td colSpan={11} role="cell">
-                        {description && <p className="mb-4 max-w-prose whitespace-pre-wrap text-sm text-muted-foreground">{description}</p>}
-                        <AssemblyContentPreview
-                          assembly={assembly}
-                          laborRoles={laborRoles}
-                          supplyTypes={supplyTypes}
-                          detail={detail}
-                          isLoading={isLoadingDetail}
-                          error={loadError}
-                          onRetry={() => void loadAssemblyDetail(assembly.id)}
+                          </Button>
+                          {/* Two lines: the size at the end of the name (« DN15 ») tells the kits of a family apart. */}
+                          <EditCellButton disabled={isBusy} onClick={edit} className="line-clamp-2 h-auto font-medium text-foreground">
+                            {assembly.name}
+                          </EditCellButton>
+                        </div>
+                      </td>
+                      <td>
+                        {code ? (
+                          <EditCellButton disabled={isBusy} onClick={edit} className="max-w-36 truncate font-mono text-xs whitespace-nowrap">
+                            {code}
+                          </EditCellButton>
+                        ) : "—"}
+                      </td>
+                      <td>
+                        {review && <Badge variant={review.state === "validated" ? "success" : review.state === "review" ? "warning" : "neutral"} size="sm">
+                          {reviewLabels[review.state]}
+                        </Badge>}
+                      </td>
+                      <td>
+                        {review && (awaitingReview(review) && onReview ?
+                          <Button type="button" variant="link" size="xs" className="px-0" onClick={() => onReview(assembly)}
+                            aria-label={"Fiabilité de " + assembly.name}>
+                            {checks}/3 · Vérifier
+                          </Button> : review.state === "legacy" ? "—" : checks + "/3")}
+                      </td>
+                      <td data-fold-below={foldBelow("score")}>
+                        <div className="flex items-center gap-1 tabular-nums">
+                          {review?.score != null ? review.score + "/10" : "—"}
+                          {review?.note && <Tooltip>
+                            <TooltipTrigger render={<Button variant="ghost" size="icon-xs" aria-label={"Commentaire interne de " + assembly.name}
+                              onClick={() => setComment({ name: assembly.name, text: review.note })} />}>
+                              <MessageSquareTextIcon aria-hidden="true" className="size-4 text-info" />
+                            </TooltipTrigger>
+                            <TooltipContent><span className="line-clamp-6 whitespace-pre-wrap break-words">{review.note}</span></TooltipContent>
+                          </Tooltip>}
+                        </div>
+                      </td>
+                      <td data-fold-below={foldBelow("unit")}>{displayUnit(assembly.unit?.trim()) || "—"}</td>
+                      <td data-figure>
+                        {formatDirectCost(assembly)}
+                        {lineCost !== null && <p className="text-warning">Lignes : {formatCurrency(lineCost)}</p>}
+                      </td>
+                      <td>
+                        {formatContentCount(assembly.itemCount, assembly.memberCount ?? 0)}
+                        {assembly.itemsWithoutReferencePrice ? (
+                          <span className="block text-xs text-warning">
+                            {formatLinesWithoutReferencePrice(assembly.itemsWithoutReferencePrice)}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td data-fold-below={foldBelow("from")} className="tabular-nums">{formatDay(assembly.createdAt)}</td>
+                      <td data-sticky="end" className="text-end">
+                        <RowActionsMenu
+                          name={assembly.name}
+                          disabled={isBusy}
+                          actions={[
+                            { label: "Éditer", icon: <PencilIcon />, onSelect: edit },
+                            { label: "Renommer", icon: <TypeIcon />, onSelect: () => onRename(assembly) },
+                            { label: "Dupliquer", icon: <CopyIcon />, onSelect: () => onDuplicate(assembly) },
+                            onDecline && {
+                              label: "Décliner sur d’autres dimensions", icon: <LayersIcon />, onSelect: () => onDecline(assembly),
+                            },
+                            { label: "Supprimer", icon: <Trash2Icon />, destructive: true, onSelect: () => onDelete(assembly) },
+                          ]}
                         />
                       </td>
                     </tr>
-                  ) : null}
-                </Fragment>
-              );
-            })
-          )}
-        </tbody>
-      </table>
+                    {isExpanded ? (
+                      <tr id={previewId}>
+                        <td colSpan={tableColumns.length + 1} className="bg-surface py-4 whitespace-normal">
+                          <AssemblyContentPreview
+                            assembly={assembly}
+                            description={formatLegacyGeneratedText(assembly.description?.trim() || "")}
+                            laborRoles={laborRoles}
+                            supplyTypes={supplyTypes}
+                            detail={detail}
+                            isLoading={isLoadingDetail}
+                            error={loadError}
+                            onRetry={() => void loadAssemblyDetail(assembly.id)}
+                          />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </RegisterTableScroll>
       {comment && <Dialog open onOpenChange={open => { if (!open) setComment(null); }}>
-        <DialogContent>
+        <DialogContent size="md">
           <DialogTitle>Commentaire interne</DialogTitle>
           <DialogDescription>{comment.name}</DialogDescription>
           <p className="max-h-[60dvh] overflow-auto whitespace-pre-wrap break-words text-sm">{comment.text}</p>

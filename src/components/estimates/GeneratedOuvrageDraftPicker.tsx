@@ -94,7 +94,7 @@ function GeneratedOuvrageDraftPickerSession({
       const existing = cursor ? itemsRef.current : [];
       const existingIds = new Set(existing.map((item) => item.draftId));
       if (result.data.items.some((item) => existingIds.has(item.draftId))) {
-        throw new Error("La liste a changé. Actualisez-la pour reprendre un brouillon.");
+        throw new Error("La liste a changé. Actualisez-la.");
       }
       const items = [...existing, ...result.data.items];
       itemsRef.current = items;

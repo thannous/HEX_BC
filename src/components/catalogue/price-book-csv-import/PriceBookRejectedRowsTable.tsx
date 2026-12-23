@@ -1,5 +1,6 @@
 "use client";
 
+import { RegisterTableScroll } from "@/components/ui/register-card";
 import type { PriceBookValidationResult } from "@/lib/catalogue/csv-import";
 
 export function PriceBookRejectedRowsTable({
@@ -12,17 +13,14 @@ export function PriceBookRejectedRowsTable({
   }
 
   return (
-    <section data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface">
-      <div className="border-b border-border px-card py-section-y">
-        <h3 className="text-sm font-semibold text-foreground">Synthèse des lignes à corriger</h3>
-        <p className="mt-1 text-xs text-muted-foreground">Ligne et motif de correction.</p>
-      </div>
+    <section className="min-w-0 border-t border-border-subtle pt-4">
+      <h3 className="text-sm font-semibold text-foreground">Synthèse des lignes à corriger</h3>
 
-      <div className="table-scroll relative overflow-x-auto" role="region" aria-label="Lignes à corriger" tabIndex={0}>
-        <table className="data-table">
+      <RegisterTableScroll label="Lignes à corriger" className="mt-2">
+        <table className="register-table [--register-table-edge:0px]" data-register="atelier">
           <thead>
             <tr>
-              <th scope="col">Ligne</th>
+              <th scope="col" data-figure>Ligne</th>
               <th scope="col">Code</th>
               <th scope="col">Motif</th>
               <th scope="col">Suggestion</th>
@@ -31,18 +29,18 @@ export function PriceBookRejectedRowsTable({
           <tbody>
             {validation.rejectedRows.slice(0, 200).map((row) => (
               <tr key={`${row.lineNumber}-${row.errorCode}-${row.reason}`}>
-                <td>{row.lineNumber}</td>
+                <td data-figure>{row.lineNumber}</td>
                 <td>{row.errorCode}</td>
-                <td>{row.reason}</td>
-                <td>{row.suggestedFix ?? "-"}</td>
+                <td className="min-w-56 py-1 whitespace-normal">{row.reason}</td>
+                <td className="min-w-56 py-1 whitespace-normal">{row.suggestedFix ?? "—"}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </RegisterTableScroll>
 
       {validation.rejectedRowsCount > 200 ? (
-        <div className="border-t border-border px-card py-section-y text-xs text-muted-foreground">
+        <div className="border-t border-border-subtle pt-2 text-xs text-muted-foreground">
           Liste tronquée aux 200 premières lignes à corriger.
         </div>
       ) : null}

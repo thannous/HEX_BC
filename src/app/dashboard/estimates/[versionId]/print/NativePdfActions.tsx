@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { nativePdfUrl, type EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
 
 type Props = { versionId: string; revision: number; layout?: EstimatePdfLayoutOptions };
+type Emphasis = "primary" | "outline";
 
 export function NativePdfPreview(props: Readonly<Required<Props>>) {
   return <iframe
@@ -14,10 +15,11 @@ export function NativePdfPreview(props: Readonly<Required<Props>>) {
   />;
 }
 
-export function NativePdfActions({ versionId, revision, layout }: Readonly<Props>) {
+/** `emphasis`: « primary » where the PDF is the page's action, « outline » beside another one. */
+export function NativePdfActions({ versionId, revision, layout, emphasis = "primary" }: Readonly<Props & { emphasis?: Emphasis }>) {
   const pdf = nativePdfUrl({ versionId, revision, layout });
   return <>
-    <a className={buttonVariants({ variant: "primary", size: "md" })} href={pdf + "&download=1"}>
+    <a className={buttonVariants({ variant: emphasis, size: "md" })} href={pdf + "&download=1"}>
       <DownloadIcon aria-hidden="true" />Télécharger le PDF
     </a>
     {layout ? (

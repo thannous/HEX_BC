@@ -171,7 +171,7 @@ export async function EstimateV3PrintPage({
   if (!draft && !issuedCopy) {
     return (
       <Alert variant="warning" className="mx-auto my-8 max-w-5xl">
-        <AlertTitle>La copie émise de ce devis ne peut pas être vérifiée : son document client n’est pas imprimé.</AlertTitle>
+        <AlertTitle>Copie émise non vérifiable : le document client n’est pas imprimé.</AlertTitle>
       </Alert>
     );
   }

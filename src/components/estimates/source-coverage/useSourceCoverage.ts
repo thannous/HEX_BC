@@ -37,7 +37,7 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
   function invalidatePreview() { setPreview(null); setHumanVerified(false); }
   function persist(command: CoverageCommand | null) {
     try { saveCoverageIntent(scope, command); pendingRef.current = command; setPending(command); setStorageError(null); return true; }
-    catch { setStorageError("La reprise ne peut pas être conservée dans cet onglet. Réactivez le stockage de session puis réessayez. Aucune nouvelle demande ne sera envoyée sans conservation de son intention."); return false; }
+    catch { setStorageError("Cet onglet ne garde pas les demandes. Autorisez le stockage du navigateur, puis réessayez."); return false; }
   }
   function accept(next: CoverageWorkspace, mode: "replace" | "list" | "history" = "replace") {
     if (next.versionId !== scope.versionId || next.projectId !== workspaceRef.current.projectId) throw new Error("La réponse concerne un autre chiffrage.");
@@ -70,7 +70,7 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
     } finally {
       clearTimeout(timer);
       if (operation.current === controller) {
-        if (timedOut) { setPreview(null); setHumanVerified(false); setWorkspaceUnavailable(true); setFailure({ message: "Le délai de réponse est dépassé. Si un enregistrement était en cours, reprenez la même intention pour vérifier son résultat.", code: null }); }
+        if (timedOut) { setPreview(null); setHumanVerified(false); setWorkspaceUnavailable(true); setFailure({ message: "Pas de réponse à temps. Reprenez la demande pour connaître son résultat.", code: null }); }
         operation.current = null; setBusy(null);
       }
     }
@@ -112,12 +112,12 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
       const candidate = command ?? pendingRef.current;
       if (!candidate) return;
       const next = coverageCanonicalRequestSchema.parse(candidate);
-      if (command && pendingRef.current) throw new Error("Une intention attend son résultat. Reprenez-la ou abandonnez-la explicitement avant une autre action.");
+      if (command && pendingRef.current) throw new Error("Une demande attend son résultat. Reprenez-la ou abandonnez-la d’abord.");
       if (!persist(next)) return;
       setPreview(null);
       const result = await coverageJson(commandPath(endpoint, next), coverageMutationResultSchema, signal, next.request);
       if (!current()) return;
-      if (JSON.stringify(result.receipt.canonicalRequest) !== JSON.stringify(next)) throw new Error("Le reçu ne correspond pas à la demande conservée. Reprenez la même intention.");
+      if (JSON.stringify(result.receipt.canonicalRequest) !== JSON.stringify(next)) throw new Error("Résultat différent de la demande. Reprenez-la.");
       setReceipt(result);
       persist(null);
       const query = new URLSearchParams({ limit: "20" });
@@ -136,7 +136,7 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
       if (selected && !unknownCreate) query.set("requirementId", selected);
       const next = await coverageJson(`${endpoint}?${query}`, coverageWorkspaceSchema, signal);
       if (!current()) return;
-      if (next.receipt && (!saved || JSON.stringify(next.receipt.canonicalRequest) !== JSON.stringify(saved))) throw new Error("Le reçu retrouvé ne correspond pas à la demande conservée. La reprise n’a pas été effacée.");
+      if (next.receipt && (!saved || JSON.stringify(next.receipt.canonicalRequest) !== JSON.stringify(saved))) throw new Error("Résultat différent de la demande. Elle reste à reprendre.");
       accept(next);
       setReceipt(next.receipt ? { receipt: next.receipt, replayed: true } : null);
       persist(null);
@@ -148,7 +148,7 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
       setPreview(null);
       const value = await coverageJson(`${endpoint}/${requirementId}/preview`, coveragePreviewSchema, signal);
       if (!current()) return;
-      if (value.requirementId !== requirementId || value.requirementRevision !== workspaceRef.current.selectedRequirement?.revision || value.referenceRevision !== workspaceRef.current.referenceRevision) throw new Error("L’exigence ou la référence a changé. Actualisez avant de préparer une décision.");
+      if (value.requirementId !== requirementId || value.requirementRevision !== workspaceRef.current.selectedRequirement?.revision || value.referenceRevision !== workspaceRef.current.referenceRevision) throw new Error("L’exigence ou la référence a changé. Actualisez avant de décider.");
       setPreview(value);
     });
   }
@@ -170,7 +170,7 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
   }
   function retryStorage() {
     try { const value = readCoverageIntent(scope); pendingRef.current = value; setPending(value); setStorageError(null); }
-    catch { setStorageError("La reprise conservée est illisible ou le stockage est indisponible. Aucun POST n’a été envoyé."); }
+    catch { setStorageError("Demande conservée illisible. Rien n’a été envoyé."); }
   }
   useEffect(() => {
     let disposed = false;

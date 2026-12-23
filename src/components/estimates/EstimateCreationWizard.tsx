@@ -164,15 +164,8 @@ export function EstimateCreationWizard({
       <section className="journey-panel" aria-labelledby={stepHeadingId}>
         <header className="journey-panel-heading">
           <h2 id={stepHeadingId}>{STEPS[currentStep].label}</h2>
-          <span>
-            Étape {currentStep + 1} sur {STEPS.length}
-          </span>
         </header>
         <div className="journey-panel-body">
-          <p className="mb-6 text-sm text-muted-foreground">
-            {STEPS[currentStep].description}
-          </p>
-
           {currentStep === 0 && (
             <ProjectStep
               data={data}
@@ -204,7 +197,6 @@ export function EstimateCreationWizard({
               {currentStep > 0 && (
                 <Button
                   variant="outline"
-                  size="lg"
                   onClick={goBack}
                   disabled={isSubmitting}
                 >
@@ -220,7 +212,6 @@ export function EstimateCreationWizard({
                     render={
                       <Button
                         variant="ghost"
-                        size="lg"
                         onClick={handleQuickCreate}
                         disabled={isSubmitting}
                         aria-describedby={quickCreateHintId}
@@ -241,7 +232,6 @@ export function EstimateCreationWizard({
               {isLastStep ? (
                 <Button
                   variant="primary"
-                  size="lg"
                   onClick={handleSubmit}
                   disabled={isSubmitting}
                   aria-busy={isSubmitting || undefined}
@@ -261,7 +251,6 @@ export function EstimateCreationWizard({
               ) : (
                 <Button
                   variant="primary"
-                  size="lg"
                   onClick={goNext}
                   disabled={isSubmitting}
                 >

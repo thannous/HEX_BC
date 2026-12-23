@@ -344,7 +344,7 @@ armyTest("DOG05 study panel offers the import of a classified DPGF and marks it 
   const openStudyTools = async () => {
     await navigation.getByRole("link", /^Vue d’ensemble/).click();
     // The study's tools stay folded under the steps « Du plan au prix », whatever the step.
-    const tools = screen.getByText("Choisir la base du devis et les métrés", { exact: true });
+    const tools = screen.getByText("Base du devis et métrés", { exact: true });
     await tools.click();
     await expect(screen.getByRole("region", "Base du devis", { exact: true })).toBeVisible();
   };

@@ -16,7 +16,11 @@ import { PageLayout } from "@/components/layout/page-layout";
 import { PageTabs } from "@/components/layout/page-tabs";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
-import { Card } from "@/components/ui/card";
+import { NotFilled } from "@/components/ui/not-filled";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
+import { registerColumnTells } from "@/components/ui/register-columns";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
+import { plural } from "@/lib/text/plural";
 import { IconButton } from "@/components/ui/icon-button";
 import { TableFilterBar } from "@/components/TableFilterBar";
 import type { SortOption } from "@/components/TableFilterBar";
@@ -129,7 +133,6 @@ export default function SuppliersPage() {
   });
   const register = useCategoryCodes("supplier");
   const codes = register.data?.codes;
-  const columnCount = codes ? 7 : 6;
   const suppliers = useMemo(() => (suppliersResponse?.items ?? []).map(item => ({
     ...item, documentCode: codes?.["supplier:" + item.id] ?? "",
   })), [suppliersResponse, codes]);
@@ -262,19 +265,54 @@ export default function SuppliersPage() {
 
   const emptyTitle = suppliers.length === 0 ? "Aucun fournisseur" : "Aucun résultat";
   const emptyDescription = suppliers.length > 0
-    ? "Modifiez vos filtres pour voir plus de résultats."
+    ? undefined
     : canAdd ? undefined : "Un administrateur ou un ingénieur peut en ajouter.";
   const emptyIcon = suppliers.length === 0 ? <BriefcaseIcon /> : <SearchIcon />;
+
+  // A column nobody filled says nothing: read over the whole list, never over a search.
+  const shows = {
+    contact: registerColumnTells(suppliers.map((supplier) => supplier.contact_name)),
+    city: registerColumnTells(suppliers.map((supplier) => supplier.city)),
+    email: registerColumnTells(suppliers.map((supplier) => supplier.email)),
+    phone: registerColumnTells(suppliers.map((supplier) => supplier.phone)),
+  };
+  const columnCount = 2 + (codes ? 1 : 0) + Object.values(shows).filter(Boolean).length;
+
+  const supplierName = (supplier: Supplier) => canEditCatalogueRecord(access, supplier.created_by) ? (
+    <Button
+      type="button"
+      variant="link"
+      aria-label={`Modifier ${supplier.name}`}
+      className="min-h-11! justify-start text-start [font-size:inherit] font-semibold whitespace-normal text-foreground md:min-h-0! md:pointer-coarse:min-h-11!"
+      onClick={() => openEditForm(supplier)}
+    >
+      {supplier.name}
+    </Button>
+  ) : <span className="font-semibold text-foreground">{supplier.name}</span>;
+
+  const supplierActions = (supplier: Supplier) => {
+    if (!canEditCatalogueRecord(access, supplier.created_by)) {
+      return access ? <span className="text-xs text-muted-foreground">{SHARED_BASE_NOTE}</span> : null;
+    }
+    return (
+      <RowActionsMenu
+        name={supplier.name}
+        actions={[
+          { label: "Modifier", icon: <PencilIcon />, onSelect: () => openEditForm(supplier) },
+          { label: "Supprimer", icon: <TrashIcon />, destructive: true, onSelect: () => void onDelete(supplier) },
+        ]}
+      />
+    );
+  };
 
   const header = (
     <PageHeader
       title="Fournisseurs"
+      context={suppliers.length ? plural(suppliers.length, "fournisseur") : undefined}
       actions={
         <>
           {canAdd ? (
             <Button
-              size="lg"
-              className="min-h-11 flex-1 sm:flex-none"
               leftIcon={<PlusIcon aria-hidden="true" />}
               onClick={openCreateForm}
             >
@@ -283,8 +321,7 @@ export default function SuppliersPage() {
           ) : null}
           <IconButton
             variant="outline"
-            size="icon-lg"
-            className="size-11"
+            size="icon"
             label={isValidating ? "Actualisation en cours" : "Actualiser les fournisseurs"}
             disabled={isValidating}
             onClick={() => void mutate()}
@@ -362,7 +399,7 @@ export default function SuppliersPage() {
               />
               <ReferentielFormField
                 id="supplier-email"
-                label="Email"
+                label="E-mail"
                 name="email"
                 type="email"
                 inputMode="email"
@@ -457,19 +494,18 @@ export default function SuppliersPage() {
         </DialogContent>
       </Dialog>
 
-      <TableFilterBar
-        data={suppliers}
-        onDataChange={setDisplayedSuppliers}
-        search={{
-          placeholder: codes ? "Rechercher par nom, code ou ville…" : "Rechercher par nom ou ville…",
-          fields: ["name", "city", "documentCode"],
-        }}
-        sortOptions={SUPPLIERS_SORT_OPTIONS}
-        resultCountLabel="fournisseurs"
-        showResultCount
-      />
-
-      <Card className="overflow-hidden">
+      <RegisterCard flush aria-label="Fournisseurs">
+        <TableFilterBar
+          data={suppliers}
+          onDataChange={setDisplayedSuppliers}
+          search={{
+            placeholder: codes ? "Rechercher par nom, code ou ville…" : "Rechercher par nom ou ville…",
+            fields: ["name", "city", "documentCode"],
+          }}
+          sortOptions={SUPPLIERS_SORT_OPTIONS}
+          resultCountLabel="fournisseurs"
+          showResultCount={displayedSuppliers.length !== suppliers.length}
+        />
         <h2 className="sr-only" id="section-liste-des-fournisseurs">Liste des fournisseurs</h2>
         {loadError ? (
           <div className="p-4">
@@ -477,173 +513,100 @@ export default function SuppliersPage() {
           </div>
         ) : null}
 
-        <div className="xl:hidden" role="region" aria-labelledby="section-liste-des-fournisseurs">
+        <div className="md:hidden" role="region" aria-labelledby="section-liste-des-fournisseurs">
           {isLoading ? (
             <LoadingState label="Chargement des fournisseurs…" />
           ) : displayedSuppliers.length === 0 ? (
-            <EmptyState
-              variant="plain"
-              icon={emptyIcon}
-              title={emptyTitle}
-              description={emptyDescription}
-            />
+            <EmptyState variant="plain" icon={emptyIcon} title={emptyTitle} description={emptyDescription} />
           ) : (
-            <ul className="grid gap-4 p-4 sm:p-4 lg:grid-cols-2">
+            <ul className="divide-y divide-border-subtle">
               {displayedSuppliers.map((supplier) => (
-                <li
-                  key={supplier.id}
-                  className="min-w-0 rounded-control border border-border bg-surface p-4"
-                >
-                  <h3 className="break-words font-semibold text-foreground">{supplier.name}</h3>
-                  {supplier.documentCode && <code className="text-xs">{supplier.documentCode}</code>}
-                  {supplier.city || supplier.country ? (
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {[supplier.city, supplier.country].filter(Boolean).join(", ")}
-                    </p>
-                  ) : null}
-
-                  <div className="mt-4 space-y-2 text-sm empty:hidden">
-                    {supplier.contact_name ? (
-                      <p className="text-foreground-secondary">
-                        <span className="font-medium text-foreground">Contact :</span>{" "}
-                        {supplier.contact_name}
+                <li key={supplier.id} className="flex min-w-0 items-start gap-2 px-6 py-2">
+                  <div className="min-w-0 flex-1 py-2 text-sm">
+                    <h3 className="break-words">{supplierName(supplier)}</h3>
+                    {supplier.documentCode ? <p className="typo-data mt-1">{supplier.documentCode}</p> : null}
+                    {supplier.city || supplier.country ? (
+                      <p className="mt-1 text-muted-foreground">
+                        {[supplier.city, supplier.country].filter(Boolean).join(", ")}
                       </p>
                     ) : null}
+                    {supplier.contact_name ? <p className="mt-1 text-foreground-secondary">{supplier.contact_name}</p> : null}
                     {supplier.email ? (
-                      <a
-                        href={`mailto:${supplier.email}`}
-                        className="block break-all text-primary hover:underline"
-                      >
+                      <a href={`mailto:${supplier.email}`} className="mt-1 block break-all text-primary hover:underline">
                         {supplier.email}
                       </a>
                     ) : null}
                     {supplier.phone ? (
-                      <a
-                        href={`tel:${supplier.phone}`}
-                        className="block break-all text-primary hover:underline"
-                      >
+                      <a href={`tel:${supplier.phone}`} className="mt-1 block break-all text-primary hover:underline">
                         {supplier.phone}
                       </a>
                     ) : null}
                   </div>
-
-                  {canEditCatalogueRecord(access, supplier.created_by) ? (
-                    <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle pt-4">
-                      <Button
-                        variant="outline"
-                        size="md"
-                        aria-label={`Modifier ${supplier.name}`}
-                        onClick={() => openEditForm(supplier)}
-                      >
-                        Modifier
-                      </Button>
-                      <Button
-                        variant="danger"
-                        size="md"
-                        aria-label={`Supprimer ${supplier.name}`}
-                        onClick={() => void onDelete(supplier)}
-                      >
-                        Supprimer
-                      </Button>
-                    </div>
-                  ) : access ? (
-                    <p className="mt-4 border-t border-border-subtle pt-4 text-xs text-muted-foreground">
-                      {SHARED_BASE_NOTE}
-                    </p>
-                  ) : null}
+                  {supplierActions(supplier)}
                 </li>
               ))}
             </ul>
           )}
         </div>
 
-        <div
-          className="relative hidden overflow-x-auto xl:block"
-          role="region"
-          aria-label="Liste des fournisseurs"
-          tabIndex={0}
-        >
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Nom</th>
-                {codes && <th scope="col">Code</th>}
-                <th scope="col">Contact</th>
-                <th scope="col">Ville</th>
-                <th scope="col">Email</th>
-                <th scope="col">Téléphone</th>
-                <th scope="col" className="text-right">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
+        <div className="register-table-frame hidden md:block">
+          <RegisterTableScroll label="Liste des fournisseurs">
+            <table className="register-table" data-register="synthese">
+              <thead>
                 <tr>
-                  <td colSpan={columnCount} className="p-0">
-                    <LoadingState label="Chargement des fournisseurs…" />
-                  </td>
+                  <th scope="col">Nom</th>
+                  {codes && <th scope="col">Code</th>}
+                  {shows.contact && <th scope="col" data-fold-below="60">Contact</th>}
+                  {shows.city && <th scope="col">Ville</th>}
+                  {shows.email && <th scope="col">E-mail</th>}
+                  {shows.phone && <th scope="col" data-fold-below="60">Téléphone</th>}
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ) : displayedSuppliers.length === 0 ? (
-                <EmptyTableRow
-                  colSpan={columnCount}
-                  icon={emptyIcon}
-                  title={emptyTitle}
-                  description={emptyDescription}
-                />
-              ) : (
-                displayedSuppliers.map((supplier) => (
-                  <tr key={supplier.id}>
-                    <td className="font-semibold text-foreground">{supplier.name}</td>
-                    {codes && <td className="font-mono">{supplier.documentCode || "—"}</td>}
-                    <td>{supplier.contact_name ?? "-"}</td>
-                    <td>{supplier.city ?? "-"}</td>
-                    <td>
-                      {supplier.email ? (
-                        <a
-                          href={`mailto:${supplier.email}`}
-                          className="text-primary hover:underline"
-                        >
-                          {supplier.email}
-                        </a>
-                      ) : (
-                        "-"
-                      )}
-                    </td>
-                    <td>{supplier.phone ?? "-"}</td>
-                    <td className="text-right">
-                      {canEditCatalogueRecord(access, supplier.created_by) ? (
-                        <div className="flex items-center justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={`Modifier ${supplier.name}`}
-                            leftIcon={<PencilIcon aria-hidden="true" />}
-                            onClick={() => openEditForm(supplier)}
-                          >
-                            Modifier
-                          </Button>
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            aria-label={`Supprimer ${supplier.name}`}
-                            leftIcon={<TrashIcon aria-hidden="true" />}
-                            onClick={() => void onDelete(supplier)}
-                          >
-                            Supprimer
-                          </Button>
-                        </div>
-                      ) : access ? (
-                        <span className="text-xs text-muted-foreground">{SHARED_BASE_NOTE}</span>
-                      ) : null}
+              </thead>
+              <tbody>
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={columnCount} className="p-0">
+                      <LoadingState label="Chargement des fournisseurs…" />
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : displayedSuppliers.length === 0 ? (
+                  <EmptyTableRow colSpan={columnCount} icon={emptyIcon} title={emptyTitle} description={emptyDescription} />
+                ) : (
+                  displayedSuppliers.map((supplier) => (
+                    <tr key={supplier.id}>
+                      <td className="whitespace-normal">
+                        {supplierName(supplier)}
+                        {supplier.contact_name || supplier.phone ? (
+                          <p data-unfold-below="60" className="pb-2 text-xs text-muted-foreground">
+                            {[supplier.contact_name, supplier.phone].filter(Boolean).join(" · ")}
+                          </p>
+                        ) : null}
+                      </td>
+                      {codes && <td className="typo-data">{supplier.documentCode || <NotFilled />}</td>}
+                      {shows.contact && <td data-fold-below="60">{supplier.contact_name || <NotFilled />}</td>}
+                      {shows.city && <td>{supplier.city || <NotFilled />}</td>}
+                      {shows.email && (
+                        <td>
+                          {supplier.email ? (
+                            <a href={`mailto:${supplier.email}`} className="text-primary hover:underline">
+                              {supplier.email}
+                            </a>
+                          ) : <NotFilled />}
+                        </td>
+                      )}
+                      {shows.phone && <td data-fold-below="60">{supplier.phone || <NotFilled />}</td>}
+                      <td className="text-right">{supplierActions(supplier)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </RegisterTableScroll>
         </div>
-      </Card>
+      </RegisterCard>
     </PageLayout>
   );
 }

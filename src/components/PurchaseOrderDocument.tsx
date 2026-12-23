@@ -322,7 +322,7 @@ function OrderFormOrLegacyDocument({
             <p className="inline-block rounded-control border border-border bg-surface-subtle px-4 py-1.5 font-mono text-xs uppercase tracking-wide text-muted-foreground">
               REF :{" "}
               <span className="font-bold text-brand-orange">
-                {reference ?? "AUTO-GÉNÉRÉE"}
+                {reference ?? "À la création"}
               </span>
             </p>
           </div>
@@ -349,7 +349,7 @@ function OrderFormOrLegacyDocument({
                   disabled={supplierReadOnly}
                   required
                 >
-                  <option value="">- Sélectionner -</option>
+                  <option value="">Choisir…</option>
                   {supplierOptions.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
@@ -508,7 +508,7 @@ function OrderFormOrLegacyDocument({
                   onChange={(e) => onDeliverySiteChange?.(e.target.value)}
                   required
                 >
-                  <option value="">- Sélectionner -</option>
+                  <option value="">Choisir…</option>
                   {siteOptions.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.project_code ? `${s.project_code} - ` : ""}

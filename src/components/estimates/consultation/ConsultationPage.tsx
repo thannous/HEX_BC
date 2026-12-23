@@ -72,7 +72,7 @@ function AcceptedHistory({ id, scope }: { id: string; scope: string }) {
   if (failed) return <p role="alert">Impossible de lire vos consultations pour ce devis.</p>;
   if (!batches) return <p role="status">Lecture de l’historique…</p>;
   const batch = batches[index];
-  if (!batch) return <p>Aucune consultation personnelle enregistrée sur cette version.</p>;
+  if (!batch) return <p>Aucune consultation sur cette version.</p>;
   return <div className="grid overflow-hidden rounded-card border border-border lg:grid-cols-[18rem_minmax(0,1fr)]">
     <BatchList batches={batches} index={index} select={setIndex} />
     <div className="min-w-0 space-y-4 p-4 text-sm">

@@ -14,6 +14,11 @@ import {
   isAffaireIntakeDocumentProcessing,
 } from "@/lib/affaires/intake";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chips";
+import { Disclosure } from "@/components/ui/disclosure";
+import { StackedBar } from "@/components/ui/stacked-bar";
+import { plural } from "@/lib/text/plural";
 import { dossierLabels, savedCategory, type DossierCategory } from "@/lib/affaires/document-triage";
 import {
   COCKPIT_OPEN_SURFACE_EVENT,
@@ -28,7 +33,7 @@ import { IntakeDocumentTable } from "./IntakeDocumentTable";
 import { GoogleDriveImport } from "./GoogleDriveImport";
 import { IntakeMissingPieces } from "./IntakeMissingPieces";
 import { useDossierPoll } from "./useAffaireDossier";
-import { CircleAlertIcon, CircleCheckBigIcon, FunnelIcon, PlusIcon, } from "lucide-react";
+import { CircleAlertIcon, CircleCheckBigIcon, PlusIcon } from "lucide-react";
 
 type IntakeWorkspaceProps = {
   projectId: string;
@@ -221,7 +226,7 @@ export function IntakeWorkspace({
   const classification = useDossierPoll(hasProcessingDocs || (workspace?.pendingUploadIds?.length ?? 0) > 0, onReload,
     { intervalMs: AUTO_REFRESH_INTERVAL_MS, maxMs: AUTO_REFRESH_MAX_MS });
   useEffect(() => {
-    if (classification.expired) setAnnouncement("La classification prend plus de temps que prévu. Rafraichissez la page manuellement.");
+    if (classification.expired) setAnnouncement("Le classement prend plus de temps que prévu. Actualisez la page.");
   }, [classification.expired]);
 
   const upload = useDossierPoll(pendingUploadId !== null && workspace?.uploadId !== pendingUploadId, onReload, {
@@ -241,7 +246,7 @@ export function IntakeWorkspace({
     if (upload.expired) {
       setPendingUploadId(null);
       setAnnouncement(
-        "L'upload est terminé mais le workspace n'est pas encore à jour. Rafraîchissez la page si nécessaire."
+        "Envoi terminé. Actualisez la page pour voir les pièces."
       );
     }
   }, [pendingUploadId, upload.expired, workspace?.uploadId]);
@@ -308,16 +313,6 @@ export function IntakeWorkspace({
 
   const hasCriticalMissing = workspace?.missingPieces.some((p) => p.severity === "critical") ?? false;
 
-  const { classifiedPct, reviewPct, processingPct } = useMemo(() => {
-    const total = documents.length;
-    if (total === 0) return { classifiedPct: 0, reviewPct: 0, processingPct: 0 };
-    return {
-      classifiedPct: (classifiedCount / total) * 100,
-      reviewPct: (needsReviewCount / total) * 100,
-      processingPct: (processingCount / total) * 100,
-    };
-  }, [documents.length, classifiedCount, needsReviewCount, processingCount]);
-
   const triageComplete = hasDocuments && waitingCount === 0 && processingCount === 0 && needsReviewCount === 0 && !hasCriticalMissing;
 
   const toggleFilter = useCallback(() => {
@@ -339,7 +334,7 @@ export function IntakeWorkspace({
 
   const progressLegend = useMemo(() => {
     const parts: string[] = [];
-    if (classifiedCount > 0) parts.push(`${classifiedCount} valide${classifiedCount > 1 ? "s" : ""}`);
+    if (classifiedCount > 0) parts.push(`${classifiedCount} validé${classifiedCount > 1 ? "s" : ""}`);
     if (needsReviewCount > 0) parts.push(`${needsReviewCount} à confirmer`);
     if (waitingCount > 0) parts.push(`${waitingCount} en attente de lancement`);
     if (processingCount > 0) parts.push(`${processingCount} en cours`);
@@ -376,49 +371,35 @@ export function IntakeWorkspace({
       className={
         shouldRenderEntryShell
           ? "animate-fade-in outline-none"
-          : "rounded-card border border-border bg-surface shadow-card p-card animate-fade-in outline-none"
+          : "rounded-card border border-border bg-surface p-6 animate-fade-in outline-none"
       }
       aria-label="Intake dossier affaire"
     >
       {shouldRenderEntryShell ? null : (
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className="text-lg leading-snug font-semibold text-foreground">
               Dossier de consultation
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
               {hasDocuments
-                ? `${documents.length} document${documents.length > 1 ? "s" : ""} — classés automatiquement`
-                : "Déposez vos pièces (CCTP, DPGF, plans, courriers) pour lancer l'analyse"}
+                ? plural(documents.length, "document")
+                : "Déposez CCTP, DPGF, plans ou courriers."}
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             {needsReviewCount > 0 && (
-              <button
-                type="button"
-                onClick={toggleFilter}
-                className={`inline-flex items-center gap-2 rounded-control px-2 py-1 text-xs font-medium transition-colors ${
-                  isFilterActive
-                    ? "bg-warning-subtle text-warning ring-1 ring-warning/30"
-                    : "text-muted-foreground hover:bg-muted"
-                }`}
-                aria-pressed={isFilterActive}
-              >
-                <FunnelIcon aria-hidden="true" size={12} />
-                À revoir ({needsReviewCount})
-              </button>
+              <Chip variant="filter" count={needsReviewCount} aria-pressed={isFilterActive} onClick={toggleFilter}>
+                À revoir
+              </Chip>
             )}
 
             {hasDocuments && !hideAddFilesAction && (
-              <button
-                type="button"
-                onClick={() => setShowDropzone((v) => !v)}
-                className="inline-flex items-center gap-2 rounded-control px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/5"
-              >
-                <PlusIcon aria-hidden="true" size={12} />
+              <Button type="button" variant="outline" size="sm" onClick={() => setShowDropzone((v) => !v)}>
+                {showDropzone ? null : <PlusIcon aria-hidden="true" />}
                 {showDropzone ? "Masquer" : "Ajouter des fichiers"}
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -426,39 +407,18 @@ export function IntakeWorkspace({
 
       {/* The dialog keeps its tree position when the first copies end the entry shell. */}
       <div className={driveOfferedByFlowPanel ? undefined : "mb-4 flex flex-wrap items-center justify-between gap-4 rounded-card border border-border bg-surface-subtle px-4 pb-4 pt-1"}>
-        {driveOfferedByFlowPanel ? null : <div className="pt-2"><p className="text-sm font-semibold text-foreground">Vos documents Drive, liés à l’affaire</p><p className="mt-1 text-xs text-muted-foreground">Le fichier reste dans Drive. Une copie de travail peut être conservée pour le métré ou l’import DPGF.</p></div>}
+        {driveOfferedByFlowPanel ? null : <div className="pt-2"><p className="text-sm font-semibold text-foreground">Vos documents Drive, liés à l’affaire</p><p className="mt-1 text-xs text-muted-foreground">Le fichier reste dans Drive ; une copie de travail peut être gardée pour le métré ou l’import.</p></div>}
         <GoogleDriveImport key={projectId} onViewDocuments={onViewDocuments} projectId={projectId} onUploadComplete={handleUploadComplete} onRefresh={handleReclassified} showTrigger={!driveOfferedByFlowPanel} fallbackFocus={sectionRef} />
       </div>
 
       {hasDocuments && (
         <div className="mb-4">
-          <div
-            className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted"
-            role="progressbar"
-            aria-valuenow={classifiedCount}
-            aria-valuemin={0}
-            aria-valuemax={documents.length}
-            aria-label={`Triage : ${progressLegend}`}
-          >
-            {classifiedPct > 0 && (
-              <div
-                className="h-full bg-success transition-all duration-500"
-                style={{ width: `${classifiedPct}%` }}
-              />
-            )}
-            {reviewPct > 0 && (
-              <div
-                className="h-full bg-warning transition-all duration-500"
-                style={{ width: `${reviewPct}%` }}
-              />
-            )}
-            {processingPct > 0 && (
-              <div
-                className="h-full bg-primary transition-all duration-500"
-                style={{ width: `${processingPct}%` }}
-              />
-            )}
-          </div>
+          <StackedBar label="Classement des pièces" segments={[
+            { value: classifiedCount, tone: "success", label: "Classées" },
+            { value: needsReviewCount, tone: "warning", label: "À revoir" },
+            { value: processingCount, tone: "strong", label: "En cours" },
+            { value: waitingCount, tone: "soft", label: "En attente" },
+          ]} />
           <p className="mt-2 text-xs text-muted-foreground">{progressLegend}</p>
         </div>
       )}
@@ -488,7 +448,7 @@ export function IntakeWorkspace({
       )}
 
       {focusedDocument && (
-        <div className="mb-4 rounded-card border border-primary/20 bg-primary/5 px-4 py-4">
+        <div className="mb-4 rounded-card border border-border bg-surface-subtle px-4 py-4">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold text-foreground">
               Source du brief
@@ -519,7 +479,7 @@ export function IntakeWorkspace({
           </p>
           {focusBannerExcerpt ? (
             <p className="mt-2 text-xs text-muted-foreground">
-              Enonce cible :{" "}
+              Extrait :{" "}
               <span className="font-medium text-foreground-secondary">
                 {focusBannerExcerpt}
               </span>
@@ -530,9 +490,9 @@ export function IntakeWorkspace({
 
       {!isFilterActive && hasDocuments && <div className="mt-4 space-y-4">
         <IntakeDocumentTable documents={documents} projectId={projectId} onRefresh={handleReclassified} canManage={workspace?.canManageDocuments ?? false} focusDocumentId={focusDocumentId} />
-        <details className="rounded-control border border-border p-4 text-xs"><summary className="cursor-pointer font-medium text-primary">Classement et actions métier</summary>
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">{sortedCategories.map((cat) => <IntakeCategoryCard key={cat} category={cat} canManage={workspace?.canManageDocuments ?? false} documents={docsByCategory.get(cat)!} projectId={projectId} onReclassified={handleReclassified} dpgfAlreadyImported={cat === "dpgf" ? dpgfAlreadyImported : undefined} plansSynced={cat === "plans" ? plansSynced : undefined} focusDocumentId={focusDocumentId} />)}</div>
-        </details>
+        <Disclosure label="Classement et actions métier">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">{sortedCategories.map((cat) => <IntakeCategoryCard key={cat} category={cat} canManage={workspace?.canManageDocuments ?? false} documents={docsByCategory.get(cat)!} projectId={projectId} onReclassified={handleReclassified} dpgfAlreadyImported={cat === "dpgf" ? dpgfAlreadyImported : undefined} plansSynced={cat === "plans" ? plansSynced : undefined} focusDocumentId={focusDocumentId} />)}</div>
+        </Disclosure>
       </div>}
 
       {isFilterActive && filteredDocuments.length > 0 && (
@@ -553,7 +513,7 @@ export function IntakeWorkspace({
       {isFilterActive && filteredDocuments.length === 0 && hasDocuments && (
         <div className="py-6 text-center">
           <p className="text-sm text-muted-foreground">
-            Tous les documents sont correctement valides.
+            Tous les documents sont validés.
           </p>
           <button
             type="button"
@@ -568,14 +528,14 @@ export function IntakeWorkspace({
       {hasDocuments && triageComplete && (
         <div className="mt-4 flex items-center gap-2 rounded-control border border-success/20 bg-success/5 px-4 py-2 text-sm text-success">
           <CircleCheckBigIcon className="shrink-0" aria-hidden="true" size={16} />
-          Triage termine — Tous les documents sont validés.
+          Tous les documents sont validés.
         </div>
       )}
       {hasDocuments && !triageComplete && (needsReviewCount > 0 || processingCount > 0) && (
         <div className="mt-4 flex items-center gap-2 rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm text-muted-foreground">
           <CircleAlertIcon className="shrink-0" aria-hidden="true" size={16} />
           <span>
-            Triage en cours — {needsReviewCount + processingCount} document{(needsReviewCount + processingCount) > 1 ? "s" : ""} restent à confirmer.
+            {plural(needsReviewCount + processingCount, "document")} à confirmer.
             {!isFilterActive && needsReviewCount > 0 && (
               <button
                 type="button"

@@ -11,6 +11,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { affaireSectionHref } from "@/lib/affaires/sections";
+import { formatFileSize } from "@/lib/file-validation";
 import type { SourceReferenceCopy, SourceReferenceReview } from "@/lib/estimates/source-reference-contracts";
 
 import { sourceReferenceDate, type SourceReferenceDocuments, type SourceReferenceScope } from "./source-reference-state";
@@ -22,12 +23,12 @@ function CopyFacts({ copy }: { copy: SourceReferenceCopy }) {
       <p className="break-words font-semibold">{copy.fileName}</p>
       <p className="text-muted-foreground">Conservée le {sourceReferenceDate(copy.createdAt)}</p>
       {copy.state === "verified" ? <>
-        <p>{copy.pageCount} pages · {copy.byteSize.toLocaleString("fr-FR")} octets</p>
+        <p>{copy.pageCount} pages · {formatFileSize(copy.byteSize)}</p>
         <details>
           <summary className="cursor-pointer text-muted-foreground">Empreinte {copy.sha256.slice(0, 12)}…</summary>
           <p className="mt-2 break-all font-mono text-xs">{copy.sha256}</p>
         </details>
-      </> : <p>Préparation interrompue ou en cours. Cette copie ne peut pas être confirmée.</p>}
+      </> : <p>Préparation interrompue : cette copie ne peut pas être confirmée.</p>}
     </div>
   );
 }
@@ -60,30 +61,30 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
   return (
     <div className={reading.reviewStack}>
       {controller.storageError ? <Alert variant="danger"><p>{controller.storageError}</p>
-        <p className="mt-2">Abandonner la reprise locale ne supprime aucune copie et n’annule aucune confirmation déjà enregistrée.</p>
+        <p className="mt-2">Abandonner ne supprime aucune copie et n’annule aucune confirmation.</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="outline" disabled={busy} onClick={() => void controller.refresh()}>Réessayer la reprise</Button>
-          <Button variant="outline" disabled={busy} onClick={() => void controller.discardStoredIntent()}>Abandonner la reprise locale et actualiser</Button>
+          <Button variant="outline" disabled={busy} onClick={() => void controller.discardStoredIntent()}>Abandonner la demande et actualiser</Button>
         </div>
       </Alert> : null}
       {controller.failure ? <Alert variant="danger">
         <p>{controller.failure.message}</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="outline" disabled={busy} onClick={() => void controller.retry()}>Réessayer</Button>
-          {(controller.intent.preparation || pendingConfirmation) && canPrepare ? <Button variant="outline" disabled={busy} onClick={() => void controller.newDecision()}>Abandonner cette intention et actualiser</Button> : null}
+          {(controller.intent.preparation || pendingConfirmation) && canPrepare ? <Button variant="outline" disabled={busy} onClick={() => void controller.newDecision()}>Abandonner la demande et actualiser</Button> : null}
         </div>
       </Alert> : null}
       {controller.confirmation ? <Alert variant="success">
         <p>{controller.confirmation.replayed ? "Confirmation déjà enregistrée : le reçu a été récupéré." : "La référence a été confirmée."}</p>
-        {controller.confirmation.activation.revision < controller.confirmation.currentRevision ? <p>Ce reçu correspond à une ancienne confirmation. La référence actuelle est affichée séparément ci-dessous.</p> : null}
-        {controller.review.revision < controller.confirmation.currentRevision ? <p>La confirmation est enregistrée. Actualisez pour lire la référence actuelle ; les informations ci-dessous sont celles de la dernière lecture réussie.</p> : null}
+        {controller.confirmation.activation.revision < controller.confirmation.currentRevision ? <p>Confirmation ancienne. La référence actuelle est ci-dessous.</p> : null}
+        {controller.review.revision < controller.confirmation.currentRevision ? <p>Confirmation enregistrée. Actualisez pour voir la référence actuelle.</p> : null}
       </Alert> : null}
 
       <div className={reading.reviewPair}>
         <section aria-label="Référence actuelle" className={reading.reviewPanel}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
             <h2 className={reading.panelTitle}>Référence actuelle</h2>
-            <Button variant="ghost" disabled={busy} onClick={() => void controller.refresh()}>Actualiser la référence</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void controller.refresh()}>Actualiser la référence</Button>
           </div>
           {controller.review.activeReference ? <>
             <CopyFacts copy={controller.review.activeReference} />
@@ -93,22 +94,21 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
         </section>
 
         <section aria-label="Copie préparée" className={reading.reviewPanel}>
-          <h2 className={reading.reviewTitle}>Copie préparée</h2>
+          <div className="mb-4 flex min-h-8 items-center"><h2 className={reading.panelTitle}>Copie préparée</h2></div>
           {controller.prepared ? <>
             <p className="mb-4 text-sm font-medium text-primary">{controller.prepared.state === "verified" ? "Copie prête à consulter" : "Copie en attente de vérification"}</p>
             <CopyFacts copy={controller.prepared} />
             {controller.prepared.state === "verified" ? <Button className="mt-4" variant="outline" disabled={busy} onClick={() => void controller.consult(controller.prepared!.copyId)}>Consulter la copie</Button> : null}
-          </> : <p className="text-muted-foreground">{interruptedPreparation ? "Une préparation a été interrompue. Reprenez la même demande pour en vérifier le résultat." : "Choisissez un document CCTP pour préparer sa copie conservée."}</p>}
+          </> : <p className="text-muted-foreground">{interruptedPreparation ? "Préparation interrompue : reprenez-la pour connaître son résultat." : "Aucune copie préparée."}</p>}
           {controller.intent.preparation && (interruptedPreparation || controller.prepared?.state === "pending") && canReplay ? <Button className="mt-4" loading={controller.busy === "prepare"} disabled={busy || Boolean(controller.storageError)} onClick={() => void controller.prepare()}>Reprendre la préparation</Button> : null}
         </section>
       </div>
 
       {documents.state === "error" ? <Alert variant="danger">
-        <p>Les documents CCTP ne peuvent pas être chargés. La référence et son historique restent consultables.</p>
+        <p>Documents CCTP non chargés. La référence et son historique restent lisibles.</p>
         <Button className="mt-4" variant="outline" disabled={busy} onClick={() => router.refresh()}>Réessayer les documents</Button>
-      </Alert> : documents.state === "readonly" ? <Alert>La consultation est disponible. Votre rôle ou le statut de ce chiffrage ne permet pas de préparer une nouvelle référence.</Alert> : <section aria-label="Documents CCTP du dossier" className={reading.reviewPanel}>
+      </Alert> : documents.state === "readonly" ? <Alert>Lecture seule : votre rôle ou le statut du devis ne permet pas de préparer une référence.</Alert> : <section aria-label="Documents CCTP du dossier" className={reading.reviewPanel}>
         <h2 className={reading.reviewTitle}>Documents CCTP du dossier</h2>
-        <p className="mb-4 text-sm text-muted-foreground">Choisissez le document à conserver. Son nom et sa date de dépôt ne valent pas confirmation.</p>
         {documents.items.length ? <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end">
           <div className="w-full min-w-0 flex-1">
             <label htmlFor="source-reference-document" className="mb-2 block text-sm font-medium">Document CCTP</label>
@@ -116,13 +116,13 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
               onChange={(event) => setDocumentId(event.target.value)}>
               <option value="">Choisir un document</option>
               {documents.items.map((document) => <option key={document.id} value={document.id} data-testid={`source-reference-document-${document.id}`}>
-                {document.fileName} · {sourceReferenceDate(document.createdAt)} · {document.byteSize.toLocaleString("fr-FR")} octets
+                {document.fileName} · {sourceReferenceDate(document.createdAt)} · {formatFileSize(document.byteSize)}
               </option>)}
             </NativeSelect>
           </div>
-          <Button loading={controller.busy === "prepare"} disabled={busy || !documentId || Boolean(pendingConfirmation) || interruptedPreparation || Boolean(controller.storageError)}
+          <Button variant={controller.prepared ? "outline" : "primary"} size="sm" loading={controller.busy === "prepare"} disabled={busy || !documentId || Boolean(pendingConfirmation) || interruptedPreparation || Boolean(controller.storageError)}
             onClick={() => void controller.prepare(documentId)}>Préparer une copie</Button>
-        </div> : <p>Aucun document CCTP PDF disponible sur cette page. Ajoutez ou classez les documents dans le dossier de l’affaire.</p>}
+        </div> : <p>Aucun CCTP en PDF dans le dossier.</p>}
         <div className={reading.reviewActions}>
           <a href={affaireSectionHref(controller.review.projectId, "dossier")} className={buttonVariants({ variant: "link" })}>Ouvrir le dossier de l’affaire</a>
           {documents.page > 1 ? <a href={`?documentsPage=${documents.page - 1}`} className={buttonVariants({ variant: "outline" })}>Documents précédents</a> : null}
@@ -144,14 +144,12 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
 
       {(controller.prepared || pendingConfirmation) ? <section aria-label="Confirmation de la référence" className={reading.reviewPanel}>
         <h2 className={reading.reviewTitle}>Confirmation de la référence</h2>
-        {pendingConfirmation ? <Alert variant="warning"><p>Une confirmation attend son résultat. La reprise conserve exactement la copie, le motif et la révision de cette demande.</p>
-          {controller.review.confirmationReceipt ? <p>Un reçu est disponible. Reprenez la confirmation pour récupérer son résultat.</p> : null}</Alert> : isCurrentCopy ? <Alert>Cette copie est déjà la référence actuelle.</Alert> : null}
-        <label className="mt-4 flex items-start gap-4 text-sm">
+        {pendingConfirmation ? <Alert variant="warning">{controller.review.confirmationReceipt ? "Résultat disponible : reprenez la confirmation." : "Une confirmation attend son résultat : reprenez-la."}</Alert> : isCurrentCopy ? <Alert>Cette copie est déjà la référence actuelle.</Alert> : null}
+        <label className="mt-4 flex items-start gap-2 text-sm">
           <input type="checkbox" checked={controller.humanReviewed} disabled={busy || !reviewedPreparedCopy || Boolean(pendingConfirmation) || !canPrepare || isCurrentCopy}
-            onChange={(event) => controller.setHumanReviewed(event.target.checked)} className="mt-1 size-4 shrink-0 accent-primary" />
+            onChange={(event) => controller.setHumanReviewed(event.target.checked)} />
           <span>J’ai consulté cette copie</span>
         </label>
-        <p className="mt-2 text-sm text-muted-foreground">La vérification du fichier confirme ses octets. Votre lecture et votre décision restent nécessaires.</p>
         <label htmlFor="source-reference-reason" className="mb-2 mt-4 block text-sm font-medium">Motif de confirmation</label>
         <Textarea id="source-reference-reason" value={reasonValue} onChange={(event) => setReason(event.target.value)}
           readOnly={Boolean(pendingConfirmation)} disabled={busy || (!canPrepare && !pendingConfirmation)} aria-describedby="source-reference-reason-help" />
@@ -161,9 +159,9 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
           onClick={() => void controller.confirm(reason)}>Confirmer la référence</Button>}
       </section> : null}
 
-      <section aria-label="Historique des références" className={reading.reviewPanel}>
+      {history.length || controller.nextCursor ? <section aria-label="Historique des références" className={reading.reviewPanel}>
         <h2 className={reading.reviewTitle}>Historique des références</h2>
-        {history.length ? <ol className="divide-y divide-border">
+        <ol className="divide-y divide-border">
           {history.map((entry) => <li key={entry.id} data-testid={`source-reference-event-${entry.id}`} className="py-4 first:pt-0">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
@@ -174,9 +172,9 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
               <Button variant="outline" disabled={busy} onClick={() => void controller.consult(entry.copyId)}>{entry.revision === controller.review.revision ? "Consulter cette copie" : "Consulter cette ancienne copie"}</Button>
             </div>
           </li>)}
-        </ol> : <p className="text-sm text-muted-foreground">Aucune confirmation enregistrée.</p>}
+        </ol>
         {controller.nextCursor ? <Button className="mt-4" variant="outline" loading={controller.busy === "history"} disabled={busy} onClick={() => void controller.moreHistory()}>Charger les références précédentes</Button> : null}
-      </section>
+      </section> : null}
     </div>
   );
 }

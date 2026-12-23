@@ -47,11 +47,11 @@ export function RegisterDocumentActions({ entry, answer, projectId, versionId, b
   const needsAnswer = draft?.some(c => c.reason === "answered" && !c.answer.trim());
   const needsFile = draft?.some(c => c.reason === "found" && !files.some(f => f.documentId === c.documentId));
   const outcomes = {
-    rejected: "Le point sera écarté. Le motif restera consultable dans le registre.",
-    clarify_with_client: "La remise restera bloquée jusqu’à la décision sur la pièce attendue. Aucun message ne sera envoyé.",
+    rejected: "Le point sera écarté, motif conservé.",
+    clarify_with_client: "La remise reste bloquée jusqu’à la décision. Aucun message n’est envoyé.",
     open: "Le point restera ouvert tant qu’une pièce reste à vérifier.",
     validated: draft?.some(choice => choice.reason === "answered") ? "Le point sera traité avec les réponses indiquées."
-      : "Le point sera traité avec la pièce sélectionnée comme justificatif. Son classement restera inchangé.",
+      : "Le point sera traité avec cette pièce. Son classement ne change pas.",
   };
   const unchanged = draft && ((!entry.documentDecision && draft.every(c => c.reason === "pending")) ||
     JSON.stringify(draft) === JSON.stringify(entry.documentDecision?.choices));

@@ -63,7 +63,7 @@ function supplierStep(status: OrderStatus, options: { sentAsTest?: boolean; rema
         done: false,
         title: "Confirmer la commande",
         detail: options.sentAsTest
-          ? "Envoi de test : le fournisseur n’a rien reçu. Pour lui envoyer réellement ce bon, remettez-le en brouillon ; s’il est commandé autrement, confirmez la commande."
+          ? "Envoi de test : le fournisseur n’a rien reçu. Remettez le bon en brouillon pour l’envoyer."
           : "Bon envoyé au fournisseur. À la réception de son accusé, confirmez la commande avec ses prix réels ; pour le corriger, remettez-le en brouillon.",
         steps: stepsAt(1),
       };

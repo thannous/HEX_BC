@@ -14,7 +14,7 @@ import { formatEstimateV3RatePercent, type EstimateV3TaxPropagationRequest } fro
 type TaxRatePropagationDialogProps = {
   /** Question ouverte par `requestSave` (le taux par défaut change et au moins une ligne porte un autre taux). */
   request: EstimateV3TaxPropagationRequest | null;
-  /** « Oui » : vrai, le taux s'applique à toutes les lignes dans la même sauvegarde ; « Non » : faux. */
+  /** Vrai : le taux s'applique à toutes les lignes dans la même sauvegarde ; faux : aux nouvelles lignes seulement. */
   onAnswer: (applyToLines: boolean) => void;
   /** Fermeture sans réponse (Échap) : rien n'est envoyé. */
   onCancel: () => void;
@@ -39,17 +39,15 @@ export function TaxRatePropagationDialog({ request, onAnswer, onCancel }: Readon
           <AlertDialogHeader>
             <AlertDialogTitle>Appliquer ce taux à toutes les lignes ?</AlertDialogTitle>
             <AlertDialogDescription>
-              {lines} un autre taux que {rate}. « Oui » applique {rate} à toutes les lignes dans le même
-              enregistrement. « Non » enregistre {rate} pour les nouvelles lignes seulement : les lignes
-              existantes gardent leur taux.
+              {lines} un autre taux que {rate}.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <Button type="button" variant="outline" size="lg" onClick={() => onAnswer(false)}>
-              Non
+              Nouvelles lignes seulement
             </Button>
             <Button type="button" variant="primary" size="lg" onClick={() => onAnswer(true)}>
-              Oui
+              Appliquer à toutes les lignes
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

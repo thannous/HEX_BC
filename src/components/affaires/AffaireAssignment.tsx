@@ -85,14 +85,12 @@ function AssignmentDialog({ projectId, assignment, reload, onClose }: Props &
             <option key={member.userId} value={member.userId}>{member.label} · {policy[member.role].name}</option>)}
         </NativeSelect>
         <p role="status" className="text-sm leading-reading">
-          {next && current ? <>{next.label} deviendra responsable de cette affaire.{" "}
-            {current.role && policy[current.role].open === "own"
-              ? current.label + " perdra l’accès à cette affaire."
-              : "Les autorisations de chaque profil continueront de s’appliquer."}
-          </> : "Cette affaire a un seul responsable. L’affectation le remplace, sans changer les rôles dans l’organisation."}
+          {next && current ? <>{next.label} deviendra responsable de cette affaire.
+            {current.role && policy[current.role].open === "own" ? ` ${current.label} perdra l’accès à cette affaire.` : null}
+          </> : "L’affectation remplace le responsable actuel, sans changer les rôles."}
         </p>
         {next?.role === "engineer" && <p className="text-sm text-muted-foreground">
-          Les lignes restent accessibles. L’historique des imports d’un autre utilisateur reste privé. Le brief peut nécessiter une actualisation après le transfert.
+          Le brief pourra demander une actualisation. L’historique des imports d’un autre utilisateur reste privé.
         </p>}
       </div> :
       <p className="text-sm">Aucun autre responsable disponible.{" "}
@@ -169,13 +167,13 @@ function AssignmentOptions({ label, self, ownerRole, onAssign, onRetry }: {
   const shortName = name.includes("@") && self ? "Vous" : name;
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger id="affectation" render={<Button type="button" size="xs" variant="ghost" />}
-      className="max-w-[min(21rem,calc(100vw-4rem))] gap-1 text-xs font-normal">
+      className="-mx-2 max-w-[min(21rem,calc(100vw-4rem))] gap-1 text-xs font-normal">
       <span>Chargé d’affaires :</span>
       <span className="min-w-0 truncate font-medium" title={name}>{shortName}</span>
       <ChevronDown aria-hidden="true" className="size-3" />
       <span className="sr-only">Accès à l’affaire</span>
     </PopoverTrigger>
-    <PopoverContent align="end" className="max-h-[80dvh] w-96 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto p-4">
+    <PopoverContent align="start" className="max-h-[80dvh] w-96 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto p-4">
       <div>
         <PopoverTitle>Qui peut ouvrir cette affaire ?</PopoverTitle>
         <p className="mt-1 wrap-anywhere text-xs text-muted-foreground">

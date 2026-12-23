@@ -108,6 +108,7 @@ describe("EstimatePdfLayoutModal", () => {
     await user.click(
       screen.getByRole("button", { name: /Devis synthétique/i })
     );
+    await user.click(screen.getByRole("button", { name: /Personnaliser le contenu/ }));
     const subtotals = screen.getByRole("checkbox", { name: /Afficher les sous-totaux/i });
     expect(subtotals).toBeChecked();
     await user.click(subtotals);

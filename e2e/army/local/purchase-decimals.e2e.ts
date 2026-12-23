@@ -427,7 +427,7 @@ decimalTest("local decimal manual purchase accepts fractional lines with exact p
   expect(order).toMatchObject({ status: "draft", total_ht_cents: 1651 });
   await app.open("/dashboard/orders");
   await screen.getByLabel("Rechercher par référence…", { exact: true }).fill(order.reference);
-  await expect(screen.getByRole("status").filter({ hasText: /^1 sur \d+ commandes/ })).toBeVisible();
+  await expect(screen.getByRole("status").filter({ hasText: /^1 sur \d+ bons/ })).toBeVisible();
   const exports: unknown[] = [];
   for (const format of ["csv", "xlsx"] as const) {
     await screen.getByRole("button", "Exporter", { exact: true }).tap();
@@ -593,7 +593,7 @@ decimalTest(corrected
   }
   await app.open("/dashboard/orders");
   await screen.getByLabel("Rechercher par référence…", { exact: true }).fill(bulk.prefix);
-  await expect(screen.getByRole("status").filter({ hasText: /^2 sur \d+ commandes/ })).toBeVisible();
+  await expect(screen.getByRole("status").filter({ hasText: /^2 sur \d+ bons/ })).toBeVisible();
   if (corrected) {
     const order = bulk.orders[0];
     const before = await items(browser, order.id);

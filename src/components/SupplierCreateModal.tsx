@@ -152,7 +152,7 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
       <DialogContent size="xl" initialFocus={nameRef}>
         <DialogHeader>
           <DialogTitle>Nouveau fournisseur</DialogTitle>
-          <DialogDescription>Ajoutez un fournisseur sans quitter le bon de commande.</DialogDescription>
+          <DialogDescription className="sr-only">Ajoutez un fournisseur sans quitter le bon de commande.</DialogDescription>
         </DialogHeader>
 
         <form className="flex min-h-0 flex-col gap-6" onSubmit={onSubmit}>
@@ -200,7 +200,7 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="modal-supplier-email">Email</FieldLabel>
+              <FieldLabel htmlFor="modal-supplier-email">E-mail</FieldLabel>
               <Input
                 id="modal-supplier-email"
                 name="email"

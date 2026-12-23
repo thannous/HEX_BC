@@ -128,8 +128,8 @@ function NoProposal({
     <div className="space-y-1 text-xs text-muted-foreground">
       <p>
         {onChooseTypeSupplier
-          ? `Aucun fournisseur proposé : choisissez-en un ci-dessus, ou réglez le fournisseur privilégié de la famille « ${supplyTypeName} ».`
-          : `Aucun fournisseur proposé : choisissez-en un ci-dessus. Le fournisseur privilégié de la famille « ${supplyTypeName} » se règle par un administrateur ou un ingénieur (Référentiel › Produits › Familles).`}
+          ? `Aucun fournisseur proposé pour la famille « ${supplyTypeName} ».`
+          : `Aucun fournisseur proposé pour la famille « ${supplyTypeName} ». Un administrateur ou un ingénieur peut en choisir un.`}
       </p>
       {onChooseTypeSupplier ? (
         <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={onChooseTypeSupplier}>

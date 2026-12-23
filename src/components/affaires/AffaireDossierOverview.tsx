@@ -1,6 +1,6 @@
 "use client";
 
-import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 
 import { useRef, useState, useTransition, type ReactNode } from "react";
 import { ArrowRight, Check, ClipboardList, Plus } from "lucide-react";
@@ -38,6 +38,8 @@ export const EmbeddedDocumentDesk = dynamic(
 export function canShowSharedDesk(documents: readonly DossierDocument[]) {
   return documents.length > 0 && !documents.some(isSupplierConsultationMail);
 }
+
+const MISSING_PLANS_NOTE = "Plans signalés manquants : vérifiez le classement des pièces.";
 
 /** The dossier shows its first pieces; the drawer holds them all. */
 const VISIBLE_PIECES = 8;
@@ -105,7 +107,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   }
   const selectionNeedsCategory = selectedDocuments.some((document) => categoryFor(document) === "a_classer");
   const brief = workspace?.briefDraft;
-  const critical = registerEntries.filter((entry) => entry.severity === "critical" && ["open", "clarify_with_client"].includes(entry.status));
+  const shownCritical = registerEntries.filter((entry) => entry.severity === "critical" && ["open", "clarify_with_client"].includes(entry.status)).slice(0, 3);
   const criticalCount = registerSummary?.criticalOpenCount ?? 0;
   const briefLabel = workspace?.briefOutdated ? "À actualiser" : brief?.status === "confirme" ? "Confirmé" : brief ? "À confirmer" : "À préparer";
   const briefAction = isReadOnly || brief?.status === "confirme" ? uiText("Consulter le brief") : uiText("Vérifier le brief");
@@ -164,17 +166,17 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
     ))}
     {criticalCount > 0 ? <div className="affaire-dossier-blockers">
       <h3>À arbitrer avant remise</h3>
-      <NumberedItems label="À arbitrer avant remise" items={critical.slice(0, 3).map((entry) => ({
+      <NumberedItems label="À arbitrer avant remise" items={shownCritical.map((entry) => ({
         id: entry.id,
         title: registerKindLabel(entry),
         tag: <Badge variant="danger">Bloquant</Badge>,
         sentence: entry.text,
       }))} />
-      <p className="affaire-dossier-note"><UiText value={criticalCount === 1 ? "{count} point critique à traiter avant la remise." : "{count} points critiques à traiter avant la remise."} values={{ count: criticalCount }} /></p>
+      {criticalCount > shownCritical.length ? <p className="affaire-dossier-note">{plural(criticalCount, "point critique", "points critiques")} au registre.</p> : null}
     </div> : null}
     {!brief && briefPreparation}
     <div className="affaire-dossier-brief-actions">
-      {brief && <Button className="affaire-review-brief" size="lg" onClick={onReviewBrief}>{briefAction}<ArrowRight aria-hidden="true" /></Button>}
+      {brief && <Button className="affaire-review-brief" onClick={onReviewBrief}>{briefAction}<ArrowRight aria-hidden="true" /></Button>}
       <Button variant="link" size="sm" type="button" onClick={onOpenRegister}>
         Ouvrir le registre <ArrowRight aria-hidden="true" />
       </Button>
@@ -198,7 +200,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
         </Disclosure>
         {sharedDesk}
         {workspace?.missingPieces.some(piece => piece.code === "missing_plans") && (
-          <p className="affaire-dossier-note">Des pièces sont reçues. Vérifiez leur classement si des plans restent signalés manquants.</p>
+          <p className="affaire-dossier-note">{MISSING_PLANS_NOTE}</p>
         )}
       </section>
     );
@@ -216,12 +218,12 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
             <span className="typo-meta">{onlyConsultations
               ? plural(documents.length, "courriel", "courriels") : plural(documents.length, "pièce", "pièces")}</span>
             {onlyConsultations && onOpenConsultations &&
-              <Button variant="outline" size="lg" onClick={onOpenConsultations}>Voir le suivi</Button>}
-            <Button variant="outline" size="lg" onClick={readOnlyPieces ? onOpenDocuments : onAddDocuments}>
+              <Button variant="outline" onClick={onOpenConsultations}>Voir le suivi</Button>}
+            <Button variant="outline" onClick={readOnlyPieces ? onOpenDocuments : onAddDocuments}>
               {readOnlyPieces ? null : <Plus aria-hidden="true" />}{readOnlyPieces ? "Consulter les pièces" : "Ajouter des pièces"}
             </Button>
           </> : null}
-          {plansHref ? <Link href={plansHref} className={buttonVariants({ variant: "outline", size: "lg" })}>Plans</Link> : null}
+          {plansHref ? <Link href={plansHref} className={buttonVariants({ variant: "outline" })}>Plans</Link> : null}
         </>}
       >
         {documents.length > 0 ? (
@@ -326,22 +328,22 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
             </table>
           </div>
         ) : (
-          <p className="affaire-dossier-empty">{workspace ? "Aucune pièce n’est obligatoire. Vous pouvez démarrer le devis sur une page blanche." : "Le dossier ne peut pas être chargé. Actualisez la page pour réessayer."}</p>
+          <p className="affaire-dossier-empty">{workspace ? "Aucune pièce. Vous pouvez démarrer le devis sans document." : "Le dossier ne peut pas être chargé. Actualisez la page pour réessayer."}</p>
         )}
         {selectedDocuments.length > 0 || status || documents.length > VISIBLE_PIECES || (documents.length > 0 && missingPlans) ? (
           <footer className="affaire-dossier-foot">
             {selectedDocuments.length > 0 ? <div className="affaire-piece-selection" role="group" aria-label="Actions sur les pièces sélectionnées">
               <strong>{plural(selectedDocuments.length, "pièce sélectionnée", "pièces sélectionnées")}</strong>
-              {workspace && <DossierDownloadButton projectId={workspace.projectId} pieces={selectedDocuments} disabled={pending} />}
-              <Button type="button" variant="outline" size="lg" disabled={pending || selectionNeedsCategory} loading={pending} onClick={() => classify(selectedDocuments)}>
+              {workspace && <DossierDownloadButton compact projectId={workspace.projectId} pieces={selectedDocuments} disabled={pending} />}
+              <Button type="button" variant="outline" size="sm" disabled={pending || selectionNeedsCategory} loading={pending} onClick={() => classify(selectedDocuments)}>
                 <Check aria-hidden="true" />Valider la sélection
               </Button>
-              <Button type="button" variant="ghost" size="lg" disabled={pending} onClick={() => setSelection([])}>Désélectionner</Button>
+              <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => setSelection([])}>Désélectionner</Button>
               {selectionNeedsCategory ? <p className="affaire-piece-selection-hint">Choisissez une catégorie pour chaque pièce sélectionnée avant de valider.</p> : null}
             </div> : null}
             {status}
             {documents.length > VISIBLE_PIECES ? <Button variant="link" size="sm" type="button" onClick={onOpenDocuments}>Voir les {documents.length} pièces <ArrowRight aria-hidden="true" /></Button> : null}
-            {documents.length > 0 && missingPlans ? <p className="affaire-dossier-note">Des pièces sont reçues. Vérifiez leur classement si des plans restent signalés manquants.</p> : null}
+            {documents.length > 0 && missingPlans ? <p className="affaire-dossier-note">{MISSING_PLANS_NOTE}</p> : null}
           </footer>
         ) : null}
       </JourneyPanel>

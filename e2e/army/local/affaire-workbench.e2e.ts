@@ -123,7 +123,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(screen.getByRole("heading", "Points à traiter", { level: 1, exact: true })).toBeVisible();
   await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).not.toBeVisible();
   await app.open(`/dashboard/affaires/${projectId}#finish-line-orders`);
-  await expect(screen.getByRole("heading", "Brouillons par fournisseur, sans ressaisie", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Préparation des achats", { exact: true })).toBeVisible();
   await app.open(`/dashboard/affaires/${projectId}#brief`);
   await expect(brief).toBeVisible();
   await browser.setViewport({ width: 390, height: 844 });

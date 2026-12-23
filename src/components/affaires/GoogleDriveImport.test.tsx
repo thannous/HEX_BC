@@ -466,7 +466,7 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
       }),
     ).toBeVisible();
     expect(
-      await screen.findByText("Destination :", { exact: false }),
-    ).toHaveTextContent("Affaire fictive");
+      await screen.findByRole("link", { name: "Dossier fictif" }),
+    ).toBeVisible();
   });
 });

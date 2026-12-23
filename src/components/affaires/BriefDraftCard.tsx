@@ -279,7 +279,7 @@ export function BriefDraftCard({
       </header>
 
       {briefOutdated && (briefDraft?.decisionReview || briefPoints?.some(point => point.forBrief)) && (
-        <p className="brief-section-explanation">La prochaine synthèse permettra de revoir les décisions du registre et leurs motifs. Les réponses en attente restent ouvertes.</p>
+        <p className="brief-section-explanation">Vos décisions du registre seront relues à la prochaine synthèse.</p>
       )}
       {briefDraft?.decisionReview && !briefOutdated && (
         <BriefDecisions key={reviewKey} review={briefDraft.decisionReview}
@@ -338,7 +338,7 @@ export function BriefDraftCard({
 
       {briefDraft ? <footer className="brief-review-footer">
         <p className="brief-confirmation-note"><InfoIcon size={19} aria-hidden="true" /><span>
-          {briefOutdated ? "Choisissez « Actualiser le brief » pour reprendre les pièces classées et les notes de chiffrage à jour."
+          {briefOutdated ? "Le dossier a changé : actualisez le brief."
             : "Le brief confirmé sert de référence au chiffrage."}
         </span></p>
         <div className="brief-review-actions">
@@ -349,12 +349,12 @@ export function BriefDraftCard({
                 ? <>À relire · {outstanding.join(" · ")}</> : "Brief relu"}
             </span>
             {onPrepareTakeoff && (
-              <Button size="lg" onClick={() => confirmBrief("prepare", true)}
+              <Button onClick={() => confirmBrief("prepare", true)}
                 disabled={!canFinish || isEditing || isPending} aria-describedby={reviewCountId}>
                 Préparer le métré<ArrowRightIcon size={17} aria-hidden="true" />
               </Button>
             )}
-            <Button size="lg" variant={onPrepareTakeoff ? "outline" : "primary"} onClick={() => confirmBrief("alone", true)} disabled={!canFinish || isEditing}
+            <Button variant={onPrepareTakeoff ? "outline" : "primary"} onClick={() => confirmBrief("alone", true)} disabled={!canFinish || isEditing}
               aria-describedby={reviewCountId} loading={isPending}>
               {onPrepareTakeoff ? "Confirmer sans métré" : "Confirmer le brief"}
             </Button>

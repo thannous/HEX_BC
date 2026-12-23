@@ -1,11 +1,9 @@
 import Link from "next/link";
 
 import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
-import reading from "./estimate-reading.module.css";
+import { OneLine } from "@/components/ui/one-line";
+import { RegisterCard, RegisterCardNote } from "@/components/ui/register-card";
 import {
   formatCurrency,
   normalizeEstimateCurrency,
@@ -39,7 +37,7 @@ const TIMELINE_DATE_FORMATTER = new Intl.DateTimeFormat("fr-FR", {
 
 function formatDate(value: string) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
+  if (Number.isNaN(date.getTime())) return "—";
   return TIMELINE_DATE_FORMATTER.format(date);
 }
 
@@ -50,7 +48,11 @@ function buildVersionHref(versionId: string, page: number) {
   return `/dashboard/estimates/${versionId}`;
 }
 
-const pagerButtonClass = buttonVariants({ variant: "outline", size: "sm" });
+function PagerLink({ label, href }: Readonly<{ label: string; href: string | null }>) {
+  const className = buttonVariants({ variant: "outline", size: "sm" });
+  return href ? <Link className={className} href={href}>{label}</Link>
+    : <span aria-disabled="true" className={className}>{label}</span>;
+}
 
 export function EstimateTimeline({
   currentVersionId,
@@ -61,194 +63,77 @@ export function EstimateTimeline({
   const versionNumberById = new Map(
     versions.map((version) => [version.id, version.version_number])
   );
-  const visibleStart =
-    pagination.total_count === 0 ? 0 : (pagination.page - 1) * pagination.page_size + 1;
-  const visibleEnd = Math.min(
-    pagination.total_count,
-    pagination.page * pagination.page_size
-  );
+  const shown = versions.map((version, index) => {
+    const currency = timelineCurrency(version, inVersionCurrency);
+    const previous = versions[index + 1];
+    const variant = version.parent_version_id ? version.variant_label?.trim() : undefined;
+    const parentNumber = version.parent_version_id ? versionNumberById.get(version.parent_version_id) : undefined;
+    return {
+      version,
+      money: (cents: number) => formatCurrency(cents, currency),
+      // No difference between two currencies: that of their cents means nothing.
+      delta: previous && timelineCurrency(previous, inVersionCurrency) === currency
+        ? version.total_ht_cents - previous.total_ht_cents : 0,
+      name: variant ? `Variante ${variant} · V${version.version_number}` : `V${version.version_number}`,
+      facts: [
+        variant ? (parentNumber ? `issue de V${parentNumber}` : "issue d’une version parente") : null,
+        formatDate(version.created_at),
+        version.author_name ?? "auteur inconnu",
+        version.title?.trim(),
+      ].filter(Boolean).join(" · "),
+    };
+  });
+  const first = (pagination.page - 1) * pagination.page_size + 1;
+  const last = Math.min(pagination.total_count, pagination.page * pagination.page_size);
 
   return (
-    <Card className="h-fit p-card">
-      <section aria-labelledby="estimate-timeline-title">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 id="estimate-timeline-title" className={reading.panelTitle}>
-              Historique des versions
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              {pagination.total_count} version{pagination.total_count > 1 ? "s" : ""}
-            </p>
-          </div>
-          {pagination.total_pages > 1 ? (
-            <Badge variant="neutral">
-              Page {pagination.page}/{pagination.total_pages}
-            </Badge>
-          ) : null}
-        </div>
-
-        {versions.length === 0 ? (
-          <p className="mt-4 text-sm text-muted-foreground">
-            Aucun historique disponible.
-          </p>
-        ) : (
-          <div className="relative mt-4">
-            <div
-              aria-hidden="true"
-              className="absolute bottom-1 left-[11px] top-1 w-px bg-border"
-            />
-            <ul className="space-y-4">
-              {versions.map((version, index) => {
-                const isCurrent = version.id === currentVersionId;
-                const variantLabel = version.variant_label?.trim() ?? null;
-                const parentVersionId = version.parent_version_id;
-                const isVariant = Boolean(parentVersionId && variantLabel);
-                const parentVersionNumber = parentVersionId
-                  ? (versionNumberById.get(parentVersionId) ?? null)
-                  : null;
-                const previousVersion = versions[index + 1];
-                const currency = timelineCurrency(version, inVersionCurrency);
-                const money = (cents: number) => formatCurrency(cents, currency);
-                // Aucun écart entre deux devises : la différence de leurs centimes n'a pas de sens.
-                const delta =
-                  previousVersion &&
-                  timelineCurrency(previousVersion, inVersionCurrency) === currency
-                    ? version.total_ht_cents - previousVersion.total_ht_cents
-                    : 0;
-
-                return (
-                  <li
-                    key={version.id}
-                    className={cn("relative", isVariant ? "pl-12" : "pl-8")}
-                  >
-                    {isVariant ? (
-                      <span
-                        aria-hidden="true"
-                        className="absolute left-[11px] top-6 h-px w-5 bg-border-strong"
-                      />
+    <RegisterCard
+      flush
+      title="Versions"
+      fact={pagination.total_count}
+      data-testid="estimate-timeline"
+      footer={pagination.total_count > pagination.page_size ? (
+        <nav aria-label="Pages de l'historique" className="flex w-full flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-muted-foreground tabular-nums">{first}–{last} sur {pagination.total_count}</span>
+          <span className="flex items-center gap-2">
+            <PagerLink label="Précédent" href={pagination.has_prev ? buildVersionHref(currentVersionId, pagination.page - 1) : null} />
+            <PagerLink label="Suivant" href={pagination.has_next ? buildVersionHref(currentVersionId, pagination.page + 1) : null} />
+          </span>
+        </nav>
+      ) : undefined}
+    >
+      {shown.length === 0 ? <RegisterCardNote>Aucune version.</RegisterCardNote> : (
+        <>
+          <p className="typo-meta px-6 pb-1 text-end">Total HT</p>
+          <ul>
+            {shown.map(({ version, money, delta, name, facts }) => (
+              <li key={version.id} className="border-t border-border-subtle">
+                <Link
+                  aria-current={version.id === currentVersionId ? "page" : undefined}
+                  className="flex min-h-11 items-start justify-between gap-4 px-6 py-2 transition-colors duration-150 hover:bg-muted focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring active:bg-secondary aria-[current=page]:bg-secondary motion-reduce:transition-none"
+                  href={buildVersionHref(version.id, pagination.page)}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
+                      {name} <EstimateStatusBadge status={version.status} size="sm" />
+                    </span>
+                    <OneLine className="mt-1 text-xs text-muted-foreground">{facts}</OneLine>
+                  </span>
+                  <span className="typo-data shrink-0 text-end whitespace-nowrap text-foreground">
+                    <span className="sr-only">Total HT : </span>
+                    <span data-amount="ht" className="block">{money(version.total_ht_cents)}</span>
+                    {delta !== 0 ? (
+                      <span data-amount="delta" className="mt-1 block text-muted-foreground">
+                        {delta > 0 ? "+" : ""}{money(delta)}
+                      </span>
                     ) : null}
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "absolute top-5 size-3 rounded-full border-2",
-                        isVariant ? "left-5" : "left-0",
-                        isCurrent ? "border-primary bg-primary" : "border-border-strong bg-surface"
-                      )}
-                    />
-                    <Link
-                      aria-current={isCurrent ? "page" : undefined}
-                      className={cn(
-                        "block rounded-control border px-4 py-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-4",
-                        isCurrent ? "border-primary bg-primary/5" : "border-border hover:bg-surface-subtle"
-                      )}
-                      href={buildVersionHref(version.id, pagination.page)}
-                    >
-                      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-sm font-semibold text-foreground">
-                              {isVariant
-                                ? `Variante ${variantLabel} · V${version.version_number}`
-                                : `Version ${version.version_number}`}
-                            </p>
-                            {isVariant ? (
-                              <Badge variant="outline" size="sm">Branche</Badge>
-                            ) : null}
-                            {isCurrent ? (
-                              <Badge variant="brand" size="sm">Courante</Badge>
-                            ) : null}
-                          </div>
-                          {version.title ? (
-                            <p
-                              className="mt-1 truncate text-sm text-foreground-secondary"
-                              title={version.title}
-                            >
-                              {version.title}
-                            </p>
-                          ) : null}
-                          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                            <EstimateStatusBadge status={version.status} size="sm" />
-                            {isVariant ? (
-                              <span>
-                                {parentVersionNumber
-                                  ? `Issue de V${parentVersionNumber}`
-                                  : "Issue d'une version parente"}
-                              </span>
-                            ) : null}
-                            <span>Créée le {formatDate(version.created_at)}</span>
-                            <span>
-                              {version.author_name
-                                ? `Par ${version.author_name}`
-                                : "Auteur inconnu"}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="shrink-0 text-left sm:text-right">
-                          <p className="text-xs text-muted-foreground">Total HT</p>
-                          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                            <p className={cn("text-sm font-semibold text-foreground", reading.money)}>
-                              {money(version.total_ht_cents)}
-                            </p>
-                            {delta !== 0 ? (
-                              <span
-                                className={cn(
-                                  "text-xs font-medium",
-                                  reading.money,
-                                  delta > 0 ? "text-success" : "text-danger"
-                                )}
-                              >
-                                {delta > 0 ? "+" : ""}
-                                {money(delta)}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                      </div>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-
-        {pagination.total_count > pagination.page_size ? (
-          <nav
-            aria-label="Pages de l'historique"
-            className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4"
-          >
-            <p className="text-xs text-muted-foreground">
-              {visibleStart}–{visibleEnd} sur {pagination.total_count}
-            </p>
-            <div className="flex items-center gap-2">
-              {pagination.has_prev ? (
-                <Link
-                  className={pagerButtonClass}
-                  href={buildVersionHref(currentVersionId, pagination.page - 1)}
-                >
-                  Précédent
+                  </span>
                 </Link>
-              ) : (
-                <span aria-disabled="true" className={pagerButtonClass}>
-                  Précédent
-                </span>
-              )}
-              {pagination.has_next ? (
-                <Link
-                  className={pagerButtonClass}
-                  href={buildVersionHref(currentVersionId, pagination.page + 1)}
-                >
-                  Suivant
-                </Link>
-              ) : (
-                <span aria-disabled="true" className={pagerButtonClass}>
-                  Suivant
-                </span>
-              )}
-            </div>
-          </nav>
-        ) : null}
-      </section>
-    </Card>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </RegisterCard>
   );
 }

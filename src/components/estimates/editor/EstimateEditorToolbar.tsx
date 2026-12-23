@@ -284,13 +284,13 @@ function MoreActionsDropdown({
                 type="button"
                 role="menuitemcheckbox"
                 aria-checked={isAutoSaveEnabled}
-                aria-label="Sauvegarde automatique"
+                aria-label="Enregistrement automatique"
                 className={menuItemClass}
                 onClick={() => onAutoSaveEnabledChange(!isAutoSaveEnabled)}
                 data-testid="estimate-page-toolbar-autosave-toggle"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block">Sauvegarde automatique</span>
+                  <span className="block">Enregistrement automatique</span>
                   <span className="block text-xs font-normal text-muted-foreground">
                     {isAutoSaveEnabled ? "Activée" : "Désactivée"}
                   </span>
@@ -312,8 +312,8 @@ function MoreActionsDropdown({
               </button>
               <p className="px-4 pb-1 text-xs leading-reading text-muted-foreground">
                 {isAutoSaveEnabled
-                  ? `${autoSaveDelay}. Enregistrez les paramètres manuellement.`
-                  : "Les modifications restent en attente jusqu’à une sauvegarde manuelle."}
+                  ? `${autoSaveDelay}. Les paramètres s’enregistrent à la main.`
+                  : "Rien n’est enregistré sans vous."}
               </p>
               <button
                 type="button"
@@ -327,20 +327,20 @@ function MoreActionsDropdown({
                 aria-keyshortcuts="Control+S Meta+S"
                 data-testid="estimate-page-toolbar-save-now-button"
               >
-                <span className="flex-1">Sauvegarder maintenant</span>
+                <span className="flex-1">Enregistrer maintenant</span>
                 <kbd className="text-xs font-normal text-muted-foreground">
                   Ctrl+S
                 </kbd>
               </button>
               <p
-                className="px-4 pb-2 text-xs text-muted-foreground"
+                className="px-4 pb-2 text-xs text-muted-foreground empty:hidden"
                 data-testid="estimate-page-toolbar-last-saved-at"
               >
                 {formattedLastSavedAt
-                  ? `Dernière sauvegarde : ${formattedLastSavedAt}`
+                  ? `Dernier enregistrement :  ${formattedLastSavedAt}`
                   : hasPendingChanges
-                    ? "Aucune sauvegarde confirmée pour le moment."
-                    : "Aucune modification en attente."}
+                    ? "Pas encore enregistré."
+                    : null}
               </p>
               <div
                 className="my-1 border-t border-border"
@@ -610,12 +610,12 @@ export function EstimateEditorToolbar({
   const canSend = canSendEstimate && (!profile || allows(profile, "send"));
   const formattedLastSavedAt = formatLastSavedAt(lastSavedAt);
   const pendingHint = autoSaveStatus === "pending" && !isSaveNowDisabled
-    ? `${isAutoSaveEnabled ? autoSaveDelay : "Sauvegarde automatique désactivée"}. Ctrl+S pour enregistrer maintenant`
+    ? `${isAutoSaveEnabled ? autoSaveDelay : "Enregistrement automatique désactivé"}. Ctrl+S pour enregistrer maintenant`
     : null;
   const autoSaveStatusDescription = [
     `État de synchronisation : ${autoSaveStatusLabel}`,
     pendingHint,
-    formattedLastSavedAt && `Dernière sauvegarde : ${formattedLastSavedAt}`,
+    formattedLastSavedAt && `Dernier enregistrement :  ${formattedLastSavedAt}`,
   ].filter(Boolean).join(". ");
   // Un enregistrement à jour se lit sans attirer l'œil ; un envoi en cours, une erreur ou un conflit gardent leur badge.
   const isQuietAutoSaveStatus = autoSaveStatus === "saved" || autoSaveStatus === "idle";

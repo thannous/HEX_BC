@@ -41,7 +41,7 @@ export function AffaireHubSkeleton() {
           <div className="space-y-4">
             {Array.from({ length: 3 }, (_, i) => (
               <div key={i} className="flex items-center gap-4">
-                <Skeleton className="size-8 shrink-0 rounded-full" />
+                <Skeleton className="size-8 shrink-0 rounded-control" />
                 <div className="min-w-0 flex-1">
                   <Skeleton className="h-3.5 w-40 max-w-full" />
                   <Skeleton className="mt-1 h-3 w-25 max-w-full" />

@@ -217,7 +217,7 @@ export function BriefReviewPanel({
     return (
       <ul className="brief-entry-list">
         {unsourced > 0 && items.length > 1 && <li className="brief-empty-text">
-          {unsourced} constat{unsourced > 1 ? "s" : ""} sans pièce associée · à vérifier
+          {plural(unsourced, "constat")} sans pièce, à vérifier
         </li>}
         {entries.map(index => {
           const text = items[index];
@@ -290,7 +290,7 @@ export function BriefReviewPanel({
           </>}
         </div>
         {editingSection === "lots" ? editor : lotProposal &&
-          <p className="brief-empty-text">Aperçu du lot de la fiche. Appliquez-le au brief pour conserver les autres lots en coordination uniquement.</p>}
+          <p className="brief-empty-text">Lot repris de la fiche. Appliquez-le pour garder les autres lots en coordination seulement.</p>}
       </section>
       <Tabs orientation="vertical" className="brief-review-tabs" value={activeSection}
         onValueChange={value => {
@@ -338,11 +338,11 @@ export function BriefReviewPanel({
                       {proposal && <div className="grid gap-1">
                         <p className="font-medium">Synthèse IA des notes de chiffrage à valider</p>
                         <p className="whitespace-pre-line wrap-anywhere">{proposal}</p>
-                        <p className="brief-empty-text">Cette proposition sera utilisée après enregistrement de la consigne.</p>
+                        <p className="brief-empty-text">Utilisée une fois la consigne enregistrée.</p>
                       </div>}
                       {(instruction || !proposal) && <p className="brief-empty-text">{instruction
                         ? "Consigne prioritaire. " + (instruction.mode === "areas" ? "Sans tracé, la page de mesure est prise en entier." : "Un filtre de métré est requis.")
-                        : "Indiquez ici ce qui doit être chiffré. Votre consigne prime sur les constats du dossier."}</p>}
+                        : "Prime sur les constats du dossier."}</p>}
                     </div>
                   )}
                   {scopeObservations()}
@@ -367,14 +367,13 @@ export function BriefReviewPanel({
                         : <p className="brief-empty-text">{key === "vigilance_points" ? "Aucun point de vigilance." : "Aucune réserve signalée."}</p>}
                     </section>;
                   })}
-                  {group.count > 0 && <p className="brief-section-explanation">Les constats du brief renvoient à « Points à traiter ». Répondez une seule fois dans le registre. La prochaine synthèse relira vos décisions et leurs motifs.</p>}
                 </>}
                 {!editingSection && ((group.key !== "vigilance_points" && onEdit) || (onToggleReview && needsReview(group)) || (group.key === "scope" && canPrepare)) && (
                   <footer>
                     {group.key === "scope" && canPrepare && !reviewPending && (
                       <Link prefetch={false} href={affaireTakeoffZoneHref(projectId, { step: "plans" })}
                         className={buttonVariants({ variant: "outline",
-                          className: "me-auto h-auto min-h-11 max-w-full bg-primary/5 py-2 text-center whitespace-normal hover:bg-primary/10" })}>
+                          className: "me-auto h-auto min-h-11 max-w-full py-2 text-center whitespace-normal" })}>
                         <MapIcon aria-hidden="true" />
                         Vérifier le périmètre des plans
                         <ArrowRightIcon aria-hidden="true" />

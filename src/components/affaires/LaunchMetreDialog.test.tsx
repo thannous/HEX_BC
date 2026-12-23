@@ -124,7 +124,7 @@ describe("LaunchMetreDialog", () => {
     expect(
       await screen.findByText("Analyse créée, reprise à vérifier")
     ).toBeInTheDocument();
-    expect(screen.getByText(/reprise automatique n'a pas pu être confirmée/i)).toBeInTheDocument();
+    expect(screen.getByText(/Reprise non confirmée\. Réessayez depuis cette analyse, dans Métrés\./)).toBeInTheDocument();
     expect(toastWarningMock).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Analyse créée, reprise à vérifier" })
     );
@@ -138,7 +138,7 @@ describe("LaunchMetreDialog", () => {
     window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
     render(<LaunchMetreDialog {...defaultProps} />);
     await userEvent.setup().click(await screen.findByRole("button", { name: "Confirmer et lancer le métré" }));
-    expect(await screen.findByText(/— 1 fichier de plan[.]/)).toBeInTheDocument();
+    expect(await screen.findByText(/· 1 plan[.]/)).toBeInTheDocument();
     // The dashboard's analysis progress shows the new analysis at once.
     expect(wakes).toHaveBeenCalledTimes(1);
     window.removeEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);

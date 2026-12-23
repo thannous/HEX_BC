@@ -846,7 +846,7 @@ function pushRuleGatingFlags(input: GatingFlagBuckets & {
       severity: "blocking",
       count: blockingUnavailableSignals.length,
       description:
-        "Des règles bloquantes ne peuvent pas être evaluees avec les preuves disponibles.",
+        "Des règles bloquantes n’ont pas pu être vérifiées.",
       details: toUnavailableRuleDetails(blockingUnavailableSignals),
     }));
   }
@@ -856,7 +856,7 @@ function pushRuleGatingFlags(input: GatingFlagBuckets & {
       severity: "warning",
       count: warningUnavailableSignals.length,
       description:
-        "Certaines règles d'avertissement ne peuvent pas être evaluees avec les preuves disponibles.",
+        "Des règles d’avertissement n’ont pas pu être vérifiées.",
       details: toUnavailableRuleDetails(warningUnavailableSignals),
     }));
   }
@@ -882,7 +882,7 @@ function pushRegisterGatingFlags(input: GatingFlagBuckets & {
     kind: "missing_piece",
     label: "Documents critiques manquants",
     description:
-      "Des pièces critiques restent manquantes ou inexploitees dans le registre affaire.",
+      "Des pièces critiques manquent ou n’ont pas été exploitées.",
   });
   pushRegisterGatingFlag({
     bucket: blockingFlags,
@@ -907,7 +907,7 @@ function pushRegisterGatingFlags(input: GatingFlagBuckets & {
     kind: "missing_piece",
     label: "Documents attendus du client",
     description:
-      "Des pièces attendues du client restent nécessaires avant l'envoi.",
+      "Le client doit encore fournir des pièces.",
   });
   pushRegisterGatingFlag({
     bucket: blockingFlags,
@@ -932,7 +932,7 @@ function pushRegisterGatingFlags(input: GatingFlagBuckets & {
     kind: "missing_piece",
     label: "Documents manquants à traiter",
     description:
-      "Des pièces manquantes non critiques restent ouvertes dans le registre affaire.",
+      "Des pièces non critiques manquent encore au dossier.",
   });
   pushRegisterGatingFlag({
     bucket: warningFlags,

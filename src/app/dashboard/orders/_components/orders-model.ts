@@ -96,5 +96,5 @@ export function formatOrderDate(dateStr: string | null) {
 export function orderDestination(order: Pick<PurchaseOrderListRow, "manual_delivery" | "delivery_sites" | "project" | "project_id">) {
   if (!order.manual_delivery) return relatedName(order.delivery_sites);
   const assignment = order.project_id ? relatedName(order.project ?? null) : "Frais généraux";
-  return [assignment, order.manual_delivery.address].join(" · ");
+  return [assignment, order.manual_delivery.address].filter((part) => part !== "-").join(" · ");
 }

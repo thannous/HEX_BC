@@ -165,8 +165,7 @@ export function ConsultationMessageBlock({
       />
       {stale ? (
         <p className="text-sm font-medium text-warning">
-          Le texte généré a changé depuis votre retouche (lignes, fournisseur ou modèle) : votre texte est gardé tel
-          quel, vérifiez-le avant de le copier.
+          Les lignes ou le modèle ont changé depuis votre retouche : relisez votre texte avant de le copier.
         </p>
       ) : null}
       {problem ? (
@@ -175,7 +174,7 @@ export function ConsultationMessageBlock({
       {leaks.length > 0 ? (
         <p id={leakId} className="flex items-start gap-2 text-sm font-medium text-warning">
           <TriangleAlert aria-hidden="true" className="mt-1 size-4 shrink-0" />
-          {`Ce message en concurrence cite une référence connue : ${leaks.join(", ")}. Le concurrent pourrait savoir qui vous fournit ; vous pouvez tout de même l’envoyer.`}
+          {`Ce message cite une référence connue (${leaks.join(", ")}) : le concurrent pourrait savoir qui vous fournit.`}
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -489,14 +488,11 @@ export function ConsultationRecipients({
           </button>
           {searching ? (
             <div id={searchBlockId} className="min-w-0 space-y-1 rounded-control border border-border bg-surface-subtle p-4">
-              <p className="text-xs text-muted-foreground">
-                Leur message ne donne aucune référence : seulement les désignations complètes.
-              </p>
               {others.length === 0 && !onCreateSupplier ? (
                 <p className="text-sm text-muted-foreground">Aucun autre fournisseur dans la liste.</p>
               ) : (
                 <>
-                  <label htmlFor={searchId} className="block pt-1 text-xs text-muted-foreground">
+                  <label htmlFor={searchId} className="block text-xs text-muted-foreground">
                     Ajouter un fournisseur
                   </label>
                   <Combobox
@@ -521,7 +517,7 @@ export function ConsultationRecipients({
                       if (supplierId) add(supplierId);
                     }}
                   />
-                  <p id={`${searchId}-count`} className="text-xs text-muted-foreground">
+                  <p id={`${searchId}-count`} className="sr-only">
                     {`${plural(others.length, "fournisseur", "fournisseurs")} dans la liste, à chercher par leur nom${onCreateSupplier ? " ; un nom absent de la liste peut être créé" : ""}.`}
                   </p>
                   {notCreated ? (
@@ -549,8 +545,8 @@ export function ConsultationRecipients({
                   <h4 className="break-words text-sm font-semibold text-foreground">{recipient.name}</h4>
                   <p className="text-xs text-muted-foreground">
                     {recipient.usual
-                      ? "Fournisseur habituel : son message donne ses références."
-                      : "En concurrence : son message ne donne aucune référence, seulement les désignations complètes."}
+                      ? "Fournisseur habituel : références incluses."
+                      : "En concurrence : sans référence."}
                   </p>
                 </div>
                 {recipient.usual ? null : (

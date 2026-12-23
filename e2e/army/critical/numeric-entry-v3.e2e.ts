@@ -63,7 +63,7 @@ armyTest(
     await expect(imposed).not.toHaveAttribute("aria-invalid", "true");
     await finalise.click();
     await expect(browser).toHaveURL("/dashboard/estimates/" + ids.versionId + "/synthese");
-    await screen.getByRole("link", "Retour au chiffrage").click();
+    await screen.getByRole("link", /^(Devis|Préchiffrage) V1$/).click();
     await expect(grid).toBeVisible();
     await browser.reload();
     await expect(grid).toBeVisible();
@@ -242,7 +242,7 @@ armyTest(
     await screen.getByRole("button", "Enregistrer le paramétrage", { exact: true }).click();
     const propagation = screen.getByTestId("estimate-v3-tax-propagation-dialog");
     await expect(propagation).toBeVisible();
-    await propagation.getByRole("button", "Non", { exact: true }).click();
+    await propagation.getByRole("button", "Nouvelles lignes seulement", { exact: true }).click();
     await expect.poll(async () => (await readEstimate(browser, ids.versionId)).version.tax_rate_bp).toBe(550);
     expect((await lineOf())?.tax_rate_bp).toBe(2000);
     if (!await tax.isVisible()) {

@@ -1,20 +1,18 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { RefreshCwIcon, SearchIcon } from "lucide-react";
+import { RefreshCwIcon } from "lucide-react";
 import useSWR from "swr";
 
 import { LibraryNameDialog } from "@/components/estimates/LibraryNameDialog";
 import { TemplateLibraryTable } from "@/components/estimates/TemplateLibraryTable";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
-import reading from "@/components/estimates/estimate-reading.module.css";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { RegisterCard } from "@/components/ui/register-card";
+import { FilterRow, FilterSearch } from "@/components/TableFilterBar";
 import {
   deleteEstimateTemplate,
   duplicateEstimateTemplate,
@@ -22,6 +20,7 @@ import {
   updateEstimateTemplate,
   type EstimateTemplateSummary,
 } from "@/lib/estimates/templates-client";
+import { plural } from "@/lib/text/plural";
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 
 export default function EstimateTemplatesPage() {
@@ -134,63 +133,42 @@ export default function EstimateTemplatesPage() {
   );
 
   return (
-    <div className={reading.page}>
-      <PageHeader
-        className={reading.header}
-        title="Modèles de chiffrage"
-        description="Depuis un chiffrage, ouvrez « Plus d’actions » puis « Sauvegarder comme modèle »."
-      />
+    <div className="grid min-w-0 gap-4">
+      <PageHeader title="Modèles de chiffrage" className="mb-0" />
 
       <div className="flex flex-col gap-4 empty:hidden">
         {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
-        {loadError ? <Alert variant="danger">{loadError.message}</Alert> : null}
+        {loadError ? <Alert variant="danger">{userErrorMessage(loadError, "Les modèles n’ont pas été lus.")}</Alert> : null}
       </div>
 
-      <Card className={reading.libraryFrame}>
-        <div className={reading.libraryToolbar}>
-          <div className={reading.librarySearch}>
-            <FieldLabel htmlFor="template-search" className="mb-2">
-              Rechercher
-            </FieldLabel>
-            <div className="relative">
-              <SearchIcon
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                id="template-search"
-                type="search"
-                className="pl-8"
-                placeholder="Nom ou description"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </div>
-          </div>
+      <RegisterCard flush aria-label="Bibliothèque de modèles">
+        <FilterRow count={isLoading || loadError || templates.length === 0 ? undefined : plural(templates.length, "modèle")}>
+          <FilterSearch value={search} onChange={setSearch} placeholder="Nom ou description" isPending={isValidating} />
           <Button
-            variant="outline"
-            size="md"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Actualiser les modèles"
+            disabled={isValidating}
             onClick={() => void mutate()}
-            loading={isValidating}
-            leftIcon={<RefreshCwIcon aria-hidden="true" />}
           >
-            Actualiser
+            <RefreshCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : ""} />
           </Button>
-        </div>
+        </FilterRow>
 
         {isLoading ? (
           <LoadingState label="Chargement des modèles…" />
-        ) : (
+        ) : loadError && templates.length === 0 ? null : (
           <TemplateLibraryTable
             templates={templates}
+            searched={search.trim().length > 0}
             busyTemplateId={busyTemplateId}
             onRename={handleRename}
             onDuplicate={handleDuplicate}
             onDelete={(template) => void handleDelete(template)}
           />
         )}
-      </Card>
+      </RegisterCard>
 
       <LibraryNameDialog
         open={renamingTemplate !== null}

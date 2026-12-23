@@ -104,7 +104,7 @@ describe("the table of affaires", () => {
     expect(screen.queryByRole("term", { name: "Total HT" })).toBeNull();
     expect(screen.queryByText("Version courante")).toBeNull();
     expect(screen.getByText("Aucune DPGF importée")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Éditer le chiffrage" })).toHaveAttribute("href", "/dashboard/estimates/v-draft/edit");
+    expect(screen.getByRole("link", { name: "Éditer le chiffrage de l’affaire Résidence des Tilleuls" })).toHaveAttribute("href", "/dashboard/estimates/v-draft/edit");
     expect(screen.getByRole("button", { name: "Replier les détails de l’affaire Résidence des Tilleuls" }))
       .toHaveAttribute("aria-expanded", "true");
   });
@@ -121,14 +121,14 @@ describe("the table of affaires", () => {
     });
     const unfold = async () => {
       await userEvent.click(screen.getByRole("button", { name: "Déplier les détails de l’affaire Groupe scolaire du Parc" }));
-      return screen.findByRole("navigation", { name: "Actions rapides de Groupe scolaire du Parc" });
+      return screen.findAllByRole("term");
     };
     const terms = () => screen.getAllByRole("term").map((term) => term.textContent);
 
     const { unmount } = render(<AffairesDenseTable items={[draft, sent]} emptyVariant="filtered" {...handlers} />);
     await unfold();
     expect(terms()).toEqual(["Versions"]);
-    expect(screen.getByRole("table")).not.toHaveTextContent(/18\.5|dpgf-fictive|Partiel|88,00/);
+    expect(screen.getByRole("table")).not.toHaveTextContent(/18\.5|dpgf-fictive|Partielles|88,00/);
     expect(screen.getByText("V3 · V2 acceptée")).toBeVisible();
     expect(screen.queryByText(/99,00\s*€/)).toBeNull();
     expect(screen.getByText("DPGF importée")).toBeVisible();
@@ -136,9 +136,9 @@ describe("the table of affaires", () => {
 
     render(<AffairesDenseTable items={[draft, sent]} emptyVariant="filtered" expert {...handlers} />);
     await unfold();
-    expect(terms()).toEqual(expect.arrayContaining(["Marge", "Lignes", "Fichier", "Import", "Mapping"]));
+    expect(terms()).toEqual(expect.arrayContaining(["Marge", "Lignes", "Fichier", "Import", "Colonnes"]));
     expect(screen.getByText("18,5 %")).toBeVisible();
-    expect(screen.getByText("Partiel")).toBeVisible();
+    expect(screen.getByText("Partielles")).toBeVisible();
     expect(screen.getByText(/^V2 · 88,00/)).toBeVisible();
   });
 
@@ -176,8 +176,21 @@ describe("the table of affaires", () => {
     );
     const chips = await screen.findByRole("group", { name: "Filtrer par relance manager" });
     expect(within(chips).getByRole("button", { name: "Toutes" })).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(within(chips).getByRole("button", { name: "À relancer en priorité (2)" }));
+    await userEvent.click(within(chips).getByRole("button", { name: /^À relancer\s*2$/ }));
     expect(onFilterChange).toHaveBeenCalledWith("follow_up");
+  });
+
+  it("selects the drafts shown from its header, and says when only some are", async () => {
+    const onToggle = vi.fn();
+    const ref = { current: null };
+    const { rerender } = render(<AffairesDenseTable items={[draft, sent]} emptyVariant="filtered" {...handlers}
+      draftSelection={{ ref, state: "some", onToggle }} />);
+    const all = screen.getByRole("checkbox", { name: "Sélectionner les brouillons affichés" });
+    expect(all).toBePartiallyChecked();
+    await userEvent.click(all);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    rerender(<AffairesDenseTable items={[draft, sent]} emptyVariant="filtered" {...handlers} draftSelection={{ ref, state: "all", onToggle }} />);
+    expect(all).toBeChecked();
   });
 
   it("offers to create the first affaire across the register", async () => {

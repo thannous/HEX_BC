@@ -72,8 +72,8 @@ function StatusReasonForm({
       <DialogHeader>
         <DialogTitle>Motif interne de l&apos;exclusion</DialogTitle>
         <DialogDescription>
-          « {line.title} » était non chiffrée et passe en « {line.statusLabel} ». Dites pourquoi : ce motif reste
-          interne, le client ne le lit jamais. Il est exigé avant l&apos;envoi, pas maintenant.
+          « {line.title} » passe en « {line.statusLabel} ». Motif interne, jamais lu par le client. Exigé avant
+          l’envoi.
         </DialogDescription>
       </DialogHeader>
       <DialogBody>

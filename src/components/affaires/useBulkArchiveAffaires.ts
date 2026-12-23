@@ -41,7 +41,7 @@ export function useBulkArchiveAffaires({
       setTargetIds(null);
       onCompleted(completedIds);
     } catch (error) {
-      setErrorMessage(userErrorMessage(error, "Échec de l'archivage groupe."));
+      setErrorMessage(userErrorMessage(error, "Archivage impossible. Réessayez."));
     } finally {
       setArchiving(false);
     }
@@ -55,7 +55,9 @@ export function useBulkArchiveAffaires({
       ? {
           open: true,
           title: `Archiver ${targetCount} affaire${targetCount > 1 ? "s" : ""}`,
-          message: `Vous allez archiver ${targetCount} affaire${targetCount > 1 ? "s" : ""} sélectionnée${targetCount > 1 ? "s" : ""}. Elles disparaitront de la liste active, mais leur historique restera conserve.`,
+          message: targetCount > 1
+            ? `Les ${targetCount} affaires quitteront la liste active. Leur historique est conservé.`
+            : "L’affaire quittera la liste active. Son historique est conservé.",
           confirmLabel: archiving
             ? "Archivage…"
             : `Archiver ${targetCount} affaire${targetCount > 1 ? "s" : ""}`,

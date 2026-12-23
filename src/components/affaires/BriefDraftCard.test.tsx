@@ -158,7 +158,7 @@ it("prevents a confirmation until choices have been saved and while they are bei
   expect(confirmBrief).not.toHaveBeenCalled();
   view.rerender(<ToastProvider><ReviewedBriefCard draft={saved} briefOutdated /></ToastProvider>);
   expect(screen.queryByText(/Ce que l’IA a compris/)).not.toBeInTheDocument();
-  expect(screen.getByText(/revoir les décisions du registre/)).toBeVisible();
+  expect(screen.getByText(/décisions du registre seront relues/)).toBeVisible();
 });
 
 it("keeps the decisions being reviewed when the plan sync only moves the brief's date", async () => {
@@ -576,7 +576,7 @@ it.each(["confirme", "a_confirmer"] as const)("requires a refresh for an outdate
   expect(screen.getByText("À actualiser")).toBeVisible();
   expect(screen.getAllByRole("tab", { name: /à actualiser$/ })).toHaveLength(3);
   expect(screen.queryByRole("tab", { name: /validée$/ })).toBeNull();
-  expect(screen.getByText(/Actualiser le brief/)).toBeVisible();
+  expect(screen.getByText("Le dossier a changé : actualisez le brief.")).toBeVisible();
   expect(screen.queryByText(/^(Confirmé|Brief de référence|À confirmer)/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Confirmer|Préparer le métré|Valider la rubrique/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /périmètre/i })).not.toBeInTheDocument();
@@ -672,7 +672,7 @@ it("keeps the typed text but blocks a proposal that became stale with the editor
   fireEvent.change(field, { target: { value: "Atelier et sanitaires" } });
   card.rerender(view(true));
   expect(field).toHaveValue("Atelier et sanitaires");
-  expect(screen.getByText(/Votre texte est conservé ici/)).toBeVisible();
+  expect(screen.getByText(/votre texte est conservé/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Enregistrer la consigne" })).toBeDisabled();
   expect(updateAffaireBrief).not.toHaveBeenCalled();
 });

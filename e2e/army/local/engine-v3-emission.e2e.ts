@@ -667,7 +667,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       const draftMenu = { prepare: await presence(draftActions.getByRole("button", "Préparer le PDF pour l'envoi", { exact: true })),
         ...await templateOffer(draftActions), summary: await summaryCard() };
       const expectedDraftMenu = { prepare: { present: true, enabled: true }, template: { present: true, enabled: true }, reason: false,
-        summary: { heading: "Brouillon au moteur de calcul 3", closedClaim: false } };
+        summary: { heading: "Lignes du devis", closedClaim: false } };
       await record("draft-detail-actions", { versionId: ids.versionId, expected: expectedDraftMenu, actual: draftMenu });
       expect.soft(draftMenu, "the v3 draft detail page opens the PDF and the template").toEqual(expectedDraftMenu);
       await editorReady();
@@ -724,9 +724,8 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       const sealOf = () => browser.evaluate(() => Array.from(document.querySelectorAll("[data-seal-state]"))
         .map((node) => node.getAttribute("data-seal-state")));
       const statusOf = () => browser.evaluate(() => {
-        const term = Array.from(document.querySelectorAll("dt")).find((node) => (node.textContent ?? "").trim() === "Statut");
-        // The status badge is the first span of the « Statut » value (as in offer-emission's expectEstimateSummaryStatus).
-        return (term?.parentElement?.querySelector(":scope > dd > span")?.textContent ?? "").replace(/[\s  ]+/g, " ").trim();
+        // The status badge stands beside the page's title (as in offer-emission's expectEstimateSummaryStatus).
+        return (document.querySelector("[data-testid=\"estimate-status\"]")?.textContent ?? "").replace(/[\s  ]+/g, " ").trim();
       });
       await app.open(`/dashboard/estimates/${ids.versionId}`);
       await expect(browser.locator("[data-seal-state]")).toHaveCount(1, { timeout: 30_000 });
@@ -741,7 +740,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       const issuedDetail = { seal: await sealOf(), status: await statusOf(), accept: acceptBefore, summary: await summaryCard(),
         download: issuedDownload, ...await templateOffer(issuedActions) };
       const expectedIssuedDetail = { seal: ["valid"], status: "Envoyé", accept: { present: true, enabled: true },
-        summary: { heading: "Devis émis au moteur de calcul 3", closedClaim: false },
+        summary: { heading: "Lignes du devis", closedClaim: false },
         download: { present: true, enabled: true }, template: { present: true, enabled: true }, reason: false };
       await record("issued-detail", { versionId: ids.versionId, expected: expectedIssuedDetail, actual: issuedDetail });
       expect(issuedDetail).toEqual(expectedIssuedDetail);
@@ -1310,7 +1309,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
         await waitForHydration(browser);
         await expect(open).toBeEnabled({ timeout: 30_000 });
         await open.click();
-        const modal = screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+        const modal = screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
         const field = modal.getByLabel("Destinataire *", { exact: true });
         await expect(field).toBeVisible({ timeout: 30_000 });
         const recipient = await field.inputValue();
@@ -1370,7 +1369,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
         resendA: await submissionRecipient(affaires.a.projectId),
         draftB: await readAffaire(affaires.b),
         estimateB: await proposedRecipient(`/dashboard/estimates/${affaires.b.versionId}`,
-          screen.getByRole("button", "Envoyer par email", { exact: true })),
+          screen.getByRole("button", "Envoyer par e-mail", { exact: true })),
       };
       const expectedAfter = { issued: [name, ...printedContact(lea)], pdf: storedBefore.sha256, resendA: lea.email,
         draftB: { overview: [`À l’attention de ${contactName(marcAfter)}`], recipient: marcAfter.email,

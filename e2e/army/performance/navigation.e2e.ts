@@ -66,7 +66,7 @@ test(
           return Boolean(view.__armyNavigation?.headingAt);
         }), { timeout: 90_000 }).toBe(true);
         if (step.route === "/dashboard/orders") {
-          await expect(screen.getByRole("button", "Actualiser", { exact: true })).toBeVisible({ timeout: 90_000 });
+          await expect(screen.getByRole("button", "Actualiser les bons de commande", { exact: true })).toBeVisible({ timeout: 90_000 });
           await expect.poll(() => browser.evaluate(() => {
             const main = document.querySelector("main");
             return Boolean(main?.querySelector("tbody tr")) || /Aucun bon de commande/.test(main?.textContent ?? "");

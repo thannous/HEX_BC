@@ -3,7 +3,6 @@
 import { dossierLabels, savedCategory } from "@/lib/affaires/document-triage";
 import type { ReactNode } from "react";
 
-import { Badge } from "@/components/ui/badge";
 import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/components/ui/register-card";
 import { type AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
@@ -15,12 +14,10 @@ import {
 } from "@/lib/affaires/register";
 import type { AffaireHubTimelineResult } from "@/lib/affaires/server";
 import type { EstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal";
-import { estimateStatusLabel } from "@/lib/estimates/status";
-import { formatLongDay } from "@/lib/format/fr";
-import { formatCurrency, formatEUR, normalizeEstimateCurrency } from "@/lib/money";
 import type { AffaireTakeoffZoneData, AffaireTakeoffZoneJob } from "@/lib/takeoff/affaire-takeoff-zone";
 import { plural } from "@/lib/text/plural";
 
+import { AffaireVersionsTable } from "./AffaireVersionsTable";
 import { OverviewLink, pieceHref } from "./AffaireOverviewCards";
 
 const DATE_TIME = new Intl.DateTimeFormat("fr-FR", {
@@ -139,36 +136,7 @@ export function OverviewVersionsPanel({ versions, pending, currentVersionId, acc
     <RegisterCard title="Versions du devis" flush
       actions={versions && versions.pagination.total_pages > 1 ? <OverviewLink className="journey-text-action" href={allHref}>Tout l’historique</OverviewLink> : undefined}>
       {pending ? <div className="px-6 pb-4">{pending}</div> : null}
-      {items.length > 0 ? <RegisterTableScroll label="Versions du devis">
-        <table className="register-table" data-register="synthese" aria-label="Versions du devis">
-          <thead><tr><th scope="col">Version</th><th scope="col">État</th><th scope="col">Créée le</th><th scope="col" data-figure>Total HT</th></tr></thead>
-          <tbody>
-            {items.map((version) => {
-              const currency = normalizeEstimateCurrency(version.currency);
-              return (
-                <tr key={version.id} aria-current={version.id === currentVersionId ? "true" : undefined}>
-                  <th scope="row">
-                    <OverviewLink className="affaire-overview-piece" href={`/dashboard/estimates/${version.id}`}>
-                      <span className="typo-data">V{version.version_number}</span>
-                      {version.title ? <span className="truncate">{version.title}</span> : null}
-                    </OverviewLink>
-                  </th>
-                  <td>
-                    <span className="inline-flex flex-wrap items-center gap-2">
-                      {version.id === acceptedVersionId && version.status === "accepted"
-                        ? <Badge variant="success" size="sm">Dernière acceptée</Badge>
-                        : estimateStatusLabel(version.status)}
-                      {version.id === currentVersionId ? <Badge variant="info" size="sm">Courante</Badge> : null}
-                    </span>
-                  </td>
-                  <td className="typo-data">{formatLongDay(version.created_at)}</td>
-                  <td data-figure className="typo-data">{currency ? formatCurrency(version.total_ht_cents, currency) : formatEUR(version.total_ht_cents)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </RegisterTableScroll> : !pending ? <RegisterCardNote>{versions ? "Aucune version pour l’instant." : "Les versions n’ont pas pu être lues."}</RegisterCardNote> : null}
+      {items.length > 0 ? <AffaireVersionsTable versions={items} currentVersionId={currentVersionId} acceptedVersionId={acceptedVersionId} /> : !pending ? <RegisterCardNote>{versions ? "Aucune version pour l’instant." : "Les versions n’ont pas pu être lues."}</RegisterCardNote> : null}
     </RegisterCard>
   );
 }

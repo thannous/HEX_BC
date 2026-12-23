@@ -22,7 +22,7 @@ async function openHubZone(ui: Ui, caseId: string, syncedIntake = false) {
   if (syncedIntake) await markOwnedPlansAsIntake(ui.army, estimate, set, file);
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}#plans`);
   const zone = takeoffZone(ui);
-  const plansSection = ui.browser.locator("section").filter({ has: ui.screen.getByRole("heading", "Plans, preuves & exceptions", { exact: true }) });
+  const plansSection = ui.browser.locator("section").filter({ has: ui.screen.getByRole("heading", "Plans et métrés", { exact: true }) });
   await expect(zone).toBeVisible();
   await expect(plansSection).toBeVisible();
   return { estimate, set, file, zone, plansSection };
@@ -65,7 +65,8 @@ armyTest("HUB07 every former launch of the affaire leads to its zone, by keyboar
   await ui.browser.keyboard.press("Enter");
   await expect(zone).toBeFocused();
   // The plans card leads there too.
-  await plansSection.getByRole("button", "État du métré", { exact: true }).click();
+  await plansSection.getByRole("button", "Plus · Plans et métrés", { exact: true }).click();
+  await item.click();
   await expect(zone).toBeFocused();
   // The old overview bookmark focuses the zone in « Métrés ».
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=overview#metre`);
@@ -79,7 +80,7 @@ armyTest("HUB07 every former launch of the affaire leads to its zone, by keyboar
 armyTest("HUB09 intake-synced plans retain provenance and analysis choices in the zone's options", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const { estimate, set, plansSection } = await openHubZone(ui, "HUB09", true);
-  const provenance = /synchronis|depuis le dossier|sans reupload|affaire-intake/i;
+  const provenance = /repris du dossier/i;
   await expect(plansSection.getByText(provenance).first()).toBeVisible();
   const dialog = await openTakeoffPreparation(ui);
   await openPreparationStep(dialog, "Mes documents");

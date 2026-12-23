@@ -87,7 +87,7 @@ export function AssemblyArticleDrawer(props: Props) {
             </div>}
           </div>
           <SheetDescription className={editing ? "text-xs" : "sr-only"}>
-            {editing ? "Vous modifiez le catalogue. Le kit garde ses quantités et ses réglages de pose." : item.title}
+            {editing ? "Vous modifiez le catalogue ; le kit garde ses quantités et sa pose." : item.title}
           </SheetDescription>
         </SheetHeader>
         {item.productId && <ArticleView key={item.key + item.productId} {...props} productId={item.productId}

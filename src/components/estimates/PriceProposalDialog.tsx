@@ -42,10 +42,10 @@ type Group = PriceProposalConfidence | "none";
 
 const GROUPS: Array<{ key: Group; title: string; help: string }> = [
   { key: "high", title: "Confiance élevée",
-    help: "Même article (mots, cotes et unité) à un prix récent : cochées d’office, sauf une fourniture seule (aucune pose comptée)." },
-  { key: "medium", title: "Confiance moyenne", help: "Désignation proche sans cote contraire, ou prix ancien : à vérifier." },
+    help: "Même article, prix récent : cochées d’office, sauf fourniture seule." },
+  { key: "medium", title: "Confiance moyenne", help: "Désignation proche ou prix ancien : à vérifier." },
   { key: "low", title: "Confiance faible", help: "Désignation seulement voisine : à vérifier ligne par ligne." },
-  { key: "none", title: "Aucun prix comparable", help: "Rien dans le catalogue ni dans les devis émis, dans l’unité de la ligne." },
+  { key: "none", title: "Aucun prix comparable", help: "Rien au catalogue ni dans les devis émis, dans cette unité." },
 ];
 const CONFIDENCE_LABEL: Record<PriceProposalConfidence, string> = { high: "Élevée", medium: "Moyenne", low: "Faible" };
 const CONFIDENCE_VARIANT: Record<PriceProposalConfidence, "success" | "warning" | "neutral"> = {
@@ -134,7 +134,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
       // The search reads the saved draft: pending edits are saved first, so it reads what the estimator sees.
       if (!(await prepareSearch())) {
         setPreview(null);
-        setSearchError("Les modifications en cours doivent être enregistrées avant la recherche. Réessayez.");
+        setSearchError("Enregistrez les modifications avant la recherche.");
         return;
       }
       const result = await previewEstimatePriceProposals(targetVersionId);
@@ -243,9 +243,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
         <DialogHeader>
           <DialogTitle>Proposer les prix</DialogTitle>
           <DialogDescription>
-            Pour chaque ligne sans prix, un prix est cherché dans le catalogue (offres fournisseurs, prix de référence des
-            articles) et dans les devis émis de l’entreprise, toujours dans l’unité de la ligne. Rien n’est appliqué avant
-            votre confirmation, et une ligne qui a déjà un prix n’est jamais modifiée.
+            Prix cherchés au catalogue et dans les devis émis. Une ligne déjà chiffrée n’est jamais modifiée.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="max-h-[70vh] overflow-y-auto">
@@ -271,7 +269,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
                       {preview.sources.previous_estimates.length > 0
                         ? `devis émis : ${preview.sources.previous_estimates
                           .map((source) => `${source.project_name} v${source.version_number}`).join(", ")}`
-                        : "aucun devis émis au moteur 3 à reprendre"}
+                        : "aucun devis émis à reprendre"}
                     </p>
                   </div>
                   {unreadableSources > 0 ? (
@@ -279,7 +277,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
                       Recherche partielle : {plural(unreadableSources, "source illisible", "sources illisibles")}
                       {preview.sources.unreadable_previous_estimates > 0
                         ? ` (dont ${plural(preview.sources.unreadable_previous_estimates, "devis émis", "devis émis")})` : ""}.
-                      Des prix existants ont pu ne pas être trouvés ; relancez la recherche plus tard.
+                      Relancez-la plus tard.
                     </Alert>
                   ) : null}
 
@@ -288,8 +286,8 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
                       <h3 className="font-medium">{unreadableSources > 0 ? "Aucune proposition disponible" : "Aucune source de prix comparable"}</h3>
                       <p className="text-sm text-foreground-secondary">
                         {role && canAddToCatalogue(role)
-                          ? "Ouvrez le catalogue dans un autre onglet, puis relancez la recherche après validation des articles et des prix."
-                          : "Saisissez les coûts dans le devis ou consultez vos fournisseurs."}
+                          ? "Complétez le catalogue, puis relancez la recherche."
+                          : "Saisissez les coûts ou consultez vos fournisseurs."}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <Button type="button" onClick={() => { onClose(); onShowMissingPrices?.(); }}>Saisir dans la grille</Button>
@@ -316,8 +314,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
                       {money(preview.version.total_ht_cents + impactCents)} HT
                     </p>
                     <p className="mt-1 text-xs text-foreground-secondary">
-                      Montant brut des lignes (quantité × PU de ce devis), avant remise et arrondi du devis, recalculés à
-                      l’application.
+                      Avant remise et arrondi du devis.
                     </p>
                   </section>
 
@@ -361,9 +358,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
                       Lignes à consulter ({plural(consultation.length, "article")})
                     </h3>
                     <p className="mt-1 text-xs text-foreground-secondary">
-                      Les lignes qui resteront sans prix (aucun prix comparable ou proposition non cochée), regroupées par
-                      article — désignation, DN, matériau et unité — avec leur quantité cumulée, pour une consultation
-                      fournisseur.
+                      Lignes restées sans prix, regroupées par article.
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Button type="button" variant="outline" size="md" disabled={isBusy || consultation.length === 0}
@@ -413,7 +408,7 @@ function ProposalRow({ line, row, disabled, money, onChange }: {
     <li data-testid="price-proposal-row" data-line-id={line.line_id} className="rounded-control border border-border p-4">
       <div className="flex items-start gap-4">
         {proposal ? (
-          <input type="checkbox" className="mt-1 size-4 accent-primary" checked={row?.checked ?? false} disabled={disabled}
+          <input type="checkbox" checked={row?.checked ?? false} disabled={disabled}
             aria-label={`Appliquer le prix proposé pour « ${line.title} »`} onChange={(event) => onChange({ checked: event.target.checked })} />
         ) : <span aria-hidden="true" className="mt-1 size-4 shrink-0" />}
         <div className="grid min-w-0 flex-1 gap-1">
@@ -449,13 +444,13 @@ function ProposalRow({ line, row, disabled, money, onChange }: {
               <p className="text-xs text-foreground-secondary">{sourceText(proposal, money)}</p>
               {proposal.explicit_choice_required ? (
                 <p data-testid="price-proposal-supply-only" className="text-xs font-medium text-warning">
-                  {SUPPLY_ONLY_WARNING} sur cette ligne. Ce prix n’est jamais coché d’office : cochez-le ligne par ligne si la
-                  pose est chiffrée ailleurs.
+                  {SUPPLY_ONLY_WARNING}, à cocher seulement si la pose est chiffrée ailleurs.
                 </p>
               ) : null}
-              <p className="text-xs text-foreground-secondary">
+              <p className="text-xs text-foreground-secondary empty:hidden">
                 {proposal.scope === "supply_only"
-                  ? "Comprend la fourniture seule : la pose n’est pas chiffrée par ce prix."
+                  // With a choice to make, the warning above already says it.
+                  ? proposal.explicit_choice_required ? "" : "Fourniture seule."
                   : proposal.scope === "supply_and_labor" ? "Comprend la fourniture et la pose (heures reprises)."
                     : proposal.scope === "labor_only" ? "Comprend la pose seule." : "Contenu du prix non précisé par sa source."}
                 {proposal.transport_mode === "included" ? " Transport inclus." : proposal.transport_mode === "excluded" ? " Transport non inclus." : ""}

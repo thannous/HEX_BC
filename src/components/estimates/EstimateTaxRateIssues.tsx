@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import { formatEstimateV3TaxRate, type TaxRateIssue } from "@/lib/estimates/v3-tax-policy";
 
 export function EstimateTaxRateIssues({ versionId, issues }: {
@@ -6,10 +7,10 @@ export function EstimateTaxRateIssues({ versionId, issues }: {
   issues: readonly TaxRateIssue[];
 }) {
   if (!issues.length) return null;
-  return <div role="alert" className="space-y-1 rounded-control border border-warning-border bg-warning-subtle p-4 text-sm">
-    <strong>TVA à corriger avant validation</strong>
-    <p>Le taux enregistré sur {issues.length === 1 ? "cette ligne" : "ces lignes"} ne figure pas dans les taux autorisés par l’entreprise.</p>
-    <ul className="max-h-48 space-y-1 overflow-auto">
+  return <Alert variant="warning" role="alert">
+    <AlertTitle>TVA à corriger avant validation</AlertTitle>
+    <p className="mt-1">Taux absent de la liste de l’entreprise. Choisissez un taux autorisé sur la ligne.</p>
+    <ul className="mt-1 max-h-48 space-y-1 overflow-auto">
       {issues.map(({ id, title, rateBp }) => <li key={id} className="break-words">
         <Link prefetch={false} className="font-medium text-primary underline"
           href={`/dashboard/estimates/${versionId}/edit?focusItemId=${encodeURIComponent(id)}`}>
@@ -17,6 +18,5 @@ export function EstimateTaxRateIssues({ versionId, issues }: {
         </Link>
       </li>)}
     </ul>
-    <p className="text-xs">Ouvrez la ligne et choisissez un taux autorisé dans le champ TVA.</p>
-  </div>;
+  </Alert>;
 }

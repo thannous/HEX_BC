@@ -4,6 +4,8 @@ import { useCallback, useImperativeHandle, type ReactNode, type Ref, useEffect, 
 import { FolderOpen, FolderUp, FileArchive, LoaderCircle, Plus } from "lucide-react";
 import { refreshProgress, useDceTracker } from "@/components/dashboard/DceRefreshProvider";
 import { Button } from "@/components/ui/button";
+import { InfoPopover } from "@/components/ui/info-popover";
+import { RegisterCard } from "@/components/ui/register-card";
 import {
   applyDce,
   sameSelection,
@@ -17,6 +19,7 @@ import {
 import { dropped, fromFile, zipSources, type Source } from "@/lib/affaires/dce-input";
 import { sources as depositsOf, splitSelection, workingFolder, type WorkFolder } from "@/lib/affaires/dce-workspace";
 import { CONNECTION_LOST_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
 import { DceBasis } from "./DceBasis";
 import { DceSelection } from "./DceSelection";
 import { useAffairePieceSources } from "./useAffairePieceSources";
@@ -43,15 +46,15 @@ function RefreshStatus({ tracker, project }: { tracker: ReturnType<typeof useDce
   const job = useSyncExternalStore(tracker.subscribe, () => tracker.get(project), () => undefined);
   if (!job) return null;
   if (job.state === "running") return (
-    <div className="mb-4 rounded-card border border-border bg-surface px-4 py-2">
+    <RegisterCard className="mb-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <LoaderCircle aria-hidden="true" size={16} className="text-primary motion-safe:animate-spin" />
         <span role="status" className="font-medium">Actualisation des pièces en cours</span>
         <span className="ml-auto tabular-nums">{refreshProgress(job)}</span>
       </div>
       <progress className="my-1 block h-1 w-full accent-primary" aria-label="Actualisation des pièces" max={job.total} value={job.value} />
-      <p className="text-xs text-muted-foreground">Vous pouvez naviguer dans MergeOne. Gardez cet onglet ouvert pour poursuivre l’analyse.</p>
-    </div>
+      <p className="text-xs text-muted-foreground">Gardez cet onglet ouvert.</p>
+    </RegisterCard>
   );
   return (
     <div className="mb-4 flex items-center justify-between gap-2">
@@ -246,10 +249,8 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
           if (local.decisions.includes("keep"))
             n += await applyDce(projectId, deposit, {lots: local.lots, decisions: local.decisions}, report);
         }
-        setNotice(
-          n +
-            " contenu(s) traité(s), y compris les pièces déjà présentes. Poursuivez avec « Classer les pièces » puis « Préparer le brief ».",
-        );
+        // The count includes pieces that were already in the affaire: none of them is said to be new.
+        setNotice(`${plural(n, "pièce prête", "pièces prêtes")} dans le dossier. Classez-les, puis préparez le brief.`);
         await loadFolder(ids);
         setExpanded(false);
       } catch (e) {
@@ -315,11 +316,10 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
             Actualiser l’analyse des pièces
           </Button>
           <span className="text-xs text-muted-foreground">
-            Lire les cartouches, indices et en-têtes des anciens imports. Vos choix manuels sont conservés.
+            Relit cartouches et indices des anciens imports. Vos choix sont conservés.
           </span>
         </div>
       )}
-      {standalone}
       {current && (
         <DceSelection
           key={depositsOf(current).map(d => [d.id, d.choice?.receipt, d.draft?.revision, d.marks?.reader, d.marks?.revision].join(":")).join("/")}
@@ -335,7 +335,8 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
           navigate={navigate}
         />
       )}
-      {(!current || view === "dossier") && (
+      {/* The overview offers the current gesture only, and keeps this row while the deposit is open or has failed. */}
+      {(view === "dossier" || (!current && (expanded || !!error))) && (
         <div className="flex flex-wrap items-center gap-2" {...(supplement && !progress ? sources.dropTarget : {})}>
           {supplement && <>
             <Button type="button" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal" disabled={!!progress} onClick={sources.openFilePicker}>
@@ -350,14 +351,13 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
             {current || supplement ? "Gérer les dépôts" : expanded ? "Fermer le dépôt" : "Dossier ou ZIP · 2 Gio"}
           </Button>
           <span className="text-xs text-muted-foreground">
-            {supplement
-              ? sources.dragActive ? "Relâchez pour importer les pièces" : "Glissez ici des fichiers, un dossier ou un ZIP."
-              : "Glissez ici un dossier ou un ZIP pour identifier les lots."}
+            {supplement && sources.dragActive ? "Relâchez pour importer les pièces" : "ou glissez-les ici"}
           </span>
+          {standalone && <div className="ml-auto">{standalone}</div>}
         </div>
       )}
       {expanded && (!current || view === "dossier") && (
-        <fieldset disabled={refreshing || checking} className="mt-4 min-w-0 space-y-4 rounded-card border border-border bg-surface p-4">
+        <RegisterCard className="mt-4"><fieldset disabled={refreshing || checking} className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <input
               hidden
@@ -387,7 +387,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
                 if (file) receive(zipSources(file));
               }}
             />
-            <Button type="button" disabled={!!progress || saving} onClick={() => folder.current?.click()}>
+            <Button type="button" variant="outline" disabled={!!progress || saving} onClick={() => folder.current?.click()}>
               <FolderUp aria-hidden="true" />
               Choisir un dossier
             </Button>
@@ -411,15 +411,17 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
                   void run(() => open(id));
                 }}
               >
-                Ouvrir le dépôt {id.slice(0, 8)}
+                Reprendre le dépôt {ids.indexOf(id) + 1}
               </Button>
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Jusqu’à 4 000 fichiers et 2 Gio décompressés. Les originaux restent accessibles dans l’affaire,
-            même écartés. En cas de coupure, sélectionnez à nouveau le même dossier.
+          <p className="flex items-center gap-1 text-xs text-muted-foreground">
+            4 000 fichiers et 2 Gio au maximum.
+            <InfoPopover size="sm" label="Dépôt du dossier" title="Dépôt du dossier">
+              Les originaux restent accessibles, même écartés. En cas de coupure, sélectionnez à nouveau le même dossier.
+            </InfoPopover>
           </p>
-        </fieldset>
+        </fieldset></RegisterCard>
       )}
       {progress && (
         <div className="mt-2 space-y-1">

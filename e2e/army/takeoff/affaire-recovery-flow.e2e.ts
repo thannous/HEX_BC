@@ -65,7 +65,7 @@ async function openPlansSection(page: Page, projectId: string) {
 
   const plansSection = page
     .locator("section")
-    .filter({ hasText: "Plans, preuves & exceptions" });
+    .filter({ hasText: "Plans et métrés" });
   await expect(plansSection).toBeVisible();
   return plansSection;
 }

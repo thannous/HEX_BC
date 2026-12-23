@@ -264,8 +264,10 @@ test("INTRETRY01 ChatGPT reanalysis keeps validated manual document classificati
     expect(copiesBefore).toHaveLength(1);
     await details.getByRole("button", "Fermer", { exact: true }).click();
     await expect(details).not.toBeVisible();
-    const retry = screen.getByRole("button", "Relancer l’analyse de sample-plan.pdf", { exact: true });
-    await expect(retry).toBeEnabled();
+    const rowActions = screen.getByRole("button", "Actions pour sample-plan.pdf", { exact: true });
+    const retry = screen.getByRole("menuitem", "Relancer l’analyse", { exact: true });
+    await expect(rowActions).toBeEnabled();
+    await rowActions.click();
     await retry.click();
     await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
     await expect(screen.getByText(/1 classement manuel conservé/)).toBeVisible(DEV_SERVER_WORK);
@@ -288,6 +290,7 @@ test("INTRETRY01 ChatGPT reanalysis keeps validated manual document classificati
     await details.getByRole("button", "Fermer", { exact: true }).click();
     await setDecisionsControl({ timeoutWriting: true });
     try {
+      await rowActions.click();
       await retry.click();
       await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
       await expect(screen.getByText(/0 pièce analysée. 1 pièce non analysée./)).toBeVisible();
@@ -396,7 +399,8 @@ test("INTMAN01 manual classification leaves the first dossier without paid sends
     await expect.poll(async () => (await planPosition()).left).toBeGreaterThan(zoomed.left + 40);
     await zoomWithWheel(350);
     await expect.poll(async () => (await planPosition()).width).toBeLessThan(zoomed.width);
-    await drawer.getByRole("button", "Analyser sample-plan.pdf", { exact: true }).click();
+    await drawer.getByRole("button", "Actions pour sample-plan.pdf", { exact: true }).click();
+    await screen.getByRole("menuitem", "Analyser", { exact: true }).click();
     const analysis = screen.getByRole("dialog", "Analyser les pièces", { exact: true });
     await expect(analysis.getByText("1 pièce à analyser.", { exact: true })).toBeVisible();
     await expect(analysis.getByRole("button", "Lancer l’analyse", { exact: true })).toBeEnabled();
@@ -613,12 +617,13 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
     expect(uploaded.error).toBeNull();
     await ui.app.open(url);
     await screen.getByRole("button", "historique.pdf", { exact: true }).click();
-    const retry = screen.getByRole("button", "Relancer l’analyse de historique.pdf", { exact: true });
+    const rowActions = screen.getByRole("button", "Actions pour historique.pdf", { exact: true });
+    const retry = screen.getByRole("menuitem", "Relancer l’analyse", { exact: true });
     const oldPiece = async () => (await client.from("affaire_intake_documents").select("classification_status,classified_at")
       .eq("id",documentId).single()).data;
     expect((await oldPiece())?.classification_status).toBe("queued");
     if (!active) {
-      await expect(retry).toHaveCount(0);
+      await expect(rowActions).toHaveCount(0);
       const beforeRejectedRetry = (await sends()).length;
       await action("retryAffaireDocumentAnalysis", {
         documentIds: [documentId], choice: await fixturePlanChoice(),
@@ -637,6 +642,7 @@ for (const active of [false, true]) test(`INTFRESH${active ? "02" : "01"} a hand
     await setDecisionsControl({ holdClassification: true });
     let worker: Promise<Response> | undefined;
     try {
+      await rowActions.click();
       await retry.click();
       await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
       await expect.poll(async () => (await sends()).slice(beforeRetry), DEV_SERVER_WORK).toEqual(["intake-classification"]);

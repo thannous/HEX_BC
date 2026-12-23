@@ -40,7 +40,7 @@ export function DriveLinkReceipt({ results, busy, onRetry, onMore }: {
           </li>
         ))}
       </ul>
-      {linked > 0 && <p className="text-xs text-muted-foreground">Dans le dossier, lancez le classement des nouvelles pièces. Vérifiez et confirmez le DPGF avant de créer les lignes de chiffrage.</p>}
+      {linked > 0 && <p className="text-xs text-muted-foreground">Lancez le classement des nouvelles pièces dans le dossier.</p>}
     </section>
   );
 }

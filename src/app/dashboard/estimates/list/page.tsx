@@ -13,25 +13,34 @@ import { duplicateEstimateVersion } from "@/lib/estimates/version-variant-client
 import { fetchEstimateList, type EstimateListItem } from "@/lib/estimates/version-list-client";
 import { estimateListRefreshInterval } from "@/lib/estimates/list-refresh";
 import type { EstimateStatus } from "@/lib/estimates/status";
-import { formatPercent } from "@/lib/format/fr";
+import { formatDay, formatPercent } from "@/lib/format/fr";
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import {
   formatCurrency,
   normalizeEstimateCurrency,
   type SupportedEstimateCurrency,
 } from "@/lib/money";
-import { cn } from "@/lib/utils";
 import { useTableFilter } from "@/components/TableFilterBar/useTableFilter";
+import { FilterRow } from "@/components/TableFilterBar/FilterRow";
 import { FilterSearch } from "@/components/TableFilterBar/FilterSearch";
 import { SortControl } from "@/components/TableFilterBar/SortControl";
 import { ResultCount } from "@/components/TableFilterBar/ResultCount";
 import { EstimateStatusChips } from "@/components/estimates/EstimateStatusChips";
-import { ColumnHeaderHelp } from "@/components/estimates/components/ColumnHeaderHelp";
 import type { SortOption } from "@/components/TableFilterBar/types";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { OneLine } from "@/components/ui/one-line";
 import { NativeSelect } from "@/components/ui/native-select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ChevronDownIcon, EllipsisIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
+import { InfoPopover } from "@/components/ui/info-popover";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
+import { EmptyState } from "@/components/layout/empty-state";
+import { LoadingState } from "@/components/layout/loading-state";
+import { ListPagination } from "@/components/catalogue/ListPagination";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
+import { ChevronDownIcon, CopyIcon, PlusIcon, PrinterIcon, RefreshCwIcon } from "lucide-react";
 import styles from "./estimates-list.module.css";
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
@@ -47,6 +56,7 @@ function readStoredPageSize(): PageSizeOption {
   return DEFAULT_PAGE_SIZE;
 }
 
+const SEARCH_LABEL = "Affaire ou client…";
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const DEFAULT_CURRENCY: SupportedEstimateCurrency = "EUR";
 
@@ -67,19 +77,10 @@ const ALL_STATUSES: EstimateStatus[] = [
   "archived",
 ];
 const SORT_OPTIONS: SortOption[] = [
-  { key: "updatedAt", label: "Date MAJ", defaultDirection: "desc" },
+  { key: "updatedAt", label: "Mise à jour", defaultDirection: "desc" },
   { key: "totalHtCents", label: "Montant HT", defaultDirection: "desc" },
-  { key: "projectName", label: "Nom projet", defaultDirection: "asc" },
+  { key: "projectName", label: "Nom de l’affaire", defaultDirection: "asc" },
 ];
-
-function formatDate(dateStr: string | null) {
-  if (!dateStr) return "-";
-  const date = new Date(dateStr);
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = date.getFullYear();
-  return `${day}/${month}/${year}`;
-}
 
 function resolveEstimateCurrency(estimate: EstimateListItem): SupportedEstimateCurrency {
   const maybeCurrency = (estimate as EstimateListItem & { currency?: string | null })
@@ -270,7 +271,7 @@ export default function EstimatesPage() {
   } = useTableFilter<EstimateListItem>({
     data: statusFilteredData,
     searchConfig: {
-      placeholder: "Rechercher par projet ou client...",
+      placeholder: SEARCH_LABEL,
       fields: ["projectName", "projectClient"],
     },
     sortOptions: SORT_OPTIONS,
@@ -279,9 +280,7 @@ export default function EstimatesPage() {
   });
 
   const filterCount = activeFilterCount + Number(selectedStatuses.length > 0) + Number(dateRange !== "all");
-  const emptyMessage = searchValue || filterCount > 0
-    ? "Aucun chiffrage pour ces filtres."
-    : "Aucun chiffrage";
+  const filtered = searchValue.length > 0 || filterCount > 0;
   const totalPages = Math.max(1, Math.ceil(filteredCount / pageSize));
 
   useEffect(() => {
@@ -305,8 +304,6 @@ export default function EstimatesPage() {
   const showClientColumn = useMemo(() => {
     return filteredData.some((e) => e.projectClient?.trim());
   }, [filteredData]);
-
-  const visibleColumnCount = 5 + (showClientColumn ? 1 : 0) + (showDeviseColumn ? 1 : 0);
 
   const prevSearchRef = useRef(searchValue);
   const prevStatusRef = useRef(selectedStatuses);
@@ -380,10 +377,6 @@ export default function EstimatesPage() {
     } catch { /* ignore */ }
   }, []);
 
-  const goToPage = (page: number) => {
-    setCurrentPage(Math.max(1, Math.min(totalPages, page)));
-  };
-
   return (
     <div className={styles.page} data-testid="estimate-list-page">
       <PageHeader
@@ -392,16 +385,16 @@ export default function EstimatesPage() {
         actions={
           <>
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" size="lg" />}>
+              <DropdownMenuTrigger render={<Button variant="outline" />}>
                 Outils <ChevronDownIcon aria-hidden="true" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className={styles.menu}>
+              <DropdownMenuContent align="end" className="min-w-52">
                 <DropdownMenuItem render={<Link href="/dashboard/analytics" />}>Tableau de bord</DropdownMenuItem>
                 <DropdownMenuItem render={<Link href="/dashboard/estimates/templates" />}>Modèles de chiffrage</DropdownMenuItem>
                 <DropdownMenuItem render={<Link href="/dashboard/estimates/assemblies" />}>Ouvrages</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Link className={buttonVariants({ variant: "primary", size: "lg" })} href="/dashboard/estimates/new">
+            <Link className={buttonVariants({ variant: "primary" })} href="/dashboard/estimates/new">
               <PlusIcon aria-hidden="true" /> Nouveau chiffrage
             </Link>
           </>
@@ -409,101 +402,77 @@ export default function EstimatesPage() {
       />
 
       {!isLoading && rawEstimates.length > 0 ? (
-        <section aria-label="Synthèse des chiffrages" className={styles.summary}>
-          <div className={styles.metric}>
-            <p className={styles.caption}>Devis</p>
-            <p className={styles.metricValue}>{metrics.total}</p>
-          </div>
-          <div className={cn(styles.metric, styles.currencyMetric)}>
-            <div className={styles.caption}>
-              <ColumnHeaderHelp
-                label="Total HT (hors archivés)"
-                allowWrap
-                tooltip="Somme HT de tous les chiffrages non archivés, y compris les brouillons."
-              />
-            </div>
-            {metrics.totalHtByCurrency.length > 0 ? (
-              <div className="mt-1 space-y-1">
-                {metrics.totalHtByCurrency.map((bucket) => (
-                  <p
-                    key={`kpi-total-ht-${bucket.currency}`}
-                    className={styles.metricValue}
-                  >
-                    {formatCurrency(bucket.totalHtCents, bucket.currency)}
-                  </p>
-                ))}
-              </div>
-            ) : (
-              <p className={styles.metricValue}>
-                {formatCurrency(0, DEFAULT_CURRENCY)}
-              </p>
-            )}
-          </div>
-          <div className={styles.metric}>
-            <div className={styles.caption}>
-              <ColumnHeaderHelp
-                label="Taux d'acceptation"
-                allowWrap
-                tooltip="Devis acceptés / (envoyés + acceptés). Brouillons et archivés exclus du calcul."
-              />
-            </div>
-            <p className={styles.metricValue}>
-              {metrics.acceptanceRate !== null ? formatPercent(metrics.acceptanceRate) : "\u2014"}
-            </p>
-          </div>
-          <div className={styles.metric}>
-            <div className={styles.caption}>
-              <ColumnHeaderHelp
-                label="Expirant bientôt"
-                allowWrap
-                tooltip="Nombre de devis envoyés dont la date de validité expire dans les 7 prochains jours ou est déjà dépassée. Action : relancer le client ou prolonger la validité."
-              />
-            </div>
-            <p className={styles.metricValue} data-warning={metrics.expiringSoon > 0 || undefined}>
-              {metrics.expiringSoon}
-            </p>
-          </div>
-        </section>
+        <KeyFigureGrid framed label="Synthèse des chiffrages">
+          <KeyFigure label="Devis" value={metrics.total} />
+          <KeyFigure
+            label="Total HT"
+            help={
+              <InfoPopover size="sm" label="Aide : total HT" title="Total HT">
+                Hors archivés, brouillons compris.
+              </InfoPopover>
+            }
+            value={metrics.totalHtByCurrency.length > 0
+              ? metrics.totalHtByCurrency.map((bucket) => (
+                <span key={bucket.currency} className="block whitespace-nowrap">
+                  {formatCurrency(bucket.totalHtCents, bucket.currency)}
+                </span>
+              ))
+              : formatCurrency(0, DEFAULT_CURRENCY)}
+          />
+          <KeyFigure
+            label="Taux d’acceptation"
+            help={
+              <InfoPopover size="sm" label="Aide : taux d’acceptation" title="Taux d’acceptation">
+                Acceptés ÷ (envoyés + acceptés), hors archivés.
+              </InfoPopover>
+            }
+            value={metrics.acceptanceRate !== null ? formatPercent(metrics.acceptanceRate) : null}
+          />
+          <KeyFigure
+            label="Expirés ou expirant"
+            note="sous 7 jours"
+            value={metrics.expiringSoon}
+            tone={metrics.expiringSoon > 0 ? "warning" : "default"}
+          />
+        </KeyFigureGrid>
       ) : null}
 
-      {actionError ? (
-        <div className="alert alert-error mb-6">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <path d="m15 9-6 6" />
-            <path d="m9 9 6 6" />
-          </svg>
-          {actionError}
-        </div>
-      ) : null}
+      {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
 
-      <section className={styles.panel} aria-labelledby="estimates-list-title">
-        <div className={styles.toolbar}>
-          <div className={styles.panelHeading}>
-            <div>
-              <h2 id="estimates-list-title" className="sr-only">
-                Liste des chiffrages
-              </h2>
-              <div className={styles.caption}>
-                <ColumnHeaderHelp
-                  allowWrap
-                  label="Dernière version active par projet"
-                  tooltip="Ouvrez un chiffrage pour consulter ses versions précédentes."
-                />
-              </div>
-            </div>
+      <RegisterCard flush aria-label="Liste des chiffrages" className={styles.panel}>
+        <FilterRow>
+          <FilterSearch
+            value={searchValue}
+            onChange={setSearchValue}
+            placeholder={SEARCH_LABEL}
+            isPending={isSearchPending}
+          />
+          <EstimateStatusChips
+            counts={statusCounts}
+            selected={selectedStatuses}
+            onChange={setSelectedStatuses}
+          />
+          <div className="flex items-center gap-2">
+            <SortControl
+              options={SORT_OPTIONS}
+              value={sortState}
+              onSortChange={setSort}
+              onDirectionToggle={toggleSortDirection}
+            />
+            <NativeSelect
+              size="sm"
+              wrapperClassName="w-auto"
+              aria-label="Période"
+              value={dateRange}
+              onChange={(e) => setDateRange(e.target.value as DateRange)}
+            >
+              {DATE_RANGE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </NativeSelect>
             <Button
               variant="ghost"
-              size="md"
-              className="px-2"
+              size="icon-sm"
               disabled={isValidating}
               onClick={() => void mutate()}
               type="button"
@@ -511,128 +480,62 @@ export default function EstimatesPage() {
             >
               <RefreshCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : ""} />
             </Button>
+            <InfoPopover size="sm" label="Aide : liste des chiffrages" title="Une ligne par affaire">
+              Dernière version active de chaque affaire.
+            </InfoPopover>
           </div>
-
-          <EstimateStatusChips
-            counts={statusCounts}
-            selected={selectedStatuses}
-            onChange={setSelectedStatuses}
+          <ResultCount
+            filteredCount={filteredCount}
+            totalCount={totalCount}
+            totalInHeader={!isLoading && metrics.total > 0 && metrics.total === totalCount}
+            label="chiffrages"
+            activeFilterCount={filterCount}
+            searchValue={searchValue}
+            onClearAll={handleClearAll}
           />
-
-          <div className={styles.filters}>
-            <div className={styles.filterControls}>
-              <div className={styles.search}>
-                <FilterSearch
-                  value={searchValue}
-                  onChange={setSearchValue}
-                  placeholder="Rechercher par projet ou client..."
-                  isPending={isSearchPending}
-                />
-              </div>
-              <SortControl
-                options={SORT_OPTIONS}
-                value={sortState}
-                onSortChange={setSort}
-                onDirectionToggle={toggleSortDirection}
-              />
-              <NativeSelect
-                size="sm"
-                wrapperClassName="w-auto"
-                aria-label="Période"
-                value={dateRange}
-                onChange={(e) => setDateRange(e.target.value as DateRange)}
-              >
-                {DATE_RANGE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </NativeSelect>
-            </div>
-            <ResultCount
-              filteredCount={filteredCount}
-              totalCount={totalCount}
-              totalInHeader={!isLoading && metrics.total > 0 && metrics.total === totalCount}
-              label="chiffrages"
-              activeFilterCount={filterCount}
-              searchValue={searchValue}
-              onClearAll={handleClearAll}
-            />
-          </div>
-        </div>
+        </FilterRow>
 
         {loadError ? (
-          <div className="alert alert-error m-4">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <path d="m15 9-6 6" />
-              <path d="m9 9 6 6" />
-            </svg>
-            {loadError.message}
-          </div>
+          <Alert
+            variant="danger"
+            className="m-4"
+            action={<Button variant="outline" size="sm" disabled={isValidating} onClick={() => void mutate()}>Réessayer</Button>}
+          >
+            {userErrorMessage(loadError, "Les chiffrages n’ont pas été lus.")}
+          </Alert>
         ) : null}
 
-        <div className="hidden md:block">
-          <div className={styles.tableViewport}>
-            <table className={styles.table}>
-              <caption className="sr-only">Dernière version par projet</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Projet et titre du devis</th>
-                  {showClientColumn ? <th className={styles.secondaryColumn} scope="col">Client</th> : null}
-                  <th scope="col">Version</th>
-                  <th scope="col">Statut</th>
-                  {showDeviseColumn ? <th className={styles.secondaryColumn} scope="col">Devise</th> : null}
-                  <th scope="col" className={styles.amount}>Total net HT</th>
-                  <th scope="col">Mise à jour</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paginatedEstimates.length === 0 ? (
+        {isLoading ? (
+          <LoadingState label="Chargement des chiffrages…" />
+        ) : paginatedEstimates.length === 0 ? (
+          loadError ? null : (
+            <EmptyState
+              variant="plain"
+              title={filtered ? "Aucun chiffrage ne correspond" : "Aucun chiffrage"}
+              action={filtered
+                ? <Button variant="outline" onClick={handleClearAll}>Effacer les filtres</Button>
+                : <Link className={buttonVariants({ variant: "outline" })} href="/dashboard/estimates/new">Nouveau chiffrage</Link>}
+            />
+          )
+        ) : (
+          <>
+            <RegisterTableScroll label="Chiffrages" className="register-table-frame hidden md:block">
+              <table className="register-table" data-register="synthese">
+                <caption className="sr-only">Dernière version de chaque affaire</caption>
+                <thead>
                   <tr>
-                    <td colSpan={visibleColumnCount} className="py-12 text-center">
-                      {isLoading ? (
-                        <div className="flex flex-col items-center gap-4">
-                          <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand-blue"></div>
-                          <span className="text-slate-500">
-                            Chargement...
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="flex flex-col items-center gap-4">
-                          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100">
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              width="24"
-                              height="24"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="var(--slate-400)"
-                              strokeWidth="1.5"
-                            >
-                              <rect x="3" y="4" width="18" height="16" rx="2" />
-                              <path d="M7 8h10" />
-                              <path d="M7 12h4" />
-                              <path d="M13 12h4" />
-                              <path d="M7 16h4" />
-                              <path d="M13 16h4" />
-                            </svg>
-                          </div>
-                          <p className="font-medium text-slate-700">{emptyMessage}</p>
-                        </div>
-                      )}
-                    </td>
+                    <th scope="col">Affaire et titre du devis</th>
+                    {showClientColumn ? <th data-fold-below="60" scope="col">Client</th> : null}
+                    <th scope="col">Version</th>
+                    <th scope="col">Statut</th>
+                    {showDeviseColumn ? <th data-fold-below="60" scope="col">Devise</th> : null}
+                    <th scope="col" data-figure>Total net HT</th>
+                    <th scope="col" className={styles.date}>Mise à jour</th>
+                    <th scope="col"><span className="sr-only">Actions</span></th>
                   </tr>
-                ) : (
-                  paginatedEstimates.map((estimate) => {
-                    const isDuplicating = duplicatingId === estimate.versionId;
+                </thead>
+                <tbody>
+                  {paginatedEstimates.map((estimate) => {
                     const title = additionalTitle(estimate);
                     const expState = getExpirationState(estimate, new Date());
                     const currency = resolveEstimateCurrency(estimate);
@@ -649,102 +552,74 @@ export default function EstimatesPage() {
                           router.push(`/dashboard/estimates/${estimate.versionId}`);
                         }}
                       >
-                        <td>
-                          <div className="flex flex-col">
-                            <Link
-                              href={`/dashboard/estimates/${estimate.versionId}`}
-                              className={styles.projectLink}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {estimate.projectName}
-                            </Link>
-                            {title ? (
-                              <span className="text-xs text-slate-500">
-                                {title}
-                              </span>
-                            ) : null}
-                            {estimate.projectClient && <span className={styles.tabletMeta}>{estimate.projectClient}</span>}
-                          </div>
+                        <td className={styles.project}>
+                          <Link
+                            href={`/dashboard/estimates/${estimate.versionId}`}
+                            className={styles.projectLink}
+                            title={estimate.projectName}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {estimate.projectName}
+                          </Link>
+                          {title || estimate.projectClient ? (
+                            <span className="flex min-w-0 gap-2 text-xs text-muted-foreground">
+                              {title ? <OneLine>{title}</OneLine> : null}
+                              {estimate.projectClient ? (
+                                <span data-unfold-below="60" className="shrink-0">{title ? "· " : ""}{estimate.projectClient}</span>
+                              ) : null}
+                            </span>
+                          ) : null}
                         </td>
-                        {showClientColumn ? (
-                          <td className={styles.secondaryColumn}>
-                            {estimate.projectClient || "—"}
-                          </td>
-                        ) : null}
+                        {showClientColumn ? <td data-fold-below="60">{estimate.projectClient || "—"}</td> : null}
+                        <td>V{estimate.versionNumber}</td>
                         <td>
-                          <span className={styles.version}>V{estimate.versionNumber}</span>
-                        </td>
-                        <td>
-                          <div className={styles.status}>
+                          <div className="flex flex-wrap items-center gap-1">
                             <EstimateStatusBadge status={estimate.status} size="sm" />
-                            {expState === "expired" ? (
-                              <EstimateStatusBadge status="expired" size="sm" />
-                            ) : expState === "expiring_soon" ? (
-                              <Badge variant="warning" size="sm">
-                                Expire bientôt
-                              </Badge>
-                            ) : null}
+                            <ExpirationBadge state={expState} />
                           </div>
                         </td>
-                        {showDeviseColumn ? (
-                          <td className={styles.secondaryColumn}>
-                            {currency}
-                          </td>
-                        ) : null}
-                        <td className={styles.amount}>
+                        {showDeviseColumn ? <td data-fold-below="60">{currency}</td> : null}
+                        <td data-figure>
                           {formatCurrency(estimate.totalHtCents, currency)}
-                          {showDeviseColumn && <span className={styles.tabletMeta}>{currency}</span>}
+                          {showDeviseColumn ? (
+                            <span data-unfold-below="60" className="text-xs text-muted-foreground"> {currency}</span>
+                          ) : null}
                         </td>
-                        <td className={styles.date}>
-                          {formatDate(estimate.updatedAt)}
-                        </td>
+                        <td className={`${styles.date} typo-data`}>{formatDay(estimate.updatedAt)}</td>
                         <td>
-                          <div className={styles.rowActions}>
+                          <div className="flex items-center justify-end gap-1">
                             <Link
                               href={`/dashboard/estimates/${estimate.versionId}/edit`}
-                              className={buttonVariants({ variant: "outline", size: "md" })}
+                              className={buttonVariants({ variant: "outline", size: "sm" })}
                             >
                               Éditer
                             </Link>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Plus d’actions" />}>
-                                <EllipsisIcon aria-hidden="true" />
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className={styles.menu}>
-                                <DropdownMenuItem
-                                  disabled={Boolean(duplicatingId)}
-                                  onSelect={() => runWithFeedback(() => handleDuplicate(estimate.versionId))}
-                                >
-                                  {isDuplicating ? "Duplication…" : "Dupliquer"}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem render={<Link href={`/dashboard/estimates/${estimate.versionId}/print`} />}>
-                                  Imprimer
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                            <RowActionsMenu
+                              label="Plus d’actions"
+                              actions={[
+                                {
+                                  label: duplicatingId === estimate.versionId ? "Duplication…" : "Dupliquer",
+                                  icon: <CopyIcon />,
+                                  disabled: Boolean(duplicatingId),
+                                  onSelect: () => runWithFeedback(() => handleDuplicate(estimate.versionId)),
+                                },
+                                {
+                                  label: "Imprimer",
+                                  icon: <PrinterIcon />,
+                                  href: `/dashboard/estimates/${estimate.versionId}/print`,
+                                },
+                              ]}
+                            />
                           </div>
                         </td>
                       </tr>
                     );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                  })}
+                </tbody>
+              </table>
+            </RegisterTableScroll>
 
-        <div className="md:hidden">
-          {isLoading ? (
-            <div className="flex flex-col items-center gap-4 py-12">
-              <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand-blue"></div>
-              <span className="text-slate-500">Chargement...</span>
-            </div>
-          ) : paginatedEstimates.length === 0 ? (
-            <div className="flex flex-col items-center gap-4 py-12">
-              <p className="font-medium text-slate-700">{emptyMessage}</p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-border-subtle md:hidden">
               {paginatedEstimates.map((estimate) => {
                 const title = additionalTitle(estimate);
                 const projectMeta = [estimate.projectReference?.trim(), estimate.projectClient?.trim()]
@@ -755,13 +630,8 @@ export default function EstimatesPage() {
                 return (
                   <div
                     key={estimate.versionId}
-                    className={`px-4 py-4 cursor-pointer transition-colors ${
-                      mobileExpState === "expired"
-                        ? "bg-danger/5"
-                        : mobileExpState === "expiring_soon"
-                          ? "bg-warning/5"
-                          : "hover:bg-slate-50"
-                    }`}
+                    className={`${styles.row} px-4 py-4`}
+                    data-expiration={mobileExpState ?? undefined}
                     onClick={(e) => {
                       const target = e.target as HTMLElement;
                       if (target.closest("a, button")) return;
@@ -772,139 +642,60 @@ export default function EstimatesPage() {
                       <div className="min-w-0 flex-1">
                         <Link
                           href={`/dashboard/estimates/${estimate.versionId}`}
-                          className="block truncate font-semibold text-slate-800"
+                          className={styles.projectLink}
+                          title={estimate.projectName}
                           onClick={(e) => e.stopPropagation()}
                         >
                           {estimate.projectName}
                         </Link>
-                        {projectMeta ? (
-                          <p className="truncate text-xs text-slate-500">
-                            {projectMeta}
-                          </p>
-                        ) : null}
-                        {title ? (
-                          <p className="mt-1 truncate text-sm text-slate-600">
-                            {title}
-                          </p>
-                        ) : null}
+                        {projectMeta ? <p className="truncate text-xs text-muted-foreground">{projectMeta}</p> : null}
+                        {title ? <p className="mt-1 truncate text-sm text-foreground-secondary">{title}</p> : null}
                       </div>
                       <div className="flex flex-col items-end gap-1">
                         <EstimateStatusBadge status={estimate.status} size="sm" />
-                        {mobileExpState === "expired" ? (
-                          <EstimateStatusBadge status="expired" size="sm" />
-                        ) : mobileExpState === "expiring_soon" ? (
-                          <Badge variant="warning" size="sm">
-                            Expire bientôt
-                          </Badge>
-                        ) : null}
+                        <ExpirationBadge state={mobileExpState} />
                       </div>
                     </div>
-                    <div className={styles.mobileFooter}>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                        <div className="flex items-center gap-2">
-                          <span className={styles.amount}>
-                            {formatCurrency(estimate.totalHtCents, currency)}
-                          </span>
-                          {showDeviseColumn ? (
-                            <Badge size="sm">
-                              {currency}
-                            </Badge>
-                          ) : null}
-                        </div>
-                        <div className="flex items-center gap-2 text-slate-500">
-                          <span>{formatDate(estimate.updatedAt)}</span>
-                          <span className="font-mono text-xs">V{estimate.versionNumber}</span>
-                        </div>
+                        <span className="font-semibold whitespace-nowrap tabular-nums">
+                          {formatCurrency(estimate.totalHtCents, currency)}
+                        </span>
+                        {showDeviseColumn ? <Badge size="sm">{currency}</Badge> : null}
+                        <span className="typo-data">{formatDay(estimate.updatedAt)}</span>
+                        <span className="text-muted-foreground">V{estimate.versionNumber}</span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Link
-                          href={`/dashboard/estimates/${estimate.versionId}/edit`}
-                          className={buttonVariants({ variant: "primary", size: "md" })}
-                        >
-                          Éditer
-                        </Link>
-                      </div>
+                      <Link
+                        href={`/dashboard/estimates/${estimate.versionId}/edit`}
+                        className={buttonVariants({ variant: "outline" })}
+                      >
+                        Éditer
+                      </Link>
                     </div>
                   </div>
                 );
               })}
             </div>
-          )}
-        </div>
+          </>
+        )}
 
-        {filteredCount > PAGE_SIZE_OPTIONS[0] ? (
-          <div className={styles.pagination}>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="md"
-                type="button"
-                onClick={() => goToPage(1)}
-                disabled={currentPage === 1}
-                aria-label="Première page"
-              >
-                &laquo;
-              </Button>
-              <Button
-                variant="outline"
-                size="md"
-                type="button"
-                onClick={() => goToPage(currentPage - 1)}
-                disabled={currentPage === 1}
-                aria-label="Page précédente"
-              >
-                &lsaquo;
-              </Button>
-            </div>
-            <div className="flex items-center gap-4">
-              <label className="text-xs font-semibold text-slate-500" htmlFor="estimates-page-size">
-                Par page
-              </label>
-              <NativeSelect
-                id="estimates-page-size"
-                size="sm"
-                wrapperClassName="w-auto min-w-[88px]"
-                value={pageSize}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  if (PAGE_SIZE_OPTIONS.includes(next as PageSizeOption)) {
-                    handlePageSizeChange(next as PageSizeOption);
-                  }
-                }}
-              >
-                {PAGE_SIZE_OPTIONS.map((v) => (
-                  <option key={v} value={v}>{v}</option>
-                ))}
-              </NativeSelect>
-              <span className="text-xs text-slate-500">
-                Page {currentPage} / {totalPages}
-              </span>
-            </div>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="md"
-                type="button"
-                onClick={() => goToPage(currentPage + 1)}
-                disabled={currentPage === totalPages}
-                aria-label="Page suivante"
-              >
-                &rsaquo;
-              </Button>
-              <Button
-                variant="outline"
-                size="md"
-                type="button"
-                onClick={() => goToPage(totalPages)}
-                disabled={currentPage === totalPages}
-                aria-label="Dernière page"
-              >
-                &raquo;
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </section>
+        <ListPagination
+          label="Pagination des chiffrages"
+          itemsLabel="Chiffrages"
+          page={currentPage}
+          totalPages={totalPages}
+          total={filteredCount}
+          pageSize={pageSize}
+          pageSizes={PAGE_SIZE_OPTIONS}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={handlePageSizeChange}
+        />
+      </RegisterCard>
     </div>
   );
+}
+
+function ExpirationBadge({ state }: Readonly<{ state: ExpirationState }>) {
+  if (state === "expired") return <EstimateStatusBadge status="expired" size="sm" />;
+  return state === "expiring_soon" ? <Badge variant="warning" size="sm">Expire bientôt</Badge> : null;
 }

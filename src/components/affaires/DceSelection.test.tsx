@@ -63,7 +63,7 @@ describe("Dossier de consultation", () => {
       draft: { lots: [lot], decisions: ["keep","keep"], confirmed: [], revision: 1 } };
     render(<DceSelection project="demo" view="dossier" dossier={source} disabled={false} submit={vi.fn()} navigate={vi.fn()} />);
     expect(client.saveDceDraft).not.toHaveBeenCalled();
-    await user.click(button("Pour information (1)"));
+    await user.click(button("Pour information 1"));
     await user.click(button(/Remplacé par l’indice P02/));
     expect(screen.getByText(/Indice P02 · 18\/03\/2026/)).toBeVisible();
     await user.click(button("Retenir uniquement la pièce 1"));
@@ -89,23 +89,23 @@ describe("Dossier de consultation", () => {
     const a = part("a", Array.from({length: 20}, (_, i) => "Notice-" + i + ".pdf"));
     const b = part("b", ["CCTP.pdf", "Synoptique.pdf"]);
     const initial = render(<DceSelection {...props} dossier={workingFolder([a,b])!} />);
-    expect(button("Principales (2)")).toHaveAttribute("aria-pressed", "true");
-    expect(button("Retenues (22)")).toBeVisible();
+    expect(button("Principales 2")).toHaveAttribute("aria-pressed", "true");
+    expect(button("Retenues 22")).toBeVisible();
     expect(screen.queryByText("Notice 1")).toBeNull();
     await user.click(button("Commencer la lecture"));
     await user.click(await screen.findByRole("button", { name: "Marquer comme lue" }));
     expect(save).toHaveBeenCalledWith("demo", b.id, { ...b.marks, read: [0] });
     await user.click(button("Fermer l’aperçu"));
     await user.click(button(/Retirer des principales.*Synoptique/));
-    expect(button("Principales (1)")).toBeVisible();
+    expect(button("Principales 1")).toBeVisible();
     expect(save).toHaveBeenLastCalledWith("demo", b.id, { ...b.marks, revision: 1, read: [0], dismissed: [1], favorites: [] });
-    await user.click(button("Retenues (22)"));
+    await user.click(button("Retenues 22"));
     await user.click(button(/Ajouter aux principales.*Notice-1\.pdf/));
     expect(save).toHaveBeenLastCalledWith("demo", a.id, { ...a.marks, pinned: [1], favorites: [] });
     initial.unmount();
     const saved = save.mock.calls.map(([, , marks]) => ({ ...marks, revision: marks.revision + 1 }));
     render(<DceSelection {...props} dossier={workingFolder([{...b, marks: saved[1]}, {...a, marks: saved[2]}])!} />);
-    expect(button("Principales (2)")).toHaveAttribute("aria-pressed", "true");
+    expect(button("Principales 2")).toHaveAttribute("aria-pressed", "true");
     await user.click(button("Reprendre la lecture"));
     expect(await screen.findByRole("link", { name: "Télécharger l’original" }))
       .toHaveAttribute("href", client.endpoint("demo") + "?id=" + a.id + "&index=1");
@@ -125,7 +125,7 @@ describe("Dossier de consultation", () => {
       draft: { revision: 1, lots: [lot], decisions: docs.map(() => "reference"), confirmed: [0, 1, 2, 3] } };
     render(<DceSelection project="demo" view="dossier" dossier={source} disabled={false}
       navigate={vi.fn()} submit={vi.fn()} />);
-    await user.click(button("Pour information (4)"));
+    await user.click(button("Pour information 4"));
     for (const title of titles) {
       const line = button("Détailler les deux fichiers · " + title + " RevB.pdf");
       expect(line).toHaveTextContent(title);
@@ -152,7 +152,7 @@ describe("Dossier de consultation", () => {
       draft: { revision: 1, lots: [lot], decisions: ["keep", "keep", "keep"], confirmed: [] } };
     render(<DceSelection project="demo" view="dossier" dossier={source} disabled={false}
       navigate={vi.fn()} submit={vi.fn()} />);
-    await user.click(button("Principales (3)"));
+    await user.click(button("Principales 3"));
     expect(screen.getByText("2 lignes pour 3 fichiers")).toBeVisible();
     const header = screen.getAllByText("Nature")[0];
     const badge = screen.getAllByText("CCTP")[0];
@@ -167,7 +167,7 @@ describe("Dossier de consultation", () => {
     expect(await screen.findByRole("link", { name: "Télécharger l’original" }))
       .toHaveAttribute("href", client.endpoint("demo") + "?id=" + source.id + "&index=2");
     await user.click(button("Fermer l’aperçu"));
-    await user.click(button("Retenues (3)"));
+    await user.click(button("Retenues 3"));
     const search = screen.getByRole("searchbox", { name: "Rechercher une pièce" });
     await user.type(search, "docx");
     const decision = (format: string) => screen.getByRole("combobox", { name: "Décision pour Lot 21 Plomberie/CCTP." + format });
@@ -195,11 +195,11 @@ describe("Dossier de consultation", () => {
     const b = part("b", ["Sud/CCTP.pdf"], 4);
     render(<DceSelection project="demo" view="dossier" dossier={workingFolder([a, b])!}
       disabled={false} navigate={vi.fn()} submit={vi.fn()} />);
-    await user.click(button("Principales (3)"));
+    await user.click(button("Principales 3"));
     await user.click(button(/Retirer des principales.*Nord\/CCTP/));
     await user.click(button(/Ajouter aux favoris.*Sud/));
     await user.click(button(/Retirer des principales.*DPGF/));
-    expect(button("Principales (1)")).toBeVisible();
+    expect(button("Principales 1")).toBeVisible();
     expect(screen.getByText("3 annulations possibles", { exact: false })).toBeVisible();
     await user.click(button("Annuler"));
     expect(save).toHaveBeenLastCalledWith("demo", a.id, { ...a.marks, dismissed: [0], revision: 10 });
@@ -209,8 +209,8 @@ describe("Dossier de consultation", () => {
     expect(button("Annuler")).toHaveAttribute("aria-description", expect.stringContaining("Nord/CCTP.pdf"));
     await user.click(button("Annuler"));
     expect(save).toHaveBeenLastCalledWith("demo", a.id, { ...a.marks, revision: 11 });
-    expect(button("Principales (3)")).toBeVisible();
-    expect(button("Mes favoris (0)")).toBeVisible();
+    expect(button("Principales 3")).toBeVisible();
+    expect(button("Mes favoris 0")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
     expect(client.saveDceDraft).not.toHaveBeenCalled();
   });
@@ -222,12 +222,12 @@ describe("Dossier de consultation", () => {
     try {
       render(<DceSelection project="demo" view="dossier" disabled={false} navigate={vi.fn()} submit={vi.fn()}
         dossier={{ ...dossier, draft: { revision: 1, lots: [lot], decisions: ["keep","keep","skip","review"], confirmed: [] } }} />);
-      await user.click(button("Principales (1)"));
+      await user.click(button("Principales 1"));
       await user.click(button(/Retirer des principales.*CCTP/));
       await user.click(button("Annuler"));
       expect(button("Annuler")).toBeDisabled();
       await user.click(button("Recharger mes priorités"));
-      expect(button("Principales (1)")).toBeVisible();
+      expect(button("Principales 1")).toBeVisible();
       expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
       expect(save).toHaveBeenCalledTimes(2);
     } finally {
@@ -242,21 +242,21 @@ describe("Dossier de consultation", () => {
     const source: Dossier = { ...dossier, draft: { revision: 1, lots: [lot],
       decisions: ["keep", "keep", "skip", "review"], confirmed: [] } };
     const view = render(<DceSelection {...props} dossier={source} />);
-    await user.click(button("Retenues (2)"));
+    await user.click(button("Retenues 2"));
     await user.type(screen.getByRole("searchbox", { name: "Rechercher une pièce" }), "Planning");
     await user.click(button(/Ajouter aux favoris.*Planning/));
-    expect(button("Principales (1)")).toBeVisible();
+    expect(button("Principales 1")).toBeVisible();
     expect(save).toHaveBeenLastCalledWith("demo", dossier.id, { ...dossier.marks, favorites: [1] });
     view.unmount();
     render(<DceSelection {...props} dossier={{ ...source, marks: { ...save.mock.calls[0][2], revision: 1 },
       draft: { ...source.draft!, revision: 2, decisions: ["keep", "reference", "skip", "review"] } }} />);
-    await user.click(button("Mes favoris (1)"));
+    await user.click(button("Mes favoris 1"));
     expect(button(/Retirer des favoris.*Planning/)).toBeVisible();
     expect(screen.queryByRole("checkbox", { name: /Sélectionner/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Sélectionner/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Ajouter aux principales.*Planning/ })).toBeNull();
     await user.click(button(/Retirer des favoris.*Planning/));
-    expect(button("Mes favoris (0)")).toBeVisible();
+    expect(button("Mes favoris 0")).toBeVisible();
     expect(client.saveDceDraft).not.toHaveBeenCalled();
     expect(props.submit).not.toHaveBeenCalled();
   });
@@ -274,16 +274,16 @@ describe("Dossier de consultation", () => {
     await user.click(button(/Retirer des principales.*CCTP/));
     await user.click(button("Annuler"));
     expect(save).toHaveBeenLastCalledWith("demo", dossier.id, { ...dossier.marks, revision: 1 });
-    expect(button("Principales (1)")).toHaveAttribute("aria-pressed", "true");
+    expect(button("Principales 1")).toHaveAttribute("aria-pressed", "true");
     page.rerender(<DceSelection {...props} view="overview" />);
     await user.click(button("Vérifier les pièces"));
     page.rerender(<DceSelection {...props} view="dossier" />);
-    expect(button("À vérifier (1)")).toHaveAttribute("aria-pressed", "true");
+    expect(button("À vérifier 1")).toHaveAttribute("aria-pressed", "true");
     await user.click(button("Revoir les lots"));
     page.rerender(<DceSelection {...props} view="overview" />);
     await user.click(button("Vérifier les pièces"));
     page.rerender(<DceSelection {...props} view="dossier" />);
-    expect(button("À vérifier (1)")).toHaveAttribute("aria-pressed", "true");
+    expect(button("À vérifier 1")).toHaveAttribute("aria-pressed", "true");
     expect(client.saveDceDraft).not.toHaveBeenCalled();
   });
 
@@ -295,11 +295,11 @@ describe("Dossier de consultation", () => {
     try {
       render(<DceSelection project="demo" view="dossier" submit={vi.fn()} navigate={vi.fn()} disabled={false}
         dossier={{ ...dossier, marks, draft: { revision: 1, lots: [lot], decisions: ["keep","keep","skip","review"], confirmed: [] } }} />);
-      await user.click(button("Principales (1)"));
+      await user.click(button("Principales 1"));
       await user.click(button(/Retirer des principales.*CCTP/));
       expect(button(/Retirer des principales.*CCTP/)).toBeDisabled();
       await user.click(button("Recharger mes priorités"));
-      expect(button("Principales (0)")).toBeVisible();
+      expect(button("Principales 0")).toBeVisible();
       await user.click(button("Voir les retenues pour ajouter un signet"));
       expect(button(/Ajouter aux principales.*CCTP/)).toBeEnabled();
       expect(save).toHaveBeenCalledTimes(1);
@@ -325,7 +325,7 @@ describe("Dossier de consultation", () => {
     const props = { project: "demo", view: "dossier" as const, version: {id:"v",number:1},
       submit: vi.fn(), disabled: false, navigate: vi.fn(), onBusy: vi.fn() };
     const initial = render(<DceSelection {...props} dossier={workingFolder([first,second])!} />);
-    expect(button("Base du chiffrage (1)")).toHaveAttribute("aria-pressed", "true");
+    expect(button("Base du chiffrage 1")).toHaveAttribute("aria-pressed", "true");
     await user.type(screen.getByRole("searchbox"), "71002");
     await user.click(button(/Aperçu de.*71002/));
     expect(await screen.findByRole("link",{ name:"Télécharger l’original" }))
@@ -336,7 +336,7 @@ describe("Dossier de consultation", () => {
       {lots:[lot],decisions:["keep"],confirmed:[0]});
     initial.unmount();
     render(<DceSelection {...props} dossier={workingFolder([part("b","B/Plan-71002.pdf",[0]),first])!} />);
-    expect(button("Base du chiffrage (2)")).toHaveAttribute("aria-pressed","true");
+    expect(button("Base du chiffrage 2")).toHaveAttribute("aria-pressed","true");
     expect(button(/Aperçu de.*71002/)).toBeVisible();
   });
 
@@ -423,7 +423,7 @@ describe("Dossier de consultation", () => {
     expect(button("Valider les lots")).toBeDisabled();
     await user.click(previous);
     await user.click(button("Valider les lots"));
-    expect(button("Écartées (1)")).toBeVisible();
+    expect(button("Écartées 1")).toBeVisible();
     expect(submit).not.toHaveBeenCalled();
   });
 
@@ -448,7 +448,7 @@ describe("Dossier de consultation", () => {
     expect(screen.getByRole("textbox", { name: /Autres lots/ })).toHaveValue("Plomberie");
     expect(screen.queryByText(/Changer de lots remplace/)).toBeNull();
     await user.click(button("Valider les lots"));
-    expect(button("Écartées (1)")).toBeVisible();
+    expect(button("Écartées 1")).toBeVisible();
     await user.click(button("Ajouter la sélection (1)"));
     expect(submit).toHaveBeenCalledWith({ lots: ["Plomberie", "Ventilation"], decisions: ["skip", "keep"] });
   });
@@ -470,19 +470,19 @@ describe("Dossier de consultation", () => {
     const { rerender } = render(view({ ...source, legacy: true }));
     await user.click(screen.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }));
     await user.click(button("Valider les lots"));
-    for (const label of ["Toutes (242)", "Retenues (67)", "À vérifier (7)", "Pour information (154)", "Écartées (14)"])
+    for (const label of ["Toutes 242", "Retenues 67", "À vérifier 7", "Pour information 154", "Écartées 14"])
       expect(button(label)).toBeVisible();
-    await user.click(button("Écartées (14)"));
+    await user.click(button("Écartées 14"));
     expect(screen.getByText("Écartée (doublon exact) · pièce 1")).toBeVisible();
-    await user.click(button("À vérifier (7)"));
+    await user.click(button("À vérifier 7"));
     await user.selectOptions(screen.getByRole("combobox", { name: /Décision pour .*Liste.xlsx/ }), "skip");
     const signals = source.signals.slice();
     signals[86] = identify(inventory[86].path, "Plomberie");
     rerender(view({ ...source, signals }));
     await user.click(button("Revoir les lots"));
     await user.click(button("Valider les lots"));
-    expect(button("Écartées (15)")).toBeVisible();
-    expect(button("À vérifier (6)")).toBeVisible();
+    expect(button("Écartées 15")).toBeVisible();
+    expect(button("À vérifier 6")).toBeVisible();
     expect(submit).not.toHaveBeenCalled();
   });
 
@@ -503,12 +503,12 @@ describe("Dossier de consultation", () => {
     };
     render(<DceSelection project="demo" dossier={source} view="dossier" submit={submit} disabled={false} navigate={vi.fn()} />);
     expect(button(/Doublons exacts.*Empreintes SHA-256 identiques/)).toBeVisible();
-    await user.click(button("Toutes (4)"));
+    await user.click(button("Toutes 4"));
     await user.type(screen.getByRole("searchbox"), "général");
     expect(button(/Aperçu de\s*Plan général/)).toBeVisible();
     expect(screen.queryByText("À lire en premier")).toBeNull();
     await user.clear(screen.getByRole("searchbox"));
-    const plans = button("Plans à étudier (3)");
+    const plans = button("Plans à étudier 3");
     plans.focus();
     await user.keyboard("{Enter}");
     expect(plans).toHaveAttribute("aria-pressed", "true");
@@ -523,9 +523,9 @@ describe("Dossier de consultation", () => {
     await user.click(dialog.getByRole("button", { name: "Pièce suivante" }));
     expect(original()).toHaveAttribute("href", expect.stringContaining("&index=0"));
     await user.click(dialog.getByRole("button", { name: "Fermer l’aperçu" }));
-    await user.click(button("Toutes (4)"));
-    expect(button("À vérifier (1)")).toBeVisible();
-    expect(button("Pour information (3)")).toBeVisible();
+    await user.click(button("Toutes 4"));
+    expect(button("À vérifier 1")).toBeVisible();
+    expect(button("Pour information 3")).toBeVisible();
     expect(submit).not.toHaveBeenCalled();
   });
 
@@ -628,11 +628,11 @@ describe("Dossier de consultation", () => {
     await user.click(action("Fermer sans valider"));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("searchbox")).toHaveValue("Plan");
-    expect(button("Pour information (1)")).toBeVisible();
-    expect(button("À vérifier (1)")).toBeVisible();
-    expect(button("Écartées (1)")).toBeVisible();
+    expect(button("Pour information 1")).toBeVisible();
+    expect(button("À vérifier 1")).toBeVisible();
+    expect(button("Écartées 1")).toBeVisible();
     await user.click(button("Annuler le dernier tri"));
-    expect(button("À vérifier (2)")).toBeVisible();
+    expect(button("À vérifier 2")).toBeVisible();
     expect(submit).not.toHaveBeenCalled();
   });
 
@@ -660,7 +660,7 @@ describe("Dossier de consultation", () => {
     expect(reopened.getByText("À valider")).toBeVisible();
     await user.click(reopened.getByRole("button", { name: "Fermer l’aperçu" }));
     await user.click(reopened.getByRole("button", { name: "Valider et fermer" }));
-    expect(button("Pour information (1)")).toBeVisible();
+    expect(button("Pour information 1")).toBeVisible();
     expect(screen.getByRole("combobox", { name: /Plan A/ })).toHaveValue("review");
     expect(props.submit).not.toHaveBeenCalled();
   });
@@ -755,7 +755,7 @@ describe("Dossier de consultation", () => {
       view.rerender(<DceWorkspace key="many" projectId="many" {...props} />);
       await userEvent.click(await screen.findByRole("button", { name: "Gérer les dépôts" }));
       expect(screen.queryByText("Premier import")).toBeNull();
-      expect(button(/Ouvrir le dépôt bbbbbbbb/)).toBeVisible();
+      expect(button(/Reprendre le dépôt/)).toBeVisible();
       expect(screen.queryByRole("button", { name: /Ouvrir le dépôt aaaaaaaa/ })).toBeNull();
       expect(open.mock.calls.map(call => call[1])).toEqual([dossier.id, "b".repeat(64)]);
     } finally {
@@ -776,8 +776,8 @@ describe("Dossier de consultation", () => {
       render(<DceWorkspace projectId="demo" view="dossier" navigate={vi.fn()} onReload={vi.fn()} />);
       await user.click(await screen.findByRole("button", { name: "Valider les lots" }));
       await user.click(button("Recharger le tri enregistré"));
-      expect(button("Retenues (1)")).toBeVisible();
-      await user.click(button("Écartées (1)"));
+      expect(button("Retenues 1")).toBeVisible();
+      await user.click(button("Écartées 1"));
       expect(within(screen.getByRole("combobox")).getByRole("option", { name: "Retenir" })).toBeDisabled();
       await user.click(button("Sélectionner la pièce"));
       expect(button(/^Retenir/)).toBeDisabled();
@@ -913,7 +913,7 @@ describe("Dossier de consultation", () => {
     expect(screen.getByText("Sélection à ajouter au dossier de travail")).toBeVisible();
     await user.click(button("Revoir la sélection"));
     await user.click(button("Annuler le dernier tri"));
-    expect(button("À vérifier (1)")).toHaveAttribute("aria-pressed", "true");
+    expect(button("À vérifier 1")).toHaveAttribute("aria-pressed", "true");
     await user.clear(query);
     await user.click(button("Sélectionner la pièce"));
     await user.click(button("Écarter"));
@@ -941,7 +941,7 @@ describe("Dossier de consultation", () => {
       />,
     );
     await user.click(button("Revoir la sélection"));
-    await user.click(button("Pour information (2)"));
+    await user.click(button("Pour information 2"));
     await user.type(screen.getByRole("searchbox"), "maquette");
     expect(within(screen.getByRole("combobox")).getByRole("option", { name: "Retenir" })).toBeDisabled();
     await user.click(button("Sélectionner la pièce"));

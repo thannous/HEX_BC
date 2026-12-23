@@ -6,6 +6,7 @@ import type { ImportFlowLinesPreview } from "@/lib/affaires/import-flow-results"
 import type { InvalidImportFlowLineReason } from "@/lib/affaires/import-flow";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -41,7 +42,7 @@ function listRowNumbers(rows: ReadonlyArray<{ rowIndex: number }>, total: number
 function ImposedPuSummary({ summary }: { summary: NonNullable<ImportFlowLinesPreview["imposedPu"]> }) {
   return (
     <div className="space-y-2 text-xs" data-testid="import-imposed-pu-summary">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
+      <h3 className="text-sm font-semibold text-foreground">
         PU de vente imposés
       </h3>
       <p className="text-foreground">
@@ -52,14 +53,15 @@ function ImposedPuSummary({ summary }: { summary: NonNullable<ImportFlowLinesPre
           ? ` · ${countLines(summary.statusLines)} au statut lu dans le fichier (Inclus, PM, HL, SO ou NC)`
           : ""}
       </p>
-      <p className="font-medium text-foreground" data-testid="import-imposed-pu-total">
-        {`Total HT des PU imposés : ${formatEurosFromCents(summary.imposedTotalHtCents)}`}
-      </p>
-      <p className="text-muted-foreground">
-        Somme des lignes calculée par le moteur 3 (quantité × PU imposé, arrondie au centime ligne par ligne), avant la
-        remise et l’arrondi commercial du devis. Une ligne sans PU n’est jamais créée à 0 € : elle reste « Non
-        chiffrée » et se chiffre ensuite dans le devis.
-      </p>
+      <div className="flex items-center gap-1">
+        <p className="font-medium text-foreground" data-testid="import-imposed-pu-total">
+          {`Total HT des PU imposés : ${formatEurosFromCents(summary.imposedTotalHtCents)}`}
+        </p>
+        <InfoPopover size="sm" label="Aide : calcul du total" title="Calcul du total">
+          Quantité × PU imposé, arrondi au centime par ligne, avant remise et arrondi commercial. Une ligne sans PU reste
+          « Non chiffrée », jamais à 0 €.
+        </InfoPopover>
+      </div>
       {summary.zeroPuLines > 0 ? (
         <Alert variant="warning">
           <AlertTitle>PU à 0 lu comme vide</AlertTitle>
@@ -94,7 +96,7 @@ const INVALID_REASON_LABELS: Record<InvalidImportFlowLineReason, string> = {
     "majoration sans unité déclarée : choisissez « Majoration MO (%) », « (coefficient) » ou « additive OPTIMA » dans les colonnes",
   preview_required: "heures par unité, paramètres de classeur ou PU de vente imposés à vérifier dans l’aperçu",
   line_hours_require_hours_per_unit:
-    "heures de ligne : un chiffrage moteur 3 porte des heures par unité, choisissez « Heures MO par unité » dans les colonnes",
+    "heures de ligne : choisissez « Heures MO par unité » dans les colonnes",
   invalid_imposed_pu:
     "PU de vente imposé illisible (montant positif à deux décimales au plus, ou Réserve, Inclus, PM, HL, SO, NC)",
   invalid_row_payload: "ligne illisible",
@@ -300,7 +302,7 @@ export function ImportLinesPreview({
 
       {hasHours ? (
         <div className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
+          <h3 className="text-sm font-semibold text-foreground">
             {isV3
               ? "Heures MO : heures par unité (h/u)"
               : hours.convertedLines > 0
@@ -309,10 +311,10 @@ export function ImportLinesPreview({
           </h3>
           <p className="text-xs text-muted-foreground">
             {isV3
-              ? "Ce devis (moteur 3) stocke les heures par unité du fichier ; les heures de ligne en découlent (h/u × Q, au millième d’heure) et suivent la quantité."
+              ? "Heures par unité : le total suit la quantité."
               : hours.convertedLines > 0
-                ? "Ce devis stocke les heures totales de chaque ligne. Les heures par unité du fichier sont multipliées par la quantité (h/u × Q), arrondies au millième d’heure ; elles suivent la quantité à l’import seulement."
-                : "La colonne importée est lue comme les heures totales de la ligne, qui ne varient pas avec la quantité."}
+                ? "Heures par unité multipliées par la quantité à l’import. Une quantité modifiée ensuite ne change pas les heures."
+                : "Heures totales de la ligne : elles ne changent pas avec la quantité."}
             {` Total : ${formatDecimal(hours.totalLineHours)} h sur ${hours.linesWithHours} ligne${hours.linesWithHours > 1 ? "s" : ""}.`}
           </p>
           <div className="table-scroll overflow-x-auto" role="region" aria-label="Heures MO importées" tabIndex={0}>
@@ -358,8 +360,8 @@ export function ImportLinesPreview({
           </p>
           {isV3 ? null : (
             <p className="mt-1 text-muted-foreground">
-              Les coefficients du classeur ne sont pas recopiés : la version applique sa marge
-              (×{formatDecimal(preview.versionMarginMultiplier)}), K FO et K MO restent à 1.
+              Coefficients du classeur non repris : la version applique sa marge
+              (×{formatDecimal(preview.versionMarginMultiplier)}).
               {coefficientsDiffer
                 ? " Ils diffèrent de la marge de la version : les prix calculés différeront du classeur."
                 : ""}
@@ -378,7 +380,7 @@ export function ImportLinesPreview({
                 : "Coefficients de vente choisis"} : FO ${formatDecimal(saleCoefficients.fo)} · MO ${formatDecimal(saleCoefficients.mo)}`}
           </p>
           <p className="mt-1 text-muted-foreground">
-            FO · fournitures. MO · main-d’œuvre. Ces coefficients restent modifiables dans le devis.
+            FO : fournitures. MO : main-d’œuvre. Modifiables dans le devis.
             {!hasHours && " Aucune heure de pose détectée. Vérifiez la prestation et le taux horaire dans la grille."}
           </p>
           <Disclosure label="Ajuster les coefficients de vente" defaultOpen={saleCoefficients.source !== "policy" || hasHours}>
@@ -463,8 +465,7 @@ export function ImportLinesPreview({
           {/* TI-534 : le contrôle compare les colonnes du classeur ; le coefficient courant est appliqué à la création. */}
           {isV3 ? (
             <p className="mt-1 text-muted-foreground">
-              Le K FO paramétré est appliqué à la création. Sans famille FO, sa base est 1,02 :
-              le prix créé inclut alors 2 % sur la part fourniture.
+              K FO appliqué à la création. Sans famille, sa base 1,02 ajoute 2 % à la fourniture.
             </p>
           ) : null}
           {unitPriceChecks.outOfTolerance.length > 0 ? (

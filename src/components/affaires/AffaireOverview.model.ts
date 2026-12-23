@@ -386,7 +386,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
       href: reviewHref,
     }),
     step({
-      id: "chiffrage", title: currentVersion ? `Chiffrage V${currentVersion.versionNumber}` : "Chiffrage",
+      id: "chiffrage", title: currentVersion ? `Devis V${currentVersion.versionNumber}` : "Chiffrage",
       state: stateOf("chiffrage", (journey.canShowOutput && !journey.needsPricing) || journey.issued),
       // The total card carries the amount and status, including a missing or empty estimate.
       detail: currentVersion && input.lineCount > 0 ? plural(input.lineCount, "ligne", "lignes") : null,

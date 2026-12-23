@@ -22,7 +22,7 @@ export function AffaireCreatedOnboardingBanner({
   return (
     <section aria-labelledby="affaire-created-title" className="journey-panel affaire-created animate-fade-in">
       <header className="journey-panel-heading">
-        <h2 id="affaire-created-title">Affaire créée ! Voici comment continuer</h2>
+        <h2 id="affaire-created-title">Affaire créée</h2>
         <div>
           <Button type="button" variant="ghost" size="icon-lg" onClick={onDismiss} aria-label="Fermer">
             <XIcon aria-hidden="true" />
@@ -37,19 +37,18 @@ export function AffaireCreatedOnboardingBanner({
             {
               id: "drop",
               title: "Déposez votre dossier",
-              sentence: "Les pièces du dossier lancent le cadrage automatique.",
               action: <Button type="button" variant="link" size="sm" onClick={onScrollToIntake}>Déposer<ArrowRightIcon aria-hidden="true" /></Button>,
             },
             {
               id: "manual",
               title: "Continuer en manuel",
-              sentence: "Le devis peut commencer sans DPGF. Posez votre base de chiffrage directement.",
+              sentence: "Commencez le devis sans DPGF.",
               action: <Link href={manualEstimateHref} className="journey-text-action">Ouvrir le devis<ArrowRightIcon size={14} aria-hidden="true" /></Link>,
             },
             {
               id: "dpgf",
               title: "Importer la DPGF",
-              sentence: "Pré-remplissez la structure du devis si le bordereau principal est exploitable.",
+              sentence: "Préremplissez la structure du devis.",
               action: <Button type="button" variant="link" size="sm" onClick={onOpenImportFlow}>Importer la DPGF<ArrowRightIcon aria-hidden="true" /></Button>,
             },
           ]}

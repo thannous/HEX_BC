@@ -213,7 +213,7 @@ function ArticleCreationForm({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        L’article arrive en brouillon dans le catalogue, marqué « Nouveau » jusqu’à sa validation. * obligatoire.
+        Créé en brouillon, à valider dans le catalogue. * obligatoire.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-2">
@@ -282,7 +282,7 @@ function ArticleCreationForm({
             onChange={set("designation")}
           />
           <p id={id("designation-hint")} className="text-xs text-muted-foreground">
-            Laissée vide, elle est composée du type, de la matière et de la dimension.
+            Composée automatiquement si vide.
           </p>
         </div>
         <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
@@ -295,7 +295,6 @@ function ArticleCreationForm({
           words={learnable}
           checked={learn}
           size="sm"
-          hint="Pour toute l’équipe : les prochaines demandes qui l’écrivent proposeront l’article créé."
           onChange={setLearn}
         />
       ) : null}
@@ -474,7 +473,7 @@ export function MaterialRequestArticleSheet({
                       </Button>
                     </div>
                     <p id={`${ids}-q-hint`} className="text-xs text-muted-foreground">
-                      Vos mots remplacent le type de la ligne ; sa dimension et sa matière restent.
+                      La dimension et la matière de la ligne restent appliquées.
                     </p>
                   </form>
 
@@ -500,7 +499,6 @@ export function MaterialRequestArticleSheet({
                         words={learnable}
                         checked={learning}
                         size="sm"
-                        hint="Pour toute l’équipe : les prochaines demandes qui l’écrivent proposeront l’article que vous rattachez. Rien n’est retenu s’il porte déjà ce nom."
                         onChange={(checked) => setLearnFor(checked ? line.id : null)}
                       />
                     ) : null}

@@ -85,7 +85,7 @@ export function AffaireEmptyDossierStep({
         />
       </div>
       <footer className="affaire-empty-dossier-foot">
-        <p>Sans documents ? Ouvrez un devis vierge et complétez-le à votre rythme.</p>
+        <p>Sans documents ?</p>
         <Link href={manualEstimateHref} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "shrink-0")}>
           Continuer en manuel
         </Link>

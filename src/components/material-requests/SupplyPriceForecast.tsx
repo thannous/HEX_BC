@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
+import { InfoPopover } from "@/components/ui/info-popover";
+import { RegisterTableScroll } from "@/components/ui/register-card";
 import type { SupplyForecast } from "@/lib/material-requests/supply-cost-contracts";
 import { formatEUR } from "@/lib/money";
+import { displayUnit } from "@/lib/units/display";
 
 import { formatQuantity } from "./format";
 
@@ -14,27 +18,15 @@ const PAGE_SIZE = 25;
 export function SupplyPriceForecast({
   forecast,
 }: Readonly<{ forecast?: SupplyForecast | null }>) {
-  const panelId = useId();
   const [open, setOpen] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const rows = forecast?.rows ?? [];
   return (
-    <div className="space-y-4 border-t border-border pt-4">
-      <Button
-        variant="outline"
-        size="sm"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen(!open)}
-      >
-        Surcoûts prévisibles par article
-      </Button>
-      <div id={panelId} hidden={!open}>
+    <Disclosure label="Surcoûts prévisibles par article" open={open} onOpenChange={setOpen}
+      className="border-t border-border-subtle">
         {open && forecast?.order_scope === "own" && (
           <p className="mb-2 text-sm text-muted-foreground">
-            Cette estimation déduit uniquement vos bons de commande. Un
-            administrateur peut consulter le reste à acheter sur tous les bons
-            de l’affaire.
+            Calculé sur vos bons seulement ; un administrateur voit tous les bons de l’affaire.
           </p>
         )}
         {open &&
@@ -48,41 +40,43 @@ export function SupplyPriceForecast({
             </p>
           ) : (
             <div className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Le reste à acheter déduit les quantités figurant déjà sur un bon
-                en cours, confirmé ou reçu. Le surcoût compare le prix d’achat
-                HT du devis, avant coefficients, au coût de l’offre pour ce
-                reste, conditionnement compris.
-              </p>
-              <div className="overflow-x-auto">
-                <table className="sheet-table w-full text-left text-sm">
+              <RegisterTableScroll label="Surcoûts prévisibles par article">
+                <table className="register-table" data-register="synthese">
                   <caption className="sr-only">
                     Surcoûts prévisibles par article
                   </caption>
                   <thead>
                     <tr>
                       <th scope="col">Article du devis</th>
-                      <th scope="col">Reste à acheter</th>
-                      <th scope="col">Prix d’achat du devis HT</th>
-                      <th scope="col">Offre fournisseur HT</th>
-                      <th scope="col">Surcoût prévisible HT</th>
+                      <th scope="col" data-figure>Reste à acheter</th>
+                      <th scope="col" data-figure>Prix d’achat du devis HT</th>
+                      <th scope="col" data-figure>Offre fournisseur HT</th>
+                      <th scope="col" data-figure>
+                        <span className="inline-flex items-center gap-1">
+                          Surcoût prévisible HT
+                          <InfoPopover size="sm" label="Calcul du surcoût" title="Calcul du surcoût">
+                            <p>Reste à acheter : quantités du devis moins celles des bons.</p>
+                            <p>Surcoût : prix du fournisseur, conditionnement compris, moins prix d’achat du devis avant coefficients.</p>
+                          </InfoPopover>
+                        </span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.slice(0, limit).map((row) => (
                       <tr key={row.item_id}>
-                        <th scope="row">{row.title}</th>
-                        <td>
+                        <th scope="row" className="min-w-48 whitespace-normal">{row.title}</th>
+                        <td data-figure>
                           {row.remaining === null
                             ? "—"
-                            : `${formatQuantity(row.remaining)} ${row.unit ?? ""}`}
+                            : `${formatQuantity(row.remaining)} ${displayUnit(row.unit)}`}
                         </td>
-                        <td>
+                        <td data-figure>
                           {row.base_cents === null
                             ? "—"
-                            : `${formatEUR(row.base_cents)} / ${row.unit ?? "?"}`}
+                            : `${formatEUR(row.base_cents)} / ${displayUnit(row.unit ?? "?")}`}
                         </td>
-                        <td>
+                        <td data-figure>
                           {row.price_cents === null ? (
                             "—"
                           ) : (
@@ -90,14 +84,14 @@ export function SupplyPriceForecast({
                               <span>
                                 {formatQuantity(row.purchase_qty)} ×{" "}
                                 {formatEUR(row.price_cents)} /{" "}
-                                {row.purchase_unit}
+                                {displayUnit(row.purchase_unit)}
                               </span>
-                              <span className="block text-xs">
+                              <span className="block font-sans text-xs whitespace-normal">
                                 {row.supplier} {row.reference}
                               </span>
                               {row.product_id && (
                                 <Link
-                                  className="text-primary underline"
+                                  className="font-sans text-xs text-primary underline"
                                   prefetch={false}
                                   href={`/dashboard/prices?product_id=${row.product_id}`}
                                 >
@@ -107,11 +101,11 @@ export function SupplyPriceForecast({
                             </>
                           )}
                         </td>
-                        <td>
+                        <td data-figure>
                           {row.reason ? (
                             <>
                               <strong>À vérifier</strong>
-                              <span className="block text-xs">
+                              <span className="block font-sans text-xs whitespace-normal">
                                 {row.reason}
                               </span>
                             </>
@@ -125,7 +119,7 @@ export function SupplyPriceForecast({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </RegisterTableScroll>
               {rows.length > limit && (
                 <Button
                   variant="outline"
@@ -137,7 +131,6 @@ export function SupplyPriceForecast({
               )}
             </div>
           ))}
-      </div>
-    </div>
+    </Disclosure>
   );
 }

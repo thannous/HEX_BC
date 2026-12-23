@@ -112,7 +112,7 @@ armyTest("CAT-C02 targeted offer edit persists without changing another offer or
   phase = "editing";
   await row.getByRole("button", /^Actions pour le tarif /).click();
   await ui.screen.getByRole("menuitem", "Modifier le tarif", { exact: true }).click();
-  const dialog = ui.screen.getByRole("dialog", "Modifier l’offre fournisseur", { exact: true });
+  const dialog = ui.screen.getByRole("dialog", "Modifier le tarif", { exact: true });
   await expect(dialog.getByLabel("Référence fournisseur", { exact: true })).toHaveValue("Alpha-ARMY");
   await expect(dialog.getByLabel("Transport", { exact: true })).toBeEnabled();
   await dialog.getByLabel("Référence fournisseur", { exact: true }).fill("Alpha-ARMY-MODIF");
@@ -121,7 +121,7 @@ armyTest("CAT-C02 targeted offer edit persists without changing another offer or
   await dialog.getByLabel("Transport", { exact: true }).selectOption({ value: "included" });
   expect(lookups.filter(value => value === "editing")).toEqual([]);
   phase = "saved";
-  await dialog.getByRole("button", "Enregistrer l’offre", { exact: true }).click();
+  await dialog.getByRole("button", "Enregistrer", { exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(ui.screen.getByRole("button", "Fiche fournisseur", { exact: true })).toHaveCount(0);
   const after = await readOffers(ui, product.id);

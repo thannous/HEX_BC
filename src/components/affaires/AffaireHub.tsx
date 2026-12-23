@@ -10,6 +10,7 @@ import { useActionFeedback, useFeedbackRouter as useRouter } from "@/components/
 import { Activity, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { EmptyState } from "@/components/layout/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EstimateApprovalActions } from "@/components/estimates/EstimateApprovalActions";
@@ -23,6 +24,7 @@ import {
 } from "@/lib/estimates/version-variant-client";
 import type { VersionZeroDraftSummary } from "@/lib/estimates/editor-read-contracts";
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
+import { plural } from "@/lib/text/plural";
 import { useUiMode } from "@/hooks/useUiMode";
 import type {
   AffaireHubDpgfSourceResult,
@@ -752,7 +754,7 @@ export function AffaireHub({
     toast.success({
       title: "Affaire créée !",
       description: dpgfSource
-        ? "DPGF liée — importez-la depuis l'éditeur pour pré-remplir le devis."
+        ? "DPGF liée. Importez-la depuis l’éditeur du devis."
         : undefined,
     });
   }, [justCreated, router, summary.project.id, toast, dpgfSource, intakeWorkspace]);
@@ -1013,7 +1015,7 @@ export function AffaireHub({
           setCockpitState(rolledBackState);
           noteCockpitPreference({ actionId: input.actionId, ...previousPreference });
           toast.error({
-            title: "Préférence cockpit non enregistrée",
+            title: "Préférence non enregistrée",
             description: userErrorMessage(error, "Impossible de sauvegarder la préférence."),
           });
         }
@@ -1287,11 +1289,23 @@ export function AffaireHub({
         ? <AffaireDirectionAlertsLine alerts={directionSignals?.alerts ?? []} href={`/dashboard/affaires/${summary.project.id}?view=overview`}
           onOpen={openDirectionAlerts} /> : null}
 
-      {shouldShowAffaireCreatedOnboardingBanner({
-        showOnboardingBanner,
-        intakeWorkspace,
-        dpgfSource,
-      }) && (
+      {/* One banner at a time: the error first, then what the import did, then the welcome. */}
+      {dossierError && !showImportFlow ? (
+        // A hub that does not read its dossier on its own gets it from the page.
+        <DossierUnreadAlert reason={dossierError} onRetry={liveDossier ? dossier.reloadDocuments : async () => { window.location.reload(); return true; }} />
+      ) : importResult ? (
+        <Alert variant="success" className="mb-4 animate-fade-in" action={
+          <Button variant="ghost" size="icon-xs" aria-label="Fermer le résumé d’import" onClick={() => setImportResult(null)}>
+            <XIcon aria-hidden="true" />
+          </Button>
+        }>
+          <AlertTitle className="text-foreground">Import terminé</AlertTitle>
+          <AlertDescription>
+            {plural(importResult.stats.insertedRows, "ligne insérée", "lignes insérées")}
+            {importResult.stats.skippedRows > 0 ? ` · ${plural(importResult.stats.skippedRows, "ignorée")}` : null}
+          </AlertDescription>
+        </Alert>
+      ) : shouldShowAffaireCreatedOnboardingBanner({ showOnboardingBanner, intakeWorkspace, dpgfSource }) ? (
         <AffaireCreatedOnboardingBanner
           manualEstimateHref={
             summary.currentVersion?.status === "draft"
@@ -1309,42 +1323,7 @@ export function AffaireHub({
             openImportFlow();
           }}
         />
-      )}
-
-      {importResult && (
-        <Alert variant="success" className="mb-4 animate-fade-in">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <AlertTitle className="text-foreground">Import terminé</AlertTitle>
-              <AlertDescription className="mt-1 text-xs">
-                {importResult.stats.insertedRows} ligne
-                {importResult.stats.insertedRows > 1 ? "s" : ""} insérée
-                {importResult.stats.insertedRows > 1 ? "s" : ""}
-                {importResult.stats.skippedRows > 0 && (
-                  <>
-                    {" — "}
-                    {importResult.stats.skippedRows} ignorée
-                    {importResult.stats.skippedRows > 1 ? "s" : ""}
-                  </>
-                )}
-              </AlertDescription>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Fermer le résumé d’import"
-              onClick={() => setImportResult(null)}
-            >
-              <XIcon aria-hidden="true" />
-            </Button>
-          </div>
-        </Alert>
-      )}
-
-      {dossierError && !showImportFlow && (
-        // A hub that does not read its dossier on its own gets it from the page.
-        <DossierUnreadAlert reason={dossierError} onRetry={liveDossier ? dossier.reloadDocuments : async () => { window.location.reload(); return true; }} />
-      )}
+      ) : null}
       <IntakeUploadFeedback feedback={uploadFeedback} />
       <FolderInput.Provider value={canUseDeposits && isFreshStartState
         ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data) } : null}>
@@ -1370,11 +1349,10 @@ export function AffaireHub({
             {takeoffEnabled ? "Chargement des métrés…" : "Les métrés sont indisponibles pour cette affaire."}
           </p>
         ) : null}
-        {!showImportFlow && ((isFreshStartState && activeSection === "register") || ((isFreshStartState || !summary.currentVersion) && activeSection === "submission")) ? <section className="affaire-workbench-intro" aria-label={activeSection === "register" ? "Suivi du dossier" : "Préparation de la remise"}>
-          {/* « Points à traiter » is the page's title already: read out here, not shown twice. */}
-          <h2 className={activeSection === "register" ? "sr-only" : undefined}>{activeSection === "register" ? "Points à traiter" : "Préparer la remise"}</h2>
-          <p>{activeSection === "register" ? "Ajoutez les pièces et précisez le périmètre du dossier pour organiser les points à suivre." : "Le devis n’est pas encore chiffré. Préparez le dossier et ses lignes avant la validation et l’envoi."}</p>
-          <Button className="mt-6" variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>
+        {!showImportFlow && ((isFreshStartState && activeSection === "register") || ((isFreshStartState || !summary.currentVersion) && activeSection === "submission")) ? <section aria-label={activeSection === "register" ? "Suivi du dossier" : "Préparation de la remise"}>
+          <EmptyState variant="card" headingLevel={2} title={activeSection === "register" ? "Aucun point à traiter" : "Aucun devis à remettre"}
+            description={activeSection === "submission" ? "Le devis n’est pas encore chiffré." : undefined}
+            action={<Button variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>} />
         </section> : null}
         {((briefDraft && !sharedDossier) || isFreshStartState || detailsOpen) && intakeAnalysis}
         {!showImportFlow && !isFreshStartState && !dossierError ? <div hidden={activeSection !== "dossier" || detailsOpen}>
@@ -1525,6 +1503,7 @@ export function AffaireHub({
               {!isFreshStartState ? (
                 <FinancialSummaryCard
                   summary={summary}
+                  missingPrices={journey.missingPrices}
                   canEditMargin={
                     !isReadOnlyReview && summary.currentVersion?.status === "draft"
                   }
@@ -1533,6 +1512,7 @@ export function AffaireHub({
               {!isFreshStartState && isExpert && (
                 <MarginAnalysisWidget
                   data={marginAnalysis ?? null}
+                  missingPrices={journey.missingPrices}
                   errorMessage={sectionErrors?.marginAnalysis}
                 />
               )}
@@ -1571,8 +1551,7 @@ export function AffaireHub({
             {!isFreshStartState ? <div className="contents">
               {/* Register: moved to sidebar (Recommendation #3) */}
               <div id="register" className="scroll-mt-24" hidden={activeSection !== "register"}>
-                {journey.draftChecks.length > 0 && <p className="mb-2 text-sm text-muted-foreground">
-                  Les blocages du registre concernent les décisions du dossier.{" "}
+                {journey.draftChecks.length > 0 && <p className="mb-2">
                   <Button variant="link" size="sm" onClick={() => selectSection("submission")}>
                     Voir les contrôles du devis
                   </Button>

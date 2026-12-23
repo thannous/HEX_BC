@@ -99,7 +99,7 @@ async function prepare(ui: OfferUi, caseId: string) {
     versionStatus: baseline.version.status, totals: totals(baseline.version),
     lineId: line.data.item.id, lineTitle: title, quantity: 1, unit: "u" });
   await ui.app.open(`/dashboard/estimates/${ids.versionId}`);
-  await expect(ui.screen.getByRole("button", "Envoyer par email", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true })).toBeVisible();
   if (caseId !== "OF0L" && !caseId.startsWith("PDFL")) {
     // The workbench shows one domain at a time: the PDF and its email are prepared in « Remise ».
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=submission`);
@@ -149,7 +149,7 @@ async function prepare(ui: OfferUi, caseId: string) {
       source: "actual affaire PDF preparation UI", originalTerms, requestedPdfLayout });
     await expect(layout).not.toBeVisible();
     await ui.app.open(`/dashboard/estimates/${ids.versionId}`);
-    await expect(ui.screen.getByRole("button", "Envoyer par email", { exact: true })).toBeVisible();
+    await expect(ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true })).toBeVisible();
   }
   return { ids, originalName, baseline, originalTerms, requestedPdfLayout };
 }
@@ -162,9 +162,9 @@ async function send(ui: OfferUi, caseId: string, versionId: string, resend = fal
     if (route.request.method === "POST") sendPosts += 1;
     await route.fallback();
   });
-  const open = ui.screen.getByRole("button", resend ? "Renvoyer par email" : "Envoyer par email", { exact: true });
+  const open = ui.screen.getByRole("button", resend ? "Renvoyer par e-mail" : "Envoyer par e-mail", { exact: true });
   await open.click();
-  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
   await expect(modal).toBeVisible();
   await modal.getByRole("button", "Annuler", { exact: true }).click();
   expect(sendPosts).toBe(0);
@@ -428,8 +428,8 @@ async function collectorAttempts() {
 }
 
 async function submitIncident(ui: OfferUi, versionId: string, recipient: string, caseId: string, resume = false) {
-  await ui.screen.getByRole("button", /^(Envoyer par email|Reprendre l’envoi)$/).click();
-  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+  await ui.screen.getByRole("button", /^(Envoyer par e-mail|Reprendre l’envoi)$/).click();
+  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
   await expect(modal).toBeVisible();
   const envelope = [
     ["Destinataire *", recipient],
@@ -540,7 +540,7 @@ offerTest("EIU reconciles an ambiguous collected delivery through the admin UI w
   await expect(mark).toBeDisabled();
   await admitCollectedReconciliation(ui.army, { versionId: prepared.ids.versionId, dispatchId: unknown.dispatches[0].id,
     providerId: receipt.id, receiptDirectory: directory });
-  await ui.screen.getByRole("textbox", "Identifiant du message chez le fournisseur email", { exact: true }).fill(receipt.id);
+  await ui.screen.getByRole("textbox", "Identifiant du message chez le fournisseur d’e-mail", { exact: true }).fill(receipt.id);
   const [reconciled] = await Promise.all([
     ui.browser.waitForResponse(new URL(`/api/estimates/${prepared.ids.versionId}/email-dispatch/reconcile`, ui.app.baseUrl!).href),
     mark.click(),

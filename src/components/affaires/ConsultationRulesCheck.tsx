@@ -13,7 +13,7 @@ export function ConsultationRulesCheck({ projectId, documents }: {
     <strong>Livrables à vérifier au règlement</strong>
     <p>{accepted.some(doc => doc.detectedCategory === "dpgf") ? "DPGF reçue" : "DPGF non identifiée"}
       {" · "}{accepted.some(doc => doc.detectedCategory === "bpu_dqe") ? "BPU / DQE reçu" : "BPU / DQE non identifié"}</p>
-    <p className="text-muted-foreground">Confirmez les pièces exigées avant de signaler un manque. Précisez le livrable et la page dans la décision.</p>
+    <p className="text-muted-foreground">Confirmez les pièces exigées, avec le livrable et la page.</p>
     {rules.length ? rules.map(doc => {
       const pdf = doc.mimeType === "application/pdf" || /\.pdf$/i.test(doc.fileName);
       const verified = savedCategory(doc) === "reglement" && dossierDocumentState(doc) === "valid";

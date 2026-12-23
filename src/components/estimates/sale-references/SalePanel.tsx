@@ -52,7 +52,7 @@ export default function SalePanel(props: Props) {
       overlayProps={{ className: "bg-slate-950/15 supports-backdrop-filter:backdrop-blur-none" }}>
       <SheetHeader className="gap-2 border-b px-4">
         <div className="flex items-center justify-between gap-2 pr-12">
-          <SheetTitle className="font-serif text-2xl">Prix de vente</SheetTitle>
+          <SheetTitle className="text-lg font-semibold">Prix de vente</SheetTitle>
           {current && result.canRecord && !adding && <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
             <Plus /> Ajouter
           </Button>}
@@ -152,7 +152,7 @@ function Comparison({ query, currency, subject, result, flags, apply, close, sav
             {row.link ? <a href={row.link} className="underline" target="_blank" rel="noreferrer">{row.source}</a>
               : <span>Saisie · {row.visibility === "personal" ? "Moi uniquement" : "Entreprise"} · {row.source}</span>}
             <span>{row.note}</span>
-            {!row.comparable && <span className="text-warning">Unité, composition ou pose différentes ou non confirmées. Consultation seule.</span>}
+            {!row.comparable && <span className="text-warning">Unité, composition ou pose différentes ou non confirmées : consultation seule.</span>}
           </div>}
         </div>;
       }}</RecentSales>
@@ -165,9 +165,9 @@ function Comparison({ query, currency, subject, result, flags, apply, close, sav
       </div>
       {incomplete && <span className="text-xs text-muted-foreground">Marge inconnue</span>}
       {selected?.comparable && total && cost > total && <p className="text-warning">Vente inférieure aux coûts connus.</p>}
-      {formula ? <p>Le PU est défini par une formule. Modifiez-la dans la grille.</p> :
+      {formula ? <p>PU calculé par une formule : modifiez-la dans la grille.</p> :
         !available ? <p>Attendez le calcul de la ligne avant d’appliquer un prix.</p> :
-        selected?.comparable && !patches && <p>Répartition exacte impossible. Vérifiez les quantités et les PU des composants.</p>}
+        selected?.comparable && !patches && <p>Répartition impossible. Vérifiez les quantités et les PU des composants.</p>}
       {error && <p role="alert">Modification refusée. Rouvrez les prix de vente.</p>}
       {confirm ? <>
         <p>{confirm === "reset" ? "Retirer tous les PU imposés de cette ligne et revenir au calcul ?" :

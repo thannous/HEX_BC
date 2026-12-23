@@ -79,7 +79,7 @@ function SiteContactsEditor({
         Contacts sur site
       </legend>
       <p className="text-xs text-muted-foreground">
-        Pour les livraisons sur le chantier et les bons de commande.
+        Repris sur les bons de commande.
       </p>
       {contacts.length > 0 ? (
         <ul aria-label="Contacts sur site" className="space-y-2">
@@ -253,9 +253,9 @@ export function AffaireProjectDetailsCard({
             {automaticReference ? <span id="details-reference-hint" className="text-xs text-muted-foreground">
               {values.reference.trim() !== automaticReference ? <Button type="button" variant="link" className="whitespace-normal text-left text-xs"
                 onClick={() => onReferenceChange?.(automaticReference)}>Reprendre le numéro du devis {automaticReference}</Button>
-                : "Numéro de devis automatique. Saisissez une autre référence si besoin."}
+                : "Numéro du devis, modifiable."}
             </span> : autoFocusName ? <span id="details-reference-hint" className="text-xs text-muted-foreground">
-              Si ce champ reste vide, le numéro de devis attribué par Nomenclature sera utilisé.
+              Vide : le numéro du devis est repris.
             </span> : null}
           </div>
           {iconSlot ? (

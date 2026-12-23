@@ -565,7 +565,7 @@ export function RevisionMeasureTransfer({
           {vectorRows.length > 0 && (
             <>
               <p>
-                {vectorRows.filter((r) => !r.review).length} contribution(s) reportée(s) ·{" "}
+                {plural(vectorRows.filter((r) => !r.review).length, "contribution reportée", "contributions reportées")} ·{" "}
                 {vectorRows.filter((r) => r.review).length} à revoir à la résolution comparée.
               </p>
               <ul>
@@ -583,9 +583,9 @@ export function RevisionMeasureTransfer({
             <div className="space-y-2 rounded border border-border/60 p-4">
               <h3 className="text-sm font-medium">Tracés à la main</h3>
               <p>
-                {transferableCount} tracé(s) intact(s) reportable(s) · {reviewHandCount} à re-mesurer
-                {alreadyPresentCount > 0 ? ` · ${alreadyPresentCount} déjà présent(s)` : ""}
-                {frozenHandCount > 0 ? ` · ${frozenHandCount} figé(s)` : ""}
+                {plural(transferableCount, "tracé intact reportable", "tracés intacts reportables")} · {reviewHandCount} à re-mesurer
+                {alreadyPresentCount > 0 ? ` · ${plural(alreadyPresentCount, "déjà présent", "déjà présents")}` : ""}
+                {frozenHandCount > 0 ? ` · ${plural(frozenHandCount, "figé", "figés")}` : ""}
               </p>
               <ul>
                 {projectedHand.map((entry) => (
@@ -599,8 +599,7 @@ export function RevisionMeasureTransfer({
               </ul>
               {!targetSealed ? (
                 <p role="status">
-                  Le nouvel indice n’a pas encore été lu dans le métré : la copie PDF inclut les tracés projetés, et le
-                  report direct dans l’outil sera disponible après une lecture du nouvel indice.
+                  Nouvel indice non lu : report direct indisponible. La copie PDF inclut déjà les tracés.
                 </p>
               ) : !targetSealed.edit.allowed ? (
                 <p role="status">

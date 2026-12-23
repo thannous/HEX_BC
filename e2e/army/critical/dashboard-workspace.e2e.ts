@@ -168,8 +168,8 @@ armyTest("DASH02 dashboard tabs paginate the whole authorized portfolio and pres
   await app.back();
   await expect(browser).toHaveURL(secondPageUrl);
   await expect(tableRows).toHaveCount(11);
-  // A row's resume link must reopen that same affaire after back navigation.
-  await expect(screen.getByRole("link", `Reprendre ${projects[20].name}`, { exact: true }))
+  // A row's link must reopen that same affaire after back navigation.
+  await expect(screen.getByRole("link", projects[20].name, { exact: true }))
     .toHaveAttribute("href", `/dashboard/affaires/${projects[20].id}`);
   await expect(screen.getByRole("link", "ARMY Dashboard foreign", { exact: true })).toHaveCount(0);
   await expect(screen.getByRole("link", "ARMY Dashboard archived", { exact: true })).toHaveCount(0);

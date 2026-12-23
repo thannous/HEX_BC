@@ -176,16 +176,16 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
   return <div className="space-y-4">
     {reviewLines && <div className="space-y-1 rounded-control bg-surface-subtle p-2 text-sm">
       <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={fromStudy}
-        onChange={e => setFromStudy(e.target.checked)} />Besoins liés à la revue · {requested.size} ligne(s) d’origine</label>
-      <p>Les besoins regroupés peuvent inclure d’autres lignes. Vérifiez les sources et les quantités avant la sélection.</p>
-      {fromStudy && <p>{new Set(visible.flatMap(r => r.need.lines.filter(l => requested.has(l.id)).map(l => l.id))).size} ligne(s) retrouvée(s) dans les besoins visibles.</p>}
+        onChange={e => setFromStudy(e.target.checked)} />Besoins liés à la revue · {plural(requested.size, "ligne")} d’origine</label>
+      <p>Un besoin regroupé peut couvrir d’autres lignes : vérifiez sa quantité.</p>
+      {fromStudy && <p>{plural(new Set(visible.flatMap(r => r.need.lines.filter(l => requested.has(l.id)).map(l => l.id))).size, "ligne retrouvée", "lignes retrouvées")} dans les besoins visibles.</p>}
     </div>}
     {inline && !empty && <div className="space-y-1">
       <h2 className="text-lg font-semibold">Pour quels articles souhaitez-vous un prix ?</h2>
       <p className="text-sm text-muted-foreground">{manualOnly
-        ? "Chaque article ajouté est coché. Décochez ceux à garder pour une autre demande."
-        : "Le menu coche les articles visibles. Vous pouvez modifier les quantités et la sélection. Les prix à revoir sont expirés ou à vérifier."}</p>
-      {!manualOnly && <p className="text-xs text-muted-foreground">{note || "La quantité retenue au métré est proposée en priorité, puis celle du devis."}</p>}
+        ? "Les articles ajoutés sont cochés."
+        : "« À revoir » : prix expirés ou à vérifier."}</p>
+      {!manualOnly && <p className="text-xs text-muted-foreground">{note || "Quantité du métré, sinon celle du devis."}</p>}
     </div>}
     {!empty && <div className="flex flex-wrap items-end gap-2">
       {!manualOnly && <SelectionMenu visible={visible} scoped={!!filtered || lot !== "*"} select={selectSupplies} />}
@@ -228,7 +228,7 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
     {(empty || adding) && <div className="space-y-4 rounded-card border border-border bg-surface p-4">
       {empty && <div className="space-y-1">
         <h2 className="text-lg font-semibold">Ajoutez votre premier article</h2>
-        <p className="text-sm text-muted-foreground">Aucune fourniture à reprendre pour ce devis. Ajoutez un article ici ou complétez le chiffrage pour sélectionner les fournitures sans prix.</p>
+        <p className="text-sm text-muted-foreground">Aucune fourniture sans prix dans ce devis.</p>
       </div>}
       <div className="flex flex-wrap items-end gap-2">
         <label className="min-w-0 grow basis-64 text-sm">{inline ? "Désignation" : "Article hors catalogue"}
@@ -279,7 +279,7 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
             <p className="text-xs text-muted-foreground">Saisie manuelle{need.lot && " · " + need.lot}</p>
           </div> : <>
           <div className="min-w-0 break-words">
-            <label className="flex items-start gap-2 font-semibold"><input className="mt-1" type="checkbox" checked={choice.selected}
+            <label className="flex items-start gap-2 font-semibold"><input type="checkbox" checked={choice.selected}
               aria-label={"Inclure " + need.title} onChange={e => patch({ selected: e.target.checked })} />{need.title || "Sans désignation"}</label>
             <p className="text-xs text-muted-foreground">{need.kind} · {need.lot || "Sans lot"}</p>
             <p className="mt-1 tabular-nums">Métré {amount(need.measured, need.unit)} · Devis {amount(need.estimate, need.unit)}</p>

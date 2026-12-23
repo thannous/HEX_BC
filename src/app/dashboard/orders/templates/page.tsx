@@ -10,7 +10,7 @@ export default async function OrderTemplatesPage({ searchParams }: { searchParam
   return (
     <div>
       <PageHeader className="no-print" breadcrumbs={[{ label: "Bons de commande", href: "/dashboard/orders" }, { label: "Modèles" }]}
-        title="Modèles de bons de commande" description={ctx.tenantName ?? library.bank.company.name} />
+        title="Modèles" context={ctx.tenantName ?? library.bank.company.name} />
       <TemplateLibrary key={ctx.tenantId} initial={library} showIdentity={identite === "1"} admin={ctx.isTenantAdmin} />
     </div>
   );

@@ -28,6 +28,8 @@ import {
   SUBMIT_PANEL_QUERY_PARAM,
 } from "./shared";
 
+const COMMENT_REQUIRED = "Ajoutez un commentaire avant de renvoyer en correction.";
+
 export function useEstimateApprovalActions({
   openFromBlocker = false,
   versionId,
@@ -219,15 +221,14 @@ export function useEstimateApprovalActions({
           toast.success({
             title:
               status === "corrected"
-                ? "Item marqué comme corrigé"
-                : "Item marqué à discuter",
-            description: "La checklist de correction a été mise à jour.",
+                ? "Correction marquée comme traitée"
+                : "Correction à discuter",
           });
           router.refresh();
         } catch (error) {
           toast.error({
             title: "Mise à jour impossible",
-            description: userErrorMessage(error, "Impossible de mettre à jour cet item."),
+            description: userErrorMessage(error, "Correction non enregistrée. Réessayez."),
           });
         }
       })();
@@ -313,7 +314,7 @@ export function useEstimateApprovalActions({
       setFormError(
         decision === "approved_with_reservations"
           ? "Ajoutez au moins une réserve avant de valider."
-          : "Ajoutez au moins un commentaire avant de renvoyer en correction."
+          : COMMENT_REQUIRED
       );
       return;
     }
@@ -336,8 +337,8 @@ export function useEstimateApprovalActions({
             title: DECISION_META[decision].successTitle,
             description:
               draftComments.length === 0
-                ? "La décision a été historisée."
-                : `${draftComments.length} commentaire${draftComments.length > 1 ? "s" : ""} historisé${draftComments.length > 1 ? "s" : ""}.`,
+                ? "Décision enregistrée."
+                : `${draftComments.length} commentaire${draftComments.length > 1 ? "s" : ""} enregistré${draftComments.length > 1 ? "s" : ""}.`,
           });
           setDraftComments([]);
           resetDraftForm();
@@ -355,7 +356,7 @@ export function useEstimateApprovalActions({
   function prepareChangesRequestedDecision() {
     setFormError(null);
     if (draftComments.length === 0) {
-      setFormError("Ajoutez au moins un commentaire avant de renvoyer en correction.");
+      setFormError(COMMENT_REQUIRED);
       return;
     }
 

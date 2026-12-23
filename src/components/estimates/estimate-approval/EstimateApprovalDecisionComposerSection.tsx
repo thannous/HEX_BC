@@ -15,11 +15,10 @@ import type {
 } from "@/lib/estimates/approval-types";
 
 import type { DraftComment } from "./shared";
-import { DECISION_META, SCOPE_LABELS } from "./shared";
+import { APPROVAL_SECTION_CLASS, DECISION_META, SCOPE_LABELS } from "./shared";
 
 export function EstimateApprovalDecisionComposerSection({
   activeCycle,
-  projectLabel,
   draftScopeType,
   draftScopeId,
   scopeOptions,
@@ -41,7 +40,8 @@ export function EstimateApprovalDecisionComposerSection({
   onCancelRequestChanges,
 }: Readonly<{
   activeCycle: EstimateApprovalSummary["activeCycle"];
-  projectLabel: string;
+  /** The name of the affaire. The page already shows it, so this section does not. */
+  projectLabel?: string;
   draftScopeType: EstimateReviewCommentScope;
   draftScopeId: string | null;
   scopeOptions: ReturnType<
@@ -70,17 +70,9 @@ export function EstimateApprovalDecisionComposerSection({
   const commentId = `${fieldId}-comment`;
 
   return (
-    <section className="@container rounded-control border border-border bg-surface-subtle p-4">
+    <section className={APPROVAL_SECTION_CLASS}>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground">
-            Commentaires de validation
-          </h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Ciblez l&apos;affaire, un lot, une ligne, une exception ou une
-            hypothèse sans ouvrir l&apos;éditeur complet.
-          </p>
-        </div>
+        <h3 className="min-w-0 text-sm font-semibold text-foreground">Commentaires de validation</h3>
         {activeCycle ? (
           <Badge variant="outline" size="sm">
             Cycle {activeCycle.cycleNumber}
@@ -107,11 +99,7 @@ export function EstimateApprovalDecisionComposerSection({
           </NativeSelect>
         </div>
 
-        {draftScopeType === "project" ? (
-          <p className="self-end rounded-control border border-dashed border-border bg-surface px-4 py-2 text-sm text-foreground-secondary">
-            Commentaire global sur {projectLabel}.
-          </p>
-        ) : (
+        {draftScopeType === "project" ? null : (
           <div className="flex min-w-0 flex-col gap-2">
             <FieldLabel htmlFor={scopeTargetId}>Cible</FieldLabel>
             <NativeSelect
@@ -141,7 +129,7 @@ export function EstimateApprovalDecisionComposerSection({
           className="min-h-[100px] resize-y text-sm"
           value={draftComment}
           onChange={(event) => onCommentChange(event.target.value)}
-          placeholder="Expliquez ce qui est validé, ce qui reste réservé, ou ce qui doit être corrigé."
+          placeholder="Ce qui est validé, réservé ou à corriger."
         />
       </div>
 
@@ -173,17 +161,15 @@ export function EstimateApprovalDecisionComposerSection({
       </div>
 
       {draftComments.length > 0 ? (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-4 divide-y divide-border-subtle border-t border-border-subtle">
           {draftComments.map((comment) => (
             <li
               key={comment.id}
-              className="rounded-control border border-border bg-surface px-4 py-4"
+              className="py-2"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    {SCOPE_LABELS[comment.scopeType]}
-                  </p>
+                  <p className="typo-meta">{SCOPE_LABELS[comment.scopeType]}</p>
                   <p className="mt-1 break-words text-sm font-semibold text-foreground">
                     {comment.scopeLabel}
                   </p>
@@ -215,7 +201,6 @@ export function EstimateApprovalDecisionComposerSection({
         <Button
           variant="outline"
           size="sm"
-          className="border-warning-border bg-warning-subtle text-warning hover:border-warning hover:bg-warning-light hover:text-warning"
           disabled={isPending}
           onClick={onApproveWithReservations}
         >

@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { FileSpreadsheetIcon, FileDownIcon, PencilLineIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
+import { RegisterCard } from "@/components/ui/register-card";
 import { MERGEONE_TEMPLATE_URL } from "@/lib/catalogue/mergeone-workbook-urls";
 
 type Props = {
@@ -11,33 +12,37 @@ type Props = {
   workbookHref: string;
 };
 
+function Start({ title, detail, children }: { title: string; detail: ReactNode; children: ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border-subtle py-3 first:border-t-0 first:pt-0 last:pb-0">
+      <div className="min-w-0 flex-1 basis-64">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <p className="text-sm text-muted-foreground">{detail}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
+    </li>
+  );
+}
+
 /** The first visit is an empty catalogue. A filter with no results must still show the filters. */
 export function CatalogueStart({ prices, onTemplate, onCreate, workbookHref }: Props) {
   return (
-    <section className="space-y-2" aria-labelledby="catalogue-start-title">
-      <h2 className="font-semibold" id="catalogue-start-title">
-        {prices ? "Aucun prix fournisseur" : "Construisez votre première base articles"}
-      </h2>
-      <div className="grid gap-2 md:grid-cols-3">
-        <div className="space-y-2 rounded-card border border-border bg-surface p-4">
-          <h3 className="flex items-center gap-2 text-sm font-semibold"><FileSpreadsheetIcon size={16} aria-hidden="true" />Classeur fournisseur</h3>
-          <p className="text-sm text-muted-foreground">Référence · désignation · unité · prix</p>
-          <p className="text-xs">Les articles créés en brouillon et les références fournisseur restent à vérifier.</p>
+    <RegisterCard title={prices ? "Aucun prix fournisseur" : "Construisez votre première base articles"}>
+      <ul>
+        <Start
+          title="Classeur fournisseur"
+          detail={<>Référence · désignation · unité · prix<span className="block">Articles créés en brouillon. Articles et références restent à vérifier.</span></>}
+        >
           <Link className={buttonVariants({ variant: "outline", size: "md" })} href={workbookHref}>Importer un classeur</Link>
-        </div>
-        <div className="space-y-2 rounded-card border border-border bg-surface p-4">
-          <h3 className="flex items-center gap-2 text-sm font-semibold"><FileDownIcon size={16} aria-hidden="true" />Modèle MergeOne</h3>
-          <p className="text-sm text-muted-foreground">Articles · tarifs fournisseurs · kits</p>
-          <a className="block text-xs underline" href={MERGEONE_TEMPLATE_URL} download>Télécharger le modèle vide</a>
+        </Start>
+        <Start title="Modèle MergeOne" detail="Articles · tarifs fournisseurs · kits">
+          <a className={buttonVariants({ variant: "ghost", size: "md" })} href={MERGEONE_TEMPLATE_URL} download>Télécharger le modèle vide</a>
           <Button variant="outline" size="md" onClick={onTemplate}>Importer le modèle</Button>
-        </div>
-        <div className="space-y-2 rounded-card border border-border bg-surface p-4">
-          <h3 className="flex items-center gap-2 text-sm font-semibold"><PencilLineIcon size={16} aria-hidden="true" />Saisie manuelle</h3>
-          <p className="text-sm text-muted-foreground">{prices ? "Article · fournisseur · tarif" : "Désignation · unité · famille"}</p>
-          <p className="text-xs">{prices ? "Choisissez un article et un fournisseur existants." : "Créez une fiche puis vérifiez son prix de référence."}</p>
+        </Start>
+        <Start title="Saisie manuelle" detail={prices ? "Article · fournisseur · tarif" : "Désignation · unité · famille"}>
           <Button variant="outline" size="md" onClick={onCreate}>{prices ? "Saisir un tarif" : "Ajouter un produit"}</Button>
-        </div>
-      </div>
-    </section>
+        </Start>
+      </ul>
+    </RegisterCard>
   );
 }

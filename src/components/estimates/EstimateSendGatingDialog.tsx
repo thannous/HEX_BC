@@ -35,10 +35,7 @@ import {
   type EstimateStatusReason,
   type EstimateStatusReasonCode,
 } from "@/lib/estimates/status-reason";
-import {
-  ESTIMATE_READINESS_CATEGORY_LABELS,
-  resolveEstimateReadinessCategoryFromGatingFlagKey,
-} from "@/lib/estimates/readiness";
+import { resolveEstimateReadinessCategoryFromGatingFlagKey } from "@/lib/estimates/readiness";
 import type { EstimateSendGatingLine, EstimateSendGatingReserveLine } from "@/lib/estimates/offer-choice-lines";
 import type { EstimateEditorToolbarProps, EstimateSendGatingDialogProps } from "@/hooks/estimate-editor-view-props";
 
@@ -245,13 +242,13 @@ function StatusReasonEntry({
     setIsSaving(true);
     try {
       const saved = await onSave(line.id, normalizeStatusReason({ code, note }));
-      if (saved === false) setError("Impossible d’enregistrer le motif. Réessayez après avoir actualisé le devis.");
+      if (saved === false) setError("Motif non enregistré. Actualisez le devis puis réessayez.");
     } finally {
       setIsSaving(false);
     }
   };
   return (
-    <li className="rounded-control bg-surface px-2 py-2" data-testid="estimate-send-gating-status-reason-line">
+    <li className="py-2" data-testid="estimate-send-gating-status-reason-line">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-xs font-medium text-foreground">{line.title}</span>
         <Badge variant="outline" size="sm">{line.statusLabel}</Badge>
@@ -309,7 +306,7 @@ function renderStatusReasonEntries(
   return (
     <div className="mt-2">
       <p className="mb-2 text-xs text-muted-foreground">
-        Ce motif est interne : il n&apos;est jamais transmis au client.
+        Motif interne, jamais transmis au client.
       </p>
       <ul className="space-y-2">
         {orderedLines.map((line) => (
@@ -352,7 +349,7 @@ function renderReserveEntries(
     return (
       <ul className="mt-2 space-y-2">
         {orderedLines.map((line) => (
-          <li key={line.id} className="rounded-control bg-surface px-2 py-2" data-testid="estimate-send-gating-unreadable-choice-line">
+          <li key={line.id} className="py-1" data-testid="estimate-send-gating-unreadable-choice-line">
             <span className="block text-xs font-medium text-foreground">{line.title}</span>
           </li>
         ))}
@@ -376,7 +373,7 @@ function renderReserveEntries(
           {orderedLines.map(({ id, title }) => {
             const description = byId.get(id)?.description;
             return (
-              <li key={id} className="rounded-control bg-surface px-2 py-2" data-testid={missing
+              <li key={id} className="py-1" data-testid={missing
                 ? "estimate-send-gating-provisional-line" : "estimate-send-gating-hypothesis-line"}>
                 <span className="block text-xs font-medium text-foreground">{title}</span>
                 {missing && description ? <span className="block text-xs text-foreground-secondary">{description}</span> : null}
@@ -409,7 +406,7 @@ function renderReserveEntries(
         {orderedLines.map(({ id, title }) => {
           const description = byId.get(id)?.description;
           return (
-            <li key={id} className="rounded-control bg-surface px-2 py-2" data-testid="estimate-send-gating-reserve-line">
+            <li key={id} className="py-1" data-testid="estimate-send-gating-reserve-line">
               <span className="block text-xs font-medium text-foreground">{title}</span>
               {description ? <span className="block text-xs text-foreground-secondary">{description}</span> : null}
             </li>
@@ -417,7 +414,7 @@ function renderReserveEntries(
         })}
       </ul>
       <p className="mt-2 text-xs text-muted-foreground">
-        La base et le motif restent internes : le client lit « Non chiffrée » sur la ligne et vos précisions.
+        Le client lit « Non chiffrée » et vos précisions ; la base et le motif restent internes.
       </p>
     </div>
   );
@@ -427,11 +424,13 @@ type PdfActions = Pick<EstimateEditorToolbarProps, "onBeforeGeneratePdf" | "onPd
 
 function renderFlags(
   flags: EstimateSendGatingFlag[],
-  { onShowLine, isSubmitting, navigation, pdf, ...scope }: Parameters<typeof presentClientSendBlockerFlags>[1] & {
+  { onShowLine, isSubmitting, navigation, pdf, untitled = false, ...scope }: Parameters<typeof presentClientSendBlockerFlags>[1] & {
     navigation: SendBlockerNavigation;
     pdf: PdfActions;
     onShowLine?: (itemId: string) => boolean;
     isSubmitting: boolean;
+    /** The flag's name and count already stand above the list (a disclosure row). */
+    untitled?: boolean;
   },
   statusReason?: {
     lines: readonly EstimateSendGatingLine[];
@@ -447,7 +446,7 @@ function renderFlags(
   const { projectId, versionId } = scope;
   const presented = presentClientSendBlockerFlags(flags, scope);
   return (
-    <ul className="space-y-2 text-sm">
+    <ul className="divide-y divide-border text-sm">
       {flags.map((flag, index) => (
         (() => {
           const registerAction = formatSendBlockerRegisterAction(flag);
@@ -465,19 +464,16 @@ function renderFlags(
           return (
             <li
               key={`${flag.key}-${flag.severity}-${index}`}
-              className="rounded-control border border-border bg-surface-subtle px-4 py-2"
+              className="py-2"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
+                {untitled ? null : (
                   <span className="font-medium text-foreground">
                     <UiText value={flag.label} />
                   </span>
-                  <Badge variant="outline" size="sm">
-                    {ESTIMATE_READINESS_CATEGORY_LABELS[category]}
-                  </Badge>
-                </div>
-                <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                  <span className="text-xs text-muted-foreground">{formatFlagCount(flag.count)}</span>
+                )}
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden">
+                  {untitled ? null : <span className="text-xs text-muted-foreground">{formatFlagCount(flag.count)}</span>}
                   <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId}
                     disabled={isSubmitting} {...navigation} />
                   {category === "pdf" && !isSubmitting && (
@@ -505,16 +501,16 @@ function renderFlags(
                 />
               ) : null}
               {registerAction ? (
-                <div className="mt-2 rounded-control bg-surface px-2 py-2">
-                  <p className="text-xs font-medium text-primary">
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                  <p className="text-xs text-foreground-secondary">
                     {registerAction}
                   </p>
                   {registerHref && !hasFocusedRegisterLinks ? (
                     <Link
                       href={registerHref}
-                      className="mt-2 inline-flex text-xs font-medium text-primary underline underline-offset-2"
+                      className="inline-flex text-xs font-medium text-primary underline underline-offset-2"
                     >
-                      Ouvrir le registre affaire
+                      Registre de l’affaire
                     </Link>
                   ) : null}
                 </div>
@@ -528,7 +524,7 @@ function renderFlags(
 }
 
 export function EstimateGateDetails({
-  flags, versionId, projectId, lines, navigation, refresh,
+  flags, versionId, projectId, lines, navigation, refresh, untitled,
 }: {
   flags: EstimateSendGatingFlag[];
   versionId: string;
@@ -536,11 +532,17 @@ export function EstimateGateDetails({
   lines: readonly SendBlockerLine[];
   navigation: SendBlockerNavigation;
   refresh(): void;
+  untitled?: boolean;
 }) {
   return renderFlags(flags, {
-    versionId, projectId, lines, isSubmitting: false, navigation, pdf: { onPdfReady: refresh },
+    versionId, projectId, lines, isSubmitting: false, navigation, untitled, pdf: { onPdfReady: refresh },
   });
 }
+
+/** The points no override answers: a line to classify, a reason or a sentence to write. The server refuses a forced send meanwhile. */
+const WRITTEN_BEFORE_FORCING = new Set([
+  "not_priced_unclassified", "excluded_without_reason", "offer_limits_required", "provisional_quantity_mention_missing",
+]);
 
 export function EstimateSendGatingDialog({
   isOpen,
@@ -594,9 +596,6 @@ export function EstimateSendGatingDialog({
   // (lot C); the server refuses any override meanwhile.
   const hasNotForceable = blockingFlags.some((flag) => isNeverForcedSendBlocker(flag.key));
   const hasNotPricedToClassify = blockingFlags.some((flag) => flag.key === "not_priced_unclassified");
-  const hasExcludedWithoutReason = blockingFlags.some((flag) => flag.key === "excluded_without_reason");
-  const hasLimitsRequired = blockingFlags.some((flag) => flag.key === "offer_limits_required");
-  const hasProvisionalMentionMissing = blockingFlags.some((flag) => flag.key === "provisional_quantity_mention_missing");
   const reserves = { lines: reserveLines, disabled: isSubmitting, onInsert: onOpenLimits };
 
   return (
@@ -615,7 +614,7 @@ export function EstimateSendGatingDialog({
       >
         <DialogHeader>
           <DialogTitle>Vérification avant envoi</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="sr-only">
             Traitez les points bloquants avant de passer la version en statut envoyé.
           </DialogDescription>
         </DialogHeader>
@@ -657,9 +656,6 @@ export function EstimateSendGatingDialog({
               <h3 id="estimate-send-gating-blocking" className="mb-1 text-sm font-semibold text-danger">
                 Bloquants ({blockingFlags.length})
               </h3>
-              <p className="mb-2 text-xs text-muted-foreground">
-                Tant qu&apos;un point bloquant subsiste, l&apos;envoi au client reste en attente.
-              </p>
               {renderFlags(blockingFlags, lineScope, {
                 lines: statusReasonLines,
                 disabled: isSubmitting,
@@ -667,27 +663,12 @@ export function EstimateSendGatingDialog({
               }, reserves)}
               {hasNotPricedToClassify ? (
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Une ligne qui ne peut pas être chiffrée aujourd&apos;hui peut partir « Non chiffrée » si l&apos;offre le dit : un administrateur déclare la réserve sur la ligne (bouton « Réserve »).
+                  Une ligne peut partir « Non chiffrée » si un administrateur y déclare une réserve (bouton « Réserve »).
                 </p>
               ) : null}
-              {hasNotPricedToClassify && canForce ? (
+              {canForce && blockingFlags.some((flag) => WRITTEN_BEFORE_FORCING.has(flag.key)) ? (
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Les lignes non chiffrées se classent avant l&apos;envoi : le forçage n&apos;est pas proposé tant qu&apos;il en reste.
-                </p>
-              ) : null}
-              {hasExcludedWithoutReason && canForce ? (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Les lignes exclues après « Non chiffrée » se justifient avant l&apos;envoi : le forçage n&apos;est pas proposé tant qu&apos;un motif manque.
-                </p>
-              ) : null}
-              {hasLimitsRequired && canForce ? (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Une offre qui réserve des lignes dit par écrit ce qu&apos;elle ne chiffre pas : le forçage n&apos;est pas proposé tant que les précisions sont vides.
-                </p>
-              ) : null}
-              {hasProvisionalMentionMissing && canForce ? (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Une quantité provisionnelle se dit au client : le forçage n&apos;est pas proposé tant que sa phrase manque aux précisions.
+                  Forçage indisponible : il reste une ligne à classer, un motif ou une précision à écrire.
                 </p>
               ) : null}
             </section>
@@ -698,7 +679,7 @@ export function EstimateSendGatingDialog({
                 Avertissements ({warningFlags.length})
               </h3>
               <p className="mb-2 text-xs text-muted-foreground">
-                Ces signaux n&apos;interdisent pas toujours l&apos;envoi, mais ils doivent être assumés explicitement.
+                N’empêchent pas l’envoi.
               </p>
               {renderFlags(warningFlags, lineScope, undefined, reserves)}
             </section>
@@ -711,17 +692,17 @@ export function EstimateSendGatingDialog({
         </DialogBody>
 
         <DialogFooter>
-          <Button variant="outline" size="lg" onClick={onClose} disabled={isSubmitting}>
+          <Button variant="outline" size="md" onClick={onClose} disabled={isSubmitting}>
             Annuler
           </Button>
           {hasBlocking && canForce && !hasNotForceable ? (
-            <Button variant="danger" size="lg" onClick={onForceConfirm} disabled={isSubmitting}>
+            <Button variant="danger" size="md" onClick={onForceConfirm} disabled={isSubmitting}>
               Forcer l&apos;envoi
             </Button>
           ) : null}
           <Button
             variant="primary"
-            size="lg"
+            size="md"
             onClick={onConfirm}
             disabled={isSubmitting || !canConfirmWithoutForce}
           >

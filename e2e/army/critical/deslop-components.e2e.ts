@@ -138,7 +138,7 @@ armyTest("DES01 canonical client name is displayed and the real search keeps onl
     const table = screen.getByRole("table");
     await expect(table.getByRole("cell", { name: "Client Canonique Alpha", exact: true })).toBeVisible();
     await expect(table.getByRole("cell", { name: "Client Canonique Beta", exact: true })).toBeVisible();
-    const search = screen.getByRole("searchbox", { name: "Rechercher par projet ou client..." });
+    const search = screen.getByRole("searchbox", { name: "Affaire ou client…" });
     await search.fill("Canonique Alpha");
     await expect(browser.locator("tbody tr")).toHaveCount(1);
     await expect(table.getByRole("link", { name: "Atelier Alpha", exact: true })).toBeVisible();

@@ -113,7 +113,15 @@
   padding: var(--inset-cell-y) var(--inset-cell-x);
   border-block-end: 1px solid var(--border);
   text-align: start;
+}
+
+.estimateLines :is(th, td):first-child {
   overflow-wrap: anywhere;
+}
+
+.estimateLines thead th,
+.estimateLines td:nth-child(4) {
+  white-space: nowrap;
 }
 
 .estimateLines thead {
@@ -468,51 +476,6 @@
   min-inline-size: 0;
 }
 
-.assemblyViewport {
-  overflow-x: auto;
-}
-
-@container estimate-library (width >= 40rem) {
-  .assemblyViewport > table {
-    min-inline-size: 58rem;
-  }
-
-  .assemblyViewport > table > tbody > tr > td:first-child {
-    inline-size: 20%;
-  }
-
-  .assemblyViewport > table > tbody > tr > td[data-label="Description"] {
-    inline-size: 11%;
-    max-inline-size: 11rem;
-  }
-
-  .assemblyViewport > table > tbody > tr > td[data-label="Code"] {
-    max-inline-size: 9rem;
-  }
-
-  .assemblyViewport > table > :is(thead, tbody) > tr > :is(td, th):not(:first-child, :last-child) {
-    padding-inline: var(--space-2);
-  }
-}
-
-@container estimate-library (40rem <= width < 72rem) {
-  .assemblyViewport > table > :is(thead, tbody) > tr > :is(td, th):not(:first-child, :last-child) {
-    padding-inline: var(--space-1);
-  }
-
-  .assemblyViewport > table > thead > tr > th {
-    font-size: var(--type-caption);
-  }
-
-  .assemblyViewport > table > tbody > tr > td[data-label="Code"] {
-    max-inline-size: 5rem;
-  }
-
-  .assemblyViewport > table > tbody > tr > td[data-label="Description"] {
-    max-inline-size: 6rem;
-  }
-}
-
 .libraryTable {
   inline-size: 100%;
   border-collapse: collapse;
@@ -542,23 +505,6 @@
   text-align: end;
 }
 
-.libraryExpanded {
-  background: var(--surface-subtle);
-}
-
-.libraryPreview {
-  display: grid;
-  min-inline-size: 0;
-}
-
-.previewTableFrame {
-  min-inline-size: 0;
-  margin-block-end: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-}
-
 @container estimate-library (width >= 40rem) {
   .libraryTable > :is(thead, tbody) > tr > :is(th, td):first-child {
     padding-inline-start: var(--inset-card);
@@ -568,12 +514,7 @@
     padding-inline-end: var(--inset-card);
   }
 
-  .previewTableFrame .libraryTable > :is(thead, tbody) > tr > :is(th, td) {
-    padding-inline: var(--space-2);
-  }
-
-  .libraryTable > thead > tr > th,
-  .previewTableFrame .libraryTable td[data-label="Type"] {
+  .libraryTable > thead > tr > th {
     overflow-wrap: normal;
   }
 }
@@ -631,28 +572,6 @@
     white-space: nowrap;
   }
 
-  .assemblyViewport > .libraryTable > thead {
-    display: block;
-    position: static;
-    inline-size: auto;
-    block-size: auto;
-    padding: var(--space-2) var(--inset-card);
-    clip-path: none;
-    white-space: normal;
-  }
-
-  .assemblyViewport > table > thead > tr {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-3);
-  }
-
-  .assemblyViewport > .libraryTable > thead > tr > th {
-    padding: 0;
-    border: 0;
-    font-size: var(--type-caption);
-  }
-
   .libraryTable > tbody > :not(.libraryRow),
   .libraryTable > tbody > :not(.libraryRow) > td {
     display: block;
@@ -683,10 +602,6 @@
 
   .coverageList .libraryRow > td :global(.whitespace-nowrap) {
     white-space: normal;
-  }
-
-  .previewRow > td[data-label] {
-    grid-column: auto;
   }
 
   .libraryRow > [data-label]::before {
