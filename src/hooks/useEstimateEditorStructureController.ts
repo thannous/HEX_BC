@@ -31,6 +31,7 @@ import type {
   EstimateItem,
   EstimateVersionRow,
 } from "@/lib/estimates/editor-items";
+import { resolveActionError } from "@/lib/estimates/editor-presentation";
 import { waitForEstimateEditorMutations } from "@/lib/estimates/editor-mutations";
 import { refreshVersionTokenAfterAssemblyInsert } from "@/lib/estimates/editor-version-refresh";
 import type { EstimateV3ItemConversionTarget } from "@/lib/estimates/v3-editor";
@@ -231,9 +232,11 @@ export function useEstimateEditorStructureController({
 
   // Insert endpoints return rows without a causal version token. Connected
   // documents accept only the complete versioned reread, never this preview.
-  const applyInsertionPreview = useCallback((nextItems: EditorEstimateItem[], scope: StructureMutationScope) => {
+  const applyInsertionPreview = useCallback((
+    snapshot: EditorEstimateItem[], insertedItems: EstimateItem[], scope: StructureMutationScope
+  ) => {
     if (!isCurrentMutation(scope) || document) return;
-    setItems(nextItems);
+    setItems(applyOptimisticTemplateInsertion(snapshot, insertedItems));
   }, [document, isCurrentMutation, setItems]);
 
   const hasConfirmedInsertion = useCallback((insertedItems: readonly EstimateItem[]) => {
@@ -309,6 +312,61 @@ export function useEstimateEditorStructureController({
     [applyVersionToken, document, getVersionSnapshot]
   );
 
+  const undoInsertion = useCallback(
+    async (
+      actionLabel: string,
+      insertedRoots: ReturnType<typeof createTopLevelItemIdsTracker>,
+      context?: EstimateEditorHistoryCommandContext
+    ) => {
+      const historyScope = await beginHistoryMutation(actionLabel, context);
+      if (!historyScope) return false;
+      try {
+        const snapshot = getItemsSnapshot();
+        const idsToRemove = new Set(insertedRoots.getCurrent().flatMap((rootId) => [...collectSubtreeItemIds(snapshot, rootId)]));
+        const operation = beginItemsOperation((previous) =>
+          previous.filter((item) => !idsToRemove.has(item.id))
+        );
+        if (!isItemsOperationCurrent(operation)) return false;
+        let latestReceipt: Awaited<ReturnType<typeof deleteEstimateItem>> | null = null;
+        try {
+          for (const rootId of insertedRoots.getCurrent()) {
+            if (!isCurrentHistoryMutation(historyScope, context)) return false;
+            const receipt = await deleteEstimateItem(historyScope.version.id, rootId);
+            if (!isCurrentHistoryMutation(historyScope, context)) return false;
+            if (document && !document.confirmDeletedItems(receipt.deletedIds, historyScope.documentScope, receipt.versionToken)) {
+              rollbackItems(operation);
+              return false;
+            }
+            latestReceipt = receipt;
+          }
+          if (!isCurrentHistoryMutation(historyScope, context)) return false;
+          if (!latestReceipt) { releaseItemsOperation(operation); return false; }
+          if (!acceptItemsReceipt(operation, { version: latestReceipt.versionToken })) return false;
+          setTotalsOutOfSync(false);
+        } catch (error) {
+          if (!isCurrentHistoryMutation(historyScope, context)) return false;
+          rollbackItems(operation);
+          throw error;
+        }
+      } finally {
+        finishMutation(historyScope);
+      }
+    },
+    [
+      acceptItemsReceipt,
+      beginHistoryMutation,
+      beginItemsOperation,
+      document,
+      finishMutation,
+      getItemsSnapshot,
+      isCurrentHistoryMutation,
+      isItemsOperationCurrent,
+      releaseItemsOperation,
+      rollbackItems,
+      setTotalsOutOfSync,
+    ]
+  );
+
   const insertAssembly = useCallback(
     async (assemblyId: string, afterItemId: string | null, priceChoices: KitPriceChoice[] = []): Promise<boolean> => {
       const insertionKey = routeVersionIdRef.current + ":" + assemblyId;
@@ -335,26 +393,13 @@ export function useEstimateEditorStructureController({
           }
           insertionConfirmed = true;
 
-          const insertedIds = new Set(insertedItems.map((item) => item.id));
-          const insertedSection =
-            insertedItems.find((item) => item.item_type === "section") ??
-            insertedItems[0];
-          const targetParentId = insertedSection.parent_id ?? null;
-          const targetPosition = insertedSection.position;
-          const shiftedExistingItems = snapshot.map((item) => {
-            if (insertedIds.has(item.id)) return item;
-            if ((item.parent_id ?? null) !== targetParentId) return item;
-            return item.position < targetPosition
-              ? item
-              : { ...item, position: item.position + 1 };
-          });
-          applyInsertionPreview([...shiftedExistingItems, ...insertedItems], mutationScope);
+          applyInsertionPreview(snapshot, insertedItems, mutationScope);
           // Global discounts/tiers may have changed allocations of old rows.
           await reloadItems();
           if (!isCurrentMutation(mutationScope)) return false;
           if (!hasConfirmedInsertion(insertedItems)) return false;
           setTotalsOutOfSync(false);
-          highlightItems([...insertedIds]);
+          highlightItems(insertedItems.map((item) => item.id));
         } catch (error) {
           const persistedInsertion = isPersistedAssemblyInsertion(error, targetVersionId);
           if (persistedInsertion || insertionConfirmed) {
@@ -371,13 +416,7 @@ export function useEstimateEditorStructureController({
           }
           if (!isCurrentMutation(mutationScope)) return false;
           if (!handleVersionConflict(error, { persistDraft: true })) {
-            reportError(
-              resolveErrorMessage(
-                error instanceof Error
-                  ? error.message
-                  : "Impossible d'insérer l'ouvrage."
-              )
-            );
+            reportError(resolveActionError(error, "Impossible d'insérer l'ouvrage.", resolveErrorMessage));
           }
           return false;
         }
@@ -389,52 +428,10 @@ export function useEstimateEditorStructureController({
         );
         if (!isCurrentMutation(mutationScope) || !hasConfirmedInsertion(insertedItems)) return false;
 
-        let latestInsertedRoots = resolveTopLevelItemIds(insertedItems);
+        const insertedRootsTracker = createTopLevelItemIdsTracker(insertedItems);
         pushHistoryCommand({
           label: "insert-assembly",
-          undo: async (context) => {
-            const historyScope = await beginHistoryMutation(
-              "annuler l'insertion de l'assemblage",
-              context
-            );
-            if (!historyScope) return false;
-            try {
-              const undoSnapshot = getItemsSnapshot();
-              const idsToRemove = new Set<string>();
-              latestInsertedRoots.forEach((rootId) => {
-                collectSubtreeItemIds(undoSnapshot, rootId).forEach((id) => {
-                  idsToRemove.add(id);
-                });
-              });
-              const undoOperation = beginItemsOperation((previous) =>
-                previous.filter((item) => !idsToRemove.has(item.id))
-              );
-              if (!isItemsOperationCurrent(undoOperation)) return false;
-              let latestReceipt: Awaited<ReturnType<typeof deleteEstimateItem>> | null = null;
-              try {
-                for (const rootId of latestInsertedRoots) {
-                  if (!isCurrentHistoryMutation(historyScope, context)) return false;
-                  const receipt = await deleteEstimateItem(historyScope.version.id, rootId);
-                  if (!isCurrentHistoryMutation(historyScope, context)) return false;
-                  if (document && !document.confirmDeletedItems(receipt.deletedIds, historyScope.documentScope, receipt.versionToken)) {
-                    rollbackItems(undoOperation);
-                    return false;
-                  }
-                  latestReceipt = receipt;
-                }
-                if (!isCurrentHistoryMutation(historyScope, context)) return false;
-                if (!latestReceipt) { releaseItemsOperation(undoOperation); return false; }
-                if (!acceptItemsReceipt(undoOperation, { version: latestReceipt.versionToken })) return false;
-                setTotalsOutOfSync(false);
-              } catch (error) {
-                if (!isCurrentHistoryMutation(historyScope, context)) return false;
-                rollbackItems(undoOperation);
-                throw error;
-              }
-            } finally {
-              finishMutation(historyScope);
-            }
-          },
+          undo: (context) => undoInsertion("annuler l'insertion de l'assemblage", insertedRootsTracker, context),
           redo: async (context) => {
             const historyScope = await beginHistoryMutation(
               "retablir l'insertion de l'assemblage",
@@ -461,24 +458,8 @@ export function useEstimateEditorStructureController({
                 return;
               }
               insertionConfirmed = true;
-              latestInsertedRoots = resolveTopLevelItemIds(recreated);
-              const recreatedIds = new Set(recreated.map((item) => item.id));
-              const insertedSection =
-                recreated.find((item) => item.item_type === "section") ??
-                recreated[0];
-              const targetParentId = insertedSection?.parent_id ?? null;
-              const targetPosition = insertedSection?.position ?? 1;
-              const nextItems = [
-                ...redoSnapshot.map((item) => {
-                  if (recreatedIds.has(item.id)) return item;
-                  if ((item.parent_id ?? null) !== targetParentId) return item;
-                  return item.position < targetPosition
-                    ? item
-                    : { ...item, position: item.position + 1 };
-                }),
-                ...recreated,
-              ];
-              applyInsertionPreview(nextItems, historyScope);
+              insertedRootsTracker.replace(recreated);
+              applyInsertionPreview(redoSnapshot, recreated, historyScope);
               await reloadItems();
               if (!isCurrentHistoryMutation(historyScope, context) || !hasConfirmedInsertion(recreated)) return false;
               setTotalsOutOfSync(false);
@@ -511,14 +492,9 @@ export function useEstimateEditorStructureController({
       }
     },
     [
-      acceptItemsReceipt,
-      releaseItemsOperation,
       applyInsertionPreview,
       hasConfirmedInsertion,
-      beginItemsOperation,
-      document,
-      isItemsOperationCurrent,
-      rollbackItems,
+      undoInsertion,
       beginHistoryMutation,
       beginMutation,
       finishMutation,
@@ -563,7 +539,7 @@ export function useEstimateEditorStructureController({
           }
           insertionConfirmed = true;
           insertedRootsTracker = createTopLevelItemIdsTracker(insertedItems);
-          applyInsertionPreview(applyOptimisticTemplateInsertion(snapshot, insertedItems), mutationScope);
+          applyInsertionPreview(snapshot, insertedItems, mutationScope);
           if (document) await reloadItems();
           if (!isCurrentMutation(mutationScope)) return;
           if (!hasConfirmedInsertion(insertedItems)) return;
@@ -577,13 +553,7 @@ export function useEstimateEditorStructureController({
             return;
           }
           if (!handleVersionConflict(error, { persistDraft: true })) {
-            reportError(
-              resolveErrorMessage(
-                error instanceof Error
-                  ? error.message
-                  : "Impossible d'insérer le template."
-              )
-            );
+            reportError(resolveActionError(error, "Impossible d'insérer le template.", resolveErrorMessage));
           }
           return;
         }
@@ -597,49 +567,7 @@ export function useEstimateEditorStructureController({
 
         pushHistoryCommand({
           label: "insert-template",
-          undo: async (context) => {
-            const historyScope = await beginHistoryMutation(
-              "annuler l'insertion du template",
-              context
-            );
-            if (!historyScope) return false;
-            try {
-              const undoSnapshot = getItemsSnapshot();
-              const idsToRemove = new Set<string>();
-              insertedRootsTracker.getCurrent().forEach((rootId) => {
-                collectSubtreeItemIds(undoSnapshot, rootId).forEach((id) => {
-                  idsToRemove.add(id);
-                });
-              });
-              const undoOperation = beginItemsOperation((previous) =>
-                previous.filter((item) => !idsToRemove.has(item.id))
-              );
-              if (!isItemsOperationCurrent(undoOperation)) return false;
-              let latestReceipt: Awaited<ReturnType<typeof deleteEstimateItem>> | null = null;
-              try {
-                for (const rootId of insertedRootsTracker.getCurrent()) {
-                  if (!isCurrentHistoryMutation(historyScope, context)) return false;
-                  const receipt = await deleteEstimateItem(historyScope.version.id, rootId);
-                  if (!isCurrentHistoryMutation(historyScope, context)) return false;
-                  if (document && !document.confirmDeletedItems(receipt.deletedIds, historyScope.documentScope, receipt.versionToken)) {
-                    rollbackItems(undoOperation);
-                    return false;
-                  }
-                  latestReceipt = receipt;
-                }
-                if (!isCurrentHistoryMutation(historyScope, context)) return false;
-                if (!latestReceipt) { releaseItemsOperation(undoOperation); return false; }
-                if (!acceptItemsReceipt(undoOperation, { version: latestReceipt.versionToken })) return false;
-                setTotalsOutOfSync(false);
-              } catch (error) {
-                if (!isCurrentHistoryMutation(historyScope, context)) return false;
-                rollbackItems(undoOperation);
-                throw error;
-              }
-            } finally {
-              finishMutation(historyScope);
-            }
-          },
+          undo: (context) => undoInsertion("annuler l'insertion du template", insertedRootsTracker, context),
           redo: async (context) => {
             const historyScope = await beginHistoryMutation(
               "retablir l'insertion du template",
@@ -662,7 +590,7 @@ export function useEstimateEditorStructureController({
                 return;
               }
               insertedRootsTracker.replace(recreated);
-              applyInsertionPreview(applyOptimisticTemplateInsertion(redoSnapshot, recreated), historyScope);
+              applyInsertionPreview(redoSnapshot, recreated, historyScope);
               if (document) {
                 try { await reloadItems(); }
                 catch {
@@ -688,14 +616,10 @@ export function useEstimateEditorStructureController({
       }
     },
     [
-      acceptItemsReceipt,
-      releaseItemsOperation,
       applyInsertionPreview,
       hasConfirmedInsertion,
-      beginItemsOperation,
       document,
-      isItemsOperationCurrent,
-      rollbackItems,
+      undoInsertion,
       beginHistoryMutation,
       beginMutation,
       finishMutation,
@@ -741,13 +665,7 @@ export function useEstimateEditorStructureController({
         } catch (error) {
           if (!isCurrentMutation(mutationScope)) return;
           if (!handleVersionConflict(error, { persistDraft: true })) {
-            reportError(
-              resolveErrorMessage(
-                error instanceof Error
-                  ? error.message
-                  : "Impossible de dupliquer la section."
-              )
-            );
+            reportError(resolveActionError(error, "Impossible de dupliquer la section.", resolveErrorMessage));
           }
         }
       } finally {
@@ -827,13 +745,7 @@ export function useEstimateEditorStructureController({
             ]);
           }
           if (!handleVersionConflict(error, { persistDraft: true })) {
-            reportError(
-              resolveErrorMessage(
-                error instanceof Error
-                  ? error.message
-                  : "Impossible de convertir l'élément."
-              )
-            );
+            reportError(resolveActionError(error, "Impossible de convertir l'élément.", resolveErrorMessage));
           }
           return false;
         }
