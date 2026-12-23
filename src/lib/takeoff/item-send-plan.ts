@@ -3,6 +3,7 @@ import {
   composeDpgfTarget,
   type DpgfContribution,
 } from "@/lib/takeoff/dpgf-composition";
+import { canonicalJson } from "./canonical-json";
 import { afterGeometryDeductions, designateHistoricalParts } from "./item-send-contributions";
 import { round4 } from "@/lib/takeoff/dpgf-quantity-policy";
 import { itemSendDiameter, itemSendFolded } from "@/lib/takeoff/item-send-fold";
@@ -856,9 +857,9 @@ function writePlanOf(input: ItemSendInput, plan: ItemSendPlan, destination: Excl
         contributions: target.contributions.map((contribution) => ({ answer_id: contribution.answerId, answer_revision: contribution.answerRevision,
           kind: contribution.kind, ...(contribution.kind === "verified_count" ? { marks_revision: contribution.marksRevision } : {}), observation_ids: [...contribution.observationIds].sort(byText), quantity: contribution.quantity,
           unit: contribution.unit, pages: [...contribution.pages].sort((left, right) => left - right), identity: snakeIdentity(contribution.identity) }))
-          .sort((left, right) => byText(canonical([left.kind, left.observation_ids, left.pages]), canonical([right.kind, right.observation_ids, right.pages]))),
+          .sort((left, right) => byText(canonicalJson([left.kind, left.observation_ids, left.pages]), canonicalJson([right.kind, right.observation_ids, right.pages]))),
         replaces: target.replaces.map((part) => ({ job_id: part.jobId, answer_id: part.answerId, observation_ids: part.observationIds,
-          quantity: part.quantity, ...(part.correctedProof ? { corrected_proof: part.correctedProof } : {}) })).sort((left, right) => byText(canonical(left), canonical(right))),
+          quantity: part.quantity, ...(part.correctedProof ? { corrected_proof: part.correctedProof } : {}) })).sort((left, right) => byText(canonicalJson(left), canonicalJson(right))),
       };
     }),
     page_contributions: plan.pageContributions.map((page) => ({ page: page.page, item_ids: page.itemIds, target_keys: page.targetKeys,
@@ -873,7 +874,7 @@ function writePlanOf(input: ItemSendInput, plan: ItemSendPlan, destination: Excl
     parts_not_sent: plan.partsNotSent.map((part) => ({ item_id: part.itemId, kind: part.kind, observation_ids: [...part.observationIds].sort(byText),
       ...(part.marksRevision === undefined ? {} : { marks_revision: part.marksRevision }),
       pages: part.pages, quantity: part.quantity, unit: part.unit, reason: part.reason }))
-      .sort((left, right) => byText(canonical(left), canonical(right))),
+      .sort((left, right) => byText(canonicalJson(left), canonicalJson(right))),
     dependencies: {
       answers: itemSendAnswerDependencies(input.answers),
       affaire_entries: [...input.affaireEntries].sort((left, right) => byText(left.itemId, right.itemId))
@@ -915,24 +916,12 @@ function writePlanOf(input: ItemSendInput, plan: ItemSendPlan, destination: Excl
 }
 
 /** Any value in the plan's one spelling (sorted keys, one spelling per number). */
-export function itemSendCanonical(value: unknown): string {
-  return canonical(value);
-}
-
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (typeof value === "number") return Object.is(value, -0) ? "0" : JSON.stringify(value);
-  if (value !== null && typeof value === "object") {
-    return `{${Object.entries(value as Record<string, unknown>).filter(([, entry]) => entry !== undefined)
-      .sort(([left], [right]) => byText(left, right)).map(([key, entry]) => `${JSON.stringify(key)}:${canonical(entry)}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
+export const itemSendCanonical = canonicalJson;
 
 /**
  * The write plan in one spelling: keys sorted, sets in a stable order (fixed when the plan is built), one spelling per
  * number. Its digest is what a confirmation sends back; the writer recomputes the plan under its locks and compares.
  */
 export function itemSendPlanCanonical(plan: ItemSendWritePlan): string {
-  return canonical(plan);
+  return canonicalJson(plan);
 }

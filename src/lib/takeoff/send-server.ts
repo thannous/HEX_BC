@@ -13,6 +13,7 @@ import { buildTakeoffAtomicMappingPlan } from "@/lib/takeoff/apply-preparation";
 import { listTakeoffApplyGuardItems, listTakeoffRulePartnerExclusions } from "@/lib/takeoff/apply-repository";
 import { mapApplyTakeoffRpcError, takeoffOverrideLimitError, type ApplyTakeoffRpcError } from "@/lib/takeoff/apply-errors";
 import { takeoffAuditMetadataBuilders } from "@/lib/takeoff/audit";
+import { canonicalJson } from "@/lib/takeoff/canonical-json";
 import { TakeoffError, TakeoffErrorCode, throwTakeoffDatabaseError as failed } from "@/lib/takeoff/errors";
 import { getTakeoffLowConfidenceThresholdForTenant } from "@/lib/takeoff/feature-flags";
 import { forcedItemError, FORCE_MESSAGES, needsEquippedSurfaceBeforeSend, packForcedItems, type ForcedEntry } from "@/lib/takeoff/force-reasons";
@@ -121,16 +122,6 @@ const PRICE_ACTIONS = new Set(["set_price", "apply_assembly"]);
  * admits format 1, the previous application's, whose server writes them after the commit.
  */
 const SEND_COMMAND_FORMAT = 2;
-
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    return `{${Object.entries(value as Record<string, unknown>).filter(([, entry]) => entry !== undefined)
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
 
 const sha256 = (value: unknown) => createHash("sha256").update(canonicalJson(value), "utf8").digest("hex");
 
