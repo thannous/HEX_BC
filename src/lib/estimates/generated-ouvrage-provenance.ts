@@ -14,11 +14,6 @@ import { toNonEmptyString } from "@/lib/value-guards";
 type Supabase = SupabaseClient<Database>;
 type JsonRecord = Record<string, unknown>;
 type EstimateItemRow = Database["public"]["Tables"]["estimate_items"]["Row"] & {
-  source_provider?: string | null;
-  source_job_id?: string | null;
-  source_file_name?: string | null;
-  source_page?: number | null;
-  source_metadata?: Json | null;
   source_extracted_at?: string | null;
 };
 

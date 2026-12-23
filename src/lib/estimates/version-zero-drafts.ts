@@ -125,14 +125,7 @@ type AffaireBriefSourceLinkRow = {
   rationale: string | null;
 };
 
-type EstimateItemRow = Database["public"]["Tables"]["estimate_items"]["Row"] & {
-  source_provider?: string | null;
-  source_job_id?: string | null;
-  source_file_name?: string | null;
-  source_page?: number | null;
-  source_metadata?: Json | null;
-  source_extracted_at?: string | null;
-};
+type EstimateItemRow = Database["public"]["Tables"]["estimate_items"]["Row"];
 
 export type VersionZeroReviewEvidence = {
   type: "fact" | "hypothesis" | "inference" | "risk";
