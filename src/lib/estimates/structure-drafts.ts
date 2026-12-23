@@ -50,8 +50,8 @@ import {
 import { assertCanWriteEstimateWorkflows } from "./write-access";
 import { getConfidenceLabel, pickStringArray, toJson } from "@/lib/estimates/draft-ai-shared";
 import { keepTakeoffProvision } from "@/lib/estimates/takeoff-provision";
-import { toNonEmptyString } from "@/lib/value-guards";
-import { normalizeSectionTitleKey } from "@/lib/estimates/estimate-structure-draft";
+import { asRecord, toNonEmptyString } from "@/lib/value-guards";
+import { isAssemblyOnlyWeakSignalMode, normalizeSectionTitleKey } from "@/lib/estimates/estimate-structure-draft";
 
 type Supabase = SupabaseClient<Database>;
 type JsonRecord = Record<string, unknown>;
@@ -390,10 +390,6 @@ function clampConfidence(value: number) {
   return Math.max(0, Math.min(1, Number(value)));
 }
 
-function pickAffaireBriefTextArray(value: unknown, limit: number) {
-  return pickStringArray(value).slice(0, limit);
-}
-
 function normalizeEvidenceEntries(value: unknown): EstimateStructureDraftEvidenceEntry[] {
   if (!Array.isArray(value)) return [];
 
@@ -480,17 +476,7 @@ function normalizeSourceSummaries(
 }
 
 function normalizeDraftSummary(value: unknown): EstimateStructureDraftSummary {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return {
-      root_count: 0,
-      new_count: 0,
-      merge_count: 0,
-      duplicate_count: 0,
-      low_confidence_count: 0,
-    };
-  }
-
-  const record = value as JsonRecord;
+  const record = asRecord(value) ?? {};
   const toCount = (field: string) => {
     const candidate = record[field];
     if (typeof candidate === "number" && Number.isFinite(candidate)) {
@@ -528,25 +514,9 @@ function flattenDraftNodes(
 ): EstimateStructureDraftNodePayloadFlat[] {
   const flattened: EstimateStructureDraftNodePayloadFlat[] = [];
 
-  const visit = (node: EstimateStructureDraftNodePayload) => {
-    flattened.push({
-      id: node.id,
-      parent_id: node.parent_id,
-      order_index: node.order_index,
-      hierarchy_level: node.hierarchy_level,
-      label: node.label,
-      normalized_label: node.normalized_label,
-      confidence: node.confidence,
-      confidence_label: node.confidence_label,
-      default_action: node.default_action,
-      duplicate_match_item_id: node.duplicate_match_item_id,
-      duplicate_match_path: node.duplicate_match_path,
-      provenance: node.provenance,
-      facts: node.facts,
-      hypotheses: node.hypotheses,
-      inferences: node.inferences,
-    });
-    node.children.forEach(visit);
+  const visit = ({ children, ...flat }: EstimateStructureDraftNodePayload) => {
+    flattened.push(flat);
+    children.forEach(visit);
   };
 
   nodes.forEach(visit);
@@ -600,7 +570,7 @@ function rebuildDraftNodes(
 }
 
 function buildExistingSections(
-  items: EstimateItemRow[]
+  items: Pick<EstimateItemRow, "id" | "parent_id" | "item_type" | "position" | "title">[]
 ): MutableExistingSection[] {
   const sections = items
     .filter((item) => item.item_type === "section")
@@ -614,34 +584,20 @@ function buildExistingSections(
       path: toNonEmptyString(item.title) ?? "Section",
     }));
 
-  const byParent = new Map<string, MutableExistingSection[]>();
-  sections.forEach((section) => {
-    const key = section.parent_id ?? ROOT_PARENT_KEY;
-    const current = byParent.get(key);
-    if (current) {
-      current.push(section);
-      return;
-    }
-
-    byParent.set(key, [section]);
-  });
-
+  const byParent = buildExistingSectionsByParent(sections);
   const visit = (
     parentId: string | null,
     level: number,
     parentPath: string | null
   ) => {
     const key = parentId ?? ROOT_PARENT_KEY;
-    const siblings = byParent.get(key) ?? [];
-    siblings
-      .sort((left, right) => left.position - right.position)
-      .forEach((section) => {
-        const label = toNonEmptyString(section.title) ?? "Section";
-        section.hierarchy_level = level;
-        section.path = parentPath ? `${parentPath} > ${label}` : label;
-        section.normalized_label = normalizeSectionTitleKey(label);
-        visit(section.id, level + 1, section.path);
-      });
+    byParent.get(key)?.forEach((section) => {
+      const label = toNonEmptyString(section.title) ?? "Section";
+      section.hierarchy_level = level;
+      section.path = parentPath ? `${parentPath} > ${label}` : label;
+      section.normalized_label = normalizeSectionTitleKey(label);
+      visit(section.id, level + 1, section.path);
+    });
   };
 
   visit(null, 1, null);
@@ -779,39 +735,10 @@ function buildPromptSources(
     }));
 }
 
-const ESTIMATE_STRUCTURE_STRONG_SIGNAL_SOURCE_KINDS = new Set<
-  EstimateStructureDraftSourceKind
->([
-  "linked_dpgf",
-  "primary_cctp",
-  "historical_versions",
-  "template_library",
-  "project_notes",
-  "confirmed_brief",
-]);
-
 const ESTIMATE_STRUCTURE_WEAK_SIGNAL_HYPOTHESIS =
   "Contexte pauvre: suggestion derivee surtout de la bibliotheque d'ouvrages, à confirmer humainement.";
 const ESTIMATE_STRUCTURE_WEAK_SIGNAL_INFERENCE =
   "Aucune source métier forte ne rend ce lot defendable par défaut dans cette preview.";
-
-export function isAssemblyOnlyWeakSignalMode(
-  sourceSummaries: EstimateStructureDraftSourceSummary[]
-) {
-  const usedKinds = sourceSummaries
-    .filter((source) => source.used)
-    .map((source) => source.kind);
-
-  if (usedKinds.length === 0) {
-    return false;
-  }
-
-  const hasStrongUsedSource = usedKinds.some((kind) =>
-    ESTIMATE_STRUCTURE_STRONG_SIGNAL_SOURCE_KINDS.has(kind)
-  );
-
-  return !hasStrongUsedSource && usedKinds.every((kind) => kind === "assembly_library");
-}
 
 function appendDistinctEntry(entries: string[], entry: string) {
   if (entries.includes(entry)) {
@@ -911,20 +838,30 @@ function buildHeuristicNodes(
     });
   });
 
+  const weightOf = (candidate: CandidateNode) =>
+    candidate.entries.reduce((sum, entry) => sum + entry.weight, 0);
+  const topCandidates = (candidates: Map<string, CandidateNode>) =>
+    Array.from(candidates.values())
+      .sort(
+        (left, right) =>
+          weightOf(right) - weightOf(left) || left.label.localeCompare(right.label, "fr")
+      )
+      .slice(0, ESTIMATE_STRUCTURE_MAX_CHILDREN);
+
   const toNodePayload = (
     candidate: CandidateNode,
     hierarchyLevel: number,
     parentId: string | null,
     orderIndex: number
   ): EstimateStructureDraftNodePayload => {
+    const id = randomUUID();
     const distinctKinds = new Set(candidate.entries.map((entry) => entry.kind)).size;
-    const totalWeight = candidate.entries.reduce((sum, entry) => sum + entry.weight, 0);
     const confidence = clampConfidence(
       Math.min(
         0.92,
         0.35 +
           distinctKinds * 0.16 +
-          Math.min(0.25, totalWeight / 20) +
+          Math.min(0.25, weightOf(candidate) / 20) +
           (hierarchyLevel === 1 ? 0.08 : 0)
       )
     );
@@ -958,23 +895,12 @@ function buildHeuristicNodes(
       ).values()
     ).slice(0, 5);
 
-    const children = Array.from(candidate.children.values())
-      .sort((left, right) => {
-        const leftWeight = left.entries.reduce((sum, entry) => sum + entry.weight, 0);
-        const rightWeight = right.entries.reduce((sum, entry) => sum + entry.weight, 0);
-        if (leftWeight !== rightWeight) {
-          return rightWeight - leftWeight;
-        }
-
-        return left.label.localeCompare(right.label, "fr");
-      })
-      .slice(0, ESTIMATE_STRUCTURE_MAX_CHILDREN)
-      .map((child, index) =>
-        toNodePayload(child, hierarchyLevel + 1, null, index)
-      );
+    const children = topCandidates(candidate.children).map((child, index) =>
+      toNodePayload(child, hierarchyLevel + 1, id, index)
+    );
 
     return {
-      id: randomUUID(),
+      id,
       parent_id: parentId,
       order_index: orderIndex,
       hierarchy_level: hierarchyLevel,
@@ -996,40 +922,7 @@ function buildHeuristicNodes(
     };
   };
 
-  return Array.from(roots.values())
-    .sort((left, right) => {
-      const leftWeight = left.entries.reduce((sum, entry) => sum + entry.weight, 0);
-      const rightWeight = right.entries.reduce((sum, entry) => sum + entry.weight, 0);
-      if (leftWeight !== rightWeight) {
-        return rightWeight - leftWeight;
-      }
-
-      return left.label.localeCompare(right.label, "fr");
-    })
-    .slice(0, ESTIMATE_STRUCTURE_MAX_CHILDREN)
-    .map((candidate, index) => toNodePayload(candidate, 1, null, index))
-    .map((node) => assignParentIds(node, null));
-}
-
-function assignParentIds(
-  node: EstimateStructureDraftNodePayload,
-  parentId: string | null
-): EstimateStructureDraftNodePayload {
-  const assignedId = randomUUID();
-  return {
-    ...node,
-    id: assignedId,
-    parent_id: parentId,
-    children: node.children.map((child, index) =>
-      assignParentIds(
-        {
-          ...child,
-          order_index: index,
-        },
-        assignedId
-      )
-    ),
-  };
+  return topCandidates(roots).map((candidate, index) => toNodePayload(candidate, 1, null, index));
 }
 
 function buildHeuristicLookup(
@@ -1263,7 +1156,7 @@ type HistorySectionRow = {
   id: string;
   version_id: string;
   parent_id: string | null;
-  item_type: string;
+  item_type: EstimateItemRow["item_type"];
   title: string;
   position: number;
 };
@@ -1272,7 +1165,7 @@ type TemplateSectionRow = {
   id: string;
   template_id: string;
   parent_id: string | null;
-  item_type: string;
+  item_type: EstimateItemRow["item_type"];
   title: string;
   position: number;
 };
@@ -1378,22 +1271,18 @@ async function loadHistoryAndTemplateSectionsWithImportRows(input: {
     templateItemsResult,
     linkedImportRows,
   ] = await Promise.all([
-    historyVersionIds.length > 0
-      ? readAllRowsInChunks(historyVersionIds, (pageIds) => supabase
-          .from("estimate_items")
-          .select("id, version_id, parent_id, item_type, title, position", { count: "exact" })
-          .eq("tenant_id", tenantId)
-          .eq("item_type", "section")
-          .in("version_id", pageIds))
-      : Promise.resolve({ data: [], error: null }),
-    templateIds.length > 0
-      ? readAllRowsInChunks(templateIds, (pageIds) => supabase
-          .from("estimate_template_items")
-          .select("id, template_id, parent_id, item_type, title, position", { count: "exact" })
-          .eq("tenant_id", tenantId)
-          .eq("item_type", "section")
-          .in("template_id", pageIds))
-      : Promise.resolve({ data: [], error: null }),
+    readAllRowsInChunks(historyVersionIds, (pageIds) => supabase
+      .from("estimate_items")
+      .select("id, version_id, parent_id, item_type, title, position", { count: "exact" })
+      .eq("tenant_id", tenantId)
+      .eq("item_type", "section")
+      .in("version_id", pageIds)),
+    readAllRowsInChunks(templateIds, (pageIds) => supabase
+      .from("estimate_template_items")
+      .select("id, template_id, parent_id, item_type, title, position", { count: "exact" })
+      .eq("tenant_id", tenantId)
+      .eq("item_type", "section")
+      .in("template_id", pageIds)),
     latestLinkedImport
       ? fetchMappedRowsForImport({
           supabase,
@@ -1403,13 +1292,13 @@ async function loadHistoryAndTemplateSectionsWithImportRows(input: {
       : Promise.resolve([]),
   ]);
 
-  if ("error" in historyItemsResult && historyItemsResult.error) {
+  if (historyItemsResult.error) {
     throw mapSupabaseError(
       historyItemsResult.error,
       "Impossible de charger les sections historiques."
     );
   }
-  if ("error" in templateItemsResult && templateItemsResult.error) {
+  if (templateItemsResult.error) {
     throw mapSupabaseError(
       templateItemsResult.error,
       "Impossible de charger les sections templates."
@@ -1423,19 +1312,19 @@ async function loadHistoryAndTemplateSectionsWithImportRows(input: {
   };
 }
 
-function groupSectionsByOwner<T extends { id: string }>(
+function groupSectionsByOwner<T>(
   items: T[],
   ownerId: (item: T) => string
 ) {
-  const itemsByOwner = new Map<string, EstimateItemRow[]>();
+  const itemsByOwner = new Map<string, T[]>();
   items.forEach((item) => {
     const current = itemsByOwner.get(ownerId(item));
     if (current) {
-      current.push(item as unknown as EstimateItemRow);
+      current.push(item);
       return;
     }
 
-    itemsByOwner.set(ownerId(item), [item as unknown as EstimateItemRow]);
+    itemsByOwner.set(ownerId(item), [item]);
   });
   return itemsByOwner;
 }
@@ -1691,7 +1580,7 @@ function buildPrimaryCctpSource(input: {
     briefDraft: confirmedBrief
       ? {
           status: "confirme",
-          lots: briefLotLabels(pickAffaireBriefTextArray(confirmedBrief.lots, 20)),
+          lots: briefLotLabels(pickStringArray(confirmedBrief.lots, 20)),
         }
       : null,
     documents: cctpDocuments.map((document) => ({
@@ -1792,7 +1681,7 @@ function buildConfirmedBriefEntries(
   pushBriefEntry("summary", 0, confirmedBrief.summary);
   pushBriefEntry("project_object", 0, confirmedBrief.project_object);
   CONFIRMED_BRIEF_LIST_BLOCKS.forEach(({ blockKey, limit }) => {
-    pickAffaireBriefTextArray(confirmedBrief[blockKey], limit).forEach((entry, index) =>
+    pickStringArray(confirmedBrief[blockKey], limit).forEach((entry, index) =>
       pushBriefEntry(blockKey, index, entry)
     );
   });
@@ -2184,9 +2073,10 @@ export async function generateEstimateStructureDraft(
 
   const { data: existingItemsData, error: existingItemsError } = await readAllRows(() => supabase
     .from("estimate_items")
-    .select("*", { count: "exact" })
+    .select("id, parent_id, item_type, position, title", { count: "exact" })
     .eq("tenant_id", tenantId)
     .eq("version_id", versionId)
+    .eq("item_type", "section")
     .order("position", { ascending: true })
     .order("created_at", { ascending: true }));
 
@@ -2197,9 +2087,7 @@ export async function generateEstimateStructureDraft(
   const ai = await resolveEstimateDraftAi({ tenantId, userId }, input.ai);
 
   const sourceBundle = await loadStructureDraftSourceBundle({ supabase, tenantId, project, version });
-  const existingSections = buildExistingSections(
-    (existingItemsData ?? []) as EstimateItemRow[]
-  );
+  const existingSections = buildExistingSections(existingItemsData ?? []);
 
   return withEstimateGenerationExecution({
     supabase,
@@ -2457,7 +2345,7 @@ export async function applyEstimateStructureDraft(
 
   const { data: existingItemsData, error: existingItemsError } = await readAllRows(() => supabase
     .from("estimate_items")
-    .select("*", { count: "exact" })
+    .select("id, parent_id, item_type, position, title", { count: "exact" })
     .eq("tenant_id", tenantId)
     .eq("version_id", versionId)
     .order("position", { ascending: true })
