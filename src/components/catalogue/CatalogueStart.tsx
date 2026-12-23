@@ -14,7 +14,7 @@ type Props = {
 
 function Start({ title, detail, children }: { title: string; detail: ReactNode; children: ReactNode }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border-subtle py-3 first:border-t-0 first:pt-0 last:pb-0">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border-subtle py-2 first:border-t-0 first:pt-0 last:pb-0">
       <div className="min-w-0 flex-1 basis-64">
         <h3 className="text-sm font-semibold">{title}</h3>
         <p className="text-sm text-muted-foreground">{detail}</p>

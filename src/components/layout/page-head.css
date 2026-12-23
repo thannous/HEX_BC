@@ -1,10 +1,13 @@
 /* The head of every page (PageHead), the same at every width. Line 1: the trail, its parents muted links each 44 px
    high by its own height (no hit area overflowing onto a neighbour), « / » between them, the page's h1 last in the
-   display face at the screen-title size; then the tag, the context muted and the actions at the row's end. The row
-   wraps; nothing is cut. A page without parents keeps the row's height, so every page starts at the same place.
-   Line 2: one muted line. Then the small space before the page. */
+   display face at the screen-title size; then the tag and the context muted. Line 2: one muted line. The actions stand
+   at the end of line 1, and go under both lines when they do not fit beside the title: line 2 never counts in that
+   choice, and the room of one icon button is always kept. Nothing is cut. A page without parents keeps the row's
+   height, so every page starts at the same place. Then the small space before the page. */
 .page-head-frame { min-width: 0; margin-bottom: var(--space-4); }
-.page-head { min-width: 0; }
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1) var(--space-4); min-width: 0; }
+.page-head-lead { flex: 1 1 auto; min-width: 0; }
+.page-head-lead:not(:only-child) { max-width: calc(100% - var(--space-12) - var(--space-4)); }
 .page-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); min-width: 0; min-height: calc(var(--space-12) - var(--space-1)); }
 .page-head-trail { min-width: 0; }
 .page-head-trail ol { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0; }
@@ -15,5 +18,5 @@
 .page-head-separator { color: var(--subtle-foreground); }
 .page-head-title { font-family: var(--font-display-family); font-size: var(--type-screen-title); line-height: var(--line-height-snug); font-weight: 500; letter-spacing: var(--tracking-heading); font-variant-numeric: normal; color: var(--foreground); overflow-wrap: anywhere; }
 .page-head-context { font-size: var(--font-size-xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); overflow-wrap: anywhere; }
-.page-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
-.page-head-facts { font-size: var(--font-size-xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); overflow-wrap: anywhere; }
+.page-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: calc(var(--space-12) - var(--space-1)); margin-inline-start: auto; }
+.page-head-facts { width: 0; min-width: 100%; font-size: var(--font-size-xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); overflow-wrap: anywhere; }

@@ -6,10 +6,8 @@
 
 .affaire-overview { gap: var(--space-6); container: affaire-overview / inline-size; }
 
-/* Tabs on a hairline, the selected one underlined; 44 px targets under a coarse pointer. */
-.affaire-overview-tabs { inline-size: 100%; block-size: auto; justify-content: flex-start; gap: var(--space-6); padding-inline: 0; border-block-end: var(--border-width-thin) solid var(--border); }
-.affaire-overview-tabs [role="tab"] { flex: none; min-block-size: 2.5rem; padding-inline: 0; border-radius: 0; }
-.affaire-overview-tabs [role="tab"][data-selected] { color: var(--primary); }
+/* The kit's tabs, on the hairline that closes the head. */
+.affaire-overview-tabs { inline-size: 100%; border-block-end: var(--border-width-thin) solid var(--border); }
 
 .affaire-overview-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "steps" "aside" "pieces"; gap: var(--space-6); align-items: start; }
 .affaire-overview-steps { grid-area: steps; }

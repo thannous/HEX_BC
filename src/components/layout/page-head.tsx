@@ -25,7 +25,8 @@ export type PageHeadProps = {
   tag?: ReactNode;
   /** A short muted fact after the tag: « 12 affaires ». */
   context?: ReactNode;
-  /** The page's few actions, at the end of the title's row; they wrap under it on a narrow screen. */
+  /** The page's few actions, at the end of the title's row: the outlined ones, the « Plus » menu, then the one ink
+   *  action, always last. When they do not fit, they go under the title and its facts; a lone icon button stays. */
   actions?: ReactNode;
   /** Line 2: one muted line that says what the page does not already show; none when there is nothing to say. */
   facts?: ReactNode;
@@ -47,31 +48,33 @@ export function PageHead({ trail = [], title, titleTestId, tag, context, actions
   return (
     <div className={cn("page-head-frame", className)}>
       <header className="page-head">
-        <div className="page-head-row">
-          {trail.length ? (
-            <nav aria-label="Fil d'Ariane" className="page-head-trail">
-              <ol>
-                {trail.map((item, index) => (
-                  <li key={`${index}-${item.href ?? ""}`}>
-                    {item.href ? (
-                      <NavigationLink href={item.href} prefetch={false} onNavigate={item.onNavigate} className="page-head-link">
-                        {item.label}
-                      </NavigationLink>
-                    ) : (
-                      <span className="page-head-context">{item.label}</span>
-                    )}
-                    <span className="page-head-separator" aria-hidden="true">/</span>
-                  </li>
-                ))}
-                <li>{heading}</li>
-              </ol>
-            </nav>
-          ) : heading}
-          {tag}
-          {context ? <span className="page-head-context">{context}</span> : null}
-          {actions ? <div className="page-head-actions">{actions}</div> : null}
+        <div className="page-head-lead">
+          <div className="page-head-row">
+            {trail.length ? (
+              <nav aria-label="Fil d'Ariane" className="page-head-trail">
+                <ol>
+                  {trail.map((item, index) => (
+                    <li key={`${index}-${item.href ?? ""}`}>
+                      {item.href ? (
+                        <NavigationLink href={item.href} prefetch={false} onNavigate={item.onNavigate} className="page-head-link">
+                          {item.label}
+                        </NavigationLink>
+                      ) : (
+                        <span className="page-head-context">{item.label}</span>
+                      )}
+                      <span className="page-head-separator" aria-hidden="true">/</span>
+                    </li>
+                  ))}
+                  <li>{heading}</li>
+                </ol>
+              </nav>
+            ) : heading}
+            {tag}
+            {context ? <span className="page-head-context">{context}</span> : null}
+          </div>
+          {facts ? <p className="page-head-facts">{facts}</p> : null}
         </div>
-        {facts ? <p className="page-head-facts">{facts}</p> : null}
+        {actions ? <div className="page-head-actions">{actions}</div> : null}
       </header>
       {below}
     </div>

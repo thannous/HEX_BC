@@ -147,8 +147,9 @@ export function registerPoints(projectId: string, entries: readonly AffaireRegis
     return {
       id: `register-${entry.id}`,
       title: entry.text,
+      href: `${buildAffaireRegisterHubHref({ projectId, status: entry.status, severity: entry.severity, focusEntryId: entry.id })}#register`,
       tag: rank === 0 ? ENTRY_TAGS.critical : rank === 1 ? ENTRY_TAGS.clarify : ENTRY_TAGS.info,
-      // What it is, its source and its way into the register, on one line; the affaire's name is the page's title already.
+      // What it is and its source, on one line; the title leads to the register.
       action: <div className="affaire-point-actions">
         <span className="text-muted-foreground">
           {earlier ? "Hypothèse antérieure · à comparer au brief"
@@ -157,9 +158,6 @@ export function registerPoints(projectId: string, entries: readonly AffaireRegis
         {entry.sourceDocumentId && entry.sourceFileName ? <a className="journey-text-action affaire-point-source" href={pieceHref(projectId, entry.sourceDocumentId)}>
           <OneLine>{entry.sourceFileName}</OneLine>
         </a> : null}
-        <OverviewLink className="journey-text-action" href={`${buildAffaireRegisterHubHref({ projectId, status: entry.status, severity: entry.severity, focusEntryId: entry.id })}#register`}>
-          Dans le registre<ArrowRight size={14} aria-hidden="true" />
-        </OverviewLink>
       </div>,
     };
   });

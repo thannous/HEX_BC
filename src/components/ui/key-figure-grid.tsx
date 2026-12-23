@@ -24,7 +24,7 @@ export function KeyFigureGrid({ children, label, framed = false, className }: Re
       className={cn("overflow-hidden", framed ? "rounded-card border border-border bg-surface" : "-mx-4")}>
       {/* Each figure draws its start and top hairlines; shifted by one pixel, the outer ones fall outside the clip. */}
       <dl aria-label={label} className={cn(
-        "-ms-px -mt-px grid grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))] *:border-s *:border-t *:border-border-subtle *:p-4",
+        "-ms-px -mt-px grid grid-cols-[repeat(auto-fit,minmax(min(12.5rem,100%),1fr))] *:border-s *:border-t *:border-border-subtle *:p-4",
         framed && "*:px-6",
         className,
       )}>

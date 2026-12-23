@@ -696,7 +696,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(criticalPoint.getByText("Bloquant", { exact: true })).toBeVisible();
     await expect(pilotageSection.getByRole("link", { name: "Consulter le brief" })).toBeVisible();
     await expect(
-      criticalPoint.getByRole("link", { name: "Dans le registre" })
+      criticalPoint.getByRole("link", { name: "Clarifier le perimetre exact avec le client" })
     ).toHaveAttribute(
       "href",
       `/dashboard/affaires/${projectId}?registerStatus=open&registerSeverity=critical&registerFocus=${criticalEntryId}#register`
@@ -710,7 +710,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(page.locator("#brief")).toBeVisible();
 
     pilotageSection = await openAffaireHub(page, projectId);
-    await clickWithin(pilotageSection.getByRole("listitem").filter({ hasText: "Clarifier le perimetre exact avec le client" }), "link", "Dans le registre");
+    await clickWithin(pilotageSection.getByRole("listitem").filter({ hasText: "Clarifier le perimetre exact avec le client" }), "link", "Clarifier le perimetre exact avec le client");
     await expect(
       page.locator("#register").getByText("Clarifier le perimetre exact avec le client", { exact: true }).first()
     ).toBeVisible();

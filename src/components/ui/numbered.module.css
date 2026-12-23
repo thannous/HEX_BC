@@ -317,7 +317,38 @@ a.barRow:focus-visible {
 }
 
 .itemTitle {
+  display: -webkit-box;
+  min-inline-size: 0;
+  overflow: hidden;
   font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.itemLink {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.25em;
+}
+
+.itemLink:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-tag);
+}
+
+@media (hover: hover) {
+  .itemLink:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+@media (pointer: coarse) {
+  .itemLink {
+    padding-block: var(--space-2);
+  }
 }
 
 .itemSentence {

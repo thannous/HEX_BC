@@ -92,7 +92,7 @@ describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyR
 
   it("says only the facts it knows on the overview, and no second line without any", () => {
     const { container } = heading({ section: "overview", values: UNKNOWN, readOnlyReview, overview: { ...OVERVIEW, deadline: null } });
-    expect(head(container)).toHaveTextContent(new RegExp(`^Affaires/${NAME}En étude(Modifier la fiche)?Ouvrir le chiffragePlomberie sanitaire · Remise à fixer$`));
+    expect(head(container)).toHaveTextContent(new RegExp(`^Affaires/${NAME}En étudePlomberie sanitaire · Remise à fixer(Modifier la fiche)?Ouvrir le chiffrage$`));
     const { container: bare } = heading({ section: "overview", values: UNKNOWN, readOnlyReview, overview: { ...OVERVIEW, scope: null, deadline: null } });
     expect(head(bare)).toHaveTextContent("Remise à fixer");
   });

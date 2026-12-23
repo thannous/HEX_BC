@@ -294,10 +294,10 @@ describe("the points to handle", () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("Échelle absente sur le sous-sol");
     expect(within(items[0]).getByText("Bloquant")).toBeVisible();
-    // Its source opens the piece; its place in the register is one link away.
+    // Its source opens the piece; its title leads to its place in the register.
     expect(within(items[0]).getByRole("link", { name: "Plan RDC fictif.pdf" }))
       .toHaveAttribute("href", `${HUB}?view=overview&intakeDocument=doc-plan#intake`);
-    const inRegister = within(items[0]).getByRole("link", { name: "Dans le registre" });
+    const inRegister = within(items[0]).getByRole("link", { name: "Échelle absente sur le sous-sol" });
     expect(inRegister).toHaveAttribute("href", `${HUB}?registerStatus=open&registerSeverity=critical&registerFocus=entry-blocking#register`);
     expect(inRegister).toHaveAttribute("data-navigation", "router");
     expect(within(items[1]).getByText("À noter")).toBeVisible();
