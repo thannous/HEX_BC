@@ -119,7 +119,7 @@ export async function insertAssemblyIntoVersion(input: {
   priceChoices?: KitPriceChoice[];
 }) {
   const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
+  const { supabase, tenantId } = context;
   assertCanWriteEstimateWorkflows(context.tenantRole);
   const { version, project } = await getVersionAccessOrThrow(
     supabase,
@@ -128,12 +128,7 @@ export async function insertAssemblyIntoVersion(input: {
   );
 
   assertDraftStatus(version.status);
-  const draftLock = await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId: input.versionId,
-    userId,
-  });
+  const draftLock = await assertDraftLockOwnedByCurrentUser({ ...context, versionId: input.versionId });
   if (!draftLock.session_id) throw conflict("Un verrou actif de cette page est requis pour insérer un ouvrage.", undefined, "LOCK_REQUIRED");
 
   const assembly = await loadEstimateAssemblyOrThrow({

@@ -2314,13 +2314,7 @@ export async function generateOuvragesFromText(
   }
 
   assertDraftStatus(version.status);
-  await assertDraftLockSessionOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId: parsed.versionId,
-    userId,
-    draftLockSessionId: parsed.draftLockSessionId,
-  });
+  await assertDraftLockSessionOwnedByCurrentUser({ ...context, versionId: parsed.versionId, draftLockSessionId: parsed.draftLockSessionId });
 
   const owner = { tenantId, userId };
   const selection = parsed.ai.source === "fallback"
@@ -2996,8 +2990,7 @@ export async function insertGeneratedOuvrages(input: InsertGeneratedOuvragesInpu
   if (!sameEstimateBatchTimestamp(version.updated_at, parsed.expectedUpdatedAt)) {
     throw conflict("Le devis a changé. Rechargez avant de préparer une nouvelle demande.", undefined, "VERSION_CONFLICT");
   }
-  await assertDraftLockSessionOwnedByCurrentUser({ supabase, tenantId, versionId: parsed.versionId,
-    userId, draftLockSessionId: parsed.draftLockSessionId });
+  await assertDraftLockSessionOwnedByCurrentUser({ ...context, versionId: parsed.versionId, draftLockSessionId: parsed.draftLockSessionId });
   if (new Set(parsed.acceptedCandidates.map((entry) => entry.candidateId)).size !== parsed.acceptedCandidates.length) {
     throw conflict("Ce candidat figure plusieurs fois dans la demande.", undefined, "EST381_DUPLICATE_ACCEPTED_CANDIDATE");
   }

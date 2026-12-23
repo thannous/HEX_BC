@@ -610,13 +610,7 @@ export async function markEstimatePdfProcessing(
   const engine = requireEstimateEngineVersion(access.version);
   assertEstimatePdfMutationAllowed(access.version.status, "manual");
   assertCanWriteEstimateWorkflows(context.tenantRole);
-  await assertDraftLockOwnedByCurrentUser({
-    supabase: context.supabase,
-    tenantId: context.tenantId,
-    versionId,
-    userId: context.userId,
-    draftLockSessionId,
-  });
+  await assertDraftLockOwnedByCurrentUser({ ...context, versionId, draftLockSessionId });
   if (!draftLockSessionId) {
     throw conflict("Le verrou de cette page est requis pour préparer le PDF.", undefined, "LOCK_REQUIRED");
   }
