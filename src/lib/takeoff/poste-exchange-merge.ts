@@ -296,7 +296,7 @@ function vectorMatches(item: PosteReadingItem, reading: PosteVectorReading, prin
 type PrintedSubNetworks = ReadonlyMap<string, NetworkCode>;
 function printedSubNetworksOf(readings: readonly PosteVectorReading[]): PrintedSubNetworks {
   return new Map(readings.flatMap((reading) => {
-    const network = reading.subNetwork ? networkOfHead(reading.subNetwork)?.network : undefined;
+    const network = reading.subNetwork ? networkOfHead(reading.subNetwork, "read")?.network : undefined;
     return reading.subNetwork && network ? [[foldSubNetwork(reading.subNetwork), network] as const] : [];
   }));
 }

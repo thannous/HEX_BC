@@ -4,6 +4,7 @@ import { entryId, findDiameterEntries, type DiameterEntry } from "@/lib/takeoff/
 import { ORGANS, type LineKind, type OrganCode } from "@/lib/takeoff/bench/keys";
 import {
   MATERIALS,
+  aliasPattern,
   PIPE_NETWORKS,
   type KeyInfo,
   type MaterialCode,
@@ -139,12 +140,11 @@ function compileAliases<T extends string>(vocabulary: Record<T, KeyInfo>) {
   for (const code of Object.keys(vocabulary) as T[]) {
     for (const raw of new Set([code, ...vocabulary[code].aliases])) {
       const alias = stripAccents(raw);
-      const caseSensitive = alias.replace(/[^A-Za-z]/g, "").length <= 2;
       aliases.push({
         code,
         length: alias.length,
         firstWord: /^\p{ASCII}+$/u.test(alias) ? /^[a-z0-9]+/.exec(alias.toLowerCase())?.[0] ?? null : null,
-        pattern: new RegExp(`(?<![\\p{L}\\p{N}])${escapeAlias(alias)}(?![\\p{L}\\p{N}])`, caseSensitive ? "gu" : "giu"),
+        pattern: aliasPattern(alias, escapeAlias(alias)),
       });
     }
   }

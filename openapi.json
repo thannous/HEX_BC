@@ -75882,7 +75882,7 @@
                                     ]
                                   },
                                   "unmeasured_networks": {
-                                    "maxItems": 39,
+                                    "maxItems": 40,
                                     "type": "array",
                                     "items": {
                                       "type": "string",
@@ -75896,6 +75896,7 @@
                                         "EUV",
                                         "EUG",
                                         "EUH",
+                                        "EUR",
                                         "EP",
                                         "CS",
                                         "COND",
@@ -75989,7 +75990,7 @@
                                   "maximum": 9007199254740991
                                 },
                                 "networks": {
-                                  "maxItems": 39,
+                                  "maxItems": 40,
                                   "type": "array",
                                   "items": {
                                     "type": "string",
@@ -76003,6 +76004,7 @@
                                       "EUV",
                                       "EUG",
                                       "EUH",
+                                      "EUR",
                                       "EP",
                                       "CS",
                                       "COND",
@@ -77264,7 +77266,7 @@
                                       ]
                                     },
                                     "unmeasured_networks": {
-                                      "maxItems": 39,
+                                      "maxItems": 40,
                                       "type": "array",
                                       "items": {
                                         "type": "string",
@@ -77278,6 +77280,7 @@
                                           "EUV",
                                           "EUG",
                                           "EUH",
+                                          "EUR",
                                           "EP",
                                           "CS",
                                           "COND",
@@ -77371,7 +77374,7 @@
                                     "maximum": 9007199254740991
                                   },
                                   "networks": {
-                                    "maxItems": 39,
+                                    "maxItems": 40,
                                     "type": "array",
                                     "items": {
                                       "type": "string",
@@ -77385,6 +77388,7 @@
                                         "EUV",
                                         "EUG",
                                         "EUH",
+                                        "EUR",
                                         "EP",
                                         "CS",
                                         "COND",
@@ -78955,7 +78959,7 @@
                                       ]
                                     },
                                     "unmeasured_networks": {
-                                      "maxItems": 39,
+                                      "maxItems": 40,
                                       "type": "array",
                                       "items": {
                                         "type": "string",
@@ -78969,6 +78973,7 @@
                                           "EUV",
                                           "EUG",
                                           "EUH",
+                                          "EUR",
                                           "EP",
                                           "CS",
                                           "COND",
@@ -79062,7 +79067,7 @@
                                     "maximum": 9007199254740991
                                   },
                                   "networks": {
-                                    "maxItems": 39,
+                                    "maxItems": 40,
                                     "type": "array",
                                     "items": {
                                       "type": "string",
@@ -79076,6 +79081,7 @@
                                         "EUV",
                                         "EUG",
                                         "EUH",
+                                        "EUR",
                                         "EP",
                                         "CS",
                                         "COND",
@@ -171797,6 +171803,7 @@
                               "EUV",
                               "EUG",
                               "EUH",
+                              "EUR",
                               "EP",
                               "CS",
                               "COND",
@@ -172259,6 +172266,7 @@
                               "EUV",
                               "EUG",
                               "EUH",
+                              "EUR",
                               "EP",
                               "CS",
                               "COND",
@@ -176292,7 +176300,7 @@
                                     ]
                                   },
                                   "unmeasured_networks": {
-                                    "maxItems": 39,
+                                    "maxItems": 40,
                                     "type": "array",
                                     "items": {
                                       "type": "string",
@@ -176306,6 +176314,7 @@
                                         "EUV",
                                         "EUG",
                                         "EUH",
+                                        "EUR",
                                         "EP",
                                         "CS",
                                         "COND",
@@ -176399,7 +176408,7 @@
                                   "maximum": 9007199254740991
                                 },
                                 "networks": {
-                                  "maxItems": 39,
+                                  "maxItems": 40,
                                   "type": "array",
                                   "items": {
                                     "type": "string",
@@ -176413,6 +176422,7 @@
                                       "EUV",
                                       "EUG",
                                       "EUH",
+                                      "EUR",
                                       "EP",
                                       "CS",
                                       "COND",
@@ -176959,6 +176969,7 @@
                               "EUV",
                               "EUG",
                               "EUH",
+                              "EUR",
                               "EP",
                               "CS",
                               "COND",
@@ -177030,6 +177041,7 @@
                                           "EUV",
                                           "EUG",
                                           "EUH",
+                                          "EUR",
                                           "EP",
                                           "CS",
                                           "COND",
@@ -177112,6 +177124,7 @@
                                     "EUV",
                                     "EUG",
                                     "EUH",
+                                    "EUR",
                                     "EP",
                                     "CS",
                                     "COND",
@@ -177262,7 +177275,7 @@
                           "maximum": 9007199254740991
                         },
                         "scope_review_networks": {
-                          "maxItems": 39,
+                          "maxItems": 40,
                           "type": "array",
                           "items": {
                             "type": "string",
@@ -177276,6 +177289,7 @@
                               "EUV",
                               "EUG",
                               "EUH",
+                              "EUR",
                               "EP",
                               "CS",
                               "COND",
@@ -177642,6 +177656,7 @@
                                       "EUV",
                                       "EUG",
                                       "EUH",
+                                      "EUR",
                                       "EP",
                                       "CS",
                                       "COND",
@@ -178549,6 +178564,7 @@
                         "EUV",
                         "EUG",
                         "EUH",
+                        "EUR",
                         "EP",
                         "CS",
                         "COND",
@@ -178624,6 +178640,7 @@
                   "EUV",
                   "EUG",
                   "EUH",
+                  "EUR",
                   "EP",
                   "CS",
                   "COND",
@@ -178705,6 +178722,7 @@
                   "EUV",
                   "EUG",
                   "EUH",
+                  "EUR",
                   "EP",
                   "CS",
                   "COND",
@@ -178835,6 +178853,7 @@
                       "EUV",
                       "EUG",
                       "EUH",
+                      "EUR",
                       "EP",
                       "CS",
                       "COND",
@@ -178939,6 +178958,7 @@
                               "EUV",
                               "EUG",
                               "EUH",
+                              "EUR",
                               "EP",
                               "CS",
                               "COND",
@@ -179047,6 +179067,7 @@
                           "EUV",
                           "EUG",
                           "EUH",
+                          "EUR",
                           "EP",
                           "CS",
                           "COND",
@@ -179244,6 +179265,7 @@
                         "EUV",
                         "EUG",
                         "EUH",
+                        "EUR",
                         "EP",
                         "CS",
                         "COND",
@@ -179334,6 +179356,7 @@
                               "EUV",
                               "EUG",
                               "EUH",
+                              "EUR",
                               "EP",
                               "CS",
                               "COND",
@@ -179594,6 +179617,7 @@
                       "EUV",
                       "EUG",
                       "EUH",
+                      "EUR",
                       "EP",
                       "CS",
                       "COND",
@@ -179684,6 +179708,7 @@
                             "EUV",
                             "EUG",
                             "EUH",
+                            "EUR",
                             "EP",
                             "CS",
                             "COND",

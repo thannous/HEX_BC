@@ -18,7 +18,7 @@ const DRAINS: readonly DiameterFamily[] = ["pvc", "fonte-smu", "inox-evacuation"
 const DRINKING: readonly DiameterFamily[] = ["cuivre", "pvc", "multicouche", "acier"];
 /** The series each network is built with, the most usual first: it wins a tie. */
 const SERIES: Readonly<Record<string, readonly DiameterFamily[]>> = {
-  EUV: DRAINS, EUG: DRAINS, EUH: DRAINS, EP: DRAINS, VP: DRAINS, COND: DRAINS, EF: DRINKING, EFA: DRINKING, ECS: DRINKING, GAZ: ["acier", "cuivre", "pehd"],
+  EUV: DRAINS, EUG: DRAINS, EUH: DRAINS, EUR: ["acier", "pvc", "pehd"], EP: DRAINS, VP: DRAINS, COND: DRAINS, EF: DRINKING, EFA: DRINKING, ECS: DRINKING, GAZ: ["acier", "cuivre", "pehd"],
 };
 const ANY: readonly DiameterFamily[] = ["acier", "cuivre", "per", "multicouche", "pvc"];
 

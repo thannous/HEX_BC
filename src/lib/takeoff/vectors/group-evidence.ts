@@ -11,7 +11,7 @@ import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { layerSegments, mentionsNetwork, networkOfSegments, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // The evidence of the vector groups Decisions is asked about (TI-704,
-// prompt takeoff-vector-groups-v3), pure: what the measured design of
+// prompt takeoff-vector-groups-v4), pure: what the measured design of
 // 12/11/2026 gives the model, computed once per page from its extraction and
 // keyword reading, never from a render. The images it describes are drawn by
 // group-evidence-render-server.ts.
@@ -707,7 +707,7 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
 }
 
 // ---------------------------------------------------------------------------
-// What the model reads (takeoff-vector-groups-v3): the page JSON shared by the questions of a call, a group's JSON.
+// What the model reads (takeoff-vector-groups-v4): the page JSON shared by the questions of a call, a group's JSON.
 
 /** The answers offered besides the networks (TI-704): what each says, and the class it gives (null: « à revoir »). */
 export const OTHER_ANSWERS = [

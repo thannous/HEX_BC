@@ -3,6 +3,7 @@ import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import type { PipeBridge } from "@/lib/takeoff/vectors/pipe-gaps";
 import { familyOf, fittingReach, readTubes, type Tube, type TubeIdentity, type TubeLanding, type TubeReading } from "@/lib/takeoff/vectors/tubes/read-tubes";
+import type { Ring } from "@/lib/takeoff/vectors/tubes/rings";
 import { PRINTED_LABELS_MIN, proveScale } from "@/lib/takeoff/vectors/tubes/scale-proof";
 import { fluidOf } from "@/lib/takeoff/vectors/tubes/tube-labels";
 import { isRectangularNotation, subNetworkOfLabel } from "@/lib/takeoff/vectors/vocabulary";
@@ -12,6 +13,15 @@ import { isRectangularNotation, subNetworkOfLabel } from "@/lib/takeoff/vectors/
 const TOUCH_PT = 0.6;
 const STRAIGHT_COS = 0.9998;
 const ASIDE_PT = 0.3;
+const SAME_END_PT = 0.05;
+
+/**
+ * Where a pipe is measured to when it meets a riser or leaves a main pipe: true, their axes, as at every elbow, fittings
+ * included; false, what is drawn of it, the edge of the circle and the face of the main.
+ */
+const TO_THE_AXIS = true;
+/** How far aside of a pipe's axis the centre of its riser may be, and how far from a pipe's size its circle. */
+const RISER = { asidePt: 1, size: (outer: number) => 0.06 * outer + 1 } as const;
 
 type Chain = { tube: Tube; segment: Segment; length: number; bridges: PipeBridge[] };
 
@@ -57,10 +67,10 @@ function chainTubes(tubes: readonly Tube[]): Chain[] {
 
 /**
  * A pipe is measured on its axis, its fittings included: tubes end where a fitting starts, so each one goes on to the
- * crossing of its axis with the next one's at an elbow, to the middle of a reducer, and to the face of the pipe a branch
- * leaves.
+ * crossing of its axis with the next one's at an elbow, to the middle of a reducer, and to the axis of the riser or of the
+ * pipe it leaves (TO_THE_AXIS).
  */
-function joinFittings(chains: readonly Chain[], mm: number): Chain[] {
+function joinFittings(chains: readonly Chain[], rings: readonly Ring[], mm: number): Chain[] {
   type End = { chain: number; side: 0 | 1; at: Point; ux: number; uy: number; reach: number };
   const ends = chains.flatMap(({ tube, segment: { x0, y0, x1, y1 }, length }, chain): End[] => {
     const ux = (x1 - x0) / length, uy = (y1 - y0) / length, reach = fittingReach(tube.outer) / mm;
@@ -93,19 +103,45 @@ function joinFittings(chains: readonly Chain[], mm: number): Chain[] {
     return { x0: from?.x ?? x0, y0: from?.y ?? y0, x1: to?.x ?? x1, y1: to?.y ?? y1 };
   });
   const mains = new SegmentIndex(segments, 1);
+  /** How far an end may go before another piece of its own pipe, drawn on the same axis: that piece covers the rest of the way. */
+  const free = (end: End, to: number) => {
+    const { tube } = chains[end.chain];
+    for (const id of mains.near(end.at, to)) {
+      if (id === end.chain || chains[id].tube.pen !== tube.pen) continue;
+      const { x0, y0, x1, y1 } = segments[id], dx = x1 - x0, dy = y1 - y0;
+      // Two pipes side by side are a diameter apart at least.
+      if (Math.abs(dy * end.ux - dx * end.uy) > 0.03 * segmentLength(segments[id])
+        || Math.abs((y0 - end.at.y) * end.ux - (x0 - end.at.x) * end.uy) > Math.max(tube.outer, chains[id].tube.outer) / 2 / mm) continue;
+      const [near, far] = [[x0, y0], [x1, y1]].map(([x, y]) => (x - end.at.x) * end.ux + (y - end.at.y) * end.uy).sort((left, right) => left - right);
+      // Of two pieces ending together, one goes on.
+      if (far > SAME_END_PT || (far >= -SAME_END_PT && id < end.chain)) to = Math.min(to, Math.max(0, near));
+    }
+    return to;
+  };
+  // A circle of the size of no pipe of its pen is a valve's body or a pump's, not a riser.
+  const drawn = [...new Map(chains.map(({ tube: { pen, outer } }) => [`${pen} ${outer}`, { pen, outer }])).values()];
+  const risers = !TO_THE_AXIS ? [] : rings.filter((ring) => drawn.some(({ pen, outer }) => pen === ring.pen && Math.abs(ring.diameter * mm - outer) <= RISER.size(outer)));
+  const centres = new SegmentIndex(risers.map(({ x, y }) => ({ x0: x, y0: y, x1: x, y1: y })), 1), widestRiser = Math.max(0, ...risers.map(({ diameter }) => diameter / 2));
   for (const end of ends) {
     if (moved.has(end)) continue;
-    let face = Infinity;
+    const { tube } = chains[end.chain];
+    let to = Infinity;
+    // A pipe going up or down at its end stops at the circle of its riser, of its own size or wider.
+    for (const id of centres.near(end.at, end.reach + widestRiser)) {
+      const { x, y, pen, diameter } = risers[id], dx = x - end.at.x, dy = y - end.at.y, by = dx * end.ux + dy * end.uy;
+      if (pen !== tube.pen || diameter * mm < 0.9 * tube.outer || Math.abs(dy * end.ux - dx * end.uy) > RISER.asidePt) continue;
+      if (by > 0 && by <= end.reach + diameter / 2) to = Math.min(to, by);
+    }
     for (const id of mains.near(end.at, end.reach + widest)) {
-      if (id === end.chain || chains[id].tube.pen !== chains[end.chain].tube.pen) continue;
+      if (id === end.chain || chains[id].tube.pen !== tube.pen) continue;
       const { x0, y0, x1, y1 } = segments[id], length = segmentLength(segments[id]), ux = (x1 - x0) / length, uy = (y1 - y0) / length;
       const cross = end.ux * uy - end.uy * ux;
       if (Math.abs(cross) < 0.3) continue;
       const dx = x0 - end.at.x, dy = y0 - end.at.y, by = (dx * uy - dy * ux) / cross, along = (dx * end.uy - dy * end.ux) / cross;
-      const toFace = by - chains[id].tube.outer / 2 / mm / Math.abs(cross);
-      if (along >= 0 && along <= length && toFace > 0 && by <= end.reach + chains[id].tube.outer / 2 / mm) face = Math.min(face, toFace);
+      const toFace = by - chains[id].tube.outer / 2 / mm / Math.abs(cross), goal = TO_THE_AXIS ? by : toFace;
+      if (along >= 0 && along <= length && goal > 0 && by <= end.reach + chains[id].tube.outer / 2 / mm) to = Math.min(to, goal);
     }
-    if (face < Infinity) move(end, face);
+    if (to < Infinity) move(end, free(end, to));
   }
   return chains.map((chain, id) => {
     const { x0, y0, x1, y1 } = chain.segment, from = moved.get(ends[2 * id]), to = moved.get(ends[2 * id + 1]);
@@ -133,7 +169,7 @@ function landingsOf(chains: readonly Chain[], landings: readonly TubeLanding[], 
   return own;
 }
 
-/** The runs of one pen that meet: at an elbow, at a reducer, or a branch at the face of the pipe it leaves. */
+/** The runs of one pen that meet: at an elbow, at a reducer, at a riser, or a branch at the pipe it leaves. */
 function connections(chains: readonly Chain[], mm: number): Array<Set<number>> {
   const index = new SegmentIndex(chains.map(({ segment }) => segment), 1), links = chains.map(() => new Set<number>());
   const widest = chains.reduce((most, { tube }) => Math.max(most, tube.outer), 0) / 2 / mm + 1;
@@ -198,9 +234,9 @@ export type TubeRuns = {
   edgeStyles: ReadonlyArray<readonly number[]>;
 };
 
-export function tubeRuns({ tubes, landings, shared, strokes: { penOfStyle, edgeStyles } }: TubeReading, denominator: number): TubeRuns {
+export function tubeRuns({ tubes, landings, shared, rings, strokes: { penOfStyle, edgeStyles } }: TubeReading, denominator: number): TubeRuns {
   const mm = MM_PER_POINT * denominator;
-  const chains = joinFittings(chainTubes(tubes), mm), own = landingsOf(chains, landings, mm), links = connections(chains, mm);
+  const chains = joinFittings(chainTubes(tubes), rings, mm), own = landingsOf(chains, landings, mm), links = connections(chains, mm);
   const labels = new Set(own.flat().map(({ label }) => label.block));
   const printed = chains.map(({ tube }, id) => printedIdentities(tube, own[id]));
   /** The one network the labels of a run name; null without any, or when they disagree. */

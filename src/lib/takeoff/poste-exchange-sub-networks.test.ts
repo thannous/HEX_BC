@@ -69,6 +69,12 @@ const vector = (key: string, designation: string, subNetwork?: string): PosteVec
   ...(subNetwork !== undefined && { subNetwork }), designation, quantity: 10, unit: "ml", confidence: 0.9, evidence: "Lecture vectorielle : 2 tronçons d’axe." });
 
 describe("vector totals of a poste naming a sub-network", () => {
+  it("knows the network of a code only its page could read", () => {
+    const read = [vector("v-rec", "RECS · REC-Lot2 cuivre DN 22", "REC-Lot2"), vector("v-recs", "RECS cuivre DN 22"), vector("v-ecs", "ECS cuivre DN 22")];
+    expect(candidates([poste("00000000-0000-4000-8000-000000000001", "Tube bouclage", "REC-Lot2")], read).get("Tube bouclage")).toEqual(["v-rec"]);
+  });
+
+
   const readings = [
     vector("v-nord", "EF · EF-Nord cuivre DN 22", "EF-Nord"), vector("v-sud", "EF · EF-Sud cuivre DN 22", "EF-Sud"),
     vector("v-ef", "EF cuivre DN 22"), vector("v-efs", "EF · EFS-Nord cuivre DN 22", "EFS-Nord"), vector("v-ecs", "ECS · ECS-Nord cuivre DN 22", "ECS-Nord"),

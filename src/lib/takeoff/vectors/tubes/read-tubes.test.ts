@@ -136,7 +136,7 @@ describe("pipes drawn at their true width", () => {
     expect(reading.scale.pipes).toBeUndefined();
   });
 
-  it("measures the fittings on the axis: an elbow to the crossing, a reducer to its middle, a branch to the main's face", () => {
+  it("measures the fittings on the axis: an elbow to the crossing, a reducer to its middle, a branch to the main's axis", () => {
     const reading = read([titleBlock("1/50"), NETWORKS, ...LABELLED,
       // An elbow: both tubes stop 60 mm short of the corner (15 000, 0).
       tube(BLUE, 54, [12_000, 0], [14_940, 0]), tube(BLUE, 54, [15_000, 60], [15_000, 2_000]),
@@ -146,7 +146,31 @@ describe("pipes drawn at their true width", () => {
       tube(BLUE, 54, [12_000, 6_000], [16_000, 6_000]), tube(BLUE, 22, [14_000, 6_067], [14_000, 7_000]),
     ]);
     expect(pipes(reading)).toEqual([...LABELLED_PIPES,
-      "EF DN 54: 3", "EF DN 54: 2", "EF DN 54: 2.04", "EF DN 28: 1.96", "EF DN 54: 4", "EF DN 22: 0.97"].sort());
+      "EF DN 54: 3", "EF DN 54: 2", "EF DN 54: 2.04", "EF DN 28: 1.96", "EF DN 54: 4", "EF DN 22: 1"].sort());
+  });
+
+  it("measures a pipe to the centre of the riser it meets, never to a circle that is no riser", () => {
+    const circle = (color: string, outer: number, [x, y]: Site): Part => ({ strokes: [{ color,
+      points: Array.from({ length: 33 }, (_, step) => at([x + (outer / 2) * Math.cos((step * Math.PI) / 16), y + (outer / 2) * Math.sin((step * Math.PI) / 16)])).flat() }] });
+    const measured = (...parts: readonly Part[]) => pipes(read([titleBlock("1/50"), NETWORKS, ...LABELLED, ...parts])).filter((pipe) => !LABELLED_PIPES.includes(pipe));
+    // Its own drop, whose elbow starts 40 mm short of the circle; a wider riser it enters.
+    expect(measured(tube(BLUE, 54, [12_000, 0], [14_933, 0]), circle(BLUE, 54, [15_000, 0]))).toEqual(["EF DN 54: 3"]);
+    expect(measured(tube(BLUE, 22, [12_000, 0], [14_950, 0]), circle(BLUE, 54, [15_000, 0]))).toEqual(["EF DN 22: 3"]);
+    // Two pipes on one riser, each to its centre.
+    expect(measured(tube(BLUE, 54, [12_000, 0], [14_933, 0]), circle(BLUE, 54, [15_000, 0]), tube(BLUE, 54, [15_000, 67], [15_000, 2_000]))).toEqual(["EF DN 54: 2", "EF DN 54: 3"]);
+    // Another network's riser, one beside the pipe, one too far, the body of a valve, a hole smaller than the pipe.
+    const alone = tube(BLUE, 54, [12_000, 0], [14_900, 0]);
+    for (const other of [circle(RED, 54, [15_000, 0]), circle(BLUE, 54, [15_000, 60]), circle(BLUE, 54, [15_200, 0]), circle(BLUE, 120, [14_980, 0]), circle(BLUE, 22, [14_950, 0])]) {
+      expect(measured(alone, other)).toEqual(["EF DN 54: 2.9"]);
+    }
+    // The same metres never twice: a fitting drawn over the pipe, or a piece set a little aside, lets the other one go on.
+    const riser = circle(ORANGE, 110, [14_000, 13_000]), piece = (from: number, to: number, aside = 0) => tube(ORANGE, 110, [14_000 + from, 13_000 + aside], [14_000 + to, 13_000 + aside]);
+    expect(measured(riser, piece(67, 3_000), piece(250, 330, 5))).toEqual(["EU DN 100: 0.08", "EU DN 100: 3"]);
+    expect(measured(riser, piece(67, 240), piece(268, 3_000, 6))).toEqual(["EU DN 100: 0.24", "EU DN 100: 2.76"]);
+    // An eccentric reducer, the bottoms of both pipes level: the smaller one starts where the larger one stops.
+    for (const aside of [16, -16]) {
+      expect(measured(circle(BLUE, 54, [15_000, 0]), tube(BLUE, 54, [14_920, 0], [14_967, 0]), tube(BLUE, 22, [12_000, aside], [14_900, aside]))).toEqual(["EF DN 22: 2.92", "EF DN 54: 0.08"]);
+    }
   });
 
   it("crosses a passage something else covers in one pipe and says so, never an opening nor the foot of a loop", () => {
@@ -188,7 +212,7 @@ describe("pipes drawn at their true width", () => {
   it("reads a row of short branches, all alike", () => {
     const branches = Array.from({ length: 8 }, (_, id) => tube(BLUE, 22, [12_000 + 400 * id, 27], [12_000 + 400 * id, 427]));
     const reading = read([titleBlock("1/50"), NETWORKS, ...LABELLED, tube(BLUE, 54, [11_800, 0], [15_200, 0]), ...branches]);
-    expect(pipes(reading)).toEqual([...LABELLED_PIPES, "EF DN 54: 3.4", ...branches.map(() => "EF DN 22: 0.4")].sort());
+    expect(pipes(reading)).toEqual([...LABELLED_PIPES, "EF DN 54: 3.4", ...branches.map(() => "EF DN 22: 0.43")].sort());
     expect(review(reading)).toEqual([]);
   });
 
@@ -217,7 +241,7 @@ describe("pipes drawn at their true width", () => {
     // Without a label: a branch of the rainwater pipe, and a pipe nothing tells the network of.
     const branch = tube(ORANGE, 110, [9_000, 4_095], [9_000, 5_500]), alone = tube(ORANGE, 110, [14_000, 0], [17_000, 0]);
     const reading = read([titleBlock("1/50"), ...drains, branch, alone]);
-    expect(pipes(reading)).toEqual(["EU Ø 110: 8", "EU Ø 110: 7", "EU Ø 50: 4", "EU Ø 50: 3", "EP Ø 110: 10", "EP Ø 110: 9", "EP Ø 110: 1.45", "EP Ø 160: 5"].sort());
+    expect(pipes(reading)).toEqual(["EU Ø 110: 8", "EU Ø 110: 7", "EU Ø 50: 4", "EU Ø 50: 3", "EP Ø 110: 10", "EP Ø 110: 9", "EP Ø 110: 1.5", "EP Ø 160: 5"].sort());
     const unknown = reading.networks!.runs.filter((run) => !run.network && metres(run.length_pt) === 3);
     expect(unknown).toHaveLength(1);
     expect(unknown[0].candidates).toEqual(["EU", "EP"]);
@@ -361,7 +385,7 @@ describe("pipes drawn at their true width", () => {
   });
 
   it("counts no fluid the estimate has no network for", () => {
-    const reading = read([titleBlock("1/50"), NETWORKS, ...LABELLED, tube(GREEN, 110, [12_000, 0], [20_000, 0]), label("EUR - Fonte DN 100", [16_000, 0])]);
+    const reading = read([titleBlock("1/50"), NETWORKS, ...LABELLED, tube(GREEN, 110, [12_000, 0], [20_000, 0]), label("EUX - Fonte DN 100", [16_000, 0])]);
     expect(pipes(reading)).toEqual(LABELLED_PIPES);
   });
 

@@ -227,6 +227,9 @@ describe("DN × network reference", () => {
     expect(checkNetworkDiameter("EUV", "pvc", "DN 100").status).toBe("compatible");
     expect(checkNetworkDiameter("EUG", "fonte", "DN 125").status).toBe("compatible");
     expect(checkNetworkDiameter("EUH", "fonte", "DN 125").status).toBe("compatible");
+    // Pumped waste water runs in pressure pipe, steel first.
+    expect(checkNetworkDiameter("EUR", "acier-galvanise", "DN 65").status).toBe("compatible");
+    expect(checkNetworkDiameter("EUR", "pvc-pression", "Ø 63").status).toBe("compatible");
   });
 
   it("tells PVC drainage from PVC pressure sizes, and knows the standard sizes and materials the first table missed", () => {

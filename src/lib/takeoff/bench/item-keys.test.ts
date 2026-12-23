@@ -92,6 +92,14 @@ describe("takeoff bench item key reader", () => {
     expect(key(read("Bouclage ECS cuivre DN 18")).network).toBe("RECS");
     expect(key(read("ECS cuivre DN 18")).network).toBe("ECS");
     expect(key(read("EUG fonte DN 100")).network).toBe("EUG");
+    expect(key(read("EUR-G - Acier galva DN 65")).network).toBe("EUR");
+    expect(key(read("Tube acier galva DN 65 EUR")).network).toBe("EUR");
+  });
+
+  it("never reads the currency of a price as the network of pumped waste water", () => {
+    for (const text of ["Tube PVC DN 40 : 12,50 EUR", "Tube PVC DN 40 (EUR HT)", "Tube PVC DN 40, EUR/ml", "Tube PVC DN 40, eur", "Tube PVC DN 40 (PU EUR)", "Tube PVC DN 40, prix en EUR", "Tube PVC DN 40 : 12,50 (EUR)"]) {
+      expect(read(text)).toMatchObject({ status: "unreadable", reason: "network_missing" });
+    }
   });
 
   it("preserves Unicode case folding, word boundaries and the longest overlapping alias", () => {

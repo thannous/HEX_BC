@@ -60,6 +60,8 @@ const COLD_WATER: readonly MaterialCode[] = ["cuivre", ...STAINLESS, "multicouch
 const HOT_WATER: readonly MaterialCode[] = ["cuivre", ...STAINLESS, "multicouche", "per", "pp"];
 /** Gravity drainage: PVC, SMU cast iron, PP and PE drainage pipes, stainless drainage (NF EN 1124, kitchens). */
 const DRAINAGE: readonly MaterialCode[] = ["pvc", "fonte", "pp", "pehd", ...STAINLESS];
+/** What a lifting pump sends up: pressure pipe, or a drain's own where the pump is small. */
+const LIFTED: readonly MaterialCode[] = ["acier-galvanise", ...STEEL, "pvc-pression", ...DRAINAGE];
 /** Closed hydronic loops (chilled, heating, heat recovery, condenser water). */
 const HYDRONIC: readonly MaterialCode[] = [...STEEL, ...STAINLESS, "cuivre", "multicouche", "pp"];
 /** Glycol: no zinc (galvanised steel reacts with the inhibitors). */
@@ -84,6 +86,7 @@ export const NETWORK_MATERIALS: Record<NetworkCode, readonly MaterialCode[]> = {
   EUV: DRAINAGE,
   EUG: DRAINAGE,
   EUH: DRAINAGE,
+  EUR: LIFTED,
   EP: DRAINAGE,
   VP: DRAINAGE,
   COND: ["pvc", "pvc-pression", "pp", "pehd", ...STAINLESS],

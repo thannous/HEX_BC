@@ -57,7 +57,7 @@ const keyOf = (label: string, diameter: number) => modelKeyOf({ label, category:
 describe("model identity", () => {
   it("splits the model's category from its network, a code it does not know kept as printed", () => {
     expect(splitModelLabel("Tube EUH")).toEqual({ category: "Tube", network: { key: "EUH", label: "EUH" } });
-    expect(splitModelLabel("Tube EUR")).toEqual({ category: "Tube", network: { key: "EUR", label: "EUR" } });
+    expect(splitModelLabel("Tube EUX")).toEqual({ category: "Tube", network: { key: "EUX", label: "EUX" } });
     expect(splitModelLabel("Tube Eau froide")).toEqual({ category: "Tube", network: { key: "EF", label: "EF" } });
     expect(splitModelLabel("Sprinkler").network?.key).toBe("SPK");
     expect(splitModelLabel("Tube divers")).toEqual({ category: "Tube divers", network: null });

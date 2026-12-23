@@ -6,6 +6,7 @@ import { type SegmentGrid, boxContains } from "@/lib/takeoff/vectors/geometry";
 import { mergeTextLines, readMergedLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { LEGEND_RULE_VERSION, readLegend, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import { classifyByLabels, measureNetworks, type NetworkMeasure } from "@/lib/takeoff/vectors/measure";
+import { namePageCodes } from "@/lib/takeoff/vectors/page-codes";
 import { isRasterExtraction, isScannedPage } from "@/lib/takeoff/vectors/page-images";
 import { buildPageModel, pageScaleIndex, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import { readPageScale, scaleProvenByPipes, type PageCalibration, type PageScale } from "@/lib/takeoff/vectors/scale";
@@ -59,7 +60,9 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // scale of a page without a dimension (scale rule 9); a page covered by images whose drawing is strokes is measured
 // (page-images.ts isScannedPage); EUH joins the networks; a legend in columns wins over the codes printed along the pipes,
 // and a lone code row no longer adds its colour to a network it names (legend rule 7).
-export const VECTOR_READING_VERSION = 36;
+// 37: pumped waste water (EUR) joins the networks, and « REC » is the return of the hot water where its page bears it out
+// (page-codes.ts); a pipe is measured to the axis of its riser and of the pipe it leaves (measure rule 27).
+export const VECTOR_READING_VERSION = 37;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
 export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {
@@ -153,8 +156,8 @@ function pageContext(model: PageModel, options: ReadOptions, index: () => Segmen
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] };
   // The legend's own codes are not pipe labels.
   const mergedLines = mode === "raster" ? undefined : mergeTextLines(extraction.texts);
-  const labels = !mergedLines ? [] : readMergedLabelBlocks(mergedLines, { air: true })
-    .filter((block) => !legend.boxes.some((box) => boxContains(box, block.centre)));
+  const labels = !mergedLines ? [] : namePageCodes(readMergedLabelBlocks(mergedLines, { air: true })
+    .filter((block) => !legend.boxes.some((box) => boxContains(box, block.centre))), mergedLines);
   const scale = options.sheet || !labels.length ? pageScale : scaleProvenByPipes(pageScale, (printed) => provePageScale(model, labels, printed));
   return { model, mode, pageScale: scale, legend, labels, mergedLines } as const;
 }

@@ -70,6 +70,18 @@ describe("sub-network of a label head", () => {
     // A direction letter is a word of the vocabulary only for a network that has a supply and a return.
     expect(networkOfHead("ECS-A")).toEqual({ network: "ECS", subNetwork: "ECS-A" });
     expect(networkOfHead("ECS-B")).toEqual({ network: "ECS", subNetwork: "ECS-B" });
+    // Pumped waste water keeps which waste its code names.
+    for (const head of ["EUR-G", "EURG", "EURH"]) expect(networkOfHead(head)).toEqual({ network: "EUR", subNetwork: head });
+    expect(networkOfHead("EUR")).toEqual({ network: "EUR", subNetwork: null });
+  });
+
+  it("names the network of « REC » only for one who knows what the page calls it", () => {
+    expect(networkOfHead("REC-Lot2")).toBeNull();
+    expect(networkOfHead("REC-Lot2", "EF")).toBeNull();
+    expect(networkOfHead("REC-Lot2", "RECS")).toEqual({ network: "RECS", subNetwork: "REC-Lot2" });
+    expect(networkOfHead("REC-Lot2", "read")).toEqual({ network: "RECS", subNetwork: "REC-Lot2" });
+    expect(subNetworkOfLabel("REC-Lot2 - Cuivre DN 18", "RECS")).toBe("REC-Lot2");
+    expect(subNetworkOfLabel("REC - Cuivre DN 18", "RECS")).toBeNull();
   });
 
   it("keeps none for a head made only of codes, aliases, directions and place words", () => {

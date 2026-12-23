@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { detectDrawingKind, drawingPurpose, type DrawingKind, type DrawingView } from "../takeoff/drawing-view.ts";
+import { withoutCurrency } from "../takeoff/trade-keys.ts";
 
 export const drawingNoteSchema = z.strictObject({
   page: z.int().positive().max(100000),
@@ -12,7 +13,7 @@ type Page = { page: number; text: string; textTruncated: boolean };
 const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().replace(/\s+/g, " ").trim();
 
 const equipment = /\b(VANNE|CLAPET|POMPE|COMPTEUR|BALLON|SURPRESSEUR|ADOUCISSEUR|FILTRE|DISCONNECTEUR|REDUCTEUR|PURGEUR|ECHANGEUR|SOUPAPE|COLLECTEUR|MITIGEUR|ROBINET|REGULATEUR|RESERVOIR|MANOMETRE|GROUPE|CIRCULATEUR|CHAUDIERE|BAC|PRESSOSTAT|EVACUATION|SIPHON|RADIATEUR|VENTILATEUR)S?\b/;
-const network = /\b(EFS|ECS|AEP|EF|EC|RECS|ECSB|EU|EV|EP|EUG|EUH|RIA|EFC|ECG|CHAUFFAGE)\b/;
+const network = /\b(EFS|ECS|AEP|EF|EC|RECS|ECSB|EU|EV|EP|EUG|EUH|EUR|RIA|EFC|ECG|CHAUFFAGE)\b/;
 const tag = /\b([A-Z]{1,6})[-_.]?(\d{1,5}[A-Z]?)\b/g;
 const excludedPrefix = /^(DN|PN|DIAM|DE|MM|NF|EN|SS|R|PAGE|FIG|LOT|ISO|QTE|NIVEAU)$/;
 
@@ -20,7 +21,7 @@ export function readDrawingMark(text: string) {
   const line = normalize(text);
   const family = equipment.exec(line)?.[1];
   const dn = line.match(/\bDN\s*[:=]?\s*(\d{1,4})\b/)?.[1];
-  const circuit = network.exec(line)?.[1];
+  const circuit = network.exec(withoutCurrency(line))?.[1];
   const quantity = line.match(/\b(?:QTE|QUANTITE|NB|NOMBRE)\s*[:=]?\s*(\d{1,4})\b/)?.[1]
     ?? line.match(/^(\d{1,4})\s*[X×]\s*(?=[A-Z])/)?.[1]
     ?? (family ? line.match(new RegExp("^(\\d{1,4})\\s+" + family + "S?\\b"))?.[1] : undefined);

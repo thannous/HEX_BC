@@ -153,7 +153,9 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 // 26: where the labels of a page prove that its pipes are drawn at their true width, each is measured on the axis of its
 // two edges and takes its diameter from their spacing (tubes/read-tubes.ts); the other strokes of its networks wait
 // for review (tube-runs.ts runsBesideTubes), while a network the page draws in single line is read as before.
-export const MEASURE_RULE_VERSION = 26;
+// 27: a pipe drawn at its true width goes on to the axis of the riser it meets and of the pipe it leaves, as it did at an
+// elbow (tube-runs.ts TO_THE_AXIS).
+export const MEASURE_RULE_VERSION = 27;
 
 export type NetworkRun = {
   /** Portions inferred between printed ends, in sheet points. */

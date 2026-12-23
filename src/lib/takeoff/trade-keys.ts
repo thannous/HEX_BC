@@ -5,7 +5,7 @@
 export type KeyInfo = { label: string; aliases: readonly string[] };
 
 export const NETWORK_CODES = [
-  "EF", "EFA", "ECS", "RECS", "EU", "EV", "EUV", "EUG", "EUH", "EP", "CS", "COND", "VP", "GAZ", "RIA", "SPK",
+  "EF", "EFA", "ECS", "RECS", "EU", "EV", "EUV", "EUG", "EUH", "EUR", "EP", "CS", "COND", "VP", "GAZ", "RIA", "SPK",
   "CHW", "CHW-S", "CHW-R", "HW", "HW-S", "HW-R", "GLY", "GLY-S", "GLY-R",
   "HRC", "HRC-S", "HRC-R", "CW", "CW-S", "CW-R",
   "AN", "AS", "AR", "AEX", "AREJ", "VMC", "EXD", "AND",
@@ -42,6 +42,9 @@ export const NETWORKS: Record<NetworkCode, KeyInfo> = {
   EUV: { label: "Eaux usées et eaux vannes confondues", aliases: ["EU/EV", "EU-EV", "EUEV", "EV/EU"] },
   EUG: { label: "Eaux usées grasses", aliases: ["EUG", "eaux grasses"] },
   EUH: { label: "Eaux usées hydrocarbures", aliases: ["EUH", "eaux usees hydrocarbures", "eaux hydrocarburees"] },
+  // What a lifting pump sends up, priced apart from a gravity drain: pressure pipe, often steel. A letter more says which
+  // waste (« EUR-G » grease, « EURH » hydrocarbons): a sub-network (vocabulary.ts networkOfHead).
+  EUR: { label: "Eaux usées relevées (refoulement)", aliases: ["EUR", "EUR-G", "EURG", "EURH", "eaux usees relevees", "refoulement eaux usees"] },
   EP: { label: "Eaux pluviales", aliases: ["EP", "eaux pluviales"] },
   CS: { label: "Colonne sèche", aliases: ["CS", "colonne seche", "colonnes seches"] },
   COND: { label: "Condensats", aliases: ["COND", "condensats"] },
@@ -73,6 +76,25 @@ export const NETWORKS: Record<NetworkCode, KeyInfo> = {
   EXD: { label: "Extraction de désenfumage", aliases: ["EXD"] },
   AND: { label: "Amenée d'air de désenfumage", aliases: ["AND"] },
 };
+// « EUR » is also the currency of a price: after an amount or a word of price (« 120 EUR HT », « 12,50 (EUR) », « Prix
+// unitaire (EUR) »), or before « / », « HT » or « TTC » (« EUR/ml »). A diameter is no amount (« DN 50 EUR »), nor
+// « montant » a word of price: a riser has the same name.
+const PRICE_BEFORE = String.raw`(?:(?<!(?:DN|PN|[Øø⌀∅])\s*\d*)\d|\d[.,]\d{2}\s*\(|€\s*\(?|(?<!\p{L})(?:[Pp]rix|PRIX|P\.?U\.?|[Cc]o[ûu]t|CO[ÛU]T|[Tt]arif|TARIF)(?!\p{L})[^\d:;,]{0,16}|(?<!\p{L})(?:[Ee]n|EN)\s)\s*`;
+const PRICE_AFTER = String.raw`\s*(?:/|(?:HT|TTC)(?!\p{L}))`;
+const PRICE = new RegExp(`(?<=${PRICE_BEFORE})(?:EUR|[Ee]ur)(?![\\p{L}\\p{N}-])|(?<![\\p{L}\\p{N}])EUR(?=${PRICE_AFTER})`, "gu");
+/** A text without the « EUR » of its prices, each letter in its place. */
+export const withoutCurrency = (text: string) => (/eur/iu.test(text) ? text.replace(PRICE, "   ") : text);
+
+/**
+ * How a designation is searched for an alias, `body` being its spelling as an expression: a word of its own, in capitals up
+ * to two letters (« EP » is not « ép ») and for « EUR », never the currency of a price.
+ */
+export function aliasPattern(alias: string, body: string) {
+  const word = `(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`;
+  if (alias === "EUR") return new RegExp(`(?<!${PRICE_BEFORE})${word}(?!${PRICE_AFTER})`, "gu");
+  return new RegExp(word, alias.replace(/[^A-Za-z]/g, "").length <= 2 ? "gu" : "giu");
+}
+
 /** NETWORKS without the air ducts (PIPE_NETWORK_CODES). */
 export const PIPE_NETWORKS = Object.fromEntries(PIPE_NETWORK_CODES.map((code) => [code, NETWORKS[code]])) as Record<PipeNetworkCode, KeyInfo>;
 

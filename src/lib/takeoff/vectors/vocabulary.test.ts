@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
+import { mentionsNetwork, networkOfHead, networkOfLegendText, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // A pipe's label naming its network in full (vocabulary.ts networkOfLabelName). What could go wrong, written before the tests:
 // - only the start of the label is read: a second network, a sleeve, a core drilling or a pipe to remove becomes a pipe of
@@ -24,7 +24,18 @@ describe("the network a pipe's label names in full", () => {
     expect(networks(["Eaux usées hydrocarbures DN 100", "Eaux usées / eaux vannes Ø 100", "Eaux usées / EV Ø 100", "Chauffage aller/retour DN 20", "Chauffage A/R DN 20"]))
       .toEqual({ "Eaux usées hydrocarbures DN 100": "EUH", "Eaux usées / eaux vannes Ø 100": "EUV", "Eaux usées / EV Ø 100": "EUV",
         "Chauffage aller/retour DN 20": "HW", "Chauffage A/R DN 20": "HW" });
+    expect(networks(["EUR - Acier galva DN 65", "EUR-G - Acier galva DN 65", "EURH - Fonte DN 100", "Eaux usées relevées PVC Ø 63", "Recyclage eau chaude sanitaire cuivre DN 16"])).toEqual({
+      "EUR - Acier galva DN 65": "EUR", "EUR-G - Acier galva DN 65": "EUR", "EURH - Fonte DN 100": "EUR", "Eaux usées relevées PVC Ø 63": "EUR",
+      "Recyclage eau chaude sanitaire cuivre DN 16": "RECS",
+    });
     expect(parsePipeLabel("Eau froide calorifugée DN 32")).toMatchObject({ dn: 32, notation: "DN", insulated: true });
+  });
+
+  it("never reads the currency of a price as pumped waste water", () => {
+    for (const text of ["12,50 EUR", "PU EUR HT", "EUR/ml", "Prix unitaire (EUR)", "Tube PVC DN 40, 12,50 EUR", "98,50 eur"]) {
+      expect([text, parsePipeLabel(text).network, networkOfHead(text), networkOfLegendText(text), mentionsNetwork(text)]).toEqual([text, null, null, null, false]);
+    }
+    expect(networkOfHead("Montant EUR Ø 63")?.network).toBe("EUR");
   });
 
   it("is none when a second network is written by its code, its name or a word of it, before the size or after", () => {
