@@ -136,14 +136,31 @@ function findColumns(lines: VisualLine[], range: Span, kind: PdfZoneTableKind) {
 
 const isNumeric = (column: Column) => column.role === "quantity" || column.role === "unit-price" || column.role === "total";
 const NUMBER = /^(?:[-+−] ?)?(?:\d+|\d{1,3}(?:[ .]\d{3})+)(?:[,.]\d+)?$/u;
+const MINUS = /^[-−–—]$/u;
+const ENDS_WITH_MINUS = /\d\D*[-−–—]\s*$/u;
 const MONEY = /^(?:€|EUR)\s*|\s*(?:€|EUR|HT|TTC)$/giu;
 const UNIT = /^(?:u|un|unité|unités|pce|pc|pièce|ml|m\s*l|m|m[²³23]|cm[²³23]?|mm[²³23]?|kg|g|t|h|j|jour|l|cl|dl|lot|f|fft|forfait|ens|ensemble|%)$/iu;
+
+/**
+ * Columns are split halfway between their headings: a quantity right-aligned under a left-aligned heading falls in the price
+ * column. It ends before the price's heading begins. Fragments further apart than a thousands space are separate numbers.
+ */
+function holdsStrayNumber(column: Column, tokens: ZoneToken[], height: number) {
+  const numbers: Span[] = [];
+  for (const { str, x, w, h } of tokens) {
+    if (!/\d/u.test(str)) continue;
+    const previous = numbers.at(-1);
+    if (previous && x - previous.right <= 0.35 * h) previous.right = Math.max(previous.right, x + w);
+    else numbers.push({ left: x, right: x + w });
+  }
+  return numbers.some(({ left, right }) => right < column.left - 0.2 * height || left > column.right + 1.5 * height);
+}
 
 function cellIssue(text: string, column: Column, tokens: ZoneToken[], height: number): DpgfZoneUncertainty["reason"] | undefined {
   if (!text) return undefined;
   if (isNumeric(column) || column.role === "unit") {
     const nearHeader = tokens.some(({ x, w }) => x + w >= column.left - 1.5 * height && x <= column.right + 1.5 * height);
-    if (!nearHeader) return "boundary";
+    if (!nearHeader || (isNumeric(column) && holdsStrayNumber(column, tokens, height))) return "boundary";
     if (column.role === "quantity" && !NUMBER.test(text)) return "invalid-value";
     if ((column.role === "unit-price" || column.role === "total") && !NUMBER.test(text.replace(MONEY, "").trim())) {
       return "invalid-value";
@@ -170,10 +187,19 @@ export function readDpgfZoneTable(tokens: readonly ZoneToken[], range: Span, kin
     if (line.y - lines[index].y <= 0.8 * line.height) continue;
     const cells = columns.map(() => [] as ZoneToken[]);
     const uncertainty: DpgfZoneUncertainty[] = [];
-    for (const token of line.tokens) {
-      const center = token.x + token.w / 2;
-      const column = columns.findIndex(({ min, max }) => center >= min && center < max);
+    const columnOf = ({ x, w }: ZoneToken) => columns.findIndex(({ min, max }) => x + w / 2 >= min && x + w / 2 < max);
+    for (const [index, token] of line.tokens.entries()) {
+      const column = columnOf(token);
       if (column < 0) continue;
+      // A spreadsheet can print the minus at the left edge of the cell, past the middle of the two headings or against the
+      // number before it. The amount it belongs to would read as positive.
+      const next = line.tokens[index + 1];
+      const signed = next && /\d/u.test(next.str) ? columnOf(next) : -1;
+      const alone = MINUS.test(token.str.trim()) && token.x > columns[column].right;
+      if (signed > column && isNumeric(columns[signed]) && (alone || (isNumeric(columns[column]) && ENDS_WITH_MINUS.test(token.str)))) {
+        uncertainty.push({ row: rows.length, column: signed, reason: "boundary", text: cleaned(`- ${next.str}`) });
+        if (alone) continue;
+      }
       const { min, max } = columns[column];
       const slack = isNumeric(columns[column]) ? 0 : 0.15 * token.h;
       if (token.clipped || token.x < min - slack || token.x + token.w > max + slack) {

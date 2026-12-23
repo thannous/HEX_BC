@@ -10,6 +10,7 @@ import type { OcrReply, OcrRequest, ZoneRaster } from "./pdf-zone-reader-ocr";
 import type { ZoneToken } from "./pdf-zone-reader-layout";
 import { inkToGray } from "./pdf-zone-reader-ocr-ink";
 import { cutTextMap } from "./pdf-zone-reader-ocr-map";
+import { loneMinuses } from "./pdf-zone-reader-ocr-minus";
 import { OCR_BOX_PADDING, OCR_MODELS, type OcrModelName } from "./pdf-zone-reader-ocr-models";
 
 const OCR_MAX_SIDE = 4096;
@@ -36,7 +37,8 @@ function makeCanvas({ width, height, rgba }: ZoneRaster) {
   return canvas;
 }
 
-async function recognize({ model, ...raster }: OcrRequest): Promise<ZoneToken[]> {
+async function recognize({ content, ...raster }: OcrRequest): Promise<ZoneToken[]> {
+  const model = content === "price-table" ? "v6-small" : "v5-latin";
   const [{ env }, detection, recognition, charactersDictionary] = await Promise.all([
     import("onnxruntime-web"), readModel(model, "detection"), readModel(model, "recognition"),
     readModel(model, "charactersDictionary"),
@@ -73,13 +75,14 @@ async function recognize({ model, ...raster }: OcrRequest): Promise<ZoneToken[]>
     const original = makeCanvas(raster);
     const ink = inkToGray(raster.rgba) ? makeCanvas(raster) : original;
     const results = await service.readInkInOriginalBoxes(original, ink);
-    return results.flatMap(({ text, box, confidence }) => {
+    const tokens = results.flatMap(({ text, box, confidence }): ZoneToken[] => {
       if (!text.trim() || ![box.x, box.y, box.width, box.height].every(Number.isFinite) || !(box.width > 0) || !(box.height > 0)) {
         return [];
       }
       const clipped = box.x < 1 || box.y < 1 || box.x + box.width > raster.width - 1 || box.y + box.height > raster.height - 1;
       return [{ str: text, x: box.x, y: box.y + box.height, w: box.width, h: box.height, confidence, clipped }];
     });
+    return content === "price-table" ? [...tokens, ...loneMinuses(raster, tokens)] : tokens;
   } finally {
     await service.destroy();
   }

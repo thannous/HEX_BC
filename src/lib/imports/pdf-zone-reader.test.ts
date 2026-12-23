@@ -72,6 +72,29 @@ describe("PDF DPGF selection", () => {
     });
   });
 
+  // Headings on the left of their column, numbers on the right, as a spreadsheet sets them by default.
+  const [no, designation, unit, quantity, price, total] = [20, 110, 570, 650, 830, 1060];
+  const leftHeadings = ([["N°", no, 32], ["Désignation", designation, 140], ["U", unit, 18], ["Qté", quantity, 44], ["Prix unitaire HT", price, 190],
+    ["Total HT", total, 104]] as const).map(([str, x, w]): ZoneToken => ({ str, x, w, y: 120, h: 28 }));
+  const printed = (words: Array<[string, number, number]>) => readDpgfZoneTable([...leftHeadings, ...([["1.1", no, 36], ["Lavabo", designation, 90], ["u", unit, 14],
+    ...words] as Array<[string, number, number]>).map(([str, x, w]): ZoneToken => ({ str, x, w, y: 170, h: 28 }))], { left: 0, right: 1290 });
+
+  it("never reads a quantity printed past the middle of the two headings as the price, alone or joined to it", () => {
+    expect(printed([["3", 808, 14], ["480,00", 940, 82], ["1 440,00", 1166, 108]])).toMatchObject({
+      rows: [["1.1", "Lavabo", "u", "", "", "1 440,00"]], uncertainCells: [{ row: 0, column: 4, reason: "boundary", text: "3 480,00" }] });
+    expect(printed([["3", 808, 14], ["1 440,00", 1166, 108]])).toMatchObject({
+      rows: [["1.1", "Lavabo", "u", "", "", "1 440,00"]], uncertainCells: [{ row: 0, column: 4, reason: "boundary", text: "3" }] });
+    // One number in two fragments, a thousands space apart.
+    expect(printed([["1", 806, 14], ["480,00", 828, 82]])?.rows).toEqual([["1.1", "Lavabo", "u", "", "1 480,00", ""]]);
+  });
+
+  it("asks to check the amount after a minus printed at the left edge of its cell, not after an empty cell's dash", () => {
+    const flagged = { rows: [["1.1", "Lavabo", "u", "", "", ""]], uncertainCells: [{ row: 0, column: 4, reason: "boundary", text: "- 1 250,00" }] };
+    expect(printed([["-", 706, 9], ["1 250,00", 925, 108]])).toMatchObject(flagged);
+    expect(printed([["1,00 -", 658, 74], ["1 250,00", 925, 108]])?.uncertainCells).toContainEqual(flagged.uncertainCells[0]);
+    expect(printed([["-", 668, 9], ["1 250,00", 925, 108]])?.rows).toEqual([["1.1", "Lavabo", "u", "", "1 250,00", ""]]);
+  });
+
   // A DPGF prints the designer's quantity beside an empty one for the bidder (« Q », « Q. Ent »), or a unit price per
   // nature (« PU fourniture », « PU pose »): a heading that repeated a role was no heading, and the table unreadable.
   it("reads a heading with the designer's quantity and the bidder's, each in its own column", () => {
