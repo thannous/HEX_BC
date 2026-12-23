@@ -177,10 +177,10 @@ function runsOf(group: Group): { runs: CadRun[]; axes: boolean; single: boolean 
   for (const [{ from, to }, { nearest, sides }] of beside) frequency.set(slot(nearest), (frequency.get(slot(nearest)) ?? 0) + (to - from) * (sides.size === 1 ? 1 : INNER));
   const often = (gap: number) => frequency.get(slot(gap)) ?? 0;
   rest.sort((p, q) => often(q.gap) - often(p.gap) || p.gap - q.gap);
-  let paired = 0;
+  let paired = 0, widest = 0;
   for (const { a, b, gap } of rest) {
     const length = take([a, b], group.flexible ? 0 : gap / 2);
-    if (length > 0) { add(sizeOf(gap, group.kind), length); paired += length; }
+    if (length > 0) { add(sizeOf(gap, group.kind), length); paired += length; widest = Math.max(widest, gap); }
   }
 
   // Hardly anything goes by two: a run is one line here, of the length it is drawn.
@@ -196,6 +196,10 @@ function runsOf(group: Group): { runs: CadRun[]; axes: boolean; single: boolean 
   // Under five centimetres in all, two marks that happen to run side by side.
   if (measured > 1) for (const [size, length] of bySize) if (length < 0.05) bySize.delete(size);
   if (unsure > 0.05) bySize.set(null, unsure);
+  // A line that nothing goes along is no edge: a run drawn by one line among the others. The stroke that closes a run at
+  // its end is alone too, and as long as the run is wide.
+  const alone = lengthOf(segments.filter((segment) => !axes.has(segment) && !beside.has(segment) && segment.to - segment.from > Math.max(LONGEST_MARK, 1.05 * widest)));
+  if (alone > 0) add(group.size, alone);
   return { runs: [...bySize].map(([size, length]) => ({ ...own(group), size, length })), axes: axes.size > 0, single: false };
 }
 

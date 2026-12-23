@@ -68,6 +68,14 @@ describe("cadNetworks", () => {
     expect(read(["Tuyau EU DN100"], edges("Tuyau EU DN100", [0, 0], [6000, 0], 114.3))).toMatchObject([{ size: 114.3, length: 6 }]);
   });
 
+  it("keeps the runs drawn by one line among those drawn by their edges, not the short ends", () => {
+    const plan = (on: string) => [...edges(on, [0, 0], [6000, 0], 114.3), line(on, 0, 5000, 6000, 5000), line(on, 6000, -57.15, 6000, 57.15)];
+    expect(read(["Tuyau EU DN100"], plan("Tuyau EU DN100"))).toMatchObject([{ size: 100, length: 6 }, { size: 114.3, length: 6 }]);
+    expect(read(["Tuyau EU"], plan("Tuyau EU"))).toMatchObject([{ size: 114.3, length: 6 }, { size: null, length: 6 }]);
+    const duct = "Gaine-Désenfumage";
+    expect(read([duct], [...edges(duct, [0, 0], [6000, 0], 1100), line(duct, 6000, -550, 6000, 550)])).toMatchObject([{ size: 1100, length: 6 }]);
+  });
+
   it("leaves out a layer that only marks risers where the others draw their edges and their axis", () => {
     const layers = ["Canalisation-EFS", "CanalisationEFS", "CanalisationEP"];
     expect(read(layers, [...edges("Canalisation-EFS", [0, 0], [6000, 0], 42.4), line("CanalisationEFS", 0, 0, 6000, 0), line("CanalisationEP", 0, 900, 90, 990), line("CanalisationEP", 0, 990, 90, 900)]))
