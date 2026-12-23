@@ -12,6 +12,8 @@ import {
   readJsonStringArray,
 } from "@/lib/estimates/generated-ouvrage-evidence";
 import { readEstimateDraftAiOptions } from "@/lib/estimates/draft-ai-generation";
+import { pickStringArray } from "@/lib/estimates/draft-ai-shared";
+import { normalizeSectionTitleKey } from "@/lib/estimates/estimate-structure-draft";
 import { normalizeGeneratedOuvrageParent } from "@/lib/estimates/generated-ouvrage-parent";
 import {
   assertDraftStatus,
@@ -53,11 +55,12 @@ import { resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { StructuredAiError, structuredAiFailureMessage } from "@/lib/ai/structured-ai-diagnostic";
 import type { Database, Json } from "@/types/database";
-import { toNonEmptyString } from "@/lib/value-guards";
+import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 import { mapFragmentKindToCandidateSourceType, toJson } from "@/lib/estimates/generated-ouvrage-provenance";
 
 type Supabase = SupabaseClient<Database>;
 type CandidateSourceInsert = Database["public"]["Tables"]["estimate_generated_ouvrage_candidate_sources"]["Insert"];
+type Row<T extends keyof Database["public"]["Tables"]> = Database["public"]["Tables"][T]["Row"];
 type JsonRecord = Record<string, unknown>;
 type EstimateStatus = Database["public"]["Enums"]["estimate_status"];
 type AuthenticatedContext = Awaited<ReturnType<typeof getAuthenticatedContext>>;
@@ -84,90 +87,33 @@ type VersionAccessRow = {
   estimate_projects: EmbeddedProjectAccess | EmbeddedProjectAccess[] | null;
 };
 
-type GeneratedOuvrageDraftRow = {
-  id: string;
-  created_at: string;
-  updated_at: string;
-  tenant_id: string;
-  project_id: string;
-  target_version_id: string;
-  created_by: string;
+type GeneratedOuvrageDraftRow = Omit<
+  Row<"estimate_generated_ouvrage_drafts">,
+  "source_kind" | "status"
+> & {
   source_kind: GeneratedOuvrageInputSourceKind;
-  preferred_lot_id: string | null;
   status: GeneratedOuvrageDraftStatus;
-  summary: Json;
-  generation_metadata: Json;
-  applied_at: string | null;
 };
 
-type GeneratedOuvrageSourceFragmentRow = {
-  id: string;
-  created_at: string;
-  updated_at: string;
-  tenant_id: string;
-  project_id: string;
-  draft_id: string;
-  fragment_order: number;
+type GeneratedOuvrageSourceFragmentRow = Omit<
+  Row<"estimate_generated_ouvrage_source_fragments">,
+  "source_kind" | "status"
+> & {
   source_kind: GeneratedOuvrageFragmentKind;
   status: GeneratedOuvrageFragmentStatus;
-  label: string;
-  excerpt: string;
-  normalized_excerpt: string;
-  source_document_id: string | null;
-  source_file_name: string | null;
-  source_page_from: number | null;
-  source_page_to: number | null;
-  selection_label: string | null;
-  cctp_section_ref: string | null;
-  metadata: Json;
 };
 
-type GeneratedOuvrageCandidateRow = {
-  id: string;
-  created_at: string;
-  updated_at: string;
-  tenant_id: string;
-  project_id: string;
-  target_version_id: string;
-  draft_id: string;
-  candidate_order: number;
-  suggested_lot_id: string | null;
-  lot_label: string | null;
-  designation: string;
-  normalized_designation: string;
-  unit: string | null;
-  quantity: number | null;
-  confidence: number;
+type GeneratedOuvrageCandidateRow = Omit<
+  Row<"estimate_generated_ouvrage_candidates">,
+  "ai_status" | "resolution_status"
+> & {
   ai_status: GeneratedOuvrageCandidateAiStatus;
   resolution_status: GeneratedOuvrageCandidateResolutionStatus;
-  reasoning: string | null;
-  metadata: Json;
 };
 
-type GeneratedOuvrageCandidateSourceRow = {
-  id: string;
-  created_at: string;
-  tenant_id: string;
-  draft_id: string;
-  candidate_id: string;
-  source_fragment_id: string;
-  source_rank: number;
-  rationale: string | null;
-  metadata: Json;
-};
+type GeneratedOuvrageCandidateSourceRow = Row<"estimate_generated_ouvrage_candidate_sources">;
 
-type GeneratedOuvrageApplicationRow = {
-  id: string;
-  created_at: string;
-  updated_at: string;
-  tenant_id: string;
-  draft_id: string;
-  candidate_id: string;
-  target_version_id: string;
-  estimate_item_id: string;
-  applied_by: string | null;
-  applied_payload: Json;
-};
+type GeneratedOuvrageApplicationRow = Row<"estimate_generated_ouvrage_applications">;
 
 type GeneratedOuvrageSubdetailDraftStatus =
   | "pending_review"
@@ -187,63 +133,26 @@ type GeneratedOuvrageReviewedCandidateSnapshot = {
   quantity: number | null;
 };
 
-type GeneratedOuvrageSubdetailDraftRow = {
-  id: string;
-  created_at: string;
-  updated_at: string;
-  tenant_id: string;
-  project_id: string;
-  target_version_id: string;
-  draft_id: string;
-  parent_work_id: string;
-  created_by: string;
+type GeneratedOuvrageSubdetailDraftRow = Omit<
+  Row<"estimate_generated_ouvrage_subdetail_drafts">,
+  "status"
+> & {
   status: GeneratedOuvrageSubdetailDraftStatus;
-  summary: Json;
-  generation_metadata: Json;
-  applied_at: string | null;
 };
 
-type GeneratedOuvrageSubdetailItemRow = {
-  id: string;
-  created_at: string;
-  updated_at: string;
-  tenant_id: string;
-  project_id: string;
-  draft_id: string;
-  subdetail_id: string;
-  parent_work_id: string;
-  source_fragment_id: string | null;
-  component_order: number;
+type GeneratedOuvrageSubdetailItemRow = Omit<
+  Row<"estimate_generated_ouvrage_subdetail_items">,
+  "status" | "cost_type"
+> & {
   status: GeneratedOuvrageSubdetailItemStatus;
   cost_type: GeneratedOuvrageSubdetailCostType;
-  designation: string;
-  unit: string | null;
-  quantity: number;
-  unit_cost_ht_cents: number;
-  loss_coeff_bp: number;
-  yield_value: number | null;
-  yield_unit: string | null;
-  confidence: number;
-  source_label: string | null;
-  facts: Json;
-  hypotheses: Json;
-  inferences: Json;
-  metadata: Json;
 };
 
-type GeneratedOuvrageSubdetailItemSourceRow = {
-  id: string;
-  created_at: string;
-  tenant_id: string;
-  draft_id: string;
-  subdetail_id: string;
-  parent_work_id: string;
-  component_id: string;
-  source_fragment_id: string;
-  source_rank: number;
+type GeneratedOuvrageSubdetailItemSourceRow = Omit<
+  Row<"estimate_generated_ouvrage_subdetail_item_sources">,
+  "evidence_kind"
+> & {
   evidence_kind: GeneratedOuvrageEvidenceKind;
-  note: string | null;
-  metadata: Json;
 };
 
 type AffaireBriefRow = {
@@ -257,20 +166,6 @@ type AffaireBriefRow = {
   assumptions: unknown;
   vigilance_points: unknown;
   missing_elements: unknown;
-};
-
-type EstimateTemplateSummaryRow = {
-  id: string;
-  name: string;
-  description: string | null;
-  updated_at: string;
-};
-
-type EstimateAssemblySummaryRow = {
-  id: string;
-  name: string;
-  description: string | null;
-  updated_at: string;
 };
 
 type LaborRoleSummaryRow = {
@@ -442,8 +337,6 @@ const generatedOuvrageSubdetailFetchInputSchema = z.object({
   draftLockSessionId: z.string().uuid().optional(),
 });
 
-const generatedOuvrageInsertCandidateSchema = generatedOuvrageAcceptedCandidateSchema;
-
 const generatedOuvrageInsertInputSchema = z.object({
   versionId: z.string().uuid("versionId invalide."),
   draftId: z.string().uuid("draftId invalide."),
@@ -451,7 +344,7 @@ const generatedOuvrageInsertInputSchema = z.object({
   operationKey: z.string().uuid().transform((value) => value.toLowerCase()),
   expectedUpdatedAt: z.string().refine((value) => Number.isFinite(Date.parse(value))),
   acceptedCandidates: z
-    .array(generatedOuvrageInsertCandidateSchema)
+    .array(generatedOuvrageAcceptedCandidateSchema)
     .min(1, "Au moins un ouvrage doit être sélectionné.")
     .max(MAX_CANDIDATES, `Maximum ${MAX_CANDIDATES} ouvrages par insertion.`),
 });
@@ -751,26 +644,14 @@ function normalizeText(value: string, maxLength?: number) {
   return trimmed;
 }
 
-function normalizeReviewedCandidateSnapshot(input: {
-  designation: string;
-  unit: unknown;
-  quantity: unknown;
-}): GeneratedOuvrageReviewedCandidateSnapshot {
-  return normalizeGeneratedOuvrageParent(input);
-}
-
 function readReviewedCandidateSnapshot(value: unknown) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  const record = asRecord(value);
+  const designation = toNonEmptyString(record?.designation);
+  if (!record || !designation) {
     return null;
   }
 
-  const record = value as JsonRecord;
-  const designation = toNonEmptyString(record.designation);
-  if (!designation) {
-    return null;
-  }
-
-  return normalizeReviewedCandidateSnapshot({
+  return normalizeGeneratedOuvrageParent({
     designation,
     unit: record.unit,
     quantity: record.quantity,
@@ -802,27 +683,6 @@ function normalizeMultilineText(value: string, maxLength?: number) {
 
 function normalizeDesignation(value: string) {
   return normalizeText(value).toLowerCase();
-}
-
-function normalizeSectionTitle(value: string | null | undefined) {
-  const normalized = toNonEmptyString(value);
-  if (!normalized) {
-    return "section";
-  }
-
-  return normalized
-    .normalize("NFD")
-    .replace(/\p{Diacritic}+/gu, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
-}
-
-function pickStringArray(value: unknown) {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((entry) => toNonEmptyString(entry))
-    .filter((entry): entry is string => Boolean(entry));
 }
 
 const GENERATED_OUVRAGE_VERSION_ACCESS: VersionAccessQuery = {
@@ -985,6 +845,21 @@ async function loadHistoricalFragments(input: {
   }
 }
 
+function toLibraryFragment(
+  row: { name: string; description: string | null },
+  label: string,
+  metadata: JsonRecord
+): SourceFragmentSeed {
+  return {
+    sourceKind: "library",
+    label,
+    excerpt: [normalizeText(row.name, 180), toNonEmptyString(row.description)]
+      .filter((value): value is string => Boolean(value))
+      .join(" | "),
+    metadata,
+  };
+}
+
 async function loadLibraryFragments(input: {
   supabase: Supabase;
   tenantId: string;
@@ -1009,35 +884,16 @@ async function loadLibraryFragments(input: {
         .limit(LIBRARY_FRAGMENT_LIMIT),
     ]);
 
-    const fragments: SourceFragmentSeed[] = [];
-
-    if (!templateResult.error && templateResult.data) {
-      for (const row of templateResult.data as EstimateTemplateSummaryRow[]) {
-        fragments.push({
-          sourceKind: "library",
-          label: "Template de devis",
-          excerpt: [normalizeText(row.name, 180), toNonEmptyString(row.description)]
-            .filter((value): value is string => Boolean(value))
-            .join(" | "),
-          metadata: { templateId: row.id },
-        });
-      }
-    }
-
-    if (!assemblyResult.error && assemblyResult.data) {
-      for (const row of assemblyResult.data as EstimateAssemblySummaryRow[]) {
-        fragments.push({
-          sourceKind: "library",
-          label: "Ouvrage",
-          excerpt: [normalizeText(row.name, 180), toNonEmptyString(row.description)]
-            .filter((value): value is string => Boolean(value))
-            .join(" | "),
-          metadata: { assemblyId: row.id },
-        });
-      }
-    }
-
-    return fragments.slice(0, LIBRARY_FRAGMENT_LIMIT);
+    const templates = templateResult.error ? [] : templateResult.data ?? [];
+    const assemblies = assemblyResult.error ? [] : assemblyResult.data ?? [];
+    return [
+      ...templates.map((row) =>
+        toLibraryFragment(row, "Template de devis", { templateId: row.id })
+      ),
+      ...assemblies.map((row) =>
+        toLibraryFragment(row, "Ouvrage", { assemblyId: row.id })
+      ),
+    ].slice(0, LIBRARY_FRAGMENT_LIMIT);
   } catch {
     return [];
   }
@@ -1125,6 +981,21 @@ async function buildSourceFragmentSeeds(input: {
   return Array.from(deduped.values()).slice(0, 20);
 }
 
+/** A write whose call fails may have reached the database: its outcome is unknown, not refused. */
+async function callOuvrageRpc<T>(
+  write: boolean,
+  call: () => PromiseLike<{ data: T; error: { code?: string; message?: string } | null }>
+): Promise<T> {
+  let response;
+  try {
+    response = await call();
+  } catch {
+    throw write ? generatedOuvrageOutcomeUnknown() : generatedOuvrageReadUnavailable();
+  }
+  if (response.error) throw generatedOuvrageRpcError(response.error, write);
+  return response.data;
+}
+
 async function closeGeneratedOuvrageGeneration(input: {
   supabase: Supabase;
   versionId: string;
@@ -1132,18 +1003,14 @@ async function closeGeneratedOuvrageGeneration(input: {
   draftLockSessionId: string;
   mode: "complete" | "failed";
 }) {
-  let response;
-  try {
-    response = await input.supabase.rpc("close_generated_ouvrage_generation", {
-      p_version_id: input.versionId, p_draft_id: input.draftId,
-      p_draft_lock_session_id: input.draftLockSessionId, p_mode: input.mode,
-    });
-  } catch { throw generatedOuvrageOutcomeUnknown(); }
-  if (response.error) throw generatedOuvrageRpcError(response.error, true);
+  const data = await callOuvrageRpc(true, () => input.supabase.rpc("close_generated_ouvrage_generation", {
+    p_version_id: input.versionId, p_draft_id: input.draftId,
+    p_draft_lock_session_id: input.draftLockSessionId, p_mode: input.mode,
+  }));
   const parsed = z.object({ ok: z.literal(true), versionId: z.string().uuid(),
     draftId: z.string().uuid(), status: z.enum(["pending", "discarded"]),
     discardedDraftIds: z.array(z.string().uuid()),
-  }).strict().safeParse(response.data);
+  }).strict().safeParse(data);
   if (!parsed.success || parsed.data.versionId !== input.versionId || parsed.data.draftId !== input.draftId ||
     new Set(parsed.data.discardedDraftIds).size !== parsed.data.discardedDraftIds.length ||
     (input.mode === "complete" ? parsed.data.status !== "pending" || parsed.data.discardedDraftIds.includes(input.draftId)
@@ -1469,46 +1336,19 @@ function buildDraftSummary(
   );
 }
 
-function deriveDraftStatus(input: {
-  candidates: GeneratedOuvrageCandidateRow[];
-  applications: GeneratedOuvrageApplicationRow[];
-}): GeneratedOuvrageDraftStatus {
-  const pendingCount = input.candidates.filter(
-    (candidate) => candidate.resolution_status === "pending"
-  ).length;
-
-  if (input.applications.length === 0) {
-    return pendingCount === 0 ? "discarded" : "pending";
-  }
-
-  return pendingCount === 0 ? "applied" : "partially_applied";
-}
-
 async function updateDraftProjection(input: {
   supabase: Supabase;
   draft: GeneratedOuvrageDraftRow;
   candidates: GeneratedOuvrageCandidateRow[];
-  applications: GeneratedOuvrageApplicationRow[];
-  generationMetadata?: JsonRecord;
+  generationMetadata: JsonRecord;
 }) {
-  const summary = buildDraftSummary(input.candidates);
-  const nextStatus = deriveDraftStatus({
-    candidates: input.candidates,
-    applications: input.applications,
-  });
-
+  const hasPending = input.candidates.some((candidate) => candidate.resolution_status === "pending");
   const payload: Database["public"]["Tables"]["estimate_generated_ouvrage_drafts"]["Update"] = {
-    status: nextStatus,
-    summary: toJson(summary),
-    applied_at:
-      nextStatus === "applied" || nextStatus === "partially_applied"
-        ? input.draft.applied_at ?? new Date().toISOString()
-        : null,
+    status: hasPending ? "pending" : "discarded",
+    summary: toJson(buildDraftSummary(input.candidates)),
+    applied_at: null,
+    generation_metadata: toJson(input.generationMetadata),
   };
-
-  if (input.generationMetadata) {
-    payload.generation_metadata = toJson(input.generationMetadata);
-  }
 
   const { data, error } = await input.supabase
     .from("estimate_generated_ouvrage_drafts")
@@ -1526,10 +1366,7 @@ async function updateDraftProjection(input: {
 
 async function logEstimateVersionEventIfPossible(input: {
   versionId: string;
-  eventType:
-    | "generated_ouvrage_draft_created"
-    | "generated_ouvrage_inserted"
-    | "generated_ouvrage_discarded";
+  eventType: "generated_ouvrage_draft_created";
   actorUserId: string | null;
   metadata: JsonRecord;
 }) {
@@ -1619,7 +1456,6 @@ function buildGeneratedOuvrageEstimateItemMapping(input: {
   const laborTrace: GeneratedOuvrageEstimateItemLaborTrace[] = [];
 
   for (const component of input.components) {
-    if (component.status === "rejected") continue;
     const current = breakdownByType.get(component.costType);
     const nextEntry: GeneratedOuvrageEstimateItemCostBreakdown = {
       costType: component.costType,
@@ -1662,23 +1498,19 @@ function buildGeneratedOuvrageEstimateItemMapping(input: {
       ? Math.round(totalDsCents / input.parentQuantity)
       : totalDsCents;
 
+  const base = {
+    source: "generated_ouvrage_subdetail_review" as const,
+    unitPriceHtCents,
+    totalDsCents,
+    nonLaborDsCents,
+    laborDsCents,
+    costBreakdown,
+    laborTrace,
+  };
+  const noRole = { laborRoleId: null, laborRoleName: null, laborRoleHourlyRateCents: null };
+
   if (laborTrace.length === 0) {
-    return {
-      source: "generated_ouvrage_subdetail_review",
-      mode: "no_labor",
-      unitPriceHtCents,
-      hMo: 0,
-      kFo: 1,
-      kMo: 1,
-      laborRoleId: null,
-      laborRoleName: null,
-      laborRoleHourlyRateCents: null,
-      totalDsCents,
-      nonLaborDsCents,
-      laborDsCents,
-      costBreakdown,
-      laborTrace,
-    };
+    return { ...base, ...noRole, mode: "no_labor", hMo: 0, kFo: 1, kMo: 1 };
   }
 
   if (input.laborRole) {
@@ -1687,39 +1519,18 @@ function buildGeneratedOuvrageEstimateItemMapping(input: {
     const moBaseCents = hMo * input.laborRole.hourlyRateCents;
 
     return {
-      source: "generated_ouvrage_subdetail_review",
+      ...base,
       mode: input.laborRole.hourlyRateCents > 0 ? "legacy_labor_allocated" : "labor_hours_role_without_rate",
-      unitPriceHtCents,
       hMo,
       kFo: foBaseCents > 0 ? nonLaborDsCents / foBaseCents : 0,
       kMo: moBaseCents > 0 ? laborDsCents / moBaseCents : 0,
       laborRoleId: input.laborRole.id,
       laborRoleName: input.laborRole.name,
       laborRoleHourlyRateCents: input.laborRole.hourlyRateCents,
-      totalDsCents,
-      nonLaborDsCents,
-      laborDsCents,
-      costBreakdown,
-      laborTrace,
     };
   }
 
-  return {
-    source: "generated_ouvrage_subdetail_review",
-    mode: "labor_hours_only",
-    unitPriceHtCents,
-    hMo,
-    kFo: 1,
-    kMo: 0,
-    laborRoleId: null,
-    laborRoleName: null,
-    laborRoleHourlyRateCents: null,
-    totalDsCents,
-    nonLaborDsCents,
-    laborDsCents,
-    costBreakdown,
-    laborTrace,
-  };
+  return { ...base, ...noRole, mode: "labor_hours_only", hMo, kFo: 1, kMo: 0 };
 }
 
 function formatConfidenceLabel(value: number) {
@@ -1740,11 +1551,9 @@ function computeComponentDsCents(input: {
   return Math.round(effectiveQuantity * effectiveUnitCost * lossMultiplier);
 }
 
-function mapSubdetailSource(
-  fragment: GeneratedOuvrageSourceFragmentRow,
-  evidenceKind: GeneratedOuvrageEvidenceKind,
-  note: string | null
-): GeneratedOuvrageSubdetailSource {
+function candidateSourceFromFragment(
+  fragment: GeneratedOuvrageSourceFragmentRow
+): GeneratedOuvrageCandidateSource {
   return {
     sourceFragmentId: fragment.id,
     sourceDocumentId: fragment.source_document_id,
@@ -1755,9 +1564,15 @@ function mapSubdetailSource(
     sourcePageFrom: fragment.source_page_from,
     sourcePageTo: fragment.source_page_to,
     selectionLabel: fragment.selection_label,
-    evidenceKind,
-    note,
   };
+}
+
+function mapSubdetailSource(
+  fragment: GeneratedOuvrageSourceFragmentRow,
+  evidenceKind: GeneratedOuvrageEvidenceKind,
+  note: string | null
+): GeneratedOuvrageSubdetailSource {
+  return { ...candidateSourceFromFragment(fragment), evidenceKind, note };
 }
 
 function mapCandidateSourceToSubdetailSource(
@@ -1935,25 +1750,6 @@ function buildGeneratedOuvrageSubdetailSummary(input: {
   };
 }
 
-function inferLaborQuantity(input: {
-  unit: string | null;
-  parentQuantity: number | null;
-  yieldValue: number | null;
-}) {
-  const unit = toNonEmptyString(input.unit)?.toLowerCase();
-  if (input.yieldValue && input.parentQuantity !== null) {
-    return multiplyToStoredEstimateNumeric(toStoredEstimateNumeric(input.parentQuantity, 3), toStoredEstimateNumeric(input.yieldValue, 3), 3);
-  }
-
-  if (unit === "m2" || unit === "m3" || unit === "ml" || unit === "m") {
-    return 1;
-  }
-
-  return input.parentQuantity !== null
-    ? Math.max(multiplyToStoredEstimateNumeric(toStoredEstimateNumeric(input.parentQuantity, 3), 0.25, 3), 1)
-    : 1;
-}
-
 function generateInitialSubdetailComponents(input: {
   candidate: GeneratedOuvrageCandidateRow;
   candidateSources: GeneratedOuvrageCandidateSource[];
@@ -2009,12 +1805,14 @@ function generateInitialSubdetailComponents(input: {
     ),
   ].slice(0, 6);
 
-  const laborYieldValue = profile.yieldUnit.startsWith("h/") ? profile.yieldValue : 0.5;
-  const laborQuantity = inferLaborQuantity({
-    unit: effectiveUnit,
-    parentQuantity: input.candidate.quantity,
-    yieldValue: laborYieldValue,
-  });
+  // A profile's yield is always in hours per unit of the parent.
+  const laborQuantity = input.candidate.quantity === null
+    ? 1
+    : multiplyToStoredEstimateNumeric(
+        toStoredEstimateNumeric(input.candidate.quantity, 3),
+        toStoredEstimateNumeric(profile.yieldValue, 3),
+        3
+      );
 
   const components: GeneratedOuvrageSubdetailComponent[] = [
     {
@@ -2099,16 +1897,13 @@ function generateInitialSubdetailComponents(input: {
         ),
       ],
     },
-  ];
-
-  if (profile.equipment > 0) {
-    components.push({
+    {
       componentId: randomUUID(),
       status: "suggested",
       rejectedFromStatus: null,
       costType: "equipment",
       designation: `Matériel de pose - ${input.candidate.designation}`,
-      unit: effectiveUnit === "u" ? "u" : effectiveUnit,
+      unit: effectiveUnit,
       quantity: roundQuantity(Math.max(quantity * 0.05, 1)),
       unitCostHtCents: profile.equipment,
       lossCoeffBp: 0,
@@ -2136,8 +1931,8 @@ function generateInitialSubdetailComponents(input: {
           "Référence interne indicative"
         )
       ),
-    });
-  }
+    },
+  ];
 
   return {
     components,
@@ -2418,17 +2213,7 @@ function normalizeDraftResult(loaded: DraftLoaded): GeneratedOuvrageDraftResult 
         .filter(
           (fragment): fragment is GeneratedOuvrageSourceFragmentRow => Boolean(fragment)
         )
-        .map((fragment) => ({
-          sourceFragmentId: fragment.id,
-          sourceDocumentId: fragment.source_document_id,
-          type: mapFragmentKindToCandidateSourceType(fragment.source_kind),
-          label: fragment.label,
-          excerpt: fragment.excerpt,
-          sourceFileName: fragment.source_file_name,
-          sourcePageFrom: fragment.source_page_from,
-          sourcePageTo: fragment.source_page_to,
-          selectionLabel: fragment.selection_label,
-        })),
+        .map(candidateSourceFromFragment),
     })),
   };
 }
@@ -2447,14 +2232,10 @@ type GeneratedOuvrageReviewSnapshot = {
 async function readGeneratedOuvrageReview(context: AuthenticatedContext, input: {
   versionId: string; draftId: string; candidateId: string;
 }): Promise<GeneratedOuvrageReviewSnapshot> {
-  let response;
-  try {
-    response = await context.supabase.rpc("read_generated_ouvrage_review", {
-      p_version_id: input.versionId, p_draft_id: input.draftId, p_candidate_id: input.candidateId,
-    });
-  } catch { throw generatedOuvrageReadUnavailable(); }
-  if (response.error) throw generatedOuvrageRpcError(response.error, false);
-  return parseGeneratedOuvrageReview(response.data, { ...input, tenantId: context.tenantId,
+  const data = await callOuvrageRpc(false, () => context.supabase.rpc("read_generated_ouvrage_review", {
+    p_version_id: input.versionId, p_draft_id: input.draftId, p_candidate_id: input.candidateId,
+  }));
+  return parseGeneratedOuvrageReview(data, { ...input, tenantId: context.tenantId,
     actorId: context.userId }) as unknown as GeneratedOuvrageReviewSnapshot;
 }
 
@@ -2465,7 +2246,7 @@ function reviewedResult(snapshot: GeneratedOuvrageReviewSnapshot) {
       items: snapshot.items, itemSources: snapshot.itemSources, fragments: snapshot.fragments }),
     reviewedCandidate: readReviewedCandidateSnapshot(
       (snapshot.subdetailDraft.generation_metadata as JsonRecord | null)?.reviewed_candidate
-    ) ?? normalizeReviewedCandidateSnapshot(snapshot.candidate),
+    ) ?? normalizeGeneratedOuvrageParent(snapshot.candidate),
   };
 }
 
@@ -2480,18 +2261,14 @@ async function persistGeneratedOuvrageSubdetail(input: {
     pricing_source: input.summary.pricingSource, risk_signals: input.summary.riskSignals,
     facts: input.summary.facts, hypotheses: input.summary.hypotheses, inferences: input.summary.inferences,
     margin_multiplier: input.generationMetadata.margin_multiplier ?? null };
-  let response;
+  const data = await callOuvrageRpc(true, () => input.context.supabase.rpc("persist_generated_ouvrage_review", {
+    p_version_id: input.versionId, p_draft_id: input.draftId, p_candidate_id: input.candidateId,
+    p_draft_lock_session_id: input.draftLockSessionId, p_expected_review_token: input.expectedReviewToken,
+    p_review: { status: input.status, summary, generation_metadata: input.generationMetadata,
+      components: input.components } as Json,
+  }));
   try {
-    response = await input.context.supabase.rpc("persist_generated_ouvrage_review", {
-      p_version_id: input.versionId, p_draft_id: input.draftId, p_candidate_id: input.candidateId,
-      p_draft_lock_session_id: input.draftLockSessionId, p_expected_review_token: input.expectedReviewToken,
-      p_review: { status: input.status, summary, generation_metadata: input.generationMetadata,
-        components: input.components } as Json,
-    });
-  } catch { throw generatedOuvrageOutcomeUnknown(); }
-  if (response.error) throw generatedOuvrageRpcError(response.error, true);
-  try {
-    return parseGeneratedOuvrageReview(response.data, { versionId: input.versionId, draftId: input.draftId,
+    return parseGeneratedOuvrageReview(data, { versionId: input.versionId, draftId: input.draftId,
       candidateId: input.candidateId, tenantId: input.context.tenantId,
       actorId: input.context.userId }) as unknown as GeneratedOuvrageReviewSnapshot;
   } catch { throw generatedOuvrageOutcomeUnknown(); }
@@ -2715,7 +2492,6 @@ export async function generateOuvragesFromText(
       supabase,
       draft,
       candidates,
-      applications: [],
       generationMetadata: {
         ...generation.metadata,
         source_fragment_count: fragments.length,
@@ -2984,7 +2760,7 @@ export async function fetchGeneratedOuvrageSubdetailDraft(
     draftId: parsed.draftId, candidateId: parsed.candidateId, draftLockSessionId: parsed.draftLockSessionId,
     expectedReviewToken: null, status: "pending_review", summary,
     generationMetadata: { ...generated.generationMetadata, margin_multiplier: version.margin_multiplier ?? null,
-      reviewed_candidate: normalizeReviewedCandidateSnapshot(candidate) },
+      reviewed_candidate: normalizeGeneratedOuvrageParent(candidate) },
     components: generated.components.map((component) => generatedOuvrageSubdetailComponentInputSchema.parse({ ...component,
       // Initial heuristic identifiers are not persisted component identities.
       componentId: null,
@@ -3078,7 +2854,6 @@ export async function updateGeneratedOuvrageSubdetailDraft(
   if (candidate.resolution_status !== "pending") {
     throw conflict("Le sous-détail n'est éditable que tant que l'ouvrage parent est en attente.", undefined, "EST383_CANDIDATE_NOT_PENDING");
   }
-  const existing = { draft: snapshot.subdetailDraft };
   const normalizedComponents = normalizeGeneratedOuvrageReviewComponents(parsed.components, snapshot);
   if (parsed.markReviewed && normalizedComponents.every((component) => component.status === "rejected")) {
     throw conflict("Aucun composant n'est retenu. Enregistrez les décisions ou rétablissez un composant avant de valider cet ouvrage.", undefined, "GENERATED_OUVRAGE_INVALID_INPUT");
@@ -3125,32 +2900,19 @@ export async function updateGeneratedOuvrageSubdetailDraft(
     marginMultiplier: version.margin_multiplier,
   });
 
-  const generationMetadata =
-    existing.draft?.generation_metadata && typeof existing.draft.generation_metadata === "object"
-      ? {
-          ...(existing.draft.generation_metadata as JsonRecord),
-          margin_multiplier: version.margin_multiplier ?? null,
-          last_reviewed_at: new Date().toISOString(),
-          reviewed_candidate: normalizeReviewedCandidateSnapshot({
-            designation:
-              parsed.reviewedCandidate?.designation ?? candidate.designation,
-            unit: parsed.reviewedCandidate?.unit ?? candidate.unit,
-            quantity:
-              parsed.reviewedCandidate?.quantity ?? candidate.quantity,
-          }),
-        }
-      : {
-          generator: "review_update",
-          margin_multiplier: version.margin_multiplier ?? null,
-          last_reviewed_at: new Date().toISOString(),
-          reviewed_candidate: normalizeReviewedCandidateSnapshot({
-            designation:
-              parsed.reviewedCandidate?.designation ?? candidate.designation,
-            unit: parsed.reviewedCandidate?.unit ?? candidate.unit,
-            quantity:
-              parsed.reviewedCandidate?.quantity ?? candidate.quantity,
-          }),
-        };
+  const previousMetadata = snapshot.subdetailDraft?.generation_metadata;
+  const generationMetadata = {
+    ...(previousMetadata && typeof previousMetadata === "object"
+      ? (previousMetadata as JsonRecord)
+      : { generator: "review_update" }),
+    margin_multiplier: version.margin_multiplier ?? null,
+    last_reviewed_at: new Date().toISOString(),
+    reviewed_candidate: normalizeGeneratedOuvrageParent({
+      designation: parsed.reviewedCandidate?.designation ?? candidate.designation,
+      unit: parsed.reviewedCandidate?.unit ?? candidate.unit,
+      quantity: parsed.reviewedCandidate?.quantity ?? candidate.quantity,
+    }),
+  };
 
   const persisted = await persistGeneratedOuvrageSubdetail({
     context, versionId: parsed.versionId, draftId: parsed.draftId, candidateId: parsed.candidateId,
@@ -3162,16 +2924,12 @@ export async function updateGeneratedOuvrageSubdetailDraft(
 }
 
 async function lookupGeneratedOuvrageReceipt(context: AuthenticatedContext, versionId: string, operationKey: string) {
-  let response;
+  const data = await callOuvrageRpc(false, () => context.supabase.rpc("get_generated_ouvrage_application_receipt", {
+    p_version_id: versionId, p_operation_key: operationKey,
+  }));
+  if (data === null) return null;
   try {
-    response = await context.supabase.rpc("get_generated_ouvrage_application_receipt", {
-      p_version_id: versionId, p_operation_key: operationKey,
-    });
-  } catch { throw generatedOuvrageReadUnavailable(); }
-  if (response.error) throw generatedOuvrageRpcError(response.error, false);
-  if (response.data === null) return null;
-  try {
-    return parseGeneratedOuvrageOutcome(response.data, { versionId, operationKey, actorId: context.userId });
+    return parseGeneratedOuvrageOutcome(data, { versionId, operationKey, actorId: context.userId });
   } catch { throw generatedOuvrageReadUnavailable(); }
 }
 
@@ -3187,15 +2945,11 @@ export async function abandonGeneratedOuvrageApplication(
   const parsed = generatedOuvrageInsertInputSchema.omit({ draftLockSessionId: true }).strict().parse(input);
   const context = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(context.tenantRole);
-  let response;
-  try {
-    response = await context.supabase.rpc("abandon_generated_ouvrage_application", {
-      p_version_id: parsed.versionId, p_draft_id: parsed.draftId, p_operation_key: parsed.operationKey,
-      p_expected_updated_at: parsed.expectedUpdatedAt, p_accepted_candidates: parsed.acceptedCandidates as Json,
-    });
-  } catch { throw generatedOuvrageOutcomeUnknown(); }
-  if (response.error) throw generatedOuvrageRpcError(response.error, true);
-  return parseGeneratedOuvrageOutcome(response.data, { ...parsed, actorId: context.userId });
+  const data = await callOuvrageRpc(true, () => context.supabase.rpc("abandon_generated_ouvrage_application", {
+    p_version_id: parsed.versionId, p_draft_id: parsed.draftId, p_operation_key: parsed.operationKey,
+    p_expected_updated_at: parsed.expectedUpdatedAt, p_accepted_candidates: parsed.acceptedCandidates as Json,
+  }));
+  return parseGeneratedOuvrageOutcome(data, { ...parsed, actorId: context.userId });
 }
 
 export async function insertGeneratedOuvrages(input: InsertGeneratedOuvragesInput): Promise<GeneratedOuvrageApplicationOutcome> {
@@ -3214,15 +2968,11 @@ export async function insertGeneratedOuvrages(input: InsertGeneratedOuvragesInpu
       JSON.stringify(saved.receipt.acceptedCandidates) !== JSON.stringify(parsed.acceptedCandidates)) {
       throw conflict("Cette clé correspond à une autre demande.", undefined, "GENERATED_OUVRAGE_IDEMPOTENCY_CONFLICT");
     }
-    let response;
-    try {
-      response = await supabase.rpc("commit_generated_ouvrages", { ...baseArgs,
-        p_draft_lock_session_id: null, p_prepared_candidates: [], p_fallback_section: null,
-        p_item_updates: [], p_version_patch: {}, p_calculation_context: {}, p_expected_preferred_role: null,
-      });
-    } catch { throw generatedOuvrageOutcomeUnknown(); }
-    if (response.error) throw generatedOuvrageRpcError(response.error, true);
-    const replay = parseGeneratedOuvrageOutcome(response.data, scope);
+    const data = await callOuvrageRpc(true, () => supabase.rpc("commit_generated_ouvrages", { ...baseArgs,
+      p_draft_lock_session_id: null, p_prepared_candidates: [], p_fallback_section: null,
+      p_item_updates: [], p_version_patch: {}, p_calculation_context: {}, p_expected_preferred_role: null,
+    }));
+    const replay = parseGeneratedOuvrageOutcome(data, scope);
     if ("outcome" in saved) {
       if (!("outcome" in replay) || JSON.stringify(replay.receipt) !== JSON.stringify(saved.receipt)) throw generatedOuvrageOutcomeUnknown();
       return replay;
@@ -3261,8 +3011,8 @@ export async function insertGeneratedOuvrages(input: InsertGeneratedOuvragesInpu
     if (review.subdetailDraft.status !== "reviewed") throw conflict("Le sous-détail doit être explicitement validé avant insertion.", undefined, "EST383_SUBDETAIL_NOT_REVIEWED");
     if (review.reviewToken !== accepted.reviewToken) throw conflict("La revue a changé. Rechargez le sous-détail.", undefined, "GENERATED_OUVRAGE_REVIEW_CHANGED");
     const metadata = review.subdetailDraft.generation_metadata as JsonRecord;
-    const reviewed = readReviewedCandidateSnapshot(metadata.reviewed_candidate) ?? normalizeReviewedCandidateSnapshot(review.candidate);
-    if (!reviewedCandidateMatches({ acceptedCandidate: normalizeReviewedCandidateSnapshot(accepted), reviewedCandidate: reviewed })) {
+    const reviewed = readReviewedCandidateSnapshot(metadata.reviewed_candidate) ?? normalizeGeneratedOuvrageParent(review.candidate);
+    if (!reviewedCandidateMatches({ acceptedCandidate: normalizeGeneratedOuvrageParent(accepted), reviewedCandidate: reviewed })) {
       throw conflict("Le sous-détail validé ne correspond plus aux valeurs actuelles du candidat. Merci de revalider le sous-détail.", undefined, "EST383_SUBDETAIL_STALE");
     }
     return { accepted, review, subdetail: reviewedResult(review) };
@@ -3294,7 +3044,7 @@ export async function insertGeneratedOuvrages(input: InsertGeneratedOuvragesInpu
       .eq("tenant_id", tenantId).eq("version_id", parsed.versionId).eq("item_type", "section")
       .is("parent_id", null).order("position", { ascending: true }).order("id", { ascending: true });
     if (error || !data) throw generatedOuvrageReadUnavailable();
-    const existing = data.find((entry) => normalizeSectionTitle(entry.title) === normalizeSectionTitle(GENERATED_OUVRAGE_FALLBACK_SECTION_TITLE));
+    const existing = data.find((entry) => normalizeSectionTitleKey(entry.title) === normalizeSectionTitleKey(GENERATED_OUVRAGE_FALLBACK_SECTION_TITLE));
     fallback = { id: existing?.id ?? randomUUID(), created: !existing };
   }
   const operations: BatchOperationInput[] = [];
@@ -3343,19 +3093,15 @@ export async function insertGeneratedOuvrages(input: InsertGeneratedOuvragesInpu
     if (error instanceof EstimateBatchPreparationError) throw error.failure;
     throw error;
   }
-  let response;
-  try {
-    response = await supabase.rpc("commit_generated_ouvrages", { ...baseArgs,
-      p_draft_lock_session_id: parsed.draftLockSessionId, p_prepared_candidates: candidates as Json,
-      p_fallback_section: fallback,
-      p_item_updates: isV3 ? [] : financial.itemUpdates, p_version_patch: isV3 ? {} : financial.versionPatch,
-      p_calculation_context: financial.calculationContext as Json,
-      p_expected_preferred_role: preferredRole ? { id: preferredRole.id, name: preferredRole.name,
-        hourly_rate_cents: preferredRole.hourlyRateCents, position: preferredRole.position, is_active: true } : null,
-    });
-  } catch { throw generatedOuvrageOutcomeUnknown(); }
-  if (response.error) throw generatedOuvrageRpcError(response.error, true);
-  const result = parseGeneratedOuvrageOutcome(response.data, scope);
+  const data = await callOuvrageRpc(true, () => supabase.rpc("commit_generated_ouvrages", { ...baseArgs,
+    p_draft_lock_session_id: parsed.draftLockSessionId, p_prepared_candidates: candidates as Json,
+    p_fallback_section: fallback,
+    p_item_updates: isV3 ? [] : financial.itemUpdates, p_version_patch: isV3 ? {} : financial.versionPatch,
+    p_calculation_context: financial.calculationContext as Json,
+    p_expected_preferred_role: preferredRole ? { id: preferredRole.id, name: preferredRole.name,
+      hourly_rate_cents: preferredRole.hourlyRateCents, position: preferredRole.position, is_active: true } : null,
+  }));
+  const result = parseGeneratedOuvrageOutcome(data, scope);
   if ("outcome" in result) return result;
   if (!result.replayed && (result.projectId !== project.id || result.applications.some((entry, index) => {
     const candidate = candidates[index];
@@ -3371,15 +3117,11 @@ export async function rejectGeneratedOuvrageDraft(input: RejectGeneratedOuvrageD
   const context = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(context.tenantRole);
   await getVersionAccessOrThrow(context.supabase, parsed.versionId, context, GENERATED_OUVRAGE_VERSION_ACCESS);
-  let response;
-  try {
-    response = await context.supabase.rpc("reject_generated_ouvrage_candidate", { p_version_id: parsed.versionId,
-      p_draft_id: parsed.draftId, p_candidate_id: parsed.candidateId,
-      p_draft_lock_session_id: parsed.draftLockSessionId, p_reason: parsed.reason ?? null });
-  } catch { throw generatedOuvrageOutcomeUnknown(); }
-  if (response.error) throw generatedOuvrageRpcError(response.error, true);
+  const data = await callOuvrageRpc(true, () => context.supabase.rpc("reject_generated_ouvrage_candidate", { p_version_id: parsed.versionId,
+    p_draft_id: parsed.draftId, p_candidate_id: parsed.candidateId,
+    p_draft_lock_session_id: parsed.draftLockSessionId, p_reason: parsed.reason ?? null }));
   const result = z.object({ ok: z.literal(true), draftStatus: generatedOuvrageDraftStatusSchema,
-    projectId: z.string().uuid(), versionId: z.string().uuid() }).strict().safeParse(response.data);
+    projectId: z.string().uuid(), versionId: z.string().uuid() }).strict().safeParse(data);
   if (!result.success || result.data.versionId !== parsed.versionId) throw generatedOuvrageOutcomeUnknown();
   return result.data;
 }
