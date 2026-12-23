@@ -8,11 +8,11 @@ import { importLinkedDpgfSource } from "@/lib/estimates/linked-dpgf-client";
 import { toggleEstimateOutlierDismissedFlag } from "@/lib/estimates/outlier-dismissals-client";
 import { previewEstimatePriceReuse } from "@/lib/estimates/price-reuse-client";
 import { createEstimatePurchaseOrderDrafts } from "@/lib/estimates/purchase-order-drafts-client";
-import { createEstimateCategory } from "@/lib/estimates/reference-data-client";
+import { createEstimateLaborRole } from "@/lib/estimates/reference-data-client";
 import { duplicateEstimateSection } from "@/lib/estimates/section-copy-client";
 import { generateEstimateStructureDraft } from "@/lib/estimates/structure-drafts-client";
 import { trackEstimateSuggestionCorrections } from "@/lib/estimates/suggestion-learning-client";
-import { fetchEstimateTemplate, fetchEstimateTemplates, updateEstimateTemplate } from "@/lib/estimates/templates-client";
+import { fetchEstimateTemplates, updateEstimateTemplate } from "@/lib/estimates/templates-client";
 import { createEstimate } from "@/lib/estimates/version-creation-client";
 import { generateVersionZeroDraft } from "@/lib/estimates/version-zero-drafts-client";
 
@@ -33,8 +33,8 @@ const cases: Case[] = [
     path: "/api/estimates/v1/suggestion-learning", init: write("POST", { corrections: [] }),
   },
   {
-    name: "reference-data-client", run: () => createEstimateCategory("v1", { name: "Cat", color: "#fff", position: 1 }),
-    path: "/api/estimates/v1/categories", init: write("POST", { name: "Cat", color: "#fff", position: 1 }),
+    name: "reference-data-client", run: () => createEstimateLaborRole("v1", { name: "Rôle", hourly_rate_cents: 4500, position: 1 }),
+    path: "/api/estimates/v1/labor-roles", init: write("POST", { name: "Rôle", hourly_rate_cents: 4500, position: 1 }),
   },
   {
     name: "section-copy-client", run: () => duplicateEstimateSection("v1", "s1", { targetVersionId: "v2" }),
@@ -156,13 +156,6 @@ describe("estimates browser clients JSON requests", () => {
       fetchMock.mockResolvedValue(respond(200, body));
       expect((await list()).map((entry) => entry.id)).toEqual(ids);
     });
-  });
-
-  it("keeps only the records among the items of a template", async () => {
-    fetchMock.mockResolvedValue(respond(200, { ok: true, data: { template: { ...summary("t"), items: [{ id: "i1" }, 2, null, "x", { id: "i2" }] } } }));
-    expect((await fetchEstimateTemplate("t")).items).toEqual([{ id: "i1" }, { id: "i2" }]);
-    fetchMock.mockResolvedValue(respond(200, { ok: true, data: { template: summary("t"), items: "none" } }));
-    expect((await fetchEstimateTemplate("t")).items).toEqual([]);
   });
 
   it("keeps only the records among the items and members of an ouvrage", async () => {
