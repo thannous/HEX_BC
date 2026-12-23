@@ -34,6 +34,23 @@ export const proposalResult = z.discriminatedUnion("status", [
   z.object({ status: z.literal("unregistered"), reason: z.string(), readings: sheetReadings }),
   z.object({ status: z.literal("manual"), reason: z.string(), readings: sheetReadings }),
 ]);
+/** The tronçons a confirmed riser adds to its vertical. */
+export const riserHeightsRequest = z
+  .array(
+    z.strictObject({
+      nature: z.string().max(8),
+      number: z.string().max(6),
+      material: z.string().max(60).nullable(),
+      diameter: z.string().max(20).nullable(),
+      runs: z
+        .array(
+          z.strictObject({ bottom: z.uuid(), top: z.uuid().nullable(), typed_height_m: z.number().positive().nullable() }),
+        )
+        .min(1),
+    }),
+  )
+  .max(400);
+export type RiserHeights = z.infer<typeof riserHeightsRequest>[number];
 export type Page = z.infer<typeof pageIdentity>;
 export type Stamp = z.infer<typeof expectation>;
 export const identity = ({ source_kind, source_id, content_hash, page }: Page): Page => ({

@@ -13,7 +13,9 @@ import { readPageScale, scaleProvenByPipes, type PageCalibration, type PageScale
 import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import type { ZoneSheet } from "../sheet-zones";
 import { DETAIL_TITLE, measureAtLocalScales, reviewedScaleZones } from "@/lib/takeoff/vectors/scale-regions";
-import { provePageScale } from "@/lib/takeoff/vectors/tubes/scale-proof";
+import { readTubes } from "@/lib/takeoff/vectors/tubes/read-tubes";
+import { readRisers, type Riser } from "@/lib/takeoff/vectors/tubes/risers";
+import { provePageScale, proveScale } from "@/lib/takeoff/vectors/tubes/scale-proof";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // The vector reading of one page (TI-662 steps 1 to 4):
@@ -146,6 +148,13 @@ export function compareNetworkReadings(model: PageModel, calibration: PageCalibr
     return { groups, networks };
   };
   return { before: read(before), after: read(after) };
+}
+
+/** The risers of a page whose labels prove that its pipes are drawn at their true width (tubes/risers.ts); none elsewhere. */
+export function readPageRisers(model: PageModel): Riser[] {
+  const { labels, classes, legend, pageScale: { denominator } } = classifyPage(pageContext(model, {}, scaleIndex(model)), {});
+  const tubes = denominator && readTubes({ model, labels, classes, denominator, excluded: legend.boxes });
+  return tubes && proveScale(tubes.labels, denominator, tubes.strokes) ? readRisers(tubes, denominator, legend.boxes) : [];
 }
 
 function pageContext(model: PageModel, options: ReadOptions, index: () => SegmentGrid) {

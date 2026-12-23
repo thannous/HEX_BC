@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type ComponentProps } from "react";
@@ -12,7 +12,11 @@ const actions = vi.hoisted(() => ({
   writeReperage: vi.fn(),
   inspectReperageSheet: vi.fn(),
 }));
+const register = vi.hoisted(() => vi.fn());
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-reperage", () => actions);
+vi.mock("@/app/dashboard/affaires/_actions/takeoff-vertical-register", () => ({
+  loadTakeoffVerticalRegisterAction: register,
+}));
 vi.mock("./RepereViewer", async () => {
   const { useEffect } = await import("react");
   return {
@@ -375,3 +379,168 @@ it.each(["vector", "scan"])(
     expect(actions.confirmDetectedVerticals).not.toHaveBeenCalled();
   },
 );
+
+/** One circle per tag (« ud »: above and below), 70 cm apart, « EV ud » being of that network; EU.1 of the rubric goes from R+0 to `top`. */
+function riserSheets(data: Reperage, tags: string[][], top = "l2") {
+  data.calages.forEach((c) => (c.frame_denominator = 50));
+  const answers = tags.map((sheet, rank) => {
+    const c = data.calages[rank], frame = data.calages[0];
+    return Response.json({
+      data: {
+        status: "vector",
+        calage: { id: c.id, revision: c.revision },
+        frame: { id: frame.id, revision: frame.revision },
+        register_revision: data.register_revision,
+        stack_revision: data.stack_revision,
+        candidates: sheet.flatMap((tag, i) =>
+          tag && {
+            kind: "circle", up: tag.includes("u"), down: tag.includes("d"), point: { x: 20 + 40 * i, y: 80 }, framePoint: { x: 20 + 40 * i, y: 80 },
+            label: null, nature: tag.startsWith("EV") ? "EV" : "EU", number: null, diameter: "DN 100", material: "FONTE", warning: null,
+          } || [],
+        ),
+      },
+    });
+  });
+  const read = vi.fn();
+  for (const answer of answers) read.mockResolvedValueOnce(answer);
+  vi.stubGlobal("fetch", read);
+  register.mockResolvedValue({
+    ok: true,
+    data: {
+      revision: data.register_revision, stack_revision: data.stack_revision, shafts: [], can_write: true,
+      verticals: [{
+        id: "v", nature: "EU", number: "1", shaft_id: null, rank: 0, note: null, set_by: "", set_at: "",
+        runs: [{
+          id: "r", position: 0, bottom_level_id: "l0", bottom_level_label: "R+0", top_level_id: top, top_level_label: null, crosses_top_slab: true,
+          typed_height_m: null, extra_length_m: 0, extra_note: null, material: "FONTE", diameter: "DN 100",
+        }],
+      }],
+      levels: data.levels.map(({ id, building, level, rank }) => ({
+        id, building, level, rank, altitude_m: 100 + 3 * rank, altitude_nature: "fini", altitude_datum: "NGF",
+      })),
+    },
+  });
+}
+
+it("propose les colonnes avec leurs mètres et leur provenance, laisse les douteuses à cocher et les étiquettes seules à part", async () => {
+  const data = detectionFixture(), user = userEvent.setup();
+  // EU.1 is marked too far to be one of these.
+  data.marks[0].x = 400;
+  // Three columns: complete from R+0 to the last level; a tag missing at R+1, which R+0 proves; one tag alone.
+  riserSheets(data, [["ud", "u", ""], ["ud", "u", ""], ["ud", "", "d"]]);
+  render(<PlanDeReperage project="affaire" initial={data} />);
+  await user.selectOptions(screen.getByLabelText("Portée de la détection"), "all");
+  await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
+  const sure = await screen.findByRole("checkbox", { name: "Sélectionner EU.2" });
+  const row = (name: string) => screen.getByRole("checkbox", { name: "Sélectionner " + name }).closest("li")!;
+  expect(row("EU.2")).toHaveTextContent("9,50 mR+0 → R+2 inclus · DN 100Hauteur : altitudes et 3,50 m par défaut");
+  expect(row("EU.3")).toHaveTextContent("3,00 mR+1 → R+2 · DN 100Hauteur : altitudes des niveauxÀ vérifier : étiquette manquante au R+1");
+  expect(screen.getByText("2 propositions · 12,50 m · dont 3,00 m à vérifier")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Tout cocher" }));
+  expect(sure).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Sélectionner EU.3" })).not.toBeChecked();
+
+  expect(screen.queryByRole("checkbox", { name: "Sélectionner EU" })).toBeNull();
+  await user.click(screen.getByRole("checkbox", { name: /2 cercles à une seule étiquette, non comptés/u }));
+  expect(screen.getAllByRole("checkbox", { name: "Sélectionner EU" })).toHaveLength(2);
+
+  // Refused whole: the rows stay ticked, to be sent again.
+  const failed = { ok: false, error: { status: 500, code: "X", message: "Impossible d’enregistrer le repérage." } };
+  actions.confirmDetectedVerticals.mockResolvedValue(failed);
+  actions.loadReperage.mockResolvedValueOnce({ ok: true, data: { ...data } });
+  await user.click(screen.getByRole("button", { name: "Ajouter la sélection (1)" }));
+  expect(await screen.findByText("Impossible d’enregistrer le repérage.")).toBeVisible();
+  // Written, its answer lost: the rubric has moved on, and nothing can be added a second time.
+  actions.loadReperage.mockResolvedValue({ ok: true, data: { ...data, register_revision: data.register_revision + 2 } });
+  await user.click(screen.getByRole("button", { name: "Ajouter la sélection (1)" }));
+  expect(await screen.findByText("La rubrique a changé : relancez la détection.")).toBeVisible();
+  expect(screen.queryByRole("checkbox", { name: "Sélectionner EU.2" })).toBeNull();
+  const [, ops, heights] = actions.confirmDetectedVerticals.mock.calls[0];
+  expect(ops.verticals).toMatchObject([{ nature: "EU", number: "2", diameter: "DN 100", offset_count: 0, marks: [{ level_id: "l0" }, { level_id: "l1" }, { level_id: "l2" }] }]);
+  expect(heights).toMatchObject([{ number: "2", runs: [{ bottom: "l0", top: "l2", typed_height_m: null }, { bottom: "l2", top: null, typed_height_m: 3.5 }] }]);
+});
+
+it("reconnaît la colonne repérée à la main à quelques centimètres et ne la propose pas une seconde fois", async () => {
+  const data = detectionFixture(), user = userEvent.setup();
+  // Fifteen centimetres beside the circle: a hand's click.
+  data.marks[0] = { ...data.marks[0], x: 28.5, y: 80 };
+  riserSheets(data, [["ud"]]);
+  render(<PlanDeReperage project="affaire" initial={data} />);
+  await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
+  expect(await screen.findByRole("checkbox", { name: "Sélectionner EU.1" })).toBeDisabled();
+  expect(screen.getByText("Déjà repérée", { exact: true })).toBeVisible();
+  expect(screen.queryByText(/ m$/u)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Tout cocher" }));
+  expect(screen.getByRole("button", { name: "Ajouter la sélection (0)" })).toBeDisabled();
+});
+
+it("demande si une liaison saisie sans repère est cette colonne, n’en compte plus rien sous son numéro et garde les autres propositions", async () => {
+  const data = detectionFixture(), user = userEvent.setup();
+  data.marks = [];
+  riserSheets(data, [["ud", "EV ud"]], "l1");
+  render(<PlanDeReperage project="affaire" initial={data} />);
+  await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
+  const row = (await screen.findByRole("checkbox", { name: "Sélectionner EU.2" })).closest("li")!;
+  expect(row).toHaveTextContent("3,00 mR+0 → R+1 · DN 100Hauteur : altitudes des niveauxEU.1 peut déjà compter ces niveaux. Si c’est elle, donnez son numéro.");
+  await user.click(screen.getByRole("button", { name: "Tout cocher" }));
+  expect(screen.getByRole("checkbox", { name: "Sélectionner EU.2" })).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Sélectionner EV.1" })).toBeChecked();
+
+  await user.clear(screen.getByRole("textbox", { name: "Numéro de EU.2, R+0 → R+1" }));
+  expect(row).toHaveTextContent("Donnez-lui un numéro.");
+  expect(within(row).getByRole("checkbox")).toBeDisabled();
+  await user.type(within(row).getByRole("textbox"), "1");
+  expect(row).toHaveTextContent("R+0 → R+1 · DN 100Déjà dans la rubrique : ajoute les repères de EU.1");
+  await user.click(screen.getByRole("checkbox", { name: "Sélectionner EU.1" }));
+  await user.click(screen.getByRole("checkbox", { name: "Sélectionner EV.1" }));
+  actions.confirmDetectedVerticals.mockResolvedValue({ ok: true, data: undefined });
+  const [mark] = base().marks, { data: rubric } = await register();
+  actions.loadReperage.mockResolvedValue({ ok: true, data: { ...data, register_revision: 4, marks: [{ ...mark, frame_id: data.calages[0].id, x: 20, y: 80 }] } });
+  register.mockResolvedValue({ ok: true, data: { ...rubric, revision: 4 } });
+  await user.click(screen.getByRole("button", { name: "Ajouter la sélection (1)" }));
+  await waitFor(() => expect(actions.confirmDetectedVerticals).toHaveBeenCalledOnce());
+  const [, ops, heights] = actions.confirmDetectedVerticals.mock.calls[0];
+  expect(ops.verticals).toMatchObject([{ nature: "EU", number: "1", vertical: { id: "v" }, marks: [{ level_id: "l0" }] }]);
+  expect(heights).toEqual([]);
+  // The other network stays proposed beside the rubric as it is now.
+  expect(await screen.findByText("Confirmation enregistrée.")).toBeVisible();
+  expect(screen.queryByRole("checkbox", { name: "Sélectionner EU.1" })).toBeNull();
+  await user.click(screen.getByRole("checkbox", { name: "Sélectionner EV.1" }));
+  // Its tronçon and its mark, in one confirmation: the rubric moves on by both, and by nobody else.
+  const { data: before } = await actions.loadReperage();
+  actions.loadReperage.mockResolvedValue({ ok: true, data: { ...before, register_revision: 6, marks: [...before.marks, { ...mark, id: "m2", vertical_id: "v2" }] } });
+  register.mockResolvedValue({ ok: true, data: { ...rubric, revision: 6 } });
+  await user.click(screen.getByRole("button", { name: "Ajouter la sélection (1)" }));
+  await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Sélectionner EV.1" })).toBeNull());
+  expect(actions.confirmDetectedVerticals.mock.calls[1][2]).toMatchObject([{ nature: "EV", number: "1", runs: [{ bottom: "l0", top: "l1", typed_height_m: null }] }]);
+  expect(screen.getByText("Confirmation enregistrée.")).toBeVisible();
+});
+
+it("renumérote la colonne dont le numéro proposé vient d’être pris, jamais celle dont le numéro a été saisi", async () => {
+  const data = detectionFixture(), user = userEvent.setup();
+  data.verticals = [];
+  data.marks = [];
+  riserSheets(data, [["ud", "ud", "u"]]);
+  const { data: rubric } = await register();
+  register.mockResolvedValue({ ok: true, data: { ...rubric, verticals: [] } });
+  render(<PlanDeReperage project="affaire" initial={data} />);
+  await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
+  const typed = await screen.findByRole("textbox", { name: "Numéro de EU.2, R+0 → R+1" });
+  await user.clear(typed);
+  await user.type(typed, "1");
+  await user.click(screen.getByRole("checkbox", { name: /à une seule étiquette/u }));
+  await user.click(screen.getByRole("checkbox", { name: "Sélectionner EU" }));
+  // The circle without a number takes EU.1 in the rubric.
+  const alone = { ...rubric.verticals[0], runs: [] }, mark = { ...base().marks[0], frame_id: data.calages[0].id, x: 100, y: 80 };
+  actions.confirmDetectedVerticals.mockResolvedValue({ ok: true, data: undefined });
+  actions.loadReperage.mockResolvedValue({ ok: true, data: { ...data, register_revision: 4, verticals: [{ id: "v", name: "EU.1", shaft: null, buildings: [], intervals: [] }], marks: [mark] } });
+  register.mockResolvedValue({ ok: true, data: { ...rubric, revision: 4, verticals: [alone] } });
+  await user.click(screen.getByRole("button", { name: "Ajouter la sélection (1)" }));
+  expect(await screen.findByText("Confirmation enregistrée.")).toBeVisible();
+  const rows = screen.getAllByRole("listitem").map((row) => row.textContent);
+  expect(rows).toEqual([
+    "EU.3,00 mR+0 → R+1 · DN 100Hauteur : altitudes des niveaux",
+    expect.stringContaining("EU.1 est repérée à 0,71 m de ce cercle au R+0"),
+  ]);
+  expect(screen.getByRole("textbox", { name: "Numéro de EU.2, R+0 → R+1" })).toHaveValue("2");
+});

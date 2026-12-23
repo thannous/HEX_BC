@@ -59,7 +59,7 @@ export const fluidOf = ({ label }: LabelBlock) => label.network ?? label.unliste
 
 /** What a label points at: a tube seen from above (its two edges) or from its end (its circle, without a pair). */
 export type LabelledPair = { pen: number; gap: number; pair: RailPair | null; tip: Point };
-export type SizedLabel = { block: LabelBlock; /** The size its tube is drawn at. */ dn: number; pairs: LabelledPair[] };
+export type SizedLabel = { block: LabelBlock; /** The size its tube is drawn at. */ dn: number; pairs: LabelledPair[]; /** Where a leader that carries on from the text ends. */ tips: Point[] };
 
 const RISER = { angle: (2 * Math.PI) / 180, aside: 1.5, start: -2, end: 6, length: 6 } as const;
 
@@ -206,19 +206,20 @@ function drawnSize({ text, label }: LabelBlock) {
 
 /** Every pair of strokes the leaders of the sized labels end in, whatever the scale. */
 function readSizedLabels(strokes: Strokes, labels: readonly LabelBlock[], leaders: LeaderIndex, rings: readonly Ring[]): SizedLabel[] {
-  const sized = labels.filter((block) => isTubeSize(block.label)).map((block) => ({ block,
-    tips: [...traceLeaderTips(block, leaders, "size").filter(({ segments }) =>
-      segments.reduce((sum, { x0, y0, x1, y1 }) => sum + Math.hypot(x1 - x0, y1 - y0), 0) >= LEADER_MIN_PT).map(({ tip }) => tip),
-    ...riserTips(block, leaders)] }));
+  const sized = labels.filter((block) => isTubeSize(block.label)).map((block) => {
+    const own = riserTips(block, leaders);
+    return { block, own, tips: [...traceLeaderTips(block, leaders, "size").filter(({ segments }) =>
+      segments.reduce((sum, { x0, y0, x1, y1 }) => sum + Math.hypot(x1 - x0, y1 - y0), 0) >= LEADER_MIN_PT).map(({ tip }) => tip), ...own] };
+  });
   if (!sized.length) return [];
   const { index, pens } = strokesAround(strokes, sized.flatMap(({ block, tips }) => [...tips, ...besideTips(block)]));
   const ends = new SegmentIndex(rings.map(({ x, y }) => ({ x0: x, y0: y, x1: x, y1: y })), 1);
   const ringsAt = (tip: Point) => ends.near(tip, GAP_MAX_PT).map((id) => rings[id])
     .filter((ring) => distance(ring, tip) <= ring.diameter / 2 + TIP_MARGIN_PT).map(({ pen, diameter }): LabelledPair => ({ pen, gap: diameter, pair: null, tip }));
-  return sized.map(({ block, tips }) => {
+  return sized.map(({ block, own, tips }) => {
     const dn = drawnSize(block), reach = reachOf(dn);
     const led = tips.flatMap((tip) => [...pairsAt(tip, index, pens, reach), ...ringsAt(tip)]);
-    return { block, dn, pairs: led.length ? led : pairsBeside(block, index, pens, reach) };
+    return { block, dn, pairs: led.length ? led : pairsBeside(block, index, pens, reach), tips: own };
   });
 }
 

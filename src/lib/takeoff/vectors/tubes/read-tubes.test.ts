@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { bridgeSummary } from "@/lib/takeoff/vectors/pipe-gaps";
 import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
-import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
+import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
+import { readPageRisers, readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { scaleProvenByPipes } from "@/lib/takeoff/vectors/scale";
 import { sizesDrawn } from "@/lib/takeoff/vectors/tubes/drawn-sizes";
 import { cpuNow } from "@/test/cpu-time.test-utils";
@@ -421,5 +422,76 @@ describe("the sizes a pen draws", () => {
   it("makes no size of a few short strokes, nor of a width no series has", () => {
     expect(sizesDrawn(drawn([22, 22], 300), 0.1, "EF")).toEqual([]);
     expect(sizesDrawn(drawn([200.7, 200.7, 200.7]), 0.1, "HW")).toEqual([]);
+  });
+});
+
+describe("risers seen from their end", () => {
+  const circle = (color: string, outer: number, centre: Site): Part => {
+    const [x, y] = at(centre), radius = (outer / 2) * PT;
+    return { strokes: [{ color, points: Array.from({ length: 33 }, (_, step) => [x + radius * Math.cos((step * Math.PI) / 16), y + radius * Math.sin((step * Math.PI) / 16)]).flat() }] };
+  };
+  /** A tag printed along a leader at 60°, its middle this many points from the circle where the leader ends: above it, or below. */
+  const tag = (str: string, centre: Site, away: number, leader: string | null = BLACK): Part => {
+    const angle = -Math.PI / 3, row = text(str, 0, 0, 6, angle), [x, y] = at(centre), along = away - row.width / 2;
+    const beside = away - Math.sign(away) * (row.width / 2 + 6);
+    return {
+      texts: [{ ...row, x: x + along * Math.cos(angle) - 3 * Math.sin(angle), y: y + along * Math.sin(angle) + 3 * Math.cos(angle) }],
+      strokes: leader ? [{ color: leader, points: [x, y, x + beside * Math.cos(angle), y + beside * Math.sin(angle)] }] : [],
+    };
+  };
+  /** The circle this many points below another, along the slant of the tags. */
+  const below = ([x, y]: Site, points: number): Site => [x - (points * Math.cos(Math.PI / 3)) / PT, y + (points * Math.sin(Math.PI / 3)) / PT];
+  const risers = (...parts: readonly Part[]) =>
+    readPageRisers(buildPageModel(sheet([titleBlock("1/50"), NETWORKS, ...LABELLED, ...parts])))
+      .map(({ x, y, network, dn, up, down }) => `${network} ${dn} at ${Math.round((x - 100) / PT / 10) * 10}, ${Math.round((y - 200) / PT / 10) * 10}:${up ? " up" : ""}${down ? " down" : ""}`);
+
+  it("reads the levels a circle crosses from the tags along its leader, above and below", () => {
+    const [through, rising, falling]: Site[] = [[16_000, 0], [20_000, 0], [24_000, 0]];
+    expect(risers(
+      circle(ORANGE, 110, through), tag("EU - Fonte DN 100", through, 60), tag("EU - Fonte DN 100", through, -60),
+      circle(BLUE, 54, rising), tag("EF - Cuivre DN 54", rising, 60),
+      circle(BLUE, 28, falling), tag("EF - Cuivre DN 28", falling, -60),
+      circle(RED, 22, [28_000, 0]),
+    )).toEqual(["EU 100 at 16000, 0: up down", "EF 54 at 20000, 0: up", "EF 28 at 24000, 0: down", "ECS 22 at 28000, 0:"]);
+  });
+
+  it("leaves a circle the tag of another size, of another network, beside its leader or along the axes of the sheet", () => {
+    const spots: Site[] = [[16_000, 0], [20_000, 0], [24_000, 0], [28_000, 0]];
+    const flat = text("EF - Cuivre DN 54", ...at([28_000, -600]));
+    expect(risers(
+      ...spots.map((spot) => circle(BLUE, 54, spot)),
+      tag("EF - Cuivre DN 28", spots[0], 60), tag("EU - Fonte DN 54", spots[1], 60), tag("EF - Cuivre DN 54", [24_300, 0], 60), { texts: [flat] },
+    )).toEqual(spots.map(([x]) => `EF 54 at ${x}, 0:`));
+  });
+
+  it("gives a tag to the circle its leader ends at, not to the next fixture along the slant, nearer to the text", () => {
+    const drain: Site = [16_000, 0], next = below(drain, 100);
+    const found = risers(circle(ORANGE, 110, drain), tag("EU - Fonte DN 100", drain, -60), circle(ORANGE, 110, next), tag("EU - Fonte DN 100", next, -60));
+    expect(found.map((riser) => riser.split(":")[1])).toEqual([" down", " down"]);
+    // The leader of a drain drawn without a circle: its text says nothing of the fixture below.
+    expect(risers(tag("EU - Fonte DN 100", drain, -60), circle(ORANGE, 110, next))).toEqual([expect.stringMatching(/:$/)]);
+  });
+
+  it("gives a tag whose leader cannot be read to the only circle of its line, to neither of two", () => {
+    const spot: Site = [16_000, 0], next = below(spot, 100), pale = tag("EU - Fonte DN 100", spot, -60, null);
+    expect(risers(circle(ORANGE, 110, spot), pale)).toEqual(["EU 100 at 16000, 0: down"]);
+    expect(risers(circle(ORANGE, 110, spot), pale, circle(ORANGE, 110, next))).toEqual([expect.stringMatching(/:$/), expect.stringMatching(/:$/)]);
+  });
+
+  it("gives a riser the network its tag prints, though its pen draws another one of the same family", () => {
+    const [spot, next]: Site[] = [[16_000, 0], [20_000, 0]], both = (printed: string, site: Site) => [circle(ORANGE, 110, site), ...[60, -60].map((away) => tag(printed + " - Fonte DN 100", site, away))];
+    for (const [printed, network] of [["EV", "EV"], ["EU/EV", "EUV"], ["EU", "EU"]])
+      expect(risers(...both("EU", next), ...both(printed, spot)).toSorted()).toEqual(["EU 100 at 20000, 0: up down", `${network} 100 at 16000, 0: up down`].toSorted());
+  });
+
+  it("names by its tag the circle of a pen no label names, when it is as wide as the tag prints", () => {
+    const [grey, wider]: Site[] = [[16_000, 0], [20_000, 0]];
+    expect(risers(circle(GREEN, 110, grey), tag("EU - Fonte DN 100", grey, 60), circle(GREEN, 160, wider), tag("EU - Fonte DN 100", wider, 60)))
+      .toEqual(["EU 100 at 16000, 0: up"]);
+  });
+
+  it("reads none on a page whose pipes do not prove that they are drawn at their true width", () => {
+    const spot: Site = [16_000, 0];
+    expect(readPageRisers(buildPageModel(sheet([titleBlock("1/50"), NETWORKS, circle(ORANGE, 110, spot), tag("EU - Fonte DN 100", spot, 60)])))).toEqual([]);
   });
 });
