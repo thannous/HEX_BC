@@ -112,8 +112,8 @@ bout, tout droit ou en tournant. « — EF — EF — » y perd plus de la moiti
 mètres, une culotte sa jambe en biais.
 
 Limite : trois tuyaux en biais ou plus, de même longueur, 30 mm de papier au plus,
-avec leur réseau écrit au bout, une flèche au pied, ou coupés par une flèche ou une
-vanne, passent encore pour des flèches de montée, sans question.
+avec leur réseau écrit au bout dans leur sens, une flèche au pied, ou coupés par une
+flèche ou une vanne, passent encore pour des flèches de montée, sans question.
 
 À faire :
 

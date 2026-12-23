@@ -10,7 +10,7 @@ import { riserArrowStrokes } from "@/lib/takeoff/vectors/riser-arrows";
 // - the name written along an arrow no longer reaches the pipe the arrow leaves;
 // - a slanted pipe that ends in an arrow, or the pipes of a slanted wing, are taken for symbols and lost;
 // - a pipe with its network written in its gaps (« — EF — ») is taken for a row of arrows;
-// - the slanted branches of a drain, their size written at their end or a flow arrow at their foot, are taken for arrows;
+// - the slanted branches of a drain, their size written at their end, level or along them, or a flow arrow at their foot, are taken for arrows;
 // - the leg of a branch at 45°, whose pipe turns at its end, is taken for an arrow too, or an arrow that leaves a pipe's end for a leg;
 // - many strokes that meet at one point make the reading endless.
 
@@ -72,6 +72,13 @@ describe("the slanted arrows of risers", () => {
   it("counts no arrow whose head is not read but whose network is written past its end", () => {
     const names = FEET.map((foot) => text("EU", onAxis(foot, 60, 33, 3), 60));
     expect(read([MAIN, ...FEET.flatMap((foot) => arrow(foot, "none"))], names)).toEqual([["EU", null, 5]]);
+  });
+
+  it("keeps the slanted branches whose network is written level past their end", () => {
+    const branches = FEET.slice(0, 3).map((foot): Line => ({ points: [foot, onAxis(foot, 45, 30)] }));
+    const names = FEET.slice(0, 3).map((foot) => text("EU Ø40", onAxis(foot, 45, 32, 2)));
+    // 5 m of main and three branches of 30 pt, 0.53 m each.
+    expect(read([MAIN, ...branches], names).reduce((sum, [, , length]) => sum + Number(length), 0)).toBeCloseTo(6.6, 1);
   });
 
   it("gives the pipe the size written along the arrow that leaves it", () => {

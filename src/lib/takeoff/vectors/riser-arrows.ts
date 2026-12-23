@@ -6,7 +6,8 @@ import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 // is a symbol, as long as its author wished, never a length of pipe. An arrow is a short slanted stroke with, at an end,
 // - a head of its ink on its axis: a narrow triangle, outlined, filled or in three strokes apart, pointing either way, or
 //   two barbs, or
-// - the name of a network printed on its axis just past it (the head is then a fill the extraction does not read).
+// - the name of a network printed on its axis just past it, along it (the head is then a fill the extraction does not read).
+//   A name printed level past a slanted end is the callout of a branch.
 // An arrow has a free end. The slanted leg that joins a drain to the pipe that turns at its end has none: it is pipe, with a
 // flow arrow on it or its size written by its elbow.
 // The symbol is only sure as a habit of the sheet: ARROW_TWINS arrows at least share its direction and its length, and the
@@ -14,6 +15,8 @@ import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 // branches of a drain, each as long as its place asks, their size written at their end, are kept.
 // Its strokes are left out of the measure; its shaft still leads the name written along it to the pipe (label-leaders.ts).
 
+/** The name past an arrow is written along it, to this much: the barbs of its head, read alone, open about it by 14°. */
+const NAME_ANGLE = Math.PI / 12;
 /** Length of an arrow on the sheet, in points: 30 mm at most, where the longest one read so far makes 22 mm. */
 const ARROW_MIN_PT = 5, ARROW_MAX_PT = 85;
 /** An arrow is slanted: this far at least from the sheet's horizontals and verticals. */
@@ -166,6 +169,7 @@ export function riserArrowStrokes(model: PageModel, read: readonly number[], lab
     const ux = (end.x - start.x) / length, uy = (end.y - start.y) / length;
     const from = ({ x, y }: Point) => ({ along: (x - end.x) * ux + (y - end.y) * uy, across: Math.abs((y - end.y) * ux - (x - end.x) * uy) });
     const { along, across } = from(nameCentres[name]);
+    if (orientationGap(names[name].angle, orientation(at(id))) > NAME_ANGLE) return false;
     if (along <= 0 || along > 2.5 * height + long / 2 || across > 1.2 * height || goesOn(id, end, start, true)) return false;
     // A pipe goes on past the name written in its gap (« — EF — »): no arrow.
     const past = along + long / 2 + 2.5 * height, own = inkOf(model.segmentStyle[id]);
