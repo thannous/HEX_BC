@@ -7,8 +7,8 @@ import { ObjectTruthFileSchema, type ObjectTruthFile } from "@/lib/takeoff/bench
 import { renderPdfPages } from "@/lib/pdf/page-render-server";
 import { examplePicture, readingGrid, tilePicture, WHOLE_PAGE, type NormalBox, type PageSize } from "@/lib/takeoff/object-reading/grid";
 import { drawPictures, OBJECT_RENDER_LIMITS, zoneState } from "@/lib/takeoff/object-reading/pictures";
-import { bookParts, OBJECT_PROMPT_VERSION, tileParts, zoneCodes, type BookExample, type PromptPart } from "@/lib/takeoff/object-reading/prompt";
-import { estimateReading, imageTokens, OBJECT_READER, textTokens, type ReadingEstimate } from "@/lib/takeoff/object-reading/reader";
+import { bookParts, OBJECT_PROMPT_VERSION, tileParts, zoneCodes, type BookExample } from "@/lib/takeoff/object-reading/prompt";
+import { estimateReading, OBJECT_READER, tokensOf, type ReadingEstimate } from "@/lib/takeoff/object-reading/reader";
 import { objectRequestBody } from "@/lib/takeoff/object-reading/request";
 import { sha256Hex } from "@/lib/takeoff/sha256";
 import { byText } from "@/lib/text/compare";
@@ -88,7 +88,7 @@ function readArea(truth: ObjectTruthFile, page: PageSize): NormalBox {
   return normal([Math.max(0, Math.min(...xs)), Math.max(0, Math.min(...ys)), Math.min(page.width, Math.max(...xs)), Math.min(page.height, Math.max(...ys))], page);
 }
 
-/** The zones of a sheet, without looking at what is drawn in them: every one not masked waits for its answer. */
+/** The zones of a sheet, without looking at what is drawn in them: each waits for its answer. */
 export function emptyReading(truth: ObjectTruthFile, page: PageSize) {
   const denominator = denominatorOf(truth.scale);
   const masks = truth.masks.map((mask) => normal(mask, page));
@@ -100,8 +100,8 @@ export function emptyReading(truth: ObjectTruthFile, page: PageSize) {
     schema_version: 1, document: truth.document, sha256: truth.sha256, page: truth.page, page_size: page,
     reader: { provider: OBJECT_READER.provider, model: OBJECT_READER.model, effort: OBJECT_READER.effort, prompt_version: OBJECT_PROMPT_VERSION },
     kinds: Object.keys(truth.kinds),
-    tiles: grid.tiles.map(({ tile, frame, denominator: scale, masked }, index) => ({
-      tile, frame: [...frame], denominator: scale, code: codes[index], state: masked ? "masked" as const : "waiting" as const,
+    tiles: grid.tiles.map(({ tile, frame, denominator: scale }, index) => ({
+      tile, frame: [...frame], denominator: scale, code: codes[index], state: "waiting" as const,
       picture: { width: pictures[index].width, height: pictures[index].height, frame: [...pictures[index].framePx] },
     })),
   };
@@ -131,8 +131,6 @@ async function renderBook(root: string, truth: ObjectTruthFile): Promise<BookExa
   }
   return examples;
 }
-
-const tokensOf = (parts: readonly PromptPart[]) => parts.reduce((sum, part) => sum + (part.type === "text" ? textTokens(part.text.length) : imageTokens(part)), 0);
 
 export type PreparedSheet = { file: ObjectReadingFile; estimate: ReadingEstimate; examples: number; folder: string; renderSeconds: number };
 

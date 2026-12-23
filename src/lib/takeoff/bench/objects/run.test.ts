@@ -36,7 +36,7 @@ async function sheet() {
 const scored = async (name: string) => {
   const { truth, empty } = await sheet();
   const fault = FAULTS.find((one) => one.name === name)!;
-  const { file, expected } = (await fakeReading(truth, empty, fault))!;
+  const { file, expected } = fakeReading(truth, empty, fault)!;
   return { fault, expected, file, truth, score: scoreReading(truth, "ref", file) };
 };
 

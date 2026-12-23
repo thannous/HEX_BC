@@ -54,7 +54,8 @@ export async function assertTakeoffPayer(service: Service, scope: TakeoffPayment
     message: "Votre rôle ne permet pas de payer le métré de cette affaire." });
 }
 
-export async function readTakeoffApiMandate(service: Service, scope: TakeoffPaymentScope, selection: TakeoffExecutionSelection) {
+export async function readTakeoffApiMandate(service: Service, scope: TakeoffPaymentScope,
+  selection: Pick<TakeoffExecutionSelection, "authorizationId" | "hostId">) {
   const { data, error } = await service.rpc("read_takeoff_api_mandate", {
     p_id: selection.authorizationId ?? "", p_tenant_id: scope.tenantId, p_project_id: scope.projectId, p_payer_id: scope.userId,
   });

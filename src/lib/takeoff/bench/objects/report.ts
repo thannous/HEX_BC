@@ -81,13 +81,13 @@ const cells = (c: ObjectCounts) => [String(c.real), `${c.found_alone} (${percent
 
 const REASONS: Record<ObjectSheet["zones"]["unread"][number]["reason"], string> = {
   truncated: "réponse coupée", invalid: "réponse illisible", contradiction: "nombres contradictoires", code: "mauvais code", lost: "réponse perdue",
-  image_missing: "image absente du plan", stopped: "pas de réponse",
+  image_missing: "image absente du plan", refused: "refusée par le fournisseur", stopped: "pas de réponse",
 };
 
 function sheetNotes({ id, zones, nothing, cost_usd: cost, levels }: ObjectSheet) {
   const { outside, duplicates } = levels[MAIN].dropped;
   return [
-    `${id} : ${zones.read} zones lues sur ${zones.total}, ${zones.blank} sans trait, ${zones.masked} masquées, ${zones.unread.length} non lues`
+    `${id} : ${zones.read} zones lues sur ${zones.total}, ${zones.blank} sans trait, ${zones.unread.length} non lues`
       + `${zones.unread.length > 0 ? ` (${zones.unread.map(({ tile, reason }) => `${tile} : ${REASONS[reason]}`).join(" ; ")})` : ""}.`
       + ` ${duplicates} doublons de bordure, ${outside} points hors cadre laissés.${cost === null ? "" : ` Coût ${usd(cost)}.`}`,
     ...(nothing ? [`${id} : toutes les zones lues ont répondu « rien ». À relire, ce n’est pas un zéro.`] : []),
@@ -136,7 +136,7 @@ export function formatObjectComparison(report: ObjectReport, previous: PreviousO
   ].join("\n\n");
 }
 
-type Expected = NonNullable<Awaited<ReturnType<typeof fakeReading>>>["expected"];
+type Expected = NonNullable<ReturnType<typeof fakeReading>>["expected"];
 
 /**
  * One fault's sheet against what the fault must cost, from a perfect reading (`perfect` null: this one is it, and must

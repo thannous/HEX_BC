@@ -77,6 +77,8 @@ export type PdfPageCrop = {
   frame: PageBox;
   /** Veil what surrounds the frame in light grey, and print this code in the margin above it: a zone, not an example. */
   code?: string;
+  /** Parts of the page whose pixels that are not pure white are counted one by one (`partsInk`). */
+  parts?: PageBox[];
 };
 
 export type PdfCropImage = {
@@ -88,6 +90,11 @@ export type PdfCropImage = {
   bytes: number;
   /** Pixels of the frame that are not paper, counted after the masks and before the veil, the outline and the code. */
   inkPixels: number;
+  /**
+   * The pixels of each of the crop's `parts` that are not pure white, counted after the masks. A line of any width is
+   * drawn at least one pixel wide; a filled shape much thinner than a pixel only tints it.
+   */
+  partsInk?: number[];
 };
 
 export type PdfRenderedPage = {
@@ -436,15 +443,19 @@ function finishCrop(graphics, canvas, page, crop, options) {
     const { x0, y0, x1, y1 } = outward(place(mask));
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
   }
-  const exact = place(crop.frame);
-  const frame = { x0: Math.round(exact.x0), y0: Math.round(exact.y0), x1: Math.round(exact.x1), y1: Math.round(exact.y1) };
-  const left = Math.max(0, frame.x0), top = Math.max(0, frame.y0);
-  const wide = Math.min(canvas.width, frame.x1) - left, high = Math.min(canvas.height, frame.y1) - top;
-  let inkPixels = 0;
-  if (wide > 0 && high > 0) {
-    const pixels = ctx.getImageData(left, top, wide, high).data;
-    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < ${CROP_STYLE.ink} || pixels[i + 1] < ${CROP_STYLE.ink} || pixels[i + 2] < ${CROP_STYLE.ink}) inkPixels++;
-  }
+  const inPixels = box => { const { x0, y0, x1, y1 } = place(box); return { x0: Math.round(x0), y0: Math.round(y0), x1: Math.round(x1), y1: Math.round(y1) }; };
+  const inkOf = (box, paper) => {
+    const left = Math.max(0, box.x0), top = Math.max(0, box.y0);
+    const wide = Math.min(canvas.width, box.x1) - left, high = Math.min(canvas.height, box.y1) - top;
+    let ink = 0;
+    if (wide > 0 && high > 0) {
+      const pixels = ctx.getImageData(left, top, wide, high).data;
+      for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < paper || pixels[i + 1] < paper || pixels[i + 2] < paper) ink++;
+    }
+    return ink;
+  };
+  const frame = inPixels(crop.frame);
+  const inkPixels = inkOf(frame, ${CROP_STYLE.ink}), partsInk = crop.parts?.map(part => inkOf(inPixels(part), 255));
   if (crop.code) {
     ctx.fillStyle = ${JSON.stringify(CROP_STYLE.veil)};
     around(frame);
@@ -471,7 +482,7 @@ function finishCrop(graphics, canvas, page, crop, options) {
   }
   const png = canvas.encodeSync("png");
   if (png.length > options.maxBytes) return { issue: "too_large" };
-  return { image: { mimeType: "image/png", data: png.toString("base64"), width: canvas.width, height: canvas.height, bytes: png.length, inkPixels } };
+  return { image: { mimeType: "image/png", data: png.toString("base64"), width: canvas.width, height: canvas.height, bytes: png.length, inkPixels, partsInk } };
 }
 /** Each picture leaves as its own message; what the page lacks is known once it has been read, and holds for them all. */
 async function renderCrops(graphics, strictReading, drawingReading, number, options) {
@@ -626,9 +637,9 @@ function resolveRuntime() {
 
 const isPageBox = (box: PageBox) => [box.x0, box.y0, box.x1, box.y1].every(Number.isFinite) && box.x1 > box.x0 && box.y1 > box.y0;
 
-function drawableCrop({ box, frame, scale, code }: PdfPageCrop) {
+function drawableCrop({ box, frame, scale, code, parts = [] }: PdfPageCrop) {
   const fits = (side: number) => Math.round(side * scale) >= 1 && Math.round(side * scale) <= PDF_CROP_LIMITS.edgePx;
-  return isPageBox(box) && isPageBox(frame) && fits(box.x1 - box.x0) && fits(box.y1 - box.y0) && (code === undefined || /^[A-Z0-9]{4}$/.test(code));
+  return [box, frame, ...parts].every(isPageBox) && fits(box.x1 - box.x0) && fits(box.y1 - box.y0) && (code === undefined || /^[A-Z0-9]{4}$/.test(code));
 }
 
 type ChildMessage = {

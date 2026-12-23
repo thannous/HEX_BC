@@ -57,6 +57,15 @@ export type ResolvedTakeoffPayment = {
   preferences: ChatGptPreferences; apiMandate?: TakeoffApiMandate;
 };
 
+/** What a member's key may spend, `maxCostCents` (US) at most, under the digest of its own content. Writes nothing. */
+export async function takeoffApiMandate(scope: TakeoffPaymentScope,
+  { preferences, connection }: { preferences: ChatGptPreferences; connection: { id: string; version: number } }, maxCostCents: number) {
+  const mandate = takeoffApiMandateSchema.parse({ ...preferences, connectionId: connection.id, connectionVersion: connection.version,
+    hostId: takeoffPaymentHostId(await getChatGptHostId()), maxTokens: null, maxNanoUsd: maxCostCents * TAKEOFF_NANO_USD_PER_CENT });
+  // The exact same object produces the same brief-notice digest at preview and confirmation.
+  return { mandate, id: deriveDeterministicJobId(scope.tenantId, JSON.stringify([scope.projectId.toLowerCase(), scope.userId, mandate])) };
+}
+
 /**
  * Resolve inside the authenticated gesture; it writes nothing. Only the opaque mandate reference goes in public
  * snapshots. A key's mandate is content-addressed here and recorded by `sealTakeoffPayment`, once nothing can refuse the
@@ -94,11 +103,7 @@ export async function resolveTakeoffPayment(scope: TakeoffPaymentScope, input: T
       || expectedMaxCostCents !== requestedCost || requestedCost > config.maxCostCents) {
     throw takeoffPaymentSettingsChanged("Le plafond du métré a changé. Rechargez les réglages du métré avant de confirmer.");
   }
-  const mandate = takeoffApiMandateSchema.parse({ ...resolved.preferences, connectionId: resolved.connection.id,
-    connectionVersion: resolved.connection.version, hostId: takeoffPaymentHostId(await getChatGptHostId()),
-    maxTokens: null, maxNanoUsd: expectedMaxCostCents * TAKEOFF_NANO_USD_PER_CENT });
-  // The exact same object produces the same brief-notice digest at preview and confirmation.
-  const id = deriveDeterministicJobId(scope.tenantId, JSON.stringify([scope.projectId.toLowerCase(), scope.userId, mandate]));
+  const { id, mandate } = await takeoffApiMandate(scope, { preferences: resolved.preferences, connection: resolved.connection }, requestedCost);
   return { selection: { source: "personal_api_key", profileId: id, authorizationId: id, hostId: mandate.hostId,
     model: "personal_api_key", reasoningEffort: null }, preferences: resolved.preferences, apiMandate: mandate };
 }
@@ -111,10 +116,12 @@ export async function resolveTakeoffPayment(scope: TakeoffPaymentScope, input: T
  */
 export async function sealTakeoffPayment(scope: TakeoffPaymentScope, payment: Pick<ResolvedTakeoffPayment, "selection" | "apiMandate"> | null | undefined,
   service: Service) {
-  if (!payment?.apiMandate) return;
+  if (payment?.apiMandate) await sealTakeoffApiMandate(scope, { id: payment.selection.authorizationId, mandate: payment.apiMandate }, service);
+}
+
+export async function sealTakeoffApiMandate(scope: TakeoffPaymentScope, { id, mandate }: { id: string; mandate: TakeoffApiMandate }, service: Service) {
   const { error } = await service.rpc("seal_takeoff_api_mandate", {
-    p_id: payment.selection.authorizationId, p_tenant_id: scope.tenantId, p_project_id: scope.projectId, p_payer_id: scope.userId,
-    p_settings: payment.apiMandate,
+    p_id: id, p_tenant_id: scope.tenantId, p_project_id: scope.projectId, p_payer_id: scope.userId, p_settings: mandate,
   });
   if (error) throw takeoffPaymentError("Impossible d’enregistrer le mandat de paiement du métré.");
 }

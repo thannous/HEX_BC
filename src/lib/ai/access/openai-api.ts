@@ -31,7 +31,8 @@ import { containsCredential, REDACTED } from "@/lib/observability/redaction";
 // - Discovery: GET /v1/models, no attachment, no generation.
 // - Generation: POST /v1/responses, store false, the Standard
 //   tier pinned (service_tier "default"), no prompt cache write requested
-//   (prompt_cache_options.mode "explicit" without breakpoint), the effort only
+//   (prompt_cache_options.mode "explicit" without breakpoint) unless the caller
+//   marks the end of the part its calls share, the effort only
 //   when chosen, a strict JSON schema when the schema allows it (JSON mode and
 //   the schema in the developer message otherwise), then Zod. Assistant
 //   turns use the same counting and pricing rules and stream plain text and function calls.
@@ -80,6 +81,15 @@ export type OpenAiApiKeyDeps = {
 
 export type ApiKeyStructuredFile = { data: string; mimeType: "application/pdf" | "image/png" | "image/jpeg" | "image/webp"; detail?: "low" | "high" | "auto" };
 
+/**
+ * One block of a request whose order matters. `endOfPrefix`: the last block that is the same from one call to the next;
+ * OpenAI keeps everything up to it and reads it again at the cached rate. At most one.
+ */
+export type ApiKeyOrderedPart = { type: "text"; text: string; endOfPrefix?: true } | ({ type: "image" } & ApiKeyImage);
+type ApiKeyImage = Omit<ApiKeyStructuredFile, "detail"> & { detail?: ApiKeyStructuredFile["detail"] | "original" };
+/** The prompt, then its documents; or blocks in the caller's own order. */
+type ApiKeyContent = { prompt: string; files: ApiKeyStructuredFile[]; parts?: never } | { parts: readonly ApiKeyOrderedPart[]; prompt?: never; files?: never };
+
 export type ApiKeyPrepareInput<T> = {
   /** The connection version the page showed: a key replaced since then is not used. */
   expectedVersion: number;
@@ -89,9 +99,7 @@ export type ApiKeyPrepareInput<T> = {
   beforeSend?: () => Promise<void>;
   model: string;
   reasoningEffort: AiReasoningEffort | null;
-  prompt: string;
   schema: z.ZodType<T>;
-  files: ApiKeyStructuredFile[];
   /** This call's share of the ceiling, in nano-dollars: its bound never passes it. */
   allotmentNanoUsd: number;
   /** The largest output budget wanted, reasoning included. */
@@ -100,7 +108,7 @@ export type ApiKeyPrepareInput<T> = {
   minOutputTokens: number;
   /** Caller cancellation signal, combined with the counting timeout. */
   signal?: AbortSignal;
-};
+} & ApiKeyContent;
 
 /** What a prepared call may cost, once OpenAI counted its input. The request and schema stay inside this module. */
 export type PreparedApiKeyCall = Readonly<{
@@ -316,18 +324,19 @@ const responsesReply = z.looseObject({
 const countReply = z.looseObject({ input_tokens: tokens });
 
 type GenerationRequest = {
-  model: string; reasoningEffort: AiReasoningEffort | null; prompt: string; schema: z.ZodType; schemaName: string; files: ApiKeyStructuredFile[];
-};
+  model: string; reasoningEffort: AiReasoningEffort | null; schema: z.ZodType; schemaName: string;
+} & ApiKeyContent;
 
-/** What the model reads: the developer rule (and schema), then the prompt and the documents. */
+const fileBlock = (file: ApiKeyImage): Record<string, unknown> => (file.mimeType === "application/pdf"
+  ? { type: "input_file", filename: "document.pdf", file_data: `data:application/pdf;base64,${file.data}` }
+  : { type: "input_image", image_url: `data:${file.mimeType};base64,${file.data}`, ...(file.detail ? { detail: file.detail } : {}) });
+
+/** What the model reads: the developer rule (and schema), then the prompt and the documents, or the ordered blocks. */
 function requestInput(request: GenerationRequest) {
   const strict = strictOpenAiSchema(request.schema);
-  const content: Record<string, unknown>[] = [{ type: "input_text", text: request.prompt }];
-  for (const file of request.files) {
-    content.push(file.mimeType === "application/pdf"
-      ? { type: "input_file", filename: "document.pdf", file_data: `data:application/pdf;base64,${file.data}` }
-      : { type: "input_image", image_url: `data:${file.mimeType};base64,${file.data}`, ...(file.detail ? { detail: file.detail } : {}) });
-  }
+  const content = request.parts
+    ? request.parts.map((part) => (part.type === "text" ? { type: "input_text", text: part.text } : fileBlock(part)))
+    : [{ type: "input_text", text: request.prompt }, ...request.files.map(fileBlock)];
   const developer = strict ? ANSWER_RULE
     : `${ANSWER_RULE}\n\nSchéma JSON : ${JSON.stringify(z.toJSONSchema(request.schema, { unrepresentable: "any" }))}`;
   return {
@@ -342,18 +351,28 @@ function requestInput(request: GenerationRequest) {
  * The request as one string, built once: the count and the generation send this very text, so a caller changing
  * its files or prompt afterwards changes neither.
  */
-type SerializedRequest = { model: string; text: string };
+type SerializedRequest = {
+  model: string; text: string;
+  /** Index, among the user's blocks, of the one that ends the part to keep. The generation alone marks it. */
+  prefixEnd?: number;
+};
 
 function serializeRequest(request: GenerationRequest): SerializedRequest {
-  return { model: request.model, text: JSON.stringify(requestInput(request)) };
+  const prefixEnd = request.parts?.findIndex((part) => part.type === "text" && part.endOfPrefix) ?? -1;
+  return { model: request.model, text: JSON.stringify(requestInput(request)), ...(prefixEnd < 0 ? {} : { prefixEnd }) };
 }
 
 function generationBody(request: SerializedRequest, maxOutputTokens: number, stream = false) {
+  const counted = JSON.parse(request.text) as Record<string, unknown>;
+  if (request.prefixEnd !== undefined) {
+    const [, user] = counted.input as Array<{ content: Record<string, unknown>[] }>;
+    user.content[request.prefixEnd].prompt_cache_breakpoint = { mode: "explicit" };
+  }
   return JSON.stringify({
-    ...JSON.parse(request.text) as Record<string, unknown>, store: false, max_output_tokens: maxOutputTokens,
+    ...counted, store: false, max_output_tokens: maxOutputTokens,
     service_tier: OPENAI_PRICE_TABLE.serviceTier,
     ...(stream ? { stream: true, include: ["reasoning.encrypted_content"] } : {}),
-    // Explicit caching without breakpoints: no cache write. A write would still fit the bound (priced at its rate).
+    // Explicit caching: nothing is written without a breakpoint, and a write fits the bound (priced at its rate).
     prompt_cache_options: { mode: "explicit" },
   });
 }
@@ -931,8 +950,8 @@ export function createOpenAiApiKeyAccess(overrides: Partial<OpenAiApiKeyDeps> = 
         throw new ApiKeyError("AI_KEY_MODEL_NOT_OFFERED");
       }
       // Serialized once: the count and the generation send this exact text.
-      const request = serializeRequest({ model: input.model, reasoningEffort: input.reasoningEffort, prompt: input.prompt, schema: input.schema,
-        schemaName: "mergeone_extraction", files: input.files });
+      const request = serializeRequest({ model: input.model, reasoningEffort: input.reasoningEffort, schema: input.schema, schemaName: "mergeone_extraction",
+        ...(input.parts ? { parts: input.parts } : { prompt: input.prompt, files: input.files }) });
       if (input.beforeSend) {
         await input.beforeSend();
         await readConnection(owner, connection.version, connection.connection_id);

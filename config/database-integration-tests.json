@@ -4,5 +4,6 @@
   "src/test/data-api-role-timeouts.integration.test.ts",
   "src/lib/affaires/plan-presence.storage.integration.test.ts",
   "src/test/affaire-hub-render-cost.integration.test.ts",
-  "src/test/takeoff-activity-marker.integration.test.ts"
+  "src/test/takeoff-activity-marker.integration.test.ts",
+  "src/test/takeoff-object-reading.integration.test.ts"
 ]

@@ -23,8 +23,8 @@ export type TileAnswer = z.infer<ReturnType<typeof tileAnswerSchema>>;
 
 /** `x`, `y` in the pixels of the zone's picture. `rank`: its place in the answer. `uncounted`: placed, and left out of the number announced. */
 export type TilePoint = { kind: string; x: number; y: number; confidence: number; rank: number; uncounted?: true };
-/** Why a zone is not read. The runner adds its own: the picture lacks an image, the reading was stopped. */
-export type UnreadReason = "truncated" | "invalid" | "contradiction" | "code" | "lost" | "image_missing" | "stopped";
+/** Why a zone is not read. The runner adds its own: the picture lacks an image, the provider refuses it, the reading was stopped. */
+export type UnreadReason = "truncated" | "invalid" | "contradiction" | "code" | "lost" | "image_missing" | "refused" | "stopped";
 export type TileOutcome = { state: "read"; points: TilePoint[] } | { state: "unread"; reason: UnreadReason };
 
 const unread = (reason: UnreadReason): TileOutcome => ({ state: "unread", reason });

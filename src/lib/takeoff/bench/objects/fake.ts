@@ -1,5 +1,4 @@
 import { pointOnPicture, tileAt, type NormalBox } from "@/lib/takeoff/object-reading/grid";
-import type { ObjectTileReader, TileReply } from "@/lib/takeoff/object-reading/reader";
 import type { ObjectTruthFile } from "@/lib/takeoff/bench/schemas";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import type { ObjectReadingFile } from "./reading-file";
@@ -128,36 +127,21 @@ function sceneOf(truth: ObjectTruthFile, file: ObjectReadingFile): Scene {
     answers: new Map(asked.map(({ tile, code }) => [tile, { said: objects.filter((object) => object.tile === tile), code, complete: true, lost: false, announce: {} }])) };
 }
 
-function replyOf(tile: FileTile, answer: Answer, file: ObjectReadingFile): TileReply {
+function replyOf(tile: FileTile, answer: Answer, file: ObjectReadingFile): NonNullable<FileTile["reply"]> {
   const objets = answer.said.map(({ kind, at, confidence }) => {
     const { x, y } = pointOnPicture({ x: at[0] / file.page_size.width, y: at[1] / file.page_size.height }, tile.picture.frame as NormalBox, tile.frame as NormalBox);
     return { sorte: kind, x: Math.round(x), y: Math.round(y), confiance: confidence };
   });
   const text = JSON.stringify({ code: answer.code, objets,
     nombres: Object.fromEntries(file.kinds.map((kind) => [kind, answer.announce[kind] ?? objets.filter((object) => object.sorte === kind).length])) });
-  return { text: answer.lost ? null : answer.complete ? text : text.slice(0, text.length / 2), complete: answer.complete, costNanoUsd: 0 };
-}
-
-/** The reader of the fake answers: the product's interface, without a provider behind it. */
-function fakeReader(scene: Scene): ObjectTileReader<FileTile, FileTile> {
-  return {
-    check: async () => {},
-    prepare: async (tile) => tile,
-    execute: async (tile) => replyOf(tile, scene.answers.get(tile.tile)!, scene.file),
-  };
+  return { text: answer.lost ? null : answer.complete ? text : text.slice(0, text.length / 2), complete: answer.complete, cost_nano_usd: 0 };
 }
 
 /** The sheet as one fault answers it, and what the score must then be, as a difference with the perfect one. */
-export async function fakeReading(truth: ObjectTruthFile, empty: ObjectReadingFile, fault: Fault): Promise<{ file: ObjectReadingFile; expected: Expected } | null> {
+export function fakeReading(truth: ObjectTruthFile, empty: ObjectReadingFile, fault: Fault): { file: ObjectReadingFile; expected: Expected } | null {
   const scene = sceneOf(truth, empty);
   const expected = fault.apply(scene);
   if (!expected) return null;
-  const reader = fakeReader(scene);
-  const tiles = await Promise.all(empty.tiles.map(async (tile) => {
-    if (tile.state !== "waiting") return tile;
-    await reader.check(tile);
-    const { text, complete, costNanoUsd } = await reader.execute(await reader.prepare(tile), {});
-    return { ...tile, reply: { text, complete, cost_nano_usd: costNanoUsd } };
-  }));
+  const tiles = empty.tiles.map((tile) => (tile.state === "waiting" ? { ...tile, reply: replyOf(tile, scene.answers.get(tile.tile)!, scene.file) } : tile));
   return { file: { ...empty, tiles }, expected };
 }
