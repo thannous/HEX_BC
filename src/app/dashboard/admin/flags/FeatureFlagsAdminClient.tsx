@@ -339,7 +339,7 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
         ) : null}
 
         <section
-          data-slot="card" className="min-w-0 rounded-card border border-border bg-surface p-card shadow-card"
+          data-slot="card" className="min-w-0 rounded-card border border-border bg-surface p-card"
           aria-labelledby={`${fieldId}-filters`}
         >
           <h2 id={`${fieldId}-filters`} className="sr-only">Filtres des fonctionnalités</h2>

@@ -172,7 +172,7 @@ export function ConfirmationStep({
     const canOpenEstimate = isVersionCreated && confirmationResult.redirectTo && existingPlanCount > 0;
     const versionLabel = versionNumber ? `V${versionNumber}` : "le chiffrage";
     return (
-      <div data-slot="card" className="space-y-4 rounded-card border border-success/30 bg-surface p-card shadow-card" role="status">
+      <div data-slot="card" className="space-y-4 rounded-card border border-success/30 bg-surface p-card" role="status">
         <div className={cn("flex items-start gap-2", flowMotion.successHeader)}>
           <CheckIcon strokeWidth="2.5" aria-hidden="true" size={18} className="text-success" />
           <div>
@@ -215,7 +215,7 @@ export function ConfirmationStep({
   }
 
   return (
-    <div data-slot="card" className="space-y-4 rounded-card border border-border bg-surface p-card shadow-card">
+    <div data-slot="card" className="space-y-4 rounded-card border border-border bg-surface p-card">
       <div>
         <h3 className="text-sm font-semibold text-foreground">Créer une nouvelle version du devis</h3>
         <p className="mt-1 text-sm text-foreground-secondary">

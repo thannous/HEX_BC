@@ -218,7 +218,7 @@ function ArticleView({
       </TabsList>
       <div key={tab} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
         <div className="mb-4 grid gap-1 wrap-anywhere" aria-live="polite">
-          <h3 className="font-display text-xl leading-tight font-semibold text-balance">{title}</h3>
+          <h3 className="text-xl leading-tight font-semibold text-balance">{title}</h3>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="font-mono text-sm text-primary">{details?.product.reference || item.linkedArticle?.reference || "Sans référence"}</span>
             {designation && title !== designation && <span className="text-xs text-muted-foreground">Catalogue · {designation}</span>}

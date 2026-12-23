@@ -6,6 +6,7 @@ import type {
   StructureDecision,
   StructurePreviewData,
 } from "./types";
+import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { NativeSelect } from "@/components/ui/native-select";
 import { workbookRowLabel, worksheetRow } from "@/lib/imports/row-location";
@@ -99,7 +100,7 @@ export function StructureReview({
 
   if (isLoading) {
     return (
-      <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card" aria-busy="true">
+      <div data-slot="card" className="rounded-card border border-border bg-surface p-card" aria-busy="true">
         <div className="h-4 w-44 animate-pulse rounded-tag bg-border" />
         <div className="mt-4 h-20 animate-pulse rounded-card bg-muted" />
       </div>
@@ -121,7 +122,7 @@ export function StructureReview({
   }
 
   return (
-    <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card" aria-labelledby="structure-review-title">
+    <section data-slot="card" className="rounded-card border border-border bg-surface p-card" aria-labelledby="structure-review-title">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h3
@@ -137,22 +138,22 @@ export function StructureReview({
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
-          <span className="rounded-full bg-info-subtle px-2 py-1 font-medium text-info">
+          <Badge variant="info">
             {preview.summary.candidate_rows} titre(s)
-          </span>
+          </Badge>
           {notPricedRows > 0 ? (
-            <span className="rounded-full bg-warning-subtle px-2 py-1 font-medium text-warning">
+            <Badge variant="warning">
               {notPricedRows} ligne(s) « Non chiffrée »
-            </span>
+            </Badge>
           ) : null}
           {preview.summary.zero_price_rows > 0 ? (
-            <span className="rounded-full bg-warning-subtle px-2 py-1 font-medium text-warning">
+            <Badge variant="warning">
               {preview.summary.zero_price_rows} ligne(s) sans prix source
-            </span>
+            </Badge>
           ) : null}
-          <span className="rounded-full bg-muted px-2 py-1 font-medium text-muted-foreground">
+          <Badge>
             <UiText value="{count} pied(s) ignoré(s)" values={{ count: preview.summary.ignored_footer_rows }} />
-          </span>
+          </Badge>
         </div>
       </div>
 
@@ -185,15 +186,9 @@ export function StructureReview({
                     <p className="truncate text-sm font-medium text-foreground">
                       {candidate.title}
                     </p>
-                    <span
-                      className={`rounded-full px-2 py-1 text-micro font-semibold uppercase tracking-wide ${
-                        candidate.confidence === "high"
-                          ? "bg-success-subtle text-success"
-                          : "bg-warning-subtle text-warning"
-                      }`}
-                    >
+                    <Badge variant={candidate.confidence === "high" ? "success" : "warning"} size="sm">
                       Confiance {candidate.confidence === "high" ? "forte" : "moyenne"}
-                    </span>
+                    </Badge>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {sourceLabel || `Ligne importée ${candidate.row_index + 1}`}

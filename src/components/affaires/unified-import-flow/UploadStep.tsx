@@ -269,7 +269,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
   return (
     <div className="space-y-4">
       {waitingForParse ? (
-        <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
+        <div data-slot="card" className="rounded-card border border-border bg-surface p-card">
           <div className="flex items-center gap-4">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-primary/10">
               <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
@@ -285,7 +285,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
           </div>
         </div>
       ) : (
-        <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
+        <div data-slot="card" className="rounded-card border border-border bg-surface p-card">
           {intakeDpgfCandidates.length > 1 ? (
             <div className="mb-4">
               <label htmlFor="intake-dpgf-selection" className="text-sm font-medium">Choisir une DPGF du dossier</label>

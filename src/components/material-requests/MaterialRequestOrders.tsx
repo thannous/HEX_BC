@@ -181,7 +181,7 @@ export function MaterialRequestOrders({
             {selectedOrder ? <div role="region" aria-label={`Détail du bon ${selectedOrder.reference}`} className="min-w-0 p-4 sm:p-4">
               <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
                 <div>
-                  <h3 className="font-display text-lg font-semibold">Bon {selectedOrder.reference}</h3>
+                  <h3 className="text-lg font-semibold">Bon {selectedOrder.reference}</h3>
                   <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                     <span className="break-words">{selectedOrder.supplier_name}</span>
                     <Badge variant={STATUS_VARIANT[selectedOrder.status] ?? "neutral"}>{purchaseOrderStatusLabel(selectedOrder.status)}</Badge>

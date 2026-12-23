@@ -77,7 +77,7 @@ export function BulkJsonPanel({ onCompleted, onClose }: Readonly<BulkJsonPanelPr
   return (
     <section
       aria-labelledby="prices-bulk-json-title"
-      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
+      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface"
     >
       <div className="flex items-start justify-between gap-4 border-b border-border px-card py-section-y">
         <div className="min-w-0">

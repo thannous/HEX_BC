@@ -76,7 +76,7 @@ export function RoleEditor({ tenantId, policy, history }: {
     {!policy.installed && <p role="status" className="rounded-control bg-secondary px-4 py-2 text-sm">
       Aperçu des réglages. Vous pouvez examiner vos changements. L’enregistrement sera disponible après la mise à jour de la base.
     </p>}
-    <section className="rounded-card border border-border bg-surface shadow-card">
+    <section className="rounded-card border border-border bg-surface">
       <label className="block border-b border-border p-4 text-sm font-medium md:hidden">
         Profil à modifier
         <NativeSelect wrapperClassName="mt-1" value={mobileRole} onChange={(e) => setMobileRole(e.target.value as Role)}>

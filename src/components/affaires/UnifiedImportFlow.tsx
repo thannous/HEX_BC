@@ -34,7 +34,7 @@ const LazyPlansStep = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-8 text-center text-sm text-muted-foreground">
+      <div data-slot="card" className="rounded-card border border-border bg-surface p-8 text-center text-sm text-muted-foreground">
         Chargement…
       </div>
     ),

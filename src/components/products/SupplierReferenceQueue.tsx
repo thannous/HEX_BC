@@ -202,7 +202,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
         {error ? <Alert variant="danger">{catalogueErrorMessage(error, "Les références à vérifier n’ont pas pu être chargées.")}</Alert> : null}
       </div>
 
-      <section aria-label="Références à vérifier" aria-busy={busy} data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card">
+      <section aria-label="Références à vérifier" aria-busy={busy} data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-card py-2">
           <p className="text-sm text-muted-foreground">
             {importBatchId ? "Import sélectionné · " : ""}

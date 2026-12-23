@@ -155,7 +155,7 @@ export function PlansMetresCard({
 
   if (errorMessage) {
     return (
-      <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
+      <section data-slot="card" className="rounded-card border border-border bg-surface p-card">
         <h2 className="mb-4 text-sm font-semibold text-foreground">
           Plans, preuves & exceptions
         </h2>
@@ -168,7 +168,7 @@ export function PlansMetresCard({
 
   if (!plans || plans.planSetCount === 0) {
     return (
-      <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
+      <section data-slot="card" className="rounded-card border border-border bg-surface p-card">
         <h2 className="mb-4 text-sm font-semibold text-foreground">
           Plans, preuves & exceptions
         </h2>
@@ -235,14 +235,14 @@ export function PlansMetresCard({
   }
 
   return (
-    <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
+    <section data-slot="card" className="rounded-card border border-border bg-surface p-card">
       <div className="mb-4 flex items-start justify-between gap-2">
         <h2 className="text-sm font-semibold text-foreground">
           Plans, preuves & exceptions
         </h2>
-        <span className="rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+        <Badge>
           {plans.planSetCount} jeu{plans.planSetCount !== 1 ? "x" : ""}
-        </span>
+        </Badge>
       </div>
 
       <p className="text-sm text-muted-foreground">

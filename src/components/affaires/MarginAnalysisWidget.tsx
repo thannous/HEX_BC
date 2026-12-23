@@ -310,7 +310,7 @@ export function MarginAnalysisWidget({
   const unavailableV3 = data?.versionEvolutionUnavailableV3 ?? [];
 
   return (
-    <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
+    <section data-slot="card" className="rounded-card border border-border bg-surface p-card">
       <h2 className="mb-4 text-sm font-semibold text-foreground">
         Analyse de marge
       </h2>

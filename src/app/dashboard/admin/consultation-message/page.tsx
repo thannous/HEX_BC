@@ -26,7 +26,7 @@ export default async function AdminConsultationMessagePage() {
         title="Message fournisseur"
         description="Le modèle du message de consultation pour les membres qui n’ont pas le leur. Chacun peut le remplacer dans son profil."
       />
-      <div data-slot="card" className="flex max-w-4xl flex-col gap-6 rounded-card border border-border bg-surface p-card shadow-card">
+      <div data-slot="card" className="flex max-w-4xl flex-col gap-6 rounded-card border border-border bg-surface p-card">
         <CompanyConsultationTemplateSettings />
       </div>
     </div>

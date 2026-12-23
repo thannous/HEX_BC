@@ -405,7 +405,7 @@ export default async function AdminRulesPage() {
                         </td>
                         <td className="text-right">
                           <div className="flex flex-col items-end gap-2">
-                            <details data-slot="card" className="w-full max-w-[760px] rounded-card border border-border bg-surface p-card text-left shadow-card">
+                            <details data-slot="card" className="w-full max-w-[760px] rounded-card border border-border bg-surface p-card text-left">
                               <summary className="min-h-9 cursor-pointer rounded-control text-sm font-medium text-foreground-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                                 Modifier
                               </summary>

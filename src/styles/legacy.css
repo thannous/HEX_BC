@@ -41,16 +41,8 @@ body {
 /* Card styles */
 .dashboard-card {
   background: var(--surface);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-card);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-card);
-  transition: box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease;
-}
-
-.dashboard-card:hover {
-  box-shadow: var(--shadow-card-hover);
-  border-color: color-mix(in oklab, var(--primary) 20%, transparent);
-  transform: translateY(-1px);
 }
 
 /* Table styles */

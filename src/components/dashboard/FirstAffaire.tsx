@@ -35,7 +35,7 @@ export function FirstAffaire({ empty, engineer, children }: {
   return (
     <section className="mx-auto max-w-4xl rounded-card border border-border bg-surface p-6 sm:p-8"
       onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); choose(event.dataTransfer.files); }}>
-      <h2 className="font-display text-2xl font-semibold">Préparer votre première affaire</h2>
+      <h2 className="text-2xl font-semibold">Préparer votre première affaire</h2>
       {engineer && <p className="mt-2 text-sm text-muted-foreground">Aucune affaire ne vous est affectée. Pour reprendre un dossier existant, demandez son affectation à un administrateur.</p>}
       <ul className="my-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
         {examples.map(([Icon, name, purpose]) => (

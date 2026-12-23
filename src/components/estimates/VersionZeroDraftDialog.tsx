@@ -530,12 +530,10 @@ export function VersionZeroDraftDialog({
                     {lot.riskSignals.length > 0 ? (
                       <div className="mt-4 flex flex-wrap gap-2">
                         {lot.riskSignals.map((signal) => (
-                          <span
-                            key={signal}
-                            className="rounded-full border border-danger-border bg-danger-subtle px-2 py-1 text-xs text-danger"
-                          >
+                          <Badge
+                            key={signal} variant="danger" className="h-auto min-h-6 whitespace-normal">
                             Risque : {signal}
-                          </span>
+                          </Badge>
                         ))}
                       </div>
                     ) : null}
@@ -723,12 +721,10 @@ export function VersionZeroDraftDialog({
                             {line.missingSignals.length > 0 ? (
                               <div className="mt-4 flex flex-wrap gap-2">
                                 {line.missingSignals.map((signal) => (
-                                  <span
-                                    key={signal}
-                                    className="rounded-full border border-warning-border bg-warning-subtle px-2 py-1 text-xs text-warning"
-                                  >
+                                  <Badge
+                                    key={signal} variant="warning" className="h-auto min-h-6 whitespace-normal">
                                     Manquant : {signal}
-                                  </span>
+                                  </Badge>
                                 ))}
                               </div>
                             ) : null}

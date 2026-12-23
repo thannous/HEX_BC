@@ -149,7 +149,7 @@ export function ImportWizard() {
         <section
           id="import-history"
           aria-labelledby="import-history-title"
-          data-slot="card" className="animate-fade-in min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
+          data-slot="card" className="animate-fade-in min-w-0 overflow-hidden rounded-card border border-border bg-surface"
         >
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-card py-section-y">
             <div className="flex items-center gap-4">

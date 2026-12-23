@@ -695,7 +695,7 @@ function QuoteCard({
       )}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <h4 id={titleId} className="min-w-0 break-words font-display text-lg font-semibold text-foreground">
+        <h4 id={titleId} className="min-w-0 break-words text-lg font-semibold text-foreground">
           Devis {supplier}
         </h4>
         <Badge variant={STATUS_VARIANT[quote.status]}>

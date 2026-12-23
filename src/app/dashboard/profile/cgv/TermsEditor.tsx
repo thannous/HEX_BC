@@ -82,7 +82,7 @@ export function TermsEditor({ tenantId, admin, settings }: {
 
   if (!admin && !current) return <Alert>Aucune version active pour cette entreprise.</Alert>;
   return <div className={pdf ? "grid items-start gap-6 xl:grid-cols-2" : "max-w-4xl"}>
-    <section className="min-w-0 space-y-4 rounded-card border border-border bg-surface p-card shadow-card">
+    <section className="min-w-0 space-y-4 rounded-card border border-border bg-surface p-card">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 className="font-semibold">{current?.is_active
           ? "Version " + current.version + " active depuis le " +

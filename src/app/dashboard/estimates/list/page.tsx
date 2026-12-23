@@ -1,5 +1,6 @@
 "use client";
 
+import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -712,13 +713,13 @@ export default function EstimatesPage() {
                               {statusLabel(estimate.status)}
                             </span>
                             {expState === "expired" ? (
-                              <span className="inline-flex items-center rounded-full bg-error-light px-2 py-1 text-micro font-semibold text-danger">
+                              <Badge variant="danger" size="sm">
                                 Expiré
-                              </span>
+                              </Badge>
                             ) : expState === "expiring_soon" ? (
-                              <span className="inline-flex items-center rounded-full bg-warning-light px-2 py-1 text-micro font-semibold text-warning">
+                              <Badge variant="warning" size="sm">
                                 Expire bientôt
-                              </span>
+                              </Badge>
                             ) : null}
                           </div>
                         </td>
@@ -829,13 +830,13 @@ export default function EstimatesPage() {
                           {statusLabel(estimate.status)}
                         </span>
                         {mobileExpState === "expired" ? (
-                          <span className="inline-flex items-center rounded-full bg-error-light px-2 py-1 text-micro font-semibold text-danger">
+                          <Badge variant="danger" size="sm">
                             Expiré
-                          </span>
+                          </Badge>
                         ) : mobileExpState === "expiring_soon" ? (
-                          <span className="inline-flex items-center rounded-full bg-warning-light px-2 py-1 text-micro font-semibold text-warning">
+                          <Badge variant="warning" size="sm">
                             Expire bientôt
-                          </span>
+                          </Badge>
                         ) : null}
                       </div>
                     </div>
@@ -846,9 +847,9 @@ export default function EstimatesPage() {
                             {formatCurrency(estimate.totalHtCents, currency)}
                           </span>
                           {showDeviseColumn ? (
-                            <span className="rounded-full bg-slate-100 px-2 py-1 font-mono text-micro font-semibold uppercase tracking-wide text-slate-600">
+                            <Badge size="sm">
                               {currency}
-                            </span>
+                            </Badge>
                           ) : null}
                         </div>
                         <div className="flex items-center gap-2 text-slate-500">

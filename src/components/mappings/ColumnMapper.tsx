@@ -213,7 +213,7 @@ export function ColumnMapper({
   return (
     <section
       aria-labelledby="column-mapper-title"
-      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
+      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface"
     >
       <p className="sr-only" aria-live="polite">
         {conflictAnnouncement}

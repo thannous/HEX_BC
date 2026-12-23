@@ -25,7 +25,7 @@ export default async function AdminClientMailPage() {
         title="Mail client"
         description="Les textes proposés à chaque membre pour accompagner un préchiffrage ou un devis. Chacun peut les adapter dans son profil."
       />
-      <div data-slot="card" className="flex max-w-6xl flex-col gap-6 rounded-card border border-border bg-surface p-card shadow-card">
+      <div data-slot="card" className="flex max-w-6xl flex-col gap-6 rounded-card border border-border bg-surface p-card">
         <CompanyClientMailTemplateSettings />
       </div>
     </div>

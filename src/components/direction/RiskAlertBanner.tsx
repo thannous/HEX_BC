@@ -59,7 +59,7 @@ export function RiskAlertBanner({ alerts }: Readonly<Props>) {
     <section
       aria-labelledby={headingId}
       data-slot="card"
-      className="min-w-0 rounded-card border border-border bg-surface p-4 shadow-card sm:p-6"
+      className="min-w-0 rounded-card border border-border bg-surface p-4 sm:p-6"
     >
       <h2 id={headingId} className="text-base font-semibold text-foreground">
         Alertes de portefeuille

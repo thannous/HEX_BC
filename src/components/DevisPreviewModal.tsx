@@ -209,13 +209,13 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
                     </div>
 
                     {emailPreview.text ? (
-                      <div data-slot="card" className="rounded-card border border-border bg-surface p-card text-sm text-foreground shadow-card">
+                      <div data-slot="card" className="rounded-card border border-border bg-surface p-card text-sm text-foreground">
                         <pre className="whitespace-pre-wrap font-sans leading-relaxed">{emailPreview.text}</pre>
                       </div>
                     ) : emailPreview.html ? (
                       <iframe
                         title={devis.name}
-                        className="h-[70vh] w-full rounded-card border border-border bg-surface shadow-card"
+                        className="h-[70vh] w-full rounded-card border border-border bg-surface"
                         sandbox=""
                         referrerPolicy="no-referrer"
                         srcDoc={buildEmailHtmlDocument(emailPreview.html)}

@@ -140,7 +140,7 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
 
         <section
           aria-labelledby={`${fieldId}-engine`}
-          data-slot="card" className="min-w-0 rounded-card border border-border bg-surface p-card shadow-card"
+          data-slot="card" className="min-w-0 rounded-card border border-border bg-surface p-card"
         >
           <h2 id={`${fieldId}-engine`} className="text-sm font-semibold text-foreground">
             Moteur de calcul des nouveaux devis
@@ -157,7 +157,7 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
           noValidate
           aria-labelledby={`${fieldId}-defaults`}
           onSubmit={handleSubmit}
-          data-slot="card" className="flex min-w-0 flex-col gap-6 rounded-card border border-border bg-surface p-card shadow-card"
+          data-slot="card" className="flex min-w-0 flex-col gap-6 rounded-card border border-border bg-surface p-card"
         >
           <div>
             <h2 id={`${fieldId}-defaults`} className="text-sm font-semibold text-foreground">

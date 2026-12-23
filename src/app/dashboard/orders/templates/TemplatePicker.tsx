@@ -56,7 +56,7 @@ export function DraftTemplatePicker({ library, tenantId, revision, orderId, temp
   const [failed, setFailed] = useState(false);
   if (!canEdit) return null;
   return (
-    <div className="no-print mt-4 min-w-0 space-y-2 rounded-card border border-border bg-surface px-4 py-4 shadow-card">
+    <div className="no-print mt-4 min-w-0 space-y-2 rounded-card border border-border bg-surface px-4 py-4">
       {picker}
       {choice && <Button type="button" disabled={pending} onClick={() => start(async () => {
         setFailed(false);

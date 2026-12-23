@@ -13,7 +13,6 @@ import { formatCurrency, MAX_CENTS } from "@/lib/money";
 import { deriveGeneratedOuvrageLaborHours } from "@/lib/estimates/generated-ouvrage-labor-hours";
 import { toStoredEstimateNumeric } from "@/lib/estimates/stored-item-numeric";
 import { generatedOuvrageComponentContentJson, normalizeGeneratedOuvrageComponentContent } from "@/lib/estimates/generated-ouvrage-component-content";
-import { cn } from "@/lib/utils";
 
 import type {
   GeneratedOuvrageSubdetailEditorComponent,
@@ -127,10 +126,10 @@ function serializeComponents(
 }
 
 /** Risk labels are free text: wrapping pills instead of single-line badges. */
-const RISK_SIGNAL_CLASSES: Record<GeneratedOuvrageRiskSignal["severity"], string> = {
-  critical: "border-danger-border bg-danger-subtle text-danger",
-  warning: "border-warning-border bg-warning-subtle text-warning",
-  info: "border-border bg-muted text-foreground-secondary",
+const RISK_SIGNAL_VARIANTS: Record<GeneratedOuvrageRiskSignal["severity"], "danger" | "warning" | "neutral"> = {
+  critical: "danger",
+  warning: "warning",
+  info: "neutral",
 };
 
 const COST_TYPE_LABELS: Record<GeneratedOuvrageSubdetailEditorComponent["costType"], string> = {
@@ -577,15 +576,13 @@ function GeneratedOuvrageSubdetailEditorForm({
       {subdetail.summary.riskSignals.length > 0 ? (
         <div className="mt-4 flex flex-wrap gap-2">
           {subdetail.summary.riskSignals.map((signal) => (
-            <span
+            <Badge
               key={`${signal.severity}-${signal.basis}-${signal.label}`}
-              className={cn(
-                "inline-flex items-center rounded-full border px-2 py-1 text-micro font-semibold",
-                RISK_SIGNAL_CLASSES[signal.severity] ?? RISK_SIGNAL_CLASSES.info
-              )}
+              variant={RISK_SIGNAL_VARIANTS[signal.severity] ?? "neutral"}
+              size="sm"
             >
               {signal.label}
-            </span>
+            </Badge>
           ))}
         </div>
       ) : null}

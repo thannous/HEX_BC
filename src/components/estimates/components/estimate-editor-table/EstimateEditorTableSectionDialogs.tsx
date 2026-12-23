@@ -234,7 +234,7 @@ export function EstimateEditorTableSectionDialogs({
           data-testid="estimate-duplicate-section-dialog-backdrop"
         >
           <div
-            className="dashboard-card w-full max-w-xl p-6"
+            className="dashboard-card w-full max-w-xl p-6 shadow-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="duplicate-section-dialog-title"
@@ -318,7 +318,7 @@ export function EstimateEditorTableSectionDialogs({
           data-testid="estimate-save-as-assembly-dialog-backdrop"
         >
           <div
-            className="dashboard-card w-full max-w-xl p-6"
+            className="dashboard-card w-full max-w-xl p-6 shadow-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="save-as-assembly-dialog-title"

@@ -154,7 +154,7 @@ export function EstimateChecklist({
 
   return (
     <aside
-      data-slot="card" className="h-fit w-full space-y-4 rounded-card border border-border bg-surface p-card shadow-card xl:sticky xl:top-[calc(var(--shell-top-offset)+var(--space-4))]"
+      data-slot="card" className="h-fit w-full space-y-4 rounded-card border border-border bg-surface p-card xl:sticky xl:top-[calc(var(--shell-top-offset)+var(--space-4))]"
       data-testid="estimate-checklist"
       aria-labelledby="estimate-finalization-title"
     >

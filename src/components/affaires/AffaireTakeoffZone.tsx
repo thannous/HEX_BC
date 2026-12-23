@@ -288,7 +288,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         </Button>
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <h2 id="affaire-takeoff-preparation-title" ref={preparationTitle} tabIndex={-1}
-            className="scroll-mt-24 font-display text-lg font-semibold tracking-tight outline-none">{launchedJob ? "Suivi du métré" : "Préparer le métré"}</h2>
+            className="scroll-mt-24 text-lg font-semibold tracking-tight outline-none">{launchedJob ? "Suivi du métré" : "Préparer le métré"}</h2>
           {/* The preparation below portals its save state here. */}
           <span ref={setHeaderSlot} className="min-w-0" />
         </div>

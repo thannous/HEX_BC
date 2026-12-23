@@ -153,14 +153,14 @@ function EvidenceCard({
       {(evidence.supersedes_evidence_id || evidence.replaced_by_evidence_id) ? (
         <div className="mt-4 flex flex-wrap gap-2 text-xs text-muted-foreground">
           {evidence.supersedes_evidence_id ? (
-            <span className="rounded-full bg-muted px-2 py-1">
+            <Badge>
               Remplace {evidence.supersedes_evidence_id.slice(0, 8)}
-            </span>
+            </Badge>
           ) : null}
           {evidence.replaced_by_evidence_id ? (
-            <span className="rounded-full bg-muted px-2 py-1">
+            <Badge>
               Remplacée par {evidence.replaced_by_evidence_id.slice(0, 8)}
-            </span>
+            </Badge>
           ) : null}
         </div>
       ) : null}

@@ -84,7 +84,7 @@ export function ArticleFacts(props: Line & {
     <Notice cost={cost} />
     <div className="grid gap-2 border-t border-border pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
-        Coût direct HT <strong className="font-display text-xl">{formatAssemblyAmount(cost.cents, partial(cost))}</strong>
+        Coût direct HT <strong className="text-xl">{formatAssemblyAmount(cost.cents, partial(cost))}</strong>
       </div>
       {known && <div aria-hidden="true" className="flex h-1.5 gap-1 overflow-hidden rounded-full">
         <span style={{ flexGrow: cost.fo }} className="bg-info" />

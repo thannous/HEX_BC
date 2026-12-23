@@ -70,7 +70,7 @@ export function OrderLineHistory({ orderId }: { orderId: string }) {
 
   return (
     <details
-      className="group min-w-0 rounded-card border border-border bg-surface shadow-card [overflow-wrap:anywhere]"
+      className="group min-w-0 rounded-card border border-border bg-surface [overflow-wrap:anywhere]"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-card p-4 text-sm font-semibold hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">

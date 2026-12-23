@@ -72,7 +72,7 @@ export function DataPreview({
   return (
     <section
       aria-labelledby="mapping-preview-title"
-      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
+      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface"
     >
       <div className="border-b border-border px-4 py-2">
         <div className="flex flex-wrap items-center justify-between gap-4">
