@@ -29,10 +29,14 @@ for (const char of "()<>[]{}/%") KIND[char.charCodeAt(0)] = DELIMITER;
 
 const damaged = () => new PageRefusal("une partie du dessin est coupée ou abîmée dans le fichier.");
 export const misnumbered = () => new PageRefusal("un nombre du dessin est mal écrit dans le fichier.");
+/** A number of the file badly written: refused where the page needs it (`resolve`), and only there. */
+export class Misnumbered { constructor(word) { this.word = word; } }
 
 const MAX_DEPTH = 64;
 /** A page's decompressed content, past which it is not read. */
 export const MAX_CONTENT_BYTES = 768 * 1024 * 1024;
+/** All the decompressed objects of a document, or one image written in the content: 2 MB at most on 1 300 public pages. */
+export const MAX_HELD_BYTES = 128 * 1024 * 1024;
 const ESCAPES = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f" };
 const HEX = (code) => (code >= 48 && code <= 57 ? code - 48 : code >= 65 && code <= 70 ? code - 55 : code >= 97 && code <= 102 ? code - 87 : -1);
 
@@ -152,6 +156,8 @@ export class ObjectReader {
       } else if (code === 60 && bytes[this.pos + 1] !== 60) {
         while (this.pos < end && bytes[this.pos] !== 62) this.pos++;
         this.pos++;
+      } else if (code === 37) {
+        while (this.pos < end && bytes[this.pos] !== 10 && bytes[this.pos] !== 13) this.pos++;
       } else {
         if (code === 91) depth++;
         else if (code === 93) depth--;
@@ -190,7 +196,7 @@ export class ObjectReader {
     if (word === "true" || word === "false") return word === "true";
     if (word === "null") return null;
     if (!/^[\d+.-]/.test(word)) throw new StructureError("value expected");
-    if (!NUMBER.test(word)) throw misnumbered();
+    if (!NUMBER.test(word)) return new Misnumbered(word);
     const number = numberAt(bytes, this.pos - word.length);
     if (/^\d+$/.test(word)) {
       // « 12 0 R »: a reference, told from two numbers by what follows.
@@ -203,8 +209,8 @@ export class ObjectReader {
 }
 
 /** The bytes a Flate stream holds, or a refusal when it is cut or altered: PDFium and pdf.js would return what they could. */
-export function inflateWhole(data) {
-  const options = { maxOutputLength: MAX_CONTENT_BYTES };
+function inflateWhole(data, room) {
+  const options = { maxOutputLength: Math.max(room, 1) };
   try {
     return inflateSync(data, options);
   } catch (error) {
@@ -328,11 +334,17 @@ export class PdfFile {
     this.entries = new Map();
     this.objects = new Map();
     this.objectStreams = new Map();
+    this.held = 0;
     if (bytes.toString("latin1", 0, 5) !== "%PDF-") throw new StructureError("header");
     const at = bytes.lastIndexOf("startxref");
     if (at < 0) throw new StructureError("startxref");
     this.startXref = new ObjectReader(bytes, at + 9).integer();
-    this.trailer = this.readSections(this.startXref);
+    try {
+      this.trailer = this.readSections(this.startXref);
+    } catch (error) {
+      // A table cut or altered says nothing of the page: PDFium finds the objects without it.
+      throw error instanceof PageRefusal ? new StructureError(error.message) : error;
+    }
     if (this.trailer.has("Encrypt")) throw new StructureError("encrypted");
     this.catalog = this.get(this.trailer, "Root");
     if (!(this.catalog instanceof Map)) throw new StructureError("catalogue");
@@ -350,9 +362,10 @@ export class PdfFile {
       const reader = new ObjectReader(this.bytes, at), first = reader.word();
       const dict = first === "xref" ? this.readTable(reader) : this.readTableStream(at);
       trailer ??= dict;
-      const hybrid = dict.get("XRefStm"), previous = dict.get("Prev");
-      if (first === "xref" && typeof hybrid === "number") next.push(hybrid);
-      if (typeof previous === "number") next.push(previous);
+      for (const link of [first === "xref" ? dict.get("XRefStm") : null, dict.get("Prev")]) {
+        if (link instanceof Misnumbered) throw misnumbered();
+        if (typeof link === "number") next.push(link);
+      }
     }
     return trailer;
   }
@@ -377,9 +390,10 @@ export class PdfFile {
   readTableStream(at) {
     const stream = this.readObject(at, null);
     if (!(stream instanceof Stream)) throw new StructureError("section");
-    const { dict } = stream, widths = dict.get("W"), data = this.decode(stream);
-    if (!Array.isArray(widths) || widths.length < 3 || widths.some((width) => !Number.isInteger(width) || width < 0 || width > 7)) throw new StructureError("widths");
-    const index = dict.get("Index") ?? [0, dict.get("Size")], size = widths[0] + widths[1] + widths[2];
+    const { dict } = stream, widths = dict.get("W"), index = dict.get("Index") ?? [0, dict.get("Size")], data = this.decodeHeld(stream);
+    const whole = (list) => Array.isArray(list) && list.every((number) => Number.isInteger(number) && number >= 0);
+    if (!whole(widths) || widths.length < 3 || widths.some((width) => width > 7) || !whole(index)) throw new StructureError("table");
+    const size = widths[0] + widths[1] + widths[2];
     let row = 0;
     const field = (offset, width) => { let value = 0; for (let k = 0; k < width; k++) value = value * 256 + data[offset + k]; return value; };
     for (let pair = 0; pair + 1 < index.length; pair += 2) {
@@ -402,6 +416,9 @@ export class PdfFile {
     if (!(value instanceof Map)) return value;
     const after = reader.pos;
     if (reader.word() !== "stream") { reader.pos = after; return value; }
+    let line = reader.pos;
+    while (this.bytes[line] === 32 || this.bytes[line] === 9) line++;
+    if (this.bytes[line] === 13 || this.bytes[line] === 10) reader.pos = line;
     if (this.bytes[reader.pos] === 13) reader.pos++;
     if (this.bytes[reader.pos] === 10) reader.pos++;
     return new Stream(value, reader.pos, own);
@@ -423,7 +440,7 @@ export class PdfFile {
     if (!held) {
       const entry = this.entries.get(within), stream = entry?.offset === undefined ? null : this.readObject(entry.offset, within);
       if (!(stream instanceof Stream)) throw new StructureError("object stream");
-      const data = this.decode(stream), reader = new ObjectReader(data), first = this.get(stream.dict, "First"), places = new Map();
+      const data = this.decodeHeld(stream), reader = new ObjectReader(data), first = this.get(stream.dict, "First"), places = new Map();
       for (let left = this.get(stream.dict, "N"); left > 0; left--) places.set(reader.integer(), first + reader.integer());
       this.objectStreams.set(within, held = { data, places });
     }
@@ -435,6 +452,7 @@ export class PdfFile {
       if (hops > 16) throw new StructureError("reference loop");
       value = this.fetch(value);
     }
+    if (value instanceof Misnumbered) throw misnumbered();
     return value;
   }
 
@@ -455,8 +473,15 @@ export class PdfFile {
     return bytes.subarray(start, Math.max(start, end));
   }
 
-  /** The bytes of a stream once its filters are undone; one cut or altered is refused. */
-  decode(stream) {
+  /** The bytes of a stream that holds objects. */
+  decodeHeld(stream) {
+    const bytes = this.decode(stream, MAX_HELD_BYTES - this.held);
+    this.held += bytes.length;
+    return bytes;
+  }
+
+  /** The bytes of a stream once its filters are undone, `room` at most; one cut or altered is refused. */
+  decode(stream, room) {
     const { dict } = stream, list = (value) => (Array.isArray(value) ? value.map((entry) => this.resolve(entry)) : value === null ? [] : [value]);
     const filters = list(this.get(dict, "Filter") ?? this.get(dict, "F")), parameters = list(this.get(dict, "DecodeParms") ?? this.get(dict, "DP"));
     let data = this.raw(stream);
@@ -464,7 +489,7 @@ export class PdfFile {
       const own = parameters[index] ?? null, number = (key, otherwise) => { const value = this.get(own, key); return typeof value === "number" ? value : otherwise; };
       const straight = (out) => unpredict(out, number("Predictor", 1), number("Colors", 1), number("BitsPerComponent", 8), number("Columns", 1));
       switch (filter?.name) {
-        case "FlateDecode": case "Fl": data = straight(data.length ? inflateWhole(data) : data); break;
+        case "FlateDecode": case "Fl": data = straight(data.length ? inflateWhole(data, room) : data); break;
         case "LZWDecode": case "LZW": data = straight(unLzw(data, number("EarlyChange", 1))); break;
         case "ASCII85Decode": case "A85": data = unAscii85(data); break;
         case "ASCIIHexDecode": case "AHx": data = unAsciiHex(data); break;
@@ -485,23 +510,27 @@ export class PdfFile {
     return numbers;
   }
 
-  /** The dictionary of a page (from 1), with what it inherits from the page tree. */
+  /**
+   * The dictionary of a page (from 1), with what it inherits from the page tree. Pages are counted as PDFium counts them,
+   * which opens the same one by its number: a page the file lacks is one, and so is each time a group of pages is named.
+   * Where a group lacks its list or holds itself, PDFium's count is not sure.
+   */
   page(number) {
     let left = number;
-    const seen = new Set();
-    const walk = (node, inherited, depth) => {
-      if (!(node instanceof Map) || seen.has(node) || depth > MAX_DEPTH) return null;
+    const walk = (node, inherited, above) => {
+      if (above.includes(node) || above.length > MAX_DEPTH) throw new StructureError("page tree");
+      if (!(node instanceof Map)) { left--; return null; }
       const own = new Map(inherited), kids = this.get(node, "Kids");
       for (const key of ["Resources", "MediaBox", "CropBox", "Rotate"]) if (node.has(key)) own.set(key, node.get(key));
+      if (!Array.isArray(kids) && node.has("Kids")) throw new StructureError("page tree");
       if (!Array.isArray(kids)) return --left === 0 ? new Map([...own, ...node]) : null;
-      seen.add(node);
       for (const kid of kids) {
-        const found = walk(this.resolve(kid), own, depth + 1);
+        const found = walk(this.resolve(kid), own, [...above, node]);
         if (found) return found;
       }
       return null;
     };
-    const page = walk(this.get(this.catalog, "Pages"), new Map(), 0);
+    const page = walk(this.get(this.catalog, "Pages"), new Map(), []);
     if (!page) throw new StructureError(`page ${number}`);
     return page;
   }

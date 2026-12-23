@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { RECEIPT_PATH, receiptReadersCovered, validateReceiptAppend } from "./ci-migration-receipt.mjs";
 
 const common = /^(?:\.nvmrc|\.npmrc|package(?:-lock)?\.json|vitest(?:\.[^/]+)?\.config\.[^/]+|tsconfig(?:\.[^/]+)?\.json|src\/test\/vitest\.setup\.ts)$/u;
-const nodeInputs = /^(?:\.github\/|scripts\/|docs\/test-fixtures\/|\.githooks\/|config\/|tools\/|docs\/testing\/(?:tester-army-ci\.md|shared-supabase-applications\.json)$)/u;
+// The .mjs of src are run by Node as files: no test imports most of them.
+const nodeInputs = /^(?:\.github\/|scripts\/|docs\/test-fixtures\/|\.githooks\/|config\/|tools\/|docs\/testing\/(?:tester-army-ci\.md|shared-supabase-applications\.json)$|src\/.+\.mjs$)/u;
 
 /** @returns {{ node: number[], jsdom: string, jsdomFiles: string[], receipt?: boolean }} */
 export function planVitest(env = process.env, cwd = process.cwd()) {

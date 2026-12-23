@@ -1,6 +1,6 @@
 import { inflateSync } from "node:zlib";
 import { multiply, round2 } from "./boxes.mjs";
-import { KIND, MAX_CONTENT_BYTES, misnumbered, Name, numberAt, ObjectReader, PageRefusal, Ref, Stream, WHITE } from "./pdf-file.mjs";
+import { KIND, MAX_CONTENT_BYTES, MAX_HELD_BYTES, misnumbered, Name, numberAt, ObjectReader, PageRefusal, Ref, Stream, StructureError, WHITE } from "./pdf-file.mjs";
 
 // The content of a page, scanned once. The scan reads no point of a path: PDFium does. It lists what the page paints, in
 // order (paths, images, forms), with what PDFium leaves out or tells only in part: the layer and what hides it, the
@@ -9,8 +9,8 @@ import { KIND, MAX_CONTENT_BYTES, misnumbered, Name, numberAt, ObjectReader, Pag
 // objects, so that a stroke PDFium did not read is noticed. It also keeps aside the part of the content that shows
 // text, the only one pdf.js then reads (texts.mjs).
 //
-// A word the content is not made of (a number badly written, two words glued) is refused: PDFium passes over it, and
-// over the operator that needed it, without saying so.
+// A word the content is not made of (a number badly written, two words glued) is refused, and so is a path operator with
+// another number of operands: PDFium passes over the operator, or draws another stroke, without saying so.
 
 /** What a content paints: an image, a form, or a path, then named by how it is painted (STROKE, FILL, EVEN_ODD). */
 export const IMAGE = 1, FORM = 2, STROKE = 8, FILL = 16, EVEN_ODD = 32;
@@ -21,6 +21,8 @@ const MAX_FORM_DEPTH = 32;
 /** PDFium holds that many operands and misplaces the next ones. Only a colour can need more (sc, scn, SC, SCN). */
 const MAX_OPERANDS = 16;
 const COLOURS = new Set([0x6373, 0x6e6373, 0x4353, 0x4e4353]);
+/** PDFium cuts a longer word there. */
+const MAX_WORD = 255;
 const MAX_INTEGER = 2 ** 31 - 1;
 /** What each byte adds to a number: nothing for a digit, 1 for the point, SIGN for a sign, more for anything else. */
 const SIGN = 16, OTHER = 4096, NUMERAL = new Int32Array(256).fill(OTHER);
@@ -48,18 +50,33 @@ class Kept {
   }
 }
 
+/** The values of a content. One badly written there is no fault of the file's structure. */
+class ContentReader extends ObjectReader {
+  value(depth) {
+    try {
+      return super.value(depth);
+    } catch (error) {
+      throw error instanceof StructureError ? unknown() : error;
+    }
+  }
+}
+
 /**
  * A colour set by the content: `hex` as pdf.js gives it, which stored readings name a group by. When it is null, pdf.js is
- * asked for the `operands` in `space` (texts.mjs), or PDFium where the content does not say it here (a colour space left
- * at its first colour, or taken by a form from where it is drawn).
+ * asked for the `operands` in `space` (texts.mjs).
  */
 class Colour {
   constructor(hex, space = null, operands = "") { this.hex = hex; this.space = space; this.operands = operands; }
 }
 export const PATTERN = "pattern";
-const PATTERN_COLOUR = new Colour(PATTERN), UNSAID = new Colour(null);
-/** A colour space: its value in the file, its components when the scan converts them itself (grey, RGB), the colours met in it. */
-const spaceOf = (value, size = 0) => ({ value, size, colours: new Map() });
+const PATTERN_COLOUR = new Colour(PATTERN), BLACK = new Colour("#000000");
+/**
+ * A colour space: its value in the file, its components when the scan converts them itself (grey, RGB), the colours met in
+ * it and the first one, in force until the content sets another.
+ */
+class Space {
+  constructor(value, size = 0, first = "") { this.value = value; this.size = size; this.colours = new Map(); this.first = size ? BLACK : new Colour(null, this, first); }
+}
 /** Rounded as pdf.js rounds: a half goes to the even value. */
 const RGB8 = new Uint8ClampedArray(3);
 function hexOf([red, green = red, blue = red]) {
@@ -93,14 +110,14 @@ export class ContentScanner {
     this.textForms = [];
     /** The colours painted with that pdf.js is asked for. */
     this.askedColours = new Set();
-    this.grey = spaceOf(new Name("DeviceGray"), 1);
-    this.rgb = spaceOf(new Name("DeviceRGB"), 3);
-    this.cmyk = spaceOf(new Name("DeviceCMYK"));
+    this.grey = new Space(new Name("DeviceGray"), 1);
+    this.rgb = new Space(new Name("DeviceRGB"), 3);
+    this.cmyk = new Space(new Name("DeviceCMYK"), 0, "0 0 0 1");
     this.devices = new Map([["DeviceGray", this.grey], ["G", this.grey], ["DeviceRGB", this.rgb], ["RGB", this.rgb], ["DeviceCMYK", this.cmyk], ["CMYK", this.cmyk]]);
   }
 
   bytesOf(stream) {
-    const bytes = this.file.decode(stream);
+    const bytes = this.file.decode(stream, MAX_CONTENT_BYTES - this.size);
     this.size += bytes.length;
     if (this.size > MAX_CONTENT_BYTES) throw new PageRefusal("point budget");
     return bytes;
@@ -119,20 +136,23 @@ export class ContentScanner {
     return this.scan(parts.length === 2 ? parts[0] : Buffer.concat(parts), this.file.get(page, "Resources"), { ...FIRST_STATE, strokeSpace: this.grey, fillSpace: this.grey });
   }
 
-  /** A form, scanned once whatever the number of times the page draws it. */
-  form(stream, resources) {
+  /**
+   * A form, scanned once whatever the number of times the page draws it: again only where it is drawn under other colour
+   * spaces (`state`) and sets a colour in one of them.
+   */
+  form(stream, resources, state) {
     const own = this.file.get(stream.dict, "Resources"), key = own instanceof Map ? stream : resources;
     let known = this.forms.get(stream.num);
-    if (!known) this.forms.set(stream.num, known = new Map());
-    let form = known.get(key);
+    if (!known) this.forms.set(stream.num, known = []);
+    let form = known.find((one) => one.key === key && fits(one, state));
     if (form) return form;
     if (this.open.has(stream.num) || this.open.size >= MAX_FORM_DEPTH) throw new PageRefusal("un bloc du dessin se contient lui-même.");
     this.open.add(stream.num);
-    const level = this.scan(this.bytesOf(stream), own instanceof Map ? own : resources);
+    const { strokeSpace, fillSpace } = state, level = this.scan(this.bytesOf(stream), own instanceof Map ? own : resources, { ...FIRST_STATE, strokeSpace, fillSpace });
     this.open.delete(stream.num);
     const group = this.file.get(stream.dict, "Group");
     // In 32 bits, as pdf.js hands it over: the width of a pen comes through it.
-    form = { ...level, matrix: this.file.numbers(stream.dict, "Matrix", 6)?.map(Math.fround), group: null };
+    form = { ...level, key, strokeSpace, fillSpace, matrix: this.file.numbers(stream.dict, "Matrix", 6)?.map(Math.fround), group: null };
     this.file.numbers(stream.dict, "BBox", 4);
     if (group instanceof Map) {
       const transparency = this.file.get(group, "S")?.name === "Transparency";
@@ -140,17 +160,17 @@ export class ContentScanner {
         needsIsolation: level.isolates, hasSoftMask: level.masks, isGray: transparency && this.components(group.get("CS"), resources) === 1 };
     }
     // A form without resources of its own takes those of where it is drawn: its content is left as it is.
-    if (level.showsText && own instanceof Map) this.textForms.push({ number: stream.num, dict: stream.dict, content: level.text });
-    known.set(key, form);
+    if (level.showsText && own instanceof Map && !known.length) this.textForms.push({ number: stream.num, dict: stream.dict, content: level.text });
+    known.push(form);
     return form;
   }
 
   components(value, resources) {
     let space = this.file.resolve(value);
     if (space instanceof Name) space = this.file.get(this.file.get(resources, "ColorSpace"), space.name) ?? space;
-    if (space instanceof Name) return ["DeviceGray", "G", "CalGray"].includes(space.name) ? 1 : 3;
-    if (!Array.isArray(space)) return 0;
-    const kind = this.file.resolve(space[0])?.name;
+    if (!(space instanceof Name) && !Array.isArray(space)) return 0;
+    const kind = (space instanceof Name ? space : this.file.resolve(space[0]))?.name;
+    if (kind === "DeviceCMYK" || kind === "CMYK") return 4;
     if (kind === "ICCBased") return this.file.get(this.file.resolve(space[1])?.dict, "N");
     if (kind === "DeviceN") return this.file.resolve(space[1])?.length;
     return ["DeviceGray", "G", "CalGray", "Separation", "Indexed", "I"].includes(kind) ? 1 : 3;
@@ -180,22 +200,26 @@ export class ContentScanner {
     let from = pos;
     if (first?.name === "Fl" || first?.name === "FlateDecode") {
       try {
-        from += inflateSync(bytes.subarray(pos), { info: true }).engine.bytesWritten;
+        from += inflateSync(bytes.subarray(pos), { info: true, maxOutputLength: MAX_HELD_BYTES }).engine.bytesWritten;
       } catch {
         throw new PageRefusal("une image du dessin est coupée ou abîmée dans le fichier.");
       }
     } else if (first === null || first === undefined) {
       const mask = entry("IM", "ImageMask") === true, bits = mask ? 1 : entry("BPC", "BitsPerComponent") ?? 8;
       const parts = mask ? 1 : this.components(dict.get("CS") ?? dict.get("ColorSpace"), resources) || 1;
-      from += Math.ceil(entry("W", "Width") * bits * parts / 8) * entry("H", "Height");
+      const size = Math.ceil(entry("W", "Width") * bits * parts / 8) * entry("H", "Height");
+      if (!(size >= 0)) throw new PageRefusal("une image du dessin est mal décrite dans le fichier.");
+      from += size;
     } else if (first.name === "DCT" || first.name === "DCTDecode") {
       const end = bytes.indexOf(Buffer.from([0xff, 0xd9]), pos);
       if (end >= 0) from = end + 2;
     }
-    // EI between white space, followed by what reads as content.
+    // EI between white space, followed by what reads as content: a string alone may hold any byte.
     for (let at = bytes.indexOf("EI", from); at >= 0; at = bytes.indexOf("EI", at + 1)) {
       const before = at === from || KIND[bytes[at - 1]] === WHITE, after = at + 2 >= bytes.length || KIND[bytes[at + 2]] === WHITE;
-      if (before && after && bytes.subarray(at + 2, at + 17).every((code) => KIND[code] === WHITE || (code >= 32 && code < 127))) return at + 2;
+      if (!before || !after) continue;
+      const next = bytes.subarray(at + 2, at + 17), string = next.indexOf(40);
+      if (next.subarray(0, string < 0 ? next.length : string).every((code) => KIND[code] === WHITE || (code >= 32 && code < 127))) return at + 2;
     }
     throw new PageRefusal("une image du dessin est coupée ou abîmée dans le fichier.");
   }
@@ -203,21 +227,24 @@ export class ContentScanner {
   /** The colour space a name of the content stands for. */
   colourSpace(name, resources) {
     const spaces = this.file.get(resources, "ColorSpace"), raw = spaces instanceof Map ? spaces.get(name) : undefined, named = this.file.resolve(raw);
-    return this.devices.get(name) ?? this.devices.get(named?.name) ?? spaceOf(raw ?? new Name(name));
+    const kind = Array.isArray(named) ? this.file.resolve(named[0])?.name : named?.name ?? name, ink = kind === "Separation" || kind === "DeviceN" ? "1 " : "0 ";
+    const space = this.devices.get(name) ?? this.devices.get(named?.name) ?? new Space(raw ?? new Name(name), 0, ink.repeat(this.components(named, resources) || 1));
+    if (kind === "Pattern") space.first = PATTERN_COLOUR;
+    return space;
   }
 
   /**
    * One level of content: a page's or a form's. `runs` lists what it paints, as [kind, number of objects, state, mark,
    * item] for consecutive objects drawn alike (item: which of `items` a form is, 1 for an image that is only a filled rectangle); `text` is the content that shows its text, without its drawing.
    */
-  scan(bytes, resources, first = FIRST_STATE) {
+  scan(bytes, resources, first) {
     const { file } = this, end = bytes.length, counts = { operators: 0, strokePaths: 0, fillPaths: 0, clipPaths: 0, images: 0 };
     const runs = [], states = [], marks = [{ layer: null, shown: true }], items = [], kept = new Kept();
     const xobjects = new Map(), graphics = new Map(), properties = new Map(), spaces = new Map(), dashes = new Map();
     const starts = new Int32Array(64);
-    let isolates = false, masks = false, showsText = false, clips = 0;
-    // `misread`: an operand is a number badly written; `lenient`: how many BX are open.
-    let state = first, mark = 0, operands = 0, pos = 0, misread = false, lenient = 0;
+    let isolates = false, masks = false, showsText = false, inherits = false, clips = 0;
+    // `misread`: an operand is a number badly written; `others`: how many are no number; `lenient`: how many BX are open.
+    let state = first, mark = 0, operands = 0, pos = 0, misread = false, lenient = 0, others = 0;
     // The path being built, as PDFium counts its points: how many, whether the last is a move, or a closed move.
     let points = 0, moved = false, closedMove = false, clipping = false, currentIsStart = false;
     const saved = [], opened = [];
@@ -232,7 +259,7 @@ export class ContentScanner {
         state = { ...state, index: states.length };
         states.push(state);
         for (const colour of this.fills ? [state.strokeColor, state.fillColor] : [state.strokeColor]) {
-          if (colour?.hex === null && colour.space) this.askedColours.add(colour);
+          if (colour?.hex === null) this.askedColours.add(colour);
         }
       }
       const last = runs.length - 5;
@@ -264,8 +291,9 @@ export class ContentScanner {
       const space = device ?? state[inForce], values = device && operands < count ? 0 : count || operands;
       // As pdf.js does: an operator short of operands leaves the colour as it is.
       if (!values) return;
+      if (space === first[inForce]) inherits = true;
       const operandsText = bytes.toString("latin1", starts[operands - values], from);
-      let colour = space ? space.colours.get(operandsText) : new Colour(null);
+      let colour = space.colours.get(operandsText);
       if (!colour) {
         const read = numbers(values);
         if (!read) return;
@@ -278,15 +306,17 @@ export class ContentScanner {
       const name = nameAt(operands - 1);
       if (name === null) return;
       if (!spaces.has(name)) spaces.set(name, this.colourSpace(name, resources));
-      set({ [color]: UNSAID, [inForce]: spaces.get(name) });
+      set({ [color]: spaces.get(name).first, [inForce]: spaces.get(name) });
     };
     const setDash = (from) => {
       if (operands < 2 || bytes[starts[operands - 2]] !== 91) return;
       const written = bytes.toString("latin1", starts[operands - 2], from);
       let dash = dashes.get(written);
-      if (dash === undefined) dashes.set(written, dash = dashOf(new ObjectReader(bytes, starts[operands - 2]).value(), numbers(1)?.[0] ?? 0));
+      if (dash === undefined) dashes.set(written, dash = dashOf(new ContentReader(bytes, starts[operands - 2]).value().map((length) => file.resolve(length)), numbers(1)?.[0] ?? 0));
       set({ dash });
     };
+    /** PDFium reads a path keeping the first operands of an operator, or passes over it: only their exact number is sure. */
+    const expect = (count, begun = true) => { if (operands !== count || others || (begun && points === 0)) throw cut(); };
     const endPath = (kind) => {
       if (kind & STROKE) counts.strokePaths++;
       else if (kind) counts.fillPaths++;
@@ -313,6 +343,7 @@ export class ContentScanner {
         if (code === 37) { while (pos < end && bytes[pos] !== 10 && bytes[pos] !== 13) pos++; continue; }
         if (operands < 64) starts[operands] = from;
         operands++;
+        others++;
         if (code === 47) { do code = bytes[++pos]; while (pos < end && KIND[code] === 0); continue; }
         if (code === 40 || code === 60 || code === 91) {
           const reader = new ObjectReader(bytes, pos);
@@ -325,9 +356,9 @@ export class ContentScanner {
         // Its bytes add up to 0 or 1 once the sign in front is left out.
         let marks = NUMERAL[code] === SIGN ? -SIGN : 0;
         do { marks += NUMERAL[code]; code = bytes[++pos]; } while (pos < end && KIND[code] === 0);
-        if (marks > 1) misread = true;
+        if (marks > 1 || pos - from > MAX_WORD) misread = true;
         // PDFium reads an integer past 32 bits as 0.
-        else if (marks === 0 && pos - from > 9 && Math.abs(Number(bytes.toString("latin1", from, pos))) > MAX_INTEGER) throw new Error("un tracé sort des limites d’un plan.");
+        else if (marks === 0 && pos - from > 9 && Math.abs(Number(bytes.toString("latin1", from, pos))) > MAX_INTEGER) throw new PageRefusal("un tracé sort des limites d’un plan.");
         if (operands < 64) starts[operands] = from;
         operands++;
         continue;
@@ -345,20 +376,20 @@ export class ContentScanner {
       }
       switch (word) {
         case 0x6d: // m
-          if (operands < 2) throw cut();
+          expect(2, false);
           if (!moved) points++;
           moved = true; currentIsStart = true;
           break;
         case 0x6c: // l
-          if (operands < 2 || points === 0) throw cut();
+          expect(2);
           points++; moved = false; currentIsStart = false;
           break;
         case 0x63: case 0x76: case 0x79: // c v y
-          if (operands < (word === 0x63 ? 6 : 4) || points === 0) throw cut();
+          expect(word === 0x63 ? 6 : 4);
           points += 3; moved = false; currentIsStart = false;
           break;
         case 0x6572: // re
-          if (operands < 4) throw cut();
+          expect(4, false);
           points += moved ? 4 : 5; moved = false; currentIsStart = true;
           break;
         case 0x68: closePath(); break; // h
@@ -369,7 +400,7 @@ export class ContentScanner {
         case 0x42: endPath(STROKE | FILL); break; // B
         case 0x2a42: endPath(STROKE | FILL | EVEN_ODD); break; // B*
         case 0x62: closePath(); endPath(STROKE | FILL); break; // b
-        case 0x2a62: closePath(); endPath(STROKE | FILL | EVEN_ODD); break; // b*
+        case 0x2a62: if (points) points++; endPath(STROKE | FILL | EVEN_ODD); break; // b*: PDFium always adds the closing point
         case 0x6e: endPath(0); break; // n
         case 0x57: case 0x2a57: clipping = true; break; // W W*
         case 0x71: // q
@@ -424,7 +455,7 @@ export class ContentScanner {
           const at = starts[operands - 1], key = bytes.toString("latin1", at, pos - 3);
           let own = properties.get(key);
           if (own === undefined) {
-            const value = new ObjectReader(bytes, at).value();
+            const value = new ContentReader(bytes, at).value();
             own = this.layers.read(value instanceof Name ? file.get(resources, "Properties")?.get(value.name) : value);
             properties.set(key, own);
           }
@@ -435,7 +466,7 @@ export class ContentScanner {
         case 0x6f44: { // Do
           const name = nameAt(operands - 1);
           let object = xobjects.get(name);
-          if (object === undefined) xobjects.set(name, object = this.xobject(name, resources));
+          if (object === undefined || (object?.form && !fits(object.form, state))) xobjects.set(name, object = this.xobject(name, resources, state));
           flush = true;
           if (!object) break;
           const outer = mark;
@@ -443,6 +474,7 @@ export class ContentScanner {
           if (object.form) {
             isolates ||= object.form.isolates;
             masks ||= object.form.masks;
+            inherits ||= object.form.inherits;
             for (const key of Object.keys(counts)) counts[key] += object.form.counts[key];
             if (object.form.showsText) { flush = false; show(start); }
             if (object.item < 0) object.item = items.push(object.form) - 1;
@@ -455,7 +487,7 @@ export class ContentScanner {
           break;
         }
         case 0x4942: { // BI
-          const reader = new ObjectReader(bytes, pos), dict = new Map();
+          const reader = new ContentReader(bytes, pos), dict = new Map();
           for (reader.space(); bytes[reader.pos] === 47; reader.space()) dict.set(reader.name().name, reader.value());
           if (reader.word() !== "ID") throw cut();
           pos = this.imageEnd(bytes, reader.pos + 1, dict, resources);
@@ -470,13 +502,13 @@ export class ContentScanner {
         case 0x5845: if (lenient) lenient--; break; // EX
         default: if (!lenient && !NEUTRAL.has(word)) throw unknown();
       }
-      operands = 0;
+      operands = 0; others = 0;
     }
-    return { runs, states, marks, items, counts, isolates, masks, showsText, text: showsText ? kept.bytes.subarray(0, kept.length) : null };
+    return { runs, states, marks, items, counts, isolates, masks, inherits, showsText, text: showsText ? kept.bytes.subarray(0, kept.length) : null };
   }
 
   /** What a name draws: a form or an image, with the layer it carries; null for what paints nothing. */
-  xobject(name, resources) {
+  xobject(name, resources, state) {
     const held = this.file.get(resources, "XObject"), stream = held instanceof Map ? this.file.resolve(held.get(name)) : null;
     if (!(stream instanceof Stream)) throw new PageRefusal("le dessin appelle un bloc absent du fichier.");
     const kind = this.file.get(stream.dict, "Subtype")?.name;
@@ -485,9 +517,12 @@ export class ContentScanner {
     const layer = stream.dict.has("OC") ? this.layers.read(stream.dict.get("OC")) : null;
     // A mask of one pixel is a rectangle filled with the current colour, not an image.
     const dot = this.file.get(stream.dict, "ImageMask") === true && this.file.get(stream.dict, "Width") === 1 && this.file.get(stream.dict, "Height") === 1;
-    return { layer, form: kind === "Form" ? this.form(stream, resources) : null, item: -1, dot };
+    return { layer, form: kind === "Form" ? this.form(stream, resources, state) : null, item: -1, dot };
   }
 }
+
+/** Whether a form scanned under some colour spaces says what it would under those of `state`. */
+const fits = (form, state) => !form.inherits || (form.strokeSpace === state.strokeSpace && form.fillSpace === state.fillSpace);
 
 /** The mark inside another: the innermost layer named, and whether every level is shown. */
 function nest(marks, outer, own) {
@@ -496,5 +531,5 @@ function nest(marks, outer, own) {
   return same >= 0 ? same : marks.push({ layer, shown }) - 1;
 }
 
-const cut = () => new PageRefusal("un tracé du dessin est incomplet dans le fichier.");
+const cut = () => new PageRefusal("un tracé du dessin est incomplet ou mal écrit dans le fichier.");
 const unknown = () => new PageRefusal("le dessin contient une instruction inconnue.");

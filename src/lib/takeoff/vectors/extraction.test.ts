@@ -1260,12 +1260,12 @@ describe("malformed pages", () => {
     const control = await extractVectorPage(rawPdf("0 0 m 100 0 l S\n0 50 m 100 50 l S\n0 90 m 100 90 l S"), 1);
     expect(control.counts.strokePaths).toBe(3);
     const many = Array.from({ length: 34 }, (_, index) => String(index)).join(" ");
-    for (const [bytes, reason] of [
-      [rawPdf(`0 0 m 100 0 l S\n${many} w\n0 50 m 100 50 l S`), "incomplete"],
-      [rawPdf("0 0 m 100 0 l S\n/Fm1 Do\n0 90 m 100 90 l S", [], "<< /XObject << /Fm1 99 0 R >> >>"), "incomplete"],
-      [rawPdf("1000000000000 0 0 1000000000000 0 0 cm\n0 0 m 100 0 l S"), "failed"],
-    ] as const) {
-      await expect(extractVectorPage(bytes, 1)).rejects.toMatchObject({ name: "VectorExtractionError", reason });
+    for (const bytes of [
+      rawPdf(`0 0 m 100 0 l S\n${many} w\n0 50 m 100 50 l S`),
+      rawPdf("0 0 m 100 0 l S\n/Fm1 Do\n0 90 m 100 90 l S", [], "<< /XObject << /Fm1 99 0 R >> >>"),
+      rawPdf("1000000000000 0 0 1000000000000 0 0 cm\n0 0 m 100 0 l S"),
+    ]) {
+      await expect(extractVectorPage(bytes, 1)).rejects.toMatchObject({ name: "VectorExtractionError", reason: "incomplete" });
     }
   });
 });

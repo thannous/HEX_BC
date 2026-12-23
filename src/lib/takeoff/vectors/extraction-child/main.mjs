@@ -34,20 +34,18 @@ class DocumentReader {
    * writes it again, the only two cases where PDFium's copy stands for the file.
    */
   scan(number, fills) {
-    const read = () => {
+    try {
       this.file ??= new PdfFile(this.bytes);
       const layers = new Layers(this.file), scanner = new ContentScanner(this.file, layers, fills), page = this.file.page(number);
       return { page, space: pageSpace(this.file, page), layers: layers.list(), content: { ...scanner.page(page), forms: scanner.textForms }, colours: scanner.askedColours };
-    };
-    try {
-      return read();
     } catch (error) {
-      if (!(error instanceof StructureError) || this.rewritten) throw error;
-      this.rewritten = true;
-      this.bytes = this.engine.rewrite(this.document);
-      this.file = null;
-      return read();
+      if (!(error instanceof StructureError)) throw error;
+      if (this.rewritten) throw new PageRefusal("sa description est absente du fichier ou abîmée.");
     }
+    this.rewritten = true;
+    this.bytes = this.engine.rewrite(this.document);
+    this.file = null;
+    return this.scan(number, fills);
   }
 
   async read({ page: number, includeFilledSymbols }) {

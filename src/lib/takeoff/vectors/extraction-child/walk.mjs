@@ -19,6 +19,8 @@ const CLIP_NOISE = 0.002;
 /** The raster of the page on which the images' coverage is read. */
 const GRID = 256;
 const SMALL_FILL_PT = 64;
+/** Past this distance (pt) between a drawing and its origin, 32-bit numbers move its points and its clips by a quarter of a point. */
+const FAR = 2 ** 22;
 const BLACK = { hex: "#000000" };
 const FIRST = { strokeAlpha: 1, fillAlpha: 1, roundCap: false, width: 1, dash: "", strokeColor: BLACK, fillColor: BLACK };
 
@@ -171,6 +173,7 @@ export class PageWalk {
     const look = { ctm: state.matrix ? multiply(ctm, state.matrix) : ctm, clip: null, engineColors: {} };
     for (const key of Object.keys(FIRST)) look[key] = state[key] ?? inherited[key];
     const m = look.matrix = multiply(this.space.matrix, look.ctm);
+    if (Math.abs(m[4]) > FAR || Math.abs(m[5]) > FAR) throw new PageRefusal("le dessin est placé trop loin de son origine pour être mesuré juste.");
     look.drawn = round2(look.width * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])));
     return look;
   }
@@ -179,7 +182,7 @@ export class PageWalk {
     return look[key].hex ?? (look.engineColors[key] ??= this.engineColor(object, key));
   }
 
-  /** The colour PDFium gives, where the content does not say it (content.mjs). */
+  /** The colour PDFium gives, where pdf.js gives none (texts.mjs). */
   engineColor(object, key) {
     const { api, scratch: s, u32 } = this.engine, at = s >> 2;
     const known = api[key === "fillColor" ? "FPDFPageObj_GetFillColor" : "FPDFPageObj_GetStrokeColor"](object, s, s + 4, s + 8, s + 12);
@@ -286,7 +289,7 @@ export class PageWalk {
     }
     if (!kept) return;
     for (const { box } of this.subpaths) {
-      if (!box.every((side) => Math.abs(side) <= 1e7)) throw new Error("un tracé sort des limites d’un plan.");
+      if (!box.every((side) => Math.abs(side) <= 1e7)) throw new PageRefusal("un tracé sort des limites d’un plan.");
     }
     const style = () => this.output.groupOf(layer, this.colorOf(object, look, "strokeColor"), look.drawn, look.dash || null);
     if (!filled) {

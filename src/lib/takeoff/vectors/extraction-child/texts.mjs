@@ -1,6 +1,6 @@
 import { readFontShows, showsEveryText } from "../glyph-index-shows.mjs";
 import { round2 } from "./boxes.mjs";
-import { Name, PdfString, Ref } from "./pdf-file.mjs";
+import { Misnumbered, Name, PdfString, Ref } from "./pdf-file.mjs";
 
 // The texts of a page stay pdf.js's: their cutting, their spaces and their characters are what the labels were tuned on
 // (PDFium's differ on one public page in twenty). So do the colours that are neither grey nor RGB: PDFium converts CMYK
@@ -16,7 +16,7 @@ function write(value) {
   if (value instanceof Ref) return `${value.num} ${value.gen} R`;
   if (value instanceof Map) return `<<${[...value].map(([key, held]) => `${write(new Name(key))} ${write(held)}`).join("\n")}>>`;
   if (Array.isArray(value)) return `[${value.map(write).join(" ")}]`;
-  const plain = String(value);
+  const plain = value instanceof Misnumbered ? value.word : String(value);
   return typeof value === "number" && plain.includes("e") ? value.toFixed(20) : plain;
 }
 

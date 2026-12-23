@@ -31,6 +31,9 @@ import {
 // - so is a page that draws a form or an image the file does not hold, or whose painted objects are not PDFium's;
 // - so is a content with a number badly written (1e-05, 5-3), a word that is no operator or two words glued (lS), save in
 //   its texts: PDFium passes over the operator that needed it. pdf.js read some of them, as another number;
+// - so is a path operator with one operand too many: PDFium keeps the first ones, pdf.js the last ones;
+// - so is a drawing placed further than 2^22 pt from its origin (metres of a national grid): PDFium and pdf.js keep its
+//   points in 32 bits, which moves them by up to a few points;
 // - a marked content whose layer is not declared is drawn, as viewers do: pdf.js stopped there, a fifth of the strokes
 //   of a public plan missing.
 //
