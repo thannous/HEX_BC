@@ -178,6 +178,8 @@ export type PdfRenderImageOptions =
       /** Boxes painted white in every picture, before anything else is done with it. */
       masks?: PageBox[];
       maxBytes?: number;
+      /** Each picture has its own `scale`. */
+      maxEdgePx?: undefined;
     };
 
 type TextRegion = { x0: number; y0: number; x1: number; y1: number; maxChars: number };
