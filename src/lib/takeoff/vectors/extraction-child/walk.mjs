@@ -303,7 +303,7 @@ export class PageWalk {
     }
     const style = () => this.output.groupOf(layer, this.colorOf(object, look, "strokeColor"), look.drawn, look.dash || null);
     if (!filled) {
-      for (const sub of this.subpaths) this.stroke(this.xy, sub, printedFill, clip, inside, style);
+      for (const sub of this.subpaths) this.stroke(this.xy, sub, printedFill, shown, clip, inside, style);
       return;
     }
     const bounded = this.subpaths.map(({ start, end, closed, box }) => ({ coords: Array.from(this.xy.subarray(start, end)), closed, box }));
@@ -315,17 +315,18 @@ export class PageWalk {
     for (const { coords, ...fill } of drawn.fills) {
       this.output.path(coords, 0, coords.length, 1, this.output.groupOf(layer, this.colorOf(object, look, "fillColor"), 0, null, { ...fill, compound }));
     }
-    for (const { coords, closed, box } of drawn.strokes) this.stroke(coords, { start: 0, end: coords.length, closed, box }, printedFill, clip, inside, style);
+    for (const { coords, closed, box } of drawn.strokes) this.stroke(coords, { start: 0, end: coords.length, closed, box }, printedFill, shown, clip, inside, style);
   }
 
   /**
    * Writes a stroked subpath. Its flags: 0 open, 1 closed, 2 closed and drawn over its own fill (the fill of this very
    * paint, or one printed before it), 3..5 open with 2 + the ends the clip cut (start 1, end 2).
    */
-  stroke(coords, { start, end, closed, box }, ownFill, clip, inside, style) {
+  stroke(coords, { start, end, closed, box }, ownFill, shown, clip, inside, style) {
     const whole = !closed ? 0 : ownFill || this.fills.holds(box) ? 2 : 1;
     if (inside(box)) {
-      if (whole === 2) this.outlined.add(box);
+      // A stroke on a hidden layer is not printed: it stands for no fill.
+      if (whole === 2 && shown) this.outlined.add(box);
       this.output.path(coords, start, end, whole, style());
       return;
     }

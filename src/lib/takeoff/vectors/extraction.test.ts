@@ -86,7 +86,7 @@
 // 23. Its filled quadrilateral not read, so the pipe is missing, or read as four edges instead of its axis; or a wall (black
 //     or grey), a pale or see-through tint, a square, a triangle, a wide panel or a radiator between two stroked pipes
 //     (wide-lines.test.ts) read as a line; or a fill that a stroke outlines after read twice; or the symbol reader, which
-//     asks for the fills themselves, given lines.
+//     asks for the fills themselves, given lines; or a stroke on a hidden layer taken for its outline, so neither is measured.
 
 import { countLegendSymbols, DOUBTFUL_COPY } from "@/lib/takeoff/bench/count-pins/legend";
 import {
@@ -563,6 +563,23 @@ describe("extractVectorPage", () => {
     ]);
     // The symbol reader is given the two stroked pipes, and no line for a fill.
     expect((await extractVectorPage(bytes, 1, { includeFilledSymbols: true })).paths.filter(({ count }) => count === 2)).toHaveLength(2);
+  });
+
+  it("keeps the line printed as a fill when the stroke of its ring is on a hidden layer", SPAWN, async () => {
+    const ring = "10 100 m 210 100 l 210 103 l 10 103 l h";
+    const bytes = await buildPdf((doc) => {
+      const [off, on] = ["Contours", "EF"].map((name) => doc.context.register(doc.context.obj({ Type: "OCG", Name: PDFString.of(name) })));
+      doc.catalog.set(PDFName.of("OCProperties"), doc.context.obj({ OCGs: [off, on], D: { Order: [off, on], ON: [on], OFF: [off] } }));
+      addRawPage(doc, [400, 300], [
+        `/OC /On BDC 0 0 1 rg ${ring} f EMC`,
+        `/OC /Off BDC 0 0 1 RG ${ring} S EMC`,
+      ], { Properties: doc.context.obj({ Off: off, On: on }) });
+    });
+
+    const { groups } = buildPageModel(await extractVectorPage(bytes, 1));
+
+    // One pipe of 200 pt at its width: the outline is not printed, so it stands for nothing.
+    expect(groups.filter(({ hidden }) => !hidden).map(({ key, layerName, length_pt }) => [layerName, key.width, Math.round(length_pt)])).toEqual([["EF", 3, 200]]);
   });
 
   it("measures a Bezier quarter circle along its arc, not its chord", SPAWN, async () => {
