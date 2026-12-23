@@ -5,6 +5,7 @@ import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { itemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 import { ITEM_DECISION_LABELS, describeItemLineState } from "@/lib/takeoff/item-table-labels";
+import { findSectionTitle } from "@/lib/takeoff/item-table-query";
 import { loadItemLines, readAffaireItemTable, readItemReviewRight, type ItemTableQuery } from "@/lib/takeoff/item-table-server";
 
 import { AssistantToolError } from "./loop";
@@ -13,8 +14,6 @@ import { AssistantToolError } from "./loop";
 const LINES = 10;
 const CHARACTERS = 3_000;
 const cut = (value: string, length: number) => Array.from(value).slice(0, length).join("");
-const normalizeSection = (value: string) => value.trim().normalize("NFD").replace(/\p{M}/gu, "")
-  .toLocaleLowerCase("fr").replaceAll("œ", "oe").replaceAll("æ", "ae");
 
 /**
  * Whether the guided review of the gaps applies for this member on this affaire, and whether the member may decide there:
@@ -45,10 +44,9 @@ export async function readAssistantTakeoffGaps(projectId: string, section?: stri
   if (section !== undefined) {
     const overview = await readAffaireItemTable(projectId, query({}), false, true);
     const titles = (overview.facets.sections ?? []).map(({ value }) => value);
-    const matching = titles.filter((title) => normalizeSection(title) === normalizeSection(section));
-    const found = matching.find((title) => title === section) ?? (matching.length === 1 ? matching[0] : null);
+    const { found, ambiguous } = findSectionTitle(titles, section);
     if (found === null) {
-      throw new AssistantToolError(matching.length > 1 ? "Plusieurs sections portent ce nom." : `Section inconnue. Sections de l’affaire : ${
+      throw new AssistantToolError(ambiguous ? "Plusieurs sections portent ce nom." : `Section inconnue. Sections de l’affaire : ${
         cut(titles.join(", "), 600) || "aucune"}.`);
     }
     sections = [found];

@@ -20,6 +20,7 @@ import { detectAnomalies } from "@/components/takeoff/TakeoffReviewTable";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import type { TakeoffTable } from "@/lib/takeoff/types";
 import { exclusionReasonText } from "@/lib/takeoff/comparison-selection";
+import { foldWords } from "@/lib/text/fold";
 import { ChevronDownIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/layout/empty-state";
@@ -54,17 +55,8 @@ const EDITABLE_COLUMN_HEADER_HINTS: Record<EditableColumnField, string[]> = {
   evidence: ["evidence", "source", "commentaire", "comment"],
 };
 
-function normalizeHeaderLabel(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
 function resolveEditableField(header: string): EditableColumnField | null {
-  const normalizedHeader = normalizeHeaderLabel(header);
+  const normalizedHeader = foldWords(header);
 
   for (const field of Object.keys(EDITABLE_COLUMN_HEADER_HINTS) as EditableColumnField[]) {
     if (

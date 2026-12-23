@@ -22,7 +22,7 @@ import { createDimensionCheck, dimensionInput } from "./takeoff-dimension-check"
 import { sheetDimensions } from "@/lib/takeoff/sheet-dimension";
 import { fetchItemAudit, fetchItemLine, fetchItemTable } from "@/lib/takeoff/item-table-client";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
-import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
+import { findSectionTitle, itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { labelExcerpt } from "@/lib/takeoff/label-excerpt";
 import { createDirectProofReader, cut, directProofInput, filterInput, fits, listProofs, openInput, proofInput, stale, type ProofTarget } from "./takeoff-tool-readings";
@@ -52,8 +52,6 @@ const queryOf = (url: URL) => url.searchParams.toString();
 const inAtelier = (params: Pick<URLSearchParams, "get">) =>
   params.get(ATELIER_REVIEW_PARAM) === ATELIER_REVIEW_VALUE && params.get(TAKEOFF_ANALYSIS_POINT_PARAM) === null;
 const ATELIER_REFUSAL = { erreur: "La navigation assistée est indisponible dans cette revue." };
-const normalizeSection = (value: string) => value.trim().normalize("NFD").replace(/\p{M}/gu, "")
-  .toLocaleLowerCase("fr").replaceAll("œ", "oe").replaceAll("æ", "ae");
 
 function sectionRefusal(titles: string[], ambiguous: boolean) {
   if (!titles.length) return { erreur: "Section inconnue. Cette affaire n’a aucune section." };
@@ -67,8 +65,8 @@ function sectionRefusal(titles: string[], ambiguous: boolean) {
 }
 
 function resolveSection(titles: string[], requested: string) {
-  const candidates = titles.filter(title => normalizeSection(title) === normalizeSection(requested));
-  return candidates.find(title => title === requested) ?? (candidates.length === 1 ? candidates[0] : sectionRefusal(titles, candidates.length > 1));
+  const { found, ambiguous } = findSectionTitle(titles, requested);
+  return found ?? sectionRefusal(titles, ambiguous);
 }
 
 function lineFacts(line: ItemTableResponseLine) {

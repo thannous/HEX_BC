@@ -1,4 +1,5 @@
 import { matchSupplyTypeByName } from "@/lib/catalogue/supply-types";
+import { stripAccents } from "@/lib/text/fold";
 
 export type ProductCsvRow = {
   reference: string | null;
@@ -77,10 +78,7 @@ const HEADER_ALIASES: Record<string, ProductField> = {
 };
 
 function normalizeHeader(value: string): string {
-  return value
-    .replace(/^\uFEFF/, "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+  return stripAccents(value.replace(/^\uFEFF/, ""))
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
