@@ -2,7 +2,7 @@ import { boxOf, intersect, multiply, round2 } from "./boxes.mjs";
 import { DOT, FILL, FORM, IMAGE, EVEN_ODD, PATTERN, STROKE } from "./content.mjs";
 import { filledSymbols } from "./filled-symbols.mjs";
 import { PageRefusal } from "./pdf-file.mjs";
-import { isVivid, linesOf, wideLine } from "./wide-lines.mjs";
+import { isVivid, linesOf, wideLines } from "./wide-lines.mjs";
 
 // The strokes of a page: PDFium's objects paired, one for one and in order, with what the scan of the content listed.
 // The rules are those of extraction.ts.
@@ -292,10 +292,12 @@ export class PageWalk {
     for (const sub of this.subpaths) {
       sub.box = boxOf(this.xy, sub.start, sub.end);
       // Only a fill its clip shows whole lies under a stroke of its ring: one it hides or cuts covers none or part of it.
-      if (!fillUnder || !inside(sub.box)) continue;
-      this.fills.add(sub.box);
-      const line = includeFilledSymbols || look.fillAlpha < 1 ? null : wideLine(this.xy, sub), color = line && this.colorOf(object, look, "fillColor");
-      if (line && color !== PATTERN && isVivid(color)) this.wideLines.push({ ...line, box: sub.box, layer, color });
+      if (fillUnder && inside(sub.box)) this.fills.add(sub.box);
+    }
+    if (fillUnder && !includeFilledSymbols && look.fillAlpha === 1) {
+      const lines = wideLines(this.xy, this.subpaths.filter(({ box }) => inside(box)), (kind & EVEN_ODD) !== 0);
+      const color = lines.length > 0 ? this.colorOf(object, look, "fillColor") : PATTERN;
+      if (color !== PATTERN && isVivid(color)) for (const line of lines) this.wideLines.push({ ...line, layer, color });
     }
     if (!kept) return;
     for (const { box } of this.subpaths) {

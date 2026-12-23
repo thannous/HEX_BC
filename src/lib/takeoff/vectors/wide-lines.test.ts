@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { linesOf } from "@/lib/takeoff/vectors/extraction-child/wide-lines.mjs";
+import { linesOf, wideLines } from "@/lib/takeoff/vectors/extraction-child/wide-lines.mjs";
 
 // The filled quadrilaterals that draw lines (wide-lines.mjs), on invented pieces, in points. Ways it could fail, written
 // before the change:
 // - a radiator, alone, along a wall of windows or on pipes printed as fills too, or a manifold, is read as pipe;
 // - a pipe printed in dashes, in pieces that turn or branch, or in one long piece, is lost, or its short branch is;
 // - the same radiator printed several times adds up to a line;
+// - two contours of one paint that cancel, so that nothing is printed, are read as pipe, or a pipe filled twice is not;
 // - a sheet of twenty thousand fills takes seconds.
 
 type Piece = { axis: [number, number, number, number]; width: number; layer: string | null; color: string };
@@ -46,6 +47,22 @@ describe("the lines printed as fills", () => {
     // Symbols make up most of its ink: only its line is read.
     const symbols = Array.from({ length: 50 }, (_, k) => piece([100, 300 + 9 * k, 112, 300 + 9 * k]));
     expect(read([main, ...symbols])).toEqual([main]);
+  });
+
+  it("reads what one paint fills, never two contours of it that cancel", () => {
+    /** The contours of one paint, each a pipe 3 pt wide drawn one way or the other. */
+    const paint = (even: boolean, ...pipes: { y: number; back?: boolean }[]) => {
+      const xy: number[] = [], contours = pipes.map(({ y, back }) => {
+        const corners = [[100, y], [500, y], [500, y + 3], [100, y + 3]], start = xy.length;
+        for (const corner of back ? corners.toReversed() : corners) xy.push(...corner);
+        return { start, end: xy.length, box: [100, y, 500, y + 3] };
+      });
+      return wideLines(xy, contours, even).map(({ axis }) => axis[1]);
+    };
+    const pipe = { y: 300 }, back = { y: 300, back: true }, other = { y: 400 };
+    // Even-odd: twice is nothing, three times is once. Otherwise only opposite turns cancel.
+    expect([paint(true, pipe), paint(true, pipe, pipe, other), paint(true, pipe, back), paint(true, pipe, pipe, pipe)]).toEqual([[301.5], [401.5], [], [301.5]]);
+    expect([paint(false, pipe, back, other), paint(false, pipe, pipe), paint(false, back)]).toEqual([[401.5], [301.5], [301.5]]);
   });
 
   it("reads twenty thousand fills in a moment", () => {

@@ -540,6 +540,8 @@ describe("extractVectorPage", () => {
         // Two lines, one slanted and short: a closed rectangle and an open outline that its fill closes.
         "0.7 0.5 0 rg 10 20 200 3 re f",
         "300 20 m 330 60 l 327.6 61.8 l 297.6 21.8 l f",
+        // The same line twice in one even-odd paint: nothing is printed.
+        "10 40 200 3 re 10 40 200 3 re f*",
         // A radiator in its network's colour, and the two pipes that feed it.
         "1 0 0 rg 250 100 57 5.7 re f 1 0 0 RG 220 103 m 250 103 l S 307 103 m 340 103 l S",
         // A wall, a pale tint, a see-through tint, a square, a triangle and a panel.

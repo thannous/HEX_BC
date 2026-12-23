@@ -16,7 +16,7 @@ const WIDTH_SHARE = 0.15, WIDTH_PT = 0.15;
 const CELL = 8, STEP = CELL / 2;
 
 /** The axis and the width of a filled quadrilateral shaped as a piece of line, or null. */
-export function wideLine(xy, { start, end }) {
+function wideLine(xy, { start, end }) {
   const shut = xy[start] === xy[end - 2] && xy[start + 1] === xy[end - 1];
   if ((end - start) / 2 - (shut ? 1 : 0) !== 4) return null;
   const sides = [0, 1, 2, 3].map((k) => {
@@ -27,6 +27,26 @@ export function wideLine(xy, { start, end }) {
   const width = (head.length + tail.length) / 2, [x0, y0] = head.middle, [x1, y1] = tail.middle;
   if (width < PIECE.thinnest || width > PIECE.widest || Math.abs(head.length - tail.length) > PIECE.taper * width) return null;
   return Math.hypot(x1 - x0, y1 - y0) < PIECE.length * width ? null : { axis: [x0, y0, x1, y1], width: Math.round(width * 10) / 10 };
+}
+
+/** Which way a contour turns: 1 or -1. */
+function turnOf(xy, { start, end }) {
+  let area = 0;
+  for (let k = start; k + 3 < end; k += 2) area += (xy[k] - xy[start]) * (xy[k + 3] - xy[start + 1]) - (xy[k + 2] - xy[start]) * (xy[k + 1] - xy[start + 1]);
+  return Math.sign(area);
+}
+
+/** The pieces of line one paint fills, `even` by the even-odd rule: contours laid on one another that cancel print nothing. */
+export function wideLines(xy, subpaths, even) {
+  const pieces = new Map();
+  for (const sub of subpaths) {
+    const line = wideLine(xy, sub);
+    if (!line) continue;
+    const { axis: [x0, y0, x1, y1], width } = line, ends = [[x0, y0], [x1, y1]].map((end) => end.map((side) => side.toFixed(1)).join()).sort();
+    const key = `${ends.join()}:${width}`, turn = even ? 1 : turnOf(xy, sub), held = pieces.get(key);
+    if (held) held.turns += turn; else pieces.set(key, { line: { ...line, box: sub.box }, turns: turn });
+  }
+  return [...pieces.values()].filter(({ turns }) => (even ? turns % 2 : turns) !== 0).map(({ line }) => line);
 }
 
 /** Whether a fill has a hue of its own: walls and backgrounds are filled in black, grey or white, and a tint is pale. */
