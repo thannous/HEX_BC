@@ -1,6 +1,6 @@
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { hasFreshCalcSnapshot } from "@/lib/estimates/engine/amounts-source";
-import { isLegacyEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { MAX_CENTS } from "@/lib/money";
 import { asRecord } from "@/lib/value-guards";
 
@@ -114,7 +114,7 @@ export function resolveFixedDiscountSignal(
   if (evidence) {
     const identityMatches = evidence.version.content_revision === version.content_revision &&
       (evidence.source === "authenticated_live" ? version.status === "draft" :
-        evidence.source === "stored_v1" && isLegacyEngine(calcEngineVersion) &&
+        evidence.source === "stored_v1" &&
         typeof version.status === "string" && version.status !== "draft") &&
       ["id", "tenant_id", "project_id", "status", "updated_at"].every((key) => {
         const name = key as "id" | "tenant_id" | "project_id" | "status" | "updated_at";

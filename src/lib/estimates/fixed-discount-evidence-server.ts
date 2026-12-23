@@ -6,7 +6,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { computeReadOnlyTotals } from "@/lib/estimate-calculations";
 import { resolveFixedDiscountSignal, type CanonicalFixedDiscountEvidence, type FixedDiscountVersion } from "@/lib/estimates/effective-discount";
 import {
-  isLegacyEngine,
   requireEstimateEngineVersion,
   usesSaleCoefficients,
 } from "@/lib/estimates/engine/capabilities";
@@ -102,7 +101,7 @@ export async function loadCanonicalFixedDiscountEvidence(input: {
     appliedCents = calculated.breakdown.totals.discountCents;
     source = "authenticated_live";
   } else {
-    if (!isLegacyEngine(calcEngineVersion) || items.some((item) => item.item_type === "line" &&
+    if (items.some((item) => item.item_type === "line" &&
       (typeof item.line_total_ht_cents !== "number" || !Number.isSafeInteger(item.line_total_ht_cents) || item.line_total_ht_cents < 0))) return null;
     const stored = computeReadOnlyTotals({
       items, version, discountCents: version.discount_amount_cents ?? 0,

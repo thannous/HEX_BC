@@ -11,7 +11,6 @@ import {
 import { aggregateEstimateDocumentSections } from "@/lib/estimates/document-section-totals";
 import {
   type CalcEngineVersion,
-  isLegacyEngine,
   usesSaleCoefficients,
   type EstimateEngineVersion,
 } from "@/lib/estimates/engine/capabilities";
@@ -649,7 +648,6 @@ export function prepareEstimateDocumentData(input: PrepareEstimateDocumentDataIn
 function prepareHistoricalEstimateDocumentData({
   items,
   breakdown,
-  calcEngineVersion,
   taxRateBp,
   vatReverseCharge,
   currency,
@@ -667,7 +665,7 @@ function prepareHistoricalEstimateDocumentData({
       detailLevel: maxVisibleSectionLevel ?? "lines",
     }
   );
-  if (isLegacyEngine(calcEngineVersion) && preserveStoredSnapshot
+  if (preserveStoredSnapshot
     && resolvedLayout.priceMode === "fo_mo_and_total"
     && !items.filter((item) => item.item_type === "line")
       .every(hasCoherentStoredV1Split)) {
