@@ -1,5 +1,5 @@
--- A riser confirmed on the plan is written whole, in one transaction: its tronçons, then its marks, against the rubric
--- and the levels the screen read. Whatever is refused leaves nothing behind. The marks come second: every level they
+-- A riser confirmed on the plan is written whole, in one transaction: its tronçons, then its marks, against the rubric,
+-- the levels, the sheets and the marks the screen read. Whatever is refused leaves nothing behind. The marks come second: every level they
 -- join is counted by then, and confirm_takeoff_detected_verticals makes no tronçon of its own. Security invoker: the two
 -- writers check the right, the affaire and every reference themselves.
 create function public.confirm_takeoff_risers(p_project_id uuid, p_ops jsonb, p_shafts jsonb, p_verticals jsonb)
@@ -9,6 +9,11 @@ declare
   saved jsonb;
 begin
   saved := public.save_takeoff_vertical_register(p_project_id, seen, (p_ops ->> 'stack_revision')::integer, p_shafts, p_verticals);
+  -- The levels a riser crosses come from the sheets as they were laid out and from its marks, even when it adds none. The
+  -- lock is the one every gesture on them takes.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('takeoff-reperage:' || p_project_id, 0));
+  if public.read_takeoff_reperage(p_project_id) -> 'resets' -> (p_ops ->> 'building') ->> 'fingerprint'
+    is distinct from p_ops ->> 'fingerprint' then raise exception 'REPERAGE_CONFLICT' using errcode = '40001'; end if;
   if p_ops -> 'verticals' = '[]'::jsonb then return; end if;
   -- Each vertical by its name, at the generation just written: the riser's may have been created by it. Read in what the
   -- writer returns: the table would check the right again for each vertical of each op.

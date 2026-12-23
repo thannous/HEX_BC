@@ -333,6 +333,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
       project,
       {
         building: level.building,
+        fingerprint: data.resets[level.building]?.fingerprint ?? null,
         frame: stamp(ref),
         register_revision: data.register_revision,
         stack_revision: data.stack_revision,

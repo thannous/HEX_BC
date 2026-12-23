@@ -456,6 +456,7 @@ it("propose les colonnes avec leurs mètres et leur provenance, laisse les doute
   expect(await screen.findByText("La rubrique a changé : relancez la détection.")).toBeVisible();
   expect(screen.queryByRole("checkbox", { name: "Sélectionner EU.2" })).toBeNull();
   const [, ops, heights] = actions.confirmDetectedVerticals.mock.calls[0];
+  expect(ops).toMatchObject({ fingerprint: "digest", register_revision: data.register_revision, stack_revision: data.stack_revision });
   expect(ops.verticals).toMatchObject([{ nature: "EU", number: "2", diameter: "DN 100", offset_count: 0, marks: [{ level_id: "l0" }, { level_id: "l1" }, { level_id: "l2" }] }]);
   expect(heights).toMatchObject([{ number: "2", runs: [{ bottom: "l0", top: "l2", typed_height_m: null }, { bottom: "l2", top: null, typed_height_m: 3.5 }] }]);
 });

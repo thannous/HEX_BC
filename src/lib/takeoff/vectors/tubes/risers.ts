@@ -61,8 +61,9 @@ export function readRisers({ pens, labels, strokes, rings }: TubeReading, denomi
     // Without a leader that can be read, a text between two circles belongs to neither.
     if (!nearest || (!label.tips.length && before && after)) continue;
     const { circle, name } = nearest;
-    // The size is the pen's, the network the one the tag prints: a pen of EU draws EV as well.
-    circle.size = { ...name, ...named(fluid), outer: circle.size?.outer ?? outer };
+    // The size is the pen's, the rest what its tags print: a pen of EU draws EV as well, one of cast iron draws PVC.
+    const printed = material ?? (circle.up || circle.down ? circle.size?.material : null) ?? name.material;
+    circle.size = { ...name, ...named(fluid), notation: notation ?? name.notation, material: printed, outer: circle.size?.outer ?? outer };
     if (centre.y < circle.y) circle.up = true;
     else circle.down = true;
   }

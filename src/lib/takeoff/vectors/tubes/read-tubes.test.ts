@@ -484,6 +484,16 @@ describe("risers seen from their end", () => {
       expect(risers(...both("EU", next), ...both(printed, spot)).toSorted()).toEqual(["EU 100 at 20000, 0: up down", `${network} 100 at 16000, 0: up down`].toSorted());
   });
 
+  it("gives a riser the material its tags print, though its pen draws another one at this size", () => {
+    const spot: Site = [16_000, 0], pvc = tube(ORANGE, 110, [0, 14_000], [9_000, 14_000]);
+    const page = (...tags: Part[]) => readPageRisers(buildPageModel(sheet([titleBlock("1/50"), NETWORKS, ...LABELLED, tube(ORANGE, 110, [0, 12_000], [9_000, 12_000]), label("EU - Fonte DN 100", [4_000, 12_000]),
+      pvc, label("EU - PVC DN 100", [4_000, 14_000]), circle(ORANGE, 110, spot), ...tags]))).map(({ material, up, down }) => [material, up && "up", down && "down"].filter(Boolean).join(" "));
+    const cast = page(tag("EU - Fonte DN 100", spot, 60)), plastic = page(tag("EU - PVC DN 100", spot, 60), tag("EU - PVC DN 100", spot, -60));
+    expect([cast, plastic]).toEqual([["fonte up"], ["pvc up down"]]);
+    // A tag that prints none leaves what the other one says.
+    expect(page(tag("EU - PVC DN 100", spot, 60), tag("EU DN 100", spot, -60))).toEqual(["pvc up down"]);
+  });
+
   it("names by its tag the circle of a pen no label names, when it is as wide as the tag prints", () => {
     const [grey, wider]: Site[] = [[16_000, 0], [20_000, 0]];
     expect(risers(circle(GREEN, 110, grey), tag("EU - Fonte DN 100", grey, 60), circle(GREEN, 160, wider), tag("EU - Fonte DN 100", wider, 60)))

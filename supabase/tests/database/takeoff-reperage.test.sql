@@ -395,8 +395,12 @@ create function pg_temp.riser_run(i integer,typed numeric) returns jsonb languag
    'bottom_level_id',pg_temp.f(2500+i),'top_level_id',pg_temp.f(2501+i),'crosses_top_slab',true,'typed_height_m',typed,'extra_length_m',0,
    'extra_note',case when typed is not null then '3,50 m par niveau, par défaut' end,'material','FONTE','diameter','DN 100')
 $$;
+-- The sheets and the marks as the screen reads them now.
+create function pg_temp.riser_plan() returns text language sql as $$
+ select public.read_takeoff_reperage(pg_temp.f(25))->'resets'->''->>'fingerprint'
+$$;
 create function pg_temp.riser_sql(rev integer,stack integer,runs jsonb,variadic marks integer[]) returns text language sql as $$
- select format('select public.confirm_takeoff_risers(%L,%L,''[]'',%L)',pg_temp.f(25),pg_temp.detect_ops()||jsonb_build_object('register_revision',rev,'stack_revision',stack,
+ select format('select public.confirm_takeoff_risers(%L,%L,''[]'',%L)',pg_temp.f(25),pg_temp.detect_ops()||jsonb_build_object('register_revision',rev,'stack_revision',stack,'fingerprint',pg_temp.riser_plan(),
    'verticals',case when marks='{0}' then '[]' else jsonb_build_array(jsonb_build_object('nature','EU','number','7','material','FONTE','diameter','DN 100','offset_count',0,'extra_m',0,
      'vertical',null,'marks',(select jsonb_agg(pg_temp.riser_mark(i)) from unnest(marks) i))) end),
    jsonb_build_array(jsonb_build_object('id',(select id from public.takeoff_verticals where project_id=pg_temp.f(25)),'nature','EU','number','7','shaft',null,'note',null,'runs',runs)))
@@ -415,6 +419,9 @@ select throws_ok(pg_temp.riser_sql(6,1,jsonb_build_array(pg_temp.riser_run(1,3.5
 select throws_ok(pg_temp.riser_sql(7,1,jsonb_build_array(pg_temp.riser_run(1,3.5),pg_temp.riser_run(2,null)),1,2),
  '40001','REPERAGE_CONFLICT','un repère posé entre-temps refuse aussi les tronçons');
 select is(pg_temp.riser_state(),'{"revision":7,"runs":[["R+1","R+2",3.5,"3,50 m par niveau, par défaut"]],"marks":1}'::jsonb,'un refus ne laisse rien derrière lui');
+select throws_ok(replace(pg_temp.riser_sql(7,1,jsonb_build_array(pg_temp.riser_run(1,3.5),pg_temp.riser_run(2,null)),0),pg_temp.riser_plan(),'lu avant le recalage'),
+ '40001','REPERAGE_CONFLICT','une feuille recalée ou un repère déplacé entre-temps refuse des hauteurs seules');
+select is(pg_temp.riser_state(),'{"revision":7,"runs":[["R+1","R+2",3.5,"3,50 m par niveau, par défaut"]],"marks":1}'::jsonb,'et la rubrique reste comme elle était');
 select lives_ok(pg_temp.riser_sql(7,1,jsonb_build_array(pg_temp.riser_run(1,3.5),pg_temp.riser_run(2,null)),2,3),'les seuls niveaux qui manquent s’ajoutent');
 select is(pg_temp.riser_state(),'{"revision":9,"runs":[["R+1","R+2",3.5,"3,50 m par niveau, par défaut"],["R+2","R+3",null,null]],"marks":3}'::jsonb,
  'chaque niveau est compté une fois, la hauteur du premier reste');
