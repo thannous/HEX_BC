@@ -17,7 +17,18 @@ export type CadView = { box: Box; unitsPerMm: number };
 const SHX_TITLE = "AutoCAD SHX Text";
 /** What a file holding either one has in its bytes, or compressed in an object stream. */
 const TRACES = [SHX_TITLE, "/Measure", "/ObjStm"];
-const LIMITS = { annotations: 20_000, views: 200, textLength: 500, /** Comparisons a crafted page could multiply; a crowded sheet makes a few million. */ work: 50_000_000 } as const;
+/**
+ * What a page may ask. This runs in the server's own process, after the extraction's (its heap and its deadline do not cover
+ * it): `work` counts every step a crafted file could multiply, a few nanoseconds each; the most crowded sheet known makes
+ * 9 million. Past a limit the page keeps the texts it was extracted with.
+ */
+const LIMITS = { annotations: 20_000, views: 200, textLength: 500, /** Points drawn in one frame; three times the longest note known. */ inkPoints: 50_000,
+  /** With the page's own, as many as an extraction returns. */ texts: 50_000, work: 50_000_000 } as const;
+type Spend = (steps: number) => void;
+function budget(): Spend {
+  let work = 0;
+  return (steps) => { work += steps; if (!(work <= LIMITS.work)) throw new Error("work budget"); };
+}
 const MM_PER_UNIT = 25.4 / 72;
 
 const documents = new WeakMap<Uint8Array, Promise<PDFDocument | null>>();
@@ -37,13 +48,17 @@ function documentOf(bytes: Uint8Array) {
 const arrayAt = (dict: PDFDict, name: string) => { const value = dict.lookup(PDFName.of(name)); return value instanceof PDFArray ? value : null; };
 const dictsOf = (array: PDFArray | null, limit: number) => Array.from({ length: Math.min(array?.size() ?? 0, limit) }, (_, index) => array!.lookup(index))
   .filter((value): value is PDFDict => value instanceof PDFDict);
-function textAt(dict: PDFDict, name: string) {
+function textAt(dict: PDFDict, name: string, spend: Spend) {
   const value = dict.lookup(PDFName.of(name));
-  return value instanceof PDFString || value instanceof PDFHexString ? value.decodeText() : null;
+  if (!(value instanceof PDFString || value instanceof PDFHexString)) return null;
+  spend(10 * value.asString().length);
+  return value.decodeText();
 }
 function boxAt(dict: PDFDict, name: string, toPage: (x: number, y: number) => Point): Box | null {
-  const values = arrayAt(dict, name)?.asArray().map((value) => (value instanceof PDFNumber ? value.asNumber() : NaN));
-  if (values?.length !== 4 || !values.every(Number.isFinite)) return null;
+  const array = arrayAt(dict, name);
+  if (array?.size() !== 4) return null;
+  const values = array.asArray().map((value) => (value instanceof PDFNumber ? value.asNumber() : NaN));
+  if (!values.every(Number.isFinite)) return null;
   const a = toPage(values[0], values[1]), b = toPage(values[2], values[3]);
   return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
 }
@@ -76,47 +91,52 @@ const OBLIQUE_SHARE = 1.2;
 
 const CELL_PT = 32;
 
-/**
- * The strokes drawn inside each frame, as x0, y0, x1, y1…: those of its characters, a path leaving the frame being something
- * else. Null past the work a page may ask.
- */
-function inkOf(frames: readonly Box[], { paths, points }: Pick<VectorPageExtraction, "paths" | "points">): number[][] | null {
+/** The paths drawn inside each frame, by their rank: those of its characters, a path leaving the frame being something else. */
+function pathsIn(frames: readonly Box[], { paths, points }: Pick<VectorPageExtraction, "paths" | "points">, spend: Spend): number[][] {
   const inks = frames.map((): number[] => []), cells = new Map<number, number[]>();
   const cell = (value: number) => Math.floor(value / CELL_PT), key = (x: number, y: number) => x * 65_536 + y;
-  let work = 0;
   for (const [id, { x0, y0, x1, y1 }] of frames.entries()) {
-    work += (cell(x1) - cell(x0) + 1) * (cell(y1) - cell(y0) + 1);
-    if (work > LIMITS.work / 10) return null;
+    spend(10 * Math.max(0, cell(x1) - cell(x0) + 1) * Math.max(0, cell(y1) - cell(y0) + 1));
     for (let x = cell(x0); x <= cell(x1); x += 1) for (let y = cell(y0); y <= cell(y1); y += 1) {
       const list = cells.get(key(x, y));
       if (list) list.push(id);
       else cells.set(key(x, y), [id]);
     }
   }
-  for (const path of paths) {
-    const near = path.count > 1 ? cells.get(key(cell(points[2 * path.start]), cell(points[2 * path.start + 1]))) : undefined;
-    if (!near) continue;
-    work += near.length * path.count;
-    if (work > LIMITS.work) return null;
-    const strokes: number[] = [];
-    for (let i = 2 * path.start; i < 2 * (path.start + path.count - 1); i += 2) strokes.push(points[i], points[i + 1], points[i + 2], points[i + 3]);
-    for (const id of near) {
+  for (const [rank, { start, count }] of paths.entries()) {
+    const near = count > 1 ? cells.get(key(cell(points[2 * start]), cell(points[2 * start + 1]))) : undefined;
+    for (const id of near ?? []) {
       const { x0, y0, x1, y1 } = frames[id];
-      if (strokes.every((value, at) => (at % 2 ? value >= y0 && value <= y1 : value >= x0 && value <= x1))) inks[id].push(...strokes);
+      let at = 2 * start;
+      const end = at + 2 * count;
+      while (at < end && points[at] >= x0 && points[at] <= x1 && points[at + 1] >= y0 && points[at + 1] <= y1) at += 2;
+      spend(1 + at / 2 - start);
+      if (at === end) inks[id].push(rank);
     }
   }
   return inks;
 }
 
+/** The strokes of some paths, as x0, y0, x1, y1…; empty when they are too many for a text. */
+function strokesOf(ranks: readonly number[], { paths, points }: Pick<VectorPageExtraction, "paths" | "points">, spend: Spend): number[] {
+  const count = ranks.reduce((sum, rank) => sum + paths[rank].count, 0), strokes: number[] = [];
+  if (count > LIMITS.inkPoints) return strokes;
+  spend(ranks.length + 8 * count);
+  for (const rank of ranks) {
+    const { start, count: own } = paths[rank];
+    for (let i = 2 * start; i < 2 * (start + own - 1); i += 2) strokes.push(points[i], points[i + 1], points[i + 2], points[i + 3]);
+  }
+  return strokes;
+}
+
 /**
  * How long the strokes of characters are, none longer than `most`, that run along a direction or across it within 3°, and
- * the direction they really have.
+ * the direction they really have. Each stroke is its length and its direction.
  */
-function strokesAlong(ink: readonly number[], angle: number, most: number) {
+function strokesAlong(strokes: readonly number[], angle: number, most: number) {
   let length = 0, aside = 0;
-  for (let i = 0; i < ink.length; i += 4) {
-    const dx = ink[i + 2] - ink[i], dy = ink[i + 3] - ink[i + 1], long = Math.hypot(dx, dy), turn = Math.atan2(dy, dx) - angle;
-    const off = turn - Math.round(turn / (Math.PI / 2)) * (Math.PI / 2);
+  for (let i = 0; i < strokes.length; i += 2) {
+    const long = strokes[i], turn = strokes[i + 1] - angle, off = turn - Math.round(turn / (Math.PI / 2)) * (Math.PI / 2);
     if (long > most || Math.abs(off) > 0.05) continue;
     length += long;
     aside += long * off;
@@ -125,13 +145,13 @@ function strokesAlong(ink: readonly number[], angle: number, most: number) {
 }
 
 /** The words of a text on so many lines, as even as they can be. */
-function wrapped(str: string, lines: number): string[] {
-  const words = str.split(" "), fits = (most: number) => words.reduce<string[]>((rows, word) => {
+function wrapped(str: string, lines: number, spend: Spend): string[] {
+  const words = str.split(" "), fits = (most: number) => (spend(10 * words.length), words.reduce<string[]>((rows, word) => {
     const row = rows.at(-1);
     if (row !== undefined && row.length + 1 + word.length <= most) rows[rows.length - 1] = `${row} ${word}`;
     else rows.push(word);
     return rows;
-  }, []);
+  }, []));
   let most = Math.ceil(str.length / lines);
   while (fits(most).length > lines && most < str.length) most += 1;
   return fits(most);
@@ -159,7 +179,7 @@ function straightLine(str: string, { x0, y0, x1, y1 }: Box, upwards: boolean): V
  * oblique text, when its strokes run along neither side of the sheet: its slope and its size then come from the shape of
  * what it covers, its side and its last degrees from the strokes.
  */
-function textsOf(str: string, ink: readonly number[]): VectorText[] {
+function textsOf(str: string, ink: readonly number[], spend: Spend): VectorText[] {
   const box: Box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (let i = 0; i < ink.length; i += 2) {
     box.x0 = Math.min(box.x0, ink[i]); box.x1 = Math.max(box.x1, ink[i]); box.y0 = Math.min(box.y0, ink[i + 1]); box.y1 = Math.max(box.y1, ink[i + 1]);
@@ -170,15 +190,19 @@ function textsOf(str: string, ink: readonly number[]): VectorText[] {
   let lines = [str], error = Infinity;
   const capitalOf = (rows: readonly string[]) => down / (1 + (rows.length - 1) * LINE_STEP);
   for (let count = 1; count <= Math.min(str.split(" ").length, LINES_MAX); count += 1) {
-    const rows = wrapped(str, count), off = Math.abs(Math.log(across / (ADVANCE.usual * capitalOf(rows) * Math.max(...rows.map(({ length }) => length)))));
+    const rows = wrapped(str, count, spend), off = Math.abs(Math.log(across / (ADVANCE.usual * capitalOf(rows) * Math.max(...rows.map(({ length }) => length)))));
     if (off < error) { lines = rows; error = off; }
   }
   const tall = capitalOf(lines);
   const shape = ADVANCE.usual * str.length, slope = Math.atan2(Math.max(shape * down - across, 0), Math.max(shape * across - down, 1e-6));
   const capital = (across + down) / ((shape + 1) * (Math.cos(slope) + Math.sin(slope)));
-  let oblique = { angle: 0, length: OBLIQUE_SHARE * strokesAlong(ink, 0, 1.5 * tall).length };
+  // Every direction tried, then every line, goes through all the strokes.
+  spend((2 * 25 + 10 + lines.length) * (ink.length / 4));
+  const strokes: number[] = [];
+  for (let i = 0; i < ink.length; i += 4) strokes.push(Math.hypot(ink[i + 2] - ink[i], ink[i + 3] - ink[i + 1]), Math.atan2(ink[i + 3] - ink[i + 1], ink[i + 2] - ink[i]));
+  let oblique = { angle: 0, length: OBLIQUE_SHARE * strokesAlong(strokes, 0, 1.5 * tall).length };
   for (const side of [-1, 1]) for (let degree = -12; degree <= 12; degree += 1) {
-    const found = strokesAlong(ink, side * slope + (degree * Math.PI) / 180, 1.5 * capital);
+    const found = strokesAlong(strokes, side * slope + (degree * Math.PI) / 180, 1.5 * capital);
     if (found.length > oblique.length && Math.abs(found.angle) > 0.1) oblique = found;
   }
   if (oblique.angle) {
@@ -199,29 +223,44 @@ const letters = (text: string) => text.replace(/\s+/gu, "").toUpperCase();
 
 /** The stroke texts of a page that its own texts do not already write. */
 function shxTexts(annotations: readonly PDFDict[], toPage: (x: number, y: number) => Point, extraction: VectorPageExtraction): VectorText[] {
+  const spend = budget();
   const found = [...new Map(annotations.flatMap((annotation) => {
-    const str = textAt(annotation, "T") === SHX_TITLE ? cadText(textAt(annotation, "Contents") ?? "") : "", frame = str ? boxAt(annotation, "Rect", toPage) : null;
+    const str = textAt(annotation, "T", spend) === SHX_TITLE ? cadText(textAt(annotation, "Contents", spend) ?? "") : "", frame = str ? boxAt(annotation, "Rect", toPage) : null;
     return frame ? [[JSON.stringify([str, frame]), { str, frame }] as const] : [];
   })).values()];
-  if (!found.length || found.length * extraction.texts.length > LIMITS.work) return [];
-  const inks = inkOf(found.map(({ frame: { x0, y0, x1, y1 } }) => ({ x0: x0 + FRAME_BLANK_PT, y0: y0 + FRAME_BLANK_PT, x1: x1 - FRAME_BLANK_PT, y1: y1 - FRAME_BLANK_PT })), extraction);
-  if (!inks) return [];
-  const centres = extraction.texts.map((text) => ({ text, centre: textCentre(text) }));
-  return found.flatMap(({ str, frame }, id) => {
-    if (!inks[id].length) return [];
-    const already = centres.filter(({ centre }) => boxContains(frame, centre)).map(({ text }) => letters(text.str)).join("");
-    return already.includes(letters(str)) ? [] : textsOf(str, inks[id]);
-  });
+  if (!found.length) return [];
+  const inks = pathsIn(found.map(({ frame: { x0, y0, x1, y1 } }) => ({ x0: x0 + FRAME_BLANK_PT, y0: y0 + FRAME_BLANK_PT, x1: x1 - FRAME_BLANK_PT, y1: y1 - FRAME_BLANK_PT })), extraction, spend);
+  const own = extraction.texts.map((text) => ({ centre: textCentre(text), letters: letters(text.str) })), added: VectorText[] = [];
+  for (const [id, { str, frame }] of found.entries()) {
+    const ink = strokesOf(inks[id], extraction, spend);
+    if (!ink.length) continue;
+    spend(own.length);
+    const already = own.filter(({ centre }) => boxContains(frame, centre)).map((text) => text.letters).join("");
+    spend(already.length);
+    if (!already.includes(letters(str))) added.push(...textsOf(str, ink, spend));
+    if (own.length + added.length > LIMITS.texts) throw new Error("text budget");
+  }
+  return added;
+}
+
+/** What a part of the page says, or nothing when it cannot be read or asks too much: the other one still stands. */
+function partOf<T>(read: () => T[]): T[] {
+  try {
+    return read();
+  } catch {
+    return [];
+  }
 }
 
 /** The views of a page, the sheet of paper itself (a millimetre for a millimetre) left out. */
 function viewsOf(page: PDFPage, toPage: (x: number, y: number) => Point): CadView[] {
+  const spend = budget();
   return dictsOf(arrayAt(page.node, "VP"), LIMITS.views).flatMap((view) => {
     const measure = view.lookup(PDFName.of("Measure")), box = boxAt(view, "BBox", toPage);
     const [scale] = measure instanceof PDFDict ? dictsOf(arrayAt(measure, "X"), 1) : [];
     const perPoint = scale?.lookup(PDFName.of("C"));
     // A named unit is a scale someone gave by hand in a PDF reader, not the frame of a drawing.
-    if (!box || !(perPoint instanceof PDFNumber) || textAt(scale, "U")?.trim()) return [];
+    if (!box || !(perPoint instanceof PDFNumber) || textAt(scale, "U", spend)?.trim()) return [];
     const unitsPerMm = perPoint.asNumber() / MM_PER_UNIT;
     return unitsPerMm > 0 && Math.abs(unitsPerMm - 1) > 0.001 ? [{ box, unitsPerMm }] : [];
   });
@@ -230,10 +269,10 @@ function viewsOf(page: PDFPage, toPage: (x: number, y: number) => Point): CadVie
 /** A page's extraction with what AutoCAD wrote beside the drawing; the same extraction when it wrote nothing. */
 export async function withCadPage(bytes: Uint8Array, extraction: VectorPageExtraction): Promise<VectorPageExtraction> {
   const document = await documentOf(bytes);
-  if (!document || extraction.page > document.getPageCount()) return extraction;
+  if (!document) return extraction;
   try {
     const page = document.getPage(extraction.page - 1), toPage = pageSpace(page, extraction);
-    const views = viewsOf(page, toPage), texts = shxTexts(dictsOf(arrayAt(page.node, "Annots"), LIMITS.annotations), toPage, extraction);
+    const views = partOf(() => viewsOf(page, toPage)), texts = partOf(() => shxTexts(dictsOf(arrayAt(page.node, "Annots"), LIMITS.annotations), toPage, extraction));
     return !views.length && !texts.length ? extraction
       : { ...extraction, ...(texts.length && { texts: [...extraction.texts, ...texts] }), ...(views.length && { views }) };
   } catch {

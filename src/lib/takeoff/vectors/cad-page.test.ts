@@ -6,7 +6,8 @@
 //  4. the lines of one annotation arrive as one line across them;
 //  5. on a page turned or cropped, the texts and the views land beside what they name;
 //  6. the sheet of paper, or a scale given by hand in a PDF reader, passes for a view of the drawing;
-//  7. a file AutoCAD did not print, or one pdf-lib cannot read, no longer gives the page it gave.
+//  7. a file AutoCAD did not print, or one pdf-lib cannot read, no longer gives the page it gave;
+//  8. a small crafted file (thousands of texts sharing one frame over dense strokes) takes the server's memory or minutes.
 import { degrees, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
@@ -141,4 +142,17 @@ describe("any other file", () => {
     for (const bytes of [plain, broken, new TextEncoder().encode("AutoCAD SHX Text /Measure")]) expect(await withCadPage(bytes, extraction)).toBe(extraction);
     expect(await withCadPage(annotated, { ...extraction, page: 3 })).toMatchObject({ page: 3, texts: [] });
   });
+
+  it("gives the page as it was extracted when its hidden texts ask too much, its views read all the same", async () => {
+    const doc = await PDFDocument.create(), sheet = doc.addPage([842, 595]), texts = 4_000, count = 10_000;
+    sheet.node.set(PDFName.of("Annots"), doc.context.obj(Array.from({ length: texts }, (_, id) => doc.context.register(doc.context.obj({
+      Type: "Annot", Subtype: "Square", Rect: [100, 100, 300, 300], T: PDFString.of("AutoCAD SHX Text"), Contents: PDFString.of(`t${id} ${"ab cd ".repeat(80)}`) })))));
+    const dense = { ...extraction, paths: [{ group: 0, start: 0, count }],
+      points: Float32Array.from({ length: 2 * count }, (_, i) => (i % 2 ? 320 + ((i * 13) % 150) : 120 + ((i * 7) % 150))) } as unknown as VectorPageExtraction;
+    expect(await withCadPage(await doc.save(), dense)).toBe(dense);
+    sheet.node.set(PDFName.of("VP"), doc.context.obj([{ BBox: [20, 20, 500, 500], Measure: { X: [{ C: PDFNumber.of(17.6389) }] } }]));
+    const viewed = await withCadPage(await doc.save(), dense);
+    expect(viewed.texts).toBe(dense.texts);
+    expect(viewed.views).toEqual([{ box: { x0: 20, y0: 95, x1: 500, y1: 575 }, unitsPerMm: expect.closeTo(50, 2) }]);
+  }, 15_000);
 });
