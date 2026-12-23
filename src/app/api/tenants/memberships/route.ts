@@ -1,10 +1,6 @@
 import { z } from "zod";
 
-import {
-  readActiveTenantMembership,
-  readAuthenticatedUser,
-  type ServerSupabaseClient,
-} from "@/lib/auth/tenant-context";
+import type { ServerSupabaseClient } from "@/lib/auth/tenant-context";
 import {
   badRequest,
   forbidden,
@@ -12,9 +8,14 @@ import {
   notFound,
   ok,
   toErrorResponse,
-  unauthorized,
 } from "@/lib/memberships/errors";
 import { tenantRoleSchema } from "@/lib/memberships/schemas";
+import {
+  assertTenantAdmin,
+  countTenantAdmins,
+  getAuthenticatedContext,
+  listMembershipRowsForTenant,
+} from "@/lib/memberships/server";
 import type { Database } from "@/types/database";
 import { parseJsonBody } from "@/lib/http/request";
 
@@ -56,37 +57,6 @@ const membershipActionSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
-function assertActorIsTenantAdmin(actorMembership: TenantMembershipRow) {
-  if (actorMembership.role !== "admin") {
-    throw forbidden("Accès réservé aux administrateurs de l’organisation.");
-  }
-}
-
-async function getActorContext() {
-  const { supabase, user, error: authError } = await readAuthenticatedUser();
-
-  if (authError || !user) {
-    throw unauthorized();
-  }
-
-  const { membership, error: membershipError } =
-    await readActiveTenantMembership(supabase, user.id);
-
-  if (membershipError) {
-    throw mapSupabaseError(membershipError, "Impossible de charger l’organisation active.");
-  }
-
-  if (!membership) {
-    throw forbidden("Aucune organisation active pour cet utilisateur.");
-  }
-
-  return {
-    supabase,
-    userId: user.id,
-    actorMembership: membership,
-  };
-}
-
 async function getTenantOrThrow(supabase: Supabase, tenantId: string) {
   const { data, error } = await supabase
     .from("tenants")
@@ -107,21 +77,6 @@ async function getTenantOrThrow(supabase: Supabase, tenantId: string) {
   }
 
   return data as Pick<TenantRow, "id" | "name" | "slug" | "is_active">;
-}
-
-async function listMembershipRowsForTenant(supabase: Supabase, tenantId: string) {
-  const { data, error } = await supabase
-    .from("tenant_memberships")
-    .select(membershipSelect)
-    .eq("tenant_id", tenantId)
-    .order("is_default", { ascending: false })
-    .order("created_at", { ascending: true });
-
-  if (error) {
-    throw mapSupabaseError(error, "Impossible de charger les membres de l’organisation.");
-  }
-
-  return (data ?? []) as TenantMembershipRow[];
 }
 
 async function getProfilesByUserIds(supabase: Supabase, userIds: string[]) {
@@ -188,20 +143,6 @@ async function getMembershipByIdForTenantOrThrow(
   }
 
   return data as TenantMembershipRow;
-}
-
-async function countTenantAdmins(supabase: Supabase, tenantId: string) {
-  const { count, error } = await supabase
-    .from("tenant_memberships")
-    .select("id", { count: "exact", head: true })
-    .eq("tenant_id", tenantId)
-    .eq("role", "admin");
-
-  if (error) {
-    throw mapSupabaseError(error, "Impossible de vérifier les administrateurs de l’organisation.");
-  }
-
-  return count ?? 0;
 }
 
 async function loadSingleMembershipRecord(supabase: Supabase, membership: TenantMembershipRow) {
@@ -298,8 +239,8 @@ async function setMembershipAsDefault(input: {
 
 export async function GET() {
   try {
-    const { supabase, userId, actorMembership } = await getActorContext();
-    assertActorIsTenantAdmin(actorMembership);
+    const { supabase, userId, membership: actorMembership } = await getAuthenticatedContext();
+    assertTenantAdmin(actorMembership.role);
 
     const tenant = await getTenantOrThrow(supabase, actorMembership.tenant_id);
     const memberships = await listMembershipRowsForTenant(supabase, actorMembership.tenant_id);
@@ -323,8 +264,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const payload = membershipActionSchema.parse(await parseJsonBody(request, badRequest));
-    const { supabase, userId, actorMembership } = await getActorContext();
-    assertActorIsTenantAdmin(actorMembership);
+    const { supabase, userId, membership: actorMembership } = await getAuthenticatedContext();
+    assertTenantAdmin(actorMembership.role);
 
     switch (payload.action) {
       case "set-role": {

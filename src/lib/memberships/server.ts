@@ -53,7 +53,7 @@ type CandidateRecord = {
 
 const ADMIN_ROLE: TenantRole = "admin";
 
-async function getAuthenticatedContext() {
+export async function getAuthenticatedContext() {
   const { supabase, user, error } = await readAuthenticatedUser();
 
   if (error || !user) {
@@ -81,7 +81,7 @@ async function getAuthenticatedContext() {
   };
 }
 
-function assertTenantAdmin(role: TenantRole) {
+export function assertTenantAdmin(role: TenantRole) {
   if (role === ADMIN_ROLE) return;
   throw forbidden("Accès réservé aux administrateurs de l’organisation.");
 }
@@ -106,7 +106,7 @@ async function getTenantOrThrow(supabase: Supabase, tenantId: string) {
   return tenant;
 }
 
-async function listMembershipRowsForTenant(supabase: Supabase, tenantId: string) {
+export async function listMembershipRowsForTenant(supabase: Supabase, tenantId: string) {
   const { data, error } = await supabase
     .from("tenant_memberships")
     .select("id, tenant_id, user_id, role, is_default, created_at, updated_at")
@@ -199,7 +199,7 @@ async function getMembershipByIdOrThrow(supabase: Supabase, membershipId: string
   return data as TenantMembershipRow;
 }
 
-async function countTenantAdmins(supabase: Supabase, tenantId: string) {
+export async function countTenantAdmins(supabase: Supabase, tenantId: string) {
   const { count, error } = await supabase
     .from("tenant_memberships")
     .select("id", { count: "exact", head: true })
