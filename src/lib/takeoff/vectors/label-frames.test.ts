@@ -100,6 +100,15 @@ describe("the framed labels of a network", () => {
     expect(metres([frame, [460, 425, 477, 425, 520, 440, 560, 460, 624.3, 510]], [text("Nourrice", 408, 418, 8)])).toBeCloseTo(6.5, 0);
   });
 
+  it("keeps a framed appliance whose other pipe belongs to a network nobody has named yet", () => {
+    const page = sheet([box(400, 400, 460, 430), [460, 425, 477, 425, 624.3, 510], [400, 415, 400 - FIVE_M, 415]], [text("Nourrice", 408, 418, 8)]);
+    page.layers.push({ id: "2", name: "Calque2", visible: true });
+    page.groups.push({ layer: "2", color: "#ff0000", width: 0.5, dash: null });
+    page.paths[2] = { ...page.paths[2], group: 1 };
+    const model = buildPageModel(page);
+    expect([[true, false], [true, true]].map((eligible) => labelFrameStrokes(model, eligible).strokes.size)).toEqual([0, 0]);
+  });
+
   // Counted in coordinates read, not in seconds: ten times the labels cost ten times as much, not a hundred with the lines.
   it("looks for a label's leader around its frame only", () => {
     const lines = Array.from({ length: 2000 }, (_, k) => { const x = 60 + 5 * (k % 200), y = 600 + 4 * Math.floor(k / 200); return [x, y, x + 3, y]; });

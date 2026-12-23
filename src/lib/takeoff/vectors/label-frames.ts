@@ -44,7 +44,7 @@ function pointIndex(points: readonly Point[], width: number) {
 export type LabelFrame = { box: Box; leader: readonly Point[]; style: number };
 
 /** The strokes of the framed labels of the groups `eligible` with their leaders, and those of the leaders, by segment of the page model. */
-export function labelFrameStrokes({ extraction, groupOf, pathSegment }: PageModel, eligible: readonly boolean[]): { strokes: Set<number>; leaders: Set<number>; frames: LabelFrame[] } {
+export function labelFrameStrokes({ extraction, groups, groupOf, pathSegment }: PageModel, eligible: readonly boolean[]): { strokes: Set<number>; leaders: Set<number>; frames: LabelFrame[] } {
   const frames: LabelFrame[] = [];
   const { paths, points, texts } = extraction, strokes = new Set<number>(), leaders = new Set<number>();
   const at = (index: number): Point => ({ x: points[2 * index], y: points[2 * index + 1] });
@@ -66,10 +66,12 @@ export function labelFrameStrokes({ extraction, groupOf, pathSegment }: PageMode
   };
   const rectangles: Array<{ path: number; box: Box }> = [], open: number[] = [];
   paths.forEach((path, id) => {
-    if (pathSegment[id] < 0 || !eligible[groupOf[path.group]]) return;
+    if (pathSegment[id] < 0) return;
     const shut = path.closed || returnsToStart(points, path.start, path.count);
-    if (!shut) open.push(id);
-    const box = shut && path.count === 5 ? framed(path.start, path.count) : null;
+    // A coloured pipe whose network nobody has named yet still shows an appliance; walls and dimensions, in grey, do not.
+    const group = groupOf[path.group];
+    if (!shut && (eligible[group] || !groups[group].grey)) open.push(id);
+    const box = shut && path.count === 5 && eligible[group] ? framed(path.start, path.count) : null;
     if (box) rectangles.push({ path: id, box });
   });
   const take = (id: number, set: Set<number>) => { for (let k = 0; k < paths[id].count - 1; k += 1) set.add(pathSegment[id] + k); };
