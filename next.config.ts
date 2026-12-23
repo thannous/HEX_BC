@@ -150,7 +150,7 @@ const nextConfig: NextConfig = {
     "/api/admin/takeoff/**": PDF_READERS,
     "/api/affaires/*/hub/**": PDF_READERS,
     "/api/affaires/*/intake/**": DOCUMENT_READERS,
-    "/api/affaires/*/takeoff/{count-marks,hand-analyses,item-detail,item-list/templates,items,reperage}/**": DOCUMENT_READERS,
+    "/api/affaires/*/takeoff/{count-marks,hand-analyses,item-detail,item-list/templates,items,object-readings,reperage}/**": DOCUMENT_READERS,
     "/api/assistant/**": DOCUMENT_READERS,
     "/api/google-drive/oauth/callback": DOCUMENT_READERS,
     "/api/imports": PDF_READERS,
