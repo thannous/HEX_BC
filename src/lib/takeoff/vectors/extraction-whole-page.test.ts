@@ -110,7 +110,8 @@ describe("a page is read whole or refused", () => {
 
   it("goes past a comment inside an operand, and a text with accents right after an inline image", SPAWN, async () => {
     const image = "BI /W 2 /H 2 /BPC 8 /CS /G ID ", bytes = (content: string) => pdfOf({ dict: "", data: Buffer.from(content, "latin1") }, ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"], { resources: "/Font << /F1 5 0 R >>" });
-    for (const content of ["BT /F1 9 Tf [(DN) % not the end ] ( << \n (100)] TJ ET", "[2 % not the end ]\r 1] 0 d", "/Span << /A % >>\n 1 >> BDC EMC", `${image}abcd EI BT (\xe9t\xe9) /F1 9 Tf ET`, `${image}a EI EI [(\xe9)] 0 d`]) {
+    for (const content of ["BT /F1 9 Tf [(DN) % not the end ] ( << \n (100)] TJ ET", "[2 % not the end ]\r 1] 0 d", "/Span << /A % >>\n 1 >> BDC EMC", `${image}abcd EI BT (\xe9t\xe9) /F1 9 Tf ET`, `${image}a EI EI [(\xe9)] 0 d`,
+      "BI /W 4 /H 1 /BPC 8 /CS /G /F /A85 ID EI !!!~> EI"]) {
       expect(lengths(await extractVectorPage(bytes(`${content} 0 10 m 100 10 l S`), 1)), content).toEqual([100]);
     }
   });

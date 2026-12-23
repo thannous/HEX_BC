@@ -210,8 +210,8 @@ export class ContentScanner {
       const size = Math.ceil(entry("W", "Width") * bits * parts / 8) * entry("H", "Height");
       if (!(size >= 0)) throw new PageRefusal("une image du dessin est mal décrite dans le fichier.");
       from += size;
-    } else if (first.name === "DCT" || first.name === "DCTDecode") {
-      const end = bytes.indexOf(Buffer.from([0xff, 0xd9]), pos);
+    } else {
+      const last = { DCT: "\xff\xd9", DCTDecode: "\xff\xd9", A85: "~>", ASCII85Decode: "~>" }[first.name], end = last ? bytes.indexOf(last, pos, "latin1") : -1;
       if (end >= 0) from = end + 2;
     }
     // EI between white space, followed by what reads as content: a string alone may hold any byte.
