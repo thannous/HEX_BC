@@ -25,7 +25,6 @@ import { PageStatusProvider } from "@/components/shell/page-status";
 import { useAtelierPanels } from "@/components/takeoff/atelier/atelier-layout";
 import { atelierPostPick, AtelierPostsTable, useAtelierSheetFocus } from "@/components/takeoff/atelier/AtelierFrameParts";
 import { createTakeoffToolViewStore, TakeoffToolViewContext } from "@/components/takeoff/takeoff-tool-view";
-import { unverifiedScaleWarning } from "@/components/takeoff/review/AtelierVectorParts";
 import { TakeoffVectorViewer } from "@/components/takeoff/review/TakeoffVectorViewer";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 
@@ -328,28 +327,6 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     const sentence = "Échelle non vérifiée (no_scale) : ni longueur ni surface sur cette page.";
     expect(screen.getAllByText(sentence)).toHaveLength(1);
     expect(screen.getByText(sentence)).toHaveAttribute("data-tone", "warning");
-  });
-
-  it("says both scales when the file draws the plan at another one than its title block", () => {
-    const cartouche = { denominator: 50, text: "ECHELLE : 1/50", labelled: true };
-    expect(unverifiedScaleWarning(false, { reason: "view_scale_differs", cartouche, view: { denominator: 51 } }))
-      .toBe("Le cartouche indique 1/50, mais le plan est dessiné au 1/51 : calibrez sur une cote pour obtenir les longueurs.");
-  });
-
-  it("says who gave a scale, and the file's own beside a calibration at another one", async () => {
-    const seen = (status: string, scale: object) => {
-      const shown = page(1, 1, A3, status);
-      return { ...shown, reading: { ...shown.reading, scale: { ...shown.reading.scale, denominator: 50, ...scale } } };
-    };
-    stubReading([seen("verified", { view: { denominator: 50 } })]);
-    const { unmount } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} />);
-    await settle();
-    expect(screen.getByText("Échelle 1/50 donnée par le fichier")).toBeInTheDocument();
-    unmount();
-    stubReading([seen("calibrated", { view: { denominator: 51 }, calibration: { denominator: 50, source: "Échelle confirmée" } })]);
-    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
-    await settle();
-    expect(screen.getByText("Le fichier dessine ce plan au 1/51 : vérifiez la calibration sur une cote.")).toHaveAttribute("data-tone", "warning");
   });
 
   it("hands the shell the plan shown, its page in the file and a scale it stands behind, and nothing without a plan", async () => {

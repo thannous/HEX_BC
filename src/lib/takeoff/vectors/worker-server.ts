@@ -214,7 +214,7 @@ export function preparationCalibration(snapshot: TakeoffPreparationSnapshot | un
     plan?.sheet_scales && plan.sheet_scales.sha256===plan.content_hash &&
     !(conventions.measurement_basis==="calibrated" && calibration?.document_id===documentId && calibration.page===page)) {
     const reading=plan.sheet_scales.pages.find(entry=>entry.page===page);
-    if(reading)return {page,denominator:reading.denominator,...(reading.basis==="confirmed"?{source:"Échelle confirmée en revue des feuilles"}:{source:"Rapport métrique du cartouche et format de la feuille",basis:"title_block"})};
+    if(reading)return {page,denominator:reading.denominator,source:reading.basis==="confirmed"?"Échelle confirmée en revue des feuilles":"Rapport métrique du cartouche et format de la feuille"};
   }
   if (!conventions || conventions.measurement_basis !== "calibrated" || !calibration) return null;
   if (documentId === null || calibration.document_id !== documentId || calibration.page !== page) return null;

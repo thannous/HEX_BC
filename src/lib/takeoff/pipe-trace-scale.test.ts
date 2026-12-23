@@ -111,15 +111,3 @@ it("accepts a measured detail endpoint on its printed edge after the metre coord
     ? { ...view, bounds_pt: { x0: 111, y0: 95, x1: 255, y1: 140 } } : view) };
   expect(pipeTraceScaleUsable(edgeScale, [[1.9579, 2, 3, 2]], 1)).toBe(true);
 });
-
-it("refuses a pipe lying in, entering or crossing a view the file draws at another scale", () => {
-  // In metres at 1/100: a frame of 2 to 4 m across, 1 to 3 m down.
-  const pt = (metres: number) => (metres * 1000 * 72) / 25.4 / 100;
-  const aside = [{ x0: pt(2), y0: pt(1), x1: pt(4), y1: pt(3) }];
-  const plan: VectorPageRecord["scale"] = { ...scale, status: "verified", denominator: 100, calibration: null, view: { denominator: 100, aside } };
-  const several = { ...zoned, view: { denominator: 100, aside } };
-  for (const [page, zone] of [[plan, undefined], [several, 0]] as const) {
-    for (const segment of [[2.5, 2, 3.5, 2], [1, 2, 3, 2], [1, 2, 5, 2]] as const) expect(pipeTraceScaleUsable(page, [segment], zone)).toBe(false);
-    expect(pipeTraceScaleUsable(page, [[0.5, 0.5, 3, 0.5]], zone)).toBe(true);
-  }
-});

@@ -1865,15 +1865,6 @@ describe("scale, rooms and boxes", () => {
     expect(rule(results, "m2", "closed_box")).toBeUndefined();
   });
 
-  it("fails it as well when the file draws the page at another scale than its title block, and says who gave a scale", () => {
-    const measured = (scale: RulePage["scale"], denominator: number | null = null) => rule(evaluateTakeoffRules({ pages: [page("job-z1#1", { scale, denominator })], lines: [
-      line("ml", { inputs: ruleInputsFromDesignation({ designation: "EF cuivre DN 22", unit: "ml", quantity: 5 }) })] }).results, "ml", "scale_dimension");
-    expect(measured({ status: "unverified", reason: "view_scale_differs", view: { denominator: 51 } })).toMatchObject({ status: "fail", code: "SCALE_DIMENSION_MISMATCH",
-      reason: "Le fichier dessine cette page à une autre échelle que son cartouche : longueurs et surfaces de cette page ne sont pas fiables." });
-    expect(measured({ status: "verified", reason: null, view: { denominator: 50 } }, 50)).toMatchObject({ status: "pass", reason: "Le fichier donne l’échelle de cette page." });
-    expect(measured({ status: "verified", reason: null }, 50)).toMatchObject({ status: "pass", reason: "Aucune cote ne contredit l’échelle du cartouche." });
-  });
-
   function room(id: string, polygon: number[], area: number, printed: number, label = "Bureau", quantity = area): RuleLine {
     return line(id, { designation: `Surface « ${label} »`, unit: "m2", quantity,
       inputs: ruleInputsFromVector({ kind: "surface", network: null, material: null, dn: null, quantity: area, room: label, printed_m2: printed }),

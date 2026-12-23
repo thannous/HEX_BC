@@ -1,36 +1,30 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, type PDFPage } from "pdf-lib";
 
 import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
-import { boxArea, boxContains, boxesOverlap, boxWithin, textCentre, type Box, type Point } from "@/lib/takeoff/vectors/geometry";
-import { CAD_VIEW_LIMIT } from "@/lib/takeoff/vectors/scale";
+import { boxContains, boxesOverlap, textCentre, type Box, type Point } from "@/lib/takeoff/vectors/geometry";
 
-// What a PDF printed by AutoCAD says beside its drawing, which a reading of the painted page leaves out:
-// - the texts in a stroke font (SHX): the page only draws their strokes, and each one has an annotation titled « AutoCAD
-//   SHX Text » with its characters and its frame. On some sheets every diameter is there. They join the page's texts, in
-//   the size and direction their strokes are drawn in; one without strokes, or already on the page, is left out;
-// - the frame of each view (/VP) and how many drawing units a point of paper stands for in it (/Measure): views.
+// The texts a PDF printed by AutoCAD keeps beside its drawing, which a reading of the painted page leaves out. The page only
+// draws the strokes of a text in a stroke font (SHX), and an annotation titled « AutoCAD SHX Text » has its characters and
+// its frame. On some sheets every diameter is there. They join the page's texts, in the size and direction their strokes
+// are drawn in; one without strokes, or already on the page, is left out.
 // The one entry is withCadPage, around the extraction of a page. A file without them, or that pdf-lib cannot read, gives
-// the page as it was extracted.
-
-/** A view of the page: its frame in page space, and the drawing units a millimetre of paper stands for. The unit is not stated. */
-export type CadView = { box: Box; unitsPerMm: number };
+// the page as it was extracted. The frames of the views (/VP) are not read: docs/testing/precision-metre.md says why.
 
 const SHX_TITLE = "AutoCAD SHX Text";
-/** What a file holding either one has in its bytes, or compressed in an object stream. */
-const TRACES = [SHX_TITLE, "/Measure", "/ObjStm"];
+/** What a file holding them has in its bytes, or compressed in an object stream. */
+const TRACES = [SHX_TITLE, "/ObjStm"];
 /**
  * What a page may ask. This runs in the server's own process, after the extraction's (its heap and its deadline do not cover
  * it): `work` counts every step a crafted file could multiply, a few nanoseconds each; the most crowded sheet known makes
  * 9 million. Past a limit the page keeps the texts it was extracted with.
  */
-const LIMITS = { annotations: 20_000, views: CAD_VIEW_LIMIT, textLength: 500, /** Points drawn in one frame; three times the longest note known. */ inkPoints: 50_000,
+const LIMITS = { annotations: 20_000, textLength: 500, /** Points drawn in one frame; three times the longest note known. */ inkPoints: 50_000,
   /** With the page's own, as many as an extraction returns. */ texts: 50_000, work: 50_000_000 } as const;
 type Spend = (steps: number) => void;
 function budget(): Spend {
   let work = 0;
   return (steps) => { work += steps; if (!(work <= LIMITS.work)) throw new Error("work budget"); };
 }
-const MM_PER_UNIT = 25.4 / 72;
 
 const documents = new WeakMap<Uint8Array, Promise<PDFDocument | null>>();
 /** The document of these bytes, parsed once whatever the number of its pages read. */
@@ -246,52 +240,14 @@ function shxTexts(annotations: readonly PDFDict[], toPage: (x: number, y: number
   return added;
 }
 
-/** What a part of the page says, or nothing when it cannot be read or asks too much: the other one still stands. */
-function partOf<T>(read: () => T[]): T[] {
-  try {
-    return read();
-  } catch {
-    return [];
-  }
-}
-
-/** A frame of the sheet of paper stands for a millimetre by a millimetre, a print « to fit » included. */
-const PAPER_FIT = 0.1;
-/** A frame may pass the edge of what holds it by this much. */
-const OUTSIDE_PT = 72;
-
-/**
- * The views of a page, the frame of its sheet of paper left out: a frame of that scale holding another view, or half the
- * page. A detail drawn in metres or centimetres has that scale too, and holds none. None at all when nothing says these
- * are the views of this page as it is: AutoCAD writes those of every sheet published together on each of their pages, and
- * a tool that resized the page left its frames behind.
- */
-function viewsOf(page: PDFPage, { userUnit, width, height }: VectorPageExtraction, toPage: (x: number, y: number) => Point): CadView[] {
-  const spend = budget();
-  const frames = dictsOf(arrayAt(page.node, "VP"), LIMITS.views).flatMap((view) => {
-    const measure = view.lookup(PDFName.of("Measure")), box = boxAt(view, "BBox", toPage);
-    const [scale] = measure instanceof PDFDict ? dictsOf(arrayAt(measure, "X"), 1) : [];
-    const perPoint = scale?.lookup(PDFName.of("C"));
-    // A named unit is a scale someone gave by hand in a PDF reader, not the frame of a drawing.
-    if (!box || !(perPoint instanceof PDFNumber) || textAt(scale, "U", spend)?.trim()) return [];
-    const unitsPerMm = perPoint.asNumber() / (MM_PER_UNIT * userUnit);
-    return unitsPerMm > 0 ? [{ box, unitsPerMm }] : [];
-  });
-  const sheet = { x0: 0, y0: 0, x1: width, y1: height };
-  const papers = frames.filter((frame) => Math.abs(frame.unitsPerMm - 1) <= PAPER_FIT
-    && (2 * boxArea(frame.box) >= boxArea(sheet) || frames.some((other) => other !== frame && boxWithin(other.box, frame.box, OUTSIDE_PT))));
-  return papers.length > 1 || papers.some(({ box }) => !boxWithin(box, sheet, OUTSIDE_PT)) ? [] : frames.filter((frame) => frame !== papers[0]);
-}
-
 /** A page's extraction with what AutoCAD wrote beside the drawing; the same extraction when it wrote nothing. */
 export async function withCadPage(bytes: Uint8Array, extraction: VectorPageExtraction): Promise<VectorPageExtraction> {
   const document = await documentOf(bytes);
   if (!document) return extraction;
   try {
     const page = document.getPage(extraction.page - 1), toPage = pageSpace(page, extraction);
-    const views = partOf(() => viewsOf(page, extraction, toPage)), texts = partOf(() => shxTexts(dictsOf(arrayAt(page.node, "Annots"), LIMITS.annotations), toPage, extraction));
-    return !views.length && !texts.length ? extraction
-      : { ...extraction, ...(texts.length && { texts: [...extraction.texts, ...texts] }), ...(views.length && { views }) };
+    const texts = shxTexts(dictsOf(arrayAt(page.node, "Annots"), LIMITS.annotations), toPage, extraction);
+    return texts.length ? { ...extraction, texts: [...extraction.texts, ...texts] } : extraction;
   } catch {
     return extraction;
   }

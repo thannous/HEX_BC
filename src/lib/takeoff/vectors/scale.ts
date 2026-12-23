@@ -1,9 +1,10 @@
 import { pairedSlashes, splitTick, type SplitTick } from "./split-tick";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import {
-  MM_PER_POINT, type SegmentGrid, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Box, type Point, type Segment,
+  MM_PER_POINT, type SegmentGrid, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
 } from "@/lib/takeoff/vectors/geometry";
-import type { VectorText } from "@/lib/takeoff/vectors/extraction";
+import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
+import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 
 // Scale of a page (TI-662 step 2): the cartouche scale, checked by a cote.
 // - Cartouche: a « 1/n » or « 1 : n » text labelled by « Échelle » / « Scale »
@@ -46,8 +47,6 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 // - Pipes (rule 9): without a dimension that checks it, the labels of the pipes prove the scale when the edges they
 //   point at are, at that scale and no other, as far apart as the diameters they print (tubes/scale-proof.ts):
 //   most of them must agree, and their mean width match it closely, or the sheet was printed « to fit ».
-// - View (rule 10): the frame a PDF printed by AutoCAD keeps of each view verifies the printed scale, or contradicts it,
-//   a ratio the preparation took from the title block included (view-scale.ts).
 // - Status: « calibrated » with a page calibration unless a separate cote
 //   contradicts it; « unverified » without cartouche scale, with
 //   an ambiguous one, or with any inconsistent cote; « verified » with at
@@ -59,19 +58,16 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 // 3 (TI-750): a graduated scale bar checks the scale, graduation by graduation, instead of failing it.
 // 8: an oblique tick may consist of two strokes meeting exactly on the dimension.
 // 9: a page drawing its pipes at their true width proves its scale by the diameters its labels print.
-// 10: the frame of a view in a PDF printed by AutoCAD verifies the printed scale, contradicts it, or separates the views of
-// a page printing several (view-scale.ts).
-export const SCALE_RULE_VERSION = 10;
+export const SCALE_RULE_VERSION = 9;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
 export const FORMAT_TOLERANCE = { relative: 0.01, absoluteMm: 3 } as const;
-export const USUAL_SCALES: ReadonlySet<number> = new Set([1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 500, 1000, 2000, 2500, 5000]);
+const DENOMINATORS = new Set([1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 500, 1000, 2000, 2500, 5000]);
 const ISO_FORMATS: Record<string, [number, number]> = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], A4: [297, 210] };
 
 export type PageCalibration =
-  /** `basis`: the preparation took the ratio from the title block, no member measured it. */
-  | { page: number; denominator: number; source: string; basis?: "title_block"; span_pt?: number; reference_m?: number }
+  | { page: number; denominator: number; source: string; span_pt?: number; reference_m?: number }
   | { page: number; from: { x: number; y: number }; to: { x: number; y: number }; distance_m: number; source: string };
 
 export type Cote = {
@@ -97,8 +93,6 @@ export type ScaleZone = {
   cotes: Pick<Cote, "text" | "value_m" | "measured_m" | "consistent">[];
 };
 export const SCALE_ZONE_LIMIT = 12;
-/** The frames AutoCAD wrote on a page, read up to this many. */
-export const CAD_VIEW_LIMIT = 200;
 // In stored readings these exact titles distinguish reviewed frames from automatically detected details.
 export const OUTSIDE_REVIEWED_FRAMES = "Hors des cadres";
 export const reviewedZoneTitle = (index: number, include: boolean) => `Zone ${index}${include ? "" : " · hors métré"}`;
@@ -107,9 +101,7 @@ export function excludedScaleView(zones: readonly ScaleZone[] | undefined, index
 }
 export const CROSSING_PREVIEW_LIMIT = 80;
 export type ScaleReason =
-  | "no_scale" | "ambiguous_scale" | "dimension_mismatch" | "no_dimension_format_differs" | "no_dimension_format_unknown" | "view_scale_differs" | null;
-/** Whether the page itself proves the scale of its title block wrong: by a dimension, or by the view its file keeps. */
-export const isContradictedScale = (reason: string | null | undefined) => reason === "dimension_mismatch" || reason === "view_scale_differs";
+  | "no_scale" | "ambiguous_scale" | "dimension_mismatch" | "no_dimension_format_differs" | "no_dimension_format_unknown" | null;
 
 export type PageScale = {
   zones?: ScaleZone[];
@@ -126,11 +118,6 @@ export type PageScale = {
   calibration: { denominator: number; source: string; reference_span_pt?: number; reference_line?: [Point, Point]; multiple_scales: boolean } | null;
   /** Labels whose pipe is as wide as they print at this scale, when they prove it (tubes/scale-proof.ts), of those pointing at one. */
   pipes?: { matched: number; labels: number };
-  /**
-   * The scale the file draws the main view at, when it says so (view-scale.ts). `aside`: the frames of the page's views at
-   * another scale, where the page's own does not hold.
-   */
-  view?: { denominator: number; aside?: Box[] };
 };
 
 /** Pipes as wide as they print, for each number read as a dimension that says otherwise, before the pipes decide. */
@@ -141,7 +128,7 @@ const PIPES_PER_MISMATCH = 10;
  * dimension, unless many more pipes agree with the printed scale: a lone number beside a tick is then no dimension.
  */
 export function scaleProvenByPipes(scale: PageScale, prove: (printed: number | null) => { denominator: number; matched: number; labels: number } | null): PageScale {
-  if (scale.status !== "unverified" || scale.calibration || scale.reason === "ambiguous_scale" || scale.reason === "view_scale_differs") return scale;
+  if (scale.status !== "unverified" || scale.calibration || scale.reason === "ambiguous_scale") return scale;
   const proof = prove(scale.cartouche?.denominator ?? null);
   if (!proof || proof.matched < PIPES_PER_MISMATCH * scale.cotes.filter(({ consistent }) => !consistent).length) return scale;
   return { ...scale, status: "verified", reason: null, denominator: proof.denominator, pipes: { matched: proof.matched, labels: proof.labels } };
@@ -166,7 +153,7 @@ export function cartoucheScale(texts: readonly VectorText[]) {
   // Every scale of a text (« ECHELLES : 1/50 - 1/20 » names two).
   const scales = texts.flatMap((text) => [...text.str.matchAll(SCALE_PATTERN)].map(match => ({ text, denominator: Number(match[1]),
     folio: SHEET_NUMBER_PREFIX.test(text.str.slice(0, match.index + match[0].indexOf("1"))) })));
-  const values = scales.filter(entry => USUAL_SCALES.has(entry.denominator));
+  const values = scales.filter(entry => DENOMINATORS.has(entry.denominator));
   const labels = texts.filter((text) => LABEL_PATTERN.test(text.str));
   const marked = new Set(scales.filter(({ text, denominator, folio }) => !folio && denominator > 0 &&
     (LABEL_PATTERN.test(text.str) || labels.some(label => label !== text && near(label, text)))));
@@ -578,6 +565,21 @@ export function calibrationDenominator(calibration: PageCalibration) {
   return sheetMm > 0 ? (calibration.distance_m * 1000) / sheetMm : NaN;
 }
 
+/** Transfer between revisions accepts only an unambiguous printed scale.
+ * The worker can zone an ambiguous page, but never turn it into a single
+ * verified scale. The check uses the worker's visible lines and dimension checks. */
+export function readRevisionScale(page: VectorPageExtraction) {
+  const title = cartoucheScale(page.texts);
+  if (!title.scale || title.multipleScales) return null;
+  const scale = checkPageScale({
+    texts: page.texts, width: page.width, height: page.height,
+    index: new RevisionSegmentIndex(page),
+  }, title);
+  return (scale.status === "verified" || scale.status === "format") && scale.denominator !== null
+    ? { denominator: scale.denominator, scaleStatus: scale.status }
+    : null;
+}
+
 type ScaleInput = {
   texts: readonly VectorText[];
   index: SegmentGrid;
@@ -587,8 +589,12 @@ type ScaleInput = {
 };
 
 export function readPageScale(input: ScaleInput): PageScale {
+  return checkPageScale(input, cartoucheScale(input.texts));
+}
+
+function checkPageScale(input: ScaleInput, title: ReturnType<typeof cartoucheScale>): PageScale {
   const page_mm: [number, number] = [Math.round(input.width * MM_PER_POINT), Math.round(input.height * MM_PER_POINT)];
-  const { scale, ambiguous, candidates, multipleScales } = cartoucheScale(input.texts);
+  const { scale, ambiguous, candidates, multipleScales } = title;
   const format = cartoucheFormat(input.texts);
   const formatInfo = { cartouche: format?.text ?? null, cartouche_mm: format?.mm ?? null, page_mm,
     matches: format ? formatMatches(format.mm, page_mm) : null };
@@ -620,15 +626,6 @@ export function readPageScale(input: ScaleInput): PageScale {
   if (formatInfo.matches === true) return { ...base, status: "format", reason: null, denominator: scale.denominator, cotes };
   return { ...base, status: "unverified", reason: formatInfo.matches === false ? "no_dimension_format_differs" : "no_dimension_format_unknown",
     denominator: null, cotes };
-}
-
-/** Two scales this close are one: the frame of a view (view-scale.ts) is known to the last digit. */
-export const isSameScale = (left: number, right: number) => Math.abs(left / right - 1) <= 0.005;
-
-/** The scale the file draws the plan at, when the page is measured at another: a ruler set on the drawing is good to 2 %. */
-export function otherViewScale({ view, calibration, denominator }: { view?: { denominator: number }; calibration?: { reference_span_pt?: number } | null; denominator: number | null }): number | null {
-  if (!view || !denominator || isSameScale(view.denominator, denominator)) return null;
-  return calibration?.reference_span_pt !== undefined && Math.abs(view.denominator / denominator - 1) <= COTE_RELATIVE_TOLERANCE ? null : view.denominator;
 }
 
 /** The « n » of a « 1/n » scale as shown to the operator: whole, or with one decimal. */

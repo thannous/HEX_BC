@@ -5,8 +5,7 @@ import { extractVectorPage, type VectorText } from "@/lib/takeoff/vectors/extrac
 import { SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
-import { findCotes, parseCote, readPageScale, type PageCalibration } from "@/lib/takeoff/vectors/scale";
-import { readRevisionScale } from "@/lib/takeoff/vectors/view-scale";
+import { findCotes, parseCote, readPageScale, readRevisionScale, type PageCalibration } from "@/lib/takeoff/vectors/scale";
 
 // Ways the page scale could mislead every length of a plan, written before the
 // fixtures (TI-662 step 2):

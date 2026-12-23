@@ -96,7 +96,6 @@ describe("every refusal says what to do", () => {
     expect(answer({ ...unverified, reason: "no_dimension_format_unknown" }, run([1, 1], [100, 1])))
       .toMatchObject({ sentence: "Échelle non vérifiée : posez-la sur une cote connue." });
     expect(answer({ ...unverified, reason: "dimension_mismatch" }, run([1, 1], [100, 1]))).toMatchObject({ sentence: SAYS.dimension_mismatch });
-    expect(answer({ ...unverified, reason: "view_scale_differs" }, run([1, 1], [100, 1]))).toMatchObject({ sentence: SAYS.view_scale_differs });
     expect(answer({ ...unverified, reason: "ambiguous_scale" }, run([1, 1], [100, 1]))).toMatchObject({ sentence: SAYS.ambiguous_scale });
   });
 
@@ -107,19 +106,6 @@ describe("every refusal says what to do", () => {
 
   it("refuses a tracé in a view whose scale no cote verified", () => {
     expect(answer(zoned, run([850, 500], [1000, 500]))).toMatchObject({ reason: "zone_unverified", sentence: SAYS.zone_unverified });
-  });
-
-  it("never gives the plan's scale to a tracé in a view the file draws at another one, with a pipe in it or not", () => {
-    const frame = { x0: 800, y0: 450, x1: 1100, y1: 800 };
-    const page: Scale = { ...base, view: { denominator: 50, aside: [frame] } };
-    const several: Scale = { ...zoned, view: { denominator: 100, aside: [zoned.zones![1].bounds_pt!, { x0: 100, y0: 500, x1: 300, y1: 700 }] }, zones: zoned.zones!.slice(0, 2) };
-    for (const [scale, inside, across, outside] of [[page, run([850, 500], [900, 500]), run([700, 500], [1150, 500]), run([100, 100], [500, 100])],
-      [several, run([150, 600], [250, 600]), run([50, 600], [400, 600]), run([350, 600], [500, 600])]] as const) {
-      for (const shape of [inside, across]) expect(answer(scale, shape, hand)).toEqual({ usable: false, reason: "other_view", sentence: SAYS.other_view });
-      expect(answer(scale, outside)).toMatchObject({ usable: true });
-    }
-    expect(answer(page, room(820, 460, 860, 500))).toMatchObject({ usable: false, reason: "other_view" });
-    expect(answer(page, room(100, 460, 160, 500))).toMatchObject({ usable: true, denominator: 50 });
   });
 
   it("never revives excluded portions of a reviewed sheet with a manual dimension", () => {
@@ -279,7 +265,6 @@ describe("the cartouche's ratio posed as the page's hand scale", () => {
     expect(cartoucheHandScale({ ...unverified, reason: "ambiguous_scale" }, size)).toBeNull();
     expect(cartoucheHandScale(zoned, size)).toBeNull();
     expect(cartoucheHandScale({ ...unverified, reason: "dimension_mismatch" }, size)).toBeNull();
-    expect(cartoucheHandScale({ ...unverified, reason: "view_scale_differs", view: { denominator: 51 } }, size)).toBeNull();
     expect(cartoucheHandScale({ ...calibrated([check([100, 100, 600, 500], true)]), cartouche: base.cartouche }, size)).toBeNull();
     expect(cartoucheHandScale({ ...calibrated([check(null, false)], false), cartouche: base.cartouche }, size)).toBeNull();
     expect(cartoucheHandScale({ ...calibrated([check([300, 150, 350, 250], false)], false), cartouche: base.cartouche }, size)).toBeNull();

@@ -66,15 +66,13 @@ export function reviewedScaleZones(sheet: ZoneSheet, extraction: VectorPageExtra
 /** Partition printed paths before the length engine joins strokes or propagates a diameter. A polyline is indivisible. */
 export function measureAtLocalScales(input: {
   sheet?: ZoneSheet;
-  /** The page's views at several scales (view-scale.ts), when its file keeps them. */
-  viewZones?: ScaleZone[] | null;
   model: PageModel; classes: GroupClass[]; index: SegmentGrid; scale: PageScale; legend: PageLegend; labels: LabelBlock[];
   /** Labels held at a detached tint (label-votes.ts), offered to the runs as fallback evidence of their size. */
   tintHeldLabels?: readonly LabelBlock[];
 }): { scale: PageScale; networks: NetworkMeasure; surfaces?: RoomSurface[]; toReview?: number } | null {
   const { model, classes } = input;
-  if (!input.sheet && !input.viewZones && input.scale.reason !== "ambiguous_scale" && !input.scale.calibration?.multiple_scales) return null;
-  const zones = input.sheet ? reviewedScaleZones(input.sheet, model.extraction, input.index) : input.viewZones ?? readZones(model, classes, input.index);
+  if (!input.sheet && input.scale.reason !== "ambiguous_scale" && !input.scale.calibration?.multiple_scales) return null;
+  const zones = input.sheet ? reviewedScaleZones(input.sheet, model.extraction, input.index) : readZones(model, classes, input.index);
   if (!zones) return null;
   const frames = zones.flatMap(zone => zone.bounds_pt ? [zone.bounds_pt] : []);
   const paths: VectorPageExtraction["paths"][] = zones.map(() => []);

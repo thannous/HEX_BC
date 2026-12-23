@@ -26,7 +26,6 @@ import type { detectionRequest, detectionResult } from "./detection-model";
 import { buildPageModel } from "../vectors/page-model";
 import { SegmentIndex } from "../vectors/geometry";
 import { cartoucheScale, readPageScale } from "../vectors/scale";
-import { scaleOfViews } from "../vectors/view-scale";
 import { pageAnchors, registerPages } from "../rules/registration";
 import {
   sheetReading,
@@ -250,10 +249,13 @@ async function readSheet(
 ) {
   const extraction = await readSheetVectors(ctx, p, plan, signal, deadline);
   const model = buildPageModel(extraction);
-  const index = new SegmentIndex(model.segments, Math.max(1, extraction.width));
-  const printed = readPageScale({ texts: extraction.texts, index, width: extraction.width, height: extraction.height, calibration: null });
-  // Beside a detail at another scale, the plan's: the passages are on the plan.
-  const { scale } = scaleOfViews(printed, extraction, () => index);
+  const scale = readPageScale({
+    texts: extraction.texts,
+    index: new SegmentIndex(model.segments, Math.max(1, extraction.width)),
+    width: extraction.width,
+    height: extraction.height,
+    calibration: null,
+  });
   const several =
     scale.status === "zoned" ||
     scale.reason === "ambiguous_scale" ||

@@ -1,11 +1,11 @@
 import type { PlanTraceHandScale, PlanTraceMeasureShape } from "@/lib/takeoff/plan-traces/contracts";
 import { toPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
-import { entersViewAside, pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
+import { pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
 import { activeCalibrationChecks, calibrationPerimeter, surfaceScaleUsable } from "@/lib/takeoff/vectors/calibration-check";
 import { MM_PER_POINT, pointScaleZone, pointsToGeometryMetres, segmentEntersBox, segmentScaleZone, type Box } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
-import { excludedScaleView, formatDenominator, isContradictedScale, printedScales, toLengthMetres } from "@/lib/takeoff/vectors/scale";
+import { excludedScaleView, formatDenominator, printedScales, toLengthMetres } from "@/lib/takeoff/vectors/scale";
 
 /**
  * Which scale a hand measure may use, and why not (TI-662's rules, applied to a tracé). The verdict on a page's reading
@@ -37,13 +37,11 @@ export const PLAN_TRACE_SCALE_REFUSALS = {
   no_scale: "Aucune échelle lue sur cette page : posez l’échelle à la main sur une cote connue.",
   unverified: "Échelle non vérifiée : posez-la sur une cote connue.",
   dimension_mismatch: "Une cote contredit l’échelle du cartouche : posez l’échelle à la main sur une cote connue.",
-  view_scale_differs: "Le plan est dessiné à une autre échelle que celle du cartouche : posez l’échelle à la main sur une cote connue.",
   format_only: "L’échelle du cartouche n’est contrôlée par aucune cote : posez-la sur une cote connue avant de mesurer une longueur.",
   ambiguous_scale: "Cette page porte plusieurs échelles sans cadre de détail reconnu : calibrez la zone de ce tracé sur une cote connue.",
   crosses_zones: "Ce tracé traverse deux zones d’échelles différentes : mesurez chaque portion dans sa zone.",
   zone_unverified: "Cette zone n’a pas d’échelle vérifiée par une cote : posez l’échelle à la main sur une cote de cette zone.",
   excluded_view: "Cette zone est hors du métré. Vérifiez les cadres retenus pour cette page.",
-  other_view: "Cette vue est dessinée à une autre échelle que le plan : donnez-lui un cadre et une échelle avant de la mesurer.",
   page_contradicted: "Une cote contrôlée contredit l’échelle de cette page : corrigez la calibration avant de mesurer.",
   contradicted_here: "Une cote contrôlée contredit l’échelle à l’endroit de ce tracé : corrigez la calibration avant de mesurer ici.",
   outside_checked_zone: "Cette page porte plusieurs échelles : tracez entièrement dans une zone dont une cote a été contrôlée.",
@@ -121,14 +119,14 @@ export function planTraceRatio(denominator: number) {
  * The title block's ratio offered as the page's hand scale, in one gesture, where the reading left it unchecked: its
  * denominator, its words and the hand scale that carries it (handScaleForDenominator); null where it must not be offered.
  * Never on a page known to carry several scales (zoned, ambiguous: one ratio is not the sheet's), nor where a dimension
- * or its own view contradicts it (dimension_mismatch, view_scale_differs), nor on a calibrated page at all: its calibration is the page's scale, checked
+ * contradicts it (dimension_mismatch), nor on a calibrated page at all: its calibration is the page's scale, checked
  * or to be corrected, and a ratio posed for the whole sheet would override it outside its checked zones (a calibration
  * whose several scales are not said, at another denominator, included). Nor without a cartouche ratio. Whether the
  * page needs a scale at all is the caller's (handScaleOffer « none »).
  */
 export function cartoucheHandScale(scale: PageScale | null, size: PlanPageSize): RatioHandScale | null {
   const denominator = scale?.cartouche?.denominator;
-  if (!scale || !denominator || severalScales(scale) || isContradictedScale(scale.reason) || scale.calibration) return null;
+  if (!scale || !denominator || severalScales(scale) || scale.reason === "dimension_mismatch" || scale.calibration) return null;
   return ratioHandScale(denominator, size);
 }
 
@@ -204,7 +202,6 @@ function pageScaleFor(scale: PageScale, shape: PlanTraceMeasureShape, size: Plan
     const zone = scale.zones?.[zoneIndex];
     if (!zone) return refuse("unusable");
     if (excludedScaleView(scale.zones, zoneIndex)) return refuse("excluded_view");
-    if (zoneIndex === 0 && zoneOfEdges(frames, edges) === 0 && entersViewAside(scale, edges)) return refuse("other_view");
     if (pipeTraceScaleUsable(scale, inMetres(edges, zone.denominator), zoneIndex)) {
       return { usable: true, denominator: zone.denominator, provenance: { kind: "zone", title: zone.title } };
     }
@@ -216,11 +213,10 @@ function pageScaleFor(scale: PageScale, shape: PlanTraceMeasureShape, size: Plan
     const contradicted = activeCalibrationChecks(scale.calibration?.checks).some((check) => !check.comparison.consistent && !check.zone);
     if (contradicted) return refuse("page_contradicted");
     if (scale.reason === "ambiguous_scale") return refuse("ambiguous_scale");
-    if (scale.reason === "dimension_mismatch" || scale.reason === "view_scale_differs") return refuse(scale.reason);
+    if (scale.reason === "dimension_mismatch") return refuse("dimension_mismatch");
     if (scale.reason === "no_scale") return refuse("no_scale");
     return refuse("unverified");
   }
-  if (entersViewAside(scale, edgesInPoints(shape, size))) return refuse("other_view");
   const denominator = scale.denominator;
   const status = scale.status;
   if (shape.kind === "length") {
@@ -254,7 +250,7 @@ export function planTraceScale(input: { scale: PageScale | null; hand: PlanTrace
   const page = scale ? pageScaleFor(scale, shape, size) : refuse("no_reading");
   if (page.usable || !hand) return page;
   // A contradicted page is not a page without a scale: its calibration is to be corrected, not bypassed.
-  if (page.reason === "page_contradicted" || page.reason === "contradicted_here" || page.reason === "excluded_view" || page.reason === "other_view") return page;
+  if (page.reason === "page_contradicted" || page.reason === "contradicted_here" || page.reason === "excluded_view") return page;
   if (scale && severalScales(scale)) {
     if (scale.status !== "zoned" || page.reason !== "zone_unverified") return refuse("hand_several_scales");
     // Only a tracé wholly in one view gets here (a crossing is refused first): the dimension must lie in that view.

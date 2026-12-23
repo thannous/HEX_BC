@@ -5,7 +5,7 @@ import { z } from "zod";
 import { readAffaireDocumentPreview } from "@/lib/affaires/intake-document-preview";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
 import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
-import { readRevisionScale } from "@/lib/takeoff/vectors/view-scale";
+import { readRevisionScale } from "@/lib/takeoff/vectors/scale";
 
 const reference = z.strictObject({
   projectId: z.uuid(),

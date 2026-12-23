@@ -183,7 +183,7 @@ confort, le 22 décembre 2026.
 | Demander le DWG | Les calques nomment les réseaux. Retirer le numéro ajouté par Revit aux noms de blocs regroupe les objets par famille | Lu et contrôlé par MergeOne, voir [releve-dwg-ifc.md](releve-dwg-ifc.md) |
 | Demander l’IFC des fluides et celui de l’architecte | Longueur, réseau et diamètre, verticales comprises. Contrôler le fichier : dans un autre, 30 % des tuyaux seulement ont une longueur écrite | Lu et contrôlé par MergeOne, voir [releve-dwg-ifc.md](releve-dwg-ifc.md) |
 | Lire les commentaires « AutoCAD SHX Text » du PDF | Sur certaines feuilles étrangères, les diamètres n’existent que là. Absent du banc, qui ne montre aucun gain | Fait (`vectors/cad-page.ts`) |
-| Lire l’échelle de chaque vue laissée par AutoCAD | Deux feuilles marquées 1:50 sont au 1:51. Pages publiques d’AutoCAD à l’échelle utilisable : de 5 à 30 sur 52. Rien pour un fichier de plusieurs feuilles, dont les vues sont mêlées | Fait (`vectors/view-scale.ts`) |
+| Lire l’échelle de chaque vue laissée par AutoCAD (`/VP`) | Pages publiques à l’échelle utilisable : de 5 à 30 sur 52. Écrit puis retiré : trois relectures y ont trouvé des longueurs fausses. Il faut reconnaître la feuille de papier dans toutes les unités, trier les vues des fichiers de plusieurs feuilles, et refuser l’échelle du plan dans un détail partout (pièces, échelle posée à la main) | À reprendre à part |
 | Redresser une étiquette penchée avant de la lire en image | Diamètres lus : de 4 à 81 %, sur des images propres dont l’angle est connu | Utile pour les scans |
 | PP-OCRv6 | Pas meilleur que le modèle actuel | Écarté |
 | Entraîner un détecteur (RF-DETR) | Demande des plans annotés de plusieurs bureaux | Plus tard |

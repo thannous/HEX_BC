@@ -29,7 +29,6 @@ import type {
 } from "@/lib/takeoff/rules/types";
 import { lengthWithin } from "@/lib/takeoff/rules/zone-overlap";
 import { isTakeoffAreaUnit, isTakeoffLengthUnit } from "@/lib/takeoff/units";
-import { isContradictedScale } from "@/lib/takeoff/vectors/scale";
 import { activeCalibrationChecks, calibrationPerimeter, calibrationZoneTouchesSurface, type CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import type { RuleEvaluation, RuleLine, RulePage } from "@/lib/takeoff/rules/evaluation-types";
 import { percent, squareMetres } from "@/lib/takeoff/rules/reason-quantities";
@@ -221,7 +220,7 @@ function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRule
   const checks = calibration ? activeCalibrationChecks(calibration.checks).filter(check => !check.comparison.consistent)
     .map(check => ({ id: check.id, applies: calibrationCheckApplies(line, check, calibration.denominator, scale.zones) })) : [];
   const definite = checks.filter(check => check.applies === true);
-  const pageMismatch = scale.status === "unverified" && isContradictedScale(scale.reason);
+  const pageMismatch = scale.status === "unverified" && scale.reason === "dimension_mismatch";
   if (definite.length > 0) {
     const key = createHash("sha256").update(definite.map(check => check.id).sort().join("|")).digest("hex");
     return result("scale_dimension", "fail", "SCALE_DIMENSION_MISMATCH",
@@ -231,7 +230,7 @@ function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRule
   if (pageMismatch && (line.inputs || calibration)) {
     return result("scale_dimension", "fail", "SCALE_DIMENSION_MISMATCH",
       calibration ? "Une seconde cote contredit la calibration de cette feuille."
-        : `${scale.reason === "view_scale_differs" ? "Le fichier dessine cette page à une autre échelle que son cartouche" : "Une cote de la page contredit l’échelle du cartouche"} : longueurs et surfaces de cette page ne sont pas fiables.`,
+        : "Une cote de la page contredit l’échelle du cartouche : longueurs et surfaces de cette page ne sont pas fiables.",
       { scale_reason: scale.reason, ...(calibration ? { scale_source: "calibration" as const } : {}) });
   }
   if (checks.some(check => check.applies === null)) {
@@ -243,11 +242,10 @@ function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRule
   if (scale.status === "zoned") {
     const zone = line.geometry?.scale_zone === undefined ? undefined : scale.zones?.[line.geometry.scale_zone];
     return zone?.status === "verified" ? result("scale_dimension", "pass", "SCALE_DIMENSION_CONSISTENT",
-      zone.cotes?.length === 0 ? "Le fichier donne l’échelle de la zone contenant ce tracé." : "Une cote vérifie l’échelle de la zone contenant ce tracé.", { scale_reason: null }) : null;
+      "Une cote vérifie l’échelle de la zone contenant ce tracé.", { scale_reason: null }) : null;
   }
   return result("scale_dimension", "pass", "SCALE_DIMENSION_CONSISTENT",
-    calibration ? "Aucune cote de contrôle applicable ne contredit la calibration."
-      : scale.status === "verified" && scale.view && scale.view.denominator === page?.denominator ? "Le fichier donne l’échelle de cette page." : "Aucune cote ne contredit l’échelle du cartouche.",
+    calibration ? "Aucune cote de contrôle applicable ne contredit la calibration." : "Aucune cote ne contredit l’échelle du cartouche.",
     { scale_reason: scale.reason });
 }
 

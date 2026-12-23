@@ -25,7 +25,6 @@ import type { PlanRevisionSource } from "@/lib/takeoff/rules/plan-revisions";
 import { readRulePlanRevisionSnapshot } from "@/lib/takeoff/rules/plan-revisions-server";
 import type { TakeoffFrameTransform, TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
-import { isContradictedScale } from "@/lib/takeoff/vectors/scale";
 import { StoredVectorItemGeometrySchema, VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import type { Database } from "@/types/database";
 import { withQuantityLineGroups, type QuantityTargetLine, type QuantityLineLink } from "@/lib/takeoff/rules/quantity-line-groups";
@@ -459,7 +458,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       identity,
     });
     candidates.push({ id: row.id, job_id: row.job_id, plan_file_id: row.plan_file_id ?? null, source_file_name: row.source_file_name,
-      source_page: row.source_page, scale_mismatch: isContradictedScale(scale?.reason) });
+      source_page: row.source_page, scale_mismatch: scale?.reason === "dimension_mismatch" });
   }
 
   const vectorJobIds = new Set(vectorJobs);

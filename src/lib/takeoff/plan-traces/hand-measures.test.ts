@@ -132,13 +132,6 @@ describe("the scale a page offers its hand measures", () => {
     expect(handScaleOffer({ registered: true, scale: verified, hand, size, measure: "surface" })).toEqual({ kind: "own", label: "page vérifiée · 1/50" });
   });
 
-  it("stays the page's own when the middle of the page lies in a view at another scale", () => {
-    const scale = { ...verified, view: { denominator: 50, aside: [{ x0: 500, y0: 300, x1: 700, y1: 500 }] } };
-    for (const measure of ["length", "surface"] as const) {
-      expect(handScaleOffer({ registered: true, scale, hand: null, size, measure })).toEqual({ kind: "own", label: "page vérifiée · 1/50" });
-    }
-  });
-
   it("says why a scale is to be posed, then names the one posed by hand", () => {
     for (const measure of ["length", "surface"] as const) {
       expect(handScaleOffer({ registered: true, scale: null, hand: null, size, measure }))
