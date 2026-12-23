@@ -232,6 +232,8 @@ type Props = {
   analysis?: AnalysisReview;
   reviewNavigation?: { selectionKey: string; returnHref: string; resumeItemId: string | null } | null;
   sentCountProofKey?: string | null;
+  /** Whether the company has « Compter les objets ». */
+  objectsOffered?: boolean;
   /** Where the page stands, shown at the start of the workspace's top row. */
   trail?: BreadcrumbItem[];
 };
@@ -346,7 +348,7 @@ export function TakeoffItemDetailScreen(props: Props) {
   );
 }
 
-function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, reviewFindingsCount, sentCountProofKey, trail,
+function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, reviewFindingsCount, sentCountProofKey, objectsOffered, trail,
   openAddress, openingNotice, reopenAnalysis }: Props & {
   reviewFindings?: ReactNode; reviewFindingsCount?: number; openAddress: ItemDetailOpenAddress; openingNotice: string | null;
   reopenAnalysis: (analysis: AnalysisReview, itemId: string) => Promise<{ ok: true } | { ok: false; status: number; message: string }>;
@@ -682,7 +684,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
     <div className="flex h-full min-h-0 flex-1 flex-col">
       {/* A move inside replaces the address natively (history.replaceState), which the router's search parameters follow:
           no navigation, no server render per arrow. */}
-      <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
+      <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} objectsOffered={objectsOffered} address={detail.address} reader={reader} tableQuery={query} onBack={back}
         returnTo={reviewNavigation ? { label: "Suivi des analyses", href: reviewNavigation.returnHref } : null} trail={trail} onReviewItemShown={rememberReviewItem}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
         confirming={pending !== null || saving > 0} decisionNotice={notice}

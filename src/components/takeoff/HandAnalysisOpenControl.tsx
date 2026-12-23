@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   AlertDialog,
@@ -46,7 +46,39 @@ export function useHandAnalysisPlans(projectId: string, enabled = true, refreshK
     });
     return () => controller.abort();
   }, [enabled, projectId, refreshKey]);
-  return { offered: read?.offered ?? false, plans: read?.offered ? read.plans : [] };
+  return { offered: read?.offered ?? false, plans: read?.offered ? read.plans : [], reading: read === null };
+}
+
+/**
+ * The command that opens a plan by hand, without any automatic reading (no engine, no cost). Sent again after a lost
+ * answer it is the same opening, until `renew`. A plan opened meanwhile is answered as its analysis.
+ */
+export function useOpenHandAnalysis(projectId: string, onOpened: (opened: HandAnalysisOpened) => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const intentKey = useRef<string | null>(null);
+
+  async function open(plan: HandAnalysisPlan) {
+    if (busy) return;
+    intentKey.current ??= crypto.randomUUID();
+    setBusy(true);
+    setError(null);
+    try {
+      const opened = await openHandAnalysis(projectId, { intent_key: intentKey.current, plan_file_id: plan.plan_file_id, pages: plan.pages });
+      onOpened({ jobId: opened.job_id, planKey: opened.plan_key });
+    } catch (caught) {
+      const jobId = isTakeoffApiError(caught) && caught.code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED"
+        && caught.details && typeof caught.details === "object" && "jobId" in caught.details
+        && typeof caught.details.jobId === "string" ? caught.details.jobId : null;
+      if (jobId) onOpened({ jobId, planKey: plan.plan_key });
+      else setError(errorMessageOr(caught, "Impossible d’ouvrir ce plan à la mesure à la main."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const renew = () => { intentKey.current = null; setError(null); };
+  return { busy, error, open, renew };
 }
 
 /** The confirmation's sentence: the plan, its pages, and what opening it by hand is not. */
@@ -57,10 +89,8 @@ export function handAnalysisConfirmation(plan: Pick<HandAnalysisPlan, "name" | "
 }
 
 /**
- * « Mesurer ce plan à la main », after one confirmation that names the plan and its pages: the plan the affaire's
- * confirmed preparation names is opened without any automatic reading (no engine, no cost). The intention key is kept
- * while the dialog is open, so a retry after a lost answer never opens the plan twice. A plan opened meanwhile is
- * answered as its analysis.
+ * « Mesurer ce plan à la main », after one confirmation that names the plan and its pages. The intention key is kept
+ * while the dialog is open, so a retry after a lost answer never opens the plan twice.
  */
 export function HandAnalysisOpenControl({ projectId, plan, onOpened, variant = "outline", className }: {
   projectId: string;
@@ -70,39 +100,16 @@ export function HandAnalysisOpenControl({ projectId, plan, onOpened, variant = "
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [intentKey, setIntentKey] = useState<string | null>(null);
-
-  async function confirm() {
-    if (busy || !intentKey) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const opened = await openHandAnalysis(projectId, { intent_key: intentKey, plan_file_id: plan.plan_file_id, pages: plan.pages });
-      setOpen(false);
-      onOpened({ jobId: opened.job_id, planKey: opened.plan_key });
-    } catch (caught) {
-      const jobId = isTakeoffApiError(caught) && caught.code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED"
-        && caught.details && typeof caught.details === "object" && "jobId" in caught.details
-        && typeof caught.details.jobId === "string" ? caught.details.jobId : null;
-      if (jobId) {
-        setOpen(false);
-        onOpened({ jobId, planKey: plan.plan_key });
-        return;
-      }
-      setError(errorMessageOr(caught, "Impossible d’ouvrir ce plan à la mesure à la main."));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const opening = useOpenHandAnalysis(projectId, (opened) => {
+    setOpen(false);
+    onOpened(opened);
+  });
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => {
-      if (busy) return;
+      if (opening.busy) return;
       setOpen(next);
-      if (next) setIntentKey(crypto.randomUUID());
-      else setError(null);
+      opening.renew();
     }}>
       <AlertDialogTrigger render={<Button type="button" variant={variant} size="sm"
         className={cn("self-start pointer-coarse:min-h-11", className)} data-testid="mesure-a-la-main-ouvrir" />}>
@@ -113,10 +120,10 @@ export function HandAnalysisOpenControl({ projectId, plan, onOpened, variant = "
           <AlertDialogTitle>{HAND_ANALYSIS_ACTION} ?</AlertDialogTitle>
           <AlertDialogDescription>{handAnalysisConfirmation(plan)}</AlertDialogDescription>
         </AlertDialogHeader>
-        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+        {opening.error ? <p role="alert" className="text-sm text-danger">{opening.error}</p> : null}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Annuler</AlertDialogCancel>
-          <AlertDialogAction loading={busy} onClick={() => void confirm()}>Ouvrir à la main</AlertDialogAction>
+          <AlertDialogCancel disabled={opening.busy}>Annuler</AlertDialogCancel>
+          <AlertDialogAction loading={opening.busy} onClick={() => void opening.open(plan)}>Ouvrir à la main</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

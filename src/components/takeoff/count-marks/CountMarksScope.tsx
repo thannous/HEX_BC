@@ -59,6 +59,7 @@ import { countMarkZoneQuestions } from "@/lib/takeoff/count-marks-zones";
 import { plural } from "@/lib/text/plural";
 
 import {
+  COUNT_MARKS_PANEL_ID,
   CountMarksContext,
   newKey,
   removedOf,
@@ -216,7 +217,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const [refused, setRefused] = useState(false);
   const [dialog, setDialog] = useState<CountMarksDialog>(null);
   const reviewing = useCountSymbolReviewQueue()?.queue != null;
-  const panel = useWorkspacePanelState(defaultPanelOpen || reviewing);
+  const panel = useWorkspacePanelState(defaultPanelOpen || reviewing, COUNT_MARKS_PANEL_ID);
   // The items a mark of this answer may be given to: the other items of its reading, read from the server when the member
   // first asks to give one (whatever the table of items shows).
   const [destinations, setDestinations] = useState<Record<string, CountMarksTarget[]>>({});

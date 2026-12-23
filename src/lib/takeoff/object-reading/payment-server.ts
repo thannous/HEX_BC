@@ -8,7 +8,7 @@ import { assertTakeoffApiConnection, assertTakeoffPayer, readTakeoffApiMandate, 
   type TakeoffApiMandate } from "@/lib/takeoff/payment-mandate-server";
 import { sealTakeoffApiMandate, takeoffApiMandate } from "@/lib/takeoff/payment-server";
 import { objectReadingError, type ObjectReadingAccess } from "./access-server";
-import type { ObjectReadingLaunch } from "./contracts";
+import { roundCeiling, type ObjectReadingLaunch } from "./contracts";
 import { OBJECT_READER, type ReadingEstimate } from "./reader";
 
 // A reading is paid by the member's own OpenAI key, never by the ChatGPT plan: the plan reads one zone at a time and does
@@ -35,7 +35,7 @@ export async function offerObjectReadingPayment(access: Scope, estimate: Reading
   // The largest amount in euros that the company's maximum still covers once in dollars.
   const maxCeilingEuroCents = Math.ceil(((maxUsdCents + 1) * 10_000) / AI_EXCHANGE_RATE.usdPerTenThousandEur) - 1;
   return { connectionId: key.connection.id, estimateEuroCents: estimateEuroCents(estimate),
-    ceilingEuroCents: Math.min(euroCents(estimate.ceilingNanoUsd), maxCeilingEuroCents), maxCeilingEuroCents };
+    ceilingEuroCents: Math.min(roundCeiling(euroCents(estimate.ceilingNanoUsd)), maxCeilingEuroCents), maxCeilingEuroCents };
 }
 
 /** The key and the ceiling as the person confirmed them, or a refusal when either is no longer what they saw. Writes nothing. */

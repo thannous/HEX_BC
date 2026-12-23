@@ -17,6 +17,9 @@ export type ObjectKind = {
   enabled: boolean;
 };
 
+/** Words in the singular: a poste is often named « Lavabos », « Siphons de sol ». */
+export const inSingular = (text: string) => text.replace(/(\p{L}{3,})[sx](?!\p{L})/giu, "$1");
+
 export const OBJECT_KIND_KEY = /^[a-z][a-z0-9-]{1,39}$/;
 
 export const OBJECT_KINDS: readonly ObjectKind[] = [

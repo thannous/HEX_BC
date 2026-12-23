@@ -186,6 +186,29 @@ describe("a sheet reviewed zone by zone", () => {
     expect(served.edits[0]!.gestures).toHaveLength(500);
   });
 
+  it("opens by itself, once, for who comes by a link to the marks", async () => {
+    window.location.hash = "#poste-detail-reperes";
+    try {
+      mount(double(sheetView()).reader, { frame: sheetFrame() });
+      expect(await screen.findByTestId("reperes-zones")).toHaveAttribute("data-zone", "A1");
+      fireEvent.click(within(review()).getByRole("button", { name: "Quitter la revue par zones" }));
+      expect(await screen.findByRole("button", { name: "Revoir par zones" })).toBeInTheDocument();
+      expect(screen.queryByTestId("reperes-zones")).toBeNull();
+      // However few wait; and all decided, for the page still to be declared verified, not once it is.
+      const decided = [mark(4, { x: 0.301, y: 0.3, state: "retained" })];
+      const kept = (state: "verified" | "to_check") => sheetView(decided, { summary: summary({ retained: 1, pages: [pageFacts(7, { retained: 1, state })] }) });
+      for (const [shown, opens] of [[sheetView(MARKS.slice(0, 2)), true], [kept("to_check"), true], [kept("verified"), false]] as const) {
+        cleanup();
+        mount(double(shown).reader, { frame: sheetFrame() });
+        if (opens) expect(await screen.findByTestId("reperes-zones")).toBeInTheDocument();
+        else await screen.findByTestId("reperes-liste");
+        expect(screen.queryByTestId("reperes-zones") !== null).toBe(opens);
+      }
+    } finally {
+      window.location.hash = "";
+    }
+  });
+
   it("is not offered to a reader, nor for a few marks", async () => {
     const served = double(sheetView(MARKS, { edit: { allowed: false, reason: "no_right" as never } }));
     mount(served.reader);

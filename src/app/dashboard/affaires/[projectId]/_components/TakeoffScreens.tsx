@@ -10,6 +10,10 @@ export const AffaireQuantityReview = dynamic(() =>
 
 export { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/ItemDetailScreenEntry";
 
+export const ObjectReadingScreen = dynamic(() =>
+  import("@/components/takeoff/object-reading/ObjectReadingScreen").then(module => module.ObjectReadingScreen)
+);
+
 // The overview also lives inside the dossier. Opening an individual item
 // or a document needs neither the measurement table nor launch tracking.
 export const TakeoffActivityCenter = dynamic(() => import("@/components/takeoff/TakeoffActivityCenter"));

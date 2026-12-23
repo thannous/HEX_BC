@@ -469,6 +469,10 @@ export const countMarkReadingsDisagree = (sources: readonly Pick<TakeoffCountMar
   sources.some((source) => source.sourceKey.startsWith("neighbours:"))
   || new Set(sources.map((source) => source.diameterMm).filter((dn) => dn !== null)).size > 1;
 
+/** « Compter les objets » : how its marks name themselves, whatever kind of object they were read as. */
+export const SHEET_OBJECT_METHOD = "sheet_object";
+const SHEET_OBJECT_ORIGIN = "Proposé par la lecture de la feuille";
+
 /** Where a mark comes from and who corrected it: « Ajouté par vous », « Proposé par l’analyse · Corrigé par … ». */
 export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "createdBy" | "movedBy"> & Partial<Pick<TakeoffCountMark, "proposals">>, names: Names,
   viewerId: string | null) {
@@ -476,7 +480,8 @@ export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "cr
   const byExample = symbolSearchProposal({ proposals: sources });
   const origin = mark.origin === "manual"
     ? (mark.createdBy && mark.createdBy === viewerId ? "Ajouté par vous" : `${TAKEOFF_COUNT_MARK_ORIGIN_LABELS.manual}${mark.createdBy ? ` par ${who(mark.createdBy, names, viewerId)}` : ""}`)
-    : byExample ? "Proposé par recherche d’un exemple" : TAKEOFF_COUNT_MARK_ORIGIN_LABELS.machine;
+    : byExample ? "Proposé par recherche d’un exemple" : sources.some(({ method }) => method === SHEET_OBJECT_METHOD) ? SHEET_OBJECT_ORIGIN
+      : TAKEOFF_COUNT_MARK_ORIGIN_LABELS.machine;
   const parts = [origin];
   if (sources.length) {
     const readers = new Set(sources.map((p) => p.method));
@@ -484,6 +489,7 @@ export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "cr
       parts.push("Lectures en désaccord");
     } else if (readers.has("vector") && readers.has("tile")) parts.push("Deux lectures concordantes");
     for (const source of sources) {
+      if (source.method === SHEET_OBJECT_METHOD) continue;
       if (source.method.startsWith("symbol_")) {
         parts.push(source.method === "symbol_vector" ? "Dessin vectoriel" : "Image du plan");
         continue;
@@ -536,7 +542,8 @@ const pointOf = (value: Record<string, unknown> | null): CountMarkPoint | null =
 export function countMarkEventLabel(event: Pick<CountMarkHistoryEvent, "gesture" | "before" | "after" | "reasonCode" | "reasonText">) {
   const distinct = event.after?.object === "distinct" ? " (objet distinct)" : "";
   switch (event.gesture) {
-    case "proposed": return event.after?.symbol_example === true ? "Proposé par recherche d’un exemple" : "Proposé par l’analyse";
+    case "proposed": return event.after?.symbol_example === true ? "Proposé par recherche d’un exemple"
+      : event.after?.object_reading ? SHEET_OBJECT_ORIGIN : "Proposé par l’analyse";
     case "add": {
       const at = pointOf(event.after);
       return `Ajouté${at ? ` à ${countMarkPlace(at)}` : ""}${distinct}`;

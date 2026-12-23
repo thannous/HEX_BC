@@ -1599,6 +1599,11 @@ a.tab {
     min-block-size: var(--workspace-tool-size-coarse);
   }
 
+  .toolAction,
+  .panelToggle {
+    min-block-size: var(--workspace-tool-size-coarse);
+  }
+
   /* The corners stay as tall as the toolbar of touch-sized tools. */
   .bottom[data-workspace-corners] {
     --workspace-corner-min-size: calc(2.75rem + 2 * var(--space-1) + 2 * var(--border-width-thin));

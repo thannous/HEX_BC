@@ -68,6 +68,8 @@ export type PlanSheet = {
   tokenCeiling: number;
   canPrepare: boolean;
   handOffered: boolean;
+  /** Whether the company has « Compter les objets ». */
+  objectsOffered: boolean;
 };
 
 export function planReadingState(attempts: readonly PlanAttempt[]) {

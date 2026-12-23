@@ -7,6 +7,7 @@ import { readPlanSheet } from "./plan-sheet-server";
 import * as reviewPreview from "./analysis-review-preview-server";
 import { recordedCopySources } from "./relaunch-plan-copies-server";
 
+vi.mock("./object-reading/offered-server", () => ({ objectReadingOffered: vi.fn(async () => true) }));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("./activity-marker-server", () => ({ readTakeoffActivityMarker: () => ({ marker: null }) }));
@@ -248,5 +249,6 @@ it.each([false, true])("réserve les repères automatiques au PDF lu, copie remp
   vi.mocked(recordedCopySources).mockResolvedValueOnce(new Map([[current, { kind: "plan", id: original }]]));
   const sheet = await readPlanSheet(M3_PROJECT_ID, M3_PLAN_SET_ID, false);
   expect(sheet?.rows[0]).toMatchObject({ id: current, attempts: [{ id: M3_JOB_ID }] });
+  expect(sheet?.objectsOffered).toBe(true);
   expect(member.tablesTouched.includes("takeoff_results")).toBe(!replaced);
 });

@@ -2390,6 +2390,18 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     wide();
   });
 
+  // « Vérifier », from the counting of a sheet, ends on the poste's marks: the list took the one open place under 64rem.
+  it("leaves the open place to the marks when the address ends on them, under 64rem", async () => {
+    const wide = narrowWorkspace();
+    window.history.replaceState(null, "", "#poste-detail-reperes");
+    open(address({}));
+    await settle();
+    expect(screen.getByRole("button", { name: "Liste des postes" })).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById("poste-detail-reperes")).toBeVisible();
+    window.history.replaceState(null, "", window.location.pathname);
+    wide();
+  });
+
   // Written with the fix: the list and the tools' panels changed column at 64rem (start under it, end from it) and were
   // mounted again each time the workspace crossed it (the app's side panel opened on a laptop, a tablet turned): what a
   // member had sorted, selected or typed there was lost.

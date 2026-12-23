@@ -12,9 +12,10 @@ import { sealedObjectBookSchema, type ObjectReadingCommand, type ObjectReadingLa
 import { confirmObjectReadingPayment, estimateEuroCents, offerObjectReadingPayment, readObjectReadingPayment, sealObjectReadingPayment } from "./payment-server";
 import { OBJECT_PROMPT_VERSION } from "./prompt";
 import { OBJECT_READER } from "./reader";
+import { publishAsked, readObjectPostes, readStored, unpublished } from "./publish-server";
 import { runObjectReading, type ObjectReadingRun } from "./run-server";
 import { prepareObjectReading, reopenObjectReading } from "./sheet-server";
-import { objectReadingFile, objectReadingStatus, READING_COLUMNS } from "./status";
+import { frameOf, isInterrupted, objectReadingFile, objectReadingStatus, type StoredReading, type StoredTile } from "./status";
 
 const READ_FAILURE = "Impossible de lire cette lecture.";
 /** What a reading is made with. Another one is another reading: it never ends this one. */
@@ -34,21 +35,11 @@ async function assertReadHere() {
 const readAfterwards = (run: ObjectReadingRun) => after(() => runObjectReading(run));
 
 /** With the member's own session: what they may not see is not found. */
-async function readStored({ context, project }: ObjectReadingAccess, readingId: string) {
-  const client = context.supabase;
-  const [reading, tiles] = await Promise.all([
-    client.from("takeoff_object_readings").select(READING_COLUMNS).eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", readingId).maybeSingle(),
-    client.from("takeoff_object_reading_tiles").select("tile, frame, denominator, state, attempts, answer, unread_reason, cost_nano_usd, held_nano_usd")
-      .eq("reading_id", readingId).order("tile"),
-  ]);
-  if (reading.error ?? tiles.error) throw mapSupabaseError((reading.error ?? tiles.error)!, READ_FAILURE);
-  if (!reading.data) throw objectReadingError("TAKEOFF_OBJECTS_NOT_FOUND");
-  return { reading: reading.data, tiles: tiles.data ?? [] };
-}
+const readOwn = ({ context, scope }: ObjectReadingAccess, readingId: string) => readStored(context.supabase, scope, readingId);
 
 export async function readObjectReading(access: ObjectReadingAccess, readingId: string): Promise<ObjectReadingStatus> {
-  const { reading, tiles } = await readStored(access, readingId);
-  return objectReadingStatus(reading, tiles, { userId: access.context.userId, now: Date.now() });
+  const { reading, tiles } = await readOwn(access, readingId);
+  return objectReadingStatus(reading, tiles, { userId: access.context.userId, now: Date.now(), postes: await readObjectPostes(access, readingId) });
 }
 
 /** The reading of a sheet that is not ended, else the last one that did, whoever launched it: where a screen opened anew starts from. */
@@ -60,11 +51,30 @@ export async function readLatestObjectReading(access: ObjectReadingAccess, { sha
 }
 
 export async function readObjectReadingFile(access: ObjectReadingAccess, readingId: string, document: string) {
-  const { reading, tiles } = await readStored(access, readingId);
+  const { reading, tiles } = await readOwn(access, readingId);
   return objectReadingFile(reading, tiles, document);
 }
 
-export async function previewObjectReading(access: ObjectReadingAccess, at: { planFileId: string; page: number }): Promise<ObjectReadingPreview> {
+/** What a reading already there still needs to go on: who launched it, on their computer, and what read it so far. */
+async function assertMayGoOn({ scope }: ObjectReadingAccess, reading: StoredReading) {
+  if (reading.created_by !== scope.userId) throw objectReadingError("TAKEOFF_OBJECTS_NOT_PAYER");
+  await assertReadHere();
+  const madeWith = reading.reader as Record<string, unknown>;
+  if (Object.entries(READER).some(([name, value]) => madeWith[name] !== value)) throw objectReadingError("TAKEOFF_OBJECTS_READER_CHANGED");
+}
+const reopen = (access: ObjectReadingAccess, reading: StoredReading, tiles: readonly StoredTile[]) => reopenObjectReading(access,
+  { planFileId: reading.plan_file_id, sha256: reading.plan_content_sha256, page: reading.page }, sealedObjectBookSchema.parse(reading.book),
+  tiles.map((tile) => ({ tile: tile.tile, frame: frameOf(tile), denominator: tile.denominator, state: tile.state })));
+
+/** `readingId`: the price of a reading already there, that its own book and zones make: the affaire's may no longer be read at all. */
+export async function previewObjectReading(access: ObjectReadingAccess, { readingId, ...at }: { planFileId: string; page: number; readingId?: string }): Promise<ObjectReadingPreview> {
+  if (readingId) {
+    const { reading, tiles } = await readOwn(access, readingId);
+    await assertMayGoOn(access, reading);
+    const { bookRevision, examples, estimate } = await reopen(access, reading, tiles);
+    return { planFileId: reading.plan_file_id, page: reading.page, bookRevision, examples: examples.length, ...await offerObjectReadingPayment(access, estimate),
+      tiles: tiles.map((tile) => ({ tile: tile.tile, frame: [...frameOf(tile)], denominator: tile.denominator, state: tile.state === "blank" ? "blank" : "waiting" })) };
+  }
   await assertReadHere();
   const { book, tiles, examples, estimate } = await prepareObjectReading(access, at);
   return { planFileId: at.planFileId, page: at.page, bookRevision: book.revision, tiles: tiles.map((tile) => ({ ...tile, frame: [...tile.frame] })), examples: examples.length,
@@ -102,25 +112,27 @@ export async function launchObjectReading(access: ObjectReadingAccess, launch: O
   return readObjectReading(access, started.reading_id);
 }
 
-/** « Arrêter », « Reprendre » and « Relire ». What was read is kept, and never asked again. */
+/** « Arrêter », « Reprendre », « Relire » and « Proposer ». What was read is kept, and never asked again. */
 export async function commandObjectReading(access: ObjectReadingAccess, readingId: string, command: ObjectReadingCommand): Promise<ObjectReadingStatus> {
   const { service, scope } = access;
   // The database's functions know the reading only: this is where it is checked to be this affaire's.
-  const { reading, tiles } = await readStored(access, readingId);
+  const { reading, tiles } = await readOwn(access, readingId);
   if (command.action === "stop") {
     const { error } = await service.rpc("stop_takeoff_object_reading", { p_reading: readingId, p_actor: scope.userId });
     if (error) throw objectReadingFailure(error, "Impossible d’arrêter la lecture.");
+    // The process that reads proposes what it found once it has ended: here nobody does any more.
+    if (isInterrupted(reading, Date.now())) await publishAsked(access, readingId).catch((failure: unknown) => unpublished(readingId, failure));
     return readObjectReading(access, readingId);
   }
-  if (reading.created_by !== scope.userId) throw objectReadingError("TAKEOFF_OBJECTS_NOT_PAYER");
-  await assertReadHere();
-  const madeWith = reading.reader as Record<string, unknown>;
-  if (Object.entries(READER).some(([name, value]) => madeWith[name] !== value)) throw objectReadingError("TAKEOFF_OBJECTS_READER_CHANGED");
+  if (command.action === "publish") {
+    await publishAsked(access, readingId, command.again);
+    return readObjectReading(access, readingId);
+  }
+  await assertMayGoOn(access, reading);
   const { data: sealed, error: sealedError } = await service.from("takeoff_object_readings").select("mandate_id").eq("id", readingId).single();
   if (sealedError) throw mapSupabaseError(sealedError, READ_FAILURE);
   const payment = command.payment ? await confirmObjectReadingPayment(access, command.payment) : await readObjectReadingPayment(access, sealed.mandate_id);
-  const { sheet, examples } = await reopenObjectReading(access, { planFileId: reading.plan_file_id, sha256: reading.plan_content_sha256, page: reading.page },
-    sealedObjectBookSchema.parse(reading.book), tiles);
+  const { sheet, examples } = await reopen(access, reading, tiles);
   if (command.payment) await sealObjectReadingPayment(access, payment);
   const named = command.action === "reread" ? command.tiles : null;
   const { data: lease, error } = await service.rpc("claim_takeoff_object_reading", { p_reading: readingId, p_actor: scope.userId,

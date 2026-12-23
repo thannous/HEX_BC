@@ -9,6 +9,7 @@ import { readTakeoffAnalysisReview } from "./analysis-review-preview-server";
 import { isTakeoffEnabled, getTakeoffLevelCProcessingConfigForTenant } from "./feature-flags";
 import { readHandAnalysisPlans } from "./hand-analysis-server";
 import { readStoredItemList } from "./item-list-server";
+import { objectReadingOffered } from "./object-reading/offered-server";
 import { hasSkippedPlan, readPlanPreparationSnapshot } from "./plan-preparation-snapshot-server";
 import { readAffaireTakeoffLaunchState, sealedPlanSetId } from "./launch-request-server";
 import { loadTakeoffLevelStack } from "./level-stack-server";
@@ -46,7 +47,7 @@ export async function readPlanSheet(
   const scope = { tenantId, projectId };
   const { marker, facts } = await readTakeoffActivityMarker(context, projectId);
   const shown = facts?.shown;
-  const [record, lists, stack, hand, config, history, launch] = await Promise.all([
+  const [record, lists, stack, hand, objectsOffered, config, history, launch] = await Promise.all([
     supabase
       .from("takeoff_preparations")
       .select("revision,confirmed_at,confirmed_snapshot,draft")
@@ -56,6 +57,7 @@ export async function readPlanSheet(
     listActive ? readStoredItemList(supabase, scope) : null,
     loadTakeoffLevelStack({ projectId }),
     readHandAnalysisPlans(projectId),
+    objectReadingOffered(tenantId),
     getTakeoffLevelCProcessingConfigForTenant(tenantId),
     readAllRows(() =>
       supabase
@@ -104,6 +106,7 @@ export async function readPlanSheet(
     rows: [],
     canPrepare: stack.can_write,
     handOffered: hand.offered,
+    objectsOffered,
   };
   if (!planSetId) return result;
   const { data: files, error } = await readAllRows(() =>
