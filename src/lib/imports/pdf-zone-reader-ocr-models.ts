@@ -9,15 +9,22 @@ type OcrModel = {
 
 export type OcrModelName = "v6-small" | "v5-latin";
 
+/**
+ * What a reader of plans takes for sure. On scans of 18 public plans, 8 % of PP-OCRv6's words above it are wrong, as many as
+ * PP-OCRv5's above 0.85.
+ */
+export const PLAN_WORD_CONFIDENCE = 0.9;
+
 /** The margins added around each detected text for the recognizer, as shares of its height. */
 export const OCR_BOX_PADDING = { paddingVertical: 0.4, paddingHorizontal: 0.6 };
 
 /**
- * PP-OCRv6 small reads the price tables. Its detector spreads a halo around each word: at ppu's own threshold the
- * neighbouring words merge, and it reads worse than PP-OCRv5. 0.2 is its maker's threshold (inference.yml, DBPostProcess).
+ * PP-OCRv6 small reads the price tables and the plans in the browser. Its detector spreads a halo around each word: at ppu's
+ * own threshold the neighbouring words merge, and it reads worse than PP-OCRv5. 0.2 is its maker's threshold (inference.yml,
+ * DBPostProcess).
  *
- * PP-OCRv5 Latin reads the whole plan sheets and the labels printed in a plan's images: there PP-OCRv6 finds few more words
- * and takes one and a half times as long. In a label page's 30 s, it reads two images where PP-OCRv5 reads four.
+ * PP-OCRv5 Latin reads the labels printed in a plan's images, on the server: in a label page's 30 s, it reads four images
+ * where PP-OCRv6 reads two.
  */
 export const OCR_MODELS: Record<OcrModelName, OcrModel> = {
   "v6-small": {

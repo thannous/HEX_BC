@@ -4,12 +4,12 @@
 // blobs were published under Apache-2.0 at 84c7f48e458f6cd74f694e3a970dd011c73a8f2e.
 // The adaptation uses that grant.
 // Copyright 2026 Kentucky AI and the OpenTakeoff contributors.
-// MergeOne changes: fixed same-origin models, one selection per worker and
-// cell positions rather than joined text lines.
+// MergeOne changes: fixed same-origin models, kept for the worker's next image,
+// and cell positions rather than joined text lines.
 import type { OcrReply, OcrRequest, ZoneRaster } from "./pdf-zone-reader-ocr";
 import type { ZoneToken } from "./pdf-zone-reader-layout";
 import { inkToGray } from "./pdf-zone-reader-ocr-ink";
-import { cutTextMap } from "./pdf-zone-reader-ocr-map";
+import { cutTextMap, foundOrFailed } from "./pdf-zone-reader-ocr-map";
 import { loneMinuses } from "./pdf-zone-reader-ocr-minus";
 import { OCR_BOX_PADDING, OCR_MODELS, type OcrModelName } from "./pdf-zone-reader-ocr-models";
 
@@ -37,8 +37,8 @@ function makeCanvas({ width, height, rgba }: ZoneRaster) {
   return canvas;
 }
 
-async function recognize({ content, ...raster }: OcrRequest): Promise<ZoneToken[]> {
-  const model = content === "price-table" ? "v6-small" : "v5-latin";
+async function loadReader() {
+  const model = "v6-small";
   const [{ env }, detection, recognition, charactersDictionary] = await Promise.all([
     import("onnxruntime-web"), readModel(model, "detection"), readModel(model, "recognition"),
     readModel(model, "charactersDictionary"),
@@ -54,14 +54,19 @@ async function recognize({ content, ...raster }: OcrRequest): Promise<ZoneToken[
   // Not named `recognizeBoxes`: ppu 6.12 has its own, which reads given boxes
   // on one image with no confidence floor.
   class ZoneOcr extends PaddleOcrService {
-    async readInkInOriginalBoxes(original: OffscreenCanvas, ink: OffscreenCanvas) {
-      if (!this.detector || !this.recognitor) throw new Error("Le lecteur OCR n’est pas initialisé.");
+    async start() {
+      await this.initialize();
+      if (!this.detector) throw new Error("Le lecteur OCR n’est pas initialisé.");
       const { textThreshold } = OCR_MODELS[model];
       if (textThreshold !== undefined) cutTextMap(this.detector, textThreshold);
-      const boxes = await this.detector.run(original);
-      return this.recognitor.run(ink, boxes, this.options.recognition?.charactersDictionary, "per-box", {
+    }
+    async readInkInOriginalBoxes(original: OffscreenCanvas, ink: OffscreenCanvas) {
+      if (!this.detector || !this.recognitor) throw new Error("Le lecteur OCR n’est pas initialisé.");
+      const { detector, recognitor } = this;
+      const boxes = await foundOrFailed(() => detector.run(original));
+      return foundOrFailed(() => recognitor.run(ink, boxes, this.options.recognition?.charactersDictionary, "per-box", {
         minimumConfidence: 0.4, recBatchSize: 1,
-      });
+      }));
     }
   }
   const service = new ZoneOcr({
@@ -70,22 +75,26 @@ async function recognize({ content, ...raster }: OcrRequest): Promise<ZoneToken[
     recognition: { charactersDictionary: [], maxCropSourceSideLength: OCR_MAX_SIDE, strategy: "per-box", recBatchSize: 1 },
     session: { logSeverityLevel: 3, executionProviders: ["wasm"] },
   });
-  try {
-    await service.initialize();
-    const original = makeCanvas(raster);
-    const ink = inkToGray(raster.rgba) ? makeCanvas(raster) : original;
-    const results = await service.readInkInOriginalBoxes(original, ink);
-    const tokens = results.flatMap(({ text, box, confidence }): ZoneToken[] => {
-      if (!text.trim() || ![box.x, box.y, box.width, box.height].every(Number.isFinite) || !(box.width > 0) || !(box.height > 0)) {
-        return [];
-      }
-      const clipped = box.x < 1 || box.y < 1 || box.x + box.width > raster.width - 1 || box.y + box.height > raster.height - 1;
-      return [{ str: text, x: box.x, y: box.y + box.height, w: box.width, h: box.height, confidence, clipped }];
-    });
-    return content === "price-table" ? [...tokens, ...loneMinuses(raster, tokens)] : tokens;
-  } finally {
-    await service.destroy();
-  }
+  await service.start();
+  return service;
+}
+
+/** The models stay loaded for the next image. Closing the worker frees them. */
+let reader: ReturnType<typeof loadReader> | undefined;
+
+async function recognize({ content, ...raster }: OcrRequest): Promise<ZoneToken[]> {
+  const service = await (reader ??= loadReader());
+  const original = makeCanvas(raster);
+  const ink = inkToGray(raster.rgba) ? makeCanvas(raster) : original;
+  const results = await service.readInkInOriginalBoxes(original, ink);
+  const tokens = results.flatMap(({ text, box, confidence }): ZoneToken[] => {
+    if (!text.trim() || ![box.x, box.y, box.width, box.height].every(Number.isFinite) || !(box.width > 0) || !(box.height > 0)) {
+      return [];
+    }
+    const clipped = box.x < 1 || box.y < 1 || box.x + box.width > raster.width - 1 || box.y + box.height > raster.height - 1;
+    return [{ str: text, x: box.x, y: box.y + box.height, w: box.width, h: box.height, confidence, clipped }];
+  });
+  return content === "price-table" ? [...tokens, ...loneMinuses(raster, tokens)] : tokens;
 }
 
 self.onmessage = ({ data }: MessageEvent<OcrRequest>) => {

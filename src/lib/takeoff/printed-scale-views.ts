@@ -1,3 +1,4 @@
+import { PLAN_WORD_CONFIDENCE } from "@/lib/imports/pdf-zone-reader-ocr-models";
 import type { VectorText } from "./vectors/extraction";
 import { boxContains, boxesOverlap, boxWithin, type Box, type Point } from "./vectors/geometry";
 import { cartoucheScale, SCALE_ZONE_LIMIT } from "./vectors/scale";
@@ -18,7 +19,7 @@ const TITLE = /^(?:plan|d[ée]tail|coupe|vue|façade|agrandissement|enlarged vie
 const LABEL = /(?:[ée]chell?es?|\b[ée]ch\b|\bscale\b)/iu;
 const RATIO = /(?:^|[^\d/])1\s*[/:]\s*(\d{1,4})(?![\d/])/gu;
 const textBox = (word: Word) => ({ x0: word.x, y0: word.y - word.height, x1: word.x + word.width, y1: word.y });
-const unreliable = (word: Word) => word.clipped || (word.confidence ?? 1) < 0.85 || Math.abs(word.angle) > 0.05;
+const unreliable = (word: Word) => word.clipped || (word.confidence ?? 1) < PLAN_WORD_CONFIDENCE || Math.abs(word.angle) > 0.05;
 
 /** A suggestion lives only in a closed drawing frame. No "rest of page" view, nearest title or neighbouring ratio. */
 export function printedViews(frames: Box[], words: Word[], visible?: (bounds: Box) => boolean): PrintedView[] {

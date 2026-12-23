@@ -5,12 +5,18 @@ import type { PDFPageProxy } from "pdfjs-dist";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { readShare } from "@/components/takeoff/review/plan-search/PlanSearchPanel";
 import { indexPlanSheet, type PlanSearchHit, type PlanSearchSheetIndex } from "@/lib/takeoff/plan-search";
+import type { Point } from "@/lib/takeoff/vectors/geometry";
 import type { PdfPageState } from "@/components/takeoff/review/usePdfPage";
 
 type Detector = typeof import("@/lib/takeoff/plan-trade-detection");
-type Reading = { index: PlanSearchSheetIndex; method: "Texte PDF" | "Lecture du scan" };
-type Result = { status: "loading" } | { status: "failed"; imageOnly: boolean } | { status: "ready"; imageOnly: boolean; method: Reading["method"]; hits: PlanSearchHit[] };
+type Reading = { index: PlanSearchSheetIndex; method: "Texte PDF" | "Lecture du scan"; /** The share of the sheet read so far, 1 once whole. */ share: number };
+/** `share` and `hits` are of what is read so far, also when the reading failed or was stopped on the way. */
+type Result = { status: "loading" | "ready" | "failed"; imageOnly: boolean; share: number; method: Reading["method"] | null; hits: PlanSearchHit[] };
+
+/** How far the open page is read as an image, and what its reading is doing. */
+type PageScan = { share: number; phase: "reading" | "failed" | "done" | null };
 
 export type TradeTarget = {
   itemId: string;
@@ -18,12 +24,14 @@ export type TradeTarget = {
   pdfPage?: PDFPageProxy | null;
   contentHash?: PdfPageState["contentHash"];
   optionalContent?: PdfPageState["optionalContent"];
+  /** Where the member looks, in the page's points: a large scan is read from there. */
+  near?: () => Point | null;
 };
 
 // Use the viewer's page. A vector index already made by free search is reusable, unless
 // the PDF hides layers whose text would still be returned by getTextContent.
-async function readSheet(page: PDFPageProxy, optionalContent: TradeTarget["optionalContent"], sheetId: string,
-  previous: PlanSearchSheetIndex | undefined, signal: AbortSignal, imageOnly: boolean, contentHash?: TradeTarget["contentHash"]): Promise<Reading> {
+async function readSheet({ optionalContent, contentHash, near }: TradeTarget, page: PDFPageProxy, sheetId: string,
+  previous: PlanSearchSheetIndex | undefined, signal: AbortSignal, imageOnly: boolean, onRead: (reading: Reading) => void): Promise<Reading> {
   const { hiddenOptionalContent } = await import("@/lib/takeoff/plan-traces/drawn-strokes-pdf");
   const config = await optionalContent?.();
   signal.throwIfAborted();
@@ -35,18 +43,23 @@ async function readSheet(page: PDFPageProxy, optionalContent: TradeTarget["optio
       signal.throwIfAborted();
       index = indexPlanSheet(sheetId, texts, { width, height });
     }
-    if (index.pieces.length) return { index, method: "Texte PDF" };
+    if (index.pieces.length) return { index, method: "Texte PDF", share: 1 };
   }
   const { readTradeScan } = await import("@/lib/takeoff/plan-trade-ocr");
   signal.throwIfAborted();
-  return { index: await readTradeScan(page, sheetId, signal, contentHash), method: "Lecture du scan" };
+  const method = "Lecture du scan";
+  return { method, share: 1, index: await readTradeScan(page, sheetId, signal, contentHash,
+    { near, onRead: (index, share) => { if (!signal.aborted) onRead({ method, index, share }); } }) };
 }
 
 export function useTradeLabels(target: TradeTarget | undefined, source: string | null, page: number, open: boolean,
   previous: PlanSearchSheetIndex | undefined) {
   const [detector, setDetector] = useState<Detector | null>(null);
-  const [answer, setAnswer] = useState<{ key: string; literal: boolean; result: Result } | null>(null);
-  const job = useRef<AbortController | null>(null);
+  const [answer, setAnswer] = useState<{ key: string; imageOnly: boolean } | null>(null);
+  // A large scan takes minutes. Its reading belongs to the sheet: it goes on while the card is closed or another poste is opened.
+  const job = useRef<{ entry: string; controller: AbortController } | null>(null);
+  const [state, setState] = useState<{ entry: string; phase: "reading" | "failed" | "done" } | null>(null);
+  const lastSheet = useRef<string | null>(null);
   const sheetId = source && `${source}#${page}`;
   const designation = target?.designation;
   const key = JSON.stringify([sheetId, target?.itemId, designation]);
@@ -54,12 +67,14 @@ export function useTradeLabels(target: TradeTarget | undefined, source: string |
   // recognition, keep only the indexes of the four most recently visited sheets.
   const [stored, setStored] = useState<{ source: string; entries: Map<string, Reading> } | null>(null);
   const cache = stored?.source === source ? stored.entries : undefined;
-  const scans = useMemo(() => {
-    const sheets = new Map<string, PlanSearchSheetIndex>();
-    for (const { method, index } of cache?.values() ?? []) {
-      if (method === "Lecture du scan") sheets.set(index.sheetId, index);
+  const { scans, scanShares } = useMemo(() => {
+    const scans = new Map<string, PlanSearchSheetIndex>(), scanShares = new Map<string, number>();
+    for (const { method, index, share } of cache?.values() ?? []) {
+      if (method !== "Lecture du scan") continue;
+      scans.set(index.sheetId, index);
+      scanShares.set(index.sheetId, share);
     }
-    return sheets;
+    return { scans, scanShares };
   }, [cache]);
   useEffect(() => {
     if (!open || !designation || detector) return;
@@ -69,72 +84,109 @@ export function useTradeLabels(target: TradeTarget | undefined, source: string |
     }).catch(() => { /* Free text search is always available. */ });
     return () => { active = false; };
   }, [open, designation, detector]);
+  const stop = () => {
+    job.current?.controller.abort();
+    job.current = null;
+    setState(null);
+  };
+  useEffect(() => setAnswer(null), [key]);
   useEffect(() => {
-    setAnswer(null);
-    return () => job.current?.abort();
-  }, [key]);
+    // While the plan of the next poste is looked up, no sheet is shown for a moment. It is often the same one.
+    if (!sheetId || lastSheet.current === sheetId) return;
+    lastSheet.current = sheetId;
+    job.current?.controller.abort();
+    job.current = null;
+    setState(null);
+  }, [sheetId]);
+  useEffect(() => () => {
+    job.current?.controller.abort();
+    job.current = null;
+  }, []);
+  // The end of a reading is told by the closed field, until the card is opened.
+  const over = open && state?.phase === "done";
+  useEffect(() => { if (over) setState(null); }, [over]);
   const label = useMemo(() => designation && detector ? detector.tradeSearchLabel(designation) : null, [designation, detector]);
-  const reset = () => {
-    job.current?.abort();
-    setAnswer(null);
-  };
-  const search = async (imageOnly = false, literal = false) => {
-    if (!source || !sheetId || !target?.pdfPage || target.pdfPage.pageNumber !== page) return;
-    if (!literal && (!detector || !label)) return;
-    job.current?.abort();
+  const entryOf = (imageOnly: boolean) => imageOnly ? `image:${sheetId}` : `${sheetId}`;
+  const read = async (imageOnly = false) => {
+    const sheet = target?.pdfPage;
+    if (!source || !sheetId || !target || !sheet || sheet.pageNumber !== page) return;
+    const entry = entryOf(imageOnly);
+    if (cache?.get(entry)?.share === 1 || job.current?.entry === entry) return;
+    job.current?.controller.abort();
     const controller = new AbortController();
-    job.current = controller;
-    setAnswer({ key, literal, result: { status: "loading" } });
-    try {
-      const cacheKey = imageOnly ? `image:${sheetId}` : sheetId;
-      const reading = cache?.get(cacheKey) ?? await readSheet(target.pdfPage, target.optionalContent, sheetId,
-        previous, controller.signal, imageOnly, target.contentHash);
-      if (controller.signal.aborted) return;
-      const hits = literal || !detector ? [] : detector.detectTradeLabels(reading.index, target.designation);
-      const entries = new Map(cache);
-      entries.delete(cacheKey);
+    job.current = { entry, controller };
+    setState({ entry, phase: "reading" });
+    const store = (reading: Reading) => setStored((old) => {
+      const entries = new Map(old?.source === source ? old.entries : undefined);
+      entries.delete(entry);
       if (entries.size >= 4) entries.delete(entries.keys().next().value!);
-      entries.set(cacheKey, reading);
-      setStored({ source, entries });
-      setAnswer({ key, literal, result: { status: "ready", imageOnly, method: reading.method, hits } });
+      return { source, entries: entries.set(entry, reading) };
+    });
+    let phase: "done" | "failed" = "done";
+    try {
+      const reading = await readSheet(target, sheet, sheetId, previous, controller.signal, imageOnly, store);
+      if (!controller.signal.aborted) store(reading);
     } catch {
-      if (!controller.signal.aborted) setAnswer({ key, literal, result: { status: "failed", imageOnly } });
+      phase = "failed";
     }
+    if (controller.signal.aborted) return;
+    job.current = null;
+    setState({ entry, phase });
   };
-  const result = answer?.key === key ? answer.result : null;
-  return { detector, label, result, reset, search, scans, literal: answer?.key === key && answer.literal, available: target?.pdfPage?.pageNumber === page };
+  const search = (imageOnly = false) => {
+    if (!detector || !label) return;
+    setAnswer({ key, imageOnly });
+    void read(imageOnly);
+  };
+  const asked = answer?.key === key ? answer : null;
+  const shown = asked && cache?.get(entryOf(asked.imageOnly));
+  const hits = useMemo(() => shown && detector && designation ? detector.detectTradeLabels(shown.index, designation) : [], [shown, detector, designation]);
+  const phase = asked && state?.entry === entryOf(asked.imageOnly) && state.phase !== "done" ? state.phase : null;
+  const result: Result | null = asked && (phase || shown) ? { status: phase === "reading" ? "loading" : phase ?? "ready", imageOnly: asked.imageOnly,
+    share: shown?.share ?? 0, method: shown?.method ?? null, hits } : null;
+  // The open page read as an image, whoever asked for it: what a stopped reading had found stays searchable.
+  const scan: PageScan | null = sheetId ? { share: scanShares.get(sheetId) ?? 0, phase: state?.phase ?? null } : null;
+  return { detector, label, result, search, read, scans, scanShares, scan, stop, clear: () => setAnswer(null), available: target?.pdfPage?.pageNumber === page };
 }
 
-export function TradeLabelSearch({ label, page, result, available, search, reset, go, current, step }: {
+export function TradeLabelSearch({ label, page, result, scan, available, search, stop, reset, go, current, step }: {
   label: string;
   page: number;
   result: Result | null;
+  scan: PageScan | null;
   available: boolean;
   search: (imageOnly?: boolean) => void;
+  stop: () => void;
   reset: () => void;
   go: (hit: PlanSearchHit) => void;
   current: PlanSearchHit | null;
   step: (by: 1 | -1) => void;
 }) {
-  const hits = result?.status === "ready" ? result.hits : [];
+  const hits = result?.hits ?? [];
   const position = current ? hits.indexOf(current) + 1 : 0;
+  const found = `${position ? position + " / " : ""}${hits.length} mention${hits.length > 1 ? "s" : ""} à vérifier`;
+  const status = result ? result.status : scan?.phase === "reading" ? "loading" : null;
+  const share = readShare((result ?? scan)?.share ?? 0);
+  const said = status === "loading" ? !share ? "Lecture de la page en cours…"
+      : hits.length ? `${found} · lecture ${share}` : `Lecture du scan · ${share}. Quelques minutes, vous pouvez continuer à travailler.`
+    : status === "failed" ? share ? `${hits.length ? found + " · l" : "L"}ecture interrompue à ${share}` : "Lecture impossible. Vérifiez le plan ou réessayez."
+      : status === "ready" ? share ? `${hits.length ? found : "Aucune mention pour l’instant"} · scan lu à ${share}`
+        : hits.length ? `${found} · ${result!.method}` : "Aucune mention sûre. Vérifiez le dessin."
+        : share ? `Scan lu à ${share}` : "Recherche aussi les variantes du libellé.";
   return <div className="space-y-2 p-4">
     <div className="flex items-center justify-between gap-2">
       <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{label} · p. {page}</span>
-      {result?.status === "loading" || result?.status === "ready"
-        ? <Button size="xs" variant="ghost" onClick={reset}>{result.status === "loading" ? "Annuler" : "Effacer"}</Button>
-        : <Button size="xs" variant="secondary" disabled={!available} onClick={() => search(result?.imageOnly)}>
-          {result ? "Réessayer" : "Repérer ce poste"}
-        </Button>}
+      <div className="flex shrink-0 gap-1">
+        {status === "loading" ? <Button size="xs" variant="outline" onClick={stop}>Arrêter</Button>
+          : (hits.length > 0 || (status === "ready" && !share)) && <Button size="xs" variant="ghost" onClick={reset}>Effacer</Button>}
+        {(!result || status === "failed" || (status === "ready" && share)) &&
+          <Button size="xs" variant="secondary" disabled={!available} onClick={() => search(result?.imageOnly)}>
+            {!result ? "Repérer ce poste" : share ? "Reprendre" : "Réessayer"}
+          </Button>}
+      </div>
     </div>
     <div className="flex flex-wrap items-center justify-between gap-1">
-      <p role="status" aria-atomic="true" className="text-xs text-muted-foreground">
-        {!result ? "Recherche aussi les variantes du libellé."
-          : result.status === "loading" ? "Lecture de la page en cours…"
-            : result.status === "failed" ? "Lecture impossible. Vérifiez le plan ou réessayez."
-              : !hits.length ? "Aucune mention sûre. Vérifiez le dessin."
-                : `${position ? position + " / " : ""}${hits.length} mention${hits.length > 1 ? "s" : ""} à vérifier · ${result.method}`}
-      </p>
+      <p role="status" aria-atomic="true" className="text-xs text-muted-foreground">{said}</p>
       {hits.length > 1 && <div className="flex gap-1">
         <Button size="icon-xs" variant="outline" aria-label="Mention précédente" onClick={() => step(-1)}><ChevronUp aria-hidden="true" /></Button>
         <Button size="icon-xs" variant="outline" aria-label="Mention suivante" onClick={() => step(1)}><ChevronDown aria-hidden="true" /></Button>
