@@ -259,8 +259,10 @@ describe("the plan moved by bursts of events", () => {
     // The sheet drawn at the last step's scale, in one view; the page then drawn sharper at it.
     expect(sheetWidth() / width).toBeCloseTo(spread / 200, 2);
     expect(sheetTransform()).not.toContain("scale");
+    expect(commits.length - from).toBeLessThanOrEqual(2);
+    // The sharper page starts 160 ms later and shows once drawn, two commits more: a slow machine gets there meanwhile.
     await settle();
-    expect(commits.length - from).toBeLessThanOrEqual(3);
+    expect(commits.length - from).toBeLessThanOrEqual(4);
   });
 
   it("settles spaced wheel notches and repaints the PDF without rendering the poste panels", async () => {
@@ -297,7 +299,8 @@ describe("the plan moved by bursts of events", () => {
     await settle();
     expect(sheetWidth() / width).toBeCloseTo(1.15 ** 24, 1);
     expect(sheetTransform()).not.toContain("scale");
-    expect(commits.length - from).toBeLessThanOrEqual(3);
+    // As after a pinch: the last zoom drawn, then the sharper page where the machine is slow.
+    expect(commits.length - from).toBeLessThanOrEqual(4);
   });
 
   it("centres a point at the zoom given last, when a step of the wheel still waits for its frame", async () => {

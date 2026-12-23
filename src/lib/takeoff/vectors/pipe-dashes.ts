@@ -278,7 +278,14 @@ export function joinDashSeries(runs: readonly Run[], width: number, { band, edge
 /** The pieces of one line lie on it to the plotting precision, and a little more for a pipe drawn as a filled band. */
 const PIECE_ALIGN_PT = 0.75;
 
-/** Two pieces of one line as one run, the gap between them noted as a blank; null when they are not on one line, end to end. */
+/** Whether the page's clip cut the run short at its end `at`. Along the run, as its strokes may lie on both its edges. */
+const cutAt = ({ printed, u }: Run, at: Point) => printed.some(({ segment: { x0, y0, x1, y1 }, clipped = 0 }) =>
+  [[x0, y0], [x1, y1]].some(([x, y], end) => (clipped & (end + 1)) !== 0 && Math.abs((x - at.x) * u.x + (y - at.y) * u.y) < 0.01));
+
+/**
+ * Two pieces of one line as one run, the gap between them noted as a blank; null when they are not on one line, end to
+ * end, or when the page's clip cut either beside the gap: what lies past it is not shown.
+ */
 function joinPair(left: Run, right: Run, named: boolean): Run | null {
   const pieces = [left, right].map((run) => ({ run, segment: runSegment(run) }));
   const at = (x: number, y: number) => x * left.u.x + y * left.u.y;
@@ -292,7 +299,7 @@ function joinPair(left: Run, right: Run, named: boolean): Run | null {
   const offset = from.x * n.x + from.y * n.y, along = ({ x, y }: Point) => x * u.x + y * u.y;
   if ([first.ends[1], last.ends[0]].some(({ x, y }) => Math.abs(x * n.x + y * n.y - offset) > PIECE_ALIGN_PT)) return null;
   const [lo, hi] = [along(first.ends[1]), along(last.ends[0])], runs = [first.run, last.run];
-  if (hi <= lo) return null;
+  if (hi <= lo || cutAt(first.run, first.ends[1]) || cutAt(last.run, last.ends[0])) return null;
   const point = (run: Run, t: number) => ({ x: t * run.u.x + run.offset * run.n.x, y: t * run.u.y + run.offset * run.n.y });
   const project = (run: Run, t: number) => along(point(run, t));
   const a = along(from), b = along(to);

@@ -10,9 +10,10 @@ import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 // - a single name, or names of two networks, class the line;
 // - a line a name merely lies across, or stands beside, takes its network;
 // - the names are left out of the pipe's length, or its size stops at each of them;
-// - two pieces out of line, a gap with a name printed beside it, or one that names another network, are joined.
+// - two pieces out of line, a gap with a name printed beside it, or one that names another network, are joined;
+// - the blank between two windows of the page is measured as pipe because a name is printed there.
 
-type Line = { color: string; points: number[] };
+type Line = { color: string; points: number[]; clipped?: number };
 const HEIGHT = 6;
 /** Sheet points that are 1 m on site at 1/50. */
 const METRE = 56.692;
@@ -39,7 +40,8 @@ function read(parts: readonly { lines?: readonly Line[]; texts?: readonly Vector
   const colors = [...new Set(lines.map(({ color }) => color))];
   const groups: VectorGroupKey[] = colors.map((color) => ({ layer: null, color, width: 0.7, dash: null }));
   for (const line of lines) {
-    paths.push({ group: colors.indexOf(line.color), start: points.length / 2, count: line.points.length / 2, closed: false });
+    paths.push({ group: colors.indexOf(line.color), start: points.length / 2, count: line.points.length / 2, closed: false,
+      ...(line.clipped && { clipped: line.clipped }) });
     points.push(...line.points);
   }
   const extraction: VectorPageExtraction = {
@@ -100,5 +102,12 @@ describe("the length of a line that writes its name in its gaps", () => {
     expect(metres([{ lines: pieces(BLUE, 303), texts: [inside] }])).toEqual(apart);
     expect(metres([{ lines: pieces(BLUE), texts: [text("EF", 304, 294)] }])).toEqual(apart);
     expect(metres([{ lines: pieces(RED), texts: [inside] }])).toEqual([["EU", null, 3.5]]);
+  });
+
+  it("does not join two pieces the page's clip cut beside the name, on either side", () => {
+    const inside = text("EF", 304, 303), cut = (...ends: number[]) => pieces(BLUE).map((line, index) => ({ ...line, clipped: ends[index] }));
+    for (const lines of [cut(2, 1), cut(2, 0), cut(0, 1)]) expect(metres([{ lines, texts: [inside] }])).toEqual([["EF", null, 3.5]]);
+    // Cut at its far ends only, the line still writes its name in its gap.
+    expect(metres([{ lines: cut(1, 2), texts: [inside] }])).toEqual([["EF", null, 3.9]]);
   });
 });
