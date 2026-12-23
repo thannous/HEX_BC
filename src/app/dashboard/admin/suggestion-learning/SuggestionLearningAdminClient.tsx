@@ -14,8 +14,14 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { resolveEnvelopeErrorMessage } from "@/lib/estimates/client-errors";
+import { resolveEnvelopeErrorMessage, type ApiEnvelope } from "@/lib/estimates/client-errors";
 import { normalizeFeatureFlagKey } from "@/lib/feature-flag-keys";
+import {
+  fetchAllFeatureFlags,
+  patchFeatureFlag,
+  type FeatureFlagRecord,
+  type FeatureFlagsResponse,
+} from "@/lib/feature-flags-client";
 
 type SuggestionLearningFieldName =
   | "description"
@@ -56,26 +62,6 @@ type SuggestionLearningState = {
 type SuggestionLearningPurgeResult = SuggestionLearningState & {
   deleted_count: number;
   retention_months: number;
-};
-
-type FeatureFlagRecord = {
-  tenant_id: string;
-  flag_key: string;
-  enabled: boolean;
-  value: string | null;
-};
-
-type FeatureFlagsResponse = {
-  tenant_id: string;
-  flags: FeatureFlagRecord[];
-};
-
-type ApiEnvelope<T> = {
-  ok?: boolean;
-  data?: T;
-  error?: {
-    message?: string;
-  };
 };
 
 type ReviewLearningAction = "approve" | "reject" | "reset";
@@ -247,34 +233,10 @@ async function fetchSuggestionLearnings(route: string): Promise<SuggestionLearni
   return envelope.data;
 }
 
-async function fetchFeatureFlags([
-  route,
-  tenantId,
-]: readonly [string, string]): Promise<FeatureFlagsResponse> {
-  const query = new URLSearchParams({
-    tenant_id: tenantId,
-    include_inactive: "true",
-  }).toString();
-
-  const response = await fetch(`${route}?${query}`, {
-    cache: "no-store",
-  });
-
-  const payload = (await response.json().catch(() => null)) as unknown;
-  if (!response.ok) {
-    throw new Error(resolveEnvelopeErrorMessage(payload, "Impossible de charger les fonctionnalités."));
-  }
-
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("Réponse des fonctionnalités invalide.");
-  }
-
-  const envelope = payload as ApiEnvelope<FeatureFlagsResponse>;
-  if (!envelope.ok || !envelope.data || !Array.isArray(envelope.data.flags)) {
-    throw new Error(resolveEnvelopeErrorMessage(payload, "Réponse des fonctionnalités invalide."));
-  }
-
-  return envelope.data;
+async function fetchLearningFlags(key: readonly [string, string]): Promise<FeatureFlagsResponse> {
+  const data = await fetchAllFeatureFlags(key);
+  if (!Array.isArray(data.flags)) throw new Error("Réponse des fonctionnalités invalide.");
+  return data;
 }
 
 async function patchReview(input: {
@@ -311,52 +273,6 @@ async function patchReview(input: {
   }
 
   return envelope.data;
-}
-
-async function patchFeatureFlag(input: {
-  tenantId: string;
-  flagKey: string;
-  enabled: boolean;
-  value?: string | null;
-}) {
-  const requestBody: {
-    tenant_id: string;
-    flag_key: string;
-    enabled: boolean;
-    value?: string | null;
-  } = {
-    tenant_id: input.tenantId,
-    flag_key: input.flagKey,
-    enabled: input.enabled,
-  };
-
-  if ("value" in input) {
-    requestBody.value = input.value ?? null;
-  }
-
-  const response = await fetch("/api/feature-flags", {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(requestBody),
-  });
-
-  const payload = (await response.json().catch(() => null)) as unknown;
-  if (!response.ok) {
-    throw new Error(resolveEnvelopeErrorMessage(payload, "Impossible de mettre à jour la fonctionnalité."));
-  }
-
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("Réponse des fonctionnalités invalide.");
-  }
-
-  const envelope = payload as ApiEnvelope<{ flag: FeatureFlagRecord }>;
-  if (!envelope.ok || !envelope.data?.flag) {
-    throw new Error(resolveEnvelopeErrorMessage(payload, "Réponse des fonctionnalités invalide."));
-  }
-
-  return envelope.data.flag;
 }
 
 async function purgeSuggestionLearning(input: { retentionMonths: number }) {
@@ -424,7 +340,7 @@ export function SuggestionLearningAdminClient({
     isLoading: isFeatureFlagsLoading,
     isValidating: isFeatureFlagsValidating,
     mutate: mutateFeatureFlags,
-  } = useSWR<FeatureFlagsResponse>(["/api/feature-flags", tenantId] as const, fetchFeatureFlags);
+  } = useSWR<FeatureFlagsResponse>(["/api/feature-flags", tenantId] as const, fetchLearningFlags);
 
   const config = useMemo(
     () =>
