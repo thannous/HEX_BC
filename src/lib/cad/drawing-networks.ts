@@ -165,11 +165,12 @@ function runsOf(group: Group): { runs: CadRun[]; axes: boolean; single: boolean 
   // a neighbour on one side only, the outer ones, and the most frequent goes first.
   const axes = axisLinesOf(segments, pairs, group.size);
   const rest = pairs.filter(({ a, b, gap }) => a.layer === b.layer && !axes.has(a) && !axes.has(b) && isWidth(gap, group.size));
-  const beside = new Map<Segment, { nearest: number; sides: Set<boolean> }>();
+  const beside = new Map<Segment, { nearest: number; sides: Set<boolean>; along: [number, number][] }>();
   for (const { a, b, gap } of rest) for (const [one, other] of [[a, b], [b, a]]) {
-    const known = beside.get(one) ?? { nearest: Infinity, sides: new Set() };
+    const known = beside.get(one) ?? { nearest: Infinity, sides: new Set(), along: [] };
     known.nearest = Math.min(known.nearest, gap);
     known.sides.add(offsetFrom(one, other) > 0);
+    known.along.push(common(one, other));
     beside.set(one, known);
   }
   const slot = (gap: number) => Math.round(gap * 2000);
@@ -203,9 +204,15 @@ function runsOf(group: Group): { runs: CadRun[]; axes: boolean; single: boolean 
   // Under five centimetres in all, two marks that happen to run side by side.
   if (measured > 1) for (const [size, length] of bySize) if (length < 0.05) bySize.delete(size);
   if (unsure > 0.05) bySize.set(null, unsure);
-  // A line that nothing goes along is no edge: a run drawn by one line among the others. The stroke that closes a run at
-  // its end is alone too, and as long as the run is wide.
-  const alone = lengthOf(segments.filter((segment) => !axes.has(segment) && !beside.has(segment) && segment.to - segment.from > Math.max(LONGEST_MARK, 1.05 * widest)));
+  // Where nothing goes along a line, it is no edge: a run drawn by one line among the others, or on from two edges. The
+  // stroke that closes a run at its end is alone too, and as long as the run is wide.
+  const shortest = Math.max(LONGEST_MARK, 1.05 * widest);
+  let alone = 0;
+  for (const line of segments) if (!axes.has(line)) {
+    let bare: [number, number][] = [[line.from, line.to]];
+    for (const [from, to] of beside.get(line)?.along ?? []) bare = without(bare, from, to);
+    for (const [from, to] of bare) if (to - from > shortest) alone += to - from;
+  }
   if (alone > 0) add(group.size, alone);
   return { runs: [...bySize].map(([size, length]) => ({ ...own(group), size, length })), axes: axes.size > 0, single: false };
 }
@@ -305,6 +312,10 @@ function along(a: Segment, b: Segment, from: number, to: number): [number, numbe
   return p < q ? [p, q] : [q, p];
 }
 
+/** These stretches less the one between `from` and `to`. */
+const without = (stretches: readonly [number, number][], from: number, to: number) =>
+  stretches.flatMap(([a, b]) => ([[a, Math.min(b, from)], [Math.max(a, to), b]] as [number, number][]).filter(([c, d]) => d - c > SAME));
+
 /** Gives the stretch these lines share and none has given yet to one run, and returns its length. */
 function take(lines: readonly Segment[], shortest = 0): number {
   const [first, ...others] = lines;
@@ -317,7 +328,7 @@ function take(lines: readonly Segment[], shortest = 0): number {
   if (shared.length === 0) return 0;
   for (const line of lines) for (const [from, to] of shared) {
     const [p, q] = line === first ? [from, to] : along(line, first, from, to);
-    line.free = line.free.flatMap(([a, b]): [number, number][] => [[a, Math.min(b, p)], [Math.max(a, q), b]].filter(([c, d]) => d - c > SAME) as [number, number][]);
+    line.free = without(line.free, p, q);
   }
   return shared.reduce((sum, [from, to]) => sum + to - from, 0);
 }

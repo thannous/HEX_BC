@@ -74,6 +74,8 @@ describe("cadNetworks", () => {
     const plan = (on: string) => [...edges(on, [0, 0], [6000, 0], 114.3), line(on, 0, 5000, 6000, 5000), line(on, 6000, -57.15, 6000, 57.15)];
     expect(read(["Tuyau EU DN100"], plan("Tuyau EU DN100"))).toMatchObject([{ size: 100, length: 6 }, { size: 114.3, length: 6 }]);
     expect(read(["Tuyau EU"], plan("Tuyau EU"))).toMatchObject([{ size: 114.3, length: 6 }, { size: null, length: 6 }]);
+    // Two edges, then one line on from them.
+    expect(read(["Tuyau EU DN100"], [line("Tuyau EU DN100", 0, 0, 10000, 0), line("Tuyau EU DN100", 0, 114.3, 6000, 114.3)])).toMatchObject([{ size: 100, length: 4 }, { size: 114.3, length: 6 }]);
     const duct = "Gaine-Désenfumage";
     expect(read([duct], [...edges(duct, [0, 0], [6000, 0], 1100), line(duct, 6000, -550, 6000, 550)])).toMatchObject([{ size: 1100, length: 6 }]);
   });
