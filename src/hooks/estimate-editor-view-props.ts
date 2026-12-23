@@ -193,8 +193,6 @@ export type EstimateEditorTableProps = {
   assistantSendBlockers?: { count: number | null } | null;
   /** Where the send stands for the draft as it is now: the « Contrôles » menu shows it beside « Finalisation » (TI-855). */
   sendDeliveryKind?: EstimateDeliveryState["kind"];
-  /** @deprecated Les erreurs globales sont rendues par EstimateEditorAlerts. */
-  actionError?: string | null;
   marginMultiplier: number;
   discountCents: number;
   taxRateBp: number;

@@ -189,7 +189,6 @@ function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems
           },
         }}
         qualityFilter="all_lines"
-        actionError={null}
         marginMultiplier={1}
         discountCents={0}
         taxRateBp={2000}
