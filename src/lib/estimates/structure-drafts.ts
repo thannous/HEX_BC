@@ -28,8 +28,6 @@ import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
 import {
   assertDraftLockOwnedByCurrentUser,
   assertDraftStatus,
-  getVersionAccessOrThrow,
-  type VersionAccessQuery,
 } from "@/lib/estimates/server-context";
 import type { Database, Json } from "@/types/database";
 
@@ -48,15 +46,20 @@ import {
   generateEstimateStructureDraftSchema,
 } from "./schemas";
 import { assertCanWriteEstimateWorkflows } from "./write-access";
-import { getConfidenceLabel, pickStringArray, toJson } from "@/lib/estimates/draft-ai-shared";
+import {
+  getConfidenceLabel,
+  getDraftVersionAccessOrThrow,
+  pickStringArray,
+  toJson,
+  type DraftProjectAccess,
+  type DraftVersionAccessRow,
+} from "@/lib/estimates/draft-ai-shared";
 import { keepTakeoffProvision } from "@/lib/estimates/takeoff-provision";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 import { isAssemblyOnlyWeakSignalMode, normalizeSectionTitleKey } from "@/lib/estimates/estimate-structure-draft";
 
 type Supabase = SupabaseClient<Database>;
 type JsonRecord = Record<string, unknown>;
-type EstimateProjectRow = Database["public"]["Tables"]["estimate_projects"]["Row"];
-type EstimateVersionRow = Database["public"]["Tables"]["estimate_versions"]["Row"];
 type EstimateItemRow = Database["public"]["Tables"]["estimate_items"]["Row"] & {
   source_extracted_at?: string | null;
 };
@@ -85,18 +88,6 @@ type EstimateStructureDraftApplyMode = z.infer<
 >;
 type EstimateStructureDraftSourceKind = z.infer<
   typeof estimateStructureDraftSourceKindSchema
->;
-
-type EmbeddedProjectAccess = Pick<
-  EstimateProjectRow,
-  | "id"
-  | "tenant_id"
-  | "user_id"
-  | "name"
-  | "reference"
-  | "client_name"
-  | "notes"
-  | "is_archived"
 >;
 
 type AffaireBriefRow = {
@@ -128,19 +119,6 @@ type AffaireIntakeDocumentRow = {
   classification_status: string;
   document_priority: string | null;
   extracted_metadata: Json | null;
-};
-
-type VersionAccessRow = Pick<
-  EstimateVersionRow,
-  | "id"
-  | "project_id"
-  | "status"
-  | "margin_multiplier"
-  | "tax_rate_bp"
-  | "updated_at"
-  | "calc_engine_version"
-> & {
-  estimate_projects: EmbeddedProjectAccess | EmbeddedProjectAccess[] | null;
 };
 
 export type EstimateStructureDraftSourceSummary = {
@@ -350,12 +328,6 @@ const EstimateStructureGeminiExchangeSchema = z.object({
   summary: z.union([z.string().trim().min(1).max(400), z.null()]).default(null),
   roots: z.array(EstimateStructureGeminiNodeSchema).min(1).max(24),
 });
-
-const STRUCTURE_DRAFT_VERSION_ACCESS: VersionAccessQuery = {
-  mode: "owner_or_admin_on_active_project",
-  versionColumns: "id, project_id, status, margin_multiplier, tax_rate_bp, updated_at, calc_engine_version",
-  projectColumns: "name, reference, client_name, notes",
-};
 
 async function fetchEstimateVersionToken(input: {
   supabase: Supabase;
@@ -1327,7 +1299,7 @@ function groupSectionsByOwner<T>(
 function buildLinkedDpgfSource(input: {
   latestLinkedImport: LinkedDpgfImport | null;
   linkedImportRows: Awaited<ReturnType<typeof fetchMappedRowsForImport>>;
-  version: VersionAccessRow;
+  version: DraftVersionAccessRow;
 }): StructureDraftSource {
   const { latestLinkedImport, linkedImportRows, version } = input;
   if (!latestLinkedImport) {
@@ -1787,8 +1759,8 @@ function buildStructureDraftSourceBundle(
 async function loadStructureDraftSourceBundle(input: {
   supabase: Supabase;
   tenantId: string;
-  project: EmbeddedProjectAccess;
-  version: VersionAccessRow;
+  project: DraftProjectAccess;
+  version: DraftVersionAccessRow;
 }): Promise<EstimateStructureDraftSourceBundle> {
   const { supabase, tenantId, project, version } = input;
 
@@ -1829,7 +1801,7 @@ async function loadStructureDraftSourceBundle(input: {
 }
 
 function buildGeminiPrompt(input: {
-  project: EmbeddedProjectAccess;
+  project: DraftProjectAccess;
   sourceSummaries: EstimateStructureDraftSourceSummary[];
   promptSources: EstimateStructurePromptSource[];
   heuristicNodes: EstimateStructureDraftNodePayload[];
@@ -1888,7 +1860,7 @@ Consignes de generation:
 
 async function buildDraftNodesFromSources(input: {
   sourceBundle: EstimateStructureDraftSourceBundle;
-  project: EmbeddedProjectAccess;
+  project: DraftProjectAccess;
   existingSections?: MutableExistingSection[];
   ai: EstimateDraftAiGeneration;
   requireExecution: () => Promise<void>;
@@ -1956,8 +1928,8 @@ async function buildDraftNodesFromSources(input: {
 export async function buildEstimateStructurePreview(input: {
   supabase: Supabase;
   tenantId: string;
-  project: EmbeddedProjectAccess;
-  version: VersionAccessRow;
+  project: DraftProjectAccess;
+  version: DraftVersionAccessRow;
   ai: EstimateDraftAiGeneration;
   requireExecution: () => Promise<void>;
   existingSections?: MutableExistingSection[];
@@ -2039,9 +2011,7 @@ async function loadEstimateStructureDraftOrThrow(input: {
 export async function readEstimateDraftAiOptionsForVersion(versionId: string) {
   const context = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(context.tenantRole);
-  const { version } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    context.supabase, versionId, context, STRUCTURE_DRAFT_VERSION_ACCESS
-  );
+  const { version } = await getDraftVersionAccessOrThrow(context, versionId);
   assertDraftStatus(version.status);
   return readEstimateDraftAiOptions(context);
 }
@@ -2054,9 +2024,7 @@ export async function generateEstimateStructureDraft(
   assertCanWriteEstimateWorkflows(context.tenantRole);
   const { supabase, tenantId, userId } = context;
   // Lot 3.2, entrée 2 (P-14) : la génération n'écrit qu'une preview, sur tout moteur.
-  const { version, project } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    supabase, versionId, context, STRUCTURE_DRAFT_VERSION_ACCESS
-  );
+  const { version, project } = await getDraftVersionAccessOrThrow(context, versionId);
 
   assertDraftStatus(version.status);
   const draftLock = await assertDraftLockOwnedByCurrentUser({
@@ -2165,9 +2133,7 @@ export async function getEstimateStructureDraft(
   const context = await getAuthenticatedContext();
   const { supabase, tenantId } = context;
 
-  await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    supabase, versionId, context, STRUCTURE_DRAFT_VERSION_ACCESS
-  );
+  await getDraftVersionAccessOrThrow(context, versionId);
   const loaded = await loadEstimateStructureDraftOrThrow({
     supabase,
     tenantId,
@@ -2252,9 +2218,7 @@ export async function applyEstimateStructureDraft(
   const context = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(context.tenantRole);
   const { supabase, tenantId, userId } = context;
-  const { version } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    supabase, versionId, context, STRUCTURE_DRAFT_VERSION_ACCESS
-  );
+  const { version } = await getDraftVersionAccessOrThrow(context, versionId);
   // Lot 3.2, entrée 2 (P-14) : une v3 s'applique par la même fonction atomique, sous le contrat d'écrivain v3
   // (20261025163000).
   const isV3 = usesPerUnitLabor(resolveEstimateEngineVersion(version));

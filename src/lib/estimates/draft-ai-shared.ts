@@ -1,6 +1,28 @@
-import type { Json } from "@/types/database";
+import { getVersionAccessOrThrow, type AuthenticatedContext } from "@/lib/estimates/server-context";
+import type { Database, Json } from "@/types/database";
 
 /** Small helpers shared by the AI draft servers (estimate structure and version zero). */
+
+export type DraftProjectAccess = Pick<
+  Database["public"]["Tables"]["estimate_projects"]["Row"],
+  "id" | "tenant_id" | "user_id" | "name" | "reference" | "client_name" | "notes" | "is_archived"
+>;
+
+export type DraftVersionAccessRow = Pick<
+  Database["public"]["Tables"]["estimate_versions"]["Row"],
+  "id" | "project_id" | "status" | "margin_multiplier" | "tax_rate_bp" | "updated_at" | "calc_engine_version"
+> & {
+  estimate_projects: DraftProjectAccess | DraftProjectAccess[] | null;
+};
+
+/** The version and its project, for their owner or a tenant admin, on an active project. */
+export function getDraftVersionAccessOrThrow(context: AuthenticatedContext, versionId: string) {
+  return getVersionAccessOrThrow<DraftVersionAccessRow, DraftProjectAccess>(context.supabase, versionId, context, {
+    mode: "owner_or_admin_on_active_project",
+    versionColumns: "id, project_id, status, margin_multiplier, tax_rate_bp, updated_at, calc_engine_version",
+    projectColumns: "name, reference, client_name, notes",
+  });
+}
 
 export function getConfidenceLabel(value: number): "elevee" | "moyenne" | "faible" {
   if (value >= 0.75) return "elevee";
