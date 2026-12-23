@@ -2392,6 +2392,21 @@
         "Avis de sécurité inchangés à 244, mêmes catégories.",
         "Aucun test métier en écriture sur la base partagée et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-23",
+      "title": "Base partagée · repères du comptage d’objets à vérifier sur les postes (#1692)",
+      "migrations": [
+        "20261223064000_takeoff_object_marks"
+      ],
+      "checks": [
+        "Après fusion dans main (cd7e4d541), à la demande du propriétaire pour cette migration. Elle était absente de la base juste avant.",
+        "Appliquée seule, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 636 à 637 entrées, version distante 20261223154549. Taille et SHA-256 du SQL enregistré identiques au fichier Git.",
+        "Les sept fonctions existent et leur corps est celui de Git, comparé par empreinte. Toutes sont en SECURITY DEFINER avec un search_path vide. Les cinq fonctions privées sont fermées aux rôles de l’API, les deux publiques réservées au rôle de service. Aucune table modifiée, aucune ligne réécrite.",
+        "Avis de sécurité inchangés à 245, mêmes catégories et mêmes objets avant et après.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
     }
   ]
 }
