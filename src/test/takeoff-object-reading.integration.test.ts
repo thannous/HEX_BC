@@ -1017,16 +1017,18 @@ commit;`);
 
   it("reads nothing more once the affaire is deleted, and leaves nothing behind", async () => {
     const { id } = await launch(1000);
-    let sent = 0;
+    let reserved: number[] = [];
     provider.answer = () => {
       if (provider.answered === 3) {
         psql(`delete from public.estimate_projects where id = '${ids.project}'`);
-        sent = sentZones().length;
+        reserved = asked.filter(({ what }) => what === "reserve").map(({ zone }) => zone);
       }
       return undefined;
     };
     await readToTheEnd();
-    expect(sentZones()).toHaveLength(sent);
+    // Several zones are read at once: one whose place was asked before may still leave, no other.
+    expect(sentZones().filter((zone) => !reserved.includes(zone))).toEqual([]);
+    expect(reserved.length).toBeLessThan(provider.answers.size);
     // The database's answer is final: it is not asked again for three minutes.
     expect(waits).toEqual([]);
     expect(psql(`select (select count(*) from public.takeoff_object_readings where id = '${id}') + (select count(*) from public.takeoff_object_reading_tiles where reading_id = '${id}')`)).toBe("0");
