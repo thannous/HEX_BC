@@ -313,8 +313,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   }, [clearRoomOverrides, jobId, readRevision, sourcePage, sourceName, sourcePlanFileId]);
 
   const measured = useMemo(() => {
-    const labels = new Map(surfaceLabels.map((line) => [line.id, line.designation]));
-    for (const [id, label] of savedRoomLabels) labels.set(id, label);
     return (reading?.pages ?? []).flatMap((sheet) => {
       const source = sheet.surface_sheet;
       if (!source) return [];
@@ -329,12 +327,13 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
           ? { ...rawReport, gross_m2: item.geometry.area_m2, net_m2: item.geometry.area_m2, deducted_m2: 0 }
           : rawReport;
         const usable = item.surface_scale_usable ?? source.scale_usable;
-        return [{ pageId: sheet.id, itemId, title: labels.get(itemId) ?? item.dxf_label ?? "Surface mesurée",
+        return [{ pageId: sheet.id, itemId,
+          title: savedRoomLabels.get(itemId) ?? surfaceLabelsById.get(itemId)?.designation ?? item.dxf_label ?? "Surface mesurée",
           sheetLabel: usable ? sheetLabel : `${sheetLabel} · Échelle à revoir, bilan antérieur`,
           scaleUsable: usable, gross: report?.gross_m2 ?? item.geometry.area_m2, report }];
       });
     });
-  }, [newReports, reading, removedRoomIds, savedRoomLabels, surfaceLabels, surfaceLabelsById]);
+  }, [newReports, reading, removedRoomIds, savedRoomLabels, surfaceLabelsById]);
   const measurableOnPage = measured.filter((surface) => surface.pageId === pageId);
   const selectedSurfaceId = selection?.pageId === pageId ? selection.itemId
     : measurableOnPage.find((surface) => focus.has(surface.itemId))?.itemId;
@@ -456,7 +455,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     owner: atelierPlan, lecture: "vectorielle", pendingDetail: plan.pendingDetail,
     position: readPlanFrame(base, { x: fitArea.x + fitArea.width / 2, y: fitArea.y + fitArea.height / 2 }, pageOffset, scale, zoom),
     move(target) {
-      if (drag.current || trace.active || capture || editor.draft || editor.pending || roomBusy) return false;
+      if (drag.current || planBusy) return false;
       changeView(view => ({ ...view, zoom: target.zoom, offset: focusOffset(base, fit, target, "corner") }));
       return true;
     },
@@ -512,13 +511,16 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   }, [contextual, reading, pageId, rebase, releaseDrag, setViews, zoom, origin.x, origin.y]);
 
   const capture = captureDraft?.pageId === pageId ? captureDraft : null;
-  const selectionMode = contextual && !panMode && !trace.active && !capture && !editor.draft && !editor.pending && !roomBusy;
+  // Another gesture holds the plan: `planBusy` counts the room outline too, which its own tools leave out.
+  const otherToolBusy = trace.active || capture !== null || editor.draft !== null || editor.pending;
+  const planBusy = otherToolBusy || roomBusy;
+  const selectionMode = contextual && !panMode && !planBusy;
   const blocksNavigation = workshop?.blocksNavigation;
   useLayoutEffect(() => {
     if (!blocksNavigation) return;
-    blocksNavigation.current = () => trace.active || !!capture || !!editor.draft || editor.pending || roomBusy || drag.current !== null;
+    blocksNavigation.current = () => planBusy || drag.current !== null;
     return () => { blocksNavigation.current = null; };
-  }, [blocksNavigation, trace.active, capture, editor.draft, editor.pending, roomBusy]);
+  }, [blocksNavigation, planBusy]);
   const availableReceipts = proofSelection && page ? trace.receipts.filter(receipt => receiptMatchesPage(page, receipt)) : [];
   const linkedReceipts = availableReceipts.filter(receipt => receipt.segments.some(segment => focus.has(segment.itemId)));
   const selectableReceipts = focus.size ? linkedReceipts : availableReceipts;
@@ -552,8 +554,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const canEditSurface = surfaceToolReady && !roomBusy;
   const roomSheetEditable = !readOnly && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit
     && page.surface_sheet.scale_usable && Boolean(geometryDenominator);
-  const canProposeRoom = roomSheetEditable && !trace.active && !capture && !editor.draft && !editor.pending
-    && Boolean(base) && !planWarning && plan.painted;
+  const canProposeRoom = roomSheetEditable && !otherToolBusy && Boolean(base) && !planWarning && plan.painted;
   const startRoom = () => {
     if (!canProposeRoom || roomBusy || roomEditor.stale) return;
     setKeyboardPoint(null);
@@ -574,9 +575,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     propose: editor.proposeFromTool, applyAssistantProposal: editor.applyAssistantProposal,
   } : null);
   const roomSummary = useViewerRoomToolsAndSummary({
-    jobId, page, surfaces, surfaceLabels, savedRoomLabels, savedRoomFinishTags, removedRoomIds, newReports, sourceName,
+    jobId, page, surfaces, surfaceLabelsById, savedRoomLabels, savedRoomFinishTags, removedRoomIds, newReports, sourceName,
     roomSheetEditable, geometryDenominator, base, planWarning, planPainted: plan.painted,
-    busyWithOtherTool: trace.active || Boolean(capture) || Boolean(editor.draft) || editor.pending,
+    busyWithOtherTool: otherToolBusy,
     roomEditor, openSettings: () => workshop?.panels.set("settings", true),
   });
 
@@ -607,7 +608,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const planShown = Boolean(reading && !readingStatus && !sourcePdf);
   const planMark = usePlanMarkView(planShown && workshop ? atelierPlan : null, plan,
     base && !planWarning ? { size: base, scale, offset: pageOffset, free: fitArea } : null,
-    Boolean(trace.active || capture || editor.draft || editor.pending || roomBusy),
+    planBusy,
     () => Boolean(drag.current || !frame.current?.isConnected || frame.current.checkVisibility?.() === false));
   const wholePageContradiction = activeCalibrationChecks(calibration?.checks).some(check => check.zone === null && !check.comparison.consistent);
   const scaleStatus = wholePageContradiction ? "unverified" : pageScale?.status ?? "unverified";
@@ -680,11 +681,15 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       }
     }
   };
-  const pointAt = (event: { clientX: number; clientY: number }): SurfacePoint | null => {
+  const eventPagePoint = (event: { clientX: number; clientY: number }) => {
     const target = frame.current;
-    const rect = target?.getBoundingClientRect();
-    if (!target || !rect || !geometryDenominator) return null;
-    const point = pagePoint(event.clientX - rect.left - target.clientLeft, event.clientY - rect.top - target.clientTop);
+    if (!target) return null;
+    const rect = target.getBoundingClientRect();
+    return pagePoint(event.clientX - rect.left - target.clientLeft, event.clientY - rect.top - target.clientTop);
+  };
+  const pointAt = (event: { clientX: number; clientY: number }): SurfacePoint | null => {
+    if (!geometryDenominator) return null;
+    const point = eventPagePoint(event);
     return point && [pointsToMetres(point.x, geometryDenominator), pointsToMetres(point.y, geometryDenominator)];
   };
   const pageBounds = base && geometryDenominator
@@ -743,6 +748,13 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     }
     returnToRoomControl.current = contextual;
     roomEditor.clear();
+  };
+  /** Escape cancels a trace, else a room outline; false when neither is there to cancel. */
+  const cancelGesture = () => {
+    if (trace.active && !trace.pending) cancelTrace();
+    else if ((roomEditor.draft || roomEditor.batch) && !roomEditor.pending && !roomEditor.batchPending && !roomEditor.batch?.saving) cancelRoom();
+    else return false;
+    return true;
   };
   const selectGeometry = (id: string, control: SVGElement) => {
     if (!selectionMode) return;
@@ -804,9 +816,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       if (control && start.itemId && control.dataset.workshopGeometry === start.itemId) selectGeometry(start.itemId, control);
       return;
     }
-    const target = event.currentTarget;
-    const rect = target.getBoundingClientRect();
-    const point = pagePoint(event.clientX - rect.left - target.clientLeft, event.clientY - rect.top - target.clientTop);
+    const point = eventPagePoint(event);
     if (!point) return;
     if (tracing) trace.point(point, (event.pointerType === "touch" ? 12 : 6) / scale);
     else capturePoint(point);
@@ -850,7 +860,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   // already says so in its « Échelle non vérifiée ». No way out while a gesture on the plan would be lost.
   const scaleUnread = scaleStatus === "unverified" && !calibration;
   const drawnLetters = page?.reading.drawn_letters && networks.length === 0 ? <DrawnLettersMessage sayScale={scaleUnread && Boolean(workshop)}
-    projectId={trace.active || capture || editor.draft || editor.pending || roomBusy ? undefined : projectId} /> : null;
+    projectId={planBusy ? undefined : projectId} /> : null;
   const toggles = (atelier: boolean) => <VectorNetworkToggles drawnLetters={drawnLetters} networks={networks} surfaces={surfaces.length}
     surfaceArea={surfaces.reduce((total, item) => total + (item.geometry.area_m2 ?? 0), 0)} sources={sources} hidden={hidden}
     disabled={trace.active} toggle={toggle} surfacesName={SURFACES} surfaceColor={SURFACE_COLOR} atelier={atelier} />;
@@ -1130,13 +1140,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   if (!workshop) return (
     <section aria-label="Lecture vectorielle du plan" onKeyDown={(event) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (trace.active && !trace.pending) {
-        event.stopPropagation();
-        cancelTrace();
-      } else if ((roomEditor.draft || roomEditor.batch) && !roomEditor.pending && !roomEditor.batchPending && !roomEditor.batch?.saving) {
-        event.stopPropagation();
-        cancelRoom();
-      }
+      if (cancelGesture()) event.stopPropagation();
     }} className={fill
       ? "grid h-full min-h-0 grid-cols-[16rem_1fr] gap-4 bg-surface p-4 max-xl:h-96 max-sm:grid-cols-1 max-sm:grid-rows-[8rem_minmax(0,1fr)]"
       : "grid gap-4 rounded-control border border-border bg-surface p-4 lg:grid-cols-[18rem_1fr]"}>
@@ -1196,7 +1200,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
           item: pickedItem,
           savedRoomLabels,
           savedRoomFinishTags,
-          surfaceLabels,
+          surfaceLabelsById,
           newReports,
         })
       : null;
@@ -1216,12 +1220,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       const panelKey = section?.dataset.workspacePanel;
       const name = ATELIER_PANEL_NAMES.find((key) => key === panelKey);
       const hostPanel = hostPanels.find((entry) => entry.panelKey === panelKey);
-      if (trace.active && !trace.pending) {
+      if (cancelGesture()) {
         event.stopPropagation();
-        cancelTrace();
-      } else if ((roomEditor.draft || roomEditor.batch) && !roomEditor.pending && !roomEditor.batchPending && !roomEditor.batch?.saving) {
-        event.stopPropagation();
-        cancelRoom();
       } else if (section && ((name && panels.open[name]) || (hostPanel && section.querySelector("h2 [aria-expanded=true]")))) {
         event.stopPropagation();
         if (name) panels.set(name, false);
