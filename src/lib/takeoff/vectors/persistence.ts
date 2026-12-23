@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { CALIBRATION_CHECK_HISTORY_LIMIT, calibrationCheckSchema, calibrationLineSchema, storedCoteSchema } from "@/lib/takeoff/vectors/calibration-check";
-import { CROSSING_PREVIEW_LIMIT, SCALE_ZONE_LIMIT, dimensionTolerance, parseCote } from "@/lib/takeoff/vectors/scale";
+import { CAD_VIEW_LIMIT, CROSSING_PREVIEW_LIMIT, SCALE_ZONE_LIMIT, dimensionTolerance, parseCote } from "@/lib/takeoff/vectors/scale";
 import { isAirNetwork, NETWORK_CODES, MATERIAL_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { takeoffTextPrintsLevel } from "@/lib/takeoff/page-triage";
 import { CANDIDATE_FILTER_REASONS } from "@/lib/takeoff/vectors/candidate-filter";
@@ -112,8 +112,9 @@ export const VectorPageRecordSchema = z.object({
     cartouche: z.object({ denominator: finite.positive(), text: text(120), labelled: z.boolean() }).strict().nullable(),
     /** The labels of pipes that proved the scale; absent when a dimension, a format or a member did. */
     pipes: z.object({ matched: count, labels: count }).strict().optional(),
-    /** The scale the file draws its main view at (view-scale.ts); absent when it does not say it. */
-    view: z.object({ denominator: finite.positive() }).strict().optional(),
+    /** The scale the file draws its main view at (view-scale.ts); absent when it does not say it. `aside`: its views at another one. */
+    view: z.object({ denominator: finite.positive(),
+      aside: z.array(z.object({ x0: finite, y0: finite, x1: finite, y1: finite }).strict()).max(CAD_VIEW_LIMIT).optional() }).strict().optional(),
     format: z.object({ cartouche: text(40).nullable(), page_mm: z.tuple([finite, finite]), matches: z.boolean().nullable() }).strict(),
     cotes: z.array(storedCoteSchema).max(VECTOR_PAGE_LIMITS.cotes),
     calibration: z.object({

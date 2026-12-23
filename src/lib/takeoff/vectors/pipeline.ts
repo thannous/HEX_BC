@@ -190,8 +190,8 @@ function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOpti
     classes = applyCorrespondences(model, classes, options.correspondences, options.correspondenceSource ?? "document");
   }
   const measured = (denominator: number | null) => measureNetworks({ model, classes, legend, labels, tintHeldLabels, denominator });
-  // A view at another scale counts as soon as the page has a pipe in it: it is measured apart from the plan, or the page has
-  // no one scale.
+  // A view at another scale counts as soon as the page has a pipe in it: its pipes are set apart from the plan's, or the page
+  // has no one scale.
   const whole = views.aside.length && page.pageScale.denominator ? measured(page.pageScale.denominator) : null;
   const aside = whole ? viewsWithRuns(whole.runs, views.aside) : [];
   const viewZones = aside.length && page.pageScale.denominator ? zonesOfViews(page.pageScale.denominator, views.plan, aside) : null;

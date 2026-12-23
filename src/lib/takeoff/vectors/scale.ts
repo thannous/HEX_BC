@@ -1,7 +1,7 @@
 import { pairedSlashes, splitTick, type SplitTick } from "./split-tick";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import {
-  MM_PER_POINT, type SegmentGrid, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
+  MM_PER_POINT, type SegmentGrid, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Box, type Point, type Segment,
 } from "@/lib/takeoff/vectors/geometry";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 
@@ -97,6 +97,8 @@ export type ScaleZone = {
   cotes: Pick<Cote, "text" | "value_m" | "measured_m" | "consistent">[];
 };
 export const SCALE_ZONE_LIMIT = 12;
+/** The frames AutoCAD wrote on a page, read up to this many. */
+export const CAD_VIEW_LIMIT = 200;
 // In stored readings these exact titles distinguish reviewed frames from automatically detected details.
 export const OUTSIDE_REVIEWED_FRAMES = "Hors des cadres";
 export const reviewedZoneTitle = (index: number, include: boolean) => `Zone ${index}${include ? "" : " · hors métré"}`;
@@ -124,8 +126,11 @@ export type PageScale = {
   calibration: { denominator: number; source: string; reference_span_pt?: number; reference_line?: [Point, Point]; multiple_scales: boolean } | null;
   /** Labels whose pipe is as wide as they print at this scale, when they prove it (tubes/scale-proof.ts), of those pointing at one. */
   pipes?: { matched: number; labels: number };
-  /** The scale the file draws the main view at, when it says so (view-scale.ts). */
-  view?: { denominator: number };
+  /**
+   * The scale the file draws the main view at, when it says so (view-scale.ts). `aside`: the frames of the page's views at
+   * another scale, where the page's own does not hold.
+   */
+  view?: { denominator: number; aside?: Box[] };
 };
 
 /** Pipes as wide as they print, for each number read as a dimension that says otherwise, before the pipes decide. */

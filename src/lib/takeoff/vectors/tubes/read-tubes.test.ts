@@ -167,6 +167,10 @@ describe("pipes drawn at their true width", () => {
     const riser = circle(ORANGE, 110, [14_000, 13_000]), piece = (from: number, to: number, aside = 0) => tube(ORANGE, 110, [14_000 + from, 13_000 + aside], [14_000 + to, 13_000 + aside]);
     expect(measured(riser, piece(67, 3_000), piece(250, 330, 5))).toEqual(["EU DN 100: 0.08", "EU DN 100: 3"]);
     expect(measured(riser, piece(67, 240), piece(268, 3_000, 6))).toEqual(["EU DN 100: 0.24", "EU DN 100: 2.76"]);
+    // An eccentric reducer, the bottoms of both pipes level: the smaller one starts where the larger one stops.
+    for (const aside of [16, -16]) {
+      expect(measured(circle(BLUE, 54, [15_000, 0]), tube(BLUE, 54, [14_920, 0], [14_967, 0]), tube(BLUE, 22, [12_000, aside], [14_900, aside]))).toEqual(["EF DN 22: 2.92", "EF DN 54: 0.08"]);
+    }
   });
 
   it("crosses a passage something else covers in one pipe and says so, never an opening nor the foot of a loop", () => {

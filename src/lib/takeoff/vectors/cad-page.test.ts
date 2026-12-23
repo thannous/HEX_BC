@@ -5,7 +5,8 @@
 //  3. a text the page already writes, one the drawing no longer shows, or a member's own note, is read twice or at all;
 //  4. the lines of one annotation arrive as one line across them;
 //  5. on a page turned or cropped, the texts and the views land beside what they name;
-//  6. the sheet of paper, or a scale given by hand in a PDF reader, passes for a view of the drawing;
+//  6. the sheet of paper, or a scale given by hand in a PDF reader, passes for a view of the drawing; a detail in metres or
+//     centimetres passes for the sheet of paper; the views of other sheets, or of a page resized since, pass for this one's;
 //  7. a file AutoCAD did not print, or one pdf-lib cannot read, no longer gives the page it gave;
 //  8. a small crafted file (thousands of texts sharing one frame over dense strokes) takes the server's memory or minutes.
 import { degrees, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, StandardFonts } from "pdf-lib";
@@ -130,6 +131,30 @@ describe("the views AutoCAD frames", () => {
       { box: [520, 20, 800, 500], perPoint: 17.6, unit: "m" },
     ] }), 1);
     expect(page.views).toEqual([{ box: { x0: 20, y0: 95, x1: 500, y1: 575 }, unitsPerMm: expect.closeTo(0.1, 5) }]);
+  });
+});
+
+describe("whose views these are", () => {
+  const MM = 25.4 / 72, PAPER = [0, 0, 842, 595] as Rect;
+  const extraction = { page: 1, pages: 1, width: 842, height: 595, rotate: 0, userUnit: 1, texts: [], paths: [], points: new Float32Array() } as unknown as VectorPageExtraction;
+  const viewsOf = async (views: [Rect, number][]) => (await withCadPage(await plan({ views: views.map(([box, unitsPerMm]) => ({ box, perPoint: unitsPerMm * MM })) }), extraction)).views
+    ?.map(({ box, unitsPerMm }) => [box.x0, Math.round(unitsPerMm * 100) / 100]);
+  const PLAN = [20, 20, 600, 500] as Rect, DETAIL = [620, 20, 800, 200] as Rect;
+
+  it("keeps a detail drawn in centimetres or metres, which stands for as much as the sheet of paper", async () => {
+    expect(await viewsOf([[PAPER, 1], [PLAN, 5], [DETAIL, 1]])).toEqual([[20, 5], [620, 1]]);
+    expect(await viewsOf([[PLAN, 5], [DETAIL, 1]])).toEqual([[20, 5], [620, 1]]);
+  });
+
+  it("reads none on a page that holds the views of several sheets", async () => {
+    expect(await viewsOf([[PAPER, 1], [PLAN, 50], [PAPER, 1], [DETAIL, 20]])).toBeUndefined();
+    // A smaller sheet beside a larger one.
+    expect(await viewsOf([[PAPER, 1], [PLAN, 50], [[0, 0, 420, 297], 1], [[20, 20, 300, 200], 20]])).toBeUndefined();
+  });
+
+  it("reads none on a page a tool resized without its frames, and knows the paper of a sheet printed « to fit »", async () => {
+    expect(await viewsOf([[[0, 0, 1684, 1191], 1], [PLAN, 50]])).toBeUndefined();
+    expect(await viewsOf([[PAPER, 1.03], [PLAN, 51.5]])).toEqual([[20, 51.5]]);
   });
 });
 

@@ -428,6 +428,10 @@ function centreScaleOffer(input: { scale: PageScale | null; hand: PlanTraceHandS
     : { kind: "length" as const, points: [{ x: 0.495, y: 0.5 }, { x: 0.505, y: 0.5 }] };
   const own = planTraceScale({ scale, hand: null, size, shape: probe });
   if (own.usable) return { kind: "own", label: planTraceScaleLabel(own) };
+  // The middle of the page lies in a view at another scale: the plan around it keeps the page's own.
+  if (own.reason === "other_view" && scale?.denominator && (scale.status === "verified" || (scale.status === "format" && input.measure === "surface"))) {
+    return { kind: "own", label: planTraceScaleLabel({ usable: true, denominator: scale.denominator, provenance: { kind: "page", status: scale.status } }) };
+  }
   const contradicted = own.reason === "page_contradicted" || own.reason === "contradicted_here" || own.reason === "excluded_view";
   if (hand && !contradicted) {
     const posed = planTraceScale({ scale, hand, size, shape: probe });

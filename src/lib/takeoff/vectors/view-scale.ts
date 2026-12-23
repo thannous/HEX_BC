@@ -1,16 +1,16 @@
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { boxArea, boxContains, boxesOverlap, segmentEntersBox, textCentre, type Box, type Segment, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
 import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
-import { cartoucheScale, COTE_RELATIVE_TOLERANCE, findCotes, isSameScale, readPageScale, SCALE_ZONE_LIMIT, USUAL_SCALES, type Cote, type PageScale, type ScaleZone } from "@/lib/takeoff/vectors/scale";
+import { cartoucheScale, COTE_RELATIVE_TOLERANCE, findCotes, formatDenominator, isSameScale, readPageScale, SCALE_ZONE_LIMIT, USUAL_SCALES, type Cote, type PageScale, type ScaleZone } from "@/lib/takeoff/vectors/scale";
 
 // The scale a PDF printed by AutoCAD draws each of its views at (cad-page.ts CadView), against the one it prints. The file
 // does not say the unit of its drawing: millimetres, centimetres or metres, whichever brings the widest view nearest to a
 // printed scale.
 // - A view has the printed scale: it is verified, whatever a number read as a dimension says; unless several dimensions
-//   agree with one another on another scale. A view beside it at another scale (a detail) is measured at its own as soon as a
-//   pipe is drawn in it or crosses it (scale-regions.ts), and its dimensions say nothing of the plan's; at no usual scale
-//   (a principle diagram, a key plan fitted to its frame), its lengths are left out. When nothing says which view a stroke
-//   belongs to, the page has no one scale.
+//   agree with one another on another scale. A view beside it at another scale (a detail, a principle diagram, a key plan)
+//   is left out of the measure: it often enlarges pipes the plan already counts. Its pipes are named and wait for a member
+//   (scale-regions.ts), its dimensions say nothing of the plan's, and nothing drawn by hand in it takes the plan's scale
+//   (PageScale.view.aside). When nothing says which view a stroke belongs to, the page has no one scale.
 // - None has it: a sheet printed « to fit », or a title block nobody changed. The dimensions of the page decide, for the
 //   scale they are nearest to. Without any, the page waits for a calibration, both scales shown: lengths are never
 //   corrected on the file's word alone.
@@ -60,11 +60,15 @@ function scaledViews({ views, width, height }: Views, printed: readonly number[]
 /** Whether several dimensions, more than those `backing` another scale, agree on one: a number read twice counts once. */
 function agree(cotes: readonly Cote[], backing: number) {
   const scales = cotes.map(({ value_m, measured_m }) => ({ value_m, off: value_m / measured_m })).sort((left, right) => left.off - right.off);
-  const most = Math.max(DIMENSIONS_AGREEING, backing + 1);
-  return scales.some(({ off }, first) => {
-    const last = scales[first + most - 1];
-    return last && last.off <= off * (1 + COTE_RELATIVE_TOLERANCE)
-      && new Set(scales.filter((one) => one.off >= off && one.off <= off * (1 + COTE_RELATIVE_TOLERANCE)).map(({ value_m }) => value_m)).size >= DIMENSIONS_AGREEING;
+  const most = Math.max(DIMENSIONS_AGREEING, backing + 1), numbers = new Map<number, number>();
+  let next = 0;
+  // A window over the sorted scales, from each one to the last that agrees with it.
+  return scales.some(({ value_m, off }, first) => {
+    for (; next < scales.length && scales[next].off <= off * (1 + COTE_RELATIVE_TOLERANCE); next += 1) numbers.set(scales[next].value_m, (numbers.get(scales[next].value_m) ?? 0) + 1);
+    if (next - first >= most && numbers.size >= DIMENSIONS_AGREEING) return true;
+    if (numbers.get(value_m) === 1) numbers.delete(value_m);
+    else numbers.set(value_m, numbers.get(value_m)! - 1);
+    return false;
   });
 }
 
@@ -99,20 +103,21 @@ export function scaleOfViews(scale: PageScale, extraction: Views & Pick<VectorPa
     return { ...unchanged, scale: { ...scale, view: { denominator } } };
   }
   const base = views.find(({ box, denominator }) => printed.includes(denominator) && boxArea(box) >= VIEW_SHARE * extraction.width * extraction.height);
-  const { denominator } = base ?? views[0], view = { denominator };
+  const { denominator } = base ?? views[0];
   const apart = { plan: views.filter((one) => one.denominator === denominator), aside: views.filter((one) => one.denominator !== denominator) };
+  const view = { denominator, ...(apart.aside.length && { aside: apart.aside.map(({ box }) => box) }) };
   const texts = apart.aside.length ? textsOfPlan(extraction.texts, views, denominator) : extraction.texts;
   const at = (one: number) => findCotes(texts, index(), one);
   if (apart.aside.length && scale.cotes.length) scale = { ...scale, cotes: at(printed[0]) };
   if (base) {
     return dimensionsDisagree(scale.reason === "ambiguous_scale" ? at(denominator) : scale.cotes, otherUnits.map((times) => denominator * times), at)
-      ? { ...unchanged, scale: { ...scale, status: "unverified", reason: "dimension_mismatch", denominator: null, view } }
+      ? { scale: { ...scale, status: "unverified", reason: "dimension_mismatch", denominator: null, view }, ...apart }
       : { scale: { ...scale, status: "verified", reason: null, denominator, view }, ...apart };
   }
   if (scale.reason === "ambiguous_scale") return unchanged;
   const cotes = at(denominator);
   if (cotes.length && cotes.every(({ consistent }) => consistent) && offBy(cotes) < offBy(scale.cotes)) return { scale: { ...scale, status: "verified", reason: null, denominator, cotes, view }, ...apart };
-  return { ...unchanged, scale: scale.status === "verified" ? { ...scale, view } : { ...scale, status: "unverified", reason: "view_scale_differs", denominator: null, view } };
+  return { scale: scale.status === "verified" ? { ...scale, view } : { ...scale, status: "unverified", reason: "view_scale_differs", denominator: null, view }, ...apart };
 }
 
 /** The views some pipe of a page measured at one scale runs in, ends in or crosses. */
@@ -120,16 +125,14 @@ export function viewsWithRuns(runs: readonly { segment: Segment }[], views: read
   return views.filter(({ box }) => runs.some(({ segment: { x0, y0, x1, y1 } }) => boxContains(box, { x: x0, y: y0 }) || boxContains(box, { x: x1, y: y1 }) || segmentEntersBox(x0, y0, x1, y1, box)));
 }
 
-/** The plan and the views at another scale, as zones of the page; null when nothing says which one a stroke belongs to. */
+/** The plan, measured, and the views at another scale, not measured, as zones of the page; null when nothing says which one a stroke belongs to. */
 export function zonesOfViews(denominator: number, plan: readonly ScaledView[], aside: readonly ScaledView[]): ScaleZone[] | null {
   if (aside.length >= SCALE_ZONE_LIMIT) return null;
-  // A view may lie on the plan, never under it nor across another one.
-  if (aside.some(({ box }, id) => aside.slice(0, id).some((other) => boxesOverlap(box, other.box))
-    || plan.some((other) => boxesOverlap(box, other.box) && boxArea(other.box) <= boxArea(box)))) return null;
-  return [{ title: "Plan d’ensemble", bounds_pt: null, denominator, status: "verified", cotes: [] }, ...aside.map((view, id): ScaleZone => {
-    const usual = USUAL_SCALES.has(view.denominator);
-    return { title: `Vue ${id + 2}${usual ? "" : ", échelle inhabituelle"}`, bounds_pt: view.box, denominator: view.denominator, status: usual ? "verified" : "no_dimension", cotes: [] };
-  })];
+  // A view may lie on the plan, never under it.
+  if (aside.some(({ box }) => plan.some((other) => boxesOverlap(box, other.box) && boxArea(other.box) <= boxArea(box)))) return null;
+  return [{ title: "Plan d’ensemble", bounds_pt: null, denominator, status: "verified", cotes: [] }, ...aside.map((view, id): ScaleZone => ({
+    title: `Vue ${id + 2}, ${USUAL_SCALES.has(view.denominator) ? `1/${formatDenominator(view.denominator)}` : "échelle inhabituelle"}`,
+    bounds_pt: view.box, denominator: view.denominator, status: "no_dimension", cotes: [] }))];
 }
 
 /** Transfer between revisions accepts only an unambiguous printed scale.

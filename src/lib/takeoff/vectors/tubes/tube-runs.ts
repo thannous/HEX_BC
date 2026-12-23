@@ -111,7 +111,7 @@ function joinFittings(chains: readonly Chain[], rings: readonly Ring[], mm: numb
       const { x0, y0, x1, y1 } = segments[id], dx = x1 - x0, dy = y1 - y0;
       // Two pipes side by side are a diameter apart at least.
       if (Math.abs(dy * end.ux - dx * end.uy) > 0.03 * segmentLength(segments[id])
-        || Math.abs((y0 - end.at.y) * end.ux - (x0 - end.at.x) * end.uy) > tube.outer / 2 / mm) continue;
+        || Math.abs((y0 - end.at.y) * end.ux - (x0 - end.at.x) * end.uy) > Math.max(tube.outer, chains[id].tube.outer) / 2 / mm) continue;
       const [near, far] = [[x0, y0], [x1, y1]].map(([x, y]) => (x - end.at.x) * end.ux + (y - end.at.y) * end.uy).sort((left, right) => left - right);
       // Of two pieces ending together, one goes on.
       if (far > SAME_END_PT || (far >= -SAME_END_PT && id < end.chain)) to = Math.min(to, Math.max(0, near));

@@ -4,8 +4,8 @@
 //     number read as a dimension withholds them;
 //  2. a sheet printed « to fit » is measured at the scale of its title block, or silently at another one;
 //  3. a drawing in metres or centimetres passes for one drawn at another scale;
-//  4. a detail is measured at the scale of the plan around it, or the plan at the detail's: a small one, one under another,
-//     one of too many, or a principle diagram fitted to its frame;
+//  4. a detail is measured at the scale of the plan around it, or counts pipes the plan already counts: a small one, one
+//     under another, one of too many, or a principle diagram fitted to its frame;
 //  5. the frames decide over a member's calibration, on a page a tool resized since, or without a printed scale;
 //  6. the ratio the preparation took from the title block, or a revision takes from it, passes for a member's measure;
 //  7. dimensions that agree with one another on another scale, ten times the printed one included, pass for misread numbers.
@@ -75,12 +75,13 @@ describe("a sheet and the views of its file", () => {
     expect(read(fitted, plan(49)).scale).toMatchObject({ status: "verified", denominator: 50, view: { denominator: 49 } });
   });
 
-  it("measures each view at its own scale", () => {
+  it("measures the plan, and names what a view at another scale holds without measuring it", () => {
     const views = [{ box: PLAN, unitsPerMm: 50 }, { box: DETAIL, unitsPerMm: 20 }];
     for (const page of [one, several]) {
       const { scale, metres } = read(page, views);
-      expect(scale).toMatchObject({ status: "zoned", zones: [{ bounds_pt: null, denominator: 50, status: "verified" }, { bounds_pt: DETAIL, denominator: 20, status: "verified" }] });
-      expect(metres.map(Number).sort((left, right) => left - right)).toEqual([1, 10]);
+      expect(scale).toMatchObject({ status: "zoned", zones: [{ bounds_pt: null, denominator: 50, status: "verified" }, { title: "Vue 2, 1/20", bounds_pt: DETAIL, denominator: 20, status: "no_dimension", unmeasured_networks: ["EF"] }] });
+      expect(scale.view).toEqual({ denominator: 50, aside: [DETAIL] });
+      expect(metres).toEqual([10, null]);
     }
     expect(read(several, plan(50))).toMatchObject({ scale: { status: "verified", denominator: 50 }, metres: [12.5] });
     // A key plan without a pipe takes nothing from the page's one scale.
@@ -90,9 +91,10 @@ describe("a sheet and the views of its file", () => {
 
   it("gives no length when nothing says which view a pipe belongs to", () => {
     const views = [{ box: PLAN, unitsPerMm: 50 }, { box: DETAIL, unitsPerMm: 20 }], none = { scale: { status: "unverified", reason: "ambiguous_scale", denominator: null }, metres: [null] };
-    // The plan on a wider view at another scale, two details on each other.
+    // The plan on a wider view at another scale.
     expect(read(one, [{ box: DETAIL, unitsPerMm: 50 }, { box: PLAN, unitsPerMm: 20 }])).toMatchObject(none);
-    for (const page of [one, several]) expect(read(page, [...views, { box: { ...DETAIL, x0: 700 }, unitsPerMm: 10 }])).toMatchObject(none);
+    // Two details on each other: neither is measured, the plan is.
+    for (const page of [one, several]) expect(read(page, [...views, { box: { ...DETAIL, x0: 700 }, unitsPerMm: 10 }]).metres).toEqual([10, null]);
     // More details than a page keeps apart, a short pipe in each.
     const short = Array.from({ length: 12 }, (_, id) => ({ x0: 100 + 60 * id, x1: 120 + 60 * id, y: 650 })), pipe = one.paths.at(-1)!, end = one.points.length / 2;
     const crowded = { ...one, paths: [...one.paths, ...short.map((_, id) => ({ ...pipe, start: end + 2 * id, count: 2 }))], points: Float32Array.from([...one.points, ...short.flatMap(({ x0, x1, y }) => [x0, y, x1, y])]) };
@@ -117,13 +119,13 @@ describe("a sheet and the views of its file", () => {
     const page = await sheet(["ECHELLE : 1/50"], { text: "2.00", mm: 100 }, { text: "1.00", mm: 50 }, { text: "1.60", mm: 80 });
     const views = [{ box: PLAN, unitsPerMm: 50 }, { box: { x0: 130, y0: 460, x1: 480, y1: 600 }, unitsPerMm: 20 }];
     expect(read(page, [views[0]]).scale.reason).toBe("dimension_mismatch");
-    expect(read(page, views)).toMatchObject({ scale: { status: "verified", denominator: 50 }, metres: [12.5] });
+    expect(read(page, views)).toMatchObject({ scale: { status: "verified", denominator: 50, view: { denominator: 50, aside: [views[1].box] } }, metres: [12.5] });
   });
 
-  it("measures a small view at its own scale, and leaves out one that has no usual scale", () => {
+  it("leaves a small view out, at a usual scale or not", () => {
     const small = { x0: 840, y0: 100, x1: 1090, y1: 400 };
     const plan = read(one, [{ box: PLAN, unitsPerMm: 50 }, { box: small, unitsPerMm: 100 }]);
-    expect(plan.metres.map(Number).sort((left, right) => left - right)).toEqual([5, 10]);
+    expect(plan.metres).toEqual([10, null]);
     const { scale, metres } = read(one, [{ box: PLAN, unitsPerMm: 50 }, { box: small, unitsPerMm: 125.6 * 0.88 }]);
     expect(scale.zones).toMatchObject([{ denominator: 50, status: "verified" }, { title: "Vue 2, échelle inhabituelle", denominator: 110.53, status: "no_dimension", unmeasured_networks: ["EF"] }]);
     expect(metres).toEqual([10, null]);

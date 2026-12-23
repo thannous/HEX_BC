@@ -1,5 +1,5 @@
 import { activeCalibrationChecks, calibrationPerimeter } from "@/lib/takeoff/vectors/calibration-check";
-import { pointScaleZone, pointsToMetres, pointsToGeometryMetres, segmentEntersBox, segmentScaleZone, type Point } from "@/lib/takeoff/vectors/geometry";
+import { boxContains, pointScaleZone, pointsToMetres, pointsToGeometryMetres, segmentEntersBox, segmentScaleZone, type Point } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { createPipeTraceIndex, type PipeTraceItem } from "@/lib/takeoff/vectors/pipe-trace";
 
@@ -20,6 +20,10 @@ function scaleForView(scale: Scale, zoneIndex?: number) {
   return { status: scale.status, denominator: scale.denominator };
 }
 
+/** Whether a line, in page points, starts in or enters a view the page's file draws at another scale than the plan. */
+export const entersViewAside = (scale: Scale, edges: readonly Segment[]) => Boolean(scale.view?.aside?.some((box) =>
+  edges.some(([x0, y0, x1, y1]) => boxContains(box, { x: x0, y: y0 }) || segmentEntersBox(x0, y0, x1, y1, box))));
+
 /** A route must stay inside its measured view and respect the currently effective dimension checks. */
 export function pipeTraceScaleUsable(scale: Scale, segments?: readonly Segment[], zoneIndex?: number) {
   const calibration = scale.calibration;
@@ -36,6 +40,8 @@ export function pipeTraceScaleUsable(scale: Scale, segments?: readonly Segment[]
       ({ x0: metres(x0), y0: metres(y0), x1: metres(x1), y1: metres(y1) }));
     if (segments.some(([x0, y0, x1, y1]) => segmentScaleZone(frames, { x0, y0, x1, y1 }) !== zoneIndex)) return false;
   }
+  // The plan's scale does not hold in a view its file draws at another one.
+  if (!zoneIndex && segments && entersViewAside(scale, segments.map((edge) => edge.map((value) => value / pointsToMetres(1, view.denominator)) as unknown as Segment))) return false;
   if (!calibration) return true;
   const zones = checks.flatMap(check => check.zone
     ? [{ consistent: check.comparison.consistent, box: calibrationPerimeter(check.zone, view.denominator) }]

@@ -1,7 +1,8 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, type PDFPage } from "pdf-lib";
 
 import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
-import { boxContains, textCentre, type Box, type Point } from "@/lib/takeoff/vectors/geometry";
+import { boxArea, boxContains, boxesOverlap, boxWithin, textCentre, type Box, type Point } from "@/lib/takeoff/vectors/geometry";
+import { CAD_VIEW_LIMIT } from "@/lib/takeoff/vectors/scale";
 
 // What a PDF printed by AutoCAD says beside its drawing, which a reading of the painted page leaves out:
 // - the texts in a stroke font (SHX): the page only draws their strokes, and each one has an annotation titled « AutoCAD
@@ -22,7 +23,7 @@ const TRACES = [SHX_TITLE, "/Measure", "/ObjStm"];
  * it): `work` counts every step a crafted file could multiply, a few nanoseconds each; the most crowded sheet known makes
  * 9 million. Past a limit the page keeps the texts it was extracted with.
  */
-const LIMITS = { annotations: 20_000, views: 200, textLength: 500, /** Points drawn in one frame; three times the longest note known. */ inkPoints: 50_000,
+const LIMITS = { annotations: 20_000, views: CAD_VIEW_LIMIT, textLength: 500, /** Points drawn in one frame; three times the longest note known. */ inkPoints: 50_000,
   /** With the page's own, as many as an extraction returns. */ texts: 50_000, work: 50_000_000 } as const;
 type Spend = (steps: number) => void;
 function budget(): Spend {
@@ -223,10 +224,12 @@ const letters = (text: string) => text.replace(/\s+/gu, "").toUpperCase();
 
 /** The stroke texts of a page that its own texts do not already write. */
 function shxTexts(annotations: readonly PDFDict[], toPage: (x: number, y: number) => Point, extraction: VectorPageExtraction): VectorText[] {
-  const spend = budget();
+  const spend = budget(), sheet = { x0: 0, y0: 0, x1: extraction.width, y1: extraction.height };
   const found = [...new Map(annotations.flatMap((annotation) => {
-    const str = textAt(annotation, "T", spend) === SHX_TITLE ? cadText(textAt(annotation, "Contents", spend) ?? "") : "", frame = str ? boxAt(annotation, "Rect", toPage) : null;
-    return frame ? [[JSON.stringify([str, frame]), { str, frame }] as const] : [];
+    const str = textAt(annotation, "T", spend) === SHX_TITLE ? cadText(textAt(annotation, "Contents", spend) ?? "") : "", drawn = str ? boxAt(annotation, "Rect", toPage) : null;
+    if (!drawn || !boxesOverlap(drawn, sheet)) return [];
+    const frame = { x0: Math.max(drawn.x0, sheet.x0), y0: Math.max(drawn.y0, sheet.y0), x1: Math.min(drawn.x1, sheet.x1), y1: Math.min(drawn.y1, sheet.y1) };
+    return [[JSON.stringify([str, frame]), { str, frame }] as const];
   })).values()];
   if (!found.length) return [];
   const inks = pathsIn(found.map(({ frame: { x0, y0, x1, y1 } }) => ({ x0: x0 + FRAME_BLANK_PT, y0: y0 + FRAME_BLANK_PT, x1: x1 - FRAME_BLANK_PT, y1: y1 - FRAME_BLANK_PT })), extraction, spend);
@@ -252,18 +255,32 @@ function partOf<T>(read: () => T[]): T[] {
   }
 }
 
-/** The views of a page, the sheet of paper itself (a millimetre for a millimetre) left out. */
-function viewsOf(page: PDFPage, userUnit: number, toPage: (x: number, y: number) => Point): CadView[] {
+/** A frame of the sheet of paper stands for a millimetre by a millimetre, a print « to fit » included. */
+const PAPER_FIT = 0.1;
+/** A frame may pass the edge of what holds it by this much. */
+const OUTSIDE_PT = 72;
+
+/**
+ * The views of a page, the frame of its sheet of paper left out: a frame of that scale holding another view, or half the
+ * page. A detail drawn in metres or centimetres has that scale too, and holds none. None at all when nothing says these
+ * are the views of this page as it is: AutoCAD writes those of every sheet published together on each of their pages, and
+ * a tool that resized the page left its frames behind.
+ */
+function viewsOf(page: PDFPage, { userUnit, width, height }: VectorPageExtraction, toPage: (x: number, y: number) => Point): CadView[] {
   const spend = budget();
-  return dictsOf(arrayAt(page.node, "VP"), LIMITS.views).flatMap((view) => {
+  const frames = dictsOf(arrayAt(page.node, "VP"), LIMITS.views).flatMap((view) => {
     const measure = view.lookup(PDFName.of("Measure")), box = boxAt(view, "BBox", toPage);
     const [scale] = measure instanceof PDFDict ? dictsOf(arrayAt(measure, "X"), 1) : [];
     const perPoint = scale?.lookup(PDFName.of("C"));
     // A named unit is a scale someone gave by hand in a PDF reader, not the frame of a drawing.
     if (!box || !(perPoint instanceof PDFNumber) || textAt(scale, "U", spend)?.trim()) return [];
     const unitsPerMm = perPoint.asNumber() / (MM_PER_UNIT * userUnit);
-    return unitsPerMm > 0 && Math.abs(unitsPerMm - 1) > 0.001 ? [{ box, unitsPerMm }] : [];
+    return unitsPerMm > 0 ? [{ box, unitsPerMm }] : [];
   });
+  const sheet = { x0: 0, y0: 0, x1: width, y1: height };
+  const papers = frames.filter((frame) => Math.abs(frame.unitsPerMm - 1) <= PAPER_FIT
+    && (2 * boxArea(frame.box) >= boxArea(sheet) || frames.some((other) => other !== frame && boxWithin(other.box, frame.box, OUTSIDE_PT))));
+  return papers.length > 1 || papers.some(({ box }) => !boxWithin(box, sheet, OUTSIDE_PT)) ? [] : frames.filter((frame) => frame !== papers[0]);
 }
 
 /** A page's extraction with what AutoCAD wrote beside the drawing; the same extraction when it wrote nothing. */
@@ -272,7 +289,7 @@ export async function withCadPage(bytes: Uint8Array, extraction: VectorPageExtra
   if (!document) return extraction;
   try {
     const page = document.getPage(extraction.page - 1), toPage = pageSpace(page, extraction);
-    const views = partOf(() => viewsOf(page, extraction.userUnit, toPage)), texts = partOf(() => shxTexts(dictsOf(arrayAt(page.node, "Annots"), LIMITS.annotations), toPage, extraction));
+    const views = partOf(() => viewsOf(page, extraction, toPage)), texts = partOf(() => shxTexts(dictsOf(arrayAt(page.node, "Annots"), LIMITS.annotations), toPage, extraction));
     return !views.length && !texts.length ? extraction
       : { ...extraction, ...(texts.length && { texts: [...extraction.texts, ...texts] }), ...(views.length && { views }) };
   } catch {

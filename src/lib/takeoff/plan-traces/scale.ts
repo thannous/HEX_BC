@@ -1,6 +1,6 @@
 import type { PlanTraceHandScale, PlanTraceMeasureShape } from "@/lib/takeoff/plan-traces/contracts";
 import { toPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
-import { pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
+import { entersViewAside, pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
 import { activeCalibrationChecks, calibrationPerimeter, surfaceScaleUsable } from "@/lib/takeoff/vectors/calibration-check";
 import { MM_PER_POINT, pointScaleZone, pointsToGeometryMetres, segmentEntersBox, segmentScaleZone, type Box } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -43,6 +43,7 @@ export const PLAN_TRACE_SCALE_REFUSALS = {
   crosses_zones: "Ce tracé traverse deux zones d’échelles différentes : mesurez chaque portion dans sa zone.",
   zone_unverified: "Cette zone n’a pas d’échelle vérifiée par une cote : posez l’échelle à la main sur une cote de cette zone.",
   excluded_view: "Cette zone est hors du métré. Vérifiez les cadres retenus pour cette page.",
+  other_view: "Cette vue est dessinée à une autre échelle que le plan : donnez-lui un cadre et une échelle avant de la mesurer.",
   page_contradicted: "Une cote contrôlée contredit l’échelle de cette page : corrigez la calibration avant de mesurer.",
   contradicted_here: "Une cote contrôlée contredit l’échelle à l’endroit de ce tracé : corrigez la calibration avant de mesurer ici.",
   outside_checked_zone: "Cette page porte plusieurs échelles : tracez entièrement dans une zone dont une cote a été contrôlée.",
@@ -203,6 +204,7 @@ function pageScaleFor(scale: PageScale, shape: PlanTraceMeasureShape, size: Plan
     const zone = scale.zones?.[zoneIndex];
     if (!zone) return refuse("unusable");
     if (excludedScaleView(scale.zones, zoneIndex)) return refuse("excluded_view");
+    if (zoneIndex === 0 && zoneOfEdges(frames, edges) === 0 && entersViewAside(scale, edges)) return refuse("other_view");
     if (pipeTraceScaleUsable(scale, inMetres(edges, zone.denominator), zoneIndex)) {
       return { usable: true, denominator: zone.denominator, provenance: { kind: "zone", title: zone.title } };
     }
@@ -218,6 +220,7 @@ function pageScaleFor(scale: PageScale, shape: PlanTraceMeasureShape, size: Plan
     if (scale.reason === "no_scale") return refuse("no_scale");
     return refuse("unverified");
   }
+  if (entersViewAside(scale, edgesInPoints(shape, size))) return refuse("other_view");
   const denominator = scale.denominator;
   const status = scale.status;
   if (shape.kind === "length") {
@@ -251,7 +254,7 @@ export function planTraceScale(input: { scale: PageScale | null; hand: PlanTrace
   const page = scale ? pageScaleFor(scale, shape, size) : refuse("no_reading");
   if (page.usable || !hand) return page;
   // A contradicted page is not a page without a scale: its calibration is to be corrected, not bypassed.
-  if (page.reason === "page_contradicted" || page.reason === "contradicted_here" || page.reason === "excluded_view") return page;
+  if (page.reason === "page_contradicted" || page.reason === "contradicted_here" || page.reason === "excluded_view" || page.reason === "other_view") return page;
   if (scale && severalScales(scale)) {
     if (scale.status !== "zoned" || page.reason !== "zone_unverified") return refuse("hand_several_scales");
     // Only a tracé wholly in one view gets here (a crossing is refused first): the dimension must lie in that view.

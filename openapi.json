@@ -76151,6 +76151,34 @@
                                 "denominator": {
                                   "type": "number",
                                   "exclusiveMinimum": 0
+                                },
+                                "aside": {
+                                  "maxItems": 200,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "x0": {
+                                        "type": "number"
+                                      },
+                                      "y0": {
+                                        "type": "number"
+                                      },
+                                      "x1": {
+                                        "type": "number"
+                                      },
+                                      "y1": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "x0",
+                                      "y0",
+                                      "x1",
+                                      "y1"
+                                    ],
+                                    "additionalProperties": false
+                                  }
                                 }
                               },
                               "required": [
@@ -77548,6 +77576,34 @@
                                   "denominator": {
                                     "type": "number",
                                     "exclusiveMinimum": 0
+                                  },
+                                  "aside": {
+                                    "maxItems": 200,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "x0": {
+                                          "type": "number"
+                                        },
+                                        "y0": {
+                                          "type": "number"
+                                        },
+                                        "x1": {
+                                          "type": "number"
+                                        },
+                                        "y1": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "x0",
+                                        "y0",
+                                        "x1",
+                                        "y1"
+                                      ],
+                                      "additionalProperties": false
+                                    }
                                   }
                                 },
                                 "required": [
@@ -79254,6 +79310,34 @@
                                   "denominator": {
                                     "type": "number",
                                     "exclusiveMinimum": 0
+                                  },
+                                  "aside": {
+                                    "maxItems": 200,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "x0": {
+                                          "type": "number"
+                                        },
+                                        "y0": {
+                                          "type": "number"
+                                        },
+                                        "x1": {
+                                          "type": "number"
+                                        },
+                                        "y1": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "x0",
+                                        "y0",
+                                        "x1",
+                                        "y1"
+                                      ],
+                                      "additionalProperties": false
+                                    }
                                   }
                                 },
                                 "required": [
@@ -176608,6 +176692,34 @@
                                 "denominator": {
                                   "type": "number",
                                   "exclusiveMinimum": 0
+                                },
+                                "aside": {
+                                  "maxItems": 200,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "x0": {
+                                        "type": "number"
+                                      },
+                                      "y0": {
+                                        "type": "number"
+                                      },
+                                      "x1": {
+                                        "type": "number"
+                                      },
+                                      "y1": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "x0",
+                                      "y0",
+                                      "x1",
+                                      "y1"
+                                    ],
+                                    "additionalProperties": false
+                                  }
                                 }
                               },
                               "required": [
