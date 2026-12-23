@@ -14,25 +14,8 @@ import type {
   TabularPdfDetectedTable,
 } from "@/lib/imports/tabular-pdf";
 
-type PdfTextItem = {
-  str: string;
-  transform: number[];
-  width: number;
-  height: number;
-  hasEOL: boolean;
-};
-
 type NativePdfLayout = { text: string; positions: (CellBounds[] | null)[][] };
 type PdfLayout = string | NativePdfLayout;
-
-type PdfTextContent = {
-  items: unknown[];
-};
-
-type LayoutLine = {
-  y: number;
-  items: PdfTextItem[];
-};
 
 const execFileAsync = promisify(execFile);
 const PDF_EXTRACTION_MAX_PAGES = 200;
@@ -42,6 +25,14 @@ const PDF_EXTRACTION_MAX_LAYOUT_BYTES = 5 * 1024 * 1024;
 const PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS = 20_000;
 const PDF_EXTRACTION_MAX_RAW_ITEM_CHARS = 20_000;
 const PDF_EXTRACTION_TIMEOUT_MS = 15_000;
+const PDF_EXTRACTION_LIMITS = {
+  maxPages: PDF_EXTRACTION_MAX_PAGES,
+  maxItemsPerPage: PDF_EXTRACTION_MAX_ITEMS_PER_PAGE,
+  maxTotalItems: PDF_EXTRACTION_MAX_TOTAL_ITEMS,
+  maxLayoutBytes: PDF_EXTRACTION_MAX_LAYOUT_BYTES,
+  maxRenderedLineChars: PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS,
+  maxRawItemChars: PDF_EXTRACTION_MAX_RAW_ITEM_CHARS,
+};
 
 const PDF_JS_WORKER_SCRIPT = String.raw`
 const { parentPort, workerData } = require("node:worker_threads");
@@ -399,31 +390,6 @@ extractLayoutText()
 
 class PdfExtractionBudgetError extends Error {}
 
-class PdfExtractionOutputBudget {
-  private consumedBytes = 0;
-
-  constructor(private readonly maxBytes: number) {}
-
-  reserveAscii(length: number) {
-    this.reserveBytes(length);
-  }
-
-  reserveText(value: string) {
-    this.reserveBytes(Buffer.byteLength(value, "utf8"));
-  }
-
-  private reserveBytes(length: number) {
-    if (
-      !Number.isSafeInteger(length) ||
-      length < 0 ||
-      this.consumedBytes + length > this.maxBytes
-    ) {
-      throw budgetError("Le texte extrait du PDF depasse la limite autorisee.");
-    }
-    this.consumedBytes += length;
-  }
-}
-
 function budgetError(message: string) {
   return new PdfExtractionBudgetError(message);
 }
@@ -593,244 +559,6 @@ function detectTablesOnPage(pageText: string, pageNumber: number, positions?: (C
   return detectedTables;
 }
 
-function asPdfTextItem(value: unknown): PdfTextItem | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  const candidate = value as Partial<PdfTextItem>;
-  if (
-    typeof candidate.str !== "string" ||
-    !Array.isArray(candidate.transform) ||
-    typeof candidate.width !== "number" ||
-    typeof candidate.height !== "number" ||
-    typeof candidate.hasEOL !== "boolean"
-  ) {
-    return null;
-  }
-
-  if (candidate.str.length > PDF_EXTRACTION_MAX_RAW_ITEM_CHARS) {
-    throw budgetError(
-      "Un élément texte du PDF depasse la taille maximale autorisee."
-    );
-  }
-
-  const transform = candidate.transform.map((entry) => Number(entry));
-  if (
-    transform.length < 6 ||
-    transform.some((entry) => !Number.isFinite(entry)) ||
-    !Number.isFinite(candidate.width) ||
-    !Number.isFinite(candidate.height)
-  ) {
-    return null;
-  }
-
-  return {
-    str: candidate.str.replace(/[\t\r\n\f\v]/gu, " "),
-    transform,
-    width: candidate.width,
-    height: candidate.height,
-    hasEOL: candidate.hasEOL,
-  };
-}
-
-function median(values: number[]) {
-  if (values.length === 0) {
-    return null;
-  }
-
-  const sorted = [...values].sort((left, right) => left - right);
-  const middle = Math.floor(sorted.length / 2);
-  if (sorted.length % 2 === 0) {
-    return (sorted[middle - 1] + sorted[middle]) / 2;
-  }
-  return sorted[middle] ?? null;
-}
-
-function estimateCharacterUnit(items: PdfTextItem[]) {
-  const units = items
-    .filter((item) => item.str.trim().length > 0 && item.width > 0)
-    .map((item) => item.width / item.str.length)
-    .filter((width) => Number.isFinite(width) && width > 0);
-
-  const medianUnit = median(units);
-  if (medianUnit === null) {
-    return 4;
-  }
-
-  return Math.min(Math.max(medianUnit * 0.9, 2.5), 12);
-}
-
-function getItemX(item: PdfTextItem) {
-  return Number(item.transform[4] ?? 0);
-}
-
-function getItemY(item: PdfTextItem) {
-  return Number(item.transform[5] ?? 0);
-}
-
-function buildLayoutLines(items: PdfTextItem[]) {
-  const sorted = [...items].sort((left, right) => {
-    const deltaY = getItemY(right) - getItemY(left);
-    if (Math.abs(deltaY) > 2) {
-      return deltaY;
-    }
-    return getItemX(left) - getItemX(right);
-  });
-
-  const lines: LayoutLine[] = [];
-
-  for (const item of sorted) {
-    const itemY = getItemY(item);
-    const existing = lines.at(-1);
-    if (existing) {
-      if (Math.abs(existing.y - itemY) <= 2) {
-        existing.items.push(item);
-        continue;
-      }
-    }
-
-    lines.push({
-      y: itemY,
-      items: [item],
-    });
-  }
-
-  return lines
-    .sort((left, right) => right.y - left.y)
-    .map((line) => ({
-      ...line,
-      items: line.items.sort((left, right) => getItemX(left) - getItemX(right)),
-    }));
-}
-
-function renderLayoutLine(
-  line: LayoutLine,
-  outputBudget: PdfExtractionOutputBudget
-) {
-  const positionedItems = line.items.filter(
-    (item) => item.str.length > 0 || item.hasEOL
-  );
-  if (positionedItems.length === 0) {
-    return "";
-  }
-
-  const firstTextItem = positionedItems.find((item) => item.str.length > 0);
-  if (!firstTextItem) {
-    return "";
-  }
-
-  const charUnit = estimateCharacterUnit(positionedItems);
-  const baseX = getItemX(firstTextItem);
-  let rightmostX = baseX;
-  let output = "";
-
-  for (const item of positionedItems) {
-    const itemX = getItemX(item);
-    const targetColumn = Math.max(0, Math.round((itemX - baseX) / charUnit));
-    if (targetColumn > PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS) {
-      throw budgetError("Une ligne du PDF depasse la largeur maximale autorisee.");
-    }
-
-    // Round the measured gap once. Rounding both positions can add a second
-    // space beside a single printed space and turn it into a column break.
-    const gap = Math.max(0, Math.round((itemX - rightmostX) / charUnit));
-    if (gap > 0) {
-      if (output.length + gap > PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS) {
-        throw budgetError("Une ligne du PDF depasse la largeur maximale autorisee.");
-      }
-      outputBudget.reserveAscii(gap);
-      output += " ".repeat(gap);
-    }
-
-    const renderedSpan = item.width > 0
-      ? Math.max(1, Math.round(item.width / charUnit))
-      : Math.max(1, item.str.length);
-    if (
-      renderedSpan > PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS ||
-      output.length + (item.str.trim().length === 0
-        ? renderedSpan
-        : item.str.length) > PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS
-    ) {
-      throw budgetError("Une ligne du PDF depasse la largeur maximale autorisee.");
-    }
-
-    if (item.str.trim().length === 0) {
-      outputBudget.reserveAscii(renderedSpan);
-      output += " ".repeat(renderedSpan);
-    } else {
-      outputBudget.reserveText(item.str);
-      output += item.str;
-    }
-
-    const measuredWidth = item.width > 0 ? item.width : renderedSpan * charUnit;
-    rightmostX = Math.max(rightmostX, itemX + measuredWidth);
-  }
-
-  return output.trimEnd();
-}
-
-function estimateLineUnit(lines: LayoutLine[]) {
-  const yGaps = lines
-    .slice(1)
-    .map((line, index) => lines[index].y - line.y)
-    .filter((gap) => Number.isFinite(gap) && gap > 0);
-  const medianGap = median(yGaps);
-  if (medianGap !== null) {
-    return Math.max(medianGap, 1);
-  }
-
-  const textHeights = lines
-    .flatMap((line) => line.items)
-    .map((item) => item.height)
-    .filter((height) => Number.isFinite(height) && height > 0);
-  const medianHeight = median(textHeights);
-  if (medianHeight !== null) {
-    return Math.max(medianHeight * 1.25, 1);
-  }
-
-  return 14;
-}
-
-function buildPageLayoutText(
-  content: PdfTextContent,
-  outputBudget = new PdfExtractionOutputBudget(PDF_EXTRACTION_MAX_LAYOUT_BYTES)
-) {
-  if (content.items.length > PDF_EXTRACTION_MAX_ITEMS_PER_PAGE) {
-    throw budgetError(
-      `Le PDF depasse ${PDF_EXTRACTION_MAX_ITEMS_PER_PAGE} éléments texte sur une page.`
-    );
-  }
-
-  const textItems = content.items
-    .map(asPdfTextItem)
-    .filter((item): item is PdfTextItem => item !== null);
-
-  const layoutLines = buildLayoutLines(textItems);
-  const lineUnit = estimateLineUnit(layoutLines);
-  let pageOutput = "";
-
-  layoutLines.forEach((line, index) => {
-    const renderedLine = renderLayoutLine(line, outputBudget);
-    pageOutput += renderedLine;
-    const nextLine = layoutLines[index + 1];
-    if (!nextLine) {
-      return;
-    }
-
-    const yGap = line.y - nextLine.y;
-    const blankLineCount = Math.max(
-      0,
-      Math.min(3, Math.round(yGap / lineUnit) - 1)
-    );
-    const separatorLength = 1 + blankLineCount;
-    outputBudget.reserveAscii(separatorLength);
-    pageOutput += "\n".repeat(separatorLength);
-  });
-
-  return pageOutput;
-}
-
 function getStandardFontDataUrl() {
   return `${join(
     process.cwd(),
@@ -874,14 +602,7 @@ async function createPdfJsWorker(fileBytes: ArrayBuffer): Promise<PdfJsWorker> {
       fileBytes,
       pdfJsModuleUrl,
       standardFontDataUrl: getStandardFontDataUrl(),
-      limits: {
-        maxPages: PDF_EXTRACTION_MAX_PAGES,
-        maxItemsPerPage: PDF_EXTRACTION_MAX_ITEMS_PER_PAGE,
-        maxTotalItems: PDF_EXTRACTION_MAX_TOTAL_ITEMS,
-        maxLayoutBytes: PDF_EXTRACTION_MAX_LAYOUT_BYTES,
-        maxRenderedLineChars: PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS,
-        maxRawItemChars: PDF_EXTRACTION_MAX_RAW_ITEM_CHARS,
-      },
+      limits: PDF_EXTRACTION_LIMITS,
     },
     transferList: [fileBytes],
   });
@@ -1131,12 +852,13 @@ export async function extractTabularPdfTablesFromFile(file: File) {
 }
 
 export const __testing__ = {
-  buildPageLayoutText,
   extractLayoutTextFromPdf,
   extractLayoutTextFromPdfWithPdftotext,
   getPdfJsModuleUrl,
   runPdfJsWorkerWithDeadline,
   waitWithinDeadline,
+  PDF_JS_WORKER_SCRIPT,
+  PDF_EXTRACTION_LIMITS,
   PDF_EXTRACTION_MAX_LAYOUT_BYTES,
   PDF_EXTRACTION_MAX_ITEMS_PER_PAGE,
   PDF_EXTRACTION_MAX_RAW_ITEM_CHARS,
