@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { productParamsSchema, uuidParamSchema } from "@/lib/http/request";
 import { parseQuantity } from "@/lib/numeric-input/parsers";
+import { foldText } from "@/lib/text/fold";
 
 export { describePackaging, packagingUnitLabel } from "@/lib/catalogue/packaging-display";
 
@@ -55,11 +56,7 @@ export function normalizePackagingLabel(label: string): string {
 
 /** What makes two packagings of an article the same: their label folded for case and accents, and their quantity. */
 export function packagingKey(label: string, quantity: number): string {
-  const folded = normalizePackagingLabel(label)
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
-  return `${folded}|${quantity}`;
+  return `${foldText(normalizePackagingLabel(label))}|${quantity}`;
 }
 
 const label = z

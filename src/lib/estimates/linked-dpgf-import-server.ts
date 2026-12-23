@@ -206,16 +206,11 @@ export async function importLinkedDpgfSourceIntoVersion(
   input: ImportLinkedDpgfSourceInput
 ): Promise<ImportLinkedDpgfSourceResult> {
   const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
+  const { supabase, tenantId } = context;
 
   const { version } = await getVersionAccessOrThrow(supabase, versionId, context);
   assertDraftStatus(version.status);
-  const lock = await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  const lock = await assertDraftLockOwnedByCurrentUser({ ...context, versionId });
 
   const marginMultiplier =
     typeof version.margin_multiplier === "number"

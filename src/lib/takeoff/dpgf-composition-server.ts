@@ -1,6 +1,5 @@
 import "server-only";
 
-import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { normalizeTakeoffComparisonItems, type TakeoffDpgfComparisonSource } from "@/lib/takeoff/dpgf-comparison-preparation";
 import {
@@ -9,7 +8,7 @@ import {
   type DpgfContribution,
 } from "@/lib/takeoff/dpgf-composition";
 import type { DpgfApplyComposition } from "@/lib/takeoff/dpgf-apply-quantities";
-import { TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { throwTakeoffDatabaseError as readFailed } from "@/lib/takeoff/errors";
 import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 
 // TI-682 lot D4: what each DPGF target of a version holds, read from the target itself (its policy) and the frozen
@@ -48,10 +47,6 @@ export type DpgfCompositions = {
 };
 
 type ItemRow = TakeoffDpgfComparisonSource & { job_id: string };
-
-function readFailed(error: unknown, message: string): never {
-  throw toTakeoffError(mapSupabaseError(error as never, message), { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false });
-}
 
 async function readItems(context: Context, ids: readonly string[]): Promise<ItemRow[]> {
   if (!ids.length) return [];

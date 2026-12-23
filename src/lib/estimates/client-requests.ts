@@ -141,21 +141,3 @@ export async function requestJson<T>(
     }
   );
 }
-
-export async function runEstimateEditorExternalMutation<T>(
-  versionId: string,
-  action: () => Promise<T>
-): Promise<T> {
-  if (!hasEstimateEditorMutationSession(versionId)) return action();
-  return runEstimateEditorMutation(versionId, undefined, async () => {
-    const identity = getEstimateEditorMutationIdentity(versionId);
-    if (identity) assertNoPendingEstimateBatch(identity);
-    const value = await action();
-    const version = parseVersionToken(await requestJsonUncoordinated<unknown>(
-      `/api/estimates/${versionId}`, { method: "GET" },
-      "Impossible de récupérer la version après l'action."
-    ));
-    if (!version) throw new Error("Impossible de récupérer le jeton de version.");
-    return { value, version, structural: true };
-  });
-}

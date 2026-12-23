@@ -206,34 +206,3 @@ export function CommandPalette() {
     </Dialog>
   );
 }
-
-// Optional trigger button for future toolbar integration
-export function CommandPaletteTrigger({
-  className,
-}: {
-  className?: string;
-}) {
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      className={cn("text-muted-foreground", className)}
-      onClick={() => {
-        // Simulate Ctrl+K to open the palette via the global listener
-        document.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            key: "k",
-            ctrlKey: true,
-            bubbles: true,
-          })
-        );
-      }}
-    >
-      <SearchIcon aria-hidden="true" />
-      Recherche rapide
-      <kbd className="ml-auto rounded-tag border border-border bg-muted px-2 py-1 text-micro font-medium">
-        Ctrl K
-      </kbd>
-    </Button>
-  );
-}

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { productReferenceConflicts } from "./product-reference-identity";
 import {
   DEFAULT_PRODUCT_REFERENCE_PATTERNS, REFERENCE_ABBREVIATION_TERMS, REFERENCE_NAMING_EXAMPLES,
   UNSAVED_PRODUCT_REFERENCE_NAMING, compactReferenceAbbreviations, explainProductReference,
@@ -176,16 +175,15 @@ describe("company product reference naming", () => {
     expect(productReferenceNamingSchema.safeParse({ ...ENABLED, prefixes: {} }).success).toBe(false);
   });
 
+  it("reads the grade and the connection from the material before the designation", () => {
+    expect(proposeProductReference(ENABLED, {
+      designation: "Tube Inox 316L soudé", material: "Inox 304L serti", dimensions: "DN65 — 76,1x3",
+    })).toBe("TUB-304L-DN65-ST-E3");
+  });
+
   it("gives no reference longer than a reference field holds", () => {
     const long = withTube(`TUB-${Array.from({ length: 4 }, () => "ABCDEFGHIJKLMNOP").join("-")}-{dimension}-{matiere}`);
     expect(productReferenceNamingSchema.safeParse(long).success).toBe(true);
     expect(explainProductReference(long, REFERENCE_NAMING_EXAMPLES.tube)).toEqual({ family: "tube", reference: null, missing: [] });
-  });
-
-  it("reads equivalent DN spellings as one article and names what tells two articles apart", () => {
-    const known = REFERENCE_NAMING_EXAMPLES.tube;
-    expect(productReferenceConflicts(known, { ...known, dimensions: "DN 50" })).toEqual([]);
-    expect(productReferenceConflicts(known, { ...known, material: "Inox 304L serti", dimensions: "DN65 — 76,1x3" }))
-      .toEqual(expect.arrayContaining(["Dimensions", "Nuance", "Raccordement", "Épaisseur"]));
   });
 });

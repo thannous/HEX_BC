@@ -53,10 +53,9 @@ function toAffaireContact(contact: CustomerContact): AffaireCustomerContact {
  */
 type SeenFiche = { customer: Customer; whole: boolean };
 
-/** Keeps a fiche seen; one known whole stays whole until a whole one replaces it. */
-function remember(seen: Map<string, SeenFiche>, entry: Customer, whole: boolean) {
-  if (!whole && seen.get(entry.id)?.whole) return;
-  seen.set(entry.id, { customer: entry, whole });
+/** Keeps a fiche seen whole. */
+function remember(seen: Map<string, SeenFiche>, entry: Customer) {
+  seen.set(entry.id, { customer: entry, whole: true });
 }
 
 /** The fiche as the affaire knows it before it is read: its name and, if chosen, its interlocutor. */
@@ -146,7 +145,7 @@ export function AffaireCustomerField({ value, onChange, inputId, onWritePending 
         .then((result) => {
           if (run !== searchRun.current) return;
           if (result.ok) {
-            for (const entry of result.value) remember(seen.current, entry, true);
+            for (const entry of result.value) remember(seen.current, entry);
             setResults(result.value);
             setSearchError(null);
           } else setSearchError(result.message);
@@ -165,7 +164,7 @@ export function AffaireCustomerField({ value, onChange, inputId, onWritePending 
     setReadError(null);
     void getCustomerAction({ customerId }).then((result) => {
       // Read whole, the fiche comes back whole if the field emptied in the meantime brings it back.
-      if (result.ok) remember(seen.current, result.value, true);
+      if (result.ok) remember(seen.current, result.value);
       const current = latest.current.value;
       if (current.customerId !== customerId) return;
       if (!result.ok) {
@@ -238,7 +237,7 @@ export function AffaireCustomerField({ value, onChange, inputId, onWritePending 
         setError(result.message);
         return;
       }
-      remember(seen.current, result.value, true);
+      remember(seen.current, result.value);
       setResults((current) => [result.value, ...current.filter((entry) => entry.id !== result.value.id)]);
       choose({ customer: result.value, whole: true });
     } catch {
@@ -252,7 +251,7 @@ export function AffaireCustomerField({ value, onChange, inputId, onWritePending 
   /** The fiche as the dialog saved it: its name and its interlocutors, the chosen one kept while it is still there. */
   const applyCustomer = (next: Customer) => {
     if (customer && customer.id === next.id && customer.name !== next.name) setRenames((count) => count + 1);
-    remember(seen.current, next, true);
+    remember(seen.current, next);
     setCustomer(next);
     setResults((current) => current.map((entry) => (entry.id === next.id ? next : entry)));
     const current = latest.current.value;
@@ -368,7 +367,7 @@ export function AffaireCustomerField({ value, onChange, inputId, onWritePending 
                     const result = await saveCustomerContactAction({ customerId: customer.id, ...draft });
                     if (!result.ok) return result.message;
                     const { customer: next, contactId: added } = result.value;
-                    remember(seen.current, next, true);
+                    remember(seen.current, next);
                     setCustomer(next);
                     setResults((rows) => [next, ...rows.filter((row) => row.id !== next.id)]);
                     onChange(selectionOf(next, added), "user");

@@ -82,7 +82,7 @@ describe("buildPageRoomSummary", () => {
     const summary = buildPageRoomSummary({
       page,
       surfaces: [usable, unusable],
-      surfaceLabels: [],
+      surfaceLabelsById: new Map(),
       savedRoomLabels: new Map(),
       savedRoomFinishTags: new Map(),
       newReports: new Map(),
@@ -111,7 +111,7 @@ describe("buildPageRoomSummary", () => {
     const summary = buildPageRoomSummary({
       page,
       surfaces: [deducted],
-      surfaceLabels: [],
+      surfaceLabelsById: new Map(),
       savedRoomLabels: new Map(),
       savedRoomFinishTags: new Map(),
       newReports: new Map(),
@@ -135,7 +135,7 @@ describe("buildPageRoomSummary", () => {
     const summary = buildPageRoomSummary({
       page,
       surfaces: [editable],
-      surfaceLabels: [],
+      surfaceLabelsById: new Map(),
       savedRoomLabels: new Map(),
       savedRoomFinishTags: new Map(),
       newReports: new Map(),
@@ -205,7 +205,7 @@ describe("buildPageRoomSummary", () => {
     const summary = buildPageRoomSummary({
       page,
       surfaces: [active, excludedAfterReload],
-      surfaceLabels: staleLabels,
+      surfaceLabelsById: new Map(staleLabels.map((line) => [line.id, line])),
       savedRoomLabels: new Map(),
       savedRoomFinishTags: new Map(),
       newReports: new Map(),
@@ -232,7 +232,7 @@ describe("buildPageRoomSummary", () => {
     const summaryForWorker = buildPageRoomSummary({
       page,
       surfaces: [workerSurface],
-      surfaceLabels: [...labels.values()],
+      surfaceLabelsById: labels,
       savedRoomLabels: new Map(),
       savedRoomFinishTags: new Map(),
       newReports: new Map(),
@@ -275,7 +275,7 @@ describe("buildPageRoomSummary", () => {
     const resizedSummary = buildPageRoomSummary({
       page: updatedReading!.pages[0]!,
       surfaces: [updatedItem],
-      surfaceLabels: [],
+      surfaceLabelsById: new Map(),
       savedRoomLabels: new Map(),
       savedRoomFinishTags: new Map(),
       newReports: staleEmptyCache,

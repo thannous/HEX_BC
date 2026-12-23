@@ -37,7 +37,7 @@ export async function duplicateSectionFromVersion(
   input?: DuplicateEstimateSectionInput
 ) {
   const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
+  const { supabase, tenantId } = context;
 
   const { data: sourceSectionData, error: sourceSectionError } = await supabase
     .from("estimate_items")
@@ -78,12 +78,7 @@ export async function duplicateSectionFromVersion(
   if (sourceIsV3 && !targetIsV3) throw estimateV3SectionCopyToHistoricalError();
 
   assertDraftStatus(targetVersion.status);
-  const targetLock = await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId: targetVersion.id,
-    userId,
-  });
+  const targetLock = await assertDraftLockOwnedByCurrentUser({ ...context, versionId: targetVersion.id });
 
   // The section and its descendants, by pages, pinned to the version read with its access: a partial or mixed read
   // would copy part of the section, or two states of it.
@@ -162,7 +157,7 @@ export async function importSectionsFromVersion(
   input: ImportEstimateSectionsInput
 ): Promise<ImportEstimateSectionsResult> {
   const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
+  const { supabase, tenantId } = context;
 
   const { version: targetVersion } = await getVersionAccessOrThrow(
     supabase,
@@ -173,12 +168,7 @@ export async function importSectionsFromVersion(
   // par la règle P-12 depuis une v1 (v3-section-copy.ts).
   const targetIsV3 = usesPerUnitLabor(resolveEstimateEngineVersion(targetVersion));
   assertDraftStatus(targetVersion.status);
-  const targetLock = await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId: targetVersion.id,
-    userId,
-  });
+  const targetLock = await assertDraftLockOwnedByCurrentUser({ ...context, versionId: targetVersion.id });
 
   const { version: sourceVersion } = await getVersionAccessOrThrow(
     supabase,

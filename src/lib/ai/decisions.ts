@@ -36,7 +36,6 @@ const questionSchema = z.discriminatedUnion("type", [
 ]);
 
 export type OpenAiDecisionQuestion = z.infer<typeof questionSchema>;
-export type OpenAiDecisionQuestionPart = z.infer<typeof partSchema>;
 /** `detail` (TI-704): how finely the model reads it; the provider's default without it. */
 export type OpenAiDecisionImage = { mimeType: "image/png" | "image/jpeg" | "image/webp"; data: string; detail?: "low" | "high" | "auto" };
 export type OpenAiDecisionsCapability = {

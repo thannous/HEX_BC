@@ -4,6 +4,7 @@ import * as React from "react"
 import * as ComboboxPrimitive from "@ui-sdk/react/combobox"
 import { CheckIcon, ChevronDownIcon, Loader2Icon, PlusIcon } from "lucide-react"
 
+import { foldText } from "@/lib/text/fold"
 import { cn } from "@/lib/utils"
 import { controlSizes, controlSurface, type ControlSize } from "@/components/ui/input"
 import { usePopupContainer } from "@/components/ui/popup-container"
@@ -80,10 +81,7 @@ type ComboboxMatchOptions = {
 }
 
 function normalizeSearch(value: string, { ignoreSpaces = false }: ComboboxMatchOptions = {}) {
-  const folded = value
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
+  const folded = foldText(value)
   return ignoreSpaces ? folded.replace(/\s+/g, "") : folded
 }
 

@@ -4,7 +4,6 @@ import {
   buildImportFlowStats,
   importRequiresPreview,
   normalizeMappedRowsForEstimateCreation,
-  parseLocalizedNumber,
   resolveImportLaborRole,
   sortValidImportFlowLines,
   type ValidImportFlowLine,
@@ -23,15 +22,6 @@ describe("import-flow helpers", () => {
       sourceMetadata: { dpgf_number: "08.01", row_index: 2 },
       title: "Lavabo", quantity: 3, puHtCents: 0,
     });
-  });
-
-  it("parses localized numbers in FR/EN formats", () => {
-    expect(parseLocalizedNumber("1 234,56")).toBe(1234.56);
-    expect(parseLocalizedNumber("1,234.56")).toBe(1234.56);
-    expect(parseLocalizedNumber("99.5")).toBe(99.5);
-    expect(parseLocalizedNumber("99,5")).toBe(99.5);
-    expect(parseLocalizedNumber("")).toBeNull();
-    expect(parseLocalizedNumber("abc")).toBeNull();
   });
 
   it("normalizes mapped rows into valid and invalid estimate lines", () => {

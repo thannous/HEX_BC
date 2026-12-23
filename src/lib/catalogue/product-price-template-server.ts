@@ -18,6 +18,7 @@ import { matchSupplyTypeByName } from "@/lib/catalogue/supply-types";
 import { listSupplyTypes } from "@/lib/catalogue/supply-types-server";
 import { CatalogueApiError, asCatalogueError } from "@/lib/catalogue/server";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { foldWords } from "@/lib/text/fold";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type RuntimeSupabase = SupabaseClient<any>;
@@ -194,15 +195,6 @@ async function compareSupplierPrices(supabase: RuntimeSupabase, tenantId: string
 
 export type ProductPriceTemplateImportResult = ProductPriceTemplateImportSummary;
 
-function normalizedSupplierName(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("fr-FR")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
 function buildUniqueLookup<T>(
   items: T[],
   valueOf: (item: T) => string | null,
@@ -371,7 +363,7 @@ async function planProductPriceTemplate(input: ProductPriceTemplateImportInput) 
   const supplierLookup = buildUniqueLookup(
     existingSuppliers,
     (supplier) => supplier.name,
-    normalizedSupplierName
+    foldWords
   );
   const incomingProductLookup = buildUniqueLookup(
     input.products,
@@ -386,7 +378,7 @@ async function planProductPriceTemplate(input: ProductPriceTemplateImportInput) 
   }));
   /** The supplier's own name first, so a file that already resolves keeps the same supplier; then its alias. */
   const resolveSupplier = (name: string): ExistingSupplier | "ambiguous" | null => {
-    const token = normalizedSupplierName(name);
+    const token = foldWords(name);
     if (!supplierLookup.ambiguous.has(token)) {
       const named = supplierLookup.values.get(token);
       if (named) return named;

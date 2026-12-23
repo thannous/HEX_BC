@@ -3,15 +3,10 @@ import { NextResponse } from "next/server";
 
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { jsonApiError } from "@/lib/http/api-response";
-import {
-  canWritePurchaseOrders,
-  getAccessiblePurchaseOrderOrNull,
-} from "@/lib/purchase-orders/access";
-import type { OrderStatus } from "@/lib/purchase-orders/lifecycle";
+import { DEVIS_LINK_SECONDS } from "@/lib/purchase-orders/devis-links-server";
 import { toDevisResponseItem } from "@/lib/purchase-orders/devis-response";
+import { readWritablePurchaseOrder } from "@/lib/purchase-orders/writable-order-server";
 import { DEVIS_BUCKET } from "@/lib/storage/buckets";
-
-const SIGNED_URL_TTL_SECONDS = 60 * 10;
 
 export async function PATCH(
   request: Request,
@@ -25,7 +20,7 @@ export async function PATCH(
     return jsonApiError(error);
   }
 
-  const { supabase, userId, tenantId } = context;
+  const { supabase } = context;
 
   let payload: { name?: string };
   try {
@@ -42,32 +37,8 @@ export async function PATCH(
     );
   }
 
-  const order = await getAccessiblePurchaseOrderOrNull<{
-    id: string;
-    tenant_id: string;
-    status: OrderStatus;
-  }>(supabase, id, "id, tenant_id, status");
-
-  if (!order) {
-    return NextResponse.json(
-      { error: "Bon de commande introuvable." },
-      { status: 404 }
-    );
-  }
-
-  if (order.tenant_id !== tenantId) {
-    return NextResponse.json(
-      { error: "Bon de commande introuvable." },
-      { status: 404 }
-    );
-  }
-
-  if (!(await canWritePurchaseOrders(supabase, userId, order.tenant_id))) {
-    return NextResponse.json(
-      { error: "Cette action est réservée aux administrateurs et aux chiffreurs." },
-      { status: 403 }
-    );
-  }
+  const { order, response } = await readWritablePurchaseOrder(context, id);
+  if (response) return response;
 
   if (order.status === "canceled") {
     return NextResponse.json(
@@ -95,7 +66,7 @@ export async function PATCH(
 
   const { data: signedData } = await supabase.storage
     .from(DEVIS_BUCKET)
-    .createSignedUrl(updated.storage_path, SIGNED_URL_TTL_SECONDS);
+    .createSignedUrl(updated.storage_path, DEVIS_LINK_SECONDS);
 
   const item = toDevisResponseItem(updated, await browserStorageUrl(signedData?.signedUrl ?? null));
 
@@ -114,34 +85,10 @@ export async function DELETE(
     return jsonApiError(error);
   }
 
-  const { supabase, userId, tenantId } = context;
+  const { supabase } = context;
 
-  const order = await getAccessiblePurchaseOrderOrNull<{
-    id: string;
-    tenant_id: string;
-    status: OrderStatus;
-  }>(supabase, id, "id, tenant_id, status");
-
-  if (!order) {
-    return NextResponse.json(
-      { error: "Bon de commande introuvable." },
-      { status: 404 }
-    );
-  }
-
-  if (order.tenant_id !== tenantId) {
-    return NextResponse.json(
-      { error: "Bon de commande introuvable." },
-      { status: 404 }
-    );
-  }
-
-  if (!(await canWritePurchaseOrders(supabase, userId, order.tenant_id))) {
-    return NextResponse.json(
-      { error: "Cette action est réservée aux administrateurs et aux chiffreurs." },
-      { status: 403 }
-    );
-  }
+  const { order, response } = await readWritablePurchaseOrder(context, id);
+  if (response) return response;
 
   if (order.status === "canceled") {
     return NextResponse.json(

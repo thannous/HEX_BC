@@ -9,6 +9,7 @@ import {
   type EstimateBreakdown,
   type EstimateItemRecord,
   type EstimateTotals,
+  type MarginMode,
   type SectionTotals,
 } from "@/lib/estimate-calculations";
 import { type CalcEngineVersion } from "@/lib/estimates/engine/capabilities";
@@ -47,7 +48,6 @@ type CachedEditorSectionTotalsEntry = {
   effectiveDiscountCents: number;
   marginMultiplier: number;
   taxRateBp: number;
-  calcEngineVersion: CalcEngineVersion;
   isLaborSplitEnabled: boolean;
   laborRateById: Map<string, number>;
   laborRateAtelierById: Map<string, number>;
@@ -139,7 +139,6 @@ function createCachedEditorSectionTotalsEntry(input: {
   itemCount: number;
   breakdown: EstimateBreakdown;
   settings: EstimateCalculationSettings;
-  calcEngineVersion: CalcEngineVersion;
   isLaborSplitEnabled: boolean;
   laborRateById: Map<string, number>;
   laborRateAtelierById: Map<string, number>;
@@ -151,7 +150,6 @@ function createCachedEditorSectionTotalsEntry(input: {
     effectiveDiscountCents: input.breakdown.totals.discountCents,
     marginMultiplier: input.settings.margin_multiplier,
     taxRateBp: input.settings.tax_rate_bp,
-    calcEngineVersion: input.calcEngineVersion,
     isLaborSplitEnabled: input.isLaborSplitEnabled,
     laborRateById: input.laborRateById,
     laborRateAtelierById: input.laborRateAtelierById,
@@ -164,12 +162,11 @@ function createCachedEditorSectionTotalsEntry(input: {
  * the exact same immutable `items` snapshot and calculation parameters.
  */
 export function getCachedEditorSectionTotals(
-  input: ComputeAllSectionTotalsInput
+  input: ComputeAllSectionTotalsInput & { marginMode: MarginMode }
 ): Map<string, SectionTotals> | null {
   if (input.useStoredLineAmounts || input.marginMode === "tiered") return null;
   const entry = cachedEditorSectionTotals.get(input.items);
   if (!entry || entry.itemCount !== input.items.length) return null;
-  if (entry.calcEngineVersion !== input.calcEngineVersion) return null;
   if (entry.isLaborSplitEnabled !== input.isLaborSplitEnabled) return null;
   if (!Object.is(entry.marginMultiplier, input.marginMultiplier)) return null;
   if (!areRateMapsEqual(entry.laborRateById, input.laborRateById)) return null;
@@ -454,7 +451,6 @@ export function useEstimateEditorCalculation(
       itemCount: items.length,
       breakdown,
       settings: calculationSettings,
-      calcEngineVersion,
       isLaborSplitEnabled,
       laborRateById,
       laborRateAtelierById,
@@ -493,13 +489,7 @@ export function useEstimateEditorCalculation(
       discountCents: calculationSettings.discount_cents,
       laborRateById,
       isLaborSplitEnabled,
-      laborRateAtelierById,
-      laborRateChantierById,
-      marginTiers: calculationSettings.margin_tiers ?? [],
-      roundingMode: calculationSettings.rounding_mode,
-      roundingStepCents: calculationSettings.rounding_step_cents,
       calcEngineVersion,
-      vatReverseCharge: calculationSettings.contractor_role === "subcontractor",
     });
   }, [
     calculationBreakdown,
@@ -509,9 +499,7 @@ export function useEstimateEditorCalculation(
     isReadOnly,
     isV3,
     items,
-    laborRateAtelierById,
     laborRateById,
-    laborRateChantierById,
     version,
   ]);
 

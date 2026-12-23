@@ -25,11 +25,9 @@ import type { SpreadsheetCellProps, SpreadsheetEditorProps } from "@/hooks/useSp
 import type { EstimateV3LineResult } from "@/lib/estimates/engine-v3";
 import {
   ESTIMATE_V3_PRICING_STATUS_OPTIONS,
-  findEstimateV3Line,
   formatEstimateV3TaxRate,
   formatEstimateV3UnitLabel,
   isEstimateV3PricingStatus,
-  readEstimateV3LineMargin,
   resolveEstimateV3TaxRateOptions,
   resolveEstimateV3UnitInput,
   type EstimateV3GridModel,
@@ -342,14 +340,6 @@ function useEstimateV3LineStateConfig(): V3LineStateConfig {
 /** Ligne calculée par le moteur pour un élément de la grille, ou nulle (référence stable si inchangée). */
 export function useEstimateV3Line(itemId: string): EstimateV3LineResult | null {
   return useEstimateV3StoreSelector((store) => store.getLine(itemId), null);
-}
-
-/**
- * « Deboursé sec », « Marge € », « Marque % » d'une ligne v3, lus dans le moteur (revue de 2.6, F26-24) : jamais la
- * formule v1 de `computeEstimateLineMargin`, qui prenait le net comme vente et les taux atelier/chantier du rôle.
- */
-export function readEstimateV3GridLineMargin(grid: EstimateV3GridModel, itemId: string) {
-  return readEstimateV3LineMargin(findEstimateV3Line(grid.lines, itemId));
 }
 
 type PatchItem = (itemId: string, patch: ItemPatch, options?: { persist?: boolean }) => void;

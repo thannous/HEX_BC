@@ -28,8 +28,6 @@ import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
 import {
   assertDraftLockOwnedByCurrentUser,
   assertDraftStatus,
-  getVersionAccessOrThrow,
-  type VersionAccessQuery,
 } from "@/lib/estimates/server-context";
 import type { Database, Json } from "@/types/database";
 
@@ -48,21 +46,21 @@ import {
   generateEstimateStructureDraftSchema,
 } from "./schemas";
 import { assertCanWriteEstimateWorkflows } from "./write-access";
-import { getConfidenceLabel, pickStringArray, toJson } from "@/lib/estimates/draft-ai-shared";
+import {
+  getConfidenceLabel,
+  getDraftVersionAccessOrThrow,
+  pickStringArray,
+  toJson,
+  type DraftProjectAccess,
+  type DraftVersionAccessRow,
+} from "@/lib/estimates/draft-ai-shared";
 import { keepTakeoffProvision } from "@/lib/estimates/takeoff-provision";
-import { toNonEmptyString } from "@/lib/value-guards";
-import { normalizeSectionTitleKey } from "@/lib/estimates/estimate-structure-draft";
+import { asRecord, toNonEmptyString } from "@/lib/value-guards";
+import { isAssemblyOnlyWeakSignalMode, normalizeSectionTitleKey } from "@/lib/estimates/estimate-structure-draft";
 
 type Supabase = SupabaseClient<Database>;
 type JsonRecord = Record<string, unknown>;
-type EstimateProjectRow = Database["public"]["Tables"]["estimate_projects"]["Row"];
-type EstimateVersionRow = Database["public"]["Tables"]["estimate_versions"]["Row"];
 type EstimateItemRow = Database["public"]["Tables"]["estimate_items"]["Row"] & {
-  source_provider?: string | null;
-  source_job_id?: string | null;
-  source_file_name?: string | null;
-  source_page?: number | null;
-  source_metadata?: Json | null;
   source_extracted_at?: string | null;
 };
 type EstimateStructureDraftRow =
@@ -73,8 +71,6 @@ type EstimateStructureDraftNodeInsert =
   Database["public"]["Tables"]["estimate_structure_draft_nodes"]["Insert"];
 type EstimateStructureDraftApplicationInsert =
   Database["public"]["Tables"]["estimate_structure_draft_applications"]["Insert"];
-type EstimateStructureDraftApplyRpcResult =
-  Database["public"]["Functions"]["apply_estimate_structure_draft"]["Returns"][number];
 type GenerateEstimateStructureDraftInput = z.infer<
   typeof generateEstimateStructureDraftSchema
 >;
@@ -92,18 +88,6 @@ type EstimateStructureDraftApplyMode = z.infer<
 >;
 type EstimateStructureDraftSourceKind = z.infer<
   typeof estimateStructureDraftSourceKindSchema
->;
-
-type EmbeddedProjectAccess = Pick<
-  EstimateProjectRow,
-  | "id"
-  | "tenant_id"
-  | "user_id"
-  | "name"
-  | "reference"
-  | "client_name"
-  | "notes"
-  | "is_archived"
 >;
 
 type AffaireBriefRow = {
@@ -135,19 +119,6 @@ type AffaireIntakeDocumentRow = {
   classification_status: string;
   document_priority: string | null;
   extracted_metadata: Json | null;
-};
-
-type VersionAccessRow = Pick<
-  EstimateVersionRow,
-  | "id"
-  | "project_id"
-  | "status"
-  | "margin_multiplier"
-  | "tax_rate_bp"
-  | "updated_at"
-  | "calc_engine_version"
-> & {
-  estimate_projects: EmbeddedProjectAccess | EmbeddedProjectAccess[] | null;
 };
 
 export type EstimateStructureDraftSourceSummary = {
@@ -358,12 +329,6 @@ const EstimateStructureGeminiExchangeSchema = z.object({
   roots: z.array(EstimateStructureGeminiNodeSchema).min(1).max(24),
 });
 
-const STRUCTURE_DRAFT_VERSION_ACCESS: VersionAccessQuery = {
-  mode: "owner_or_admin_on_active_project",
-  versionColumns: "id, project_id, status, margin_multiplier, tax_rate_bp, updated_at, calc_engine_version",
-  projectColumns: "name, reference, client_name, notes",
-};
-
 async function fetchEstimateVersionToken(input: {
   supabase: Supabase;
   tenantId: string;
@@ -390,10 +355,6 @@ async function fetchEstimateVersionToken(input: {
 function clampConfidence(value: number) {
   if (!Number.isFinite(value)) return 0.35;
   return Math.max(0, Math.min(1, Number(value)));
-}
-
-function pickAffaireBriefTextArray(value: unknown, limit: number) {
-  return pickStringArray(value).slice(0, limit);
 }
 
 function normalizeEvidenceEntries(value: unknown): EstimateStructureDraftEvidenceEntry[] {
@@ -482,17 +443,7 @@ function normalizeSourceSummaries(
 }
 
 function normalizeDraftSummary(value: unknown): EstimateStructureDraftSummary {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return {
-      root_count: 0,
-      new_count: 0,
-      merge_count: 0,
-      duplicate_count: 0,
-      low_confidence_count: 0,
-    };
-  }
-
-  const record = value as JsonRecord;
+  const record = asRecord(value) ?? {};
   const toCount = (field: string) => {
     const candidate = record[field];
     if (typeof candidate === "number" && Number.isFinite(candidate)) {
@@ -530,25 +481,9 @@ function flattenDraftNodes(
 ): EstimateStructureDraftNodePayloadFlat[] {
   const flattened: EstimateStructureDraftNodePayloadFlat[] = [];
 
-  const visit = (node: EstimateStructureDraftNodePayload) => {
-    flattened.push({
-      id: node.id,
-      parent_id: node.parent_id,
-      order_index: node.order_index,
-      hierarchy_level: node.hierarchy_level,
-      label: node.label,
-      normalized_label: node.normalized_label,
-      confidence: node.confidence,
-      confidence_label: node.confidence_label,
-      default_action: node.default_action,
-      duplicate_match_item_id: node.duplicate_match_item_id,
-      duplicate_match_path: node.duplicate_match_path,
-      provenance: node.provenance,
-      facts: node.facts,
-      hypotheses: node.hypotheses,
-      inferences: node.inferences,
-    });
-    node.children.forEach(visit);
+  const visit = ({ children, ...flat }: EstimateStructureDraftNodePayload) => {
+    flattened.push(flat);
+    children.forEach(visit);
   };
 
   nodes.forEach(visit);
@@ -602,7 +537,7 @@ function rebuildDraftNodes(
 }
 
 function buildExistingSections(
-  items: EstimateItemRow[]
+  items: Pick<EstimateItemRow, "id" | "parent_id" | "item_type" | "position" | "title">[]
 ): MutableExistingSection[] {
   const sections = items
     .filter((item) => item.item_type === "section")
@@ -616,34 +551,20 @@ function buildExistingSections(
       path: toNonEmptyString(item.title) ?? "Section",
     }));
 
-  const byParent = new Map<string, MutableExistingSection[]>();
-  sections.forEach((section) => {
-    const key = section.parent_id ?? ROOT_PARENT_KEY;
-    const current = byParent.get(key);
-    if (current) {
-      current.push(section);
-      return;
-    }
-
-    byParent.set(key, [section]);
-  });
-
+  const byParent = buildExistingSectionsByParent(sections);
   const visit = (
     parentId: string | null,
     level: number,
     parentPath: string | null
   ) => {
     const key = parentId ?? ROOT_PARENT_KEY;
-    const siblings = byParent.get(key) ?? [];
-    siblings
-      .sort((left, right) => left.position - right.position)
-      .forEach((section) => {
-        const label = toNonEmptyString(section.title) ?? "Section";
-        section.hierarchy_level = level;
-        section.path = parentPath ? `${parentPath} > ${label}` : label;
-        section.normalized_label = normalizeSectionTitleKey(label);
-        visit(section.id, level + 1, section.path);
-      });
+    byParent.get(key)?.forEach((section) => {
+      const label = toNonEmptyString(section.title) ?? "Section";
+      section.hierarchy_level = level;
+      section.path = parentPath ? `${parentPath} > ${label}` : label;
+      section.normalized_label = normalizeSectionTitleKey(label);
+      visit(section.id, level + 1, section.path);
+    });
   };
 
   visit(null, 1, null);
@@ -781,39 +702,10 @@ function buildPromptSources(
     }));
 }
 
-const ESTIMATE_STRUCTURE_STRONG_SIGNAL_SOURCE_KINDS = new Set<
-  EstimateStructureDraftSourceKind
->([
-  "linked_dpgf",
-  "primary_cctp",
-  "historical_versions",
-  "template_library",
-  "project_notes",
-  "confirmed_brief",
-]);
-
 const ESTIMATE_STRUCTURE_WEAK_SIGNAL_HYPOTHESIS =
   "Contexte pauvre: suggestion derivee surtout de la bibliotheque d'ouvrages, à confirmer humainement.";
 const ESTIMATE_STRUCTURE_WEAK_SIGNAL_INFERENCE =
   "Aucune source métier forte ne rend ce lot defendable par défaut dans cette preview.";
-
-export function isAssemblyOnlyWeakSignalMode(
-  sourceSummaries: EstimateStructureDraftSourceSummary[]
-) {
-  const usedKinds = sourceSummaries
-    .filter((source) => source.used)
-    .map((source) => source.kind);
-
-  if (usedKinds.length === 0) {
-    return false;
-  }
-
-  const hasStrongUsedSource = usedKinds.some((kind) =>
-    ESTIMATE_STRUCTURE_STRONG_SIGNAL_SOURCE_KINDS.has(kind)
-  );
-
-  return !hasStrongUsedSource && usedKinds.every((kind) => kind === "assembly_library");
-}
 
 function appendDistinctEntry(entries: string[], entry: string) {
   if (entries.includes(entry)) {
@@ -913,20 +805,30 @@ function buildHeuristicNodes(
     });
   });
 
+  const weightOf = (candidate: CandidateNode) =>
+    candidate.entries.reduce((sum, entry) => sum + entry.weight, 0);
+  const topCandidates = (candidates: Map<string, CandidateNode>) =>
+    Array.from(candidates.values())
+      .sort(
+        (left, right) =>
+          weightOf(right) - weightOf(left) || left.label.localeCompare(right.label, "fr")
+      )
+      .slice(0, ESTIMATE_STRUCTURE_MAX_CHILDREN);
+
   const toNodePayload = (
     candidate: CandidateNode,
     hierarchyLevel: number,
     parentId: string | null,
     orderIndex: number
   ): EstimateStructureDraftNodePayload => {
+    const id = randomUUID();
     const distinctKinds = new Set(candidate.entries.map((entry) => entry.kind)).size;
-    const totalWeight = candidate.entries.reduce((sum, entry) => sum + entry.weight, 0);
     const confidence = clampConfidence(
       Math.min(
         0.92,
         0.35 +
           distinctKinds * 0.16 +
-          Math.min(0.25, totalWeight / 20) +
+          Math.min(0.25, weightOf(candidate) / 20) +
           (hierarchyLevel === 1 ? 0.08 : 0)
       )
     );
@@ -960,23 +862,12 @@ function buildHeuristicNodes(
       ).values()
     ).slice(0, 5);
 
-    const children = Array.from(candidate.children.values())
-      .sort((left, right) => {
-        const leftWeight = left.entries.reduce((sum, entry) => sum + entry.weight, 0);
-        const rightWeight = right.entries.reduce((sum, entry) => sum + entry.weight, 0);
-        if (leftWeight !== rightWeight) {
-          return rightWeight - leftWeight;
-        }
-
-        return left.label.localeCompare(right.label, "fr");
-      })
-      .slice(0, ESTIMATE_STRUCTURE_MAX_CHILDREN)
-      .map((child, index) =>
-        toNodePayload(child, hierarchyLevel + 1, null, index)
-      );
+    const children = topCandidates(candidate.children).map((child, index) =>
+      toNodePayload(child, hierarchyLevel + 1, id, index)
+    );
 
     return {
-      id: randomUUID(),
+      id,
       parent_id: parentId,
       order_index: orderIndex,
       hierarchy_level: hierarchyLevel,
@@ -998,40 +889,7 @@ function buildHeuristicNodes(
     };
   };
 
-  return Array.from(roots.values())
-    .sort((left, right) => {
-      const leftWeight = left.entries.reduce((sum, entry) => sum + entry.weight, 0);
-      const rightWeight = right.entries.reduce((sum, entry) => sum + entry.weight, 0);
-      if (leftWeight !== rightWeight) {
-        return rightWeight - leftWeight;
-      }
-
-      return left.label.localeCompare(right.label, "fr");
-    })
-    .slice(0, ESTIMATE_STRUCTURE_MAX_CHILDREN)
-    .map((candidate, index) => toNodePayload(candidate, 1, null, index))
-    .map((node) => assignParentIds(node, null));
-}
-
-function assignParentIds(
-  node: EstimateStructureDraftNodePayload,
-  parentId: string | null
-): EstimateStructureDraftNodePayload {
-  const assignedId = randomUUID();
-  return {
-    ...node,
-    id: assignedId,
-    parent_id: parentId,
-    children: node.children.map((child, index) =>
-      assignParentIds(
-        {
-          ...child,
-          order_index: index,
-        },
-        assignedId
-      )
-    ),
-  };
+  return topCandidates(roots).map((candidate, index) => toNodePayload(candidate, 1, null, index));
 }
 
 function buildHeuristicLookup(
@@ -1265,7 +1123,7 @@ type HistorySectionRow = {
   id: string;
   version_id: string;
   parent_id: string | null;
-  item_type: string;
+  item_type: EstimateItemRow["item_type"];
   title: string;
   position: number;
 };
@@ -1274,7 +1132,7 @@ type TemplateSectionRow = {
   id: string;
   template_id: string;
   parent_id: string | null;
-  item_type: string;
+  item_type: EstimateItemRow["item_type"];
   title: string;
   position: number;
 };
@@ -1380,22 +1238,18 @@ async function loadHistoryAndTemplateSectionsWithImportRows(input: {
     templateItemsResult,
     linkedImportRows,
   ] = await Promise.all([
-    historyVersionIds.length > 0
-      ? readAllRowsInChunks(historyVersionIds, (pageIds) => supabase
-          .from("estimate_items")
-          .select("id, version_id, parent_id, item_type, title, position", { count: "exact" })
-          .eq("tenant_id", tenantId)
-          .eq("item_type", "section")
-          .in("version_id", pageIds))
-      : Promise.resolve({ data: [], error: null }),
-    templateIds.length > 0
-      ? readAllRowsInChunks(templateIds, (pageIds) => supabase
-          .from("estimate_template_items")
-          .select("id, template_id, parent_id, item_type, title, position", { count: "exact" })
-          .eq("tenant_id", tenantId)
-          .eq("item_type", "section")
-          .in("template_id", pageIds))
-      : Promise.resolve({ data: [], error: null }),
+    readAllRowsInChunks(historyVersionIds, (pageIds) => supabase
+      .from("estimate_items")
+      .select("id, version_id, parent_id, item_type, title, position", { count: "exact" })
+      .eq("tenant_id", tenantId)
+      .eq("item_type", "section")
+      .in("version_id", pageIds)),
+    readAllRowsInChunks(templateIds, (pageIds) => supabase
+      .from("estimate_template_items")
+      .select("id, template_id, parent_id, item_type, title, position", { count: "exact" })
+      .eq("tenant_id", tenantId)
+      .eq("item_type", "section")
+      .in("template_id", pageIds)),
     latestLinkedImport
       ? fetchMappedRowsForImport({
           supabase,
@@ -1405,13 +1259,13 @@ async function loadHistoryAndTemplateSectionsWithImportRows(input: {
       : Promise.resolve([]),
   ]);
 
-  if ("error" in historyItemsResult && historyItemsResult.error) {
+  if (historyItemsResult.error) {
     throw mapSupabaseError(
       historyItemsResult.error,
       "Impossible de charger les sections historiques."
     );
   }
-  if ("error" in templateItemsResult && templateItemsResult.error) {
+  if (templateItemsResult.error) {
     throw mapSupabaseError(
       templateItemsResult.error,
       "Impossible de charger les sections templates."
@@ -1425,19 +1279,19 @@ async function loadHistoryAndTemplateSectionsWithImportRows(input: {
   };
 }
 
-function groupSectionsByOwner<T extends { id: string }>(
+function groupSectionsByOwner<T>(
   items: T[],
   ownerId: (item: T) => string
 ) {
-  const itemsByOwner = new Map<string, EstimateItemRow[]>();
+  const itemsByOwner = new Map<string, T[]>();
   items.forEach((item) => {
     const current = itemsByOwner.get(ownerId(item));
     if (current) {
-      current.push(item as unknown as EstimateItemRow);
+      current.push(item);
       return;
     }
 
-    itemsByOwner.set(ownerId(item), [item as unknown as EstimateItemRow]);
+    itemsByOwner.set(ownerId(item), [item]);
   });
   return itemsByOwner;
 }
@@ -1445,7 +1299,7 @@ function groupSectionsByOwner<T extends { id: string }>(
 function buildLinkedDpgfSource(input: {
   latestLinkedImport: LinkedDpgfImport | null;
   linkedImportRows: Awaited<ReturnType<typeof fetchMappedRowsForImport>>;
-  version: VersionAccessRow;
+  version: DraftVersionAccessRow;
 }): StructureDraftSource {
   const { latestLinkedImport, linkedImportRows, version } = input;
   if (!latestLinkedImport) {
@@ -1693,7 +1547,7 @@ function buildPrimaryCctpSource(input: {
     briefDraft: confirmedBrief
       ? {
           status: "confirme",
-          lots: briefLotLabels(pickAffaireBriefTextArray(confirmedBrief.lots, 20)),
+          lots: briefLotLabels(pickStringArray(confirmedBrief.lots, 20)),
         }
       : null,
     documents: cctpDocuments.map((document) => ({
@@ -1794,7 +1648,7 @@ function buildConfirmedBriefEntries(
   pushBriefEntry("summary", 0, confirmedBrief.summary);
   pushBriefEntry("project_object", 0, confirmedBrief.project_object);
   CONFIRMED_BRIEF_LIST_BLOCKS.forEach(({ blockKey, limit }) => {
-    pickAffaireBriefTextArray(confirmedBrief[blockKey], limit).forEach((entry, index) =>
+    pickStringArray(confirmedBrief[blockKey], limit).forEach((entry, index) =>
       pushBriefEntry(blockKey, index, entry)
     );
   });
@@ -1905,8 +1759,8 @@ function buildStructureDraftSourceBundle(
 async function loadStructureDraftSourceBundle(input: {
   supabase: Supabase;
   tenantId: string;
-  project: EmbeddedProjectAccess;
-  version: VersionAccessRow;
+  project: DraftProjectAccess;
+  version: DraftVersionAccessRow;
 }): Promise<EstimateStructureDraftSourceBundle> {
   const { supabase, tenantId, project, version } = input;
 
@@ -1947,7 +1801,7 @@ async function loadStructureDraftSourceBundle(input: {
 }
 
 function buildGeminiPrompt(input: {
-  project: EmbeddedProjectAccess;
+  project: DraftProjectAccess;
   sourceSummaries: EstimateStructureDraftSourceSummary[];
   promptSources: EstimateStructurePromptSource[];
   heuristicNodes: EstimateStructureDraftNodePayload[];
@@ -2006,7 +1860,7 @@ Consignes de generation:
 
 async function buildDraftNodesFromSources(input: {
   sourceBundle: EstimateStructureDraftSourceBundle;
-  project: EmbeddedProjectAccess;
+  project: DraftProjectAccess;
   existingSections?: MutableExistingSection[];
   ai: EstimateDraftAiGeneration;
   requireExecution: () => Promise<void>;
@@ -2074,8 +1928,8 @@ async function buildDraftNodesFromSources(input: {
 export async function buildEstimateStructurePreview(input: {
   supabase: Supabase;
   tenantId: string;
-  project: EmbeddedProjectAccess;
-  version: VersionAccessRow;
+  project: DraftProjectAccess;
+  version: DraftVersionAccessRow;
   ai: EstimateDraftAiGeneration;
   requireExecution: () => Promise<void>;
   existingSections?: MutableExistingSection[];
@@ -2157,9 +2011,7 @@ async function loadEstimateStructureDraftOrThrow(input: {
 export async function readEstimateDraftAiOptionsForVersion(versionId: string) {
   const context = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(context.tenantRole);
-  const { version } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    context.supabase, versionId, context, STRUCTURE_DRAFT_VERSION_ACCESS
-  );
+  const { version } = await getDraftVersionAccessOrThrow(context, versionId);
   assertDraftStatus(version.status);
   return readEstimateDraftAiOptions(context);
 }
@@ -2172,9 +2024,7 @@ export async function generateEstimateStructureDraft(
   assertCanWriteEstimateWorkflows(context.tenantRole);
   const { supabase, tenantId, userId } = context;
   // Lot 3.2, entrée 2 (P-14) : la génération n'écrit qu'une preview, sur tout moteur.
-  const { version, project } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    supabase, versionId, context, STRUCTURE_DRAFT_VERSION_ACCESS
-  );
+  const { version, project } = await getDraftVersionAccessOrThrow(context, versionId);
 
   assertDraftStatus(version.status);
   const draftLock = await assertDraftLockOwnedByCurrentUser({
@@ -2186,9 +2036,10 @@ export async function generateEstimateStructureDraft(
 
   const { data: existingItemsData, error: existingItemsError } = await readAllRows(() => supabase
     .from("estimate_items")
-    .select("*", { count: "exact" })
+    .select("id, parent_id, item_type, position, title", { count: "exact" })
     .eq("tenant_id", tenantId)
     .eq("version_id", versionId)
+    .eq("item_type", "section")
     .order("position", { ascending: true })
     .order("created_at", { ascending: true }));
 
@@ -2199,9 +2050,7 @@ export async function generateEstimateStructureDraft(
   const ai = await resolveEstimateDraftAi({ tenantId, userId }, input.ai);
 
   const sourceBundle = await loadStructureDraftSourceBundle({ supabase, tenantId, project, version });
-  const existingSections = buildExistingSections(
-    (existingItemsData ?? []) as EstimateItemRow[]
-  );
+  const existingSections = buildExistingSections(existingItemsData ?? []);
 
   return withEstimateGenerationExecution({
     supabase,
@@ -2284,9 +2133,7 @@ export async function getEstimateStructureDraft(
   const context = await getAuthenticatedContext();
   const { supabase, tenantId } = context;
 
-  await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    supabase, versionId, context, STRUCTURE_DRAFT_VERSION_ACCESS
-  );
+  await getDraftVersionAccessOrThrow(context, versionId);
   const loaded = await loadEstimateStructureDraftOrThrow({
     supabase,
     tenantId,
@@ -2310,49 +2157,6 @@ export async function getEstimateStructureDraft(
   };
 }
 
-function collectSubtreeIds(
-  rootIds: string[],
-  nodesByParent: Map<string, EstimateStructureDraftNodePayload[]>
-) {
-  const collected = new Set<string>();
-  const visit = (nodeId: string) => {
-    if (collected.has(nodeId)) return;
-    collected.add(nodeId);
-    const children = nodesByParent.get(nodeId) ?? [];
-    children.forEach((child) => visit(child.id));
-  };
-
-  rootIds.forEach((rootId) => visit(rootId));
-  return collected;
-}
-
-function buildDraftNodeMaps(nodes: EstimateStructureDraftNodePayload[]) {
-  const byId = new Map<string, EstimateStructureDraftNodePayload>();
-  const byParent = new Map<string, EstimateStructureDraftNodePayload[]>();
-
-  const visit = (node: EstimateStructureDraftNodePayload) => {
-    byId.set(node.id, node);
-    const key = node.parent_id ?? ROOT_PARENT_KEY;
-    const siblings = byParent.get(key);
-    if (siblings) {
-      siblings.push(node);
-    } else {
-      byParent.set(key, [node]);
-    }
-
-    node.children.forEach(visit);
-  };
-
-  nodes.forEach(visit);
-  byParent.forEach((siblings) => {
-    siblings.sort((left, right) => left.order_index - right.order_index);
-  });
-  return {
-    byId,
-    byParent,
-  };
-}
-
 function validateDraftOverrideMap(
   overrides: ApplyEstimateStructureDraftInput["overrides"]
 ) {
@@ -2369,19 +2173,6 @@ function validateDraftOverrideMap(
     byNodeId.set(override.node_id, override);
   });
   return byNodeId;
-}
-
-function computeSectionPath(
-  section: MutableExistingSection,
-  sectionById: Map<string, MutableExistingSection>
-) {
-  const parts: string[] = [];
-  let cursor: MutableExistingSection | undefined = section;
-  while (cursor) {
-    parts.unshift(toNonEmptyString(cursor.title) ?? "Section");
-    cursor = cursor.parent_id ? sectionById.get(cursor.parent_id) : undefined;
-  }
-  return parts.join(" > ");
 }
 
 function throwEstimateStructureDraftApplyRpcErrorIfNeeded(error: {
@@ -2419,141 +2210,6 @@ function isApplyEstimateStructureDraftRpcMissing(error: {
   );
 }
 
-async function applyEstimateStructureDraftWithoutRpc(input: {
-  supabase: Supabase;
-  tenantId: string;
-  versionId: string;
-  draftId: string;
-  appliedAt: string;
-  plannedCreates: EstimateStructureDraftPlannedCreate[];
-  plannedUpdates: EstimateStructureDraftPlannedUpdate[];
-  applicationRows: EstimateStructureDraftApplicationInsert[];
-}) {
-  const {
-    supabase,
-    tenantId,
-    versionId,
-    draftId,
-    appliedAt,
-    plannedCreates,
-    plannedUpdates,
-    applicationRows,
-  } = input;
-
-  if (plannedCreates.length > 0) {
-    const createRows: Database["public"]["Tables"]["estimate_items"]["Insert"][] =
-      plannedCreates.map((item) => ({
-        id: item.id,
-        tenant_id: tenantId,
-        version_id: versionId,
-        parent_id: item.parent_id,
-        item_type: item.item_type,
-        position: item.position,
-        title: item.title,
-        source_provider: item.source_provider,
-        source_job_id: item.source_job_id,
-        source_file_name: item.source_file_name,
-        source_page: item.source_page,
-        h_mo_majoration: 1,
-        k_mo_atelier: 1,
-        k_mo_chantier: 1,
-      }));
-    const { error: createError } = await supabase
-      .from("estimate_items")
-      .insert(createRows);
-
-    if (createError) {
-      throw mapSupabaseError(
-        createError,
-        "Impossible d'appliquer la preview de structure."
-      );
-    }
-  }
-
-  if (plannedUpdates.length > 0) {
-    const updateResults = await Promise.all(
-      plannedUpdates.map((item) =>
-        supabase
-          .from("estimate_items")
-          .update({
-            title: item.title ?? undefined,
-            source_provider: item.source_provider ?? undefined,
-            source_job_id: item.source_job_id ?? undefined,
-            source_file_name: item.source_file_name ?? undefined,
-            source_page: item.source_page ?? undefined,
-          })
-          .eq("tenant_id", tenantId)
-          .eq("version_id", versionId)
-          .eq("id", item.id)
-          .eq("item_type", "section")
-      )
-    );
-
-    const updateError = updateResults.find((result) => result.error)?.error ?? null;
-    if (updateError) {
-      throw mapSupabaseError(
-        updateError,
-        "Impossible d'appliquer la preview de structure."
-      );
-    }
-  }
-
-  if (applicationRows.length > 0) {
-    const { error: insertApplicationsError } = await supabase
-      .from("estimate_structure_draft_applications")
-      .insert(
-        applicationRows.map((row) => ({
-          tenant_id: tenantId,
-          draft_id: draftId,
-          draft_node_id: row.draft_node_id,
-          target_version_id: versionId,
-          estimate_item_id: row.estimate_item_id,
-          applied_action: row.applied_action,
-          applied_by: row.applied_by,
-        }))
-      );
-
-    if (insertApplicationsError) {
-      throw mapSupabaseError(
-        insertApplicationsError,
-        "Impossible d'appliquer la preview de structure."
-      );
-    }
-  }
-
-  const { error: updateDraftError } = await supabase
-    .from("estimate_structure_drafts")
-    .update({
-      status: "applied",
-      applied_at: appliedAt,
-      updated_at: appliedAt,
-    })
-    .eq("tenant_id", tenantId)
-    .eq("id", draftId);
-
-  if (updateDraftError) {
-    throw mapSupabaseError(
-      updateDraftError,
-      "Impossible d'appliquer la preview de structure."
-    );
-  }
-
-  const { error: touchVersionError } = await supabase
-    .from("estimate_versions")
-    .update({
-      updated_at: appliedAt,
-    })
-    .eq("tenant_id", tenantId)
-    .eq("id", versionId);
-
-  if (touchVersionError) {
-    throw mapSupabaseError(
-      touchVersionError,
-      "Impossible d'appliquer la preview de structure."
-    );
-  }
-}
-
 export async function applyEstimateStructureDraft(
   versionId: string,
   draftId: string,
@@ -2562,11 +2218,9 @@ export async function applyEstimateStructureDraft(
   const context = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(context.tenantRole);
   const { supabase, tenantId, userId } = context;
-  const { version } = await getVersionAccessOrThrow<VersionAccessRow, EmbeddedProjectAccess>(
-    supabase, versionId, context, STRUCTURE_DRAFT_VERSION_ACCESS
-  );
+  const { version } = await getDraftVersionAccessOrThrow(context, versionId);
   // Lot 3.2, entrée 2 (P-14) : une v3 s'applique par la même fonction atomique, sous le contrat d'écrivain v3
-  // (20261025163000) ; jamais par l'écriture directe de secours.
+  // (20261025163000).
   const isV3 = usesPerUnitLabor(resolveEstimateEngineVersion(version));
 
   assertDraftStatus(version.status);
@@ -2594,7 +2248,7 @@ export async function applyEstimateStructureDraft(
 
   const { data: existingItemsData, error: existingItemsError } = await readAllRows(() => supabase
     .from("estimate_items")
-    .select("*", { count: "exact" })
+    .select("id, parent_id, item_type, position, title", { count: "exact" })
     .eq("tenant_id", tenantId)
     .eq("version_id", versionId)
     .order("position", { ascending: true })
@@ -2604,7 +2258,7 @@ export async function applyEstimateStructureDraft(
     throw mapSupabaseError(existingItemsError, "Impossible de charger la structure cible.");
   }
 
-  const existingItems = (existingItemsData ?? []) as EstimateItemRow[];
+  const existingItems = existingItemsData ?? [];
   if (input.mode === "create_empty" && existingItems.length > 0) {
     throw conflict(
       "Le mode créer a vide est réservé aux versions sans structure existante.",
@@ -2613,27 +2267,24 @@ export async function applyEstimateStructureDraft(
     );
   }
 
-  const nodeMaps = buildDraftNodeMaps(loaded.nodes);
-  const rootNodeIds = new Set(
+  const rootById = new Map(
     loaded.nodes
       .filter((node) => node.parent_id === null)
-      .map((node) => node.id)
+      .map((node) => [node.id, node] as const)
   );
-
-  input.selected_root_node_ids.forEach((nodeId) => {
-    if (!rootNodeIds.has(nodeId)) {
+  const selectedRoots = input.selected_root_node_ids.map((nodeId) => {
+    const root = rootById.get(nodeId);
+    if (!root) {
       throw badRequest(
         "selected_root_node_ids doit contenir uniquement des lots racine.",
         { node_id: nodeId },
         "ESTIMATE_STRUCTURE_DRAFT_SELECTED_ROOT_REQUIRED"
       );
     }
+    return root;
   });
 
-  const selectedSubtreeIds = collectSubtreeIds(
-    input.selected_root_node_ids,
-    nodeMaps.byParent
-  );
+  const selectedSubtreeIds = new Set(flattenDraftNodes(selectedRoots).map((node) => node.id));
   const overrideByNodeId = validateDraftOverrideMap(input.overrides);
 
   overrideByNodeId.forEach((_, nodeId) => {
@@ -2671,7 +2322,6 @@ export async function applyEstimateStructureDraft(
   const plannedCreates: EstimateStructureDraftPlannedCreate[] = [];
   const plannedUpdates: EstimateStructureDraftPlannedUpdate[] = [];
   const applicationRows: EstimateStructureDraftApplicationInsert[] = [];
-  let createdCount = 0;
   let mergedCount = 0;
   let skippedCount = 0;
 
@@ -2681,7 +2331,6 @@ export async function applyEstimateStructureDraft(
     const siblings = existingSectionsByParent.get(key);
     if (siblings) {
       siblings.push(section);
-      siblings.sort((left, right) => left.position - right.position);
     } else {
       existingSectionsByParent.set(key, [section]);
     }
@@ -2747,10 +2396,10 @@ export async function applyEstimateStructureDraft(
     );
   };
 
-  const applyNode = async (
+  const applyNode = (
     node: EstimateStructureDraftNodePayload,
     parentItemId: string | null
-  ): Promise<string | null> => {
+  ): void => {
     const override = overrideByNodeId.get(node.id);
     const action = override?.action ?? node.default_action;
     const renameTo = toNonEmptyString(override?.rename_to) ?? null;
@@ -2758,7 +2407,7 @@ export async function applyEstimateStructureDraft(
 
     if (action === "skip") {
       skippedCount += 1;
-      return null;
+      return;
     }
 
     if (action === "merge") {
@@ -2791,7 +2440,6 @@ export async function applyEstimateStructureDraft(
 
         mergeTarget.title = renameTo;
         mergeTarget.normalized_label = normalizeSectionTitleKey(renameTo);
-        mergeTarget.path = computeSectionPath(mergeTarget, sectionById);
       }
 
       applicationRows.push({
@@ -2806,11 +2454,8 @@ export async function applyEstimateStructureDraft(
       mergedCount += 1;
       mergedItemIds.add(mergeTarget.id);
 
-      for (const child of node.children) {
-        await applyNode(child, mergeTarget.id);
-      }
-
-      return mergeTarget.id;
+      node.children.forEach((child) => applyNode(child, mergeTarget.id));
+      return;
     }
 
     const insertedId = randomUUID();
@@ -2828,20 +2473,16 @@ export async function applyEstimateStructureDraft(
     };
     plannedCreates.push(insertPayload);
 
-    const mutableSection: MutableExistingSection = {
+    registerSection({
       id: insertPayload.id,
       parent_id: insertPayload.parent_id,
       position: insertPayload.position,
       title: insertPayload.title,
       normalized_label: normalizeSectionTitleKey(insertPayload.title),
       hierarchy_level: node.hierarchy_level,
+      // Only the generated preview shows a path.
       path: "",
-    };
-    mutableSection.path = computeSectionPath(mutableSection, new Map([
-      ...sectionById,
-      [mutableSection.id, mutableSection],
-    ]));
-    registerSection(mutableSection);
+    });
 
     applicationRows.push({
       tenant_id: tenantId,
@@ -2852,23 +2493,12 @@ export async function applyEstimateStructureDraft(
       applied_action: "create",
       applied_by: userId,
     });
-    createdCount += 1;
     createdItemIds.push(insertPayload.id);
 
-    for (const child of node.children) {
-      await applyNode(child, insertPayload.id);
-    }
-
-    return insertPayload.id;
+    node.children.forEach((child) => applyNode(child, insertPayload.id));
   };
 
-  for (const rootNodeId of input.selected_root_node_ids) {
-    const rootNode = nodeMaps.byId.get(rootNodeId);
-    if (!rootNode) {
-      throw badRequest("Noeud racine introuvable.");
-    }
-    await applyNode(rootNode, null);
-  }
+  selectedRoots.forEach((root) => applyNode(root, null));
 
   const appliedAt = new Date().toISOString();
   const { data: applyRpcData, error: applyRpcError } = await supabase.rpc(
@@ -2886,39 +2516,18 @@ export async function applyEstimateStructureDraft(
 
   if (applyRpcError) {
     throwEstimateStructureDraftApplyRpcErrorIfNeeded(applyRpcError);
-    // Une base sans 20261025163000 refuse la v3 hors contrat d'écrivain, et une v3 n'écrit jamais par le secours non
-    // atomique : même refus nommé qu'avant le lot 3.2.
+    // Une base sans 20261025163000 refuse la v3 hors contrat d'écrivain : même refus nommé qu'avant le lot 3.2.
     if (isV3 && ((applyRpcError.message ?? "").includes("ESTIMATE_V3_WRITER_NOT_SUPPORTED") ||
       isApplyEstimateStructureDraftRpcMissing(applyRpcError))) {
       throw new EstimateEngineUnavailableError();
     }
-    if (isApplyEstimateStructureDraftRpcMissing(applyRpcError)) {
-      console.warn(
-        "apply_estimate_structure_draft RPC missing from schema cache, using non-atomic fallback."
-      );
-      await applyEstimateStructureDraftWithoutRpc({
-        supabase,
-        tenantId,
-        versionId,
-        draftId,
-        appliedAt,
-        plannedCreates,
-        plannedUpdates,
-        applicationRows,
-      });
-    } else {
-      throw mapSupabaseError(
-        applyRpcError,
-        "Impossible d'appliquer la preview de structure."
-      );
-    }
+    throw mapSupabaseError(
+      applyRpcError,
+      "Impossible d'appliquer la preview de structure."
+    );
   }
 
-  const rpcResult = Array.isArray(applyRpcData)
-    ? ((applyRpcData[0] as EstimateStructureDraftApplyRpcResult | undefined) ?? null)
-    : null;
-
-  if (!rpcResult && !applyRpcError) {
+  if (!Array.isArray(applyRpcData) || !applyRpcData[0]) {
     throw badRequest("Impossible d'appliquer la preview de structure.");
   }
 
@@ -2932,7 +2541,7 @@ export async function applyEstimateStructureDraft(
     draft_id: draftId,
     version_id: versionId,
     mode: input.mode,
-    created_count: createdCount,
+    created_count: createdItemIds.length,
     merged_count: mergedCount,
     skipped_count: skippedCount,
     created_item_ids: createdItemIds,

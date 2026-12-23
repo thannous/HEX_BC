@@ -54,27 +54,12 @@ import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 
 type Supabase = SupabaseClient<Database>;
 
-export type EstimateItemRow = Database["public"]["Tables"]["estimate_items"]["Row"] & {
-  h_mo_majoration?: number | null;
-  h_mo_atelier?: number | null;
-  k_mo_atelier?: number | null;
-  labor_role_atelier_id?: string | null;
-  h_mo_chantier?: number | null;
-  k_mo_chantier?: number | null;
-  labor_role_chantier_id?: string | null;
-  supply_type_id?: string | null;
-  selected_supplier_price_id?: string | null;
-  source_provider?: string | null;
-  source_job_id?: string | null;
-  source_file_name?: string | null;
-  source_page?: number | null;
-};
+export type EstimateItemRow = Database["public"]["Tables"]["estimate_items"]["Row"];
 
 type EstimateItemProvenanceFields = {
   source_level?: string | null;
   source_extracted_at?: string | null;
   source_version_number?: number | null;
-  source_metadata?: Json | null;
 };
 
 type EstimateItemWithProvenanceRow = EstimateItemRow & EstimateItemProvenanceFields;

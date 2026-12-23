@@ -46,20 +46,20 @@ type SuggestionRuleInsert =
 type SuggestionRuleUpdate =
   Database["public"]["Tables"]["estimate_suggestion_rules"]["Update"];
 
+async function openDraftOrThrow(versionId: string) {
+  const context = await getAuthenticatedContext();
+  const { version, project } = await getVersionAccessOrThrow(context.supabase, versionId, context);
+  assertDraftStatus(version.status);
+  await assertDraftLockOwnedByCurrentUser({ ...context, versionId });
+  return { context, project };
+}
+
 export async function createEstimateCategory(
   versionId: string,
   input: CreateEstimateCategoryInput
 ) {
-  const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
-  const { version, project } = await getVersionAccessOrThrow(supabase, versionId, context);
-  assertDraftStatus(version.status);
-  await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  const { context, project } = await openDraftOrThrow(versionId);
+  const { supabase, tenantId } = context;
 
   const position =
     input.position ??
@@ -93,16 +93,8 @@ export async function createLaborRole(
   versionId: string,
   input: CreateLaborRoleInput
 ) {
-  const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
-  const { version, project } = await getVersionAccessOrThrow(supabase, versionId, context);
-  assertDraftStatus(version.status);
-  await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  const { context, project } = await openDraftOrThrow(versionId);
+  const { supabase, tenantId } = context;
 
   const position =
     input.position ??
@@ -138,16 +130,8 @@ export async function updateLaborRole(
   roleId: string,
   input: UpdateLaborRoleInput
 ) {
-  const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
-  const { version, project } = await getVersionAccessOrThrow(supabase, versionId, context);
-  assertDraftStatus(version.status);
-  await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  const { context, project } = await openDraftOrThrow(versionId);
+  const { supabase, tenantId } = context;
 
   const existingRoleQuery = supabase
     .from("labor_roles")
@@ -346,16 +330,8 @@ export async function createSuggestionRule(
   versionId: string,
   input: CreateSuggestionRuleInput
 ) {
-  const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
-  const { version, project } = await getVersionAccessOrThrow(supabase, versionId, context);
-  assertDraftStatus(version.status);
-  await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  const { context, project } = await openDraftOrThrow(versionId);
+  const { supabase, tenantId } = context;
 
   const categoryId = input.category_id ?? null;
   const laborRoleId = input.labor_role_id ?? null;
@@ -403,16 +379,8 @@ export async function updateSuggestionRule(
   ruleId: string,
   input: UpdateSuggestionRuleInput
 ) {
-  const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
-  const { version, project } = await getVersionAccessOrThrow(supabase, versionId, context);
-  assertDraftStatus(version.status);
-  await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  const { context, project } = await openDraftOrThrow(versionId);
+  const { supabase, tenantId } = context;
 
   const existingRuleQuery = supabase
     .from("estimate_suggestion_rules")
@@ -510,16 +478,8 @@ export async function saveSuggestionRuleFeedback(
   ruleId: string,
   input: SuggestionRuleFeedbackInput
 ) {
-  const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
-  const { version, project } = await getVersionAccessOrThrow(supabase, versionId, context);
-  assertDraftStatus(version.status);
-  await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  const { context, project } = await openDraftOrThrow(versionId);
+  const { supabase, tenantId } = context;
 
   const existingRuleQuery = supabase
     .from("estimate_suggestion_rules")

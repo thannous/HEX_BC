@@ -22,7 +22,6 @@ const RESOURCE = "https://api.openai.com/v1";
 const PLAN_SCOPE = "chatgpt.tokens.use.direct";
 export const CHATGPT_COOKIE = "mergeone-chatgpt-transaction";
 export const CHATGPT_CALLBACK = "/auth/chatgpt/callback";
-export const CHATGPT_USAGE_URL = "https://chatgpt.com/settings/usage";
 const jwks = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks.json`));
 const transactionSchema = z.object({
   state: z.string(), nonce: z.string(), verifier: z.string(), redirectUri: z.string(),

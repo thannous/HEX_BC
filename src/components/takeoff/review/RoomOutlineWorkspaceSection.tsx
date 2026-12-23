@@ -97,8 +97,8 @@ export function useViewerRoomOutlines({
   );
 
   const existingRoomSurfaces = useMemo(
-    () => buildExistingRoomSurfaces(surfaces, savedRoomLabels, surfaceLabels, removedRoomIds),
-    [removedRoomIds, savedRoomLabels, surfaceLabels, surfaces],
+    () => buildExistingRoomSurfaces(surfaces, savedRoomLabels, surfaceLabelsById),
+    [savedRoomLabels, surfaceLabelsById, surfaces],
   );
 
   const roomEditor = useRoomOutlineEditor(
@@ -173,7 +173,7 @@ export function useViewerRoomToolsAndSummary({
   jobId,
   page,
   surfaces,
-  surfaceLabels,
+  surfaceLabelsById,
   savedRoomLabels,
   savedRoomFinishTags,
   removedRoomIds,
@@ -191,7 +191,7 @@ export function useViewerRoomToolsAndSummary({
   jobId: string;
   page: VectorReadingPage | null;
   surfaces: readonly VectorItem[];
-  surfaceLabels: readonly ViewerSurfaceLabel[];
+  surfaceLabelsById: ReadonlyMap<string, ViewerSurfaceLabel>;
   savedRoomLabels: ReadonlyMap<string, string>;
   savedRoomFinishTags: ReadonlyMap<string, string | null>;
   removedRoomIds: ReadonlySet<string>;
@@ -207,8 +207,8 @@ export function useViewerRoomToolsAndSummary({
   openSettings: () => void;
 }) {
   const roomSheetSurfaces = useMemo(
-    () => buildRoomSheetSurfaces(surfaces, savedRoomLabels, surfaceLabels, removedRoomIds),
-    [removedRoomIds, savedRoomLabels, surfaceLabels, surfaces],
+    () => buildRoomSheetSurfaces(surfaces, savedRoomLabels, surfaceLabelsById),
+    [savedRoomLabels, surfaceLabelsById, surfaces],
   );
   useRoomOutlineTools(
     buildShownRoomSheet({
@@ -231,7 +231,7 @@ export function useViewerRoomToolsAndSummary({
       buildPageRoomSummary({
         page,
         surfaces,
-        surfaceLabels,
+        surfaceLabelsById,
         savedRoomLabels,
         savedRoomFinishTags,
         removedRoomIds,
@@ -239,7 +239,7 @@ export function useViewerRoomToolsAndSummary({
         sourceName,
         canEditSheet: roomSheetEditable,
       }),
-    [newReports, page, removedRoomIds, roomSheetEditable, savedRoomFinishTags, savedRoomLabels, sourceName, surfaceLabels, surfaces],
+    [newReports, page, removedRoomIds, roomSheetEditable, savedRoomFinishTags, savedRoomLabels, sourceName, surfaceLabelsById, surfaces],
   );
 }
 

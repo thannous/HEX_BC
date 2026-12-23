@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseMajorationPercentToCoefficient } from "@/components/estimates/components/estimate-editor-row/shared";
 import { parseLocalizedNumberInput } from "@/components/ui-legacy/NumberInput";
-import { normalizeMappedRowsForEstimateCreation, parseLocalizedNumber } from "@/lib/affaires/import-flow";
+import { normalizeMappedRowsForEstimateCreation } from "@/lib/affaires/import-flow";
 import {
   buildClipboardPreviewRows,
   parseClipboardNumber,
@@ -39,7 +39,7 @@ import {
 const quantityParsers = {
   settings: parseLocalizedNumberInput,
   grid: parseNullableNumberInput,
-  import: parseLocalizedNumber,
+  import: parseDecimalInput,
   clipboard: (value: string) => parseClipboardNumber(value, "quantity"),
 };
 
@@ -79,7 +79,7 @@ describe("numeric entry contract across entry paths", () => {
   });
 
   it("retains native table numbers without localized text heuristics", () => {
-    expect(parseLocalizedNumber(1.234)).toBe(1.234);
+    expect(parseDecimalInput(1.234)).toBe(1.234);
     expect(parseClipboardNumber(1.234, "quantity")).toBe(1.234);
   });
 
@@ -100,7 +100,7 @@ type EntryParser = (text: string) => number | null;
 const FIVE_ENTRY_POINTS: Record<string, EntryParser> = {
   "réglages (NumberInput)": parseLocalizedNumberInput,
   "grille (cellule décimale)": parseNullableNumberInput,
-  "import (cellule texte)": parseLocalizedNumber,
+  "import (cellule texte)": parseDecimalInput,
   "collage (quantité)": (text) => parseClipboardNumber(text, "quantity"),
   "montants (money.ts)": (text) => {
     const cents = parseEuroToCents(text);

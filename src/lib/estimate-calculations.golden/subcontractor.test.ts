@@ -51,12 +51,6 @@ describe("Fixture F - split MO actif / 3 semantiques du flag [surface 1]", () =>
       isLaborSplitEnabled: true,
     });
     const sectionsSansFlag = computeAllSectionTotals({
-      marginMode: "fixed",
-      marginTiers: [],
-      globalCoefficient: 1,
-      discountMode: "simple",
-      discountStepsBp: [],
-      calcEngineVersion: 1,
       isLaborSplitEnabled: false,
       items: FIXTURE_F_ITEMS,
       marginMultiplier: FIXTURE_F_ENGINE.marginMultiplier,
@@ -135,12 +129,6 @@ describe("Fixture F - split MO actif / 3 semantiques du flag [surface 1]", () =>
 
   it("fige les sous-totaux de section flag ON contre flag OFF", () => {
     const sectionsOn = computeAllSectionTotals({
-      marginMode: "fixed",
-      marginTiers: [],
-      globalCoefficient: 1,
-      discountMode: "simple",
-      discountStepsBp: [],
-      calcEngineVersion: 1,
       items: FIXTURE_F_ITEMS,
       marginMultiplier: FIXTURE_F_ENGINE.marginMultiplier,
       taxRateBp: FIXTURE_F_ENGINE.taxRateBp,

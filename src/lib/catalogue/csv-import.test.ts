@@ -242,7 +242,6 @@ describe("price book csv import validation with lookups", () => {
       {
         profile: "mm_bdc",
         lookups: TEST_LOOKUPS,
-        includeSupplierAlternatives: true,
       }
     );
 
@@ -266,7 +265,7 @@ describe("price book csv import validation with lookups", () => {
     const result = await validatePriceBookRows(
       rows,
       { F1_nom: "supplier_name", ID: "product_reference", F1_prix: "unit_price" },
-      { profile: "mm_bdc", lookups: TEST_LOOKUPS, includeSupplierAlternatives: true }
+      { profile: "mm_bdc", lookups: TEST_LOOKUPS }
     );
 
     expect(result.rejectedRowsCount).toBe(0);
@@ -421,7 +420,6 @@ describe("price book csv import validation with lookups", () => {
       {
         profile: "mm_bdc",
         lookups: TEST_LOOKUPS,
-        includeSupplierAlternatives: true,
       }
     );
 

@@ -12,7 +12,7 @@ const DEFAULT_MARGIN_TIERS: MarginTier[] = [
   { threshold_cents: 100_000_000, multiplier: 1.4, position: 2 },
 ];
 
-function toSafeNumber(value: number | null | undefined, fallback: number): number {
+export function toSafeNumber(value: number | null | undefined, fallback: number): number {
   return Number.isFinite(value ?? NaN) ? (value ?? fallback) : fallback;
 }
 

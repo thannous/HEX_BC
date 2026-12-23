@@ -67,7 +67,6 @@ export type TakeoffRiskMarginBucket = z.infer<typeof takeoffRiskMarginBucketSche
 export type TakeoffRiskCauseCode = z.infer<typeof takeoffRiskCauseCodeSchema>;
 export type TakeoffRiskProvenanceEntry = z.infer<typeof takeoffRiskProvenanceEntrySchema>;
 export type TakeoffRiskRadarScopeSummary = z.infer<typeof takeoffRiskRadarScopeSummarySchema>;
-export type TakeoffRiskRadarSummary = z.infer<typeof takeoffRiskRadarSummarySchema>;
 export type TakeoffRiskRadarResponse = z.infer<typeof takeoffRiskRadarResponseSchema>;
 export type UpdateTakeoffRiskAlertStatusResponse = z.infer<typeof updateTakeoffRiskAlertStatusResponseSchema>;
 

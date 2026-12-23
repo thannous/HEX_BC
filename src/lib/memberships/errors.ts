@@ -1,42 +1,20 @@
 import type { PostgrestError } from "@supabase/supabase-js";
-import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 
+import { apiErrorFactories, type ApiErrorFactoryInit } from "@/lib/http/api-error";
 import {
   mapPostgrestError,
   toErrorResponse as toSharedErrorResponse,
 } from "@/lib/http/errors";
 
-export type ApiErrorCode =
-  | "BAD_REQUEST"
-  | "UNAUTHORIZED"
-  | "FORBIDDEN"
-  | "NOT_FOUND"
-  | "CONFLICT"
-  | "VALIDATION_ERROR"
-  | "INTERNAL_ERROR";
-
-export type ApiSuccessResponse<T> = {
-  ok: true;
-  data: T;
-};
+export { ok } from "@/lib/http/api-response";
 
 export class MembershipsApiError extends Error {
-  readonly status: 400 | 401 | 403 | 404 | 409 | 500;
-  readonly code: ApiErrorCode | string;
+  readonly status: ApiErrorFactoryInit["status"];
+  readonly code: string;
   readonly details?: unknown;
 
-  constructor({
-    status,
-    code,
-    message,
-    details,
-  }: {
-    status: 400 | 401 | 403 | 404 | 409 | 500;
-    code: ApiErrorCode | string;
-    message: string;
-    details?: unknown;
-  }) {
+  constructor({ status, code, message, details }: ApiErrorFactoryInit) {
     super(message);
     this.name = "MembershipsApiError";
     this.status = status;
@@ -45,72 +23,8 @@ export class MembershipsApiError extends Error {
   }
 }
 
-export function ok<T>(data: T, status: 200 | 201 = 200) {
-  return NextResponse.json<ApiSuccessResponse<T>>(
-    {
-      ok: true,
-      data,
-    },
-    { status }
-  );
-}
-
-export function badRequest(message: string, details?: unknown, code = "BAD_REQUEST") {
-  return new MembershipsApiError({
-    status: 400,
-    code,
-    message,
-    details,
-  });
-}
-
-export function unauthorized(message = "Unauthorized") {
-  return new MembershipsApiError({
-    status: 401,
-    code: "UNAUTHORIZED",
-    message,
-  });
-}
-
-export function forbidden(message: string, details?: unknown, code = "FORBIDDEN") {
-  return new MembershipsApiError({
-    status: 403,
-    code,
-    message,
-    details,
-  });
-}
-
-export function notFound(message: string, details?: unknown, code = "NOT_FOUND") {
-  return new MembershipsApiError({
-    status: 404,
-    code,
-    message,
-    details,
-  });
-}
-
-export function conflict(message: string, details?: unknown, code = "CONFLICT") {
-  return new MembershipsApiError({
-    status: 409,
-    code,
-    message,
-    details,
-  });
-}
-
-export function internalError(
-  message = "Une erreur interne est survenue.",
-  details?: unknown,
-  code: ApiErrorCode | string = "INTERNAL_ERROR"
-) {
-  return new MembershipsApiError({
-    status: 500,
-    code,
-    message,
-    details,
-  });
-}
+export const { badRequest, unauthorized, forbidden, notFound, conflict, internalError } =
+  apiErrorFactories((init) => new MembershipsApiError(init));
 
 export function mapSupabaseError(
   error: PostgrestError,

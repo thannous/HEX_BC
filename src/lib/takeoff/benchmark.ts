@@ -131,13 +131,9 @@ function ratio(numerator: number, denominator: number, emptyValue: number) {
 
 export function evaluateTakeoffBenchmark(
   expectedItems: TakeoffBenchmarkItem[],
-  candidateItems: TakeoffBenchmarkItem[],
-  thresholdOverrides: Partial<TakeoffBenchmarkThresholds> = {}
+  candidateItems: TakeoffBenchmarkItem[]
 ): TakeoffBenchmarkReport {
-  const thresholds = {
-    ...DEFAULT_TAKEOFF_BENCHMARK_THRESHOLDS,
-    ...thresholdOverrides,
-  };
+  const thresholds = DEFAULT_TAKEOFF_BENCHMARK_THRESHOLDS;
   const possibleMatches: Array<{
     expectedIndex: number;
     candidateIndex: number;

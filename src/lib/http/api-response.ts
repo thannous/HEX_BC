@@ -11,7 +11,6 @@ import {
   forbidden,
   internalError,
   notFound,
-  type ApiErrorBody,
 } from "@/lib/http/api-error";
 
 export {
@@ -24,17 +23,11 @@ export {
   payloadTooLarge,
   unauthorized,
   unprocessableEntity,
-  type ApiErrorCode,
 } from "@/lib/http/api-error";
 
 export type ApiSuccessResponse<T> = {
   ok: true;
   data: T;
-};
-
-export type ApiFailureResponse = {
-  ok: false;
-  error: ApiErrorBody;
 };
 
 export function ok<T>(data: T, status: 200 | 201 | 202 = 200) {

@@ -1,3 +1,5 @@
+import { foldWords } from "../text/fold.ts";
+
 /** Shared by intake, Decisions and the takeoff assistant. */
 export const COMMERCIAL_QUOTE_INSTRUCTIONS = [
   "Lis d’abord le titre et les champs de la couverture. Ils priment sur le nom du fichier et les tableaux de prix des pages suivantes.",
@@ -6,11 +8,6 @@ export const COMMERCIAL_QUOTE_INSTRUCTIONS = [
   "Une simple mention de devis dans une autre pièce ne suffit pas. Ne présume jamais de l’acceptation du client.",
 ].join(" ");
 
-function normalized(text: string) {
-  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ").trim();
-}
-
 const offerTitle = /\b(?:(?:proposition|offre) commerciale|offre de prix)\b/;
 const quoteReference = /\b(?:ref(?:erence)? (?:du )?devis|(?:numero|n) (?:du )?devis|devis (?:numero|n|no|ref(?:erence)?))\b/;
 const priceSchedule = /\b(?:dpgf|decomposition (?:du |de )?prix global|bpu|dqe|bordereau (?:des? )?prix|(?:devis|detail) quantitatif)\b/;
@@ -18,7 +15,7 @@ const requestForOffer = /\b(?:reglement (?:de |de la )?consultation|demande (?:d
 
 /** Require independent signals on the same cover. A mere mention in a price schedule is insufficient. */
 export function hasCommercialQuoteCover(text: string) {
-  const cover = normalized(text.slice(0, 6000));
+  const cover = foldWords(text.slice(0, 6000));
   const title = cover.search(offerTitle);
   const reference = cover.search(quoteReference);
   const schedule = cover.search(priceSchedule);
@@ -37,12 +34,12 @@ export function hasCommercialQuoteCover(text: string) {
 }
 
 export function namesCommercialQuote(value: string) {
-  const name = normalized(value);
+  const name = foldWords(value);
   return !priceSchedule.test(name) && (name.search(offerTitle) === 0 || /^devis\b/.test(name));
 }
 
 export function conflictsWithQuoteNature(text: string) {
-  const header = normalized(text.slice(0, 1800));
+  const header = foldWords(text.slice(0, 1800));
   return priceSchedule.test(header) || requestForOffer.test(header);
 }
 

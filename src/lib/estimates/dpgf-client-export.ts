@@ -1,12 +1,9 @@
 import { BASIS_TITLE, displayReference, splitBasis } from "./offer-basis";
-import { PassThrough, Readable } from "node:stream";
 
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import {
-  createWorkbookWriterFactory,
-  ESTIMATE_EXPORT_PROGRESS_COMPLETE,
-  ESTIMATE_EXPORT_XLSX_CONTENT_TYPE,
+  streamWorkbook,
   type EstimateExportStreamResult,
   type WorkbookWriterFactory,
 } from "@/lib/estimates/export-stream";
@@ -342,18 +339,6 @@ export async function streamEstimateVersionDpgfClientXlsx(
     projectReference: details.version.estimate_projects.reference,
     versionNumber: details.version.version_number,
   });
-  const output = new PassThrough();
-  writeDpgfClientWorkbook({
-    document,
-    stream: output,
-    workbookWriterFactory: options?.workbookWriterFactory ?? createWorkbookWriterFactory(),
-  }).catch((error) => {
-    output.destroy(error as Error);
-  });
-  return {
-    filename,
-    contentType: ESTIMATE_EXPORT_XLSX_CONTENT_TYPE,
-    progress: ESTIMATE_EXPORT_PROGRESS_COMPLETE,
-    stream: Readable.toWeb(output) as unknown as ReadableStream<Uint8Array>,
-  };
+  return streamWorkbook(filename, options?.workbookWriterFactory, (target) =>
+    writeDpgfClientWorkbook({ document, ...target }));
 }

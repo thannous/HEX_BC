@@ -131,10 +131,11 @@ export type ValidatePriceBookRowsOptions = {
   lookups?: PriceBookLookups;
   profile?: PriceBookProfile;
   sourceImportId?: string | null;
-  includeSupplierAlternatives?: boolean;
   autoFillSingleSupplier?: boolean;
   onProgress?: (progress: PriceBookValidationProgress) => void;
 };
+
+type NormalizeRowsOptions = Required<Pick<ValidatePriceBookRowsOptions, "rowLineNumbers" | "autoFillSingleSupplier">>;
 
 type NormalizedCandidate = {
   lineNumber: number;
@@ -303,41 +304,13 @@ function buildHeaderLookup(rows: CsvImportRow[]): HeaderLookup {
   return byFolded;
 }
 
-function resolveCanonicalHeaderKeys(
-  header: string,
-  headerLookup: HeaderLookup
-): readonly string[] {
-  return headerLookup.get(foldWords(header)) ?? [];
-}
-
-function readCellByHeader(
-  row: CsvImportRow,
-  header: string,
-  resolvedKeys?: readonly string[]
-): string {
-  if (Object.prototype.hasOwnProperty.call(row, header)) {
-    return coerceCellToString(row[header]);
-  }
-
-  if (resolvedKeys !== undefined) {
-    for (let index = 0; index < resolvedKeys.length; index += 1) {
-      const key = resolvedKeys[index]!;
-      if (Object.prototype.hasOwnProperty.call(row, key)) {
-        return coerceCellToString(row[key]);
-      }
-    }
-    return "";
-  }
-
-  const normalizedHeader = foldWords(header);
-  if (!normalizedHeader) return "";
-
-  for (const [sourceColumn, value] of Object.entries(row)) {
-    if (foldWords(sourceColumn) !== normalizedHeader) continue;
-    return coerceCellToString(value);
-  }
-
-  return "";
+/** Reads one column in each row: under its exact header first, else under the headers that fold to the same words. */
+function columnReader(header: string, headerLookup: HeaderLookup) {
+  const keys = [header, ...(headerLookup.get(foldWords(header)) ?? [])];
+  return (row: CsvImportRow): string => {
+    const key = keys.find((candidate) => Object.prototype.hasOwnProperty.call(row, candidate));
+    return key === undefined ? "" : coerceCellToString(row[key]);
+  };
 }
 
 function ensureCurrency(value: string): string {
@@ -515,55 +488,31 @@ function buildPriceBookLookupIndex(lookups: PriceBookLookups): PriceBookLookupIn
   return { suppliersByName, productsByRef, productsByDesignation };
 }
 
+/** The only entry of a lookup bucket: several entries under one name are ambiguous, none is not found. */
+function matchOne<Entry>(bucket: Entry[] = []): { entry?: Entry; match: "exact" | "ambiguous" | "not_found" } {
+  if (bucket.length === 1) return { entry: bucket[0], match: "exact" };
+  return { match: bucket.length > 1 ? "ambiguous" : "not_found" };
+}
+
 function resolveIdentifiers(
   values: PriceBookMappedValues,
   index: PriceBookLookupIndex
 ): ResolvedIdentifiers {
-  const supplierToken = normalizeForMatch(values.supplier_name);
-  let supplier_id: string | null = null;
-  let supplier_match: ResolvedIdentifiers["supplier_match"] = "not_found";
-  let supplier_display: string | undefined;
-
-  if (supplierToken) {
-    const matches = index.suppliersByName.get(supplierToken);
-    if (matches && matches.length === 1) {
-      supplier_id = matches[0]!.id;
-      supplier_match = "exact";
-      supplier_display = matches[0]!.name;
-    } else if (matches && matches.length > 1) {
-      supplier_match = "ambiguous";
-    }
+  // The index holds no empty key: a blank value is not found.
+  const supplier = matchOne(index.suppliersByName.get(normalizeForMatch(values.supplier_name)));
+  let product = matchOne(index.productsByRef.get(normalizeForMatch(values.product_reference)));
+  if (product.match === "not_found") {
+    product = matchOne(index.productsByDesignation.get(normalizeForMatch(values.product_designation)));
   }
 
-  const refToken = normalizeForMatch(values.product_reference);
-  const designationToken = normalizeForMatch(values.product_designation);
-  let product_id: string | null = null;
-  let product_match: ResolvedIdentifiers["product_match"] = "not_found";
-  let product_display: string | undefined;
-
-  if (refToken) {
-    const matches = index.productsByRef.get(refToken);
-    if (matches && matches.length === 1) {
-      product_id = matches[0]!.id;
-      product_match = "exact";
-      product_display = matches[0]!.designation;
-    } else if (matches && matches.length > 1) {
-      product_match = "ambiguous";
-    }
-  }
-
-  if (!product_id && designationToken && product_match !== "ambiguous") {
-    const matches = index.productsByDesignation.get(designationToken);
-    if (matches && matches.length === 1) {
-      product_id = matches[0]!.id;
-      product_match = "exact";
-      product_display = matches[0]!.designation;
-    } else if (matches && matches.length > 1) {
-      product_match = "ambiguous";
-    }
-  }
-
-  return { supplier_id, product_id, supplier_match, product_match, supplier_display, product_display };
+  return {
+    supplier_id: supplier.entry?.id ?? null,
+    product_id: product.entry?.id ?? null,
+    supplier_match: supplier.match,
+    product_match: product.match,
+    supplier_display: supplier.entry?.name,
+    product_display: product.entry?.designation,
+  };
 }
 
 function humanizeZodMessage(rawField: string, message: string): string {
@@ -590,145 +539,91 @@ function formatZodIssueMessages(
   });
 }
 
-function normalizeMMBdcSupplierNames(
-  rows: CsvImportRow[],
-  includeSupplierAlternatives: boolean,
-  headerLookup: HeaderLookup
-): { singleSupplierName: string | null } {
-  const supplierNames = new Set<string>();
-  const prefixes = includeSupplierAlternatives ? (["F1", "F2", "F3"] as const) : (["F1"] as const);
-  const resolvedColumns = prefixes.map((prefix) => ({
-    supplierHeader: `${prefix}_nom`,
-    supplierKeys: resolveCanonicalHeaderKeys(`${prefix}_nom`, headerLookup),
-    priceHeader: `${prefix}_prix`,
-    priceKeys: resolveCanonicalHeaderKeys(`${prefix}_prix`, headerLookup),
-  }));
-
+/** The supplier of every priced offer when the file names only one, otherwise null. */
+function findSingleSupplier(rows: CsvImportRow[], pricedSuppliers: (row: CsvImportRow) => string[]): string | null {
+  let single: string | null = null;
   for (const row of rows) {
-    for (const column of resolvedColumns) {
-      const supplier = readCellByHeader(row, column.supplierHeader, column.supplierKeys);
-      const price = readCellByHeader(row, column.priceHeader, column.priceKeys);
-      if (!price || !supplier) continue;
-      supplierNames.add(supplier);
-      if (supplierNames.size > 1) {
-        return { singleSupplierName: null };
-      }
+    for (const name of pricedSuppliers(row)) {
+      if (!name || name === single) continue;
+      if (single !== null) return null;
+      single = name;
     }
   }
-
-  if (supplierNames.size !== 1) {
-    return { singleSupplierName: null };
-  }
-
-  return { singleSupplierName: Array.from(supplierNames)[0]! };
-}
-
-function normalizeGenericSupplierNames(
-  rows: CsvImportRow[],
-  targetToSource: Partial<Record<PriceBookCsvTargetField, string>>
-): { singleSupplierName: string | null } {
-  const supplierNames = new Set<string>();
-
-  for (const row of rows) {
-    const unitPrice = readMappedCell(row, targetToSource, "unit_price");
-    if (!unitPrice) continue;
-    const supplierName = readMappedCell(row, targetToSource, "supplier_name");
-    if (!supplierName) continue;
-    supplierNames.add(supplierName);
-    if (supplierNames.size > 1) {
-      return { singleSupplierName: null };
-    }
-  }
-
-  if (supplierNames.size !== 1) {
-    return { singleSupplierName: null };
-  }
-
-  return { singleSupplierName: Array.from(supplierNames)[0]! };
+  return single;
 }
 
 function normalizeMMBdcRows(
   rows: CsvImportRow[],
-  options: Required<Pick<ValidatePriceBookRowsOptions, "rowLineNumbers">> & {
-    includeSupplierAlternatives: boolean;
-    autoFillSingleSupplier: boolean;
-  }
+  options: NormalizeRowsOptions
 ): NormalizedPriceBookRowsResult {
   const candidates: NormalizedCandidate[] = [];
   const ignoredRows: PriceBookIgnoredRow[] = [];
   let autofilledSupplierCount = 0;
 
   const headerLookup = buildHeaderLookup(rows);
-  const { singleSupplierName } = options.autoFillSingleSupplier
-    ? normalizeMMBdcSupplierNames(rows, options.includeSupplierAlternatives, headerLookup)
-    : { singleSupplierName: null };
-  const canAutofill = options.autoFillSingleSupplier && !!singleSupplierName;
-  const prefixes = options.includeSupplierAlternatives
-    ? (["F1", "F2", "F3"] as const)
-    : (["F1"] as const);
-  const idKeys = resolveCanonicalHeaderKeys("ID", headerLookup);
-  const materiauKeys = resolveCanonicalHeaderKeys("Materiau", headerLookup);
-  const dimensionKeys = resolveCanonicalHeaderKeys("Dimension", headerLookup);
-  const caracteristiqueKeys = resolveCanonicalHeaderKeys("Caracteristique", headerLookup);
-  const precisionKeys = resolveCanonicalHeaderKeys("Precision", headerLookup);
-  const deviseKeys = resolveCanonicalHeaderKeys("Devise", headerLookup);
-  const uniteKeys = resolveCanonicalHeaderKeys("Unite", headerLookup);
-  const prefixColumns = prefixes.map((prefix) => ({
+  const readId = columnReader("ID", headerLookup);
+  const readMateriau = columnReader("Materiau", headerLookup);
+  const readDimension = columnReader("Dimension", headerLookup);
+  const readCaracteristique = columnReader("Caracteristique", headerLookup);
+  const readPrecision = columnReader("Precision", headerLookup);
+  const readDevise = columnReader("Devise", headerLookup);
+  const readUnite = columnReader("Unite", headerLookup);
+  const offerColumns = (["F1", "F2", "F3"] as const).map((prefix) => ({
     prefix,
-    priceHeader: `${prefix}_prix`,
-    priceKeys: resolveCanonicalHeaderKeys(`${prefix}_prix`, headerLookup),
-    supplierHeader: `${prefix}_nom`,
-    supplierKeys: resolveCanonicalHeaderKeys(`${prefix}_nom`, headerLookup),
+    readPrice: columnReader(`${prefix}_prix`, headerLookup),
+    readSupplier: columnReader(`${prefix}_nom`, headerLookup),
   }));
+  const singleSupplierName = options.autoFillSingleSupplier
+    ? findSingleSupplier(rows, (row) =>
+        offerColumns.filter((offer) => offer.readPrice(row)).map((offer) => offer.readSupplier(row)))
+    : null;
 
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]!;
     const lineNumber = resolveRowLineNumber(index, options.rowLineNumbers);
-    const productReference = readCellByHeader(row, "ID", idKeys);
+    const productReference = readId(row);
     const productDesignation = joinNonEmpty([
-      readCellByHeader(row, "Materiau", materiauKeys),
-      readCellByHeader(row, "Dimension", dimensionKeys),
-      readCellByHeader(row, "Caracteristique", caracteristiqueKeys),
-      readCellByHeader(row, "Precision", precisionKeys),
+      readMateriau(row),
+      readDimension(row),
+      readCaracteristique(row),
+      readPrecision(row),
     ]);
 
     let hasAtLeastOneSupplierPrice = false;
     let rowCurrencyCache: string | undefined;
     let rowUnitCache: PriceUnit | undefined;
 
-    for (const column of prefixColumns) {
-      const unitPrice = readCellByHeader(row, column.priceHeader, column.priceKeys);
+    for (const offer of offerColumns) {
+      const unitPrice = offer.readPrice(row);
       if (!unitPrice) continue;
       hasAtLeastOneSupplierPrice = true;
 
-      const sourceSupplier = readCellByHeader(row, column.supplierHeader, column.supplierKeys);
-      const supplierName = sourceSupplier || (canAutofill ? singleSupplierName ?? "" : "");
-      const autofilledSupplier = !sourceSupplier && !!supplierName && canAutofill;
+      const sourceSupplier = offer.readSupplier(row);
+      const autofilledSupplier = !sourceSupplier && singleSupplierName !== null;
 
       if (autofilledSupplier) {
         autofilledSupplierCount += 1;
       }
 
       if (rowCurrencyCache === undefined) {
-        rowCurrencyCache = readCellByHeader(row, "Devise", deviseKeys);
+        rowCurrencyCache = readDevise(row);
       }
       if (rowUnitCache === undefined) {
         // The wording (« Caracteristique ») as the sheet writes it: the joined designation ends with the precision.
-        rowUnitCache = priceUnitOf(readCellByHeader(row, "Unite", uniteKeys),
-          readCellByHeader(row, "Caracteristique", caracteristiqueKeys));
+        rowUnitCache = priceUnitOf(readUnite(row), readCaracteristique(row));
       }
 
       candidates.push({
         lineNumber,
         values: {
-          supplier_name: supplierName,
+          supplier_name: sourceSupplier || (singleSupplierName ?? ""),
           product_reference: productReference,
           product_designation: productDesignation,
           unit_price: unitPrice,
           currency: rowCurrencyCache,
         },
         metadata: {
-          supplierSource: column.prefix,
+          supplierSource: offer.prefix,
           autofilledSupplier,
           ...rowUnitCache,
         },
@@ -765,19 +660,16 @@ function normalizeMMBdcRows(
 function normalizeGenericRows(
   rows: CsvImportRow[],
   mapping: PriceBookColumnMapping,
-  options: Required<Pick<ValidatePriceBookRowsOptions, "rowLineNumbers">> & {
-    autoFillSingleSupplier: boolean;
-  }
+  options: NormalizeRowsOptions
 ): NormalizedPriceBookRowsResult {
   const candidates: NormalizedCandidate[] = [];
-  const ignoredRows: PriceBookIgnoredRow[] = [];
   let autofilledSupplierCount = 0;
 
   const targetToSource = buildTargetToSourceMap(mapping);
-  const { singleSupplierName } = options.autoFillSingleSupplier
-    ? normalizeGenericSupplierNames(rows, targetToSource)
-    : { singleSupplierName: null };
-  const canAutofill = options.autoFillSingleSupplier && !!singleSupplierName;
+  const singleSupplierName = options.autoFillSingleSupplier
+    ? findSingleSupplier(rows, (row) =>
+        readMappedCell(row, targetToSource, "unit_price") ? [readMappedCell(row, targetToSource, "supplier_name")] : [])
+    : null;
 
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]!;
@@ -789,10 +681,10 @@ function normalizeGenericRows(
       unit_price: readMappedCell(row, targetToSource, "unit_price"),
       currency: readMappedCell(row, targetToSource, "currency"),
     };
-    const shouldAutofill = !values.supplier_name && !!values.unit_price && canAutofill;
+    const shouldAutofill = !values.supplier_name && !!values.unit_price && singleSupplierName !== null;
 
     if (shouldAutofill) {
-      values.supplier_name = singleSupplierName ?? "";
+      values.supplier_name = singleSupplierName;
       autofilledSupplierCount += 1;
     }
 
@@ -811,32 +703,9 @@ function normalizeGenericRows(
 
   return {
     candidates,
-    ignoredRows,
+    ignoredRows: [],
     autofilledSupplierCount,
   };
-}
-
-function normalizePriceBookRows(
-  rows: CsvImportRow[],
-  mapping: PriceBookColumnMapping,
-  options: Required<Pick<ValidatePriceBookRowsOptions, "rowLineNumbers">> & {
-    profile: PriceBookProfile;
-    includeSupplierAlternatives: boolean;
-    autoFillSingleSupplier: boolean;
-  }
-): NormalizedPriceBookRowsResult {
-  if (options.profile === "mm_bdc") {
-    return normalizeMMBdcRows(rows, {
-      rowLineNumbers: options.rowLineNumbers,
-      includeSupplierAlternatives: options.includeSupplierAlternatives,
-      autoFillSingleSupplier: options.autoFillSingleSupplier,
-    });
-  }
-
-  return normalizeGenericRows(rows, mapping, {
-    rowLineNumbers: options.rowLineNumbers,
-    autoFillSingleSupplier: options.autoFillSingleSupplier,
-  });
 }
 
 function pushPreviewRow(
@@ -969,21 +838,6 @@ export function hasMinimumPriceBookMapping(mapping: PriceBookColumnMapping): boo
   return hasSupplier && hasPrice && hasProduct;
 }
 
-export function mapRowToPriceBookValues(
-  row: CsvImportRow,
-  mapping: PriceBookColumnMapping
-): PriceBookMappedValues {
-  const targetToSource = buildTargetToSourceMap(mapping);
-
-  return {
-    supplier_name: readMappedCell(row, targetToSource, "supplier_name"),
-    product_reference: readMappedCell(row, targetToSource, "product_reference"),
-    product_designation: readMappedCell(row, targetToSource, "product_designation"),
-    unit_price: readMappedCell(row, targetToSource, "unit_price"),
-    currency: readMappedCell(row, targetToSource, "currency"),
-  };
-}
-
 export async function validatePriceBookRows(
   rows: CsvImportRow[],
   mapping: PriceBookColumnMapping,
@@ -992,16 +846,13 @@ export async function validatePriceBookRows(
   const previewLimit = Math.max(0, options.previewLimit ?? DEFAULT_PREVIEW_LIMIT);
   const chunkSize = Math.max(1, options.chunkSize ?? DEFAULT_CHUNK_SIZE);
   const profile = options.profile ?? "generic";
-  const includeSupplierAlternatives =
-    options.includeSupplierAlternatives ?? profile === "mm_bdc";
-  const autoFillSingleSupplier = options.autoFillSingleSupplier ?? true;
-
-  const normalizedRows = normalizePriceBookRows(rows, mapping, {
+  const normalizeOptions = {
     rowLineNumbers: options.rowLineNumbers ?? [],
-    profile,
-    includeSupplierAlternatives,
-    autoFillSingleSupplier,
-  });
+    autoFillSingleSupplier: options.autoFillSingleSupplier ?? true,
+  };
+  const normalizedRows = profile === "mm_bdc"
+    ? normalizeMMBdcRows(rows, normalizeOptions)
+    : normalizeGenericRows(rows, mapping, normalizeOptions);
 
   let acceptedItems: BulkCreateSupplierPricesInput = [];
   const previewRows: PriceBookPreviewRow[] = [];

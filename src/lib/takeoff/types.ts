@@ -12,7 +12,6 @@ import {
   TakeoffExchangeSchema,
   TakeoffItemSchema,
   TakeoffMappingRuleSchema,
-  TakeoffMetadataSchema,
   TakeoffTableSchema,
   TakeoffWarningSchema,
   takeoffApplyRequestSchema,
@@ -27,8 +26,6 @@ import {
 } from "@/lib/takeoff/schemas";
 
 export {
-  TAKEOFF_JOB_LIST_PERIODS,
-  TAKEOFF_JOB_STATUSES,
   TAKEOFF_LEVELS,
 } from "@/lib/takeoff/enums";
 export type {
@@ -84,8 +81,6 @@ export type TakeoffProvider = "auto" | "chatgpt" | "gemini";
 
 export type { TakeoffJobCreateResponse as TakeoffJobResponse } from "@/lib/takeoff/job-response-contracts";
 
-export type { TakeoffJobDispatch } from "@/lib/takeoff/job-response-contracts";
-
 export type TakeoffDispatchStatus =
   | "started"
   | "queued"
@@ -97,8 +92,6 @@ export type TakeoffDispatchOutcome =
   | "http_error"
   | "timeout"
   | "network_error";
-
-export type { TakeoffJobMetrics } from "@/lib/takeoff/apply-response-contracts";
 
 export type { TakeoffJobSummary } from "@/lib/takeoff/apply-response-contracts";
 
@@ -291,12 +284,10 @@ export type {
   TakeoffRiskProvenanceEntry,
   TakeoffRiskAlert,
   TakeoffRiskRadarScopeSummary,
-  TakeoffRiskRadarSummary,
   TakeoffRiskRadarResponse,
 } from "@/lib/takeoff/risk-response-contracts";
 
 export type {
-  TakeoffPriceSuggestionStatus,
   TakeoffPriceSuggestionAction,
   TakeoffPriceSuggestionSourceKind,
   TakeoffPriceSuggestionConfidenceLabel,
@@ -358,7 +349,6 @@ export type TakeoffExchange = z.infer<typeof TakeoffExchangeSchema>;
 export type TakeoffItem = z.infer<typeof TakeoffItemSchema>;
 export type TakeoffTable = z.infer<typeof TakeoffTableSchema>;
 export type TakeoffWarning = z.infer<typeof TakeoffWarningSchema>;
-export type TakeoffMetadata = z.infer<typeof TakeoffMetadataSchema>;
 
 export type TakeoffMappingRuleMatchType = z.infer<
   typeof takeoffMappingRuleMatchTypeSchema
@@ -503,7 +493,6 @@ export {
 } from "@/lib/takeoff/metrics-types";
 export type {
   TakeoffAppliedScoreCalibration,
-  TakeoffAppliedScoreCalibrationStatus,
   TakeoffCorrectionMetrics,
   TakeoffCorrectionMetricsByLevel,
   TakeoffCorrectionMetricsEventCount,

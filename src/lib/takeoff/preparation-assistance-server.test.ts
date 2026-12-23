@@ -20,7 +20,7 @@ import { callOpenAiDecisions, getOpenAiDecisionsCapability } from "@/lib/ai/deci
 import { AI_REQUEST_KEY_MISSING, readAiRequestDefaultSource, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { createEmptyTakeoffPreparation, evaluateTakeoffPreparation } from "@/lib/takeoff/preparation";
-import { generateTakeoffPreparationAssistance, getTakeoffPreparationAssistanceCapabilities } from "@/lib/takeoff/preparation-assistance-server";
+import { generateTakeoffPreparationAssistance } from "@/lib/takeoff/preparation-assistance-server";
 
 const owner = { userId: "user-a", tenantId: "tenant-a" };
 function input() {
@@ -175,9 +175,8 @@ describe("structured preparation assistance", () => {
   it("keeps a selected but unconfigured ChatGPT account distinct from the paid API", async () => {
     vi.mocked(isLocalChatGptEnabled).mockReturnValue(true);
     vi.mocked(readChatGptStore).mockResolvedValue({ selectedId: "profile-a", profiles: [{ id: "profile-a", model: null, accessToken: "fixture", refreshToken: "fixture-refresh", scopes: ["chatgpt.tokens.use.direct"] }] } as never);
-    const capabilities = await getTakeoffPreparationAssistanceCapabilities(owner);
-    expect(capabilities.writing).toMatchObject({ status: "unavailable", provider: "chatgpt", billing: "chatgpt_plan" });
     const result = await generateTakeoffPreparationAssistance(input());
+    expect(result.capabilities.writing).toMatchObject({ status: "unavailable", provider: "chatgpt", billing: "chatgpt_plan" });
     expect(result.status).toBe("unavailable");
     expect(callStructuredAi).not.toHaveBeenCalled();
   });

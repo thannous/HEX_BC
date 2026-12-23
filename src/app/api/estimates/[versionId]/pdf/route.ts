@@ -21,20 +21,10 @@ import {
   ESTIMATE_DRAFT_LOCK_SESSION_HEADER,
   normalizeEstimateDraftLockSessionId,
 } from "@/lib/estimates/lock-session";
+import { estimatePdfLayoutSchema } from "@/lib/estimates/schemas";
 import { uuidRouteParam } from "@/lib/http/request";
 
 export const runtime = "nodejs";
-
-const estimatePdfLayoutSchema = z.object({
-  preset: z.enum(["client_detailed", "decision_summary", "fo_mo"]),
-  detailLevel: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal("lines")]),
-  priceMode: z.enum(["total_only", "unit_and_total", "fo_mo_and_total"]),
-  density: z.enum(["compact", "standard", "comfortable"]),
-  showNumbering: z.boolean(),
-  showSectionSubtotals: z.boolean(),
-  conditionsPlacement: z.enum(["auto", "new_page"]),
-  includeTerms: z.boolean(),
-});
 
 const requestBodySchema = z.object({
   layout: estimatePdfLayoutSchema.optional(),

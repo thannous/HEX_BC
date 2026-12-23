@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { chunk } from "@/lib/supabase/in-chunks";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { asRecord } from "@/lib/value-guards";
 import type { Database } from "@/types/database";
@@ -421,10 +422,6 @@ async function allRows<T>(read: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
-/** The values of a list by chunks small enough for a filter of the API. */
-const chunks = <T>(values: readonly T[], size = 200) =>
-  Array.from({ length: Math.ceil(values.length / size) }, (_, index) => values.slice(index * size, (index + 1) * size));
-
 /**
  * The items a mark of an answer may be given to (lot 5 follow-ups): what the edit command accepts as a destination
  * (public.edit_takeoff_count_marks, `reattribute`) — another answer of the same plan and plan bytes, of an item of the
@@ -452,7 +449,7 @@ export async function readCountMarkTargets(projectId: string, input: { answerId:
   const itemIds = [...new Set(answers.map(({ item_id }) => item_id))];
   const later = new Map<string, number>();
   const labels = new Map<string, { label: string; position: number; unit: string | null }>();
-  for (const ids of chunks([...itemIds, source.item_id])) {
+  for (const ids of chunk([...itemIds, source.item_id], 200)) {
     const [readings, entries] = await Promise.all([
       allRows<{ item_id: string; reading_revision: number }>((from, to) => client.from("takeoff_item_answers")
         .select("item_id, reading_revision").eq("comparison_only", false).eq("tenant_id", context.tenantId).eq("project_id", project.id)

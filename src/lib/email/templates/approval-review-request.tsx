@@ -10,6 +10,14 @@ import {
   Text,
 } from "@react-email/components";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
+import {
+  bodyStyle,
+  containerStyle,
+  contentStyle,
+  headerStyle,
+  hrStyle,
+  logoTextStyle,
+} from "./styles";
 
 export type ApprovalReviewRequestEmailProps = {
   reviewerName: string;
@@ -91,39 +99,6 @@ export function ApprovalReviewRequestEmailTemplate({
   );
 }
 
-const bodyStyle: React.CSSProperties = {
-  backgroundColor: DESIGN_TOKENS.background,
-  fontFamily:
-    '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-  margin: 0,
-  padding: 0,
-};
-
-const containerStyle: React.CSSProperties = {
-  backgroundColor: DESIGN_TOKENS.surface,
-  maxWidth: "600px",
-  margin: "40px auto",
-  borderRadius: "8px",
-  overflow: "hidden",
-  border: `1px solid ${DESIGN_TOKENS.border}`,
-};
-
-const headerStyle: React.CSSProperties = {
-  backgroundColor: DESIGN_TOKENS.brandBlue,
-  padding: "24px 32px",
-};
-
-const logoTextStyle: React.CSSProperties = {
-  color: DESIGN_TOKENS.onDark,
-  fontSize: "18px",
-  fontWeight: 700,
-  margin: 0,
-};
-
-const contentStyle: React.CSSProperties = {
-  padding: "0 32px",
-};
-
 const titleStyle: React.CSSProperties = {
   color: DESIGN_TOKENS.brandBlue,
   fontSize: "22px",
@@ -162,11 +137,6 @@ const listItemStyle: React.CSSProperties = {
   lineHeight: "1.5",
   marginTop: 0,
   marginBottom: "6px",
-};
-
-const hrStyle: React.CSSProperties = {
-  borderColor: DESIGN_TOKENS.border,
-  margin: "24px 32px",
 };
 
 const footerStyle: React.CSSProperties = {

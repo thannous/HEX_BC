@@ -147,7 +147,7 @@ const eslintConfig = defineConfig([
   {
     // Screens use the UI SDK primitives of src/components/ui. ui-legacy only keeps the toast
     // API, NumberInput and the shell modules it still hosts; the frozen estimate grid keeps
-    // its Modal / ConfirmModal / Popover.
+    // its Modal / Popover.
     files: ["src/**/*.{ts,tsx}", "e2e/**/*.{ts,tsx}"],
     ignores: uiLegacyHosts,
     rules: {

@@ -20,7 +20,6 @@ import { importLinkedDpgfSource } from "@/lib/estimates/linked-dpgf-client";
 import { insertAssemblyIntoVersion } from "@/lib/estimates/assemblies-client";
 import { insertTemplateIntoVersion } from "@/lib/estimates/templates-client";
 import { materializeVersionZeroDraft } from "@/lib/estimates/version-zero-drafts-client";
-import { runEstimateEditorExternalMutation } from "@/lib/estimates/client-requests";
 import { saveEstimateVersion } from "@/lib/estimates/version-settings-client";
 import { updateEstimateStatus } from "@/lib/estimates/version-lifecycle-client";
 import {
@@ -192,22 +191,6 @@ describe("editor writes and optimistic concurrency", () => {
     refresh.resolve(response({ version: { id: ID, updated_at: NEXT, content_revision: 2 } }));
     await Promise.all([inserted, saved]);
     expect(new Headers(fetch.mock.calls[2][1].headers).get("If-Match")).toBe(NEXT);
-  });
-
-  it("coordinates generated ouvrage server actions with HTTP autosave", async () => {
-    editor();
-    const action = deferred<number>();
-    const fetch = vi.fn().mockResolvedValueOnce(response({ version: { id: ID, updated_at: NEXT, content_revision: 2 } }))
-      .mockResolvedValueOnce(response(settingsResponse(LAST, 3)));
-    vi.stubGlobal("fetch", fetch);
-    const inserted = runEstimateEditorExternalMutation(ID, () => action.promise);
-    const saved = saveEstimateVersion(ID, { title: "Devis" }, INITIAL, 1);
-    await Promise.resolve();
-    expect(fetch).not.toHaveBeenCalled();
-    action.resolve(3);
-    expect(await inserted).toBe(3);
-    await saved;
-    expect(new Headers(fetch.mock.calls[1][1].headers).get("If-Match")).toBe(NEXT);
   });
 
   it("never retries or acknowledges an external VERSION_CONFLICT", async () => {

@@ -8,6 +8,7 @@ import {
 } from "@/lib/takeoff/errors";
 import { warning } from "@/lib/takeoff/exchange-normalization";
 import type { TakeoffWarning } from "@/lib/takeoff/types";
+import { stripAccents } from "@/lib/text/fold";
 
 export type ParsedTakeoffSheet = {
   sheetName: string;
@@ -46,9 +47,7 @@ function normalizeHeaderCell(value: unknown, index: number) {
     return `column_${index + 1}`;
   }
 
-  const normalized = raw
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+  const normalized = stripAccents(raw)
     .replace(/\s+/g, "_")
     .replace(/[^a-zA-Z0-9_.-]+/g, "_")
     .replace(/^_+|_+$/g, "");

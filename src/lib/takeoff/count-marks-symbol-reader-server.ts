@@ -14,7 +14,7 @@ import { installationOf, sizedHits, vectorPattern, vectorSymbolHits } from "./co
 import { boxContains, type Box, type Point } from "./vectors/geometry";
 import { isRasterExtraction } from "./vectors/pipeline";
 
-export { installationOf, symbolPattern, vectorPattern, vectorSymbolHits, type SymbolPattern } from "./count-marks-symbol-vector";
+export { installationOf, vectorPattern, vectorSymbolHits } from "./count-marks-symbol-vector";
 
 /** The longer side a page is rendered at for the raster matcher, unless drawn and rendered finer. */
 export const RENDER_EDGE = 1600;

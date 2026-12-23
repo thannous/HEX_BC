@@ -43,7 +43,7 @@ export async function deleteEstimateItem(
   concurrencyToken?: string
 ) {
   const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
+  const { supabase, tenantId } = context;
   const { version } = await getVersionAccessOrThrow(supabase, versionId, context);
   // Lot 2, sous-lot 2.5 (revue, V3P-15) : cette suppression directe ne recalcule rien. Une v3 porte ses
   // montants stockés sous D12 : elle supprime par le lot (`op: "delete"`), qui recalcule et vérifie.
@@ -53,12 +53,7 @@ export async function deleteEstimateItem(
   if (concurrencyToken !== undefined) {
     assertVersionConcurrencyToken(version.updated_at, concurrencyToken);
   }
-  await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  await assertDraftLockOwnedByCurrentUser({ ...context, versionId });
 
   const versionItems: { id: string; parent_id: string | null }[] = [];
   const pageSize = 1000;
@@ -100,19 +95,14 @@ export async function reorderEstimateItems(
   concurrencyToken?: string
 ) {
   const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
+  const { supabase, tenantId } = context;
   const { version } = await getVersionAccessOrThrow(supabase, versionId, context);
 
   assertDraftStatus(version.status);
   if (concurrencyToken !== undefined) {
     assertVersionConcurrencyToken(version.updated_at, concurrencyToken);
   }
-  await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  await assertDraftLockOwnedByCurrentUser({ ...context, versionId });
 
   const parentId = input.parent_id ?? null;
 
@@ -180,19 +170,14 @@ export async function moveEstimateItem(
   concurrencyToken?: string
 ) {
   const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
+  const { supabase, tenantId } = context;
   const { version } = await getVersionAccessOrThrow(supabase, versionId, context);
 
   assertDraftStatus(version.status);
   if (concurrencyToken !== undefined) {
     assertVersionConcurrencyToken(version.updated_at, concurrencyToken);
   }
-  await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  await assertDraftLockOwnedByCurrentUser({ ...context, versionId });
 
   const fromParentId = input.from_parent_id ?? null;
   const toParentId = input.to_parent_id ?? null;

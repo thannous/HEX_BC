@@ -38,7 +38,7 @@ export async function createEstimateItem(
   options?: { draftLockSessionId: string }
 ) {
   const context = await getAuthenticatedContext();
-  const { supabase, tenantId, userId } = context;
+  const { supabase, tenantId } = context;
   const { version, project } = await getVersionAccessOrThrow(
     supabase,
     versionId,
@@ -50,13 +50,7 @@ export async function createEstimateItem(
   if (concurrencyToken !== undefined) {
     assertVersionConcurrencyToken(version.updated_at, concurrencyToken);
   }
-  const draftLock = await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-    draftLockSessionId: options?.draftLockSessionId,
-  });
+  const draftLock = await assertDraftLockOwnedByCurrentUser({ ...context, versionId, draftLockSessionId: options?.draftLockSessionId });
   if (!draftLock.session_id) {
     throw conflict("Un verrou actif de cette page est requis.", undefined, "LOCK_REQUIRED");
   }

@@ -1,4 +1,3 @@
-import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { asFiniteNumber, asRecord } from "@/lib/value-guards";
 import type { SymbolProof } from "./count-marks-symbol-contracts";
 
@@ -7,9 +6,7 @@ import type { SymbolProof } from "./count-marks-symbol-contracts";
  * on an original page of a plan's bytes, its source proposals, its attribution to the answer of an item of a sealed list
  * (lot 4's stored answers), and, per answer, a marks revision and a journal. The database is the one judge of a command
  * (public.edit_takeoff_count_marks, public.publish_takeoff_count_marks) and gives the server-side count
- * (private.takeoff_count_mark_summary). This module names their codes and gestures, reads their documents, and holds the
- * same derivation as a pure function, so that a screen can show the count a set of gestures would give before they are
- * saved; what is saved is always the database's.
+ * (private.takeoff_count_mark_summary). This module names their codes and gestures, and reads their documents.
  */
 
 /** proposed: by a machine reading, undecided; to_attribute: a machine reading that could not tell the item; retained:
@@ -18,7 +15,7 @@ import type { SymbolProof } from "./count-marks-symbol-contracts";
 export const TAKEOFF_COUNT_MARK_STATES = ["proposed", "to_attribute", "retained", "removed", "pending"] as const;
 export type TakeoffCountMarkState = (typeof TAKEOFF_COUNT_MARK_STATES)[number];
 
-/** The state of an answer's marks, or of one page of them (the database's rule, also in deriveTakeoffCountMarkSummary). */
+/** The state of an answer's marks, or of one page of them (the database's rule). */
 export const TAKEOFF_COUNT_MARK_SUMMARY_STATES = ["none", "to_check", "to_verify_again", "verified", "no_mark_retained"] as const;
 export type TakeoffCountMarkSummaryState = (typeof TAKEOFF_COUNT_MARK_SUMMARY_STATES)[number];
 
@@ -133,7 +130,7 @@ export function takeoffCountMarkEditRefusal(message: string | null | undefined):
   return Object.hasOwn(TAKEOFF_COUNT_MARK_EDIT_REFUSALS, code) ? code as TakeoffCountMarkEditRefusal : null;
 }
 
-// The derivation (the database's private.takeoff_count_mark_summary, as a pure function).
+// The count of an answer's marks (the database's private.takeoff_count_mark_summary).
 
 /** One page of an answer's scope: its distinct marks by attribution state, and its last change and verification. */
 export type TakeoffCountMarkPageFacts = {
@@ -178,69 +175,6 @@ export type TakeoffCountMarkSummary = {
   state: TakeoffCountMarkSummaryState;
   pages: TakeoffCountMarkPageSummary[];
 };
-
-function pageIsVerified(facts: TakeoffCountMarkPageFacts) {
-  return facts.verifiedRevision !== null && facts.verifiedRevision >= facts.changedRevision
-    && facts.proposed === 0 && facts.toAttribute === 0;
-}
-
-function pageIsStale(facts: TakeoffCountMarkPageFacts) {
-  return facts.verifiedRevision !== null && facts.verifiedRevision < facts.changedRevision;
-}
-
-/**
- * The count of an answer's marks, by page then in total: the same rule as the database. A page is verified when its last
- * verification is not older than its last change and nothing on it is undecided for the answer. Machine marks alone are
- * to check, with no quantity; a verified scope gives the marks retained, never 0 (« Aucun repère retenu » is a null); a
- * change after a verification makes it to verify again. Only an item counted in pieces (its sealed unit) gets a quantity;
- * a length or a surface keeps its three numbers. A grouped page total of lot 4 is not an input: it is never added.
- */
-export function deriveTakeoffCountMarkSummary(input: {
-  revision: number;
-  /** The item's sealed unit. */
-  unit: string | null;
-  scopePages: readonly number[];
-  pages: readonly TakeoffCountMarkPageFacts[];
-}): TakeoffCountMarkSummary {
-  const counted = isTakeoffCountUnit(input.unit);
-  const byPage = new Map(input.pages.map((facts) => [facts.page, facts]));
-  const scope = [...new Set(input.scopePages)].sort((a, b) => a - b);
-  const pages = scope.map((page): TakeoffCountMarkPageSummary => {
-    const facts = byPage.get(page) ?? { page, proposed: 0, toAttribute: 0, retained: 0, removed: 0, pending: 0,
-      changedRevision: 0, verifiedRevision: null };
-    const verified = pageIsVerified(facts);
-    const state: TakeoffCountMarkSummaryState = verified ? (facts.retained > 0 ? "verified" : "no_mark_retained")
-      : pageIsStale(facts) ? "to_verify_again"
-      : facts.proposed + facts.toAttribute + facts.retained + facts.removed > 0 || facts.verifiedRevision !== null ? "to_check"
-      : "none";
-    return { ...facts, reread: verified ? facts.retained : 0, state };
-  });
-  const sum = (pick: (page: TakeoffCountMarkPageSummary) => number) => pages.reduce((total, page) => total + pick(page), 0);
-  const verifiedPages = pages.filter(pageIsVerified).length;
-  const retained = sum((page) => page.retained);
-  const scopeVerified = pages.length > 0 && verifiedPages === pages.length;
-  const decided = sum((page) => page.proposed + page.toAttribute + page.retained + page.removed);
-  const state: TakeoffCountMarkSummaryState = scopeVerified ? (retained > 0 ? "verified" : "no_mark_retained")
-    : pages.some(pageIsStale) ? "to_verify_again"
-    : decided > 0 || pages.some((page) => page.verifiedRevision !== null) ? "to_check"
-    : "none";
-  return {
-    revision: input.revision,
-    unit: input.unit,
-    counted,
-    proposed: sum((page) => page.proposed),
-    toAttribute: sum((page) => page.toAttribute),
-    retained,
-    removed: sum((page) => page.removed),
-    pending: sum((page) => page.pending),
-    reread: sum((page) => page.reread),
-    scopePages: pages.length,
-    verifiedPages,
-    quantity: counted && scopeVerified && retained > 0 ? retained : null,
-    state,
-    pages,
-  };
-}
 
 // What the readers and commands give back.
 

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { runInThisContext } from "node:vm";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -13,6 +14,14 @@ import { buildApprovedTabularPdfRows, buildTabularPdfImportReview } from "@/lib/
 
 const headings = ["N", "Désignation", "Unité", "Qté", "PU HT", "Total HT"];
 const article = ["B01", "Lavabo en céramique", "u", "3", "11,15", "33,45"];
+
+/** Runs the worker script's own layout code, up to the part that reads the PDF. */
+function buildPageLayoutText(content: { items: unknown[] }): string {
+  const [layoutCode] = __testing__.PDF_JS_WORKER_SCRIPT.split("async function extractLayoutText()");
+  const load = runInThisContext(`(require, content) => { ${layoutCode}
+    return buildPageLayoutText(content, new PdfExtractionOutputBudget(limits.maxLayoutBytes), []); }`);
+  return load(() => ({ workerData: { limits: __testing__.PDF_EXTRACTION_LIMITS } }), content);
+}
 
 async function extractPositionedTables(rows: string[][]) {
   const { PDFDocument, StandardFonts } = await import("pdf-lib");
@@ -232,7 +241,7 @@ describe("detectTabularPdfTablesFromLayout", () => {
   });
 
   it("keeps narrow rendered cells separated when rebuilding layout text", () => {
-    const layoutText = __testing__.buildPageLayoutText({
+    const layoutText = buildPageLayoutText({
       items: [
         {
           str: "Code",
@@ -279,7 +288,7 @@ describe("detectTabularPdfTablesFromLayout", () => {
     };
 
     expect(() =>
-      __testing__.buildPageLayoutText({
+      buildPageLayoutText({
         items: Array.from(
           { length: __testing__.PDF_EXTRACTION_MAX_ITEMS_PER_PAGE + 1 },
           () => item
@@ -332,7 +341,7 @@ describe("detectTabularPdfTablesFromLayout", () => {
 
   it("rejects pathological layout coordinates before allocating a huge line", () => {
     expect(() =>
-      __testing__.buildPageLayoutText({
+      buildPageLayoutText({
         items: [
           {
             str: "Code",
@@ -355,7 +364,7 @@ describe("detectTabularPdfTablesFromLayout", () => {
 
   it("rejects one oversized raw PDF.js text item before concatenation", () => {
     expect(() =>
-      __testing__.buildPageLayoutText({
+      buildPageLayoutText({
         items: [
           {
             str: "A".repeat(__testing__.PDF_EXTRACTION_MAX_RAW_ITEM_CHARS + 1),
@@ -375,7 +384,7 @@ describe("detectTabularPdfTablesFromLayout", () => {
     );
 
     expect(() =>
-      __testing__.buildPageLayoutText({
+      buildPageLayoutText({
         items: Array.from(
           { length: __testing__.PDF_EXTRACTION_MAX_ITEMS_PER_PAGE },
           (_value, index) => ({
@@ -418,12 +427,12 @@ describe("detectTabularPdfTablesFromLayout", () => {
 
   it("keeps up to three blank lines for a wide vertical gap, so a page footer can be told from the table", () => {
     const item = (str: string, y: number) => ({ str, transform: [1, 0, 0, 1, 40, y], width: 24, height: 12, hasEOL: false });
-    const layoutText = __testing__.buildPageLayoutText({ items: [item("A", 220), item("B", 200), item("C", 180), item("Page 1", 40)] });
+    const layoutText = buildPageLayoutText({ items: [item("A", 220), item("B", 200), item("C", 180), item("Page 1", 40)] });
     expect(layoutText).toBe("A\nB\nC\n\n\n\nPage 1");
   });
 
   it("preserves blank lines between same-page tables in rebuilt layout text", () => {
-    const layoutText = __testing__.buildPageLayoutText({
+    const layoutText = buildPageLayoutText({
       items: [
         {
           str: "Code",

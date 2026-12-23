@@ -153,11 +153,11 @@ function parseIsoTime(value: string | null | undefined): number | null {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
-function toProcessingStrategy(value: string | null | undefined): TakeoffProcessingStrategy | null {
+export function toProcessingStrategy(value: string | null | undefined): TakeoffProcessingStrategy | null {
   return value === "sync" || value === "batch" ? value : null;
 }
 
-function toProviderBatchState(value: string | null | undefined): TakeoffProviderBatchState | null {
+export function toProviderBatchState(value: string | null | undefined): TakeoffProviderBatchState | null {
   return value === "submitted" || value === "pending" || value === "running" || value === "succeeded" ||
     value === "failed" || value === "cancelled" || value === "expired" || value === "unknown" ? value : null;
 }

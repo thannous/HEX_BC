@@ -10,6 +10,7 @@ import { ApiError, conflict, forbidden, internalError, mapSupabaseError, notFoun
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database, Json } from "@/types/database";
+import { canonicalJson } from "./canonical-json";
 import {
   ITEM_LIST_LIMITS,
   itemListEntries,
@@ -519,15 +520,6 @@ type RecordInput = {
   continuities?: Array<{ sourceKey: string; itemId: string }>;
   templateApplication?: TemplateApplication & { dpgfGeneration: string };
 };
-
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value && typeof value === "object") {
-    return `{${Object.entries(value).filter(([, entry]) => entry !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`).join(",")}}`;
-  }
-  return JSON.stringify(value ?? null);
-}
 
 /** The digest of a whole gesture: what it read, what it chose and what it adds (selection, section, definition). */
 export function itemListGestureDigest(gesture: Record<string, unknown>) {

@@ -1,7 +1,6 @@
 import { getRootPayload } from "@/lib/estimates/client-json";
 import { jsonRequest } from "@/lib/estimates/client-http";
 import { requestJson } from "@/lib/estimates/client-requests";
-import type { VersionZeroDraftSummary } from "@/lib/estimates/editor-read-contracts";
 import type { EstimateDraftAiRequest, VersionZeroDraftStatus, VersionZeroLineReviewStatus } from "@/lib/estimates/schemas";
 import type { VersionZeroReview, VersionZeroReviewLine, VersionZeroReviewLot } from "@/lib/estimates/version-zero-draft-contracts";
 import { isRecord } from "@/lib/value-guards";
@@ -14,15 +13,6 @@ export type {
   VersionZeroReviewLot,
 };
 
-function parseVersionZeroDraftSummary(payload: unknown): VersionZeroDraftSummary {
-  const root = getRootPayload(payload);
-  if (!isRecord(root)) {
-    throw new Error("Impossible de charger le résumé V0.");
-  }
-
-  return root as VersionZeroDraftSummary;
-}
-
 function parseVersionZeroReview(payload: unknown): VersionZeroReview {
   const root = getRootPayload(payload);
   if (!isRecord(root)) {
@@ -30,20 +20,6 @@ function parseVersionZeroReview(payload: unknown): VersionZeroReview {
   }
 
   return root as VersionZeroReview;
-}
-
-export async function fetchVersionZeroDraftSummary(
-  versionId: string
-): Promise<VersionZeroDraftSummary> {
-  const payload = await requestJson<unknown>(
-    `/api/estimates/${versionId}/version-zero-drafts`,
-    {
-      method: "GET",
-    },
-    "Impossible de charger le résumé de la V0."
-  );
-
-  return parseVersionZeroDraftSummary(payload);
 }
 
 export async function generateVersionZeroDraft(

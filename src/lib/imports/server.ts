@@ -59,7 +59,7 @@ type AuthenticatedContext = {
   isTenantAdmin: boolean;
 };
 
-export type { ApiFailureResponse, ApiSuccessResponse } from "@/lib/http/api-response";
+export type { ApiSuccessResponse } from "@/lib/http/api-response";
 
 export type ListUserImportsOptions = {
   projectId?: string | null;

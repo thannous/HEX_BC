@@ -1,3 +1,4 @@
+import { sortByPositionThenId } from "@/lib/estimates/numbering";
 import type { Database } from "@/types/database";
 import { toNonEmptyString } from "@/lib/value-guards";
 
@@ -37,9 +38,7 @@ type IndexedDiffItem = {
   fingerprint: string;
 };
 
-type DiffTree = {
-  childrenByParent: Map<string, IndexedDiffItem[]>;
-};
+type DiffTree = Map<string, IndexedDiffItem[]>;
 
 type AlignedSiblingPair = {
   previousNode: IndexedDiffItem | null;
@@ -47,10 +46,17 @@ type AlignedSiblingPair = {
   fieldChanges: EstimateDiffFieldChange[];
 };
 
-type ReferenceLookups = {
-  laborRolesById: Map<string, string>;
-  categoriesById: Map<string, string>;
-  supplyTypesById: Map<string, string>;
+type ReferenceLookups = Record<DiffReferenceDomain, Map<string, string>>;
+
+type AlignSliceInput = {
+  previousSiblings: IndexedDiffItem[];
+  prevStart: number;
+  prevEnd: number;
+  currentSiblings: IndexedDiffItem[];
+  currStart: number;
+  currEnd: number;
+  lookups: ReferenceLookups;
+  out: AlignedSiblingPair[];
 };
 
 const ROOT_PARENT_KEY = "__root__";
@@ -271,91 +277,35 @@ export function normalizeNumberValue(value: unknown): number | null {
 function normalizeComparableValue(
   value: unknown,
   kind: DiffFieldKind
-): string | number | null {
+): ComparableValue {
   if (kind === "text" || kind === "reference") {
     return toNonEmptyString(value);
   }
   return normalizeNumberValue(value);
 }
 
-function areComparableValuesEqual(
-  left: string | number | null,
-  right: string | number | null
-) {
-  if (left === right) return true;
-  if (left === null || right === null) return false;
-  if (typeof left === "number" && typeof right === "number") {
-    return Object.is(left, right);
-  }
-  return String(left) === String(right);
+function nameById(rows: ReadonlyArray<{ id: string; name: string }>) {
+  return new Map(rows.map((row) => [row.id, toNonEmptyString(row.name) ?? row.id]));
 }
 
 function buildReferenceLookups(
   previous: EstimateVersionDetailsForDiff,
   current: EstimateVersionDetailsForDiff
 ): ReferenceLookups {
-  const laborRolesById = new Map<string, string>();
-  const categoriesById = new Map<string, string>();
-  const supplyTypesById = new Map<string, string>();
-
-  const allLaborRoles = [...previous.labor_roles, ...current.labor_roles];
-  allLaborRoles.forEach((role) => {
-    const name = toNonEmptyString(role.name);
-    laborRolesById.set(role.id, name ?? role.id);
-  });
-
-  const allCategories = [...previous.categories, ...current.categories];
-  allCategories.forEach((category) => {
-    const name = toNonEmptyString(category.name);
-    categoriesById.set(category.id, name ?? category.id);
-  });
-
-  const allSupplyTypes = [...previous.supply_types, ...current.supply_types];
-  allSupplyTypes.forEach((supplyType) => {
-    const name = toNonEmptyString(supplyType.name);
-    supplyTypesById.set(supplyType.id, name ?? supplyType.id);
-  });
-
   return {
-    laborRolesById,
-    categoriesById,
-    supplyTypesById,
+    labor_role: nameById([...previous.labor_roles, ...current.labor_roles]),
+    category: nameById([...previous.categories, ...current.categories]),
+    supply_type: nameById([...previous.supply_types, ...current.supply_types]),
   };
 }
 
 function resolveReferenceLabel(
-  value: string | null,
+  value: ComparableValue,
   definition: DiffFieldDefinition,
   lookups: ReferenceLookups
-): string | null {
-  if (!value || !definition.referenceDomain) return value;
-  if (definition.referenceDomain === "labor_role") {
-    return lookups.laborRolesById.get(value) ?? value;
-  }
-  if (definition.referenceDomain === "category") {
-    return lookups.categoriesById.get(value) ?? value;
-  }
-  if (definition.referenceDomain === "supply_type") {
-    return lookups.supplyTypesById.get(value) ?? value;
-  }
-  return value;
-}
-
-function resolveDisplayValue(
-  value: unknown,
-  definition: DiffFieldDefinition,
-  lookups: ReferenceLookups
-): string | number | null {
-  if (definition.kind === "text" || definition.kind === "reference") {
-    const normalized = toNonEmptyString(value);
-    if (!normalized) return null;
-    if (definition.kind === "reference") {
-      return resolveReferenceLabel(normalized, definition, lookups);
-    }
-    return normalized;
-  }
-
-  return normalizeNumberValue(value);
+): ComparableValue {
+  if (typeof value !== "string" || !definition.referenceDomain) return value;
+  return lookups[definition.referenceDomain].get(value) ?? value;
 }
 
 function buildComparableValues(
@@ -393,7 +343,7 @@ function countFieldDifferences(
   const right = currentNode.comparableValues;
   let differences = 0;
   for (let index = 0; index < left.length; index += 1) {
-    if (!areComparableValuesEqual(left[index]!, right[index]!)) {
+    if (left[index] !== right[index]) {
       differences += 1;
       if (differences >= maxExclusive) return differences;
     }
@@ -418,25 +368,21 @@ function buildFieldChanges({
     beforeNode.entityType === "section"
       ? SECTION_FIELD_DEFINITIONS
       : LINE_FIELD_DEFINITIONS;
-  const beforeItem = beforeNode.item;
-  const afterItem = afterNode.item;
   const beforeValues = beforeNode.comparableValues;
   const afterValues = afterNode.comparableValues;
 
   const changes: EstimateDiffFieldChange[] = [];
 
   for (let index = 0; index < fieldDefinitions.length; index += 1) {
-    if (areComparableValuesEqual(beforeValues[index]!, afterValues[index]!)) {
-      continue;
-    }
+    if (beforeValues[index] === afterValues[index]) continue;
 
     const definition = fieldDefinitions[index]!;
     changes.push({
       field: definition.key,
       label: definition.label,
       kind: definition.kind,
-      beforeValue: resolveDisplayValue(beforeItem[definition.key], definition, lookups),
-      afterValue: resolveDisplayValue(afterItem[definition.key], definition, lookups),
+      beforeValue: resolveReferenceLabel(beforeValues[index]!, definition, lookups),
+      afterValue: resolveReferenceLabel(afterValues[index]!, definition, lookups),
     });
   }
 
@@ -456,14 +402,7 @@ function buildDiffTree(items: EstimateItemRow[]): DiffTree {
     groupedByParent.set(key, siblings);
   });
 
-  groupedByParent.forEach((siblings) => {
-    siblings.sort((left, right) => {
-      if (left.position !== right.position) {
-        return left.position - right.position;
-      }
-      return left.id.localeCompare(right.id);
-    });
-  });
+  groupedByParent.forEach((siblings) => siblings.sort(sortByPositionThenId));
 
   const childrenByParent = new Map<string, IndexedDiffItem[]>();
   const visitedSections = new Set<string>();
@@ -509,28 +448,22 @@ function buildDiffTree(items: EstimateItemRow[]): DiffTree {
   };
 
   walk(null);
-  return {
-    childrenByParent,
-  };
+  return childrenByParent;
 }
 
 function getChildrenByParent(
   tree: DiffTree,
   parentId: string | null
 ): IndexedDiffItem[] {
-  return tree.childrenByParent.get(getParentKey(parentId)) ?? [];
+  return tree.get(getParentKey(parentId)) ?? [];
 }
 
-function alignSliceExactDp(input: {
-  previousSiblings: IndexedDiffItem[];
-  prevStart: number;
-  prevEnd: number;
-  currentSiblings: IndexedDiffItem[];
-  currStart: number;
-  currEnd: number;
-  lookups: ReferenceLookups;
-  out: AlignedSiblingPair[];
-}) {
+/** Walks a filled choice table back from its last cell. Column 0 always reads as
+ * CHOICE_REMOVE, so the last branch always has a current node left to add. */
+function emitAlignment(
+  input: AlignSliceInput,
+  choiceAt: (i: number, j: number) => number
+) {
   const {
     previousSiblings,
     prevStart,
@@ -541,6 +474,50 @@ function alignSliceExactDp(input: {
     lookups,
     out,
   } = input;
+  const reversed: AlignedSiblingPair[] = [];
+  let i = prevEnd - prevStart;
+  let j = currEnd - currStart;
+  while (i > 0 || j > 0) {
+    const choice = choiceAt(i, j);
+    if (choice === CHOICE_MATCH && i > 0 && j > 0) {
+      const previousNode = previousSiblings[prevStart + i - 1]!;
+      const currentNode = currentSiblings[currStart + j - 1]!;
+      reversed.push({
+        previousNode,
+        currentNode,
+        fieldChanges: buildFieldChanges({
+          beforeNode: previousNode,
+          afterNode: currentNode,
+          lookups,
+        }),
+      });
+      i -= 1;
+      j -= 1;
+    } else if (choice === CHOICE_REMOVE && i > 0) {
+      reversed.push({
+        previousNode: previousSiblings[prevStart + i - 1]!,
+        currentNode: null,
+        fieldChanges: [],
+      });
+      i -= 1;
+    } else {
+      reversed.push({
+        previousNode: null,
+        currentNode: currentSiblings[currStart + j - 1]!,
+        fieldChanges: [],
+      });
+      j -= 1;
+    }
+  }
+
+  for (let index = reversed.length - 1; index >= 0; index -= 1) {
+    out.push(reversed[index]!);
+  }
+}
+
+function alignSliceExactDp(input: AlignSliceInput) {
+  const { previousSiblings, prevStart, prevEnd, currentSiblings, currStart, currEnd } =
+    input;
   const m = prevEnd - prevStart;
   const n = currEnd - currStart;
   const stride = n + 1;
@@ -593,74 +570,12 @@ function alignSliceExactDp(input: {
     currRow = swap;
   }
 
-  const reversed: AlignedSiblingPair[] = [];
-  let i = m;
-  let j = n;
-  while (i > 0 || j > 0) {
-    const choice = choices[i * stride + j]!;
-    if (choice === CHOICE_MATCH && i > 0 && j > 0) {
-      const previousNode = previousSiblings[prevStart + i - 1]!;
-      const currentNode = currentSiblings[currStart + j - 1]!;
-      reversed.push({
-        previousNode,
-        currentNode,
-        fieldChanges: buildFieldChanges({
-          beforeNode: previousNode,
-          afterNode: currentNode,
-          lookups,
-        }),
-      });
-      i -= 1;
-      j -= 1;
-    } else if (choice === CHOICE_REMOVE && i > 0) {
-      reversed.push({
-        previousNode: previousSiblings[prevStart + i - 1]!,
-        currentNode: null,
-        fieldChanges: [],
-      });
-      i -= 1;
-    } else if (j > 0) {
-      reversed.push({
-        previousNode: null,
-        currentNode: currentSiblings[currStart + j - 1]!,
-        fieldChanges: [],
-      });
-      j -= 1;
-    } else {
-      reversed.push({
-        previousNode: previousSiblings[prevStart + i - 1]!,
-        currentNode: null,
-        fieldChanges: [],
-      });
-      i -= 1;
-    }
-  }
-
-  for (let index = reversed.length - 1; index >= 0; index -= 1) {
-    out.push(reversed[index]!);
-  }
+  emitAlignment(input, (i, j) => choices[i * stride + j]!);
 }
 
-function alignSliceBandedDp(input: {
-  previousSiblings: IndexedDiffItem[];
-  prevStart: number;
-  prevEnd: number;
-  currentSiblings: IndexedDiffItem[];
-  currStart: number;
-  currEnd: number;
-  lookups: ReferenceLookups;
-  out: AlignedSiblingPair[];
-}) {
-  const {
-    previousSiblings,
-    prevStart,
-    prevEnd,
-    currentSiblings,
-    currStart,
-    currEnd,
-    lookups,
-    out,
-  } = input;
+function alignSliceBandedDp(input: AlignSliceInput) {
+  const { previousSiblings, prevStart, prevEnd, currentSiblings, currStart, currEnd } =
+    input;
   const m = prevEnd - prevStart;
   const n = currEnd - currStart;
   const band = Math.max(MIN_DP_BAND_RADIUS, Math.abs(m - n) + MIN_DP_BAND_RADIUS);
@@ -729,54 +644,10 @@ function alignSliceBandedDp(input: {
     currRow = swap;
   }
 
-  const reversed: AlignedSiblingPair[] = [];
-  let i = m;
-  let j = n;
-  while (i > 0 || j > 0) {
+  emitAlignment(input, (i, j) => {
     const slot = j - i + band;
-    const choice =
-      slot >= 0 && slot < bandWidth ? choices[i * bandWidth + slot]! : CHOICE_REMOVE;
-    if (choice === CHOICE_MATCH && i > 0 && j > 0) {
-      const previousNode = previousSiblings[prevStart + i - 1]!;
-      const currentNode = currentSiblings[currStart + j - 1]!;
-      reversed.push({
-        previousNode,
-        currentNode,
-        fieldChanges: buildFieldChanges({
-          beforeNode: previousNode,
-          afterNode: currentNode,
-          lookups,
-        }),
-      });
-      i -= 1;
-      j -= 1;
-    } else if (choice === CHOICE_REMOVE && i > 0) {
-      reversed.push({
-        previousNode: previousSiblings[prevStart + i - 1]!,
-        currentNode: null,
-        fieldChanges: [],
-      });
-      i -= 1;
-    } else if (j > 0) {
-      reversed.push({
-        previousNode: null,
-        currentNode: currentSiblings[currStart + j - 1]!,
-        fieldChanges: [],
-      });
-      j -= 1;
-    } else {
-      reversed.push({
-        previousNode: previousSiblings[prevStart + i - 1]!,
-        currentNode: null,
-        fieldChanges: [],
-      });
-      i -= 1;
-    }
-  }
-
-  for (let index = reversed.length - 1; index >= 0; index -= 1) {
-    out.push(reversed[index]!);
-  }
+    return slot >= 0 && slot < bandWidth ? choices[i * bandWidth + slot]! : CHOICE_REMOVE;
+  });
 }
 
 function findUniqueAnchors(
@@ -845,18 +716,8 @@ function findUniqueAnchors(
   return anchors;
 }
 
-function alignSliceRange(input: {
-  previousSiblings: IndexedDiffItem[];
-  prevStart: number;
-  prevEnd: number;
-  currentSiblings: IndexedDiffItem[];
-  currStart: number;
-  currEnd: number;
-  lookups: ReferenceLookups;
-  allowAnchoring: boolean;
-  out: AlignedSiblingPair[];
-}) {
-  const { previousSiblings, currentSiblings, lookups, out } = input;
+function alignSliceRange(input: AlignSliceInput & { allowAnchoring: boolean }) {
+  const { previousSiblings, currentSiblings, out } = input;
   let { prevStart, prevEnd, currStart, currEnd } = input;
 
   while (
@@ -903,40 +764,29 @@ function alignSliceRange(input: {
         fieldChanges: [],
       });
     }
-  } else if (m * n <= DIRECT_DP_CELL_LIMIT) {
-    alignSliceExactDp({
-      previousSiblings,
-      prevStart,
-      prevEnd,
-      currentSiblings,
-      currStart,
-      currEnd,
-      lookups,
-      out,
-    });
-  } else if (input.allowAnchoring) {
-    const anchors = findUniqueAnchors(
-      previousSiblings,
-      prevStart,
-      prevEnd,
-      currentSiblings,
-      currStart,
-      currEnd
-    );
+  } else {
+    const anchors =
+      m * n > DIRECT_DP_CELL_LIMIT && input.allowAnchoring
+        ? findUniqueAnchors(
+            previousSiblings,
+            prevStart,
+            prevEnd,
+            currentSiblings,
+            currStart,
+            currEnd
+          )
+        : [];
     if (anchors.length > 0) {
       let gapPrevStart = prevStart;
       let gapCurrStart = currStart;
       for (const anchor of anchors) {
         alignSliceRange({
-          previousSiblings,
+          ...input,
           prevStart: gapPrevStart,
           prevEnd: anchor.prevIndex,
-          currentSiblings,
           currStart: gapCurrStart,
           currEnd: anchor.currIndex,
-          lookups,
           allowAnchoring: false,
-          out,
         });
         out.push({
           previousNode: previousSiblings[anchor.prevIndex]!,
@@ -947,61 +797,18 @@ function alignSliceRange(input: {
         gapCurrStart = anchor.currIndex + 1;
       }
       alignSliceRange({
-        previousSiblings,
+        ...input,
         prevStart: gapPrevStart,
         prevEnd,
-        currentSiblings,
         currStart: gapCurrStart,
         currEnd,
-        lookups,
         allowAnchoring: false,
-        out,
-      });
-    } else if (m * n <= BANDED_DP_CELL_THRESHOLD) {
-      alignSliceExactDp({
-        previousSiblings,
-        prevStart,
-        prevEnd,
-        currentSiblings,
-        currStart,
-        currEnd,
-        lookups,
-        out,
       });
     } else {
-      alignSliceBandedDp({
-        previousSiblings,
-        prevStart,
-        prevEnd,
-        currentSiblings,
-        currStart,
-        currEnd,
-        lookups,
-        out,
-      });
+      const alignSlice =
+        m * n <= BANDED_DP_CELL_THRESHOLD ? alignSliceExactDp : alignSliceBandedDp;
+      alignSlice({ ...input, prevStart, prevEnd, currStart, currEnd });
     }
-  } else if (m * n <= BANDED_DP_CELL_THRESHOLD) {
-    alignSliceExactDp({
-      previousSiblings,
-      prevStart,
-      prevEnd,
-      currentSiblings,
-      currStart,
-      currEnd,
-      lookups,
-      out,
-    });
-  } else {
-    alignSliceBandedDp({
-      previousSiblings,
-      prevStart,
-      prevEnd,
-      currentSiblings,
-      currStart,
-      currEnd,
-      lookups,
-      out,
-    });
   }
 
   for (let offset = 0; offset < suffixCount; offset += 1) {
@@ -1043,38 +850,6 @@ function computeVersionTotals(
   };
 }
 
-function compareDiffEntries(left: EstimateDiffEntry, right: EstimateDiffEntry) {
-  if (left.sortOrder !== right.sortOrder) {
-    return left.sortOrder - right.sortOrder;
-  }
-
-  const pathCompare = left.sectionPath
-    .join(" > ")
-    .localeCompare(right.sectionPath.join(" > "), "fr");
-  if (pathCompare !== 0) {
-    return pathCompare;
-  }
-
-  if (left.entityType !== right.entityType) {
-    return left.entityType === "section" ? -1 : 1;
-  }
-
-  return left.title.localeCompare(right.title, "fr");
-}
-
-function toEntrySortOrder(
-  previousNode: IndexedDiffItem | null,
-  currentNode: IndexedDiffItem | null
-) {
-  if (currentNode) {
-    return currentNode.order * 2;
-  }
-  if (previousNode) {
-    return previousNode.order * 2 + 1;
-  }
-  return Number.MAX_SAFE_INTEGER;
-}
-
 export function normalizeEstimateDiffMode(
   value: string | null | undefined
 ): EstimateDiffMode {
@@ -1091,58 +866,30 @@ export function buildEstimateDiff(input: {
   const lookups = buildReferenceLookups(input.previous, input.current);
   const entries: EstimateDiffEntry[] = [];
 
-  const appendAddedSubtree = (
-    currentNode: IndexedDiffItem,
-    currentSectionPath: string[]
+  const appendSubtree = (
+    changeType: "added" | "removed",
+    node: IndexedDiffItem,
+    sectionPath: string[]
   ) => {
+    const removed = changeType === "removed";
     entries.push({
-      key: `added:${currentNode.item.id}`,
-      entityType: currentNode.entityType,
-      changeType: "added",
-      sectionPath: [...currentSectionPath],
-      title: currentNode.title,
-      beforeItem: null,
-      afterItem: currentNode.item,
+      key: `${changeType}:${node.item.id}`,
+      entityType: node.entityType,
+      changeType,
+      sectionPath: [...sectionPath],
+      title: node.title,
+      beforeItem: removed ? node.item : null,
+      afterItem: removed ? null : node.item,
       fieldChanges: [],
-      sortOrder: toEntrySortOrder(null, currentNode),
+      sortOrder: removed ? node.order * 2 + 1 : node.order * 2,
     });
 
-    if (currentNode.entityType !== "section") {
-      return;
-    }
+    if (node.entityType !== "section") return;
 
-    const nextPath = [...currentSectionPath, currentNode.title];
-    const children = getChildrenByParent(currentTree, currentNode.item.id);
-    children.forEach((childNode) => {
-      appendAddedSubtree(childNode, nextPath);
-    });
-  };
-
-  const appendRemovedSubtree = (
-    previousNode: IndexedDiffItem,
-    previousSectionPath: string[]
-  ) => {
-    entries.push({
-      key: `removed:${previousNode.item.id}`,
-      entityType: previousNode.entityType,
-      changeType: "removed",
-      sectionPath: [...previousSectionPath],
-      title: previousNode.title,
-      beforeItem: previousNode.item,
-      afterItem: null,
-      fieldChanges: [],
-      sortOrder: toEntrySortOrder(previousNode, null),
-    });
-
-    if (previousNode.entityType !== "section") {
-      return;
-    }
-
-    const nextPath = [...previousSectionPath, previousNode.title];
-    const children = getChildrenByParent(previousTree, previousNode.item.id);
-    children.forEach((childNode) => {
-      appendRemovedSubtree(childNode, nextPath);
-    });
+    const nextPath = [...sectionPath, node.title];
+    getChildrenByParent(removed ? previousTree : currentTree, node.item.id).forEach(
+      (childNode) => appendSubtree(changeType, childNode, nextPath)
+    );
   };
 
   const diffSiblings = (inputSiblings: {
@@ -1178,10 +925,7 @@ export function buildEstimateDiff(input: {
             beforeItem: alignedPair.previousNode.item,
             afterItem: alignedPair.currentNode.item,
             fieldChanges: alignedPair.fieldChanges,
-            sortOrder: toEntrySortOrder(
-              alignedPair.previousNode,
-              alignedPair.currentNode
-            ),
+            sortOrder: alignedPair.currentNode.order * 2,
           });
         }
 
@@ -1204,7 +948,8 @@ export function buildEstimateDiff(input: {
       }
 
       if (alignedPair.previousNode) {
-        appendRemovedSubtree(
+        appendSubtree(
+          "removed",
           alignedPair.previousNode,
           inputSiblings.previousSectionPath
         );
@@ -1212,7 +957,11 @@ export function buildEstimateDiff(input: {
       }
 
       if (alignedPair.currentNode) {
-        appendAddedSubtree(alignedPair.currentNode, inputSiblings.currentSectionPath);
+        appendSubtree(
+          "added",
+          alignedPair.currentNode,
+          inputSiblings.currentSectionPath
+        );
       }
     });
   };
@@ -1224,14 +973,14 @@ export function buildEstimateDiff(input: {
     currentSectionPath: [],
   });
 
-  const sortedEntries = [...entries].sort(compareDiffEntries);
+  entries.sort((left, right) => left.sortOrder - right.sortOrder);
   const previousTotals = computeVersionTotals(input.previous);
   const currentTotals = computeVersionTotals(input.current);
 
   let addedCount = 0;
   let removedCount = 0;
   let modifiedCount = 0;
-  for (const entry of sortedEntries) {
+  for (const entry of entries) {
     if (entry.changeType === "added") addedCount += 1;
     else if (entry.changeType === "removed") removedCount += 1;
     else modifiedCount += 1;
@@ -1248,7 +997,7 @@ export function buildEstimateDiff(input: {
   };
 
   return {
-    entries: sortedEntries,
+    entries,
     summary,
   };
 }

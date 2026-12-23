@@ -572,16 +572,6 @@ body {
   );
 }
 
-/* Delivery date badge */
-.delivery-badge {
-  background: linear-gradient(135deg, var(--brand-blue) 0%, #1e40af 100%);
-  color: white;
-  padding: 12px 24px;
-  border-radius: 12px;
-  display: inline-block;
-  box-shadow: 0 4px 12px rgba(10, 61, 98, 0.2);
-}
-
 /* Note container with orange border */
 .note-container {
   border-left: 6px solid var(--document-brand-orange, var(--brand-orange));

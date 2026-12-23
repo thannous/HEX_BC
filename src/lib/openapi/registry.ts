@@ -13,7 +13,7 @@ import {
   dimensionVariantsCreationSchema,
 } from "@/lib/estimates/assembly-dimension-variants-contract";
 import { kitPriceChoicesSchema } from "@/lib/estimates/schemas";
-import { estimateEmailReceiptSchema as sharedEstimateSendDataSchema } from "@/lib/email/send-estimate-contract";
+import { estimateEmailReceiptSchema } from "@/lib/email/send-estimate-contract";
 import { pipeTraceCommandSchema, pipeTraceHistorySchema, pipeTraceValidationSchema } from "@/lib/takeoff/pipe-trace-contracts";
 import { userCorrespondenceAnswerSchema, userCorrespondenceCommandSchema, userCorrespondenceListSchema } from "@/lib/takeoff/vectors/user-correspondence-contracts";
 import { roomOutlineCommandSchema, roomOutlineResponseSchema } from "@/lib/takeoff/room-outline-contracts";
@@ -31,19 +31,11 @@ import {
   itemSendPreviewResponseSchema,
 } from "@/lib/takeoff/item-send-contracts";
 import { takeoffJobPlanLocationsSchema, takeoffPlanFileLocationSchema, takeoffPlanLocationSaveSchema } from "@/lib/takeoff/plan-location-contracts";
-import { takeoffJobListResponseSchema as sharedTakeoffJobListDataSchema } from "@/lib/takeoff/job-response-contracts";
-import { JOB_REVIEW_MEDIA_TYPE, takeoffJobReviewPageSchema, takeoffJobDetailResponseSchema as sharedTakeoffJobDetailDataSchema } from "@/lib/takeoff/job-response-contracts";
-import { takeoffJobActionResponseSchema as sharedTakeoffJobActionDataSchema } from "@/lib/takeoff/job-response-contracts";
-import { takeoffApplyResponseSchema as sharedTakeoffJobApplyDataSchema } from "@/lib/takeoff/apply-response-contracts";
-import { takeoffPreviewConversionResultSchema as sharedTakeoffPreviewConversionDataSchema } from "@/lib/takeoff/apply-response-contracts";
-import { takeoffJobCompareResponseSchema as sharedTakeoffJobCompareDataSchema } from "@/lib/takeoff/compare-response-contracts";
-import { takeoffRiskRadarResponseSchema as sharedTakeoffRiskRadarDataSchema } from "@/lib/takeoff/risk-response-contracts";
-import { takeoffRiskSeveritySchema as sharedTakeoffRiskSeveritySchema } from "@/lib/takeoff/risk-response-contracts";
-import { takeoffRiskStatusSchema as sharedTakeoffRiskStatusSchema } from "@/lib/takeoff/risk-response-contracts";
-import { takeoffRiskScopeTypeSchema as sharedTakeoffRiskScopeTypeSchema } from "@/lib/takeoff/risk-response-contracts";
-import { saveTakeoffDpgfManualLinkResponseSchema as sharedTakeoffDpgfManualLinkResponseDataSchema } from "@/lib/takeoff/review-response-contracts";
-import { saveTakeoffReviewDecisionResponseSchema as sharedTakeoffDpgfReviewDecisionResponseDataSchema } from "@/lib/takeoff/review-response-contracts";
-import { updateTakeoffRiskAlertStatusResponseSchema as sharedTakeoffRiskAlertStatusResponseDataSchema } from "@/lib/takeoff/risk-response-contracts";
+import { JOB_REVIEW_MEDIA_TYPE, takeoffJobActionResponseSchema, takeoffJobDetailResponseSchema, takeoffJobListResponseSchema, takeoffJobReviewPageSchema } from "@/lib/takeoff/job-response-contracts";
+import { takeoffApplyResponseSchema, takeoffPreviewConversionResultSchema } from "@/lib/takeoff/apply-response-contracts";
+import { takeoffJobCompareResponseSchema } from "@/lib/takeoff/compare-response-contracts";
+import { takeoffRiskRadarResponseSchema, takeoffRiskScopeTypeSchema, takeoffRiskSeveritySchema, takeoffRiskStatusSchema, updateTakeoffRiskAlertStatusResponseSchema } from "@/lib/takeoff/risk-response-contracts";
+import { saveTakeoffDpgfManualLinkResponseSchema, saveTakeoffReviewDecisionResponseSchema } from "@/lib/takeoff/review-response-contracts";
 import { estimateCreateResponseSchema, estimateStatusResponseSchema, estimateVersionIdResponseSchema, estimateVerifySealResponseSchema, estimateItemWriteResponseSchema, estimateBulkUpdateResponseSchema, estimateEventsResponseSchema, estimateSettingsResponseSchema, estimatePromoteVariantResponseSchema } from "@/lib/estimates/write-response-contracts";
 import { DPGF_QUANTITIES_MEDIA_TYPE, takeoffDpgfQuantitiesResponseSchema,
   DPGF_REVIEW_MEDIA_TYPE, takeoffDpgfReviewResponseSchema,
@@ -107,11 +99,8 @@ export type {
   OpenApiOperationDefinition,
   OpenApiParameterDefinition,
   OpenApiRequestBodyDefinition,
-  OpenApiResponseContentDefinition,
   OpenApiResponseDefinition,
-  OpenApiResponseHeaderDefinition,
   OpenApiSchemaDefinition,
-  OpenApiSchemaIO,
 } from "@/lib/openapi/registry-helpers";
 
 import {
@@ -128,6 +117,7 @@ import {
   createSuggestionRuleSchema,
   deleteEstimateItemSchema,
   duplicateEstimateTemplateSchema,
+  estimatePdfLayoutSchema,
   estimatePurchaseOrderDraftsCreateSchema,
   estimateSupplierComparisonsRequestSchema,
   instantiateEstimateFromTemplateSchema,
@@ -285,23 +275,6 @@ const pdfStatusSchema = z.discriminatedUnion("status", [
 export const apiPdfStatusResponseSchema = z.object({
   ok: z.literal(true),
   data: pdfStatusSchema,
-});
-
-const estimatePdfLayoutSchema = z.object({
-  preset: z.enum(["client_detailed", "decision_summary", "fo_mo"]),
-  detailLevel: z.union([
-    z.literal(1),
-    z.literal(2),
-    z.literal(3),
-    z.literal(4),
-    z.literal("lines"),
-  ]),
-  priceMode: z.enum(["total_only", "unit_and_total", "fo_mo_and_total"]),
-  density: z.enum(["compact", "standard", "comfortable"]),
-  showNumbering: z.boolean(),
-  showSectionSubtotals: z.boolean(),
-  conditionsPlacement: z.enum(["auto", "new_page"]),
-  includeTerms: z.boolean(),
 });
 
 const estimatePdfLayoutConfigurationSchema = z.object({
@@ -606,6 +579,16 @@ const estimateSupplierComparisonAlternativeSchema = z.object({
   is_selected: z.boolean(),
 });
 
+const supplierCoverageStatusSchema = z.enum(["covered", "ambiguous", "no_price", "stale"]);
+const supplierRiskFlagsSchema = z.array(
+  z.enum([
+    "multiple_alternatives",
+    "selection_missing",
+    "selected_stale",
+    "selected_not_best_price",
+  ])
+);
+
 const estimateSupplierComparisonSchema = z.object({
   item_id: uuidSchema,
   unit_price_ht_cents: z.number().int().nullable().optional().describe("Coût unitaire HT enregistré sur la ligne, en centimes."),
@@ -614,15 +597,8 @@ const estimateSupplierComparisonSchema = z.object({
   unit: z.string().nullable().optional(),
   selected_supplier_price_id: uuidSchema.nullable(),
   best_supplier_price_id: uuidSchema.nullable(),
-  coverage_status: z.enum(["covered", "ambiguous", "no_price", "stale"]),
-  risk_flags: z.array(
-    z.enum([
-      "multiple_alternatives",
-      "selection_missing",
-      "selected_stale",
-      "selected_not_best_price",
-    ])
-  ),
+  coverage_status: supplierCoverageStatusSchema,
+  risk_flags: supplierRiskFlagsSchema,
   selected_alternative: estimateSupplierComparisonAlternativeSchema.nullable(),
   alternatives: z.array(estimateSupplierComparisonAlternativeSchema),
 });
@@ -657,15 +633,8 @@ const estimateSupplierPreselectionExceptionSchema = z.object({
   item_title: z.string(),
   item_unit: z.string().nullable().optional().describe("2.9 : unité de la ligne."),
   reason: z.enum(["divergence", "stale", "ambiguous", "no_price", "currency_mismatch"]),
-  coverage_status: z.enum(["covered", "ambiguous", "no_price", "stale"]),
-  risk_flags: z.array(
-    z.enum([
-      "multiple_alternatives",
-      "selection_missing",
-      "selected_stale",
-      "selected_not_best_price",
-    ])
-  ),
+  coverage_status: supplierCoverageStatusSchema,
+  risk_flags: supplierRiskFlagsSchema,
   selected_alternative: estimateSupplierComparisonAlternativeSchema.nullable(),
   alternatives: z.array(estimateSupplierComparisonAlternativeSchema),
 });
@@ -739,15 +708,8 @@ const estimatePurchaseOrderDraftBlockedLineSchema = z.object({
   selected_supplier_price_id: uuidSchema.nullable(),
   reason: estimatePurchaseOrderDraftBlockedReasonSchema,
   reason_detail: z.string().nullable().optional(),
-  coverage_status: z.enum(["covered", "ambiguous", "no_price", "stale"]).nullable(),
-  risk_flags: z.array(
-    z.enum([
-      "multiple_alternatives",
-      "selection_missing",
-      "selected_stale",
-      "selected_not_best_price",
-    ])
-  ),
+  coverage_status: supplierCoverageStatusSchema.nullable(),
+  risk_flags: supplierRiskFlagsSchema,
   selected_alternative: estimateSupplierComparisonAlternativeSchema.nullable(),
   alternatives: z.array(estimateSupplierComparisonAlternativeSchema),
 });
@@ -990,21 +952,9 @@ const estimateListDataSchema = z.object({
   items: z.array(estimateListItemSchema),
 });
 
-const estimateCreatedDataSchema = estimateCreateResponseSchema;
-
-const estimateVersionDataSchema = estimateStatusResponseSchema;
-
-const estimateVersionDetailsDataSchema = estimateEditorResponseSchema;
-
-const estimateVersionIdDataSchema = estimateVersionIdResponseSchema;
-
-const estimateSendDataSchema = sharedEstimateSendDataSchema;
-
 const deletedIdDataSchema = z.object({
   deleted_id: uuidSchema,
 });
-
-const estimateVerifySealDataSchema = estimateVerifySealResponseSchema;
 
 const estimateItemsDataSchema = z.object({
   items: z.array(estimateItemSchema),
@@ -1033,15 +983,6 @@ const estimateAssemblyPersistedInsertionFailureSchema = z.object({
   }),
 });
 
-const estimateItemDataSchema = estimateItemWriteResponseSchema;
-
-const estimateItemCreatedDataSchema = estimateItemWriteResponseSchema;
-
-const estimateItemsReorderDataSchema = estimateItemsReorderResponseSchema;
-const estimateItemsMoveDataSchema = estimateItemsMoveResponseSchema;
-
-const estimateItemsBulkDataSchema = estimateBulkUpdateResponseSchema;
-
 const estimateSupplierComparisonsDataSchema = z.object({
   stale_price_days: z.number().int().min(1).max(3650).describe(
     "Seuil de fraîcheur configuré pour le tenant, en jours. Un prix est ancien au-delà de ce seuil."
@@ -1059,8 +1000,6 @@ const estimatePurchaseOrderDraftPreparationDataSchema = z.object({
   blocked_lines: z.array(estimatePurchaseOrderDraftBlockedLineSchema),
   transferred_lines: z.array(purchaseTransferSchema),
 });
-
-const estimatePurchaseOrderDraftCreationDataSchema = purchaseReceiptSchema;
 
 const estimateSuggestPricesDataSchema = z.object({
   query: z.string(),
@@ -1084,14 +1023,6 @@ const estimateSuggestionRuleFeedbackDataSchema = z.object({
   suggestion_rule: suggestionRuleSchema,
   feedback: suggestionFeedbackSchema,
 });
-
-const estimateSuggestionLearningStateDataSchema = suggestionLearningStateSchema;
-
-const estimateSuggestionLearningTrackDataSchema = suggestionLearningTrackResultSchema;
-
-const adminSuggestionLearningStateDataSchema = suggestionLearningStateSchema;
-
-const adminSuggestionLearningPurgeDataSchema = suggestionLearningPurgeResultSchema;
 
 const anomalyHistoryCurrentRowSchema = z.object({
   versionId: uuidSchema,
@@ -1153,8 +1084,6 @@ const anomalyHistoryDataSchema = z.union([
   anomalyHistoryTrendDataSchema,
 ]);
 
-const estimateEventsDataSchema = estimateEventsResponseSchema;
-
 const estimateGatingDataSchema = z.object({
   gating: estimateGatingSchema,
 });
@@ -1178,8 +1107,6 @@ const estimateChangelogDataSchema = z.object({
   computedAt: z.string(),
   changelog: estimateChangelogSchema,
 });
-
-const estimateExplanationDataSchema = estimateExplanationResponseSchema;
 
 const estimateDraftLockDataSchema = z.object({
   lock: estimateDraftLockSchema,
@@ -1235,61 +1162,54 @@ const estimateAssemblyDataSchema = z.object({
   assembly: estimateAssemblyDetailSchema,
 });
 
-const estimateBatchDataSchema = estimateBatchResultSchema;
-
-const takeoffJobListDataSchema = sharedTakeoffJobListDataSchema;
-
-
-const takeoffJobDetailDataSchema = sharedTakeoffJobDetailDataSchema;
-const takeoffJobActionDataSchema = sharedTakeoffJobActionDataSchema;
 const takeoffApplyStrategySchema = z.enum(["append", "replace", "merge"]);
 
-const takeoffApplyOverrideRenameParamsSchema = z.object({
+const takeoffActionRenameParamsSchema = z.object({
   designation: z.string().trim().min(1, "La designation est requise."),
 });
-const takeoffApplyOverrideSetPriceParamsSchema = z.object({
+const takeoffActionSetPriceParamsSchema = z.object({
   unit_price_cents: z
     .number()
     .int("Le prix doit etre un entier.")
     .min(0, "Le prix doit etre positif."),
 });
-const takeoffApplyOverrideSetCategoryParamsSchema = z.object({
+const takeoffActionSetCategoryParamsSchema = z.object({
   category_id: uuidSchema,
 });
-const takeoffApplyOverrideApplyAssemblyParamsSchema = z.object({
+const takeoffActionApplyAssemblyParamsSchema = z.object({
   assembly_id: uuidSchema,
 });
-const takeoffApplyOverrideNoopParamsSchema = z.object({});
+const takeoffActionNoopParamsSchema = z.object({});
 const takeoffApplyOverrideSchema = z.discriminatedUnion("action", [
   z.object({
     item_id: uuidSchema,
     action: z.literal("rename"),
-    action_params: takeoffApplyOverrideRenameParamsSchema,
+    action_params: takeoffActionRenameParamsSchema,
   }),
   z.object({
     item_id: uuidSchema,
     action: z.literal("set_price"),
-    action_params: takeoffApplyOverrideSetPriceParamsSchema,
+    action_params: takeoffActionSetPriceParamsSchema,
   }),
   z.object({
     item_id: uuidSchema,
     action: z.literal("set_category"),
-    action_params: takeoffApplyOverrideSetCategoryParamsSchema,
+    action_params: takeoffActionSetCategoryParamsSchema,
   }),
   z.object({
     item_id: uuidSchema,
     action: z.literal("apply_assembly"),
-    action_params: takeoffApplyOverrideApplyAssemblyParamsSchema,
+    action_params: takeoffActionApplyAssemblyParamsSchema,
   }),
   z.object({
     item_id: uuidSchema,
     action: z.literal("skip"),
-    action_params: takeoffApplyOverrideNoopParamsSchema.optional(),
+    action_params: takeoffActionNoopParamsSchema.optional(),
   }),
   z.object({
     item_id: uuidSchema,
     action: z.literal("none"),
-    action_params: takeoffApplyOverrideNoopParamsSchema.optional(),
+    action_params: takeoffActionNoopParamsSchema.optional(),
   }),
 ]);
 const takeoffJobApplyRequestSchema = z
@@ -1304,41 +1224,22 @@ const takeoffJobApplyRequestSchema = z
   })
   .strict();
 
-
-const takeoffJobApplyDataSchema = sharedTakeoffJobApplyDataSchema;
-
-const takeoffPreviewConversionDataSchema = sharedTakeoffPreviewConversionDataSchema;
-
-const takeoffJobCompareDataSchema = sharedTakeoffJobCompareDataSchema;
-
-const takeoffRiskSeveritySchema = sharedTakeoffRiskSeveritySchema;
-const takeoffRiskStatusSchema = sharedTakeoffRiskStatusSchema;
-const takeoffRiskScopeTypeSchema = sharedTakeoffRiskScopeTypeSchema;
-
-const takeoffDpgfComparisonDataSchema = takeoffDpgfComparisonResponseSchema;
-const takeoffRiskRadarDataSchema = sharedTakeoffRiskRadarDataSchema;
-
-const takeoffLineEvidencePanelDataSchema = takeoffLineEvidencePanelResponseSchema;
-
 const takeoffDpgfManualLinkRequestSchema = z.object({
   version_id: uuidSchema,
   estimate_item_id: uuidSchema,
   takeoff_item_ids: z.array(uuidSchema),
 });
-const takeoffDpgfManualLinkResponseDataSchema = sharedTakeoffDpgfManualLinkResponseDataSchema;
 const takeoffDpgfReviewDecisionRequestSchema = z.object({
   version_id: uuidSchema,
   estimate_item_id: uuidSchema,
   decision: takeoffDpgfReviewDecisionSchema,
   reason: z.string().max(2000).nullable().optional(),
 });
-const takeoffDpgfReviewDecisionResponseDataSchema = sharedTakeoffDpgfReviewDecisionResponseDataSchema;
 const takeoffRiskAlertStatusRequestSchema = z.object({
   version_id: uuidSchema,
   status: takeoffRiskStatusSchema,
   review_note: z.string().max(2000).nullable().optional(),
 });
-const takeoffRiskAlertStatusResponseDataSchema = sharedTakeoffRiskAlertStatusResponseDataSchema;
 const takeoffMetricsKpisSchema = z.object({
   totalJobs: z.number().int().min(0),
   completedJobs: z.number().int().min(0),
@@ -1424,22 +1325,6 @@ const takeoffMetricsDataSchema = z.object({
   ruleForcing: takeoffRuleForcingMetricsSchema,
 });
 const takeoffMappingRuleMatchTypeSchema = z.enum(["exact", "contains", "regex"]);
-const takeoffMappingRuleRenameActionParamsSchema = z.object({
-  designation: z.string().trim().min(1, "La designation est requise."),
-});
-const takeoffMappingRuleSetPriceActionParamsSchema = z.object({
-  unit_price_cents: z
-    .number()
-    .int("Le prix doit etre un entier.")
-    .min(0, "Le prix doit etre positif."),
-});
-const takeoffMappingRuleSetCategoryActionParamsSchema = z.object({
-  category_id: uuidSchema,
-});
-const takeoffMappingRuleApplyAssemblyActionParamsSchema = z.object({
-  assembly_id: uuidSchema,
-});
-const takeoffMappingRuleSkipActionParamsSchema = z.object({});
 function validateTakeoffRegexPattern(
   input: { match_type: "exact" | "contains" | "regex"; match_pattern: string },
   ctx: z.RefinementCtx
@@ -1457,78 +1342,28 @@ function validateTakeoffRegexPattern(
   }
 }
 
+const storedMappingRule = <Action extends string, Params extends z.ZodType>(action: Action, actionParams: Params) =>
+  z.object({
+    id: uuidSchema,
+    tenant_id: uuidSchema,
+    created_at: z.string(),
+    updated_at: z.string(),
+    created_by: uuidSchema.nullable(),
+    name: z.string().trim().min(1),
+    match_pattern: z.string().trim().min(1),
+    match_type: takeoffMappingRuleMatchTypeSchema,
+    action: z.literal(action),
+    action_params: actionParams,
+    priority: z.number().int().min(0),
+    is_active: z.boolean(),
+  });
 const takeoffMappingRuleSchema = z
   .discriminatedUnion("action", [
-    z.object({
-      id: uuidSchema,
-      tenant_id: uuidSchema,
-      created_at: z.string(),
-      updated_at: z.string(),
-      created_by: uuidSchema.nullable(),
-      name: z.string().trim().min(1),
-      match_pattern: z.string().trim().min(1),
-      match_type: takeoffMappingRuleMatchTypeSchema,
-      action: z.literal("rename"),
-      action_params: takeoffMappingRuleRenameActionParamsSchema,
-      priority: z.number().int().min(0),
-      is_active: z.boolean(),
-    }),
-    z.object({
-      id: uuidSchema,
-      tenant_id: uuidSchema,
-      created_at: z.string(),
-      updated_at: z.string(),
-      created_by: uuidSchema.nullable(),
-      name: z.string().trim().min(1),
-      match_pattern: z.string().trim().min(1),
-      match_type: takeoffMappingRuleMatchTypeSchema,
-      action: z.literal("set_price"),
-      action_params: takeoffMappingRuleSetPriceActionParamsSchema,
-      priority: z.number().int().min(0),
-      is_active: z.boolean(),
-    }),
-    z.object({
-      id: uuidSchema,
-      tenant_id: uuidSchema,
-      created_at: z.string(),
-      updated_at: z.string(),
-      created_by: uuidSchema.nullable(),
-      name: z.string().trim().min(1),
-      match_pattern: z.string().trim().min(1),
-      match_type: takeoffMappingRuleMatchTypeSchema,
-      action: z.literal("set_category"),
-      action_params: takeoffMappingRuleSetCategoryActionParamsSchema,
-      priority: z.number().int().min(0),
-      is_active: z.boolean(),
-    }),
-    z.object({
-      id: uuidSchema,
-      tenant_id: uuidSchema,
-      created_at: z.string(),
-      updated_at: z.string(),
-      created_by: uuidSchema.nullable(),
-      name: z.string().trim().min(1),
-      match_pattern: z.string().trim().min(1),
-      match_type: takeoffMappingRuleMatchTypeSchema,
-      action: z.literal("apply_assembly"),
-      action_params: takeoffMappingRuleApplyAssemblyActionParamsSchema,
-      priority: z.number().int().min(0),
-      is_active: z.boolean(),
-    }),
-    z.object({
-      id: uuidSchema,
-      tenant_id: uuidSchema,
-      created_at: z.string(),
-      updated_at: z.string(),
-      created_by: uuidSchema.nullable(),
-      name: z.string().trim().min(1),
-      match_pattern: z.string().trim().min(1),
-      match_type: takeoffMappingRuleMatchTypeSchema,
-      action: z.literal("skip"),
-      action_params: takeoffMappingRuleSkipActionParamsSchema,
-      priority: z.number().int().min(0),
-      is_active: z.boolean(),
-    }),
+    storedMappingRule("rename", takeoffActionRenameParamsSchema),
+    storedMappingRule("set_price", takeoffActionSetPriceParamsSchema),
+    storedMappingRule("set_category", takeoffActionSetCategoryParamsSchema),
+    storedMappingRule("apply_assembly", takeoffActionApplyAssemblyParamsSchema),
+    storedMappingRule("skip", takeoffActionNoopParamsSchema),
   ])
   .superRefine((payload, ctx) => validateTakeoffRegexPattern(payload, ctx));
 const takeoffMappingRulesDataSchema = z.object({
@@ -1554,27 +1389,27 @@ const takeoffMappingRuleCreateSchema = z
     z.object({
       ...takeoffMappingRuleCreateCommonShape,
       action: z.literal("rename"),
-      action_params: takeoffMappingRuleRenameActionParamsSchema,
+      action_params: takeoffActionRenameParamsSchema,
     }),
     z.object({
       ...takeoffMappingRuleCreateCommonShape,
       action: z.literal("set_price"),
-      action_params: takeoffMappingRuleSetPriceActionParamsSchema,
+      action_params: takeoffActionSetPriceParamsSchema,
     }),
     z.object({
       ...takeoffMappingRuleCreateCommonShape,
       action: z.literal("set_category"),
-      action_params: takeoffMappingRuleSetCategoryActionParamsSchema,
+      action_params: takeoffActionSetCategoryParamsSchema,
     }),
     z.object({
       ...takeoffMappingRuleCreateCommonShape,
       action: z.literal("apply_assembly"),
-      action_params: takeoffMappingRuleApplyAssemblyActionParamsSchema,
+      action_params: takeoffActionApplyAssemblyParamsSchema,
     }),
     z.object({
       ...takeoffMappingRuleCreateCommonShape,
       action: z.literal("skip"),
-      action_params: takeoffMappingRuleSkipActionParamsSchema.optional(),
+      action_params: takeoffActionNoopParamsSchema.optional(),
     }),
   ])
   .superRefine((payload, ctx) => validateTakeoffRegexPattern(payload, ctx));
@@ -1611,27 +1446,27 @@ const takeoffMappingRulePatchSchema = z
     z.object({
       ...takeoffMappingRulePatchCommonShape,
       action: z.literal("rename"),
-      action_params: takeoffMappingRuleRenameActionParamsSchema,
+      action_params: takeoffActionRenameParamsSchema,
     }),
     z.object({
       ...takeoffMappingRulePatchCommonShape,
       action: z.literal("set_price"),
-      action_params: takeoffMappingRuleSetPriceActionParamsSchema,
+      action_params: takeoffActionSetPriceParamsSchema,
     }),
     z.object({
       ...takeoffMappingRulePatchCommonShape,
       action: z.literal("set_category"),
-      action_params: takeoffMappingRuleSetCategoryActionParamsSchema,
+      action_params: takeoffActionSetCategoryParamsSchema,
     }),
     z.object({
       ...takeoffMappingRulePatchCommonShape,
       action: z.literal("apply_assembly"),
-      action_params: takeoffMappingRuleApplyAssemblyActionParamsSchema,
+      action_params: takeoffActionApplyAssemblyParamsSchema,
     }),
     z.object({
       ...takeoffMappingRulePatchCommonShape,
       action: z.literal("skip"),
-      action_params: takeoffMappingRuleSkipActionParamsSchema.optional(),
+      action_params: takeoffActionNoopParamsSchema.optional(),
     }),
   ])
   .superRefine((payload, ctx) => {
@@ -1760,23 +1595,23 @@ const apiEstimateListSchemaDefinition = successResponseSchemaDefinition(
 );
 const apiEstimateCreatedSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateCreatedResponse",
-  estimateCreatedDataSchema
+  estimateCreateResponseSchema
 );
 const apiEstimateVersionSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateVersionResponse",
-  estimateVersionDataSchema
+  estimateStatusResponseSchema
 );
 const apiEstimateVersionDetailsSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateVersionDetailsResponse",
-  estimateVersionDetailsDataSchema
+  estimateEditorResponseSchema
 );
 const apiEstimateVersionIdSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateVersionIdResponse",
-  estimateVersionIdDataSchema
+  estimateVersionIdResponseSchema
 );
 const apiEstimateSendSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateSendResponse",
-  estimateSendDataSchema
+  estimateEmailReceiptSchema
 );
 const apiDeletedIdSchemaDefinition = successResponseSchemaDefinition(
   "ApiDeletedIdResponse",
@@ -1788,7 +1623,7 @@ const apiEstimateItemDeletedSchemaDefinition = successResponseSchemaDefinition(
 );
 const apiEstimateVerifySealSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateVerifySealResponse",
-  estimateVerifySealDataSchema
+  estimateVerifySealResponseSchema
 );
 const apiEstimateItemsSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateItemsResponse",
@@ -1815,27 +1650,27 @@ const apiEstimateAssemblyPersistedInsertionFailureSchemaDefinition = schemaDefin
 );
 const apiEstimateItemSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateItemResponse",
-  estimateItemDataSchema
+  estimateItemWriteResponseSchema
 );
 const apiEstimateItemCreatedSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateItemCreatedResponse",
-  estimateItemCreatedDataSchema
+  estimateItemWriteResponseSchema
 );
 const apiEstimateItemsReorderSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateItemsReorderResponse",
-  estimateItemsReorderDataSchema
+  estimateItemsReorderResponseSchema
 );
 const apiEstimateItemsMoveSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateItemsMoveResponse",
-  estimateItemsMoveDataSchema
+  estimateItemsMoveResponseSchema
 );
 const apiEstimateItemsBulkSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateItemsBulkResponse",
-  estimateItemsBulkDataSchema
+  estimateBulkUpdateResponseSchema
 );
 const apiEstimateBatchSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateBatchResponse",
-  estimateBatchDataSchema
+  estimateBatchResultSchema
 );
 const apiEstimateSupplierComparisonsSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateSupplierComparisonsResponse",
@@ -1847,7 +1682,7 @@ const apiEstimatePurchaseOrderDraftPreparationSchemaDefinition = successResponse
 );
 const apiEstimatePurchaseOrderDraftCreationSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimatePurchaseOrderDraftCreationResponse",
-  estimatePurchaseOrderDraftCreationDataSchema
+  purchaseReceiptSchema
 );
 const apiSourceReferenceReviewSchemaDefinition = schemaDefinition(
   "ApiSourceReferenceReviewResponse",
@@ -1935,22 +1770,22 @@ const apiEstimateSuggestionRuleFeedbackSchemaDefinition =
 const apiEstimateSuggestionLearningStateSchemaDefinition =
   successResponseSchemaDefinition(
     "ApiEstimateSuggestionLearningStateResponse",
-    estimateSuggestionLearningStateDataSchema
+    suggestionLearningStateSchema
   );
 const apiEstimateSuggestionLearningTrackSchemaDefinition =
   successResponseSchemaDefinition(
     "ApiEstimateSuggestionLearningTrackResponse",
-    estimateSuggestionLearningTrackDataSchema
+    suggestionLearningTrackResultSchema
   );
 const apiAdminSuggestionLearningStateSchemaDefinition =
   successResponseSchemaDefinition(
     "ApiAdminSuggestionLearningStateResponse",
-    adminSuggestionLearningStateDataSchema
+    suggestionLearningStateSchema
   );
 const apiAdminSuggestionLearningPurgeSchemaDefinition =
   successResponseSchemaDefinition(
     "ApiAdminSuggestionLearningPurgeResponse",
-    adminSuggestionLearningPurgeDataSchema
+    suggestionLearningPurgeResultSchema
   );
 const apiAdminAnomalyHistorySchemaDefinition =
   successResponseSchemaDefinition(
@@ -1959,7 +1794,7 @@ const apiAdminAnomalyHistorySchemaDefinition =
   );
 const apiEstimateEventsSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateEventsResponse",
-  estimateEventsDataSchema
+  estimateEventsResponseSchema
 );
 const apiEstimateGatingSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateGatingResponse",
@@ -1971,7 +1806,7 @@ const apiEstimateChangelogSchemaDefinition = successResponseSchemaDefinition(
 );
 const apiEstimateExplanationSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateExplanationResponse",
-  estimateExplanationDataSchema
+  estimateExplanationResponseSchema
 );
 const apiEstimateDraftLockSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateDraftLockResponse",
@@ -2007,23 +1842,23 @@ const apiEstimateAssemblySchemaDefinition = successResponseSchemaDefinition(
 );
 const apiTakeoffJobListSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffJobListResponse",
-  takeoffJobListDataSchema
+  takeoffJobListResponseSchema
 );
 const apiTakeoffJobDetailSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffJobDetailResponse",
-  takeoffJobDetailDataSchema
+  takeoffJobDetailResponseSchema
 );
 const apiTakeoffJobActionSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffJobActionResponse",
-  takeoffJobActionDataSchema
+  takeoffJobActionResponseSchema
 );
 const apiTakeoffJobApplySchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffJobApplyResponse",
-  takeoffJobApplyDataSchema
+  takeoffApplyResponseSchema
 );
 const apiTakeoffPreviewConversionSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffPreviewConversionResponse",
-  takeoffPreviewConversionDataSchema
+  takeoffPreviewConversionResultSchema
 );
 const apiTakeoffReviewContextSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffReviewContextResponse",
@@ -2116,15 +1951,15 @@ const apiTakeoffSurfaceDeductionSchemaDefinition = successResponseSchemaDefiniti
 );
 const apiTakeoffJobCompareSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffJobCompareResponse",
-  takeoffJobCompareDataSchema
+  takeoffJobCompareResponseSchema
 );
 const apiTakeoffDpgfComparisonSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffDpgfComparisonResponse",
-  takeoffDpgfComparisonDataSchema
+  takeoffDpgfComparisonResponseSchema
 );
 const apiTakeoffLineEvidencePanelSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffLineEvidencePanelResponse",
-  takeoffLineEvidencePanelDataSchema
+  takeoffLineEvidencePanelResponseSchema
 );
 const apiTakeoffPriceSuggestionSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffPriceSuggestionResponse",
@@ -2132,19 +1967,19 @@ const apiTakeoffPriceSuggestionSchemaDefinition = successResponseSchemaDefinitio
 );
 const apiTakeoffDpgfManualLinkSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffDpgfManualLinkResponse",
-  takeoffDpgfManualLinkResponseDataSchema
+  saveTakeoffDpgfManualLinkResponseSchema
 );
 const apiTakeoffReviewDecisionSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffReviewDecisionResponse",
-  takeoffDpgfReviewDecisionResponseDataSchema
+  saveTakeoffReviewDecisionResponseSchema
 );
 const apiTakeoffRiskRadarSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffRiskRadarResponse",
-  takeoffRiskRadarDataSchema
+  takeoffRiskRadarResponseSchema
 );
 const apiTakeoffRiskAlertStatusSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffRiskAlertStatusResponse",
-  takeoffRiskAlertStatusResponseDataSchema
+  updateTakeoffRiskAlertStatusResponseSchema
 );
 const apiTakeoffPriceSuggestionReviewSchemaDefinition =
   successResponseSchemaDefinition(
@@ -3040,36 +2875,12 @@ const patchTakeoffRiskAlertStatusBody = jsonBody({
 });
 
 const mappingRulesErrorResponses: Record<string, OpenApiResponseDefinition> = {
-  "400": jsonResponse(
-    "Requete invalide ou payload non conforme.",
-    openApiSharedSchemaDefinitions.apiFailureResponse
-  ),
-  "401": jsonResponse(
-    "Authentification requise.",
-    openApiSharedSchemaDefinitions.apiFailureResponse
-  ),
-  "403": jsonResponse(
-    "Acces interdit.",
-    openApiSharedSchemaDefinitions.apiFailureResponse
-  ),
-  "404": jsonResponse(
-    "Ressource introuvable.",
-    openApiSharedSchemaDefinitions.apiFailureResponse
-  ),
-  "409": jsonResponse(
-    "Conflit metier ou de concurrence.",
-    openApiSharedSchemaDefinitions.apiFailureResponse
-  ),
   "422": jsonResponse(
     "Validation metier echouee.",
     openApiSharedSchemaDefinitions.apiFailureResponse
   ),
-  "500": jsonResponse(
-    "Erreur interne serveur.",
-    openApiSharedSchemaDefinitions.apiFailureResponse
-  ),
 };
-const takeoffPlanErrorResponses: Record<string, OpenApiResponseDefinition> = {
+const takeoffErrorResponses = (notFoundDescription: string): Record<string, OpenApiResponseDefinition> => ({
   "400": jsonResponse(
     "Requete invalide ou payload non conforme.",
     apiTakeoffFailureResponseSchemaDefinition
@@ -3083,7 +2894,7 @@ const takeoffPlanErrorResponses: Record<string, OpenApiResponseDefinition> = {
     apiTakeoffFailureResponseSchemaDefinition
   ),
   "404": jsonResponse(
-    "Set de plans ou fichier introuvable.",
+    notFoundDescription,
     apiTakeoffFailureResponseSchemaDefinition
   ),
   "409": jsonResponse(
@@ -3098,7 +2909,8 @@ const takeoffPlanErrorResponses: Record<string, OpenApiResponseDefinition> = {
     "Erreur interne serveur.",
     apiTakeoffFailureResponseSchemaDefinition
   ),
-};
+});
+const takeoffPlanErrorResponses = takeoffErrorResponses("Set de plans ou fichier introuvable.");
 const takeoffPlanUploadErrorResponses: Record<string, OpenApiResponseDefinition> = {
   ...takeoffPlanErrorResponses,
   "413": jsonResponse(
@@ -3106,36 +2918,7 @@ const takeoffPlanUploadErrorResponses: Record<string, OpenApiResponseDefinition>
     apiTakeoffFailureResponseSchemaDefinition
   ),
 };
-const takeoffJobsErrorResponses: Record<string, OpenApiResponseDefinition> = {
-  "400": jsonResponse(
-    "Requete invalide ou payload non conforme.",
-    apiTakeoffFailureResponseSchemaDefinition
-  ),
-  "401": jsonResponse(
-    "Authentification requise.",
-    apiTakeoffFailureResponseSchemaDefinition
-  ),
-  "403": jsonResponse(
-    "Acces interdit.",
-    apiTakeoffFailureResponseSchemaDefinition
-  ),
-  "404": jsonResponse(
-    "Job takeoff introuvable.",
-    apiTakeoffFailureResponseSchemaDefinition
-  ),
-  "409": jsonResponse(
-    "Conflit metier ou de concurrence.",
-    apiTakeoffFailureResponseSchemaDefinition
-  ),
-  "422": jsonResponse(
-    "Validation metier echouee.",
-    apiTakeoffFailureResponseSchemaDefinition
-  ),
-  "500": jsonResponse(
-    "Erreur interne serveur.",
-    apiTakeoffFailureResponseSchemaDefinition
-  ),
-};
+const takeoffJobsErrorResponses = takeoffErrorResponses("Job takeoff introuvable.");
 
 const apiOutlierStateSchemaDefinition =
   openApiSharedSchemaDefinitions.apiOutlierStateResponse;
@@ -3185,7 +2968,6 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
         "ProductReferenceSuggestionResponse",
         successEnvelopeSchema(z.object({ reference: z.string().min(1), naming: productReferenceNamingSchema.optional() })), "output"
       )),
-      "401": jsonResponse("Authentification requise.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "403": jsonResponse("Administrateur ou ingénieur requis.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "500": jsonResponse("Suggestion indisponible.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
@@ -3204,7 +2986,6 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     responses: {
       "200": jsonResponse("Proposition, exclusions et dernière validation.", successResponseSchemaDefinition("ApiReferencePriceProposal", referencePriceResponseSchema)),
       "400": jsonResponse("Paramètres invalides.", openApiSharedSchemaDefinitions.apiFailureResponse),
-      "401": jsonResponse("Authentification requise.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "404": jsonResponse("Article introuvable dans le tenant actif.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "503": jsonResponse("Migration de référence non activée.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
@@ -3219,7 +3000,6 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     responses: {
       "200": jsonResponse("Décision enregistrée."),
       "400": jsonResponse("Requête invalide.", openApiSharedSchemaDefinitions.apiFailureResponse),
-      "401": jsonResponse("Authentification requise.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "403": jsonResponse("Responsable autorisé requis.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "404": jsonResponse("Article introuvable dans le tenant actif.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "409": jsonResponse("La proposition, l’offre ou la référence a changé.", openApiSharedSchemaDefinitions.apiFailureResponse),
@@ -3239,7 +3019,6 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     responses: {
       "200": jsonResponse("Historique des décisions.", successResponseSchemaDefinition("ApiReferencePriceHistory", referencePriceHistorySchema)),
       "400": jsonResponse("Paramètres invalides.", openApiSharedSchemaDefinitions.apiFailureResponse),
-      "401": jsonResponse("Authentification requise.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "404": jsonResponse("Article introuvable dans le tenant actif.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "503": jsonResponse("Migration de référence non activée.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
@@ -3254,7 +3033,6 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     responses: {
       "200": jsonResponse("Rapport de l’aperçu ou de l’import.", successResponseSchemaDefinition("ApiCostingWorkbookImportReport", costingWorkbookImportReportSchema)),
       "400": jsonResponse(`Corps invalide, ou lot de brouillons refusé par la base (${COSTING_WORKBOOK_IMPORT_INCOMPLETE} et details.report quand des lots précédents ont créé des brouillons).`, openApiSharedSchemaDefinitions.apiFailureResponse),
-      "401": jsonResponse("Authentification requise.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "403": jsonResponse(`Administrateur ou ingénieur requis, entreprise active différente de celle de l’import, ou bloc refusé par les droits du catalogue (${COSTING_WORKBOOK_IMPORT_INCOMPLETE} et details.report quand des blocs précédents ont créé des brouillons).`, openApiSharedSchemaDefinitions.apiFailureResponse),
       "409": jsonResponse(`Un article du classeur a été ajouté entre-temps, l’annulation de cet import a commencé, l’entreprise prévue a changé ou ne correspond pas au lot d’import, ou un calcul de devis est en cours (${COSTING_WORKBOOK_IMPORT_INCOMPLETE} et details.report quand des blocs précédents ont créé des brouillons).`, openApiSharedSchemaDefinitions.apiFailureResponse),
       "413": jsonResponse("Corps de plus de 4 Mio.", openApiSharedSchemaDefinitions.apiFailureResponse),
@@ -3271,7 +3049,6 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     responses: {
       "200": jsonResponse("Rapport de la reprise.", successResponseSchemaDefinition("ApiCostingWorkbookSupplierReferenceReport", costingWorkbookSupplierReferenceReportSchema)),
       "400": jsonResponse("Corps invalide ou empreinte manquante.", openApiSharedSchemaDefinitions.apiFailureResponse),
-      "401": jsonResponse("Authentification requise.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "403": jsonResponse("Administrateur ou ingénieur requis.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "409": jsonResponse("Aperçu périmé. Actualisez-le avant de confirmer.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "413": jsonResponse("Corps de plus de 4 Mio.", openApiSharedSchemaDefinitions.apiFailureResponse),
@@ -3288,7 +3065,6 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     responses: {
       "200": jsonResponse("Rapport de l’aperçu ou de la création des ouvrages.", successResponseSchemaDefinition("ApiCostingWorkbookKitsReport", costingWorkbookKitsReportSchema)),
       "400": jsonResponse("Corps invalide ou empreinte manquante.", openApiSharedSchemaDefinitions.apiFailureResponse),
-      "401": jsonResponse("Authentification requise.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "403": jsonResponse("Administrateur ou chiffreur requis.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "409": jsonResponse("Aperçu périmé : bibliothèque d’ouvrages ou catalogue modifiés depuis. Actualisez l’aperçu avant de confirmer.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "413": jsonResponse("Corps de plus de 4 Mio.", openApiSharedSchemaDefinitions.apiFailureResponse),
@@ -3304,7 +3080,6 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     responses: {
       "200": jsonResponse("Rapport de l’aperçu ou de l’import des prix.", successResponseSchemaDefinition("ApiCostingWorkbookPurchasesReport", costingWorkbookPurchasesReportSchema)),
       "400": jsonResponse("Corps invalide, onglets absents ou empreinte manquante.", openApiSharedSchemaDefinitions.apiFailureResponse),
-      "401": jsonResponse("Authentification requise.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "403": jsonResponse("Administrateur ou ingénieur requis.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "409": jsonResponse("Aperçu périmé, catalogue modifié depuis, ou autre import de tarifs en cours. Actualisez l’aperçu avant de confirmer.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "413": jsonResponse("Corps de plus de 4 Mio.", openApiSharedSchemaDefinitions.apiFailureResponse),
@@ -3321,28 +3096,12 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     responses: {
       "200": jsonResponse("Ressource mise a jour avec succes."),
       "201": jsonResponse("Tarif fournisseur cree avec succes."),
-      "400": jsonResponse(
-        "Requete invalide ou payload non conforme.",
-        openApiSharedSchemaDefinitions.apiFailureResponse
-      ),
-      "401": jsonResponse(
-        "Authentification requise.",
-        openApiSharedSchemaDefinitions.apiFailureResponse
-      ),
-      "403": jsonResponse(
-        "Acces interdit.",
-        openApiSharedSchemaDefinitions.apiFailureResponse
-      ),
       "404": jsonResponse(
         "Ressource introuvable, notamment si la fiche article-fournisseur à modifier a disparu.",
         openApiSharedSchemaDefinitions.apiFailureResponse
       ),
       "409": jsonResponse(
         "Conflit de reference ou d'URL avec la fiche fournisseur existante.",
-        openApiSharedSchemaDefinitions.apiFailureResponse
-      ),
-      "500": jsonResponse(
-        "Erreur interne serveur.",
         openApiSharedSchemaDefinitions.apiFailureResponse
       ),
     },

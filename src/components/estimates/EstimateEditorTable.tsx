@@ -222,9 +222,6 @@ type DeleteConfirmationState =
       kind: "bulk";
       message: string;
     };
-type EstimateCategory = Database["public"]["Tables"]["estimate_categories"]["Row"];
-type SupplyType = Database["public"]["Tables"]["supply_types"]["Row"];
-type LaborRole = Database["public"]["Tables"]["labor_roles"]["Row"];
 type SuggestionRule =
   Database["public"]["Tables"]["estimate_suggestion_rules"]["Row"];
 
@@ -443,29 +440,21 @@ export function resolveEstimateEditorGridStyle(
     pushColumn(column, desktopWidth, tabletWidth);
   };
 
-  const pushFixed = (
-    columnId: EstimateColumnId,
-    desktopWidth: number,
-    tabletWidth: number,
-  ) => {
-    pushColumn(columnId, desktopWidth, tabletWidth);
-  };
-
   if (isLaborSplitEnabled) {
-    pushFixed("supply_type", 86, 80); // Type FO
+    pushColumn("supply_type", 86, 80); // Type FO
     addOptionalColumn("k_fo", 52, 50); // K FO
     addOptionalColumn("supplier", 180, 160);
-    pushFixed("labor_hours_workshop", 84, 76); // h MO atelier
-    pushFixed("labor_role_workshop", 104, 96); // Type MO atelier
-    pushFixed("k_mo_workshop", 68, 64); // K MO atelier
-    pushFixed("labor_hours_site", hideWorkshop ? 62 : 84, hideWorkshop ? 58 : 76); // h MO chantier
-    pushFixed("labor_role_site", 90, 84); // Type MO chantier
-    if (visibleColumns.has("k_mo")) pushFixed("k_mo_site", hideWorkshop ? 56 : 68, hideWorkshop ? 52 : 64); // K MO chantier
+    pushColumn("labor_hours_workshop", 84, 76); // h MO atelier
+    pushColumn("labor_role_workshop", 104, 96); // Type MO atelier
+    pushColumn("k_mo_workshop", 68, 64); // K MO atelier
+    pushColumn("labor_hours_site", hideWorkshop ? 62 : 84, hideWorkshop ? 58 : 76); // h MO chantier
+    pushColumn("labor_role_site", 90, 84); // Type MO chantier
+    if (visibleColumns.has("k_mo")) pushColumn("k_mo_site", hideWorkshop ? 56 : 68, hideWorkshop ? 52 : 64); // K MO chantier
   } else {
     addOptionalColumn("supply_type", 86, 80);
     addOptionalColumn("k_fo", 52, 50);
     addOptionalColumn("supplier", 180, 160);
-    pushFixed("labor_hours", 56, 56); // h MO
+    pushColumn("labor_hours", 56, 56); // h MO
     addOptionalColumn("labor_role", 90, 84);
     addOptionalColumn("k_mo", 56, 56);
   }
@@ -475,8 +464,8 @@ export function resolveEstimateEditorGridStyle(
   addOptionalColumn("marge", 100, 94);
   addOptionalColumn("marque", 78, 72);
 
-  pushFixed("unit_price", 88, 82); // P.U.
-  pushFixed("total_price", 100, 94); // Prix total
+  pushColumn("unit_price", 88, 82); // P.U.
+  pushColumn("total_price", 100, 94); // Prix total
 
   const indices = columnIds.map((id, index) => ({ id, index }))
     .sort((left, right) => order.indexOf(left.id) - order.indexOf(right.id));
@@ -495,7 +484,18 @@ export function resolveEstimateEditorGridStyle(
   } as CSSProperties;
 }
 
-export { resolveEstimateViewportColumns } from "./editor/grid-column-context";
+/** What a section of this level accepts, with the labels that name it; null for a row that is not a section. */
+function sectionAddOptions(sectionLevel: number | null, maxSectionDepth: number, isPending = false) {
+  if (sectionLevel === null) {
+    return { canAddLine: false, canAddSection: false, addLineLabel: "+ Ligne", addSectionLabel: "+ Section" };
+  }
+  return {
+    canAddLine: !isPending && sectionLevel <= maxSectionDepth,
+    canAddSection: !isPending && sectionLevel < maxSectionDepth,
+    addLineLabel: formatAddLineLabelForSectionLevel(sectionLevel),
+    addSectionLabel: formatAddSectionLabelForLevel(sectionLevel + 1),
+  };
+}
 
 export function EstimateEditorTable({
   comparableLine,
@@ -520,7 +520,6 @@ export function EstimateEditorTable({
   qualityFilter,
   assistantSendBlockers = null,
   sendDeliveryKind,
-  actionError = null,
   marginMultiplier,
   discountCents,
   taxRateBp,
@@ -706,11 +705,8 @@ export function EstimateEditorTable({
     return byKey;
   }, [items, itemById]);
 
-  const mobileEditorItem = mobileEditorItemId
-    ? items.find(
-        (item) => item.id === mobileEditorItemId && item.item_type === "line",
-      ) ?? null
-    : null;
+  const mobileItem = mobileEditorItemId ? itemById.get(mobileEditorItemId) : undefined;
+  const mobileEditorItem = mobileItem?.item_type === "line" ? mobileItem : null;
   const mobileEditorLineIndex = mobileEditorItemId
     ? visibleLineIdList.indexOf(mobileEditorItemId)
     : -1;
@@ -739,16 +735,6 @@ export function EstimateEditorTable({
       setMobileEditorItemId(null);
     }
   }, [mobileEditorItem, mobileEditorItemId]);
-
-  const sectionLevelById = useMemo(() => {
-    const map = new Map<string, number>();
-    items.forEach((item) => {
-      if (item.item_type !== "section") return;
-      const depth = depthMap.get(item.id) ?? 0;
-      map.set(item.id, depth + 1);
-    });
-    return map;
-  }, [depthMap, items]);
 
   const getVisibleItemsForRender = useCallback(
     (parentId: string | null) => {
@@ -839,38 +825,19 @@ export function EstimateEditorTable({
 
   useEffect(() => () => columnResizeCleanupRef.current?.(), []);
 
-  const hasInitializedPresetRef = useRef(false);
   const previousSimplifiedRef = useRef<boolean | null>(null);
 
   useEffect(() => {
-    if (columnVisibility.hasManualOverride) {
-      previousSimplifiedRef.current = isSimplified;
-      hasInitializedPresetRef.current = true;
-      return;
-    }
-
-    const hasPreviousValue = previousSimplifiedRef.current !== null;
     const hasModeChanged = previousSimplifiedRef.current !== isSimplified;
-
-    if (!hasInitializedPresetRef.current) {
-      hasInitializedPresetRef.current = true;
-
-      if (isSimplified && columnPreset !== "essential") {
-        setColumnPresetAuto("essential");
-      }
-      if (!isSimplified && columnPreset === "essential") {
-        setColumnPresetAuto("standard");
-      }
-    } else if (hasPreviousValue && hasModeChanged) {
-      if (isSimplified && columnPreset !== "essential") {
-        setColumnPresetAuto("essential");
-      }
-      if (!isSimplified && columnPreset === "essential") {
-        setColumnPresetAuto("standard");
-      }
-    }
-
     previousSimplifiedRef.current = isSimplified;
+    if (columnVisibility.hasManualOverride || !hasModeChanged) return;
+
+    if (isSimplified && columnPreset !== "essential") {
+      setColumnPresetAuto("essential");
+    }
+    if (!isSimplified && columnPreset === "essential") {
+      setColumnPresetAuto("standard");
+    }
   }, [columnPreset, columnVisibility.hasManualOverride, isSimplified, setColumnPresetAuto]);
 
   const superHeaderSpans = useMemo(() => {
@@ -922,37 +889,21 @@ export function EstimateEditorTable({
   const isSuggestionLearningEnabled = learningState?.enabled === true;
 
   useEffect(() => {
-    const lineIds = new Set(
-      items.filter((item) => item.item_type === "line").map((item) => item.id)
-    );
-    const current = appliedSuggestionContextByItemIdRef.current;
-    let changed = false;
-    const next: Record<string, AppliedSuggestionContext> = {};
-
-    Object.entries(current).forEach(([itemId, context]) => {
-      if (!lineIds.has(itemId)) {
-        changed = true;
-        return;
-      }
-      next[itemId] = context;
-    });
-
-    if (changed) {
-      appliedSuggestionContextByItemIdRef.current = next;
+    const applied = appliedSuggestionContextByItemIdRef.current;
+    for (const itemId of Object.keys(applied)) {
+      if (itemById.get(itemId)?.item_type !== "line") delete applied[itemId];
     }
-  }, [items]);
+  }, [itemById]);
 
-  const categoryById = useMemo(() => {
-    const map = new Map<string, EstimateCategory>();
-    categories.forEach((category) => map.set(category.id, category));
-    return map;
-  }, [categories]);
+  const categoryById = useMemo(
+    () => new Map(categories.map((category) => [category.id, category])),
+    [categories]
+  );
 
-  const supplyTypeById = useMemo(() => {
-    const map = new Map<string, SupplyType>();
-    supplyTypes.forEach((supplyType) => map.set(supplyType.id, supplyType));
-    return map;
-  }, [supplyTypes]);
+  const supplyTypeById = useMemo(
+    () => new Map(supplyTypes.map((supplyType) => [supplyType.id, supplyType])),
+    [supplyTypes]
+  );
 
   const supplyTypeOptions = useMemo<readonly EstimateTypeOption[]>(
     () =>
@@ -964,19 +915,15 @@ export function EstimateEditorTable({
     [supplyTypes]
   );
 
-  const supplyTypeByLowerName = useMemo(() => {
-    const map = new Map<string, SupplyType>();
-    supplyTypes.forEach((supplyType) => {
-      map.set(supplyType.name.toLowerCase(), supplyType);
-    });
-    return map;
-  }, [supplyTypes]);
+  const supplyTypeByLowerName = useMemo(
+    () => new Map(supplyTypes.map((supplyType) => [supplyType.name.toLowerCase(), supplyType])),
+    [supplyTypes]
+  );
 
-  const roleById = useMemo(() => {
-    const map = new Map<string, LaborRole>();
-    laborRoles.forEach((role) => map.set(role.id, role));
-    return map;
-  }, [laborRoles]);
+  const roleById = useMemo(
+    () => new Map(laborRoles.map((role) => [role.id, role])),
+    [laborRoles]
+  );
 
   const {
     feedbackPendingByItemId,
@@ -1476,7 +1423,7 @@ export function EstimateEditorTable({
       // The active cell's row; else the only checked line.
       const anchorId = insertionAnchorItemIdRef.current
         ?? (selectedLineIdList.length === 1 ? selectedLineIdList[0] : null);
-      const anchorItem = anchorId ? items.find((item) => item.id === anchorId) : undefined;
+      const anchorItem = anchorId ? itemById.get(anchorId) : undefined;
       if (anchorItem && isPendingCreateItem(anchorItem)) {
         toast.error({
           title: "Ligne en cours d’enregistrement",
@@ -1485,8 +1432,7 @@ export function EstimateEditorTable({
         return;
       }
       if (action === "moveUp" || action === "moveDown") {
-        const anchor = anchorId ? items.find((item) => item.id === anchorId) : undefined;
-        if (!anchor) return;
+        if (!anchorItem) return;
         if (!canReorder) {
           toast.error({
             title: "Déplacement indisponible",
@@ -1494,12 +1440,12 @@ export function EstimateEditorTable({
           });
           return;
         }
-        const parentId = anchor.parent_id ?? null;
+        const parentId = anchorItem.parent_id ?? null;
         const siblingIds = items
           .filter((item) => (item.parent_id ?? null) === parentId)
           .sort((left, right) => left.position - right.position)
           .map((item) => item.id);
-        const from = siblingIds.indexOf(anchor.id);
+        const from = siblingIds.indexOf(anchorItem.id);
         const to = from + (action === "moveUp" ? -1 : 1);
         if (from < 0 || to < 0 || to >= siblingIds.length) return;
         [siblingIds[from], siblingIds[to]] = [siblingIds[to], siblingIds[from]];
@@ -1534,6 +1480,7 @@ export function EstimateEditorTable({
     [
       canReorder,
       isReadOnly,
+      itemById,
       items,
       onDuplicateLineBelow,
       onInsertLineBelow,
@@ -1711,17 +1658,8 @@ export function EstimateEditorTable({
     // Partiel a dessein : toutes les colonnes ne sont pas des cellules
     // navigables. Le sous-detail de prix (ds / marge / marque) est en lecture
     // seule et ne participe pas a la navigation clavier.
-    const columnKeyToSpreadsheetKey: Partial<Record<ColumnKey, string>> = {
-      supply_type: "supply_type",
-      k_fo: "k_fo",
-      supplier: "supplier",
-      labor_role: "labor_role",
-      k_mo: "k_mo",
-    };
-    for (const [colKey, ssKey] of Object.entries(columnKeyToSpreadsheetKey)) {
-      if (!viewportVisibleColumns.has(colKey as ColumnKey)) {
-        hidden.add(ssKey);
-      }
+    for (const key of ["supply_type", "k_fo", "supplier", "labor_role", "k_mo"] as const) {
+      if (!viewportVisibleColumns.has(key)) hidden.add(key);
     }
     return hidden;
   }, [viewportVisibleColumns, isLaborSplitEnabled, hideWorkshop]);
@@ -1948,25 +1886,9 @@ export function EstimateEditorTable({
         bestSupplierPriceId !== null &&
         (item.selected_supplier_price_id ?? null) !== bestSupplierPriceId;
       const sectionLevel =
-        item.item_type === "section"
-          ? (sectionLevelById.get(item.id) ?? depth + 1)
-          : null;
-      const canAddSection =
-        item.item_type === "section" &&
-        sectionLevel !== null &&
-        sectionLevel < resolvedMaxSectionDepth;
-      const canAddLine =
-        item.item_type === "section" &&
-        sectionLevel !== null &&
-        sectionLevel <= resolvedMaxSectionDepth;
-      const addSectionLabel =
-        item.item_type === "section" && sectionLevel !== null
-          ? formatAddSectionLabelForLevel(sectionLevel + 1)
-          : "+ Section";
-      const addLineLabel =
-        item.item_type === "section" && sectionLevel !== null
-          ? formatAddLineLabelForSectionLevel(sectionLevel)
-          : "+ Ligne";
+        item.item_type === "section" ? (depthMap.get(item.id) ?? 0) + 1 : null;
+      const { canAddLine, canAddSection, addLineLabel, addSectionLabel } =
+        sectionAddOptions(sectionLevel, resolvedMaxSectionDepth);
 
       return (
         <EstimateEditorRow
@@ -2043,7 +1965,7 @@ export function EstimateEditorTable({
       currency,
       versionId,
       projectId,
-      sectionLevelById,
+      depthMap,
       resolvedMaxSectionDepth,
       collapsedSectionIds,
       toggleSectionCollapsed,
@@ -2176,10 +2098,7 @@ export function EstimateEditorTable({
       }
       return visibleItemsInOrderForRender.map((item) => {
         const depth = depthMap.get(item.id) ?? 0;
-        const sectionLevel =
-          item.item_type === "section"
-            ? (sectionLevelById.get(item.id) ?? depth + 1)
-            : null;
+        const sectionLevel = item.item_type === "section" ? depth + 1 : null;
 
         return {
           item,
@@ -2192,18 +2111,7 @@ export function EstimateEditorTable({
               ? (getSectionTotals(item.id)?.totalHtCents ?? 0)
               : null,
           isCollapsed: collapsedSectionIds.has(item.id),
-          canAddLine:
-            !isPendingCreateItem(item) && sectionLevel !== null && sectionLevel <= resolvedMaxSectionDepth,
-          canAddSection:
-            !isPendingCreateItem(item) && sectionLevel !== null && sectionLevel < resolvedMaxSectionDepth,
-          addLineLabel:
-            sectionLevel !== null
-              ? formatAddLineLabelForSectionLevel(sectionLevel)
-              : "+ Ligne",
-          addSectionLabel:
-            sectionLevel !== null
-              ? formatAddSectionLabelForLevel(sectionLevel + 1)
-              : "+ Section",
+          ...sectionAddOptions(sectionLevel, resolvedMaxSectionDepth, isPendingCreateItem(item)),
         };
       });
     },
@@ -2217,7 +2125,6 @@ export function EstimateEditorTable({
       unitDrafts,
       qualityFlagsByItemId,
       resolvedMaxSectionDepth,
-      sectionLevelById,
       visibleItemsInOrderForRender,
     ],
   );
@@ -2228,24 +2135,19 @@ export function EstimateEditorTable({
     if (!section || section.item_type !== "section") {
       return null;
     }
-    const sectionLevel = sectionLevelById.get(section.id) ?? 1;
+    const sectionLevel = (depthMap.get(section.id) ?? 0) + 1;
     const hasChildren = (itemsByParent.get(section.id) ?? []).length > 0;
-    const canAddSection = !isPendingCreateItem(section) && sectionLevel < resolvedMaxSectionDepth;
-    const canAddLine = !isPendingCreateItem(section) && sectionLevel <= resolvedMaxSectionDepth;
     return {
       sectionLevel,
       hasChildren,
-      canAddSection,
-      canAddLine,
-      addSectionLabel: formatAddSectionLabelForLevel(sectionLevel + 1),
-      addLineLabel: formatAddLineLabelForSectionLevel(sectionLevel),
+      ...sectionAddOptions(sectionLevel, resolvedMaxSectionDepth, isPendingCreateItem(section)),
     };
   }, [
+    depthMap,
     itemById,
     itemsByParent,
     resolvedMaxSectionDepth,
     sectionContextMenu,
-    sectionLevelById,
   ]);
 
   useEffect(() => {
@@ -2416,7 +2318,6 @@ export function EstimateEditorTable({
                 }
               />
             }
-            actionError={actionError ?? null}
             scrollContainerRef={scrollContainerRef}
             isLaborSplitEnabled={isLaborSplitEnabled}
             dynamicGridStyle={dynamicGridStyle}

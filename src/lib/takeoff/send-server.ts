@@ -6,14 +6,15 @@ import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-crea
 import { ABSENT_TENANT_CALC_POLICY, readTenantCalcPolicy, type TenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
 import { requireEstimateEngineVersion, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { ensureDefaultEstimateCategories, ensureDefaultLaborRoles } from "@/lib/estimates/version-creation-repository";
-import { forbidden, mapSupabaseError } from "@/lib/http/api-response";
+import { forbidden } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { buildTakeoffAtomicMappingPlan } from "@/lib/takeoff/apply-preparation";
 import { listTakeoffApplyGuardItems, listTakeoffRulePartnerExclusions } from "@/lib/takeoff/apply-repository";
 import { mapApplyTakeoffRpcError, takeoffOverrideLimitError, type ApplyTakeoffRpcError } from "@/lib/takeoff/apply-errors";
 import { takeoffAuditMetadataBuilders } from "@/lib/takeoff/audit";
-import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { canonicalJson } from "@/lib/takeoff/canonical-json";
+import { TakeoffError, TakeoffErrorCode, throwTakeoffDatabaseError as failed } from "@/lib/takeoff/errors";
 import { getTakeoffLowConfidenceThresholdForTenant } from "@/lib/takeoff/feature-flags";
 import { forcedItemError, FORCE_MESSAGES, needsEquippedSurfaceBeforeSend, packForcedItems, type ForcedEntry } from "@/lib/takeoff/force-reasons";
 import { checkApplyGuard, type GuardBlockedItem } from "@/lib/takeoff/guards";
@@ -122,21 +123,7 @@ const PRICE_ACTIONS = new Set(["set_price", "apply_assembly"]);
  */
 const SEND_COMMAND_FORMAT = 2;
 
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    return `{${Object.entries(value as Record<string, unknown>).filter(([, entry]) => entry !== undefined)
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
-
 const sha256 = (value: unknown) => createHash("sha256").update(canonicalJson(value), "utf8").digest("hex");
-
-function failed(error: { message?: string } | null, message: string, jobId?: string): never {
-  throw toTakeoffError(mapSupabaseError(error as never, message), { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
-}
 
 /**
  * The impact preview without any price effect: « Fixer le prix » leaves the price as the line has it, an ouvrage rule

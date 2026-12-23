@@ -17,22 +17,6 @@ export const TENANT_ROLE_LABELS: Record<TenantRole, string> = {
 /** Display order of the role pickers. */
 const TENANT_ROLE_OPTIONS: TenantRole[] = ["admin", "engineer", "director", "viewer"];
 
-const TENANT_ROLE_BADGE_VARIANT: Record<TenantRole, "info" | "warning" | "success" | "neutral"> = {
-  admin: "info",
-  engineer: "warning",
-  director: "success",
-  viewer: "neutral",
-};
-
-export function TenantRoleBadge({ role }: { role: TenantRole }) {
-  const policy = policyOf(useOptionalUserContext()?.profile);
-  return (
-    <Badge variant={TENANT_ROLE_BADGE_VARIANT[role]} size="sm">
-      {policy[role].name}
-    </Badge>
-  );
-}
-
 type TenantRoleSelectProps = Omit<
   React.ComponentProps<typeof NativeSelect>,
   "value" | "onChange" | "children"

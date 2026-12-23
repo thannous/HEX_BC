@@ -35,6 +35,5 @@ export const redistributionResponseSchema = z.discriminatedUnion("action", [
 ]);
 
 export type RedistributionRequest = z.infer<typeof redistributionRequestSchema>;
-export type RedistributionResponse = z.infer<typeof redistributionResponseSchema>;
 export type RedistributionPreview = z.infer<typeof redistributionPreviewSchema>;
 export type RedistributionOption = z.infer<typeof redistributionOptionSchema>;

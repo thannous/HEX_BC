@@ -28,12 +28,7 @@ export async function patchEstimateVersion(
   const { version, project } = await getVersionAccessOrThrow(supabase, versionId, context);
 
   assertDraftStatus(version.status);
-  const lock = await assertDraftLockOwnedByCurrentUser({
-    supabase,
-    tenantId,
-    versionId,
-    userId,
-  });
+  const lock = await assertDraftLockOwnedByCurrentUser({ ...context, versionId });
   assertVersionConcurrencyToken(version.updated_at, concurrencyToken);
 
   const expectedUpdatedAt = normalizeConcurrencyToken(concurrencyToken);

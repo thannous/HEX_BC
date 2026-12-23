@@ -39,7 +39,7 @@ function Fixture() {
       outlierActionPendingByItemId={{}} outlierDetectionMethod="zscore" outlierThreshold={3}
       qualityFlagsByItemId={{}} qualityCounts={{ linesCount: 1, linesWithAnomaliesCount: 0, totalFlagsCount: 0, byFlag: {} } as TableProps["qualityCounts"]}
       qualityFilter="all_lines" marginMultiplier={1} discountCents={0} taxRateBp={2000}
-      sectionCalculation={{ marginMode: "fixed", marginTiers: [], globalCoefficient: 1, discountMode: "simple", discountStepsBp: [], calcEngineVersion: 1 }}
+      sectionCalculation={{ marginMode: "fixed" }}
       laborRateById={new Map()} isReadOnly={false} onQualityFilterChange={noop} onOutlierDetectionMethodChange={noop}
       onOutlierThresholdChange={noop} onToggleOutlierDismiss={noop} onAddSection={noop} onAddLine={noop}
       onDeleteItem={noop} onPatchItem={noop} onApplyBulkMajoration={done} onBulkDeleteLines={done}

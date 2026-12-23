@@ -1,14 +1,4 @@
-import type { EstimateVersionView } from "@/lib/estimates/editor-items";
-
-/** What the estimate editor shows of its data: the project's name, the last save, a copy target, an action's error. */
-
-export function getProjectName(
-  value: EstimateVersionView["estimate_projects"]
-) {
-  if (!value) return "";
-  if (Array.isArray(value)) return value[0]?.name ?? "";
-  return value.name ?? "";
-}
+/** What the estimate editor shows of its data: the last save, a copy target, an action's error. */
 
 export function resolveLatestSavedAt(
   first: string | null | undefined,
@@ -36,4 +26,12 @@ export function resolveEstimateActionError(message: string) {
     return "Cette version est en lecture seule.";
   }
   return message;
+}
+
+export function resolveActionError(
+  error: unknown,
+  fallback: string,
+  resolveErrorMessage: (message: string) => string
+) {
+  return resolveErrorMessage(error instanceof Error ? error.message : fallback);
 }

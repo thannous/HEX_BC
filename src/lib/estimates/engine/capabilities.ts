@@ -105,11 +105,6 @@ export function engineFreezesSnapshot(engine: EstimateEngineVersion): boolean {
   }
 }
 
-/** Moteur historique 1 (marge stockee, remise et sceau historiques). */
-export function isLegacyEngine(engine: CalcEngineVersion): engine is 1 {
-  return engine === 1;
-}
-
 /**
  * Lot 2, sous-lot 2.5 (D5) : coefficients de vente FO/MO par version, marge fixe a 1, contexte
  * fige v3 et marque nette (`cost_subtotal_cents`).

@@ -1,14 +1,13 @@
 import "server-only";
 
 import { requireEstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
-import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { excludeDpgfOutOfScope, plannedExclusions } from "@/lib/takeoff/apply-plan-exclusions";
 import { loadTakeoffDpgfComparisonContext } from "@/lib/takeoff/dpgf-comparison-context-server";
 import { hasTakeoffDpgfTargetLines } from "@/lib/takeoff/dpgf-comparison-repository";
 import { dpgfTargetFeeds, dpgfTargetsFedAgain } from "@/lib/takeoff/dpgf-apply-quantities";
 import { computeTakeoffDpgfRows } from "@/lib/takeoff/dpgf-compare";
-import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { TakeoffError, TakeoffErrorCode, throwTakeoffDatabaseError as readFailed } from "@/lib/takeoff/errors";
 import { getAuthenticatedTakeoffContext, getTakeoffJobDetailByIdOrThrow, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { buildTakeoffMappingPreviewForJob } from "@/lib/takeoff/mapping-preview-server";
 import {
@@ -48,10 +47,6 @@ const ESTIMATE_LINE_SELECT = "id,title,unit_code,description,pricing_status,quan
   + "contribution_item_ids:source_metadata->takeoff_contributions->item_ids,contribution_job_id:source_metadata->takeoff_contributions->>job_id,"
   + "mapping_action:source_metadata->>mapping_action";
 const JOB_SELECT = "id,created_at,level,source_file_name,sources:preparation_snapshot->preparation->sources";
-
-function readFailed(error: unknown, message: string, jobId?: string): never {
-  throw toTakeoffError(mapSupabaseError(error as never, message), { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
-}
 
 async function readTakeoffLines(context: Context, filter: { jobId?: string; ids?: readonly string[] }) {
   if (filter.ids) {

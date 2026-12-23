@@ -84,6 +84,7 @@ import { useUiMode } from "@/hooks/useUiMode";
 import { useFeatureFlag } from "@/hooks/useFeatureFlag";
 import { LABOR_SPLIT_FEATURE_FLAG_KEY } from "@/lib/feature-flag-keys";
 import { useEstimateV3Settings } from "@/hooks/useEstimateV3Settings";
+import { useLatestRef } from "@/hooks/useLatestRef";
 import type { EstimateTotals } from "@/lib/estimate-calculations";
 import {
   resolveEditorEngineContext, resolveEditorStoredMarginMultiplier,
@@ -109,9 +110,7 @@ import {
   resolveLaborRoleHourlyRate,
   type EditorEstimateItem,
   type EstimateVersionRow,
-  type EstimateVersionView,
   type EstimateVersionTotalsPatch,
-  type LaborRole,
 } from "@/lib/estimates/editor-items";
 import {
   foProvisionsBySupplyType,
@@ -141,7 +140,6 @@ import {
   resolveLatestSavedAt,
 } from "@/lib/estimates/editor-presentation";
 
-type SupplyType = EstimateEditorData["supplyTypes"][number];
 type SuggestionRule =
   Database["public"]["Tables"]["estimate_suggestion_rules"]["Row"];
 
@@ -149,25 +147,7 @@ const EMPTY_SEND_BLOCKER_LINES: readonly SendBlockerLine[] = [];
 const EMPTY_SEND_GATING_FLAGS: EstimateSendGatingDialogProps["blockingFlags"] = [];
 
 export type EstimateEditorStateModel = {
-  state: {
-    versionId: string;
-    resolvedVersionId: string;
-    isLoading: boolean;
-    loadError: string | null;
-    version: EstimateVersionView | null;
-    settings: EstimateSettingsState | null;
-    isSettingsDrawerOpen: boolean;
-    isBulkSuggestDialogOpen: boolean;
-    isSupplierPreselectionDialogOpen: boolean;
-    isImportFromEstimateDialogOpen: boolean;
-    isEstimateStructureDraftDialogOpen: boolean;
-    isGeneratedOuvrageDialogOpen: boolean;
-    isVersionZeroDialogOpen: boolean;
-    isSendGatingDialogOpen: boolean;
-  };
   actions: {
-    openSettingsDrawer: (section?: SettingsSection) => void;
-    closeSettingsDrawer: () => void;
     flushDraftSave: () => void;
     scrollToItem: (itemId: string) => void;
   };
@@ -294,17 +274,13 @@ export function useEstimateEditorState({
     }
     setActionError(externalActionErrorMessage);
   }, [externalActionErrorKey, externalActionErrorMessage]);
-  const displayedActionError = actionError;
   const [actionNotice, setActionNotice] = useState<string | null>(null);
-  const historyRecoveryNoticeRef = useRef(historyController.state.recovery);
-  useLayoutEffect(() => {
-    historyRecoveryNoticeRef.current = historyController.state.recovery;
-  }, [historyController.state.recovery]);
+  const historyRecoveryNoticeRef = useLatestRef(historyController.state.recovery);
   const reportSyncNotice = useCallback((message: string | null) => {
     // History already owns the recovery feedback. An additional banner would
     // shift the grid while the user verifies and restores its exact positions.
     if (message === null || !historyRecoveryNoticeRef.current) setActionNotice(message);
-  }, []);
+  }, [historyRecoveryNoticeRef]);
 
   const {
     isSaving: isSavingMarginTiers,
@@ -498,8 +474,8 @@ export function useEstimateEditorState({
     resolveErrorMessage: resolveEstimateActionError,
   });
   const {
-    autoSaveStatus: syncAutoSaveStatus,
-    autoSaveStatusLabel: syncAutoSaveStatusLabel,
+    autoSaveStatus,
+    autoSaveStatusLabel,
     isAutoSaveSaving,
     isAutoSaveEnabled,
     lastSavedAt,
@@ -548,7 +524,7 @@ export function useEstimateEditorState({
   } = syncController.meta;
   const isHistoryBlocked = isUndoRedoBusy || Boolean(historyController.state.recovery);
   const isReadOnly = isSyncReadOnly || isHistoryBlocked;
-  const settingsSaveGuardRef = useRef({
+  const settingsSaveGuardRef = useLatestRef({
     isBlocked: isSaveBlocked || isHistoryBlocked,
     message: isHistoryBlocked
       ? "Terminez l’annulation et la remise en ordre avant de modifier les paramètres."
@@ -557,23 +533,21 @@ export function useEstimateEditorState({
       : (batchRecovery.message ?? readOnlyActionErrorMessage),
   });
 
-  useLayoutEffect(() => {
-    settingsSaveGuardRef.current = {
-      isBlocked: isSaveBlocked || isHistoryBlocked,
-      message: isHistoryBlocked
-        ? "Terminez l’annulation et la remise en ordre avant de modifier les paramètres."
-        : isConflictLocked
-        ? (conflictState?.message ?? ESTIMATE_VERSION_CONFLICT_MESSAGE)
-        : (batchRecovery.message ?? readOnlyActionErrorMessage),
-    };
-  }, [
-    conflictState?.message,
-    batchRecovery.message,
-    isConflictLocked,
-    isHistoryBlocked,
-    isSaveBlocked,
-    readOnlyActionErrorMessage,
-  ]);
+  const isMutationBlocked = isReadOnly || isConflictLocked;
+  const mutationBlockedMessage = isConflictLocked
+    ? (conflictState?.message ?? ESTIMATE_VERSION_CONFLICT_MESSAGE)
+    : readOnlyActionErrorMessage;
+  const editorMutationInput = {
+    document: editorDocument,
+    isMutationBlocked,
+    mutationBlockedMessage,
+    getItemsSnapshot,
+    getVersionSnapshot,
+    setItems,
+    setTotalsOutOfSync,
+    reportError: setActionError,
+    resolveErrorMessage: resolveEstimateActionError,
+  };
 
   useEstimateEditorReadController({
     readState,
@@ -669,37 +643,25 @@ export function useEstimateEditorState({
     refreshAudit: loadAuditLogs,
     refreshTimeline: loadTimelineEvents,
   } = activityController.actions;
-  const laborRateById = useMemo(() => {
-    const map = new Map<string, number>();
-    laborRoles.forEach((role) => {
-      map.set(role.id, resolveLaborRoleHourlyRate(role, "default"));
-    });
-    return map;
-  }, [laborRoles]);
+  const laborRateById = useMemo(
+    () => new Map(laborRoles.map((role) => [role.id, resolveLaborRoleHourlyRate(role, "default")])),
+    [laborRoles]
+  );
 
-  const laborRateAtelierById = useMemo(() => {
-    const map = new Map<string, number>();
-    laborRoles.forEach((role) => {
-      map.set(role.id, resolveLaborRoleHourlyRate(role, "atelier"));
-    });
-    return map;
-  }, [laborRoles]);
+  const laborRateAtelierById = useMemo(
+    () => new Map(laborRoles.map((role) => [role.id, resolveLaborRoleHourlyRate(role, "atelier")])),
+    [laborRoles]
+  );
 
-  const laborRateChantierById = useMemo(() => {
-    const map = new Map<string, number>();
-    laborRoles.forEach((role) => {
-      map.set(role.id, resolveLaborRoleHourlyRate(role, "chantier"));
-    });
-    return map;
-  }, [laborRoles]);
+  const laborRateChantierById = useMemo(
+    () => new Map(laborRoles.map((role) => [role.id, resolveLaborRoleHourlyRate(role, "chantier")])),
+    [laborRoles]
+  );
 
-  const supplyTypeById = useMemo(() => {
-    const map = new Map<string, SupplyType>();
-    supplyTypes.forEach((supplyType) => {
-      map.set(supplyType.id, supplyType);
-    });
-    return map;
-  }, [supplyTypes]);
+  const supplyTypeById = useMemo(
+    () => new Map(supplyTypes.map((supplyType) => [supplyType.id, supplyType])),
+    [supplyTypes]
+  );
 
   // TI-534 : provision FO par type, pour redériver celle d'une ligne v3 dont le type FO change.
   const foProvisionBySupplyTypeId = useMemo(() => foProvisionsBySupplyType(supplyTypes), [supplyTypes]);
@@ -716,13 +678,10 @@ export function useEstimateEditorState({
     return map;
   }, [supplyTypes]);
 
-  const laborRoleById = useMemo(() => {
-    const map = new Map<string, LaborRole>();
-    laborRoles.forEach((role) => {
-      map.set(role.id, role);
-    });
-    return map;
-  }, [laborRoles]);
+  const laborRoleById = useMemo(
+    () => new Map(laborRoles.map((role) => [role.id, role])),
+    [laborRoles]
+  );
 
   const {
     totals,
@@ -857,9 +816,6 @@ export function useEstimateEditorState({
     persistedTotalsRef.current = persistedTotals;
   }, [persistedTotals]);
 
-  const autoSaveStatus = syncAutoSaveStatus;
-  const autoSaveStatusLabel = syncAutoSaveStatusLabel;
-
   const autoSaveStatusClassName = useMemo(
     () => estimateEditorAutoSaveStatusClassName(autoSaveStatus),
     [autoSaveStatus]
@@ -976,18 +932,6 @@ export function useEstimateEditorState({
 
   const canEditMarginTiers = profile?.tenant_role === "admin" && !isSaveBlocked;
 
-  const applyItemCreationVersionToken = useCallback(
-    (updatedAt: string, contentRevision?: number) => {
-      applyVersionFlushResult({
-        versionId: resolvedVersionId,
-        totalsPatch: undefined,
-        updatedAt,
-        ...(contentRevision === undefined ? {} : { contentRevision }),
-      });
-    },
-    [applyVersionFlushResult, resolvedVersionId]
-  );
-
   const computeVersionTotalsPatch = useCallback(
     (nextItems: EditorEstimateItem[]) =>
       buildVersionTotalsPatch(computePersistedTotals(nextItems)),
@@ -1006,21 +950,17 @@ export function useEstimateEditorState({
     [applyVersionFlushResult, resolvedVersionId]
   );
 
+  const applyItemCreationVersionToken = useCallback(
+    (updatedAt: string, contentRevision?: number) =>
+      applyVersionTokenAndTotals(updatedAt, undefined, contentRevision),
+    [applyVersionTokenAndTotals]
+  );
+
   const itemsController = useEstimateEditorItemsController({
-    document: editorDocument,
+    ...editorMutationInput,
     version,
     settings,
     isLaborSplitEnabled,
-    isMutationBlocked: isReadOnly || isConflictLocked,
-    mutationBlockedMessage: isConflictLocked
-      ? (conflictState?.message ?? ESTIMATE_VERSION_CONFLICT_MESSAGE)
-      : readOnlyActionErrorMessage,
-    getItemsSnapshot,
-    getVersionSnapshot,
-    setItems,
-    setTotalsOutOfSync,
-    reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
     normalizePatchedItem,
     applyVersionToken: applyItemCreationVersionToken,
     enqueueItemUpdate: enqueueBufferedItemUpdate,
@@ -1040,17 +980,7 @@ export function useEstimateEditorState({
   } = itemsController.actions;
 
   const orderingController = useEstimateEditorOrderingController({
-    document: editorDocument,
-    isMutationBlocked: isReadOnly || isConflictLocked,
-    mutationBlockedMessage: isConflictLocked
-      ? (conflictState?.message ?? ESTIMATE_VERSION_CONFLICT_MESSAGE)
-      : readOnlyActionErrorMessage,
-    getItemsSnapshot,
-    getVersionSnapshot,
-    setItems,
-    setTotalsOutOfSync,
-    reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
+    ...editorMutationInput,
     pushHistoryCommand,
   });
   const {
@@ -1058,20 +988,16 @@ export function useEstimateEditorState({
     move: handleMoveItem,
   } = orderingController.actions;
 
-  const applyVersionToken = applyItemCreationVersionToken;
-
   const importController = useEstimateEditorImportController({
     document: editorDocument,
     routeVersionId: resolvedVersionId,
     activeVersion: version,
     autoOpenStructureDraft: shouldAutoOpenStructureDraft,
-    isMutationBlocked: isReadOnly || isConflictLocked,
-    mutationBlockedMessage: isConflictLocked
-      ? (conflictState?.message ?? ESTIMATE_VERSION_CONFLICT_MESSAGE)
-      : readOnlyActionErrorMessage,
+    isMutationBlocked,
+    mutationBlockedMessage,
     getVersionSnapshot,
     ensureGroupedActionCanProceed,
-    applyVersionToken,
+    applyVersionToken: applyItemCreationVersionToken,
     handleVersionConflict,
     reloadItems: reloadItemsForStructuralMutation,
     setTotalsOutOfSync,
@@ -1203,10 +1129,8 @@ export function useEstimateEditorState({
     routeVersionId: resolvedVersionId,
     activeVersion: version,
     items,
-    isMutationBlocked: isReadOnly || isConflictLocked,
-    mutationBlockedMessage: isConflictLocked
-      ? (conflictState?.message ?? ESTIMATE_VERSION_CONFLICT_MESSAGE)
-      : readOnlyActionErrorMessage,
+    isMutationBlocked,
+    mutationBlockedMessage,
     ensureMutationCanProceed: ensureGroupedActionCanProceed,
     reportError: setActionError,
     resolveErrorMessage: resolveEstimateActionError,
@@ -1214,8 +1138,6 @@ export function useEstimateEditorState({
     invalidateAfterMutation: invalidateAfterAiMutation,
   });
   const {
-    isGeneratedOuvrageDialogOpen,
-    isVersionZeroDialogOpen,
     highlightedItemIds,
   } = aiDialogsController.state;
   const {
@@ -1259,22 +1181,12 @@ export function useEstimateEditorState({
   ]);
 
   const suggestionsController = useEstimateEditorSuggestionsController({
-    document: editorDocument,
+    ...editorMutationInput,
     routeVersionId: resolvedVersionId,
     currentUserId: profile?.id ?? null,
     previewItems: deferredItems,
     categories,
-    isMutationBlocked: isReadOnly || isConflictLocked,
-    mutationBlockedMessage: isConflictLocked
-      ? (conflictState?.message ?? ESTIMATE_VERSION_CONFLICT_MESSAGE)
-      : readOnlyActionErrorMessage,
-    getItemsSnapshot,
-    getVersionSnapshot,
-    setItems,
     normalizeLine: normalizePatchedItem,
-    setTotalsOutOfSync,
-    reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
     ensureGroupedActionCanProceed,
     computeVersionTotalsPatch,
     applyVersionToken: applyVersionTokenAndTotals,
@@ -1409,20 +1321,10 @@ export function useEstimateEditorState({
   }), [canSendForStatus, currentSendGating, hasPendingChanges, isCurrentSendGatingPending, sendBlockingFlags]);
 
   const supplierController = useEstimateEditorSupplierController({
-    document: editorDocument,
+    ...editorMutationInput,
     routeVersionId: resolvedVersionId,
     items,
-    isMutationBlocked: isReadOnly || isConflictLocked,
-    mutationBlockedMessage: isConflictLocked
-      ? (conflictState?.message ?? ESTIMATE_VERSION_CONFLICT_MESSAGE)
-      : readOnlyActionErrorMessage,
-    getItemsSnapshot,
-    getVersionSnapshot,
     normalizeLine: normalizePatchedItem,
-    setItems,
-    setTotalsOutOfSync,
-    reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
     computeVersionTotalsPatch,
     applyVersionToken: applyVersionTokenAndTotals,
     markItemsSynced,
@@ -1446,21 +1348,10 @@ export function useEstimateEditorState({
   } = supplierController.actions;
   const { eligibleCount: supplierPreselectionEligibleCount } =
     supplierController.meta;
-  const handleConfirmSupplierPreselection = handleApplySupplierPreselection;
 
   const bulkController = useEstimateEditorBulkController({
-    document: editorDocument,
-    isMutationBlocked: isReadOnly || isConflictLocked,
-    mutationBlockedMessage: isConflictLocked
-      ? (conflictState?.message ?? ESTIMATE_VERSION_CONFLICT_MESSAGE)
-      : readOnlyActionErrorMessage,
+    ...editorMutationInput,
     isLaborSplitEnabled,
-    getItemsSnapshot,
-    getVersionSnapshot,
-    setItems,
-    setTotalsOutOfSync,
-    reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
     normalizeLine: normalizePatchedItem,
     computeVersionTotalsPatch,
     applyVersionToken: applyVersionTokenAndTotals,
@@ -1471,7 +1362,6 @@ export function useEstimateEditorState({
     pushHistoryCommand,
     recreateItemsFromSnapshots,
     applySiblingOrder,
-    reloadItems,
     v3Writer: isV3 ? ESTIMATE_V3_EDITOR_WRITER : undefined,
   });
   const {
@@ -1484,21 +1374,11 @@ export function useEstimateEditorState({
   } = bulkController.actions;
 
   const pasteController = useEstimateEditorPasteController({
-    document: editorDocument,
+    ...editorMutationInput,
     settings,
     isLaborSplitEnabled,
-    isMutationBlocked: isReadOnly || isConflictLocked,
-    mutationBlockedMessage: isConflictLocked
-      ? (conflictState?.message ?? ESTIMATE_VERSION_CONFLICT_MESSAGE)
-      : readOnlyActionErrorMessage,
     supplyTypeIdByLowerName,
-    getItemsSnapshot,
-    getVersionSnapshot,
-    setItems,
-    setTotalsOutOfSync,
-    reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
-    applyVersionToken,
+    applyVersionToken: applyItemCreationVersionToken,
     ensureGroupedActionCanProceed,
     handleVersionConflict,
     triggerVersionReload,
@@ -1516,21 +1396,11 @@ export function useEstimateEditorState({
   } = pasteController.actions;
 
   const structureController = useEstimateEditorStructureController({
-    document: editorDocument,
+    ...editorMutationInput,
     routeVersionId: resolvedVersionId,
-    isMutationBlocked: isReadOnly || isConflictLocked,
     isHistoryMutationBlocked: isSyncReadOnly || isConflictLocked,
-    mutationBlockedMessage: isConflictLocked
-      ? (conflictState?.message ?? ESTIMATE_VERSION_CONFLICT_MESSAGE)
-      : readOnlyActionErrorMessage,
-    getItemsSnapshot,
-    getVersionSnapshot,
-    setItems,
-    setTotalsOutOfSync,
     highlightItems: highlightAiMutationItems,
-    reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
-    applyVersionToken,
+    applyVersionToken: applyItemCreationVersionToken,
     handleVersionConflict,
     ensureGroupedActionCanProceed,
     pushHistoryCommand,
@@ -1563,22 +1433,9 @@ export function useEstimateEditorState({
   const sectionCalculation = useMemo<EstimateEditorTableProps["sectionCalculation"]>(
     () => ({
       marginMode: settings?.margin_mode ?? "fixed",
-      marginTiers: settings?.margin_tiers ?? [],
-      globalCoefficient: settings?.global_coefficient ?? 1,
-      discountMode: settings?.discount_mode ?? "simple",
-      discountStepsBp: settings?.discount_steps ?? [],
-      calcEngineVersion,
       useStoredLineAmounts: isV3,
     }),
-    [
-      calcEngineVersion,
-      isV3,
-      settings?.discount_mode,
-      settings?.discount_steps,
-      settings?.global_coefficient,
-      settings?.margin_mode,
-      settings?.margin_tiers,
-    ]
+    [isV3, settings?.margin_mode]
   );
 
   const editorTableProps = useMemo<EstimateEditorTableProps>(
@@ -1928,10 +1785,6 @@ export function useEstimateEditorState({
             canAccept,
             canArchive,
             isStatusActionsDisabled,
-            isUpdatingStatus,
-            isDraftLockedByOther,
-            isDraftLockAcquiring,
-            isForcingDraftUnlock,
             onSend: openSummary,
             onAdvancedSend: () => void handleStatusChange("sent"),
             onAccept: () => void handleStatusChange("accepted"),
@@ -1992,10 +1845,7 @@ export function useEstimateEditorState({
       isAutoSaveSaving,
       isCsvExportDisabled,
       isDpgfClientExportDisabled,
-      isDraftLockAcquiring,
-      isDraftLockedByOther,
       isExporting,
-      isForcingDraftUnlock,
       isImportDpgfSourceDisabled,
       isImportingDpgfSource,
       isLoadingLinkedDpgfSource,
@@ -2003,7 +1853,6 @@ export function useEstimateEditorState({
       isSavingSettings,
       isStatusActionsDisabled,
       isStreamingExportDisabled,
-      isUpdatingStatus,
       isVersionZeroActionDisabled,
       lastSavedAt,
       projectName,
@@ -2051,12 +1900,12 @@ export function useEstimateEditorState({
       isUndoBulkSuggestDisabled: isSaveBlocked || isApplyingBulkSuggest || isSendGatingRefreshing,
       importSummaryMessage,
       actionNotice,
-      actionError: displayedActionError,
+      actionError,
       batchRecovery,
     }),
     [
       batchRecovery,
-      displayedActionError,
+      actionError,
       actionNotice,
       bulkSuggestAppliedCount,
       conflictState?.message,
@@ -2258,13 +2107,13 @@ export function useEstimateEditorState({
       isApplying: isApplyingSupplierPreselection,
       error: supplierPreselectionDialogError,
       onClose: handleCloseSupplierPreselectionDialog,
-      onConfirm: handleConfirmSupplierPreselection,
+      onConfirm: handleApplySupplierPreselection,
       onToggleItem: handleToggleSupplierPreselectionItem,
       onToggleAll: handleToggleAllSupplierPreselectionItems,
     }),
     [
       handleCloseSupplierPreselectionDialog,
-      handleConfirmSupplierPreselection,
+      handleApplySupplierPreselection,
       handleToggleAllSupplierPreselectionItems,
       handleToggleSupplierPreselectionItem,
       isApplyingSupplierPreselection,
@@ -2384,23 +2233,6 @@ export function useEstimateEditorState({
     ]
   );
 
-  const stateModel: EstimateEditorStateModel["state"] = {
-    versionId,
-    resolvedVersionId,
-    isLoading,
-    loadError,
-    version,
-    settings,
-    isSettingsDrawerOpen,
-    isBulkSuggestDialogOpen,
-    isSupplierPreselectionDialogOpen,
-    isImportFromEstimateDialogOpen,
-    isEstimateStructureDraftDialogOpen,
-    isGeneratedOuvrageDialogOpen,
-    isVersionZeroDialogOpen,
-    isSendGatingDialogOpen,
-  };
-
   const flushDraftSave = useCallback(() => {
     if (hasUnsavedSettings) {
       void handleSaveSettings().then(() => {
@@ -2414,15 +2246,12 @@ export function useEstimateEditorState({
   }, [handleSaveSettings, hasPendingUpdatesNow, hasUnsavedSettings, saveNow]);
 
   const actionsModel: EstimateEditorStateModel["actions"] = {
-    openSettingsDrawer: handleOpenSettingsDrawer,
-    closeSettingsDrawer,
     flushDraftSave,
     scrollToItem: handleChecklistFocusItem,
   };
 
   if (!versionId) {
     return {
-      state: stateModel,
       actions: actionsModel,
       meta: {
         kind: "missing-version",
@@ -2432,7 +2261,6 @@ export function useEstimateEditorState({
 
   if (isLoading) {
     return {
-      state: stateModel,
       actions: actionsModel,
       meta: {
         kind: "loading",
@@ -2442,7 +2270,6 @@ export function useEstimateEditorState({
 
   if (loadError || !version || !settings) {
     return {
-      state: stateModel,
       actions: actionsModel,
       meta: {
         kind: "error",
@@ -2452,7 +2279,6 @@ export function useEstimateEditorState({
   }
 
   return {
-    state: stateModel,
     actions: actionsModel,
     meta: {
       kind: "ready",

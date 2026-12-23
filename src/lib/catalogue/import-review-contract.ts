@@ -109,7 +109,6 @@ export type BulkAssignResult = { action: "assign-supply-type"; updated: number }
 export type BulkProductsResult = BulkValidateResult | BulkAssignResult;
 
 const importBatchKinds = z.enum(["workbook_articles", "workbook_supplier_references", "product_price_template", "mergeone_workbook"]);
-export type CatalogueImportBatchKind = z.infer<typeof importBatchKinds>;
 
 /** What an import of the « modèle produits et tarifs » did, as its batch recorded it. */
 export const templateImportCountsSchema = z.object({

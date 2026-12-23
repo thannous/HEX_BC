@@ -1,11 +1,10 @@
 import { dossierDocumentState } from "@/lib/affaires/document-triage";
 import type { AffaireHubFinishLineSummaryResult } from "@/lib/affaires/server";
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
-import {
-  buildPilotageSteps,
-  type AffairePilotageCurrentVersion,
-  type AffairePilotageStructureMode,
-  type AffairePilotageWorkspace,
+import type {
+  AffairePilotageCurrentVersion,
+  AffairePilotageStructureMode,
+  AffairePilotageWorkspace,
 } from "./AffairePilotagePanel.logic";
 import type { AffaireHubDpgfSourceResult } from "@/lib/affaires/server";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
@@ -40,11 +39,12 @@ export function buildAffaireJourney(input: JourneyInput) {
   // Existing transfers remain discoverable, including on a historical draft.
   const showPurchases = Boolean(input.currentVersion && input.revealPurchases) || (order?.counts?.transferredLines ?? 0) > 0 ||
     (accepted && (order?.counts == null || order.counts.totalSupplierLines > 0));
-  const steps = buildPilotageSteps({ ...input, takeoffEnabled: input.takeoffEnabled ?? false });
   const structureReady = input.lineCount > 0 && input.structureMode?.mode !== "needs_update" &&
     (input.structureMode?.unsupportedLineCount ?? 0) === 0;
-  const takeoffNeedsWork = Boolean(input.plansError) || steps.find((step) => step.key === "metre")?.status === "blocked" ||
-    ["queued", "processing", "provider_pending"].includes(input.plansSummary?.latestJob?.status ?? "");
+  const jobStatus = input.plansSummary?.latestJob?.status ?? "";
+  const takeoffNeedsWork = Boolean(input.plansError) || ["queued", "processing", "provider_pending"].includes(jobStatus) ||
+    (Boolean(input.takeoffEnabled) && (input.plansSummary?.planSetCount ?? 0) > 0 &&
+      (["action_required", "review_required"].includes(jobStatus) || (input.plansSummary?.exceptionCount ?? 0) > 0));
   // Legacy estimates with no intake do not acquire an artificial brief requirement.
   const linkedDpgfReady = input.dpgfSource?.importStatus === "completed" &&
     [null, "validated", "applied"].includes(input.dpgfSource.mappingStatus);

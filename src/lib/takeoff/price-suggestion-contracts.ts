@@ -85,7 +85,6 @@ export const takeoffPriceSuggestionReviewResponseSchema = z.object({
   }
 });
 
-export type TakeoffPriceSuggestionStatus = z.infer<typeof takeoffPriceSuggestionStatusSchema>;
 export type TakeoffPriceSuggestionAction = z.infer<typeof takeoffPriceSuggestionActionSchema>;
 export type TakeoffPriceSuggestionSourceKind = z.infer<typeof takeoffPriceSuggestionSourceKindSchema>;
 export type TakeoffPriceSuggestionConfidenceLabel = z.infer<typeof takeoffPriceSuggestionConfidenceLabelSchema>;

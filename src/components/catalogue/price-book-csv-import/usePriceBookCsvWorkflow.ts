@@ -176,7 +176,6 @@ export function usePriceBookCsvWorkflow({
       try {
         const result = await validatePriceBookRows(nextRows, nextMapping, {
           profile: nextProfile,
-          includeSupplierAlternatives: true,
           autoFillSingleSupplier: true,
           previewLimit: 10,
           chunkSize: 200,

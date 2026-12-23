@@ -397,30 +397,6 @@ export async function reconcileEstimateEmailDispatch(input: {
   );
 }
 
-export async function listProblematicEstimateEmailDispatches(input: {
-  versionId: string;
-  tenantId: string;
-}) {
-  const client = createServiceRoleClient();
-  const { data, error } = await client
-    .from("estimate_emails")
-    .select("*")
-    .eq("version_id", input.versionId)
-    .eq("tenant_id", input.tenantId)
-    .in("status", ["unknown", "failed"])
-    .order("created_at", { ascending: false })
-    .limit(5);
-
-  if (error) {
-    throw mapSupabaseError(
-      error,
-      "Impossible de charger les envois email en échec."
-    );
-  }
-
-  return (data ?? []).map((row) => parseEstimateEmailDispatch(row, { tenantId: input.tenantId, versionId: input.versionId }));
-}
-
 export async function getEstimateEmailDispatchForReconciliation(
   dispatchId: string
 ): Promise<Pick<

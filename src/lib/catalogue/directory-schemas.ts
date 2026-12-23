@@ -3,14 +3,14 @@ import { z } from "zod";
 import { PRODUCT_CATALOGUE_STATUSES } from "./product-validation";
 import { rejectEmptyUpdatePayload } from "@/lib/http/request";
 
-const UUID_ERROR_MESSAGE = "Identifiant invalide.";
+export const UUID_ERROR_MESSAGE = "Identifiant invalide.";
 
-const requiredTextSchema = z
+export const requiredTextSchema = z
   .string()
   .trim()
   .min(1, "Ce champ est requis.");
 
-const optionalTextSchema = z
+export const optionalTextSchema = z
   .union([z.string(), z.null()])
   .optional()
   .transform((value) => {
@@ -19,7 +19,7 @@ const optionalTextSchema = z
     return trimmed.length > 0 ? trimmed : null;
   });
 
-const optionalTextUpdateSchema = z
+export const optionalTextUpdateSchema = z
   .union([z.string(), z.null(), z.undefined()])
   .transform((value) => {
     if (value === undefined) return undefined;
@@ -28,7 +28,7 @@ const optionalTextUpdateSchema = z
     return trimmed.length > 0 ? trimmed : null;
   });
 
-const nonNegativeIntegerSchema = z
+export const nonNegativeIntegerSchema = z
   .number()
   .int()
   .min(0, "Valeur numerique invalide.");

@@ -18,7 +18,6 @@ import {
 
 import { hasFreshCalcSnapshot, resolveEstimateAmountsSource } from "@/lib/estimates/engine/amounts-source";
 import {
-  isLegacyEngine,
   requireEstimateEngineVersion,
   requireHistoricalEngine,
   usesSaleCoefficients,
@@ -31,7 +30,7 @@ import {
   prepareEstimateV3DocumentData,
   summarizeEstimateDocumentStructure,
 } from "@/lib/estimates/prepare-estimate-document-data";
-import { computeEstimateTotals, computeStoredDiscountCents } from "@/lib/estimate-calculations";
+import { computeLiveVersionTotals, computeStoredDiscountCents } from "@/lib/estimate-calculations";
 import { loadMarginTiersForTotals } from "@/lib/estimates/margin-tiers-loader";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { offerPdfFilename, offerPdfFilenameFromSnapshot, withDownloadFilename } from "@/lib/estimates/offer-pdf-filename";
@@ -409,15 +408,6 @@ const CHANGELOG_PERCENT_FORMATTER = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 2,
 });
 
-async function loadItems(input: {
-  supabase: Supabase;
-  tenantId: string;
-  versionId: string;
-  sizeHint: Pick<VersionWithProject, "content_revision">;
-}) {
-  return readAllEstimateItems(input);
-}
-
 async function loadLaborRatesByRoleId(input: {
   supabase: Supabase;
   tenantId: string;
@@ -620,13 +610,7 @@ export async function markEstimatePdfProcessing(
   const engine = requireEstimateEngineVersion(access.version);
   assertEstimatePdfMutationAllowed(access.version.status, "manual");
   assertCanWriteEstimateWorkflows(context.tenantRole);
-  await assertDraftLockOwnedByCurrentUser({
-    supabase: context.supabase,
-    tenantId: context.tenantId,
-    versionId,
-    userId: context.userId,
-    draftLockSessionId,
-  });
+  await assertDraftLockOwnedByCurrentUser({ ...context, versionId, draftLockSessionId });
   if (!draftLockSessionId) {
     throw conflict("Le verrou de cette page est requis pour préparer le PDF.", undefined, "LOCK_REQUIRED");
   }
@@ -800,7 +784,7 @@ async function prepareOfferPdf(input: {
     : null;
   const [preview, items, termsTemplate] = await Promise.all([
     pendingPreview,
-    pendingPreview ? pendingPreview.then(source => source.items) : loadItems({
+    pendingPreview ? pendingPreview.then(source => source.items) : readAllEstimateItems({
       supabase: context.supabase,
       tenantId: context.tenantId,
       versionId,
@@ -878,19 +862,6 @@ async function prepareOfferPdf(input: {
       roleIds: laborRoleIds,
     });
 
-    const lineItemsForTotals = lineItems.map((item) => ({
-      ...item,
-      labor_role_hourly_rate_cents: item.labor_role_id
-        ? (laborRatesByRoleId.get(item.labor_role_id) ?? 0)
-        : 0,
-      labor_role_atelier_hourly_rate_cents: item.labor_role_atelier_id
-        ? (laborRatesByRoleId.get(item.labor_role_atelier_id) ?? 0)
-        : 0,
-      labor_role_chantier_hourly_rate_cents: item.labor_role_chantier_id
-        ? (laborRatesByRoleId.get(item.labor_role_chantier_id) ?? 0)
-        : 0,
-    }));
-
     // EST-E26 (T6, étape 5) : le PDF respecte le flag tenant réel au lieu du
     // `isLaborSplitEnabled: false` codé en dur, pour être cohérent avec l'écran.
     const isLaborSplitEnabled = preserveStoredSnapshot
@@ -920,8 +891,7 @@ async function prepareOfferPdf(input: {
       ? buildLegacyDocumentBreakdown({
           items,
           marginMultiplier: access.version.margin_multiplier,
-          discountCents: isLegacyEngine(calcEngineVersion)
-            ? computeStoredDiscountCents(access.version, items) : 0,
+          discountCents: computeStoredDiscountCents(access.version, items),
           taxRateBp: access.version.tax_rate_bp,
           isLaborSplitEnabled: true,
           laborRateById: {},
@@ -939,57 +909,22 @@ async function prepareOfferPdf(input: {
             calc_snapshot_content_revision: access.version.calc_snapshot_content_revision,
             calc_snapshot_context: access.version.calc_snapshot_context,
             total_ht_cents: access.version.total_ht_cents,
-            total_tax_cents:
-              isLegacyEngine(calcEngineVersion) ? access.version.total_tax_cents
-                : access.version.total_tax_cents - access.version.rounding_adjustment_cents,
+            total_tax_cents: access.version.total_tax_cents,
             total_ttc_cents: access.version.total_ttc_cents,
             rounding_adjustment_cents:
               access.version.rounding_adjustment_cents,
           },
         })
       : null;
-    const computedTotals =
-      storedBreakdown?.totals ??
-      (() => {
-        const baseTotals = computeEstimateTotals({
-          lineItems: lineItemsForTotals,
-          marginMultiplier: access.version.margin_multiplier,
-          marginMode: renderMarginMode,
-          marginTiers,
-          isLaborSplitEnabled,
-          discountCents: 0,
-          discountMode: access.version.discount_mode,
-          discountStepsBp: access.version.discount_steps,
-          globalCoefficient: access.version.global_coefficient,
-          taxRateBp: access.version.tax_rate_bp,
-          roundingMode: access.version.rounding_mode,
-          roundingStepCents: access.version.rounding_step_cents,
-          vatReverseCharge,
-        });
-        const fallbackDiscountCents =
-          access.version.discount_amount_cents ??
-          (baseTotals.saleSubtotalCents > 0
-            ? Math.round(
-                (baseTotals.saleSubtotalCents * access.version.discount_bp) /
-                  10000,
-              )
-            : 0);
-        return computeEstimateTotals({
-          lineItems: lineItemsForTotals,
-          marginMultiplier: access.version.margin_multiplier,
-          marginMode: renderMarginMode,
-          marginTiers,
-          isLaborSplitEnabled,
-          discountCents: fallbackDiscountCents,
-          discountMode: access.version.discount_mode,
-          discountStepsBp: access.version.discount_steps,
-          globalCoefficient: access.version.global_coefficient,
-          taxRateBp: access.version.tax_rate_bp,
-          roundingMode: access.version.rounding_mode,
-          roundingStepCents: access.version.rounding_step_cents,
-          vatReverseCharge,
-        });
-      })();
+    const computedTotals = storedBreakdown?.totals ?? computeLiveVersionTotals({
+      version: access.version,
+      items,
+      laborRateById: laborRatesByRoleId,
+      marginMode: renderMarginMode,
+      marginTiers,
+      isLaborSplitEnabled,
+      vatReverseCharge,
+    });
 
     const totalHtCents = computedTotals.saleTotalCents;
     const totalTaxCents = computedTotals.taxCents;
@@ -1162,10 +1097,7 @@ async function renderAndPublishOfferPdf(input: {
   layout: EstimatePdfLayoutOptions;
   termsSnapshot: EstimateTermsSnapshot | null;
 }): Promise<PdfReadyPayload> {
-  const { context, access, versionId, claim, publicationClient, clientContract } = input;
-  const effectiveLayout = input.layout;
-  const termsSnapshot = input.termsSnapshot;
-  const storageClient = publicationClient;
+  const { context, access, versionId, claim, publicationClient, clientContract, layout, termsSnapshot } = input;
   const pdfBuffer = await renderOfferPdf(input);
   const sha256Hash = createHash("sha256")
     .update(pdfBuffer)
@@ -1183,7 +1115,7 @@ async function renderAndPublishOfferPdf(input: {
   await setImmediate();
   await setImmediate();
 
-  const { error: uploadError } = await storageClient.storage
+  const { error: uploadError } = await publicationClient.storage
     .from(ESTIMATE_DOCUMENTS_BUCKET)
     .upload(filePath, pdfBuffer, {
       contentType: "application/pdf",
@@ -1215,7 +1147,7 @@ async function renderAndPublishOfferPdf(input: {
     sha256Hash,
     fileSizeBytes: pdfBuffer.byteLength,
     generatedAt,
-    layoutOptions: effectiveLayout as unknown as Json,
+    layoutOptions: layout as unknown as Json,
     termsSnapshot: termsSnapshot as unknown as Json | null,
     clientContractSnapshot: clientContract,
   });
@@ -1246,7 +1178,7 @@ export async function getEstimatePdfLayoutConfiguration(
     context.supabase, versionId, context, PDF_VERSION_ACCESS
   );
   const [items, termsTemplate, existing] = await Promise.all([
-    loadItems({
+    readAllEstimateItems({
       supabase: context.supabase,
       tenantId: context.tenantId,
       versionId,
@@ -1408,20 +1340,10 @@ function formatChangelogFieldValue(
 ) {
   if (value === null) return "-";
 
-  if (field.kind === "money") {
-    if (typeof value !== "number") return value;
-    return formatCurrency(value, currency);
-  }
-
-  if (field.kind === "percent") {
-    if (typeof value !== "number") return value;
-    return `${CHANGELOG_PERCENT_FORMATTER.format(value / 100)}%`;
-  }
-
-  if (field.kind === "number") {
-    if (typeof value !== "number") return value;
-    return CHANGELOG_NUMBER_FORMATTER.format(value);
-  }
+  if (typeof value !== "number") return value;
+  if (field.kind === "money") return formatCurrency(value, currency);
+  if (field.kind === "percent") return `${CHANGELOG_PERCENT_FORMATTER.format(value / 100)}%`;
+  if (field.kind === "number") return CHANGELOG_NUMBER_FORMATTER.format(value);
 
   return String(value);
 }
@@ -1456,42 +1378,19 @@ function buildEstimateChangelogPdfDocument(input: {
         </Text>
 
         <View style={changelogStyles.summaryGrid}>
-          <View style={changelogStyles.summaryCard}>
-            <Text style={changelogStyles.summaryLabel}>Ajouts</Text>
-            <Text style={changelogStyles.summaryValue}>
-              {input.changelog.summary.addedCount}
-            </Text>
-          </View>
-          <View style={changelogStyles.summaryCard}>
-            <Text style={changelogStyles.summaryLabel}>Suppressions</Text>
-            <Text style={changelogStyles.summaryValue}>
-              {input.changelog.summary.removedCount}
-            </Text>
-          </View>
-          <View style={changelogStyles.summaryCard}>
-            <Text style={changelogStyles.summaryLabel}>Modifications</Text>
-            <Text style={changelogStyles.summaryValue}>
-              {input.changelog.summary.modifiedCount}
-            </Text>
-          </View>
-          <View style={changelogStyles.summaryCard}>
-            <Text style={changelogStyles.summaryLabel}>Delta HT total</Text>
-            <Text style={changelogStyles.summaryValue}>
-              {formatChangelogDelta(input.changelog.summary.deltaHtCents, input.currency)}
-            </Text>
-          </View>
-          <View style={changelogStyles.summaryCard}>
-            <Text style={changelogStyles.summaryLabel}>Delta TTC total</Text>
-            <Text style={changelogStyles.summaryValue}>
-              {formatChangelogDelta(input.changelog.summary.deltaTtcCents, input.currency)}
-            </Text>
-          </View>
-          <View style={changelogStyles.summaryCard}>
-            <Text style={changelogStyles.summaryLabel}>Lignes changelog</Text>
-            <Text style={changelogStyles.summaryValue}>
-              {input.changelog.summary.totalChangeCount}
-            </Text>
-          </View>
+          {[
+            ["Ajouts", input.changelog.summary.addedCount],
+            ["Suppressions", input.changelog.summary.removedCount],
+            ["Modifications", input.changelog.summary.modifiedCount],
+            ["Delta HT total", formatChangelogDelta(input.changelog.summary.deltaHtCents, input.currency)],
+            ["Delta TTC total", formatChangelogDelta(input.changelog.summary.deltaTtcCents, input.currency)],
+            ["Lignes changelog", input.changelog.summary.totalChangeCount],
+          ].map(([label, value]) => (
+            <View key={label} style={changelogStyles.summaryCard}>
+              <Text style={changelogStyles.summaryLabel}>{label}</Text>
+              <Text style={changelogStyles.summaryValue}>{value}</Text>
+            </View>
+          ))}
         </View>
 
         {input.changelog.sections.map((section) => (
