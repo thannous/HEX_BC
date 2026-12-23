@@ -3,10 +3,10 @@ export function neutralizeCsvFormulaCell(value: string): string {
   return /^[\p{Cc}\p{Cf}\s]*[=+\-@]/u.test(value) ? `'${value}` : value;
 }
 
-/** One line of the register and approval exports. Only a leading = + - @ is neutralised here. */
+/** One semicolon-separated line of text cells. */
 export function toSemicolonCsvLine(values: string[]): string {
   return values.map((value) => {
-    const safeValue = /^[=+\-@]/.test(value) ? `'${value}` : value;
+    const safeValue = neutralizeCsvFormulaCell(value);
     return /[;"\n\r]/.test(safeValue) ? `"${safeValue.replace(/"/g, "\"\"")}"` : safeValue;
   }).join(";");
 }
