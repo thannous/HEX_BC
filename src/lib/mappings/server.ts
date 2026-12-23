@@ -1,5 +1,4 @@
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
-import { cache } from "react";
 
 import {
   readActiveTenantMembership,
@@ -33,6 +32,7 @@ import {
   type SourceToTargetMapping,
 } from "./schemas";
 import { stripAccents } from "@/lib/text/fold";
+import { asRecord } from "@/lib/value-guards";
 
 type Supabase = SupabaseClient<Database>;
 type JsonRecord = { [key: string]: Json | undefined };
@@ -192,12 +192,8 @@ export function toErrorResponse(error: unknown) {
   });
 }
 
-function asRecord(value: unknown): JsonRecord | null {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  return value as JsonRecord;
+function readRawRow(payload: unknown): JsonRecord {
+  return (asRecord(payload) ?? {}) as JsonRecord;
 }
 
 function normalizeText(value: unknown): string {
@@ -276,9 +272,6 @@ function remapMappingToDetectedSourceColumns(
   mapping: SourceToTargetMapping,
   sourceColumns: string[]
 ): SourceToTargetMapping | null {
-  if (sourceColumns.length === 0) return {};
-  if (Object.keys(mapping).length === 0) return {};
-
   const sourceColumnsByNormalizedKey = new Map<string, string[]>();
   for (const sourceColumn of sourceColumns) {
     const normalizedKey = normalizeSourceColumnKey(sourceColumn);
@@ -294,9 +287,7 @@ function remapMappingToDetectedSourceColumns(
   const output: SourceToTargetMapping = {};
 
   for (const [sourceColumn, targetField] of Object.entries(mapping)) {
-    if (!sourceColumns.includes(sourceColumn) || consumedSourceColumns.has(sourceColumn)) {
-      continue;
-    }
+    if (!sourceColumns.includes(sourceColumn)) continue;
     output[sourceColumn] = targetField;
     consumedSourceColumns.add(sourceColumn);
   }
@@ -327,33 +318,9 @@ function findTemplateExactMatch(
 ): { template: TemplateRow; mapping: SourceToTargetMapping } | null {
   if (sourceColumns.length === 0 || templates.length === 0) return null;
 
-  const expectedCounts = new Map<string, number>();
-  for (const sourceColumn of sourceColumns) {
-    const normalizedKey = normalizeSourceColumnKey(sourceColumn);
-    expectedCounts.set(normalizedKey, (expectedCounts.get(normalizedKey) ?? 0) + 1);
-  }
-
   for (const template of templates) {
     const templateMapping = normalizeTemplateMapping(template.mapping);
-    const templateColumns = Object.keys(templateMapping);
-    if (templateColumns.length !== sourceColumns.length) continue;
-
-    const templateCounts = new Map<string, number>();
-    for (const templateColumn of templateColumns) {
-      const normalizedKey = normalizeSourceColumnKey(templateColumn);
-      templateCounts.set(normalizedKey, (templateCounts.get(normalizedKey) ?? 0) + 1);
-    }
-
-    if (templateCounts.size !== expectedCounts.size) continue;
-
-    let hasSameNormalizedColumns = true;
-    for (const [expectedKey, expectedCount] of expectedCounts.entries()) {
-      if ((templateCounts.get(expectedKey) ?? 0) !== expectedCount) {
-        hasSameNormalizedColumns = false;
-        break;
-      }
-    }
-    if (!hasSameNormalizedColumns) continue;
+    if (Object.keys(templateMapping).length !== sourceColumns.length) continue;
 
     const remapped = remapMappingToDetectedSourceColumns(templateMapping, sourceColumns);
     if (!remapped || Object.keys(remapped).length !== sourceColumns.length) continue;
@@ -1004,6 +971,13 @@ async function ensureImportAccess(
   };
 }
 
+/** The session, then the member's access to the import: every read of an import opens with both. */
+async function openImport(importId: string) {
+  const context = await getAuthenticatedContext();
+  const importSummary = await ensureImportAccess(context.supabase, importId, context);
+  return { ...context, importSummary };
+}
+
 /** Every row of the import's file, in its order. Its right is checked once in the database (read_dpgf_import_rows). */
 async function loadImportRows(
   supabase: Supabase,
@@ -1019,74 +993,67 @@ async function loadImportRows(
   return data as Array<{ id: string; row_index: number; payload: unknown }>;
 }
 
-const loadMappingTemplatesForSuggest = cache(
-  async (
-    supabase: Supabase,
-    tenantId: string,
-    userId: string,
-    isTenantAdmin: boolean
-  ): Promise<TemplateRow[]> => {
-    let templatesQuery = supabase
-      .from("mapping_templates")
-      .select("*")
-      .eq("tenant_id", tenantId)
-      .order("updated_at", { ascending: false })
-      .limit(20);
+async function loadMappingTemplatesForSuggest(
+  supabase: Supabase,
+  tenantId: string,
+  userId: string,
+  isTenantAdmin: boolean
+): Promise<TemplateRow[]> {
+  let templatesQuery = supabase
+    .from("mapping_templates")
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .order("updated_at", { ascending: false })
+    .limit(20);
 
-    if (!isTenantAdmin) {
-      templatesQuery = templatesQuery.eq("user_id", userId);
-    }
-
-    const { data: templates, error: templatesError } = await templatesQuery;
-    if (templatesError) {
-      throw mapSupabaseError(
-        templatesError,
-        "Impossible de charger les templates de mapping."
-      );
-    }
-
-    return (templates ?? []) as TemplateRow[];
+  if (!isTenantAdmin) {
+    templatesQuery = templatesQuery.eq("user_id", userId);
   }
-);
 
-const loadMappingMemoryForSuggest = cache(
-  async (
-    supabase: Supabase,
-    tenantId: string,
-    userId: string,
-    isTenantAdmin: boolean,
-    sourceColumnsCacheKey: string
-  ): Promise<MemoryRow[]> => {
-    const sourceColumns = JSON.parse(sourceColumnsCacheKey) as string[];
-    if (!Array.isArray(sourceColumns) || sourceColumns.length === 0) {
-      return [];
-    }
-
-    let memoryQuery = supabase
-      .from("mapping_memory")
-      .select("*")
-      // T-11: Single batch query
-      .eq("tenant_id", tenantId)
-      .in("source_column", sourceColumns)
-      .order("usage_count", { ascending: false })
-      .order("confidence", { ascending: false })
-      .order("last_used_at", { ascending: false });
-
-    if (!isTenantAdmin) {
-      memoryQuery = memoryQuery.eq("user_id", userId);
-    }
-
-    const { data: memoryRows, error: memoryError } = await memoryQuery;
-    if (memoryError) {
-      throw mapSupabaseError(
-        memoryError,
-        "Impossible de charger les suggestions de mapping."
-      );
-    }
-
-    return (memoryRows ?? []) as MemoryRow[];
+  const { data: templates, error: templatesError } = await templatesQuery;
+  if (templatesError) {
+    throw mapSupabaseError(
+      templatesError,
+      "Impossible de charger les templates de mapping."
+    );
   }
-);
+
+  return (templates ?? []) as TemplateRow[];
+}
+
+async function loadMappingMemoryForSuggest(
+  supabase: Supabase,
+  tenantId: string,
+  userId: string,
+  isTenantAdmin: boolean,
+  sourceColumns: string[]
+): Promise<MemoryRow[]> {
+  if (sourceColumns.length === 0) return [];
+
+  let memoryQuery = supabase
+    .from("mapping_memory")
+    .select("*")
+    // T-11: Single batch query
+    .eq("tenant_id", tenantId)
+    .in("source_column", sourceColumns)
+    .order("usage_count", { ascending: false })
+    .order("confidence", { ascending: false })
+    .order("last_used_at", { ascending: false });
+
+  if (!isTenantAdmin) {
+    memoryQuery = memoryQuery.eq("user_id", userId);
+  }
+
+  const { data: memoryRows, error: memoryError } = await memoryQuery;
+  if (memoryError) {
+    throw mapSupabaseError(
+      memoryError,
+      "Impossible de charger les suggestions de mapping."
+    );
+  }
+
+  return (memoryRows ?? []) as MemoryRow[];
+}
 
 function buildPreviewRows(
   rows: Array<{ row_index: number; payload: unknown }>,
@@ -1095,7 +1062,7 @@ function buildPreviewRows(
   const previewRows: MappingPreviewRow[] = [];
 
   for (const row of rows) {
-    const rawRow = asRecord(row.payload) ?? {};
+    const rawRow = readRawRow(row.payload);
     const mappedRow = applyMappingToPayload(rawRow, mapping);
 
     previewRows.push({
@@ -1290,12 +1257,7 @@ export async function previewMapping(input: {
   mapping: SourceToTargetMapping;
   limit: number;
 }) {
-  const { supabase, userId, tenantId, isTenantAdmin } = await getAuthenticatedContext();
-  const importSummary = await ensureImportAccess(supabase, input.import_id, {
-    userId,
-    tenantId,
-    isTenantAdmin,
-  });
+  const { supabase, tenantId, importSummary } = await openImport(input.import_id);
 
   const rows = await loadImportRows(supabase, input.import_id, tenantId);
   const sourceColumns = toSourceColumns(rows);
@@ -1325,12 +1287,7 @@ export async function previewImportStructure(input: {
   import_id: string;
   mapping: SourceToTargetMapping;
 }) {
-  const { supabase, userId, tenantId, isTenantAdmin } = await getAuthenticatedContext();
-  await ensureImportAccess(supabase, input.import_id, {
-    userId,
-    tenantId,
-    isTenantAdmin,
-  });
+  const { supabase, tenantId } = await openImport(input.import_id);
 
   // The import's latest mapping and the digest of its rows, read together, after the access check above.
   const review = await readDpgfImportReviewState({ tenantId, importId: input.import_id });
@@ -1350,7 +1307,7 @@ export async function previewImportStructure(input: {
   return {
     ...analyzeImportStructure(
       rows.map((row) => {
-        const rawRow = asRecord(row.payload) ?? {};
+        const rawRow = readRawRow(row.payload);
         return {
           id: row.id,
           rowIndex: row.row_index,
@@ -1383,18 +1340,13 @@ export async function loadMappedImportRowsForPreview(input: {
   import_id: string;
   mapping: SourceToTargetMapping;
 }): Promise<MappedImportRowPreview[]> {
-  const { supabase, userId, tenantId, isTenantAdmin } = await getAuthenticatedContext();
-  await ensureImportAccess(supabase, input.import_id, {
-    userId,
-    tenantId,
-    isTenantAdmin,
-  });
+  const { supabase, tenantId } = await openImport(input.import_id);
 
   const rows = await loadImportRows(supabase, input.import_id, tenantId);
   const scopedMapping = filterMappingToSourceColumns(input.mapping, toSourceColumns(rows));
 
   return rows.map((row) => {
-    const rawRow = asRecord(row.payload) ?? {};
+    const rawRow = readRawRow(row.payload);
     return {
       id: row.id,
       payload: {
@@ -1410,29 +1362,15 @@ export async function loadMappedImportRowsForPreview(input: {
 const COST_OR_HOURS_TARGETS: ReadonlySet<MappingTargetField> = new Set(["unit_price_ht", "labor_hours", "labor_hours_per_unit"]);
 
 export async function suggestMapping(input: { import_id: string }): Promise<MappingSuggestion> {
-  const { supabase, userId, tenantId, isTenantAdmin } = await getAuthenticatedContext();
-  const importSummary = await ensureImportAccess(supabase, input.import_id, {
-    userId,
-    tenantId,
-    isTenantAdmin,
-  });
+  const { supabase, userId, tenantId, isTenantAdmin, importSummary } = await openImport(input.import_id);
 
   const rows = await loadImportRows(supabase, input.import_id, tenantId);
   const sampleRows = rows.slice(0, 100);
   const sourceColumns = toSourceColumns(rows);
   const sampleValues = extractSampleValues(sampleRows);
-  const sourceColumnsCacheKey = JSON.stringify(
-    [...sourceColumns].sort((left, right) => left.localeCompare(right))
-  );
 
   const [memoryRows, templates] = await Promise.all([
-    loadMappingMemoryForSuggest(
-      supabase,
-      tenantId,
-      userId,
-      isTenantAdmin,
-      sourceColumnsCacheKey
-    ),
+    loadMappingMemoryForSuggest(supabase, tenantId, userId, isTenantAdmin, sourceColumns),
     loadMappingTemplatesForSuggest(supabase, tenantId, userId, isTenantAdmin),
   ]);
 
@@ -1525,7 +1463,7 @@ export async function suggestMapping(input: { import_id: string }): Promise<Mapp
         sourceColumns.some(key => guessTargetFieldWithScore(key)?.target === "designation") &&
         sourceColumns.some(key => guessTargetFieldWithScore(key)?.target === "quantity");
       const heuristicSuggestion = numbered ? { target: "dpgf_number" as const, score: 0.62 } :
-        guessTargetFieldWithScore(sourceColumn) ??
+        headerGuess ??
         guessContextualDesignation({
           sourceColumn,
           sourceColumns,
@@ -1621,21 +1559,15 @@ export async function findDuplicates(input: {
   mapping: SourceToTargetMapping;
   limit: number;
 }) {
-  const { supabase, userId, tenantId, isTenantAdmin } = await getAuthenticatedContext();
-  await ensureImportAccess(supabase, input.import_id, {
-    userId,
-    tenantId,
-    isTenantAdmin,
-  });
+  const { supabase, tenantId } = await openImport(input.import_id);
 
   const rows = await loadImportRows(supabase, input.import_id, tenantId);
-  return findDuplicatesInRows(rows.slice(0, input.limit), input.mapping);
+  const scannedRows = rows.slice(0, input.limit);
+  return findDuplicatesInRows(scannedRows, filterMappingToSourceColumns(input.mapping, toSourceColumns(scannedRows)));
 }
 
 function findDuplicatesInRows(rows: Array<{ row_index: number; payload: unknown }>, mapping: SourceToTargetMapping) {
-  const sourceColumns = toSourceColumns(rows);
-  const scopedMapping = filterMappingToSourceColumns(mapping, sourceColumns);
-  const previewRows = buildPreviewRows(rows, scopedMapping);
+  const previewRows = buildPreviewRows(rows, mapping);
   const duplicateGroups = computeDuplicateGroupsFromPreview(previewRows);
 
   return {
@@ -1655,12 +1587,7 @@ export async function createMapping(input: {
   template_name?: string | null;
   supplier_name?: string | null;
 }) {
-  const { supabase, userId, tenantId, isTenantAdmin } = await getAuthenticatedContext();
-  await ensureImportAccess(supabase, input.import_id, {
-    userId,
-    tenantId,
-    isTenantAdmin,
-  });
+  const { supabase, userId, tenantId } = await openImport(input.import_id);
 
   const rawRows = await loadImportRows(supabase, input.import_id, tenantId);
   const sourceColumns = toSourceColumns(rawRows);
@@ -1690,7 +1617,7 @@ export async function createMapping(input: {
 
   // The database adds what it already holds: the raw row, its identifier and its position (write_dpgf_mapping).
   const mappedRowsPayload = rawRows.map((row) => {
-    const rawRow = asRecord(row.payload) ?? {};
+    const rawRow = readRawRow(row.payload);
     const mappedRow = applyMappingToPayload(rawRow, scopedMapping);
     const mappedRowJson = toJsonValue(mappedRow) as Record<string, Json>;
     const reference = normalizeText(mappedRow.reference ?? mappedRow.hex_code);
