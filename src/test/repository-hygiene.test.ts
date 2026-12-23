@@ -155,6 +155,16 @@ describe("repository confidentiality guard", () => {
     expect(result.stdout + result.stderr).not.toContain(syntheticSecret);
   });
 
+  it("refuses a large file, and one accepted by name whose content is no longer the reviewed one", () => {
+    const large = new Uint8Array(16 * 1024 * 1024 + 1);
+    put("public/large.bin", large);
+    put("public/assets/dpgf-ocr/ppocrv6-small-v1/rec.onnx", large);
+    const result = run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("public/large.bin: file limit exceeded");
+    expect(result.stderr).toContain("ppocrv6-small-v1/rec.onnx: large file changed since its review");
+  });
+
   it("fails closed on an unreadable or oversized archive member", () => {
     put("e2e/fixtures/business/sample.xlsx", zipSync({ "xl/sharedStrings.xml": new Uint8Array(8 * 1024 * 1024 + 1) }));
     const result = run();

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { X509Certificate } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -9,6 +9,11 @@ import { unzipSync } from "fflate";
 // credential signatures, including Office ZIP members. It does not certify that
 // arbitrary prose, images or compressed PDFs contain no personal/business data.
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
+/** Files above that limit, each accepted at this exact content (sha256). They are searched for credentials like the others. */
+const REVIEWED_LARGE_FILES = new Map([
+  // PP-OCRv6 small's recognizer, the maker's original file (public/assets/dpgf-ocr/NOTICE.md).
+  ["public/assets/dpgf-ocr/ppocrv6-small-v1/rec.onnx", "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634"],
+]);
 const MAX_MEMBER_BYTES = 8 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
 const MAX_ARCHIVE_MEMBERS = 4_000;
@@ -114,8 +119,14 @@ try {
     }
     if (stat.isSymbolicLink()) { errors.push(`${name}: symbolic link requires explicit review`); continue; }
     if (!stat.isFile()) { errors.push(`${name}: unsupported Git entry`); continue; }
-    if (stat.size > MAX_FILE_BYTES) { errors.push(`${name}: file limit exceeded`); continue; }
-    checkBytes(fs.readFileSync(file), name, errors);
+    if (stat.size > MAX_FILE_BYTES && !REVIEWED_LARGE_FILES.has(name)) { errors.push(`${name}: file limit exceeded`); continue; }
+    const bytes = fs.readFileSync(file);
+    const reviewed = REVIEWED_LARGE_FILES.get(name);
+    if (reviewed && createHash("sha256").update(bytes).digest("hex") !== reviewed) {
+      errors.push(`${name}: large file changed since its review`);
+      continue;
+    }
+    checkBytes(bytes, name, errors);
     checked += 1;
   }
   if (errors.length) {
