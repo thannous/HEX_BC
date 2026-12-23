@@ -1,7 +1,8 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { concatTransformationMatrix, drawObject, PDFDocument, PDFName } from "pdf-lib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { FAULTS, fakeReading } from "./fake";
@@ -10,6 +11,7 @@ import { ObjectReadingFileSchema, readObjectsOf } from "./reading-file";
 import { formatObjectComparison, formatObjectReport, parsePreviousObjectReport, reportOf, scoreFault, scoreReading } from "./report";
 import { displayedPage, emptyReading, loadObjectReadings, loadObjectTruth, prepareSheet } from "./run";
 import { OBJECT_READER } from "@/lib/takeoff/object-reading/reader";
+import { sha256Hex } from "@/lib/takeoff/sha256";
 
 // The bench of the object reading, whole, on its fictional sheet: what each fault must cost is written before the score.
 // Ways it could lie:
@@ -17,7 +19,8 @@ import { OBJECT_READER } from "@/lib/takeoff/object-reading/reader";
 // - a page where every zone said « nothing » shown as a zero;
 // - requests whose picture, code or order is not what the reading file says; a zone hidden by a mask, or without a
 //   line in it, that would be paid for; an earlier folder overwritten with the answers it holds;
-// - two runs compared on two references.
+// - a scan too large to be drawn taken for blank paper;
+// - two runs compared on two references, or one sheet's answers added up twice.
 
 let root: string;
 beforeAll(async () => {
@@ -77,6 +80,17 @@ describe("two runs", () => {
   });
 });
 
+describe("a folder of answers", () => {
+  it("is refused when it holds one sheet twice, and says which files", async () => {
+    const folder = path.join(root, "answers"), { file } = await scored("perfect");
+    await mkdir(folder);
+    await writeFile(path.join(folder, "devant.json"), JSON.stringify(file));
+    expect(await loadObjectReadings(folder)).toHaveLength(1);
+    await writeFile(path.join(folder, "derriere.json"), JSON.stringify(file));
+    await expect(loadObjectReadings(folder)).rejects.toThrow(/derriere\.json.*devant\.json/);
+  });
+});
+
 describe("what a reading would send", () => {
   it("writes the zones, the book and one request a zone, sends nothing and never writes twice", { timeout: 180_000 }, async () => {
     const out = path.join(root, "prepared");
@@ -128,6 +142,29 @@ describe("what a reading would send", () => {
     expect(readObjectsOf(read, 0.5).zones).toMatchObject({ read: 1, blank: 2, unread: expect.arrayContaining([{ tile: 1, reason: "stopped" }]) });
     expect(scoreReading(truth, "ref", read).cost_usd).toBe(0.12);
     await expect(prepareSheet(root, FICTION_ID, out)).rejects.toThrow(/already exists/);
+  });
+
+  it("says the zones of a scan it cannot draw are not read, never without a line", { timeout: 120_000 }, async () => {
+    // An A3 at 1:50 that holds one image of 45 million pixels, 1 bit each and white, and nothing else.
+    const doc = await PDFDocument.create(), size = [1190.55, 841.89] as const, [width, height] = [8_000, 5_600];
+    const page = doc.addPage([...size]);
+    page.node.setXObject(PDFName.of("Im0"), doc.context.register(doc.context.flateStream(new Uint8Array((width / 8) * height).fill(0xff),
+      { Type: "XObject", Subtype: "Image", Width: width, Height: height, ColorSpace: "DeviceGray", BitsPerComponent: 1 })));
+    page.pushOperators(concatTransformationMatrix(size[0], 0, 0, size[1], 0, 0), drawObject("Im0"));
+    const pdf = await doc.save();
+    const { truth } = await loadObjectTruth(root, FICTION_ID);
+    const dataset = path.join(root, "scan");
+    await mkdir(path.join(dataset, "raw"), { recursive: true });
+    await mkdir(path.join(dataset, "truth", "objects"), { recursive: true });
+    await writeFile(path.join(dataset, "raw", "scan.pdf"), pdf);
+    const scan = { ...truth, document: "scan", sha256: sha256Hex(pdf), masks: [], book: [], objects: [{ kind: "wc", point: [300, 300], drawn: "yes" }] };
+    await writeFile(path.join(dataset, "truth", "objects", "scan.json"), JSON.stringify(scan));
+
+    const { file, estimate } = await prepareSheet(dataset, "scan", path.join(dataset, "prepared"));
+    expect(file.tiles.map(({ state }) => state)).toEqual(Array(6).fill("image_missing"));
+    expect(estimate).toMatchObject({ zones: 0, ceilingNanoUsd: 0 });
+    const { levels, zones } = scoreReading((await loadObjectTruth(dataset, "scan")).truth, "ref", file);
+    expect([zones.unread.length, levels["0.5"].total.missed, levels["0.5"].total.missed_unread]).toEqual([6, 1, 1]);
   });
 
   it("measures the displayed page the reference's positions are given in", { timeout: 60_000 }, async () => {

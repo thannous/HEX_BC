@@ -51,6 +51,15 @@ describe("the score of a sheet", () => {
     expect(score(truth, [found("lavabo", 15, 2)]).total).toMatchObject({ false_alone: 1, neutral: 0 });
   });
 
+  it("lets a second name excuse one answer, and only when the object was not given under its own", () => {
+    const truth = { objects: [wc(8, 2, { also: ["lavabo"] })] };
+    // Both names given: the takeoff would hold two objects for one.
+    expect(score(truth, [found("wc", 8, 2), found("lavabo", 8.15, 2)]).total).toMatchObject({ real: 1, found_alone: 1, false_alone: 1, neutral: 0 });
+    expect(score(truth, [found("lavabo", 8, 2), found("lavabo", 8.15, 2)]).total).toMatchObject({ found_alone: 0, false_alone: 1, neutral: 1, missed: 1 });
+    // Its own name is only a question: nothing is counted twice until the person says yes.
+    expect(score(truth, [found("wc", 8, 2, "other_kind"), found("lavabo", 8.15, 2)]).total).toMatchObject({ found_alone: 0, false_alone: 0, found_asked: 1, false_asked: 1 });
+  });
+
   it("leaves out what is beyond the surveyed part and what was shown as an example of this page", () => {
     const objects = [wc(2, 2), wc(30, 2), wc(6, 2)];
     const read = [found("wc", 2, 2), found("wc", 32, 2), found("wc", 6, 2)];

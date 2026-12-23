@@ -102,6 +102,12 @@ export const FAULTS: readonly Fault[] = [
     for (const answer of scene.answers.values()) answer.said = [];
     return { counts: lose(scene.objects.length), nothing: true };
   } },
+  { name: "empty-and-cut", label: "toutes « rien », dont une réponse coupée", apply: (scene) => {
+    const answer = fullest(scene), hidden = answer.said.length;
+    for (const one of scene.answers.values()) one.said = [];
+    answer.complete = false;
+    return { counts: lose(scene.objects.length, hidden), unread: ["truncated"], nothing: true };
+  } },
   spoilt("cut", "une réponse coupée", "truncated", (answer) => { answer.complete = false; }),
   spoilt("wrong-code", "un code recopié d’une autre image", "code", (answer) => { answer.code = "XXXX"; }),
   spoilt("lost", "une réponse perdue", "lost", (answer) => { answer.lost = true; }),

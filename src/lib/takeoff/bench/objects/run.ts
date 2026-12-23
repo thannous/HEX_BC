@@ -6,7 +6,7 @@ import path from "node:path";
 import { ObjectTruthFileSchema, type ObjectTruthFile } from "@/lib/takeoff/bench/schemas";
 import { renderPdfPages } from "@/lib/pdf/page-render-server";
 import { examplePicture, readingGrid, tilePicture, WHOLE_PAGE, type NormalBox, type PageSize } from "@/lib/takeoff/object-reading/grid";
-import { drawPictures, OBJECT_RENDER_LIMITS } from "@/lib/takeoff/object-reading/pictures";
+import { drawPictures, OBJECT_RENDER_LIMITS, zoneState } from "@/lib/takeoff/object-reading/pictures";
 import { bookParts, OBJECT_PROMPT_VERSION, tileParts, zoneCodes, type BookExample, type PromptPart } from "@/lib/takeoff/object-reading/prompt";
 import { estimateReading, imageTokens, OBJECT_READER, textTokens, type ReadingEstimate } from "@/lib/takeoff/object-reading/reader";
 import { objectRequestBody } from "@/lib/takeoff/object-reading/request";
@@ -40,7 +40,7 @@ export async function loadObjectTruth(root: string, id: string) {
   return { truth: parsed.data, sha256: sha256Hex(bytes) };
 }
 
-/** A reading to score, or a folder of them named <id>.json. */
+/** A reading to score, or a folder of them, one a sheet. */
 export async function loadObjectReadings(source: string): Promise<ObjectReadingFile[]> {
   const entries = await readdir(source).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOTDIR") return null;
@@ -48,12 +48,20 @@ export async function loadObjectReadings(source: string): Promise<ObjectReadingF
   });
   const files = entries === null ? [source] : entries.filter((name) => name.endsWith(".json")).sort(byText).map((name) => path.join(source, name));
   if (files.length === 0) throw new Error(`${source} has no reading.`);
-  return Promise.all(files.map(async (file) => {
+  const readings = await Promise.all(files.map(async (file) => {
     const parsed = ObjectReadingFileSchema.safeParse(JSON.parse(await readFile(file, "utf8")));
     if (parsed.success) return parsed.data;
     const [issue] = parsed.error.issues;
     throw new Error(`${file}#${issue.path.join(".")}: ${issue.message}`);
   }));
+  // Two readings of one sheet would add up in the total as two sheets.
+  const from = new Map<string, string>();
+  readings.forEach(({ document }, index) => {
+    const other = from.get(document);
+    if (other) throw new Error(`${other} and ${files[index]} are both readings of ${document}: score them one by one.`);
+    from.set(document, files[index]);
+  });
+  return readings;
 }
 
 async function readPdf(root: string, document: string, sha256: string) {
@@ -156,8 +164,7 @@ export async function prepareSheet(root: string, id: string, out: string, option
   const zoneTokens: number[] = [];
   for (const [i, index] of waiting.entries()) {
     const tile = file.tiles[index], image = images[i], name = String(tile.tile).padStart(2, "0");
-    if (image.inkPixels < OBJECT_READER.minInkPixels) tile.state = "blank";
-    else if (droppedImages > 0) tile.state = "image_missing";
+    tile.state = zoneState(image, droppedImages);
     if (tile.state !== "waiting") continue;
     await writeFile(path.join(folder, "zones", `${name}.png`), Buffer.from(image.data, "base64"));
     const zone = tileParts(pictures[index], image.data);

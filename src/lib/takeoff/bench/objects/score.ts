@@ -55,35 +55,44 @@ export function scoreObjects(input: { truth: Truth; objects: readonly FoundObjec
     const share = Math.hypot(object.point[0] - at[0], object.point[1] - at[1]) / ((object.tolerance_m ?? truth.kinds[object.kind].tolerance_m) * pointsPerMetre);
     return share <= 1 ? share : null;
   };
-  const pair = (objects: readonly Real[], points: readonly Read[]) => matchWithin(objects.length, points.length, (i, j) => reach(objects[i], points[j]));
+  /** One to one over the sheet: an object and the answer it takes, among those whose name it `admits`. */
+  const pair = (objects: readonly Real[], points: readonly Read[], admits: (object: Real, kind: string) => boolean) =>
+    matchWithin(objects.length, points.length, (i, j) => (admits(objects[i], points[j].kind) ? reach(objects[i], points[j]) : null))
+      .map(([i, j]) => ({ object: objects[i], point: points[j] }));
+  const left = (points: readonly Read[], pairs: ReturnType<typeof pair>) => {
+    const used = new Set(pairs.map(({ point }) => point));
+    return points.filter((point) => !used.has(point));
+  };
 
-  function judge(objects: readonly Real[], points: readonly Read[]) {
-    const drawn = objects.filter((object) => object.drawn === "yes"), unsure = objects.filter((object) => object.drawn === "unsure");
-    const found = pair(drawn, points);
-    const used = new Set(found.map(([, j]) => j));
-    const rest = points.filter((_, j) => !used.has(j));
-    const arguable = new Set(pair(unsure, rest).map(([, j]) => j));
-    const wrong = rest.filter((point, j) => !arguable.has(j)
-      && !truth.neutral.some(({ kinds, box }) => kinds.includes(point.kind) && inBox(point.at, box))
-      && !real.some((object) => object.also?.includes(point.kind) && reach(object, point) !== null));
-    const matched = new Set(found.map(([i]) => i));
-    return { found: found.length, wrong, neutral: rest.length - wrong.length, missed: drawn.filter((_, i) => !matched.has(i)) };
+  function judge(points: readonly Read[]) {
+    const named = (object: Real, kind: string) => object.kind === kind;
+    const found = pair(real.filter((object) => object.drawn === "yes"), points, named);
+    const rest = left(points, found);
+    const unsure = pair(real.filter((object) => object.drawn === "unsure"), rest, named);
+    const unexplained = left(rest, unsure).filter(({ kind, at }) => !truth.neutral.some(({ kinds, box }) => kinds.includes(kind) && inBox(at, box)));
+    // Another name the reference admits excuses one answer, unless the object was given under its own: both would count.
+    const given = new Set([...found, ...unsure].map(({ object }) => object));
+    const renamed = pair(real.filter((object) => !given.has(object)), unexplained, (object, kind) => object.also?.includes(kind) ?? false);
+    return { found: found.map(({ object }) => object), wrong: left(unexplained, renamed) };
   }
+  const alone = judge(read.filter((point) => point.doubt === null)), asked = judge(read);
 
   const kinds: Record<string, ObjectCounts> = {};
   const details: ObjectDetail[] = [];
   for (const kind of [...new Set([...Object.keys(truth.kinds), ...read.map((object) => object.kind)])].sort(byText)) {
-    const objects = real.filter((object) => object.kind === kind), points = read.filter((object) => object.kind === kind);
-    const alone = judge(objects, points.filter((point) => point.doubt === null)), asked = judge(objects, points);
-    const lost = asked.missed.filter(({ point: [x, y] }) => input.unread.some((frame) => inBox([x / page.width, y / page.height], frame)));
+    const of = <T extends { kind: string }>(all: readonly T[]) => all.filter((one) => one.kind === kind);
+    const drawn = of(real).filter((object) => object.drawn === "yes"), wrong = of(asked.wrong);
+    const missed = drawn.filter((object) => !asked.found.includes(object));
+    const lost = missed.filter(({ point: [x, y] }) => input.unread.some((frame) => inBox([x / page.width, y / page.height], frame)));
     kinds[kind] = {
-      real: objects.filter((object) => object.drawn === "yes").length,
-      found_alone: alone.found, found_asked: asked.found, false_alone: alone.wrong.length, false_asked: asked.wrong.length,
-      questions: points.filter((point) => point.doubt !== null).length, missed: asked.missed.length, missed_unread: lost.length, neutral: asked.neutral,
+      real: drawn.length,
+      found_alone: of(alone.found).length, found_asked: of(asked.found).length, false_alone: of(alone.wrong).length, false_asked: wrong.length,
+      questions: of(read).filter((point) => point.doubt !== null).length, missed: missed.length, missed_unread: lost.length,
+      neutral: of(read).length - of(asked.found).length - wrong.length,
     };
     details.push(
-      ...asked.missed.map(({ point }) => ({ type: "missed" as const, kind, point, asked: false, confidence: null, tile: null })),
-      ...asked.wrong.map(({ at, doubt, confidence, tile }) => ({ type: "false" as const, kind, point: [at[0], at[1]] as [number, number], asked: doubt !== null, confidence, tile })),
+      ...missed.map(({ point }) => ({ type: "missed" as const, kind, point, asked: false, confidence: null, tile: null })),
+      ...wrong.map(({ at, doubt, confidence, tile }) => ({ type: "false" as const, kind, point: [at[0], at[1]] as [number, number], asked: doubt !== null, confidence, tile })),
     );
   }
   return { kinds, total: sumCounts(Object.values(kinds)), details };

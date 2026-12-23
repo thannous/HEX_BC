@@ -21,7 +21,7 @@ export type ObjectSheet = {
   reference: string;
   reader: ObjectReadingFile["reader"];
   zones: ReturnType<typeof readObjectsOf>["zones"];
-  /** Every zone with ink answered « nothing »: the sheet is to be read again, its zero means nothing. */
+  /** No zone read saw anything: the sheet is to be read again, its zero means nothing. */
   nothing: boolean;
   cost_usd: number | null;
   /** By confidence. */
@@ -90,7 +90,7 @@ function sheetNotes({ id, zones, nothing, cost_usd: cost, levels }: ObjectSheet)
     `${id} : ${zones.read} zones lues sur ${zones.total}, ${zones.blank} sans trait, ${zones.masked} masquées, ${zones.unread.length} non lues`
       + `${zones.unread.length > 0 ? ` (${zones.unread.map(({ tile, reason }) => `${tile} : ${REASONS[reason]}`).join(" ; ")})` : ""}.`
       + ` ${duplicates} doublons de bordure, ${outside} points hors cadre laissés.${cost === null ? "" : ` Coût ${usd(cost)}.`}`,
-    ...(nothing ? [`${id} : toutes les zones ont répondu « rien ». À relire, ce n’est pas un zéro.`] : []),
+    ...(nothing ? [`${id} : toutes les zones lues ont répondu « rien ». À relire, ce n’est pas un zéro.`] : []),
   ];
 }
 

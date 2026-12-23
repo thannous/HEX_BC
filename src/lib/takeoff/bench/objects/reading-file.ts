@@ -58,7 +58,7 @@ export function readObjectsOf(file: ObjectReadingFile, sureConfidence: number) {
   const zones: ReadZones = { total: file.tiles.length, blank: count("blank"), masked: count("masked"), read: readings.length,
     unread: unread.map(({ tile, reason }) => ({ tile, reason })) };
   return { ...mergeTiles(readings, page, sureConfidence), zones, unreadFrames: unread.map(({ frame }) => frame),
-    /** Every zone with ink answered « nothing »: to be read again. */
+    /** No zone read saw anything: to be read again. */
     nothing: readsNothing(outcomes.map(({ outcome }) => outcome)) };
 }
 
