@@ -1,0 +1,17 @@
+/* What a plan or a model gives a métré, wherever it is read: the dossier, a poste. */
+.document-cad-hint { margin: 0 0 var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-micro); line-height: var(--line-height-normal); }
+.document-cad-warnings { padding: var(--space-2) var(--space-4); border: 1px solid var(--warning-border); border-radius: var(--radius-tag); background: var(--warning-subtle); color: var(--warning); font-size: var(--font-size-micro); line-height: var(--line-height-normal); }
+.document-cad-warnings > p { margin: 0; }
+.document-cad-warnings > p + p { margin-top: var(--space-1); }
+.document-cad-stop { border-color: var(--danger-border); background: var(--danger-subtle); color: var(--danger); }
+.document-cad-verdict { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--font-size-2xs); font-weight: 650; }
+.document-cad-quality > .document-cad-hint { margin: var(--space-1) 0 0; }
+.document-cad-panel section > header > strong { font-variant-numeric: tabular-nums; }
+.document-cad-counts { list-style: none; margin: 0; padding: 0; }
+.document-cad-counts > li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
+.document-cad-counts > li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.document-cad-counts > li > :last-child { flex-shrink: 0; font-weight: 550; font-variant-numeric: tabular-nums; }
+.document-cad-runs > * + * { border-top: 1px solid var(--border-subtle); }
+.document-cad-runs button > :nth-child(2) { flex: 1; overflow-wrap: anywhere; }
+.document-cad-runs button > :last-child { color: var(--foreground); font: 550 var(--font-size-2xs)/1 var(--font-body-family); letter-spacing: normal; text-transform: none; font-variant-numeric: tabular-nums; }
+.document-cad-runs .document-cad-counts { padding-left: var(--space-6); color: var(--muted-foreground); }

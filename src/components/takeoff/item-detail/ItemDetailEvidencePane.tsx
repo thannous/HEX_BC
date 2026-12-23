@@ -180,7 +180,7 @@ function ItemDetailDecisionGroup({ line, decide, countScope = "current", primary
   const open = offers.filter(({ gesture, offer }) => offer.offered && !(enterAbove && gesture === "enter_quantity"));
   if (!open.length && !lead) {
     if (decide.onImportBimSurvey) return <Button type="button" size="sm" variant="outline" disabled={decide.inlineDisabled}
-      onClick={decide.onImportBimSurvey}>Importer un relevé BIM</Button>;
+      onClick={decide.onImportBimSurvey}>Importer un relevé CAO ou BIM</Button>;
     if (enterAbove) return null;
     const reason = line.eligibility.accept_measured.reason ?? line.eligibility.set_aside.reason;
     return <p className="text-xs text-muted-foreground">Aucune décision ne s’applique à ce poste : {itemDetailIneligibilityLabel(reason)}.</p>;

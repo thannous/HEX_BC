@@ -194,8 +194,8 @@ describe("readIfc", () => {
 
     expect(row(model, "IfcPipeSegment", "Copie")).toMatchObject({ section: [50], lengths: 1, approximate: 0 });
     expect(row(model, "IfcPipeSegment", "Copie").length).toBeCloseTo(0.8, 6);
-    // Twice as large, the copy is not what its numbers say: it is measured as it is drawn.
-    expect(row(model, "IfcPipeSegment", "Copie agrandie")).toMatchObject({ section: null, lengths: 1, approximate: 1 });
+    // Twice as large, the copy is not what its numbers say: its run and its diameter are measured as they are drawn.
+    expect(row(model, "IfcPipeSegment", "Copie agrandie")).toMatchObject({ section: [100], lengths: 1, approximate: 1 });
     expect(row(model, "IfcPipeSegment", "Copie agrandie").length).toBeCloseTo(1.6, 2);
   });
 

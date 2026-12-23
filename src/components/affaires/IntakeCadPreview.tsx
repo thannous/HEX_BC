@@ -7,9 +7,11 @@ import { useRouter } from "next/navigation";
 import { Boxes, Download, FileText, Layers, LoaderCircle, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCadOriginal } from "@/hooks/useCadOriginal";
+import { CadObjects, CadQuality, CadRuns } from "./CadSurveyTables";
 import { CadTradeReview } from "./CadTradeReview";
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import { downloadBlob } from "@/lib/browser-download";
@@ -20,6 +22,7 @@ import {
   cadPlotFileName,
   cadPlotMessage,
   cadQuantitiesFileName,
+  cadSurveyFileName,
   cadUnitChoices,
   cadWarningMessages,
   formatCadQuantity,
@@ -28,6 +31,7 @@ import type { CadDrawing } from "@/lib/cad/model";
 import type { CadOriginal } from "@/lib/cad/original";
 import type { CadPlot, CadPlotOptions } from "@/lib/cad/plot";
 import { CAD_PLOT_DENOMINATORS } from "@/lib/cad/plot-scales";
+import { DRAWING_RUNS_HINT, drawingSurvey, surveyCsv } from "@/lib/cad/survey";
 import { cadQuantitiesCsv, cadUsedLayers, measureCadDrawing, type CadLayerQuantity } from "@/lib/cad/quantities";
 import type { CadSummary } from "@/lib/cad/summary";
 import { buildCadScene, cadDisplayColor } from "@/lib/cad/view";
@@ -191,6 +195,8 @@ function CadDrawingView({
 
   const metresPerUnit = units.find((choice) => choice.value === unitValue)?.metresPerUnit ?? null;
   const quantities = useMemo(() => measureCadDrawing(drawing, { metresPerUnit, shown }), [drawing, metresPerUnit, shown]);
+  // Comparing the edges of every network takes a moment on a large plan: only once its quantities are asked for.
+  const survey = useMemo(() => (expanded ? drawingSurvey(drawing, { metresPerUnit, shown }) : null), [expanded, drawing, metresPerUnit, shown]);
   const rows = useMemo(() => new Map(quantities.layers.map((row) => [row.layer, row])), [quantities]);
   const unit = quantities.unit === "m" ? "m" : "u";
   const { totals } = quantities;
@@ -218,6 +224,8 @@ function CadDrawingView({
     }
   };
 
+  const read = survey && !sketched && survey.objects.length + survey.runs.length > 0 ? survey : null;
+  const exportSurvey = () => read && downloadBlob(new Blob([surveyCsv(read)], { type: "text/csv;charset=utf-8" }), cadSurveyFileName(fileName));
   const exportQuantities = () => downloadBlob(new Blob([cadQuantitiesCsv(quantities)], { type: "text/csv;charset=utf-8" }), cadQuantitiesFileName(fileName));
 
   return (
@@ -248,12 +256,8 @@ function CadDrawingView({
                   {drawing.layouts.map(entry => <option key={entry.name} value={entry.name}>{entry.name}{entry.unsupported ? " · tracé non pris en charge" : ""}</option>)}
                 </NativeSelect>
               </label>}
-              {(warnings.length > 0 || quantities.partial) && (
-                <div className="document-cad-warnings" role="alert">
-                  {warnings.map((warning) => <p key={warning}>{warning}</p>)}
-                  {quantities.partial && <p>Les quantités affichées sont un minimum.</p>}
-                </div>
-              )}
+              {/* A sketch of a model is drawn, not placed: only a reading cut short matters there. */}
+              {survey && <CadQuality checks={sketched ? survey.checks.filter((check) => check.level === "stop") : survey.checks} warnings={warnings} />}
 
               {source && !sketched && <p className="document-cad-hint">Ce dessin est la conversion du DWG par LibreDWG : vérifiez une cote connue avant de vous fier aux quantités.</p>}
               {sketched && <p className="document-cad-hint">Chaque esquisse est dessinée dans son propre plan, sur un calque à son nom : les esquisses ne sont pas placées les unes par rapport aux autres comme dans la maquette. Affichez un calque à la fois pour le lire ou le tracer.</p>}
@@ -265,19 +269,15 @@ function CadDrawingView({
                     {units.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
                   </select>
                 </header>
-                <dl>
-                  <div><dt>Tracé</dt><dd>{formatCadQuantity(totals.length)} {unit}</dd></div>
-                  {totals.blockLength > 0 && <div><dt>Tracé des blocs</dt><dd>{formatCadQuantity(totals.blockLength)} {unit}</dd></div>}
-                  {totals.closedArea > 0 && <div><dt>Contours fermés</dt><dd>{formatCadQuantity(totals.closedArea)} {unit}²</dd></div>}
-                  {totals.hatchArea > 0 && <div><dt>Hachures</dt><dd>{formatCadQuantity(totals.hatchArea)} {unit}²</dd></div>}
-                  {totals.blocks > 0 && <div><dt>Blocs posés</dt><dd>{totals.blocks.toLocaleString("fr-FR")}</dd></div>}
-                </dl>
-                {metresPerUnit === null && <p className="document-cad-hint">Les longueurs sont en unités du dessin (u) : choisissez l’unité pour les lire en mètres.</p>}
-                <button type="button" className="document-desk-button" onClick={exportQuantities}>
-                  <Download size={14} />
-                  Exporter les quantités (CSV)
-                </button>
+                {read && (
+                  <Button type="button" variant="outline" size="sm" onClick={exportSurvey}>
+                    <Download size={14} />
+                    Exporter le relevé (CSV)
+                  </Button>
+                )}
               </section>
+              {read && <CadObjects objects={read.objects} />}
+              {read && <CadRuns runs={read.runs} hint={DRAWING_RUNS_HINT} />}
 
               <section aria-labelledby="cad-layers-title">
                 <header>
@@ -287,7 +287,7 @@ function CadDrawingView({
                     <button type="button" className="document-desk-text" disabled={asInFile} onClick={() => setShown(drawing.layers.map((layer) => layer.visible))}>Comme dans le fichier</button>
                   </div>
                 </header>
-                <ul className="document-cad-layers">
+                <ul className="document-cad-layers" aria-labelledby="cad-layers-title">
                   {layers.map((index) => {
                     const layer = drawing.layers[index], row = rows.get(index), detail = row ? layerDetail(row, unit) : "";
                     return (
@@ -300,14 +300,29 @@ function CadDrawingView({
                           />
                           <span className="document-cad-swatch" style={{ background: cadDisplayColor(layer.color) }} aria-hidden="true" />
                           <span className="document-cad-layer-name">{layer.name}</span>
-                          {row && row.length > 0 && <span className="document-cad-layer-length">{formatCadQuantity(row.length)} {unit}</span>}
+                          {/* A run is drawn by two edges and an axis: its layers would give it twice, then once more. */}
+                          {row && row.length > 0 && !read?.runs.length && <span className="document-cad-layer-length">{formatCadQuantity(row.length)} {unit}</span>}
                         </label>
-                        {detail && <p>{detail}</p>}
+                        {detail && !read?.runs.length && <p>{detail}</p>}
                       </li>
                     );
                   })}
                 </ul>
               </section>
+
+              <Disclosure label="Tracé brut" folds={Boolean(read)}>
+                <dl>
+                  <div><dt>Tracé</dt><dd>{formatCadQuantity(totals.length)} {unit}</dd></div>
+                  {totals.blockLength > 0 && <div><dt>Tracé des blocs</dt><dd>{formatCadQuantity(totals.blockLength)} {unit}</dd></div>}
+                  {totals.closedArea > 0 && <div><dt>Contours fermés</dt><dd>{formatCadQuantity(totals.closedArea)} {unit}²</dd></div>}
+                  {totals.hatchArea > 0 && <div><dt>Hachures</dt><dd>{formatCadQuantity(totals.hatchArea)} {unit}²</dd></div>}
+                  {totals.blocks > 0 && <div><dt>Blocs posés</dt><dd>{totals.blocks.toLocaleString("fr-FR")}</dd></div>}
+                </dl>
+                <button type="button" className="document-desk-button" onClick={exportQuantities}>
+                  <Download size={14} />
+                  Exporter le tracé brut (CSV)
+                </button>
+              </Disclosure>
 
               {quantities.blocks.length > 0 && (
                 <details>

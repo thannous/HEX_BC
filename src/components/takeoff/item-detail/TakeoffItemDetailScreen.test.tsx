@@ -311,7 +311,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     });
     open(ITEMS.notFound, null, null, "");
     await settle();
-    fireEvent.click(evidence().getByRole("button", { name: "Importer un relevé BIM" }));
+    fireEvent.click(evidence().getByRole("button", { name: "Importer un relevé CAO ou BIM" }));
     fireEvent.change(await dialog().findByLabelText("Coller les cellules du tableur"), {
       target: { value: "Désignation\tNiveau\tQuantité\tUnité\nSiphon\tRDC\t3\tu\nSiphon\tR+1\t8\tu" },
     });

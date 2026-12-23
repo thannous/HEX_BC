@@ -164,6 +164,10 @@ export function cadQuantitiesFileName(original: string): string {
   return derivedFileName(original, " - quantités.csv");
 }
 
+export function cadSurveyFileName(original: string): string {
+  return derivedFileName(original, " - relevé.csv");
+}
+
 export function cadModelFileName(original: string): string {
   return derivedFileName(original, " - objets.csv");
 }
