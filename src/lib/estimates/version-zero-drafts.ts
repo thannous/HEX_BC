@@ -69,8 +69,6 @@ type EstimateVersionZeroLineInsert =
   Database["public"]["Tables"]["estimate_version_zero_lines"]["Insert"];
 type EstimateVersionZeroApplicationInsert =
   Database["public"]["Tables"]["estimate_version_zero_applications"]["Insert"];
-type MaterializeVersionZeroDraftRpcResult =
-  Database["public"]["Functions"]["materialize_estimate_version_zero_draft"]["Returns"][number];
 
 type AuthenticatedContext = {
   supabase: Supabase;
@@ -1385,18 +1383,6 @@ function throwVersionZeroMaterializationRpcErrorIfNeeded(error: {
   }
 }
 
-function isVersionZeroMaterializationRpcMissing(error: {
-  code?: string | null;
-  message?: string | null;
-  details?: string | null;
-}) {
-  const normalized = [error.message ?? "", error.details ?? ""].join(" ").toLowerCase();
-  return (
-    error.code === "PGRST202" ||
-    normalized.includes("materialize_estimate_version_zero_draft")
-  );
-}
-
 export async function materializeVersionZeroDraft(input: {
   versionId: string;
   draftId: string;
@@ -1616,21 +1602,10 @@ export async function materializeVersionZeroDraft(input: {
 
   if (rpcError) {
     throwVersionZeroMaterializationRpcErrorIfNeeded(rpcError);
-    if (isVersionZeroMaterializationRpcMissing(rpcError)) {
-      throw internalError(
-        "La materialisation atomique de la V0 n'est pas disponible.",
-        rpcError,
-        "EST384_MATERIALIZE_RPC_MISSING"
-      );
-    }
     throw mapSupabaseError(rpcError, "Impossible de matérialiser la V0.");
   }
 
-  const rpcResult = Array.isArray(rpcData)
-    ? ((rpcData[0] as MaterializeVersionZeroDraftRpcResult | undefined) ?? null)
-    : null;
-
-  if (!rpcResult) {
+  if (!Array.isArray(rpcData) || !rpcData[0]) {
     throw badRequest("Impossible de matérialiser la V0.");
   }
 

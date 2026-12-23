@@ -73,8 +73,6 @@ type EstimateStructureDraftNodeInsert =
   Database["public"]["Tables"]["estimate_structure_draft_nodes"]["Insert"];
 type EstimateStructureDraftApplicationInsert =
   Database["public"]["Tables"]["estimate_structure_draft_applications"]["Insert"];
-type EstimateStructureDraftApplyRpcResult =
-  Database["public"]["Functions"]["apply_estimate_structure_draft"]["Returns"][number];
 type GenerateEstimateStructureDraftInput = z.infer<
   typeof generateEstimateStructureDraftSchema
 >;
@@ -2419,141 +2417,6 @@ function isApplyEstimateStructureDraftRpcMissing(error: {
   );
 }
 
-async function applyEstimateStructureDraftWithoutRpc(input: {
-  supabase: Supabase;
-  tenantId: string;
-  versionId: string;
-  draftId: string;
-  appliedAt: string;
-  plannedCreates: EstimateStructureDraftPlannedCreate[];
-  plannedUpdates: EstimateStructureDraftPlannedUpdate[];
-  applicationRows: EstimateStructureDraftApplicationInsert[];
-}) {
-  const {
-    supabase,
-    tenantId,
-    versionId,
-    draftId,
-    appliedAt,
-    plannedCreates,
-    plannedUpdates,
-    applicationRows,
-  } = input;
-
-  if (plannedCreates.length > 0) {
-    const createRows: Database["public"]["Tables"]["estimate_items"]["Insert"][] =
-      plannedCreates.map((item) => ({
-        id: item.id,
-        tenant_id: tenantId,
-        version_id: versionId,
-        parent_id: item.parent_id,
-        item_type: item.item_type,
-        position: item.position,
-        title: item.title,
-        source_provider: item.source_provider,
-        source_job_id: item.source_job_id,
-        source_file_name: item.source_file_name,
-        source_page: item.source_page,
-        h_mo_majoration: 1,
-        k_mo_atelier: 1,
-        k_mo_chantier: 1,
-      }));
-    const { error: createError } = await supabase
-      .from("estimate_items")
-      .insert(createRows);
-
-    if (createError) {
-      throw mapSupabaseError(
-        createError,
-        "Impossible d'appliquer la preview de structure."
-      );
-    }
-  }
-
-  if (plannedUpdates.length > 0) {
-    const updateResults = await Promise.all(
-      plannedUpdates.map((item) =>
-        supabase
-          .from("estimate_items")
-          .update({
-            title: item.title ?? undefined,
-            source_provider: item.source_provider ?? undefined,
-            source_job_id: item.source_job_id ?? undefined,
-            source_file_name: item.source_file_name ?? undefined,
-            source_page: item.source_page ?? undefined,
-          })
-          .eq("tenant_id", tenantId)
-          .eq("version_id", versionId)
-          .eq("id", item.id)
-          .eq("item_type", "section")
-      )
-    );
-
-    const updateError = updateResults.find((result) => result.error)?.error ?? null;
-    if (updateError) {
-      throw mapSupabaseError(
-        updateError,
-        "Impossible d'appliquer la preview de structure."
-      );
-    }
-  }
-
-  if (applicationRows.length > 0) {
-    const { error: insertApplicationsError } = await supabase
-      .from("estimate_structure_draft_applications")
-      .insert(
-        applicationRows.map((row) => ({
-          tenant_id: tenantId,
-          draft_id: draftId,
-          draft_node_id: row.draft_node_id,
-          target_version_id: versionId,
-          estimate_item_id: row.estimate_item_id,
-          applied_action: row.applied_action,
-          applied_by: row.applied_by,
-        }))
-      );
-
-    if (insertApplicationsError) {
-      throw mapSupabaseError(
-        insertApplicationsError,
-        "Impossible d'appliquer la preview de structure."
-      );
-    }
-  }
-
-  const { error: updateDraftError } = await supabase
-    .from("estimate_structure_drafts")
-    .update({
-      status: "applied",
-      applied_at: appliedAt,
-      updated_at: appliedAt,
-    })
-    .eq("tenant_id", tenantId)
-    .eq("id", draftId);
-
-  if (updateDraftError) {
-    throw mapSupabaseError(
-      updateDraftError,
-      "Impossible d'appliquer la preview de structure."
-    );
-  }
-
-  const { error: touchVersionError } = await supabase
-    .from("estimate_versions")
-    .update({
-      updated_at: appliedAt,
-    })
-    .eq("tenant_id", tenantId)
-    .eq("id", versionId);
-
-  if (touchVersionError) {
-    throw mapSupabaseError(
-      touchVersionError,
-      "Impossible d'appliquer la preview de structure."
-    );
-  }
-}
-
 export async function applyEstimateStructureDraft(
   versionId: string,
   draftId: string,
@@ -2566,7 +2429,7 @@ export async function applyEstimateStructureDraft(
     supabase, versionId, context, STRUCTURE_DRAFT_VERSION_ACCESS
   );
   // Lot 3.2, entrée 2 (P-14) : une v3 s'applique par la même fonction atomique, sous le contrat d'écrivain v3
-  // (20261025163000) ; jamais par l'écriture directe de secours.
+  // (20261025163000).
   const isV3 = usesPerUnitLabor(resolveEstimateEngineVersion(version));
 
   assertDraftStatus(version.status);
@@ -2886,39 +2749,18 @@ export async function applyEstimateStructureDraft(
 
   if (applyRpcError) {
     throwEstimateStructureDraftApplyRpcErrorIfNeeded(applyRpcError);
-    // Une base sans 20261025163000 refuse la v3 hors contrat d'écrivain, et une v3 n'écrit jamais par le secours non
-    // atomique : même refus nommé qu'avant le lot 3.2.
+    // Une base sans 20261025163000 refuse la v3 hors contrat d'écrivain : même refus nommé qu'avant le lot 3.2.
     if (isV3 && ((applyRpcError.message ?? "").includes("ESTIMATE_V3_WRITER_NOT_SUPPORTED") ||
       isApplyEstimateStructureDraftRpcMissing(applyRpcError))) {
       throw new EstimateEngineUnavailableError();
     }
-    if (isApplyEstimateStructureDraftRpcMissing(applyRpcError)) {
-      console.warn(
-        "apply_estimate_structure_draft RPC missing from schema cache, using non-atomic fallback."
-      );
-      await applyEstimateStructureDraftWithoutRpc({
-        supabase,
-        tenantId,
-        versionId,
-        draftId,
-        appliedAt,
-        plannedCreates,
-        plannedUpdates,
-        applicationRows,
-      });
-    } else {
-      throw mapSupabaseError(
-        applyRpcError,
-        "Impossible d'appliquer la preview de structure."
-      );
-    }
+    throw mapSupabaseError(
+      applyRpcError,
+      "Impossible d'appliquer la preview de structure."
+    );
   }
 
-  const rpcResult = Array.isArray(applyRpcData)
-    ? ((applyRpcData[0] as EstimateStructureDraftApplyRpcResult | undefined) ?? null)
-    : null;
-
-  if (!rpcResult && !applyRpcError) {
+  if (!Array.isArray(applyRpcData) || !applyRpcData[0]) {
     throw badRequest("Impossible d'appliquer la preview de structure.");
   }
 
