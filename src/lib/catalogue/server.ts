@@ -38,7 +38,7 @@ import type {
   UpdateSupplierPriceInput,
   UpdateSupplierOfferInput,
 } from "./schemas";
-import { asRecord } from "@/lib/value-guards";
+import { asFiniteNumber, asRecord } from "@/lib/value-guards";
 import { ApiError, apiErrorFactories, type ApiErrorFactoryInit } from "@/lib/http/api-error";
 import { PRODUCT_REFERENCE_TAKEN, compactRecord } from "@/lib/catalogue/product-writes";
 import { productReferenceTaken, proposeStoredProductReference } from "@/lib/catalogue/product-reference-naming-server";
@@ -254,12 +254,6 @@ function normalizeToken(value: unknown) {
   return "";
 }
 
-function tokenize(value: string): Set<string> {
-  const normalized = foldWords(value);
-  if (!normalized) return new Set();
-  return new Set(normalized.split(" ").filter(Boolean));
-}
-
 function scoreSuggestionMatch(source: string, candidate: string): number {
   const sourceToken = foldWords(source);
   const candidateToken = foldWords(candidate);
@@ -279,9 +273,8 @@ function scoreSuggestionMatch(source: string, candidate: string): number {
     return 0.8;
   }
 
-  const sourceWords = tokenize(sourceToken);
-  const candidateWords = tokenize(candidateToken);
-  if (sourceWords.size === 0 || candidateWords.size === 0) return 0;
+  const sourceWords = new Set(sourceToken.split(" "));
+  const candidateWords = new Set(candidateToken.split(" "));
 
   let overlap = 0;
   sourceWords.forEach((word) => {
@@ -430,6 +423,34 @@ async function insertManyWithFallback(
   throw badRequest(fallbackMessage);
 }
 
+async function deleteRow(
+  table: string,
+  id: string,
+  fallbackMessage: string,
+  notFoundMessage: string,
+) {
+  const { supabase } = await getAuthenticatedContext();
+
+  const { data, error } = await supabase
+    .from(table)
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    throw mapSupabaseError(error, fallbackMessage);
+  }
+
+  if (!data) {
+    throw notFound(notFoundMessage);
+  }
+
+  return {
+    deleted_id: id,
+  };
+}
+
 async function getAuthenticatedContext() {
   const { supabase: typedClient, user, error: userError } =
     await readAuthenticatedUser();
@@ -458,26 +479,6 @@ const LINK_MAPPED_ROWS_RPC = "link_mapped_rows_to_catalogue";
 
 function currentDateIso() {
   return new Date().toISOString().slice(0, 10);
-}
-
-function chunkItems<T>(items: T[], size: number): T[][] {
-  if (items.length === 0) return [];
-
-  const safeSize = Math.max(1, size);
-  const chunks: T[][] = [];
-
-  for (let start = 0; start < items.length; start += safeSize) {
-    chunks.push(items.slice(start, start + safeSize));
-  }
-
-  return chunks;
-}
-
-function asNumber(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-  return null;
 }
 
 function asSafeInteger(value: unknown, fallback = 0) {
@@ -571,7 +572,7 @@ function normalizeMaterialIndexRecord(row: JsonRecord): MaterialIndexRecord {
       : typeof row.effective_date === "string"
         ? row.effective_date
         : null;
-  const indexValue = asNumber(row.index_value) ?? asNumber(row.value);
+  const indexValue = asFiniteNumber(row.index_value) ?? asFiniteNumber(row.value);
 
   return {
     ...(row as MaterialIndexRecord),
@@ -858,29 +859,7 @@ export async function updateCatalogueItem(input: UpdateCatalogueItemInput) {
 }
 
 export async function deleteCatalogueItem(id: string) {
-  const { supabase } = await getAuthenticatedContext();
-
-  const { data, error } = await supabase
-    .from(CATALOGUE_TABLE)
-    .delete()
-    .eq("id", id)
-    .select("id")
-    .maybeSingle();
-
-  if (error) {
-    throw mapSupabaseError(
-      error,
-      "Impossible de supprimer la ligne catalogue.",
-    );
-  }
-
-  if (!data) {
-    throw notFound("Ligne catalogue introuvable.");
-  }
-
-  return {
-    deleted_id: id,
-  };
+  return deleteRow(CATALOGUE_TABLE, id, "Impossible de supprimer la ligne catalogue.", "Ligne catalogue introuvable.");
 }
 
 type MappedRowCandidate = {
@@ -1187,11 +1166,9 @@ export async function linkMappedRowsToCatalogue(input: LinkMappedRowsInput) {
       candidates.map((candidate) => [candidate.id, candidate.payload]),
     );
 
-    const linkChunks = chunkItems(links, 100);
-
-    for (const chunk of linkChunks) {
+    for (let start = 0; start < links.length; start += 100) {
       await Promise.all(
-        chunk.map(async (link) => {
+        links.slice(start, start + 100).map(async (link) => {
           const currentPayload = payloadByRowId.get(link.mapped_row_id);
           if (!currentPayload) return;
 
@@ -1278,6 +1255,14 @@ function readSupplierFacet(value: unknown): Array<{ id: string; name: string }> 
   });
 }
 
+const NO_OFFER_CONDITIONS = {
+  transport_mode: null as string | null,
+  zero_price_kind: null as string | null,
+  estimate_unit_code: null as string | null,
+  estimate_units_per_purchase_unit: null as number | null,
+  purchase_rounding: null as string | null,
+};
+
 export async function listSupplierPricesPage(input: PricesPageQueryInput) {
   const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
   const rpcInput = {
@@ -1336,10 +1321,7 @@ export async function listSupplierPricesPage(input: PricesPageQueryInput) {
   // The pagination RPC predates freight conditions. Enrich only the visible
   // offer IDs; keep its authoritative shared SKU/URL projection intact.
   const priceIds = pageRows.map((row) => row.id).filter((id): id is string => typeof id === "string");
-  const transportById = new Map<string, string | null>();
-  const zeroPriceKindById = new Map<string, string | null>();
-  const conversionById = new Map<string, { estimate_unit_code: string | null;
-    estimate_units_per_purchase_unit: number | null; purchase_rounding: string | null }>();
+  const conditionsById = new Map<string, typeof NO_OFFER_CONDITIONS>();
   if (priceIds.length > 0) {
     const { data, error } = await supabase.from(SUPPLIER_PRICES_TABLE)
       .select("id, transport_mode, zero_price_kind, estimate_unit_code, estimate_units_per_purchase_unit, purchase_rounding")
@@ -1347,21 +1329,19 @@ export async function listSupplierPricesPage(input: PricesPageQueryInput) {
       .in("id", priceIds);
     if (error) throw mapSupabaseError(error, "Impossible de charger les conditions de transport des offres.");
     data?.forEach((offer) => {
-      transportById.set(offer.id, offer.transport_mode);
-      zeroPriceKindById.set(offer.id, offer.zero_price_kind);
-      conversionById.set(offer.id, { estimate_unit_code: offer.estimate_unit_code,
+      conditionsById.set(offer.id, {
+        transport_mode: offer.transport_mode,
+        zero_price_kind: offer.zero_price_kind,
+        estimate_unit_code: offer.estimate_unit_code,
         estimate_units_per_purchase_unit: offer.estimate_units_per_purchase_unit === null ? null : Number(offer.estimate_units_per_purchase_unit),
-        purchase_rounding: offer.purchase_rounding });
+        purchase_rounding: offer.purchase_rounding,
+      });
     });
   }
 
   const items = pageRows.map((row) => ({
     ...normalizeSupplierPriceRecord(row),
-    transport_mode: transportById.get(String(row.id)) ?? null,
-    zero_price_kind: zeroPriceKindById.get(String(row.id)) ?? null,
-    estimate_unit_code: conversionById.get(String(row.id))?.estimate_unit_code ?? null,
-    estimate_units_per_purchase_unit: conversionById.get(String(row.id))?.estimate_units_per_purchase_unit ?? null,
-    purchase_rounding: conversionById.get(String(row.id))?.purchase_rounding ?? null,
+    ...(conditionsById.get(String(row.id)) ?? NO_OFFER_CONDITIONS),
     _supplierName:
       typeof row.supplier_name === "string"
         ? row.supplier_name
@@ -1625,29 +1605,7 @@ export async function updateSupplierPrice(input: UpdateSupplierPriceInput) {
 }
 
 export async function deleteSupplierPrice(id: string) {
-  const { supabase } = await getAuthenticatedContext();
-
-  const { data, error } = await supabase
-    .from(SUPPLIER_PRICES_TABLE)
-    .delete()
-    .eq("id", id)
-    .select("id")
-    .maybeSingle();
-
-  if (error) {
-    throw mapSupabaseError(
-      error,
-      "Impossible de supprimer le prix fournisseur.",
-    );
-  }
-
-  if (!data) {
-    throw notFound("Prix fournisseur introuvable.");
-  }
-
-  return {
-    deleted_id: id,
-  };
+  return deleteRow(SUPPLIER_PRICES_TABLE, id, "Impossible de supprimer le prix fournisseur.", "Prix fournisseur introuvable.");
 }
 
 export async function updateSupplierOffer(input: UpdateSupplierOfferInput) {
@@ -1662,8 +1620,6 @@ export async function updateSupplierOffer(input: UpdateSupplierOfferInput) {
   }
   return { item: normalizeSupplierPriceRecord(data as JsonRecord) };
 }
-
-type BulkCreateSupplierPricesMode = "rpc";
 
 function buildBulkCreateSupplierPricesPayload(
   input: BulkCreateSupplierPricesInput,
@@ -1695,52 +1651,33 @@ function buildBulkCreateSupplierPricesPayload(
   });
 }
 
-async function bulkCreateSupplierPricesWithSupabase(
-  supabase: RuntimeSupabase,
-  input: BulkCreateSupplierPricesInput,
-): Promise<{ created_count: number; mode: BulkCreateSupplierPricesMode }> {
-  const rpcPayload = buildBulkCreateSupplierPricesPayload(input);
-  const fallbackMessage = "Impossible de créer les prix fournisseur en masse.";
-
-  const { data, error } = await supabase.rpc(BULK_CREATE_PRICES_RPC, {
-    price_rows: rpcPayload,
-  });
-
-  if (!error) {
-    const createdCount = typeof data === "number" ? data : input.length;
-    return {
-      created_count: createdCount,
-      mode: "rpc",
-    };
-  }
-
-  throw mapSupabaseError(error, fallbackMessage);
-}
-
 export async function bulkCreateSupplierPrices(
   input: BulkCreateSupplierPricesInput,
 ) {
   const { supabase } = await getAuthenticatedContext();
-  return bulkCreateSupplierPricesWithSupabase(supabase, input);
+
+  const { data, error } = await supabase.rpc(BULK_CREATE_PRICES_RPC, {
+    price_rows: buildBulkCreateSupplierPricesPayload(input),
+  });
+
+  if (error) {
+    throw mapSupabaseError(error, "Impossible de créer les prix fournisseur en masse.");
+  }
+
+  return {
+    created_count: typeof data === "number" ? data : input.length,
+    mode: "rpc",
+  };
 }
 
 export async function bulkCreateSupplierPricesAtomic(
   input: BulkCreateSupplierPricesAtomicInput,
 ) {
-  const { supabase } = await getAuthenticatedContext();
-
   // A single PostgreSQL function call is one transaction. Do not split this
   // path into client-side batches: catalogue metadata and prices must roll back
   // together if any row fails.
-  const result = await bulkCreateSupplierPricesWithSupabase(
-    supabase,
-    input.items,
-  );
-
-  return {
-    created_count: result.created_count,
-    mode: "atomic-rpc",
-  };
+  const { created_count } = await bulkCreateSupplierPrices(input.items);
+  return { created_count, mode: "atomic-rpc" };
 }
 
 export async function listMaterialIndices(input: IndicesListQueryInput) {
@@ -1838,26 +1775,7 @@ export async function updateMaterialIndex(input: UpdateMaterialIndexInput) {
 }
 
 export async function deleteMaterialIndex(id: string) {
-  const { supabase } = await getAuthenticatedContext();
-
-  const { data, error } = await supabase
-    .from(MATERIAL_INDICES_TABLE)
-    .delete()
-    .eq("id", id)
-    .select("id")
-    .maybeSingle();
-
-  if (error) {
-    throw mapSupabaseError(error, "Impossible de supprimer l'indice matière.");
-  }
-
-  if (!data) {
-    throw notFound("Indice matière introuvable.");
-  }
-
-  return {
-    deleted_id: id,
-  };
+  return deleteRow(MATERIAL_INDICES_TABLE, id, "Impossible de supprimer l'indice matière.", "Indice matière introuvable.");
 }
 
 export async function bulkUpsertMaterialIndices(
