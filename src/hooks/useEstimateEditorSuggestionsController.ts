@@ -2,6 +2,7 @@
 
 import type { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
 import { useEstimateEditorItemsOperation } from "@/hooks/useEstimateEditorItemsOperation";
+import { useLatestRef } from "@/hooks/useLatestRef";
 
 import {
   useCallback,
@@ -30,7 +31,6 @@ import {
   updateEstimateSuggestionRule,
 } from "@/lib/estimates/reference-data-client";
 import {
-  fetchEstimateSuggestionLearnings,
   trackEstimateSuggestionCorrections,
   type SuggestionLearningState as SuggestionLearningClientState,
   type TrackEstimateSuggestionCorrection,
@@ -62,7 +62,6 @@ export type EstimateEditorBulkSuggestProgress = {
 export type EstimateEditorBulkSuggestUndoState = {
   versionId: string;
   previousItems: EstimateItem[];
-  appliedItemIds: string[];
 };
 
 type EstimateEditorSuggestionsHydration = {
@@ -128,7 +127,6 @@ export type EstimateEditorSuggestionsController = {
   };
   actions: {
     hydrate: (input: EstimateEditorSuggestionsHydration) => boolean;
-    loadLearning: (versionId?: string) => Promise<SuggestionLearningState>;
     createRule: (payload: SuggestionRuleCreatePayload) => Promise<void>;
     updateRule: (
       id: string,
@@ -145,7 +143,6 @@ export type EstimateEditorSuggestionsController = {
     undoLastApply: () => Promise<void>;
     /** Drops the undo of the last apply, once a settings save has repriced its lines. */
     discardUndo: () => void;
-    resetScope: (versionId?: string) => boolean;
   };
   meta: {
     preview: BulkSuggestPreviewItem[];
@@ -264,11 +261,7 @@ function reconcileInteractiveItems(
       ? null
       : previousItems.length === state.undoState.previousItems.length
         ? state.undoState
-        : {
-            ...state.undoState,
-            previousItems,
-            appliedItemIds: previousItems.map((item) => item.id),
-          };
+        : { ...state.undoState, previousItems };
 
   return {
     ...state,
@@ -321,6 +314,19 @@ function toTrackableCorrections(
       },
     ];
   });
+}
+
+/** Writes a version's result only while the state still belongs to that version. */
+function patchScoped<S extends { routeVersionId: string }>(
+  setState: Dispatch<SetStateAction<S>>,
+  versionId: string,
+  patch: Partial<NoInfer<S>> | ((previous: S) => Partial<S>)
+) {
+  setState((previous) =>
+    previous.routeVersionId === versionId
+      ? { ...previous, ...(typeof patch === "function" ? patch(previous) : patch) }
+      : previous
+  );
 }
 
 export function useEstimateEditorSuggestionsController({
@@ -439,26 +445,10 @@ export function useEstimateEditorSuggestionsController({
     (progress?.total ?? selectedPreview.length) >
     BULK_SUGGEST_PROGRESS_THRESHOLD;
 
-  const rulesRef = useRef(rules);
-  const selectedItemIdsRef = useRef(selectedItemIds);
-  const undoStateRef = useRef(undoState);
-  const previewRef = useRef<BulkSuggestPreviewItem[]>(preview);
-
-  useLayoutEffect(() => {
-    rulesRef.current = rules;
-  }, [rules]);
-
-  useLayoutEffect(() => {
-    selectedItemIdsRef.current = selectedItemIds;
-  }, [selectedItemIds]);
-
-  useLayoutEffect(() => {
-    undoStateRef.current = undoState;
-  }, [undoState]);
-
-  useLayoutEffect(() => {
-    previewRef.current = preview;
-  }, [preview]);
+  const rulesRef = useLatestRef(rules);
+  const selectedItemIdsRef = useLatestRef(selectedItemIds);
+  const undoStateRef = useLatestRef(undoState);
+  const previewRef = useLatestRef(preview);
 
   const invalidateRequestGenerations = useCallback(() => {
     scopeGenerationRef.current += 1;
@@ -480,17 +470,6 @@ export function useEstimateEditorSuggestionsController({
       routeVersionIdRef.current === versionId &&
       scopeGenerationRef.current === generation,
     []
-  );
-
-  const resetScope = useCallback(
-    (versionId = routeVersionIdRef.current) => {
-      if (!versionId || routeVersionIdRef.current !== versionId) return false;
-      invalidateRequestGenerations();
-      setRulesState(createEmptyRulesState(versionId));
-      setInteractiveState(createEmptyInteractiveState(versionId));
-      return true;
-    },
-    [invalidateRequestGenerations]
   );
 
   const hydrate = useCallback(
@@ -518,48 +497,6 @@ export function useEstimateEditorSuggestionsController({
       return true;
     },
     [invalidateRequestGenerations]
-  );
-
-  const loadLearning = useCallback(
-    async (versionId = routeVersionIdRef.current) => {
-      if (!versionId || routeVersionIdRef.current !== versionId) {
-        return EMPTY_SUGGESTION_LEARNING_STATE;
-      }
-
-      const scopeGeneration = scopeGenerationRef.current;
-      const requestGeneration = ++learningRequestGenerationRef.current;
-
-      try {
-        const learning = await fetchEstimateSuggestionLearnings(versionId);
-        const nextLearningState = toEditorLearningState(learning);
-        if (
-          isScopeCurrent(versionId, scopeGeneration) &&
-          learningRequestGenerationRef.current === requestGeneration
-        ) {
-          setRulesState((previous) => ({
-            ...(previous.routeVersionId === versionId
-              ? previous
-              : createEmptyRulesState(versionId)),
-            learningState: nextLearningState,
-          }));
-        }
-        return nextLearningState;
-      } catch {
-        if (
-          isScopeCurrent(versionId, scopeGeneration) &&
-          learningRequestGenerationRef.current === requestGeneration
-        ) {
-          setRulesState((previous) => ({
-            ...(previous.routeVersionId === versionId
-              ? previous
-              : createEmptyRulesState(versionId)),
-            learningState: EMPTY_SUGGESTION_LEARNING_STATE,
-          }));
-        }
-        return EMPTY_SUGGESTION_LEARNING_STATE;
-      }
-    },
-    [isScopeCurrent]
   );
 
   const guardRuleMutation = useCallback(() => {
@@ -599,33 +536,56 @@ export function useEstimateEditorSuggestionsController({
     mutationBlockedMessage,
   ]);
 
-  const createRule = useCallback(
-    async (payload: SuggestionRuleCreatePayload) => {
+  const runRuleMutation = useCallback(
+    async <T>(
+      send: (versionId: string) => Promise<T>,
+      applyResult: (rules: SuggestionRule[], result: T) => SuggestionRule[],
+      fallbackMessage: string
+    ) => {
       const scope = guardRuleMutation();
       if (!scope) return;
 
+      const { targetVersionId, scopeGeneration } = scope;
       const operationGeneration = ++ruleOperationGenerationRef.current;
+      const isOperationCurrent = () =>
+        isScopeCurrent(targetVersionId, scopeGeneration) &&
+        ruleOperationGenerationRef.current === operationGeneration;
       isSavingRulesRef.current = true;
-      setRulesState((previous) =>
-        previous.routeVersionId === scope.targetVersionId
-          ? { ...previous, isSavingRules: true }
-          : previous
-      );
-
-      const nextPosition =
-        rulesRef.current.reduce(
-          (maximum, rule) => Math.max(maximum, rule.position),
-          0
-        ) + 1;
-      const position =
-        payload.position && payload.position > 0
-          ? payload.position
-          : nextPosition;
+      patchScoped(setRulesState, targetVersionId, { isSavingRules: true });
 
       try {
-        const createdRule = await createEstimateSuggestionRule(
-          scope.targetVersionId,
-          {
+        const result = await send(targetVersionId);
+        if (!isOperationCurrent()) return;
+
+        patchScoped(setRulesState, targetVersionId, (previous) => ({
+          rules: sortSuggestionRules(applyResult(previous.rules, result)),
+        }));
+      } catch (error) {
+        if (isOperationCurrent()) {
+          patchScoped(setRulesState, targetVersionId, {
+            rulesError: resolveActionError(error, fallbackMessage, resolveErrorMessage),
+          });
+        }
+      } finally {
+        if (isOperationCurrent()) {
+          isSavingRulesRef.current = false;
+          patchScoped(setRulesState, targetVersionId, { isSavingRules: false });
+        }
+      }
+    },
+    [guardRuleMutation, isScopeCurrent, resolveErrorMessage]
+  );
+
+  const createRule = useCallback(
+    (payload: SuggestionRuleCreatePayload) =>
+      runRuleMutation(
+        (versionId) => {
+          const nextPosition =
+            rulesRef.current.reduce(
+              (maximum, rule) => Math.max(maximum, rule.position),
+              0
+            ) + 1;
+          return createEstimateSuggestionRule(versionId, {
             name: payload.name,
             match_type: "keyword",
             match_value: payload.match_value,
@@ -635,140 +595,30 @@ export function useEstimateEditorSuggestionsController({
             apply_kfo_manually: payload.apply_kfo_manually,
             k_mo: payload.k_mo,
             labor_role_id: payload.labor_role_id,
-            position,
+            position:
+              payload.position && payload.position > 0
+                ? payload.position
+                : nextPosition,
             is_active: payload.is_active,
-          }
-        );
-
-        if (
-          !isScopeCurrent(
-            scope.targetVersionId,
-            scope.scopeGeneration
-          ) ||
-          ruleOperationGenerationRef.current !== operationGeneration
-        ) {
-          return;
-        }
-
-        setRulesState((previous) =>
-          previous.routeVersionId === scope.targetVersionId
-            ? {
-                ...previous,
-                rules: sortSuggestionRules([
-                  ...previous.rules,
-                  createdRule,
-                ]),
-              }
-            : previous
-        );
-      } catch (error) {
-        if (
-          isScopeCurrent(scope.targetVersionId, scope.scopeGeneration) &&
-          ruleOperationGenerationRef.current === operationGeneration
-        ) {
-          const message = resolveActionError(
-            error,
-            "Impossible de créer la règle.",
-            resolveErrorMessage
-          );
-          setRulesState((previous) =>
-            previous.routeVersionId === scope.targetVersionId
-              ? { ...previous, rulesError: message }
-              : previous
-          );
-        }
-      } finally {
-        if (
-          isScopeCurrent(scope.targetVersionId, scope.scopeGeneration) &&
-          ruleOperationGenerationRef.current === operationGeneration
-        ) {
-          isSavingRulesRef.current = false;
-          setRulesState((previous) =>
-            previous.routeVersionId === scope.targetVersionId
-              ? { ...previous, isSavingRules: false }
-              : previous
-          );
-        }
-      }
-    },
-    [guardRuleMutation, isScopeCurrent, resolveErrorMessage]
+          });
+        },
+        (currentRules, createdRule) => [...currentRules, createdRule],
+        "Impossible de créer la règle."
+      ),
+    [rulesRef, runRuleMutation]
   );
 
   const updateRule = useCallback(
-    async (id: string, updates: Partial<SuggestionRule>) => {
-      const scope = guardRuleMutation();
-      if (!scope) return;
-
-      const operationGeneration = ++ruleOperationGenerationRef.current;
-      isSavingRulesRef.current = true;
-      setRulesState((previous) =>
-        previous.routeVersionId === scope.targetVersionId
-          ? { ...previous, isSavingRules: true }
-          : previous
-      );
-
-      try {
-        const updatedRule = await updateEstimateSuggestionRule(
-          scope.targetVersionId,
-          id,
-          updates
-        );
-
-        if (
-          !isScopeCurrent(
-            scope.targetVersionId,
-            scope.scopeGeneration
-          ) ||
-          ruleOperationGenerationRef.current !== operationGeneration
-        ) {
-          return;
-        }
-
-        setRulesState((previous) =>
-          previous.routeVersionId === scope.targetVersionId
-            ? {
-                ...previous,
-                rules: sortSuggestionRules(
-                  previous.rules.map((rule) =>
-                    rule.id === id
-                      ? (updatedRule ?? { ...rule, ...updates })
-                      : rule
-                  )
-                ),
-              }
-            : previous
-        );
-      } catch (error) {
-        if (
-          isScopeCurrent(scope.targetVersionId, scope.scopeGeneration) &&
-          ruleOperationGenerationRef.current === operationGeneration
-        ) {
-          const message = resolveActionError(
-            error,
-            "Impossible de mettre à jour la règle.",
-            resolveErrorMessage
-          );
-          setRulesState((previous) =>
-            previous.routeVersionId === scope.targetVersionId
-              ? { ...previous, rulesError: message }
-              : previous
-          );
-        }
-      } finally {
-        if (
-          isScopeCurrent(scope.targetVersionId, scope.scopeGeneration) &&
-          ruleOperationGenerationRef.current === operationGeneration
-        ) {
-          isSavingRulesRef.current = false;
-          setRulesState((previous) =>
-            previous.routeVersionId === scope.targetVersionId
-              ? { ...previous, isSavingRules: false }
-              : previous
-          );
-        }
-      }
-    },
-    [guardRuleMutation, isScopeCurrent, resolveErrorMessage]
+    (id: string, updates: Partial<SuggestionRule>) =>
+      runRuleMutation(
+        (versionId) => updateEstimateSuggestionRule(versionId, id, updates),
+        (currentRules, updatedRule) =>
+          currentRules.map((rule) =>
+            rule.id === id ? (updatedRule ?? { ...rule, ...updates }) : rule
+          ),
+        "Impossible de mettre à jour la règle."
+      ),
+    [runRuleMutation]
   );
 
   const trackCorrections = useCallback(
@@ -842,22 +692,18 @@ export function useEstimateEditorSuggestionsController({
     getVersionSnapshot,
     isMutationBlocked,
     mutationBlockedMessage,
+    previewRef,
     reportError,
   ]);
 
   const closeDialog = useCallback(() => {
     if (isApplyingRef.current) return;
     const targetVersionId = routeVersionIdRef.current;
-    setInteractiveState((previous) =>
-      previous.routeVersionId === targetVersionId
-        ? {
-            ...previous,
-            isDialogOpen: false,
-            dialogError: null,
-            progress: null,
-          }
-        : previous
-    );
+    patchScoped(setInteractiveState, targetVersionId, {
+      isDialogOpen: false,
+      dialogError: null,
+      progress: null,
+    });
   }, []);
 
   const toggleItem = useCallback((itemId: string, checked: boolean) => {
@@ -888,7 +734,7 @@ export function useEstimateEditorSuggestionsController({
           }
         : current;
     });
-  }, []);
+  }, [previewRef]);
 
   const toggleAll = useCallback((checked: boolean) => {
     const targetVersionId = routeVersionIdRef.current;
@@ -900,7 +746,7 @@ export function useEstimateEditorSuggestionsController({
         ? previewRef.current.map((entry) => entry.itemId)
         : EMPTY_SELECTED_ITEM_IDS,
     }));
-  }, []);
+  }, [previewRef]);
 
   const applySelected = useCallback(async () => {
     if (!isItemsDocumentCurrent()) return;
@@ -914,11 +760,7 @@ export function useEstimateEditorSuggestionsController({
 
     try {
       if (isMutationBlocked) {
-        setInteractiveState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? { ...previous, dialogError: mutationBlockedMessage }
-            : previous
-        );
+        patchScoped(setInteractiveState, targetVersionId, { dialogError: mutationBlockedMessage });
         return;
       }
 
@@ -936,11 +778,7 @@ export function useEstimateEditorSuggestionsController({
         !versionSnapshot ||
         versionSnapshot.id !== targetVersionId
       ) {
-        setInteractiveState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? { ...previous, dialogError: "Version introuvable." }
-            : previous
-        );
+        patchScoped(setInteractiveState, targetVersionId, { dialogError: "Version introuvable." });
         return;
       }
 
@@ -951,14 +789,9 @@ export function useEstimateEditorSuggestionsController({
           .map((entry) => [entry.itemId, entry])
       );
       if (previewByItemId.size === 0) {
-        setInteractiveState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? {
-                ...previous,
-                dialogError: "Sélectionnez au moins une suggestion.",
-              }
-            : previous
-        );
+        patchScoped(setInteractiveState, targetVersionId, {
+          dialogError: "Sélectionnez au moins une suggestion.",
+        });
         return;
       }
 
@@ -968,14 +801,9 @@ export function useEstimateEditorSuggestionsController({
           item.item_type === "line" && previewByItemId.has(item.id)
       );
       if (selectedLines.length === 0) {
-        setInteractiveState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? {
-                ...previous,
-                dialogError: "Aucune ligne eligible sélectionnée.",
-              }
-            : previous
-        );
+        patchScoped(setInteractiveState, targetVersionId, {
+          dialogError: "Aucune ligne eligible sélectionnée.",
+        });
         return;
       }
 
@@ -991,11 +819,7 @@ export function useEstimateEditorSuggestionsController({
         return [item.id, unit.ok ? { ...patch, unit_code: unit.unitCode } : patch] as const;
       }));
       if (unitRefusals.length > 0) {
-        setInteractiveState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? { ...previous, dialogError: unitRefusals.join(" ") }
-            : previous
-        );
+        patchScoped(setInteractiveState, targetVersionId, { dialogError: unitRefusals.join(" ") });
         return;
       }
       const updatedLines = selectedLines.map((item) =>
@@ -1020,36 +844,26 @@ export function useEstimateEditorSuggestionsController({
             snapshot.map((item) => updatedById.get(item.id) ?? item)
           );
       if (!v3Writer && !versionTotalsPatch) {
-        setInteractiveState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? {
-                ...previous,
-                dialogError: "Impossible de calculer les totaux du devis.",
-              }
-            : previous
-        );
+        patchScoped(setInteractiveState, targetVersionId, {
+          dialogError: "Impossible de calculer les totaux du devis.",
+        });
         return;
       }
       const previousItems = selectedLines.map((item) => ({ ...item }));
       const shouldTrackProgress =
         updatesPayload.length > BULK_SUGGEST_PROGRESS_THRESHOLD;
 
-      setInteractiveState((previous) =>
-        previous.routeVersionId === targetVersionId
+      patchScoped(setInteractiveState, targetVersionId, {
+        dialogError: null,
+        isApplying: true,
+        progress: shouldTrackProgress
           ? {
-              ...previous,
-              dialogError: null,
-              isApplying: true,
-              progress: shouldTrackProgress
-                ? {
-                    processed: 0,
-                    total: updatesPayload.length,
-                    percentage: 0,
-                  }
-                : null,
+              processed: 0,
+              total: updatesPayload.length,
+              percentage: 0,
             }
-          : previous
-      );
+          : null,
+      });
       const operation = beginItemsOperation((previous) =>
         previous.map((item) => updatedById.get(item.id) ?? item)
       );
@@ -1078,35 +892,24 @@ export function useEstimateEditorSuggestionsController({
           updates: updatesPayload,
         })) return;
         if (shouldTrackProgress) {
-          setInteractiveState((previous) =>
-            previous.routeVersionId === targetVersionId
-              ? {
-                  ...previous,
-                  progress: {
-                    processed: updatesPayload.length,
-                    total: updatesPayload.length,
-                    percentage: 100,
-                  },
-                }
-              : previous
-          );
+          patchScoped(setInteractiveState, targetVersionId, {
+            progress: {
+              processed: updatesPayload.length,
+              total: updatesPayload.length,
+              percentage: 100,
+            },
+          });
         }
         setTotalsOutOfSync(false);
-        setInteractiveState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? {
-                ...previous,
-                undoState: {
-                  versionId: targetVersionId,
-                  previousItems,
-                  appliedItemIds: previousItems.map((item) => item.id),
-                },
-                isDialogOpen: false,
-                selectedItemIds: EMPTY_SELECTED_ITEM_IDS,
-                dialogError: null,
-              }
-            : previous
-        );
+        patchScoped(setInteractiveState, targetVersionId, {
+          undoState: {
+            versionId: targetVersionId,
+            previousItems,
+          },
+          isDialogOpen: false,
+          selectedItemIds: EMPTY_SELECTED_ITEM_IDS,
+          dialogError: null,
+        });
 
         const feedbackCountByRuleId = selectedLines.reduce<
           Record<string, number>
@@ -1152,22 +955,14 @@ export function useEstimateEditorSuggestionsController({
 
         rollbackItems(operation);
         if (handleVersionConflict(error, { persistDraft: true })) {
-          setInteractiveState((previous) =>
-            previous.routeVersionId === targetVersionId
-              ? { ...previous, isDialogOpen: false }
-              : previous
-          );
+          patchScoped(setInteractiveState, targetVersionId, { isDialogOpen: false });
         } else {
           const message = resolveActionError(
             error,
             "Impossible d'appliquer les suggestions en lot.",
             resolveErrorMessage
           );
-          setInteractiveState((previous) =>
-            previous.routeVersionId === targetVersionId
-              ? { ...previous, dialogError: message }
-              : previous
-          );
+          patchScoped(setInteractiveState, targetVersionId, { dialogError: message });
         }
       }
     } finally {
@@ -1176,11 +971,7 @@ export function useEstimateEditorSuggestionsController({
         bulkOperationGenerationRef.current === operationGeneration
       ) {
         isApplyingRef.current = false;
-        setInteractiveState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? { ...previous, isApplying: false, progress: null }
-            : previous
-        );
+        patchScoped(setInteractiveState, targetVersionId, { isApplying: false, progress: null });
       }
     }
   }, [
@@ -1200,8 +991,10 @@ export function useEstimateEditorSuggestionsController({
     isScopeCurrent,
     mutationBlockedMessage,
     normalizeLine,
+    previewRef,
     reportError,
     resolveErrorMessage,
+    selectedItemIdsRef,
     setTotalsOutOfSync,
     v3Writer,
   ]);
@@ -1250,11 +1043,7 @@ export function useEstimateEditorSuggestionsController({
         currentLineIds.has(item.id)
       );
       if (previousItems.length === 0) {
-        setInteractiveState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? { ...previous, undoState: null }
-            : previous
-        );
+        patchScoped(setInteractiveState, targetVersionId, { undoState: null });
         return;
       }
 
@@ -1273,11 +1062,7 @@ export function useEstimateEditorSuggestionsController({
         reportError("Impossible de calculer les totaux du devis.");
         return;
       }
-      setInteractiveState((previous) =>
-        previous.routeVersionId === targetVersionId
-          ? { ...previous, isUndoing: true }
-          : previous
-      );
+      patchScoped(setInteractiveState, targetVersionId, { isUndoing: true });
       reportError(null);
       const operation = beginItemsOperation((previous) =>
         previous.map((item) => previousById.get(item.id) ?? item)
@@ -1311,11 +1096,7 @@ export function useEstimateEditorSuggestionsController({
           updates: undoPayload,
         })) return;
         setTotalsOutOfSync(false);
-        setInteractiveState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? { ...previous, undoState: null }
-            : previous
-        );
+        patchScoped(setInteractiveState, targetVersionId, { undoState: null });
       } catch (error) {
         if (
           !isItemsOperationCurrent(operation) || !isScopeCurrent(targetVersionId, scopeGeneration) ||
@@ -1326,11 +1107,7 @@ export function useEstimateEditorSuggestionsController({
 
         rollbackItems(operation);
         if (handleVersionConflict(error, { persistDraft: true })) {
-          setInteractiveState((previous) =>
-            previous.routeVersionId === targetVersionId
-              ? { ...previous, undoState: null }
-              : previous
-          );
+          patchScoped(setInteractiveState, targetVersionId, { undoState: null });
         } else {
           reportError(
             resolveActionError(
@@ -1347,11 +1124,7 @@ export function useEstimateEditorSuggestionsController({
         bulkOperationGenerationRef.current === operationGeneration
       ) {
         isUndoingRef.current = false;
-        setInteractiveState((previous) =>
-          previous.routeVersionId === targetVersionId
-            ? { ...previous, isUndoing: false }
-            : previous
-        );
+        patchScoped(setInteractiveState, targetVersionId, { isUndoing: false });
       }
     }
   }, [
@@ -1373,6 +1146,7 @@ export function useEstimateEditorSuggestionsController({
     reportError,
     resolveErrorMessage,
     setTotalsOutOfSync,
+    undoStateRef,
     v3Writer,
   ]);
 
@@ -1400,7 +1174,6 @@ export function useEstimateEditorSuggestionsController({
     },
     actions: {
       hydrate,
-      loadLearning,
       createRule,
       updateRule,
       trackCorrections,
@@ -1411,14 +1184,13 @@ export function useEstimateEditorSuggestionsController({
       applySelected,
       undoLastApply,
       discardUndo,
-      resetScope,
     },
     meta: {
       preview,
       eligibleCount: preview.length,
       selectedPreview,
       showProgress,
-      appliedCount: undoState?.appliedItemIds.length ?? null,
+      appliedCount: undoState?.previousItems.length ?? null,
     },
   };
 }
