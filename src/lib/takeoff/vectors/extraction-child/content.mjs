@@ -491,8 +491,9 @@ export class ContentScanner {
           for (reader.space(); bytes[reader.pos] === 47; reader.space()) dict.set(reader.name().name, reader.value());
           if (reader.word() !== "ID") throw cut();
           pos = this.imageEnd(bytes, reader.pos + 1, dict, resources);
-          counts.images++;
-          paint(IMAGE, 0);
+          const dot = this.isDot(dict);
+          if (!dot) counts.images++;
+          paint(IMAGE, dot ? 1 : 0);
           break;
         }
         case 0x6a54: case 0x4a54: case 0x27: case 0x22: show(start); break; // Tj TJ ' "
@@ -515,9 +516,13 @@ export class ContentScanner {
     if (kind === "PS") return null;
     if (kind !== "Form" && kind !== "Image") throw new PageRefusal("un bloc du dessin est mal décrit dans le fichier.");
     const layer = stream.dict.has("OC") ? this.layers.read(stream.dict.get("OC")) : null;
-    // A mask of one pixel is a rectangle filled with the current colour, not an image.
-    const dot = this.file.get(stream.dict, "ImageMask") === true && this.file.get(stream.dict, "Width") === 1 && this.file.get(stream.dict, "Height") === 1;
-    return { layer, form: kind === "Form" ? this.form(stream, resources, state) : null, item: -1, dot };
+    return { layer, form: kind === "Form" ? this.form(stream, resources, state) : null, item: -1, dot: this.isDot(stream.dict) };
+  }
+
+  /** A mask of one pixel is a rectangle filled with the current colour, not an image. */
+  isDot(dict) {
+    const entry = (short, long) => this.file.resolve(dict.get(long) ?? dict.get(short));
+    return entry("IM", "ImageMask") === true && entry("W", "Width") === 1 && entry("H", "Height") === 1;
   }
 }
 

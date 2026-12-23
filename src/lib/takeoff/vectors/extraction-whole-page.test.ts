@@ -368,6 +368,17 @@ describe("texts read without the drawing around them", () => {
   });
 });
 
+it("takes a mask of one pixel for a filled rectangle, not for a scan, inline or not", SPAWN, async () => {
+  const page = "q 200 0 0 200 0 0 cm ", stroke = " Q 0 10 m 100 10 l S", mask = "/Subtype /Image /Width 1 /Height 1 /BitsPerComponent 1 /ImageMask true";
+  const [inline, longNames, named, grey] = await Promise.all([
+    pdfOf({ dict: "", data: Buffer.from(`${page}BI /W 1 /H 1 /IM true ID \0 EI${stroke}`, "latin1") }),
+    pdfOf({ dict: "", data: Buffer.from(`${page}BI /Width 1 /Height 1 /ImageMask true ID \0 EI${stroke}`, "latin1") }),
+    pdfOf(`${page}/Im1 Do${stroke}`, [stream("\0", mask)], { resources: "/XObject << /Im1 5 0 R >>" }),
+    pdfOf({ dict: "", data: Buffer.from(`${page}BI /W 1 /H 1 /BPC 8 /CS /G ID \x80 EI${stroke}`, "latin1") }),
+  ].map((bytes) => extractVectorPage(bytes, 1)));
+  expect([inline, longNames, named, grey].map(({ counts }) => [counts.images, counts.imageCoverage])).toEqual([[0, 0], [0, 0], [0, 0], [1, 1]]);
+});
+
 it("cuts a stroke at its clip after one the clip holds whole, and one that ends on the clip nowhere", SPAWN, async () => {
   // PDFium drops the clip of an object it holds whole; it keeps a clip in 32-bit numbers.
   const extraction = await extractVectorPage(pdfOf("q 20.1 20.1 100.2 100.2 re W n 30 30 m 60 30 l S 30 40 m 180 40 l S 20.1 50 m 120.3 50 l S 40 60 m 70 60 l S Q 30 70 m 180 70 l S"), 1);
