@@ -838,21 +838,6 @@ export function hasMinimumPriceBookMapping(mapping: PriceBookColumnMapping): boo
   return hasSupplier && hasPrice && hasProduct;
 }
 
-export function mapRowToPriceBookValues(
-  row: CsvImportRow,
-  mapping: PriceBookColumnMapping
-): PriceBookMappedValues {
-  const targetToSource = buildTargetToSourceMap(mapping);
-
-  return {
-    supplier_name: readMappedCell(row, targetToSource, "supplier_name"),
-    product_reference: readMappedCell(row, targetToSource, "product_reference"),
-    product_designation: readMappedCell(row, targetToSource, "product_designation"),
-    unit_price: readMappedCell(row, targetToSource, "unit_price"),
-    currency: readMappedCell(row, targetToSource, "currency"),
-  };
-}
-
 export async function validatePriceBookRows(
   rows: CsvImportRow[],
   mapping: PriceBookColumnMapping,

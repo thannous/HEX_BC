@@ -149,51 +149,6 @@ export function roundCentsByParsedFactor(
 }
 
 /**
- * Exact 2-way largest-remainder split matching `allocateProRata(amount, [w0, w1])` bit-for-bit
- * without intermediate array or sort allocations.
- */
-export function allocateProRataPair(amount: number, w0: number, w1: number): [number, number] {
-  const safeAmount = Math.max(Math.round(Number.isFinite(amount) ? amount : 0), 0);
-  if (safeAmount === 0) return [0, 0];
-  const sw0 = Math.max(Number.isFinite(w0) ? w0 : 0, 0);
-  const sw1 = Math.max(Number.isFinite(w1) ? w1 : 0, 0);
-  const totalWeight = sw0 + sw1;
-  const e0 = totalWeight > 0 ? safeAmount * (sw0 / totalWeight) : safeAmount / 2;
-  const e1 = totalWeight > 0 ? safeAmount * (sw1 / totalWeight) : safeAmount / 2;
-  let p0 = Math.floor(e0);
-  let p1 = Math.floor(e1);
-  const f0 = e0 - p0;
-  const f1 = e1 - p1;
-  let remainder = safeAmount - (p0 + p1);
-  if (remainder > 0) {
-    if (f1 > f0) {
-      p1 += 1;
-      remainder -= 1;
-      if (remainder > 0) {
-        p0 += 1;
-        remainder -= 1;
-      }
-    } else {
-      p0 += 1;
-      remainder -= 1;
-      if (remainder > 0) {
-        p1 += 1;
-        remainder -= 1;
-      }
-    }
-  }
-  const leftover = safeAmount - (p0 + p1);
-  if (leftover !== 0) {
-    if (sw1 > sw0) {
-      p1 = Math.max(p1 + leftover, 0);
-    } else {
-      p0 = Math.max(p0 + leftover, 0);
-    }
-  }
-  return [p0, p1];
-}
-
-/**
  * Try decomposing a single nonnegative factor into exact `coeff / 10^scale` (`scale <= 4`).
  * Returns `-1` for `fastCoeff` when BigInt fallback is required.
  */

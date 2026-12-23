@@ -1,7 +1,3 @@
-import type { ReactNode } from "react";
-
-import { useGridActiveRowId, type GridNavigationResult } from "@/hooks/useGridNavigation";
-
 type BreadcrumbItem = {
   item_type: string;
   parent_id: string | null;
@@ -29,18 +25,4 @@ export function resolveActiveLineBreadcrumb(
     cursorParentId = parent.parent_id;
   }
   return labels.length === 0 ? null : labels.reverse().join(" > ");
-}
-
-/**
- * Renders what depends on the active row. Moving the active cell re-renders
- * this subtree only, never the table.
- */
-export function GridActiveRow({
-  navigation,
-  children,
-}: {
-  navigation: GridNavigationResult;
-  children: (activeClientKey: string | null) => ReactNode;
-}) {
-  return <>{children(useGridActiveRowId(navigation))}</>;
 }

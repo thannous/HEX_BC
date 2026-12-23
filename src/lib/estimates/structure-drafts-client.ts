@@ -395,26 +395,6 @@ export async function generateEstimateStructureDraft(
   return parsed;
 }
 
-export async function fetchEstimateStructureDraft(
-  targetVersionId: string,
-  draftId: string
-): Promise<EstimateStructureDraft> {
-  const payload = await requestJson<unknown>(
-    `/api/estimates/${targetVersionId}/structure-drafts/${draftId}`,
-    {
-      method: "GET",
-    },
-    "Impossible de charger la preview de structure."
-  );
-
-  const parsed = parseEstimateStructureDraft(payload);
-  if (!parsed) {
-    throw new Error("Impossible de lire la preview de structure.");
-  }
-
-  return parsed;
-}
-
 export async function applyEstimateStructureDraft(
   targetVersionId: string,
   draftId: string,

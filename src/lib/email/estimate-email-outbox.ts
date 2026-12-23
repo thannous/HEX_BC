@@ -12,7 +12,6 @@ export {
   deferEstimateEmailDispatch,
   markEstimateEmailDispatchUnknown,
   reconcileEstimateEmailDispatch,
-  listProblematicEstimateEmailDispatches,
   getEstimateEmailDispatchForReconciliation,
 } from "@/lib/email/estimate-email-dispatch-repository";
 export {

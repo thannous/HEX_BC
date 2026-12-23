@@ -38,8 +38,6 @@ export function voiceCloseUnconfirmed(expiresAt: number, now = Date.now()) {
 }
 export const voiceKeyPrice = (source?: CeilingSource) => `Voix · ${formatUsdCeiling(OPENAI_LIVE_PRICING.activeNanoUsdPerMinute)}/min active, facturation à la seconde, ${VOICE_MAX_SECONDS / 60} min max. Modèle de lecture facturé en plus, plafonné à ${formatAiCeiling(aiCeiling("assistantMessage", source))} par réponse.`;
 
-export const VOICE_KEY_PRICE = voiceKeyPrice();
-
 export type VoiceHistory = Array<{ role: "user" | "assistant"; content: string }>;
 /**
  * What a voice session is about, as the composer's label says it, and the affaire's conversation it follows: the server

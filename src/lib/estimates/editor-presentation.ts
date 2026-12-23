@@ -1,14 +1,4 @@
-import type { EstimateVersionView } from "@/lib/estimates/editor-items";
-
-/** What the estimate editor shows of its data: the project's name, the last save, a copy target, an action's error. */
-
-export function getProjectName(
-  value: EstimateVersionView["estimate_projects"]
-) {
-  if (!value) return "";
-  if (Array.isArray(value)) return value[0]?.name ?? "";
-  return value.name ?? "";
-}
+/** What the estimate editor shows of its data: the last save, a copy target, an action's error. */
 
 export function resolveLatestSavedAt(
   first: string | null | undefined,

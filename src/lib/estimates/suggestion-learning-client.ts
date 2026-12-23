@@ -72,22 +72,6 @@ export type TrackEstimateSuggestionCorrectionsResult = SuggestionLearningState &
   tracked_count: number;
 };
 
-export type ReviewAdminSuggestionLearningProposalPayload = {
-  rule_id: string;
-  field_name: SuggestionLearningFieldName;
-  corrected_value?: string | null;
-  action: "approve" | "reject" | "reset";
-};
-
-export type PurgeAdminSuggestionLearningsPayload = {
-  retention_months?: number;
-};
-
-export type PurgeAdminSuggestionLearningsResult = SuggestionLearningState & {
-  deleted_count: number;
-  retention_months: number;
-};
-
 const SUGGESTION_LEARNING_FIELDS: SuggestionLearningFieldName[] = [
   "description",
   "category_id",
@@ -333,30 +317,6 @@ function parseTrackEstimateSuggestionCorrectionsResult(
   };
 }
 
-function parsePurgeAdminSuggestionLearningsResult(
-  payload: unknown
-): PurgeAdminSuggestionLearningsResult | null {
-  const root = getRootPayload(payload);
-  if (!isRecord(root)) return null;
-
-  const state = parseSuggestionLearningState(root);
-  if (!state) return null;
-
-  const deletedCount =
-    toNumber(root.deleted_count) ?? toNumber(root.deletedCount);
-  const retentionMonths =
-    toNumber(root.retention_months) ??
-    toNumber(root.retentionMonths) ??
-    state.config.retention_months;
-
-  return {
-    ...state,
-    deleted_count:
-      deletedCount !== null ? Math.max(0, Math.trunc(deletedCount)) : 0,
-    retention_months: Math.max(1, Math.trunc(retentionMonths)),
-  };
-}
-
 export async function fetchEstimateSuggestionLearnings(
   versionId: string,
   options: { signal?: AbortSignal } = {}
@@ -391,57 +351,6 @@ export async function trackEstimateSuggestionCorrections(
   const parsed = parseTrackEstimateSuggestionCorrectionsResult(result);
   if (!parsed) {
     throw new Error("Impossible de lire le résultat de suivi des corrections.");
-  }
-
-  return parsed;
-}
-
-export async function fetchAdminSuggestionLearningProposals(): Promise<SuggestionLearningState> {
-  const payload = await requestJson<unknown>(
-    "/api/admin/suggestion-learning",
-    {
-      method: "GET",
-    },
-    "Impossible de charger les propositions d'apprentissage."
-  );
-
-  const parsed = parseSuggestionLearningState(payload);
-  if (!parsed) {
-    throw new Error("Impossible de lire les propositions d'apprentissage.");
-  }
-
-  return parsed;
-}
-
-export async function reviewAdminSuggestionLearningProposal(
-  payload: ReviewAdminSuggestionLearningProposalPayload
-): Promise<SuggestionLearningState> {
-  const result = await requestJson<unknown>(
-    "/api/admin/suggestion-learning",
-    jsonRequest("PATCH", payload),
-    "Impossible de valider la proposition d'apprentissage."
-  );
-
-  const parsed = parseSuggestionLearningState(result);
-  if (!parsed) {
-    throw new Error("Impossible de lire le résultat de revue.");
-  }
-
-  return parsed;
-}
-
-export async function purgeAdminSuggestionLearnings(
-  payload?: PurgeAdminSuggestionLearningsPayload
-): Promise<PurgeAdminSuggestionLearningsResult> {
-  const result = await requestJson<unknown>(
-    "/api/admin/suggestion-learning/purge",
-    jsonRequest("POST", payload ?? {}),
-    "Impossible de purger l'historique d'apprentissage."
-  );
-
-  const parsed = parsePurgeAdminSuggestionLearningsResult(result);
-  if (!parsed) {
-    throw new Error("Impossible de lire le résultat de purge.");
   }
 
   return parsed;

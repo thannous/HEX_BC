@@ -84,12 +84,10 @@ export function useGridNavigation(options: GridNavigationOptions): GridNavigatio
 type GridStoreLike = {
   subscribe?: (listener: () => void) => () => void;
   getRowSignature?: (rowId: string) => string;
-  getActiveRowId?: () => string | null;
 };
 
 const subscribeToNothing = () => () => {};
 const getEmptySignature = () => "";
-const getNoRowId = () => null;
 
 /**
  * Subscribes a row to the cells it shows: the row renders again only when its
@@ -101,14 +99,5 @@ export function useGridRowSignature(navigation: GridStoreLike, rowId: string): s
     navigation.subscribe ?? subscribeToNothing,
     getRowSignature ? () => getRowSignature(rowId) : getEmptySignature,
     getEmptySignature
-  );
-}
-
-/** The row of the active cell, for what follows it (breadcrumb, insertion). */
-export function useGridActiveRowId(navigation: GridStoreLike): string | null {
-  return useSyncExternalStore(
-    navigation.subscribe ?? subscribeToNothing,
-    navigation.getActiveRowId ?? getNoRowId,
-    getNoRowId
   );
 }
