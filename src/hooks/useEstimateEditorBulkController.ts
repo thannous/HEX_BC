@@ -249,10 +249,13 @@ export function useEstimateEditorBulkController({
     ]
   );
 
-  /** The selected lines a grouped action may write now, or null once the refusal is reported. */
+  /**
+   * The selected lines a grouped action may write now, or null once the refusal is reported.
+   * Synchronous on purpose: one save barrier can release two actions together, and the second must
+   * read the lines after the first has written them.
+   */
   const selectBulkLines = useCallback(
-    async (actionLabel: string, itemIds: string[]): Promise<EstimateItem[] | null> => {
-      if (!(await guardBulkAction(actionLabel))) return null;
+    (itemIds: string[]): EstimateItem[] | null => {
       if (!getVersionSnapshot()) {
         reportError("Version introuvable.");
         return null;
@@ -266,7 +269,7 @@ export function useEstimateEditorBulkController({
       reportError(null);
       return selectedLines;
     },
-    [getItemsSnapshot, getVersionSnapshot, guardBulkAction, reportError]
+    [getItemsSnapshot, getVersionSnapshot, reportError]
   );
 
   /** Writes `after` as one history entry; answers whether it was written. */
@@ -296,7 +299,8 @@ export function useEstimateEditorBulkController({
 
   const applyBulkMajoration = useCallback(
     async (itemIds: string[], coefficient: number) => {
-      const selectedLines = await selectBulkLines("appliquer la majoration en lot", itemIds);
+      if (!(await guardBulkAction("appliquer la majoration en lot"))) return;
+      const selectedLines = selectBulkLines(itemIds);
       if (!selectedLines) return;
       const normalizedCoefficient = Math.max(
         toFiniteNumber(coefficient, 1),
@@ -318,7 +322,7 @@ export function useEstimateEditorBulkController({
         },
       });
     },
-    [commitBulkLines, normalizeLine, selectBulkLines]
+    [commitBulkLines, guardBulkAction, normalizeLine, selectBulkLines]
   );
 
   // Grid cells written together (paste, fill down, clear on a range): one
@@ -606,7 +610,8 @@ export function useEstimateEditorBulkController({
 
   const bulkSetCategory = useCallback(
     async (itemIds: string[], categoryId: string | null) => {
-      const selectedLines = await selectBulkLines("appliquer la catégorie en lot", itemIds);
+      if (!(await guardBulkAction("appliquer la catégorie en lot"))) return;
+      const selectedLines = selectBulkLines(itemIds);
       if (!selectedLines) return;
       await commitBulkLines({
         label: "bulk-set-category",
@@ -622,12 +627,13 @@ export function useEstimateEditorBulkController({
         },
       });
     },
-    [commitBulkLines, selectBulkLines]
+    [commitBulkLines, guardBulkAction, selectBulkLines]
   );
 
   const bulkSetLaborRole = useCallback(
     async (itemIds: string[], laborRoleId: string | null) => {
-      const selectedLines = await selectBulkLines("appliquer le rôle MO en lot", itemIds);
+      if (!(await guardBulkAction("appliquer le rôle MO en lot"))) return;
+      const selectedLines = selectBulkLines(itemIds);
       if (!selectedLines) return;
       // A role is labor: a « Fournitures seules » line becomes « Fournitures + pose », as when it is typed on one line.
       // The whole line is written, nature included, so the batch writer does not promote it in our place.
@@ -655,7 +661,7 @@ export function useEstimateEditorBulkController({
         },
       });
     },
-    [commitBulkLines, isLaborSplitEnabled, normalizeLine, selectBulkLines]
+    [commitBulkLines, guardBulkAction, isLaborSplitEnabled, normalizeLine, selectBulkLines]
   );
 
   const actions = useMemo(

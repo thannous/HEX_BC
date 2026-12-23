@@ -315,6 +315,24 @@ describe("useEstimateEditorBulkController", () => {
     expect(harness.pushHistoryCommand).not.toHaveBeenCalled();
   });
 
+  it("keeps both edits when one save barrier releases two bulk actions together", async () => {
+    const line = createLine("line-1");
+    const harness = createHarness({ items: [line] });
+    const barrier = createDeferred<boolean>();
+    harness.ensureGroupedActionCanProceed.mockReturnValue(barrier.promise);
+
+    await act(async () => {
+      const majoration = harness.result.current.actions.applyBulkMajoration([line.id], 2);
+      const category = harness.result.current.actions.bulkSetCategory([line.id], "category-new");
+      barrier.resolve(true);
+      await Promise.all([majoration, category]);
+    });
+
+    // The second action reads the line the first one has just changed.
+    expect(harness.getItems()[0]).toMatchObject({ h_mo_majoration: 2, category_id: "category-new" });
+    expect(clientMocks.bulkUpdateEstimateItems).toHaveBeenCalledTimes(2);
+  });
+
   it("writes the grid cells of several lines in one request and one history entry", async () => {
     const lineA = createLine("line-a", { quantity: 1, k_fo: 1 });
     const lineB = createLine("line-b", { quantity: 2, k_fo: 1 });
