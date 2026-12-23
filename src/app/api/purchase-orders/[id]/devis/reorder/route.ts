@@ -3,11 +3,7 @@ import { NextResponse } from "next/server";
 
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { jsonApiError } from "@/lib/http/api-response";
-import {
-  canWritePurchaseOrders,
-  getAccessiblePurchaseOrderOrNull,
-} from "@/lib/purchase-orders/access";
-import type { OrderStatus } from "@/lib/purchase-orders/lifecycle";
+import { readWritablePurchaseOrder } from "@/lib/purchase-orders/writable-order-server";
 
 type ReorderRequestBody = {
   orderedIds: string[];
@@ -25,7 +21,7 @@ export async function PATCH(
     return jsonApiError(error);
   }
 
-  const { supabase, userId, tenantId } = context;
+  const { supabase } = context;
 
   let body: ReorderRequestBody;
   try {
@@ -51,32 +47,8 @@ export async function PATCH(
     );
   }
 
-  const order = await getAccessiblePurchaseOrderOrNull<{
-    id: string;
-    tenant_id: string;
-    status: OrderStatus;
-  }>(supabase, id, "id, tenant_id, status");
-
-  if (!order) {
-    return NextResponse.json(
-      { error: "Bon de commande introuvable." },
-      { status: 404 }
-    );
-  }
-
-  if (order.tenant_id !== tenantId) {
-    return NextResponse.json(
-      { error: "Bon de commande introuvable." },
-      { status: 404 }
-    );
-  }
-
-  if (!(await canWritePurchaseOrders(supabase, userId, order.tenant_id))) {
-    return NextResponse.json(
-      { error: "Cette action est réservée aux administrateurs et aux chiffreurs." },
-      { status: 403 }
-    );
-  }
+  const { order, response } = await readWritablePurchaseOrder(context, id);
+  if (response) return response;
 
   if (order.status === "canceled") {
     return NextResponse.json(
