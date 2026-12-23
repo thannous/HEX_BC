@@ -18,7 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { itemDetailPlanPdfSource, type ItemDetailPageFrame, type ItemDetailPlan } from "./ItemDetailPlanPane";
-import { TradeLabelSearch, useTradeLabels, type TradeTarget } from "./TradeLabelSearch";
+import { readShare, TradeLabelSearch, useTradeLabels, type TradeTarget } from "./TradeLabelSearch";
 import styles from "./item-detail.module.css";
 
 /** The page of the plan shown that a sheet of this search is: its id ends with « #page ». */
@@ -124,7 +124,7 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
     ? trade.detector?.conflictingDefinitions(groups, from, index.indexes, trade.scans) ?? [] : [],
     [deferredQuery, from, groups, index.indexes, trade.detector, trade.scans]);
   const inDefinitions = originId !== null && definitions.length > 0;
-  const hits = byPoste ? (trade.result?.status === "ready" ? trade.result.hits : [])
+  const hits = byPoste ? trade.result?.hits ?? []
     : inDefinitions ? definitions.flatMap(group => group.hits) : freeHits;
   const current = hits.find((hit) => hit.id === currentId) ?? null;
 
@@ -151,29 +151,26 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
   const searched = compactSearchText(deferredQuery).length >= PLAN_SEARCH_MIN_LENGTH;
   const count = byPoste ? undefined : searched && index.indexes.size > 0 ? hits.length : undefined;
   // A typed query never starts OCR. Only offer the action for the open page.
-  const scanRead = trade.scans.has(sheetId);
-  const scanning = trade.literal && trade.result?.status === "loading";
-  const failed = trade.literal && trade.result?.status === "failed";
-  const scanAction = searched && trade.available && pageText && !pageText.pieces.length && !scanRead ? (
+  const { scan } = trade;
+  const scanShare = scan && readShare(scan.share);
+  const scanAction = searched && trade.available && pageText && !pageText.pieces.length && scan && scan.share < 1 ? (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground" role="status">
-        {failed ? "Lecture impossible" : scanning ? "Lecture du scan…" : "Page sans texte"} · p. {plan.page}
+        {scan.failed ? scanShare ? `Lecture interrompue à ${scanShare}` : "Lecture impossible" : scan.reading ? scanShare ? `Lecture du scan ${scanShare}` : "Lecture du scan…"
+          : scanShare ? `Scan lu à ${scanShare}` : "Page sans texte"} · p. {plan.page}
       </span>
       <Button size="xs" variant="outline" onClick={() => {
         input.current?.focus();
-        if (scanning) trade.reset();
-        else void trade.search(true, true);
-      }}>{scanning ? "Annuler" : failed ? "Réessayer" : "Lire le scan"}</Button>
+        if (scan.reading) trade.stop();
+        else void trade.read();
+      }}>{scan.reading ? "Arrêter" : scan.failed ? "Réessayer" : scanShare ? "Continuer" : "Lire le scan"}</Button>
     </div>
   ) : null;
   const field = !offered ? null : (
     <ItemDetailPlanSearchField inputRef={input} query={query} count={count} open={open} onOpen={show}
-      onClose={() => {
-        if (trade.result?.status === "loading") trade.reset();
-        setOpen(false);
-      }} step={step}
+      reading={trade.reading && (readShare(trade.reading.share) ?? "…")} onClose={() => setOpen(false)} step={step}
       onQuery={(value) => {
-        if (!scanning || !value) trade.reset();
+        trade.clear();
         if (value) setAsked(true);
         setOriginId(null);
         setQuery(value);
@@ -183,12 +180,13 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
       {sheets.length === 0
         ? <p className="p-4 text-sm text-muted-foreground" role="status">Ouverture du plan…</p>
         : byPoste && trade.label ? <TradeLabelSearch {...trade} label={trade.label} page={plan.page} current={current} go={go} step={step}
-          search={(imageOnly) => { setCurrentId(null); input.current?.focus(); void trade.search(imageOnly); }}
-          reset={() => { trade.reset(); setCurrentId(null); input.current?.focus(); }} />
+          search={(imageOnly) => { if (!trade.result || trade.result.imageOnly !== Boolean(imageOnly)) setCurrentId(null); input.current?.focus(); trade.search(imageOnly); }}
+          stop={() => { trade.stop(); input.current?.focus(); }}
+          reset={() => { trade.clear(); setCurrentId(null); input.current?.focus(); }} />
         : target && !query ? <p className="p-4 text-xs text-muted-foreground">Saisissez un repère, un réseau ou un diamètre.</p>
         : <PlanSearchPanel key={inDefinitions ? "sources" : "matches"} field={false} inputRef={input}
           query={query} setQuery={setQuery} groups={inDefinitions ? definitions : groups} hits={hits} current={current}
-          imageSearch={{ current: sheetId, read: trade.scans, action: inDefinitions ? null : scanAction }}
+          imageSearch={{ current: sheetId, read: trade.scanShares, action: inDefinitions ? null : scanAction }}
           index={index} sheets={sheets} go={go} step={step}
           openDefinitions={!inDefinitions && definitions.length ? () => {
             setOriginId(currentId);
@@ -220,10 +218,12 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
  * or typed in (Ctrl+F opens it too, ItemDetailPlanSearch); Échap, from the field or the card, closes the card alone (the plan's tools keep their own Échap:
  * the card is marked open, the field takes its keys) and leaves the focus in the field; a press outside closes it too.
  */
-function ItemDetailPlanSearchField({ inputRef, query, count, open, onOpen, onClose, onQuery, step, children }: {
+function ItemDetailPlanSearchField({ inputRef, query, count, reading, open, onOpen, onClose, onQuery, step, children }: {
   inputRef: RefObject<HTMLInputElement | null>;
   query: string;
   count: number | undefined;
+  /** How far the reading of the scan is, while the card that says it is closed. */
+  reading: string | null;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -268,7 +268,8 @@ function ItemDetailPlanSearchField({ inputRef, query, count, open, onOpen, onClo
           }} />
         {/* Its help beside it, read whether the card is open or not (the card's own says it again, shown). */}
         <span id={help} className="sr-only">Ctrl+F ou ⌘+F. Majuscules, accents et espaces ignorés. Entrée : résultat suivant.</span>
-        {count !== undefined ? <span className={styles.planSearchCount}>{COUNT_FORMAT.format(count)}<span className="sr-only">{count > 1 ? " résultats" : " résultat"}</span></span> : null}
+        {reading && !open ? <span className={styles.planSearchCount}><span className="sr-only">Lecture du scan </span>{reading}</span>
+          : count !== undefined ? <span className={styles.planSearchCount}>{COUNT_FORMAT.format(count)}<span className="sr-only">{count > 1 ? " résultats" : " résultat"}</span></span> : null}
       </div>
       <div id={card} role="region" aria-label="Résultats de la recherche dans le plan" className={styles.planSearchCard} hidden={!open}
         data-open={open ? "" : undefined}>

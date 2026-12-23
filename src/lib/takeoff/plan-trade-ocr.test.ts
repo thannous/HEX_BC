@@ -17,6 +17,7 @@ afterEach(() => vi.unstubAllGlobals());
 // Render with PDF.js. Only the recognition of ink inside the OCR worker is simulated.
 function worker(reply: (image: ZoneRaster) => OcrReply) {
   const terminate = vi.fn();
+  vi.stubGlobal("navigator", { hardwareConcurrency: 4 });
   vi.stubGlobal("document", { createElement: () => createCanvas(1, 1) });
   vi.stubGlobal("Worker", class {
     terminate = terminate;
@@ -103,8 +104,8 @@ describe("readTradeScan", () => {
   }) as unknown as PDFPageProxy;
 
   it("keeps weak boxes as obstacles and discards malformed geometry", async () => {
-    const token = { str: "Porte", x: 30, y: 40, w: 30, h: 12, confidence: 0.85 };
-    worker(() => ({ tokens: [token, { ...token, clipped: true }, { ...token, confidence: undefined }, { ...token, confidence: 0.84 },
+    const token = { str: "Porte", x: 30, y: 40, w: 30, h: 12, confidence: 0.9 };
+    worker(() => ({ tokens: [token, { ...token, clipped: true }, { ...token, confidence: undefined }, { ...token, confidence: 0.89 },
       { ...token, confidence: NaN }, { ...token, w: 0 }, { ...token, x: 298 }, { ...token, y: 5 }] }));
     const result = await readTradeScan(newScan(), "plan#2", new AbortController().signal);
     expect(result.pieces).toHaveLength(5);
@@ -116,7 +117,7 @@ describe("readTradeScan", () => {
     const word = (str: string, x: number, y: number, confidence = 0.97) =>
       ({ str, x, y, w: 6 * str.length, h: 12, confidence });
     worker(() => ({ tokens: [
-      word("Mur", 12, 24), word("béton", 33, 24), word("armé", 66, 24, 0.84), word("Mur béton", 180, 24),
+      word("Mur", 12, 24), word("béton", 33, 24), word("armé", 66, 24, 0.89), word("Mur béton", 180, 24),
       word("Mur béton", 12, 60), word("à déposer", 69, 60, 0.8),
       word("Mur béton", 12, 96), { ...word("armé", 69, 96), clipped: true },
       word("Mur béton", 12, 132), word("?", 69, 132, 0.6),
@@ -127,10 +128,19 @@ describe("readTradeScan", () => {
     expect(detectTradeLabels(result, "Mur béton armé")).toEqual([]);
   });
 
-  it("rejects an oversized sheet before allocating a canvas", async () => {
-    const oversized = { getViewport: () => ({ width: 9000, height: 1200 }) } as unknown as PDFPageProxy;
-    const { ZoneRasterTooLargeError } = await import("@/lib/imports/pdf-zone-reader-ocr");
-    await expect(readTradeScan(oversized, "plan#1", new AbortController().signal)).rejects.toBeInstanceOf(ZoneRasterTooLargeError);
+  it("reads a sheet too large for one image part by part, each word where it is printed, a word shared by two parts once", async () => {
+    // Three parts side by side, 737 points wide, each begun before the last one ends.
+    const wide = { ...newScan(), getViewport: ({ scale = 1 }) => ({ width: 1500 * scale, height: 700 * scale }) } as unknown as PDFPageProxy;
+    const zoom = 200 / 72, last = 1500 - 2048 / zoom;
+    const word = (str: string, x: number) => ({ str, x: x * zoom, y: 100 * zoom, w: 40 * zoom, h: 10 * zoom, confidence: 0.97 });
+    const parts = [[word("LAVABO", 50), word("ÉVIER", 600)], [word("ÉVIER", 600 - last / 2)], [word("BAC", 1200 - last)]];
+    const terminate = worker(() => ({ tokens: parts.shift()! }));
+    const seen: Array<[number, number]> = [];
+    const result = await readTradeScan(wide, "plan#1", new AbortController().signal, undefined,
+      { onRead: ({ pieces }, share) => seen.push([pieces.length, share]) });
+    expect(seen).toEqual([[2, 1 / 3], [2, 2 / 3]]);
+    expect(result.pieces.map(({ text, x, y }) => [text, Math.round(x), Math.round(y)]).sort()).toEqual([["BAC", 1200, 100], ["LAVABO", 50, 100], ["ÉVIER", 600, 100]]);
+    expect(terminate).toHaveBeenCalledOnce();
   });
 
   it("cancels the worker on page change and refuses even a late reply", async () => {

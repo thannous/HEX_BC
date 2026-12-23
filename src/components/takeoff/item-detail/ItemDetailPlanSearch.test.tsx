@@ -320,7 +320,7 @@ describe("repérage du poste", () => {
     expect(readTradeScan).toHaveBeenCalledTimes(2);
   });
 
-  it("aborts a late result on a poste switch and never shows results of another target", async () => {
+  it("goes on reading the scan when another poste is opened, without showing it the results of the first", async () => {
     const plan = fakePlan();
     const pending = Promise.withResolvers<ReturnType<typeof sampleScan>>();
     vi.mocked(readTradeScan).mockReturnValueOnce(pending.promise);
@@ -328,11 +328,80 @@ describe("repérage du poste", () => {
     fireEvent.pointerDown(screen.getByRole("searchbox", FIELD));
     await locate();
     await vi.waitFor(() => expect(readTradeScan).toHaveBeenCalledOnce());
+    // The detail looks the plan of the next poste up again: none is shown meanwhile.
+    rerender(<Review plan={{ ...plan, view: null }} target={targetFor(1, "Bloc-porte")} />);
     rerender(<Review plan={plan} target={targetFor(1, "Bloc-porte")} />);
-    expect(vi.mocked(readTradeScan).mock.calls[0][2].aborted).toBe(true);
-    await act(async () => pending.resolve(sampleScan("obsolete#1")));
+    expect(vi.mocked(readTradeScan).mock.calls[0][2].aborted).toBe(false);
+    await act(async () => pending.resolve(sampleScan(vi.mocked(readTradeScan).mock.calls[0][1])));
     expect(screen.queryByText("VANNE EF DN20")).toBeNull();
     expect(screen.getByText(/Bloc-porte/)).toBeVisible();
+    rerender(<Review plan={plan} target={targetFor(1)} />);
+    await locate();
+    expect(await screen.findByRole("button", { name: "VANNE EF DN20" })).toBeVisible();
+    expect(readTradeScan).toHaveBeenCalledOnce();
+  });
+
+  it("gives the mentions of a large scan as they are read, from where the member looks, and keeps them when stopped", async () => {
+    const plan = fakePlan();
+    const near = vi.fn(() => ({ x: 1, y: 2 }));
+    vi.mocked(readTradeScan).mockImplementation(() => new Promise(() => undefined));
+    render(<Review plan={plan} target={{ ...targetFor(1), near }} />);
+    const field = screen.getByRole("searchbox", FIELD);
+    fireEvent.pointerDown(field);
+    await locate();
+    await vi.waitFor(() => expect(readTradeScan).toHaveBeenCalledOnce());
+    expect(screen.getByRole("status")).toHaveTextContent("Lecture de la page en cours…");
+    const [, id, signal, , watch] = vi.mocked(readTradeScan).mock.calls[0];
+    expect(watch?.near).toBe(near);
+    act(() => watch!.onRead!({ ...sampleScan(id), pieces: [] }, 0.05));
+    expect(screen.getByRole("status")).toHaveTextContent("Lecture du scan · 5 %");
+    act(() => watch!.onRead!(sampleScan(id), 0.35));
+    expect(screen.getByRole("status")).toHaveTextContent("1 mention à vérifier · lecture 35 %");
+    fireEvent.click(screen.getByRole("button", { name: "VANNE EF DN20" }));
+    expect(plan.bringOn).toHaveBeenCalledWith(1, expect.anything(), { outline: true });
+    // Stopped, the mentions found stay, and the reading can go on from there.
+    fireEvent.click(screen.getByRole("button", { name: "Arrêter" }));
+    expect(signal.aborted).toBe(true);
+    expect(screen.getByRole("status")).toHaveTextContent("1 / 1 mention à vérifier · scan lu à 35 %");
+    fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+    await vi.waitFor(() => expect(readTradeScan).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "VANNE EF DN20" })).toHaveAttribute("aria-current", "true");
+    const [, , resumed, , again] = vi.mocked(readTradeScan).mock.calls[1];
+    // Closed, the card leaves the reading going and the field says how far it is.
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(resumed.aborted).toBe(false);
+    act(() => again!.onRead!(sampleScan(id), 0.4));
+    expect(screen.getByText("40 %")).toBeVisible();
+    fireEvent.change(field, { target: { value: "ECS" } });
+    expect(await screen.findByText("Lecture du scan 40 % · p. 1")).toBeVisible();
+    expect(screen.getByRole("button", { name: "VANNE ECS DN20" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Arrêter" }));
+    expect(resumed.aborted).toBe(true);
+    expect(screen.getByText("Scan lu à 40 % · p. 1")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+    await vi.waitFor(() => expect(readTradeScan).toHaveBeenCalledTimes(3));
+  });
+
+  it("keeps the mentions found when the reading fails on the way, and says the page is not read whole from another page", async () => {
+    const plan = fakePlan();
+    pageTexts.set(2, [{ str: "COUPE AA", x: 90, y: 120 }]);
+    vi.mocked(readTradeScan).mockImplementation(async (_, id, __, ___, watch) => {
+      watch!.onRead!(sampleScan(id), 0.35);
+      throw Error("mémoire");
+    });
+    const { rerender } = render(<Review plan={plan} target={targetFor(1)} />);
+    const field = screen.getByRole("searchbox", FIELD);
+    fireEvent.pointerDown(field);
+    await locate();
+    expect(await screen.findByText("1 mention à vérifier · lecture interrompue à 35 %")).toBeVisible();
+    expect(screen.getByRole("button", { name: "VANNE EF DN20" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Réessayer" })).toBeVisible();
+    rerender(<Review plan={{ ...plan, page: 2 }} target={targetFor(2)} />);
+    fireEvent.change(field, { target: { value: "ROBINET" } });
+    expect(await screen.findByText("Aucun résultat pour l’instant")).toBeVisible();
+    expect(screen.getByText("2 feuilles lues · 1 scan lu en partie")).toBeVisible();
+    fireEvent.change(field, { target: { value: "VANNE" } });
+    expect(await screen.findByText("Scan lu en partie")).toBeVisible();
   });
 });
 
@@ -390,7 +459,7 @@ describe("recherche libre sur une image", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Lire le scan" }));
     fireEvent.click(await screen.findByRole("button", { name: "Réessayer" }));
     await vi.waitFor(() => expect(readTradeScan).toHaveBeenCalledTimes(2));
-    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    fireEvent.click(screen.getByRole("button", { name: "Arrêter" }));
     expect(vi.mocked(readTradeScan).mock.calls[1][2].aborted).toBe(true);
     fireEvent.click(await screen.findByRole("button", { name: "Lire le scan" }));
     await vi.waitFor(() => expect(readTradeScan).toHaveBeenCalledTimes(3));

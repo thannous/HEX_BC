@@ -1,4 +1,5 @@
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+import { PLAN_WORD_CONFIDENCE } from "@/lib/imports/pdf-zone-reader-ocr-models";
 import { readPlanTexts } from "./plan-pdf-client";
 import { proposeSheetZones } from "./propose-sheet-zones";
 
@@ -34,7 +35,7 @@ export async function readSheetZones(page: PDFPageProxy, canvas: HTMLCanvasEleme
   signal.throwIfAborted();
   const { tokens, width, height } = await readPlanSheetImage(page, signal);
   const sx = size.width / width, sy = size.height / height;
-  return proposeSheetZones(raster, size, tokens.filter(t => !t.clipped && (t.confidence ?? 0) >= .85).map(t => ({
+  return proposeSheetZones(raster, size, tokens.filter(t => !t.clipped && (t.confidence ?? 0) >= PLAN_WORD_CONFIDENCE).map(t => ({
     str: t.str, x: t.x * sx, y: t.y * sy, width: t.w * sx, height: t.h * sy, angle: 0,
   })));
 }

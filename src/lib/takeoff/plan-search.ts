@@ -91,11 +91,12 @@ const cells = (box: Box, margin: number) => {
   return keys;
 };
 
-/** Reads a sheet's text layer once; every search of the sheet then reads this index. */
-export function indexPlanSheet(sheetId: string, texts: readonly VectorText[], size: { width: number; height: number }): PlanSearchSheetIndex {
+/** Reads a sheet's text layer once; every search of the sheet then reads this index. A text without an `id` is known by its place. */
+export function indexPlanSheet(sheetId: string, texts: readonly (VectorText & { id?: number })[], size: { width: number; height: number }): PlanSearchSheetIndex {
   const pieces: Piece[] = [];
-  for (let id = 0; id < texts.length; id++) {
-    const text = texts[id];
+  for (let place = 0; place < texts.length; place++) {
+    const text = texts[place];
+    const { id = place } = text;
     const compact = compactSearchText(text.str);
     if (!compact) continue;
     const label = text.str.trim();

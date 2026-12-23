@@ -9,8 +9,8 @@ import { DetectionService } from "ppu-paddle-ocr/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { readDpgfZoneTable, type ZoneToken } from "./pdf-zone-reader-layout";
-import { readDpgfZoneImage, type OcrReply, type OcrRequest } from "./pdf-zone-reader-ocr";
-import { cutTextMap } from "./pdf-zone-reader-ocr-map";
+import { openPlanPartReader, planSheetParts, readDpgfZoneImage, type OcrReply, type OcrRequest } from "./pdf-zone-reader-ocr";
+import { cutTextMap, foundOrFailed } from "./pdf-zone-reader-ocr-map";
 import { loneMinuses } from "./pdf-zone-reader-ocr-minus";
 import { OCR_BOX_PADDING, OCR_MODELS } from "./pdf-zone-reader-ocr-models";
 
@@ -55,6 +55,22 @@ describe("the OCR models", () => {
     } finally {
       await session.release();
     }
+  });
+});
+
+describe("foundOrFailed", () => {
+  it("tells a failure the OCR library only logs from an image without text", async () => {
+    setPlatform({ createCanvas: (width: number, height: number) => createCanvas(width, height),
+      isCanvas: (value: unknown) => value instanceof Canvas } as never);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const detector = (run: () => Promise<unknown>) => new DetectionService({ outputNames: ["map"], run } as never, { ...OCR_BOX_PADDING, maxSideLength: 4096 });
+    const exhausted = detector(async () => { throw new Error("out of memory"); });
+    await expect(exhausted.run(createCanvas(64, 64) as never)).resolves.toEqual([]);
+    await expect(foundOrFailed(() => exhausted.run(createCanvas(64, 64) as never))).rejects.toThrow("out of memory");
+    const blank = detector(async () => ({ map: { data: new Float32Array(64 * 64) } }));
+    await expect(foundOrFailed(() => blank.run(createCanvas(64, 64) as never))).resolves.toEqual([]);
+    expect(console.error).toBe(log);
+    log.mockRestore();
   });
 });
 
@@ -121,5 +137,60 @@ describe("readDpgfZoneImage", () => {
     expect(asked?.content).toBe("price-table");
     expect(tokens.map(({ x, w }) => [x, w].map(Math.round))).toEqual(words.map(({ x, w }) => [x, w].map(Math.round)));
     expect(readDpgfZoneTable(tokens, { left: 0, right: 720 })).toEqual({ headers: rows[0], rows: [["1", "Tube cuivre Ø 16", ...rows[1].slice(2)]] });
+  });
+});
+
+describe("the parts of a plan sheet", () => {
+  it("covers a large sheet at the resolution of a plan scanner, and leaves one image to a sheet it is enough for", () => {
+    expect(planSheetParts({ width: 1191, height: 842 })).toEqual([]);
+    const a0 = { width: 3370, height: 2384 };
+    const parts = planSheetParts(a0);
+    expect(parts).toHaveLength(20);
+    expect(parts[0]).toMatchObject({ left: 0, top: 0 });
+    expect(parts.at(-1)).toMatchObject({ right: a0.width, bottom: a0.height });
+    // Neighbours share at least 24 mm: a label not longer than that is whole in one of them.
+    for (const [i, { left, top, right, bottom }] of parts.entries()) {
+      expect(Math.max(right - left, bottom - top) * 200 / 72).toBeCloseTo(2048);
+      if (i % 5) expect(parts[i - 1].right - left).toBeGreaterThanOrEqual(68);
+      if (i >= 5) expect(parts[i - 5].bottom - top).toBeGreaterThanOrEqual(68);
+    }
+    expect(planSheetParts({ width: 5000, height: 600 }).every(({ top, bottom }) => top === 0 && bottom === 600)).toBe(true);
+  });
+
+  it("fail at once when the worker cannot load, not at the end of the delay", async () => {
+    vi.stubGlobal("document", { createElement: () => createCanvas(1, 1) });
+    vi.stubGlobal("Worker", class {
+      onerror?: (event: { message: string }) => void;
+      constructor() { queueMicrotask(() => this.onerror?.({ message: "introuvable" })); }
+      terminate() {}
+      postMessage() {}
+    });
+    const page = { getViewport: () => ({}), render: () => ({ promise: Promise.resolve(), cancel() {} }) } as unknown as PDFPageProxy;
+    const reader = openPlanPartReader(page, new AbortController().signal);
+    await expect(reader.read({ left: 0, top: 0, right: 720, bottom: 720 })).rejects.toThrow("introuvable");
+    reader.close();
+  });
+
+  it("are read by one worker, at 200 dpi, their words given back in the page's points", async () => {
+    const asked: OcrRequest[] = [];
+    let workers = 0;
+    vi.stubGlobal("document", { createElement: () => createCanvas(1, 1) });
+    vi.stubGlobal("Worker", class {
+      onmessage!: (message: { data: OcrReply }) => void;
+      constructor() { workers++; }
+      terminate() {}
+      postMessage(request: OcrRequest) {
+        asked.push(request);
+        this.onmessage({ data: { tokens: [{ str: "EU", x: 200, y: 100, w: 50, h: 25, confidence: 0.95 }] } });
+      }
+    });
+    const page = { getViewport: () => ({}), render: () => ({ promise: Promise.resolve(), cancel() {} }) } as unknown as PDFPageProxy;
+    const reader = openPlanPartReader(page, new AbortController().signal);
+    const part = { left: 720, top: 360, right: 1440, bottom: 1080 };
+    expect(await reader.read(part)).toMatchObject([{ str: "EU", x: 792, y: 396, w: 18, h: 9 }]);
+    await reader.read({ ...part, left: 0, right: 720 });
+    reader.close();
+    expect(workers).toBe(1);
+    expect(asked.map(({ width, height, content }) => [width, height, content])).toEqual([[2000, 2000, "plan"], [2000, 2000, "plan"]]);
   });
 });

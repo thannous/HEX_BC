@@ -1,5 +1,7 @@
 import type { PDFPageProxy } from "pdfjs-dist";
-import type { readPlanSheetImage } from "@/lib/imports/pdf-zone-reader-ocr";
+import type { ZoneToken } from "@/lib/imports/pdf-zone-reader-layout";
+import type { planSheetParts, readPlanSheetImage } from "@/lib/imports/pdf-zone-reader-ocr";
+import type { Point } from "./vectors/geometry";
 
 type SheetImage = Awaited<ReturnType<typeof readPlanSheetImage>>;
 type ContentHash = () => Promise<string>;
@@ -57,7 +59,7 @@ async function recognize(page: PDFPageProxy, signal: AbortSignal) {
   return readPlanSheetImage(page, signal);
 }
 
-/** Share only the unfiltered tokens. Each tool applies its own confidence,
+/** Share only the unfiltered tokens of the sheet in one image. Each tool applies its own confidence,
  * geometry and corroboration checks, and retains its own user decisions. */
 export async function readSheetOcr(page: PDFPageProxy, signal: AbortSignal, contentHash?: ContentHash): Promise<SheetImage> {
   signal.throwIfAborted();
@@ -91,4 +93,90 @@ export async function readSheetOcr(page: PDFPageProxy, signal: AbortSignal, cont
       job.controller.abort();
     }
   });
+}
+
+type Part = ReturnType<typeof planSheetParts>[number];
+/** `id` stays the same while more parts are read; without it, the word's place in the list does. */
+type SheetWord = ZoneToken & { id?: number };
+/** What was read of a sheet so far: its words in the page's points, and the share of its parts read, 1 once whole. */
+export type SheetText = Omit<SheetImage, "tokens"> & { tokens: SheetWord[]; share: number };
+type Watch = { near?: () => Point | null; onRead?: (text: SheetText) => void };
+
+// The parts already read of the sheets consulted last, so that a reading stopped goes on where it was.
+const partsRead = new Map<string, Map<number, SheetWord[]>>();
+/** More than the words of any part. */
+const PART_IDS = 100_000;
+
+function partsOf(key: string) {
+  const read = partsRead.get(key) ?? new Map<number, SheetWord[]>();
+  partsRead.delete(key);
+  if (partsRead.size >= 4) partsRead.delete(partsRead.keys().next().value!);
+  partsRead.set(key, read);
+  return read;
+}
+
+/**
+ * Two parts share a strip of the sheet. Of a word read in both, keep the reading that is whole, then the longer one. A
+ * reading that goes on past the words kept has more to say (« BÉTON ARMÉ », cut, after « MUR BÉTON »): it stays.
+ */
+export function joinParts(parts: Iterable<readonly SheetWord[]>): SheetWord[] {
+  const words = [...parts].flatMap((tokens, part) => tokens.map((word) => ({ word, part, area: word.w * word.h })))
+    .sort((a, b) => Number(a.word.clipped ?? false) - Number(b.word.clipped ?? false) || b.area - a.area);
+  const kept: typeof words = [];
+  for (const candidate of words) {
+    const { word: a } = candidate;
+    const known = kept.reduce((sum, { word: b, part }) => part === candidate.part ? sum : sum
+      + Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y, b.y) - Math.max(a.y - a.h, b.y - b.h)), 0);
+    if (known < 0.7 * candidate.area) kept.push(candidate);
+  }
+  return kept.map(({ word }) => word);
+}
+
+const distance = ({ left, top, right, bottom }: Part, { x, y }: Point) => Math.hypot((left + right) / 2 - x, (top + bottom) / 2 - y);
+
+/** Each reader keeps one core and 1.5 GB busy: two at once, half the time, where the computer has plenty of both. */
+function partReaders() {
+  const { hardwareConcurrency = 1, deviceMemory = 8 } = navigator as Navigator & { deviceMemory?: number };
+  return hardwareConcurrency >= 8 && deviceMemory >= 8 ? 2 : 1;
+}
+
+/**
+ * The words of a sheet, small ones included. A large sheet is read part by part, at a resolution where its small letters
+ * can be read: first what the member looks at (`near`, in the page's points, asked again before each part), then further
+ * away, each part told to `onRead`. That takes minutes. Cancelled, the parts read are kept for the next time.
+ */
+export async function readSheetText(page: PDFPageProxy, signal: AbortSignal, contentHash?: ContentHash, { near, onRead }: Watch = {}): Promise<SheetText> {
+  signal.throwIfAborted();
+  const { openPlanPartReader, planSheetParts } = await import("@/lib/imports/pdf-zone-reader-ocr");
+  const { width, height } = page.getViewport({ scale: 1 });
+  const parts = planSheetParts({ width, height });
+  if (!parts.length) return { ...await readSheetOcr(page, signal, contentHash), share: 1 };
+  const digest = contentHash ? await consume(documentHash(contentHash), signal) : null;
+  signal.throwIfAborted();
+  const read = partsOf(sheetKey(page, digest));
+  const text = (): SheetText => ({ width, height, zoom: 1, tokens: joinParts(read.values()), share: read.size / parts.length });
+  if (read.size === parts.length) return text();
+  if (read.size) onRead?.(text());
+  const left = new Set([...parts.keys()].filter((part) => !read.has(part)));
+  const failure = new AbortController();
+  const until = AbortSignal.any([signal, failure.signal]);
+  const readOn = async () => {
+    const reader = openPlanPartReader(page, until);
+    while (left.size) {
+      const from = near?.() ?? { x: 0, y: 0 };
+      const next = [...left].reduce((a, b) => distance(parts[b], from) < distance(parts[a], from) ? b : a);
+      left.delete(next);
+      read.set(next, (await reader.read(parts[next])).map((word, i) => ({ ...word, id: next * PART_IDS + i })));
+      signal.throwIfAborted();
+      if (read.size < parts.length) onRead?.(text());
+    }
+    reader.close();
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(partReaders(), left.size) }, readOn));
+  } catch (error) {
+    failure.abort(error);
+    throw error;
+  }
+  return text();
 }

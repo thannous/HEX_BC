@@ -26,7 +26,8 @@ const seconds = (ms: number) => (ms / 1000).toLocaleString("fr-FR", { maximumFra
 export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, current, index, sheets, go, step, back, blocked = null,
   field = true, imageSearch, openDefinitions }: {
   openDefinitions?: () => void;
-  imageSearch?: { current: string; read: ReadonlyMap<string, unknown>; action: ReactNode };
+  /** `read`: the share read of each scan, 1 once whole. */
+  imageSearch?: { current: string; read: ReadonlyMap<string, number>; action: ReactNode };
   inputRef: RefObject<HTMLInputElement | null>;
   query: string;
   setQuery: (value: string) => void;
@@ -44,7 +45,10 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
 }) {
   const read = index.indexes.size + index.failed.size;
   const searched = compactSearchText(query).length >= PLAN_SEARCH_MIN_LENGTH;
-  const scanCount = imageSearch?.read.size ?? 0;
+  const scans = [...imageSearch?.read ?? []], unfinished = scans.some(([, share]) => share < 1);
+  // The open page says itself how far its scan is read.
+  const others = scans.filter(([id]) => !(imageSearch?.action && id === imageSearch.current));
+  const scanCount = others.length, partly = others.filter(([, share]) => share < 1).length;
   // A scan has its own action or a labelled result. Keep the warning when
   // recognition returned nothing, without timing OCR with the PDF text clock.
   const reading = index.running || index.ms === null;
@@ -83,7 +87,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
           <Button size="xs" variant="outline" disabled={!reachable.length} onClick={() => step(1)}><ChevronDown aria-hidden="true" />Suivant</Button>
           <span className="text-xs text-muted-foreground" aria-live="polite">
             {!searched ? null : hits.length === 0 ? (index.running ? "Aucun résultat pour l’instant"
-              : imageSearch?.action ? "Aucun résultat dans le texte" : "Aucun résultat")
+              : unfinished ? "Aucun résultat pour l’instant" : imageSearch?.action ? "Aucun résultat dans le texte" : "Aucun résultat")
               : position ? `Résultat ${COUNT_FORMAT.format(position)} / ${COUNT_FORMAT.format(hits.length)}`
                 : `${plural(hits.length, "résultat")} sur ${plural(groups.length, "feuille")}`}
           </span>
@@ -98,7 +102,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
       {showSummary && !back?.hint && (reading || !openDefinitions) && <p className="text-xs text-muted-foreground" role="status">
         {index.running || index.ms === null
           ? `Lecture du texte des plans… ${COUNT_FORMAT.format(read)} / ${plural(index.total, "feuille")}`
-          : scanCount ? `${plural(index.total, "feuille")} lue${index.total > 1 ? "s" : ""} · ${plural(scanCount, "scan")} à vérifier`
+          : scanCount ? `${plural(index.total, "feuille")} lue${index.total > 1 ? "s" : ""} · ${partly ? `${plural(partly, "scan")} lu${partly > 1 ? "s" : ""} en partie` : `${plural(scanCount, "scan")} à vérifier`}`
           : `${plural(index.total, "feuille")} lue${index.total > 1 ? "s" : ""} en ${seconds(index.ms)} s`}
       </p>}
       {imageSearch?.action}
@@ -118,7 +122,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
         <section key={sheet.id} aria-label={sheet.name} className="flex flex-col gap-1">
           <h3 className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
             <span className="min-w-0 break-words">{sheet.name}</span>
-            {scan && <span className="text-xs font-normal text-muted-foreground">Scan à vérifier</span>}
+            {scan && <span className="text-xs font-normal text-muted-foreground">{(imageSearch?.read.get(sheet.id) ?? 1) < 1 ? "Scan lu en partie" : "Scan à vérifier"}</span>}
             {sheet.level && <span className="text-xs font-normal text-muted-foreground">Niveau {sheet.level}</span>}
             {(!back?.hint || sheetHits.length > 1) && <span className="text-xs font-normal text-muted-foreground">{plural(sheetHits.length, "résultat")}</span>}
           </h3>

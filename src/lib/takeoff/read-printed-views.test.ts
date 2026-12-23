@@ -13,7 +13,7 @@ const { ocr, ops } = vi.hoisted(() => ({
   },
 }));
 vi.mock("pdfjs-dist", () => ({ OPS: ops }));
-vi.mock("@/lib/imports/pdf-zone-reader-ocr", () => ({ readPlanSheetImage: ocr }));
+vi.mock("@/lib/imports/pdf-zone-reader-ocr", () => ({ readPlanSheetImage: ocr, planSheetParts: () => [], openPlanPartReader: vi.fn() }));
 
 const width = 400, height = 220;
 const word = (str: string, y: number) => ({
