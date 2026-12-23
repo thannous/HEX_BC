@@ -81,6 +81,14 @@ function solveMatching(edges: Edge[][], rightCount: number, exclude: Exclusion =
   };
 }
 
+/** The same matching for any distance: null where the two cannot be the same. */
+export function matchWithin(leftCount: number, rightCount: number, distanceOf: (i: number, j: number) => number | null): Pair[] {
+  const bytes = new DataView(new ArrayBuffer(8));
+  const edges = Array.from({ length: leftCount }, (_, i) => Array.from({ length: rightCount }, (_, j) => ({ j, apart: distanceOf(i, j) }))
+    .flatMap(({ j, apart }) => (apart === null ? [] : [{ j, cost: distanceUnits(apart, bytes) }])));
+  return solveMatching(edges, rightCount).pairs;
+}
+
 export function matchPoints(left: Location[], right: Location[], radius: number): Pair[] {
   return solveMatching(matchingEdges(left, right, radius), right.length).pairs;
 }
