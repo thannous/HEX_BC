@@ -847,7 +847,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     surfaceArea={surfaces.reduce((total, item) => total + (item.geometry.area_m2 ?? 0), 0)} sources={sources} hidden={hidden}
     disabled={trace.active} toggle={toggle} surfacesName={SURFACES} surfaceColor={SURFACE_COLOR} atelier={atelier} />;
   // The workshop chooses the page in its toolbar and says the scale in a note over the plan.
-  const scaleWarning = scaleStatus === "unverified" ? unverifiedScaleWarning(Boolean(calibration), pageScale?.reason) : null;
+  const scaleWarning = scaleStatus === "unverified" ? unverifiedScaleWarning(Boolean(calibration), pageScale) : null;
   const pageIndex = reading?.pages.findIndex((entry) => entry.id === pageId) ?? -1;
   const settings = reading && <>
     {page && <MeasuredPlanTools key={"tools-"+page.id} page={page} jobId={jobId} readOnly={readOnly}/>}
@@ -925,7 +925,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     {pageScale?.zones && <section aria-label="Échelles des zones" className="grid gap-1 text-xs">
       {pageScale.zones.map((part, i) => <p key={i}>
         <strong>{part.title} · 1/{formatDenominator(part.denominator)}</strong>{" · "}
-        {part.status === "verified" ? `cote vérifiée (${part.cotes[0]?.value_m.toLocaleString("fr-FR")} m)`
+        {part.status === "verified" ? part.cotes.length ? `cote vérifiée (${part.cotes[0].value_m.toLocaleString("fr-FR")} m)` : "échelle donnée par le fichier"
           : part.status === "dimension_mismatch" ? "cote contradictoire, longueurs écartées" : "cote manquante, longueurs écartées"}
       </p>)}
       {pageScale.crossings && pageScale.crossings.paths > 0 && <>

@@ -21,6 +21,7 @@ import {
   type WorkspacePanelControl,
   type WorkspaceToolbarOption,
 } from "@/components/workspace";
+import { planTraceRatio } from "@/lib/takeoff/plan-traces/scale";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
 import styles from "../AtelierTypography.module.css";
@@ -31,6 +32,7 @@ import type { AtelierPanelName, AtelierPanels } from "../atelier/atelier-layout"
 // picked element and the workshop's toolbar.
 
 type VectorItem = TakeoffVectorReadingResponse["pages"][number]["items"][number];
+type VectorScale = TakeoffVectorReadingResponse["pages"][number]["reading"]["scale"];
 /** A network's toggle: its family, length and colour; `subNetworks`, the lengths of the sub-networks its labels print, if any. */
 export type VectorNetwork = { name: string; length: number; color: string; subNetworks?: string | null };
 
@@ -53,7 +55,11 @@ export type WorkshopPanel = {
 
 /** Why the page's scale is not verified, in one sentence: what the member reads over the plan, or in the review's
  *  settings. */
-export function unverifiedScaleWarning(calibrated: boolean, reason: string | null | undefined): string {
+export function unverifiedScaleWarning(calibrated: boolean, scale: Pick<VectorScale, "reason" | "cartouche" | "view"> | null | undefined): string {
+  const reason = scale?.reason;
+  if (!calibrated && reason === "view_scale_differs" && scale?.cartouche && scale.view) {
+    return `Le cartouche indique ${planTraceRatio(scale.cartouche.denominator)}, mais le plan est dessiné au ${planTraceRatio(scale.view.denominator)} : calibrez sur une cote pour obtenir les longueurs.`;
+  }
   if (!calibrated) return `Échelle non vérifiée (${reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.`;
   return reason === "ambiguous_scale" ? "Le détail ne possède pas de cadre d’échelle vérifiable. Les longueurs sont écartées."
     : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue.";

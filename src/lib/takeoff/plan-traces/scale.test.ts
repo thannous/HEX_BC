@@ -96,6 +96,7 @@ describe("every refusal says what to do", () => {
     expect(answer({ ...unverified, reason: "no_dimension_format_unknown" }, run([1, 1], [100, 1])))
       .toMatchObject({ sentence: "Échelle non vérifiée : posez-la sur une cote connue." });
     expect(answer({ ...unverified, reason: "dimension_mismatch" }, run([1, 1], [100, 1]))).toMatchObject({ sentence: SAYS.dimension_mismatch });
+    expect(answer({ ...unverified, reason: "view_scale_differs" }, run([1, 1], [100, 1]))).toMatchObject({ sentence: SAYS.view_scale_differs });
     expect(answer({ ...unverified, reason: "ambiguous_scale" }, run([1, 1], [100, 1]))).toMatchObject({ sentence: SAYS.ambiguous_scale });
   });
 
@@ -265,6 +266,7 @@ describe("the cartouche's ratio posed as the page's hand scale", () => {
     expect(cartoucheHandScale({ ...unverified, reason: "ambiguous_scale" }, size)).toBeNull();
     expect(cartoucheHandScale(zoned, size)).toBeNull();
     expect(cartoucheHandScale({ ...unverified, reason: "dimension_mismatch" }, size)).toBeNull();
+    expect(cartoucheHandScale({ ...unverified, reason: "view_scale_differs", view: { denominator: 51 } }, size)).toBeNull();
     expect(cartoucheHandScale({ ...calibrated([check([100, 100, 600, 500], true)]), cartouche: base.cartouche }, size)).toBeNull();
     expect(cartoucheHandScale({ ...calibrated([check(null, false)], false), cartouche: base.cartouche }, size)).toBeNull();
     expect(cartoucheHandScale({ ...calibrated([check([300, 150, 350, 250], false)], false), cartouche: base.cartouche }, size)).toBeNull();

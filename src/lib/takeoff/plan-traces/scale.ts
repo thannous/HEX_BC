@@ -37,6 +37,7 @@ export const PLAN_TRACE_SCALE_REFUSALS = {
   no_scale: "Aucune échelle lue sur cette page : posez l’échelle à la main sur une cote connue.",
   unverified: "Échelle non vérifiée : posez-la sur une cote connue.",
   dimension_mismatch: "Une cote contredit l’échelle du cartouche : posez l’échelle à la main sur une cote connue.",
+  view_scale_differs: "Le plan est dessiné à une autre échelle que celle du cartouche : posez l’échelle à la main sur une cote connue.",
   format_only: "L’échelle du cartouche n’est contrôlée par aucune cote : posez-la sur une cote connue avant de mesurer une longueur.",
   ambiguous_scale: "Cette page porte plusieurs échelles sans cadre de détail reconnu : calibrez la zone de ce tracé sur une cote connue.",
   crosses_zones: "Ce tracé traverse deux zones d’échelles différentes : mesurez chaque portion dans sa zone.",
@@ -119,14 +120,14 @@ export function planTraceRatio(denominator: number) {
  * The title block's ratio offered as the page's hand scale, in one gesture, where the reading left it unchecked: its
  * denominator, its words and the hand scale that carries it (handScaleForDenominator); null where it must not be offered.
  * Never on a page known to carry several scales (zoned, ambiguous: one ratio is not the sheet's), nor where a dimension
- * contradicts it (dimension_mismatch), nor on a calibrated page at all: its calibration is the page's scale, checked
+ * or its own view contradicts it (dimension_mismatch, view_scale_differs), nor on a calibrated page at all: its calibration is the page's scale, checked
  * or to be corrected, and a ratio posed for the whole sheet would override it outside its checked zones (a calibration
  * whose several scales are not said, at another denominator, included). Nor without a cartouche ratio. Whether the
  * page needs a scale at all is the caller's (handScaleOffer « none »).
  */
 export function cartoucheHandScale(scale: PageScale | null, size: PlanPageSize): RatioHandScale | null {
   const denominator = scale?.cartouche?.denominator;
-  if (!scale || !denominator || severalScales(scale) || scale.reason === "dimension_mismatch" || scale.calibration) return null;
+  if (!scale || !denominator || severalScales(scale) || scale.reason === "dimension_mismatch" || scale.reason === "view_scale_differs" || scale.calibration) return null;
   return ratioHandScale(denominator, size);
 }
 
@@ -213,7 +214,7 @@ function pageScaleFor(scale: PageScale, shape: PlanTraceMeasureShape, size: Plan
     const contradicted = activeCalibrationChecks(scale.calibration?.checks).some((check) => !check.comparison.consistent && !check.zone);
     if (contradicted) return refuse("page_contradicted");
     if (scale.reason === "ambiguous_scale") return refuse("ambiguous_scale");
-    if (scale.reason === "dimension_mismatch") return refuse("dimension_mismatch");
+    if (scale.reason === "dimension_mismatch" || scale.reason === "view_scale_differs") return refuse(scale.reason);
     if (scale.reason === "no_scale") return refuse("no_scale");
     return refuse("unverified");
   }

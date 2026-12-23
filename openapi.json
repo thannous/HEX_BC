@@ -76145,6 +76145,19 @@
                               ],
                               "additionalProperties": false
                             },
+                            "view": {
+                              "type": "object",
+                              "properties": {
+                                "denominator": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                }
+                              },
+                              "required": [
+                                "denominator"
+                              ],
+                              "additionalProperties": false
+                            },
                             "format": {
                               "type": "object",
                               "properties": {
@@ -77526,6 +77539,19 @@
                                 "required": [
                                   "matched",
                                   "labels"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "view": {
+                                "type": "object",
+                                "properties": {
+                                  "denominator": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  }
+                                },
+                                "required": [
+                                  "denominator"
                                 ],
                                 "additionalProperties": false
                               },
@@ -79219,6 +79245,19 @@
                                 "required": [
                                   "matched",
                                   "labels"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "view": {
+                                "type": "object",
+                                "properties": {
+                                  "denominator": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  }
+                                },
+                                "required": [
+                                  "denominator"
                                 ],
                                 "additionalProperties": false
                               },
@@ -176560,6 +176599,19 @@
                               "required": [
                                 "matched",
                                 "labels"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "view": {
+                              "type": "object",
+                              "properties": {
+                                "denominator": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                }
+                              },
+                              "required": [
+                                "denominator"
                               ],
                               "additionalProperties": false
                             },

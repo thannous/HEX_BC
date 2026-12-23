@@ -47,6 +47,8 @@ import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 // - Pipes (rule 9): without a dimension that checks it, the labels of the pipes prove the scale when the edges they
 //   point at are, at that scale and no other, as far apart as the diameters they print (tubes/scale-proof.ts):
 //   most of them must agree, and their mean width match it closely, or the sheet was printed « to fit ».
+// - View (rule 10): the frame a PDF printed by AutoCAD keeps of each view verifies the printed scale, or contradicts it
+//   (view-scale.ts).
 // - Status: « calibrated » with a page calibration unless a separate cote
 //   contradicts it; « unverified » without cartouche scale, with
 //   an ambiguous one, or with any inconsistent cote; « verified » with at
@@ -58,7 +60,9 @@ import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 // 3 (TI-750): a graduated scale bar checks the scale, graduation by graduation, instead of failing it.
 // 8: an oblique tick may consist of two strokes meeting exactly on the dimension.
 // 9: a page drawing its pipes at their true width proves its scale by the diameters its labels print.
-export const SCALE_RULE_VERSION = 9;
+// 10: the frame of a view in a PDF printed by AutoCAD verifies the printed scale, contradicts it, or separates the views of
+// a page printing several (view-scale.ts).
+export const SCALE_RULE_VERSION = 10;
 export const COTE_RELATIVE_TOLERANCE = 0.02;
 /** Past this ratio between drawn length and value, a numeric text by a line is not read as a cote. */
 export const COTE_PLAUSIBLE_RATIO = 4;
@@ -101,7 +105,7 @@ export function excludedScaleView(zones: readonly ScaleZone[] | undefined, index
 }
 export const CROSSING_PREVIEW_LIMIT = 80;
 export type ScaleReason =
-  | "no_scale" | "ambiguous_scale" | "dimension_mismatch" | "no_dimension_format_differs" | "no_dimension_format_unknown" | null;
+  | "no_scale" | "ambiguous_scale" | "dimension_mismatch" | "no_dimension_format_differs" | "no_dimension_format_unknown" | "view_scale_differs" | null;
 
 export type PageScale = {
   zones?: ScaleZone[];
@@ -118,6 +122,8 @@ export type PageScale = {
   calibration: { denominator: number; source: string; reference_span_pt?: number; reference_line?: [Point, Point]; multiple_scales: boolean } | null;
   /** Labels whose pipe is as wide as they print at this scale, when they prove it (tubes/scale-proof.ts), of those pointing at one. */
   pipes?: { matched: number; labels: number };
+  /** The scale the file draws the main view at, when it says so (view-scale.ts). */
+  view?: { denominator: number };
 };
 
 /** Pipes as wide as they print, for each number read as a dimension that says otherwise, before the pipes decide. */
@@ -128,7 +134,7 @@ const PIPES_PER_MISMATCH = 10;
  * dimension, unless many more pipes agree with the printed scale: a lone number beside a tick is then no dimension.
  */
 export function scaleProvenByPipes(scale: PageScale, prove: (printed: number | null) => { denominator: number; matched: number; labels: number } | null): PageScale {
-  if (scale.status !== "unverified" || scale.calibration || scale.reason === "ambiguous_scale") return scale;
+  if (scale.status !== "unverified" || scale.calibration || scale.reason === "ambiguous_scale" || scale.reason === "view_scale_differs") return scale;
   const proof = prove(scale.cartouche?.denominator ?? null);
   if (!proof || proof.matched < PIPES_PER_MISMATCH * scale.cotes.filter(({ consistent }) => !consistent).length) return scale;
   return { ...scale, status: "verified", reason: null, denominator: proof.denominator, pipes: { matched: proof.matched, labels: proof.labels } };

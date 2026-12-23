@@ -8,6 +8,7 @@ import { drawingFrames, measureNetworks, type NetworkMeasure } from "./measure";
 import { buildPageModel, type PageModel } from "./page-model";
 import { cartoucheScale, CROSSING_PREVIEW_LIMIT, findCotes, OUTSIDE_REVIEWED_FRAMES, reviewedZoneTitle, SCALE_ZONE_LIMIT, type PageScale, type ScaleZone } from "./scale";
 import { readRoomSurfaces, type RoomSurface } from "./surfaces";
+import { zonesOfViews } from "./view-scale";
 
 export const DETAIL_TITLE = /^\s*(?:d[ée]tail|agrandissement|enlarged\s+(?:view|plan))\b/iu;
 
@@ -72,7 +73,7 @@ export function measureAtLocalScales(input: {
 }): { scale: PageScale; networks: NetworkMeasure; surfaces?: RoomSurface[]; toReview?: number } | null {
   const { model, classes } = input;
   if (!input.sheet && input.scale.reason !== "ambiguous_scale" && !input.scale.calibration?.multiple_scales) return null;
-  const zones = input.sheet ? reviewedScaleZones(input.sheet, model.extraction, input.index) : readZones(model, classes, input.index);
+  const zones = input.sheet ? reviewedScaleZones(input.sheet, model.extraction, input.index) : zonesOfViews(input.scale, model.extraction) ?? readZones(model, classes, input.index);
   if (!zones) return null;
   const frames = zones.flatMap(zone => zone.bounds_pt ? [zone.bounds_pt] : []);
   const paths: VectorPageExtraction["paths"][] = zones.map(() => []);

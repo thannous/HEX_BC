@@ -14,6 +14,7 @@ import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfac
 import type { ZoneSheet } from "../sheet-zones";
 import { DETAIL_TITLE, measureAtLocalScales, reviewedScaleZones } from "@/lib/takeoff/vectors/scale-regions";
 import { provePageScale } from "@/lib/takeoff/vectors/tubes/scale-proof";
+import { scaleOfViews } from "@/lib/takeoff/vectors/view-scale";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // The vector reading of one page (TI-662 steps 1 to 4):
@@ -61,7 +62,8 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // (page-images.ts isScannedPage); EUH joins the networks; a legend in columns wins over the codes printed along the pipes,
 // and a lone code row no longer adds its colour to a network it names (legend rule 7).
 // 37: pumped waste water (EUR) joins the networks, and « REC » is the return of the hot water where its page bears it out
-// (page-codes.ts); a pipe is measured to the axis of its riser and of the pipe it leaves (measure rule 27).
+// (page-codes.ts); a pipe is measured to the axis of its riser and of the pipe it leaves (measure rule 27);
+// the stroke texts and the view frames of a PDF printed by AutoCAD are read (cad-page.ts), the frames checking the scale.
 export const VECTOR_READING_VERSION = 37;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
@@ -151,8 +153,9 @@ export function compareNetworkReadings(model: PageModel, calibration: PageCalibr
 function pageContext(model: PageModel, options: ReadOptions, index: () => SegmentGrid) {
   const { extraction } = model;
   const mode: VectorPageReading["mode"] = isScannedPage(extraction) ? "raster" : extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null) ? "layers" : "colours";
-  const pageScale = readPageScale({ texts: extraction.texts, get index() { return index(); },
+  const printedScale = readPageScale({ texts: extraction.texts, get index() { return index(); },
     width: extraction.width, height: extraction.height, calibration: options.sheet ? null : options.calibration ?? null });
+  const pageScale = options.sheet || mode === "raster" ? printedScale : scaleOfViews(printedScale, extraction, index);
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] };
   // The legend's own codes are not pipe labels.
   const mergedLines = mode === "raster" ? undefined : mergeTextLines(extraction.texts);

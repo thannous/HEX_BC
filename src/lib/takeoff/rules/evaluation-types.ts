@@ -19,7 +19,7 @@ export type RulePage = {
   zone: string | null;
   /** The page's vector scale (TI-662), or null when no vector reading of the page exists. */
   scale: { status: "verified" | "format" | "calibrated" | "unverified" | "zoned"; reason: string | null;
-    zones?: readonly { denominator: number; status: string }[];
+    zones?: readonly { denominator: number; status: string; cotes?: readonly unknown[] }[];
     calibration?: { denominator: number; checks?: readonly CalibrationCheck[] } | null } | null;
   /** Its scale denominator, when measurable: the band of its drawing sets the smallest duplicate (minCommonLength). */
   denominator?: number | null;

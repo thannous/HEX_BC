@@ -242,7 +242,7 @@ function scaleDimension(line: RuleLine, page: RulePage | undefined): TakeoffRule
   if (scale.status === "zoned") {
     const zone = line.geometry?.scale_zone === undefined ? undefined : scale.zones?.[line.geometry.scale_zone];
     return zone?.status === "verified" ? result("scale_dimension", "pass", "SCALE_DIMENSION_CONSISTENT",
-      "Une cote vérifie l’échelle de la zone contenant ce tracé.", { scale_reason: null }) : null;
+      zone.cotes?.length === 0 ? "Le fichier donne l’échelle de la zone contenant ce tracé." : "Une cote vérifie l’échelle de la zone contenant ce tracé.", { scale_reason: null }) : null;
   }
   return result("scale_dimension", "pass", "SCALE_DIMENSION_CONSISTENT",
     calibration ? "Aucune cote de contrôle applicable ne contredit la calibration." : "Aucune cote ne contredit l’échelle du cartouche.",

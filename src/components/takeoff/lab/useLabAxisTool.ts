@@ -34,6 +34,7 @@ export function scaleWarning(scale: LabVectorPage["scale"]) {
   switch (scale.reason) {
     case "no_dimension_format_differs": return "Le format du PDF diffère du cartouche. Vérifiez une cote avant de convertir les longueurs.";
     case "dimension_mismatch": return "Une cote contredit l’échelle. Vérifiez le dessin avant toute conversion.";
+    case "view_scale_differs": return "Le fichier dessine cette vue à une autre échelle que le cartouche. Vérifiez une cote avant de convertir les longueurs.";
     case "ambiguous_scale": return "Plusieurs échelles sont possibles. Vérifiez la zone du dessin.";
     default: return "Échelle non vérifiée. Repérez une cote lisible avant de convertir les longueurs.";
   }
