@@ -175,6 +175,12 @@ describe("company product reference naming", () => {
     expect(productReferenceNamingSchema.safeParse({ ...ENABLED, prefixes: {} }).success).toBe(false);
   });
 
+  it("reads the grade and the connection from the material before the designation", () => {
+    expect(proposeProductReference(ENABLED, {
+      designation: "Tube Inox 316L soudé", material: "Inox 304L serti", dimensions: "DN65 — 76,1x3",
+    })).toBe("TUB-304L-DN65-ST-E3");
+  });
+
   it("gives no reference longer than a reference field holds", () => {
     const long = withTube(`TUB-${Array.from({ length: 4 }, () => "ABCDEFGHIJKLMNOP").join("-")}-{dimension}-{matiere}`);
     expect(productReferenceNamingSchema.safeParse(long).success).toBe(true);
