@@ -7,7 +7,7 @@ import { mapSupabaseError, unprocessableEntity } from "@/lib/http/api-response";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
 import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import type { TakeoffRiskAlert } from "@/lib/takeoff/types";
-import { normalizeRiskAlertRow } from "@/lib/takeoff/risk-radar";
+import { ESTIMATE_RISK_ALERTS_SELECT, normalizeRiskAlertRow } from "@/lib/takeoff/risk-radar";
 import {
   buildDismissedOutlierFlagsByItemId,
   buildStaleSupplierPriceItemIds,
@@ -62,35 +62,6 @@ const ESTIMATE_RISK_VERSION_SELECT = [
   "total_ht_cents",
   "tax_rate_bp",
   "estimate_projects!inner(id, user_id, name, client_name)",
-].join(", ");
-const ESTIMATE_RISK_ALERTS_SELECT = [
-  "id",
-  "created_at",
-  "updated_at",
-  "tenant_id",
-  "project_id",
-  "version_id",
-  "takeoff_job_id",
-  "scope_type",
-  "scope_ref",
-  "scope_id",
-  "scope_label",
-  "cause_code",
-  "severity",
-  "status",
-  "risk_score",
-  "margin_bucket",
-  "line_id",
-  "lot_id",
-  "reason_labels",
-  "provenance",
-  "metadata",
-  "review_note",
-  "reviewed_at",
-  "reviewed_by",
-  "is_active",
-  "first_detected_at",
-  "last_detected_at",
 ].join(", ");
 function resolveEmbeddedProjectRecord(value: unknown) {
   if (Array.isArray(value)) {
