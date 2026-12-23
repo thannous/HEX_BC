@@ -4,7 +4,6 @@ import { STEPS } from "@/components/estimates/estimate-creation-wizard/shared";
 import { cn } from "@/lib/utils";
 import { CheckIcon } from "lucide-react";
 
-import "@/components/journey/journey.css";
 
 type StepIndicatorProps = {
   currentStep: number;

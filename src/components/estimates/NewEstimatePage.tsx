@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 
-import { cn } from "@/lib/utils";
 import reading from "./estimate-reading.module.css";
 
 import {
@@ -65,7 +64,7 @@ export function NewEstimatePage({
   const title = isExistingProject ? "Nouvelle version" : "Nouveau chiffrage";
 
   return (
-    <div className={cn(reading.page, reading.wizardPage)}>
+    <div className={reading.page}>
       <JourneyPageHead
         trail={[
           { label: "Affaires", href: "/dashboard/affaires" },

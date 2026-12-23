@@ -16,7 +16,6 @@ import { listEarlierTakeoffAnalyses } from "@/lib/takeoff/earlier-analysis-serve
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { QUANTITY_FORMAT as quantity } from "@/lib/format/fr";
 
-import "@/components/journey/journey.css";
 import "./review/takeoff-review-register.css";
 
 /**

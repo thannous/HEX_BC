@@ -3,7 +3,6 @@ import { ArrowRightIcon, XIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { NumberedItems } from "@/components/ui/numbered-items";
-import "@/components/journey/journey.css";
 import "./AffaireCreatedOnboardingBanner.css";
 
 type AffaireCreatedOnboardingBannerProps = {

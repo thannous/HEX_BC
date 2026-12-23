@@ -16,7 +16,6 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { StackedBar } from "@/components/ui/stacked-bar";
 import { StateSign } from "@/components/ui/state-sign";
 
-import "@/components/journey/journey.css";
 import "./review/takeoff-review-register.css";
 import "./review/takeoff-review-expert.css";
 

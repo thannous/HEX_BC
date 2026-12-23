@@ -4,7 +4,6 @@ import { ArrowRight, ChevronDown } from "lucide-react";
 
 import { PageHead, type PageHeadProps, type PageTrailItem } from "@/components/layout/page-head";
 
-import "./journey.css";
 
 /** Stage of the affaire journey a screen belongs to, as named on the hub. */
 export type JourneyStageLabel = "Cadrage" | "Étude" | "Remise" | "Achats";

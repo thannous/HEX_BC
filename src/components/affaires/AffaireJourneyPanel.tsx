@@ -16,7 +16,6 @@ import { buildAffaireJourney, type JourneyInput, type JourneyStage } from "./Aff
 import { AffaireFinishLineActions } from "./AffaireFinishLineActions";
 import { AffaireOrderDraftsPanel } from "./AffaireOrderDraftsPanel";
 import { estimateHref } from "./AffaireOverview.model";
-import "@/components/journey/journey.css";
 
 export type JourneyStageProps = JourneyInput & {
   projectId: string;

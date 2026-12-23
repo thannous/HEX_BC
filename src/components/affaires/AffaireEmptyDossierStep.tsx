@@ -10,7 +10,6 @@ import {
   AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL,
   AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL,
 } from "@/lib/affaires/intake";
-import "@/components/journey/journey.css";
 import "./AffaireEmptyDossierStep.css";
 import { cn } from "@/lib/utils";
 

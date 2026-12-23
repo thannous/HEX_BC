@@ -578,24 +578,6 @@
   }
 }
 
-.wizardPage :global(.journey-tag),
-.wizardPage :global(.journey-panel-heading) > span {
-  font-size: var(--type-caption);
-}
-
-.wizardPage :global(.journey-panel) {
-  border-radius: var(--radius-card);
-}
-
-.wizardPage :global(.journey-panel-heading),
-.wizardPage :global(.journey-panel-body) {
-  padding: var(--inset-section-y) var(--inset-card);
-}
-
-.wizardPage :global(.journey-panel-heading) h2 {
-  font-size: var(--type-panel-title);
-  line-height: var(--line-height-snug);
-}
 
 .reviewStack,
 .reviewPair {

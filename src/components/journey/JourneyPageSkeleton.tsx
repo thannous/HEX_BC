@@ -1,7 +1,6 @@
 import { PageHeadSkeleton } from "@/components/layout/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import "./journey.css";
 
 /** Loading state shaped like a journey page: its heading, the next step and the « Repères ». */
 export function JourneyPageSkeleton({ label }: { label: string }) {
