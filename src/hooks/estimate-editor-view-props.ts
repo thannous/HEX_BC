@@ -86,10 +86,6 @@ export type EstimateEditorToolbarProps = {
   canAccept: boolean;
   canArchive: boolean;
   isStatusActionsDisabled: boolean;
-  isUpdatingStatus: boolean;
-  isDraftLockedByOther: boolean;
-  isDraftLockAcquiring: boolean;
-  isForcingDraftUnlock: boolean;
   onSend: () => void;
   onAdvancedSend?: () => void;
   onAccept: () => void;
