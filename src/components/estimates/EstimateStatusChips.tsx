@@ -1,6 +1,6 @@
 "use client";
 
-import type { EstimateStatus } from "@/lib/estimates/status";
+import { estimateStatusLabel, type EstimateStatus } from "@/lib/estimates/status";
 import { cn } from "@/lib/utils";
 
 type EstimateStatusChipsProps = {
@@ -9,12 +9,12 @@ type EstimateStatusChipsProps = {
   onChange: (selected: EstimateStatus[]) => void;
 };
 
-const CHIPS: { status: EstimateStatus; label: string; dot: string }[] = [
-  { status: "draft", label: "Brouillon", dot: "bg-subtle-foreground" },
-  { status: "sending", label: "Envoi en cours", dot: "bg-warning" },
-  { status: "sent", label: "Envoyé", dot: "bg-info" },
-  { status: "accepted", label: "Accepté", dot: "bg-success" },
-  { status: "archived", label: "Archivé", dot: "bg-border-strong" },
+const CHIPS: { status: EstimateStatus; dot: string }[] = [
+  { status: "draft", dot: "bg-subtle-foreground" },
+  { status: "sending", dot: "bg-warning" },
+  { status: "sent", dot: "bg-info" },
+  { status: "accepted", dot: "bg-success" },
+  { status: "archived", dot: "bg-border-strong" },
 ];
 
 export function EstimateStatusChips({ counts, selected, onChange }: EstimateStatusChipsProps) {
@@ -28,7 +28,7 @@ export function EstimateStatusChips({ counts, selected, onChange }: EstimateStat
 
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrer par statut">
-      {CHIPS.map(({ status, label, dot }) => {
+      {CHIPS.map(({ status, dot }) => {
         const isActive = selected.includes(status);
         const count = counts[status] ?? 0;
 
@@ -49,7 +49,7 @@ export function EstimateStatusChips({ counts, selected, onChange }: EstimateStat
               aria-hidden="true"
               className={cn("size-1.5 shrink-0 rounded-full", isActive ? "bg-primary-foreground" : dot)}
             />
-            {label}
+            {estimateStatusLabel(status)}
             <span
               className={cn(
                 "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-micro font-bold leading-none tabular-nums",

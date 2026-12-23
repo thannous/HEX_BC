@@ -30,6 +30,7 @@ import {
   COSTING_WORKBOOK_SUGGESTION_LIMITS,
   type CostingWorkbookSuggestionsResponseOf,
 } from "@/lib/catalogue/costing-workbook-suggestions-contract";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 import { AssistantProviderSelect, SuggestionStatus, useWorkbookAssistant } from "./assistant";
 import { boundedPage, DECISIONS_PER_PAGE, formatCount, plural, PREVIEW_UPDATING, ReviewPager } from "./shared";
@@ -224,7 +225,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
       }
     } catch (error) {
       status = "failed";
-      message = error instanceof Error ? error.message : "L’analyse n’a pas abouti. Réessayez.";
+      message = userErrorMessage(error, "L’analyse n’a pas abouti. Réessayez.");
     } finally {
       pending.current = null;
       releaseSettings();

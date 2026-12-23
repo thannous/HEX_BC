@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { areasForPlan, MAX_TAKEOFF_AREA_POINTS, MAX_TAKEOFF_PLAN_AREAS, takeoffPlanAreaSchema, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import type { ScopeInstruction } from "@/lib/affaires/scope-instruction";
@@ -343,7 +344,7 @@ export function PlanAreaTool({ projectId, documentId, page, label, mode, existin
       setProposalMessage(suggestion ? "Proposition de l’IA. Vérifiez les limites et ajustez les sommets avant de retenir."
         : "L’IA n’a pas pu délimiter cette zone. Vous pouvez tracer le contour sur le plan.");
     } catch (error) {
-      setProposalMessage(error instanceof Error ? error.message : "La proposition est indisponible.");
+      setProposalMessage(userErrorMessage(error, "La proposition est indisponible."));
     } finally {
       setProposing(false);
     }

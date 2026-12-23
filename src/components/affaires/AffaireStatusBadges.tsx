@@ -1,17 +1,10 @@
 "use client";
 
+import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
-import type { AffaireListItem, AffaireStatus } from "./types";
+import type { AffaireListItem } from "./types";
 
 type BadgeVariant = NonNullable<BadgeProps["variant"]>;
-
-const STATUS_BADGE: Record<AffaireStatus, { label: string; variant: BadgeVariant }> = {
-  draft: { label: "Brouillon", variant: "neutral" },
-  sending: { label: "Envoi en cours", variant: "info" },
-  sent: { label: "Envoyé", variant: "info" },
-  accepted: { label: "Accepté", variant: "success" },
-  archived: { label: "Archivé", variant: "neutral" },
-};
 
 const APPROVAL_BADGE: Record<string, { label: string; variant: BadgeVariant }> = {
   required: { label: "À valider", variant: "warning" },
@@ -27,12 +20,12 @@ type StateItem = Pick<AffaireListItem, "currentStatus" | "currentApprovalStatus"
  * tracked; « Aucun chiffrage » before any version.
  */
 export function AffaireStateBadges({ item, className }: Readonly<{ item: StateItem; className?: string }>) {
-  const status = item.hasCurrentVersion && item.currentStatus ? STATUS_BADGE[item.currentStatus] : null;
+  const status = item.hasCurrentVersion ? item.currentStatus : null;
   const approval = item.currentApprovalStatus ? APPROVAL_BADGE[item.currentApprovalStatus] : undefined;
   return (
     <span className={className}>
       {status ? (
-        <Badge variant={status.variant}>{status.label}</Badge>
+        <EstimateStatusBadge status={status} />
       ) : (
         <span className="text-muted-foreground">Aucun chiffrage</span>
       )}

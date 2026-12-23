@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import { requestContributionRevision } from "@/lib/takeoff/client";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
@@ -82,7 +83,7 @@ export function RevisionPanel({
       await work();
     } catch (error) {
       if (alive.current && !onRefused(error))
-        setMessage(error instanceof Error ? error.message : "Impossible de vérifier la correction.");
+        setMessage(userErrorMessage(error, "Impossible de vérifier la correction."));
     } finally {
       gate.current = false;
       if (alive.current) setBusy(false);

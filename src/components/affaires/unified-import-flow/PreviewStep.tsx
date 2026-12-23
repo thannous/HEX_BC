@@ -6,6 +6,7 @@ import { startTransition, useCallback, useEffect, useRef, useState } from "react
 import { previewUnifiedImportFlowLines } from "@/app/dashboard/affaires/_actions/import-flow";
 import type { ImportFlowLinesPreview } from "@/lib/affaires/import-flow-results";
 import type { ColumnMapping } from "@/components/mappings/ColumnMapper";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { MappingTemplateExactMatch } from "@/lib/mappings/server";
 
 import {
@@ -29,7 +30,6 @@ import { ArrowRightIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
-import { actionErrorMessage } from "@/lib/http/action-refusal";
 
 const LazyDataPreview = dynamic(
   () =>
@@ -126,11 +126,7 @@ export function PreviewStep({
           return;
         }
 
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Impossible de charger l'aperçu.",
-        );
+        setError(userErrorMessage(err, "Impossible de charger l'aperçu."));
       })
       .finally(() => {
         if (!cancelled && requestIdRef.current === requestId) {
@@ -172,11 +168,7 @@ export function PreviewStep({
           return;
         }
 
-        setStructureError(
-          err instanceof Error
-            ? err.message
-            : "Impossible de charger la structure du DPGF.",
-        );
+        setStructureError(userErrorMessage(err, "Impossible de charger la structure du DPGF."));
       })
       .finally(() => {
         if (!cancelled && structureRequestIdRef.current === requestId) {
@@ -215,7 +207,7 @@ export function PreviewStep({
       .catch((err) => {
         if (cancelled || linesRequestIdRef.current !== requestId) return;
         setLinesPreviewError(
-          actionErrorMessage(err, "Impossible de calculer l'aperçu des lignes."),
+          userErrorMessage(err, "Impossible de calculer l'aperçu des lignes."),
         );
       })
       .finally(() => {

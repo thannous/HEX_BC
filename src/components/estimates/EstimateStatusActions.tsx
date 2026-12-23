@@ -20,6 +20,7 @@ import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { hasEstimateEditorMutationSession } from "@/lib/estimates/editor-mutations";
 import { ESTIMATE_DRAFT_LOCK_SESSION_HEADER } from "@/lib/estimates/lock-session";
 import type { EstimateStatus } from "@/lib/estimates/status";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { SendIcon } from "lucide-react";
 
 const SendEstimateModal = dynamic(
@@ -195,9 +196,7 @@ export function EstimateStatusActions({
         beforeRefresh("status");
         startRefresh(() => router.refresh());
       } catch (statusError) {
-        setError(statusError instanceof Error
-          ? statusError.message
-          : "Impossible de mettre à jour le statut. Réessayez.");
+        setError(userErrorMessage(statusError, "Impossible de mettre à jour le statut. Réessayez."));
       } finally {
         if (intervalId !== undefined) window.clearInterval(intervalId);
         window.removeEventListener("beforeunload", releaseOnUnload);

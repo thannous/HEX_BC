@@ -1,7 +1,7 @@
+import { PARIS_DAY_FORMAT } from "@/lib/format/fr";
 import { MATERIAL_REQUEST_FILE_MAX_BYTES, MATERIAL_REQUEST_MAX_FILES } from "@/lib/material-requests/contracts";
 import { MATERIAL_REQUEST_QUOTE_MAX_FILES } from "@/lib/material-requests/quote-contracts";
 import { formatEUR } from "@/lib/money";
-import { PURCHASE_ORDER_STATUS_LABELS } from "@/lib/purchase-orders/lifecycle";
 import type { PurchaseOrderPricePer } from "@/lib/purchase-orders/line-kinds";
 import { isValidOrderQuantity, orderQuantityToMilliunits } from "@/lib/purchase-orders/quantities";
 
@@ -71,11 +71,6 @@ export function quotedAmountCents(
   return Number((orderQuantityToMilliunits(quantity) * BigInt(cents) + divisor / BigInt(2)) / divisor);
 }
 
-/** A purchase order's status in words (as on the orders list); an unknown one is shown as the server wrote it. */
-export function purchaseOrderStatusLabel(status: string): string {
-  return (PURCHASE_ORDER_STATUS_LABELS as Record<string, string>)[status] ?? status;
-}
-
 /**
  * What a request line in a purchase order says of it (TI-691), in the words of the supply cost: a draft or a sent order
  * is not ordered yet, a confirmed one is; a canceled order holds no line (null).
@@ -97,16 +92,9 @@ export function purchaseOrderHref(orderId: string): string {
   return `/dashboard/orders/${encodeURIComponent(orderId)}`;
 }
 
-const DAY = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  timeZone: "Europe/Paris",
-});
-
 /** A moment recorded by the server, as the day it was in France (« 12/11/2026 »). */
 export function formatDay(value: string | null | undefined): string {
   if (!value) return "";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : DAY.format(date);
+  return Number.isNaN(date.getTime()) ? "" : PARIS_DAY_FORMAT.format(date);
 }

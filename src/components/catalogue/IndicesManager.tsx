@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { formatDecimal } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type IndicesListResponse = {
   items: MaterialIndex[];
@@ -92,9 +94,7 @@ export function IndicesManager() {
       const data = await fetchApi<IndicesListResponse>(`/api/indices?${query.toString()}`);
       setItems(data.items ?? []);
     } catch (loadError) {
-      setError(
-        loadError instanceof Error ? loadError.message : "Impossible de charger les indices."
-      );
+      setError(userErrorMessage(loadError, "Impossible de charger les indices."));
     } finally {
       setIsLoading(false);
     }
@@ -171,9 +171,7 @@ export function IndicesManager() {
       resetForm();
       await loadItems();
     } catch (saveError) {
-      setError(
-        saveError instanceof Error ? saveError.message : "Impossible d’enregistrer l’indice."
-      );
+      setError(userErrorMessage(saveError, "Impossible d’enregistrer l’indice."));
     } finally {
       setIsSaving(false);
     }
@@ -210,11 +208,7 @@ export function IndicesManager() {
       setSuccess("Indice supprimé.");
       await loadItems();
     } catch (deleteError) {
-      setError(
-        deleteError instanceof Error
-          ? deleteError.message
-          : "Impossible de supprimer l’indice."
-      );
+      setError(userErrorMessage(deleteError, "Impossible de supprimer l’indice."));
     }
   }
 
@@ -249,11 +243,7 @@ export function IndicesManager() {
       );
       await loadItems();
     } catch (bulkError) {
-      setError(
-        bulkError instanceof Error
-          ? bulkError.message
-          : "Impossible d’exécuter la mise à jour en masse."
-      );
+      setError(userErrorMessage(bulkError, "Impossible d’exécuter la mise à jour en masse."));
     } finally {
       setIsBulkRunning(false);
     }
@@ -336,9 +326,9 @@ export function IndicesManager() {
                     <td>{item.label || "-"}</td>
                     <td className="text-right font-mono">
                       {typeof item.index_value === "number"
-                        ? item.index_value.toFixed(3)
+                        ? formatDecimal(item.index_value, 3)
                         : typeof item.value === "number"
-                          ? item.value.toFixed(3)
+                          ? formatDecimal(item.value, 3)
                           : "-"}
                     </td>
                     <td>{formatDate(item.index_date ?? item.effective_date)}</td>

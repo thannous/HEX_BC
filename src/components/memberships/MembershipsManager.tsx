@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { membershipCandidateEmailSchema } from "@/lib/memberships/schemas";
 import { useToast } from "@/components/feedback/toast-provider";
 
@@ -129,11 +130,7 @@ export function MembershipsManager() {
         setCurrentUserId(data.current_user_id);
       } catch (loadError) {
         if (requestId !== latestRequestRef.current) return;
-        setError(
-          loadError instanceof Error
-            ? loadError.message
-            : "Impossible de charger les membres de l’organisation."
-        );
+        setError(userErrorMessage(loadError, "Impossible de charger les membres de l’organisation."));
       } finally {
         if (requestId === latestRequestRef.current) {
           setIsLoading(false);
@@ -193,7 +190,7 @@ export function MembershipsManager() {
     } catch (submitError) {
       toast.error({
         title: "Impossible d’ajouter le membre",
-        description: submitError instanceof Error ? submitError.message : undefined,
+        description: userErrorMessage(submitError, "Réessayez dans un instant."),
         durationMs: ERROR_TOAST_MS,
       });
     } finally {
@@ -220,7 +217,7 @@ export function MembershipsManager() {
     } catch (updateError) {
       toast.error({
         title: "Impossible de modifier le rôle",
-        description: updateError instanceof Error ? updateError.message : undefined,
+        description: userErrorMessage(updateError, "Réessayez dans un instant."),
         durationMs: ERROR_TOAST_MS,
       });
     } finally {
@@ -250,7 +247,7 @@ export function MembershipsManager() {
     } catch (deleteError) {
       toast.error({
         title: "Impossible de retirer le membre",
-        description: deleteError instanceof Error ? deleteError.message : undefined,
+        description: userErrorMessage(deleteError, "Réessayez dans un instant."),
         durationMs: ERROR_TOAST_MS,
       });
     } finally {

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { formatPercent } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   deletePlanFile,
   isTakeoffApiError,
@@ -151,9 +153,7 @@ export function PlanFileUploadZone({
 
           const baseMessage = isTakeoffApiError(err)
             ? err.message
-            : err instanceof Error
-              ? err.message
-              : "Échec de l’envoi.";
+            : userErrorMessage(err, "Échec de l’envoi.");
           const msg = cleanupFailed
             ? `${baseMessage} Le fichier incomplet n’a pas pu être nettoyé : actualisez le jeu puis supprimez-le avant de réessayer.`
             : baseMessage;
@@ -361,7 +361,7 @@ export function PlanFileUploadZone({
                     aria-valuenow={entry.progress}
                     aria-valuemin={0}
                     aria-valuemax={100}
-                    aria-label={`Upload ${entry.file.name} ${entry.progress}%`}
+                    aria-label={`Envoi de ${entry.file.name}, ${formatPercent(entry.progress, 0)}`}
                   >
                     <div
                       className="h-full rounded-full bg-primary transition-[width] duration-200"
@@ -369,7 +369,7 @@ export function PlanFileUploadZone({
                     />
                   </div>
                   <span className="text-xs text-muted-foreground">
-                    {entry.progress}%
+                    {formatPercent(entry.progress, 0)}
                   </span>
                 </div>
               )}

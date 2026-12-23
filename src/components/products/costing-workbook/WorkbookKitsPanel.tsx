@@ -14,6 +14,7 @@ import {
 import { readWorkbookCompanionSheets } from "@/lib/catalogue/costing-workbook-companion-file";
 import { CostingWorkbookFileError, type CostingWorkbookRows } from "@/lib/catalogue/costing-workbook-file";
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 import { filledRows, formatCount, plural, postWorkbookSheets, reasonGroups } from "./shared";
 
@@ -101,7 +102,7 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
       setReport(await requestKits(current, nextChoices, false, { source_name: fileName.slice(0, 255) }));
       setResult(null);
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, failure instanceof Error ? failure.message : "Les kits n’ont pas pu être comparés."));
+      setError(catalogueErrorMessage(failure, userErrorMessage(failure, "Les kits n’ont pas pu être comparés.")));
     } finally {
       setWorking(null);
     }

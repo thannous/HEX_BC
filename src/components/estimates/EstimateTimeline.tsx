@@ -1,6 +1,7 @@
 import Link from "next/link";
 
-import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -11,8 +12,6 @@ import {
   type SupportedEstimateCurrency,
 } from "@/lib/money";
 import type { EstimateProjectVersionTimelineItem, ListEstimateProjectVersionsResult } from "@/lib/estimates/version-list-server";
-
-type EstimateTimelineStatus = EstimateProjectVersionTimelineItem["status"] | "canceled";
 
 type EstimateTimelineProps = {
   currentVersionId: string;
@@ -38,37 +37,6 @@ const TIMELINE_DATE_FORMATTER = new Intl.DateTimeFormat("fr-FR", {
   year: "numeric",
 });
 
-function statusLabel(status: EstimateTimelineStatus) {
-  switch (status) {
-    case "draft":
-      return "Brouillon";
-    case "sent":
-      return "Envoyé";
-    case "accepted":
-      return "Accepté";
-    case "archived":
-      return "Archivé";
-    case "canceled":
-      return "Annulé";
-    default:
-      return "Inconnu";
-  }
-}
-
-function statusVariant(status: EstimateTimelineStatus): BadgeProps["variant"] {
-  switch (status) {
-    case "sent":
-      return "info";
-    case "accepted":
-      return "success";
-    case "archived":
-    case "canceled":
-      return "outline";
-    default:
-      return "neutral";
-  }
-}
-
 function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
@@ -80,10 +48,6 @@ function buildVersionHref(versionId: string, page: number) {
     return `/dashboard/estimates/${versionId}?historyPage=${page}`;
   }
   return `/dashboard/estimates/${versionId}`;
-}
-
-function isCanceledStatus(status: EstimateTimelineStatus) {
-  return status === "canceled";
 }
 
 const pagerButtonClass = buttonVariants({ variant: "outline", size: "sm" });
@@ -135,9 +99,7 @@ export function EstimateTimeline({
             />
             <ul className="space-y-4">
               {versions.map((version, index) => {
-                const status = version.status as EstimateTimelineStatus;
                 const isCurrent = version.id === currentVersionId;
-                const isCanceled = isCanceledStatus(status);
                 const variantLabel = version.variant_label?.trim() ?? null;
                 const parentVersionId = version.parent_version_id;
                 const isVariant = Boolean(parentVersionId && variantLabel);
@@ -177,8 +139,7 @@ export function EstimateTimeline({
                       aria-current={isCurrent ? "page" : undefined}
                       className={cn(
                         "block rounded-control border px-4 py-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-4",
-                        isCurrent ? "border-primary bg-primary/5" : "border-border hover:bg-surface-subtle",
-                        isCanceled && "opacity-70 grayscale"
+                        isCurrent ? "border-primary bg-primary/5" : "border-border hover:bg-surface-subtle"
                       )}
                       href={buildVersionHref(version.id, pagination.page)}
                     >
@@ -206,9 +167,7 @@ export function EstimateTimeline({
                             </p>
                           ) : null}
                           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                            <Badge variant={statusVariant(status)} size="sm">
-                              {statusLabel(status)}
-                            </Badge>
+                            <EstimateStatusBadge status={version.status} size="sm" />
                             {isVariant ? (
                               <span>
                                 {parentVersionNumber

@@ -194,7 +194,7 @@ describe("SupplierReferenceQueue", () => {
     await user.click(screen.getByRole("button", { name: "Valider la sélection" }));
 
     expect(await screen.findByText("1 référence validée.")).toBeVisible();
-    expect(await screen.findByText("1 / 1")).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Suivant" })).not.toBeInTheDocument());
     expect(await screen.findByRole("checkbox", { name: "Sélectionner AT-50 de Comptoir Atlas pour TUBE-50" })).toBeVisible();
   });
 

@@ -11,6 +11,7 @@ import type { SupplierComparisonAlternative } from "@/components/estimates/Suppl
 import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import type { Database } from "@/types/database";
 import { supplierOfferIneligibility } from "@/lib/estimates/supplier-offer-eligibility";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
 
@@ -121,11 +122,7 @@ export function useEstimateSupplierComparison({
         setSupplierComparisonByItemId((prev) => ({ ...prev, [itemId]: comparison }));
       } catch (error) {
         if (signal.aborted) return;
-        setSupplierComparisonError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de charger la comparaison fournisseurs."
-        );
+        setSupplierComparisonError(userErrorMessage(error, "Impossible de charger la comparaison fournisseurs."));
       } finally {
         if (!signal.aborted) setIsSupplierComparisonLoading(false);
       }

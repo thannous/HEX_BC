@@ -104,8 +104,8 @@
 /* « Plan seul » keeps of the notice slot only what warns, read from one fact: a part marked data-workspace-warns (a
    toned note, a strip given `warns`), an alert, or what holds one of them. Everything else leaves: what the slot holds
    directly, and the kit's notes and strips a screen wraps. */
-.root[data-plan-only] .notice > :not([data-workspace-warns], [role="alert"], :has([data-workspace-warns], [role="alert"])),
-.root[data-plan-only] .notice :is(.note, .strip):not([data-workspace-warns], [role="alert"], :has([data-workspace-warns], [role="alert"])) {
+.root[data-plan-only] .notice > :not([data-workspace-warns], [role="alert"], :has([data-workspace-warns], [role="alert"]:not(:empty))),
+.root[data-plan-only] .notice :is(.note, .strip):not([data-workspace-warns], [role="alert"], :has([data-workspace-warns], [role="alert"]:not(:empty))) {
   display: none;
 }
 
@@ -853,6 +853,64 @@
   background: var(--danger-subtle);
   border-color: var(--danger-border);
   color: var(--danger);
+}
+
+/* Kept mounted with nothing to say, a note is out of sight but still announces what comes. */
+.note:is(:empty, [data-empty]) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Several entries in one note: the first and the button that opens the others on one line, each other on its own. */
+.notes {
+  flex-wrap: wrap;
+  max-block-size: 50dvh;
+  overflow-y: auto;
+}
+
+/* What a screen reader is told at once, and what it is told in turn: the same lines for the eye. */
+.notesZone {
+  display: contents;
+}
+
+.notesEntry {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--foreground);
+}
+
+.notesEntry[hidden] {
+  display: none;
+}
+
+.notesEntry[data-first] {
+  flex-basis: 0;
+}
+
+.notesEntry:not([data-first]) {
+  padding-block-start: var(--space-2);
+  border-block-start: var(--border-width-thin) solid var(--border-subtle);
+}
+
+.notesEntry[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.notesEntry[data-tone="danger"] {
+  color: var(--danger);
+}
+
+.notesMore {
+  color: inherit;
 }
 
 /* ---------- canvas bar: a viewing aid's state and actions, over the drawing ---------- */

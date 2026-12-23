@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   PLAN_LOCATION_FIELDS,
   normalizePlanLocationValue,
@@ -147,7 +148,7 @@ function LocationForm({ data, onSaved, onConflict }: {
       };
       choices = { building: choiceOf("building"), level: choiceOf("level") };
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Localisation invalide.");
+      setError(userErrorMessage(cause, "Localisation invalide."));
       return;
     }
     // Only the fields set to the earlier correction's values carry it, at the generation shown.
@@ -163,7 +164,7 @@ function LocationForm({ data, onSaved, onConflict }: {
       const conflict = planLocationConflict(cause);
       const rejected = `Votre saisie (bâtiment ${describeDraft(drafts.building)}, niveau ${describeDraft(drafts.level)}) n’a pas été enregistrée.`;
       if (conflict) await onConflict(conflict, rejected);
-      else setError(cause instanceof Error ? cause.message : "Impossible d’enregistrer la localisation de ce plan.");
+      else setError(userErrorMessage(cause, "Impossible d’enregistrer la localisation de ce plan."));
     } finally {
       setSaving(false);
     }
@@ -285,7 +286,7 @@ export function TakeoffPlanLocationDialog({ setId, fileId, documentName, open, o
         </DialogHeader>
         <DialogBody>
           {isLoading && !data ? <p className="text-sm text-muted-foreground" role="status">Lecture du cartouche du plan…</p> : null}
-          {error && !data ? <Alert variant="danger"><AlertDescription>{error instanceof Error ? error.message : "Impossible de lire la localisation de ce plan."}</AlertDescription></Alert> : null}
+          {error && !data ? <Alert variant="danger"><AlertDescription>{userErrorMessage(error, "Impossible de lire la localisation de ce plan.")}</AlertDescription></Alert> : null}
           {data ? (
             <>
               {read?.replaced && !notice ? (

@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
 import type { AffaireHubMarginAnalysisResult, AffaireHubMarginCardData } from "@/lib/affaires/server";
+import { formatDecimal, formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import { ChevronRightIcon } from "lucide-react";
 
@@ -33,7 +34,7 @@ function MarginGlobalSummary({
           <p className="text-xs text-muted-foreground">Marge globale</p>
           <div className="mt-1 flex items-center gap-2">
             <Badge variant={getMarginBadgeVariant(tier)}>
-              {global.marginPercent.toFixed(1)}%
+              {formatPercent(global.marginPercent)}
             </Badge>
           </div>
         </div>
@@ -48,7 +49,7 @@ function MarginGlobalSummary({
         <div>
           <p className="text-xs text-muted-foreground">Coeff. de marge</p>
           <p className="mt-1 text-lg font-semibold text-foreground">
-            x{global.marginMultiplier.toFixed(3)}
+            ×{formatDecimal(global.marginMultiplier, 3)}
           </p>
         </div>
       </div>
@@ -65,7 +66,7 @@ function MarginGlobalSummary({
             <span>
               Coefficient global{" "}
               <span className="font-medium text-foreground-secondary tabular-nums">
-                x{global.globalCoefficient.toFixed(3)}
+                ×{formatDecimal(global.globalCoefficient, 3)}
               </span>
             </span>
           ) : null}
@@ -140,7 +141,7 @@ function MarginSectionTable({
                   </td>
                   <td className="py-cell-y px-cell-x text-right">
                     <Badge variant={getMarginBadgeVariant(tier)}>
-                      {section.marginPercent.toFixed(1)}%
+                      {formatPercent(section.marginPercent)}
                     </Badge>
                   </td>
                   <td className="py-cell-y text-subtle-foreground">
@@ -177,7 +178,7 @@ function MarginSectionTable({
               </div>
               <div className="ml-4 flex shrink-0 items-center gap-2">
                 <Badge variant={getMarginBadgeVariant(tier)}>
-                  {section.marginPercent.toFixed(1)}%
+                  {formatPercent(section.marginPercent)}
                 </Badge>
                 <ChevronRightIcon aria-hidden="true" stroke="var(--slate-400)" size={14} />
               </div>
@@ -277,7 +278,7 @@ function MarginVersionChart({
                 fontSize="10"
                 fill="var(--slate-600)"
               >
-                {p.marginPercent.toFixed(1)}%
+                {formatPercent(p.marginPercent)}
               </text>
               <text
                 x={x}

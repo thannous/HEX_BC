@@ -73,6 +73,7 @@ import { DpgfSourceCard, FinancialSummaryCard, VersionTimelineCard } from "./Aff
 import { affaireEstimateSectionHasInk } from "./affaire-hub-ink";
 import { getAffaireDossierState, isAffaireIntakeDocumentAwaitingLaunch } from "@/lib/affaires/intake";
 import { AFFAIRE_TAKEOFF_ZONE_ID, affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
 import type { CockpitCommandPreference, CockpitIntent, CockpitSuggestion } from "@/lib/cockpit/suggestions";
 import { sortCockpitSuggestions } from "@/lib/cockpit/suggestions";
@@ -701,9 +702,7 @@ export function AffaireHub({
       router.push(`/dashboard/estimates/${duplicatedVersionId}/edit`);
       router.refresh();
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Impossible de dupliquer la version."
-      );
+      setActionError(userErrorMessage(error, "Impossible de dupliquer la version.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setPendingAction(null);
     }
@@ -719,9 +718,7 @@ export function AffaireHub({
       router.push(`/dashboard/estimates/${variantVersionId}/edit`);
       router.refresh();
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Impossible de créer la variante."
-      );
+      setActionError(userErrorMessage(error, "Impossible de créer la variante.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setPendingAction(null);
     }
@@ -1017,10 +1014,7 @@ export function AffaireHub({
           noteCockpitPreference({ actionId: input.actionId, ...previousPreference });
           toast.error({
             title: "Préférence cockpit non enregistrée",
-            description:
-              error instanceof Error
-                ? error.message
-                : "Impossible de sauvegarder la préférence.",
+            description: userErrorMessage(error, "Impossible de sauvegarder la préférence."),
           });
         }
       });

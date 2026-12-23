@@ -14,6 +14,7 @@ import { DRIVE_FOLDER_MIME, DRIVE_MAX_FILES, DRIVE_OAUTH_OUTCOMES, DRIVE_OAUTH_S
 import { downloadBlob } from "@/lib/browser-download";
 import { DriveRequestError, fetchGoogleDriveFile, GoogleDriveFilePreview } from "./GoogleDriveFilePreview";
 
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { plural } from "@/lib/text/plural";
 import { formatFileSize } from "@/lib/file-validation";
 import { driveReceipt, mergeChoices, rememberDriveSelection, takeDriveSelection, type DriveReceiptRow, type DriveChoice as Choice } from "./drive-selection";
@@ -226,7 +227,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
     try { await action(); }
     catch (error) {
       if (!mounted.current || current !== runs.current) return;
-      setMessage(error instanceof DriveRequestError ? error.message : error instanceof TypeError ? "Connexion interrompue. Réessayez." : error instanceof Error ? error.message : "Action interrompue.");
+      setMessage(userErrorMessage(error, "Action interrompue."));
       if (error instanceof DriveRequestError && error.status === 401) await refreshState().catch(() => undefined);
     }
     finally { if (mounted.current && current === runs.current) setBusy(false); }

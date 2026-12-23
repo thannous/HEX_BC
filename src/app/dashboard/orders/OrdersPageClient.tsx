@@ -34,6 +34,7 @@ import {
   type OrderItemRow,
   type PurchaseOrderListRow,
 } from "./_components/orders-model";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type OrdersPageResponse = {
   items: PurchaseOrderListRow[];
@@ -237,7 +238,7 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
           return;
         }
         console.error(`Erreur lors de l'export ${format}.`, error);
-        toast.error({ title: "L'export a échoué.", description: error instanceof Error ? error.message : "Réessayez dans quelques instants." });
+        toast.error({ title: "L'export a échoué.", description: userErrorMessage(error, "Réessayez dans quelques instants.") });
       } finally {
         setIsExporting(false);
       }
@@ -296,7 +297,7 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
       } catch (error) {
         toast.error({
           title: "Suppression impossible.",
-          description: error instanceof Error ? error.message : undefined,
+          description: userErrorMessage(error, "Réessayez dans un instant."),
         });
       }
     },

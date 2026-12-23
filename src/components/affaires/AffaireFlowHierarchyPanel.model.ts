@@ -12,6 +12,7 @@ import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability"
 
 import { resolveSubmissionReadiness } from "./AffairePilotagePanel.logic";
 import { dedupe, getReviewProbableCategories, sortReviewDocuments } from "./AffaireFlowHierarchyPanel.review-logic";
+import { formatPercent } from "@/lib/format/fr";
 import { foldText } from "@/lib/text/fold";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 
@@ -145,7 +146,7 @@ function hasExplicitMissingPrimary(documents: NonNullable<AffaireFlowHierarchyPa
 }
 
 function formatConfidenceLabel(confidence: number) {
-  return `${Math.round(confidence * 100)}%`;
+  return formatPercent(confidence * 100, 0);
 }
 
 export function ensureDocumentPriorities(documents: NonNullable<AffaireFlowHierarchyPanelProps["intakeWorkspace"]>["documents"]) {

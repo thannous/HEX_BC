@@ -6,19 +6,15 @@ import { useId, useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
+import { ALERT_RISK_STATES } from "@/lib/direction/risk";
 import { takeoffExceptionsLinkHref } from "@/lib/takeoff/review-link";
 
+import { RiskBadge } from "./RiskBadge";
 import { canDecideDirectionAlert, DirectionAlertDecisionActions, DirectionAlertNoteForm, useDirectionAlertDecision } from "./DirectionAlertDecision";
 
 type Props = {
   alerts: DirectionSyntheticAlert[];
 };
-
-const LEVEL_VARIANT = {
-  info: "info",
-  warning: "warning",
-  critical: "danger",
-} as const;
 
 const STATUS_LABEL = {
   to_process: "À traiter",
@@ -78,13 +74,7 @@ export function RiskAlertBanner({ alerts }: Readonly<Props>) {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={LEVEL_VARIANT[alert.level]} size="sm">
-                      {alert.level === "critical"
-                        ? "Critique"
-                        : alert.level === "warning"
-                          ? "Attention"
-                          : "Info"}
-                    </Badge>
+                    <RiskBadge state={ALERT_RISK_STATES[alert.level]} size="sm" />
                     <Badge variant={STATUS_VARIANT[alert.status]} size="sm">
                       {STATUS_LABEL[alert.status]}
                     </Badge>

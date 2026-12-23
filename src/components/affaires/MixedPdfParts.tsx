@@ -13,8 +13,9 @@ import {
 } from "@/lib/affaires/intake";
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import { downloadBlob } from "@/lib/browser-download";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { inspectPlanPage, openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
-import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
+import { accepted } from "@/lib/http/action-refusal";
 import type { SourcePdf } from "./PlanSheetAssembly";
 
 type Part = { file: File; category: AffaireIntakeDocumentKind; id?: string; classified?: boolean };
@@ -41,7 +42,7 @@ export function MixedPdfParts({
     try {
       await action();
     } catch (e) {
-      setMessage(actionErrorMessage(e, "Opération impossible."));
+      setMessage(userErrorMessage(e, "Opération impossible."));
     } finally {
       setBusy(false);
     }

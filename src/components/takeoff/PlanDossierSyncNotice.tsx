@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { reconcileProjectPlanDossier } from "@/lib/takeoff/activity-client";
 
 export function PlanDossierSyncNotice({
@@ -19,7 +20,7 @@ export function PlanDossierSyncNotice({
       setFailure(null);
       callbackRef.current(changed);
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : "La vérification des plans du dossier a échoué.");
+      setFailure(userErrorMessage(error, "La vérification des plans du dossier a échoué."));
     } finally {
       setBusy(false);
     }

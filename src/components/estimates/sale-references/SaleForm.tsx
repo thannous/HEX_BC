@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { recordSaleReference } from "@/app/dashboard/_actions/sale-references";
 import { statusLabels, type SaleQuery } from "@/lib/estimates/sale-references/contract";
 import { MAX_CENTS, parseCurrencyToCents, type SupportedEstimateCurrency } from "@/lib/money";
+import { displayUnit } from "@/lib/units/display";
 
 export function SaleForm({ query, currency, unit, cancel, saved }: {
   query: SaleQuery; currency: SupportedEstimateCurrency; unit: string; cancel(): void; saved(): void;
@@ -47,8 +48,8 @@ export function SaleForm({ query, currency, unit, cancel, saved }: {
         <label>État<NativeSelect name="status" defaultValue="internal">
           {Object.entries(statusLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </NativeSelect></label>
-        <label className="flex flex-col justify-between">PU HT avant remise ({currency}/{unit})<Input name="pu" required inputMode="decimal" /></label>
-        <label className="flex flex-col justify-between">Quantité ({unit})<Input name="quantity" required inputMode="decimal" /></label>
+        <label className="flex flex-col justify-between">PU HT avant remise ({currency}/{displayUnit(unit)})<Input name="pu" required inputMode="decimal" /></label>
+        <label className="flex flex-col justify-between">Quantité ({displayUnit(unit)})<Input name="quantity" required inputMode="decimal" /></label>
       </div>
       <label>Prestations et limites<Textarea name="note" rows={2} required maxLength={400}
         placeholder="Pose, supportage, isolation, exclusions…" /></label>

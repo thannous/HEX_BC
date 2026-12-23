@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { displayUnit } from "@/lib/units/display";
 import { cn } from "@/lib/utils";
 
 import {
@@ -198,7 +199,7 @@ export function GeneratedOuvrageCandidateCard({
         </div>
         {candidate.editedUnit && (
           <p className="mt-1 text-xs text-muted-foreground">
-            {isInserted && candidate.appliedValues ? "Unité appliquée" : "Unité proposée"} : {candidate.editedUnit}
+            {isInserted && candidate.appliedValues ? "Unité appliquée" : "Unité proposée"} : {displayUnit(candidate.editedUnit)}
           </p>
         )}
       </div>

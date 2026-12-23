@@ -34,6 +34,7 @@ import {
   driveVersionStatusSchema,
   type DriveVersionStatus,
 } from "@/lib/affaires/google-drive/contracts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { IntakeDocumentTranscription } from "./IntakeDocumentTranscription";
 import type { PlanScaleControls } from "./PlanZoneEditor";
 import { IntakePdfPreview, type IntakePdfReader, type IntakePdfView } from "./IntakePdfPreview";
@@ -184,9 +185,7 @@ export function IntakeDocumentPreview({
       })
       .catch((cause) => {
         if (!abort.signal.aborted)
-          setError(
-            cause instanceof Error ? cause.message : "Aperçu indisponible.",
-          );
+          setError(userErrorMessage(cause, "Aperçu indisponible."));
       });
     return () => {
       abort.abort();

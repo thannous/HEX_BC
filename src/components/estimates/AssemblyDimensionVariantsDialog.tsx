@@ -25,6 +25,7 @@ import {
 } from "@/lib/estimates/assembly-dimension-variants-client";
 import type { DimensionVariantsCreation } from "@/lib/estimates/assembly-dimension-variants-contract";
 import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
@@ -118,7 +119,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setLoadError(error instanceof Error ? error.message : "Impossible de préparer la déclinaison du kit.");
+        setLoadError(userErrorMessage(error, "Impossible de préparer la déclinaison du kit."));
       });
     return () => controller.abort();
   }, [assembly.id]);
@@ -212,7 +213,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
     try {
       onCreated(await createDimensionVariants(proposal.model.id, { kits }));
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Impossible de créer les kits déclinés.");
+      setSubmitError(userErrorMessage(error, "Impossible de créer les kits déclinés.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsSubmitting(false);
     }

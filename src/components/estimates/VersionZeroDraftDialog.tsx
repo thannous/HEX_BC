@@ -35,6 +35,7 @@ import {
 import type { EstimateDraftAiRequest } from "@/lib/estimates/schemas";
 import { EstimateDraftAiSettings, useEstimateDraftAiSettings } from "./EstimateDraftAiSettings";
 import { parseVersionZeroQuantityInput } from "@/lib/estimates/version-zero-utils";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 import type { VersionZeroDraftDialogProps } from "@/hooks/estimate-editor-view-props";
 
@@ -173,9 +174,7 @@ export function VersionZeroDraftDialog({
         });
       })
       .catch((error: unknown) => {
-        setErrorMessage(
-          error instanceof Error ? error.message : "Impossible de charger la V0."
-        );
+        setErrorMessage(userErrorMessage(error, "Impossible de charger la V0."));
       })
       .finally(() => {
         isBusyRef.current = false;
@@ -220,7 +219,7 @@ export function VersionZeroDraftDialog({
         setReview(nextReview);
       });
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Impossible de générer la V0.");
+      setErrorMessage(userErrorMessage(error, "Impossible de générer la V0."));
     } finally {
       isBusyRef.current = false;
       setIsBusy(false);
@@ -275,9 +274,7 @@ export function VersionZeroDraftDialog({
         setReview(nextReview);
       });
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Impossible de mettre à jour la ligne."
-      );
+      setErrorMessage(userErrorMessage(error, "Impossible de mettre à jour la ligne."));
     } finally {
       isBusyRef.current = false;
       setIsBusy(false);
@@ -314,9 +311,7 @@ export function VersionZeroDraftDialog({
       await materializeVersionZeroDraft(versionId, review.draft.id);
       onClose({ materialized: true });
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Impossible de matérialiser la V0."
-      );
+      setErrorMessage(userErrorMessage(error, "Impossible de matérialiser la V0."));
       isBusyRef.current = false;
       setIsBusy(false);
     }

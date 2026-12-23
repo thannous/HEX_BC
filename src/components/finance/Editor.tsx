@@ -19,6 +19,7 @@ import {
   type DocumentNumbers,
 } from "@/lib/finance/plan";
 import { posts, postKeys } from "@/lib/finance/metrics";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { centsEditorValue, parseEuroToCents } from "@/lib/money";
 import { formatDecimalInput, parseQuantity } from "@/lib/numeric-input/parsers";
 import { eur, muted, releaseNames, stateNames, type Edit } from "./shared";
@@ -466,7 +467,7 @@ export function Editor({
       await save(result.data);
       close();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Impossible d’enregistrer la saisie.");
+      setError(userErrorMessage(cause, "Impossible d’enregistrer la saisie."));
       setBusy(false);
     }
   }

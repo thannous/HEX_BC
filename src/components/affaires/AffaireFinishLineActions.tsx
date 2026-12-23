@@ -18,6 +18,8 @@ import {
 } from "./AffairePilotagePanel.logic";
 import { ArrowRightIcon, Ban, TriangleAlert } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import { estimateStatusLabel } from "@/lib/estimates/status";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 
 type AffaireFinishLineActionsProps = {
@@ -61,23 +63,6 @@ function formatVersionLabel(
   return `Version ${currentVersion.versionNumber}`;
 }
 
-function formatVersionStatus(status: string) {
-  switch (status) {
-    case "draft":
-      return "Brouillon";
-    case "sending":
-      return "Envoi en cours";
-    case "sent":
-      return "Envoyée";
-    case "accepted":
-      return "Acceptée";
-    case "archived":
-      return "Archivée";
-    default:
-      return status;
-  }
-}
-
 function getSendActionState(
   currentVersion: AffaireFinishLineActionsProps["currentVersion"],
   finishLineSummary: AffaireFinishLineActionsProps["finishLineSummary"]
@@ -93,7 +78,7 @@ function getSendActionState(
   if (currentVersion && !canSendEstimateByEmail(currentVersion)) {
     return {
       status: "unavailable" as const,
-      note: `L'envoi par email reste réservé aux versions brouillon ou envoyées. Cette version est ${formatVersionStatus(currentVersion.status).toLowerCase()}.`,
+      note: `L'envoi par email reste réservé aux versions brouillon ou envoyées. Ce devis est ${estimateStatusLabel(currentVersion.status).toLowerCase()}.`,
       disabled: true,
     };
   }
@@ -184,10 +169,7 @@ export function AffaireFinishLineActions({
         description: result.filename,
       });
     } catch (error) {
-      const message =
-        error instanceof Error && error.message.trim().length > 0
-          ? error.message
-          : "Impossible d'exporter le BDC.";
+      const message = userErrorMessage(error, "Impossible d'exporter le BDC.");
       setBdcError(message);
       toast.error({
         title: "Export BDC indisponible",
@@ -222,7 +204,7 @@ export function AffaireFinishLineActions({
           className="self-start"
         >
           {currentVersion
-            ? `${formatVersionLabel(currentVersion)} · ${formatVersionStatus(currentVersion.status)}`
+            ? `${formatVersionLabel(currentVersion)} · ${estimateStatusLabel(currentVersion.status)}`
             : "Aucune version"}
         </Badge>
       </div>

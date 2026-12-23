@@ -8,7 +8,7 @@ import type {
   EstimateReviewCorrectionStatus,
   EstimateReviewDecision,
 } from "@/lib/estimates/approval-types";
-import { COUNT_FORMAT } from "@/lib/format/fr";
+import { COUNT_FORMAT, formatPercent } from "@/lib/format/fr";
 
 export type DraftComment = EstimateApprovalDecisionCommentInput & {
   id: string;
@@ -155,12 +155,12 @@ export function DecisionBadge({
   return <Badge variant={meta.badgeVariant}>{meta.badgeLabel}</Badge>;
 }
 
-export function formatPercent(value: number | null) {
+export function percentLabel(value: number | null) {
   if (value === null || !Number.isFinite(value)) {
     return "Indisponible";
   }
 
-  return `${value.toFixed(1)}%`;
+  return formatPercent(value);
 }
 
 export function formatCount(value: number | null) {

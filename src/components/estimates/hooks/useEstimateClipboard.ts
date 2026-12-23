@@ -1,6 +1,7 @@
 "use client";
 
 import { readEstimateEditorUnit } from "@/lib/estimates/editor-items";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { PasteProposalContext, type PasteSession } from "../editor/proposal-context";
 import { useContext, useLayoutEffect, useCallback, useEffect, useMemo, useState, type RefObject } from "react";
@@ -412,10 +413,7 @@ export function useEstimateClipboard({
       if (!session?.signal.aborted) closePastePreview();
     } catch (error) {
       if (session?.signal.aborted) return;
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Impossible d'insérer les lignes collées.";
+      const message = userErrorMessage(error, "Impossible d'insérer les lignes collées.", OUTCOME_UNKNOWN_MESSAGE);
       setPasteErrors([message]);
     } finally {
       session?.settled();

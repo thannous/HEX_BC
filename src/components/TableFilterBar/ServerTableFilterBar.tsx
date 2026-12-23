@@ -2,6 +2,7 @@
 
 import { FilterDateRange } from "./FilterDateRange";
 import { FilterPill } from "./FilterPill";
+import { FilterRow } from "./FilterRow";
 import { FilterSearch } from "./FilterSearch";
 import { ResultCount } from "./ResultCount";
 import { SortControl } from "./SortControl";
@@ -62,7 +63,7 @@ export function ServerTableFilterBar({
   );
 
   return (
-    <div className="table-filter-bar">
+    <FilterRow>
       <FilterSearch
         value={searchValue}
         onChange={onSearchChange}
@@ -120,6 +121,6 @@ export function ServerTableFilterBar({
         searchValue={searchValue}
         onClearAll={onClearAll}
       />
-    </div>
+    </FilterRow>
   );
 }

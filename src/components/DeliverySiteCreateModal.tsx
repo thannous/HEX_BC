@@ -15,6 +15,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export type DeliverySiteCreateResult = {
@@ -115,7 +116,7 @@ export function DeliverySiteCreateModal({
     setIsSubmitting(false);
 
     if (error || !data) {
-      setFormError(error?.message ?? "Impossible de créer le chantier.");
+      setFormError(userErrorMessage(error, "Impossible de créer le chantier.", OUTCOME_UNKNOWN_MESSAGE));
       return;
     }
 

@@ -4,7 +4,7 @@ import { BriefDecisions } from "./BriefDecisions";
 import { decisionsPending } from "@/lib/affaires/brief-decisions";
 import { briefLotLabels } from "@/lib/affaires/brief-lots";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
-import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
+import { accepted } from "@/lib/http/action-refusal";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
@@ -41,6 +41,7 @@ import { BriefSectionEditor } from "./BriefSectionEditor";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 
 import type { BriefRegisterPoint } from "@/lib/affaires/register";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type BriefDraftCardProps = {
   briefPoints?: BriefRegisterPoint[];
@@ -229,7 +230,7 @@ export function BriefDraftCard({
         setAnnouncement("Modification enregistrée.");
         router.refresh();
       } catch (err) {
-        setError(actionErrorMessage(err, "Impossible d’enregistrer la modification."));
+        setError(userErrorMessage(err, "Impossible d’enregistrer la modification."));
       }
     });
   }
@@ -242,7 +243,7 @@ export function BriefDraftCard({
         toast.success({ title: "Plans marqués comme reçus. Vérifiez le brief avant confirmation." });
         router.refresh();
       } catch (err) {
-        toast.error({ title: "Impossible de mettre à jour le brief", description: actionErrorMessage(err, "Actualisez le dossier et réessayez.") });
+        toast.error({ title: "Impossible de mettre à jour le brief", description: userErrorMessage(err, "Actualisez le dossier et réessayez.") });
       }
     });
   }, [briefDraft, projectId, router, toast]);

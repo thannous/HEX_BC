@@ -38,6 +38,7 @@ import {
   type PendingEstimateEmail,
 } from "@/lib/email/pending-estimate-email";
 import type { EstimateStatus } from "@/lib/estimates/status";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type SendEstimateModalProps = {
   open: boolean;
@@ -355,7 +356,7 @@ export function SendEstimateModal({
           persistPendingEstimateEmail(versionId, pending);
         }
         setFormError(err instanceof EstimateEmailSendError && err.requiresDraftReview && requiresDraftLock
-          ? DRAFT_REVIEW_REQUIRED : err instanceof Error ? err.message : ESTIMATE_EMAIL_CONFIRMATION_UNAVAILABLE);
+          ? DRAFT_REVIEW_REQUIRED : userErrorMessage(err, ESTIMATE_EMAIL_CONFIRMATION_UNAVAILABLE));
       } finally {
         if (isCurrent()) {
           submittingGenerationRef.current = null;

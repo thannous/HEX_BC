@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { fetchTakeoffReview, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client";
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
 
@@ -47,7 +48,7 @@ export function useTakeoffRulesRecovery({ jobId, items, disabled, beginRevision,
       onRefreshed(detail);
       if (body.data.pending) setError("Des règles restent à recalculer. L’application reste bloquée.");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Impossible de recalculer les règles.");
+      setError(userErrorMessage(caught, "Impossible de recalculer les règles."));
     } finally {
       running.current = false;
       setBusy(false);

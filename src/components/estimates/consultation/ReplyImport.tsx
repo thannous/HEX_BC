@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { sellerDocument, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 import { SaveQuote, type AttachQuote } from "./QuoteFiles";
 
@@ -38,7 +39,7 @@ export function ReplyImport({ batch, recipient, accept, attach }: {
       });
       setNotice(added + " prix à ajouter. " + (doc.rows.length - prices.size) + " sans réponse. Les saisies existantes sont conservées.");
       if (added) setCandidate({ basis: recipient, rows });
-    } catch (e) { setNotice(e instanceof Error ? e.message : "Classeur illisible."); }
+    } catch (e) { setNotice(userErrorMessage(e, "Classeur illisible.")); }
     finally { setLoading(false); }
   }
   return <div className="space-y-1 text-sm">

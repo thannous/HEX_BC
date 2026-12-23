@@ -1,4 +1,3 @@
-import { actionErrorMessage } from "@/lib/http/action-refusal";
 import {
   AFFAIRE_REGISTER_REVALIDATION_CAUSE_LABELS,
   AFFAIRE_REGISTER_REVALIDATION_IMPACTED_STAGE_LABELS,
@@ -14,6 +13,7 @@ import {
   type AffaireRegisterEntryStatus,
   type AffaireRegisterSummary,
 } from "@/lib/affaires/register";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { StateSignKind } from "@/components/ui/state-sign";
 
 import type { PendingTransition } from "./registerTypes";
@@ -78,7 +78,7 @@ export function formatDateTime(value: string) {
 
 export function getErrorMessage(error: unknown) {
   const fallback = "Une erreur est survenue sur le registre affaire.";
-  return actionErrorMessage(error, fallback).trim() || fallback;
+  return userErrorMessage(error, fallback).trim() || fallback;
 }
 
 function hasAcceptedContinuationDecision(

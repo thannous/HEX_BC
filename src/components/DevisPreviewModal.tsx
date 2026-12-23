@@ -9,6 +9,7 @@ import { DownloadIcon, XIcon } from "lucide-react";
 import { LoadingState } from "@/components/layout/loading-state";
 import { Button } from "@/components/ui/button";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
+import { formatFileSize } from "@/lib/file-validation";
 import {
   Dialog,
   DialogClose,
@@ -58,12 +59,7 @@ function isAttachmentPreviewable(attachment: EmailAttachment) {
 }
 
 function formatAttachmentSize(bytes: number) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "";
-  if (bytes < 1024) return `${bytes} o`;
-  const kilobytes = bytes / 1024;
-  if (kilobytes < 1024) return `${kilobytes.toFixed(1)} Ko`;
-  const megabytes = kilobytes / 1024;
-  return `${megabytes.toFixed(1)} Mo`;
+  return Number.isFinite(bytes) && bytes > 0 ? formatFileSize(bytes) : "";
 }
 
 export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalProps) {

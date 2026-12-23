@@ -17,15 +17,13 @@ export async function answerRefusal<T>(run: () => Promise<T>): Promise<T | Actio
   }
 }
 
-/** Client side: the answer of an action, its refusal thrown with its own text for the caller's `catch`. */
+/**
+ * Client side: the answer of an action, its refusal thrown with its own text for the caller's `catch`, which shows it
+ * with `userErrorMessage`.
+ */
 export function accepted<T>(answer: T | ActionRefusal): T {
   if (answer && typeof answer === "object" && "ok" in answer && answer.ok === false) {
     throw new Error((answer as ActionRefusal).message);
   }
   return answer as T;
-}
-
-/** Client side: the text to show for a failure. An error thrown by the server carries a digest, never its text. */
-export function actionErrorMessage(cause: unknown, fallback: string) {
-  return cause instanceof Error && !("digest" in cause) ? cause.message : fallback;
 }

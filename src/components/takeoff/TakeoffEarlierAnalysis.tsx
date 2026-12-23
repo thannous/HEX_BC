@@ -99,7 +99,6 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6" data-testid="analyse-anterieure">
       <AffairePageHead projectId={projectId} projectName={projectName} parents={[{ label: <UiText value="Métrés" />, href: back }]}
         title="Analyse antérieure"
-        stage="Étude"
         context={name}
         facts="Une analyse de l’affaire qui n’a pas été lue contre la liste des postes, telle qu’elle a été conservée."
         actions={(

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { coverageCanonicalRequestSchema, coverageMutationResultSchema, coveragePreviewSchema, coverageWorkspaceSchema, type CoverageCitation, type CoverageMutationResult, type CoveragePreview, type CoverageWorkspace } from "@/lib/estimates/source-coverage-contracts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { readSourceCoverageCitationPdf, SourceReferenceRequestError } from "@/components/estimates/source-reference/source-reference-client";
 import type { SourceReferenceScope } from "@/components/estimates/source-reference/source-reference-state";
 
@@ -64,7 +65,7 @@ export function useSourceCoverage(scope: SourceReferenceScope, initialWorkspace:
       if (current()) {
         setPreview(null); setHumanVerified(false);
         setWorkspaceUnavailable(true);
-        setFailure({ message: error instanceof Error ? error.message : "La lecture est indisponible. Réessayez.", code: error instanceof SourceReferenceRequestError ? error.code : null });
+        setFailure({ message: userErrorMessage(error, "La lecture est indisponible. Réessayez."), code: error instanceof SourceReferenceRequestError ? error.code : null });
       }
     } finally {
       clearTimeout(timer);

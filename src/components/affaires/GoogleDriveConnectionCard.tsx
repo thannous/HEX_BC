@@ -17,6 +17,7 @@ import {
   type DriveOAuthOutcome,
   type DriveConnectionRequest,
 } from "@/lib/affaires/google-drive/contracts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { openGooglePicker } from "./google-picker";
 
 type State = z.infer<typeof driveConnectionStateSchema>;
@@ -77,11 +78,7 @@ export function GoogleDriveConnectionCard() {
     }
     void load(controller.signal).catch((cause) => {
       if (!controller.signal.aborted)
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : "Impossible de lire la connexion Drive.",
-        );
+        setError(userErrorMessage(cause, "Impossible de lire la connexion Drive."));
     });
     return () => controller.abort();
   }, [load]);
@@ -103,9 +100,7 @@ export function GoogleDriveConnectionCard() {
       await work();
     } catch (cause) {
       if (!lifetime.current?.signal.aborted) {
-        setError(
-          cause instanceof Error ? cause.message : "Action interrompue.",
-        );
+        setError(userErrorMessage(cause, "Action interrompue."));
         await load(lifetime.current?.signal).catch(() => undefined);
       }
     } finally {
@@ -155,7 +150,7 @@ export function GoogleDriveConnectionCard() {
       );
     } catch (cause) {
       throw new Error(
-        `${cause instanceof Error ? cause.message : "Réponse interrompue."} Vérifiez le fichier dans Google Drive avant de réessayer.`,
+        `${userErrorMessage(cause, "Réponse interrompue.", "Réponse interrompue.")} Vérifiez le fichier dans Google Drive avant de réessayer.`,
         { cause },
       );
     }

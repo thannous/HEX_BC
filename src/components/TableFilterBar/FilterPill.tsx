@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { ChevronDownIcon, XIcon } from "lucide-react";
 
 import {
@@ -26,14 +27,10 @@ export function FilterPill({ config, value, onChange, onClear }: FilterPillProps
   const selectedValues = isMultiSelect ? (value as string[]) : value ? [value as string] : [];
   const hasSelection = selectedValues.length > 0;
 
-  const getDisplayLabel = () => {
-    if (!hasSelection) return config.label;
-    if (isMultiSelect && selectedValues.length > 1) {
-      return `${config.label} (${selectedValues.length})`;
-    }
-    const selected = config.options.find((o) => o.value === selectedValues[0]);
-    return selected?.label ?? config.label;
-  };
+  const selectedLabels = selectedValues.flatMap((selected) => config.options.find((option) => option.value === selected)?.label ?? []);
+  // One choice reads as itself; several keep the filter's name, their number beside it.
+  const displayLabel = selectedValues.length === 1 ? selectedLabels[0] ?? config.label : config.label;
+  const choicesId = useId();
 
   const handleToggleMulti = (optionValue: string) => {
     const current = value as string[];
@@ -51,14 +48,16 @@ export function FilterPill({ config, value, onChange, onClear }: FilterPillProps
       }}>
         <DropdownMenuTrigger
           className={`filter-pill ${hasSelection ? "filter-pill--active" : ""}`}
-          aria-label={`Filtrer par ${config.label}${hasSelection ? `, ${selectedValues.length} sélectionné(s)` : ""}`}
+          aria-label={`Filtrer par ${config.label}`}
+          aria-describedby={hasSelection ? choicesId : undefined}
         >
-          <span className="filter-pill__label">{getDisplayLabel()}</span>
+          <span className="filter-pill__label">{displayLabel}</span>
           {isMultiSelect && selectedValues.length > 1 && (
             <span className="filter-pill__count">{selectedValues.length}</span>
           )}
           <ChevronDownIcon aria-hidden="true" className="filter-pill__chevron" size={14} />
         </DropdownMenuTrigger>
+        {hasSelection ? <span id={choicesId} hidden>{selectedLabels.join(", ")}</span> : null}
 
         <DropdownMenuContent
           align="start"

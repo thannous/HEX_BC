@@ -14,6 +14,7 @@ import type {
   SupplierBaseGap, SupplierBaseGroup, SupplierBasePlannedRow, SupplierBasePreview, SupplierBaseRow,
 } from "@/lib/catalogue/supplier-base-contract";
 import { SUPPLIER_BASE_FILE_TOO_LARGE, SUPPLIER_BASE_MAX_FILE_BYTES } from "@/lib/catalogue/supplier-base-limits";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import { SUPPLIER_PDF_CURRENCIES } from "@/lib/imports/supplier-pdf-columns";
 
@@ -291,7 +292,7 @@ export function SupplierBasePreviewForm() {
       setSelectedKey(plan.suppliers[0]?.key ?? "");
       setPreview(plan);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Aperçu indisponible.");
+      setError(userErrorMessage(reason, "Aperçu indisponible."));
     } finally {
       setPending(false);
     }

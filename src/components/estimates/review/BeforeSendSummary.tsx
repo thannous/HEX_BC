@@ -63,7 +63,7 @@ export function BeforeSendSummary({ result, money, disabled, choose, show }: {
     </div>
     {details && <>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Filtrer les points de la revue">
-        {priorities.map(key => <Button key={key} type="button" variant={group === key ? "outline" : "outline"}
+        {priorities.map(key => <Button key={key} type="button" variant="outline"
           aria-pressed={group === key} disabled={disabled || !details.groups[key].count}
           className="h-auto min-w-0 flex-col items-start gap-0 whitespace-normal px-2 py-2 text-left text-xs"
           onClick={() => show(group === key ? "overview" : key)}>

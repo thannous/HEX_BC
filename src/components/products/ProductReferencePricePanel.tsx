@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { formatDay } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR, parseEuroToCents } from "@/lib/money";
 import type { ReferencePriceHistory, ReferencePriceResponse } from "@/lib/catalogue/reference-price-schemas";
 
@@ -51,7 +53,7 @@ function HistoryEntry({ event }: { event: ReferencePriceHistory["events"][number
         {withdrawal ? `Prix retiré ${price} · ` : ""}
         {event.quantity === null ? "Quantité inconnue" : `Base ${event.quantity.toLocaleString("fr-FR")} ${event.unit}`} · {transportLabel(event.transport_mode)}
       </p>
-      {event.source_order_date ? <p className="text-sm text-foreground-secondary">Commande du {event.source_order_date}</p> : null}
+      {event.source_order_date ? <p className="text-sm text-foreground-secondary">Commande du {formatDay(event.source_order_date)}</p> : null}
       {event.justification ? <p className="whitespace-pre-wrap break-words text-sm">Justification · {event.justification}</p> : null}
       {event.offers.length > 0 ? (
         <details className="text-sm">
@@ -64,7 +66,7 @@ function HistoryEntry({ event }: { event: ReferencePriceHistory["events"][number
                 <span className="font-medium">{offer.supplier_name}{offer.supplier_sku ? ` · ${offer.supplier_sku}` : ""}</span>
                 <span className="block text-xs text-muted-foreground">
                   {formatOfferPrice(offer.unit_price_cents, offer.currency)} / {offer.unit}
-                  {" · "}Dès {offer.min_quantity} {offer.unit} · {offer.valid_from} → {offer.valid_to ?? "Fin non renseignée"}
+                  {" · "}Dès {offer.min_quantity} {offer.unit} · {formatDay(offer.valid_from)} → {offer.valid_to ? formatDay(offer.valid_to) : "Fin non renseignée"}
                   {" · "}{transportLabel(offer.transport_mode)} · {offer.exclusion ? exclusions[offer.exclusion] : "Retenue"}
                 </span>
               </li>
@@ -157,7 +159,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
       }
     } catch (caught) {
       if (generation.current !== initiatingGeneration) return;
-      setError(caught instanceof Error ? caught.message : "Enregistrement impossible.");
+      setError(userErrorMessage(caught, "Enregistrement impossible."));
       // Never leave a changed or expired proposal actionable after a conflict.
       void mutate();
     } finally { if (generation.current === initiatingGeneration) setBusy(false); }
@@ -187,7 +189,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
         </Button>
       </div>
       {isLoading ? <LoadingState label="Calcul de la proposition…" className="justify-start py-2" /> : null}
-      {loadError ? <Alert variant="danger">{loadError instanceof Error ? loadError.message : "Impossible de charger la proposition."}</Alert> : null}
+      {loadError ? <Alert variant="danger">{userErrorMessage(loadError, "Impossible de charger la proposition.")}</Alert> : null}
       {error ? <Alert variant="danger">{error}</Alert> : null}
       {success ? <Alert variant="success">{success}</Alert> : null}
       {proposal && !loadError ? <>
@@ -239,7 +241,7 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
               <tbody>{proposal.offers.map((offer) => <tr key={offer.id} className="border-t border-border-subtle">
                 <td className="px-cell-x py-cell-y">{offer.supplier_name}<span className="block text-xs text-muted-foreground">{offer.supplier_sku ?? "Référence manquante"}</span></td>
                 <td className="whitespace-nowrap px-cell-x py-cell-y">{formatOfferPrice(offer.unit_price_cents, offer.currency)} / {offer.unit}</td>
-                <td className="px-cell-x py-cell-y"><span className="block">Dès {offer.min_quantity} {offer.unit} · {offer.valid_from} → {offer.valid_to ?? "Fin non renseignée"}</span>
+                <td className="px-cell-x py-cell-y"><span className="block">Dès {offer.min_quantity} {offer.unit} · {formatDay(offer.valid_from)} → {offer.valid_to ? formatDay(offer.valid_to) : "Fin non renseignée"}</span>
                   {data.can_validate ? <NativeSelect size="sm" wrapperClassName="mt-1 w-auto" aria-label={`Transport pour ${offer.supplier_name} (${offer.id})`}
                     value={offer.transport_mode ?? ""} disabled={busy || isValidating}
                     onChange={(event) => { void save({ action: "set-transport", offer_id: offer.id, transport_mode: event.target.value || null, expected_updated_at: offer.updated_at }); }}>

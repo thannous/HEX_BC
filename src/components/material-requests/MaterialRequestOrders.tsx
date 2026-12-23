@@ -4,14 +4,14 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ExternalLink, ShoppingCart } from "lucide-react";
 
+import { PurchaseOrderStatusBadge } from "@/components/purchase-orders/PurchaseOrderStatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { MaterialRequestOrder } from "@/lib/material-requests/client";
 import type { MaterialRequestLine } from "@/lib/material-requests/contracts";
 import type { MaterialRequestOrderNotReadyReason } from "@/lib/material-requests/order-contracts";
 import { formatEUR } from "@/lib/money";
-import { formatQuantity, formatQuotedPrice, lineNamesLabel, lineTitle, purchaseOrderHref, purchaseOrderStatusLabel } from "./format";
+import { formatQuantity, formatQuotedPrice, lineNamesLabel, lineTitle, purchaseOrderHref } from "./format";
 import { MaterialRequestWorkspace, MaterialRequestWorkspaceChoice } from "./MaterialRequestWorkspace";
 import { REQUEST_STEP_KEYS, type RequestStepKey } from "./request-steps";
 import type { MaterialRequestEditorApi } from "./useMaterialRequestEditor";
@@ -91,20 +91,12 @@ export function MaterialRequestToOrderReminder({
   );
 }
 
-const STATUS_VARIANT: Record<string, "neutral" | "info" | "success" | "warning" | "danger"> = {
-  draft: "neutral",
-  sent: "info",
-  confirmed: "info",
-  received: "success",
-  canceled: "danger",
-};
-
 function OrderItem({ order, selected, onSelect }: Readonly<{ order: MaterialRequestOrder; selected: boolean; onSelect: () => void }>) {
   return (
     <MaterialRequestWorkspaceChoice
       label={`Afficher le bon ${order.reference}`}
       title={<><span>{order.reference}</span>{" "}<span>{order.supplier_name}</span></>}
-      status={<Badge variant={STATUS_VARIANT[order.status] ?? "neutral"}>{purchaseOrderStatusLabel(order.status)}</Badge>}
+      status={<PurchaseOrderStatusBadge status={order.status} />}
       scope={plural(order.line_count, "ligne", "lignes")}
       amount={`${formatEUR(order.total_ht_cents)} HT`}
       selected={selected}
@@ -184,7 +176,7 @@ export function MaterialRequestOrders({
                   <h3 className="text-lg font-semibold">Bon {selectedOrder.reference}</h3>
                   <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                     <span className="break-words">{selectedOrder.supplier_name}</span>
-                    <Badge variant={STATUS_VARIANT[selectedOrder.status] ?? "neutral"}>{purchaseOrderStatusLabel(selectedOrder.status)}</Badge>
+                    <PurchaseOrderStatusBadge status={selectedOrder.status} />
                   </div>
                 </div>
                 <p className="text-sm font-semibold tabular-nums">{formatEUR(selectedOrder.total_ht_cents)} HT</p>

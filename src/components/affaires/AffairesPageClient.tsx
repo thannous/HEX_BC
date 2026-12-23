@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { LoadingState } from "@/components/layout/loading-state";
 import { useToast } from "@/components/feedback/toast-provider";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 import { toggleAffaireFavoriteAction } from "@/app/dashboard/affaires/_actions/favorites";
 import { fetchAffaireManagerQueueSummaryAction } from "@/app/dashboard/affaires/_actions/manager-queue";
@@ -510,10 +511,7 @@ export function AffairesPageClient({
         });
         toast.error({
           title: "Favori non enregistré",
-          description:
-            error instanceof Error
-              ? error.message
-              : "Impossible de mettre à jour le favori.",
+          description: userErrorMessage(error, "Impossible de mettre à jour le favori."),
         });
       } finally {
         setFavoritePendingIds((current) =>

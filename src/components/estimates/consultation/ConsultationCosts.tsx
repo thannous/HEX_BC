@@ -9,6 +9,7 @@ import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import type { Batch } from "@/lib/estimates/consultation/drafts";
 import { consultationCosts, costPatches, costTotals } from "@/lib/estimates/consultation/costs";
 import type { Item, Need } from "@/lib/estimates/consultation/needs";
+import { displayUnit } from "@/lib/units/display";
 
 export type ApplyCosts = (entries: NonNullable<ReturnType<typeof costPatches>>) => Promise<boolean | void>;
 type Props = {
@@ -98,11 +99,11 @@ function CostReview({ batch, numbers, supplier, needs, items, versionId, maxOper
                 checked={selected.has(target.id)} onChange={e => change(new Map(choices).set(target.identity, e.target.checked))} />}
               <span className="min-w-36 flex-1 break-words">
                 <small className="block text-muted-foreground">{[numbers[target.id], ...target.path].filter(Boolean).join(" › ")}</small>
-                {target.title} · {formatDecimalInput(target.quantity)} {target.unit}
+                {target.title} · {formatDecimalInput(target.quantity)} {displayUnit(target.unit)}
                 <small className="block text-muted-foreground">{proof || marker}{kit && " · " + formatDecimalInput(target.coefficient) + " par kit"}</small>
                 {identical ? "Même fournisseur, date et prix" : manual && (selected.has(target.id) ? "Remplacement du prix manuel" : "Prix manuel conservé")}
               </span>
-              <span className="tabular-nums">{money(old)} → {money(price)} / {target.unit}</span>
+              <span className="tabular-nums">{money(old)} → {money(price)} / {displayUnit(target.unit)}</span>
             </label>)}
         </div>;
       })}

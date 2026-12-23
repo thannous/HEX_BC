@@ -3,6 +3,7 @@
 import { searchArticleSheet, articleSheetCandidate } from "../article-sheet-search";
 import type { EstimateTenantRole } from "@/lib/estimates/write-role";
 import { editorHasPendingChanges, editorIsWritable } from "./editor-write-state";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { formatDecimalInput, parseQuantity } from "@/lib/numeric-input/parsers";
 import type { PublishedColumns } from "./grid-column-context";
@@ -221,7 +222,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         const validParent = () => sectionDestinationAllowed(read().meta.editorTableProps.items, section);
         let placement;
         try { placement = sectionPlacement(table.items, section, table.maxSectionDepth); }
-        catch (error) { return { erreur: error instanceof Error ? error.message : "Destination invalide." }; }
+        catch (error) { return { erreur: userErrorMessage(error, "Destination invalide.") }; }
         const session = reserve(validParent);
         signal.addEventListener("abort", session.finish, { once: true, signal: session.signal });
         openStructure({ id: crypto.randomUUID(), section, titres, placement, session });

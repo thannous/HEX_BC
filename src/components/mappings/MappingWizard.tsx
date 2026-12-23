@@ -19,6 +19,7 @@ import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useUiMode } from "@/hooks/useUiMode";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { MAPPING_TARGET_FIELD_OPTIONS, filterMappingToSourceColumns } from "@/lib/mappings/target-fields";
 import type {
   MappingAutoValidation,
@@ -254,11 +255,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
         resolveSelectedImportId(importsData, preferredImportId, current)
       );
     } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Impossible de charger les données de mapping."
-      );
+      setError(userErrorMessage(loadError, "Impossible de charger les données de mapping."));
     } finally {
       setIsLoading(false);
     }
@@ -323,11 +320,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
         setDuplicates(data.duplicates ?? null);
       } catch (previewError) {
         if (requestId !== previewRequestIdRef.current) return;
-        setError(
-          previewError instanceof Error
-            ? previewError.message
-            : "Impossible de charger l'aperçu de mapping."
-        );
+        setError(userErrorMessage(previewError, "Impossible de charger l'aperçu de mapping."));
       } finally {
         if (requestId !== previewRequestIdRef.current) return;
         setIsPreviewLoading(false);
@@ -364,11 +357,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
         if (!cancelled) applySuggestions(data);
       } catch (loadError) {
         if (cancelled) return;
-        setError(
-          loadError instanceof Error
-            ? loadError.message
-            : "Impossible de charger les suggestions de mapping."
-        );
+        setError(userErrorMessage(loadError, "Impossible de charger les suggestions de mapping."));
       } finally {
         if (!cancelled) setSuggestionsImportId(selectedImportId);
       }
@@ -418,11 +407,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
       await loadBaseData();
       await refreshPreview(selectedImportId, visibleMapping, previewLimit);
     } catch (createError) {
-      setError(
-        createError instanceof Error
-          ? createError.message
-          : "Impossible de créer le mapping."
-      );
+      setError(userErrorMessage(createError, "Impossible de créer le mapping.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsSubmitting(false);
     }

@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/dialog";
 import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
+import { estimateStatusLabel } from "@/lib/estimates/status";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import {
   fetchEstimateImportableSections,
@@ -35,21 +37,6 @@ function formatSourceLabel(source: EstimateImportSourceVersion) {
     return `${base} - ${title}`;
   }
   return `${base} - Sans titre`;
-}
-
-function statusLabel(status: EstimateImportSourceVersion["status"]) {
-  switch (status) {
-    case "draft":
-      return "Brouillon";
-    case "sent":
-      return "Envoyé";
-    case "accepted":
-      return "Accepté";
-    case "archived":
-      return "Archivé";
-    default:
-      return status;
-  }
 }
 
 const IMPORT_MODE_OPTIONS: Array<{
@@ -110,11 +97,7 @@ export function ImportFromEstimateDialog({
         setSelectedSourceVersionId(items[0]?.id ?? "");
       } catch (error) {
         if (!active) return;
-        setSourcesError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de charger les devis sources."
-        );
+        setSourcesError(userErrorMessage(error, "Impossible de charger les devis sources."));
         setSources([]);
         setSelectedSourceVersionId("");
       } finally {
@@ -148,11 +131,7 @@ export function ImportFromEstimateDialog({
         setSelectedSectionIds(items.map((item) => item.id));
       } catch (error) {
         if (!active) return;
-        setSectionsError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de charger les sections importables."
-        );
+        setSectionsError(userErrorMessage(error, "Impossible de charger les sections importables."));
         setSections([]);
         setSelectedSectionIds([]);
       } finally {
@@ -259,7 +238,7 @@ export function ImportFromEstimateDialog({
                   {formatSourceLabel(selectedSource)}
                 </p>
                 <p className="mt-1">
-                  Statut : {statusLabel(selectedSource.status)} · Total HT :{" "}
+                  Statut : {estimateStatusLabel(selectedSource.status)} · Total HT :{" "}
                   {formatEUR(selectedSource.totalHtCents)}
                 </p>
               </div>
@@ -446,11 +425,7 @@ export function ImportFromEstimateDialog({
                     onClose();
                   })
                   .catch((error) => {
-                    setSubmitError(
-                      error instanceof Error
-                        ? error.message
-                        : "Impossible d'importer les sections."
-                    );
+                    setSubmitError(userErrorMessage(error, "Impossible d'importer les sections.", OUTCOME_UNKNOWN_MESSAGE));
                   })
                   .finally(() => {
                     setIsSubmitting(false);

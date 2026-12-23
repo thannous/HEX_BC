@@ -18,6 +18,7 @@ import type {
   EstimatePurchaseOrderDraftCreationResult,
   EstimatePurchaseOrderDraftPreparation,
 } from "@/lib/estimates/purchase-order-draft-contracts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { useUserContext } from "@/lib/auth/user-context";
 import { buttonVariants } from "@/components/ui/button";
@@ -76,13 +77,6 @@ function buildEstimateVersionHref(
 function normalizeNullableText(value: string) {
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
-}
-
-function toSafeErrorMessage(error: unknown, fallback: string) {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-  return fallback;
 }
 
 export function AffaireOrderDraftsPanel({
@@ -194,7 +188,7 @@ export function AffaireOrderDraftsPanel({
       setPreparation(null);
       setSelectedGroupKeys([]);
       setLoadError(
-        toSafeErrorMessage(
+        userErrorMessage(
           error,
           "Impossible de préparer les brouillons de commandes.",
         ),
@@ -255,7 +249,7 @@ export function AffaireOrderDraftsPanel({
         } catch (error) {
           if (!canceled)
             setRecoveryNotice(
-              toSafeErrorMessage(
+              userErrorMessage(
                 error,
                 "Impossible de vérifier la préparation précédente.",
               ),
@@ -399,7 +393,7 @@ export function AffaireOrderDraftsPanel({
           setCreateError(
             error.code === "ORDER_DRAFT_PREPARATION_STALE"
               ? "Les regroupements ont changé. Rechargez la préparation avant de créer les brouillons."
-              : `${toSafeErrorMessage(error, "La préparation a été refusée.")} Rechargez puis relisez la préparation.`,
+              : `${userErrorMessage(error, "La préparation a été refusée.")} Rechargez puis relisez la préparation.`,
           );
         } else {
           setRequiresRefresh(true);
@@ -507,7 +501,7 @@ export function AffaireOrderDraftsPanel({
         viewEpochRef.current === viewEpoch
       ) {
         setRecoveryNotice(
-          toSafeErrorMessage(
+          userErrorMessage(
             error,
             "Impossible de vérifier le résultat de la préparation.",
           ),

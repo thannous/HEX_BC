@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { ESTIMATE_STATES } from "@/lib/estimates/status";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -38,25 +39,22 @@ function isExpired(expiresAt: string): boolean {
 const STATUS_DISPLAY: Record<
   PortalStatus,
   {
-    variant: "info" | "success" | "neutral" | "warning";
+    variant: "info" | "success" | "danger" | "warning";
     label: string;
     message?: string;
   }
 > = {
   pending: { variant: "info", label: "En attente de votre réponse" },
   accepted: {
-    variant: "success",
-    label: "Accepté",
+    ...ESTIMATE_STATES.accepted,
     message: "Vous avez accepté ce devis. Merci pour votre confiance.",
   },
   rejected: {
-    variant: "neutral",
-    label: "Refusé",
+    ...ESTIMATE_STATES.rejected,
     message: "Vous avez refusé ce devis.",
   },
   expired: {
-    variant: "warning",
-    label: "Expiré",
+    ...ESTIMATE_STATES.expired,
     message: "Ce devis a expiré. Contactez votre interlocuteur pour en obtenir un nouveau.",
   },
 };

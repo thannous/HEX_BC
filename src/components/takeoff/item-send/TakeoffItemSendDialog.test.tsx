@@ -301,12 +301,12 @@ it("reuses the lost confirmation's intention key after leaving and reopening the
   const createButton = () => screen.getByRole("button", { name: /^Créer le devis et y envoyer \d+ postes?$/ });
   await waitFor(() => expect(createButton()).toBeEnabled());
   fireEvent.click(createButton());
-  await screen.findByText("Failed to fetch");
+  await screen.findByText("Connexion interrompue. Réessayez.");
   first.unmount();
   render(view());
   await waitFor(() => expect(createButton()).toBeEnabled());
   fireEvent.click(createButton());
-  await screen.findByText("Failed to fetch");
+  await screen.findByText("Connexion interrompue. Réessayez.");
   expect(network.confirm.mock.calls[1][1]).toEqual(network.confirm.mock.calls[0][1]);
 });
 

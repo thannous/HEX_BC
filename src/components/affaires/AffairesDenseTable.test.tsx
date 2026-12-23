@@ -100,7 +100,7 @@ describe("the table of affaires", () => {
     const unfold = screen.getByRole("button", { name: "Déplier les détails de l’affaire Résidence des Tilleuls" });
     await userEvent.click(unfold);
     expect(fetchDetails).toHaveBeenCalledWith("p-draft");
-    expect(await screen.findByText("18.5 %")).toBeVisible();
+    expect(await screen.findByText("18,5 %")).toBeVisible();
     expect(screen.queryByRole("term", { name: "Total HT" })).toBeNull();
     expect(screen.queryByText("Version courante")).toBeNull();
     expect(screen.getByText("Aucune DPGF importée")).toBeVisible();
@@ -137,7 +137,7 @@ describe("the table of affaires", () => {
     render(<AffairesDenseTable items={[draft, sent]} emptyVariant="filtered" expert {...handlers} />);
     await unfold();
     expect(terms()).toEqual(expect.arrayContaining(["Marge", "Lignes", "Fichier", "Import", "Mapping"]));
-    expect(screen.getByText("18.5 %")).toBeVisible();
+    expect(screen.getByText("18,5 %")).toBeVisible();
     expect(screen.getByText("Partiel")).toBeVisible();
     expect(screen.getByText(/^V2 · 88,00/)).toBeVisible();
   });

@@ -13,8 +13,9 @@ import { downloadBlob } from "@/lib/browser-download";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { parseQuantity } from "@/lib/numeric-input/parsers";
+import { displayUnit } from "@/lib/units/display";
 
-const quantityText = (value: number | null, unit: string) => value === null ? "—" : `${QUANTITY_FORMAT.format(value)} ${unit}`;
+const quantityText = (value: number | null, unit: string) => value === null ? "—" : `${QUANTITY_FORMAT.format(value)} ${displayUnit(unit)}`;
 const signedMoney = (cents: number, currency: SupportedEstimateCurrency) =>
   (cents > 0 ? "+" : "") + formatCurrency(cents, currency);
 const decisions = { pending: "À vérifier", retained: "Retenu", excluded: "Écarté" } as const;
@@ -107,7 +108,7 @@ function PostForm({ lines, proof, currentProof, label, rows, newPost, onRow, onC
       <label className="grid gap-1 text-sm font-medium">Libellé<Input name="title" defaultValue={newPost?.title} maxLength={180} required /></label>
       <label className="grid gap-1 text-sm font-medium">Unité<Input name="unit" defaultValue={newPost?.unit} maxLength={24} required /></label>
     </div> : null}
-    <label className="grid max-w-xs gap-1 text-sm font-medium">Quantité révisée{line ? ` (${line.unit})` : ""}
+    <label className="grid max-w-xs gap-1 text-sm font-medium">Quantité révisée{line ? ` (${displayUnit(line.unit)})` : ""}
       <Input ref={quantityRef} name="quantity" defaultValue={newPost?.quantity} inputMode="decimal" maxLength={17} required />
     </label>
     {line ? <p className="text-sm text-muted-foreground">Quantité du devis accepté · {quantityText(line.quantity, line.unit)}</p> : null}

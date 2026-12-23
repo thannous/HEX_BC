@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { TaskDialogContent, TaskOutcome, TaskSection } from "@/components/ui/task-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { callTakeoffApi, isTakeoffApiError, TAKEOFF_READ_REQUEST_TIMEOUT_MS, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { parseItemTemplateAgentRef } from "@/lib/assistant/item-template-contract";
 import { modalDialogOpen } from "@/lib/modal-dialog";
@@ -185,7 +186,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
       }
       setError(UNEXPECTED_RESULT);
     } catch (failure) {
-      const message = failure instanceof Error ? failure.message : "Impossible d’appliquer le gabarit.";
+      const message = userErrorMessage(failure, "Impossible d’appliquer le gabarit.");
       setError(message);
       if (isTakeoffApiError(failure) && [403, 404, 409].includes(failure.status)) {
         setPreview(null);
@@ -252,7 +253,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
       return { preview: result };
     } catch (failure) {
       if (!atRequestedView()) return cancelled;
-      return refuse(failure instanceof Error ? failure.message : "Impossible d’ouvrir l’aperçu du gabarit.");
+      return refuse(userErrorMessage(failure, "Impossible d’ouvrir l’aperçu du gabarit."));
     } finally {
       setRequestPending(false);
     }

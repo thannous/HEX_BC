@@ -7,6 +7,7 @@ import { frenchDateOnly } from "@/lib/date-only";
 import type { Batch } from "@/lib/estimates/consultation/drafts";
 import type { Need } from "@/lib/estimates/consultation/needs";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
+import { displayUnit } from "@/lib/units/display";
 
 // Keep even lines since removed from the estimate. A revision alone reconciles
 // the saved selection with the current quantities and suppliers.
@@ -44,7 +45,7 @@ export function RequestSelection({ batch, rows, prepare }: {
           <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <span className="sr-only">{included ? "Inclus" : "Non inclus"}</span>
           <span className="min-w-0 wrap-anywhere">{row.title}</span>
-          <span className="ml-auto shrink-0 tabular-nums">{row.quantity == null ? "À préciser" : formatDecimalInput(row.quantity) + " " + row.unit}</span>
+          <span className="ml-auto shrink-0 tabular-nums">{row.quantity == null ? "À préciser" : formatDecimalInput(row.quantity) + " " + displayUnit(row.unit)}</span>
         </li>;
       })}
       {!visible.length && <li className="py-4">Aucun article trouvé.</li>}

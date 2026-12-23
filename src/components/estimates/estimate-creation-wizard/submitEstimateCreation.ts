@@ -4,6 +4,7 @@ import {
   instantiateEstimateFromTemplate,
   type InstantiateEstimateTemplateConversion,
 } from "@/lib/estimates/templates-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   DEFAULT_VALIDITE_JOURS,
   DEFAULT_CREATION_ENGINE,
@@ -77,7 +78,7 @@ export async function submitEstimateCreation({
       await importLinkedDpgfSource(templateResult.versionId);
       return { versionId: templateResult.versionId, ...conversion };
     } catch (error) {
-      const detail = error instanceof Error ? error.message : null;
+      const detail = userErrorMessage(error, "");
       return {
         versionId: templateResult.versionId,
         ...conversion,

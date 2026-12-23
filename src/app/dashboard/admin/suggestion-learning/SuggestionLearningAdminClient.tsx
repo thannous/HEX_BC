@@ -16,6 +16,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { resolveEnvelopeErrorMessage } from "@/lib/estimates/client-errors";
 import { normalizeFeatureFlagKey } from "@/lib/feature-flag-keys";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type SuggestionLearningFieldName =
   | "description"
@@ -460,12 +461,8 @@ export function SuggestionLearningAdminClient({
     setRetentionMonthsDraft(String(config.retention_months));
   }, [config.threshold, config.retention_months]);
 
-  const loadError =
-    learningError instanceof Error
-      ? learningError.message
-      : featureFlagsError instanceof Error
-        ? featureFlagsError.message
-        : null;
+  const failedRead: unknown = learningError ?? featureFlagsError;
+  const loadError = failedRead ? userErrorMessage(failedRead, "Impossible de charger l’apprentissage des suggestions.") : null;
   const isRefreshing = isLearningValidating || isFeatureFlagsValidating;
   const isLoading = isLearningLoading || isFeatureFlagsLoading;
 
@@ -480,9 +477,7 @@ export function SuggestionLearningAdminClient({
     try {
       await Promise.all([mutateLearning(), mutateFeatureFlags()]);
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Impossible d'actualiser les données."
-      );
+      setActionError(userErrorMessage(error, "Impossible d'actualiser les données."));
     }
   }
 
@@ -505,9 +500,7 @@ export function SuggestionLearningAdminClient({
         action === "approve" ? "validée" : action === "reject" ? "rejetée" : "réinitialisée";
       setSuccessMessage(`Suggestion ${actionLabel}.`);
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Impossible de mettre à jour la revue."
-      );
+      setActionError(userErrorMessage(error, "Impossible de mettre à jour la revue."));
     } finally {
       setActiveRowKey(null);
     }
@@ -537,9 +530,7 @@ export function SuggestionLearningAdminClient({
 
       setSuccessMessage(`Apprentissage ${updatedFlag.enabled ? "activé" : "désactivé"}.`);
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Impossible de mettre à jour la configuration."
-      );
+      setActionError(userErrorMessage(error, "Impossible de mettre à jour la configuration."));
     } finally {
       setIsConfigSaving(false);
     }
@@ -598,9 +589,7 @@ export function SuggestionLearningAdminClient({
 
       setSuccessMessage("Configuration de l'apprentissage mise à jour.");
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Impossible de mettre à jour la configuration."
-      );
+      setActionError(userErrorMessage(error, "Impossible de mettre à jour la configuration."));
     } finally {
       setIsConfigSaving(false);
     }
@@ -618,9 +607,7 @@ export function SuggestionLearningAdminClient({
         max: MAX_RETENTION_MONTHS,
       });
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "La rétention est invalide."
-      );
+      setActionError(userErrorMessage(error, "La rétention est invalide."));
       return;
     }
 
@@ -639,9 +626,7 @@ export function SuggestionLearningAdminClient({
 
       setSuccessMessage(`${purgeResult.deleted_count} correction(s) purgée(s).`);
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Impossible de purger l'historique."
-      );
+      setActionError(userErrorMessage(error, "Impossible de purger l'historique."));
     } finally {
       setIsPurging(false);
     }

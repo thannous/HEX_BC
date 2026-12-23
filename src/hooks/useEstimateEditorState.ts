@@ -138,6 +138,7 @@ import { useFocusItemHighlight } from "@/hooks/useFocusItemHighlight";
 import { formatEstimateEditorAuditTimestamp } from "@/lib/estimates/audit-timestamp";
 import {
   resolveEstimateActionError,
+  resolveEstimateCreationError,
   resolveLatestSavedAt,
 } from "@/lib/estimates/editor-presentation";
 
@@ -1020,7 +1021,7 @@ export function useEstimateEditorState({
     setItems,
     setTotalsOutOfSync,
     reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
+    resolveErrorMessage: resolveEstimateCreationError,
     normalizePatchedItem,
     applyVersionToken: applyItemCreationVersionToken,
     enqueueItemUpdate: enqueueBufferedItemUpdate,
@@ -1076,7 +1077,7 @@ export function useEstimateEditorState({
     reloadItems: reloadItemsForStructuralMutation,
     setTotalsOutOfSync,
     reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
+    resolveErrorMessage: resolveEstimateCreationError,
   });
   const {
     isLoadingLinkedDpgfSource,
@@ -1209,7 +1210,7 @@ export function useEstimateEditorState({
       : readOnlyActionErrorMessage,
     ensureMutationCanProceed: ensureGroupedActionCanProceed,
     reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
+    resolveErrorMessage: resolveEstimateCreationError,
     refreshVersionZeroSummary: refreshAiVersionZeroSummary,
     invalidateAfterMutation: invalidateAfterAiMutation,
   });
@@ -1497,7 +1498,7 @@ export function useEstimateEditorState({
     setItems,
     setTotalsOutOfSync,
     reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
+    resolveErrorMessage: resolveEstimateCreationError,
     applyVersionToken,
     ensureGroupedActionCanProceed,
     handleVersionConflict,
@@ -1529,7 +1530,7 @@ export function useEstimateEditorState({
     setTotalsOutOfSync,
     highlightItems: highlightAiMutationItems,
     reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
+    resolveErrorMessage: resolveEstimateCreationError,
     applyVersionToken,
     handleVersionConflict,
     ensureGroupedActionCanProceed,

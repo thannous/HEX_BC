@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { formatPercent } from "@/lib/format/fr";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import reading from "./estimate-reading.module.css";
 import { cn } from "@/lib/utils";
@@ -28,10 +29,6 @@ const NUMBER_FORMATTER = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 3,
 });
 
-const PERCENT_FORMATTER = new Intl.NumberFormat("fr-FR", {
-  maximumFractionDigits: 2,
-});
-
 function formatDelta(cents: number, currency: SupportedEstimateCurrency) {
   const prefix = cents > 0 ? "+" : "";
   return `${prefix}${formatCurrency(cents, currency)}`;
@@ -51,7 +48,7 @@ function formatFieldValue(
 
   if (field.kind === "percent") {
     if (typeof value !== "number") return value;
-    return `${PERCENT_FORMATTER.format(value / 100)}%`;
+    return formatPercent(value / 100, 2);
   }
 
   if (field.kind === "number") {

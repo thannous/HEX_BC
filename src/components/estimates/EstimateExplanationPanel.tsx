@@ -25,6 +25,7 @@ import {
 import { CHATGPT_REASONING_EFFORT_LABELS, supportsReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings } from "@/lib/ai/request-settings";
+import { formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import type {
   EstimateExplanationKind,
@@ -103,7 +104,7 @@ function formatConfidenceScore(score: number | null | undefined) {
   if (typeof score !== "number") {
     return "Score non renseigné";
   }
-  return `${Math.round(score * 100)}%`;
+  return formatPercent(score * 100, 0);
 }
 
 function formatImpactLabel(input: {
@@ -152,20 +153,20 @@ function formatMarginLabel(input: {
       `${input.marginBpDelta >= 0 ? "+" : ""}${formatMarginPercent(input.marginBpDelta)} pts`,
     ];
     if (typeof input.currentMarginBp === "number") {
-      parts.push(`actuelle ${formatMarginPercent(input.currentMarginBp)}%`);
+      parts.push(`actuelle ${formatMarginPercent(input.currentMarginBp)}\u00a0%`);
     }
     if (typeof input.compareMarginBp === "number") {
-      parts.push(`comparée ${formatMarginPercent(input.compareMarginBp)}%`);
+      parts.push(`comparée ${formatMarginPercent(input.compareMarginBp)}\u00a0%`);
     }
     return parts.join(" · ");
   }
 
   if (typeof input.currentMarginBp === "number") {
-    return `${formatMarginPercent(input.currentMarginBp)}%`;
+    return `${formatMarginPercent(input.currentMarginBp)}\u00a0%`;
   }
 
   if (typeof input.compareMarginBp === "number") {
-    return `${formatMarginPercent(input.compareMarginBp)}%`;
+    return `${formatMarginPercent(input.compareMarginBp)}\u00a0%`;
   }
 
   return "Impact marge non renseigné";
@@ -237,7 +238,7 @@ function StatementSection({
               <p className="mt-1 text-xs text-muted-foreground">
                 {entry.source_label ?? "Source non renseignée"}
                 {typeof entry.confidence_score === "number"
-                  ? ` · ${Math.round(entry.confidence_score * 100)}%`
+                  ? ` · ${formatPercent(entry.confidence_score * 100, 0)}`
                   : ""}
               </p>
             </article>
@@ -765,7 +766,7 @@ function EstimateExplanationPanelContent({
                       {source.source_kind}
                       {source.source_ref ? ` · ${source.source_ref}` : ""}
                       {typeof source.confidence_score === "number"
-                        ? ` · ${Math.round(source.confidence_score * 100)}%`
+                        ? ` · ${formatPercent(source.confidence_score * 100, 0)}`
                         : ""}
                     </p>
                   </article>

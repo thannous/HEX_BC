@@ -6,6 +6,8 @@ import {
   PlanFileUploadZone,
   type PlanFileUploadSummary,
 } from "@/components/takeoff/PlanFileUploadZone";
+import { formatFileSize } from "@/lib/file-validation";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   createPlanSet,
   fetchPlanFiles,
@@ -81,12 +83,6 @@ function PlansStepTakeoffLaunch({ projectId, versionId, planSet, planFileCount, 
   );
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} o`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
-}
-
 function sumFileSizes(fileSizes: number[]) {
   return fileSizes.reduce((total, size) => total + size, 0);
 }
@@ -154,11 +150,7 @@ export function PlansStep({
       };
     } catch (error) {
       if (generation !== preparationGenerationRef.current) return;
-      setPrepareError(
-        error instanceof Error
-          ? error.message
-          : "Impossible de préparer le jeu de plans."
-      );
+      setPrepareError(userErrorMessage(error, "Impossible de préparer le jeu de plans."));
     } finally {
       if (generation === preparationGenerationRef.current) {
         setIsPreparing(false);
@@ -312,7 +304,7 @@ export function PlansStep({
             <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
               <span>
                 {uploadedCount} {uploadedCount > 1 ? "fichiers uploades" : "fichier uploade"} —{" "}
-                {formatBytes(uploadedSizeBytes)}
+                {formatFileSize(uploadedSizeBytes)}
               </span>
             </p>
           )}
@@ -322,7 +314,7 @@ export function PlansStep({
               <div className="flex items-center gap-2 rounded-control border border-success-border bg-success-subtle px-4 py-4">
                 <CheckIcon strokeWidth="2.5" className="shrink-0 text-success" aria-hidden="true" size={14} />
                 <span className="text-xs font-medium text-success">
-                  {uploadedCount} {uploadedCount > 1 ? "fichiers uploades" : "fichier uploade"} — {formatBytes(uploadedSizeBytes)}
+                  {uploadedCount} {uploadedCount > 1 ? "fichiers uploades" : "fichier uploade"} — {formatFileSize(uploadedSizeBytes)}
                 </span>
               </div>
 

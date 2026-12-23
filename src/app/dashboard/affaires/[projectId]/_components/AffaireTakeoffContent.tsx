@@ -144,7 +144,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
             <JourneySectionHeader title="Métrés" titleHidden
               context={<div className="flex flex-wrap items-center gap-2">{actions}</div>} />
           ) : (
-            <AffairePageHead projectId={projectId} projectName={project.name} title="Métrés" stage="Étude" actions={actions} />
+            <AffairePageHead projectId={projectId} projectName={project.name} title="Métrés" actions={actions} />
           )}
           {overviewOnly ? null : (
             <Suspense>

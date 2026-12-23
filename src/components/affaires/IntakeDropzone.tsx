@@ -16,6 +16,7 @@ import { AFFAIRE_INTAKE_MAX_BATCH_FILE_BYTES, AFFAIRE_INTAKE_MAX_BATCH_FILES } f
 import { AffaireFileDropSurface } from "./AffaireFileDropSurface";
 import { PlanExportImport } from "./PlanExportImport";
 import type { PlanExportOrigin } from "@/lib/affaires/plan-export-origin";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { CheckIcon } from "lucide-react";
 import type { IntakeUploadEvent, IntakeUploadResult } from "./IntakeUploadFeedback";
 
@@ -204,8 +205,7 @@ export function IntakeDropzone({
           onUploadComplete(data.uploadId);
           wakeAnalysisProgress();
         } catch (error) {
-          const message = error instanceof Error && error.name !== "TypeError"
-            ? error.message : "Erreur réseau. Vérifiez votre connexion.";
+          const message = userErrorMessage(error, "L’envoi n’a pas abouti. Réessayez.");
           failures.push(message);
           onUploadEvent?.({ type: "failed", batchId, message });
         }

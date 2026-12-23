@@ -56,7 +56,7 @@ export default async function AffairePlansPage({ params }: Props) {
 
   return (
     <div className="journey-page">
-      <AffairePageHead projectId={projectId} projectName={project.name} title="Plans" stage="Étude"
+      <AffairePageHead projectId={projectId} projectName={project.name} title="Plans"
         facts="Rangez les plans PDF de l’affaire en jeux. L’IA s’en sert pour préparer le métré."
         actions={canAddPoste ? <AffaireAddManualPosteButton projectId={projectId} size="sm" /> : undefined} />
 

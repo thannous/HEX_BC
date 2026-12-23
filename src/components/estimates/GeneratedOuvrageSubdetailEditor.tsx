@@ -29,6 +29,7 @@ import type {
   GeneratedOuvrageRiskSignal,
   GeneratedOuvrageSubdetailResult,
 } from "@/lib/estimates/generated-ouvrages";
+import { displayUnit } from "@/lib/units/display";
 
 type GeneratedOuvrageSubdetailEditorProps = {
   candidateLabel: string;
@@ -630,7 +631,7 @@ function GeneratedOuvrageSubdetailEditorForm({
                       {component.designation || "Composant sans désignation"}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {component.quantity} {component.unit ?? "u"} · DS{" "}
+                      {component.quantity} {displayUnit(component.unit ?? "u")} · DS{" "}
                       {formatCurrency(componentDsCents, "EUR")}
                       {" · "}
                       {component.facts.length} fait(s), {component.hypotheses.length} hypothèse(s),

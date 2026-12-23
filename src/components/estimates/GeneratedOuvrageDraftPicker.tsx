@@ -6,6 +6,7 @@ import { listResumableGeneratedOuvrageDrafts } from "@/app/dashboard/affaires/_a
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { GeneratedOuvrageDraftPage } from "@/lib/estimates/generated-ouvrages";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 const SOURCE_LABELS = {
   free_text: "Texte libre",
@@ -103,7 +104,7 @@ function GeneratedOuvrageDraftPickerSession({
       setPage((previous) => ({
         ...previous,
         status: "error",
-        error: error instanceof Error ? error.message : "Impossible de charger les brouillons.",
+        error: userErrorMessage(error, "Impossible de charger les brouillons."),
       }));
     }
   }, [versionId]);

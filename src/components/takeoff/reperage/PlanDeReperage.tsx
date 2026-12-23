@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { loadReperage, writeReperage } from "@/app/dashboard/affaires/_actions/takeoff-reperage";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { calageOf, pageKey, type Reperage, type Reset } from "@/lib/takeoff/reperage/model";
 import type { Json } from "@/types/database";
@@ -67,7 +68,7 @@ export function PlanDeReperage({
           return;
         }
       }
-      notice(e instanceof Error ? e.message : "Impossible d’enregistrer le repérage.");
+      notice(userErrorMessage(e, "Impossible d’enregistrer le repérage."));
     } finally {
       working.current = false;
       setBusy(false);

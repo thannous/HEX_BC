@@ -8,6 +8,7 @@ import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { TaskDialogContent, TaskReason } from "@/components/ui/task-dialog";
 import { fetchEstimateItemsForVersion, type EstimateItem } from "@/lib/estimates/editor-read-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   checkApplyGuard,
   DEFAULT_LOW_CONFIDENCE_THRESHOLD,
@@ -201,11 +202,7 @@ function TakeoffApplyScreen({
         }));
       } catch (error) {
         if (!active) return;
-        setSectionsError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de charger les sections du devis."
-        );
+        setSectionsError(userErrorMessage(error, "Impossible de charger les sections du devis."));
       } finally {
         if (active) setIsLoadingSections(false);
       }

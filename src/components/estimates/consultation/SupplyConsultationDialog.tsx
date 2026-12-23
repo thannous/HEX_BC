@@ -16,6 +16,7 @@ import { consultationNeeds, sourceIdentity, type Item } from "@/lib/estimates/co
 import { readSupplyConsultation } from "@/lib/estimates/consultation/read";
 import { localDay } from "@/lib/estimates/kit-price-sources";
 import { plural } from "@/lib/text/plural";
+import { displayUnit } from "@/lib/units/display";
 import { emptyArticle, hasArticleInput, SupplyNeeds } from "./SupplyNeeds";
 import { BatchPicker, batchTitle, sameGroup } from "./BatchList";
 import { RequestSelection, selectionRows } from "./RequestSelection";
@@ -385,7 +386,7 @@ function Workshop({ initial, projectId, reviewLines, items, numbers, onClose, on
           const choice = decision(n, work.choices);
           return <label key={n.key} className="flex items-center gap-2">
             <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [n.key]: { ...choice, selected: false } } })} />
-            {n.title} · {choice.amount || "À préciser"} {n.unit} · {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}
+            {n.title} · {choice.amount || "À préciser"} {displayUnit(n.unit)} · {provisionalDpgf(n) ? "DPGF provisoire" : n.measured != null ? "Métré" : n.kind === "Hors catalogue" ? "Manuel" : "Chiffrage"}
           </label>;
         })}
         {!!suppliers.length && <div>Fournisseurs des prix existants {suppliers.map(s => <Button type="button" key={s}

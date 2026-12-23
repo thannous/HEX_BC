@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { displayUnit } from "@/lib/units/display";
 import { cn } from "@/lib/utils";
 import { compareOffersForLine, formatSupplierPrice } from "./supplier-comparison-amounts";
 import type { SupplierOfferConditions } from "@/lib/estimates/supplier-offer-conditions";
@@ -147,9 +148,9 @@ export function SupplierComparisonPanel({
           </DialogDescription>
           {typeof quantity === "number" ? (
             <p className="text-sm text-foreground-secondary">
-              Quantité : {quantity} {itemUnit || "u"}
+              Quantité : {quantity} {displayUnit(itemUnit || "u")}
               {typeof currentUnitPriceCents === "number"
-                ? ` · Coût retenu : ${formatSupplierPrice(currentUnitPriceCents, estimateCurrency)} / ${itemUnit || "u"}`
+                ? ` · Coût retenu : ${formatSupplierPrice(currentUnitPriceCents, estimateCurrency)} / ${displayUnit(itemUnit || "u")}`
                 : ""}
             </p>
           ) : null}
@@ -218,7 +219,7 @@ export function SupplierComparisonPanel({
                           linePrice.priceCents,
                           alternative.currency
                         )}
-                        {linePrice.unit ? <span className="text-xs"> / {linePrice.unit}</span> : null}
+                        {linePrice.unit ? <span className="text-xs"> / {displayUnit(linePrice.unit)}</span> : null}
                         {totalCents !== null ? (
                           <p className="mt-1 text-xs font-normal text-foreground-secondary">
                             Total fourniture : {formatSupplierPrice(totalCents, alternative.currency)} HT
@@ -234,7 +235,7 @@ export function SupplierComparisonPanel({
                       </span>
                       {typeof alternative.min_quantity === "number" ? (
                         <span>
-                          Minimum : {alternative.min_quantity} {alternative.unit || "u"}
+                          Minimum : {alternative.min_quantity} {displayUnit(alternative.unit || "u")}
                         </span>
                       ) : null}
                       {ineligibility ? (

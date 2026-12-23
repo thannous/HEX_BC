@@ -27,6 +27,7 @@ import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { TaskDialogContent, TaskOutcome, TaskReason, TaskSection } from "@/components/ui/task-dialog";
 import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import { isTakeoffApiError, patchTakeoffItems, previewTakeoffSend, sendTakeoffJobToEstimate, settleTakeoffSendDuplicates } from "@/lib/takeoff/client";
 import { FORCE_MESSAGES, needsEquippedSurfaceBeforeSend } from "@/lib/takeoff/force-reasons";
@@ -125,8 +126,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
           setRequest((current) => ({ read: current.read + 1 }));
           return;
         }
-        setPreview({ read, data: null, error: isTakeoffApiError(error) || error instanceof Error ? error.message
-          : "Impossible de calculer l’aperçu de l’envoi." });
+        setPreview({ read, data: null, error: userErrorMessage(error, "Impossible de calculer l’aperçu de l’envoi.") });
       });
     return () => controller.abort();
   }, [jobId, open, request]);
@@ -206,7 +206,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
         ...(forced ? { override: true, forced_items: forced.forced_items, forced_justifications: forced.forced_justifications } : {}),
       });
     } catch (error) {
-      const message = isTakeoffApiError(error) || error instanceof Error ? error.message : "Erreur lors de l'envoi au tableau de chiffrage.";
+      const message = userErrorMessage(error, "Erreur lors de l'envoi au tableau de chiffrage.");
       setSubmitError(message);
       // A refusal reads the preview again (a new confirmation, a new id); a timeout keeps the id for « Réessayer ».
       if (isTakeoffApiError(error) && error.status >= 400 && error.status < 500 && error.status !== 408) {
@@ -236,7 +236,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
     try {
       await gesture();
     } catch (error) {
-      setSubmitError(isTakeoffApiError(error) || error instanceof Error ? error.message : "Les doublons n’ont pas pu être enregistrés.");
+      setSubmitError(userErrorMessage(error, "Les doublons n’ont pas pu être enregistrés."));
     } finally {
       pending.current = false;
       setSettling(false);

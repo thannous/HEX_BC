@@ -22,8 +22,10 @@ import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggest
 import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-price";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { ReferencePriceWarning } from "./editor/ReferenceQuantity";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatCurrency } from "@/lib/money";
 import type { SupportedEstimateCurrency } from "@/lib/money";
+import { displayUnit } from "@/lib/units/display";
 
 type EstimateArticleSheetMode = "view" | "associate";
 
@@ -142,11 +144,7 @@ export function EstimateArticleSheet({
       })
       .catch((loadError) => {
         if (abortController.signal.aborted) return;
-        setError(
-          loadError instanceof Error
-            ? loadError.message
-            : "Impossible de charger la fiche article.",
-        );
+        setError(userErrorMessage(loadError, "Impossible de charger la fiche article."));
       })
       .finally(() => {
         if (!abortController.signal.aborted) setIsLoading(false);
@@ -172,11 +170,7 @@ export function EstimateArticleSheet({
         })
         .catch((loadError) => {
           if (abortController.signal.aborted) return;
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : "Impossible de rechercher les articles.",
-          );
+          setError(userErrorMessage(loadError, "Impossible de rechercher les articles."));
         })
         .finally(() => {
           if (!abortController.signal.aborted) setIsLoading(false);
@@ -276,7 +270,7 @@ export function EstimateArticleSheet({
                           <>
                             {formatCurrency(linePrice.priceCents, currency)}
                             {/* 2.9: the unit of the price (per metre, or per bar for a line in bars). */}
-                            {linePrice.unit ? ` / ${linePrice.unit}` : null}
+                            {linePrice.unit ? ` / ${displayUnit(linePrice.unit)}` : null}
                           </>
                         )}
                       </span>

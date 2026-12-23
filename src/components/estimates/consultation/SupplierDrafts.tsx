@@ -22,6 +22,7 @@ import { INTERNAL_NOTE_LIMIT, requestTypes, sellerDocument, type Batch, type Rec
 import { localDay } from "@/lib/estimates/kit-price-sources";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
+import { displayUnit } from "@/lib/units/display";
 
 export type ProposedCost = { document?: string; id: string; cents: number; supplier: string; date: string; reference: string };
 
@@ -64,7 +65,7 @@ function SentRequest({ batch, recipient }: { batch: Batch; recipient: Recipient 
         const article = recipient.articles[i];
         return !article.excluded && <li key={line.key} className="flex items-baseline justify-between gap-2 py-2">
           <span className="min-w-0 break-words">{[article.title, article.details, article.ref].filter(Boolean).join(" · ")}</span>
-          <strong className="shrink-0 tabular-nums">{article.unitOnly ? "PU / " : formatDecimalInput(line.quantity) + " "}{line.unit}</strong>
+          <strong className="shrink-0 tabular-nums">{article.unitOnly ? "PU / " : formatDecimalInput(line.quantity) + " "}{displayUnit(line.unit)}</strong>
         </li>;
       })}
     </ul>
@@ -291,7 +292,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
             onChange={e => article(index, n, { family: e.target.value })} />
           <Input aria-label={"Référence fabricant de " + l.title} placeholder="Référence fabricant" value={recipient.articles[n].ref ?? ""}
             onChange={e => article(index, n, { ref: e.target.value })} />
-          <label className="block text-xs">{formatDecimalInput(l.quantity)} {l.unit}
+          <label className="block text-xs">{formatDecimalInput(l.quantity)} {displayUnit(l.unit)}
             <Input aria-label={"Désignation de " + l.title} value={recipient.articles[n].title}
               onChange={e => article(index, n, { title: e.target.value })} /></label>
           <Input aria-label={"Caractéristiques de " + l.title} placeholder="Caractéristiques techniques" value={recipient.articles[n].details}

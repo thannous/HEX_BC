@@ -17,6 +17,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export type SupplierCreateResult = {
@@ -130,7 +131,7 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
     setIsSubmitting(false);
 
     if (error || !data) {
-      setFormError(error?.message ?? "Impossible de créer le fournisseur.");
+      setFormError(userErrorMessage(error, "Impossible de créer le fournisseur.", OUTCOME_UNKNOWN_MESSAGE));
       return;
     }
 

@@ -48,21 +48,15 @@
 .journey-text-action:hover { text-decoration: underline; text-underline-offset: 3px; }
 .journey-text-action:disabled { color: var(--muted-foreground); cursor: default; text-decoration: none; }
 /* Controls of this language that carry no focus style of their own (house buttons and fields do). */
-.journey-text-action:focus-visible, .journey-view-switch > button:focus-visible, .journey-help > summary:focus-visible, .journey-rail button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.journey-text-action:focus-visible, .journey-view-switch > button:focus-visible, .journey-rail button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 
 .journey-number { display: grid; place-items: center; flex-shrink: 0; width: var(--journey-number-size); height: var(--journey-number-size); border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: var(--font-size-2xs); }
 .journey-number.journey-done { background: var(--success-subtle); color: var(--success); border-color: transparent; }
 .journey-number.journey-current { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
 
-/* Explanations and expert settings stay one quiet line until opened. */
-.journey-help { border-top: 1px solid var(--border); }
-.journey-help > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 44px; padding: var(--space-4) 0; font-size: var(--font-size-2xs); color: var(--muted-foreground); cursor: pointer; list-style: none; }
-.journey-help > summary::-webkit-details-marker { display: none; }
-.journey-help > summary:hover { color: var(--foreground); }
-.journey-help > summary > svg { flex-shrink: 0; transition: transform 150ms ease-out; }
-.journey-help[open] > summary > svg { transform: rotate(180deg); }
-.journey-help > div { padding: 0 0 var(--space-4); font-size: var(--font-size-2xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); }
-.journey-help > div > * + * { margin-top: var(--space-2); }
+/* What the kit's fold shows once opened: quiet text, its terms in ink. */
+.journey-help [data-slot="disclosure-content"] { font-size: var(--font-size-2xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); }
+.journey-help [data-slot="disclosure-content"] > * + * { margin-top: var(--space-2); }
 .journey-help dt { color: var(--foreground); font-weight: 600; }
 .journey-help dd + dt { margin-top: var(--space-2); }
 

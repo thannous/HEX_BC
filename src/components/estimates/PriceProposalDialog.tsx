@@ -22,6 +22,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import type { PriceProposalDialogProps } from "@/hooks/estimate-editor-view-props";
 import { downloadBlob } from "@/lib/browser-download";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 import { previewEstimatePriceProposals } from "@/lib/estimates/price-proposal-client";
 import {
@@ -141,7 +142,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
       setRows(initialRows(result));
     } catch (error) {
       setPreview(null);
-      setSearchError(error instanceof Error ? error.message : "Impossible de rechercher les prix.");
+      setSearchError(userErrorMessage(error, "Impossible de rechercher les prix."));
     } finally {
       setIsSearching(false);
     }
@@ -226,7 +227,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
       await onConfirm({ ...request, operation_key: operationRef.current.key });
       onClose();
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Impossible d’appliquer les prix.");
+      setSubmitError(userErrorMessage(error, "Impossible d’appliquer les prix."));
     } finally {
       setIsSubmitting(false);
     }

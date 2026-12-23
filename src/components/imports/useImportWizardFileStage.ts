@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import type {
   ApprovedPdfTable,
@@ -150,11 +151,7 @@ export function useImportWizardFileStage({
           if (scanAbortRef.current !== scanId) return;
 
           setFileStage("invalid");
-          setPdfReviewError(
-            error instanceof Error
-              ? error.message
-              : "Analyse du PDF tabulaire impossible."
-          );
+          setPdfReviewError(userErrorMessage(error, "Analyse du PDF tabulaire impossible."));
         }
         return;
       }

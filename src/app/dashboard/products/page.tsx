@@ -17,6 +17,7 @@ import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout } from "@/components/layout/page-layout";
 import { PageTabs } from "@/components/layout/page-tabs";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { ServerTableFilterBar } from "@/components/TableFilterBar";
 import type {
@@ -290,7 +291,7 @@ export default function ProductsPage() {
       router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
     }).catch((error: unknown) => {
       if (!cancelled) {
-        setFormError(error instanceof Error ? error.message : "Impossible d’ouvrir la fiche produit.");
+        setFormError(userErrorMessage(error, "Impossible d’ouvrir la fiche produit."));
       }
     }).finally(() => {
       if (!cancelled) setIsOpeningProduct(false);
@@ -385,7 +386,7 @@ export default function ProductsPage() {
       const options = await loadEstimateAssemblyOptions();
       setKitEditor({ articles: kitArticles, options });
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Impossible d’ouvrir l’éditeur d’ouvrage.");
+      setFormError(userErrorMessage(error, "Impossible d’ouvrir l’éditeur d’ouvrage."));
     } finally {
       setBulkAction(null);
     }
@@ -402,7 +403,7 @@ export default function ProductsPage() {
       setSuccessMessage(`Ouvrage « ${assembly.name} » créé dans la bibliothèque d’ouvrages. Brouillon à valider avant utilisation en devis.`);
     } catch (error) {
       // The editor stays open with its lines; the page says why.
-      setFormError(error instanceof Error ? error.message : "Impossible de créer l’ouvrage.");
+      setFormError(userErrorMessage(error, "Impossible de créer l’ouvrage.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsKitSaving(false);
     }
@@ -428,7 +429,7 @@ export default function ProductsPage() {
       setSelectedIds(new Set());
       await mutate();
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "L’action n’a pas pu être appliquée aux articles sélectionnés.");
+      setFormError(userErrorMessage(error, "L’action n’a pas pu être appliquée aux articles sélectionnés."));
       if (isEstimateApiError(error) && error.code === CATALOGUE_BULK_INCOMPLETE) {
         setSelectedIds(new Set());
         await mutate().catch(() => undefined);
@@ -573,9 +574,7 @@ export default function ProductsPage() {
         );
       }
     } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : "Enregistrement impossible.",
-      );
+      setFormError(userErrorMessage(error, "Enregistrement impossible."));
     } finally {
       setIsSaving(false);
     }
@@ -611,9 +610,7 @@ export default function ProductsPage() {
         nextIsActive ? "Produit restauré." : "Produit archivé.",
       );
     } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : "Mise à jour impossible.",
-      );
+      setFormError(userErrorMessage(error, "Mise à jour impossible."));
     } finally {
       setUpdatingStatusId(null);
     }
@@ -642,9 +639,7 @@ export default function ProductsPage() {
         setEditingProduct(product);
         setIsFormOpen(true);
       }
-      setFormError(
-        error instanceof Error ? error.message : "Validation impossible.",
-      );
+      setFormError(userErrorMessage(error, "Validation impossible."));
     } finally {
       setUpdatingStatusId(null);
     }
@@ -882,9 +877,7 @@ export default function ProductsPage() {
         {loadError ? (
           <div className="p-4">
             <Alert variant="danger">
-              {loadError instanceof Error
-                ? loadError.message
-                : "Impossible de charger la base produits."}
+              {userErrorMessage(loadError, "Impossible de charger la base produits.")}
             </Alert>
           </div>
         ) : null}

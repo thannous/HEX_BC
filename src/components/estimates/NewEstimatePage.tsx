@@ -71,7 +71,6 @@ export function NewEstimatePage({
           ...(projectId ? [{ label: projectName ?? "Affaire", href: `/dashboard/affaires/${projectId}` }] : []),
         ]}
         title={title}
-        stage="Étude"
       />
 
       <EstimateCreationWizard onCreated={handleCreated} projectId={projectId} creationEngine={creationEngine} />

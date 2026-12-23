@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { sendFindDecision } from "@/lib/takeoff/item-table-client";
 import { ITEM_REVIEW_LIMITS } from "@/lib/takeoff/item-table";
 import { FIND_REASONS, type FindCommand, type FindsView, type UnlistedFind } from "@/lib/takeoff/unlisted-finds";
@@ -134,7 +135,7 @@ function CurrentFinds({ view, projectId, planKey, onePlanShown = false, refresh,
       } else setMessage(command.kind === "undo" ? "Mise à l’écart annulée." : "Ouvrage écarté.");
       setEditor(null);
       await refresh(command.kind);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Impossible d’enregistrer la décision."); }
+    } catch (cause) { setError(userErrorMessage(cause, "Impossible d’enregistrer la décision.")); }
     finally { setBusy(false); }
   }
   function submit(event: FormEvent<HTMLFormElement>) {

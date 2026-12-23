@@ -136,7 +136,7 @@ it("keeps the exact total on search, and loads both directories on the first fil
 
   expect(screen.getByRole("status")).toHaveTextContent("2 commandes");
   await user.type(screen.getByRole("searchbox"), "BC-001");
-  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Affichage de 1 sur 2 commandes"));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 sur 2 commandes"));
   expect(directoryReads()).toEqual([]);
   const supplier = screen.getByRole("button", { name: "Filtrer par Fournisseur" });
   supplier.focus();

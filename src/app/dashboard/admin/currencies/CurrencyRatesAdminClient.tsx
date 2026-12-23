@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { resolveEnvelopeErrorMessage } from "@/lib/estimates/client-errors";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { isRecord } from "@/lib/value-guards";
 
 type CurrencyRateRecord = {
@@ -391,8 +392,7 @@ export function CurrencyRatesAdminClient() {
     setDrafts(nextDrafts);
   }, [data?.items]);
 
-  const loadError =
-    error instanceof Error ? error.message : "Impossible de charger les taux de change.";
+  const loadError = userErrorMessage(error, "Impossible de charger les taux de change.");
   const items = data?.items ?? [];
 
   function resetMessages() {
@@ -438,11 +438,7 @@ export function CurrencyRatesAdminClient() {
         `Taux ${payload.from_currency}/${payload.to_currency} créé.`
       );
     } catch (createError) {
-      setActionError(
-        createError instanceof Error
-          ? createError.message
-          : "Impossible de créer le taux de change."
-      );
+      setActionError(userErrorMessage(createError, "Impossible de créer le taux de change.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setCreating(false);
     }
@@ -466,11 +462,7 @@ export function CurrencyRatesAdminClient() {
         `Taux ${draft.from_currency}/${draft.to_currency} mis à jour.`
       );
     } catch (updateError) {
-      setActionError(
-        updateError instanceof Error
-          ? updateError.message
-          : "Impossible de mettre à jour le taux de change."
-      );
+      setActionError(userErrorMessage(updateError, "Impossible de mettre à jour le taux de change."));
     } finally {
       setUpdatingId(null);
     }
@@ -495,11 +487,7 @@ export function CurrencyRatesAdminClient() {
         `Taux ${rate.from_currency}/${rate.to_currency} supprimé.`
       );
     } catch (deleteError) {
-      setActionError(
-        deleteError instanceof Error
-          ? deleteError.message
-          : "Impossible de supprimer le taux de change."
-      );
+      setActionError(userErrorMessage(deleteError, "Impossible de supprimer le taux de change."));
     } finally {
       setDeletingId(null);
     }

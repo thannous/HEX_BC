@@ -9,6 +9,8 @@ import { downloadBlob } from "@/lib/browser-download";
 import { drawingDoorOpenings } from "@/lib/cad/door-openings";
 import type { CadDrawing } from "@/lib/cad/model";
 import { checkHatchedWalls, drawingHatches, WALL_TYPES, type WallType } from "@/lib/cad/wall-checks";
+import { formatDecimal } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 export function CadTradeReview({
   drawing,
@@ -31,7 +33,7 @@ export function CadTradeReview({
       const hatches = drawingHatches(drawing, shown, metres);
       return { hatches, rows: checkHatchedWalls(hatches, classes), error: "" };
     } catch (e) {
-      return { rows: [], hatches: [], error: e instanceof Error ? e.message : "Lecture impossible." };
+      return { rows: [], hatches: [], error: userErrorMessage(e, "Lecture impossible.") };
     }
   }, [open, drawing, shown, metres, classes]);
   const openings = useMemo(() => doors ? drawingDoorOpenings(drawing, shown) : [], [doors, drawing, shown]);
@@ -75,7 +77,7 @@ export function CadTradeReview({
                         {r.label} ·{" "}
                         {r.measurement
                           ? <UiText value="{gross} m bruts − {deduction} m = {net} m nets"
-                              values={{ gross: r.measurement.gross.toFixed(2), deduction: r.measurement.deduction.toFixed(2), net: r.measurement.net.toFixed(2) }} />
+                              values={{ gross: formatDecimal(r.measurement.gross, 2), deduction: formatDecimal(r.measurement.deduction, 2), net: formatDecimal(r.measurement.net, 2) }} />
                           : "Axe à vérifier"}
                       </li>
                     ))}

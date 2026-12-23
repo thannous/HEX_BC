@@ -94,16 +94,9 @@ export type OverviewInput = {
 };
 
 const SHORT_DATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
-const LONG_DATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" });
 
 /** « 3 déc. »: a step's date, in the company's time zone so the server and the browser write the same. */
 export const shortDate = (value: string) => SHORT_DATE.format(new Date(value));
-/** « 18 déc. 2026 » */
-export const longDate = (value: string) => LONG_DATE.format(new Date(value));
-
-export const VERSION_STATUS_WORDS: Record<EstimateStatus, string> = {
-  draft: "brouillon", sending: "envoi en cours", sent: "envoyé", accepted: "accepté", archived: "archivé",
-};
 
 export function estimateHref(projectId: string, version: Pick<OverviewVersion, "id" | "status"> | null) {
   return version ? `/dashboard/estimates/${version.id}${version.status === "draft" ? "/edit" : ""}` : `/dashboard/estimates/new?projectId=${projectId}`;

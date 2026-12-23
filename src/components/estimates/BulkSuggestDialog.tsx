@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { BulkSuggestDialogProps } from "@/hooks/estimate-editor-view-props";
+import { formatDecimal, formatPercent } from "@/lib/format/fr";
 
 export function BulkSuggestDialog({
   isOpen,
@@ -106,7 +107,7 @@ export function BulkSuggestDialog({
                             {row.itemTitle}
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            {row.ruleName} (score {row.score.toFixed(2)})
+                            {row.ruleName} (score {formatDecimal(row.score, 2)})
                           </p>
                         </div>
                       </td>
@@ -149,7 +150,7 @@ export function BulkSuggestDialog({
                 Application des suggestions en cours…
               </span>
               <span className="tabular-nums text-muted-foreground">
-                {resolvedProgress.percentage} % ({resolvedProgress.processed} / {resolvedProgress.total})
+                {formatPercent(resolvedProgress.percentage)} ({resolvedProgress.processed} / {resolvedProgress.total})
               </span>
             </div>
             <div

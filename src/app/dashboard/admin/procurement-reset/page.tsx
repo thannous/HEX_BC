@@ -12,6 +12,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { getUserContext } from "@/lib/auth/server";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   drainProcurementStorageCleanupOutbox,
   type ProcurementStorageCleanupDrainResult,
@@ -237,9 +238,7 @@ async function resetProcurementData(formData: FormData) {
         failed: resetResult.storage_cleanup_queued,
         skipped: false,
         errors: [
-          cleanupError instanceof Error
-            ? cleanupError.message
-            : "Le drain Storage n'a pas pu démarrer.",
+          userErrorMessage(cleanupError, "Le drain Storage n'a pas pu démarrer."),
         ],
       };
     }
@@ -268,10 +267,7 @@ async function resetProcurementData(formData: FormData) {
   } catch (error) {
     redirect(
       `/dashboard/admin/procurement-reset?${buildQuery({
-        error:
-          error instanceof Error
-            ? error.message
-            : "Suppression impossible.",
+        error: userErrorMessage(error, "Suppression impossible."),
       })}`
     );
   }

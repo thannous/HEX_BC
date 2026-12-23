@@ -22,6 +22,7 @@ import {
   APPROVAL_DECISION_JOURNAL_AUTHOR_QUERY_PARAM,
   APPROVAL_DECISION_JOURNAL_STATUS_QUERY_PARAM,
 } from "@/lib/estimates/approval-decision-journal";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("fr-FR", {
   day: "2-digit",
@@ -148,11 +149,7 @@ export function EstimateApprovalDecisionJournalCard({
           setJournal(nextJournal);
           setError(null);
         } catch (loadError) {
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : "Impossible de charger le journal de décision."
-          );
+          setError(userErrorMessage(loadError, "Impossible de charger le journal de décision."));
         }
       })();
     });
@@ -253,10 +250,7 @@ export function EstimateApprovalDecisionJournalCard({
                 } catch (downloadError) {
                   toast.error({
                     title: "Export impossible",
-                    description:
-                      downloadError instanceof Error
-                        ? downloadError.message
-                        : "Impossible d'exporter le journal de décision.",
+                    description: userErrorMessage(downloadError, "Impossible d'exporter le journal de décision."),
                   });
                 } finally {
                   setIsExporting(false);

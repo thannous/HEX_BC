@@ -7,6 +7,7 @@ import { fetchAffaireRegisterReviewExportAction } from "@/app/dashboard/affaires
 import { useToast } from "@/components/feedback/toast-provider";
 import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 function downloadBlob(content: string, filename: string, type: string) {
   const blob = new Blob([content], { type });
@@ -67,10 +68,7 @@ export function RegisterExportActions({
       } catch (error) {
         toast.error({
           title: "Export impossible",
-          description:
-            error instanceof Error
-              ? error.message
-              : "Impossible d'exporter la revue du registre.",
+          description: userErrorMessage(error, "Impossible d'exporter la revue du registre."),
         });
       } finally {
         setIsExporting(false);

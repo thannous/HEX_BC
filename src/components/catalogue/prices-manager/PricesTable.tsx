@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { EllipsisIcon, PackageIcon, PencilIcon, SearchIcon, TagsIcon, TrashIcon, TriangleAlertIcon } from "lucide-react";
+import { PackageIcon, PencilIcon, SearchIcon, TagsIcon, TrashIcon, TriangleAlertIcon } from "lucide-react";
 
 import {
   DEFAULT_PRICE_COLUMNS,
@@ -10,6 +9,7 @@ import {
 } from "@/components/catalogue/prices-manager/price-columns";
 import type { EnrichedPrice } from "@/components/catalogue/prices-manager/types";
 import { formatDay, formatTimestampDay } from "@/components/catalogue/prices-manager/utils";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
 import { SortableHeader, type TableSort } from "@/components/data-table/SortableHeader";
 import { isDefaultColumns, shownColumns } from "@/components/data-table/table-columns";
 import type { TableDensity } from "@/components/data-table/table-density";
@@ -17,20 +17,13 @@ import { TableScrollRegion } from "@/components/data-table/TableScrollRegion";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { NotFilled } from "@/components/ui/not-filled";
 import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-price";
 import {
   SUPPLIER_OFFER_VALIDITY_LABELS,
   type SupplierOfferValidityState,
 } from "@/lib/catalogue/supplier-offer-validity";
-import { PRECISE_FORMAT } from "@/lib/format/fr";
+import { formatDecimal, PRECISE_FORMAT } from "@/lib/format/fr";
 import { formatCurrency, formatEUR, normalizeEstimateCurrency } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -74,7 +67,7 @@ function formatPrice(item: EnrichedPrice) {
   if (zeroPriceLabel) return zeroPriceLabel;
   const currency = normalizeEstimateCurrency(item.currency);
   if (currency) return formatCurrency(item.unit_price_cents, currency);
-  if (item.currency?.trim()) return `${(item.unit_price_cents / 100).toFixed(2)} ${item.currency.trim()}`;
+  if (item.currency?.trim()) return `${formatDecimal(item.unit_price_cents / 100, 2)} ${item.currency.trim()}`;
   return formatEUR(item.unit_price_cents);
 }
 
@@ -107,15 +100,6 @@ function validityLabel(item: EnrichedPrice) {
   const to = formatDay(item.valid_to);
   if (!from && !to) return null;
   return `${from ?? "—"} → ${to ?? "—"}`;
-}
-
-function NotFilled({ label = "Non renseigné" }: { label?: string }) {
-  return (
-    <>
-      <span aria-hidden="true" className="text-muted-foreground">—</span>
-      <span className="sr-only">{label}</span>
-    </>
-  );
 }
 
 function stateTitle(item: EnrichedPrice, state: SupplierOfferValidityState) {
@@ -353,32 +337,14 @@ export function PricesTable({
               <tr key={item.id}>
                 {columns.map((column) => renderCell(item, column.id))}
                 <td className="text-right">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      aria-label={`Actions pour le tarif ${item._supplierName} · ${item._productName}`}
-                      className={buttonVariants({ variant: "ghost", size: "icon", className: dense ? "size-8" : "size-11" })}
-                    >
-                      <EllipsisIcon aria-hidden="true" className="size-4" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-52! p-2" sideOffset={4}>
-                      <DropdownMenuItem className="min-h-10 px-2" onSelect={() => onEdit(item)}>
-                        <PencilIcon aria-hidden="true" />
-                        Modifier le tarif
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        className="min-h-10 px-2"
-                        render={<Link href={`/dashboard/products?product_id=${encodeURIComponent(item.product_id)}`} />}
-                      >
-                        <PackageIcon aria-hidden="true" />
-                        Voir l’article
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem variant="destructive" className="min-h-10 px-2" onSelect={() => onDelete(item)}>
-                        <TrashIcon aria-hidden="true" />
-                        Supprimer le tarif
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <RowActionsMenu
+                    label={`Actions pour le tarif ${item._supplierName} · ${item._productName}`}
+                    actions={[
+                      { label: "Modifier le tarif", icon: <PencilIcon />, onSelect: () => onEdit(item) },
+                      { label: "Voir l’article", icon: <PackageIcon />, href: `/dashboard/products?product_id=${encodeURIComponent(item.product_id)}` },
+                      { label: "Supprimer le tarif", icon: <TrashIcon />, destructive: true, onSelect: () => onDelete(item) },
+                    ]}
+                  />
                 </td>
               </tr>
             ))

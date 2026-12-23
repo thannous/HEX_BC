@@ -41,7 +41,7 @@ describe("UploadStep intake DPGF", () => {
     render(<UploadStep projectId={projectId} intakeDpgfCandidates={[first]} onImportReady={vi.fn()} />);
 
     await screen.findByRole("button", { name: "Lancer l'import" });
-    expect(screen.getByText("2.0 Ko")).toBeInTheDocument();
+    expect(screen.getByText("2,0 Ko")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Lancer l'import" }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(importFile).toHaveBeenCalledWith(expect.any(File), { sourceDocumentId: first.documentId });

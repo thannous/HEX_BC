@@ -15,12 +15,13 @@ import {
 } from "@/lib/affaires/register";
 import type { AffaireHubTimelineResult } from "@/lib/affaires/server";
 import type { EstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal";
+import { estimateStatusLabel } from "@/lib/estimates/status";
+import { formatLongDay } from "@/lib/format/fr";
 import { formatCurrency, formatEUR, normalizeEstimateCurrency } from "@/lib/money";
 import type { AffaireTakeoffZoneData, AffaireTakeoffZoneJob } from "@/lib/takeoff/affaire-takeoff-zone";
 import { plural } from "@/lib/text/plural";
 
 import { OverviewLink, pieceHref } from "./AffaireOverviewCards";
-import { longDate, VERSION_STATUS_WORDS } from "./AffaireOverview.model";
 
 const DATE_TIME = new Intl.DateTimeFormat("fr-FR", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
@@ -43,8 +44,6 @@ export type ActivityEvent = {
   detail: string | null;
   href: string | null;
 };
-
-const capitalized = (text: string) => `${text[0]?.toUpperCase() ?? ""}${text.slice(1)}`;
 
 /**
  * The affaire's recent activity, most recent first, gathered from what the page already read: the dossier's pieces and
@@ -158,11 +157,11 @@ export function OverviewVersionsPanel({ versions, pending, currentVersionId, acc
                     <span className="inline-flex flex-wrap items-center gap-2">
                       {version.id === acceptedVersionId && version.status === "accepted"
                         ? <Badge variant="success" size="sm">Dernière acceptée</Badge>
-                        : capitalized(VERSION_STATUS_WORDS[version.status])}
+                        : estimateStatusLabel(version.status)}
                       {version.id === currentVersionId ? <Badge variant="info" size="sm">Courante</Badge> : null}
                     </span>
                   </td>
-                  <td className="typo-data">{longDate(version.created_at)}</td>
+                  <td className="typo-data">{formatLongDay(version.created_at)}</td>
                   <td data-figure className="typo-data">{currency ? formatCurrency(version.total_ht_cents, currency) : formatEUR(version.total_ht_cents)}</td>
                 </tr>
               );

@@ -343,7 +343,7 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
         </svg>}
       </button>
       {points.map((point, index) => <Button data-plan-handle="" key={index} type="button" variant="ghost" size="icon-sm" aria-label={`Point ${index + 1}`} aria-pressed={selected === index}
-        className="absolute size-8 pointer-coarse:size-11 -translate-x-1/2 -translate-y-1/2 touch-none cursor-grab rounded-full p-0 active:cursor-grabbing active:scale-100"
+        className="absolute size-8 pointer-coarse:size-11 -translate-x-1/2 -translate-y-1/2 touch-none cursor-grab rounded-full p-0 active:cursor-grabbing active:scale-100 aria-pressed:border-transparent aria-pressed:bg-transparent"
         style={{ left: point.x * scale, top: point.y * scale }} disabled={saving}
         onClick={() => setSelected(index)} onKeyDown={(event) => move(event, index)}
         onPointerDown={(event) => startDrag(event, index, point)} onPointerMove={(event) => moveDrag(event, index)}

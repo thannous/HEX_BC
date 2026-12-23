@@ -36,6 +36,7 @@ import {
   type EstimateLayoutOutput,
   type EstimatePdfPreset,
 } from "@/lib/estimates/pdf-layout";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type EstimatePdfLayoutModalProps = {
   open: boolean;
@@ -169,7 +170,7 @@ export function EstimatePdfLayoutModal({
       if (intervalId !== undefined) window.clearInterval(intervalId);
       if (!active) return;
       setOwnsDraftLock(false);
-      setDraftLockError(error instanceof Error ? error.message : "Ce devis n’est pas disponible pour préparer un PDF.");
+      setDraftLockError(userErrorMessage(error, "Ce devis n’est pas disponible pour préparer un PDF."));
     };
     const renew = () => {
       if (!active || !leaseReady) return;
@@ -283,11 +284,7 @@ export function EstimatePdfLayoutModal({
       .catch((error: unknown) => {
         if (!active) return;
         setConfiguration(null);
-        setConfigurationError(
-          error instanceof Error
-            ? error.message
-            : "Options de mise en page indisponibles."
-        );
+        setConfigurationError(userErrorMessage(error, "Options de mise en page indisponibles."));
       })
       .finally(() => {
         if (active) setIsLoadingConfiguration(false);
@@ -334,11 +331,7 @@ export function EstimatePdfLayoutModal({
       await onConfirm(effectiveLayout);
       onOpenChange(false);
     } catch (error) {
-      setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Impossible de générer le document."
-      );
+      setSubmitError(userErrorMessage(error, "Impossible de générer le document."));
     } finally {
       setIsSubmitting(false);
     }

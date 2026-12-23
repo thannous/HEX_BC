@@ -14,6 +14,7 @@ import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout } from "@/components/layout/page-layout";
 import { PageTabs } from "@/components/layout/page-tabs";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { Card } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
@@ -230,9 +231,7 @@ export default function SuppliersPage() {
       if (register.tenantId) void register.mutate();
       closeForm();
     } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : "Enregistrement impossible."
-      );
+      setFormError(userErrorMessage(error, "Enregistrement impossible."));
       setIsSubmitting(false);
     }
   }
@@ -257,9 +256,7 @@ export default function SuppliersPage() {
       setPageNotice(supplierDeletionOutcome(supplier.name, result.mode, asked));
       await mutate();
     } catch (error) {
-      setPageError(
-        error instanceof Error ? error.message : "Suppression impossible."
-      );
+      setPageError(userErrorMessage(error, "Suppression impossible."));
     }
   }
 

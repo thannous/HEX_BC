@@ -28,6 +28,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { userErrorMessage } from "@/lib/http/user-error-message";
+import { displayUnit } from "@/lib/units/display";
 import { cn } from "@/lib/utils";
 import type {
   EstimateAssemblyDetail,
@@ -118,7 +120,7 @@ function formatContentCount(lineCount: number, memberCount: number) {
 function formatDirectCost(assembly: EstimateAssemblySummary) {
   if (assembly.directCostCents === undefined) return "-";
   const unit = assembly.unit?.trim();
-  return unit ? `${formatCurrency(assembly.directCostCents)} / ${unit}` : formatCurrency(assembly.directCostCents);
+  return unit ? `${formatCurrency(assembly.directCostCents)} / ${displayUnit(unit)}` : formatCurrency(assembly.directCostCents);
 }
 
 function formatLinesWithoutReferencePrice(count: number) {
@@ -311,7 +313,7 @@ function AssemblyContentPreview({
                       {formatCostType(item.cost_type)}
                       {item.cost_type !== "labor" && supplyTypes && <span className="block text-xs text-info">{supplyTypes.find((family) => family.id === item.supply_type_id)?.name ?? "Non classé"}</span>}
                     </td>
-                    <td role="cell" data-label="Unité">{item.unit?.trim() || "-"}</td>
+                    <td role="cell" data-label="Unité">{displayUnit(item.unit?.trim()) || "-"}</td>
                     <td role="cell" data-label="Qté" className="font-mono">
                       {formatNumber(item.default_quantity)}
                     </td>
@@ -400,10 +402,7 @@ export function AssemblyLibraryTable({
     } catch (error) {
       setLoadErrorById((previous) => ({
         ...previous,
-        [assemblyId]:
-          error instanceof Error
-            ? error.message
-            : "Impossible de charger le contenu de l'ouvrage.",
+        [assemblyId]: userErrorMessage(error, "Impossible de charger le contenu de l'ouvrage."),
       }));
     } finally {
       loadingIdsRef.current.delete(assemblyId);
@@ -543,7 +542,7 @@ export function AssemblyLibraryTable({
                         </Tooltip>}
                       </div>
                     </td>
-                    <td role="cell" data-label="Unité">{assembly.unit?.trim() || "-"}</td>
+                    <td role="cell" data-label="Unité">{displayUnit(assembly.unit?.trim()) || "-"}</td>
                     <td role="cell" data-label="Coût direct" className="tabular-nums whitespace-nowrap">
                       {formatDirectCost(assembly)}
                       {lineCost !== null && <p className="text-xs text-warning">Lignes : {formatCurrency(lineCost)}</p>}

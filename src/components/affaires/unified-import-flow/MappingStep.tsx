@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 
 import type { ColumnMapping } from "@/components/mappings/ColumnMapper";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type {
   MappingAutoValidation,
   MappingSuggestionConfidence,
@@ -120,11 +121,7 @@ export function MappingStep({
           return;
         }
 
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Impossible de charger les suggestions.",
-        );
+        setError(userErrorMessage(err, "Impossible de charger les suggestions."));
       })
       .finally(() => {
         if (!cancelled) {

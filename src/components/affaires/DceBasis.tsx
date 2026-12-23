@@ -10,6 +10,7 @@ import { endpoint } from "@/lib/affaires/dce-client";
 import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
 import { verifyBase, type Position } from "@/lib/affaires/dce-basis";
 import { splitBasis, withBasis } from "@/lib/estimates/offer-basis";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type Preview = {
   token: string;
@@ -112,7 +113,7 @@ export function DceBasis({
         if (lock.shouldRelease) await releaseEstimateDraftLock(version.id).catch(() => {});
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Références indisponibles. Rouvrez le devis.");
+      setError(userErrorMessage(e, "Références indisponibles. Rouvrez le devis."));
     } finally {
       pending.current = false;
       setBusy(false);

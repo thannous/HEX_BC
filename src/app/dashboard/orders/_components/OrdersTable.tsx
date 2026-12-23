@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { ChevronRightIcon } from "lucide-react";
 
+import { PurchaseOrderStatusBadge } from "@/components/purchase-orders/PurchaseOrderStatusBadge";
 import { formatEUR } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -9,8 +10,6 @@ import {
   formatOrderDate,
   relatedName,
   orderDestination,
-  statusClass,
-  statusLabel,
   type PurchaseOrderListRow,
 } from "./orders-model";
 
@@ -96,7 +95,7 @@ export function OrdersTable({
                     <td>{orderDestination(order)}</td>
                     <td>{formatOrderDate(order.expected_delivery_date)}</td>
                     <td>
-                      <span className={statusClass(order.status)}>{statusLabel(order.status, order.internal_validation_revision)}</span>
+                      <PurchaseOrderStatusBadge status={order.status} validated={Boolean(order.internal_validation_revision)} size="sm" />
                     </td>
                     <td className="text-right font-mono font-medium tabular-nums text-foreground">
                       {formatEUR(order.total_ht_cents)}

@@ -6,6 +6,7 @@ import { fetchApi } from "@/components/catalogue/api";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { Button } from "@/components/ui/button";
 import { workbookReferenceKey } from "@/lib/catalogue/costing-workbook";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type Codes = { productId: string; code: string | null; reference: string | null };
 
@@ -85,7 +86,7 @@ export function ProductWorkbookCode({ productId, code: known, reference, canForg
       setCodes({ productId, code: null, reference: held });
       setForgotten(true);
     } catch (failure) {
-      setError(failure instanceof Error && failure.message ? failure.message : "Le code d’import n’a pas pu être oublié.");
+      setError(userErrorMessage(failure, "Le code d’import n’a pas pu être oublié."));
     } finally {
       setForgetting(false);
     }

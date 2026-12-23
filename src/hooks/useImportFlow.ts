@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useFileParser, type ParsedImportRow } from "@/hooks/useFileParser";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { MAX_PDF_ZONE_REVIEW_BYTES, type ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import type { TabularPdfImportReview } from "@/lib/imports/tabular-pdf";
 
@@ -514,11 +515,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
         if (!silent) setLoadError(null);
       } catch (error) {
         if (!silent) {
-          setLoadError(
-            error instanceof Error
-              ? error.message
-              : "Impossible de charger la liste des imports."
-          );
+          setLoadError(userErrorMessage(error, "Impossible de charger la liste des imports."));
         }
       } finally {
         hasLoadedOnceRef.current = true;
@@ -570,9 +567,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
           } catch (workerFailure) {
             const workerFailureMessage = workerFailure instanceof NoRowReadInBrowserError
               ? null
-              : workerFailure instanceof Error
-                ? workerFailure.message
-                : "L'analyse locale du fichier a échoué.";
+              : userErrorMessage(workerFailure, "L'analyse locale du fichier a échoué.");
             if (workerFailureMessage) setWorkerError(workerFailureMessage);
             try {
               createdImportId = await postServerFallback(
@@ -618,20 +613,12 @@ export function useImportFlow(options?: UseImportFlowOptions) {
           }
           setLoadError(null);
         } catch (refreshError) {
-          setLoadError(
-            refreshError instanceof Error
-              ? refreshError.message
-              : "Impossible de charger la liste des imports."
-          );
+          setLoadError(userErrorMessage(refreshError, "Impossible de charger la liste des imports."));
         }
 
         return true;
       } catch (error) {
-        setSubmitError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de lancer l'import."
-        );
+        setSubmitError(userErrorMessage(error, "Impossible de lancer l'import."));
         return false;
       } finally {
         setIsSubmitting(false);
@@ -714,20 +701,12 @@ export function useImportFlow(options?: UseImportFlowOptions) {
           }
           setLoadError(null);
         } catch (refreshError) {
-          setLoadError(
-            refreshError instanceof Error
-              ? refreshError.message
-              : "Impossible de charger la liste des imports."
-          );
+          setLoadError(userErrorMessage(refreshError, "Impossible de charger la liste des imports."));
         }
 
         return true;
       } catch (error) {
-        setSubmitError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de lancer l'import PDF."
-        );
+        setSubmitError(userErrorMessage(error, "Impossible de lancer l'import PDF."));
         return false;
       } finally {
         setIsSubmitting(false);

@@ -14,6 +14,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import type { AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 import { AFFAIRE_SECTION_LABELS } from "@/lib/affaires/sections";
 import type { AffaireHubVersionSummary } from "@/lib/affaires/server";
+import { estimateStatusLabel } from "@/lib/estimates/status";
+import { formatLongDay } from "@/lib/format/fr";
 
 import type { AffaireProjectDetailsValues } from "./AffaireProjectDetailsCard";
 import { AffairePersistedProjectDetails } from "./AffairePersistedProjectDetails";
@@ -22,18 +24,10 @@ import type { PageNavigation } from "@/components/shell/page-navigation";
 
 import { AffairePageHead, factsLine } from "./affaire-page-meta";
 import { AffaireSectionsUnderHead } from "./affaire-page-navigation";
-import { longDate } from "./AffaireOverview.model";
-
-const VERSION_STATUS_LABELS: Record<string, string> = {
-  draft: "Brouillon",
-  accepted: "Accepté",
-  sent: "Envoyé",
-  sending: "Envoi en cours",
-};
 
 /** « V1 · Brouillon »: the current version and its state, « Aucun devis » before the first one. */
 export function affaireVersionLabel(version: Pick<AffaireHubVersionSummary, "versionNumber" | "status"> | null) {
-  return version ? `V${version.versionNumber} · ${VERSION_STATUS_LABELS[version.status] ?? "Archivé"}` : "Aucun devis";
+  return version ? `V${version.versionNumber} · ${estimateStatusLabel(version.status)}` : "Aucun devis";
 }
 
 /** The overview's head, as the board: the affaire's status, its scope and its remise date, and the page's two actions. */
@@ -120,7 +114,7 @@ export function AffaireHubHeader({
           saved.reference.trim(), saved.clientName.trim(), saved.projectType && PROJECT_ICONS[saved.projectType].label,
           saved.lotName || overview.scope,
           saved.deadline ? <span key="deadline">Remise le <span className="typo-data">{formatSubmissionDeadline(deadlineFromInput(saved.deadline))}</span></span>
-            : overview.deadline ? <span key="deadline">Remise à confirmer · {longDate(overview.deadline)}</span> : "Remise à fixer",
+            : overview.deadline ? <span key="deadline">Remise à confirmer · {formatLongDay(overview.deadline)}</span> : "Remise à fixer",
         ])}
         actions={<>
           <div className="flex min-w-0 max-w-full flex-col items-end">

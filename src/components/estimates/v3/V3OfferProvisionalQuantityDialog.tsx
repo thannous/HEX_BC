@@ -28,6 +28,7 @@ import {
   PROVISIONAL_QUANTITY_TEXT,
   type ProvisionalQuantityLine,
 } from "@/lib/estimates/provisional-quantity";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { noteText } from "@/lib/takeoff/rules/acceptance-note";
 
 type V3OfferProvisionalQuantityDialogProps = {
@@ -108,7 +109,7 @@ function ProvisionalQuantityForm({
     try {
       await onSave(choice);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "La quantité provisionnelle n'a pas pu être enregistrée.");
+      setError(userErrorMessage(cause, "La quantité provisionnelle n'a pas pu être enregistrée."));
     } finally {
       setIsSaving(false);
     }

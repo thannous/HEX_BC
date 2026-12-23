@@ -30,7 +30,7 @@ import {
 import {
   formatConfidence,
   formatNumber,
-  formatPercent,
+  formatSignedPercent,
   formatProofConfidence,
   getDecisionImpactText,
   measuredQuantityLabel,
@@ -197,7 +197,7 @@ export function SelectedRowReviewAside({
               { term: "Métré", value: measuredQuantityLabel(selectedRow) },
               {
                 term: "Écart",
-                value: selectedRow.delta_absolute === null ? "—" : `${formatNumber(selectedRow.delta_absolute)} · ${formatPercent(selectedRow.delta_percent)}`,
+                value: selectedRow.delta_absolute === null ? "—" : `${formatNumber(selectedRow.delta_absolute)} · ${formatSignedPercent(selectedRow.delta_percent)}`,
               },
             ]}
           />

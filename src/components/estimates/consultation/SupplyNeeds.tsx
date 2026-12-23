@@ -20,6 +20,7 @@ import { PRICE_STATES } from "@/lib/estimates/consultation/prices";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { plural } from "@/lib/text/plural";
+import { displayUnit } from "@/lib/units/display";
 
 export const emptyArticle = { title: "", unit: "", amount: "", lot: "*" };
 export function hasArticleInput(article: typeof emptyArticle) {
@@ -35,7 +36,7 @@ type Props = {
   work: Workspace; change: (patch: Partial<Workspace>) => void;
   focus?: (id: string) => void; numbers: Readonly<Record<string, string>>;
 };
-const amount = (quantity: number | null, unit: string) => quantity == null ? "—" : formatDecimalInput(quantity) + " " + unit;
+const amount = (quantity: number | null, unit: string) => quantity == null ? "—" : formatDecimalInput(quantity) + " " + displayUnit(unit);
 const signed = new Intl.NumberFormat("fr-FR", { signDisplay: "always", maximumFractionDigits: 6 });
 
 function Sources({ need, reviews, currency, focus, numbers }: Pick<Props, "currency" | "focus" | "numbers"> & {
@@ -58,7 +59,7 @@ function Sources({ need, reviews, currency, focus, numbers }: Pick<Props, "curre
         {" · "}{amount(line.quantity, line.unit)}
         {line.kit && <span> · {formatDecimalInput(line.kit.quantity)} kits × {amount(line.coefficient, line.unit)}</span>}
         <p>{PRICE_STATES[reviews[i].state]} · {reviews[i].reasons.join(" · ")}</p>
-        <p>{cost.origin} · {cost.supplier ?? "Fournisseur inconnu"} · {cost.cents == null ? "Sans prix" : formatCurrency(cost.cents, currency) + " HT / " + line.unit}
+        <p>{cost.origin} · {cost.supplier ?? "Fournisseur inconnu"} · {cost.cents == null ? "Sans prix" : formatCurrency(cost.cents, currency) + " HT / " + displayUnit(line.unit)}
           {" · "}{frenchDateOnly(cost.date) ?? "Date inconnue"}</p>
         {cost.from && <p>Validité du {frenchDateOnly(cost.from)} au {frenchDateOnly(cost.until) ?? "—"}</p>}
         {cost.reference && <p>Référence validée pour {amount(cost.reference.quantity, cost.reference.unit)}</p>}
@@ -220,7 +221,7 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
       <Disclosure label="Articles sélectionnés hors filtre" folds={!!inline && hidden.length > 3} contentClassName="max-h-52 overflow-y-auto">
         {hidden.map(({ need, choice }) => <label key={need.key} className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [need.key]: { ...choice, selected: false } } })} />
-          {need.title} · {choice.amount} {need.unit}{need.lot && " · " + need.lot}
+          {need.title} · {choice.amount} {displayUnit(need.unit)}{need.lot && " · " + need.lot}
         </label>)}
       </Disclosure>
     </div>}
@@ -282,7 +283,7 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
               aria-label={"Inclure " + need.title} onChange={e => patch({ selected: e.target.checked })} />{need.title || "Sans désignation"}</label>
             <p className="text-xs text-muted-foreground">{need.kind} · {need.lot || "Sans lot"}</p>
             <p className="mt-1 tabular-nums">Métré {amount(need.measured, need.unit)} · Devis {amount(need.estimate, need.unit)}</p>
-            {delta != null && delta !== 0 && <p className="font-medium">Écart {signed.format(delta)} {need.unit}</p>}
+            {delta != null && delta !== 0 && <p className="font-medium">Écart {signed.format(delta)} {displayUnit(need.unit)}</p>}
             {need.issue && <p className="font-medium text-warning">{need.issue} · saisir la quantité retenue</p>}
             <Sources need={need} reviews={reviews} currency={currency} {...links} />
           </div>
@@ -290,18 +291,18 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
             <Badge variant={state === "current" ? "success" : state === "missing" ? "danger" : "warning"}>{PRICE_STATES[state]}</Badge>
             <p className="text-xs">{reasons.join(" · ") || "Aucun coût d’achat"}</p>
             {need.lines.map(({ id, cost, title, unit }) => <p key={id} className="text-xs">
-              {need.lines.length > 1 && title + " · "}{cost.cents != null && formatCurrency(cost.cents, currency) + " HT / " + unit + " · "}
+              {need.lines.length > 1 && title + " · "}{cost.cents != null && formatCurrency(cost.cents, currency) + " HT / " + displayUnit(unit) + " · "}
               {cost.supplier || cost.origin}</p>)}
           </div>
           </>}
           <div>
-            <label className="text-xs">À consulter ({need.unit || "unité absente"})
+            <label className="text-xs">À consulter ({displayUnit(need.unit) || "unité absente"})
               <Input aria-label={"Quantité à consulter pour " + need.title} value={choice.amount} inputMode="decimal"
                 onChange={e => patch({ amount: e.target.value, selected: true })} /></label>
             {choice.selected && (!quantity || !need.unit || !need.title.trim()) &&
               <p className="text-xs text-danger">{!need.unit || !need.title.trim() ? "Compléter le poste source" : "Quantité positive, 3 décimales maximum"}</p>}
             {quantity && need.proposed != null && quantity !== need.proposed &&
-              <p className="text-xs">Ajustement {signed.format(quantity - need.proposed)} {need.unit}</p>}
+              <p className="text-xs">Ajustement {signed.format(quantity - need.proposed)} {displayUnit(need.unit)}</p>}
           </div>
         </article>;
       })}

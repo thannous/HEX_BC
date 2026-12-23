@@ -7,6 +7,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { offerCents, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
 import { quoteLines, suggestQuoteLine, type QuoteLine } from "@/lib/estimates/consultation/quote";
+import { displayUnit } from "@/lib/units/display";
 import { SaveQuote, type AttachQuote } from "./QuoteFiles";
 import { digest } from "./quote-files";
 
@@ -114,7 +115,7 @@ export function QuoteImport({ batch, recipient, accept, source, attach }: {
             <div className="grid gap-2 sm:grid-cols-2">
               <label>Article de l’affaire<Input maxLength={240} placeholder={selected.a.title} value={name} onChange={e => setName(e.target.value)} /></label>
               <label>Référence proposée<Input maxLength={120} value={reference} onChange={e => setReference(e.target.value)} /></label>
-              <label>PU net HT ({batch.currency} / {batch.lines[target].unit})<Input inputMode="decimal" value={price}
+              <label>PU net HT ({batch.currency} / {displayUnit(batch.lines[target].unit)})<Input inputMode="decimal" value={price}
                 onChange={e => { setPrice(e.target.value); setConfirmed(false); }} /></label>
             </div>
             <label className="flex items-center gap-2"><input type="checkbox" checked={confirmed}

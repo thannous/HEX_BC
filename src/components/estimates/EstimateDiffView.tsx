@@ -5,8 +5,10 @@ import { EstimateExplanationTrigger } from "@/components/estimates/EstimateExpla
 import { EmptyState } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { formatPercent } from "@/lib/format/fr";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import reading from "./estimate-reading.module.css";
+import { displayUnit } from "@/lib/units/display";
 import { cn } from "@/lib/utils";
 import type {
   EstimateDiffEntry,
@@ -32,16 +34,12 @@ const NUMERIC_FORMATTER = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 3,
 });
 
-const PERCENT_FORMATTER = new Intl.NumberFormat("fr-FR", {
-  maximumFractionDigits: 2,
-});
-
 function formatNumericValue(value: number) {
   return NUMERIC_FORMATTER.format(value);
 }
 
 function formatPercentValue(value: number) {
-  return `${PERCENT_FORMATTER.format(value / 100)}%`;
+  return formatPercent(value / 100, 2);
 }
 
 function formatFieldValue(
@@ -62,7 +60,7 @@ function formatFieldValue(
   if (change.kind === "number") {
     if (typeof value !== "number") return value;
     return change.field === "quantity" && unit
-      ? `${formatNumericValue(value)} ${unit}`
+      ? `${formatNumericValue(value)} ${displayUnit(unit)}`
       : formatNumericValue(value);
   }
   return String(value);

@@ -17,6 +17,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   analyzeMaterialRequestPhoto,
   fetchMaterialRequestFileBlob,
@@ -76,7 +77,7 @@ function usePhotoUrl(projectId: string, requestId: string, fileId: string | null
         setResource({
           fileId,
           url: null,
-          error: cause instanceof Error ? cause.message : "Impossible d’ouvrir cette photo.",
+          error: userErrorMessage(cause, "Impossible d’ouvrir cette photo."),
         });
       });
     return () => {

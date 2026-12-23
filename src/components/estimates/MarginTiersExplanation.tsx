@@ -1,4 +1,5 @@
 import { resolveMarginMultiplier, type MarginTier } from "@/lib/estimates/margin-tiers";
+import { formatDecimal } from "@/lib/format/fr";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 
 type MarginTiersExplanationProps = {
@@ -33,19 +34,19 @@ export function MarginTiersExplanation({
       {hasStoredMultiplier || isFrozen ? (
         <p>
           {hasStoredMultiplier
-            ? `Coefficient appliqué au devis figé : ×${storedMarginMultiplier.toFixed(2).replace(".", ",")}.`
+            ? `Coefficient appliqué au devis figé : ×${formatDecimal(storedMarginMultiplier, 2)}.`
             : "Le coefficient appliqué n'est pas disponible dans l'historique de ce devis figé."}
           {" "}Ses montants enregistrés sont conservés.
         </p>
       ) : hasCurrentCost ? (
         <p>
           Pour ce devis : coût de {formatCurrency(exampleCost, currency)} →
-          {" "}coefficient ×{exampleMultiplier.toFixed(2)} selon le barème.
+          {" "}coefficient ×{formatDecimal(exampleMultiplier, 2)} selon le barème.
         </p>
       ) : (
         <p>
           Exemple : coût de {formatCurrency(exampleCost, currency)} ×
-          {" "}{exampleMultiplier.toFixed(2)} =
+          {" "}{formatDecimal(exampleMultiplier, 2)} =
           {" "}{formatCurrency(Math.round(exampleCost * exampleMultiplier), currency)}
           {" "}avant coefficient global, remise et TVA.
         </p>

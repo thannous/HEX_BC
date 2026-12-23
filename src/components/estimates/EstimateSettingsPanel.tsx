@@ -16,6 +16,7 @@ import {
   SETTINGS_SECTION_TITLE_CLASS,
 } from "@/components/estimates/v3/EstimateV3SettingsSection";
 import type { EstimateV3SettingsController } from "@/hooks/useEstimateV3Settings";
+import { formatDecimal, formatPercent } from "@/lib/format/fr";
 import {
   SUPPORTED_ESTIMATE_CURRENCIES,
   formatCurrency,
@@ -102,7 +103,7 @@ function chipClassName(active: boolean) {
 }
 
 function formatMarginMultiplier(multiplier: number) {
-  return multiplier.toFixed(2);
+  return formatDecimal(multiplier, 2);
 }
 
 function sortMarginTiers(tiers: MarginTier[]) {
@@ -517,8 +518,8 @@ export function EstimateSettingsPanel({
                 />
                 <span className="shrink-0 rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm font-medium text-foreground-secondary">
                   {settings.margin_multiplier > 0
-                    ? `${((settings.margin_multiplier - 1) * 100).toFixed(0)}%`
-                    : "0%"}
+                    ? formatPercent((settings.margin_multiplier - 1) * 100, 0)
+                    : formatPercent(0)}
                 </span>
               </div>
               <div
@@ -537,7 +538,7 @@ export function EstimateSettingsPanel({
                   >
                     {formatMarginMultiplier(value)}
                     <span className="sr-only">
-                      {` (marge de ${((value - 1) * 100).toFixed(0)} %)`}
+                      {` (marge de ${formatPercent((value - 1) * 100, 0)})`}
                     </span>
                   </button>
                 ))}
@@ -617,7 +618,7 @@ export function EstimateSettingsPanel({
                 />
                 {settings.discount_amount_cents == null && (settings.discount_bp ?? 0) > 0 && (
                   <p className="text-sm text-muted-foreground">
-                    Remise historique de {(settings.discount_bp ?? 0) / 100} % : elle suit le montant du devis.
+                    Remise historique de {formatPercent((settings.discount_bp ?? 0) / 100, 2)} : elle suit le montant du devis.
                     Une nouvelle saisie fixe la remise en montant.
                   </p>
                 )}
@@ -630,9 +631,9 @@ export function EstimateSettingsPanel({
                   global. Ils restent en lecture seule pour préserver les montants.
                 </p>
                 <p className="mt-2 text-sm text-foreground">
-                  Coefficient global : ×{globalCoefficient.toFixed(2)}
+                  Coefficient global : ×{formatDecimal(globalCoefficient, 2)}
                   {(settings.discount_steps ?? []).length > 0
-                    ? ` · Remises : ${(settings.discount_steps ?? []).map((step) => `${step / 100} %`).join(" puis ")}`
+                    ? ` · Remises : ${(settings.discount_steps ?? []).map((step) => formatPercent(step / 100, 2)).join(" puis ")}`
                     : " · Aucune remise"}
                 </p>
               </div>

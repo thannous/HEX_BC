@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PageSection } from "@/components/layout/page-section";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { loadActionClient, SESSION_CHANGED } from "@/lib/supabase/action-client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
@@ -118,7 +119,7 @@ export default function ProfilePageClient({ children }: { children?: ReactNode }
         .maybeSingle();
 
       if (updateError) {
-        setError(updateError.message);
+        setError(userErrorMessage(updateError, "Le profil n’a pas pu être enregistré. Réessayez."));
         return;
       }
       if (data?.id !== profile.id) {

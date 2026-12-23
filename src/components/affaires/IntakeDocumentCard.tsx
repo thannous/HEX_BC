@@ -27,12 +27,14 @@ import type { DriveProvenance } from "@/lib/affaires/google-drive/contracts";
 import type { IntakePlanRevisionImpact, IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { formatPercent } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 import { IntakePlanRevision } from "./IntakePlanRevision";
 import { PLAN_EXPORT_SOURCES, isPlanExportDrawing } from "@/lib/affaires/plan-export-origin";
 import { PlanExportProvenance } from "./PlanExportProvenance";
 import { classificationChoice, dossierLabels, savedCategory, type DossierCategory } from "@/lib/affaires/document-triage";
-import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
+import { accepted } from "@/lib/http/action-refusal";
 
 export type IntakeDocumentData = {
   documentId: string;
@@ -151,7 +153,7 @@ export function IntakeDocumentCard({
         setIsEditing(false);
         onReclassified();
       } catch (err) {
-        setError(actionErrorMessage(err, "Erreur lors de la reclassification."));
+        setError(userErrorMessage(err, "Erreur lors de la reclassification."));
       }
     });
   }, [selectedCategory, doc, projectId, onReclassified]);
@@ -166,7 +168,7 @@ export function IntakeDocumentCard({
         }));
         onReclassified();
       } catch (err) {
-        setError(actionErrorMessage(err, "Erreur lors du changement de document principal."));
+        setError(userErrorMessage(err, "Erreur lors du changement de document principal."));
       }
     });
   }, [doc.documentId, onReclassified, projectId]);
@@ -184,7 +186,7 @@ export function IntakeDocumentCard({
         accepted(await reclassifyAffaireDocument({ projectId, documentId: doc.documentId, category: proposal.category }));
         setSelectedCategory(proposal.category);
         onReclassified();
-      } catch (cause) { setError(actionErrorMessage(cause, "Impossible d’appliquer cette catégorie.")); }
+      } catch (cause) { setError(userErrorMessage(cause, "Impossible d’appliquer cette catégorie.")); }
     });
   };
   const hasMetadata = meta.documentNature || meta.projectName || meta.clientName || meta.deadlineAt || meta.detectedLots.length > 0 || meta.detectedVariants.length > 0;
@@ -261,7 +263,7 @@ export function IntakeDocumentCard({
                     </Badge>
                   ) : null}
                   <Badge variant={confidenceDisplay.variant}>
-                    {confidenceDisplay.label} ({Math.round(doc.confidence * 100)}%)
+                    {confidenceDisplay.label} ({formatPercent(doc.confidence * 100, 0)})
                   </Badge>
                 </>
               )}
@@ -339,7 +341,7 @@ export function IntakeDocumentCard({
           <p className="text-sm font-semibold">Proposition IA : {CATEGORY_LABELS[proposal.category]}</p>
           {proposal.nature && <p className="mt-1 text-sm">{proposal.nature}</p>}
           <p className="mt-1 text-xs text-muted-foreground">
-            Confiance : {Math.round(proposal.confidence * 100)} % · Analyse du {new Date(proposal.analyzedAt).toLocaleString("fr-FR")}
+            Confiance : {formatPercent(proposal.confidence * 100, 0)} · Analyse du {new Date(proposal.analyzedAt).toLocaleString("fr-FR")}
           </p>
           {proposal.category === doc.detectedCategory ? (
             <p className="mt-2 text-xs">La proposition correspond à votre classement actuel.</p>

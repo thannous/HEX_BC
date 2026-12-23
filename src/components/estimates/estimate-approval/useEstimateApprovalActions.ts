@@ -18,6 +18,7 @@ import type {
   EstimateReviewCorrectionStatus,
   EstimateReviewDecision,
 } from "@/lib/estimates/approval-types";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 import {
   type DraftComment,
@@ -226,10 +227,7 @@ export function useEstimateApprovalActions({
         } catch (error) {
           toast.error({
             title: "Mise à jour impossible",
-            description:
-              error instanceof Error
-                ? error.message
-                : "Impossible de mettre à jour cet item.",
+            description: userErrorMessage(error, "Impossible de mettre à jour cet item."),
           });
         }
       })();
@@ -301,10 +299,7 @@ export function useEstimateApprovalActions({
         } catch (error) {
           toast.error({
             title: "Action impossible",
-            description:
-              error instanceof Error
-                ? error.message
-                : "Impossible de soumettre la version à validation.",
+            description: userErrorMessage(error, "Impossible de soumettre la version à validation."),
           });
         }
       })();
@@ -350,10 +345,7 @@ export function useEstimateApprovalActions({
         } catch (error) {
           toast.error({
             title: "Décision impossible",
-            description:
-              error instanceof Error
-                ? error.message
-                : "Impossible d'enregistrer cette décision.",
+            description: userErrorMessage(error, "Impossible d'enregistrer cette décision."),
           });
         }
       })();

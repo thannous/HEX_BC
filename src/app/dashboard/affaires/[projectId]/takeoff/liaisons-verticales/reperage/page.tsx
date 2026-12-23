@@ -25,7 +25,6 @@ export default async function ReperePage({
         projectId={projectId}
         projectName={project.name}
         title="Plan de repérage"
-        stage="Étude"
         parents={[
           { label: "Liaisons verticales", href: `/dashboard/affaires/${projectId}/takeoff/liaisons-verticales` },
         ]}

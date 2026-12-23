@@ -25,11 +25,11 @@ import {
   fetchEstimateAssemblies,
   type EstimateAssemblySummary,
 } from "@/lib/estimates/assemblies-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   createTakeoffMappingRule,
   deleteTakeoffMappingRule,
   fetchTakeoffMappingRules,
-  isTakeoffApiError,
   updateTakeoffMappingRule,
 } from "@/lib/takeoff/client";
 import type {
@@ -77,20 +77,8 @@ function parsePriorityInput(value: string): number | null {
   return parsed;
 }
 
-function toErrorMessage(error: unknown, fallback: string) {
-  if (isTakeoffApiError(error)) {
-    return error.message || fallback;
-  }
-
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-
-  return fallback;
-}
-
 function assembliesErrorMessage(error: unknown) {
-  return toErrorMessage(error, "Impossible de charger les ouvrages pour l’action « Appliquer un ouvrage ».");
+  return userErrorMessage(error, "Impossible de charger les ouvrages pour l’action « Appliquer un ouvrage ».");
 }
 
 function formatDate(dateIso: string) {
@@ -349,7 +337,7 @@ export function MappingRulesManager() {
       } catch (error) {
         // Said in the dialog, beside the confirmation just pressed: the page behind the backdrop cannot be read.
         setEditorError(
-          toErrorMessage(error, "Impossible d’enregistrer la règle de mapping.")
+          userErrorMessage(error, "Impossible d’enregistrer la règle de mapping.")
         );
       } finally {
         setIsEditorSubmitting(false);
@@ -373,7 +361,7 @@ export function MappingRulesManager() {
         await mutate();
       } catch (error) {
         setActionError(
-          toErrorMessage(error, "Impossible de modifier l'état actif/inactif.")
+          userErrorMessage(error, "Impossible de modifier l'état actif/inactif.")
         );
       } finally {
         setBusyRuleId(null);
@@ -480,7 +468,7 @@ export function MappingRulesManager() {
       await mutate().catch(() => undefined);
       setSuccessMessage(null);
       setActionError(
-        toErrorMessage(
+        userErrorMessage(
           writeError,
           "Impossible de sauvegarder l'ordre des priorités."
         )
@@ -511,7 +499,7 @@ export function MappingRulesManager() {
       await mutate();
     } catch (error) {
       setActionError(
-        toErrorMessage(error, "Impossible de supprimer la règle de mapping.")
+        userErrorMessage(error, "Impossible de supprimer la règle de mapping.")
       );
     } finally {
       setBusyRuleId(null);
@@ -556,7 +544,7 @@ export function MappingRulesManager() {
       {rulesLoadError && rules.length === 0 ? (
         <Alert variant="danger">
           <AlertDescription>
-            {toErrorMessage(rulesLoadError, "Impossible de charger les règles de mapping.")}
+            {userErrorMessage(rulesLoadError, "Impossible de charger les règles de mapping.")}
           </AlertDescription>
         </Alert>
       ) : null}

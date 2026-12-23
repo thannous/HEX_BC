@@ -35,6 +35,7 @@ import { DRAWING_RUNS_HINT, drawingSurvey, surveyCsv } from "@/lib/cad/survey";
 import { cadQuantitiesCsv, cadUsedLayers, measureCadDrawing, type CadLayerQuantity } from "@/lib/cad/quantities";
 import type { CadSummary } from "@/lib/cad/summary";
 import { buildCadScene, cadDisplayColor } from "@/lib/cad/view";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { IntakeCadCanvas } from "./IntakeCadCanvas";
 import { IntakeCadModel } from "./IntakeCadModel";
 import { CadLayoutPreview } from "./CadLayoutPreview";
@@ -220,7 +221,7 @@ function CadDrawingView({
       setPlotState({ status: "done", fileName: added.fileName, plot: plotted });
       router.refresh();
     } catch (cause) {
-      setPlotState({ status: "error", message: cause instanceof Error ? cause.message : cadPlotMessage("failed") });
+      setPlotState({ status: "error", message: userErrorMessage(cause, cadPlotMessage("failed")) });
     }
   };
 

@@ -35,6 +35,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { WorkspaceNote, bareKeyMayDecide } from "@/components/workspace";
 import { useUserContext } from "@/lib/auth/user-context";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { TAKEOFF_COMPARISON_DEFERRED, TAKEOFF_CROSS_JOB_COMPARISON_LABEL } from "@/lib/takeoff/apply-readiness";
 import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import { fetchTakeoffDpgfSummary, fetchTakeoffReview, isTakeoffApiError, patchTakeoffItems, saveTakeoffPageBasis } from "@/lib/takeoff/client";
@@ -220,7 +221,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       setProviderMeta(detail.result?.provider_meta ?? null);
       setUnmeasuredQuantities(takeoffUnmeasuredQuantityMessages(detail.result?.warnings));
     }, (error: unknown) => {
-      if (!controller.signal.aborted) setLoadError(isTakeoffApiError(error) || error instanceof Error ? error.message : "Impossible de charger le métré.");
+      if (!controller.signal.aborted) setLoadError(userErrorMessage(error, "Impossible de charger le métré."));
     });
     return () => controller.abort();
   }, [jobId]);

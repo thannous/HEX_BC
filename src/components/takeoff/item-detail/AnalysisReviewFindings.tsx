@@ -7,6 +7,7 @@ import useSWR from "swr";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { WorkspacePanel, workspaceContent } from "@/components/workspace";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { ITEM_REVIEW_LIMITS } from "@/lib/takeoff/item-table";
 import { fetchUnlistedFinds, sendFindDecision } from "@/lib/takeoff/item-table-client";
@@ -262,7 +263,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
           drafts: current ? Object.fromEntries(Object.entries(sorting.drafts).map(([index, draft]) =>
             [index, sentFor.includes(Number(index)) ? { ...draft, revision: current.revision } : draft])) : sorting.drafts }), at);
       } else {
-        const error = cause instanceof Error ? cause.message : "Impossible d’ajouter les postes.";
+        const error = userErrorMessage(cause, "Impossible d’ajouter les postes.");
         const retryable = status < 400 || status === 408 || status >= 500;
         patch((sorting) => ({ ...sorting, attempt: { indices: sentFor, from: retry?.from ?? from, command: retryable ? sent : null,
           state: retryable ? "retry" : "failed", error } }), at);
@@ -288,7 +289,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         await sendFindDecision(projectId, { kind: "dismiss", jobId: find.jobId, index: find.index, intentKey: intents[keyOf(find)], reason,
           ...(reason === "other" && detail ? { detail } : {}) });
       } catch (cause) {
-        sent.push({ index: find.index, designation: find.designation, message: cause instanceof Error ? cause.message : "Impossible d’écarter l’ouvrage." });
+        sent.push({ index: find.index, designation: find.designation, message: userErrorMessage(cause, "Impossible d’écarter l’ouvrage.") });
       }
     }
     const fresh = await mutate().catch(() => undefined);
@@ -337,7 +338,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         dismissIntents: Object.fromEntries(Object.entries(sorting.dismissIntents)
           .filter(([key]) => (JSON.parse(key) as [number])[0] !== index)) }), at);
     } catch (cause) {
-      patch((sorting) => ({ ...sorting, error: cause instanceof Error ? cause.message : "Impossible d’annuler la mise à l’écart." }), at);
+      patch((sorting) => ({ ...sorting, error: userErrorMessage(cause, "Impossible d’annuler la mise à l’écart.") }), at);
     } finally {
       setDeciding(false);
     }
@@ -358,7 +359,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
       patch((sorting) => ({ ...sorting, measureIntent: { key, intent } }), at);
       setSelection({ scope: at, plan: planKey, name: planName, items, intent, revisionId: current.revisionId });
     } catch (cause) {
-      patch((sorting) => ({ ...sorting, error: cause instanceof Error ? cause.message : "Impossible de préparer la mesure." }), at);
+      patch((sorting) => ({ ...sorting, error: userErrorMessage(cause, "Impossible de préparer la mesure.") }), at);
     } finally {
       setPreparing(false);
     }

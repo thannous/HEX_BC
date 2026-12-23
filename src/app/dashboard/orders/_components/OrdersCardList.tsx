@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { PurchaseOrderStatusBadge } from "@/components/purchase-orders/PurchaseOrderStatusBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { formatEUR } from "@/lib/money";
 
@@ -7,8 +8,6 @@ import {
   formatOrderDate,
   relatedName,
   orderDestination,
-  statusClass,
-  statusLabel,
   type PurchaseOrderListRow,
 } from "./orders-model";
 
@@ -36,7 +35,7 @@ export function OrdersCardList({ orders, renderActions, empty }: OrdersCardListP
             >
               {order.reference}
             </Link>
-            <span className={`${statusClass(order.status)} shrink-0`}>{statusLabel(order.status, order.internal_validation_revision)}</span>
+            <PurchaseOrderStatusBadge status={order.status} validated={Boolean(order.internal_validation_revision)} size="sm" />
           </div>
 
           <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 text-sm">

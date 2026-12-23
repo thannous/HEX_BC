@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChartColumnIcon } from "lucide-react";
 import { AffaireAssignmentDialog } from "@/components/affaires/AffaireAssignment";
 import { ApprovalQueueStateActions } from "@/components/approvals/ApprovalQueueStateActions";
+import { RiskBadge } from "@/components/direction/RiskBadge";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,18 +13,10 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { allows } from "@/lib/auth/role-policy";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { formatSubmissionDeadline } from "@/lib/affaires/submission-deadline";
+import { riskStateOf } from "@/lib/direction/risk";
 import type { DirectionPortfolioCard } from "@/lib/direction/server";
+import { formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
-
-function riskSignal(card: DirectionPortfolioCard) {
-  const score = card.riskScore;
-  if (card.alerts.some((alert) => alert.level === "critical") || (score !== null && score >= 70)) {
-    return { label: "Risque critique", variant: "danger" as const };
-  }
-  if (score === null) return { label: "Risque non évalué", variant: "neutral" as const };
-  if (score >= 40 || card.alerts.length > 0) return { label: "Risque à examiner", variant: "warning" as const };
-  return { label: "Risque faible", variant: "info" as const };
-}
 
 /** A portfolio indicator, never an authorisation to send. Only the editor checks every prerequisite. */
 function submissionSignal(card: DirectionPortfolioCard) {
@@ -53,7 +46,6 @@ export function RiskPortfolioDashboard({ cards }: Readonly<{ cards: DirectionPor
     <h2 id="direction-portfolio-title" className="text-base font-semibold">Affaires par priorité</h2>
     <div className="grid gap-4 xl:grid-cols-2">
       {cards.map((card) => {
-        const risk = riskSignal(card);
         const submission = submissionSignal(card);
         const href = `/dashboard/affaires/${card.projectId}`;
         return <article key={card.projectId} className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface p-card">
@@ -73,8 +65,8 @@ export function RiskPortfolioDashboard({ cards }: Readonly<{ cards: DirectionPor
           <dl className="grid grid-cols-2 gap-2 rounded-control bg-surface-subtle p-2 text-sm sm:grid-cols-4">
             {[
               ["Montant HT", formatEUR(card.amountHtCents)],
-              ["Marge", card.marginBp === null ? "Indisponible" : `${(card.marginBp / 100).toLocaleString("fr-FR")} %`],
-              ["Couverture DPGF", card.coveragePercent === null ? "À vérifier" : `${card.coveragePercent} %`],
+              ["Marge", card.marginBp === null ? "Indisponible" : formatPercent(card.marginBp / 100, 2)],
+              ["Couverture DPGF", card.coveragePercent === null ? "À vérifier" : formatPercent(card.coveragePercent)],
               ["Hypothèses", String(card.openHypothesesCount)],
             ].map(([label, value]) => <div key={label}>
               <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -82,7 +74,7 @@ export function RiskPortfolioDashboard({ cards }: Readonly<{ cards: DirectionPor
             </div>)}
           </dl>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={risk.variant} size="sm">{risk.label}{card.riskScore !== null ? ` · ${card.riskScore}/100` : ""}</Badge>
+            <RiskBadge state={riskStateOf(card.riskScore, card.alerts.map((alert) => alert.level))} score={card.riskScore} size="sm" />
             <Badge variant={submission.reasons.length ? "warning" : "neutral"} size="sm">{submission.label}</Badge>
             {card.exceptionCount > 0 && <span className="text-sm">{card.exceptionCount} exception{card.exceptionCount > 1 ? "s" : ""}</span>}
             {card.lotLabels.slice(0, 2).map((label) => <Badge key={label} variant="outline" className="max-w-full truncate">{label}</Badge>)}

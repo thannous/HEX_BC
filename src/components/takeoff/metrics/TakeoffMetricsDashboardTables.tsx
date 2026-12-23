@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPercent } from "@/lib/format/fr";
 import type {
   TakeoffCorrectionMetricsByLevel,
   TakeoffCorrectionMetricsEventCount,
@@ -18,10 +19,9 @@ import {
   formatConfidence,
   formatCostCents,
   formatDate,
-  formatDecimal,
+  formatUpToDecimals,
   formatDurationMs,
   formatNumber,
-  formatPercent,
 } from "./takeoff-metrics-formatters";
 
 // Each table sits flush in a register card (RegisterCard flush): the first column stays in view when the table
@@ -134,8 +134,8 @@ export function CostByLevelTable({ data }: { data: TakeoffMetricsCostByLevel[] }
               <td data-figure>{formatCostCents(entry.totalCostCents)}</td>
               <td data-figure>{entry.jobCount}</td>
               <td data-figure>{formatDurationMs(entry.avgDurationMs)}</td>
-              <td data-figure>{formatPercent(entry.failureRate)} %</td>
-              <td data-figure>{formatDecimal(entry.avgItemsPerJob)}</td>
+              <td data-figure>{formatPercent(entry.failureRate)}</td>
+              <td data-figure>{formatUpToDecimals(entry.avgItemsPerJob)}</td>
             </tr>
           ))}
         </tbody>
@@ -204,8 +204,8 @@ export function CorrectionByLevelTable({
               <td data-figure>{formatNumber(row.correctedJobs)}</td>
               <td data-figure>{formatNumber(row.quicklyValidatedJobs)}</td>
               <td data-figure>{formatNumber(row.untouchedSuccessfulJobs)}</td>
-              <td data-figure>{formatPercent(row.correctionRate)} %</td>
-              <td data-figure>{formatPercent(row.quickValidationRate)} %</td>
+              <td data-figure>{formatPercent(row.correctionRate)}</td>
+              <td data-figure>{formatPercent(row.quickValidationRate)}</td>
             </tr>
           ))}
         </tbody>
@@ -243,7 +243,7 @@ export function RuleForcingTable({ data }: { data: TakeoffRuleForcingMetrics }) 
                     ? "Sans objet"
                     : row.falsePositiveRate === null
                       ? "-"
-                      : `${formatPercent(row.falsePositiveRate)} % (${formatNumber(row.falsePositiveLines)}/${formatNumber(row.failedLines)})`}
+                      : `${formatPercent(row.falsePositiveRate)} (${formatNumber(row.falsePositiveLines)}/${formatNumber(row.failedLines)})`}
                 </td>
               </tr>
             ))}
@@ -286,8 +286,8 @@ export function PilotWeeklyTable({
               <td data-figure>{formatNumber(row.totalJobs)}</td>
               <td data-figure>{formatCostCents(row.avgCostCentsPerJob)}</td>
               <td data-figure>{formatDurationMs(row.avgDurationMs)}</td>
-              <td data-figure>{formatPercent(row.correctionRate)} %</td>
-              <td data-figure>{formatPercent(row.satisfactionRate)} %</td>
+              <td data-figure>{formatPercent(row.correctionRate)}</td>
+              <td data-figure>{formatPercent(row.satisfactionRate)}</td>
             </tr>
           ))}
         </tbody>

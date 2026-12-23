@@ -67,7 +67,6 @@ export function TakeoffReviewHeader({
   return (
     <AffairePageHead projectId={projectId} projectName={projectName} parents={[{ label: <UiText value="Métrés" />, href: takeoffHref }]}
       title={TAKEOFF_REVIEW_TITLE}
-      stage="Étude"
       tag={status ? <Badge variant={STATUS_VARIANT[status] ?? "neutral"} size="sm">{getStatusLabel(status)}</Badge> : undefined}
       context={`${plan} · ${facts}`}
       actions={(

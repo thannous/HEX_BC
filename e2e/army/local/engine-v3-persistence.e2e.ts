@@ -485,8 +485,8 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   await expect.poll(async () => normalized(await visibleRowText(browser, { heading: projectName }) ?? ""), { timeout: 30_000 })
     .toContain("62 526,19 € HT");
   const card = normalized(await visibleRowText(browser, { heading: projectName }) ?? "");
-  await recordEvidence(army, "v3p-approval-queue", { projectName, expected: ["62 526,19 € HT", "Marge 11.7 %"], actual: card });
-  expect(card).toContain("Marge 11.7 %");
+  await recordEvidence(army, "v3p-approval-queue", { projectName, expected: ["62 526,19 € HT", "Marge 11,7 %"], actual: card });
+  expect(card).toContain("Marge 11,7 %");
 
   // V3P-10 : la duplication conserve le moteur, les colonnes et les montants.
   const duplicated = await apiRequest<Envelope<{ version_id: string }>>(browser, "POST", `/api/estimates/${oracleId}/duplicate`);

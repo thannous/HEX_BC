@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 
 type CurrentAnomalyRow = {
@@ -295,9 +296,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (error) {
-      setExportError(
-        error instanceof Error ? error.message : "Impossible d'exporter le fichier CSV."
-      );
+      setExportError(userErrorMessage(error, "Impossible d'exporter le fichier CSV."));
     } finally {
       setIsExporting(false);
     }
@@ -411,7 +410,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
 
         {currentError && !currentData ? (
           <LoadError
-            message={(currentError as Error).message ?? "Impossible de charger les anomalies."}
+            message={userErrorMessage(currentError, "Impossible de charger les anomalies.")}
             onRetry={() => void mutateCurrent()}
           />
         ) : null}
@@ -603,7 +602,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
 
             {trendError && !trendData ? (
               <div className="mt-4">
-                <LoadError message={(trendError as Error).message ?? "Impossible de charger la tendance."} onRetry={() => void mutateTrend()} />
+                <LoadError message={userErrorMessage(trendError, "Impossible de charger la tendance.")} onRetry={() => void mutateTrend()} />
               </div>
             ) : isTrendLoading && !trendData ? (
               <LoadingState label="Chargement de la tendance…" className="h-48" />

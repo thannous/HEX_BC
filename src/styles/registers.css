@@ -57,6 +57,11 @@
     padding-inline-end: var(--register-table-edge);
   }
 
+  /* A sortable header is a button: it keeps the spacing of the header's own letters. */
+  .register-table thead th > button {
+    letter-spacing: inherit;
+  }
+
   /* Column headers only: a row's own header (th scope="row") reads as a body cell. */
   .register-table thead th {
     block-size: var(--register-table-head);

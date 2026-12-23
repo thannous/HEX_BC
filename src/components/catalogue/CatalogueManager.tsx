@@ -20,6 +20,8 @@ import { Input, controlSizes, controlSurface } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NumberInput, parseLocalizedNumberInput } from "@/components/ui-legacy/NumberInput";
+import { formatPercent } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR, parseEuroToCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -84,7 +86,7 @@ function formatDateTime(value: string | undefined) {
 // M-20: Display TVA as percentage
 function formatTaxRate(bp: number | undefined | null): string {
   if (typeof bp !== "number" || !Number.isFinite(bp)) return "-";
-  return `${(bp / 100).toFixed(bp % 100 === 0 ? 0 : 1)} %`;
+  return formatPercent(bp / 100, 2);
 }
 
 // M-17: Tab state for catalogue sections
@@ -138,9 +140,7 @@ export function CatalogueManager() {
       const data = await fetchApi<CatalogueListResponse>(`/api/catalogue?${query.toString()}`);
       setItems(data.items ?? []);
     } catch (loadError) {
-      setError(
-        loadError instanceof Error ? loadError.message : "Impossible de charger le catalogue."
-      );
+      setError(userErrorMessage(loadError, "Impossible de charger le catalogue."));
     } finally {
       setIsLoading(false);
     }
@@ -274,11 +274,7 @@ export function CatalogueManager() {
       resetForm();
       await loadItems();
     } catch (saveError) {
-      setError(
-        saveError instanceof Error
-          ? saveError.message
-          : "Impossible d'enregistrer la ligne catalogue."
-      );
+      setError(userErrorMessage(saveError, "Impossible d'enregistrer la ligne catalogue."));
     } finally {
       setIsSaving(false);
     }
@@ -315,11 +311,7 @@ export function CatalogueManager() {
       setSuccess("Ligne catalogue supprimée.");
       await loadItems();
     } catch (deleteError) {
-      setError(
-        deleteError instanceof Error
-          ? deleteError.message
-          : "Impossible de supprimer la ligne catalogue."
-      );
+      setError(userErrorMessage(deleteError, "Impossible de supprimer la ligne catalogue."));
     }
   }
 
@@ -354,9 +346,7 @@ export function CatalogueManager() {
       setSuccess(linkDryRun ? "Simulation de liaison terminée." : "Liaison terminée.");
       await loadItems();
     } catch (linkError) {
-      setError(
-        linkError instanceof Error ? linkError.message : "Impossible de lier les lignes mappées."
-      );
+      setError(userErrorMessage(linkError, "Impossible de lier les lignes mappées."));
     } finally {
       setIsLinking(false);
     }

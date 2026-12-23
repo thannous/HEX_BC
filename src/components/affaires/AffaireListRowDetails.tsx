@@ -3,6 +3,8 @@
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { ArrowRightIcon } from "lucide-react";
 
+import { estimateStatusLabel } from "@/lib/estimates/status";
+import { formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
@@ -12,13 +14,6 @@ import { formatAffaireListDate } from "./AffaireRowActions";
 import type { AffaireListItem } from "./types";
 
 type BadgeVariant = NonNullable<BadgeProps["variant"]>;
-
-const VERSION_STATUS_LABEL: Record<string, string> = {
-  draft: "Brouillon",
-  sent: "Envoyé",
-  accepted: "Accepté",
-  archived: "Archivé",
-};
 
 const IMPORT_STATUS: Record<string, { label: string; variant: BadgeVariant }> = {
   done: { label: "Importé", variant: "success" },
@@ -55,14 +50,14 @@ export function AffaireListRowDetails({
     const sameVersion = item.hasCurrentVersion && item.currentVersionId === current.id
       && item.currentVersionNumber === current.versionNumber && item.currentStatus === current.status;
     if (!sameVersion) {
-      figures.push({ term: "Version courante", value: `V${current.versionNumber} · ${VERSION_STATUS_LABEL[current.status] ?? current.status}` });
+      figures.push({ term: "Version courante", value: `V${current.versionNumber} · ${estimateStatusLabel(current.status)}` });
     }
     if (!sameVersion || current.totalHtCents !== item.currentTotalHtCents || !item.currentCurrency) {
       figures.push({ term: "Total HT", value: formatEUR(current.totalHtCents) });
     }
     if (expert) {
       figures.push(
-        { term: "Marge", value: current.marginPercent === null ? "indisponible" : `${current.marginPercent.toFixed(1)} %` },
+        { term: "Marge", value: current.marginPercent === null ? "indisponible" : formatPercent(current.marginPercent) },
         { term: "Lignes", value: summary.lineCount },
       );
     }

@@ -25,6 +25,7 @@ import {
   type EstimateOfferReserveBasis,
   type EstimateOfferReserveCode,
 } from "@/lib/estimates/offer-choice";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { noteText } from "@/lib/takeoff/rules/acceptance-note";
 
 type V3OfferReserveDialogProps = {
@@ -70,7 +71,7 @@ function OfferReserveForm({
     try {
       await onSave(choice);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "La réserve n'a pas pu être enregistrée.");
+      setError(userErrorMessage(cause, "La réserve n'a pas pu être enregistrée."));
     } finally {
       setIsSaving(false);
     }

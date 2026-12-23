@@ -16,6 +16,7 @@ import { isRightRefusal } from "@/components/takeoff/item-detail/useCompletions"
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { PlanOutline, PlanRectangle } from "@/components/takeoff/item-detail/PlanRectangle";
 import { Button } from "@/components/ui/button";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS,
 } from "@/lib/takeoff/client-http";
@@ -253,7 +254,7 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
       if (result.answerIds.length) onSaved(result.answerIds);
       return result;
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "La recherche a été interrompue.";
+      const message = userErrorMessage(caught, "La recherche a été interrompue.");
       if (!signal.aborted && (!isRightRefusal(caught) || !onRefused?.(caught))) setError(message);
       return { erreur: message };
     } finally {

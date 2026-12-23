@@ -31,6 +31,7 @@ import {
 import { MERGEONE_TEMPLATE_URL, type MergeOneImportPreview as MergeOneImportPreviewData, type MergeOneImportResult } from "@/lib/catalogue/mergeone-workbook-contract";
 import { MERGEONE_WORKBOOK_MAX_FILE_BYTES } from "@/lib/catalogue/mergeone-workbook-format";
 import type { MergeOneReadIssue } from "@/lib/catalogue/mergeone-workbook-read";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 import {
   normalizedReference,
@@ -211,11 +212,7 @@ export function ProductPriceTemplateImport({
         setPreview(await postTemplate<ProductPriceTemplatePreview>("/preview", nextResult.products, nextResult.prices));
       }
     } catch (readError) {
-      setError(
-        readError instanceof Error
-          ? readError.message
-          : "Impossible d'analyser le fichier XLSX."
-      );
+      setError(userErrorMessage(readError, "Impossible d'analyser le fichier XLSX."));
     } finally {
       setIsReading(false);
       // Choosing the same file again (corrected and saved under the same name) fires no change event otherwise.
@@ -241,7 +238,7 @@ export function ProductPriceTemplateImport({
     try {
       setPreview(await postTemplate<ProductPriceTemplatePreview>("/preview", products, prices));
     } catch (previewError) {
-      setError(previewError instanceof Error ? previewError.message : "Impossible de comparer le fichier au catalogue.");
+      setError(userErrorMessage(previewError, "Impossible de comparer le fichier au catalogue."));
     } finally {
       setIsReading(false);
     }
@@ -286,7 +283,7 @@ export function ProductPriceTemplateImport({
       setMergeOnePreview(await previewMergeOneImport(mergeOneFile, fileName));
     } catch (previewError) {
       setMergeOnePreview(null);
-      setError(previewError instanceof Error ? previewError.message : "Impossible de comparer le classeur au catalogue.");
+      setError(userErrorMessage(previewError, "Impossible de comparer le classeur au catalogue."));
     } finally {
       setIsReading(false);
     }
@@ -307,7 +304,7 @@ export function ProductPriceTemplateImport({
       }
     } catch (importError) {
       setMergeOnePreview(null);
-      setError(importError instanceof Error ? importError.message : "Impossible d’importer le classeur.");
+      setError(userErrorMessage(importError, "Impossible d’importer le classeur.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsImporting(false);
     }
@@ -338,18 +335,12 @@ export function ProductPriceTemplateImport({
         await onImported(summary);
       } catch (refreshError) {
         setError(
-          refreshError instanceof Error
-            ? `L'import est terminé, mais l'actualisation a échoué : ${refreshError.message}`
-            : "L'import est terminé, mais la liste n'a pas pu être actualisée."
+          `L'import est terminé, mais la liste n'a pas pu être actualisée. ${userErrorMessage(refreshError, "Rechargez la page.")}`
         );
       }
     } catch (importError) {
       setPreview(null);
-      setError(
-        importError instanceof Error
-          ? importError.message
-          : "Impossible d’importer les produits et les tarifs."
-      );
+      setError(userErrorMessage(importError, "Impossible d’importer les produits et les tarifs.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsImporting(false);
     }

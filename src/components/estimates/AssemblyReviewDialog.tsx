@@ -9,6 +9,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { saveAssemblyReviews, type EstimateAssemblyLaborRole, type EstimateAssemblySummary } from "@/lib/estimates/assemblies-client";
 import { assemblyControls, awaitingReview, commonAssemblyChecks, reviewLabels } from "@/lib/estimates/assembly-review";
 import { readDimensionFamily } from "@/lib/estimates/assembly-dimension-variants";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { plural } from "@/lib/text/plural";
 import { KitContents } from "./AssemblyKitContents";
@@ -56,7 +57,7 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved, laborRole
       })), validate);
       onSaved(chosen.length, validate);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Enregistrement impossible.");
+      setError(userErrorMessage(cause, "Enregistrement impossible."));
       setBusy(false);
     }
   }

@@ -1,7 +1,7 @@
 "use client";
-import { KFO_HELP } from "@/lib/estimates/unified-kfo";
 
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { InfoPopover } from "@/components/ui/info-popover";
+import { KFO_HELP } from "@/lib/estimates/unified-kfo";
 
 const PURCHASE_PRICE_HELP =
   "Prix d’achat unitaire HT de la fourniture. Saisissez un montant ou un calcul comme =48*2+15. Seul le résultat arrondi au centime est enregistré. La quantité est appliquée ensuite.";
@@ -62,6 +62,7 @@ type ColumnHeaderHelpProps = {
   allowWrap?: boolean;
 };
 
+/** A column header and its folded help. */
 export function ColumnHeaderHelp({
   label,
   tooltip,
@@ -74,17 +75,7 @@ export function ColumnHeaderHelp({
       }`}
     >
       {label}
-      <Popover openOnHover delay={200}>
-        <PopoverTrigger
-          className="inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-info-border bg-info-subtle p-0 text-micro font-bold leading-none text-info outline-none hover:bg-info-light focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
-          aria-label={`Aide : ${label}`}
-        >
-          ?
-        </PopoverTrigger>
-        <PopoverContent className="w-auto max-w-xs text-xs leading-relaxed text-foreground-secondary">
-          {tooltip}
-        </PopoverContent>
-      </Popover>
+      <InfoPopover size="sm" label={`Aide : ${label}`} title={label}>{tooltip}</InfoPopover>
     </span>
   );
 }

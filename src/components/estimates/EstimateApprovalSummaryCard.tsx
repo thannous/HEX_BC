@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
+import { formatPercent } from "@/lib/format/fr";
 
 type BadgeVariant = NonNullable<BadgeProps["variant"]>;
 
@@ -12,10 +13,6 @@ const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("fr-FR", {
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
-});
-
-const DISCOUNT_PERCENT_FORMATTER = new Intl.NumberFormat("fr-FR", {
-  maximumFractionDigits: 8,
 });
 
 const APPROVAL_MONEY_FORMATTER = new Intl.NumberFormat("fr-FR", {
@@ -100,7 +97,7 @@ function formatThresholdValue(reason: EstimateApprovalSummary["reasons"][number]
   }
 
   if (reason.signalKey === "discount_bp") {
-    return `${DISCOUNT_PERCENT_FORMATTER.format(reason.thresholdValue / 100)}%`;
+    return formatPercent(reason.thresholdValue / 100, 8);
   }
 
   if (
@@ -108,7 +105,7 @@ function formatThresholdValue(reason: EstimateApprovalSummary["reasons"][number]
     reason.signalKey === "dpgf_coverage_bp" ||
     reason.signalKey === "takeoff_evidence_coverage_bp"
   ) {
-    return `${(reason.thresholdValue / 100).toFixed(1)}%`;
+    return formatPercent(reason.thresholdValue / 100);
   }
 
   return String(reason.thresholdValue);
@@ -124,7 +121,7 @@ function formatActualValue(reason: EstimateApprovalSummary["reasons"][number]) {
   }
 
   if (reason.signalKey === "discount_bp") {
-    return `${DISCOUNT_PERCENT_FORMATTER.format(reason.actualValue / 100)}%`;
+    return formatPercent(reason.actualValue / 100, 8);
   }
 
   if (
@@ -132,7 +129,7 @@ function formatActualValue(reason: EstimateApprovalSummary["reasons"][number]) {
     reason.signalKey === "dpgf_coverage_bp" ||
     reason.signalKey === "takeoff_evidence_coverage_bp"
   ) {
-    return `${(reason.actualValue / 100).toFixed(1)}%`;
+    return formatPercent(reason.actualValue / 100);
   }
 
   return String(reason.actualValue);

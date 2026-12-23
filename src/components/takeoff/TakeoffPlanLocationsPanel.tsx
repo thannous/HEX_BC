@@ -7,6 +7,7 @@ import { TakeoffPlanLocationDialog, TakeoffPlanLocationSummary } from "@/compone
 import { Button } from "@/components/ui/button";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { fetchTakeoffJobPlanLocations } from "@/lib/takeoff/plan-location-client";
 import type { TakeoffJobPlanLocation } from "@/lib/takeoff/plan-location-contracts";
 
@@ -64,7 +65,7 @@ export function TakeoffPlanLocationsPanel({ jobId }: { jobId: string }) {
       {error && !data ? (
         <p role="alert" className="review-state text-sm">
           <StateSign kind="proposed" />
-          {error instanceof Error ? error.message : "Impossible de lire la localisation des plans."}
+          {userErrorMessage(error, "Impossible de lire la localisation des plans.")}
         </p>
       ) : null}
       {data && !data.plans.length ? (

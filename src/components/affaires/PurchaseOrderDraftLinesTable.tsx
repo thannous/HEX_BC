@@ -1,5 +1,6 @@
 import type { EstimatePurchaseOrderDraftPreparation } from "@/lib/estimates/purchase-order-draft-contracts";
 import { formatEUR } from "@/lib/money";
+import { displayUnit } from "@/lib/units/display";
 
 type PurchaseOrderDraftLinesTableProps = Pick<
   EstimatePurchaseOrderDraftPreparation["groups"][number],
@@ -61,7 +62,7 @@ export function PurchaseOrderDraftLinesTable({
                 </span>
                 {line.orderedUnit !== line.unit ? (
                   <span className="mt-1 block text-xs">
-                    soit {line.quantity} {line.unit} au devis
+                    soit {line.quantity} {displayUnit(line.unit)} au devis
                   </span>
                 ) : null}
               </td>

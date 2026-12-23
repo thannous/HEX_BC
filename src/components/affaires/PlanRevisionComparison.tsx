@@ -300,7 +300,7 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
     {result && result.zones.length > 0 && <Disclosure label="Localiser les écarts" count={result.zones.length} folds={result.zones.length > 3}>
       <fieldset className="flex flex-wrap items-center gap-2">
       <legend className="sr-only">Localiser les écarts sur la superposition</legend>
-      {result.zones.map(zone => <Button key={`${zone.row}-${zone.column}`} size="sm" variant={selectedZone === zone ? "outline" : "outline"} aria-pressed={selectedZone === zone}
+      {result.zones.map(zone => <Button key={`${zone.row}-${zone.column}`} size="sm" variant="outline" aria-pressed={selectedZone === zone}
         onClick={() => setSelectedZone(selectedZone === zone ? null : zone)}>
         {[["Haut gauche", "Haut centre", "Haut droit"], ["Milieu gauche", "Centre", "Milieu droit"], ["Bas gauche", "Bas centre", "Bas droit"]][zone.row][zone.column]}
         {" · "}{[zone.additions && "ajout", zone.removals && "retrait", zone.recolored && "couleur"].filter(Boolean).join(", ")}
@@ -315,9 +315,9 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
           La rotation et la taille ne changent que l’affichage. Les écarts bruts incluent les décalages d’un pixel au bord des traits.
         </p>}
         <div className="flex flex-wrap gap-2">
-          {visibleAnchors && shown === "diff" && <Button size="sm" variant={showLandmarks ? "outline" : "outline"} aria-pressed={showLandmarks}
+          {visibleAnchors && shown === "diff" && <Button size="sm" variant="outline" aria-pressed={showLandmarks}
             onClick={() => setShowLandmarks(value => !value)}>Voir les deux repères</Button>}
-          {shown === "diff" && transformed && <Button size="sm" variant={raw ? "outline" : "outline"} aria-pressed={raw}
+          {shown === "diff" && transformed && <Button size="sm" variant="outline" aria-pressed={raw}
             onClick={() => setRaw(value => !value)}>Voir les écarts bruts</Button>}
           {!proposal && auto}
           {manual}

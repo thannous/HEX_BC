@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { uiString } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { downloadBlob } from "@/lib/browser-download";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   exportRoomOutlinesDxf,
   formatRoomOutlineProof,
@@ -82,7 +83,7 @@ export function RoomOutlineSummary({
     } catch (cause) {
       setFeedback({
         tone: "alert",
-        text: cause instanceof Error ? cause.message : uiString("L’export CSV des pièces a échoué."),
+        text: userErrorMessage(cause, uiString("L’export CSV des pièces a échoué.")),
       });
     }
   }
@@ -106,7 +107,7 @@ export function RoomOutlineSummary({
     } catch (cause) {
       setFeedback({
         tone: "alert",
-        text: cause instanceof Error ? cause.message : uiString("L’export DXF des pièces a échoué."),
+        text: userErrorMessage(cause, uiString("L’export DXF des pièces a échoué.")),
       });
     }
   }

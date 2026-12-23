@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 
 import { useToast } from "@/components/feedback/toast-provider";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type UseBulkArchiveAffairesOptions = {
   onCompleted: (completedIds: string[]) => void;
@@ -40,9 +41,7 @@ export function useBulkArchiveAffaires({
       setTargetIds(null);
       onCompleted(completedIds);
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Échec de l'archivage groupe.",
-      );
+      setErrorMessage(userErrorMessage(error, "Échec de l'archivage groupe."));
     } finally {
       setArchiving(false);
     }

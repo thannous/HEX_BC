@@ -5,12 +5,12 @@ import { Suspense, useCallback, useTransition, type ChangeEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FolderOpenIcon } from "lucide-react";
 
+import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
 import { EmptyState } from "@/components/layout/empty-state";
 import { useRefreshWhileVisible } from "@/hooks/useRefreshWhileVisible";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageSection } from "@/components/layout/page-section";
 import { StatCard, StatGrid } from "@/components/layout/stat-card";
-import { Badge } from "@/components/ui/badge";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatEUR } from "@/lib/money";
@@ -20,20 +20,6 @@ import type {
   AnalyticsTopAffaire,
   AnalyticsTrendPoint,
 } from "@/lib/analytics/server";
-
-const STATUS_BADGE_VARIANT: Record<string, "neutral" | "info" | "success"> = {
-  draft: "neutral",
-  sent: "info",
-  accepted: "success",
-  archived: "neutral",
-};
-
-const STATUS_LABEL: Record<string, string> = {
-  draft: "Brouillon",
-  sent: "Envoyé",
-  accepted: "Accepté",
-  archived: "Archivé",
-};
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("fr-FR", {
@@ -165,14 +151,9 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
                     </p>
                   </div>
                   {item.currentStatus ? (
-                    <Badge
-                      variant={STATUS_BADGE_VARIANT[item.currentStatus] ?? "neutral"}
-                      size="sm"
-                      className="shrink-0"
-                    >
-                      V{item.currentVersionNumber} –{" "}
-                      {STATUS_LABEL[item.currentStatus] ?? item.currentStatus}
-                    </Badge>
+                    <span className="inline-flex shrink-0 items-center gap-2 text-xs text-foreground-secondary">
+                      V{item.currentVersionNumber} <EstimateStatusBadge status={item.currentStatus} size="sm" />
+                    </span>
                   ) : null}
                 </div>
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -240,15 +221,9 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
                   </td>
                   <td className="px-cell-x py-cell-y">
                     {item.currentStatus ? (
-                      <Badge
-                        variant={
-                          STATUS_BADGE_VARIANT[item.currentStatus] ?? "neutral"
-                        }
-                        size="sm"
-                      >
-                        V{item.currentVersionNumber} –{" "}
-                        {STATUS_LABEL[item.currentStatus] ?? item.currentStatus}
-                      </Badge>
+                      <span className="inline-flex items-center gap-2 text-xs text-foreground-secondary">
+                        V{item.currentVersionNumber} <EstimateStatusBadge status={item.currentStatus} size="sm" />
+                      </span>
                     ) : (
                       <span className="text-xs text-muted-foreground">—</span>
                     )}

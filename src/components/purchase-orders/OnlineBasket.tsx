@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatDecimalInput, parseAmountCents } from "@/lib/numeric-input/parsers";
 import type { PurchaseOrderCheckout, sharedCheckoutChargesSchema } from "@/lib/purchase-orders/checkout-contracts";
 import { checkoutOrderLimit, isCheckoutCents } from "@/lib/purchase-orders/checkout-limits";
@@ -64,7 +65,7 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
       setShipping(current.shipping_cents ? formatDecimalInput(current.shipping_cents / 100) : "");
       setDiscount(current.discount_cents ? formatDecimalInput(current.discount_cents / 100) : "");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Impossible de charger le panier.");
+      setError(userErrorMessage(reason, "Impossible de charger le panier."));
     } finally {
       setPhase(null);
     }
@@ -87,7 +88,7 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
       });
       setSelection(ids.filter((id) => current.orders.some((order) => order.id === id && order.article_total_cents !== null)));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Impossible de charger la sélection.");
+      setError(userErrorMessage(reason, "Impossible de charger la sélection."));
     } finally {
       setPhase(null);
     }
@@ -143,7 +144,7 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
       });
       router.refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Impossible de répartir les frais.");
+      setError(userErrorMessage(reason, "Impossible de répartir les frais."));
     } finally {
       setPhase(null);
     }
@@ -159,7 +160,7 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
       router.refresh();
       await loadCheckout();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Impossible de retirer le bon.");
+      setError(userErrorMessage(reason, "Impossible de retirer le bon."));
       setPhase(null);
     }
   }

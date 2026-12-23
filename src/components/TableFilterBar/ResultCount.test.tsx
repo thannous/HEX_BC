@@ -24,10 +24,10 @@ describe("ResultCount", () => {
 
   it("agrees with the total when the list is filtered", () => {
     renderCount(0, 1);
-    expect(screen.getByRole("status").textContent).toBe("Affichage de 0 sur 1 tarif");
+    expect(screen.getByRole("status").textContent).toBe("0 sur 1 tarif");
     cleanup();
     renderCount(1, 7);
-    expect(screen.getByRole("status").textContent).toBe("Affichage de 1 sur 7 tarifs");
+    expect(screen.getByRole("status").textContent).toBe("1 sur 7 tarifs");
   });
 
   it("only hides a repeated total while the list has no active filters", () => {

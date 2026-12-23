@@ -13,6 +13,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import {
   fetchTakeoffPriceSuggestion,
@@ -233,7 +234,7 @@ function SourceItem({ source }: { source: TakeoffPriceSuggestionSource }) {
       <p className="mt-1 text-xs text-muted-foreground">
         {source.source_ref}
         {source.confidence_score !== null
-          ? ` · Confiance ${Math.round(source.confidence_score * 100)}%`
+          ? ` · Confiance ${formatPercent(source.confidence_score * 100, 0)}`
           : ""}
       </p>
     </article>

@@ -5,6 +5,7 @@ import { XIcon } from "lucide-react";
 
 import { fetchApi } from "@/components/catalogue/api";
 import { Button } from "@/components/ui/button";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type ProductAlias = { id: string; alias: string; created_at: string };
 
@@ -53,7 +54,7 @@ export function ProductAliases({ productId }: Readonly<{ productId: string }>) {
           : previous,
       );
     } catch (failure) {
-      setError(failure instanceof Error && failure.message ? failure.message : "Le nom usuel n’a pas pu être retiré.");
+      setError(userErrorMessage(failure, "Le nom usuel n’a pas pu être retiré."));
     } finally {
       setRemoving(null);
     }

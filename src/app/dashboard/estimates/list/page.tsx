@@ -1,5 +1,6 @@
 "use client";
 
+import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
@@ -12,6 +13,8 @@ import { duplicateEstimateVersion } from "@/lib/estimates/version-variant-client
 import { fetchEstimateList, type EstimateListItem } from "@/lib/estimates/version-list-client";
 import { estimateListRefreshInterval } from "@/lib/estimates/list-refresh";
 import type { EstimateStatus } from "@/lib/estimates/status";
+import { formatPercent } from "@/lib/format/fr";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import {
   formatCurrency,
   normalizeEstimateCurrency,
@@ -68,40 +71,6 @@ const SORT_OPTIONS: SortOption[] = [
   { key: "totalHtCents", label: "Montant HT", defaultDirection: "desc" },
   { key: "projectName", label: "Nom projet", defaultDirection: "asc" },
 ];
-
-function statusLabel(status: EstimateStatus) {
-  switch (status) {
-    case "draft":
-      return "Brouillon";
-    case "sending":
-      return "Envoi en cours";
-    case "sent":
-      return "Envoyé";
-    case "accepted":
-      return "Accepté";
-    case "archived":
-      return "Archivé";
-    default:
-      return status;
-  }
-}
-
-function statusClass(status: EstimateStatus) {
-  switch (status) {
-    case "draft":
-      return "status-badge status-draft";
-    case "sending":
-      return "status-badge status-sent";
-    case "sent":
-      return "status-badge status-sent";
-    case "accepted":
-      return "status-badge status-accepted";
-    case "archived":
-      return "status-badge status-archived";
-    default:
-      return "status-badge status-draft";
-  }
-}
 
 function formatDate(dateStr: string | null) {
   if (!dateStr) return "-";
@@ -389,9 +358,7 @@ export default function EstimatesPage() {
         router.push(`/dashboard/estimates/${duplicatedVersionId}/edit`);
         router.refresh();
       } catch (error) {
-        setActionError(
-          error instanceof Error ? error.message : "Une erreur est survenue."
-        );
+        setActionError(userErrorMessage(error, "Une erreur est survenue.", OUTCOME_UNKNOWN_MESSAGE));
       } finally {
         setDuplicatingId(null);
       }
@@ -481,7 +448,7 @@ export default function EstimatesPage() {
               />
             </div>
             <p className={styles.metricValue}>
-              {metrics.acceptanceRate !== null ? `${metrics.acceptanceRate}%` : "\u2014"}
+              {metrics.acceptanceRate !== null ? formatPercent(metrics.acceptanceRate) : "\u2014"}
             </p>
           </div>
           <div className={styles.metric}>
@@ -709,13 +676,9 @@ export default function EstimatesPage() {
                         </td>
                         <td>
                           <div className={styles.status}>
-                            <span className={statusClass(estimate.status)}>
-                              {statusLabel(estimate.status)}
-                            </span>
+                            <EstimateStatusBadge status={estimate.status} size="sm" />
                             {expState === "expired" ? (
-                              <Badge variant="danger" size="sm">
-                                Expiré
-                              </Badge>
+                              <EstimateStatusBadge status="expired" size="sm" />
                             ) : expState === "expiring_soon" ? (
                               <Badge variant="warning" size="sm">
                                 Expire bientôt
@@ -826,13 +789,9 @@ export default function EstimatesPage() {
                         ) : null}
                       </div>
                       <div className="flex flex-col items-end gap-1">
-                        <span className={statusClass(estimate.status)}>
-                          {statusLabel(estimate.status)}
-                        </span>
+                        <EstimateStatusBadge status={estimate.status} size="sm" />
                         {mobileExpState === "expired" ? (
-                          <Badge variant="danger" size="sm">
-                            Expiré
-                          </Badge>
+                          <EstimateStatusBadge status="expired" size="sm" />
                         ) : mobileExpState === "expiring_soon" ? (
                           <Badge variant="warning" size="sm">
                             Expire bientôt

@@ -4,6 +4,7 @@ import { preliminaryOffer } from "@/lib/estimates/preliminary";
 import { headers } from "next/headers";
 import { getEstimateSendBlockers } from "@/lib/estimates/version-lifecycle-server";
 import Link from "next/link";
+import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { notFound } from "next/navigation";
 import { GitCompareArrowsIcon, PencilIcon } from "lucide-react";
@@ -12,7 +13,6 @@ import { renderInitialEstimate } from "./initial-estimate";
 import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
 import { EstimateDocument } from "@/components/EstimateDocument";
 import { PageHeader } from "@/components/layout/page-header";
-import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NativePdfActions } from "./print/NativePdfActions";
@@ -93,14 +93,6 @@ type EstimateDetailPageSearchParams = Record<
 >;
 
 const VERSION_TIMELINE_PAGE_SIZE = 20;
-
-const STATUS_BADGES: Record<string, { variant: BadgeProps["variant"]; label: string }> = {
-  draft: { variant: "neutral", label: "Brouillon" },
-  sending: { variant: "warning", label: "Envoi en cours" },
-  sent: { variant: "info", label: "Envoyé" },
-  accepted: { variant: "success", label: "Accepté" },
-  archived: { variant: "outline", label: "Archivé" },
-};
 
 function computeExpiryInfo(dateDevis: string | null, validiteJours: number | null) {
   if (!dateDevis || !validiteJours || validiteJours <= 0) return null;
@@ -308,7 +300,6 @@ async function renderEstimateV3Detail(input: {
   const summary = readStoredEstimateV3DraftSummary(version, items);
   const currency = normalizeEstimateCurrency(version.currency) ?? "EUR";
   const expiry = preliminaryOffer(version.exclusions).preliminary ? null : computeExpiryInfo(version.date_devis, version.validite_jours);
-  const statusBadge = STATUS_BADGES[version.status] ?? STATUS_BADGES.draft;
   return (
     <div className={reading.page}>
       <PageHeader
@@ -358,7 +349,7 @@ async function renderEstimateV3Detail(input: {
           <div className="min-w-0">
             <dt className={reading.caption}>Statut</dt>
             <dd className="mt-1">
-              <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
+              <EstimateStatusBadge status={version.status} />
             </dd>
           </div>
           <div className="min-w-0">
@@ -654,7 +645,6 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
   await assertEstimateVersionUnchanged({ supabase, version });
 
   const expiry = preliminaryOffer(version.exclusions).preliminary ? null : computeExpiryInfo(version.date_devis, version.validite_jours);
-  const statusBadge = STATUS_BADGES[version.status] ?? STATUS_BADGES.draft;
   const breadcrumbs = [
     { label: "Affaires", href: "/dashboard/affaires" },
     ...(version.project_id && project?.name
@@ -716,9 +706,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
           <div className="min-w-0">
             <dt className={reading.caption}>Statut</dt>
             <dd className="mt-1">
-              <Badge variant={statusBadge.variant}>
-                {statusBadge.label}
-              </Badge>
+              <EstimateStatusBadge status={version.status} />
             </dd>
           </div>
           <div className="min-w-0">

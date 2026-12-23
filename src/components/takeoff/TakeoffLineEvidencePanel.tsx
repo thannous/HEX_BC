@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { formatPercent } from "@/lib/format/fr";
 import {
   fetchTakeoffLineEvidencePanel,
   isTakeoffApiError,
@@ -80,7 +81,7 @@ function formatEvidenceConfidence(value: number | null) {
     return "Confiance non renseignée";
   }
 
-  return `Confiance ${Math.round(value * 100)}%`;
+  return `Confiance ${formatPercent(value * 100, 0)}`;
 }
 
 function formatEvidenceDate(value: string) {

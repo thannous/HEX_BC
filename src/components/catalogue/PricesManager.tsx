@@ -59,6 +59,7 @@ import {
   SUPPLIER_OFFER_VALIDITY_STATES,
   type SupplierOfferValidityState,
 } from "@/lib/catalogue/supplier-offer-validity";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { TARIFS_TABS, TARIFS_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { cn } from "@/lib/utils";
 
@@ -546,7 +547,7 @@ export function PricesManager({
         {loadError ? (
           <div className="p-4">
             <Alert variant="danger">
-              {loadError instanceof Error ? loadError.message : "Impossible de charger les prix fournisseur."}
+              {userErrorMessage(loadError, "Impossible de charger les prix fournisseur.")}
             </Alert>
           </div>
         ) : null}

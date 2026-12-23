@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { FilterDateRange } from "./FilterDateRange";
 import { FilterPill } from "./FilterPill";
+import { FilterRow } from "./FilterRow";
 import { FilterSearch } from "./FilterSearch";
 import { ResultCount } from "./ResultCount";
 import { SortControl } from "./SortControl";
@@ -16,7 +17,7 @@ export function TableFilterBar<T extends Record<string, unknown>>({
   filters,
   sortOptions,
   showResultCount = true,
-  resultCountLabel = "resultats",
+  resultCountLabel = "résultats",
   defaultSort,
 }: TableFilterBarProps<T>) {
   const {
@@ -60,7 +61,7 @@ export function TableFilterBar<T extends Record<string, unknown>>({
   );
 
   return (
-    <div className="table-filter-bar">
+    <FilterRow>
       {search && (
         <FilterSearch
           value={searchValue}
@@ -117,6 +118,6 @@ export function TableFilterBar<T extends Record<string, unknown>>({
           onClearAll={clearAllFilters}
         />
       )}
-    </div>
+    </FilterRow>
   );
 }

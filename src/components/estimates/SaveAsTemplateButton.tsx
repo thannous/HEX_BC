@@ -17,6 +17,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { createEstimateTemplate } from "@/lib/estimates/templates-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 
 type SaveAsTemplateButtonProps = {
@@ -86,8 +87,7 @@ export function SaveAsTemplateButton({ versionId, className }: SaveAsTemplateBut
       setIsSubmitting(false);
       toast.error({
         title: "Enregistrement impossible",
-        description:
-          error instanceof Error ? error.message : "Impossible d'enregistrer le modèle.",
+        description: userErrorMessage(error, "Impossible d'enregistrer le modèle."),
       });
     }
   }

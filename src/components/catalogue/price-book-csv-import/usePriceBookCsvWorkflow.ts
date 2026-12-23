@@ -16,6 +16,7 @@ import {
   type PriceBookProfile,
   type PriceBookValidationResult,
 } from "@/lib/catalogue/csv-import";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 
 import type {
   BulkCreatePricesResponse,
@@ -255,11 +256,7 @@ export function usePriceBookCsvWorkflow({
         importRecord.id
       );
     } catch (parseError) {
-      setError(
-        parseError instanceof Error
-          ? parseError.message
-          : "Impossible d'analyser le fichier CSV."
-      );
+      setError(userErrorMessage(parseError, "Impossible d'analyser le fichier CSV."));
     } finally {
       setIsParsing(false);
     }
@@ -340,11 +337,7 @@ export function usePriceBookCsvWorkflow({
       await runValidation(nextRows, mapping, detectedProfile, rowLineNumbers);
       setSuccess("Résolution automatique appliquée.");
     } catch (resolveError) {
-      setError(
-        resolveError instanceof Error
-          ? resolveError.message
-          : "Impossible de résoudre automatiquement les inconnus."
-      );
+      setError(userErrorMessage(resolveError, "Impossible de résoudre automatiquement les inconnus."));
     } finally {
       setIsResolving(false);
     }
@@ -407,11 +400,7 @@ export function usePriceBookCsvWorkflow({
         `Création assistée terminée : ${result.createdSuppliers.length} fournisseur(s), ${result.createdProducts.length} produit(s).`
       );
     } catch (createError) {
-      setError(
-        createError instanceof Error
-          ? createError.message
-          : "Impossible de créer les éléments manquants."
-      );
+      setError(userErrorMessage(createError, "Impossible de créer les éléments manquants.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsCreatingMissing(false);
     }
@@ -471,11 +460,7 @@ export function usePriceBookCsvWorkflow({
         `Import terminé : ${result.created_count} ligne(s) importée(s), ${validation.ignoredRowsCount} ignorée(s), ${validation.rejectedRowsCount} à corriger, ${duplicatesSkipped} déjà existante(s).`
       );
     } catch (submitError) {
-      setError(
-        submitError instanceof Error
-          ? submitError.message
-          : "Impossible d'importer les lignes valides."
-      );
+      setError(userErrorMessage(submitError, "Impossible d'importer les lignes valides.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsSubmitting(false);
     }

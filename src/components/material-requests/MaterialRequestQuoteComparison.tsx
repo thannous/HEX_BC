@@ -10,6 +10,7 @@ import { AssistantAiFeatureSettings } from "@/components/ai/AssistantAiSettings"
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { compareMaterialRequestQuoteFile } from "@/lib/material-requests/client";
 import type { MaterialRequestFile } from "@/lib/material-requests/contracts";
 import {
@@ -187,7 +188,7 @@ export function MaterialRequestQuoteComparison({
       if (!controller.signal.aborted) setResults((current) => ({ ...current, [file.id]: { result } }));
     } catch (error) {
       if (!controller.signal.aborted) {
-        const message = error instanceof Error ? error.message : "La comparaison n’a pas abouti.";
+        const message = userErrorMessage(error, "La comparaison n’a pas abouti.");
         setResults((current) => ({ ...current, [file.id]: { error: message } }));
       }
     } finally {

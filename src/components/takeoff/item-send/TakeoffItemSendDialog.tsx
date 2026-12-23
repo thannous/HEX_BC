@@ -15,6 +15,7 @@ import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { TaskDialogContent, TaskOutcome, TaskReason, TaskSection } from "@/components/ui/task-dialog";
 import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import { takeoffItemSendLandingHref } from "@/lib/takeoff/apply-landing";
 import { confirmTakeoffItemSend, isTakeoffApiError, previewTakeoffItemSend } from "@/lib/takeoff/client";
@@ -229,8 +230,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
         setAsk((current) => (current.read === read ? { ...current, destination: undefined, read: read + 1 } : current));
         return;
       }
-      setPreview({ read, data: null, error: isTakeoffApiError(error) || error instanceof Error ? error.message
-        : "Impossible de calculer l’aperçu de l’envoi des postes." });
+      setPreview({ read, data: null, error: userErrorMessage(error, "Impossible de calculer l’aperçu de l’envoi des postes.") });
     });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one read per request (`ask.read`), started on what it asks
@@ -365,13 +365,13 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
     }
     if (failure && !completion.ownScreen()) {
       // Refused, or its answer lost, while the member was elsewhere: said where they are.
-      const said = isTakeoffApiError(failure) || failure instanceof Error ? failure.message : "L’envoi des postes de ce plan a échoué.";
+      const said = userErrorMessage(failure, "L’envoi des postes de ce plan a échoué.");
       toast.error({ title: `Plan « ${shownPlan} » : envoi non confirmé`, description: lost
         ? `${said} La réponse n’est pas arrivée : rouvrez l’envoi de ce plan pour savoir s’il est écrit.` : said });
       return;
     }
     if (!failure || !completion.ownScreen()) return;
-    const message = isTakeoffApiError(failure) || failure instanceof Error ? failure.message : "L’envoi des postes de ce plan a échoué.";
+    const message = userErrorMessage(failure, "L’envoi des postes de ce plan a échoué.");
     const status = isTakeoffApiError(failure) ? failure.status : 0;
     const guard = guardOf(failure);
     if (lockGuards.has(String(guard)) || status === 408 || status >= 500) {

@@ -36,12 +36,13 @@ import {
 import {
   formatConfidence,
   formatCostCents,
-  formatDecimal,
+  formatUpToDecimals,
   formatDurationMs,
   formatGeneratedAt,
   formatNumber,
-  formatPercent,
 } from "@/components/takeoff/metrics/takeoff-metrics-formatters";
+import { formatPercent } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type {
   TakeoffLevel,
   TakeoffMetricsPeriod,
@@ -115,7 +116,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
     return (
       <MetricsPage>
         <RegisterCard flush title="Chiffres de la période">
-          <RegisterCardNote role="alert">{error?.message ?? "Impossible de charger les métriques."}</RegisterCardNote>
+          <RegisterCardNote role="alert">{userErrorMessage(error, "Impossible de charger les métriques.")}</RegisterCardNote>
         </RegisterCard>
       </MetricsPage>
     );
@@ -150,7 +151,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
           <KeyFigure
             size="atelier"
             label="Taux de succès"
-            value={`${formatPercent(data.kpis.successRate)} %`}
+            value={formatPercent(data.kpis.successRate)}
             note={`${data.kpis.completedJobs} / ${terminalJobs} terminaux`}
             // A rate against its thresholds: its colour tells whether the extractions hold.
             tone={data.kpis.successRate >= 90 ? "success" : data.kpis.successRate >= 70 ? "warning" : "danger"}
@@ -176,20 +177,20 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
           <KeyFigure
             size="atelier"
             label="Lignes / extraction"
-            value={formatDecimal(data.kpis.avgItemsPerJob)}
+            value={formatUpToDecimals(data.kpis.avgItemsPerJob)}
             note="Moyenne sur la période"
           />
           <KeyFigure
             size="atelier"
             label="Dossiers corrigés"
             value={formatNumber(data.corrections.kpis.correctedJobs)}
-            note={`${formatPercent(data.corrections.kpis.correctionRate)} % des dossiers exploitables`}
+            note={`${formatPercent(data.corrections.kpis.correctionRate)} des dossiers exploitables`}
           />
           <KeyFigure
             size="atelier"
             label="Validation rapide"
             value={formatNumber(data.corrections.kpis.quicklyValidatedJobs)}
-            note={`${formatPercent(data.corrections.kpis.quickValidationRate)} % validés après revue`}
+            note={`${formatPercent(data.corrections.kpis.quickValidationRate)} validés après revue`}
           />
           <KeyFigure
             size="atelier"
@@ -207,7 +208,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
             size="atelier"
             label="Lignes à score élevé corrigées"
             value={calibration.appliedHighScoreItems > 0
-              ? `${formatPercent(calibration.appliedHighScoreMaterialCorrectionRate)} %`
+              ? formatPercent(calibration.appliedHighScoreMaterialCorrectionRate)
               : "-"}
             // TI-681: the sample size n first, then how to read the rate (an indicator, never a reliability bound).
             note={`${
@@ -229,7 +230,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
           <KeyFigure
             size="atelier"
             label="Preuves niveau C"
-            value={calibration.levelCIncludedItems > 0 ? `${formatPercent(calibration.levelCLocalizedProofCoverage)} %` : "-"}
+            value={calibration.levelCIncludedItems > 0 ? formatPercent(calibration.levelCLocalizedProofCoverage) : "-"}
             note={calibration.levelCIncludedItems > 0
               ? `${calibration.levelCLocalizedProofItems}/${calibration.levelCIncludedItems} lignes avec preuve et page`
               : "Aucune ligne niveau C exploitable"}

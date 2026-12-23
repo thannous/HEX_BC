@@ -183,8 +183,8 @@ describe("TakeoffVectorViewer, class sources and Decisions (TI-662 L3d)", () => 
     await settle();
     const networks = screen.getByRole("group", { name: "Réseaux" });
     const row = (name: string) => screen.getByLabelText(`Afficher ${name}`).closest("label")!.textContent;
-    expect(row("EF")).toBe("EF5.00 mmots-clés");
-    expect(row("EU")).toBe("EU5.00 mmots-clés, Decisions 80 %");
+    expect(row("EF")).toBe("EF5,00 mmots-clés");
+    expect(row("EU")).toBe("EU5,00 mmots-clés, Decisions 80 %");
     expect(networks.textContent).not.toContain("à revoir");
     expect(screen.getByText(/de tracés à revoir$/).textContent).toBe("2 groupes de tracés à revoir");
     expect(screen.getByText(/^Decisions :/).textContent).toMatch(/^Decisions : 1 appel, 1\s200 jetons, 3 réponses$/);
@@ -204,8 +204,8 @@ describe("TakeoffVectorViewer, class sources and Decisions (TI-662 L3d)", () => 
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} />);
     await settle();
     const row = (name: string) => screen.getByLabelText(`Afficher ${name}`).closest("label")!.textContent;
-    expect(row("EF")).toBe("EF15.00 mmots-clésDont EF-Nord 5.00 m · EF-Sud 5.00 m");
-    expect(row("EU")).toBe("EU5.00 mmots-clés, Decisions 80 %");
+    expect(row("EF")).toBe("EF15,00 mmots-clésDont EF-Nord 5,00 m · EF-Sud 5,00 m");
+    expect(row("EU")).toBe("EU5,00 mmots-clés, Decisions 80 %");
     expect(screen.queryByLabelText("Afficher EF-Nord")).toBeNull();
   });
 
@@ -224,7 +224,7 @@ describe("TakeoffVectorViewer, class sources and Decisions (TI-662 L3d)", () => 
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} />);
     await settle();
     const row = (name: string) => screen.getByLabelText(`Afficher ${name}`).closest("label")!.textContent;
-    expect(row("EU")).toBe("EU5.00 mChatGPT local 85 %");
+    expect(row("EU")).toBe("EU5,00 mChatGPT local 85 %");
     expect(screen.getByText(/^ChatGPT local :/).textContent).toBe("ChatGPT local : 2 demandes, 100 jetons, 2 réponses");
     expect(screen.queryByText(/^Decisions/)).toBeNull();
   });

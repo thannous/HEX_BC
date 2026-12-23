@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type DeleteTarget = {
   projectId: string;
@@ -45,9 +46,7 @@ export function useDeleteAffaire() {
       setTarget(null);
       router.refresh();
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Échec de la suppression."
-      );
+      setErrorMessage(userErrorMessage(error, "Échec de la suppression."));
     } finally {
       setDeleting(false);
     }

@@ -38,6 +38,7 @@ import type { PriceProposalApplyInput, PriceProposalApplyResult } from "@/lib/es
 import type { PriceReuseApplyInput, PriceReuseApplyResult } from "@/lib/estimates/price-reuse-contracts";
 import type { EstimateVersionRow } from "@/lib/estimates/editor-items";
 import { describeV3ConvertedLines } from "@/lib/estimates/v3-converted-lines";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { uiString } from "@/components/i18n/ui-copy";
 import { PRICE_REUSE_MANY_IMPOSED_LABEL, PRICE_REUSE_ONE_IMPOSED_LABEL } from "@/lib/estimates/imposed-pu-copy";
@@ -439,8 +440,7 @@ export function useEstimateEditorImportController({
       setLinkedSourceState({
         scopeKey: linkedSourceScopeKey,
         source: null,
-        error:
-          error instanceof Error ? error.message : LINKED_DPGF_LOAD_ERROR,
+        error: userErrorMessage(error, LINKED_DPGF_LOAD_ERROR),
         isLoading: false,
       });
     } finally {
@@ -507,8 +507,7 @@ export function useEstimateEditorImportController({
         setLinkedSourceState({
           scopeKey: targetScopeKey,
           source: null,
-          error:
-            error instanceof Error ? error.message : LINKED_DPGF_LOAD_ERROR,
+          error: userErrorMessage(error, LINKED_DPGF_LOAD_ERROR),
           isLoading: false,
         });
       } finally {

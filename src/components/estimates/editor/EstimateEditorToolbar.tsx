@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ProductionRibbonHeader } from "@/components/dashboard/ProductionRibbon";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
 import { ExportDropdown } from "@/components/ExportDropdown";
+import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
 import { Button } from "@/components/ui/button";
 import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
 import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
@@ -31,36 +32,6 @@ const SaveAsTemplateButton = dynamic(
 );
 
 type EstimateStatus = Database["public"]["Enums"]["estimate_status"];
-
-function estimateStatusLabel(status: EstimateStatus) {
-  switch (status) {
-    case "draft":
-      return "Brouillon";
-    case "sent":
-      return "Envoyée";
-    case "accepted":
-      return "Acceptée";
-    case "archived":
-      return "Archivée";
-    default:
-      return status;
-  }
-}
-
-function estimateStatusClass(status: EstimateStatus) {
-  switch (status) {
-    case "draft":
-      return "status-badge status-draft";
-    case "sent":
-      return "status-badge status-sent";
-    case "accepted":
-      return "status-badge status-accepted";
-    case "archived":
-      return "status-badge status-archived";
-    default:
-      return "status-badge status-draft";
-  }
-}
 
 function formatLastSavedAt(value: string | null) {
   if (!value) return null;
@@ -670,12 +641,7 @@ export function EstimateEditorToolbar({
       ) : "Éditer le chiffrage"}
       titleMeta={
         <>
-          <span
-            className={estimateStatusClass(status)}
-            data-testid="estimate-page-toolbar-status-badge"
-          >
-            {estimateStatusLabel(status)}
-          </span>
+          <EstimateStatusBadge status={status} data-testid="estimate-page-toolbar-status-badge" />
           {showAutoSaveStatus ? (
             <span
               className={isQuietAutoSaveStatus ? "estimate-autosave-status" : autoSaveStatusClassName}

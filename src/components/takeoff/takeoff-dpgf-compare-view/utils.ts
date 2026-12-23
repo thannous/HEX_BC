@@ -1,3 +1,4 @@
+import { formatPercent } from "@/lib/format/fr";
 import type {
   TakeoffDpgfComparisonProof,
   TakeoffDpgfComparisonRow,
@@ -22,10 +23,9 @@ export function formatNumber(value: number | null, digits = 2) {
   return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: digits }).format(value);
 }
 
-export function formatPercent(value: number | null) {
+export function formatSignedPercent(value: number | null) {
   if (value === null || !Number.isFinite(value)) return "-";
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(1)}%`;
+  return `${value > 0 ? "+" : ""}${formatPercent(value)}`;
 }
 
 export function formatConfidence(value: number | null) {
@@ -74,7 +74,7 @@ export function getDecisionImpactText(
       return `Quantité retenue : ${formatNumber(retained ?? row.dpgf_quantity, 4)} ${unit}`.trim();
     case "keep_takeoff":
       if (row.takeoff_quantity === null) return "Quantité métrée non consolidée";
-      return `Quantité retenue : ${formatNumber(retained ?? row.takeoff_quantity, 4)} ${unit} (${formatPercent(row.delta_percent)})`.trim();
+      return `Quantité retenue : ${formatNumber(retained ?? row.takeoff_quantity, 4)} ${unit} (${formatSignedPercent(row.delta_percent)})`.trim();
     case "manual_fix":
       return "Vous devrez saisir la quantité corrigée manuellement.";
     case "out_of_scope":

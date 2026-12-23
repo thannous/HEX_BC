@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 import { PageHead, type PageHeadProps, type PageTrailItem } from "@/components/layout/page-head";
-
+import { Disclosure } from "@/components/ui/disclosure";
 
 /** Stage of the affaire journey a screen belongs to, as named on the hub. */
 export type JourneyStageLabel = "Cadrage" | "Étude" | "Remise" | "Achats";
@@ -137,15 +137,9 @@ export function JourneyTextLink({ href, children }: Readonly<{ href: string; chi
   );
 }
 
-/** Explanations, history and expert settings: one quiet line until opened. */
+/** Explanations, history and expert settings: one quiet line until opened, the kit's `Disclosure`. */
 export function JourneyHelp({ summary, children }: Readonly<{ summary: ReactNode; children: ReactNode }>) {
   return (
-    <details className="journey-help">
-      <summary>
-        <span>{summary}</span>
-        <ChevronDown size={14} aria-hidden="true" />
-      </summary>
-      <div>{children}</div>
-    </details>
+    <Disclosure label={summary} className="journey-help">{children}</Disclosure>
   );
 }

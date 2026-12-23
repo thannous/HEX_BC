@@ -14,6 +14,7 @@ import {
 import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
 import type { EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
 import type { EstimateStatus } from "@/lib/estimates/status";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 // The layout dialog only opens on click: keep it out of the bundles of the pages showing the button.
 const EstimatePdfLayoutModal = dynamic(
@@ -39,14 +40,6 @@ type EstimatePdfDownloadButtonProps = {
 
 const POLL_INTERVAL_MS = 1500;
 const POLL_TIMEOUT_MS = 2 * 60 * 1000;
-
-function toSafeErrorMessage(error: unknown) {
-  if (error instanceof Error) {
-    const message = error.message.trim();
-    if (message.length > 0) return message;
-  }
-  return "Échec de la génération du PDF";
-}
 
 function wait(delayMs: number) {
   return new Promise<void>((resolve) => {
@@ -83,7 +76,7 @@ export function EstimatePdfDownloadButton({
       await downloadEstimatePdf(versionId, { downloadUrl: status.downloadUrl, downloadFilename: status.downloadFilename });
       onSuccess?.(status.downloadUrl);
     } catch (error) {
-      const message = toSafeErrorMessage(error);
+      const message = userErrorMessage(error, "Échec de la génération du PDF");
       setErrorMessage(message);
       onError?.(message);
     } finally {
@@ -132,7 +125,7 @@ export function EstimatePdfDownloadButton({
         await downloadEstimatePdf(versionId, ready);
         onSuccess?.(ready.downloadUrl);
       } catch (error) {
-        const message = toSafeErrorMessage(error);
+        const message = userErrorMessage(error, "Échec de la génération du PDF");
         setErrorMessage(message);
         onError?.(message);
         throw error;

@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { TabularPdfReviewPanel } from "@/components/imports/TabularPdfReviewPanel";
+import { formatFileSize } from "@/lib/file-validation";
+import { formatPercent } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import { loadPdfForRegion, useImportFlow, type TabularPdfReviewPayload } from "@/hooks/useImportFlow";
 
@@ -120,11 +123,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
           return;
         }
 
-        setFileError(
-          error instanceof Error
-            ? error.message
-            : "Analyse du PDF tabulaire impossible.",
-        );
+        setFileError(userErrorMessage(error, "Analyse du PDF tabulaire impossible."));
         setSelectedFile(null);
         if (fileInputRef.current) {
           fileInputRef.current.value = "";
@@ -179,7 +178,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
       } catch (error) {
         if (!controller.signal.aborted) {
           setIsLoadingDossierFile(false);
-          setFileError(error instanceof Error ? error.message : "Impossible de récupérer la DPGF du dossier.");
+          setFileError(userErrorMessage(error, "Impossible de récupérer la DPGF du dossier."));
         }
       }
     })();
@@ -361,7 +360,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
                   {!sourceDocumentId || autoStartDossierFile ? selectedFile.name : "Pièce sélectionnée"}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {(selectedFileSize / 1024).toFixed(1)} Ko
+                  {formatFileSize(selectedFileSize)}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -413,7 +412,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
               <div className="mt-4">
                 <TabularPdfReviewPanel
                   fileName={selectedFile.name}
-                  fileSizeLabel={`${(selectedFileSize / 1024).toFixed(1)} Ko`}
+                  fileSizeLabel={formatFileSize(selectedFileSize)}
                   pdfReview={pdfReview}
                   approvedTables={approvedPdfTables}
                   onToggleTable={(table) => {
@@ -493,7 +492,7 @@ export function UploadStep({ projectId, onImportReady, autoStartDossierFile = fa
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             {uploadProgress !== null
-              ? `Envoi en cours… ${uploadProgress}%`
+              ? `Envoi en cours… ${formatPercent(uploadProgress, 0)}`
               : "Envoi et traitement en cours…"}
           </p>
           {uploadProgress === null && (

@@ -25,6 +25,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { InstantiateEstimateTemplateConversion } from "@/lib/estimates/templates-client";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { Loader2Icon } from "lucide-react";
 
 const QUICK_CREATE_HINT = "Créer directement avec les paramètres par défaut";
@@ -108,11 +109,7 @@ export function EstimateCreationWizard({
         onCreated(result.versionId);
       }
     } catch (error) {
-      setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Impossible de créer le chiffrage."
-      );
+      setSubmitError(userErrorMessage(error, "Impossible de créer le chiffrage.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsSubmitting(false);
     }
@@ -133,11 +130,7 @@ export function EstimateCreationWizard({
       clearEstimateCreationDraft();
       onCreated(versionId);
     } catch (error) {
-      setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Impossible de créer le chiffrage."
-      );
+      setSubmitError(userErrorMessage(error, "Impossible de créer le chiffrage.", OUTCOME_UNKNOWN_MESSAGE));
       setIsSubmitting(false);
       return;
     }

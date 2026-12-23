@@ -8,24 +8,26 @@ import { cn } from "@/lib/utils"
 /**
  * House buttons on UI SDK. Sizes map the legacy classes: `.btn-sm` → md (36px),
  * `.btn` → lg (density input height, 40px), `.btn-lg` → xl. `primary` is the ink action, one
- * per screen; `outline` is every other visible action.
+ * per screen; `outline` is every other visible action. A button that stays on (`aria-pressed`) keeps the same `outline`
+ * or `ghost` in both states: pressed, it is drawn on sand with a firm edge, never in ink. On a coarse pointer every size
+ * is at least 44px; a `link` keeps the height of its text.
  */
 const buttonCva = cva(
-  "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-control border border-transparent font-semibold whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform] duration-150 outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "relative inline-flex shrink-0 items-center justify-center gap-2 rounded-control border border-transparent font-semibold whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform] duration-150 outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         primary:
           "bg-action-primary text-action-primary-foreground shadow-primary-glow hover:bg-action-primary-hover",
         outline:
-          "border-border bg-surface text-foreground-secondary hover:border-border-strong hover:bg-surface-subtle hover:text-foreground aria-expanded:bg-surface-subtle",
+          "border-border bg-surface text-foreground-secondary hover:border-border-strong hover:bg-surface-subtle hover:text-foreground aria-expanded:bg-surface-subtle aria-pressed:border-border-chosen aria-pressed:bg-secondary aria-pressed:text-foreground",
         ghost:
-          "bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
+          "bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:border-border-chosen aria-pressed:bg-secondary aria-pressed:text-foreground",
         danger:
           "border-danger-border bg-surface text-danger hover:border-danger hover:bg-danger-subtle",
         "danger-solid": "bg-danger text-danger-foreground hover:bg-danger/90",
         success: "bg-success-subtle text-success hover:bg-success-light",
-        link: "h-auto! border-0 px-0! text-primary underline-offset-4 hover:underline",
+        link: "h-auto! border-0 px-0! pointer-coarse:min-h-0 pointer-coarse:min-w-0 text-primary underline-offset-4 hover:underline",
       },
       size: {
         xs: "h-7 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3.5",

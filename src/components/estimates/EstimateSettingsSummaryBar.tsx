@@ -12,6 +12,7 @@ import {
   readEstimateV3SummaryMargin,
   type EstimateV3SummaryView,
 } from "@/lib/estimates/v3-editor";
+import { formatPercent } from "@/lib/format/fr";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { MoreHorizontalIcon, SettingsIcon } from "lucide-react";
 import type { EstimateSettingsSummaryBarProps } from "@/hooks/estimate-editor-view-props";
@@ -217,10 +218,8 @@ export function EstimateSettingsSummaryBar({
   const derived = useMemo(() => {
     if (!totals) return null;
 
-    const marginPercent = `${((totals.appliedMarginMultiplier - 1) * 100).toFixed(0)}%`;
-    const tvaPrecision =
-      taxRateBp % 100 === 0 ? 0 : taxRateBp % 10 === 0 ? 1 : 2;
-    const tvaPercent = `${(taxRateBp / 100).toFixed(tvaPrecision)}%`;
+    const marginPercent = formatPercent((totals.appliedMarginMultiplier - 1) * 100, 0);
+    const tvaPercent = formatPercent(taxRateBp / 100, 2);
     const discountDisplay = formatCurrency(totals.discountCents, currency);
     const totalHt = formatCurrency(totals.saleTotalCents, currency);
     const ttcBeforeRoundingCents =

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 import { resolveEnvelopeErrorMessage } from "@/lib/estimates/client-errors";
 import { normalizeFeatureFlagKey } from "@/lib/feature-flag-keys";
@@ -215,11 +216,7 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
         `${updatedFlag.flag_key} ${updatedFlag.enabled ? "activée" : "désactivée"}.`
       );
     } catch (toggleError) {
-      setActionError(
-        toggleError instanceof Error
-          ? toggleError.message
-          : "Impossible de mettre à jour la fonctionnalité."
-      );
+      setActionError(userErrorMessage(toggleError, "Impossible de mettre à jour la fonctionnalité."));
     } finally {
       setUpdating(flag.flag_key, false);
     }
@@ -243,11 +240,7 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
       clearValueDraft(updatedFlag.flag_key);
       setSuccessMessage(`Valeur de ${updatedFlag.flag_key} mise à jour.`);
     } catch (updateError) {
-      setActionError(
-        updateError instanceof Error
-          ? updateError.message
-          : "Impossible de mettre à jour la valeur de la fonctionnalité."
-      );
+      setActionError(userErrorMessage(updateError, "Impossible de mettre à jour la valeur de la fonctionnalité."));
     } finally {
       setUpdating(flag.flag_key, false);
     }
@@ -304,8 +297,7 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
     );
   }
 
-  const loadError =
-    error instanceof Error ? error.message : "Impossible de charger les fonctionnalités.";
+  const loadError = userErrorMessage(error, "Impossible de charger les fonctionnalités.");
 
   return (
     <div className="animate-fade-in">

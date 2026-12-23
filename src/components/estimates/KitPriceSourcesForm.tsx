@@ -21,6 +21,7 @@ import {
 } from "@/lib/estimates/kit-price-sources";
 import { PRECISE_FORMAT } from "@/lib/format/fr";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
+import { displayUnit } from "@/lib/units/display";
 
 type KitPriceSourcesFormProps = {
   options: KitPriceOptions;
@@ -40,7 +41,7 @@ function tariffLabel(tariff: KitTariff, currency: string) {
   const reference = tariff.supplier_reference?.trim();
   const unit = tariff.unit?.trim();
   const until = tariff.validity_state === "watch" ? ` (jusqu’au ${formatKitTariffDay(tariff.validity_end)})` : "";
-  return `${tariff.supplier_name}${reference ? ` · ${reference}` : ""} — ${formatPrice(tariff.line_price_cents, currency)}${unit ? ` / ${unit}` : ""}${until}`;
+  return `${tariff.supplier_name}${reference ? ` · ${reference}` : ""} — ${formatPrice(tariff.line_price_cents, currency)}${unit ? ` / ${displayUnit(unit)}` : ""}${until}`;
 }
 
 function referenceLabel(line: KitPriceLine, currency: string) {
@@ -132,7 +133,7 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
                               {[line.product_reference, line.product_designation].filter(Boolean).join(" · ")}
                             </span>
                           </td>
-                          <td>{line.unit ?? "-"}</td>
+                          <td>{displayUnit(line.unit) || "-"}</td>
                           <td className="min-w-64">
                             {line.tariffs.length === 0 ? (
                               <span className="text-sm text-muted-foreground">{referenceLabel(line, options.currency)}</span>

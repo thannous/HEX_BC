@@ -8,6 +8,7 @@ import { MAX_ASSEMBLY_LINES, toLinkedArticle } from "@/components/estimates/asse
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { pluralCount } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
@@ -91,11 +92,7 @@ export function AssemblyCatalogueInput({
           if (abortController.signal.aborted) return;
           setSuggestions([]);
           setResolvedQuery(query);
-          setSearchError(
-            error instanceof Error
-              ? error.message
-              : "Impossible de rechercher dans le catalogue."
-          );
+          setSearchError(userErrorMessage(error, "Impossible de rechercher dans le catalogue."));
         })
         .finally(() => {
           if (!abortController.signal.aborted) setIsLoading(false);
@@ -206,7 +203,7 @@ export function AssemblyArticlesPicker({
           if (abortController.signal.aborted) return;
           setResults([]);
           setResolvedQuery(normalizedQuery);
-          setSearchError(error instanceof Error ? error.message : "Impossible de rechercher dans le catalogue.");
+          setSearchError(userErrorMessage(error, "Impossible de rechercher dans le catalogue."));
         })
         .finally(() => {
           if (!abortController.signal.aborted) setIsLoading(false);

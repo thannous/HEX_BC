@@ -16,6 +16,7 @@ import {
 } from "@/lib/affaires/dce-client";
 import { dropped, fromFile, zipSources, type Source } from "@/lib/affaires/dce-input";
 import { sources as depositsOf, splitSelection, workingFolder, type WorkFolder } from "@/lib/affaires/dce-workspace";
+import { CONNECTION_LOST_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { DceBasis } from "./DceBasis";
 import { DceSelection } from "./DceSelection";
 import { useAffairePieceSources } from "./useAffairePieceSources";
@@ -110,9 +111,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
     try {
       await task();
     } catch (e) {
-      setError(
-        e instanceof Error && !(e instanceof TypeError) ? e.message : "Connexion interrompue. Réessayez.",
-      );
+      setError(userErrorMessage(e, CONNECTION_LOST_MESSAGE));
     } finally {
       running.current = false;
       setProgress(null);

@@ -14,6 +14,7 @@ import {
   type OrderItemData,
   type DeliverySiteData,
 } from "@/components/PurchaseOrderDocument";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   deliveryModeOf,
   orderLineTotals,
@@ -544,7 +545,7 @@ export default function EditOrderPage() {
 
       {loadError ? (
         <Alert variant="danger" className="mb-4">
-          {(loadError as Error).message}
+          {userErrorMessage(loadError, "Impossible de charger le bon de commande.")}
         </Alert>
       ) : null}
 

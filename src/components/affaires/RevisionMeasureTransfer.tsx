@@ -3,6 +3,7 @@
 import { inspectRevisionScale } from "@/app/dashboard/affaires/_actions/revision-scale";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { Button } from "@/components/ui/button";
 import { readAffaireDossier } from "./useAffaireDossier";
@@ -45,7 +46,6 @@ import {
   type TakeoffVectorReadingResponse,
 } from "@/lib/takeoff/vectors/read-contracts";
 import { plural } from "@/lib/text/plural";
-import { actionErrorMessage } from "@/lib/http/action-refusal";
 
 export type TransferPageGeometry = {
   viewBox: readonly [number, number, number, number];
@@ -344,9 +344,7 @@ export function RevisionMeasureTransfer({
       if (!handResult.ok) {
         setHandState(null);
         setHandLoadError(
-          handResult.error instanceof Error
-            ? `Les tracés à la main n’ont pas pu être chargés : ${handResult.error.message}`
-            : "Les tracés à la main n’ont pas pu être chargés.",
+          `Les tracés à la main n’ont pas pu être chargés. ${userErrorMessage(handResult.error, "Réessayez.")}`,
         );
       } else if (handPreview && handPreview.sourceTraces.length > 0) {
         setHandLoadError("");
@@ -385,7 +383,7 @@ export function RevisionMeasureTransfer({
         rows: [...vectorRows, ...handRows],
       });
     } catch (e) {
-      setMessage(actionErrorMessage(e, "Report indisponible."));
+      setMessage(userErrorMessage(e, "Report indisponible."));
     } finally {
       setBusy(false);
     }
@@ -494,8 +492,7 @@ export function RevisionMeasureTransfer({
         });
       }
     } catch (e) {
-      const errorText =
-        e instanceof Error ? e.message : "Impossible de reporter les tracés à la main sur le nouvel indice.";
+      const errorText = userErrorMessage(e, "Impossible de reporter les tracés à la main sur le nouvel indice.");
       const deterministicRefusal = isTakeoffApiError(e) && (e.status === 400 || e.status === 409);
       if (deterministicRefusal) {
         try {
@@ -543,7 +540,7 @@ export function RevisionMeasureTransfer({
         setMessage("Copie de travail ajoutée au dossier.");
       }
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Enregistrement impossible.");
+      setMessage(userErrorMessage(e, "Enregistrement impossible."));
     } finally {
       setBusy(false);
     }

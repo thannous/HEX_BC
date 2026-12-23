@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 
+import { riskStateOf } from "@/lib/direction/risk";
+import { formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import type { ApprovalQueueItem, ExceptionGroupKey, ReviewerState } from "@/lib/approvals/server";
 
 import { ChevronRightIcon } from "lucide-react";
 
+import { RiskBadge } from "@/components/direction/RiskBadge";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { takeoffExceptionsLinkHref } from "@/lib/takeoff/review-link";
@@ -29,12 +32,6 @@ const REVIEWER_STATE_BADGE: Record<ReviewerState, { label: string; variant: Badg
   blocking: { label: "Bloquant", variant: "danger" },
   acceptable: { label: "Acceptable", variant: "success" },
 };
-
-function riskScoreSeverity(score: number): { variant: "danger" | "warning" | "info"; label: string } {
-  if (score >= 70) return { variant: "danger", label: "Critique" };
-  if (score >= 40) return { variant: "warning", label: "Attention" };
-  return { variant: "info", label: "Info" };
-}
 
 const VISUAL_STATE_BORDER: Record<string, string> = {
   new: "border-l-primary border-l-4",
@@ -72,9 +69,8 @@ function buildCardHref(item: ApprovalQueueItem): string {
 
 export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
   const href = buildCardHref(item);
-  const riskInfo = riskScoreSeverity(item.riskScore);
   const borderClass = VISUAL_STATE_BORDER[item.visualState] ?? "";
-  const marginPercent = item.marginBp !== null ? (item.marginBp / 100).toFixed(1) : null;
+  const marginPercent = item.marginBp !== null ? formatPercent(item.marginBp / 100) : null;
 
   return (
     <article
@@ -99,11 +95,7 @@ export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
             </h2>
           </div>
           {item.riskScore > 0 && (
-            <Badge variant={riskInfo.variant} size="sm" className="shrink-0">
-              <span className="sr-only">Score de risque :</span>
-              {item.riskScore}
-              <span className="sr-only">/100 ({riskInfo.label})</span>
-            </Badge>
+            <RiskBadge state={riskStateOf(item.riskScore)} score={item.riskScore} size="sm" />
           )}
         </div>
 
@@ -115,7 +107,7 @@ export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
         <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground-secondary">
           <span className="tabular-nums">{formatEUR(item.amountHtCents)} HT</span>
           {marginPercent !== null && (
-            <span className="tabular-nums">Marge {marginPercent} %</span>
+            <span className="tabular-nums">Marge {marginPercent}</span>
           )}
           {item.exceptionCount > 0 && (
             <span className="font-medium text-danger">

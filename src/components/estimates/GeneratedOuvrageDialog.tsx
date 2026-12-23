@@ -51,7 +51,7 @@ import { GeneratedOuvrageDraftReview } from "./GeneratedOuvrageDraftReview";
 import { GeneratedOuvrageFooterBar } from "./GeneratedOuvrageFooterBar";
 import { GeneratedOuvrageDraftPicker } from "./GeneratedOuvrageDraftPicker";
 import type { GeneratedOuvrageDialogProps } from "@/hooks/estimate-editor-view-props";
-import { actionErrorMessage } from "@/lib/http/action-refusal";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type DialogStep = "input" | "generating" | "review" | "inserting" | "error";
 
@@ -311,7 +311,7 @@ function GeneratedOuvrageDialogSession({
       if (!isOpenRef.current || generateRequestRef.current !== requestId) return;
       setResumeError({
         draftId: requestedDraftId,
-        message: actionErrorMessage(error, "Réessayez ou actualisez la liste."),
+        message: userErrorMessage(error, "Réessayez ou actualisez la liste."),
       });
       if (failureCode && [
         "GENERATED_OUVRAGE_NOT_RESUMABLE", "CONFLICT", "READ_ONLY",
@@ -364,7 +364,7 @@ function GeneratedOuvrageDialogSession({
           return;
         }
         setErrorMessage(
-          actionErrorMessage(err, "Erreur lors de la génération.")
+          userErrorMessage(err, "Erreur lors de la génération.")
         );
         setStep("error");
       } finally {
@@ -397,7 +397,7 @@ function GeneratedOuvrageDialogSession({
       } catch (err) {
         if (!isOpenRef.current || generateRequestRef.current !== requestId) return;
         setStatusMessage(
-          actionErrorMessage(err, "Erreur lors du rejet.")
+          userErrorMessage(err, "Erreur lors du rejet.")
         );
       } finally {
         if (isOpenRef.current && generateRequestRef.current === requestId) setRejectingCandidateId(null);
@@ -517,9 +517,7 @@ function GeneratedOuvrageDialogSession({
         return;
       }
       setStep("review");
-      setStatusMessage(
-        err instanceof Error ? err.message : "Erreur lors de l'insertion."
-      );
+      setStatusMessage(userErrorMessage(err, "Erreur lors de l'insertion."));
     } finally {
       insertionPendingRef.current = false;
     }
@@ -709,10 +707,7 @@ function GeneratedOuvrageDialogSession({
           [candidateId]: {
             status: "error",
             data: prev[candidateId]?.data ?? null,
-            errorMessage:
-              err instanceof Error
-                ? err.message
-                : "Erreur lors du chargement du sous-détail.",
+            errorMessage: userErrorMessage(err, "Erreur lors du chargement du sous-détail."),
           },
         }));
       }
@@ -798,10 +793,7 @@ function GeneratedOuvrageDialogSession({
           [candidateId]: {
             status: "error",
             data: prev[candidateId]?.data ?? null,
-            errorMessage:
-              err instanceof Error
-                ? err.message
-                : "Erreur lors de la sauvegarde du sous-détail.",
+            errorMessage: userErrorMessage(err, "Erreur lors de la sauvegarde du sous-détail."),
           },
         }));
       }

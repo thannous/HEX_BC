@@ -5,7 +5,6 @@ import { Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type FormEvent } from "react";
 import { useSWRConfig } from "swr";
 
-import { errorMessageOr } from "@/components/takeoff/error-message";
 import { postItemListCommand } from "@/components/takeoff/TakeoffItemListActions";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { MANUAL_POSTE_UNITS } from "@/lib/takeoff/manual-poste-contracts";
 import { createManualPoste, MANUAL_POSTE_UNANSWERED, readManualPosteAllowed, refreshPosteLists } from "@/lib/takeoff/manual-poste-client";
@@ -190,7 +190,7 @@ export function AddManualPosteDialog({
       if (signal?.aborted) return;
       if (error instanceof DOMException && error.name === "AbortError") return;
       setSnapshot(null);
-      setLoadError(error instanceof Error ? error.message : "La liste des postes n’a pas pu être chargée.");
+      setLoadError(userErrorMessage(error, "La liste des postes n’a pas pu être chargée."));
     } finally {
       if (!signal?.aborted) {
         setLoading(false);
@@ -344,7 +344,7 @@ export function AddManualPosteDialog({
         setPlanAllowed(await readManualPosteAllowed(projectId, plan.jobId).then(({ allowed }) => allowed, () => false));
       }
       setPending(false);
-      setSubmitError(errorMessageOr(caught, MANUAL_POSTE_UNANSWERED));
+      setSubmitError(userErrorMessage(caught, MANUAL_POSTE_UNANSWERED));
     }
   };
 
@@ -436,7 +436,7 @@ export function AddManualPosteDialog({
                         key={quick}
                         type="button"
                         size="xs"
-                        variant={active ? "outline" : "outline"}
+                        variant="outline"
                         className="pointer-coarse:min-h-11 pointer-coarse:px-4"
                         aria-pressed={active}
                         onClick={() => chooseUnit(quick)}

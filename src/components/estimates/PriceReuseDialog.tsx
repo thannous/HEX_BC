@@ -35,8 +35,10 @@ import {
   type PriceReuseProvider,
   type PriceReuseReferenceView,
 } from "@/lib/estimates/price-reuse-contracts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { plural } from "@/lib/text/plural";
+import { displayUnit } from "@/lib/units/display";
 import type { PriceReuseDialogProps } from "@/hooks/estimate-editor-view-props";
 
 // Reprise des prix d'un devis de référence (docs/metier/reprise-des-prix.md) : le rapprochement propose, l'IA
@@ -120,7 +122,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
         setReferenceVersionId((current) => current || items[0]?.id || "");
       })
       .catch((error: unknown) => {
-        if (active) setSourcesError(error instanceof Error ? error.message : "Impossible de charger les devis.");
+        if (active) setSourcesError(userErrorMessage(error, "Impossible de charger les devis."));
       })
       .finally(() => {
         if (active) setIsLoadingSources(false);
@@ -191,7 +193,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
       setFilter("all");
     } catch (error) {
       setPreview(null);
-      setCompareError(error instanceof Error ? error.message : "Impossible de comparer avec le devis de référence.");
+      setCompareError(userErrorMessage(error, "Impossible de comparer avec le devis de référence."));
     } finally {
       setIsComparing(false);
     }
@@ -252,7 +254,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
       if (requested.length < lines.length) messages.push(`La demande est limitée aux ${PRICE_REUSE_KEY_MAX_LINES} premières lignes.`);
       setAiStatus(`${label} : ${messages.filter(Boolean).join(" ")}`);
     } catch (error) {
-      setAiStatus(`${label} : ${error instanceof Error ? error.message : "l’arbitrage n’a pas abouti."}`);
+      setAiStatus(`${label} : ${userErrorMessage(error, "l’arbitrage n’a pas abouti.")}`);
     } finally {
       setArbitrating(false);
     }
@@ -270,7 +272,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
       });
       onClose();
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Impossible de reprendre les prix.");
+      setSubmitError(userErrorMessage(error, "Impossible de reprendre les prix."));
     } finally {
       setIsSubmitting(false);
     }
@@ -400,7 +402,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                             ) : <Badge size="sm" variant="neutral">Sans correspondance</Badge>}
                           </div>
                           <p className="text-xs text-foreground-secondary">
-                            {line.unit_code ?? "Sans unité"}
+                            {displayUnit(line.unit_code) || "Sans unité"}
                             {line.section_path.length > 0 ? ` · ${line.section_path.join(" › ")}` : ""}
                             {line.current_unit_price_ht_cents || line.current_h_mo_per_unit
                               ? ` · Prix actuel : ${formatEUR(line.current_unit_price_ht_cents ?? 0)} FO, ` +

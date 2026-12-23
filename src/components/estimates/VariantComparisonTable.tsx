@@ -3,13 +3,15 @@
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Alert } from "@/components/ui/alert";
-import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { promoteEstimateVariant } from "@/lib/estimates/version-variant-client";
 import type { EstimateVariantComparisonItem } from "@/lib/estimates/version-list-server";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 
 type VariantComparisonTableProps = {
@@ -17,38 +19,6 @@ type VariantComparisonTableProps = {
   baseVersionId: string;
   items: EstimateVariantComparisonItem[];
 };
-
-function statusLabel(status: EstimateVariantComparisonItem["status"]) {
-  switch (status) {
-    case "draft":
-      return "Brouillon";
-    case "sending":
-      return "Envoi en cours";
-    case "sent":
-      return "Envoyé";
-    case "accepted":
-      return "Accepté";
-    case "archived":
-      return "Archivé";
-    default:
-      return "Inconnu";
-  }
-}
-
-function statusVariant(status: EstimateVariantComparisonItem["status"]): BadgeProps["variant"] {
-  switch (status) {
-    case "sending":
-      return "warning";
-    case "sent":
-      return "info";
-    case "accepted":
-      return "success";
-    case "archived":
-      return "outline";
-    default:
-      return "neutral";
-  }
-}
 
 function isVariant(item: EstimateVariantComparisonItem) {
   return Boolean(item.parent_version_id && item.variant_label);
@@ -75,9 +45,7 @@ export function VariantComparisonTable({
         router.push(`/dashboard/estimates/${promotedVersionId}`);
         router.refresh();
       } catch (error) {
-        setActionError(
-          error instanceof Error ? error.message : "Une erreur est survenue."
-        );
+        setActionError(userErrorMessage(error, "Une erreur est survenue."));
       } finally {
         setPromotingId(null);
       }
@@ -162,9 +130,7 @@ export function VariantComparisonTable({
                         ) : null}
                       </td>
                       <td>
-                        <Badge variant={statusVariant(item.status)} size="sm">
-                          {statusLabel(item.status)}
-                        </Badge>
+                        <EstimateStatusBadge status={item.status} size="sm" />
                       </td>
                       <td className="tabular-nums">{item.line_count}</td>
                       <td className="tabular-nums">{formatCurrency(item.total_ht_cents, currency)}</td>

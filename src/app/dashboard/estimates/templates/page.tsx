@@ -22,6 +22,7 @@ import {
   updateEstimateTemplate,
   type EstimateTemplateSummary,
 } from "@/lib/estimates/templates-client";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 
 export default function EstimateTemplatesPage() {
   const confirm = useConfirm();
@@ -74,9 +75,7 @@ export default function EstimateTemplatesPage() {
         setSuccessMessage("Modèle renommé.");
         await mutate();
       } catch (error) {
-        setActionError(
-          error instanceof Error ? error.message : "Impossible de renommer le modèle."
-        );
+        setActionError(userErrorMessage(error, "Impossible de renommer le modèle."));
       } finally {
         setBusyTemplateId(null);
       }
@@ -100,9 +99,7 @@ export default function EstimateTemplatesPage() {
         setSuccessMessage("Modèle dupliqué.");
         await mutate();
       } catch (error) {
-        setActionError(
-          error instanceof Error ? error.message : "Impossible de dupliquer le modèle."
-        );
+        setActionError(userErrorMessage(error, "Impossible de dupliquer le modèle.", OUTCOME_UNKNOWN_MESSAGE));
       } finally {
         setBusyTemplateId(null);
       }
@@ -128,9 +125,7 @@ export default function EstimateTemplatesPage() {
         setSuccessMessage("Modèle supprimé.");
         await mutate();
       } catch (error) {
-        setActionError(
-          error instanceof Error ? error.message : "Impossible de supprimer le modèle."
-        );
+        setActionError(userErrorMessage(error, "Impossible de supprimer le modèle."));
       } finally {
         setBusyTemplateId(null);
       }

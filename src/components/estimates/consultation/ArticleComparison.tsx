@@ -9,6 +9,7 @@ import { costProof } from "@/lib/estimates/consultation/costs";
 import { offerCents, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
+import { displayUnit } from "@/lib/units/display";
 import type { ProposedCost } from "./SupplierDrafts";
 import { QuoteLinks } from "./QuoteFiles";
 
@@ -80,7 +81,7 @@ function ComparisonRow({ batch, n, currency, editable, today, article, ready, ca
       </div>}
     </th>
     <td className="break-words border-b border-border px-4 py-4 text-right tabular-nums group-last:border-b-0">
-      {formatDecimalInput(l.quantity)} {l.unit}
+      {formatDecimalInput(l.quantity)} {displayUnit(l.unit)}
       {l.provisional && <span className="block text-xs text-muted-foreground">Provisoire</span>}
     </td>
     {batch.recipients.map((r, i) => {

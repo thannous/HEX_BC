@@ -25,6 +25,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useToast } from "@/components/feedback/toast-provider";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { parseEuroToCents } from "@/lib/money";
 import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
 import { maxPriceValidTo, resolvePriceValidity } from "@/lib/catalogue/price-validity";
@@ -302,11 +303,7 @@ export function SupplierOfferFormModal({
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setFormError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de vérifier la fiche fournisseur.",
-        );
+        setFormError(userErrorMessage(error, "Impossible de vérifier la fiche fournisseur."));
       })
       .finally(() => {
         if (active) setIsCatalogItemLoading(false);
@@ -502,11 +499,7 @@ export function SupplierOfferFormModal({
       handleClose();
       await onSaved();
     } catch (error) {
-      setFormError(
-        error instanceof Error
-          ? error.message
-          : "Impossible d’enregistrer l’offre fournisseur.",
-      );
+      setFormError(userErrorMessage(error, "Impossible d’enregistrer l’offre fournisseur."));
     } finally {
       setIsSaving(false);
     }

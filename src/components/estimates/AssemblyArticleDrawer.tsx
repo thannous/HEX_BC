@@ -11,6 +11,7 @@ import { useOptionalUserContext } from "@/lib/auth/user-context";
 import type { ProductPackagings } from "@/lib/catalogue/packagings";
 import { fetchProductPackagings } from "@/lib/catalogue/packagings-client";
 import type { EstimateAssemblyLaborRole, EstimateAssemblySupplyType } from "@/lib/estimates/assemblies-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { AssemblyCostPreview } from "./assembly-cost-preview";
 import type { AssemblyDraftItem, LayingField } from "./assembly-editor-draft";
 import { ArticleComparison, ArticleCost, ArticleFacts } from "./AssemblyArticlePanels";
@@ -163,7 +164,7 @@ function ArticleView({
       if (!product) throw new Error("Article introuvable ou inaccessible.");
       setDetails({ product, packaging });
     }).catch((reason: unknown) => {
-      if (!signal.aborted) setError(reason instanceof Error ? reason.message : "Impossible de charger l’article.");
+      if (!signal.aborted) setError(userErrorMessage(reason, "Impossible de charger l’article."));
     });
     return () => controller.abort();
   }, [productId, attempt]);
@@ -195,7 +196,7 @@ function ArticleView({
       setSaved(true);
       finishEditing();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Impossible d’enregistrer l’article.");
+      setError(userErrorMessage(reason, "Impossible d’enregistrer l’article."));
     } finally {
       setSaving(false);
     }

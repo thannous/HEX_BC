@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { RegisterTableScroll } from "@/components/ui/register-card";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import {
   addRun, addVertical, duplicateVertical, editableRegister, frenchHeight, frenchMetres, nextVerticalNumber, normalizeVerticalNature, parseVerticalMetres,
@@ -113,7 +114,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
       const stored = unwrapTakeoffActionResult(await loadTakeoffVerticalRegisterAction(projectId));
       show(stored, stored.can_write);
     } catch (error) {
-      setNotice({ tone: "alert", text: error instanceof Error ? error.message : "Impossible de charger les liaisons verticales." });
+      setNotice({ tone: "alert", text: userErrorMessage(error, "Impossible de charger les liaisons verticales.") });
     } finally {
       setBusy(null);
     }
@@ -148,7 +149,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
       show(stored, loaded.canWrite);
       setNotice({ tone: "status", text: "Liaisons verticales enregistrées." });
     } catch (error) {
-      setNotice({ tone: "alert", text: error instanceof Error ? error.message : "Impossible d’enregistrer les liaisons verticales.",
+      setNotice({ tone: "alert", text: userErrorMessage(error, "Impossible d’enregistrer les liaisons verticales."),
         reload: error instanceof TakeoffActionError && error.status === 409 });
     } finally {
       setBusy(null);

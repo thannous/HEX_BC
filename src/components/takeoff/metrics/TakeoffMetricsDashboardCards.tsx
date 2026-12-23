@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPercent } from "@/lib/format/fr";
 import type { TakeoffMetricsReliability } from "@/lib/takeoff/types";
 import type {
   TakeoffPilotGoNoGo,
@@ -14,7 +15,6 @@ import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
 import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 
-import { formatPercent } from "./takeoff-metrics-formatters";
 
 export function ReliabilityFigures({ data }: { data: TakeoffMetricsReliability }) {
   return (
@@ -36,7 +36,7 @@ export function ReliabilityFigures({ data }: { data: TakeoffMetricsReliability }
       <KeyFigure
         size="atelier"
         label="Relances réussies"
-        value={data.retriedJobs > 0 ? `${formatPercent(data.retrySuccessRate)} %` : "-"}
+        value={data.retriedJobs > 0 ? formatPercent(data.retrySuccessRate) : "-"}
         note={`${data.retriedThenCompleted}/${data.retriedJobs} relances`}
       />
     </KeyFigureGrid>

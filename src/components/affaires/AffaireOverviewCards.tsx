@@ -23,10 +23,11 @@ import type { AffaireOverviewTab, AffaireWorkbenchSection } from "@/lib/affaires
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import type { AffaireHubMarginCardData } from "@/lib/affaires/server";
 import { dossierLabels, savedCategory, dossierDocumentState } from "@/lib/affaires/document-triage";
+import { estimateStatusLabel } from "@/lib/estimates/status";
 import { formatEUR } from "@/lib/money";
 
 import { PIECE_STATES } from "./AffaireDossierOverview";
-import { keptDocuments, VERSION_STATUS_WORDS, type OverviewVersion } from "./AffaireOverview.model";
+import { keptDocuments, type OverviewVersion } from "./AffaireOverview.model";
 
 const MARGIN = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -88,7 +89,7 @@ export function OverviewTotalCard({ version, lineCount, marginPercent, marginAna
   const priced = version && (version.totalHtCents !== 0 || lineCount > 0);
   const analysis = marginPercent !== null && marginAnalysis && "global" in marginAnalysis && marginAnalysis.currentVersionId === version?.id
     ? marginAnalysis.global : null;
-  const label = version ? `Total HT${provisional ? " provisoire" : ""} · V${version.versionNumber} ${VERSION_STATUS_WORDS[version.status]}` : "Total HT";
+  const label = version ? `Total HT${provisional ? " provisoire" : ""} · V${version.versionNumber} ${estimateStatusLabel(version.status).toLowerCase()}` : "Total HT";
   const notes = [
     missingPrices > 0 ? `${missingPrices} ligne${missingPrices > 1 ? "s" : ""} sans prix de fourniture` : null,
     !analysis && marginPercent !== null ? `Marge ${MARGIN.format(marginPercent)} %` : null,

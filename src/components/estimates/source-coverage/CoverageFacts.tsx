@@ -1,4 +1,5 @@
 import type { CoverageRequirement, CoverageTargetFact } from "@/lib/estimates/source-coverage-contracts";
+import { displayUnit } from "@/lib/units/display";
 
 export function CoverageFact({ fact }: { fact: CoverageTargetFact }) {
   if (fact.kind === "register") return <div className="space-y-1 text-sm"><p className="font-medium">{fact.text}</p>
@@ -7,9 +8,9 @@ export function CoverageFact({ fact }: { fact: CoverageTargetFact }) {
     {fact.scopeType === "exception" && fact.scopeRef ? <p>Référence de cette portée : {fact.scopeRef}. Son rapprochement avec l’exigence repose sur la justification du lien.</p> : null}
   </div>;
   return <div className="space-y-1 text-sm"><p className="font-medium">{fact.title}</p>
-    <p>{fact.quantity === null ? "Quantité non précisée" : fact.quantity.toLocaleString("fr-FR")} {fact.unit ?? "Unité non précisée"}
+    <p>{fact.quantity === null ? "Quantité non précisée" : fact.quantity.toLocaleString("fr-FR")} {displayUnit(fact.unit) || "Unité non précisée"}
       {fact.kind === "line" && fact.hours !== null ? ` · ${fact.hours.toLocaleString("fr-FR")} h` : ""}</p>
-    {fact.kind === "component" ? <p className="text-muted-foreground">Composant appliqué dans {fact.parent.title} · parent : {fact.parent.quantity?.toLocaleString("fr-FR") ?? "quantité non précisée"} {fact.parent.unit ?? ""}</p> : null}
+    {fact.kind === "component" ? <p className="text-muted-foreground">Composant appliqué dans {fact.parent.title} · parent : {fact.parent.quantity?.toLocaleString("fr-FR") ?? "quantité non précisée"} {displayUnit(fact.parent.unit)}</p> : null}
   </div>;
 }
 

@@ -26,6 +26,7 @@ import reading from "@/components/estimates/estimate-reading.module.css";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout } from "@/components/layout/page-layout";
 import { PageTabs } from "@/components/layout/page-tabs";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -171,9 +172,7 @@ export default function EstimateAssembliesPage() {
         setEditingAssembly(null);
         await mutate();
       } catch (error) {
-        setActionError(
-          error instanceof Error ? error.message : "Impossible d'enregistrer l'ouvrage."
-        );
+        setActionError(userErrorMessage(error, "Impossible d'enregistrer l'ouvrage."));
       } finally {
         setIsModalSubmitting(false);
       }
@@ -190,9 +189,7 @@ export default function EstimateAssembliesPage() {
       setEditingAssembly(withListReview(detail, assembly.review));
       setIsModalOpen(true);
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Impossible de charger l'ouvrage."
-      );
+      setActionError(userErrorMessage(error, "Impossible de charger l'ouvrage."));
     } finally {
       setBusyAssemblyId(null);
     }
@@ -223,9 +220,7 @@ export default function EstimateAssembliesPage() {
         setSuccessMessage("Ouvrage renommé.");
         await mutate();
       } catch (error) {
-        setActionError(
-          error instanceof Error ? error.message : "Impossible de renommer l'ouvrage."
-        );
+        setActionError(userErrorMessage(error, "Impossible de renommer l'ouvrage."));
       } finally {
         setBusyAssemblyId(null);
       }
@@ -250,9 +245,7 @@ export default function EstimateAssembliesPage() {
         setSuccessMessage("Copie enregistrée en brouillon.");
         await mutate();
       } catch (error) {
-        setActionError(
-          error instanceof Error ? error.message : "Impossible de dupliquer l'ouvrage."
-        );
+        setActionError(userErrorMessage(error, "Impossible de dupliquer l'ouvrage.", OUTCOME_UNKNOWN_MESSAGE));
       } finally {
         setBusyAssemblyId(null);
       }
@@ -296,9 +289,7 @@ export default function EstimateAssembliesPage() {
         setSuccessMessage("Ouvrage supprimé.");
         await mutate();
       } catch (error) {
-        setActionError(
-          error instanceof Error ? error.message : "Impossible de supprimer l'ouvrage."
-        );
+        setActionError(userErrorMessage(error, "Impossible de supprimer l'ouvrage."));
       } finally {
         setBusyAssemblyId(null);
       }

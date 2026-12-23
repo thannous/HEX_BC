@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { launchDocumentsOf, type PageDocumentSource } from "@/lib/takeoff/page-contributions";
 import { fetchLaunchPageContributions, fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
 import type { TakeoffPageContributionsResponse } from "@/lib/takeoff/page-contributions-contracts";
@@ -52,7 +53,7 @@ export function useTakeoffJobPageContributions(jobId: string | null, versionId: 
     void fetchTakeoffJobPageContributions(jobId, versionId, { signal: controller.signal }).then(
       (data) => setRead({ key, base, data, error: null }),
       (error: unknown) => {
-        if (!controller.signal.aborted) setRead({ key, base, data: null, error: error instanceof Error ? error.message : "Vérification indisponible." });
+        if (!controller.signal.aborted) setRead({ key, base, data: null, error: userErrorMessage(error, "Vérification indisponible.") });
       });
     return () => controller.abort();
   }, [base, jobId, key, versionId]);
@@ -202,7 +203,7 @@ export function TakeoffLaunchPagesNotice({ versionId, sources }: Readonly<{
     const controller = new AbortController();
     void fetchLaunchPageContributions({ estimate_version_id: estimateVersionId, documents: launchDocuments }, { signal: controller.signal }).then(
       (data) => setRead({ key, data, error: null }),
-      (error: unknown) => { if (!controller.signal.aborted) setRead({ key, data: null, error: error instanceof Error ? error.message : "Vérification indisponible." }); });
+      (error: unknown) => { if (!controller.signal.aborted) setRead({ key, data: null, error: userErrorMessage(error, "Vérification indisponible.") }); });
     return () => controller.abort();
   }, [key]);
   if (!key || read.key !== key) return null;

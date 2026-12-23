@@ -35,7 +35,7 @@ export default async function AffaireVerticalLinksPage({ params }: Props) {
   for (const mark of reperage?.marks ?? []) if (!mark.replace) counts[mark.vertical_id]=(counts[mark.vertical_id]??0)+1;
   return (
     <div className="journey-page">
-      <AffairePageHead projectId={projectId} projectName={project.name} title="Liaisons verticales" stage="Étude"
+      <AffairePageHead projectId={projectId} projectName={project.name} title="Liaisons verticales"
         parents={[{ label: "Métrés", href: affaireTakeoffZoneHref(projectId) }]}
         facts="Chutes, colonnes et gaines techniques : longueurs et dalles traversées, calculées sur les niveaux du bâtiment." />
       {reperage && <Link className="underline" href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales/reperage`}>Plan de repérage</Link>}

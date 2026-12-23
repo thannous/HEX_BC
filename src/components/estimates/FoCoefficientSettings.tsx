@@ -14,10 +14,10 @@ import { Input } from "@/components/ui/input";
 import { PageSection } from "@/components/layout/page-section";
 import { KFO_HELP } from "@/lib/estimates/unified-kfo";
 import { parseKfoDraft } from "@/lib/estimates/editor-values";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { cn } from "@/lib/utils";
 import { plural } from "@/lib/text/plural";
-import { actionErrorMessage } from "@/lib/http/action-refusal";
 
 type Settings = Awaited<ReturnType<typeof readFoCoefficientSettings>>;
 type Row = Settings["rows"][number];
@@ -155,7 +155,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
       );
     } catch (error) {
       setMessage(
-        actionErrorMessage(error, "Enregistrement impossible."),
+        userErrorMessage(error, "Enregistrement impossible."),
       );
       // Part of the changes may be stored: show them, the drafts keep the rest for a retry.
       await readFoCoefficientSettings(settings.owner)

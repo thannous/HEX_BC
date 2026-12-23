@@ -18,6 +18,7 @@ import type {
 import { CheckIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 import flowMotion from "@/styles/flow-motion.module.css";
 
@@ -140,11 +141,7 @@ export function ConfirmationStep({
         setConfirmationResult(result);
         onResultReady?.(result);
       } catch (err) {
-        setConfirmError(
-          err instanceof Error
-            ? err.message
-            : "Erreur lors de la confirmation.",
-        );
+        setConfirmError(userErrorMessage(err, "Erreur lors de la confirmation."));
       } finally {
         setIsConfirming(false);
         onConfirmingChange?.(false);

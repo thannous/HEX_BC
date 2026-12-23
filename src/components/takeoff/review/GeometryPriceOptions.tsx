@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { retainedGeometryLabel } from "@/lib/takeoff/measurement-shapes";
 import {
   applyGeometryPrice,
@@ -56,7 +57,7 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
           "Aucun brouillon lié à cette analyse. Reprenez l’analyse dans la version de devis souhaitée.",
         );
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Destinations indisponibles.");
+      setMessage(userErrorMessage(e, "Destinations indisponibles."));
     } finally {
       setBusy(false);
     }
@@ -90,7 +91,7 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
         setMessage("Affectation enregistrée dans le devis.");
       } else setPreview(response);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Affectation impossible.");
+      setMessage(userErrorMessage(e, "Affectation impossible."));
     } finally {
       if (acquired) await releaseEstimateDraftLock(v.id).catch(() => {});
       setBusy(false);

@@ -87,7 +87,7 @@ export function MissingPriceOutline({
       </ul>
       <Button
         type="button"
-        variant={isFiltered ? "outline" : "outline"}
+        variant="outline"
         size="md"
         className="mt-2 min-h-10"
         aria-pressed={isFiltered}

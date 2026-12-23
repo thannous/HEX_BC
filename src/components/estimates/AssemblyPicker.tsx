@@ -30,7 +30,9 @@ import {
   type KitPriceChoice,
   type KitPriceOptions,
 } from "@/lib/estimates/kit-price-sources";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
+import { displayUnit } from "@/lib/units/display";
 import { KitPriceSourcesForm } from "@/components/estimates/KitPriceSourcesForm";
 
 type AssemblyPickerProps = {
@@ -295,9 +297,7 @@ export function AssemblyPicker({
       }
       closePicker();
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Impossible d'insérer l'ouvrage."
-      );
+      setActionError(userErrorMessage(error, "Impossible d'insérer l'ouvrage.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       if (inserted.length > 0) {
         const remaining = selectedAssemblyIds.filter((id) => !inserted.includes(id));
@@ -331,7 +331,8 @@ export function AssemblyPicker({
     } catch (error) {
       if (priceRequest.current !== request) return;
       setPriceOptionsFailed(true);
-      setActionError(`${error instanceof Error ? error.message : "Impossible de charger les prix des articles."} Réessayez pour vérifier les prix et les coefficients avant l’ajout.`);
+      const failure = userErrorMessage(error, "Impossible de charger les prix des articles.", "Connexion interrompue.");
+      setActionError(`${failure} Réessayez pour vérifier les prix et les coefficients avant l’ajout.`);
       return;
     } finally {
       if (priceRequest.current === request) setIsLoadingPrices(false);
@@ -430,11 +431,11 @@ export function AssemblyPicker({
                         <span>
                           {assembly.itemCount} composant{assembly.itemCount > 1 ? "s" : ""}
                         </span>
-                        {assembly.unit ? <span>· {assembly.unit}</span> : null}
+                        {assembly.unit ? <span>· {displayUnit(assembly.unit)}</span> : null}
                         {assembly.directCostCents !== undefined ? (
                           <span className="tabular-nums">
                             · coût direct {formatCurrency(assembly.directCostCents)}
-                            {assembly.unit ? ` / ${assembly.unit}` : ""}
+                            {assembly.unit ? ` / ${displayUnit(assembly.unit)}` : ""}
                           </span>
                         ) : null}
                         {lineCost !== null ? <span className="tabular-nums text-warning">· lignes {formatCurrency(lineCost)}</span> : null}
@@ -520,7 +521,7 @@ export function AssemblyPicker({
                           <tr key={item.id}>
                             <td className="font-mono">{item.position}</td>
                             <td>{item.title}</td>
-                            <td>{item.unit ?? "-"}</td>
+                            <td>{displayUnit(item.unit) || "-"}</td>
                             <td className="tabular-nums">{item.k_fo ?? 1}</td>
                             <td className="tabular-nums">{item.k_mo ?? 1}</td>
                             <td className="tabular-nums">{item.default_quantity ?? 1}</td>

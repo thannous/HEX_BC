@@ -144,13 +144,6 @@ body {
   color: var(--slate-400);
 }
 
-.form-input--sm {
-  height: 40px;
-  padding: 0 var(--space-4);
-  font-size: var(--font-size-xs);
-  border-radius: var(--radius-control);
-}
-
 .form-select {
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
@@ -205,8 +198,6 @@ body {
 
 .btn-primary:hover:not(:disabled) {
   background: var(--action-primary-hover);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
 }
 
 .btn-secondary {
@@ -246,13 +237,6 @@ body {
   padding: 0 var(--space-4);
   font-size: var(--font-size-xs);
   border-radius: var(--radius-control);
-}
-
-.btn-lg {
-  height: 52px;
-  padding: 0 var(--space-8);
-  font-size: var(--font-size-md);
-  border-radius: var(--radius-card);
 }
 
 /* Status tag of the screens that still write their class by hand: the `Badge` of the kit, same box and same tints. */
@@ -614,15 +598,60 @@ body {
    Table Filter Bar Component
    ======================================== */
 
-/* Container */
-/* One row above its table: the search, the filters, the sort, then the count at its end. It has no box of its own and
-   wraps when the page is narrow. */
+/* One row above its table: the search, the filters, the sort, then the count at its end (FilterRow). It has no box of its
+   own and wraps when the page is narrow. Every control in it is as tall as --filter-control. */
+:root {
+  --filter-control: 2.25rem;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --filter-control: 2.75rem;
+  }
+}
+
 .table-filter-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin-bottom: var(--space-4);
+}
+
+/* As a row of the card that holds the table: the card's inset and a hairline instead of a margin. First in the card, it
+   takes the place of the card's own top inset. */
+:is([data-slot="register-card"], [data-slot="card"]) > .table-filter-bar {
+  margin: 0;
+  padding: var(--space-2) var(--space-6);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+[data-slot="register-card"]:has(> .table-filter-bar:first-child) {
+  padding-top: 0 !important;
+}
+
+/* The kit's fields and a labelled checkbox, placed straight in the row. */
+.table-filter-bar > [data-slot="native-select-wrapper"] {
+  flex: 0 1 12rem;
+}
+
+.table-filter-bar > input {
+  flex: 1 1 16rem;
+  max-inline-size: 32rem;
+}
+
+.table-filter-bar > input,
+.table-filter-bar > [data-slot="native-select-wrapper"] > select {
+  min-block-size: var(--filter-control);
+}
+
+.table-filter-bar > label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--filter-control);
+  font-size: var(--font-size-xs);
+  color: var(--foreground-secondary);
 }
 
 /* Search Container */
@@ -658,11 +687,11 @@ body {
 
 .table-filter-bar__search-input {
   flex: 1;
-  height: 2.5rem;
+  height: calc(var(--filter-control) - 2 * var(--border-width-thin));
   min-width: 0;
   border: none;
   background: transparent;
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   color: var(--foreground);
   padding-right: var(--space-4);
 }
@@ -673,6 +702,11 @@ body {
 
 .table-filter-bar__search-input::placeholder {
   color: var(--muted-foreground);
+}
+
+/* What is typed stops before « Effacer la recherche ». */
+.table-filter-bar__search-input:not(:placeholder-shown) {
+  padding-right: var(--space-12);
 }
 
 .table-filter-bar__search-clear {
@@ -718,12 +752,12 @@ body {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: 2.5rem;
+  height: var(--filter-control);
   padding: 0 var(--space-4);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   font-weight: 500;
   color: var(--foreground-secondary);
   cursor: pointer;
@@ -737,16 +771,17 @@ body {
   border-color: var(--border-strong);
 }
 
-.filter-pill--active {
+.filter-pill--active,
+.filter-pill--active:hover {
   background: var(--secondary);
-  border-color: var(--border-strong);
+  border-color: var(--border-chosen);
   color: var(--foreground);
 }
 
 @media (pointer: coarse) {
-  .filter-pill,
-  .sort-button,
-  .table-filter-bar__search-input {
+  .table-filter-bar__search-clear {
+    right: 0;
+    width: 2.75rem;
     height: 2.75rem;
   }
 }
@@ -762,17 +797,10 @@ body {
 }
 
 .filter-pill__count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 var(--space-1);
-  background: var(--action-primary);
-  color: var(--action-primary-foreground);
-  font-size: var(--font-size-micro);
-  font-weight: 600;
-  border-radius: var(--radius-control);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
 }
 
 .filter-pill__chevron {
@@ -791,12 +819,6 @@ body {
   flex-shrink: 0;
 }
 
-.sort-button__label {
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .sort-button__arrow {
   transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -812,6 +834,7 @@ body {
 /* Result Count Bar */
 .table-filter-bar__status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin-inline-start: auto;
@@ -822,30 +845,6 @@ body {
 .table-filter-bar__count strong {
   color: var(--foreground);
   font-weight: 600;
-}
-
-.table-filter-bar__clear {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border: none;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--brand-blue);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.table-filter-bar__clear:hover {
-  background: color-mix(in oklab, var(--primary) 5%, transparent);
-}
-
-.table-filter-bar__clear-count {
-  color: var(--slate-500);
-  font-weight: 400;
 }
 
 /* A table with a density choice (Produits, Prix fournisseurs): its comfortable rows start at the top of the line. */
@@ -1130,13 +1129,6 @@ button, a, [role="button"] {
   align-items: center;
   gap: var(--space-2);
   margin-bottom: 0;
-}
-
-@media (max-width: 768px) {
-  .expand-button {
-    width: 44px;
-    height: 44px;
-  }
 }
 
 } /* @layer legacy */

@@ -11,6 +11,7 @@ import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout } from "@/components/layout/page-layout";
 import { PageTabs } from "@/components/layout/page-tabs";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { Card } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
@@ -182,7 +183,7 @@ export default function SitesPage() {
     setIsSubmitting(false);
 
     if (error) {
-      setFormError(error.message);
+      setFormError(userErrorMessage(error, "Le chantier n’a pas pu être enregistré. Réessayez."));
       return;
     }
 
@@ -198,7 +199,7 @@ export default function SitesPage() {
       .eq("delivery_site_id", site.id);
 
     if (countError) {
-      setPageError(countError.message);
+      setPageError(userErrorMessage(countError, "Les bons de commande de ce chantier n’ont pas pu être lus. Réessayez."));
       return;
     }
 
@@ -222,7 +223,7 @@ export default function SitesPage() {
         .eq("delivery_site_id", site.id);
 
       if (linkedOrdersError) {
-        setPageError(linkedOrdersError.message);
+        setPageError(userErrorMessage(linkedOrdersError, "Les bons de commande de ce chantier n’ont pas pu être supprimés. Réessayez."));
         return;
       }
     }
@@ -233,7 +234,7 @@ export default function SitesPage() {
       .eq("id", site.id);
 
     if (error) {
-      setPageError(error.message);
+      setPageError(userErrorMessage(error, "Le chantier n’a pas pu être supprimé. Réessayez."));
       return;
     }
 
@@ -413,7 +414,7 @@ export default function SitesPage() {
         <h2 className="sr-only" id="section-liste-des-chantiers">Liste des chantiers</h2>
         {loadError ? (
           <div className="p-4">
-            <Alert variant="danger">{loadError.message}</Alert>
+            <Alert variant="danger">{userErrorMessage(loadError, "Impossible de charger les chantiers.")}</Alert>
           </div>
         ) : null}
 

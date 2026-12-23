@@ -2,27 +2,18 @@
 
 import type { DashboardPreparation } from "@/lib/affaires/dashboard-preparation";
 import { formatSubmissionDeadline } from "@/lib/affaires/submission-deadline";
+import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { ArrowLeftIcon, ArrowRightIcon, LoaderCircleIcon } from "lucide-react";
 
-import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { EmptyState } from "@/components/layout/empty-state";
 import { DASHBOARD_VIEWS, dashboardHref, type DashboardQuery } from "@/lib/affaires/dashboard";
-import type { AffaireDashboardWorkspaceResult, AffaireListItem } from "@/lib/affaires/server";
+import type { AffaireDashboardWorkspaceResult } from "@/lib/affaires/server";
+import { formatLongDay } from "@/lib/format/fr";
 import { cn } from "@/lib/utils";
 
-const STATUS_BADGES: Record<NonNullable<AffaireListItem["currentStatus"]>, {
-  label: string; variant: NonNullable<BadgeProps["variant"]>;
-}> = {
-  draft: { label: "Brouillon", variant: "neutral" },
-  sending: { label: "Envoi en cours", variant: "info" },
-  sent: { label: "Envoyée", variant: "info" },
-  accepted: { label: "Acceptée", variant: "success" },
-  archived: { label: "Archivée", variant: "neutral" },
-};
-const DATE_FORMATTER = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" });
 const NAV_LINK = "inline-flex min-h-10 items-center justify-center gap-2 rounded-control px-4 text-sm font-medium text-primary hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 export function DashboardAffaires({ data, query, action, preparation = {} }: Readonly<{
@@ -80,8 +71,7 @@ export function DashboardAffaires({ data, query, action, preparation = {} }: Rea
           <tbody className="divide-y divide-border-subtle">
             {data.affaires.map(item => {
               const info = preparation[item.projectId];
-              const status = STATUS_BADGES[item.currentStatus ?? "draft"];
-              const date = DATE_FORMATTER.format(new Date(item.currentUpdatedAt));
+              const date = formatLongDay(item.currentUpdatedAt);
               return (
                 <tr key={item.projectId} className="group hover:bg-surface-subtle focus-within:bg-surface-subtle">
                   <td className="px-cell-x py-cell-y sm:px-cell-edge">
@@ -94,7 +84,7 @@ export function DashboardAffaires({ data, query, action, preparation = {} }: Rea
                     </span>
                   </td>
                   <td className="hidden truncate px-cell-x py-cell-y text-foreground-secondary md:table-cell" title={item.projectClient || undefined}>{item.projectClient || "Non renseigné"}</td>
-                  <td className="px-cell-x py-cell-y"><Badge variant={status.variant} size="sm" className="h-auto min-h-5 max-w-full text-center whitespace-normal">{status.label}</Badge></td>
+                  <td className="px-cell-x py-cell-y"><EstimateStatusBadge status={item.currentStatus ?? "draft"} size="sm" className="h-auto min-h-5 max-w-full text-center whitespace-normal" /></td>
                   <td className="hidden py-cell-y px-cell-x text-xs text-muted-foreground md:table-cell">
                     {info ? formatSubmissionDeadline(info.deadline) : "Indisponible"}
                     <time className="block" dateTime={item.currentUpdatedAt}>Modifié le {date}</time>

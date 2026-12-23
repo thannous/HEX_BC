@@ -10,6 +10,7 @@ import { readAcceptedConsultation } from "@/lib/estimates/consultation/read";
 import { offerCents, sellerDocument, type Batch } from "@/lib/estimates/consultation/drafts";
 import { formatCurrency } from "@/lib/money";
 import { frenchDateOnly } from "@/lib/date-only";
+import { displayUnit } from "@/lib/units/display";
 import { BatchList, batchTitle } from "./BatchList";
 
 const QuoteLinks = dynamic(() => import("./QuoteFiles").then(m => m.QuoteLinks));
@@ -93,7 +94,7 @@ function AcceptedHistory({ id, scope }: { id: string; scope: string }) {
           {r.articles.map((a, n) => {
             const price = offerCents(a.price);
             return !a.excluded && <p key={n} className="border-t border-border py-2">
-              {batch.lines[n].marker} · {a.articleName || a.title} {a.quoteRef} · {price ? formatCurrency(price, batch.currency) + " HT / " + batch.lines[n].unit : "Sans prix"}
+              {batch.lines[n].marker} · {a.articleName || a.title} {a.quoteRef} · {price ? formatCurrency(price, batch.currency) + " HT / " + displayUnit(batch.lines[n].unit) : "Sans prix"}
               {a.delay && " · " + a.delay} {a.proof && " · " + a.proof}
             </p>;
           })}

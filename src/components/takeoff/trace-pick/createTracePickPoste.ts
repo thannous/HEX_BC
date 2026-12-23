@@ -1,8 +1,8 @@
 "use client";
 
 import { fetchItemListSnapshot, type ItemListSnapshotItem } from "@/components/takeoff/AddManualPosteDialog";
-import { errorMessageOr } from "@/components/takeoff/error-message";
 import { postItemListCommand } from "@/components/takeoff/TakeoffItemListActions";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { createManualPoste, MANUAL_POSTE_UNANSWERED } from "@/lib/takeoff/manual-poste-client";
 
@@ -38,7 +38,7 @@ export async function createTracePickPoste(projectId: string, input: { intentKey
     } catch (caught) {
       const decided = isTakeoffApiError(caught) && caught.status >= 400 && caught.status < 500;
       return { ok: false, decided, written: decided ? null : "unanswered",
-        message: errorMessageOr(caught, MANUAL_POSTE_UNANSWERED) };
+        message: userErrorMessage(caught, MANUAL_POSTE_UNANSWERED) };
     }
   }
   let revision: number;
@@ -57,7 +57,7 @@ export async function createTracePickPoste(projectId: string, input: { intentKey
     }
     revision = snapshot.current.revision;
   } catch (caught) {
-    return { ok: false, decided: false, written: input.written, message: caught instanceof Error ? caught.message : LIST_UNANSWERED };
+    return { ok: false, decided: false, written: input.written, message: userErrorMessage(caught, LIST_UNANSWERED) };
   }
   const failure = await postItemListCommand(`/api/affaires/${projectId}/takeoff/item-list/items`, {
     expected_revision: revision, intent_key: input.intentKey, label: input.label, expected_unit: input.unit,

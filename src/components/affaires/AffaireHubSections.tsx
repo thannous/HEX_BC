@@ -1,5 +1,6 @@
 "use client";
 
+import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { ChevronLeftIcon, ChevronRightIcon, FileIcon, FileTextIcon, PlusIcon } from "lucide-react";
 
@@ -8,6 +9,7 @@ import type {
   AffaireHubSummaryResult,
   AffaireHubTimelineResult,
 } from "@/lib/affaires/server";
+import { formatDecimal, formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/layout/empty-state";
@@ -30,21 +32,6 @@ export function fmtHubDate(iso: string) {
 export function getEstimateMarginSettingsHref(versionId: string) {
   return `/dashboard/estimates/${versionId}/edit?openSettings=margin`;
 }
-
-const STATUS_LABEL: Record<string, string> = {
-  draft: "Brouillon",
-  sent: "Envoyé",
-  accepted: "Accepté",
-  archived: "Archivé",
-};
-
-// `.status-badge` stays: it is the shared status pill hook used across screens and e2e.
-const STATUS_CSS: Record<string, string> = {
-  draft: "status-badge status-draft",
-  sent: "status-badge status-sent",
-  accepted: "status-badge status-accepted",
-  archived: "status-badge status-archived",
-};
 
 function KpiLabel({ dotClass, children }: { dotClass: string; children: React.ReactNode }) {
   return (
@@ -114,11 +101,11 @@ export function FinancialSummaryCard({
           <div>
             <KpiLabel dotClass="bg-brand-accent">Marge appliquée</KpiLabel>
             <p className={cn("mt-1 font-bold", isEmptyEstimate || marginPct === null ? "text-lg" : "text-2xl", marginColorClass)}>
-              {marginPct === null ? "Indisponible" : `${marginPct.toFixed(1)} %`}
+              {marginPct === null ? "Indisponible" : formatPercent(marginPct)}
             </p>
             {currentVersion.marginMultiplier === null ? null : (
               <p className="mt-1 text-xs text-muted-foreground">
-                Coeff. {currentVersion.marginMultiplier.toFixed(3)}
+                Coeff. {formatDecimal(currentVersion.marginMultiplier, 3)}
               </p>
             )}
             {canEditMargin && currentVersion.marginMultiplier !== null ? (
@@ -241,14 +228,10 @@ export function VersionTimelineCard({
                             Version {version.version_number}
                           </p>
                           {isCurrent && (
-                            <span className="status-badge status-confirmed">
-                              Courante
-                            </span>
+                            <Badge variant="brand" size="sm">Courante</Badge>
                           )}
                           {isAccepted && (
-                            <span className="status-badge status-accepted">
-                              Dernière acceptée
-                            </span>
+                            <Badge variant="success" size="sm">Dernière acceptée</Badge>
                           )}
                         </div>
                         {version.title && (
@@ -257,9 +240,7 @@ export function VersionTimelineCard({
                           </p>
                         )}
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                          {!isAccepted && <span className={STATUS_CSS[version.status] ?? "status-badge status-draft"}>
-                            {STATUS_LABEL[version.status] ?? version.status}
-                          </span>}
+                          {!isAccepted && <EstimateStatusBadge status={version.status} size="sm" />}
                           <span>{fmtHubDate(version.created_at)}</span>
                           {version.author_name && (
                             <span>Par {version.author_name}</span>

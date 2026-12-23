@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { controlSurface } from "@/components/ui/input";
 import { fetchSupplyTypesWithPreferredSupplier } from "@/lib/catalogue/supplier-items-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +51,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
       .then((items) => setSupplyTypes(items))
       .catch((loadError) => {
         if (controller.signal.aborted) return;
-        setError(loadError instanceof Error ? loadError.message : "Les familles n’ont pas pu être chargées.");
+        setError(userErrorMessage(loadError, "Les familles n’ont pas pu être chargées."));
       });
     return () => controller.abort();
   }, [open]);
@@ -91,7 +92,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
     try {
       setResult(parseProductCsv(await file.text(), supplyTypes ?? []));
     } catch (readError) {
-      setError(readError instanceof Error ? readError.message : "Impossible de lire le fichier CSV.");
+      setError(userErrorMessage(readError, "Impossible de lire le fichier CSV."));
     } finally {
       setIsReading(false);
     }
@@ -125,9 +126,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
       setSuccess(`${result.acceptedRows.length} produit(s) importé(s) avec succès.`);
     } catch (refreshError) {
       setError(
-        refreshError instanceof Error
-          ? refreshError.message
-          : "Les produits sont importés, mais la liste n’a pas pu être actualisée."
+        userErrorMessage(refreshError, "Les produits sont importés, mais la liste n’a pas pu être actualisée.")
       );
     } finally {
       setIsImporting(false);

@@ -22,7 +22,7 @@ import {
 import type { EstimateApprovalSubmissionOverview } from "./shared";
 import {
   formatCount,
-  formatPercent,
+  percentLabel,
   resolveSubmissionSignalAction,
 } from "./shared";
 
@@ -341,7 +341,7 @@ export function EstimateApprovalSubmissionPanel({
                     Couverture
                   </p>
                   <p className="mt-2 text-lg font-semibold text-foreground">
-                    {formatPercent(submissionOverview.coveragePercent)}
+                    {percentLabel(submissionOverview.coveragePercent)}
                   </p>
                   {submissionOverview.coveragePercent === null ? (
                     <p className="mt-1 text-xs text-muted-foreground">
@@ -410,7 +410,7 @@ export function EstimateApprovalSubmissionPanel({
                     Marge
                   </p>
                   <p className="mt-2 text-lg font-semibold text-foreground">
-                    {formatPercent(submissionOverview.marginPercent)}
+                    {percentLabel(submissionOverview.marginPercent)}
                   </p>
                   {submissionOverview.marginPercent === null ? (
                     <p className="mt-1 text-xs text-muted-foreground">

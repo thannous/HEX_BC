@@ -13,6 +13,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldError, FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
+import { formatPercent } from "@/lib/format/fr";
 
 type ImportStepProps = {
   data: WizardData;
@@ -228,7 +229,7 @@ export function ImportStep({
               {data.marginMode === "tiered"
                 ? "Par tranche"
                 : data.marginBp
-                  ? `${(Number(data.marginBp) / 100).toFixed(1)}%`
+                  ? formatPercent(Number(data.marginBp) / 100, 2)
                   : "Non définie"}
             </dd>
           </div>
@@ -236,7 +237,7 @@ export function ImportStep({
             <dt className="text-muted-foreground">TVA</dt>
             <dd className="font-medium text-foreground">
               {Number(data.taxRateBp) > 0
-                ? `${(Number(data.taxRateBp) / 100).toFixed(1)}%`
+                ? formatPercent(Number(data.taxRateBp) / 100, 2)
                 : "Pas de TVA"}
             </dd>
           </div>

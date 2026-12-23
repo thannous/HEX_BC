@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/feedback/toast-provider";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type BulkJsonPanelProps = {
   onCompleted: () => Promise<void> | void;
@@ -64,10 +65,7 @@ export function BulkJsonPanel({ onCompleted, onClose }: Readonly<BulkJsonPanelPr
     } catch (bulkError) {
       toast.error({
         title: "Erreur",
-        description:
-          bulkError instanceof Error
-            ? bulkError.message
-            : "Impossible d'exécuter la création en masse.",
+        description: userErrorMessage(bulkError, "Impossible d'exécuter la création en masse."),
       });
     } finally {
       setIsBulkRunning(false);

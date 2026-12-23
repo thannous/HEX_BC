@@ -5,6 +5,7 @@ import { DirectNavigation } from "./DirectNavigation";
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import { AFFAIRE_INTAKE_ALLOWED_EXTENSIONS, AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL, affaireSelectionError } from "@/lib/affaires/intake";
 import { deadlineFromInput, INVALID_DEADLINE } from "@/lib/affaires/submission-deadline";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
@@ -88,11 +89,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
       setRedirectUrl(dossierUrl);
       setShowAnimation(true);
     } catch (error) {
-      setSaveError(
-        error instanceof Error
-          ? error.message
-          : "Impossible de créer l'affaire."
-      );
+      setSaveError(userErrorMessage(error, "Impossible de créer l'affaire.", OUTCOME_UNKNOWN_MESSAGE));
       setSaveBusy(false);
     }
   }

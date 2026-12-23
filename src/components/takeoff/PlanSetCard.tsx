@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { Textarea } from "@/components/ui/textarea";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   deletePlanFile as apiDeletePlanFile,
   deletePlanSet as apiDeletePlanSet,
@@ -224,10 +225,7 @@ export function PlanSetRows({
       setAnnouncement(`Jeu "${normalizedName}" mis à jour.`);
       onUpdated();
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Impossible de mettre à jour le jeu de plans.";
+      const message = userErrorMessage(error, "Impossible de mettre à jour le jeu de plans.");
       setEditError(message);
       setAnnouncement(message);
     } finally {

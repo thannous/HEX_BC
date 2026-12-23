@@ -9,6 +9,7 @@ import { plural } from "@/lib/text/plural";
 import type { EstimateAssemblyLaborRole, EstimateAssemblySupplyType } from "@/lib/estimates/assemblies-client";
 import { readArticleLayingValues } from "@/lib/estimates/assembly-article-link";
 import { PRECISE_FORMAT, QUANTITY_FORMAT } from "@/lib/format/fr";
+import { displayUnit } from "@/lib/units/display";
 import { cn } from "@/lib/utils";
 import { AssemblyIllustration } from "./AssemblyIllustration";
 import { formatAssemblyAmount } from "./AssemblyComposition";
@@ -67,13 +68,13 @@ export function ArticleFacts(props: Line & {
       <Fact label="Matière" value={[product?.material, product?.grade].filter(Boolean).join(" ")} />
       <Fact label={pack?.is_usual ? "Conditionnement usuel" : "Conditionnement"}
         value={pack ? describePackaging(pack, pack.unit) : packaging ? "Non renseigné" : "—"} />
-      <Fact label="Prix unitaire HT" value={cost.missingPrice ? "Sans prix" : [price(props), item.unit].filter(Boolean).join(" / ")} />
+      <Fact label="Prix unitaire HT" value={cost.missingPrice ? "Sans prix" : [price(props), displayUnit(item.unit)].filter(Boolean).join(" / ")} />
       {product?.product_type && <Fact label="Type" value={product.product_type} />}
       {product?.standard && <Fact label="Norme" value={product.standard} />}
     </dl>
     <div className="grid gap-2 border-t border-border pt-4">
       <h4 className="flex items-center gap-2 font-semibold"><Layers aria-hidden="true" className="size-4" />Dans ce kit
-        <span className="ml-auto text-xs font-normal text-muted-foreground">pour 1 {unit}</span>
+        <span className="ml-auto text-xs font-normal text-muted-foreground">pour 1 {displayUnit(unit)}</span>
       </h4>
       <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-2 text-right wrap-anywhere [&_dd]:font-medium [&_dt]:text-left [&_dt]:text-muted-foreground">
         <dt>Quantité</dt><dd>{quantity(item)}</dd>
@@ -120,7 +121,7 @@ export function ArticleCost(props: Line & { total: number }) {
     </div>
     <section className="grid gap-1 border-t border-border pt-4">
       <h4 className="flex justify-between font-semibold text-info">Fourniture <span>{cost.missingPrice ? "—" : formatDraftCost(cost.fo)}</span></h4>
-      <p>{quantity(item)} pour 1 {unit} · K FO {PRECISE_FORMAT.format(cost.kFo)}</p>
+      <p>{quantity(item)} pour 1 {displayUnit(unit)} · K FO {PRECISE_FORMAT.format(cost.kFo)}</p>
       {!cost.missingPrice && <p className="font-mono text-xs text-primary">{QUANTITY_FORMAT.format(readLineQuantity(item))} × {price(props)} × {PRECISE_FORMAT.format(cost.kFo)}</p>}
     </section>
     <section className="grid gap-1 border-t border-border pt-4">

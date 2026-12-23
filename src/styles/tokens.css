@@ -37,6 +37,8 @@
   --border-subtle: #eceae2;
   --border: #e0ddd2;
   --border-strong: #c9c6ba;
+  /* The edge of what is chosen on sand (a pressed button, a filter): 3.4:1 on the paper, so the choice reads without the fill. */
+  --border-chosen: #8a877b;
   --ring: #1e3a5f;
 
   --surface: var(--brand-canvas);
@@ -456,6 +458,7 @@
   --color-border-subtle: var(--border-subtle);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-border-chosen: var(--border-chosen);
   --color-ring: var(--ring);
   --color-surface: var(--surface);
   --color-surface-subtle: var(--surface-subtle);
@@ -631,6 +634,7 @@
   --danger-foreground: #0f172a;
 
   --border: #334155;
+  --border-chosen: #94a3b8;
   --ring: #93c5fd;
 
   --surface: #111827;
@@ -669,37 +673,49 @@
     outline-offset: 2px;
   }
 
-  /* A native fold wears the chevron of the kit's Disclosure instead of the browser's triangle; one that draws its own
-     icon keeps it. */
-  details > summary:not(:has(svg)) {
+  /* A native fold wears the chevron of the kit's Disclosure instead of the browser's triangle, whatever role its summary
+     has. One that draws its own sign keeps it alone: an icon, or a mark hidden from assistive technologies (« + / − »). */
+  details > summary:not(:has(svg, [aria-hidden="true"])) {
     list-style: none;
     cursor: pointer;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &::before {
+      content: "";
+      display: inline-block;
+      inline-size: 1rem;
+      block-size: 1rem;
+      margin-inline-end: var(--space-2);
+      vertical-align: -0.2em;
+      background: currentColor;
+      opacity: 0.7;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    details[open] > &::before {
+      transform: rotate(90deg);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      &::before {
+        transition: transform 120ms ease-out;
+      }
+    }
   }
 
-  details > summary:not(:has(svg))::-webkit-details-marker {
-    display: none;
-  }
-
-  details > summary:not(:has(svg), [role])::before {
-    content: "";
-    display: inline-block;
+  /* Every native checkbox and radio: the brand's ink blue, 1rem, one text line tall with its margins, so it stands on
+     the first line of its label however the label is laid out. Any class or stylesheet of a screen wins over it. The
+     estimate editor's grid keeps its own (.estimate-line-checkbox). */
+  :where(input:is([type="checkbox"], [type="radio"]):not(.estimate-line-checkbox)) {
     inline-size: 1rem;
     block-size: 1rem;
-    margin-inline-end: var(--space-2);
-    vertical-align: -0.2em;
-    background: currentColor;
-    opacity: 0.7;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
-  }
-
-  details[open] > summary:not(:has(svg), [role])::before {
-    transform: rotate(90deg);
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    details > summary:not(:has(svg), [role])::before {
-      transition: transform 120ms ease-out;
-    }
+    margin-block: max(0px, (1lh - 1rem) / 2);
+    flex-shrink: 0;
+    vertical-align: top;
+    accent-color: var(--primary);
   }
 
   .font-display {

@@ -13,6 +13,7 @@ import { ItemTemplateFamilies } from "./ItemTemplateFamilies";
 import { ItemTemplateFileActions } from "./ItemTemplateFileActions";
 import { itemTemplateImportedNotice } from "./ItemTemplateImportDialog";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   diffItemTemplateDefinitions,
   itemTemplateDefinitionSchema,
@@ -66,7 +67,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
     try {
       await action();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Le gabarit n’a pas pu être enregistré.");
+      setError(userErrorMessage(failure, "Le gabarit n’a pas pu être enregistré."));
     } finally {
       setPending(false);
     }

@@ -9,6 +9,7 @@ import { applyTriageAdvice } from "@/lib/affaires/dce-selection";
 import { counts, presentRow } from "./dce-presentation";
 import { DceMethod, DceSummary } from "./DceSummary";
 import { originalPositions, restoreSelection, sources, splitSelection, type WorkFolder } from "@/lib/affaires/dce-workspace";
+import { CONNECTION_LOST_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { DceReview } from "./DceReview";
 import { useDceReading } from "./useDceReading";
 import type { DceNavigation } from "./DceWorkspace";
@@ -164,8 +165,7 @@ export function DceSelection({
       return true;
     } catch (reason) {
       if (changed) setInterrupted(true);
-      setError((changed ? "Tri partiellement enregistré. Rechargez les décisions. " : "") + (reason instanceof Error && !(reason instanceof TypeError) && reason.name !== "TimeoutError"
-        ? reason.message : "Connexion interrompue. Réessayez."));
+      setError((changed ? "Tri partiellement enregistré. Rechargez les décisions. " : "") + userErrorMessage(reason, CONNECTION_LOST_MESSAGE));
       return false;
     } finally {
       onBusy?.(false);

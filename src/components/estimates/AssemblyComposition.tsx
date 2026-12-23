@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { KFO_HELP } from "@/lib/estimates/unified-kfo";
 import { plural } from "@/lib/text/plural";
+import { displayUnit } from "@/lib/units/display";
 import { cn } from "@/lib/utils";
 import type { KitTime } from "./use-assembly-kit-times";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -189,7 +190,7 @@ export function AssemblyComposition({
             <dl>
               <dt className={style.eyebrow}>Coût direct {costs.partial || incompleteKits ? "connu" : "estimé"}</dt>
               <dd className={style.total}>{total === 0 && (costs.partial || incompleteKits) ? "À compléter" : formatDraftCost(total)}
-                <span className="ml-2 font-sans text-xs font-normal tracking-normal text-muted-foreground">HT / {unit || "unité"}</span>
+                <span className="ml-2 font-sans text-xs font-normal tracking-normal text-muted-foreground">HT / {displayUnit(unit) || "unité"}</span>
               </dd>
             </dl>
             <Button
@@ -231,7 +232,7 @@ export function AssemblyComposition({
             <DialogContent size="md">
               <DialogHeader>
                 <DialogTitle>Temps de pose</DialogTitle>
-                <DialogDescription>Heures-personne pour 1 {unit || "unité"} d’ouvrage. Chaque K MO s’applique une fois au temps de référence de sa ligne.</DialogDescription>
+                <DialogDescription>Heures-personne pour 1 {displayUnit(unit) || "unité"} d’ouvrage. Chaque K MO s’applique une fois au temps de référence de sa ligne.</DialogDescription>
               </DialogHeader>
               <table className="text-right text-sm leading-relaxed tabular-nums">
                 <thead><tr><th scope="col" className="text-left">Poste</th><th scope="col">Référence</th><th scope="col">Avec K MO</th></tr></thead>

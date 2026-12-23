@@ -20,8 +20,9 @@ import { InfoPopover } from "@/components/ui/info-popover";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { ChatGptAvailableModel, ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import { chatGptSignInErrorMessage } from "@/lib/ai/chatgpt-sign-in-errors";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { isLocalRuntimeBuild } from "@/lib/local-runtime";
-import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
+import { accepted } from "@/lib/http/action-refusal";
 
 type Connection = NonNullable<
   Awaited<ReturnType<typeof loadChatGptConnection>>
@@ -107,7 +108,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
       await effect();
     } catch (cause) {
       setError(
-        actionErrorMessage(cause, "La demande ChatGPT a échoué."),
+        userErrorMessage(cause, "La demande ChatGPT a échoué."),
       );
     } finally {
       setBusy(false);

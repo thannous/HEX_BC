@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { downloadBlob } from "@/lib/browser-download";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { MODEL_CSV_MAX_BYTES, ModelCsvError, readModelCsv, type ModelCsv, type ModelRow } from "@/lib/takeoff/model-check/model-csv";
 import { REGISTERED_AXES_HEADINGS, readRegisteredAxes, registeredAxisLengths, type RegisteredModelAxis, type RegisteredModelSheet } from "@/lib/takeoff/model-check/registered-axes";
 import type { SafeTakeoffActionResult } from "@/lib/takeoff/action-result";
@@ -88,7 +89,7 @@ export function ModelCheckButton({ projectId, loadComparisonAreas }: { projectId
       ([read, scope]) => { if (!controller.signal.aborted) setRetained({ state: "ready", read, scope }); },
       (error: unknown) => {
         if (controller.signal.aborted) return;
-        setRetained({ state: "failed", message: error instanceof Error ? error.message : "Impossible de lire les postes du métré." });
+        setRetained({ state: "failed", message: userErrorMessage(error, "Impossible de lire les postes du métré.") });
       },
     );
   };

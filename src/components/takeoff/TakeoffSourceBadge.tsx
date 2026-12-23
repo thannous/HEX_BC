@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { usePopover } from "@/hooks/usePopover";
 import { readVersionZeroLineOrigin, type VersionZeroLineOrigin } from "@/lib/estimates/version-zero-utils";
+import { formatPercent } from "@/lib/format/fr";
 import { SUPPORTED_TAKEOFF_SOURCE_BADGE_PROVIDERS } from "@/lib/takeoff/source-badge";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { isRecord, toNonEmptyString } from "@/lib/value-guards";
@@ -256,7 +257,7 @@ function formatAiConfidence(application: AiStructureApplication) {
       ? Math.round(application.confidence * 100)
       : null;
   const label = application.confidenceLabel ?? "non renseignee";
-  return score !== null ? `${label} (${score}%)` : label;
+  return score !== null ? `${label} (${formatPercent(score, 0)})` : label;
 }
 
 function formatMoneyFromCents(value: number | null) {
@@ -716,7 +717,7 @@ export function TakeoffSourceBadge({
                   <p className="mt-1 text-xs text-slate-500">
                     Confiance:{" "}
                     {generatedOuvrageSnapshot.summary.confidence !== null
-                      ? `${Math.round(generatedOuvrageSnapshot.summary.confidence * 100)}%`
+                      ? formatPercent(generatedOuvrageSnapshot.summary.confidence * 100, 0)
                       : NOT_AVAILABLE_LABEL}
                   </p>
                   {generatedOuvrageSnapshot.summary.riskSignals.length > 0 ? (
@@ -790,7 +791,7 @@ export function TakeoffSourceBadge({
                     <p className="mt-1 text-xs text-slate-500">
                       Confiance:{" "}
                       {application.confidence !== null
-                        ? `${Math.round(application.confidence * 100)}%`
+                        ? formatPercent(application.confidence * 100, 0)
                         : NOT_AVAILABLE_LABEL}
                     </p>
                     {application.effective.description ? (

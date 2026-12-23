@@ -12,6 +12,7 @@ import { downloadBlob } from "@/lib/browser-download";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { foldWords } from "@/lib/text/fold";
 import { plural } from "@/lib/text/plural";
+import { displayUnit } from "@/lib/units/display";
 
 export const filters = { all: "Tous les postes", obtain: "Prix à obtenir", ...priceLabels, labor: "Pose à compléter",
   quantities: "Quantités à revoir", controls: "Contrôles liés", others: "Hors chiffrage" };
@@ -62,12 +63,12 @@ function WorkLine({ row, saleId, actions }: { row: StudyRow; saleId?: string; ac
         <div className="text-xs text-muted-foreground">{row.nature}</div>
       </div>
       <div className={quantityIssue(row) ? "text-warning" : ""}>
-        <span className="md:hidden">Quantité · </span>{row.quantity == null ? "Inconnue" : QUANTITY_FORMAT.format(row.quantity) + " " + row.unit}
+        <span className="md:hidden">Quantité · </span>{row.quantity == null ? "Inconnue" : QUANTITY_FORMAT.format(row.quantity) + " " + displayUnit(row.unit)}
         {row.provisional && <p>Provisoire</p>}
       </div>
       <div>{row.state ? <>
         <Badge variant={tone[row.state]}>{priceLabels[row.state]}</Badge>
-        {row.cost != null && row.state !== "missing" && <p className="mt-1 text-xs">{money(row.cost)}/{row.unit || "?"}</p>}
+        {row.cost != null && row.state !== "missing" && <p className="mt-1 text-xs">{money(row.cost)}/{displayUnit(row.unit) || "?"}</p>}
       </> : <span className="text-muted-foreground">Hors achats</span>}</div>
       <span className={row.laborIssue ? "text-warning" : ""}><span className="md:hidden">Pose · </span>
         {row.laborIssue ?? (row.hours == null || !Number(row.hours) ? "—" : QUANTITY_FORMAT.format(Number(row.hours)) + " h")}</span>

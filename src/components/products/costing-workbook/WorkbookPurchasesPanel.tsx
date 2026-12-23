@@ -17,6 +17,7 @@ import { readWorkbookCompanionSheets } from "@/lib/catalogue/costing-workbook-co
 import { CostingWorkbookFileError, type CostingWorkbookRows } from "@/lib/catalogue/costing-workbook-file";
 import { rememberSupplierAlias } from "@/lib/catalogue/import-review-client";
 import { catalogueErrorMessage, createCatalogueSupplier } from "@/lib/catalogue/supplier-items-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 
 import { filledRows, formatCount, plural, postWorkbookSheets, reasonGroups } from "./shared";
@@ -110,7 +111,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
       setReport(await requestPurchases(current, false, { source_name: fileName.slice(0, 255) }));
       setResult(null);
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, failure instanceof Error ? failure.message : "Les prix n’ont pas pu être comparés."));
+      setError(catalogueErrorMessage(failure, userErrorMessage(failure, "Les prix n’ont pas pu être comparés.")));
     } finally {
       setWorking(null);
     }

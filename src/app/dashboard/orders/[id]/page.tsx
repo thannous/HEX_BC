@@ -1,3 +1,4 @@
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -15,6 +16,7 @@ import { OnlineBasket } from "@/components/purchase-orders/OnlineBasket";
 import { OrderSendButton, OrderSendHistory } from "@/components/purchase-orders/OrderSend";
 import { PurchaseOrderDocument } from "@/components/PurchaseOrderDocument";
 import { affaireHref, orderRequestOrigin } from "@/lib/purchase-orders/order-lines";
+import { PurchaseOrderStatusBadge } from "@/components/purchase-orders/PurchaseOrderStatusBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { COMPANY_INFO } from "@/lib/company-info";
@@ -38,7 +40,7 @@ import { loadTemplates } from "../templates/load";
 import { DraftTemplatePicker } from "../templates/TemplatePicker";
 import { readOrderTemplate } from "@/lib/purchase-orders/templates";
 import { OrderDocumentViewport } from "../_components/OrderDocumentViewport";
-import { formatOrderDate, statusClass, statusLabel } from "../_components/orders-model";
+import { formatOrderDate } from "../_components/orders-model";
 import { orderDocument, type StoredOrder, type StoredOrderItem } from "../_components/order-document";
 
 type PurchaseOrder = StoredOrder<StoredOrderItem & { checkout_group_id: string | null }> & {
@@ -119,7 +121,7 @@ export default async function OrderPage({
       <div>
         <PageHeader title="Lecture du bon de commande interrompue" />
         <Alert variant="danger">
-          {error instanceof Error ? error.message : "Lecture incomplète ou modifiée. Rechargez la commande."}
+          {userErrorMessage(error, "Lecture incomplète ou modifiée. Rechargez la commande.")}
         </Alert>
         <Link href="/dashboard/orders" className="mt-4 inline-block text-sm font-medium text-primary underline">
           Retour à la liste des commandes
@@ -256,7 +258,7 @@ export default async function OrderPage({
       />
 
       <div className="no-print flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-        <span className={statusClass(order.status)}>{approved ? "Validée en interne" : statusLabel(order.status)}</span>
+        <PurchaseOrderStatusBadge status={order.status} validated={Boolean(approved)} />
         {supplier && <span className="font-medium text-foreground-secondary">{supplier.name}</span>}
         {order.expected_delivery_date && <span>Livraison : {formatOrderDate(order.expected_delivery_date)}</span>}
         {order.manual_delivery && !order.project_id && <span>Frais généraux</span>}

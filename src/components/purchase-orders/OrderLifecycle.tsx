@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatCentsInput, formatEUR, parseEuroToCents } from "@/lib/money";
 import { computeLineTotals } from "@/lib/order-calculations";
 import { orderNextStep } from "@/lib/purchase-orders/next-step";
@@ -242,7 +243,7 @@ function ConfirmationDialog({
       onClose();
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "La commande n’a pas pu être confirmée. Réessayez.");
+      setError(userErrorMessage(caught, "La commande n’a pas pu être confirmée. Réessayez."));
     } finally {
       setSaving(false);
     }
@@ -380,7 +381,7 @@ function ReceptionDialog({ orderId, reference, editRevision, orderDate, today, o
       onClose();
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "La réception n’a pas pu être enregistrée. Réessayez.");
+      setError(userErrorMessage(caught, "La réception n’a pas pu être enregistrée. Réessayez."));
     } finally {
       setSaving(false);
     }

@@ -640,7 +640,7 @@ export function DceReview({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <ReadingError reading={reading} />
-        {hasLinks && <Button type="button" size="sm" variant={groupFormats ? "outline" : "outline"} aria-pressed={groupFormats}
+        {hasLinks && <Button type="button" size="sm" variant="outline" aria-pressed={groupFormats}
           onClick={() => setGroupFormats(!groupFormats)}>
           {groupFormats && <Check aria-hidden />} Grouper les formats
         </Button>}

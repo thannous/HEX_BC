@@ -3,6 +3,7 @@ import {
   type AffaireIntakeDocumentKind,
 } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
+import { formatPercent } from "@/lib/format/fr";
 
 type ReviewDocument = AffaireIntakeWorkspace["documents"][number];
 type MissingPiece = AffaireIntakeWorkspace["missingPieces"][number];
@@ -207,7 +208,7 @@ export function getReviewEvidenceHints(
 
   return dedupe([
     fileTypeHint,
-    `${Math.round(document.confidence * 100)}% de confiance`,
+    `${formatPercent(document.confidence * 100, 0)} de confiance`,
     document.confidence < 0.65 ? "Aucune catégorie certaine" : "",
     liftHint,
     document.issues[0] ?? "",
