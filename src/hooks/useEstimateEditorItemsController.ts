@@ -18,9 +18,10 @@ import {
   createEstimateDeletionRestorer,
   type EstimateDeletionRecreationOptions,
 } from "@/hooks/estimate-editor-deletion-history";
-import { computeEstimateLineValues } from "@/lib/estimate-calculations";
 import { batchEstimateOperations } from "@/lib/estimates/batch-operations-client";
+import { buildBlankEstimateLine } from "@/lib/estimates/blank-line";
 import { toEngineItemWrite } from "@/lib/estimates/editor-engine";
+import { resolveActionError } from "@/lib/estimates/editor-presentation";
 import { isRecord } from "@/lib/value-guards";
 import {
   createEstimateItem,
@@ -55,6 +56,7 @@ import { getDefaultSectionTitleForLevel } from "@/lib/estimates/hierarchy";
 import {
   buildSiblingOrderByParent,
   collectSubtreeItemIds,
+  placeInOrder,
   sortItemsForTreeRecreation,
 } from "@/lib/estimates/editor-item-tree";
 import { type EstimateSettingsState } from "@/lib/estimates/editor-settings-state";
@@ -179,7 +181,7 @@ export function useEstimateEditorItemsController({
   // et la grille relue, sinon une ligne orpheline resterait enregistrée, invisible jusqu'au prochain rechargement.
   const reportCleanupFailure = useCallback(async (error: unknown) => {
     if (!v3Writer) return;
-    reportError(resolveErrorMessage(error instanceof Error ? error.message : "Impossible de supprimer la ligne."));
+    reportError(resolveActionError(error, "Impossible de supprimer la ligne.", resolveErrorMessage));
     await reloadItems();
   }, [reloadItems, reportError, resolveErrorMessage, v3Writer]);
   const queuedPatchesByTempIdRef = useRef<
@@ -219,6 +221,21 @@ export function useEstimateEditorItemsController({
     },
     [applyVersionToken, getVersionSnapshot, isCurrentVersion]
   );
+
+  /** Creates one row on the server and hands back its version token; without a document, the token applies at once. */
+  const createItemWithToken = useCallback(async (
+    versionId: string, payload: EstimateItemInsertPayload, isDocumentCurrent: () => boolean
+  ) => {
+    let versionToken: EstimateVersionToken | undefined;
+    const created = await createEstimateItem(versionId, payload, {
+      documentOwnsReceipt: Boolean(document),
+      onVersionToken: (token) => {
+        versionToken = token;
+        if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(token);
+      },
+    });
+    return { created, versionToken };
+  }, [applyCreatedItemVersionToken, document]);
 
   const getNextPosition = useCallback(
     (parentId: string | null) => {
@@ -295,13 +312,7 @@ export function useEstimateEditorItemsController({
           options.onCreationReceipt(created.id, batch.receipt.operationKey);
           if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(batch.versionToken);
         } else {
-          created = await createEstimateItem(versionId, payload, {
-            documentOwnsReceipt: Boolean(document),
-            onVersionToken: (token) => {
-              createdVersionToken = token;
-              if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(token);
-            },
-          });
+          ({ created, versionToken: createdVersionToken } = await createItemWithToken(versionId, payload, isDocumentCurrent));
         }
         if (!isDocumentCurrent() || !isCurrentVersion(versionId) || options.isCurrentScope?.() === false) break;
         if (document && !document.acceptCreatedItem(null, created, scope, undefined, createdVersionToken)) {
@@ -314,7 +325,7 @@ export function useEstimateEditorItemsController({
 
       return { idMap, createdItems };
     },
-    [isItemsDocumentCurrent, applyCreatedItemVersionToken, buildItemInsertPayload, document, getVersionSnapshot, isCurrentVersion]
+    [isItemsDocumentCurrent, applyCreatedItemVersionToken, buildItemInsertPayload, createItemWithToken, document, getVersionSnapshot, isCurrentVersion]
   );
 
   const applySiblingOrder = useCallback(
@@ -352,11 +363,7 @@ export function useEstimateEditorItemsController({
           const updates = mappedOrderedIds.map((id, index) => ({ id, updates: { position: index + 1 } }));
           if (!acceptItemsReceipt(operation, { version: receipt.versionToken, updates })) return false;
           siblingOrderByParent.delete(parentId);
-          if (!document) {
-            const nextPositionById = new Map(mappedOrderedIds.map((itemId, index) => [itemId, index + 1]));
-            setItems((previous) => previous.map((item) => nextPositionById.has(item.id)
-              ? { ...item, position: nextPositionById.get(item.id) ?? item.position } : item));
-          }
+          if (!document) setItems(placeInOrder(mappedOrderedIds));
         } catch (error) {
           rollbackItems(operation);
           throw error;
@@ -366,454 +373,227 @@ export function useEstimateEditorItemsController({
     [acceptItemsReceipt, beginItemsOperation, isItemsOperationCurrent, rollbackItems, isItemsDocumentCurrent, document, getItemsSnapshot, setItems]
   );
 
+  const canAddUnder = useCallback((parentId: string | null) => {
+    if (isMutationBlocked) {
+      reportError(mutationBlockedMessage);
+      return false;
+    }
+    if (parentId && (isTempEstimateItemId(parentId) || getItemsSnapshot().some((item) =>
+      item.id === parentId && isPendingCreateEstimateItem(item)))) {
+      reportError("La section est en cours d’enregistrement. Attendez sa confirmation avant d’ajouter une ligne ou un chapitre.");
+      return false;
+    }
+    return true;
+  }, [getItemsSnapshot, isMutationBlocked, mutationBlockedMessage, reportError]);
+
+  /** Shows `optimistic` under its temporary id, creates it, then reconciles what was typed or removed meanwhile. */
+  const createItem = useCallback(async ({ optimistic, payload, label, failureMessage, reconcile }: {
+    optimistic: EditorEstimateItem;
+    payload: EstimateItemInsertPayload;
+    label: string;
+    failureMessage: string;
+    reconcile: (created: EstimateItem, local: EditorEstimateItem, queuedPatch?: EstimateItemUpdatePayload) => EditorEstimateItem;
+  }) => {
+    const { id: tempId, version_id: versionId } = optimistic;
+    const documentScope = document?.captureScope();
+    const isDocumentCurrent = () => !document || Boolean(documentScope && document.isCurrent(documentScope));
+
+    setItems((previous) => [...previous, optimistic]);
+
+    try {
+      const { created, versionToken: createdVersionToken } = await createItemWithToken(versionId, payload, isDocumentCurrent);
+
+      if (!isDocumentCurrent() || !isCurrentVersion(versionId)) {
+        queuedPatchesByTempIdRef.current.delete(tempId);
+        removedTempItemIdsRef.current.delete(tempId);
+        return;
+      }
+
+      if (removedTempItemIdsRef.current.has(tempId)) {
+        removedTempItemIdsRef.current.delete(tempId);
+        queuedPatchesByTempIdRef.current.delete(tempId);
+        if (document && createdVersionToken && !document.setConfirmedVersion(
+          (current) => current ? { ...current, ...createdVersionToken } : null, documentScope
+        )) return;
+        try {
+          const receipt = await deleteItemRecord(versionId, created.id);
+          if (isDocumentCurrent()) {
+            if (document) document.confirmDeletedItems("deletedIds" in receipt ? receipt.deletedIds : [created.id], documentScope, receipt.versionToken);
+            else applyVersionToken(receipt.versionToken.updated_at);
+          }
+        } catch (error) {
+          // Best-effort cleanup after a temp item was removed in flight (v1).
+          if (isDocumentCurrent()) await reportCleanupFailure(error);
+        }
+        return;
+      }
+
+      const queuedPatch = queuedPatchesByTempIdRef.current.get(tempId);
+      queuedPatchesByTempIdRef.current.delete(tempId);
+      const reconcileCreated = (item: EditorEstimateItem) => reconcile(created, item, queuedPatch);
+      if (document) {
+        const local = getItemsSnapshot().find((item) => item.id === tempId);
+        let accepted = false;
+        document.transaction(() => {
+          if (queuedPatch) document.enqueueItem(tempId, queuedPatch);
+          accepted = document.acceptCreatedItem(tempId, created, documentScope, local ? reconcileCreated(local) : undefined, createdVersionToken);
+        });
+        if (!accepted) return;
+      } else {
+        setItems((previous) => previous.map((item) => item.id === tempId ? reconcileCreated(item) : item));
+      }
+      if (queuedPatch) enqueueItemUpdate(created.id, queuedPatch);
+
+      let currentItemId = created.id;
+      pushHistoryCommand({
+        label,
+        undo: async (context) => {
+          const versionSnapshot = getVersionSnapshot();
+          if (!versionSnapshot) throw new Error("Version introuvable.");
+          const idsToRemove = collectSubtreeItemIds(getItemsSnapshot(), currentItemId);
+          const undoOperation = beginItemsOperation((previous) =>
+            previous.filter((item) => !idsToRemove.has(item.id))
+          );
+          if (!isItemsOperationCurrent(undoOperation)) return false;
+          try {
+            const receipt = await deleteItemRecord(versionSnapshot.id, currentItemId);
+            if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
+            if (!acceptDeletionReceipt(undoOperation, receipt)) return false;
+            setTotalsOutOfSync(false);
+          } catch (error) {
+            if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
+            rollbackItems(undoOperation);
+            throw error;
+          }
+        },
+        redo: async (context) => {
+          if (!isDocumentCurrent() || (context && !context.isCurrentScope())) return;
+          const versionSnapshot = getVersionSnapshot();
+          if (!versionSnapshot) throw new Error("Version introuvable.");
+          const { created: recreated, versionToken: recreatedVersionToken } = await createItemWithToken(
+            versionSnapshot.id,
+            buildItemInsertPayload(versionSnapshot.id, created, {
+              parentId: optimistic.parent_id,
+              position: created.position,
+              title: created.title,
+            }),
+            isDocumentCurrent
+          );
+          if (!isDocumentCurrent() || (context && !context.isCurrentScope())) return;
+          if (document) {
+            if (!document.acceptCreatedItem(null, recreated, documentScope, undefined, recreatedVersionToken)) return false;
+          } else setItems((previous) => [...previous, recreated]);
+          currentItemId = recreated.id;
+          setTotalsOutOfSync(false);
+        },
+      });
+    } catch (error) {
+      queuedPatchesByTempIdRef.current.delete(tempId);
+      if (!isDocumentCurrent() || !isCurrentVersion(versionId)) return;
+      setItems((previous) =>
+        previous.filter((item) => item.id !== tempId)
+      );
+      reportError(resolveActionError(error, failureMessage, resolveErrorMessage));
+    }
+  }, [
+    acceptDeletionReceipt,
+    applyVersionToken,
+    beginItemsOperation,
+    buildItemInsertPayload,
+    createItemWithToken,
+    deleteItemRecord,
+    document,
+    enqueueItemUpdate,
+    getItemsSnapshot,
+    getVersionSnapshot,
+    isCurrentVersion,
+    isItemsOperationCurrent,
+    pushHistoryCommand,
+    reportCleanupFailure,
+    reportError,
+    resolveErrorMessage,
+    rollbackItems,
+    setItems,
+    setTotalsOutOfSync,
+  ]);
+
   const addSection = useCallback(
     async (parentId: string | null) => {
-      if (!isItemsDocumentCurrent() || !version) return;
-      if (isMutationBlocked) {
-        reportError(mutationBlockedMessage);
-        return;
-      }
-
-      if (parentId && (isTempEstimateItemId(parentId) || getItemsSnapshot().some((item) =>
-        item.id === parentId && isPendingCreateEstimateItem(item)))) {
-        reportError("La section est en cours d’enregistrement. Attendez sa confirmation avant d’ajouter une ligne ou un chapitre.");
-        return;
-      }
-
-      const targetVersion = version;
-      const documentScope = document?.captureScope();
-      const isDocumentCurrent = () => !document || Boolean(documentScope && document.isCurrent(documentScope));
+      if (!isItemsDocumentCurrent() || !version || !canAddUnder(parentId)) return;
       reportError(null);
       const position = getNextPosition(parentId);
-      const tempId = createTempEstimateItemId();
-      const optimisticSection = createOptimisticSectionItem({
-        tempId,
-        tenantId: targetVersion.tenant_id,
-        versionId: targetVersion.id,
+      const optimistic = createOptimisticSectionItem({
+        tempId: createTempEstimateItemId(),
+        tenantId: version.tenant_id,
+        versionId: version.id,
         parentId,
         position,
         title: getDefaultSectionTitleForLevel(
           resolveParentSectionLevel(parentId) + 1
         ),
       });
-
-      setItems((previous) => [...previous, optimisticSection]);
-
-      try {
-        let createdVersionToken: EstimateVersionToken | undefined;
-        const created = await createEstimateItem(
-          targetVersion.id,
-          {
-            version_id: targetVersion.id,
-            parent_id: parentId,
-            item_type: "section",
-            position,
-            title: optimisticSection.title,
-          },
-          { documentOwnsReceipt: Boolean(document), onVersionToken: (token) => {
-            createdVersionToken = token;
-            if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(token);
-          } }
-        );
-
-        if (!isDocumentCurrent() || !isCurrentVersion(targetVersion.id)) {
-          queuedPatchesByTempIdRef.current.delete(tempId);
-          removedTempItemIdsRef.current.delete(tempId);
-          return;
-        }
-
-        if (removedTempItemIdsRef.current.has(tempId)) {
-          removedTempItemIdsRef.current.delete(tempId);
-          queuedPatchesByTempIdRef.current.delete(tempId);
-          if (document && createdVersionToken && !document.setConfirmedVersion(
-            (current) => current ? { ...current, ...createdVersionToken } : null, documentScope
-          )) return;
-          try {
-            const receipt = await deleteItemRecord(targetVersion.id, created.id);
-            if (isDocumentCurrent()) {
-              if (document) document.confirmDeletedItems("deletedIds" in receipt ? receipt.deletedIds : [created.id], documentScope, receipt.versionToken);
-              else applyVersionToken(receipt.versionToken.updated_at);
-            }
-          } catch (error) {
-            // Best-effort cleanup after a temp item was removed in flight (v1).
-            if (isDocumentCurrent()) await reportCleanupFailure(error);
-          }
-          return;
-        }
-
-        const queuedPatch = queuedPatchesByTempIdRef.current.get(tempId);
-        queuedPatchesByTempIdRef.current.delete(tempId);
-        const reconcileCreated = (item: EditorEstimateItem) => reconcileCreatedItemWithLocalDraft(
-          created, buildEstimateItemUpdatePayload(item), queuedPatch, item._clientKey ?? tempId
-        ) as EditorEstimateItem;
-        if (document) {
-          const local = getItemsSnapshot().find((item) => item.id === tempId);
-          let accepted = false;
-          document.transaction(() => {
-            if (queuedPatch) document.enqueueItem(tempId, queuedPatch);
-            accepted = document.acceptCreatedItem(tempId, created, documentScope, local ? reconcileCreated(local) : undefined, createdVersionToken);
-          });
-          if (!accepted) return;
-        } else {
-          setItems((previous) => previous.map((item) => item.id === tempId ? reconcileCreated(item) : item));
-        }
-        if (queuedPatch) enqueueItemUpdate(created.id, queuedPatch);
-
-        let currentSectionId = created.id;
-        pushHistoryCommand({
-          label: "add-section",
-          undo: async (context) => {
-            const versionSnapshot = getVersionSnapshot();
-            if (!versionSnapshot) throw new Error("Version introuvable.");
-            const snapshot = getItemsSnapshot();
-            const idsToRemove = collectSubtreeItemIds(
-              snapshot,
-              currentSectionId
-            );
-            const undoOperation = beginItemsOperation((previous) =>
-              previous.filter((item) => !idsToRemove.has(item.id))
-            );
-            if (!isItemsOperationCurrent(undoOperation)) return false;
-            try {
-              const receipt = await deleteItemRecord(versionSnapshot.id, currentSectionId);
-              if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
-              if (!acceptDeletionReceipt(undoOperation, receipt)) return false;
-              setTotalsOutOfSync(false);
-            } catch (error) {
-              if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
-              rollbackItems(undoOperation);
-              throw error;
-            }
-          },
-          redo: async (context) => {
-            if (!isDocumentCurrent() || (context && !context.isCurrentScope())) return;
-            const versionSnapshot = getVersionSnapshot();
-            if (!versionSnapshot) throw new Error("Version introuvable.");
-            const payload = buildItemInsertPayload(
-              versionSnapshot.id,
-              created,
-              {
-                parentId,
-                position: created.position,
-                title: created.title,
-              }
-            );
-            let recreatedVersionToken: EstimateVersionToken | undefined;
-            const recreated = await createEstimateItem(
-              versionSnapshot.id,
-              payload,
-              { documentOwnsReceipt: Boolean(document), onVersionToken: (token) => {
-                recreatedVersionToken = token;
-                if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(token);
-              } }
-            );
-            if (!isDocumentCurrent() || (context && !context.isCurrentScope())) return;
-            if (document) {
-              if (!document.acceptCreatedItem(null, recreated, documentScope, undefined, recreatedVersionToken)) return false;
-            } else setItems((previous) => [...previous, recreated]);
-            currentSectionId = recreated.id;
-            setTotalsOutOfSync(false);
-          },
-        });
-      } catch (error) {
-        queuedPatchesByTempIdRef.current.delete(tempId);
-        if (!isDocumentCurrent() || !isCurrentVersion(targetVersion.id)) return;
-        setItems((previous) =>
-          previous.filter((item) => item.id !== tempId)
-        );
-        reportError(
-          resolveErrorMessage(
-            error instanceof Error
-              ? error.message
-              : "Impossible de créer le chapitre."
-          )
-        );
-      }
+      await createItem({
+        optimistic,
+        payload: { version_id: version.id, parent_id: parentId, item_type: "section", position, title: optimistic.title },
+        label: "add-section",
+        failureMessage: "Impossible de créer le chapitre.",
+        reconcile: (created, local, queuedPatch) => reconcileCreatedItemWithLocalDraft(
+          created, buildEstimateItemUpdatePayload(local), queuedPatch, local._clientKey ?? optimistic.id
+        ) as EditorEstimateItem,
+      });
     },
-    [
-      isItemsDocumentCurrent,
-      acceptDeletionReceipt,
-      beginItemsOperation,
-      isItemsOperationCurrent,
-      rollbackItems,
-      document,
-      applyCreatedItemVersionToken,
-      applyVersionToken,
-      buildItemInsertPayload,
-      deleteItemRecord,
-      enqueueItemUpdate,
-      getItemsSnapshot,
-      getNextPosition,
-      getVersionSnapshot,
-      isCurrentVersion,
-      isMutationBlocked,
-      mutationBlockedMessage,
-      pushHistoryCommand,
-      reportCleanupFailure,
-      reportError,
-      resolveErrorMessage,
-      resolveParentSectionLevel,
-      setItems,
-      setTotalsOutOfSync,
-      version,
-    ]
+    [canAddUnder, createItem, getNextPosition, isItemsDocumentCurrent, reportError, resolveParentSectionLevel, version]
   );
 
   const addLine = useCallback(
     async (parentId: string | null) => {
-      if (!isItemsDocumentCurrent() || !version || !settings) return;
-      if (isMutationBlocked) {
-        reportError(mutationBlockedMessage);
-        return;
-      }
-
-      if (parentId && (isTempEstimateItemId(parentId) || getItemsSnapshot().some((item) =>
-        item.id === parentId && isPendingCreateEstimateItem(item)))) {
-        reportError("La section est en cours d’enregistrement. Attendez sa confirmation avant d’ajouter une ligne ou un chapitre.");
-        return;
-      }
-
-      const targetVersion = version;
-      const documentScope = document?.captureScope();
-      const isDocumentCurrent = () => !document || Boolean(documentScope && document.isCurrent(documentScope));
+      if (!isItemsDocumentCurrent() || !version || !settings || !canAddUnder(parentId)) return;
       reportError(null);
       const position = getNextPosition(parentId);
-      const effectiveTaxRateBp =
-        settings.contractor_role === "subcontractor"
-          ? 0
-          : settings.tax_rate_bp;
-      const lineValues = computeEstimateLineValues(
-        {
-          quantity: 1,
-          unit_price_ht_cents: 0,
-          tax_rate_bp: settings.tax_rate_bp,
-          k_fo: 1,
-          h_mo: 0,
-          h_mo_majoration: 1,
-          k_mo: 1,
-          pu_ht_cents: 0,
-          labor_role_hourly_rate_cents: 0,
-          h_mo_atelier: 0,
-          k_mo_atelier: 1,
-          labor_role_atelier_id: null,
-          labor_role_atelier_hourly_rate_cents: 0,
-          h_mo_chantier: 0,
-          k_mo_chantier: 1,
-          labor_role_chantier_id: null,
-          labor_role_chantier_hourly_rate_cents: 0,
-        },
-        {
-          marginMultiplier: settings.margin_multiplier,
-          taxRateBp: effectiveTaxRateBp,
-          isLaborSplitEnabled,
-        }
-      );
-      const tempId = createTempEstimateItemId();
-      const optimisticLine = createOptimisticLineItem({
-        tempId,
-        tenantId: targetVersion.tenant_id,
-        versionId: targetVersion.id,
+      const payload = buildBlankEstimateLine({ versionId: version.id, parentId, position, settings, isLaborSplitEnabled });
+      const optimistic = createOptimisticLineItem({
+        tempId: createTempEstimateItemId(),
+        tenantId: version.tenant_id,
+        versionId: version.id,
         parentId,
         position,
-        title: "Nouvelle ligne",
-        quantity: 1,
-        taxRateBp: settings.tax_rate_bp,
-        puHtCents: lineValues.puHtCents,
-        lineTotalHtCents: lineValues.saleLineCents,
-        lineTaxCents: lineValues.taxLineCents,
-        lineTotalTtcCents: lineValues.ttcLineCents,
+        title: payload.title,
+        quantity: payload.quantity,
+        taxRateBp: payload.tax_rate_bp,
+        puHtCents: payload.pu_ht_cents,
+        lineTotalHtCents: payload.line_total_ht_cents,
+        lineTaxCents: payload.line_tax_cents,
+        lineTotalTtcCents: payload.line_total_ttc_cents,
         isLaborSplitEnabled,
         // New v3 rows carry the adjustment in K FO, with no second provision.
         foProvision: 1,
       });
-      if (v3Writer) Object.assign(optimisticLine, { k_fo: 1.02, k_fo_manual: false });
-      setItems((previous) => [...previous, optimisticLine]);
-
-      const createPayload: EstimateItemInsertPayload = {
-        version_id: targetVersion.id,
-        parent_id: parentId,
-        item_type: "line",
-        position,
-        title: optimisticLine.title,
-        description: null,
-        quantity: 1,
-        unit_price_ht_cents: 0,
-        tax_rate_bp: settings.tax_rate_bp,
-        k_fo: 1,
-        h_mo: 0,
-        h_mo_majoration: 1,
-        k_mo: 1,
-        pu_ht_cents: lineValues.puHtCents,
-        labor_role_id: null,
-        category_id: null,
-        supply_type_id: null,
-        product_id: null,
-        selected_supplier_price_id: null,
-        line_total_ht_cents: lineValues.saleLineCents,
-        line_tax_cents: lineValues.taxLineCents,
-        line_total_ttc_cents: lineValues.ttcLineCents,
-      };
-      if (isLaborSplitEnabled) {
-        createPayload.h_mo_atelier = 0;
-        createPayload.k_mo_atelier = 1;
-        createPayload.labor_role_atelier_id = null;
-        createPayload.h_mo_chantier = 0;
-        createPayload.k_mo_chantier = 1;
-        createPayload.labor_role_chantier_id = null;
-      }
-
-      try {
-        let createdVersionToken: EstimateVersionToken | undefined;
-        const created = await createEstimateItem(
-          targetVersion.id,
-          createPayload,
-          { documentOwnsReceipt: Boolean(document), onVersionToken: (token) => {
-            createdVersionToken = token;
-            if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(token);
-          } }
-        );
-        if (!isDocumentCurrent() || !isCurrentVersion(targetVersion.id)) {
-          queuedPatchesByTempIdRef.current.delete(tempId);
-          removedTempItemIdsRef.current.delete(tempId);
-          return;
-        }
-
-        if (removedTempItemIdsRef.current.has(tempId)) {
-          removedTempItemIdsRef.current.delete(tempId);
-          queuedPatchesByTempIdRef.current.delete(tempId);
-          if (document && createdVersionToken && !document.setConfirmedVersion(
-            (current) => current ? { ...current, ...createdVersionToken } : null, documentScope
-          )) return;
-          try {
-            const receipt = await deleteItemRecord(targetVersion.id, created.id);
-            if (isDocumentCurrent()) {
-              if (document) document.confirmDeletedItems("deletedIds" in receipt ? receipt.deletedIds : [created.id], documentScope, receipt.versionToken);
-              else applyVersionToken(receipt.versionToken.updated_at);
-            }
-          } catch (error) {
-            // Best-effort cleanup after a temp item was removed in flight (v1).
-            if (isDocumentCurrent()) await reportCleanupFailure(error);
-          }
-          return;
-        }
-
-        const queuedPatch = queuedPatchesByTempIdRef.current.get(tempId);
-        queuedPatchesByTempIdRef.current.delete(tempId);
-        const reconcileCreated = (item: EditorEstimateItem) => {
+      if (v3Writer) Object.assign(optimistic, { k_fo: 1.02, k_fo_manual: false });
+      await createItem({
+        optimistic,
+        payload,
+        label: "add-line",
+        failureMessage: "Impossible d'ajouter la ligne.",
+        reconcile: (created, local, queuedPatch) => {
           const reconciled = reconcileCreatedItemWithLocalDraft(
-            created, buildItemUpdatePayload(item), queuedPatch, item._clientKey ?? tempId
+            created, buildItemUpdatePayload(local), queuedPatch, local._clientKey ?? optimistic.id
           ) as EditorEstimateItem;
-          if (item.selected_reference_price) reconciled.selected_reference_price = item.selected_reference_price;
+          if (local.selected_reference_price) reconciled.selected_reference_price = local.selected_reference_price;
           // Keep the provision derived from the FO type edited during creation.
           return v3Writer && supplyTypeChanged(created.supply_type_id, reconciled.supply_type_id)
-            ? { ...reconciled, fo_provision: item.fo_provision, k_fo: item.k_fo, k_fo_manual: item.k_fo_manual }
+            ? { ...reconciled, fo_provision: local.fo_provision, k_fo: local.k_fo, k_fo_manual: local.k_fo_manual }
             : reconciled;
-        };
-        if (document) {
-          const local = getItemsSnapshot().find((item) => item.id === tempId);
-          let accepted = false;
-          document.transaction(() => {
-            if (queuedPatch) document.enqueueItem(tempId, queuedPatch);
-            accepted = document.acceptCreatedItem(tempId, created, documentScope, local ? reconcileCreated(local) : undefined, createdVersionToken);
-          });
-          if (!accepted) return;
-        } else {
-          setItems((previous) => previous.map((item) => item.id === tempId ? reconcileCreated(item) : item));
-        }
-        if (queuedPatch) enqueueItemUpdate(created.id, queuedPatch);
-
-        let currentLineId = created.id;
-        pushHistoryCommand({
-          label: "add-line",
-          undo: async (context) => {
-            const versionSnapshot = getVersionSnapshot();
-            if (!versionSnapshot) throw new Error("Version introuvable.");
-            const undoOperation = beginItemsOperation((previous) =>
-              previous.filter((item) => item.id !== currentLineId)
-            );
-            if (!isItemsOperationCurrent(undoOperation)) return false;
-            try {
-              const receipt = await deleteItemRecord(versionSnapshot.id, currentLineId);
-              if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
-              if (!acceptDeletionReceipt(undoOperation, receipt)) return false;
-              setTotalsOutOfSync(false);
-            } catch (error) {
-              if (!isItemsOperationCurrent(undoOperation) || (context && !context.isCurrentScope())) return false;
-              rollbackItems(undoOperation);
-              throw error;
-            }
-          },
-          redo: async (context) => {
-            if (!isDocumentCurrent() || (context && !context.isCurrentScope())) return;
-            const versionSnapshot = getVersionSnapshot();
-            if (!versionSnapshot) throw new Error("Version introuvable.");
-            const payload = buildItemInsertPayload(
-              versionSnapshot.id,
-              created,
-              {
-                parentId,
-                position: created.position,
-                title: created.title,
-              }
-            );
-            let recreatedVersionToken: EstimateVersionToken | undefined;
-            const recreated = await createEstimateItem(
-              versionSnapshot.id,
-              payload,
-              { documentOwnsReceipt: Boolean(document), onVersionToken: (token) => {
-                recreatedVersionToken = token;
-                if (!document && isDocumentCurrent()) applyCreatedItemVersionToken(token);
-              } }
-            );
-            if (!isDocumentCurrent() || (context && !context.isCurrentScope())) return;
-            if (document) {
-              if (!document.acceptCreatedItem(null, recreated, documentScope, undefined, recreatedVersionToken)) return false;
-            } else setItems((previous) => [...previous, recreated]);
-            currentLineId = recreated.id;
-            setTotalsOutOfSync(false);
-          },
-        });
-      } catch (error) {
-        queuedPatchesByTempIdRef.current.delete(tempId);
-        if (!isDocumentCurrent() || !isCurrentVersion(targetVersion.id)) return;
-        setItems((previous) =>
-          previous.filter((item) => item.id !== tempId)
-        );
-        reportError(
-          resolveErrorMessage(
-            error instanceof Error
-              ? error.message
-              : "Impossible d'ajouter la ligne."
-          )
-        );
-      }
+        },
+      });
     },
     [
-      isItemsDocumentCurrent,
-      acceptDeletionReceipt,
-      beginItemsOperation,
-      isItemsOperationCurrent,
-      rollbackItems,
-      document,
-      applyCreatedItemVersionToken,
-      applyVersionToken,
-      buildItemInsertPayload,
       buildItemUpdatePayload,
-      deleteItemRecord,
-      enqueueItemUpdate,
-      getItemsSnapshot,
+      canAddUnder,
+      createItem,
       getNextPosition,
-      getVersionSnapshot,
-      isCurrentVersion,
+      isItemsDocumentCurrent,
       isLaborSplitEnabled,
-      isMutationBlocked,
-      mutationBlockedMessage,
-      pushHistoryCommand,
-      reportCleanupFailure,
       reportError,
-      resolveErrorMessage,
-      setItems,
-      setTotalsOutOfSync,
       settings,
       v3Writer,
       version,
@@ -948,13 +728,7 @@ export function useEstimateEditorItemsController({
         rollbackRemovedTempIds();
         if (!isItemsOperationCurrent(operation) || !isCurrentVersion(targetVersionId)) return;
         rollbackItems(operation);
-        reportError(
-          resolveErrorMessage(
-            error instanceof Error
-              ? error.message
-              : "Impossible de supprimer la ligne."
-          )
-        );
+        reportError(resolveActionError(error, "Impossible de supprimer la ligne.", resolveErrorMessage));
         await reloadItems();
       }
     },
