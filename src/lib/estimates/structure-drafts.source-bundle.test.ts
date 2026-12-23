@@ -1946,6 +1946,100 @@ describe("generateEstimateStructureDraft sources", () => {
   });
 });
 
+describe("generateEstimateStructureDraft with sibling lots of the same name", () => {
+  type ProposedLot = { label: string; confidence: number; children: ProposedLot[] };
+  type ReturnedNode = Awaited<ReturnType<typeof generateEstimateStructureDraft>>["nodes"][number];
+
+  const lot = (label: string, ...children: ProposedLot[]): ProposedLot => ({ label, confidence: 0.9, children });
+
+  /** One line per node, indented by its place in the tree: hierarchy level, order among siblings, label. */
+  const outline = (nodes: ReturnedNode[], indent = ""): string[] =>
+    nodes.flatMap((node) => [
+      `${indent}${node.hierarchy_level}.${node.order_index} ${node.label}`,
+      ...outline(node.children, `${indent}  `),
+    ]);
+
+  const returnedRows = (nodes: ReturnedNode[]): Row[] =>
+    nodes.flatMap((node) => [
+      {
+        id: node.id,
+        parent_node_id: node.parent_id,
+        order_index: node.order_index,
+        hierarchy_level: node.hierarchy_level,
+        label: node.label,
+      },
+      ...returnedRows(node.children),
+    ]);
+
+  async function generateFromModel(roots: ProposedLot[]) {
+    vi.clearAllMocks();
+    vi.mocked(headers).mockResolvedValue(new Headers({ [ESTIMATE_DRAFT_LOCK_SESSION_HEADER]: PAGE_ID }));
+    vi.mocked(resolveAiRequest).mockResolvedValue(planSelection);
+    vi.mocked(callStructuredAi).mockImplementation(async (options) => ({
+      data: options.schema.parse({ summary: null, roots }),
+      model: planChoice.model,
+      promptVersion: options.context!.promptVersion!,
+      durationMs: 1,
+      costCents: 0,
+      tokenCount: 10,
+      tokenUsage: { inputTokens: 5, reasoningTokens: 0, outputTokens: 5, totalTokens: 10 },
+      provider: "chatgpt",
+    }));
+    const fake = createSupabaseFake({ tables: baseTables({ projectNotes: "- Gros oeuvre" }) });
+    const result = await generate(fake);
+    expect(result.generation_kind).toBe("model");
+    return { result, stored: fake.draftNodeInserts[0] };
+  }
+
+  it.each([
+    {
+      name: "root lots",
+      roots: [
+        lot("Gros oeuvre", lot("Fondations")),
+        lot("Peinture", lot("Murs")),
+        lot("GROS OEUVRE", lot("Élévations", lot("Voiles")), lot("Dallage")),
+      ],
+      expected: [
+        "1.0 Gros oeuvre", "  2.0 Fondations", "  2.1 Élévations", "    3.0 Voiles", "  2.2 Dallage",
+        "1.1 Peinture", "  2.0 Murs",
+      ],
+    },
+    {
+      name: "lots inside one lot",
+      roots: [lot("Gros oeuvre", lot("Fondations", lot("Semelles")), lot("fondations", lot("Longrines")))],
+      expected: ["1.0 Gros oeuvre", "  2.0 Fondations", "    3.0 Semelles", "    3.1 Longrines"],
+    },
+    {
+      name: "lots whose moved children merge in turn, down to the last level",
+      roots: [
+        lot("Gros oeuvre", lot("Fondations", lot("Semelles", lot("Béton")))),
+        lot("Gros œuvre"),
+        lot("gros oeuvre", lot("FONDATIONS", lot("semelles", lot("Armatures")), lot("Longrines"))),
+        lot("Gros  oeuvre", lot("Élévations", lot("Voiles")), lot("elevations", lot("Poteaux")), lot("Fondations", lot("longrines", lot("Coffrage")))),
+      ],
+      expected: [
+        "1.0 Gros oeuvre",
+        "  2.0 Fondations",
+        "    3.0 Semelles", "      4.0 Béton", "      4.1 Armatures",
+        "    3.1 Longrines", "      4.0 Coffrage",
+        "  2.1 Élévations", "    3.0 Voiles", "    3.1 Poteaux",
+        "1.1 Gros œuvre",
+      ],
+    },
+  ])("keeps every child under the lot that stays when merging $name", async ({ roots, expected }) => {
+    const { result, stored } = await generateFromModel(roots);
+
+    expect(outline(result.nodes)).toEqual(expected);
+    expect(returnedRows(result.nodes)).toEqual(
+      stored.map(({ id, parent_node_id, order_index, hierarchy_level, label }) => ({
+        id, parent_node_id, order_index, hierarchy_level, label,
+      }))
+    );
+    expect(stored.filter((row) => row.parent_node_id === null).map((row) => row.hierarchy_level))
+      .toEqual(Array.from({ length: result.summary.root_count }, () => 1));
+  });
+});
+
 describe("structure and V0 generation routes", () => {
   const routes = { structure: postStructure, v0: postV0 };
   const lots = ["Peinture", "Menuiserie", "Électricité", "Plomberie", "Isolation", "Sols"];

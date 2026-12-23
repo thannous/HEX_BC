@@ -1027,7 +1027,10 @@ function dedupeSiblingNodes(
     existing.hypotheses = mergedHypotheses;
     existing.inferences = mergedInferences;
     existing.provenance = mergedProvenance;
-    existing.children = dedupeSiblingNodes([...existing.children, ...node.children]);
+    existing.children = dedupeSiblingNodes([
+      ...existing.children,
+      ...node.children.map((child) => ({ ...child, parent_id: existing.id })),
+    ]);
   });
 
   return Array.from(byKey.values()).map((node, index) => ({
