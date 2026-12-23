@@ -332,3 +332,78 @@ it("preserves a newer confirmed supplier choice when an earlier successful recei
   expect(harness.setTotalsOutOfSync).not.toHaveBeenCalledWith(false);
   expect(harness.applyVersionToken).not.toHaveBeenCalled();
 });
+
+describe("an apply that stops before its request", () => {
+  const confirmedVersion = { ...createVersion("version-1", "2026-10-28T10:00:00.123456Z"),
+    tenant_id: "tenant-1", calc_engine_version: 1, estimate_projects: null };
+
+  /** The operation is stale as soon as it starts: the document changes hands while it publishes the applied prices. */
+  async function applyWhileTheDocumentChangesHands() {
+    const document = new EstimateEditorDocument({ actorId: "actor-1", tenantId: "tenant-1", versionId: "version-1" });
+    document.setConfirmedVersion(confirmedVersion);
+    document.acceptItems([createLine()]);
+    const harness = createHarness({ document });
+    await openWithPayload(harness);
+    const stop = document.subscribe(() => {
+      stop();
+      document.changeScope({ actorId: "actor-2", tenantId: "tenant-1", versionId: "version-1" });
+    });
+    await act(async () => { await harness.result.current.actions.apply(); });
+    expect(document.captureScope().actorId).toBe("actor-2");
+    expect(clientMocks.bulkUpdateEstimateItems).not.toHaveBeenCalled();
+    act(() => {
+      document.setConfirmedVersion(confirmedVersion);
+      document.acceptItems([createLine()]);
+    });
+    return harness;
+  }
+
+  it("accepts a new apply after a stale operation", async () => {
+    const harness = await applyWhileTheDocumentChangesHands();
+    expect(harness.result.current.state).toMatchObject({ isOpen: true, isApplying: false, error: null });
+    await act(async () => { await harness.result.current.actions.apply(); });
+    expect(clientMocks.bulkUpdateEstimateItems).toHaveBeenCalledTimes(1);
+    expect(harness.result.current.state).toMatchObject({ isOpen: false, isApplying: false });
+  });
+
+  it("accepts a reload after a stale operation", async () => {
+    const harness = await applyWhileTheDocumentChangesHands();
+    vi.mocked(fetch).mockClear();
+    await openWithPayload(harness);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(harness.result.current.state).toMatchObject({ isOpen: true, isLoading: false, isApplying: false });
+  });
+
+  it("accepts a close after a stale operation", async () => {
+    const harness = await applyWhileTheDocumentChangesHands();
+    act(() => harness.result.current.actions.close());
+    expect(harness.result.current.state).toMatchObject({ isOpen: false, isApplying: false });
+  });
+
+  it.each([
+    ["starting the operation", (harness: ReturnType<typeof createHarness>) => {
+      harness.setItems.mockImplementationOnce(() => { throw new Error("unreadable line"); });
+    }],
+    ["building the updates", (harness: ReturnType<typeof createHarness>) => {
+      harness.normalizeLine.mockImplementationOnce((item) => Object.defineProperty(
+        { ...item, pu_ht_cents: 750, line_total_ht_cents: 750 }, "labor_role_id",
+        { get() { throw new Error("unreadable line"); } }
+      ));
+    }],
+  ])("restores the lines, shows the error and accepts a new apply when %s fails", async (_step, failOnce) => {
+    const original = createLine();
+    const harness = createHarness({ items: [original] });
+    await openWithPayload(harness);
+    failOnce(harness);
+    await act(async () => { await harness.result.current.actions.apply().catch(() => undefined); });
+    expect(harness.result.current.state).toMatchObject({
+      isOpen: true, isApplying: false, error: "public:unreadable line",
+    });
+    expect(harness.getItems()).toEqual([original]);
+    expect(clientMocks.bulkUpdateEstimateItems).not.toHaveBeenCalled();
+
+    await act(async () => { await harness.result.current.actions.apply(); });
+    expect(clientMocks.bulkUpdateEstimateItems).toHaveBeenCalledTimes(1);
+    expect(harness.result.current.state).toMatchObject({ isOpen: false, isApplying: false });
+  });
+});
