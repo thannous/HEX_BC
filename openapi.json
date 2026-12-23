@@ -10946,7 +10946,7 @@
           "Takeoff"
         ],
         "summary": "Annoncer ou lancer la lecture des objets d’une feuille",
-        "description": "Opérateur du métré de l’affaire, module Métré actif, comptage des objets ouvert (sinon 404). « preview » découpe la feuille en zones et annonce ce qui serait envoyé, le prix attendu et le plafond proposé, sans rien écrire ni envoyer. « launch » reprend ce que la personne a vu (révision du carnet, prix attendu, clé, plafond) et refuse si l’un d’eux a changé ; la lecture se paie avec la clé API OpenAI personnelle du membre et continue après la réponse. Tous deux demandent MergeOne ouvert sur l’ordinateur du membre. La même clé d’intention avec le même plafond rend la même lecture sans en lancer une seconde, même si le carnet, la clé ou le plan a changé depuis. Aucune image ne part avant que l’ouverture du comptage, la personne qui paie et le reste du plafond aient été vérifiés, zone par zone.",
+        "description": "Opérateur du métré de l’affaire, module Métré actif, comptage des objets ouvert (sinon 404). « preview » découpe la feuille en zones et annonce ce qui serait envoyé, le prix attendu et le plafond proposé, sans rien écrire ni envoyer ; avec « readingId », il annonce le prix de cette lecture déjà lancée, avec le carnet et les zones qu’elle a scellés, à la personne qui l’a lancée. « launch » reprend ce que la personne a vu (révision du carnet, prix attendu, clé, plafond) et refuse si l’un d’eux a changé ; la lecture se paie avec la clé API OpenAI personnelle du membre et continue après la réponse. Tous deux demandent MergeOne ouvert sur l’ordinateur du membre. La même clé d’intention avec le même plafond rend la même lecture sans en lancer une seconde, même si le carnet, la clé ou le plan a changé depuis. Aucune image ne part avant que l’ouverture du comptage, la personne qui paie et le reste du plafond aient été vérifiés, zone par zone.",
         "parameters": [
           {
             "name": "projectId",
@@ -75114,6 +75114,11 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100000
+              },
+              "readingId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               }
             },
             "required": [

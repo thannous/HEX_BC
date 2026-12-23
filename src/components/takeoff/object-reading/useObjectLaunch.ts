@@ -41,14 +41,17 @@ export function useObjectLaunch(projectId: string, at: { planFileId: string; pag
     setBusy(null);
   }
 
-  /** Of the book as it is on screen: neither before it is saved, nor once somebody else changed it. */
-  async function price() {
+  /**
+   * Of the book as it is on screen: neither before it is saved, nor once somebody else changed it. `readingId`: of a
+   * reading already there, which keeps the book it was launched with.
+   */
+  async function price(readingId?: string) {
     leave();
     const ask = asked.current;
     setBusy("price");
     try {
       await settle();
-      const [answer] = await Promise.all([previewObjectReading(projectId, at), follow()]);
+      const [answer] = await Promise.all([previewObjectReading(projectId, { ...at, ...(readingId && { readingId }) }), follow()]);
       // Changed here meanwhile, the screen asks for the price again; a later book than the screen's own is somebody else's.
       if (answer.bookRevision > await settle()) throw new TakeoffApiError(OBJECT_READING_REFUSALS.TAKEOFF_OBJECTS_BOOK_CHANGED, 409, null, "TAKEOFF_OBJECTS_BOOK_CHANGED");
       if (ask === asked.current) setPreview(answer);

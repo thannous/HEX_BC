@@ -575,6 +575,8 @@ describe("le résultat", () => {
     show();
     expect(await screen.findByText("Le plafond est atteint.")).toBeVisible();
     await press("Relever le plafond");
+    // Its own price: the affaire's book may have changed since, or no longer count anything.
+    expect(api.previewObjectReading).toHaveBeenCalledExactlyOnceWith(PROJECT, { planFileId: FILE, page: 1, readingId: READING });
     // One zone cost 1,85 €, the other should too; the margin of a whole sheet comes with it.
     expect((await screen.findByText("Encore environ")).parentElement).toHaveTextContent("Encore environ 1,85 €");
     expect(screen.getByText("Dont 1,85 € déjà comptés.")).toBeVisible();

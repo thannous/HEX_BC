@@ -95,7 +95,8 @@ export type ObjectReadingLaunch = z.infer<typeof objectReadingLaunchSchema>;
 
 /** What a sheet is asked: what reading it would send and cost, or to be read. */
 export const objectReadingRequestSchema = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("preview"), planFileId: uuid, page }),
+  /** `readingId`: what is left of a reading already there, priced with its own book and zones, whatever the affaire's book became. */
+  z.strictObject({ action: z.literal("preview"), planFileId: uuid, page, readingId: uuid.optional() }),
   objectReadingLaunchSchema.extend({ action: z.literal("launch") }),
 ]);
 export type ObjectReadingRequest = z.infer<typeof objectReadingRequestSchema>;

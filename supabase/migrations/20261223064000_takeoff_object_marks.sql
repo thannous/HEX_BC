@@ -64,7 +64,7 @@ returns table (mark_id uuid, answer_id uuid, state text, find jsonb) language sq
     where m.page_id = p_page_id and t.state in ('proposed', 'to_attribute') and a.item_id <> p_item
       and split_part(q.source_ref, ':', 3) = any (p_kinds)
   )
-  select u.mark_id, u.answer_id, u.state, pg_catalog.jsonb_build_object('reading', u.named[2], 'tile', u.named[3]::integer,
+  select u.mark_id, u.answer_id, u.state, pg_catalog.jsonb_build_object('mark', u.mark_id, 'from', u.answer_id, 'reading', u.named[2], 'tile', u.named[3]::integer,
     'rank', u.named[4]::integer, 'kind', u.kind, 'x', u.x, 'y', u.y, 'question', u.state = 'to_attribute', 'confidence', u.confidence)
   from (select distinct item_id from undecided) i
   cross join lateral private.takeoff_object_poste(p_reading, i.item_id) p
@@ -75,10 +75,11 @@ $$;
 -- Where the finds of a reading stand, one row for each poste its kinds go to in the affaire's present book (item_id null:
 -- the kinds without a poste; a kind in no row is no longer counted). `marks`: those that stand for an object the poste
 -- already has or that a person took away, each at every place it was seen; `kind`: for the finds of that kind only.
--- `elsewhere`: the finds that would leave another poste for this one. `to_check`: the marks that wait for a person on it, on
+-- `elsewhere`: the finds that would leave another poste for this one, and `elsewhere_seal`, what tells that they are still
+-- the same, at the same place (null: none). `to_check`: the marks that wait for a person on it, on
 -- this sheet, whatever proposed them.
 create function public.read_takeoff_object_postes(p_reading uuid)
-returns table (item_id uuid, kinds text[], label text, answer_id uuid, marks_revision integer, held text, to_check bigint, elsewhere jsonb, marks jsonb)
+returns table (item_id uuid, kinds text[], label text, answer_id uuid, marks_revision integer, held text, to_check bigint, elsewhere jsonb, elsewhere_seal text, marks jsonb)
 language sql stable security definer set search_path = '' as $$
   with reading as (
     select r, g.id as page_id from public.takeoff_object_readings r
@@ -99,9 +100,9 @@ language sql stable security definer set search_path = '' as $$
     p.answer_id, p.marks_revision, p.held,
     (select count(*) from public.takeoff_count_mark_attributions t where t.answer_id = p.answer_id and t.page_id = reading.page_id
       and t.state in ('proposed', 'to_attribute')),
-    coalesce((select pg_catalog.jsonb_agg(e.find) from private.takeoff_object_marks_elsewhere(reading.r, reading.page_id, l.kinds, l.item_id) e), '[]'),
+    coalesce(leaving.finds, '[]'), private.takeoff_sha256(leaving.finds),
     coalesce((
-      select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('kind', known.kind, 'places', (
+      select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('mark', m.id, 'kind', known.kind, 'places', (
         select pg_catalog.jsonb_agg(distinct pg_catalog.jsonb_build_object('x', place.x, 'y', place.y))
         from (select m.x, m.y union all select q.x, q.y from public.takeoff_count_mark_proposals q where q.mark_id = m.id) place)))
       from public.takeoff_count_marks m
@@ -131,12 +132,14 @@ language sql stable security definer set search_path = '' as $$
     ), '[]')
   from linked l cross join reading
   left join lateral private.takeoff_object_poste(reading.r, l.item_id) p on l.item_id is not null
+  cross join lateral (select pg_catalog.jsonb_agg(e.find order by e.mark_id) as finds
+    from private.takeoff_object_marks_elsewhere(reading.r, reading.page_id, l.kinds, l.item_id) e) leaving
 $$;
 
 -- Proposes finds of an ended reading on postes. p_answers: [{ answer_id, revision, elsewhere, again, marks: [{ reading, kind,
--- tile, rank, x, y, question, confidence }] }], `revision` being that of the marks the finds were compared with, `elsewhere` how
--- many were to leave another poste, `again` the person's « proposer quand même » on a poste they decided or verified, and
--- `reading` the earlier one a find comes from, when it is not this one. All or nothing: anything that moved since is refused,
+-- tile, rank, x, y, question, confidence }] }], `revision` being that of the marks the finds were compared with, `elsewhere` the
+-- seal of those to leave another poste, `again` the person's « proposer quand même » on a poste they decided or verified,
+-- and `reading` the earlier one a find comes from, when it is not this one. All or nothing: anything that moved since is refused,
 -- and compared anew.
 create function public.publish_takeoff_object_marks(p_reading uuid, p_actor uuid, p_answers jsonb, p_geometry jsonb default null)
 returns void language plpgsql security definer set search_path = '' as $$
@@ -151,7 +154,6 @@ declare
   poste record;
   fed text[];
   taken record;
-  leaving integer;
   added integer;
 begin
   select b.kinds into book from public.takeoff_object_books b where b.project_id = reading.project_id for share;
@@ -182,8 +184,8 @@ begin
     raise exception 'TAKEOFF_OBJECTS_RUNNING' using errcode = '55000';
   end if;
 
-  for entry in select e.answer_id, e.revision, coalesce(e.elsewhere, 0) as elsewhere, coalesce(e.again, false) as again, coalesce(e.marks, '[]') as marks
-    from pg_catalog.jsonb_to_recordset(p_answers) as e(answer_id uuid, revision integer, elsewhere integer, again boolean, marks jsonb) order by e.answer_id
+  for entry in select e.answer_id, e.revision, e.elsewhere, coalesce(e.again, false) as again, coalesce(e.marks, '[]') as marks
+    from pg_catalog.jsonb_to_recordset(p_answers) as e(answer_id uuid, revision integer, elsewhere text, again boolean, marks jsonb) order by e.answer_id
   loop
     select a.* into answer from public.takeoff_item_answers a where a.id = entry.answer_id and a.project_id = reading.project_id;
     select p.* into poste from private.takeoff_object_poste(reading, answer.item_id) p;
@@ -199,10 +201,13 @@ begin
       raise exception 'TAKEOFF_OBJECTS_BOOK_CHANGED' using errcode = '40001';
     end if;
 
-    -- The kind went to another poste before: what nobody decided there leaves it, and is among the finds given here.
-    leaving := 0;
+    -- The kind went to another poste before: what nobody decided there leaves it, and is among the finds given here. One
+    -- that a person moved since would arrive where it no longer is.
+    if (select private.takeoff_sha256(pg_catalog.jsonb_agg(e.find order by e.mark_id))
+        from private.takeoff_object_marks_elsewhere(reading, evidence, fed, answer.item_id) e) is distinct from entry.elsewhere then
+      raise exception 'TAKEOFF_OBJECTS_MARKS_CHANGED' using errcode = '40001';
+    end if;
     for taken in select e.* from private.takeoff_object_marks_elsewhere(reading, evidence, fed, answer.item_id) e order by e.answer_id, e.mark_id loop
-      leaving := leaving + 1;
       update public.takeoff_count_mark_attributions t set state = 'removed', prior_state = taken.state, reason_code = 'reattributed',
         decided_by = p_actor, decided_at = pg_catalog.clock_timestamp()
       where t.mark_id = taken.mark_id and t.answer_id = taken.answer_id;
@@ -211,9 +216,6 @@ begin
         pg_catalog.jsonb_build_object('state', taken.state),
         pg_catalog.jsonb_build_object('state', 'removed', 'to_answer_id', answer.id), 'reattributed', null, p_actor);
     end loop;
-    if leaving <> entry.elsewhere then
-      raise exception 'TAKEOFF_OBJECTS_MARKS_CHANGED' using errcode = '40001';
-    end if;
 
     evidence := coalesce(evidence, private.takeoff_count_page_for(answer, reading.page, p_geometry));
     with given as materialized (

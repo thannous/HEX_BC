@@ -15,7 +15,7 @@ import { OBJECT_READER } from "./reader";
 import { publishAsked, readObjectPostes, readStored, unpublished } from "./publish-server";
 import { runObjectReading, type ObjectReadingRun } from "./run-server";
 import { prepareObjectReading, reopenObjectReading } from "./sheet-server";
-import { isInterrupted, objectReadingFile, objectReadingStatus } from "./status";
+import { frameOf, isInterrupted, objectReadingFile, objectReadingStatus, type StoredReading, type StoredTile } from "./status";
 
 const READ_FAILURE = "Impossible de lire cette lecture.";
 /** What a reading is made with. Another one is another reading: it never ends this one. */
@@ -55,7 +55,26 @@ export async function readObjectReadingFile(access: ObjectReadingAccess, reading
   return objectReadingFile(reading, tiles, document);
 }
 
-export async function previewObjectReading(access: ObjectReadingAccess, at: { planFileId: string; page: number }): Promise<ObjectReadingPreview> {
+/** What a reading already there still needs to go on: who launched it, on their computer, and what read it so far. */
+async function assertMayGoOn({ scope }: ObjectReadingAccess, reading: StoredReading) {
+  if (reading.created_by !== scope.userId) throw objectReadingError("TAKEOFF_OBJECTS_NOT_PAYER");
+  await assertReadHere();
+  const madeWith = reading.reader as Record<string, unknown>;
+  if (Object.entries(READER).some(([name, value]) => madeWith[name] !== value)) throw objectReadingError("TAKEOFF_OBJECTS_READER_CHANGED");
+}
+const reopen = (access: ObjectReadingAccess, reading: StoredReading, tiles: readonly StoredTile[]) => reopenObjectReading(access,
+  { planFileId: reading.plan_file_id, sha256: reading.plan_content_sha256, page: reading.page }, sealedObjectBookSchema.parse(reading.book),
+  tiles.map((tile) => ({ tile: tile.tile, frame: frameOf(tile), denominator: tile.denominator, state: tile.state })));
+
+/** `readingId`: the price of a reading already there, that its own book and zones make: the affaire's may no longer be read at all. */
+export async function previewObjectReading(access: ObjectReadingAccess, { readingId, ...at }: { planFileId: string; page: number; readingId?: string }): Promise<ObjectReadingPreview> {
+  if (readingId) {
+    const { reading, tiles } = await readOwn(access, readingId);
+    await assertMayGoOn(access, reading);
+    const { bookRevision, examples, estimate } = await reopen(access, reading, tiles);
+    return { planFileId: reading.plan_file_id, page: reading.page, bookRevision, examples: examples.length, ...await offerObjectReadingPayment(access, estimate),
+      tiles: tiles.map((tile) => ({ tile: tile.tile, frame: [...frameOf(tile)], denominator: tile.denominator, state: tile.state === "blank" ? "blank" : "waiting" })) };
+  }
   await assertReadHere();
   const { book, tiles, examples, estimate } = await prepareObjectReading(access, at);
   return { planFileId: at.planFileId, page: at.page, bookRevision: book.revision, tiles: tiles.map((tile) => ({ ...tile, frame: [...tile.frame] })), examples: examples.length,
@@ -109,15 +128,11 @@ export async function commandObjectReading(access: ObjectReadingAccess, readingI
     await publishAsked(access, readingId, command.again);
     return readObjectReading(access, readingId);
   }
-  if (reading.created_by !== scope.userId) throw objectReadingError("TAKEOFF_OBJECTS_NOT_PAYER");
-  await assertReadHere();
-  const madeWith = reading.reader as Record<string, unknown>;
-  if (Object.entries(READER).some(([name, value]) => madeWith[name] !== value)) throw objectReadingError("TAKEOFF_OBJECTS_READER_CHANGED");
+  await assertMayGoOn(access, reading);
   const { data: sealed, error: sealedError } = await service.from("takeoff_object_readings").select("mandate_id").eq("id", readingId).single();
   if (sealedError) throw mapSupabaseError(sealedError, READ_FAILURE);
   const payment = command.payment ? await confirmObjectReadingPayment(access, command.payment) : await readObjectReadingPayment(access, sealed.mandate_id);
-  const { sheet, examples } = await reopenObjectReading(access, { planFileId: reading.plan_file_id, sha256: reading.plan_content_sha256, page: reading.page },
-    sealedObjectBookSchema.parse(reading.book), tiles);
+  const { sheet, examples } = await reopen(access, reading, tiles);
   if (command.payment) await sealObjectReadingPayment(access, payment);
   const named = command.action === "reread" ? command.tiles : null;
   const { data: lease, error } = await service.rpc("claim_takeoff_object_reading", { p_reading: readingId, p_actor: scope.userId,

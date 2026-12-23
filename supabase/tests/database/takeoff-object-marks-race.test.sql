@@ -102,7 +102,7 @@ $$;
 
 
 -- The server's publication of one find, and the member's own session for their gestures.
-create function pg_temp.publish_sql(p_answer integer, p_revision integer, p_rank integer, p_page integer default 1, p_elsewhere integer default 0) returns text language sql as $$
+create function pg_temp.publish_sql(p_answer integer, p_revision integer, p_rank integer, p_page integer default 1, p_elsewhere text default null) returns text language sql as $$
   select format('select public.publish_takeoff_object_marks(%L, %L, %L, %L)::text', pg_temp.fx(600 + p_page), pg_temp.fx(1),
     jsonb_build_array(jsonb_build_object('answer_id', pg_temp.fx(p_answer), 'revision', p_revision, 'elsewhere', p_elsewhere, 'marks', jsonb_build_array(jsonb_build_object(
       'kind', 'vanne', 'tile', 0, 'rank', p_rank, 'x', p_rank / 10.0, 'y', 0.5, 'question', false, 'confidence', 0.9)))),
@@ -134,7 +134,8 @@ select is(pg_temp.marks(1301), 'proposed proposed', 'and wrote nothing');
 
 -- The person changes the poste of the kind.
 select is(pg_temp.race(pg_temp.save_sql(1, 302), pg_temp.publish_sql(1301, 2, 3)), array['2', 'TAKEOFF_OBJECTS_BOOK_CHANGED'], 'the book first: nothing goes to the poste left');
-select is(pg_temp.race(pg_temp.publish_sql(1302, 0, 3, p_elsewhere => 2), pg_temp.save_sql(2, 301)), array['', '3'], 'the publication first: the book waits, then is saved');
+select is(pg_temp.race(pg_temp.publish_sql(1302, 0, 3,
+  p_elsewhere => (select p.elsewhere_seal from public.read_takeoff_object_postes(pg_temp.fx(601)) p where p.item_id = pg_temp.fx(302))), pg_temp.save_sql(2, 301)), array['', '3'], 'the publication first: the book waits, then is saved');
 select is(array[pg_temp.marks(1301), pg_temp.marks(1302)], array['removed removed', 'proposed'], 'one poste at a time');
 
 -- The person decides.

@@ -23,7 +23,8 @@ export const fetchSheetReading = (projectId: string, { sha256, page }: ObjectRea
   path(projectId, `object-readings?${new URLSearchParams({ sha256, page: String(page) })}`), { method: "GET", cache: "no-store" },
   objectReadingStatusSchema.nullable(), "Impossible de suivre la lecture : vérifiez votre connexion.", TAKEOFF_READ_REQUEST_TIMEOUT_MS);
 
-export const previewObjectReading = (projectId: string, at: { planFileId: string; page: number }) => callTakeoffApi(...readings(projectId, { action: "preview", ...at }),
+/** `readingId`: of what is left of that reading. */
+export const previewObjectReading = (projectId: string, at: { planFileId: string; page: number; readingId?: string }) => callTakeoffApi(...readings(projectId, { action: "preview", ...at }),
   objectReadingPreviewSchema, "Le prix n’a pas pu être calculé : réessayez.", DRAWING_TIMEOUT_MS);
 
 /** Sent again with the same intention after a lost answer, it is the same reading. */

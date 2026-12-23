@@ -155,7 +155,8 @@ function CountedSheet({ projectId, sheet, plan: recorded, page, trail, onPage }:
     if (!isDrawing && (document.activeElement === null || document.activeElement === document.body)) body.current?.focus({ preventScroll: true });
   }, [isDrawing, step.at]);
 
-  const price = (again: AskedAgain | null = null) => { go({ at: "price", over: reading?.id ?? null, again }); void launch.price(); };
+  const askPrice = (again: AskedAgain | null) => void launch.price(again && reading ? reading.id : undefined);
+  const price = (again: AskedAgain | null = null) => { go({ at: "price", over: reading?.id ?? null, again }); askPrice(again); };
   // A price is that of the book it was asked with: once a place is masked, it is another one, asked as soon as nothing more is drawn nor held back.
   const outdated = step.at === "price" && launch.preview !== null && (book.unsaved || book.book?.revision !== launch.preview.bookRevision), shown = outdated ? null : launch.preview;
   const waits = launch.busy === "launch" || following.sent !== null, repriced = outdated && !isDrawing && !waits && !book.failure;
@@ -314,7 +315,7 @@ function CountedSheet({ projectId, sheet, plan: recorded, page, trail, onPage }:
             {book.refused ? <p role="alert" className="text-sm text-danger">{book.refused}</p> : null}
             {refusal(following.refusal, () => void following.retry(), refused)}
             {dimension && plan.pageFrame ? <SheetScaleForm projectId={projectId} plan={{ logicalId: recorded.key, planFileId, contentSha256: sha256 }} page={page} frame={plan.pageFrame}
-              dimension={dimension} onPosed={() => { if (shownPage.current === page) price(); }} /> : refusal(launchFailure, () => void (launch.preview ? send() : launch.price()), again)}
+              dimension={dimension} onPosed={() => { if (shownPage.current === page) price(); }} /> : refusal(launchFailure, () => (launch.preview ? void send() : askPrice(again)), again)}
             {opening ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner aria-hidden="true" />Ouverture…</p>
               : step.at === "price" ? shown && cost && ceiling ? (
                 <ObjectLaunchPanel preview={shown} estimateEuroCents={cost.estimateEuroCents} paid={paid} ceiling={ceiling} bare={bare} disabled={waits} onType={launch.type} onBook={() => go({ at: "book" })} />

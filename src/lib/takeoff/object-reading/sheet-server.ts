@@ -165,6 +165,9 @@ export async function drawBookPictures(access: ObjectReadingAccess): Promise<Rec
   return pictures;
 }
 
+const priceOf = (book: SealedBook, examples: readonly DrawnExample[], sent: readonly Omit<ReadingTile, "tile">[], size: PageSize) =>
+  estimateReading(tokensOf(sealedBookParts(book, examples)), sent.map((tile) => tokensOf(tileParts(tilePicture(tile, size), ""))));
+
 /** What reading a sheet would send and cost, with everything the reading needs of the plans. Nothing is written nor sent. */
 export async function prepareObjectReading(access: ObjectReadingAccess, at: Pick<SheetAt, "planFileId" | "page">) {
   const book = await readStoredObjectBook(access);
@@ -181,13 +184,15 @@ export async function prepareObjectReading(access: ObjectReadingAccess, at: Pick
   const waiting = tiles.filter(({ state }) => state === "waiting");
   if (waiting.length === 0) throw objectReadingError("TAKEOFF_OBJECTS_NOTHING_TO_READ");
   const examples = await drawExamples(open, book, tiles);
-  const estimate = estimateReading(tokensOf(sealedBookParts(book, examples)), waiting.map((tile) => tokensOf(tileParts(tilePicture(tile, sheet.size), ""))));
-  return { book, sheet, tiles, examples, estimate };
+  return { book, sheet, tiles, examples, estimate: priceOf(book, examples, waiting, sheet.size) };
 }
 
-/** The same plans, for a reading already started: its zones and its book are its own, what was masked since apart. */
-export async function reopenObjectReading(access: ObjectReadingAccess, at: SheetAt, sealed: SealedBook, zones: ReadingZones) {
-  const open = sheetOpener(access), book = withMasksSince(sealed, (await readStoredObjectBook(access))?.masks);
-  const sheet = await open(at);
-  return { sheet, examples: await drawExamples(open, book, zones) };
+/**
+ * The same, for a reading already started: its zones and its book are its own, what was masked since apart. The price is
+ * that of all it sends; `bookRevision`: the affaire's book its masks were read from.
+ */
+export async function reopenObjectReading(access: ObjectReadingAccess, at: SheetAt, sealed: SealedBook, tiles: ReadonlyArray<ReadingTile & { state: string }>) {
+  const open = sheetOpener(access), now = await readStoredObjectBook(access), book = withMasksSince(sealed, now?.masks);
+  const sheet = await open(at), examples = await drawExamples(open, book, tiles);
+  return { sheet, examples, bookRevision: now?.revision ?? 1, estimate: priceOf(book, examples, tiles.filter(({ state }) => state !== "blank"), sheet.size) };
 }

@@ -622,12 +622,22 @@ describe.runIf(enabled)("« Compter les objets »", () => {
   });
 
   it("stops under the ceiling, and finishes under a new one without paying again for what was read", async () => {
-    const { id } = await launch(150);
+    const { id, shown } = await launch(150);
     await readToTheEnd();
     const status = await accounted(id), sent = sentZones().length;
     expect(status).toMatchObject({ state: "stopped", stopReason: "BUDGET_EXHAUSTED", heldNanoUsd: 0 });
     expect(sent).toBeGreaterThan(0);
     expect(sent).toBeLessThan(22);
+
+    // The affaire counts nothing any more: this reading is still priced, with the book it was launched with.
+    const { data: book } = await call<ObjectBook>(readBook, "object-book");
+    const nothing = await call<ObjectBook>(writeBook, "object-book", { ...book, kinds: book.kinds.map((kind) => ({ ...kind, enabled: false })) }, "PUT");
+    try {
+      expect(await call(ask, "object-readings", { action: "preview", ...at })).toMatchObject({ status: 422, code: "TAKEOFF_OBJECTS_NO_KIND" });
+      expect(await call(ask, "object-readings", { action: "preview", ...at, readingId: id })).toMatchObject({ status: 200, data: { ...shown, bookRevision: nothing.data.revision } });
+    } finally {
+      expect((await call(writeBook, "object-book", { ...book, revision: nothing.data.revision }, "PUT")).status).toBe(200);
+    }
 
     const payment = (euroCents: number) => ({ expectedConnectionId: connectionId, ceilingEuroCents: euroCents });
     expect((await act(id, { action: "resume", payment: payment(100_00) })).code).toBe("TAKEOFF_OBJECTS_CEILING_TOO_HIGH");
@@ -746,7 +756,9 @@ describe.runIf(enabled)("« Compter les objets »", () => {
       expect(refused).toMatchObject({ status: 409, code: "TAKEOFF_OBJECTS_NOT_LOCAL" });
     }
     session = await someone("admin");
-    expect(await act(id, { action: "resume", payment: null })).toMatchObject({ status: 403, code: "TAKEOFF_OBJECTS_NOT_PAYER" });
+    for (const refused of [await act(id, { action: "resume", payment: null }), await call(ask, "object-readings", { action: "preview", ...at, readingId: id })]) {
+      expect(refused).toMatchObject({ status: 403, code: "TAKEOFF_OBJECTS_NOT_PAYER" });
+    }
     session = mine;
     expect((await statusOf(id)).state).toBe("reading");
     expect(await act(id, { action: "stop" })).toMatchObject({ status: 202, data: { state: "stopped" } });

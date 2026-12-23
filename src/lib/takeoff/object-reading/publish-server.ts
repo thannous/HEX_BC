@@ -49,7 +49,7 @@ export async function publishObjectReading({ service, scope }: Server, readingId
     // The marks first: a zone that arrives in between is published the next time, never compared with older marks.
     const postes = await readObjectPostes({ service }, readingId);
     const { reading, tiles } = await readStored(service, scope, readingId);
-    const answers = publicationOf(readingFinds(reading, tiles, postes).compared, again);
+    const answers = publicationOf(readingFinds(reading, tiles, postes, again).compared, again);
     if (answers.length === 0) return;
     const { error } = await service.rpc("publish_takeoff_object_marks", { p_reading: readingId, p_actor: scope.userId, p_answers: answers, p_geometry: frame });
     if (!error) return;

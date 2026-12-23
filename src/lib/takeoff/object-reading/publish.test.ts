@@ -13,12 +13,13 @@ const PAGE = { width: 1133.86, height: 1133.86 }, metres = (value: number) => va
 const find = (kind: string, x: number, rank = 0, doubt: ScaledObject["doubt"] = null): ScaledObject =>
   ({ kind, point: { x: metres(x), y: 0.5 }, confidence: doubt ? 0.4 : 0.9, doubt, tile: 3, rank, denominator: 50 });
 const poste = (more: Partial<ObjectPoste>): ObjectPoste =>
-  ({ item_id: "poste-a", kinds: ["vanne"], label: "Vannes", answer_id: "lecture-a", marks_revision: 4, held: null, to_check: 0, elsewhere: [], marks: [], ...more });
-const known = (x: number, kind: string | null = null) => ({ kind, places: [{ x: metres(x), y: 0.5 }] });
+  ({ item_id: "poste-a", kinds: ["vanne"], label: "Vannes", answer_id: "lecture-a", marks_revision: 4, held: null, to_check: 0, elsewhere: [], elsewhere_seal: null, marks: [], ...more });
+const known = (x: number, kind: string | null = null, mark = `repere-${x}`) => ({ mark, kind, places: [{ x: metres(x), y: 0.5 }] });
 /** What an earlier reading proposed on the poste the kind left. */
-const left = (x: number, rank = 0) => ({ reading: "avant", kind: "vanne", tile: 2, rank, x: metres(x), y: 0.5, question: true, confidence: 0.3 });
+const left = (x: number, rank = 0, kind = "vanne", from = "lecture-z") => ({ mark: `${kind}-${x}`, from, reading: "avant", kind, tile: 2, rank, x: metres(x), y: 0.5, question: true, confidence: 0.3 });
 const named = (...keys: string[]) => keys.map((key) => ({ key, label: key.toUpperCase() }));
 const compare = (postes: ObjectPoste[], ...finds: ScaledObject[]) => ({ finds, compared: findsByPoste(finds, postes, PAGE, () => 50) });
+const places = (published: ReturnType<typeof publicationOf>) => published.map(({ answer_id: answer, marks }) => [answer, marks.map(({ kind, x }) => `${kind} ${Math.round(x * 20)}`)]);
 
 describe("what the screen is told of each kind", () => {
   it("counts the finds, the questions and what its poste does not have yet", () => {
@@ -59,7 +60,7 @@ describe("what the screen is told of each kind", () => {
 describe("what is published", () => {
   it("names each find, a doubtful one as a question, inside the page", () => {
     const { compared } = compare([poste({})], find("vanne", 2), find("vanne", 20.05, 7, "outside_frame"));
-    expect(publicationOf(compared)).toEqual([{ answer_id: "lecture-a", revision: 4, elsewhere: 0, again: false, marks: [
+    expect(publicationOf(compared)).toEqual([{ answer_id: "lecture-a", revision: 4, elsewhere: null, again: false, marks: [
       { kind: "vanne", tile: 3, rank: 0, x: 0.1, y: 0.5, question: false, confidence: 0.9 },
       { kind: "vanne", tile: 3, rank: 7, x: 1, y: 0.5, question: true, confidence: 0.4 },
     ] }]);
@@ -80,13 +81,32 @@ describe("what is published", () => {
   });
 
   it("still takes from another poste the marks its kind left there", () => {
-    const { compared } = compare([poste({ elsewhere: [left(2)], marks: [known(2)] })], find("vanne", 2));
-    expect(publicationOf(compared)).toMatchObject([{ answer_id: "lecture-a", elsewhere: 1, marks: [] }]);
+    const { compared } = compare([poste({ elsewhere: [left(2)], elsewhere_seal: "sceau", marks: [known(2)] })], find("vanne", 2));
+    expect(publicationOf(compared)).toMatchObject([{ answer_id: "lecture-a", elsewhere: "sceau", marks: [] }]);
   });
 
   it("gives the poste a kind goes to what an earlier reading alone had seen, once, as the find it was", () => {
     const { compared } = compare([poste({ elsewhere: [left(2), left(6, 4), left(9, 5)], marks: [known(9)] })], find("vanne", 2.1, 1));
-    expect(publicationOf(compared)[0]).toMatchObject({ elsewhere: 3, marks: [{ rank: 1 }, { reading: "avant", kind: "vanne", tile: 2, rank: 4, x: metres(6), y: 0.5, question: true, confidence: 0.3 }] });
+    expect(publicationOf(compared)[0]).toMatchObject({ marks: [{ rank: 1 }, { reading: "avant", kind: "vanne", tile: 2, rank: 4, x: metres(6), y: 0.5, question: true, confidence: 0.3 }] });
     expect(publicationOf(compared)[0].marks).toHaveLength(2);
+  });
+
+  it("lets two kinds swap their postes: what leaves a poste no longer hides what arrives at the same place", () => {
+    const swapped = (more: Partial<ObjectPoste> = {}) => [
+      poste({ kinds: ["wc"], elsewhere: [left(2, 0, "wc", "lecture-b")], marks: [known(2, null, "vanne-2"), known(6)] }),
+      poste({ item_id: "poste-b", answer_id: "lecture-b", elsewhere: [left(2, 1, "vanne", "lecture-a")], marks: [known(2, null, "wc-2")], ...more })];
+    expect(places(publicationOf(compare(swapped()).compared))).toEqual([["lecture-a", ["wc 2"]], ["lecture-b", ["vanne 2"]]]);
+    // Seen again by this reading, and a mark that stays: as ever.
+    expect(places(publicationOf(compare(swapped(), find("wc", 2), find("wc", 6, 1), find("vanne", 2, 2)).compared))).toEqual([["lecture-a", ["wc 2"]], ["lecture-b", ["vanne 2"]]]);
+    // A poste that receives nothing takes nothing: what waits on the other stays there, until the person asks.
+    const held = swapped({ held: "decided" });
+    expect(places(publicationOf(compare(held).compared))).toEqual([["lecture-a", []]]);
+    expect(places(publicationOf(findsByPoste([], held, PAGE, () => 50, ["vanne"]), ["vanne"]))).toEqual([["lecture-a", ["wc 2"]], ["lecture-b", ["vanne 2"]]]);
+  });
+
+  it("still knows, on a third poste, a mark that leaves another one", () => {
+    const { compared } = compare([poste({ kinds: ["wc"], elsewhere: [left(2, 0, "wc", "lecture-c")] }),
+      poste({ item_id: "poste-b", answer_id: "lecture-b", marks: [known(2, null, "wc-2")] })], find("vanne", 2));
+    expect(places(publicationOf(compared))).toEqual([["lecture-a", ["wc 2"]]]);
   });
 });

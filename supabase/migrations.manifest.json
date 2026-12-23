@@ -583,6 +583,6 @@
     "20261222160000_takeoff_vector_network_eur.sql": "6c101307e06898abaf50552f0dcee91fdaa569a57faea8bf564497ec863d825e",
     "20261223020000_confirm_takeoff_risers_at_once.sql": "78f66b88d25ae8229231b2a36e325b59e8c5d4a6e139c03550bfda89ecc401e1",
     "20261223040000_takeoff_object_reading.sql": "454c1d4570ed59d4b91e00b9d17680d652a3d303ca474e43927e9e56d139e706",
-    "20261223064000_takeoff_object_marks.sql": "7487c6091dac1de3af9d2d4c2425b5ade2edb26fd1cd0b51c855be90c8d27d7c"
+    "20261223064000_takeoff_object_marks.sql": "54ae0a58de24ff2a0973f607fc96b62fe48600102202edce385a6d71da00b423"
   }
 }
