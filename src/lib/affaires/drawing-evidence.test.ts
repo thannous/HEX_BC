@@ -47,6 +47,10 @@ describe("pré-analyse des vues", () => {
     expect(readDrawingMark("Lot 12 DN 50 SS1")).toBeNull();
     expect(readDrawingMark("V01 V02 EFS")).toBeNull();
     expect(readDrawingMark("2 vannes EFS")).toMatchObject({ family: "VANNE", quantity: "2" });
+    // « EUR » is pumped waste water, or the currency of a price.
+    expect(readDrawingMark("Pompe EUR DN 50")).toMatchObject({ family: "POMPE", circuit: "EUR" });
+    expect(readDrawingMark("Pompe DN 50 EUR")).toMatchObject({ circuit: "EUR" });
+    expect(readDrawingMark("V01 Vanne DN 50, 45,00 EUR HT")?.circuit).toBeUndefined();
   });
 
   it("présente les DN de matériels non repérés comme rapprochement à contrôler", () => {

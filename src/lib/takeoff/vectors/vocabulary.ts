@@ -1,4 +1,4 @@
-import { aliasPattern, MATERIALS, PIPE_NETWORKS, type AirNetworkCode, type KeyInfo, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { aliasPattern, MATERIALS, PIPE_NETWORKS, withoutCurrency, type AirNetworkCode, type KeyInfo, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { stripAccents } from "@/lib/text/fold";
 
 // Classes and generic keywords of the vector reading (TI-662 step 3). Only
@@ -231,7 +231,7 @@ const NAME_RETURN = new Set(["RETOUR"]);
 
 /** The words of a text as names are compared: capitals, without accents, apostrophes nor link words. */
 function nameWords(text: string) {
-  return normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
+  return normalizeToken(withoutCurrency(text)).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
 }
 
 /** EU with EV is EUV, as for segments; a directed network refines its family; any other pair of networks is two networks. */
@@ -380,7 +380,8 @@ function networksNamedIn(text: string, codes: boolean) {
  * An air duct reads the same ways, only where no pipe network does: its code alone in capitals (airNetworkOfLegendCode),
  * its name in full (« Soufflage », « Air extrait »), or a description with its code in brackets (« Air soufflé (AS) »).
  */
-export function networkOfLegendText(text: string): NetworkCode | null {
+export function networkOfLegendText(legend: string): NetworkCode | null {
+  const text = withoutCurrency(legend);
   const specification = legendPipeSpecification(text);
   if (specification) return specification.network;
   const code = networkOfLegendCode(text) ?? airNetworkOfLegendCode(text);
@@ -510,9 +511,9 @@ export type PipeLabel = {
   insulated: boolean;
 };
 
-/** A label's text as it is read: the hyphen and the non-breaking hyphen written « - », spaces collapsed, trimmed. */
+/** A label's text as it is read: the hyphen and the non-breaking hyphen written « - », spaces collapsed, no currency, trimmed. */
 function cleanLabelText(text: string) {
-  return text.replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
+  return withoutCurrency(text).replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
 }
 
 /**

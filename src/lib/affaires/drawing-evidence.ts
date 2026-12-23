@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { detectDrawingKind, drawingPurpose, type DrawingKind, type DrawingView } from "../takeoff/drawing-view.ts";
+import { withoutCurrency } from "../takeoff/trade-keys.ts";
 
 export const drawingNoteSchema = z.strictObject({
   page: z.int().positive().max(100000),
@@ -20,7 +21,7 @@ export function readDrawingMark(text: string) {
   const line = normalize(text);
   const family = equipment.exec(line)?.[1];
   const dn = line.match(/\bDN\s*[:=]?\s*(\d{1,4})\b/)?.[1];
-  const circuit = network.exec(line)?.[1];
+  const circuit = network.exec(withoutCurrency(line))?.[1];
   const quantity = line.match(/\b(?:QTE|QUANTITE|NB|NOMBRE)\s*[:=]?\s*(\d{1,4})\b/)?.[1]
     ?? line.match(/^(\d{1,4})\s*[X×]\s*(?=[A-Z])/)?.[1]
     ?? (family ? line.match(new RegExp("^(\\d{1,4})\\s+" + family + "S?\\b"))?.[1] : undefined);
