@@ -41,15 +41,20 @@ function hasArrivalEvidence(record: VectorPageOutcome["items"][number]) {
       || doubt === "CLASS_FROM_RULE" || doubt === "CLASS_FROM_MEMBER");
 }
 
-/** Result warnings use the existing exchange channel so older clients can still open the vector page. */
-export function vectorRenderWarnings(outcomes: readonly VectorPageOutcome[]) {
-  return outcomes.flatMap(({ renderOmissions, fileName, page }) => {
+/**
+ * What a page's reading leaves out: a page refused because the file does not hold it whole, a drawing rendered in part.
+ * Result warnings use the existing exchange channel so older clients can still open the vector page.
+ */
+export function vectorPageWarnings(outcomes: readonly VectorPageOutcome[]) {
+  return outcomes.flatMap(({ renderOmissions, refusal, fileName, page }) => {
+    const name = cutToCodeUnits(fileName.replaceAll("\0", ""), 255) || "Plan";
+    if (refusal) return [{ code: "PAGE_VECTEUR_REFUSEE", severity: "warning" as const,
+      message: `${name} — ${refusal} Ses tracés ne sont pas mesurés : exportez de nouveau le plan ou mesurez cette page à la main.` }];
     if (!renderOmissions) return [];
     const { dropped_images: count, annotations_omitted: annotations } = renderOmissions;
     const missing = [];
     if (count > 0) missing.push(count === 1 ? "1 image du PDF omise" : `${count} images du PDF omises`);
     if (annotations) missing.push("annotations du PDF omises");
-    const name = cutToCodeUnits(fileName.replaceAll("\0", ""), 255) || "Plan";
     return missing.length ? [{ code: "RENDU_CLASSEMENT_PARTIEL", severity: "warning" as const,
       message: `${name}, page ${page} — Rendu partiel du classement (${missing.join(", ")}). Vérifiez les groupes sur le plan original.`,
     }] : [];

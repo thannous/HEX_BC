@@ -188,6 +188,8 @@ export type VectorPageOutcome = {
   record: VectorPageRecord | null;
   items: VectorItemRecord[];
   error: string | null;
+  /** Why the file does not let the page be read whole: told in the job result, as its lengths are then missing (issue #1675). */
+  refusal?: string;
   /** Incomplete drawing reported in the job result alongside the original vector record. */
   renderOmissions?: GroupRenderOmissions;
   /** Metre anchors for registration and quantity rules. */
@@ -539,7 +541,8 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
           const message = error instanceof Error ? error.message : String(error);
           console.error("takeoff.vector.page_failed", { job_id: options.context?.jobId ?? null, tenant_id: options.context?.tenantId ?? null,
             document: original.document, page, reason, message: message.slice(0, 500) });
-          outcomes.push({ document: original.document, fileName: original.fileName, page, record: null, items: [], error: `${reason}: ${message}`.slice(0, 500) });
+          outcomes.push({ document: original.document, fileName: original.fileName, page, record: null, items: [], error: `${reason}: ${message}`.slice(0, 500),
+            ...(reason === "incomplete" ? { refusal: message } : {}) });
         } finally {
           take()?.cancel();
         }

@@ -33,7 +33,7 @@ import { logCompletedAuditEvent } from "@/lib/takeoff/processing-audit";
 import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
 import { refreshTakeoffRulesAfterResult } from "@/lib/takeoff/result-finalization";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
-import { storableVectorOutcomes, vectorRenderWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
+import { storableVectorOutcomes, vectorPageWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { preparationPageScale, takeoffVectorGroupCallsBound, type ObserveDrawing, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 
@@ -272,7 +272,7 @@ export async function processItemListLevelC(input: {
   }
   const vectorText = original && cited.size ? collectLabelText(new Uint8Array(original.bytes), cited) : undefined;
   const pages = await input.readVectors(paidClassifier, vectorText?.observe);
-  const renderWarnings = vectorRenderWarnings(pages);
+  const renderWarnings = vectorPageWarnings(pages);
   const vectors = storableVectorOutcomes(pages);
   const vectorOutcomes = vectors.outcomes;
   const plan = finishPlanReading(reading, items,

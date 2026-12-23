@@ -293,8 +293,8 @@ export function identicalSymbolPages() {
       try {
         page = await extractVectorPageForZones(bytes, frame.page, { includeFilledSymbols: true, timeoutMs: READ_PAGE_MS }, PAGE_LIMITS);
       } catch (error) {
-        // A page too large fails again; a child killed (its memory), a time out or an odd output may pass.
-        return error instanceof VectorExtractionError && error.reason === "too_large" ? { failed: "failed" } : transient;
+        // A page too large, or cut in the file, fails again; a child killed (its memory), a time out or an odd output may pass.
+        return error instanceof VectorExtractionError && (error.reason === "too_large" || error.reason === "incomplete") ? { failed: "failed" } : transient;
       }
       if (Math.abs(page.width - frame.geometry.width) > 0.02 || Math.abs(page.height - frame.geometry.height) > 0.02) return { failed: "failed" };
       if (isRasterExtraction(page)) return { drawing: null, weight: 0 };

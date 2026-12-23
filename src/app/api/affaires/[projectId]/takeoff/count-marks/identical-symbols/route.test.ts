@@ -196,8 +196,8 @@ describe("POST identical-symbols", () => {
     expect((await answerOf(await post(PROJECT, tapOnPump()))).status).toBe("vector");
   });
 
-  it("remembers for a while a page that cannot be read, without extracting it again", async () => {
-    vi.mocked(extractVectorPageForZones).mockRejectedValueOnce(new VectorExtractionError("too_large", "fictif"));
+  it.each(["too_large", "incomplete"] as const)("remembers for a while a page that cannot be read (%s), without extracting it again", async (reason) => {
+    vi.mocked(extractVectorPageForZones).mockRejectedValueOnce(new VectorExtractionError(reason, "fictif"));
     expect((await answerOf(await post(PROJECT, tapOnPump()))).status).toBe("unreadable");
     expect((await answerOf(await post(PROJECT, tapOnPump()))).status).toBe("unreadable");
     expect(extractVectorPageForZones).toHaveBeenCalledTimes(1);

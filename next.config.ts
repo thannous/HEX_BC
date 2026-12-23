@@ -35,6 +35,12 @@ const PDF_READER_ASSETS = [
 // readers with the routes that can start them, including shared server actions.
 const PDF_READERS = [
   ...PDF_READER_ASSETS,
+  // The vector extraction (src/lib/takeoff/vectors/extraction.ts): its own files, run by Node as they are, and PDFium's
+  // WebAssembly build with the licences that travel with it (MIT for the package, PDFium's and its parts' in the notices).
+  "./src/lib/takeoff/vectors/extraction-child/*.mjs",
+  "./src/lib/takeoff/vectors/glyph-index-shows.mjs",
+  "./node_modules/@hyzyla/pdfium/{package.json,LICENSE.md,THIRD_PARTY_NOTICES.md}",
+  "./node_modules/@hyzyla/pdfium/dist/{index.esm.js,pdfium.wasm}",
   "./node_modules/pdfjs-dist/legacy/build/pdf.mjs",
   "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
   "./node_modules/@napi-rs/canvas/**",

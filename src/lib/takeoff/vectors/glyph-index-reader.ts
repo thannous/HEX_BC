@@ -1,5 +1,6 @@
 import type { PDFPageProxy } from "pdfjs-dist";
 
+import { readFontShows, showsEveryText } from "@/lib/takeoff/vectors/glyph-index-shows.mjs";
 import {
   decodeGlyphIndexTexts, GLYPH_INDEX_FONT_LIMITS, GLYPH_INDEX_TEXT_MAX, glyphIndexFont, holdsControl, type GlyphIndexText,
 } from "@/lib/takeoff/vectors/glyph-index-text";
@@ -11,8 +12,8 @@ import {
 // open document would hold every font file in memory. So only a page whose texts hold a control character (glyph
 // indices returned as characters) is read again, in an annex task opened on the viewer's own bytes with
 // fontExtraProperties and stopAtErrors, as the server opens it: its text content and operator list give the records
-// the server's child script gives (extraction.ts), and decodeGlyphIndexTexts decides on them with the same guards
-// (glyph-index-text.ts).
+// the server's extraction process gives (extraction-child/texts.mjs), and decodeGlyphIndexTexts decides on them with the
+// same guards (glyph-index-text.ts).
 // - The annex texts must be the viewer's, one for one, or the page stays as read. As on the server, only the texts that
 //   print something are decided on, on their first GLYPH_INDEX_TEXT_MAX characters, and a font is one whose texts hold
 //   a control character there.
@@ -59,54 +60,6 @@ export type GlyphIndexReader = {
   close(): void;
 };
 
-type Shows = { draws: Record<string, number>; codeAsText: boolean };
-
-/**
- * For each font, what the text operators show in it, as the server's child script reads them: for each code under 256,
- * the character of the font file pdfjs draws (-1 when one code draws two), and whether every glyph came with its own
- * code as its character. The font is followed through Tf, an ExtGState's Font and the saved states (q/Q, forms, groups).
- */
-export function readFontShows(fnArray: ArrayLike<number>, argsArray: ArrayLike<unknown>, OPS: GlyphIndexPdfJs["OPS"]) {
-  const shows = new Map<string, Shows>();
-  const stack: (string | null)[] = [];
-  let font: string | null = null;
-  for (let index = 0; index < fnArray.length; index += 1) {
-    const fn = fnArray[index], args = argsArray[index];
-    const first = Array.isArray(args) ? args[0] : undefined;
-    switch (fn) {
-      case OPS.save: case OPS.paintFormXObjectBegin: case OPS.beginGroup: stack.push(font); break;
-      case OPS.restore: case OPS.paintFormXObjectEnd: case OPS.endGroup: if (stack.length) font = stack.pop()!; break;
-      case OPS.setFont: font = typeof first === "string" ? first : null; break;
-      case OPS.setGState:
-        if (!Array.isArray(first)) break;
-        for (const entry of first) {
-          if (!Array.isArray(entry)) continue;
-          const [key, value] = entry;
-          if (key === "Font" && Array.isArray(value)) font = typeof value[0] === "string" ? value[0] : null;
-        }
-        break;
-      case OPS.showText: {
-        if (!font || !Array.isArray(first)) break;
-        let seen = shows.get(font);
-        if (!seen) shows.set(font, seen = { draws: {}, codeAsText: true });
-        for (const glyph of first) {
-          if (!glyph || typeof glyph !== "object") continue;
-          const { originalCharCode: code, unicode, fontChar } = glyph as { originalCharCode?: unknown; unicode?: unknown; fontChar?: unknown };
-          if (typeof code !== "number" || unicode !== String.fromCharCode(code)) {
-            seen.codeAsText = false;
-            continue;
-          }
-          if (code >= 256) continue;
-          const drawn = typeof fontChar === "string" ? fontChar.codePointAt(0) ?? -1 : -1;
-          seen.draws[code] = seen.draws[code] === undefined || seen.draws[code] === drawn ? drawn : -1;
-        }
-        break;
-      }
-    }
-  }
-  return shows;
-}
-
 type PdfFont = { name?: unknown; composite?: unknown; type?: unknown; data?: unknown; widths?: unknown; defaultWidth?: unknown };
 
 /** A font of the page once pdfjs has loaded it, or null when pdfjs gave no font; UnresolvedFont past `ms`. */
@@ -146,7 +99,8 @@ export async function decodeGlyphIndexPage(pdfjs: GlyphIndexPdfJs, page: GlyphIn
   });
 
   const list = await page.getOperatorList({ annotationMode: pdfjs.AnnotationMode.DISABLE });
-  const shows = readFontShows(list.fnArray, list.argsArray, pdfjs.OPS);
+  const times = new Map<string, Map<number, number>>();
+  const shows = readFontShows(list.fnArray, list.argsArray, pdfjs.OPS, times);
   const names = [...coded.keys()];
   const loaded = await Promise.all(names.map((name) => resolveFont(page.commonObjs, name, fontMs)));
   let fontBytes = 0;
@@ -165,7 +119,9 @@ export async function decodeGlyphIndexPage(pdfjs: GlyphIndexPdfJs, page: GlyphIn
     const data = cidTrueType && font.data instanceof Uint8Array && font.data.length <= GLYPH_INDEX_FONT_LIMITS.maxFontBytes
       && fontBytes + font.data.length <= GLYPH_INDEX_FONT_LIMITS.maxFontsBytes ? font.data : null;
     if (data) fontBytes += data.length;
-    const seen = shows.get(names[index]!) ?? { draws: {}, codeAsText: false };
+    const own = texts.flatMap((text) => (text.font === index ? [text.str] : [])), held = shows.get(names[index]!);
+    // A list pdfjs cut short says nothing of what follows: the font stays as read.
+    const seen = held?.codeAsText && showsEveryText(times.get(names[index]!), own) ? held : { draws: {}, codeAsText: false };
     return glyphIndexFont({ name: String(font?.name || "").slice(0, 200), cidTrueType, widths, ...seen, file: data });
   });
   const decoded = decodeGlyphIndexTexts(texts, fonts);

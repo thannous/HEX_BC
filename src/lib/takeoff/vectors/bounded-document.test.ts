@@ -30,7 +30,7 @@ describe("a bounded vector document", () => {
       return {
         read: async n => {
           events.push(`read ${id}:${n}`);
-          return page(n, n === 5 ? 128 * 1024 : undefined);
+          return page(n, n === 5 ? 192 * 1024 : undefined);
         },
         close: async () => { events.push(`close ${id}`); },
       };

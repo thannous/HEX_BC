@@ -161,6 +161,7 @@ export async function changeSurfaceDeductions(rawJobId: string, input: unknown, 
       return { action: "propose" as const, outline: outline.data, revision, proposed_net_m2: proposed.net_m2 };
     } catch (error) {
       if (!(error instanceof VectorExtractionError)) throw error;
+      if (error.reason === "incomplete") throw invalid(error.message);
       return empty;
     }
   }

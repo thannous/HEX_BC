@@ -156,7 +156,6 @@
   "conventions/design-tokens": {
     "src/lib/cad/view.ts": 2,
     "src/lib/imports/pdf-zone-reader-ocr.ts": 1,
-    "src/lib/takeoff/vectors/extraction.ts": 2,
     "src/lib/takeoff/vectors/group-evidence-images.ts": 3,
     "src/lib/takeoff/vectors/group-evidence-render-server.ts": 3
   },

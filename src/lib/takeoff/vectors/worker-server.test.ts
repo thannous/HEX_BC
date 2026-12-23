@@ -20,11 +20,12 @@ import * as pageModel from "@/lib/takeoff/vectors/page-model";
 import * as pageScale from "@/lib/takeoff/vectors/scale";
 import { prepareVectorPage, readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import * as vectorExtraction from "@/lib/takeoff/vectors/extraction";
-import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
+import { VectorExtractionError, type VectorGroupKey, type VectorPageExtraction, type VectorPath, type VectorText } from "@/lib/takeoff/vectors/extraction";
 import { GROUP_DECISIONS_CALL_ESTIMATE_TOKENS, type GroupDecisionsDecide, type GroupDecisionsRender } from "@/lib/takeoff/vectors/group-decisions-server";
 import type { EvidenceImagePlan } from "@/lib/takeoff/vectors/group-evidence-images";
 import type { GroupEvidenceImages, GroupImage } from "@/lib/takeoff/vectors/group-evidence-render-server";
 import { VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
+import { vectorPageWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { LocalGroupsStop, type LocalGroupsCall } from "@/lib/takeoff/vectors/group-local-model-server";
 import {
   preparationCalibration,
@@ -316,6 +317,19 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     const [pageRead] = await read([[page(1, 5)]], hook(decide, { render: partial.render }));
     expect(pageRead.renderOmissions).toEqual({ dropped_images: 2 });
     expect(pageRead.record?.decisions?.stop).toBeNull();
+  });
+
+  it("tells in the result why a page was refused, and reads the pages after it", async () => {
+    const { source, extract } = job([[page(1, 5), page(2, 5), page(3, 5)]]);
+    source.originalPdfSources![0].fileName = "Plan fictif.pdf";
+    const outcomes = await readTakeoffVectorPages(source, { extract: async (bytes, number) => {
+      if (number === 1) throw new VectorExtractionError("incomplete", "La page 1 ne peut pas être lue en entier : une partie du dessin est coupée ou abîmée dans le fichier.");
+      if (number === 2) throw new VectorExtractionError("timeout", "Extraction vectorielle de la page 2 interrompue après 15 s.");
+      return extract(bytes, number);
+    } });
+    expect(outcomes.map(({ record }) => record !== null)).toEqual([false, false, true]);
+    expect(vectorPageWarnings(outcomes)).toEqual([{ code: "PAGE_VECTEUR_REFUSEE", severity: "warning",
+      message: "Plan fictif.pdf — La page 1 ne peut pas être lue en entier : une partie du dessin est coupée ou abîmée dans le fichier. Ses tracés ne sont pas mesurés : exportez de nouveau le plan ou mesurez cette page à la main." }]);
   });
 
   it("caps the calls per document across its pages; the next document has its own cap", async () => {

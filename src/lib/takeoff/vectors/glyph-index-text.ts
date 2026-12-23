@@ -34,10 +34,10 @@
 // every range, so a font that prints it is left as read. A text decoded never gains a character the font file does not
 // draw at that place; it may lose a space.
 
-// The server's child script (extraction.ts) and the browser's annex reading (glyph-index-reader.ts) gather the same
+// The server's extraction process (extraction-child/texts.mjs) and the browser's annex reading (glyph-index-reader.ts) gather the same
 // records from pdfjs and hand them to glyphIndexFont, then to decodeGlyphIndexTexts: one decision for both.
 
-/** The characters of a text the extraction keeps: the server's child script and the browser's annex reading cut there. */
+/** The characters of a text the extraction keeps: the server's process and the browser's annex reading cut there. */
 export const GLYPH_INDEX_TEXT_MAX = 500;
 
 /** One text as the extraction reads it, with the font it is set in. */
