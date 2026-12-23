@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createEstimateSchema, createEstimateItemSchema, patchEstimateVersionSchema, listEstimateAssembliesQuerySchema, updateEstimateAssemblySchema } from "@/lib/estimates/schemas";
+import { createEstimateSchema, createEstimateItemSchema, patchEstimateVersionSchema, instantiateEstimateFromTemplateSchema, listEstimateAssembliesQuerySchema, updateEstimateAssemblySchema } from "@/lib/estimates/schemas";
 
 const ITEM_ID_1 = "11111111-1111-4111-8111-111111111111";
 
@@ -79,5 +79,35 @@ describe("patchEstimateVersionSchema — regime de TVA (EST-E27)", () => {
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
     expect(parsed.data.contractor_role).toBe("subcontractor");
+  });
+});
+
+describe("instantiateEstimateFromTemplateSchema", () => {
+  it.each([
+    ["absent", {}],
+    ["null", { project_name: null }],
+    ["vide", { project_name: "" }],
+    ["fait d'espaces", { project_name: "   " }],
+    ["vide en camelCase", { projectName: "" }],
+    ["fait d'espaces en camelCase", { projectName: "   " }],
+  ])("refuse un nom d'affaire %s sans affaire existante", (_label, payload) => {
+    const parsed = instantiateEstimateFromTemplateSchema.safeParse(payload);
+
+    expect(parsed.error?.issues[0]).toMatchObject({
+      path: ["project_name"],
+      message: "project_name ou project_id est requis.",
+    });
+  });
+
+  it.each([
+    [{ project_id: ITEM_ID_1 }, { project_id: ITEM_ID_1 }],
+    [{ project_id: ITEM_ID_1, project_name: null }, { project_id: ITEM_ID_1 }],
+    [{ project_id: ITEM_ID_1, project_name: "" }, { project_id: ITEM_ID_1, project_name: null }],
+    [{ projectId: ITEM_ID_1, projectName: "   " }, { project_id: ITEM_ID_1, project_name: null }],
+    [{ project_id: ITEM_ID_1, project_name: " Affaire fictive " }, { project_id: ITEM_ID_1, project_name: "Affaire fictive" }],
+    [{ project_name: " Affaire fictive " }, { project_name: "Affaire fictive" }],
+    [{ projectName: " Affaire fictive ", versionTitle: "" }, { project_name: "Affaire fictive", version_title: null }],
+  ])("accepte %j", (payload, expected) => {
+    expect(instantiateEstimateFromTemplateSchema.parse(payload)).toEqual(expected);
   });
 });

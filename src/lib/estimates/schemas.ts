@@ -999,7 +999,8 @@ export const instantiateEstimateFromTemplateSchema = z.preprocess(
           project_id: uuidSchema,
         }),
         z.object({
-          project_name: z.string().trim().min(1, "Champ obligatoire."),
+          // `abort` : sans lui, zod fusionne quand même ce "" avec le null de la partie gauche, et lève une exception.
+          project_name: z.string().trim().min(1, { message: "Champ obligatoire.", abort: true }),
         }),
       ])
     )
