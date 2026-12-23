@@ -112,7 +112,9 @@ export function numberedTypes(types: Iterable<string>): Map<string, string> {
   const shared = new Map<string, string>();
   for (const [base, numbers] of series) {
     const values = [...new Set(numbers.values())];
-    const close = values.length >= (Math.max(...values) - Math.min(...values) + 1) / 2;
+    // A file may number a hundred thousand elements: more than a call takes as arguments.
+    const [least, most] = values.reduce(([low, high], value) => [Math.min(low, value), Math.max(high, value)], [Infinity, -Infinity]);
+    const close = values.length >= (most - least + 1) / 2;
     if (values.length < (close ? 8 : 40)) continue;
     for (const type of numbers.keys()) shared.set(type, base);
   }

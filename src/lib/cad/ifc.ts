@@ -222,7 +222,7 @@ export function roundSection(points: ArrayLike<number>): number | null {
     corners.set(`${Math.round(x * 1e4)} ${Math.round(y * 1e4)}`, [x, y]);
   }
   const seen = [...corners.values()], centre = [0, 1].map((side) => seen.reduce((sum, corner) => sum + corner[side], 0) / seen.length);
-  const reach = seen.map(([x, y]) => Math.hypot(x - centre[0], y - centre[1])), radius = Math.max(...reach);
+  const reach = seen.map(([x, y]) => Math.hypot(x - centre[0], y - centre[1])), radius = reach.reduce((most, value) => Math.max(most, value), 0);
   // A square has its four corners on a circle too: a tube has more, and spreads by its diameter.
   const around = reach.filter((distance) => distance > 0.97 * radius).length;
   return around >= 6 && around >= seen.length / 3 && 2 * radius <= 1.09 * across[0] ? 2 * radius : null;

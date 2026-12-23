@@ -69,6 +69,12 @@ describe("cadNetworks", () => {
       .toMatchObject([{ network: "EFS", length: 6 }]);
   });
 
+  it("keeps a network drawn by single lines beside one drawn by its edges and its axis", () => {
+    const layers = ["Canalisation-EFS", "CanalisationEFS", "Canalisation-EU"];
+    expect(read(layers, [...edges("Canalisation-EFS", [0, 0], [6000, 0], 42.4), line("CanalisationEFS", 0, 0, 6000, 0), line("Canalisation-EU", 0, 3000, 10000, 3000)]))
+      .toMatchObject([{ network: "EFS", length: 6 }, { network: "EU", size: null, length: 10 }]);
+  });
+
   it("does not take the drawing of a component for a run, nor a hidden layer", () => {
     const blocks = [{ name: "VANNE", entities: [line("EFS", 0, 0, 300, 0), circle("EFS", 0, 0, 40)] }];
     const plan = drawing(["EFS", "EU"], [line("EFS", 0, 0, 2000, 0), line("EU", 0, 500, 1000, 500), insert("EFS", "VANNE", 500, 0)], { blocks });

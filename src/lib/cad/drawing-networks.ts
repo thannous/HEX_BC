@@ -43,6 +43,8 @@ const THINNEST = 0.005;
 const WIDEST = { tube: 0.7, duct: 2.5 } as const;
 /** What a line inside a bundle says of the sizes, beside an outer one. */
 const INNER = 0.1;
+/** The strokes that mark a riser are about as long as its pipe is wide. */
+const LONGEST_MARK = 0.5;
 /** An axis sits in the middle of its edges: how far from it at most. */
 const CENTRED = 0.0006;
 
@@ -130,10 +132,10 @@ export function cadNetworks(drawing: CadDrawing, options: CadMeasureOptions = {}
     }
   }
 
-  const read = [...groups.values()].map((group) => ({ kind: group.kind, ...runsOf(group) }));
-  // Where runs have edges and an axis, a layer without edges only marks risers.
+  const read = [...groups.values()].map((group) => ({ kind: group.kind, marks: group.segments.every(({ from, to }) => to - from < LONGEST_MARK), ...runsOf(group) }));
+  // Where runs have edges and an axis, a layer of short strokes only marks risers. A long line is a run, however it is drawn.
   const drawnByAxis = new Set(read.filter(({ axes }) => axes).map(({ kind }) => kind));
-  const runs = read.flatMap(({ kind, single, runs }) => (single && drawnByAxis.has(kind) ? [] : runs));
+  const runs = read.flatMap(({ kind, single, marks, runs }) => (single && marks && drawnByAxis.has(kind) ? [] : runs));
   const merged = new Map<string, CadRun>();
   for (const run of runs) {
     const key = [run.kind, fold(run.network), run.flexible, run.size].join("|"), known = merged.get(key);
@@ -261,7 +263,7 @@ function sideBySide(segments: readonly Segment[], widest: number): Pair[] {
   };
   for (const [way, list] of ways) {
     // Two lines a fraction of a degree apart meet their offsets at the centre of the plan only.
-    const reach = widest + TURN * Math.max(...list.map(({ from, to }) => Math.max(Math.abs(from), Math.abs(to))), 0);
+    const reach = widest + TURN * list.reduce((most, { from, to }) => Math.max(most, Math.abs(from), Math.abs(to)), 0);
     list.forEach((a, index) => {
       for (let at = index + 1; at < list.length && list[at].offset - a.offset <= reach; at += 1) compare(a, list[at]);
     });
