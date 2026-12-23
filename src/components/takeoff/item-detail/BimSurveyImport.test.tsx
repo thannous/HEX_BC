@@ -54,7 +54,7 @@ describe("a plan or a model of the dossier", () => {
     for (const field of ["Fichier Excel ou CSV", "Colonne de quantité", "Lien vers la vue Dalux (facultatif)", "Unité du dessin"]) expect(screen.queryByLabelText(field)).toBeNull();
 
     addFileToDossier.mockResolvedValueOnce({ ok: true, documentId: SURVEY, fileName: "Relevé BIM.csv" });
-    fireEvent.click(screen.getAllByRole("checkbox")[1]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Lavabo" }));
     fireEvent.click(screen.getByRole("button", { name: "Joindre le relevé et continuer" }));
     await waitFor(() => expect(onImport).toHaveBeenCalledWith({ quantity: 2, unit: "u", note: `Relevé BIM · ${SURVEY}` }));
     const joined = await (addFileToDossier.mock.calls[0][1] as File).text();
@@ -66,8 +66,28 @@ describe("a plan or a model of the dossier", () => {
     await open("Alimentation EF", "ml");
     await screen.findByRole("table");
     expect(rows()).toEqual(["Canalisation · EF Ø25 · Ø 25 mm · 6", "Canalisation · EC Ø25 · Ø 25 mm · 4"]);
+    expect(screen.getByRole("columnheader", { name: "Quantité (ml)" })).toBeVisible();
+    expect(screen.getByText(/^Sans raccords ni verticales/)).toBeVisible();
+    // Two searches add up, and the whole row is the control.
+    fireEvent.click(screen.getByText("EF Ø25"));
+    fireEvent.change(screen.getByLabelText("Filtrer les lignes"), { target: { value: "EC" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sélectionner les lignes filtrées" }));
+    expect(screen.getByText(/^Sélection · 2 lignes · 10/)).toBeVisible();
     fireEvent.change(screen.getByLabelText("Unité du dessin"), { target: { value: "0.01" } });
     await waitFor(() => expect(rows()[0]).toContain(" · 60"));
+  });
+
+  it("asks for the unit of a plan only where metres are wanted", async () => {
+    const unknown = { ...PLAN, header: [[9, "$ACADVER"], [1, "AC1027"]] } satisfies DxfFixture;
+    drawing(unknown);
+    await open("Alimentation EF", "ml");
+    expect(screen.getByText(/^Unité inconnue/)).toBeVisible();
+    expect(screen.queryByText(/^Aucune quantité/)).toBeNull();
+    cleanup();
+    await open("Radiateurs", "u");
+    expect(screen.getByText("Fichier exploitable")).toBeVisible();
+    expect(screen.queryByText(/^Sans raccords/)).toBeNull();
+    expect(await screen.findByRole("table")).toBeVisible();
   });
 
   it("gives no line of a file read in part, nor in a unit it does not measure", async () => {

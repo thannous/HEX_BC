@@ -388,7 +388,7 @@ describe("IntakeCadPreview", () => {
     expect(screen.getByText("2 calques · 7 m de tracé")).toBeInTheDocument();
   });
 
-  it("lists in the large view the layers that draw something, with their lengths", async () => {
+  it("lists in the large view the layers that draw something, their lengths left to the networks read", async () => {
     const { dialog } = await enlarged();
     expect(dialog.getByRole("heading", { name: "Réseaux.dxf" })).toBeInTheDocument();
     expect(dialog.getByText("AutoCAD 2013 · 2 calques · 7 m de tracé")).toBeInTheDocument();
@@ -396,7 +396,7 @@ describe("IntakeCadPreview", () => {
     expect(dialog.getByRole("img", { name: "Plan Réseaux.dxf" })).toBeInTheDocument();
     const rows = within(dialog.getByRole("list", { name: "Calques" })).getAllByRole("listitem").map((row) => row.textContent);
     // By name; a layer the file turns off is listed, and counts for nothing until it is shown.
-    expect(rows).toEqual(["ARCHI", "EF4,5 m", "EU2,5 m"]);
+    expect(rows).toEqual(["ARCHI", "EF", "EU"]);
     expect(dialog.getByRole("checkbox", { name: /^EF/ })).toBeChecked();
     expect(dialog.getByRole("checkbox", { name: /^ARCHI/ })).not.toBeChecked();
     expect(dialog.getByText("Tracé").nextElementSibling).toHaveTextContent("7 m");
@@ -412,6 +412,10 @@ describe("IntakeCadPreview", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Tout afficher" }));
     expect(dialog.getByText("Tracé").nextElementSibling).toHaveTextContent("17 m");
     expect(dialog.getByRole("checkbox", { name: /^ARCHI/ })).toBeChecked();
+    expect(within(dialog.getByRole("list", { name: "Calques" })).getAllByRole("listitem")[0]).toHaveTextContent(/^ARCHI$/);
+    // Without a network to read, the layers are all there is to measure.
+    await userEvent.click(dialog.getByRole("checkbox", { name: /^EF/ }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: /^EU/ }));
     expect(within(dialog.getByRole("list", { name: "Calques" })).getAllByRole("listitem")[0]).toHaveTextContent("ARCHI10 m");
 
     await userEvent.click(dialog.getByRole("button", { name: "Comme dans le fichier" }));
@@ -458,7 +462,7 @@ describe("IntakeCadPreview", () => {
     const [blob, name] = vi.mocked(downloadBlob).mock.calls[0];
     expect(name).toBe("Réseaux - relevé.csv");
     expect((await blob.text()).replace(/^\uFEFF/, "").trim().split("\r\n")).toEqual([
-      "Désignation;Réseau;Taille;Quantité;Unité", "Canalisation;Glycol;Ø 42,4 mm;5;m", "Radiateur - 600x900;;;2;u",
+      "Désignation;Nature;Réseau;Taille;Quantité;Unité;Mesure", "Canalisation;;Glycol;Ø 42,4 mm;5;m;", "Radiateur - 600x900;;;;2;u;",
     ]);
   });
 

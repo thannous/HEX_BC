@@ -31,7 +31,7 @@ import type { CadDrawing } from "@/lib/cad/model";
 import type { CadOriginal } from "@/lib/cad/original";
 import type { CadPlot, CadPlotOptions } from "@/lib/cad/plot";
 import { CAD_PLOT_DENOMINATORS } from "@/lib/cad/plot-scales";
-import { drawingSurvey, surveyCsv } from "@/lib/cad/survey";
+import { DRAWING_RUNS_HINT, drawingSurvey, surveyCsv } from "@/lib/cad/survey";
 import { cadQuantitiesCsv, cadUsedLayers, measureCadDrawing, type CadLayerQuantity } from "@/lib/cad/quantities";
 import type { CadSummary } from "@/lib/cad/summary";
 import { buildCadScene, cadDisplayColor } from "@/lib/cad/view";
@@ -277,7 +277,7 @@ function CadDrawingView({
                 )}
               </section>
               {read && <CadObjects objects={read.objects} />}
-              {read && <CadRuns runs={read.runs} hint="Sans raccords ni verticales. Une gaine est donnée par sa largeur vue en plan." />}
+              {read && <CadRuns runs={read.runs} hint={DRAWING_RUNS_HINT} />}
 
               <section aria-labelledby="cad-layers-title">
                 <header>
@@ -300,9 +300,10 @@ function CadDrawingView({
                           />
                           <span className="document-cad-swatch" style={{ background: cadDisplayColor(layer.color) }} aria-hidden="true" />
                           <span className="document-cad-layer-name">{layer.name}</span>
-                          {row && row.length > 0 && <span className="document-cad-layer-length">{formatCadQuantity(row.length)} {unit}</span>}
+                          {/* A run is drawn by two edges and an axis: its layers would give it twice, then once more. */}
+                          {row && row.length > 0 && !read?.runs.length && <span className="document-cad-layer-length">{formatCadQuantity(row.length)} {unit}</span>}
                         </label>
-                        {detail && <p>{detail}</p>}
+                        {detail && !read?.runs.length && <p>{detail}</p>}
                       </li>
                     );
                   })}

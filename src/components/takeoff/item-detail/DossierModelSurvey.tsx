@@ -13,7 +13,7 @@ import type { IfcModel } from "@/lib/cad/ifc";
 import type { IfcIdentity } from "@/lib/cad/ifc-selection";
 import { cadUnitChoices, cadWarningMessages } from "@/lib/cad/messages";
 import type { CadDrawing } from "@/lib/cad/model";
-import { drawingSurvey, ifcSurvey, surveyVerdict, type CadSurvey } from "@/lib/cad/survey";
+import { DRAWING_RUNS_HINT, drawingSurvey, ifcSurvey, surveyVerdict, type CadSurvey } from "@/lib/cad/survey";
 import { bimSurveyUnitKey } from "@/lib/takeoff/bim-survey";
 import { modelSurveySheet } from "@/lib/takeoff/model-survey";
 
@@ -22,8 +22,13 @@ type Poste = { label: string; unit: string | null };
 /** Told the lines the poste can take, or null while there are none to choose from. Must be stable. */
 type OnSheet = (csv: string | null) => void;
 
+/** A count depends neither on the unit a plan is drawn in, nor on what its runs lack. */
+const isCounted = ({ unit }: Poste) => bimSurveyUnitKey(unit ?? "") === bimSurveyUnitKey("u");
+
 /** The quality of the file, then its lines for the poste: none of a file whose numbers are wrong. */
-function Survey({ survey, poste, warnings, onSheet }: { survey: CadSurvey; poste: Poste; warnings?: string[]; onSheet: OnSheet }) {
+function Survey({ survey, poste, warnings, hint, undecided, onSheet }: {
+  survey: CadSurvey; poste: Poste; warnings?: string[]; hint?: string; /** The plan still waits for its unit. */ undecided?: boolean; onSheet: OnSheet;
+}) {
   const { label, unit } = poste;
   const wrong = surveyVerdict(survey.checks).level === "stop";
   const sheet = useMemo(() => modelSurveySheet(survey, { label, unit }), [survey, label, unit]);
@@ -31,8 +36,9 @@ function Survey({ survey, poste, warnings, onSheet }: { survey: CadSurvey; poste
   useEffect(() => { onSheet(csv); return () => onSheet(null); }, [csv, onSheet]);
   return (
     <>
-      <CadQuality checks={survey.checks} warnings={warnings} />
-      {!wrong && sheet.lines === 0 && <p>{unit ? `Aucune quantité en ${unit} dans ce fichier.` : "Aucune quantité dans ce fichier."}</p>}
+      <CadQuality checks={isCounted(poste) ? survey.checks.filter((check) => check.about !== "metres") : survey.checks} warnings={warnings} />
+      {!wrong && !undecided && sheet.lines === 0 && <p>{unit ? `Aucune quantité en ${unit} dans ce fichier.` : "Aucune quantité dans ce fichier."}</p>}
+      {hint && csv && sheet.metres && <p className="text-sm text-muted-foreground">{hint}</p>}
     </>
   );
 }
@@ -46,14 +52,13 @@ function DrawingSurvey({ drawing, poste, onSheet }: { drawing: CadDrawing; poste
   const warnings = useMemo(() => cadWarningMessages(drawing.warnings), [drawing]);
   return (
     <>
-      {/* A count does not depend on the unit the plan is drawn in. */}
-      {(!poste.unit || bimSurveyUnitKey(poste.unit) !== bimSurveyUnitKey("u")) && <Field>
+      {!isCounted(poste) && <Field>
         <FieldLabel htmlFor={`${id}-unit`}>Unité du dessin</FieldLabel>
         <NativeSelect id={`${id}-unit`} value={unit} onChange={(event) => setUnit(event.target.value)}>
           {units.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
         </NativeSelect>
       </Field>}
-      <Survey survey={survey} poste={poste} warnings={warnings} onSheet={onSheet} />
+      <Survey survey={survey} poste={poste} warnings={warnings} hint={DRAWING_RUNS_HINT} undecided={metresPerUnit === null} onSheet={onSheet} />
     </>
   );
 }

@@ -14,7 +14,7 @@ const SURVEY = {
     { network: "Eau froide", nature: "Canalisation", size: "Ø 26,9 mm", length: 20, approximate: false },
   ],
 } satisfies Parameters<typeof modelSurveySheet>[0];
-const names = (label: string, unit: string | null) => modelSurveySheet(SURVEY, { label, unit }).csv.trim().split("\r\n").slice(1).map((line) => line.split(";").slice(0, 2).join(" ").trim());
+const names = (label: string, unit: string | null) => modelSurveySheet(SURVEY, { label, unit }).csv.trim().split("\r\n").slice(1).map((line) => line.split(";").slice(0, 3).join(" ").replace(/\s+/g, " ").trim());
 
 describe("modelSurveySheet", () => {
   it("keeps the lines in the poste's unit, the closest to its name first", () => {

@@ -83,7 +83,8 @@ export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, 
     const searchable = bimSurveySearchText(row.cells.join(" "));
     return terms.every(term => searchable.includes(term));
   }) ?? [];
-  const picked = filtered.filter(row => selected.has(row.number));
+  // What is chosen stays chosen while another search goes on.
+  const picked = (data?.rows ?? []).filter(row => selected.has(row.number));
   const total = totalBimSurvey(picked, columns, expectedUnit);
   const valid = filtered.filter(row => readBimSurveyValue(row, columns));
   const incomplete = sheet ? itemTemplateSheetIncomplete(sheet) : false;
@@ -180,6 +181,13 @@ export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, 
 
   const heading = (index: number) => data?.headings[index] || uiFill(uiText("Colonne {number}"), { number: index + 1 });
   // A plan has no network for its objects: a column empty from top to bottom is left out, as is the unit all its lines share.
+  const columnTitle = (index: number) => model && index === quantity && expectedUnit ? `${heading(index)} (${expectedUnit})` : heading(index);
+  const toggle = (number: number) => {
+    const next = new Set(selected);
+    if (!next.delete(number)) next.add(number);
+    setSelected(next);
+    setError("");
+  };
   const shownColumns = (data?.headings ?? []).flatMap((_, index) => !model || (data!.rows.some(row => row.cells[index]?.trim()) && !(index === unit && expectedUnit)) ? [index] : []);
   const pages = Math.ceil(filtered.length / ROWS_PER_PAGE);
   return (
@@ -275,12 +283,12 @@ export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, 
             <Field>
               <FieldLabel htmlFor={`${id}-filter`}>Filtrer les lignes</FieldLabel>
               <Input id={`${id}-filter`} name="filter" type="search" value={search}
-                onChange={event => { setSearch(event.target.value); resetSelection(); }} />
+                onChange={event => { setSearch(event.target.value); setPage(0); }} />
             </Field>
           </search>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="outline" disabled={!canSelect || valid.length === 0}
-              onClick={() => { setSelected(new Set(valid.map(row => row.number))); setError(""); }}>Sélectionner les lignes filtrées</Button>
+              onClick={() => { setSelected(new Set([...selected, ...valid.map(row => row.number)])); setError(""); }}>Sélectionner les lignes filtrées</Button>
             <Button type="button" size="sm" variant="outline" disabled={!selected.size} onClick={resetSelection}>Vider la sélection</Button>
           </div>
           {canSelect && valid.length < filtered.length && <p className="text-muted-foreground">
@@ -289,21 +297,20 @@ export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, 
           {filtered.length ? <RegisterTableScroll label={uiText("Lignes du relevé")} className="max-h-80 overflow-y-auto">
             <table className="register-table min-w-max w-full">
               <thead className="sticky top-0 z-10 bg-surface"><tr>
-                <th scope="col">Ligne</th>
-                {shownColumns.map(index => <th scope="col" key={index}>{heading(index)}</th>)}
+                <th scope="col">{model ? <span className="sr-only">Choisir</span> : "Ligne"}</th>
+                {shownColumns.map(index => <th scope="col" key={index}>{columnTitle(index)}</th>)}
               </tr></thead>
               <tbody>{filtered.slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE).map(row => {
                 const value = canSelect && readBimSurveyValue(row, columns);
-                return <tr key={row.number}>
-                  <th scope="row"><label className="inline-flex min-w-14 items-center gap-2 p-1 font-normal">
-                    <input type="checkbox" name="row" aria-label={uiFill(uiText("Ligne {number}"), { number: row.number })}
-                      checked={selected.has(row.number)} disabled={!value} onChange={event => {
-                        const next = new Set(selected);
-                        if (event.target.checked) next.add(row.number); else next.delete(row.number);
-                        setSelected(next);
-                        setError("");
-                      }} />
-                    {row.number}
+                // The checkbox stays the control; the whole row is there for the finger.
+                return <tr key={row.number} className={value ? "cursor-pointer" : undefined} onClick={event => {
+                  if (value && !saving && !(event.target as Element).closest("label")) toggle(row.number);
+                }}>
+                  <th scope="row"><label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-2 p-1 font-normal">
+                    <input type="checkbox" name="row" className="size-5 accent-primary"
+                      aria-label={model ? row.cells.slice(0, quantity).filter(Boolean).join(" · ") : uiFill(uiText("Ligne {number}"), { number: row.number })}
+                      checked={selected.has(row.number)} disabled={!value} onChange={() => toggle(row.number)} />
+                    {!model && row.number}
                   </label></th>
                   {shownColumns.map(index => <td key={index} className="max-w-64 whitespace-normal break-words">{row.cells[index] || "—"}</td>)}
                 </tr>;
@@ -315,17 +322,19 @@ export function BimSurveyImport({ projectId, posteLabel, expectedUnit, titleId, 
             <span>{page + 1} / {pages}</span>
             <Button type="button" size="sm" variant="outline" disabled={page + 1 === pages} onClick={() => setPage(page + 1)}>Suivant</Button>
           </nav>}
-          <p role="status" className="text-sm">
-            {uiFill(uiText("Sélection · {count} lignes"), { count: picked.length })}
-            {total.error ? picked.length > 0 && ` · ${message(total.error)}` : ` · ${formatEntryQuantity(total.quantity, total.unit)}`}
-          </p>
         </>}
       </fieldset>
-      {error && <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{error}</p>}
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={saving} onClick={onBack}>{surveyOnly ? "Annuler" : "Retour à la saisie"}</Button>
-        {loaded && !incomplete && <Button type="submit" loading={saving} disabled={saving || reading}>Joindre le relevé et continuer</Button>}
-      </DialogFooter>
+      <div className="sticky -bottom-6 z-10 -mb-6 space-y-2 border-t border-border bg-surface pt-2 pb-6">
+        {loaded && data && <p role="status" className="text-sm">
+          {uiFill(uiText(picked.length > 1 ? "Sélection · {count} lignes" : "Sélection · {count} ligne"), { count: picked.length })}
+          {total.error ? picked.length > 0 && ` · ${message(total.error)}` : ` · ${formatEntryQuantity(total.quantity, total.unit)}`}
+        </p>}
+        {error && <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{error}</p>}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={saving} onClick={onBack}>{surveyOnly ? "Annuler" : "Retour à la saisie"}</Button>
+          {loaded && !incomplete && <Button type="submit" loading={saving} disabled={saving || reading}>Joindre le relevé et continuer</Button>}
+        </DialogFooter>
+      </div>
     </form>
   );
 }

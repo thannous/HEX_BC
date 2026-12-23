@@ -84,10 +84,13 @@ const normalize = (text: string) => stripAccents(text.toLowerCase()).trim();
 
 function tally(model: IfcModel) {
   const items = model.networks?.items ?? [];
-  const totals = items.map((item, index) => ({ item, index, count: 0, length: 0, lengths: 0, approximate: 0 }));
+  const totals = items.map((item, index) => ({ item, index, count: 0, runs: { count: 0, length: 0, lengths: 0, approximate: 0 } }));
   for (const row of model.rows) {
     const total = totals[row.network ?? -1];
-    if (total) for (const field of ["count", "length", "lengths", "approximate"] as const) total[field] += row[field];
+    if (!total) continue;
+    total.count += row.count;
+    // The metres of a network are those of its pipes and ducts, not of a wall: the same as under « Réseaux ».
+    if (/Segment$/.test(model.classes[row.cls] ?? "")) for (const field of ["count", "length", "lengths", "approximate"] as const) total.runs[field] += row[field];
   }
   return totals.sort((a, b) => Number(a.item.kind === "system") - Number(b.item.kind === "system")
     || byDisplayName(a.item.name, b.item.name));
@@ -149,7 +152,7 @@ export function IntakeIfcNetworks({ model, choice }: { model: IfcModel; choice: 
                 <label>
                   <input type="checkbox" checked={kept[index]} onChange={event => toggle(index, event.target.checked)} />
                   <span>{name}<small>{source}</small></span>
-                  <span>{row.count.toLocaleString("fr-FR")} élément{row.count > 1 ? "s" : ""}<small>{ifcLengthLabel(row) || "Longueur inconnue"}</small></span>
+                  <span>{row.count.toLocaleString("fr-FR")} élément{row.count > 1 ? "s" : ""}{row.runs.count > 0 && <small>{ifcLengthLabel(row.runs) || "Longueur inconnue"}</small>}</span>
                 </label>
               </li>;
             })}

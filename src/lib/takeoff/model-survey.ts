@@ -13,7 +13,7 @@ const wordsOf = (text: string) => bimSurveySearchText(text).split(" ")
   .filter((word) => word.length > 1 && !EMPTY.has(word))
   .map((word) => (word.length > 3 ? word.replace(/[sx]$/, "") : word));
 
-export function modelSurveySheet(survey: Pick<CadSurvey, "objects" | "runs">, poste: { label: string; unit: string | null }): { csv: string; lines: number } {
+export function modelSurveySheet(survey: Pick<CadSurvey, "objects" | "runs">, poste: { label: string; unit: string | null }): { csv: string; lines: number; metres: boolean } {
   const wanted = new Set(wordsOf(poste.label)), unit = poste.unit?.trim() ? bimSurveyUnitKey(poste.unit) : null;
   // A word half the lines share, « acier », says less than one a single line has, « radiateur ».
   const closest = <T>(rows: readonly T[], textOf: (row: T) => string) => {
@@ -25,5 +25,5 @@ export function modelSurveySheet(survey: Pick<CadSurvey, "objects" | "runs">, po
   };
   const runs = unit === null || unit === bimSurveyUnitKey("m") ? closest(survey.runs, ({ network, nature, size }) => `${network} ${nature} ${size}`) : [];
   const objects = unit === null || unit === bimSurveyUnitKey("u") ? closest(survey.objects, ({ name, nature }) => `${name} ${nature}`) : [];
-  return { csv: surveyCsv({ runs, objects }), lines: runs.length + objects.length };
+  return { csv: surveyCsv({ runs, objects }), lines: runs.length + objects.length, metres: runs.length > 0 };
 }
