@@ -27,8 +27,11 @@ export const OBJECT_MERGE = {
   knownMarkM: 0.3,
 } as const;
 
-/** Kinds drawn one under the other: both are real, nobody is asked. */
-const STACKED: ReadonlyArray<readonly [under: string, over: string]> = [["chauffe-eau", "evier"], ["chauffe-eau", "lavabo"]];
+/** Kinds drawn one on the other: both are real, nobody is asked. A small stop valve is drawn on the appliance it feeds. */
+const STACKED: ReadonlyArray<readonly [under: string, over: string]> = [
+  ["chauffe-eau", "evier"], ["chauffe-eau", "lavabo"],
+  ...["wc", "urinoir", "lavabo", "evier", "douche"].map((appliance) => [appliance, "petit-robinet-arret"] as const),
+];
 const stacked = (a: string, b: string) => STACKED.some(([under, over]) => (a === under && b === over) || (b === under && a === over));
 
 /** Why an object is asked and not proposed. */
