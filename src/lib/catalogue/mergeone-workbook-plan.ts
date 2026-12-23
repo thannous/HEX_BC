@@ -219,7 +219,7 @@ const displayYesNo = (value: boolean) => (value ? YES : NO);
 // Reading a line.
 // ---------------------------------------------------------------------------------------------------------------
 
-class LineReader<Key extends string> {
+export class LineReader<Key extends string> {
   readonly errors: string[] = [];
 
   constructor(
@@ -324,7 +324,7 @@ class LineReader<Key extends string> {
 
 type FieldDiff = { header: string; before: string; after: string };
 
-function diffFields(fields: FieldDiff[]): MergeOneFieldChange[] {
+export function diffFields(fields: FieldDiff[]): MergeOneFieldChange[] {
   return fields
     .filter((field) => field.before !== field.after)
     .map((field) => ({ field: field.header, before: field.before, after: field.after }));
@@ -347,7 +347,7 @@ const header = <Key extends string>(columns: readonly MergeOneColumn<Key>[], key
 // Articles.
 // ---------------------------------------------------------------------------------------------------------------
 
-const NOT_IN_COMPANY = "Cet ID MergeOne n’existe pas dans votre entreprise : rien n’est écrit pour cette ligne.";
+export const NOT_IN_COMPANY = "Cet ID MergeOne n’existe pas dans votre entreprise : rien n’est écrit pour cette ligne.";
 
 /** `supply_type_id`: the article's family after the import, which a kit line linked to it takes. */
 type ArticleOutcome = {
