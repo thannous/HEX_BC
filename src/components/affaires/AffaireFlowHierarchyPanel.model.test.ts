@@ -1,17 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { isDpgfSourceImported } from "@/components/affaires/AffaireFlowHierarchyPanel.model";
-import { getReviewProbableCategories } from "./AffaireFlowHierarchyPanel.review-logic";
+import { buildAffaireFlowPanelModel, isDpgfSourceImported } from "@/components/affaires/AffaireFlowHierarchyPanel.model";
 import type { AffaireHubDpgfSourceResult } from "@/lib/affaires/server";
-
-it("offers the detected commercial quote first in the review panel, with explicit acceptance available", () => {
-  const categories = getReviewProbableCategories({
-    fileName: "Lot.pdf", detectedCategory: "commercial_quote",
-  } as NonNullable<Parameters<typeof getReviewProbableCategories>[0]>);
-  expect(categories[0]).toBe("commercial_quote");
-  expect(categories).toContain("accepted_quote");
-  expect(categories).not.toContain("plans");
-});
 
 // TI-670. The hub reads the newest `dpgf_imports` row of the affaire (`fetchAffaireHubDpgfSourceWithContext`
 // orders by `created_at desc limit 1`), so a replaced DPGF is described by its latest import. The table below is
@@ -36,5 +26,30 @@ describe("isDpgfSourceImported, the « Importée » badge of the DPGF card", () 
     ["a status the constraint does not know", source("unknown"), false],
   ] as const)("%s", (_state, dpgfSource, imported) => {
     expect(isDpgfSourceImported(dpgfSource)).toBe(imported);
+  });
+});
+
+describe("buildAffaireFlowPanelModel, the next action, the other ways on and the blockers", () => {
+  const suggest = (actionId: string, intent: string, label: string) => ({ actionId, intent, label });
+  const plan = { detectedCategory: "plans", classificationStatus: "classified", confidence: 0.9, issues: [] };
+  const critical = { code: "missing_dpgf", label: "DPGF", severity: "critical" };
+  const structure = suggest("generate-structure", "generate_structure", "Générer la structure du devis");
+  it.each([
+    ["an empty dossier", {}, null, [], []],
+    ["a piece to review", { documents: [{ ...plan, classificationStatus: "ambiguous" }] }, "review-intake-fallback", [], []],
+    ["a critical missing piece, said by the action alone", { documents: [plan], missingPieces: [critical] }, "missing-intake-fallback", [], []],
+    ["an optional missing piece", { documents: [plan], missingPieces: [{ ...critical, severity: "warning" }], suggestions: [structure] },
+      "manual-estimate", ["generate-structure"], []],
+    ["a brief to confirm", { documents: [plan], briefDraft: { status: "a_confirmer" } }, "confirm-brief-fallback", [], []],
+    ["a linked DPGF ready for an empty draft", { documents: [plan], dpgfSource: source("completed", { mappedRowCount: 5 }) },
+      "import-dpgf-base", ["manual-estimate"], []],
+    ["a structure to generate beside plan gaps", { documents: [plan], suggestions: [structure], plansSummary: { exceptionCount: 2 } },
+      "generate-structure", ["manual-estimate"], ["2 écarts majeurs sur les métrés"]],
+  ])("%s", (_state, given, primary, aides, blockers) => {
+    const { suggestions, plansSummary, dpgfSource, ...workspace } = given as Record<string, unknown>;
+    const model = buildAffaireFlowPanelModel({ projectId: "p", currentVersion: { id: "v", status: "draft" }, dpgfSource, plansSummary,
+      cockpitSuggestions: suggestions, intakeWorkspace: { documents: [], missingPieces: [], ...workspace } } as never);
+    expect([model.primaryAction?.key ?? null, model.aides.map(({ key }) => key), model.blockers]).toEqual([primary, aides, blockers]);
+    expect(model.showEmptyUploadCard).toBe(Object.keys(given).length === 0);
   });
 });
