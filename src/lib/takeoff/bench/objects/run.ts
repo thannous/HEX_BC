@@ -124,7 +124,9 @@ async function renderBook(root: string, truth: ObjectTruthFile): Promise<BookExa
     const pdf = await readPdf(root, document, own ? truth.sha256 : sha256!);
     const size = await displayedPage(pdf, page);
     const pictures = indices.map((index) => ({ picture: examplePicture(normal(truth.book[index].box, size), denominatorOf(truth.book[index].scale ?? truth.scale), size) }));
-    const { images } = await drawPictures(pdf, page, pictures, own && page === truth.page ? pageBoxes(truth.masks) : []);
+    const { images, droppedImages } = await drawPictures(pdf, page, pictures, own && page === truth.page ? pageBoxes(truth.masks) : []);
+    // An example without its scan would teach every zone a wrong drawing.
+    if (droppedImages > 0) throw new Error(`${document}, page ${page}: an image of the page could not be drawn, its examples cannot be used.`);
     indices.forEach((index, i) => { examples[index] = { sentence: truth.book[index].sentence, data: images[i].data, width: images[i].width, height: images[i].height }; });
   }
   return examples;

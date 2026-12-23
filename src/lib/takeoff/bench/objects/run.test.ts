@@ -165,6 +165,10 @@ describe("what a reading would send", () => {
     expect(estimate).toMatchObject({ zones: 0, ceilingNanoUsd: 0 });
     const { levels, zones } = scoreReading((await loadObjectTruth(dataset, "scan")).truth, "ref", file);
     expect([zones.unread.length, levels["0.5"].total.missed, levels["0.5"].total.missed_unread]).toEqual([6, 1, 1]);
+
+    // Nor does it give an example.
+    await writeFile(path.join(dataset, "truth", "objects", "scan.json"), JSON.stringify({ ...scan, book: [{ kind: "wc", document: "scan", page: 1, box: [280, 280, 320, 320], sentence: "cuvette" }] }));
+    await expect(prepareSheet(dataset, "scan", path.join(dataset, "with-example"))).rejects.toThrow(/could not be drawn/);
   });
 
   it("measures the displayed page the reference's positions are given in", { timeout: 60_000 }, async () => {
