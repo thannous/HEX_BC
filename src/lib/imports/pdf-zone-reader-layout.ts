@@ -150,7 +150,7 @@ function cellIssue(text: string, column: Column, tokens: ZoneToken[], height: nu
     }
     if (column.role === "unit" && !UNIT.test(text.replace(/\.$/, ""))) return "invalid-value";
   }
-  if (tokens.some(({ confidence }) => confidence !== undefined && confidence < (isNumeric(column) ? 0.93 : 0.8))) {
+  if (tokens.some(({ confidence }) => confidence !== undefined && confidence < (isNumeric(column) ? 0.93 : 0.85))) {
     return "low-confidence";
   }
 }

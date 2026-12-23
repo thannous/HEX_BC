@@ -39,15 +39,15 @@ async function readTrace(candidate) {
 
 try {
   if (!process.argv[2]) {
-    const { OCR_MODEL_ASSETS, OCR_MODEL_DIRECTORY } = createRequire(import.meta.url)("../src/lib/imports/pdf-zone-reader-ocr-models.ts");
+    const { assets, directory } = createRequire(import.meta.url)("../src/lib/imports/pdf-zone-reader-ocr-models.ts").OCR_MODELS["v5-latin"];
     for (const name of ["next-server", "next-minimal-server"]) {
       await readTrace(path.resolve(root, distDir, name + ".js.nft.json"));
     }
     const appDirectory = path.resolve(root, distDir, "server/app");
     const locator = path.join(appDirectory, "api/affaires/[projectId]/takeoff/count-marks/locate/route.js.nft.json");
     const locatorFiles = await readTrace(locator);
-    for (const [name] of Object.values(OCR_MODEL_ASSETS)) {
-      assert(locatorFiles.has(path.join(root, "public", OCR_MODEL_DIRECTORY, name)), `Locator omits OCR model ${name}`);
+    for (const [name] of Object.values(assets)) {
+      assert(locatorFiles.has(path.join(root, "public", directory, name)), `Locator omits OCR model ${name}`);
     }
     for (const name of [
       "src/lib/takeoff/count-mark-label-ocr-child.mjs",

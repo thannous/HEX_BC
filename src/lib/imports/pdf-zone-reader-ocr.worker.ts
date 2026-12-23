@@ -4,19 +4,20 @@
 // blobs were published under Apache-2.0 at 84c7f48e458f6cd74f694e3a970dd011c73a8f2e.
 // The adaptation uses that grant.
 // Copyright 2026 Kentucky AI and the OpenTakeoff contributors.
-// MergeOne changes: fixed same-origin Latin models, one selection per worker and
+// MergeOne changes: fixed same-origin models, one selection per worker and
 // cell positions rather than joined text lines.
-import type { OcrReply, ZoneRaster } from "./pdf-zone-reader-ocr";
+import type { OcrReply, OcrRequest, ZoneRaster } from "./pdf-zone-reader-ocr";
 import type { ZoneToken } from "./pdf-zone-reader-layout";
 import { inkToGray } from "./pdf-zone-reader-ocr-ink";
-import { OCR_MODEL_ASSETS, OCR_MODEL_DIRECTORY } from "./pdf-zone-reader-ocr-models";
+import { cutTextMap } from "./pdf-zone-reader-ocr-map";
+import { OCR_BOX_PADDING, OCR_MODELS, type OcrModelName } from "./pdf-zone-reader-ocr-models";
 
-const MODEL_BASE = "/" + OCR_MODEL_DIRECTORY;
 const OCR_MAX_SIDE = 4096;
-const MODEL_ASSETS = OCR_MODEL_ASSETS;
 
-async function readModel([file, size, expected]: (typeof MODEL_ASSETS)[keyof typeof MODEL_ASSETS]) {
-  const response = await fetch(new URL(MODEL_BASE + file, self.location.origin), {
+async function readModel(name: OcrModelName, part: "detection" | "recognition" | "charactersDictionary") {
+  const { directory, assets } = OCR_MODELS[name];
+  const [file, size, expected] = assets[part];
+  const response = await fetch(new URL("/" + directory + file, self.location.origin), {
     mode: "same-origin", redirect: "error", credentials: "omit",
   });
   if (!response.ok) throw new Error(`Le modèle OCR est indisponible (${response.status}).`);
@@ -35,10 +36,10 @@ function makeCanvas({ width, height, rgba }: ZoneRaster) {
   return canvas;
 }
 
-async function recognize(raster: ZoneRaster): Promise<ZoneToken[]> {
+async function recognize({ model, ...raster }: OcrRequest): Promise<ZoneToken[]> {
   const [{ env }, detection, recognition, charactersDictionary] = await Promise.all([
-    import("onnxruntime-web"), readModel(MODEL_ASSETS.detection), readModel(MODEL_ASSETS.recognition),
-    readModel(MODEL_ASSETS.charactersDictionary),
+    import("onnxruntime-web"), readModel(model, "detection"), readModel(model, "recognition"),
+    readModel(model, "charactersDictionary"),
   ]);
   // ppu assigns a CDN default on import if wasmPaths has not already been set.
   env.wasm.wasmPaths = {
@@ -53,6 +54,8 @@ async function recognize(raster: ZoneRaster): Promise<ZoneToken[]> {
   class ZoneOcr extends PaddleOcrService {
     async readInkInOriginalBoxes(original: OffscreenCanvas, ink: OffscreenCanvas) {
       if (!this.detector || !this.recognitor) throw new Error("Le lecteur OCR n’est pas initialisé.");
+      const { textThreshold } = OCR_MODELS[model];
+      if (textThreshold !== undefined) cutTextMap(this.detector, textThreshold);
       const boxes = await this.detector.run(original);
       return this.recognitor.run(ink, boxes, this.options.recognition?.charactersDictionary, "per-box", {
         minimumConfidence: 0.4, recBatchSize: 1,
@@ -61,7 +64,7 @@ async function recognize(raster: ZoneRaster): Promise<ZoneToken[]> {
   }
   const service = new ZoneOcr({
     model: { detection, recognition, charactersDictionary },
-    detection: { paddingVertical: 0.4, paddingHorizontal: 0.6, maxSideLength: OCR_MAX_SIDE },
+    detection: { ...OCR_BOX_PADDING, maxSideLength: OCR_MAX_SIDE },
     recognition: { charactersDictionary: [], maxCropSourceSideLength: OCR_MAX_SIDE, strategy: "per-box", recBatchSize: 1 },
     session: { logSeverityLevel: 3, executionProviders: ["wasm"] },
   });
@@ -82,7 +85,7 @@ async function recognize(raster: ZoneRaster): Promise<ZoneToken[]> {
   }
 }
 
-self.onmessage = ({ data }: MessageEvent<ZoneRaster>) => {
+self.onmessage = ({ data }: MessageEvent<OcrRequest>) => {
   void recognize(data).then(
     (tokens) => self.postMessage({ tokens } satisfies OcrReply),
     (error: unknown) => self.postMessage({ error: error instanceof Error ? error.message : "Erreur OCR." } satisfies OcrReply),

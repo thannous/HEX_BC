@@ -55,6 +55,12 @@ describe("PDF DPGF selection", () => {
       uncertainCells: [{ row: 0, column: 3, reason: "boundary", text: "1 234,56" }] });
   });
 
+  it.each([[0.84, [{ row: 0, column: 1, reason: "low-confidence", text: "Évacuation" }]], [0.86, undefined]])(
+    "asks to check a designation read at %d, below 0.85", (confidence, uncertainCells) => {
+      const tokens = positionedRows([headings, measuredRows[0]]).map((token) => ({ ...token, confidence: token.str === "Évacuation" ? confidence : 1 }));
+      expect(readDpgfZoneTable(tokens, { left: 0, right: 620 })).toEqual({ headers: headings, rows: [measuredRows[0]], ...(uncertainCells && { uncertainCells }) });
+    });
+
   it("quarantines a currency in a quantity cell and identifies a low-confidence price", () => {
     const body = ["2", "Ventilation", "ml", "120 €", "321,09", "654,32"];
     const tokens = positionedRows([headings, body]).map((token) => ({ ...token, confidence: token.str === "321,09" ? 0.81 : 1 }));

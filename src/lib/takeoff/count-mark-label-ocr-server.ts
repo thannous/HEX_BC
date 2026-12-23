@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
-import { OCR_MODEL_ASSETS, OCR_MODEL_DIRECTORY } from "@/lib/imports/pdf-zone-reader-ocr-models";
+import { OCR_MODELS } from "@/lib/imports/pdf-zone-reader-ocr-models";
 import {
   LABEL_OCR_TIMEOUT_MS_PER_PAGE, OCR_IMAGE_MAX_PAGE_SHARE, OCR_IMAGE_MIN_SIDE_PT, OCR_MAX_IMAGE_PIXELS, OCR_MIN_SOURCE_DPI, OCR_MIN_VISIBLE_SHARE, OCR_PAGE_MAX_IMAGES, OCR_RENDER_DPI,
   OCR_RENDER_MAX_PIXELS, OCR_RENDER_MAX_SIDE_PX, ocrPageTexts, type OcrText,
@@ -27,6 +27,7 @@ import type { Schematic } from "./count-mark-blocks";
 
 /** The crops are drawn within this time, or half of a longer page's; the reading gets the rest. */
 const CROP_TIMEOUT_MS = 15_000;
+const LABEL_OCR_MODEL = OCR_MODELS["v5-latin"];
 const LABEL_OCR_HEAP_MB = 1536;
 /**
  * The resident memory each program may reach. The crops of a real plan of 10 images (5 of 4960 × 3507 px) peak at 1.57 GB,
@@ -78,7 +79,7 @@ function runtime() {
     ocrUrl: file("ppu-paddle-ocr/web/index.js"),
     // Only the locator bundles these models (next.config.ts). Tracing a
     // computed folder under public would copy every locale and template.
-    modelRoot: join(/* turbopackIgnore: true */ process.cwd(), "public", OCR_MODEL_DIRECTORY),
+    modelRoot: join(/* turbopackIgnore: true */ process.cwd(), "public", LABEL_OCR_MODEL.directory),
     program: join(process.cwd(), "src/lib/takeoff/count-mark-label-ocr-child.mjs"),
   };
 }
@@ -230,7 +231,7 @@ export async function readPageImageWords(bytes: Uint8Array, page: number,
     const input = new TextEncoder().encode(crops.map((crop) => JSON.stringify(crop)).join("\n") + "\n");
     const read = readFor < CHILD_IMAGE_MINIMUM_MS ? { lines: [] as Line[], ended: "timeout" as const, detail: "read: no time left" }
       : await runProgram("read", { budgetMs: Math.max(0, readFor - CHILD_MARGIN_MS), imageMinimumMs: CHILD_IMAGE_MINIMUM_MS,
-        maxSidePx: OCR_RENDER_MAX_SIDE_PX, models: OCR_MODEL_ASSETS }, input,
+        maxSidePx: OCR_RENDER_MAX_SIDE_PX, models: LABEL_OCR_MODEL.assets }, input,
       { timeoutMs: Math.max(1, readFor), memoryBytes: memory.read });
     const images = read.lines.flatMap((line) => (line.kind === "image" ? [line.image] : []));
     const finished = read.lines.find((line) => line.kind === "done");

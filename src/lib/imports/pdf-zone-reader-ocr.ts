@@ -6,9 +6,11 @@
 import { AnnotationMode, type PDFPageProxy } from "pdfjs-dist";
 
 import type { ZoneToken } from "./pdf-zone-reader-layout";
+import { OCR_BOX_PADDING, type OcrModelName } from "./pdf-zone-reader-ocr-models";
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 export type ZoneRaster = { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> };
+export type OcrRequest = ZoneRaster & { model: OcrModelName };
 export type OcrReply = { tokens: ZoneToken[] } | { error: string };
 
 export class ZoneRasterTooLargeError extends Error {}
@@ -16,6 +18,8 @@ export class ZoneRasterTooLargeError extends Error {}
 const OCR_SCALE = 216 / 72;
 const OCR_MAX_SIDE = 4096;
 const OCR_MAX_PIXELS = 10_000_000;
+/** A dense A0 sheet takes about 40 s on a fast computer, and the first reading downloads up to 31 MB of models as well. */
+const OCR_TIMEOUT_MS = 180_000;
 
 async function rasterizeRegion(page: PDFPageProxy, region: Rect, signal?: AbortSignal, minZoom = 1.5): Promise<ZoneRaster & { zoom: number }> {
   signal?.throwIfAborted();
@@ -48,7 +52,7 @@ async function rasterizeRegion(page: PDFPageProxy, region: Rect, signal?: AbortS
   }
 }
 
-function recognize(raster: ZoneRaster, signal?: AbortSignal): Promise<ZoneToken[]> {
+function recognize(raster: ZoneRaster, model: OcrModelName, signal?: AbortSignal): Promise<ZoneToken[]> {
   signal?.throwIfAborted();
   const worker = new Worker(new URL("./pdf-zone-reader-ocr.worker.ts", import.meta.url), { type: "module" });
   return new Promise((resolve, reject) => {
@@ -58,7 +62,7 @@ function recognize(raster: ZoneRaster, signal?: AbortSignal): Promise<ZoneToken[
       signal?.removeEventListener("abort", cancelled);
     };
     const cancelled = () => { close(); reject(signal?.reason); };
-    const deadline = setTimeout(() => { close(); reject(new Error("Le délai de lecture locale a été dépassé.")); }, 60_000);
+    const deadline = setTimeout(() => { close(); reject(new Error("Le délai de lecture locale a été dépassé.")); }, OCR_TIMEOUT_MS);
     signal?.addEventListener("abort", cancelled, { once: true });
     worker.onmessage = ({ data }: MessageEvent<OcrReply>) => {
       close();
@@ -68,7 +72,7 @@ function recognize(raster: ZoneRaster, signal?: AbortSignal): Promise<ZoneToken[
     worker.onerror = (error) => { close(); reject(new Error(error.message || "Le lecteur local est indisponible.")); };
     worker.onmessageerror = () => { close(); reject(new Error("Réponse illisible du lecteur local.")); };
     try {
-      worker.postMessage(raster, [raster.rgba.buffer]);
+      worker.postMessage({ ...raster, model } satisfies OcrRequest, [raster.rgba.buffer]);
     } catch (error) {
       close();
       reject(error);
@@ -76,14 +80,25 @@ function recognize(raster: ZoneRaster, signal?: AbortSignal): Promise<ZoneToken[
   });
 }
 
+/**
+ * A word at its own width: with the recognizer's margins, neighbouring headings touch and amounts cross their column's edge.
+ * PP-OCRv6 writes most diameters with the empty set sign.
+ */
+function tableWord(token: ZoneToken): ZoneToken {
+  const { paddingHorizontal, paddingVertical } = OCR_BOX_PADDING;
+  const margin = Math.min(token.h * paddingHorizontal / (1 + 2 * paddingVertical), token.w / 3);
+  return { ...token, str: token.str.replaceAll("∅", "Ø"), x: token.x + margin, w: token.w - 2 * margin };
+}
+
 export async function readDpgfZoneImage(page: PDFPageProxy, region: Rect, signal?: AbortSignal) {
   const raster = await rasterizeRegion(page, region, signal);
-  return { width: raster.width, tokens: await recognize(raster, signal) };
+  const tokens = await recognize(raster, "v6-small", signal);
+  return { width: raster.width, tokens: tokens.map(tableWord) };
 }
 
 /** Large drawing titles can be read below 108 dpi. Keep the same memory and side limits as the table reader. */
 export async function readPlanSheetImage(page: PDFPageProxy, signal: AbortSignal) {
   const size = page.getViewport({ scale: 1 });
   const image = await rasterizeRegion(page, { left: 0, top: 0, right: size.width, bottom: size.height }, signal, 0.5);
-  return { width: image.width, height: image.height, zoom: image.zoom, tokens: await recognize(image, signal) };
+  return { width: image.width, height: image.height, zoom: image.zoom, tokens: await recognize(image, "v5-latin", signal) };
 }

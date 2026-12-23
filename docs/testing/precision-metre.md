@@ -184,7 +184,7 @@ pièce relit toute la page.
 | Donner à la page l’échelle de ses vues | Un détail agrandi dans une vue garde l’échelle de la vue : longueurs fausses, pour 2 pages gagnées sur 169 | Écarté |
 | Redresser une étiquette penchée avant de la lire en image | Diamètres lus : de 4 à 81 %, images propres, angle connu | Utile pour les scans |
 | Lire les lettres dessinées en contours | Copies propres de nos feuilles : 0 % sans textes, 91 % avec les lettres relues comme avec les vraies. 11 vraies pages françaises : 0 m avec diamètre, et des Ø inventés à la place de C, G, 5 ou 8 | Écarté tant que les plans français sans calques sont mal lus. L’écran demande le DWG |
-| PP-OCRv6 | Pas meilleur que le modèle actuel | Écarté |
+| PP-OCRv6 small pour lire un plan en image | Le premier essai le jugeait mal : `ppu-paddle-ocr` coupe à 0,002, le modèle demande 0,2. À ce seuil, sur 18 plans publics, 4 points de mots justes de plus que PP-OCRv5, autant de Ø lus 0, pour une durée × 1,5. Lire par zones à 200 dpi gagne 13 points | Fait pour les tableaux de prix (`imports/pdf-zone-reader-ocr-models.ts`). Pour les plans, les zones d’abord |
 | Entraîner un détecteur (RF-DETR) | Demande des plans annotés de plusieurs bureaux | Plus tard |
 | SAM 3 | Cherché par le nom : moins de la moitié des objets, dans un essai publié. Avec un exemple encadré, aucun essai sur des plans | Écarté par le nom |
 
