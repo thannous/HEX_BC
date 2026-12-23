@@ -31,8 +31,9 @@ const SHAFT_HEAD_RATIO = 1.5;
 /** Two barbs meet their shaft, and maybe a pipe: a point where more short strokes than this end is no arrow's. */
 const TIP_STROKES = 6;
 /**
- * An end is not free when a stroke that touches it, turned this far at least from the shaft, goes on past it by this much
- * (pt): the strokes of a head come back along the shaft.
+ * An end is not free when a stroke that touches it goes on past it by this much (pt), turned this far at least from the
+ * shaft, or straight on in its ink, past its head too: the strokes of a head come back along the shaft, or lie in the
+ * head, and the arrows of two networks may stand one after the other.
  */
 const PAST_MIN_PT = 5, PAST_ANGLE = Math.PI / 9;
 /** Arrows sharing one direction (within ARROW_ANGLE) and one length (within this share) that make it the sheet's symbol, apart from one another. */
@@ -150,14 +151,17 @@ export function riserArrowStrokes(model: PageModel, read: readonly number[], lab
     return undefined;
   };
 
-  /** Whether a stroke, of the shaft's ink only or of any, goes on past an end of a shaft: this end is not free. */
-  const goesOn = (id: number, end: Point, start: Point, own: boolean) => ink.near(end, 0.5).some((other) => {
-    const segment = ink.segments[other];
-    return read[other] !== id && (!own || inkAt(other) === inkOf(model.segmentStyle[id])) && distanceToSegment(end, segment) <= 0.5
-      && orientationGap(orientation(segment), orientation(at(id))) > PAST_ANGLE && endsOf(segment).some((far) => {
-        const past = distance(far, end), ahead = (far.x - end.x) * (end.x - start.x) + (far.y - end.y) * (end.y - start.y);
-        return past > PAST_MIN_PT && ahead > -0.1 * past * distance(start, end);
-      });
+  /** Whether a stroke, of the shaft's ink only or of any, goes on past an end of a shaft, and past its `heads`: this end is not free. */
+  const goesOn = (id: number, end: Point, start: Point, own: boolean, heads: readonly Head[] = []) => ink.near(end, 0.5).some((other) => {
+    const segment = ink.segments[other], turn = orientationGap(orientation(segment), orientation(at(id))), same = inkAt(other) === inkOf(model.segmentStyle[id]);
+    if (read[other] === id || (own && !same) || distanceToSegment(end, segment) > 0.5) return false;
+    return (turn > PAST_ANGLE || (same && turn < ARROW_ANGLE)) && endsOf(segment).some((far) => {
+      const past = distance(far, end), ahead = (far.x - end.x) * (end.x - start.x) + (far.y - end.y) * (end.y - start.y);
+      return past > PAST_MIN_PT && ahead > -0.1 * past * distance(start, end) && (turn > PAST_ANGLE || heads.every((head) => {
+        const { along, long } = inHead(head, far);
+        return along < -1 || along > long + 1;
+      }));
+    });
   });
 
   const names = labels.filter((block) => block.label.network !== null && block.glyphs.length === 1);
@@ -182,7 +186,7 @@ export function riserArrowStrokes(model: PageModel, read: readonly number[], lab
   for (const id of slants) {
     const segment = at(id), length = segmentLength(segment), angle = orientation(segment), [a, b] = endsOf(segment);
     const heads = length > ARROW_MAX_PT ? [] : [a, b].flatMap((end) => triangleAt(id, end) ?? barbsAt(id, end) ?? []);
-    if (heads.length > 0 ? !(goesOn(id, a, b, false) && goesOn(id, b, a, false)) : length <= ARROW_MAX_PT && (namedAt(id, a, b) || namedAt(id, b, a))) {
+    if (heads.length > 0 ? !(goesOn(id, a, b, false, heads) && goesOn(id, b, a, false, heads)) : length <= ARROW_MAX_PT && (namedAt(id, a, b) || namedAt(id, b, a))) {
       arrows.push({ id, middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, angle, length, heads });
     } else others.push({ angle, length });
   }

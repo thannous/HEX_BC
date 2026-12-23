@@ -12,6 +12,7 @@ import { riserArrowStrokes } from "@/lib/takeoff/vectors/riser-arrows";
 // - a pipe with its network written in its gaps (« — EF — ») is taken for a row of arrows;
 // - the slanted branches of a drain, their size written at their end, level or along them, or a flow arrow at their foot, are taken for arrows;
 // - the leg of a branch at 45°, whose pipe turns at its end, is taken for an arrow too, or an arrow that leaves a pipe's end for a leg;
+// - a branch drawn in two strokes, one straight after the other, loses the first where a flow arrow or its network stands;
 // - many strokes that meet at one point make the reading endless.
 
 type Point = [number, number];
@@ -131,6 +132,15 @@ describe("the slanted arrows of risers", () => {
         expect(totals.reduce((sum, [, , metres]) => sum + Number(metres), 0)).toBeGreaterThan(8.9);
       }
     });
+
+  it.each(["outline", "barbs", "strokes", "none"] as const)("keeps a slanted branch drawn in two strokes, one after the other, with a flow arrow (%s) or its network where they meet", (head) => {
+    for (const more of [6, 40]) {
+      const branches = FEET.flatMap((foot) => [...arrow(foot, head), { points: [onAxis(foot, 60, 30), onAxis(foot, 60, 30 + more)] }]);
+      const names = head === "none" ? FEET.map((foot) => text("EU", onAxis(foot, 60, 33, 5), 60)) : [];
+      const total = read([MAIN, ...branches], names).reduce((sum, [, , metres]) => sum + Number(metres), 0);
+      expect(total, `${more} pt`).toBeGreaterThan(5 + (FEET.length * (30 + more) * 5) / FIVE_M - 0.2);
+    }
+  });
 
   it("counts no arrow that leaves the end of a pipe: its own end is free", () => {
     for (const head of ["outline", "none"] as const) {
