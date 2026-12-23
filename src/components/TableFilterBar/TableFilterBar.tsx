@@ -60,35 +60,24 @@ export function TableFilterBar<T extends Record<string, unknown>>({
   );
 
   return (
-    <div className={`table-filter-bar ${hasFilters ? "table-filter-bar--has-filters" : ""}`}>
-      <div className="table-filter-bar__primary">
-        {search && (
-          <FilterSearch
-            value={searchValue}
-            onChange={setSearchValue}
-            placeholder={search.placeholder}
-            isPending={isSearchPending}
-          />
-        )}
+    <div className="table-filter-bar">
+      {search && (
+        <FilterSearch
+          value={searchValue}
+          onChange={setSearchValue}
+          placeholder={search.placeholder}
+          isPending={isSearchPending}
+        />
+      )}
 
-        {hasSort && (
-          <SortControl
-            options={sortOptions}
-            value={sortState}
-            onSortChange={setSort}
-            onDirectionToggle={toggleSortDirection}
-          />
-        )}
-      </div>
-
-        {hasFilters && (
-          <div className="table-filter-bar__filters">
-            {filters.map((filterConfig) => {
-              if (filterConfig.type === "date-range") {
-                return (
-                  <FilterDateRange
-                    key={filterConfig.key}
-                    config={filterConfig}
+      {hasFilters && (
+        <div className="table-filter-bar__filters">
+          {filters.map((filterConfig) => {
+            if (filterConfig.type === "date-range") {
+              return (
+                <FilterDateRange
+                  key={filterConfig.key}
+                  config={filterConfig}
                   value={(filterState[filterConfig.key] as DateRangeValue) ?? { from: "", to: "" }}
                   onChange={(value) => handleFilterChange(filterConfig.key, value)}
                   onClear={() => handleClearFilter(filterConfig.key)}
@@ -107,6 +96,15 @@ export function TableFilterBar<T extends Record<string, unknown>>({
             );
           })}
         </div>
+      )}
+
+      {hasSort && (
+        <SortControl
+          options={sortOptions}
+          value={sortState}
+          onSortChange={setSort}
+          onDirectionToggle={toggleSortDirection}
+        />
       )}
 
       {showResultCount && (

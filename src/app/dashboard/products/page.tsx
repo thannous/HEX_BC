@@ -727,7 +727,6 @@ export default function ProductsPage() {
             workbookHref="/dashboard/products/import-workbook" />
         : <>
       <ServerTableFilterBar
-        compact
         searchValue={searchInput}
         searchPlaceholder="Rechercher une référence, une matière, une nuance ou une dimension…"
         filterState={filterState}

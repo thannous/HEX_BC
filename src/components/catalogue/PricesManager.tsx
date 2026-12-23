@@ -477,7 +477,6 @@ export function PricesManager({
             workbookHref="/dashboard/products/import-workbook" />
         : <>
       <ServerTableFilterBar
-        compact
         searchValue={searchInput}
         searchPlaceholder="Rechercher un fournisseur, un article ou une référence fournisseur…"
         filterState={filterState}

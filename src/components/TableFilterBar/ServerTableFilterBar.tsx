@@ -26,7 +26,6 @@ type ServerTableFilterBarProps = {
   totalCount: number;
   resultCountLabel: string;
   totalInHeader?: boolean;
-  compact?: boolean;
   isPending?: boolean;
   onSearchChange: (value: string) => void;
   onFilterChange: (key: string, value: FilterValue) => void;
@@ -51,7 +50,6 @@ export function ServerTableFilterBar({
   totalCount,
   resultCountLabel,
   totalInHeader,
-  compact = false,
   isPending = false,
   onSearchChange,
   onFilterChange,
@@ -64,29 +62,13 @@ export function ServerTableFilterBar({
   );
 
   return (
-    <div
-      className={`table-filter-bar ${filters.length > 0 ? "table-filter-bar--has-filters" : ""} ${compact ? "table-filter-bar--compact" : ""}`}
-    >
-      <div className="table-filter-bar__primary">
-        <FilterSearch
-          value={searchValue}
-          onChange={onSearchChange}
-          placeholder={searchPlaceholder}
-          isPending={isPending}
-        />
-
-        {sortOptions.length > 0 ? (
-          <SortControl
-            options={sortOptions}
-            value={sortState}
-            onSortChange={onSortChange}
-            onDirectionToggle={() => {
-              if (!sortState) return;
-              onSortChange(sortState.key, sortState.direction === "asc" ? "desc" : "asc");
-            }}
-          />
-        ) : null}
-      </div>
+    <div className="table-filter-bar">
+      <FilterSearch
+        value={searchValue}
+        onChange={onSearchChange}
+        placeholder={searchPlaceholder}
+        isPending={isPending}
+      />
 
       {filters.length > 0 ? (
         <div className="table-filter-bar__filters">
@@ -115,6 +97,18 @@ export function ServerTableFilterBar({
             );
           })}
         </div>
+      ) : null}
+
+      {sortOptions.length > 0 ? (
+        <SortControl
+          options={sortOptions}
+          value={sortState}
+          onSortChange={onSortChange}
+          onDirectionToggle={() => {
+            if (!sortState) return;
+            onSortChange(sortState.key, sortState.direction === "asc" ? "desc" : "asc");
+          }}
+        />
       ) : null}
 
       <ResultCount

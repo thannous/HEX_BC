@@ -41,7 +41,7 @@ export function SortableHeader({
       <Button
         variant="ghost"
         size="xs"
-        className={cn("-mx-2 h-6 gap-1 px-2 font-medium", active ? "text-foreground" : "text-inherit")}
+        className={cn("-mx-2 h-6 gap-1 px-2 text-[length:inherit] font-medium tracking-[inherit] uppercase", active ? "text-foreground" : "text-inherit")}
         onClick={() => onSort(sortKey)}
       >
         {label}
