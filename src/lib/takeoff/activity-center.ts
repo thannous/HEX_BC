@@ -20,7 +20,7 @@ import type {
   TakeoffDispatchStatus,
 } from "@/lib/takeoff/types";
 import { toTakeoffAnalysisOutcome } from "@/lib/takeoff/completion-outcome";
-import { resolveTakeoffOperatorState, toTakeoffOperatorStateInput } from "@/lib/takeoff/operator-state";
+import { resolveTakeoffOperatorState, toProcessingStrategy, toProviderBatchState, toTakeoffOperatorStateInput } from "@/lib/takeoff/operator-state";
 import { readTakeoffExecution, toTakeoffResumeViewer } from "@/lib/takeoff/resume-viewer-server";
 import { resolveTakeoffVisibleJobStatus, takeoffCompletionFailureReason } from "@/lib/takeoff/visible-status";
 import { listJobsWithBlockingExceptions } from "@/lib/takeoff/review-exceptions-server";
@@ -635,21 +635,8 @@ export async function listActivityCenterJobs(
       row.id,
       resolveTakeoffVisibleJobStatus({
         status: row.status,
-        processingStrategy:
-          row.processing_strategy === "sync" || row.processing_strategy === "batch"
-            ? row.processing_strategy
-            : null,
-        providerBatchState:
-          row.provider_batch_state === "submitted" ||
-          row.provider_batch_state === "pending" ||
-          row.provider_batch_state === "running" ||
-          row.provider_batch_state === "succeeded" ||
-          row.provider_batch_state === "failed" ||
-          row.provider_batch_state === "cancelled" ||
-          row.provider_batch_state === "expired" ||
-          row.provider_batch_state === "unknown"
-            ? row.provider_batch_state
-            : null,
+        processingStrategy: toProcessingStrategy(row.processing_strategy),
+        providerBatchState: toProviderBatchState(row.provider_batch_state),
         exceptionCount: blockingExceptionJobIds.has(row.id) ? 1 : 0,
       }),
     ])
@@ -722,21 +709,8 @@ export async function listActivityCenterJobs(
       visibleStatusByJobId.get(row.id) ??
       resolveTakeoffVisibleJobStatus({
         status: row.status,
-        processingStrategy:
-          row.processing_strategy === "sync" || row.processing_strategy === "batch"
-            ? row.processing_strategy
-            : null,
-        providerBatchState:
-          row.provider_batch_state === "submitted" ||
-          row.provider_batch_state === "pending" ||
-          row.provider_batch_state === "running" ||
-          row.provider_batch_state === "succeeded" ||
-          row.provider_batch_state === "failed" ||
-          row.provider_batch_state === "cancelled" ||
-          row.provider_batch_state === "expired" ||
-          row.provider_batch_state === "unknown"
-            ? row.provider_batch_state
-            : null,
+        processingStrategy: toProcessingStrategy(row.processing_strategy),
+        providerBatchState: toProviderBatchState(row.provider_batch_state),
         exceptionCount: isEnrichable ? (exceptionMap.get(row.id) ?? 0) : null,
       });
     // The same policy as the job's detail and the retry command, from this row alone: no read per analysis.
@@ -756,21 +730,8 @@ export async function listActivityCenterJobs(
       lotLabel: resolvedSource?.lotLabel ?? null,
       planSetLabel: resolvedSource?.planSetLabel ?? null,
       levelLabel: getBusinessLevelLabel(row.level) as TakeoffActivityCenterJobRow["levelLabel"],
-      processingStrategy:
-        row.processing_strategy === "sync" || row.processing_strategy === "batch"
-          ? row.processing_strategy
-          : null,
-      providerBatchState:
-        row.provider_batch_state === "submitted" ||
-        row.provider_batch_state === "pending" ||
-        row.provider_batch_state === "running" ||
-        row.provider_batch_state === "succeeded" ||
-        row.provider_batch_state === "failed" ||
-        row.provider_batch_state === "cancelled" ||
-        row.provider_batch_state === "expired" ||
-        row.provider_batch_state === "unknown"
-          ? row.provider_batch_state
-          : null,
+      processingStrategy: toProcessingStrategy(row.processing_strategy),
+      providerBatchState: toProviderBatchState(row.provider_batch_state),
       providerBatchUpdatedAt: row.provider_batch_updated_at ?? null,
       providerReconcileDueAt: row.provider_reconcile_due_at ?? null,
       providerReconcileLeaseExpiresAt:
