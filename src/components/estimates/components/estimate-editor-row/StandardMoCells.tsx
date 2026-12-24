@@ -13,7 +13,7 @@ import {
 } from "@/lib/estimate-quality";
 import { type SpreadsheetCellProps, type SpreadsheetEditorProps } from "@/hooks/useSpreadsheetNavigation";
 import { DecimalDraftInput } from "@/components/estimates/components/estimate-editor-row/DecimalDraftInput";
-import { useEstimateV3IsActive, V3LaborHoursCellContent } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive, useEstimateV3IsFrozen, V3LaborHoursCellContent } from "@/components/estimates/v3/V3LineCells";
 import {
   type ColumnVisibilitySet,
   type EstimateItem,
@@ -77,7 +77,9 @@ export function StandardMoCells({
     (role) => role.id === item.labor_role_id
   );
   const kMoErrorId = useId();
-  const missingLaborRateMessage = getMissingLaborRateMessage(
+  // An issued version keeps the hourly rates of its issue: today's rate says nothing about it.
+  const isFrozen = useEstimateV3IsFrozen();
+  const missingLaborRateMessage = isFrozen ? null : getMissingLaborRateMessage(
     selectedLaborRole,
     item.h_mo
   );

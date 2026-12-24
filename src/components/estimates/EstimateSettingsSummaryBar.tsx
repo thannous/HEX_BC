@@ -211,6 +211,7 @@ export function EstimateSettingsSummaryBar({
   isExpert,
   onOpenSettings,
   v3Summary,
+  isFrozen = false,
   missingSupplyCostCount = 0,
 }: EstimateSettingsSummaryBarProps) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
@@ -261,7 +262,9 @@ export function EstimateSettingsSummaryBar({
           <V3SummaryItems summary={v3Summary} currency={currency} isExpert={isExpert} openSection={openSection} />
         ) : (
           <div className="estimate-summary-bar__items" role="status">
-            Aperçu du moteur de calcul 3 indisponible : vérifiez les saisies et le paramétrage.
+            {isFrozen
+              ? "Montants figés de ce devis indisponibles. Rechargez la page."
+              : "Aperçu du moteur de calcul 3 indisponible : vérifiez les saisies et le paramétrage."}
           </div>
         )
       ) : !derived ? (
