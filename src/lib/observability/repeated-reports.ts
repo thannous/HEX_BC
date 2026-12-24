@@ -18,7 +18,7 @@ const table = () => (globalThis as { [TABLE]?: Map<string, Sent> })[TABLE] ??= n
  */
 export async function reportRepeatedError(key: string, input: ReportErrorInput): Promise<void> {
   const sent = table();
-  const name = key.slice(0, 500);
+  const name = key.slice(0, 1_000);
   const last = sent.get(name);
   const now = Date.now();
   if (last && now - last.at < INTERVAL_MS) {

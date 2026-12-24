@@ -1,3 +1,4 @@
+import { errorChain, safeCause } from "@/lib/observability/error-details";
 import { keepAlive } from "@/lib/observability/error-reporter";
 import { reportRepeatedError } from "@/lib/observability/repeated-reports";
 
@@ -8,7 +9,7 @@ import { reportRepeatedError } from "@/lib/observability/repeated-reports";
  */
 const REFUSAL_CODES = new Set([
   "42501", "P0001", "P0002", "P0711", "23503", "23505", "23514", "40001", "40P01", "55P03", "55006",
-  "M0A01", "TKRMS", "PGRST116",
+  "M0A01", "TKRMS", "PGRST116", "PGRST103",
 ]);
 
 /**
@@ -19,11 +20,17 @@ const REFUSAL_CODES = new Set([
 const SHARED_CODES = new Set(["22003", "22023", "23502", "0A000", "54000", "55000"]);
 const OUR_MESSAGE = /^(?:\p{Lu}|[a-z0-9]+(?:_[a-z0-9]+)+$)/u;
 
+/** Raised by our functions under the code of a refusal, though something broke. */
+const OUR_FAILURES = new Set(["TAKEOFF_JOB_CREATION_AUDIT_FAILED"]);
+
 /** Failures whose message only names an object of the schema, never a value: a missing function, table or column. */
 const MISSING_OBJECT_CODES = new Set(["42883", "42P01", "42703", "PGRST202", "PGRST204", "PGRST205"]);
 
 /** Whether the database failed (a timeout, a missing function), as opposed to refusing. A code nobody foresaw: failed. */
 export function isDatabaseFailure({ code, message }: { code: string; message: string }): boolean {
+  if (OUR_FAILURES.has(message)) return true;
+  // A missing GRANT; row security and our own identifiers are refusals.
+  if (code === "42501" && message.startsWith("permission denied for ")) return true;
   if (REFUSAL_CODES.has(code) || /^PT4\d\d$/.test(code)) return false;
   if (SHARED_CODES.has(code)) return !OUR_MESSAGE.test(message);
   // A function may answer through PostgREST with a name of its own (ESTIMATE_DRAFT_BUSY).
@@ -40,6 +47,10 @@ export function isDatabaseFailure({ code, message }: { code: string; message: st
  *
  * The report names the call and its SQLSTATE. Never the filters, the message, the details or the hint, which may quote a
  * row; the message only for a missing object.
+ *
+ * Limit: what a SQL function catches and answers as something else cannot be seen here. `commit_estimate_batch` turns
+ * any unforeseen error into ESTIMATE_BATCH_INVALID_INPUT (often in a 200), and the bulk archive and delete of affaires
+ * into the outcome « failed » of one affaire. Only a migration can make them give the original SQLSTATE.
  */
 export const reportingFetch: typeof fetch = async (input, init) => {
   const { pathname } = new URL(input instanceof Request ? input.url : input);
@@ -51,22 +62,20 @@ export const reportingFetch: typeof fetch = async (input, init) => {
   try {
     response = await fetch(input, init);
   } catch (error) {
-    if (!retried && !isDeliberateStop(error)) keepAlive(report(call, { cause: causeOf(error) }));
+    if (!retried && !isDeliberateStop(error)) keepAlive(report(call, { cause: safeCause(error) ?? (error instanceof Error ? error.name : null) }));
     throw error;
   }
   if (!response.ok && !retried) keepAlive(reportAnswer(call, response.clone()));
   return response;
 };
 
-/** The person left (AbortError), or Next stopped a static rendering (its own errors carry a digest). */
+/**
+ * The person left (AbortError, or ResponseAborted from a route's `request.signal`), or Next stopped a static rendering
+ * (its own errors carry a digest). A deadline (TimeoutError) is a failure.
+ */
 export function isDeliberateStop(error: unknown) {
-  return typeof error === "object" && error !== null && (("name" in error && error.name === "AbortError") || "digest" in error);
-}
-
-/** « ECONNREFUSED », « TimeoutError »: a name, never a sentence. */
-function causeOf(error: unknown) {
-  const { name, cause } = (error ?? {}) as { name?: unknown; cause?: { code?: unknown } };
-  return [cause?.code, name].find((value) => typeof value === "string" && /^\w{1,64}$/.test(value)) ?? null;
+  return errorChain(error).some((link) => typeof link === "object" && link !== null &&
+    (("name" in link && (link.name === "AbortError" || link.name === "ResponseAborted")) || "digest" in link));
 }
 
 async function reportAnswer(call: string, response: Response) {
@@ -75,6 +84,8 @@ async function reportAnswer(call: string, response: Response) {
   if (!body && response.status < 500 && response.status !== 404) return;
   const code = typeof body?.code === "string" ? body.code : "";
   const message = typeof body?.message === "string" ? body.message : "";
+  // A signed-out request has the grants of nobody: PostgREST answers 401, and 403 to a member without a grant.
+  if (code === "42501" && response.status === 401) return;
   if (!isDatabaseFailure({ code, message })) return;
   await report(call, {
     sqlstate: /^[A-Z0-9]{5,8}$/.test(code) ? code : null,

@@ -4,6 +4,7 @@ import { createServer, request, type IncomingMessage, type ServerResponse } from
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { onRequestError } from "@/instrumentation";
 import { installProcessErrorHooks, reportErrorAndWait } from "@/lib/observability/error-reporter";
 
 async function withCollector(
@@ -97,6 +98,29 @@ describe("error reporting network boundary", () => {
     vi.stubEnv("ERROR_REPORTING_DSN", "");
     await reportErrorAndWait({ error: new Error(`fetch failed for ${key}`), source: "fixture" });
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(key);
+  });
+
+  // The portal's address opens a customer's quote; a search names a person.
+  it.each([
+    ["a message", new Error("Failed to parse URL from /portal/eyJhbGciOi.TOKEN.sig/expired?q=Jean%20Martin")],
+    ["the stack of a script in the page", Object.assign(new Error("x"), {
+      stack: "Error: x\n    at f (https://app.test/portal/TOKEN:1:234)\n    at g (/src/app/portal/[token]/page.tsx:3:1)\n    at h (/src/components/portal/Quote.tsx:9:2)" })],
+    ["a stack of Firefox", Object.assign(new Error("x"), { stack: "f@https://app.test/dashboard/catalogue?q=Jean%20Martin:1:2" })],
+  ])("never sends the address of the page, found in %s", async (_name, error) => {
+    vi.stubEnv("ERROR_REPORTING_DSN", "");
+    await reportErrorAndWait({ error, source: "app.global-error", context: { from: "https://app.test/portal/TOKEN?q=Jean" } });
+    const event = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(event).not.toMatch(/TOKEN|Jean/);
+    if (_name.includes("script")) expect(event).toContain("Quote.tsx:9:2");
+  });
+
+  it("names the page Next failed to render, never its address", async () => {
+    vi.stubEnv("ERROR_REPORTING_DSN", "");
+    await onRequestError(new Error("boom"), { path: "/portal/TOKEN?q=Jean", method: "GET", headers: {} },
+      { routerKind: "App Router", routePath: "/portal/[token]", routeType: "render", renderSource: "react-server-components", revalidateReason: undefined });
+    const event = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(event).toContain("/portal/[token]");
+    expect(event).not.toMatch(/TOKEN|Jean/);
   });
 
   it("delivers the original event to a healthy collector", async () => {

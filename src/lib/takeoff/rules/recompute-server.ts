@@ -28,6 +28,7 @@ import type { TakeoffFrameTransform, TakeoffRuleResult } from "@/lib/takeoff/rul
 import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import { StoredVectorItemGeometrySchema, VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import type { Database } from "@/types/database";
+import { detailsForLog } from "@/lib/observability/error-details";
 import { withQuantityLineGroups, type QuantityTargetLine, type QuantityLineLink } from "@/lib/takeoff/rules/quantity-line-groups";
 import { asRecord } from "@/lib/value-guards";
 import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
@@ -77,7 +78,7 @@ const ReadPlanRevisionSchema = takeoffPreparationSourceSchema.pick({
 }).strip();
 
 function failed(message: string, error: { message?: string } | null): never {
-  throw new Error(`${message} (${error?.message ?? "erreur inconnue"})`);
+  throw new Error(message, { cause: error ?? undefined });
 }
 
 async function readGeometries(supabase: ServiceClient, tenantId: string, jobIds: readonly string[]) {
@@ -623,7 +624,7 @@ export async function recomputeTakeoffRulesQuietly(input: TakeoffRuleRecomputeIn
     } catch (error) {
       console.error("takeoff.rules.recompute_failed", {
         tenant_id: input.tenantId, estimate_version_id: input.estimateVersionId, context: input.context, attempt,
-        message: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+        message: (error instanceof Error ? error.message : String(error)).slice(0, 500), causes: detailsForLog(error).slice(1),
       });
     }
   }

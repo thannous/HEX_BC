@@ -29,8 +29,6 @@ const boundaries = [
 it.each(boundaries)("reports once an error nobody foresaw, answered by %s", async (_name, answer) => {
   await answer(new TypeError("x is undefined"));
   expect(reports()).toEqual([expect.objectContaining({ source: "unexpected", name: "TypeError", message: "x is undefined" })]);
-  // The former line of the console would say it a second time.
-  expect(log).toHaveBeenCalledOnce();
 });
 
 it.each(boundaries)("leaves to the server's log what is already reported or is no failure, answered by %s", async (_name, answer) => {
@@ -39,6 +37,54 @@ it.each(boundaries)("leaves to the server's log what is already reported or is n
     new DOMException("This operation was aborted", "AbortError")];
   for (const error of errors) await answer(error);
   expect(reports()).toEqual([]);
+});
+
+it("names the cause of an error, and keeps its full detail in the server's log, with or without a collector", async () => {
+  const unreachable = () => Object.assign(new Error("download failed"), { name: "StorageUnknownError",
+    originalError: new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND files.invalid"),
+      { code: "ENOTFOUND", hostname: "files.invalid", request: { headers: { authorization: "secret" } } }) }) });
+  toErrorResponse(unreachable());
+  expect(reports()).toEqual([expect.objectContaining({ message: "download failed", cause: "TypeError > ENOTFOUND" })]);
+  expect(JSON.stringify(reports())).not.toContain("files.invalid");
+
+  log.mockClear();
+  vi.stubGlobal(Symbol.for("mergeone.repeated-reports") as never, undefined);
+  const collector = vi.fn<typeof fetch>(async () => new Response());
+  vi.stubGlobal("fetch", collector);
+  vi.stubEnv("ERROR_REPORTING_DSN", "http://collector.test/events");
+  toErrorResponse(unreachable());
+  expect(JSON.parse(String(collector.mock.calls[0][1]?.body))).toMatchObject({ cause: "TypeError > ENOTFOUND" });
+  expect(JSON.stringify(log.mock.calls)).toContain('"hostname":"files.invalid"');
+  expect(JSON.stringify(log.mock.calls)).not.toContain("secret");
+});
+
+it("tells apart two failures that share a message: by their cause, their route's kind or their caller", async () => {
+  const failed = (code: string) => { const error = new TypeError("fetch failed", { cause: { code } }); error.stack = "TypeError: fetch failed"; return error; };
+  toErrorResponse(failed("ENOTFOUND"));
+  toErrorResponse(failed("UND_ERR_SOCKET"));
+  toMembershipsErrorResponse(failed("ENOTFOUND"));
+  toErrorResponse(failed("ENOTFOUND"));
+  expect(reports()).toHaveLength(3);
+
+  // The first frame is the library's for both.
+  const thrownBy = (caller: string) => { const error = new Error("handleError"); error.stack = `Error: handleError
+    at handleError (/app/node_modules/@supabase/storage-js/dist/index.mjs:1:1)
+    at ${caller} (/app/src/${caller}.ts:10:5)`; return error; };
+  for (const caller of ["download", "upload", "download"]) toErrorResponse(thrownBy(caller));
+  expect(reports()).toHaveLength(5);
+});
+
+it("never repeats what a request's body holds when it is not JSON", async () => {
+  const bodies = ['{"tel":+33612345678}', 'jean.martin@example.test', '{"nom":"Jean\n    at Martin (x:1:1)"}', '{"a":'];
+  for (const body of bodies) {
+    const error = await new Request("http://app.test", { method: "POST", body }).json().catch((reason: unknown) => reason);
+    toErrorResponse(error);
+    reportError({ error, source: "fixture" });
+  }
+  expect(reports().filter((report) => report.source === "fixture").map((report) => report.message)).toEqual(bodies.map(() => "Invalid JSON"));
+  expect(JSON.stringify(reports())).not.toMatch(/336|jean|martin/i);
+  // One failure, whatever the bodies say.
+  expect(reports().filter((report) => report.source === "unexpected")).toHaveLength(1);
 });
 
 it("does not report a refusal that crosses a route which knows other errors", () => {
