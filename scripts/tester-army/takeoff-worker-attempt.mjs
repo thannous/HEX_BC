@@ -168,7 +168,7 @@ try {
     assert.equal(error, null);
     if (event) {
       const { drainTakeoffCompletionEmails } = load("../../src/lib/takeoff/completion-email.ts");
-      await drainTakeoffCompletionEmails({ id: event.id });
+      assert.equal((await drainTakeoffCompletionEmails({ id: event.id })).failed, false);
     }
   }
   const job = await readJob();

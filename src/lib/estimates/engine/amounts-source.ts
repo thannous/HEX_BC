@@ -2,7 +2,7 @@
  * Where the amounts of a version come from: its frozen amounts (stored columns of the version and
  * its lines) or a calculation from its inputs and the tenant's current settings (hourly rates,
  * margin tiers, labor split flag). Every surface that shows a version's amounts asks this module:
- * the detail and print pages, the PDF and the XLSX export read `resolveEstimateAmountsSource`; the
+ * the detail and print pages, the editor, the PDF and the XLSX export read `resolveEstimateAmountsSource`; the
  * BDC and DPGF exports and their export context read `resolveEstimateCostingSheetSource`.
  *
  * Pure module: no Next or Supabase dependency, also read by the editor in the browser.

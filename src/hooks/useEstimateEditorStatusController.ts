@@ -67,7 +67,8 @@ export type EstimateEditorStatusControllerInput = {
   /** Changes when the gating must be read again (a reload, a PDF generated from the send-blocked alert). */
   gatingReloadToken?: number | string;
   getVersionSnapshot: () => EstimateVersionRow | null;
-  applyUpdatedVersion: (updatedVersion: EstimateVersionRow) => void;
+  /** Publishes the confirmed status; settles once the editor shows the issued version. */
+  applyUpdatedVersion: (updatedVersion: EstimateVersionRow) => void | Promise<void>;
   isAdmin: boolean;
   isViewerReadOnly: boolean;
   isConflictLocked: boolean;
@@ -712,7 +713,7 @@ export function useEstimateEditorStatusController({
           return false;
         }
 
-        applyUpdatedVersion(updatedVersion);
+        await applyUpdatedVersion(updatedVersion);
         if (
           sourceVersion.status === "draft" &&
           updatedVersion.status !== "draft"

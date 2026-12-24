@@ -98,7 +98,8 @@ export type EstimateImposedPuLine = {
   pu_ht_cents: number | null;
   computed_pu_ht_cents: number | null;
   gross_ht_cents: number;
-  cost_ht_cents: number;
+  /** Nul quand le déboursé est inconnu (version émise). */
+  cost_ht_cents: number | null;
   pu_imposed: boolean;
 };
 
@@ -112,7 +113,7 @@ export function readImposedPuGap(line: EstimateImposedPuLine | null | undefined)
     gapCents,
     gapRatio: line.computed_pu_ht_cents > 0 ? gapCents / line.computed_pu_ht_cents : null,
     belowComputed: gapCents < 0,
-    belowCost: line.gross_ht_cents < line.cost_ht_cents,
+    belowCost: line.cost_ht_cents !== null && line.gross_ht_cents < line.cost_ht_cents,
   };
 }
 

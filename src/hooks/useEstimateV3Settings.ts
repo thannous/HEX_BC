@@ -29,7 +29,14 @@ export type {
   EstimateV3SettingsTexts,
   EstimateV3TaxPropagationRequest,
 } from "@/lib/estimates/editor-document-v3-settings";
+import { resolveEstimateAmountsSource, type EstimateAmountsSourceVersion } from "@/lib/estimates/engine/amounts-source";
 import type { MarginTier } from "@/lib/estimates/margin-tiers";
+import {
+  readFrozenEstimateV3Preview,
+  type EstimateV3ShownPreview,
+  type FrozenEstimateV3Item,
+  type FrozenEstimateV3Version,
+} from "@/lib/estimates/v3-frozen-amounts";
 import {
   EstimateV3SettingsError,
   applyEstimateV3SettingsInput,
@@ -39,10 +46,7 @@ import {
   createEstimateV3SettingsPreviewCalculator,
   resolveEstimateV3MarginTierHint,
   type EstimateV3PreviewLaborRole,
-  type EstimateV3PreviewLine,
   type EstimateV3SettingsDraft,
-  type EstimateV3SettingsPreview,
-  type VersionSettingsColumns,
 } from "@/lib/estimates/v3-settings-payload";
 
 /**
@@ -56,10 +60,10 @@ export * from "@/lib/estimates/v3-settings-payload";
 export type UseEstimateV3SettingsInput = {
   /** Shared document owner; omitted only by standalone consumers. */
   document?: EstimateEditorDocument;
-  /** Ligne de version de l'éditeur (`calc_engine_version` obligatoire, colonnes de réglages). */
-  version: (VersionSettingsColumns & { id: string }) | null | undefined;
+  /** Ligne de version de l'éditeur (`calc_engine_version` obligatoire, colonnes de réglages et montants figés). */
+  version: (FrozenEstimateV3Version & EstimateAmountsSourceVersion & { id: string }) | null | undefined;
   /** Lignes courantes de l'éditeur (sections ignorées). */
-  items: readonly EstimateV3PreviewLine[];
+  items: readonly FrozenEstimateV3Item[];
   /** Rôles du propriétaire : leur `hourly_rate_cents` vaut pour la MO, l'atelier et le chantier, comme au serveur. */
   laborRoles: readonly EstimateV3PreviewLaborRole[];
   laborSplitEnabled: boolean;
@@ -114,9 +118,14 @@ export type EstimateV3SettingsController = {
   buildSavePayload: () => EstimateV3SavePayloadResult;
   /** Abandon des modifications : retour aux réglages enregistrés. */
   reset: () => void;
-  /** Aperçu du moteur pur sur le brouillon et les lignes courantes ; jamais envoyé comme total. */
-  preview: EstimateV3SettingsPreview | null;
-  /** Repère du barème de l'entreprise pour le déboursé de l'aperçu, ou nul (pas de barème, pas d'aperçu). */
+  /**
+   * Montants affichés par tout l'éditeur : l'aperçu du moteur pur sur un brouillon (jamais envoyé comme total), les
+   * montants figés sur une version émise.
+   */
+  preview: EstimateV3ShownPreview | null;
+  /** La version est émise : ses montants sont figés, ni les tarifs ni les options du jour n'y changent rien. */
+  isFrozen: boolean;
+  /** Repère du barème de l'entreprise pour le déboursé de l'aperçu, ou nul (pas de barème, pas d'aperçu, version émise). */
   marginTierHint: EstimateV3MarginTierHint | null;
 };
 
@@ -175,7 +184,7 @@ function firstErrorMessage(errors: EstimateV3SettingsFieldErrors) {
 
 function propagationNeedOf(
   state: EditorState,
-  items: readonly EstimateV3PreviewLine[]
+  items: readonly FrozenEstimateV3Item[]
 ): EstimateV3TaxPropagationRequest | null {
   if (!state.draft || !state.saved || state.draft.tax_rate_bp === state.saved.tax_rate_bp) return null;
   const lineCount = countEstimateV3LinesWithOtherTaxRate(items, state.draft.tax_rate_bp, state.saved.tax_rate_bp);
@@ -344,8 +353,18 @@ export function useEstimateV3Settings(input: UseEstimateV3SettingsInput): Estima
 
   const [computePreview] = useState(() => createEstimateV3SettingsPreviewCalculator());
   const { draft } = current;
-  const preview = useMemo(
-    () => (draft
+  const { version } = input;
+  // An open draft keeps its live preview even when its snapshot is fresh (the source then answers « frozen »): its
+  // amounts must follow what is being typed.
+  const frozenVersion = baseline.active && version && version.status !== "draft" &&
+    resolveEstimateAmountsSource(3, version) === "frozen" ? version : null;
+  const frozenPreview = useMemo(
+    () => (frozenVersion ? readFrozenEstimateV3Preview({ version: frozenVersion, items: input.items }) : null),
+    [frozenVersion, input.items]
+  );
+  const isFrozen = frozenVersion !== null;
+  const livePreview = useMemo(
+    () => (draft && !isFrozen
       ? computePreview({
         draft,
         lines: input.items,
@@ -353,9 +372,11 @@ export function useEstimateV3Settings(input: UseEstimateV3SettingsInput): Estima
         laborSplitEnabled: input.laborSplitEnabled,
       })
       : null),
-    [computePreview, draft, input.items, input.laborRoles, input.laborSplitEnabled]
+    [computePreview, draft, isFrozen, input.items, input.laborRoles, input.laborSplitEnabled]
   );
-  const costSubtotalCents = preview?.breakdown?.totals.cost_subtotal_cents ?? null;
+  const preview: EstimateV3ShownPreview | null = frozenPreview ?? livePreview;
+  // The company's tiers are today's: they say nothing about an issued version.
+  const costSubtotalCents = livePreview?.breakdown?.totals.cost_subtotal_cents ?? null;
   const marginTierHint = useMemo(() => {
     if (costSubtotalCents === null) return null;
     const hint = resolveEstimateV3MarginTierHint(input.marginTiers, costSubtotalCents);
@@ -383,6 +404,7 @@ export function useEstimateV3Settings(input: UseEstimateV3SettingsInput): Estima
     buildSavePayload,
     reset,
     preview,
+    isFrozen,
     marginTierHint,
   };
 }
