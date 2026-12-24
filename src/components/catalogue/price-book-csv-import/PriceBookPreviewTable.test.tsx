@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { PriceBookPreviewTable } from "@/components/catalogue/price-book-csv-import/PriceBookPreviewTable";
+import { PriceBookRejectedRowsTable } from "@/components/catalogue/price-book-csv-import/PriceBookRejectedRowsTable";
 import { validatePriceBookRows, type PriceBookLookups } from "@/lib/catalogue/csv-import";
 
 const LOOKUPS: PriceBookLookups = {
@@ -55,5 +56,30 @@ describe("PriceBookPreviewTable", () => {
     render(<PriceBookPreviewTable validation={validation} />);
     const row = within(screen.getByRole("table")).getAllByRole("row")[1]!;
     expect(plain(within(row).getAllByRole("cell")[3]!)).toBe("12,50 €/uUnité absente : « u » retenue");
+  });
+
+  it("explains a refused line once, among the lines to correct, and an ignored one on its own row", async () => {
+    const validation = await validatePriceBookRows(
+      [
+        { fournisseur: "Négoce Inconnu", ref: "TUB-1", prix: "12,50" },
+        { fournisseur: "Négoce Atlas", ref: "TUB-1", prix: "douze" },
+        { fournisseur: "Négoce Atlas", ref: "TUB-1", prix: "24,00" },
+        { fournisseur: "Négoce Atlas", ref: "TUB-1", prix: "24,00" },
+      ],
+      { fournisseur: "supplier_name", ref: "product_reference", prix: "unit_price" },
+      { lookups: LOOKUPS },
+    );
+    render(<><PriceBookPreviewTable validation={validation} /><PriceBookRejectedRowsTable validation={validation} /></>);
+    const [preview, rejected] = screen.getAllByRole("table").map((table) => within(table));
+    const [unknown, , , ignored] = preview.getAllByRole("row").slice(1);
+    expect(unknown).toHaveTextContent("À corriger");
+    expect(unknown).not.toHaveTextContent(/Fournisseur inconnu/);
+    expect(ignored).toHaveTextContent(/Doublon détecté/);
+
+    const [supplier, price] = rejected.getAllByRole("row").slice(1);
+    expect(supplier).toHaveTextContent(/Fournisseur inconnu/);
+    expect(supplier).not.toHaveTextContent(/créer le fournisseur manquant/);
+    // Only when it says how: the reason alone would leave the accepted writing unknown.
+    expect(price).toHaveTextContent(/Saisir un prix/);
   });
 });

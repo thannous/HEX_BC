@@ -1,19 +1,26 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { CoinsIcon, PlusIcon, RefreshCwIcon, RotateCcwIcon } from "lucide-react";
+import { PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
 import useSWR from "swr";
 
+import { FormDialog } from "@/components/admin/FormDialog";
 import { useConfirm } from "@/components/feedback/confirm-provider";
-import { EmptyTableRow } from "@/components/layout/empty-state";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
+import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageSection } from "@/components/layout/page-section";
+import { FilterRow } from "@/components/TableFilterBar";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { CellInput } from "@/components/ui/cell-input";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import { resolveEnvelopeErrorMessage } from "@/lib/estimates/client-errors";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
 import { isRecord } from "@/lib/value-guards";
 
 type CurrencyRateRecord = {
@@ -167,11 +174,18 @@ function toRateDraft(rate: CurrencyRateRecord): CurrencyRateDraft {
   return {
     from_currency: rate.from_currency,
     to_currency: rate.to_currency,
-    rate: String(rate.rate),
+    rate: String(rate.rate).replace(".", ","),
     effective_date: (rate.effective_date ?? "").slice(0, 10),
     source: rate.source ?? "",
     is_active: rate.is_active,
   };
+}
+
+/** Whether a row holds something to save. */
+function isRateChanged(rate: CurrencyRateRecord, draft: CurrencyRateDraft) {
+  const saved = toRateDraft(rate);
+  return draft.rate !== saved.rate || draft.effective_date !== saved.effective_date
+    || draft.source !== saved.source || draft.is_active !== saved.is_active;
 }
 
 function parseRateInput(input: string): number {
@@ -225,13 +239,6 @@ function formatDateTime(value: string | null): string {
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(timestamp));
-}
-
-function formatRate(value: number) {
-  return new Intl.NumberFormat("fr-FR", {
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 6,
-  }).format(value);
 }
 
 function buildRatesQuery(filters: {
@@ -351,6 +358,16 @@ async function deleteCurrencyRate(id: string) {
   }
 }
 
+/** What « Nouveau taux » proposes. */
+const NEW_RATE: CurrencyRateDraft = {
+  from_currency: "EUR",
+  to_currency: "USD",
+  rate: "1",
+  effective_date: "",
+  source: "",
+  is_active: true,
+};
+
 export function CurrencyRatesAdminClient() {
   const confirm = useConfirm();
   const fieldId = useId();
@@ -359,14 +376,9 @@ export function CurrencyRatesAdminClient() {
     to: "",
     includeInactive: false,
   });
-  const [createDraft, setCreateDraft] = useState<CurrencyRateDraft>({
-    from_currency: "EUR",
-    to_currency: "USD",
-    rate: "1",
-    effective_date: "",
-    source: "",
-    is_active: true,
-  });
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createDraft, setCreateDraft] = useState<CurrencyRateDraft>(NEW_RATE);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, CurrencyRateDraft>>({});
   const [actionError, setActionError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -391,9 +403,10 @@ export function CurrencyRatesAdminClient() {
     setDrafts(nextDrafts);
   }, [data?.items]);
 
-  const loadError =
-    error instanceof Error ? error.message : "Impossible de charger les taux de change.";
+  const loadError = userErrorMessage(error, "Impossible de charger les taux de change.");
   const items = data?.items ?? [];
+  const hasFilters = Boolean(filters.from || filters.to || filters.includeInactive);
+  const clearFilters = () => setFilters({ from: "", to: "", includeInactive: false });
 
   function resetMessages() {
     setActionError(null);
@@ -421,28 +434,27 @@ export function CurrencyRatesAdminClient() {
     setCreateDraft((current) => ({ ...current, ...patch }));
   }
 
+  function closeCreate() {
+    setIsCreateOpen(false);
+    setCreateDraft(NEW_RATE);
+    setCreateError(null);
+  }
+
   async function handleCreate() {
     resetMessages();
+    setCreateError(null);
     setCreating(true);
 
     try {
       const payload = normalizeCreateOrUpdateInput(createDraft);
       await createCurrencyRate(payload);
       await mutate();
-      setCreateDraft((current) => ({
-        ...current,
-        rate: "1",
-        source: "",
-      }));
+      closeCreate();
       setSuccessMessage(
         `Taux ${payload.from_currency}/${payload.to_currency} créé.`
       );
-    } catch (createError) {
-      setActionError(
-        createError instanceof Error
-          ? createError.message
-          : "Impossible de créer le taux de change."
-      );
+    } catch (failure) {
+      setCreateError(userErrorMessage(failure, "Impossible de créer le taux de change.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setCreating(false);
     }
@@ -466,11 +478,7 @@ export function CurrencyRatesAdminClient() {
         `Taux ${draft.from_currency}/${draft.to_currency} mis à jour.`
       );
     } catch (updateError) {
-      setActionError(
-        updateError instanceof Error
-          ? updateError.message
-          : "Impossible de mettre à jour le taux de change."
-      );
+      setActionError(userErrorMessage(updateError, "Impossible de mettre à jour le taux de change."));
     } finally {
       setUpdatingId(null);
     }
@@ -479,7 +487,7 @@ export function CurrencyRatesAdminClient() {
   async function handleDelete(rate: CurrencyRateRecord) {
     const confirmed = await confirm({
       title: `Supprimer le taux ${rate.from_currency}/${rate.to_currency} ?`,
-      description: "Le taux sera supprimé définitivement. Cette action est irréversible.",
+      description: "Suppression définitive.",
       confirmLabel: "Supprimer",
       tone: "danger",
     });
@@ -495,11 +503,7 @@ export function CurrencyRatesAdminClient() {
         `Taux ${rate.from_currency}/${rate.to_currency} supprimé.`
       );
     } catch (deleteError) {
-      setActionError(
-        deleteError instanceof Error
-          ? deleteError.message
-          : "Impossible de supprimer le taux de change."
-      );
+      setActionError(userErrorMessage(deleteError, "Impossible de supprimer le taux de change."));
     } finally {
       setDeletingId(null);
     }
@@ -513,198 +517,75 @@ export function CurrencyRatesAdminClient() {
           { label: "Taux de change" },
         ]}
         title="Taux de change"
-        description="Gelez et maintenez les parités de devises pour les chiffrages multidevises."
         actions={
-          <Button
-            variant="outline"
-            size="lg"
-            className="w-full sm:w-auto"
-            leftIcon={<RefreshCwIcon aria-hidden="true" />}
-            onClick={() => void mutate()}
-            disabled={isValidating}
-          >
-            {isValidating ? "Actualisation…" : "Actualiser"}
-          </Button>
+          <>
+            <IconButton label="Actualiser" variant="outline" size="icon" icon={<RefreshCwIcon aria-hidden="true" />}
+              loading={isValidating} onClick={() => void mutate()} />
+            <Button leftIcon={<PlusIcon aria-hidden="true" />} onClick={() => setIsCreateOpen(true)}>Nouveau taux</Button>
+          </>
         }
       />
 
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
 
-        <PageSection title="Filtres">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
-            <Field>
-              <FieldLabel htmlFor={`${fieldId}-filter-from`}>Devise source</FieldLabel>
+        <RegisterCard flush title="Taux enregistrés">
+          <FilterRow
+            label="Filtres des taux"
+            count={!data ? undefined : items.length > 0 ? plural(items.length, "taux", "taux")
+              // The empty list already says it on screen: announced only.
+              : <span className="sr-only">0 taux</span>}
+            onClear={hasFilters ? clearFilters : undefined}
+          >
+            {([["from", "Devise source"], ["to", "Devise cible"]] as const).map(([key, label]) => (
               <Input
-                id={`${fieldId}-filter-from`}
+                key={key}
+                size="sm"
                 type="text"
-                placeholder="Ex. EUR"
-                value={filters.from}
-                onChange={(event) =>
-                  setFilters((current) => ({
-                    ...current,
-                    from: event.target.value.toUpperCase(),
-                  }))
-                }
+                className="w-40 flex-none"
+                aria-label={label}
+                placeholder={label}
+                value={filters[key]}
+                onChange={(event) => setFilters((current) => ({ ...current, [key]: event.target.value.toUpperCase() }))}
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${fieldId}-filter-to`}>Devise cible</FieldLabel>
-              <Input
-                id={`${fieldId}-filter-to`}
-                type="text"
-                placeholder="Ex. USD"
-                value={filters.to}
-                onChange={(event) =>
-                  setFilters((current) => ({
-                    ...current,
-                    to: event.target.value.toUpperCase(),
-                  }))
-                }
-              />
-            </Field>
-            <label className="flex min-h-11 items-center gap-2 text-sm text-foreground-secondary lg:min-h-(--density-input-h)">
+            ))}
+            <label>
               <input
                 type="checkbox"
-                className="size-4 accent-primary"
                 checked={filters.includeInactive}
-                onChange={(event) =>
-                  setFilters((current) => ({
-                    ...current,
-                    includeInactive: event.target.checked,
-                  }))
-                }
+                onChange={(event) => setFilters((current) => ({ ...current, includeInactive: event.target.checked }))}
               />
-              Inclure inactifs
+              Afficher les inactifs
             </label>
-            <div>
-              <Button
-                variant="ghost"
-                size="md"
-                leftIcon={<RotateCcwIcon aria-hidden="true" />}
-                onClick={() => setFilters({ from: "", to: "", includeInactive: false })}
-              >
-                Réinitialiser
-              </Button>
+          </FilterRow>
+          {isLoading ? (
+            <LoadingState label="Chargement des taux de change…" className="min-h-40" />
+          ) : error ? (
+            <div className="p-6">
+              <Alert variant="danger" action={<Button variant="outline" size="sm" onClick={() => void mutate()}>Réessayer</Button>}>
+                {loadError}
+              </Alert>
             </div>
-          </div>
-        </PageSection>
-
-        <PageSection title="Nouveau taux">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
-            <Field>
-              <FieldLabel htmlFor={`${fieldId}-create-from`}>Devise source</FieldLabel>
-              <Input
-                id={`${fieldId}-create-from`}
-                type="text"
-                className="font-mono uppercase"
-                value={createDraft.from_currency}
-                onChange={(event) =>
-                  updateCreateDraft({ from_currency: event.target.value.toUpperCase() })
-                }
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${fieldId}-create-to`}>Devise cible</FieldLabel>
-              <Input
-                id={`${fieldId}-create-to`}
-                type="text"
-                className="font-mono uppercase"
-                value={createDraft.to_currency}
-                onChange={(event) =>
-                  updateCreateDraft({ to_currency: event.target.value.toUpperCase() })
-                }
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${fieldId}-create-rate`}>Taux</FieldLabel>
-              <Input
-                id={`${fieldId}-create-rate`}
-                type="text"
-                inputMode="decimal"
-                className="font-mono"
-                value={createDraft.rate}
-                onChange={(event) => updateCreateDraft({ rate: event.target.value })}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${fieldId}-create-date`}>Date d&apos;effet</FieldLabel>
-              <Input
-                id={`${fieldId}-create-date`}
-                type="date"
-                value={createDraft.effective_date}
-                onChange={(event) => updateCreateDraft({ effective_date: event.target.value })}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${fieldId}-create-source`}>Source</FieldLabel>
-              <Input
-                id={`${fieldId}-create-source`}
-                type="text"
-                placeholder="Ex. BCE"
-                value={createDraft.source}
-                onChange={(event) => updateCreateDraft({ source: event.target.value })}
-              />
-            </Field>
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="flex min-h-11 items-center gap-2 text-sm text-foreground-secondary">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-primary"
-                  checked={createDraft.is_active}
-                  onChange={(event) => updateCreateDraft({ is_active: event.target.checked })}
-                />
-                Actif
-              </label>
-              <Button
-                variant="primary"
-                size="lg"
-                leftIcon={<PlusIcon aria-hidden="true" />}
-                onClick={() => void handleCreate()}
-                disabled={creating}
-              >
-                {creating ? "Création…" : "Créer"}
-              </Button>
-            </div>
-          </div>
-        </PageSection>
-
-        {isLoading ? (
-          <LoadingState label="Chargement des taux de change…" className="min-h-60" />
-        ) : error ? (
-          <Alert variant="danger">{loadError}</Alert>
-        ) : (
-          <PageSection title="Taux enregistrés" flush>
-            <div
-              role="region"
-              aria-label="Taux de change enregistrés"
-              tabIndex={0}
-              className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-            >
-              <table className="data-table">
+          ) : items.length === 0 ? (
+            <EmptyState variant="plain" title={hasFilters ? "Aucun résultat" : "Aucun taux de change"} />
+          ) : (
+            <RegisterTableScroll label="Taux de change enregistrés">
+              <table className="register-table [--register-table-edge:var(--space-6)]" data-register="atelier">
                 <thead>
                   <tr>
                     <th scope="col">Source</th>
                     <th scope="col">Cible</th>
                     <th scope="col">Taux</th>
                     <th scope="col">Date d&apos;effet</th>
-                    <th scope="col">Origine</th>
+                    <th scope="col" className="w-full">Origine</th>
                     <th scope="col">État</th>
                     <th scope="col">Dernière mise à jour</th>
-                    <th scope="col" className="text-right">Actions</th>
+                    <th scope="col"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {items.length === 0 ? (
-                    <EmptyTableRow
-                      colSpan={8}
-                      icon={<CoinsIcon />}
-                      title="Aucun taux de change trouvé"
-                      description="Créez un taux ou modifiez les filtres."
-                    />
-                  ) : (
-                    items.map((rate) => {
+                  {items.map((rate) => {
                       const rowDraft = drafts[rate.id] ?? toRateDraft(rate);
                       const isUpdating = updatingId === rate.id;
                       const isDeleting = deletingId === rate.id;
@@ -712,31 +593,12 @@ export function CurrencyRatesAdminClient() {
 
                       return (
                         <tr key={rate.id}>
-                          <td>
-                            <Input
-                              size="sm"
-                              aria-label={`Devise source du taux ${pair}`}
-                              className="w-24 bg-surface-subtle font-mono uppercase"
-                              type="text"
-                              value={rowDraft.from_currency}
-                              readOnly
-                            />
-                          </td>
-                          <td>
-                            <Input
-                              size="sm"
-                              aria-label={`Devise cible du taux ${pair}`}
-                              className="w-24 bg-surface-subtle font-mono uppercase"
-                              type="text"
-                              value={rowDraft.to_currency}
-                              readOnly
-                            />
-                          </td>
-                          <td>
-                            <Input
-                              size="sm"
+                          <td className="typo-data">{rate.from_currency}</td>
+                          <td className="typo-data">{rate.to_currency}</td>
+                          <td className="min-w-28">
+                            <CellInput
                               aria-label={`Taux ${pair}`}
-                              className="w-32 font-mono"
+                              className="font-mono"
                               type="text"
                               inputMode="decimal"
                               value={rowDraft.rate}
@@ -746,13 +608,9 @@ export function CurrencyRatesAdminClient() {
                                 })
                               }
                             />
-                            <p className="mt-1 text-micro text-muted-foreground">
-                              {formatRate(rate.rate)}
-                            </p>
                           </td>
                           <td>
-                            <Input
-                              size="sm"
+                            <CellInput
                               aria-label={`Date d'effet du taux ${pair}`}
                               type="date"
                               value={rowDraft.effective_date}
@@ -764,10 +622,8 @@ export function CurrencyRatesAdminClient() {
                             />
                           </td>
                           <td>
-                            <Input
-                              size="sm"
-                              aria-label={`Source du taux ${pair}`}
-                              className="min-w-44"
+                            <CellInput
+                              aria-label={`Origine du taux ${pair}`}
                               type="text"
                               value={rowDraft.source}
                               onChange={(event) =>
@@ -778,10 +634,9 @@ export function CurrencyRatesAdminClient() {
                             />
                           </td>
                           <td>
-                            <label className="inline-flex min-h-11 items-center gap-2 text-sm text-foreground-secondary">
+                            <label className="inline-flex items-center gap-2 text-foreground-secondary pointer-coarse:min-h-11">
                               <input
                                 type="checkbox"
-                                className="size-4 accent-primary"
                                 checked={rowDraft.is_active}
                                 onChange={(event) =>
                                   updateRowDraft(rate.id, {
@@ -792,39 +647,106 @@ export function CurrencyRatesAdminClient() {
                               {rowDraft.is_active ? "Actif" : "Inactif"}
                             </label>
                           </td>
-                          <td className="whitespace-nowrap text-sm text-muted-foreground">
+                          <td className="typo-data text-muted-foreground">
                             {formatDateTime(rate.updated_at)}
                           </td>
                           <td>
-                            <div className="flex items-center justify-end gap-2">
-                              <Button
-                                variant="outline"
-                                size="md"
-                                onClick={() => void handleUpdate(rate.id)}
+                            <div className="flex min-w-36 items-center justify-end gap-2">
+                              {isUpdating || isRateChanged(rate, rowDraft) ? (
+                                <Button
+                                  variant="outline"
+                                  size="xs"
+                                  onClick={() => void handleUpdate(rate.id)}
+                                  disabled={isUpdating || isDeleting}
+                                >
+                                  {isUpdating ? "Enregistrement…" : "Enregistrer"}
+                                </Button>
+                              ) : null}
+                              <RowActionsMenu
+                                name={pair}
                                 disabled={isUpdating || isDeleting}
-                              >
-                                {isUpdating ? "Enregistrement…" : "Enregistrer"}
-                              </Button>
-                              <Button
-                                variant="danger"
-                                size="md"
-                                onClick={() => void handleDelete(rate)}
-                                disabled={isUpdating || isDeleting}
-                              >
-                                {isDeleting ? "Suppression…" : "Supprimer"}
-                              </Button>
+                                actions={[{ label: "Supprimer", icon: <Trash2Icon />, destructive: true, onSelect: () => void handleDelete(rate) }]}
+                              />
                             </div>
                           </td>
                         </tr>
                       );
-                    })
-                  )}
+                    })}
                 </tbody>
               </table>
-            </div>
-          </PageSection>
-        )}
+            </RegisterTableScroll>
+          )}
+        </RegisterCard>
       </div>
+      <FormDialog open={isCreateOpen} onClose={closeCreate} title="Nouveau taux" submitLabel="Créer" pending={creating}
+        error={createError} className="grid gap-4 sm:grid-cols-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleCreate();
+        }}>
+        <Field>
+          <FieldLabel htmlFor={`${fieldId}-create-from`}>Devise source</FieldLabel>
+          <Input
+            id={`${fieldId}-create-from`}
+            type="text"
+            className="font-mono uppercase"
+            value={createDraft.from_currency}
+            onChange={(event) =>
+              updateCreateDraft({ from_currency: event.target.value.toUpperCase() })
+            }
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${fieldId}-create-to`}>Devise cible</FieldLabel>
+          <Input
+            id={`${fieldId}-create-to`}
+            type="text"
+            className="font-mono uppercase"
+            value={createDraft.to_currency}
+            onChange={(event) =>
+              updateCreateDraft({ to_currency: event.target.value.toUpperCase() })
+            }
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${fieldId}-create-rate`}>Taux</FieldLabel>
+          <Input
+            id={`${fieldId}-create-rate`}
+            type="text"
+            inputMode="decimal"
+            className="font-mono"
+            value={createDraft.rate}
+            onChange={(event) => updateCreateDraft({ rate: event.target.value })}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${fieldId}-create-date`}>Date d&apos;effet</FieldLabel>
+          <Input
+            id={`${fieldId}-create-date`}
+            type="date"
+            value={createDraft.effective_date}
+            onChange={(event) => updateCreateDraft({ effective_date: event.target.value })}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${fieldId}-create-source`}>Origine</FieldLabel>
+          <Input
+            id={`${fieldId}-create-source`}
+            type="text"
+            placeholder="Ex. BCE"
+            value={createDraft.source}
+            onChange={(event) => updateCreateDraft({ source: event.target.value })}
+          />
+        </Field>
+        <label className="flex items-center gap-2 text-sm text-foreground-secondary sm:mt-4 sm:h-(--density-input-h) pointer-coarse:min-h-11">
+          <input
+            type="checkbox"
+            checked={createDraft.is_active}
+            onChange={(event) => updateCreateDraft({ is_active: event.target.checked })}
+          />
+          Actif
+        </label>
+      </FormDialog>
     </div>
   );
 }

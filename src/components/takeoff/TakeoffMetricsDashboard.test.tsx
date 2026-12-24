@@ -1,4 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -43,22 +44,27 @@ function renderDashboard() {
 describe("TakeoffMetricsDashboard", () => {
   it("names every region of the page once, a card apart from the table it holds", async () => {
     renderDashboard();
-    await screen.findByRole("region", { name: "Forçages par règle" });
+    // The decision and the figures are read first; the tables that detail them open on demand.
+    const detail = await screen.findByRole("button", { name: "Détail des analyses" });
+    expect(screen.getByRole("region", { name: "Chiffres de la période" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Forçages par règle" })).not.toBeInTheDocument();
+    await userEvent.click(detail);
 
     const names = screen.getAllByRole("region").map((region) => region.getAttribute("aria-label")
       ?? document.getElementById(region.getAttribute("aria-labelledby") ?? "")?.textContent ?? "");
     expect(names.filter((name) => name === "")).toEqual([]);
     expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([]);
     expect(within(screen.getByRole("region", { name: "Forçages par règle" }))
-      .getByRole("region", { name: "Tableau des forçages par règle" })).toBeInTheDocument();
+      .getByText("Aucune ligne forcée sur la période.")).toBeVisible();
   });
 
   it("titles the decision card by its subject and says the decision beside it", async () => {
     renderDashboard();
-    const card = await screen.findByRole("region", { name: "Décision go/no-go" });
+    const card = await screen.findByRole("region", { name: "Décision du pilote" });
 
-    expect(within(card).getByRole("heading", { name: "Décision go/no-go" })).toBeInTheDocument();
+    expect(within(card).getByRole("heading", { name: "Décision du pilote" })).toBeInTheDocument();
     expect(within(card).getByText(payload.pilot.goNoGo.label, { ignore: "table *, script, style" })).toBeVisible();
-    expect(within(screen.getByRole("region", { name: "Chiffres de la période" })).getByText("30 jours")).toBeVisible();
+    // The period reads once, on its pressed chip.
+    expect(screen.getAllByText("30 jours")).toEqual([screen.getByRole("button", { name: "30 jours", pressed: true })]);
   });
 });

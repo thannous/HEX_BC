@@ -99,7 +99,7 @@ export function useTakeoffApplyConfirm(input: {
     try {
       const lockResult = await ensureTakeoffApplyDraftLock(versionId);
       if (!lockResult.acquired) {
-        show({ error: lockResult.errorMessage ?? "Impossible d'acquérir le verrou de brouillon de la version cible." });
+        show({ error: lockResult.errorMessage ?? "Le brouillon du devis est déjà ouvert ailleurs. Réessayez dans un instant." });
         return;
       }
       shouldReleaseDraftLock = lockResult.shouldRelease;

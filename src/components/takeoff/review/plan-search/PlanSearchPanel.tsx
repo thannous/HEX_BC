@@ -11,6 +11,7 @@ import { COUNT_FORMAT } from "@/lib/format/fr";
 import { compactSearchText, isReadableSheet, PLAN_SEARCH_MIN_LENGTH, type PlanSearchGroup, type PlanSearchHit, type PlanSearchSheet } from "@/lib/takeoff/plan-search";
 
 import type { PlanSearchIndexSnapshot } from "./plan-search-index";
+import { PLAN_SEARCH_HELP } from "./plan-search-help";
 
 /** Hits listed at most: « Précédent » and « Suivant » still go through every one. */
 const LISTED_HITS = 300;
@@ -84,7 +85,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
           </div>
         </> : null}
         {!back?.hint && !openDefinitions && <p id="recherche-plans-aide" className="text-xs text-muted-foreground">
-          Ctrl+F ou ⌘+F. Majuscules, accents et espaces ignorés. Entrée : résultat suivant.
+          {PLAN_SEARCH_HELP}
         </p>}
         <div className="flex flex-wrap items-center gap-2">
           <Button size="xs" variant="outline" disabled={!reachable.length} onClick={() => step(-1)}><ChevronUp aria-hidden="true" />Précédent</Button>
@@ -99,7 +100,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
         {openDefinitions && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span role="status">Plusieurs libellés pour ce repère</span>
-            <Button size="xs" variant="secondary" onClick={openDefinitions}>Voir les définitions</Button>
+            <Button size="xs" variant="outline" onClick={openDefinitions}>Voir les définitions</Button>
           </div>
         )}
       </form>
@@ -115,12 +116,12 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
       {back?.hint ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span role="status" className="font-medium">{back.hint}</span>
-          <Button size="xs" variant="secondary" disabled={Boolean(blocked)} onClick={back.go}>Revenir à {back.name}</Button>
+          <Button size="xs" variant="outline" disabled={Boolean(blocked)} onClick={back.go}>Revenir à {back.name}</Button>
         </div>
       ) : back && (
         <div className="flex flex-col gap-1 rounded-control border border-border p-2 text-xs">
           <p>Feuille ouverte depuis la recherche, en lecture seule.</p>
-          <Button size="xs" variant="secondary" disabled={Boolean(blocked)} onClick={back.go}>Revenir à {back.name}</Button>
+          <Button size="xs" variant="outline" disabled={Boolean(blocked)} onClick={back.go}>Revenir à {back.name}</Button>
         </div>
       )}
       {searched && groups.map(({ sheet, hits: sheetHits, scan }) => (

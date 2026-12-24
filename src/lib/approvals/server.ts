@@ -1,4 +1,5 @@
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { countMissingPrices } from "@/lib/estimates/missing-prices-server";
 import { hasEstimateApprovalRole } from "@/lib/estimates/server-context";
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
 import { fetchDirectionProjectSignals } from "@/lib/direction/server";
@@ -51,6 +52,8 @@ export type ApprovalQueueItem = {
   versionLabel: string;
   amountHtCents: number;
   marginBp: number | null;
+  /** Lines without a purchase price: the margin is not shown while there are some. Null when they could not be read. */
+  missingPrices: number | null;
   riskScore: number;
   exceptionCount: number;
   requestAgeLabel: string;
@@ -167,6 +170,7 @@ export async function fetchApprovalQueue(
       versionLabel: `V${row.version_number}`,
       amountHtCents: row.amount_ht_cents ?? 0,
       marginBp: row.margin_bp,
+      missingPrices: null,
       riskScore: row.max_risk_score ?? 0,
       exceptionCount: row.exception_count ?? 0,
       requestAgeLabel: computeRelativeAge(row.requested_at),
@@ -200,11 +204,15 @@ export async function fetchApprovalQueue(
   // Which latest jobs were read against their affaire's list (lot 4): their exceptions open the table of items. One read
   // for the queue (two statements per 200 jobs), never one per row; when it fails the queue comes back as it is, every
   // card with today's link.
-  const readingList = await readTakeoffJobsReadingListOrNone(supabase, tenantId, signalled.flatMap((item) =>
-    [item.latestJobId, ...item.syntheticAlerts.map((alert) => alert.latestJobId)]));
+  const [readingList, missingPrices] = await Promise.all([
+    readTakeoffJobsReadingListOrNone(supabase, tenantId, signalled.flatMap((item) =>
+      [item.latestJobId, ...item.syntheticAlerts.map((alert) => alert.latestJobId)])),
+    countMissingPrices(supabase, tenantId, signalled.filter((item) => item.marginBp !== null).map((item) => item.versionId)),
+  ]);
   const reads = (jobId: string | null) => Boolean(jobId && readingList.has(jobId.toLowerCase()));
   const itemsWithSignals = signalled.map((item) => ({
     ...item,
+    missingPrices: missingPrices?.get(item.versionId) ?? null,
     latestJobReadsList: reads(item.latestJobId),
     syntheticAlerts: item.syntheticAlerts.map((alert) => ({ ...alert, latestJobReadsList: reads(alert.latestJobId) })),
   }));
@@ -218,10 +226,13 @@ export async function fetchApprovalQueue(
 
   if (query.sortBy === "margin") {
     const direction = query.sortDir === "asc" ? 1 : -1;
+    // In the order of what the cards show: a margin that is not shown comes last.
+    const shown = (item: ApprovalQueueItem) => (item.missingPrices === 0 ? item.marginBp : null);
     return filteredItems.toSorted((left, right) => {
-      if (left.marginBp === null) return right.marginBp === null ? 0 : 1;
-      if (right.marginBp === null) return -1;
-      return (left.marginBp - right.marginBp) * direction;
+      const [first, second] = [shown(left), shown(right)];
+      if (first === null) return second === null ? 0 : 1;
+      if (second === null) return -1;
+      return (first - second) * direction;
     });
   }
 

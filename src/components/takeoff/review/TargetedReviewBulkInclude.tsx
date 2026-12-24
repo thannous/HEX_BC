@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { InfoPopover } from "@/components/ui/info-popover";
 import type { TakeoffItemBulkSelection, TakeoffJobItem } from "@/lib/takeoff/types";
 
 type Refusal = { id: string; error: string };
@@ -15,12 +16,14 @@ const displayedLabel = (count: number) => count === 1 ? "Inclure 1 ligne affich�
 type Props = {
   displayed: readonly TakeoffJobItem[];
   estimated: readonly TakeoffJobItem[];
+  /** No estimate gives the amounts that preselect lines. */
+  withoutEstimate?: boolean;
   disabled: boolean;
   fallbackFocus: () => HTMLElement | null;
   onInclude: (selection: TakeoffItemBulkSelection, items: readonly TakeoffJobItem[]) => Promise<IncludeReviewResult>;
 };
 
-export function TargetedReviewBulkInclude({ displayed, estimated, disabled, fallbackFocus, onInclude }: Readonly<Props>) {
+export function TargetedReviewBulkInclude({ displayed, estimated, withoutEstimate = false, disabled, fallbackFocus, onInclude }: Readonly<Props>) {
   const [plan, setPlan] = useState<{ selection: TakeoffItemBulkSelection; items: readonly TakeoffJobItem[] } | null>(null);
   const [result, setResult] = useState<IncludeReviewResult | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -36,7 +39,7 @@ export function TargetedReviewBulkInclude({ displayed, estimated, disabled, fall
   return (
     <>
       {displayed.length || estimated.length ? (
-        <div className="shrink-0 space-y-1 border-b border-border px-4 py-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {displayed.length ? (
             <Button size="xs" variant="outline" disabled={disabled}
               onClick={(event) => { opener.current = event.currentTarget; setPlan({ selection: "displayed", items: displayed }); }}>
@@ -44,11 +47,16 @@ export function TargetedReviewBulkInclude({ displayed, estimated, disabled, fall
             </Button>
           ) : null}
           {estimated.length ? (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <>
               <Button size="xs" variant="outline" disabled={disabled}
                 onClick={(event) => { opener.current = event.currentTarget; setPlan({ selection: "estimate", items: estimated }); }}>Tout inclure</Button>
               <span>{linesLabel(estimated.length)} à retenir comme provisions</span>
-            </div>
+            </>
+          ) : null}
+          {withoutEstimate ? (
+            <InfoPopover size="sm" label="Aide : lignes présélectionnées" title="Aucun devis rattaché">
+              Rattachez un devis chiffré au métré pour présélectionner des lignes.
+            </InfoPopover>
           ) : null}
         </div>
       ) : null}
@@ -59,12 +67,11 @@ export function TargetedReviewBulkInclude({ displayed, estimated, disabled, fall
             <DialogHeader>
               <DialogTitle>{result ? "Résultat de l’inclusion" : plan.selection === "estimate"
                 ? "Inclure toutes les quantités estimées" : displayedLabel(plan.items.length)}</DialogTitle>
-              <DialogDescription>
+              {/* The title already counts the lines shown, listed under it. */}
+              {result || plan.selection === "estimate" ? <DialogDescription>
                 {result ? result.error ?? `${plan.items.length - result.refused.length} sur ${plan.items.length} ont été incluses. Les lignes ci-dessous demandent une décision.`
-                  : plan.selection === "estimate"
-                    ? `Ce geste porte sur ${linesLabel(plan.items.length)}. Elles entreront au devis comme provisions lors de l’envoi. Les quantités à justifier restent à saisir.`
-                    : `Le geste porte sur ${linesLabel(plan.items.length)} à inclure dans les résultats des filtres actuels.`}
-              </DialogDescription>
+                  : `Ce geste porte sur ${linesLabel(plan.items.length)}. Elles entreront au devis comme provisions lors de l’envoi. Les quantités à justifier restent à saisir.`}
+              </DialogDescription> : null}
             </DialogHeader>
             {result?.refused.length ? (
               <ul aria-label="Lignes refusées" className="max-h-52 space-y-1 overflow-y-auto text-sm">

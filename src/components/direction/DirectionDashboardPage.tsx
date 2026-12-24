@@ -11,9 +11,11 @@ import {
   RiskPortfolioDashboard,
 } from "@/components/direction/RiskPortfolioDashboard";
 import { PageHeader } from "@/components/layout/page-header";
-import { StatCard, StatGrid } from "@/components/layout/stat-card";
-import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { ListPagination } from "@/components/catalogue/ListPagination";
+import { FilterRow, FilterRowEnd } from "@/components/TableFilterBar/FilterRow";
+import { ChoiceChips } from "@/components/ui/chips";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { DirectionDashboardPageData } from "@/lib/direction/server";
 import type {
@@ -91,217 +93,110 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
     [pathname, router, searchParams]
   );
 
+  /** A changed filter starts the list again from its first page. */
+  const filter = (updates: Record<string, string | null>) => startTransition(() => updateParams({ ...updates, page: null }));
+
   const paginated = data.pagination.totalPages > 1;
   const shown = data.cards.length;
   const summaryLabel = `${shown} ${shown > 1 ? "dossiers affichés" : "dossier affiché"}${paginated ? ` sur ${data.pagination.totalCards}` : ""}.`;
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader title="Cockpit direction" />
 
-      {/*
-        UX49 : pas de région live sur les indicateurs — ils ne sont plus relus à
-        chaque changement de filtre. Seul le court résumé sous les filtres est annoncé.
-      */}
-      <StatGrid label="Synthèse du portefeuille" className="lg:grid-cols-3">
-        <StatCard
-          label="Affaires actives"
-          value={data.summary.totalAffaires}
-        />
-        <StatCard
-          label="Dossiers critiques"
-          tone="danger"
-          value={data.summary.criticalCount}
-        />
-        <StatCard
-          label="Validations en attente"
-          tone="info"
-          value={data.summary.validationPendingCount}
-          className="col-span-2 lg:col-span-1"
-        />
-      </StatGrid>
-
-      <section
-        aria-labelledby="direction-filters-title"
-        data-slot="card" className="rounded-card border border-border bg-surface p-card shadow-card"
-      >
-        <h2 id="direction-filters-title" className="sr-only">
-          Filtres
-        </h2>
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <Field className="gap-2">
-              <FieldLabel htmlFor="direction-owner-filter" className="text-xs font-semibold text-foreground-secondary">
-                Responsable
-              </FieldLabel>
-              <NativeSelect
-                id="direction-owner-filter"
-                size="sm"
-                value={currentQuery.ownerUserId ?? ""}
-                onChange={(event) =>
-                  startTransition(() => {
-                    updateParams({
-                      owner: event.target.value || null,
-                      page: null,
-                    });
-                  })
-                }
-              >
-                <option value="">Tous les responsables</option>
-                {data.ownerOptions.map((option) => (
-                  <option key={option.userId} value={option.userId}>
-                    {option.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-
-            <Field className="gap-2">
-              <FieldLabel htmlFor="direction-lot-filter" className="text-xs font-semibold text-foreground-secondary">
-                Lot
-              </FieldLabel>
-              <NativeSelect
-                id="direction-lot-filter"
-                size="sm"
-                value={currentQuery.lot ?? ""}
-                onChange={(event) =>
-                  startTransition(() => {
-                    updateParams({
-                      lot: event.target.value || null,
-                      page: null,
-                    });
-                  })
-                }
-              >
-                <option value="">Tous les lots</option>
-                {data.lotOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-
-            <div role="group" aria-labelledby="direction-horizon-label" className="space-y-2">
-              <span id="direction-horizon-label" className="block text-xs font-semibold text-foreground-secondary">
-                Remise client
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {HORIZON_OPTIONS.map((option) => {
-                  const isActive = currentQuery.horizon === option.value;
-                  return (
-                    <Button
-                      key={option.value}
-                      type="button"
-                      size="sm"
-                      variant={isActive ? "primary" : "outline"}
-                      className="rounded-full shadow-none"
-                      aria-pressed={isActive}
-                      onClick={() =>
-                        startTransition(() => {
-                          updateParams({
-                            horizon: option.value === "all" ? null : option.value,
-                            page: null,
-                          });
-                        })
-                      }
-                    >
-                      {option.label}
-                    </Button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-foreground-secondary">
-            <input
-              type="checkbox"
-              className="size-4 shrink-0 cursor-pointer rounded-tag border-border-strong accent-primary"
-              checked={currentQuery.onlyExceptions}
-              onChange={() =>
-                startTransition(() => {
-                  updateParams({
-                    onlyExceptions: currentQuery.onlyExceptions ? null : "true",
-                    page: null,
-                  });
-                })
-              }
-            />
-            Montrer seulement les dossiers avec exceptions
-          </label>
-        </div>
-
-        <p
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          className={isPending || paginated ? "mt-4 inline-flex items-center gap-2 text-xs text-muted-foreground" : "sr-only"}
+      {/* The filters rule the figures, the alerts and the list: they stand above the three. */}
+      <FilterRow>
+        <NativeSelect
+          size="sm"
+          wrapperClassName="basis-48"
+          aria-label="Responsable"
+          value={currentQuery.ownerUserId ?? ""}
+          onChange={(event) => filter({ owner: event.target.value || null })}
         >
-          {isPending ? (
-            <>
+          <option value="">Tous les responsables</option>
+          {data.ownerOptions.map((option) => (
+            <option key={option.userId} value={option.userId}>
+              {option.label}
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect
+          size="sm"
+          wrapperClassName="basis-36"
+          aria-label="Lot"
+          value={currentQuery.lot ?? ""}
+          onChange={(event) => filter({ lot: event.target.value || null })}
+        >
+          <option value="">Tous les lots</option>
+          {data.lotOptions.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </NativeSelect>
+        <span aria-hidden="true" className="ps-2 text-xs text-foreground-secondary">Remise</span>
+        <ChoiceChips
+          variant="filter"
+          label="Date de remise"
+          options={HORIZON_OPTIONS}
+          value={currentQuery.horizon}
+          onValueChange={(horizon) => filter({ horizon: horizon === "all" ? null : horizon })}
+        />
+        <label>
+          <input
+            type="checkbox"
+            checked={currentQuery.onlyExceptions}
+            onChange={() => filter({ onlyExceptions: currentQuery.onlyExceptions ? null : "true" })}
+          />
+          Exceptions seulement
+        </label>
+        {/* The figures and the foot of the list already show the count: it is only announced. */}
+        <FilterRowEnd
+          announcedOnly={!isPending}
+          count={isPending ? (
+            <span className="inline-flex items-center gap-2">
               <Loader2Icon aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />
               Mise à jour des filtres…
-            </>
-          ) : (
-            summaryLabel
-          )}
-        </p>
-      </section>
+            </span>
+          ) : summaryLabel}
+        />
+      </FilterRow>
+
+      {/* UX49 : pas de région live sur les indicateurs, seul le court résumé des filtres est annoncé. */}
+      <KeyFigureGrid framed label="Synthèse du portefeuille">
+        <KeyFigure label="Affaires actives" value={data.summary.totalAffaires} />
+        <KeyFigure
+          label="Dossiers critiques"
+          tone={data.summary.criticalCount > 0 ? "danger" : "default"}
+          value={data.summary.criticalCount}
+        />
+        <KeyFigure label="Validations requises ou en cours" value={data.summary.validationPendingCount} />
+      </KeyFigureGrid>
 
       <div
         aria-busy={isPending}
         className={cn(
-          "space-y-6 transition-opacity duration-150 motion-reduce:transition-none",
+          "mt-4 space-y-4 transition-opacity duration-150 motion-reduce:transition-none",
           isPending && "opacity-60"
         )}
       >
         <RiskAlertBanner alerts={data.alerts} />
 
-        <RiskPortfolioDashboard cards={data.cards} />
-
-        {paginated ? (
-          <nav
-            aria-label="Pagination du portefeuille"
-            data-slot="card" className="flex flex-col gap-4 rounded-card border border-border bg-surface p-card shadow-card sm:flex-row sm:items-center sm:justify-between"
-          >
-            <p className="text-sm text-foreground-secondary">
-              Page {data.pagination.page} sur {data.pagination.totalPages}
-            </p>
-
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isPending || !data.pagination.hasPreviousPage}
-                onClick={() =>
-                  startTransition(() => {
-                    const previousPage = Math.max(1, data.pagination.page - 1);
-                    updateParams({
-                      page: previousPage > 1 ? String(previousPage) : null,
-                    });
-                  })
-                }
-              >
-                Précédent
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isPending || !data.pagination.hasNextPage}
-                onClick={() =>
-                  startTransition(() => {
-                    updateParams({
-                      page: String(data.pagination.page + 1),
-                    });
-                  })
-                }
-              >
-                Suivant
-              </Button>
-            </div>
-          </nav>
-        ) : null}
+        <RiskPortfolioDashboard
+          cards={data.cards}
+          filtered={Boolean(currentQuery.ownerUserId || currentQuery.lot || currentQuery.onlyExceptions) || currentQuery.horizon !== "all"}
+          pagination={
+            <ListPagination
+              label="Pagination du portefeuille"
+              page={data.pagination.page}
+              totalPages={data.pagination.totalPages}
+              pageSize={data.pagination.pageSize}
+              total={data.pagination.totalCards}
+              pending={isPending}
+              onPageChange={(page) => startTransition(() => updateParams({ page: page > 1 ? String(page) : null }))}
+            />
+          }
+        />
       </div>
     </div>
   );

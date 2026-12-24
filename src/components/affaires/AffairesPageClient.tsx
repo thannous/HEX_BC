@@ -15,17 +15,20 @@ import { useUiMode } from "@/hooks/useUiMode";
 import { allows } from "@/lib/auth/role-policy";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { useIsHydrated } from "@/hooks/useIsHydrated";
-import { useIsWideViewport } from "@/hooks/useIsTablet";
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
+import { useIsMobileViewport } from "@/hooks/useIsTablet";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { LoadingState } from "@/components/layout/loading-state";
 import { useToast } from "@/components/feedback/toast-provider";
-import { cn } from "@/lib/utils";
+import { userErrorMessage } from "@/lib/http/user-error-message";
+import { Chip } from "@/components/ui/chips";
+import { RegisterCard } from "@/components/ui/register-card";
+import { ListPagination } from "@/components/catalogue/ListPagination";
 import { toggleAffaireFavoriteAction } from "@/app/dashboard/affaires/_actions/favorites";
 import { fetchAffaireManagerQueueSummaryAction } from "@/app/dashboard/affaires/_actions/manager-queue";
+import { FilterRow, FilterRowEnd } from "@/components/TableFilterBar/FilterRow";
 import { FilterSearch } from "@/components/TableFilterBar/FilterSearch";
 import { SortControl } from "@/components/TableFilterBar/SortControl";
-import { ResultCount } from "@/components/TableFilterBar/ResultCount";
 import { EstimateStatusChips } from "@/components/estimates/EstimateStatusChips";
 import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
@@ -45,8 +48,7 @@ import type { SortOption, SortState } from "@/components/TableFilterBar/types";
 import { AFFAIRE_PAGE_SIZE_OPTIONS } from "@/lib/affaires/list-page-sizes";
 import { normalizeAffaireSearch } from "@/lib/affaires/list-search";
 import type { EstimateStatus } from "@/lib/estimates/status";
-import { actionErrorMessage } from "@/lib/http/action-refusal";
-import { ArchiveIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, StarIcon, TrashIcon } from "lucide-react";
+import { ArchiveIcon, PlusIcon, StarIcon, TrashIcon } from "lucide-react";
 
 const PAGE_SIZE_OPTIONS: readonly AffairePageSize[] =
   AFFAIRE_PAGE_SIZE_OPTIONS;
@@ -56,7 +58,7 @@ const MANAGER_QUEUE_FETCH_TIMEOUT_MS = 8_000;
 export const AFFAIRE_SEARCH_DEBOUNCE_MS = 250;
 
 const SORT_OPTIONS: SortOption[] = [
-  { key: "updatedAt", label: "Date MAJ", defaultDirection: "desc" },
+  { key: "updatedAt", label: "Mise à jour", defaultDirection: "desc" },
   { key: "name", label: "Nom", defaultDirection: "asc" },
   { key: "totalHtCents", label: "Montant", defaultDirection: "desc" },
 ];
@@ -120,13 +122,11 @@ export function AffairesPageClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isExpert } = useUiMode();
-  // Server-given, so the meta line is the same before and after hydration.
   const session = useOptionalUserContext();
-  const tenantName = session?.tenantName ?? null;
   const canCreate = !session?.profile || allows(session.profile, "create");
   const canDelete = !session?.profile || allows(session.profile, "remove");
   const isHydrated = useIsHydrated();
-  const isWideViewport = useIsWideViewport();
+  const isMobileViewport = useIsMobileViewport();
   const toast = useToast();
   const [isFiltering, startFiltering] = useTransition();
 
@@ -513,7 +513,7 @@ export function AffairesPageClient({
         });
         toast.error({
           title: "Favori non enregistré",
-          description: actionErrorMessage(error, "Impossible de mettre à jour le favori."),
+          description: userErrorMessage(error, "Impossible de mettre à jour le favori."),
         });
       } finally {
         setFavoritePendingIds((current) =>
@@ -572,178 +572,130 @@ export function AffairesPageClient({
   const bulkArchive = useBulkArchiveAffaires({ onCompleted: handleBulkCompleted });
   const bulkDelete = useBulkDeleteAffaires({ onCompleted: handleBulkCompleted });
 
-  const activeFilterCount = useMemo(() => {
-    let count = 0;
-    if (selectedStatuses.length > 0) count += selectedStatuses.length;
-    if (favoritesOnly) count += 1;
-    if (managerFilter !== "all") count += 1;
-    return count;
-  }, [favoritesOnly, managerFilter, selectedStatuses]);
+  const filtered = searchValue.length > 0 || selectedStatuses.length > 0 || favoritesOnly || managerFilter !== "all";
+  const { totalCount, filteredCount } = data.counters;
+  const count = filteredCount === totalCount ? String(totalCount) : `${filteredCount} sur ${totalCount}`;
+  const countNoun = totalCount > 1 ? "affaires" : "affaire";
+
+  // The follow-ups take a line only when there is one to do, when a filter on them is on, or when some could not be read.
+  const followUps = managerQueueSummary?.counts;
+  const showManagerQueue = isExpert && (managerFilter !== "all" ||
+    managerQueueSummaryState === "error" || managerQueueSummaryState === "unavailable" ||
+    (managerQueueSummary?.incompleteCount ?? 0) > 0 ||
+    (followUps ? followUps.followUp + followUps.reservations + followUps.revalidation > 0 : false));
 
   const hasPrevPage = cursorStack.length > 0;
   const hasNextPage = data.list.hasNextPage;
-  // A list that fits one default page needs no paging controls.
-  const showPagination = hasPrevPage || hasNextPage || pageSize !== DEFAULT_PAGE_SIZE;
   const emptyVariant = data.counters.totalCount === 0 ? "no-data" : "filtered";
 
   const selectedCount = selectedProjectIds.length;
   const selectionLabel = `${selectedCount} affaire${selectedCount > 1 ? "s" : ""} sélectionnée${selectedCount > 1 ? "s" : ""}`;
   const hasSelection = selectedCount > 0;
-  const selectDraftsRef = useRef<HTMLButtonElement>(null);
-  const toolbarToggleRef = useRef<HTMLButtonElement>(null);
+  // The table selects every draft shown from its header, the cards from a button of the filter row.
+  const selectDraftsRef = useRef<HTMLElement>(null);
   const hadSelectionRef = useRef(hasSelection);
-  // The quiet draft link and the toolbar replace each other: the focus moves to the one shown.
+  // The bulk actions leave with the selection: the focus they held goes to the control that starts a new one.
   useEffect(() => {
-    if (hadSelectionRef.current === hasSelection) return;
+    const cleared = hadSelectionRef.current && !hasSelection;
     hadSelectionRef.current = hasSelection;
-    if (document.activeElement && document.activeElement !== document.body) return;
-    (hasSelection ? toolbarToggleRef : selectDraftsRef).current?.focus();
+    if (!cleared || (document.activeElement && document.activeElement !== document.body)) return;
+    selectDraftsRef.current?.focus();
   }, [hasSelection]);
 
   return (
-    <div className={cn(styles.page, "animate-fade-in")}>
-      <AffaireConfirmDialog {...bulkArchive.modalProps} contentClassName={styles.popup} />
-      <AffaireConfirmDialog {...bulkDelete.modalProps} contentClassName={styles.popup} />
-      <JourneyPageHeader
-        meta={tenantName ?? "Espace personnel"}
+    <div className="animate-fade-in">
+      <AffaireConfirmDialog {...bulkArchive.modalProps} />
+      <AffaireConfirmDialog {...bulkDelete.modalProps} />
+      <PageHeader
         title="Affaires"
-        context={emptyVariant === "no-data" ? undefined : `${data.counters.totalCount} affaire${data.counters.totalCount > 1 ? "s" : ""}`}
+        context={emptyVariant === "no-data" ? undefined : <>{count}<span className="sr-only"> {countNoun}</span></>}
         actions={!canCreate || emptyVariant === "no-data" ? undefined : (
-          <Link href="/dashboard/affaires/new" className={buttonVariants({ variant: "primary", size: "lg" })}>
+          <Link href="/dashboard/affaires/new" className={buttonVariants({ variant: "primary" })}>
             <PlusIcon aria-hidden="true" />
             Nouvelle affaire
           </Link>
         )}
       />
 
-      <div className={cn(styles.filters, "mb-4 flex flex-wrap items-center gap-2")}>
-        <div className={cn(styles.searchField, "w-full min-w-0 sm:w-auto sm:min-w-48 sm:flex-1")}>
+      {/* The table is the list's look from 768 px, its secondary columns folding with its width; a phone reads the same
+          affaires as cards. Both render until hydration, the CSS showing the one that fits, so the server's HTML is
+          already right. */}
+      <RegisterCard flush data-rows="roomy" className={styles.register} aria-label="Liste des affaires" aria-busy={isSearchPending}>
+        <FilterRow label="Filtres des affaires">
           <FilterSearch
             value={searchValue}
             onChange={setSearchValue}
             placeholder="Rechercher par nom, référence ou client…"
             isPending={isSearchPending}
           />
-        </div>
-        <div
-          className={styles.filterChips}
-          onFocus={({ currentTarget, target }) => {
-            if (target.matches(":focus-visible") && currentTarget.scrollWidth > currentTarget.clientWidth) {
-              target.scrollIntoView({ block: "nearest", inline: "nearest" });
-            }
-          }}
-        >
+          <SortControl
+            options={SORT_OPTIONS}
+            value={sortState}
+            onSortChange={handleSortChange}
+            onDirectionToggle={handleSortToggle}
+          />
           <EstimateStatusChips
             counts={data.counters.statusCounts as Record<EstimateStatus, number>}
             selected={selectedStatuses as EstimateStatus[]}
             onChange={handleStatusChange}
           />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleToggleFavoritesOnly}
-            disabled={!isHydrated}
-            className={cn(styles.chip, "rounded-full")}
-            aria-pressed={favoritesOnly}
-            leftIcon={<StarIcon fill={favoritesOnly ? "currentColor" : "none"} aria-hidden="true" />}
-          >
+          <Chip variant="filter" onClick={handleToggleFavoritesOnly} disabled={!isHydrated} aria-pressed={favoritesOnly}>
+            <StarIcon className="size-3.5" fill={favoritesOnly ? "currentColor" : "none"} aria-hidden="true" />
             Favoris
-          </Button>
-        </div>
-        <SortControl
-          menuClassName={cn(styles.popup, styles.sortMenu, "min-w-[min(--spacing(48),var(--available-width))]")}
-          options={SORT_OPTIONS}
-          value={sortState}
-          onSortChange={handleSortChange}
-          onDirectionToggle={handleSortToggle}
-        />
-      </div>
-
-      {/* Result count, with draft selection as a quiet action until something is selected */}
-      <div className="journey-result-row flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <div className="min-h-6">
-          {/* The header already gives the count: the row shows it when a filter or a search narrows it, and keeps it out
-              of sight, for assistive technologies, until then. While a search or a filter refreshes the list, the
-              loading state stands in its place and is the one announced; the count comes back with the result. */}
+          </Chip>
+          {isHydrated && isMobileViewport && visibleDraftIds.length > 0 ? (
+            <Button ref={(element) => { selectDraftsRef.current = element; }} variant="link" size="sm" className="px-0" disabled={listPending} onClick={handleToggleAllVisibleDrafts}>
+              {allVisibleDraftsSelected ? "Désélectionner" : "Sélectionner"} les brouillons affichés ({visibleDraftIds.length})
+            </Button>
+          ) : null}
+          {/* The head shows the count, narrowed or not: the row only announces it, and offers the way back. While the
+              list is refreshed, the loading state stands in its place and is the one announced. */}
           {isSearchPending ? (
-            <LoadingState label="Actualisation des affaires…" className="justify-start py-0" />
+            <LoadingState label="Actualisation des affaires…" className="ms-auto justify-start py-0" />
           ) : (
-            <div className={activeFilterCount > 0 || searchValue ? undefined : "sr-only"}>
-              <ResultCount
-                filteredCount={data.counters.filteredCount}
-                totalCount={data.counters.totalCount}
-                label="affaires"
-                activeFilterCount={activeFilterCount}
-                searchValue={searchValue}
-                onClearAll={handleClearAll}
-              />
-            </div>
+            <FilterRowEnd count={`${count} ${countNoun}`} announcedOnly onClear={filtered ? handleClearAll : undefined} />
           )}
-        </div>
-        {!hasSelection && visibleDraftIds.length > 0 ? (
-          <Button ref={selectDraftsRef} variant="link" size="sm" disabled={listPending} onClick={handleToggleAllVisibleDrafts}>
-            Sélectionner les brouillons affichés ({visibleDraftIds.length})
-          </Button>
+        </FilterRow>
+
+        {/* Kept mounted so the selection count is announced when the toolbar appears. */}
+        <span className="sr-only" aria-live="polite">
+          {hasSelection ? selectionLabel : ""}
+        </span>
+        {hasSelection ? (
+          <div
+            className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-secondary px-6 py-2"
+            role="toolbar"
+            aria-label="Actions groupées sur les brouillons"
+          >
+            <span className="mr-auto text-sm font-medium text-foreground-secondary">
+              {selectionLabel}
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => setSelectedProjectIds([])}>
+              Tout désélectionner
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<ArchiveIcon aria-hidden="true" />}
+              disabled={listPending}
+              onClick={() => bulkArchive.requestArchive(selectedProjectIds)}
+            >
+              Archiver
+            </Button>
+            {canDelete && <Button
+              variant="danger"
+              size="sm"
+              leftIcon={<TrashIcon aria-hidden="true" />}
+              disabled={listPending}
+              onClick={() => bulkDelete.requestDelete(selectedProjectIds)}
+            >
+              Supprimer
+            </Button>}
+          </div>
         ) : null}
-      </div>
 
-      {/* Kept mounted so the selection count is announced when the toolbar appears. */}
-      <span className="sr-only" aria-live="polite">
-        {hasSelection ? selectionLabel : ""}
-      </span>
-      {hasSelection ? (
-        <div
-          className="mt-4 flex flex-wrap items-center gap-2 rounded-control border border-border bg-surface px-4 py-2"
-          role="toolbar"
-          aria-label="Actions groupées sur les brouillons"
-        >
-          <span className="mr-auto text-sm font-medium text-foreground-secondary">
-            {selectionLabel}
-          </span>
-          <Button
-            ref={toolbarToggleRef}
-            variant="outline"
-            size="md"
-            disabled={listPending || visibleDraftIds.length === 0}
-            aria-pressed={allVisibleDraftsSelected}
-            onClick={handleToggleAllVisibleDrafts}
-          >
-            {allVisibleDraftsSelected ? "Retirer" : "Sélectionner"} les brouillons
-            affichés ({visibleDraftIds.length})
-          </Button>
-          <Button
-            variant="ghost"
-            size="md"
-            onClick={() => setSelectedProjectIds([])}
-          >
-            Tout désélectionner
-          </Button>
-          <Button
-            variant="outline"
-            size="md"
-            leftIcon={<ArchiveIcon aria-hidden="true" />}
-            disabled={listPending}
-            onClick={() => bulkArchive.requestArchive(selectedProjectIds)}
-          >
-            Archiver
-          </Button>
-          {canDelete && <Button
-            variant="danger"
-            size="md"
-            leftIcon={<TrashIcon aria-hidden="true" />}
-            disabled={listPending}
-            onClick={() => bulkDelete.requestDelete(selectedProjectIds)}
-          >
-            Supprimer
-          </Button>}
-        </div>
-      ) : null}
-
-      {/* The table is the list's look wherever it fits; narrower screens read the same affaires as cards. Both
-          render until hydration, the CSS showing the one that fits, so the server's HTML is already right. */}
-      <section className="mt-4" aria-label="Liste des affaires" aria-busy={isSearchPending}>
-        {!isHydrated || isWideViewport ? (
-          <div className={isHydrated ? undefined : "hidden xl:block"}>
+        {!isHydrated || !isMobileViewport ? (
+          <div className={isHydrated ? undefined : "hidden md:block"}>
             <AffairesDenseTable
               items={data.list.items}
               emptyVariant={emptyVariant}
@@ -753,9 +705,14 @@ export function AffairesPageClient({
               selectedProjectIds={selectedProjectIdSet}
               listPending={listPending}
               onToggleProjectSelection={handleToggleProjectSelection}
+              draftSelection={visibleDraftIds.length > 0 ? {
+                ref: selectDraftsRef,
+                state: allVisibleDraftsSelected ? "all" : hasSelection ? "some" : "none",
+                onToggle: handleToggleAllVisibleDrafts,
+              } : undefined}
               expert={isExpert}
               managerQueue={
-                isExpert
+                showManagerQueue
                   ? {
                       filter: managerFilter,
                       onFilterChange: handleManagerFilterChange,
@@ -767,8 +724,8 @@ export function AffairesPageClient({
             />
           </div>
         ) : null}
-        {!isHydrated || !isWideViewport ? (
-          <div className={isHydrated ? undefined : "xl:hidden"}>
+        {!isHydrated || isMobileViewport ? (
+          <div className={isHydrated ? undefined : "md:hidden"}>
             <AffairesCardList
               items={data.list.items}
               emptyVariant={emptyVariant}
@@ -781,56 +738,20 @@ export function AffairesPageClient({
             />
           </div>
         ) : null}
-      </section>
 
-      {showPagination ? (
-        <nav
-          className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
-          aria-label="Pagination des affaires"
-        >
-          <div
-            className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
-            role="group"
-            aria-label="Nombre d’affaires par page"
-          >
-            <span className="mr-1">Afficher</span>
-            {PAGE_SIZE_OPTIONS.map((size) => (
-              <Button
-                key={size}
-                variant={pageSize === size ? "primary" : "ghost"}
-                size="xs"
-                className="min-w-9"
-                aria-pressed={pageSize === size}
-                onClick={() => handlePageSizeChange(size)}
-              >
-                {size}
-              </Button>
-            ))}
-            <span className="ml-1">par page</span>
-          </div>
-
-          <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
-            <Button
-              variant="outline"
-              size="md"
-              leftIcon={<ChevronLeftIcon aria-hidden="true" />}
-              onClick={handlePrevPage}
-              disabled={!hasPrevPage || isFiltering}
-            >
-              Précédent
-            </Button>
-            <Button
-              variant="outline"
-              size="md"
-              rightIcon={<ChevronRightIcon aria-hidden="true" />}
-              onClick={handleNextPage}
-              disabled={!hasNextPage || isFiltering}
-            >
-              Suivant
-            </Button>
-          </div>
-        </nav>
-      ) : null}
+        <ListPagination
+          label="Pagination des affaires"
+          itemsLabel="Affaires"
+          pageSize={pageSize}
+          pageSizes={PAGE_SIZE_OPTIONS}
+          onPageSizeChange={handlePageSizeChange}
+          hasPrevious={hasPrevPage}
+          hasNext={hasNextPage}
+          pending={isFiltering}
+          onPrevious={handlePrevPage}
+          onNext={handleNextPage}
+        />
+      </RegisterCard>
     </div>
   );
 }

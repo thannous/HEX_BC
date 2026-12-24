@@ -15,6 +15,7 @@ import {
   type AssistantMaterialSubmit as MaterialAttempt,
 } from "@/lib/assistant/workflow-contract";
 import type { AssistantWorkflowOwner } from "@/lib/assistant/workflow-server";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { announceMaterialRequestsChanged } from "@/lib/material-requests/changed";
 import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
@@ -364,7 +365,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
             ) : null}
             {optionsError ? (
               <div className="flex flex-wrap items-center gap-2">
-                <p role="alert" className="m-0">{optionsError instanceof Error ? optionsError.message : "Impossible de charger les techniciens."}</p>
+                <p role="alert" className="m-0">{userErrorMessage(optionsError, "Impossible de charger les techniciens.")}</p>
                 <AssistantCardButton tone="quiet" type="button" onClick={() => { void mutate().catch(() => {}); }}>Réessayer</AssistantCardButton>
               </div>
             ) : null}

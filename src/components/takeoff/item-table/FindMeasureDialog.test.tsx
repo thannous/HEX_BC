@@ -48,7 +48,7 @@ describe("FindMeasureDialog", () => {
     const onSent = renderDialog();
     expect(await screen.findByLabelText("Source IA")).toHaveValue("personal_api_key");
     expect(screen.getByText(/Plafond pour cette demande avec votre clé API OpenAI.*25.*US/)).toBeVisible();
-    expect(await screen.findByText("Clé API utilisée : celle de Léa Martin (vous confirmez la demande).")).toBeVisible();
+    expect(await screen.findByText("Clé API utilisée : celle de Léa Martin")).toBeVisible();
     expect(client.previewItemRemeasure).toHaveBeenLastCalledWith(FIXTURE_ITEM_PROJECT, scope, [item], seen, undefined, true, { ...key, useProfile: true });
 
     // Another model and effort are another request: its own preview, then its own confirmation.

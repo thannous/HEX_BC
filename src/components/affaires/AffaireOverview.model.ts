@@ -94,16 +94,9 @@ export type OverviewInput = {
 };
 
 const SHORT_DATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
-const LONG_DATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" });
 
 /** « 3 déc. »: a step's date, in the company's time zone so the server and the browser write the same. */
 export const shortDate = (value: string) => SHORT_DATE.format(new Date(value));
-/** « 18 déc. 2026 » */
-export const longDate = (value: string) => LONG_DATE.format(new Date(value));
-
-export const VERSION_STATUS_WORDS: Record<EstimateStatus, string> = {
-  draft: "brouillon", sending: "envoi en cours", sent: "envoyé", accepted: "accepté", archived: "archivé",
-};
 
 export function estimateHref(projectId: string, version: Pick<OverviewVersion, "id" | "status"> | null) {
   return version ? `/dashboard/estimates/${version.id}${version.status === "draft" ? "/edit" : ""}` : `/dashboard/estimates/new?projectId=${projectId}`;
@@ -358,7 +351,9 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
       href: affaireSectionHref(projectId, "dossier"),
     }),
     step({
-      id: "brief", title: journey.briefOutdated ? "Brief à actualiser" : journey.briefConfirmed ? "Brief confirmé" : "Brief à confirmer", state: stateOf("brief", journey.briefConfirmed),
+      id: "brief",
+      // Current, its button says what to do.
+      title: journey.briefOutdated ? current === "brief" ? "Brief" : "Brief à actualiser" : journey.briefConfirmed ? "Brief confirmé" : "Brief à confirmer", state: stateOf("brief", journey.briefConfirmed),
       detail: brief ? brief.lots.join(", ") || brief.scope[0] || brief.projectObject : "Préparé à partir des pièces reçues",
       value: journey.briefConfirmed && brief?.confirmedAt ? shortDate(brief.confirmedAt) : null,
       href: brief ? "#brief" : null,
@@ -393,7 +388,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
       href: reviewHref,
     }),
     step({
-      id: "chiffrage", title: currentVersion ? `Chiffrage V${currentVersion.versionNumber}` : "Chiffrage",
+      id: "chiffrage", title: currentVersion ? `Devis V${currentVersion.versionNumber}` : "Chiffrage",
       state: stateOf("chiffrage", (journey.canShowOutput && !journey.needsPricing) || journey.issued),
       // The total card carries the amount and status, including a missing or empty estimate.
       detail: currentVersion && input.lineCount > 0 ? plural(input.lineCount, "ligne", "lignes") : null,

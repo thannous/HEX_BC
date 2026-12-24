@@ -12,6 +12,7 @@ import {
   deleteMarginTier as deleteMarginTierClient,
   updateMarginTier as updateMarginTierClient,
 } from "@/lib/estimates/reference-data-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 /** The tenant's margin tiers, edited from the settings drawer: the document's settings take the confirmed tiers. */
 export function useEstimateEditorMarginTiersController({
@@ -56,9 +57,7 @@ export function useEstimateEditorMarginTiersController({
       onSaved(await request());
     } catch (error) {
       if (!editorDocument.isCurrent(documentScope)) return;
-      setMarginTiersError(
-        error instanceof Error ? error.message : fallbackMessage
-      );
+      setMarginTiersError(userErrorMessage(error, fallbackMessage));
     } finally {
       if (editorDocument.isCurrent(documentScope)) setIsSavingMarginTiers(false);
     }

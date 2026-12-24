@@ -94,7 +94,7 @@ describe("the comparison of two readings", () => {
     expect(screen.queryAllByRole("checkbox", { name: /s[ée]lection/i })).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Appliquer la sélection" })).toBeNull();
     const note = screen.getByRole("note", { name: /lue contre la liste des postes/ });
-    expect(note).toHaveTextContent("se consulte sans rien modifier");
+    expect(note).toHaveTextContent("consultation seule");
     expect(screen.getByRole("link", { name: "la revue ciblée" }))
       .toHaveAttribute("href", `/dashboard/affaires/${PROJECT}/takeoff/${JOB}/review/targeted?versionId=${VERSION}`);
     expect(screen.getByRole("link", { name: "le tableau des postes" })).toHaveAttribute("href", `/dashboard/affaires/${PROJECT}/takeoff`);

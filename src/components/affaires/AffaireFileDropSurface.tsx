@@ -133,7 +133,7 @@ export function AffaireFileDropSurface({
             </p>
             {!compact ? (
               <p className="mt-2 text-xs font-medium text-primary">
-                Les originaux DWG/DXF/RVT/IFC/FCStd sont conservés ; ajoutez un PDF ou un quantitatif pour leur exploitation.
+                Originaux DWG, DXF, RVT, IFC et FCStd conservés. Pour les exploiter, ajoutez un PDF ou un quantitatif.
               </p>
             ) : null}
           </div>

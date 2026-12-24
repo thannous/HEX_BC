@@ -63,7 +63,7 @@ it("requires a second explicit decision before excluding the only frame", async 
   vi.clearAllMocks();
   const user = userEvent.setup();
   render(<Sheet />);
-  expect(await screen.findByText("0 incluse au métré")).toBeVisible();
+  expect(await screen.findByText("Pour inclure une zone, vérifiez une cote puis cochez son inclusion.")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Enregistrer les cadres" }));
   expect(savePlanZones).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Revoir les zones" }));

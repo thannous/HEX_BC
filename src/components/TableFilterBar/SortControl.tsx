@@ -44,7 +44,7 @@ export function SortControl({ options, value, onSortChange, onDirectionToggle, m
       <DropdownMenu>
         <DropdownMenuTrigger
           className={`sort-button ${isDesc ? "sort-button--desc" : ""}`}
-          aria-label={`Trier par ${displayLabel}, ordre ${directionLabel}`}
+          aria-label={currentOption ? `Trier par ${currentOption.label}, ordre ${directionLabel}` : "Trier par"}
         >
           <ArrowDownUpIcon aria-hidden="true" size={16} />
           <span className="sort-button__label">{displayLabel}</span>

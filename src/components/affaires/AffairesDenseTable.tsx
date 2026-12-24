@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, RefObject } from "react";
 import dynamic from "next/dynamic";
 import { useFeedbackRouter as useRouter } from "@/components/navigation/NavigationFeedback";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
@@ -11,13 +11,16 @@ import { formatCurrency } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { NotFilled } from "@/components/ui/not-filled";
 import { OneLine } from "@/components/ui/one-line";
+import { RegisterTableScroll } from "@/components/ui/register-card";
 import { Spinner } from "@/components/ui/spinner";
 import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
 import AffairesEmptyState from "./AffairesEmptyState";
 import { AffaireStateBadges, currentAndAcceptedVersionLabel } from "./AffaireStatusBadges";
 import { AffaireRowActions, formatAffaireListDate, getAffaireListItemState } from "./AffaireRowActions";
+import { AffaireFavoriteButton } from "./AffaireFavoriteButton";
 import { useDeleteAffaire } from "./useDeleteAffaire";
 import {
   fetchAffaireDenseExpandData,
@@ -54,13 +57,16 @@ type Props = {
   selectedProjectIds?: ReadonlySet<string>;
   listPending?: boolean;
   onToggleProjectSelection?: (projectId: string) => void;
+  /** The header's box, for every draft shown; left out when the page shows none. */
+  draftSelection?: { ref: RefObject<HTMLElement | null>; state: "none" | "some" | "all"; onToggle: () => void };
 };
 
 const EMPTY_SELECTED_PROJECT_IDS: ReadonlySet<string> = new Set();
 
 /**
- * The affaires as one card holding a register table of the synthèse register: one line per affaire, its name and
- * client, its reference, its state, its version, its total and its last change, and the row's actions.
+ * The affaires as a register table of the synthèse register, in the list's card: one line per affaire, its name and
+ * client, its reference, its state, its version, its total and its last change, and the row's actions. On a narrow
+ * frame the reference and the version leave the line for the row's details.
  */
 export function AffairesDenseTable({
   items,
@@ -73,6 +79,7 @@ export function AffairesDenseTable({
   selectedProjectIds = EMPTY_SELECTED_PROJECT_IDS,
   listPending = false,
   onToggleProjectSelection,
+  draftSelection,
 }: Readonly<Props>) {
   const router = useRouter();
   const { requestDelete, modalProps } = useDeleteAffaire();
@@ -135,10 +142,10 @@ export function AffairesDenseTable({
   );
 
   return (
-    <div className={cn("journey-panel", styles.register)}>
-      <AffaireConfirmDialog {...modalProps} contentClassName={styles.popup} />
+    <>
+      <AffaireConfirmDialog {...modalProps} />
       {managerQueue ? <ManagerQueueFilters queue={managerQueue} /> : null}
-      <div className="table-scroll" role="region" aria-label="Tableau des affaires" tabIndex={0}>
+      <div className="register-table-frame"><RegisterTableScroll label="Tableau des affaires">
         <table className={cn("register-table", styles.registerTable)} data-register="synthese">
           <caption className="sr-only">Liste des affaires et de leur dernière version de chiffrage</caption>
           <thead>
@@ -147,14 +154,26 @@ export function AffairesDenseTable({
                 <span className="sr-only">Détails</span>
               </th>
               <th scope="col" className={styles.iconCell}>
-                <span className="sr-only">Sélection</span>
+                {draftSelection ? (
+                  <input
+                    type="checkbox"
+                    ref={(element) => {
+                      draftSelection.ref.current = element;
+                      if (element) element.indeterminate = draftSelection.state === "some";
+                    }}
+                    aria-label="Sélectionner les brouillons affichés"
+                    checked={draftSelection.state === "all"}
+                    disabled={listPending}
+                    onChange={draftSelection.onToggle}
+                  />
+                ) : <span className="sr-only">Sélection</span>}
               </th>
               <th scope="col">Affaire</th>
-              <th scope="col">Référence</th>
+              <th scope="col" data-fold-below="60">Référence</th>
               <th scope="col">État</th>
-              <th scope="col">Version</th>
+              <th scope="col" data-fold-below="60">Version</th>
               <th scope="col" data-figure="">Total HT</th>
-              <th scope="col" data-figure="">Modifiée</th>
+              <th scope="col">Modifiée</th>
               <th scope="col" className={styles.actionsCell}>
                 <span className="sr-only">Actions</span>
               </th>
@@ -194,7 +213,6 @@ export function AffairesDenseTable({
                         {isDraftOnly && onToggleProjectSelection ? (
                           <input
                             type="checkbox"
-                            className={styles.check}
                             disabled={listPending}
                             checked={selectedProjectIds.has(item.projectId)}
                             aria-label={`Sélectionner l'affaire ${item.projectName}`}
@@ -202,35 +220,39 @@ export function AffairesDenseTable({
                           />
                         ) : null}
                       </td>
-                      <th scope="row" className={styles.nameCell}>
-                        <Link href={primaryHref} prefetch={false} className={styles.nameLink}>
+                      <th scope="row" aria-labelledby={`affaire-${item.projectId}-name`} className={styles.nameCell}><span className={styles.nameLine}>
+                        <Link id={`affaire-${item.projectId}-name`} href={primaryHref} prefetch={false} className={styles.nameLink}>
                           <OneLine className={styles.name}>{item.projectName}</OneLine>
                           {/* The space keeps name and client two words for assistive tech; the flex line ignores it. */}
                           {item.projectClient ? <> <OneLine className={styles.client}>{item.projectClient}</OneLine></> : null}
                         </Link>
-                      </th>
-                      <td className={styles.reference}>
-                        {item.projectReference ? <OneLine>{item.projectReference}</OneLine> : <span className={styles.none}>—</span>}
+                        <AffaireFavoriteButton
+                          isFavorite={item.isFavorite}
+                          isPending={favoritePendingIdSet.has(item.projectId)}
+                          onToggle={() => onToggleFavorite(item.projectId, !item.isFavorite)}
+                          className="pointer-coarse:size-11"
+                        />
+                      </span></th>
+                      <td data-fold-below="60" className={styles.reference}>
+                        {item.projectReference ? <OneLine>{item.projectReference}</OneLine> : <NotFilled />}
                       </td>
                       <td>
                         <AffaireStateBadges item={{ ...item, hasCurrentVersion }} className={styles.states} />
                       </td>
-                      <td className={styles.version}>
-                        {(hasCurrentVersion && currentAndAcceptedVersionLabel(item)) || <span className={styles.none}>—</span>}
+                      <td data-fold-below="60" className={styles.version}>
+                        {(hasCurrentVersion && currentAndAcceptedVersionLabel(item)) || <NotFilled />}
                       </td>
                       <td data-figure="">
                         {item.currentTotalHtCents !== null && item.currentCurrency !== null
                           ? formatCurrency(item.currentTotalHtCents, item.currentCurrency)
-                          : "—"}
+                          : <NotFilled label="Aucun total" />}
                       </td>
-                      <td data-figure="" className={styles.date}>
+                      <td className={styles.date}>
                         {formatAffaireListDate(item.currentUpdatedAt)}
                       </td>
                       <td className={styles.actionsCell}>
                         <AffaireRowActions
                           item={item}
-                          isFavoritePending={favoritePendingIdSet.has(item.projectId)}
-                          onToggleFavorite={() => onToggleFavorite(item.projectId, !item.isFavorite)}
                           onRequestDelete={() => requestDelete(item.projectId, item.projectName)}
                         />
                       </td>
@@ -245,15 +267,21 @@ export function AffairesDenseTable({
                             ) : cached === "error" ? (
                               <Alert variant="danger">
                                 <AlertDescription className="text-danger">
-                                  Erreur lors du chargement. Repliez puis dépliez la ligne pour réessayer.
+                                  Détails non chargés. Repliez puis dépliez la ligne.
                                 </AlertDescription>
                               </Alert>
                             ) : cached ? (
+                              <>
+                              <p data-unfold-below="60" className={styles.foldedFacts}>
+                                {[item.projectReference && `Référence ${item.projectReference}`,
+                                  hasCurrentVersion && `Version ${currentAndAcceptedVersionLabel(item)}`].filter(Boolean).join(" · ")}
+                              </p>
                               <AffaireListRowDetails
                                 data={cached}
                                 item={item}
                                 expert={expert}
                               />
+                              </>
                             ) : null}
                           </div>
                         </td>
@@ -265,7 +293,7 @@ export function AffairesDenseTable({
             )}
           </tbody>
         </table>
-      </div>
-    </div>
+      </RegisterTableScroll></div>
+    </>
   );
 }

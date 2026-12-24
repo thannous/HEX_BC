@@ -8,10 +8,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { parseEuroToCents } from "@/lib/money";
 import { parseQuantity } from "@/lib/numeric-input/parsers";
+import { cn } from "@/lib/utils";
 import { muted, num } from "./shared";
 
 // FIBEN 2025, NAF 43, quartiles by legal entity. Keep the denominator next to
@@ -101,9 +103,11 @@ function Comparison({ ratio: r }: { ratio: (typeof ratios)[number] }) {
           </div>
         ))}
       </dl>
-      <p className={muted}>
-        La moitié des observations se situe entre ces deux quartiles. Les délais mesurent un encours en jours
-        d’activité. La marge sur valeur ajoutée se distingue de celle d’un chantier.
+      <p className={cn(muted, "flex items-center gap-1")}>
+        La moitié des entreprises se situe entre ces deux quartiles.
+        <InfoPopover size="sm" label="Aide : lire les repères" title="Lire les repères">
+          Délais : encours en jours d’activité. La marge sur valeur ajoutée n’est pas celle d’un chantier.
+        </InfoPopover>
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="grid content-between gap-2">
@@ -125,7 +129,7 @@ function Comparison({ ratio: r }: { ratio: (typeof ratios)[number] }) {
           {value === null
             ? first && second
               ? "Vérifiez les valeurs. Le dénominateur doit être positif."
-              : "Saisie facultative · Aucun enregistrement"
+              : "Rien n’est enregistré."
             : "Votre ratio · " + num(value, 1) + " " + r.unit}
         </p>
         <p className="text-muted-foreground">{formula[r.kind]}</p>
@@ -143,8 +147,8 @@ export function Benchmarks() {
         <DialogHeader>
           <DialogTitle>Repères du secteur</DialogTitle>
           <DialogDescription>
-            Travaux de construction spécialisés · France · Comptes 2025. Les valeurs sont indicatives et varient
-            selon le métier et la taille de l’entreprise.
+            Construction spécialisée, France, comptes 2025. Valeurs indicatives, variables selon le métier et la
+            taille.
           </DialogDescription>
         </DialogHeader>
         <NativeSelect

@@ -25,7 +25,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 import type { CompanyBank } from "@/lib/purchase-orders/templates";
 import { useOrderTemplate } from "../templates/TemplatePicker";
-import { computeDraftOrder, newDraftItem, type DraftItem } from "../_components/draft-lines";
+import { computeDraftOrder, isBlankDraftItem, newDraftItem, type DraftItem } from "../_components/draft-lines";
 import { OrderDocumentViewport } from "../_components/OrderDocumentViewport";
 import { OrderFormActions } from "../_components/OrderFormActions";
 import { readOrderProjects } from "../_components/order-pickers";
@@ -137,6 +137,11 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
 
   // Keep every row, including invalid input, until the user corrects or removes it.
   const { computed, orderTotals, totalsError } = computeDraftOrder(items);
+  // The first thing missing, in the order of the form.
+  const missing = !selectedSupplier ? "Sélectionnez un fournisseur."
+    : !assignment || (assignment !== "overhead" && !projects.some(p => p.id === assignment)) ? "Choisissez une affaire ou les frais généraux."
+    : !delivery.address.trim() || delivery.address.length > 1000 ? "Précisez le lieu de livraison ou de retrait en 1 000 caractères maximum."
+    : totalsError;
 
   const documentItems: OrderItemData[] = items.map((item, index) => ({
     key: item.key,
@@ -150,24 +155,15 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
     taxRateInput: item.taxRateInput,
     taxRateBp: computed[index].taxRateBp ?? undefined,
     lineTotalHtCents: computed[index].lineTotalHtCents,
-    validationError: computed[index].error,
+    validationError: isBlankDraftItem(item) && computed[index].taxRateBp !== null ? null : computed[index].error,
   }));
 
   async function onCreateOrder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
 
-    if (!selectedSupplier || !assignment || (assignment !== "overhead" && !projects.some(p => p.id === assignment))) {
-      setFormError(!selectedSupplier ? "Sélectionnez un fournisseur." : "Choisissez une affaire ou les frais généraux.");
-      return;
-    }
-    if (!delivery.address.trim() || delivery.address.length > 1000) {
-      setFormError("Précisez le lieu de livraison ou de retrait en 1 000 caractères maximum.");
-      return;
-    }
-
-    if (totalsError) {
-      setFormError(totalsError);
+    if (missing) {
+      setFormError(missing);
       return;
     }
 
@@ -232,7 +228,7 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
   }
 
   return (
-    <div className="mx-auto max-w-5xl animate-fade-in">
+    <div className="animate-fade-in">
       <PageHeader
         breadcrumbs={[
           { label: "Bons de commande", href: "/dashboard/orders" },
@@ -252,8 +248,8 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
       ) : null}
 
       <form noValidate id="order-form" onSubmit={onCreateOrder} aria-label="Nouveau bon de commande">
-        <div className="no-print mx-auto mb-4 max-w-[210mm]">{picker}</div>
-        <OrderDocumentViewport label="Bon de commande à compléter">
+        <div className="no-print mb-4 max-w-[210mm]">{picker}</div>
+        <OrderDocumentViewport className="max-w-[210mm]" label="Bon de commande à compléter">
           <PurchaseOrderDocument
             template={template}
             editable={true}
@@ -296,8 +292,8 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
           submitLabel="Créer le bon de commande"
           submitIcon={<PlusIcon aria-hidden="true" />}
           loading={creating}
-          disabled={isLoading || !choice || totalsError !== null}
-          validationMessage={totalsError}
+          disabled={isLoading || !choice || missing !== null}
+          validationMessage={isLoading ? null : missing}
           error={formError}
         />
       </form>

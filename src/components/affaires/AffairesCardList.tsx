@@ -10,6 +10,7 @@ import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
 import AffairesEmptyState from "./AffairesEmptyState";
 import { AffaireStateBadges, currentAndAcceptedVersionLabel } from "./AffaireStatusBadges";
 import { AffaireRowActions, formatAffaireListDate, getAffaireListItemState } from "./AffaireRowActions";
+import { AffaireFavoriteButton } from "./AffaireFavoriteButton";
 import { useDeleteAffaire } from "./useDeleteAffaire";
 import type { AffaireListItem } from "./types";
 
@@ -28,7 +29,7 @@ type Props = {
 
 const EMPTY_SELECTED_PROJECT_IDS: ReadonlySet<string> = new Set();
 
-/** The affaires as « posées » cards, for screens too narrow for the table: the table's content in the same order. */
+/** The affaires as « posées » cards, for a phone, too narrow for the table: the table's content in the same order. */
 export function AffairesCardList({
   items,
   emptyVariant,
@@ -47,7 +48,7 @@ export function AffairesCardList({
 
   return (
     <>
-      <AffaireConfirmDialog {...modalProps} contentClassName={styles.popup} />
+      <AffaireConfirmDialog {...modalProps} />
       <CardCollection className={styles.cards} aria-label="Affaires">
         {items.map((item) => {
           const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
@@ -79,24 +80,24 @@ export function AffairesCardList({
                     <label className={styles.cardSelect}>
                       <input
                         type="checkbox"
-                        className={styles.check}
                         disabled={listPending}
                         checked={selectedProjectIds.has(item.projectId)}
                         aria-label={`Sélectionner l'affaire ${item.projectName}`}
                         onChange={() => onToggleProjectSelection(item.projectId)}
                       />
-                      <span aria-hidden="true">Sélectionner</span>
                     </label>
                   ) : (
                     <span />
                   )}
-                  <AffaireRowActions
-                    item={item}
-                    touch
-                    isFavoritePending={favoritePendingIds.includes(item.projectId)}
-                    onToggleFavorite={() => onToggleFavorite(item.projectId, !item.isFavorite)}
-                    onRequestDelete={() => requestDelete(item.projectId, item.projectName)}
-                  />
+                  <span className="inline-flex items-center gap-1">
+                    <AffaireFavoriteButton
+                      isFavorite={item.isFavorite}
+                      isPending={favoritePendingIds.includes(item.projectId)}
+                      onToggle={() => onToggleFavorite(item.projectId, !item.isFavorite)}
+                      className="size-11"
+                    />
+                    <AffaireRowActions item={item} touch onRequestDelete={() => requestDelete(item.projectId, item.projectName)} />
+                  </span>
                 </div>
               </article>
             </li>

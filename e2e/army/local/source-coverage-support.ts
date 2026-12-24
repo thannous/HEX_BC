@@ -94,7 +94,7 @@ export async function saveEditor(c: Case, totals: number[]) {
         sample.totals = [version.total_ht_cents, version.total_tax_cents, version.total_ttc_cents];
         sample.updatedAt = version.updated_at;
         sample.readSucceeded = true;
-        sample.matched = /Sauvegardé|À jour/.test(sample.status) && JSON.stringify(sample.totals) === JSON.stringify(totals);
+        sample.matched = /Enregistré|À jour/.test(sample.status) && JSON.stringify(sample.totals) === JSON.stringify(totals);
         return sample.matched;
       } finally {
         evidence.samples.push(sample);
@@ -122,7 +122,7 @@ export async function financial(c: Case, label: string, totals = [71000, 14200, 
 export async function editorReady(c: Case, totals: number[]) {
   await expect(c.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
   await expect(c.screen.getByLabel(`Quantité pour ${c.scenario.designation}`, { exact: true })).toBeEnabled();
-  await expect(c.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+  await expect(c.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
   const { version } = await readEstimate(c.browser, c.scenario.versionId);
   const actualTotals = [version.total_ht_cents, version.total_tax_cents, version.total_ttc_cents];
   await recordEvidence(c.army, `editor-ready-${randomUUID()}`, { versionId: c.scenario.versionId, observedAt: new Date().toISOString(), quantityEnabled: true, status: await c.browser.evaluate(() => document.querySelector('[data-testid="estimate-page-toolbar-autosave-status"]')?.textContent ?? ""), expectedTotals: totals, actualTotals });
@@ -211,7 +211,7 @@ export async function prepareEstimate(c: Case) {
     };
     await recordEvidence(c.army, "s0-already-synchronized", synchronization);
     const status = screen.getByTestId("estimate-page-toolbar-autosave-status");
-    await expect(status).toHaveText(/^(Sauvegardé|À jour)$/);
+    await expect(status).toHaveText(/^(Enregistré|À jour)$/);
     synchronization.observationStartedAt = new Date().toISOString();
     // Three seconds without a bulk write are observed once per campaign, on the nominal scenario; every other
     // scenario takes one sample of the same state.
@@ -226,7 +226,7 @@ export async function prepareEstimate(c: Case) {
     synchronization.observationEndedAt = new Date().toISOString();
     await recordEvidence(c.army, "s0-already-synchronized", synchronization);
     expect(synchronization.posts).toHaveLength(0);
-    expect(synchronization.samples.every((sample) => /^(Sauvegardé|À jour)$/.test(sample.status.trim()))).toBe(true);
+    expect(synchronization.samples.every((sample) => /^(Enregistré|À jour)$/.test(sample.status.trim()))).toBe(true);
     expect(synchronization.samples.map((sample) => sample.totals)).toEqual(synchronization.samples.map(() => [71000, 14200, 85200]));
     await browser.reload();
     await editorReady(c, [71000, 14200, 85200]);
@@ -286,7 +286,7 @@ export async function createRegister(c: Case) {
       await c.screen.getByRole("button", "Ajouter un point", { exact: true }).tap();
       await c.screen.getByLabel("Type", { exact: true }).selectOption({ value: entry.kind });
       await c.screen.getByLabel("Sévérité", { exact: true }).selectOption({ value: "warning" });
-      await c.screen.getByLabel("Scope", { exact: true }).selectOption({ value: "lot" });
+      await c.screen.getByLabel("Portée", { exact: true }).selectOption({ value: "lot" });
       await c.screen.getByLabel("Lot cible", { exact: true }).selectOption({ value: c.scenario.sectionB });
       await c.screen.getByLabel("Texte", { exact: true }).fill(entry.text);
       await c.screen.getByRole("button", "Ajouter au registre", { exact: true }).tap();
@@ -475,8 +475,7 @@ export async function exportsAt(c: Case, label: string) {
   await expect(c.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
   const evidence = [];
   for (const mode of ["standard", "dpgf"] as const) {
-    if (mode === "standard") await c.screen.getByRole("button", "Exporter", { exact: true }).tap();
-    else await c.screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+    await c.screen.getByRole("button", "Exporter", { exact: true }).tap();
     const download = await c.browser.waitForDownload(() => mode === "standard"
       ? c.screen.getByRole("button", "Excel (.xlsx)", { exact: true }).tap()
       : c.screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 });

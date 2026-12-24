@@ -58,7 +58,9 @@ export function buildAffaireJourney(input: JourneyInput) {
     ...(readiness?.blockingFlags ?? []).filter(flag => flag.category === "estimate_quality" || flag.category === "pdf"),
     ...(readiness?.warningFlags ?? []).filter(flag => flag.key === "missing_price"),
   ] : [];
-  const missingPrices = draftChecks.find(flag => flag.key === "missing_price")?.count ?? 0;
+  // A sent or accepted version may lack purchase prices too: its margin is no more reliable than a draft's.
+  const missingPrices = [...readiness?.blockingFlags ?? [], ...readiness?.warningFlags ?? []]
+    .find(flag => flag.key === "missing_price")?.count ?? 0;
   const needsPricing = input.lineCount > 0 && (input.totalHtCents === 0 ||
     Boolean(readiness?.blockingFlags?.some(flag => flag.category === "estimate_quality")));
   const readyForClient = canShowOutput && !needsPricing && (readiness?.status === "ready" || readiness?.status === "warning");

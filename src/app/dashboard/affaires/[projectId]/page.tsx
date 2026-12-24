@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 
 import { AffaireHub, AffaireDocumentPage } from "./_components/AffaireScreens";
+import { AffaireDocumentsNavigation } from "@/components/affaires/affaire-page-navigation";
 import { getUserContext } from "@/lib/auth/server";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { fetchAffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
@@ -16,6 +17,7 @@ import {
   parseAffaireHubDevScenario,
 } from "@/lib/affaires/hub-dev-scenarios";
 import {
+  affaireConsultations,
   fetchAffaireHubFinishLineSummary,
   fetchAffaireHubCurrentVersion,
   fetchAffaireHubCurrentVersionAfterApproval,
@@ -70,14 +72,19 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   const hasOverviewQuery = search.view !== "documents" || devHubScenario !== null;
   if (!hasOverviewQuery) {
     // Document triage does not need approval projections, estimate calculations or the register.
-    const [workspace, access, takeoffEnabled, takeoffLaunchActive] = await Promise.all([
+    const [workspace, access, takeoffEnabled, takeoffLaunchActive, consultations, version] = await Promise.all([
       fetchAffaireIntakeWorkspace(projectId), requireAffaireAccess(projectId, "read"), isTakeoffEnabled(tenantId).catch(() => false),
       // The import's plans step launches on its own draft only before the automatic start is active (null: unknown).
       isTakeoffLaunchActive().catch(() => null),
+      // What the affaire's column says beside its sections: a failed read leaves it out, never the page.
+      affaireConsultations(projectId).catch(() => null), fetchAffaireHubCurrentVersion(projectId).catch(() => null),
     ]).catch(notFoundOrRethrow);
-    if (workspace.documents.length > 0) return <AffaireDocumentPage projectId={projectId} projectName={access.project.name} workspace={workspace}
+    if (workspace.documents.length > 0) return <><AffaireDocumentsNavigation projectId={projectId}
+      documentCount={workspace.documents.filter((document) => !document.isBeingDeleted).length}
+      versionNumber={version?.version_number ?? null} estimating={consultations?.estimating ?? false} />
+    <AffaireDocumentPage projectId={projectId} projectName={access.project.name} workspace={workspace}
       canManage={Boolean(workspace.canManageDocuments && profile?.tenant_role !== "director")} takeoffEnabled={takeoffEnabled}
-      takeoffLaunchActive={takeoffLaunchActive} />;
+      takeoffLaunchActive={takeoffLaunchActive} /></>;
   }
 
   const query = parseAffaireHubPanelQuery(search);
@@ -249,12 +256,12 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
 
   if (timelineResult.status === "rejected") {
     sectionErrors.timeline =
-      "Impossible de charger la timeline des versions pour le moment.";
+      "Historique des versions non chargé. Rechargez la page.";
   }
 
   if (dpgfSourceResult.status === "rejected") {
     sectionErrors.dpgfSource =
-      "Impossible de charger la section Source DPGF pour le moment.";
+      "DPGF source non chargée. Rechargez la page.";
   }
 
   if (marginResult.status === "rejected") {
@@ -288,7 +295,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       plansSummary = plansSummaryResult.value;
     } else {
       sectionErrors.plansSummary =
-        "Impossible de charger le résumé plans & métrés pour le moment.";
+        "Plans et métrés non chargés. Rechargez la page.";
     }
 
     if (projectVersionsResult?.status === "fulfilled") {

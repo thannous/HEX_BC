@@ -15,7 +15,8 @@ it("previews the converted amount and saves only a valid set of six personal cei
   const onSaved = vi.fn();
   render(<AiSpendingLimits state={empty} onSaved={onSaved} />);
   expect(screen.getAllByDisplayValue("5,00")).toHaveLength(6);
-  expect(screen.getAllByText("Soit 5,41 $ US")).toHaveLength(6);
+  expect(screen.queryByText(/^Soit/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Rétablir 5 € partout" })).toBeNull();
   const input = screen.getByLabelText("Message de l’assistant");
   const submit = screen.getByRole("button", { name: "Enregistrer les plafonds" });
   fireEvent.change(input, { target: { value: "2,501" } });

@@ -367,12 +367,12 @@ describe("TakeoffItemDetail, the states of an item", () => {
   });
 
   // TI-775: on a tablet, the detail says what the table says.
-  it("opens the proof's page from « Voir page », keeps an unreadable reading « À vérifier » and names an item absent from the DPGF", async () => {
+  it("opens the proof's page from the plan's name, keeps an unreadable reading « À vérifier » and names an item absent from the DPGF", async () => {
     const answer = basinLine.readings[0]!.answer!.answerId;
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, answerId: answer, observationId: "o-rdc-7" }));
     await settle();
     expect(rendered.at(-1)?.page).toBe(7);
-    fireEvent.click(details().getByRole("button", { name: "Voir page 2" }));
+    fireEvent.click(details().getByRole("button", { name: /· p\. 2$/ }));
     await settle();
     expect(rendered.at(-1)?.page).toBe(2);
     cleanup();
@@ -381,7 +381,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     open(address({ itemId: ITEMS.scan }), { items, listOrigin: "dpgf" });
     await settle();
     expect(stateQuantities().slice(0, 3)).toEqual(["Mesuré sur plan : À vérifier", "Prévu à la DPGF : 4 u", "Écart : —"]);
-    expect(details().queryByRole("button", { name: /^Voir page/ })).not.toBeInTheDocument();
+    expect(details().queryByRole("button", { name: /· p\. \d+$/ })).not.toBeInTheDocument();
     cleanup();
     open(address({ itemId: ITEMS.notFound }), { items, listOrigin: "dpgf" });
     await settle();
@@ -582,7 +582,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     await settle();
     expect(calls.plans).toEqual([{ itemId: ITEMS.toMeasure, planKey: PLAN_RDC, jobId: null, source: null }]);
     expect(loads).toEqual([`https://files.test/dossier/${COPY_RDC}.pdf`]);
-    expect(details("Preuve").getByText(/À mesurer : aucune analyse n’a encore lu ce poste sur ce plan/)).toBeTruthy();
+    expect(details("Preuve").getByText(/À mesurer : ce poste n’a pas encore été lu sur ce plan/)).toBeTruthy();
     expect(planTabs().getAllByRole("tab").map((tab) => tab.textContent))
       .toEqual(["Plan RDC · À mesurer", "Plan R+1 · À mesurer", "Plan scanné R+2 · À mesurer"]);
     // An item of several plans says what the plan shown holds apart from its total, even with nothing measured yet.
@@ -687,7 +687,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     const { calls } = open(address({ planKey: PLAN_RDC, jobId: JOB_EARLIER, page: 2 }));
     await settle();
     expect(calls.plans).toEqual([{ itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_EARLIER, source: null }]);
-    expect(details("Preuve").getByText(/Lecture antérieure du poste sur ce plan/)).toBeTruthy();
+    expect(details("Preuve").getByText(/Lecture antérieure : sa preuve/)).toBeTruthy();
     expect(details("Preuve").queryByRole("table", { name: "Observations" })).toBeNull();
     expect(details("Preuve").queryByText(/Accepté par/)).toBeNull();
     expect(details("Preuve").getByText("Les décisions portent sur la lecture actuelle de ce plan.")).toBeTruthy();
@@ -704,7 +704,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     await settle();
     expect(new URLSearchParams(window.location.search).get("lecture")).toBe(JOB_RDC);
     expect(calls.plans.at(-1)).toEqual({ itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_RDC, source: null });
-    expect(details("Preuve").queryByText(/Lecture antérieure du poste sur ce plan/)).toBeNull();
+    expect(details("Preuve").queryByText(/Lecture antérieure : sa preuve/)).toBeNull();
     expect(details("Preuve").getByRole("table", { name: "Observations" })).toBeTruthy();
   });
 

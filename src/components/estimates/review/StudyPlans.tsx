@@ -87,7 +87,7 @@ function Comparison({ plans, storageKey }: { plans: StudyPlan[]; storageKey: str
     </div>
     {a.kind !== b.kind ? <p className="text-warning">Grandeurs différentes. Vérifiez le référentiel et le tronçon avant de conclure.</p>
       : a.label && b.label && a.label.trim() !== b.label.trim() &&
-        <p className="text-warning">Repères ou valeurs différents. Confirmez que les deux vues portent sur le même objet et la même unité.</p>}
+        <p className="text-warning">Repères ou valeurs différents : vérifiez l’objet et l’unité.</p>}
     <div className="flex flex-wrap items-end gap-2">
       <label>Conclusion<NativeSelect value={verdict} onChange={e => { setVerdict(record.shape.verdict.parse(e.target.value)); setMessage(""); }}>
         {record.shape.verdict.options.map(t => <option key={t}>{t}</option>)}
@@ -104,7 +104,7 @@ function Comparison({ plans, storageKey }: { plans: StudyPlan[]; storageKey: str
 export default function StudyPlans({ plans, rows, lineId, choose, scope }: {
   plans: StudyPlan[]; rows: StudyRow[]; lineId: string; choose(id: string): void; scope: string;
 }) {
-  if (!plans.length) return <p>Aucun plan confirmé à jour. Vérifiez la préparation du métré et les indices des plans.</p>;
+  if (!plans.length) return <p>Aucun plan confirmé à jour. Vérifiez la préparation du métré.</p>;
   const target = rows.find(r => r.id === lineId);
   const storageKey = scope + "/pair/" + (target?.technicalKey ?? "dossier");
   return <section className="grid gap-2">
@@ -114,7 +114,7 @@ export default function StudyPlans({ plans, rows, lineId, choose, scope }: {
         {rows.map(r => <option key={r.id} value={r.id}>{r.path} · {r.title}</option>)}
       </NativeSelect>
     </label>
-    <p className="text-xs text-muted-foreground">Deux lectures indépendantes. Le zoom ne mesure aucune longueur. Le recoupement ne crée aucune quantité.</p>
+    <p className="text-xs text-muted-foreground">Comparaison visuelle : aucune mesure, aucune quantité créée.</p>
     <Comparison key={storageKey} plans={plans} storageKey={storageKey} />
   </section>;
 }

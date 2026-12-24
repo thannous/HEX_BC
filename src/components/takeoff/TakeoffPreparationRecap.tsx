@@ -8,6 +8,7 @@ import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 
 const recapOrder = ["plans", "quantities", "scale", "conventions", "purchase", "scope", "postes", "questions", "destination", "ai"] as const;
 export type RecapTarget = (typeof recapOrder)[number];
+type SummarizedTarget = Exclude<RecapTarget, "ai" | "destination">;
 const stepOrder = {
   plans: ["plans", "scope"],
   quantities: ["postes", "quantities", "scale", "questions"],
@@ -41,7 +42,7 @@ export function confirmPreparation(draft: TakeoffPreparation, retainedIds: Reado
  */
 export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, onEdit, confirmed, onConfirm, locked, assistance, action }: {
   id: string; rows: RecapRows; step: keyof typeof stepOrder | "launch";
-  onEdit: (key: Exclude<RecapTarget, "ai" | "destination">) => void;
+  onEdit: (key: SummarizedTarget) => void;
   expanded: RecapTarget[]; onExpand: (next: RecapTarget[]) => void;
   confirmed: boolean; onConfirm: (confirmed: boolean) => void; locked: boolean;
   assistance: React.ReactNode; action?: React.ReactNode;
@@ -49,7 +50,11 @@ export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, on
   const reviewing = step === "launch";
   const visible: readonly RecapTarget[] = reviewing ? recapOrder : stepOrder[step];
   const order = reviewing ? recapOrder : [...visible, ...recapOrder.filter(key => !visible.includes(key))];
-  const allOpen = recapOrder.every(key => !rows[key] || expanded.includes(key));
+  // At the launch, a row leads back to its step (« Modifier »); the AI and the estimate, which have none, open on their
+  // own fields. One with nothing more to say than its value offers no fold.
+  const summarized = (key: RecapTarget): key is SummarizedTarget => reviewing && key !== "ai" && key !== "destination";
+  const folds = (key: RecapTarget) => Boolean(summarized(key) || rows[key]?.detail || rows[key]?.editor);
+  const allOpen = recapOrder.every(key => !rows[key] || !folds(key) || expanded.includes(key));
   const ToggleIcon = allOpen ? ChevronsDownUp : ChevronsUpDown;
   return <section aria-labelledby={reviewing ? `${id}-title` : undefined} className={reviewing ? "takeoff-prep-recap" : undefined}>
     {reviewing && <div className="flex flex-wrap items-center justify-between gap-x-4">
@@ -65,23 +70,24 @@ export function TakeoffPreparationRecap({ id, rows, step, expanded, onExpand, on
         if (!row) return null;
         const { icon: Icon, term, value, detail, editor } = row;
         const open = expanded.includes(key);
-        const summary = reviewing && key !== "ai" && key !== "destination";
+        const summary = summarized(key);
         const toggle = (next: boolean) => onExpand(next ? [...expanded, key] : expanded.filter(k => k !== key));
+        const label = <span className="takeoff-prep-recap-label">
+          <Icon className="size-4 text-primary" aria-hidden="true" />
+          <span className="font-medium text-foreground">{term}</span>{" "}
+          <span>{value}</span>
+        </span>;
         return <div key={key} hidden={!visible.includes(key)} className={reviewing ? "takeoff-prep-recap-row" : undefined}>
-          <Disclosure folds={reviewing} open={open} onOpenChange={toggle}
-            label={<span className="takeoff-prep-recap-label">
-              <Icon className="size-4 text-primary" aria-hidden="true" />
-              <span className="font-medium text-foreground">{term}</span>{" "}
-              <span>{value}</span>
-            </span>}
-            contentClassName="border-t-0 pt-0 pb-4">
+          {/* The label stays under the others', past the room of their chevron. */}
+          {reviewing && !folds(key) ? <p className="flex min-h-13 items-center ps-6 text-sm text-muted-foreground *:flex-1">{label}</p> : <Disclosure folds={reviewing}
+            open={open} onOpenChange={toggle} label={label} contentClassName="border-t-0 pt-0 pb-4">
             <div className="takeoff-prep-step">
               {reviewing && detail && <div className="text-sm text-muted-foreground wrap-anywhere">{detail}</div>}
               {summary && <Button type="button" variant="link" size="sm" className="w-fit px-0"
                 aria-label={`Modifier ${term}`} onClick={() => onEdit(key)}>Modifier</Button>}
               <div hidden={summary} className={summary ? undefined : "contents"}>{editor}</div>
             </div>
-          </Disclosure>
+          </Disclosure>}
         </div>;
       })}
     </div>

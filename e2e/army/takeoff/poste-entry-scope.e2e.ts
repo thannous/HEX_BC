@@ -127,7 +127,7 @@ test("POSTE-PORTEE04 une saisie modifiée reste en place, puis son retrait rend 
   await expect(f.dialog).toContainText("La saisie a changé");
   expect(await readOwnedEntries(f.seeded.projectId)).toEqual([expect.objectContaining({ quantity: 5 })]);
   await f.button("Revenir au poste").click();
-  await expect(ui.screen.getByText(/Total saisi pour toute l’affaire · 5 u/)).toBeVisible();
+  await expect(ui.screen.getByText(/Total pour toute l’affaire · 5 u/)).toBeVisible();
   await f.button(withdraw).click();
   await expect(f.dialog).toContainText("5 u");
   await f.dialog.getByRole("button", "Retirer", { exact: true }).click();
@@ -224,7 +224,7 @@ test("POSTE-PORTEE07 une autre portée présente la saisie exacte avant de la re
   await expect(f.dialog).toContainText("Le total de l’affaire garde la priorité");
   await f.button("Annuler").click();
   await f.expand();
-  await expect(ui.screen.getByText(/Le total saisi pour toute l’affaire ne part avec aucun plan/)).toBeVisible();
+  await expect(ui.screen.getByText(/Total pour toute l’affaire : il ne part avec aucun plan/)).toBeVisible();
   await f.button(attach).click();
   await f.dialog.getByLabel("Plan de destination").selectOption({ label: "destination.pdf" });
   await f.dialog.getByRole("button", "Rattacher", { exact: true }).click();
@@ -232,7 +232,7 @@ test("POSTE-PORTEE07 une autre portée présente la saisie exacte avant de la re
   await expect(f.dialog).toContainText("4 u");
   await f.button("Annuler").click();
   await ui.screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click();
-  await expect(ui.screen.getByRole("complementary", "Preuve et décisions du poste")).toContainText("Ce total ne part avec aucun plan.");
+  await expect(ui.screen.getByRole("complementary", "Preuve et décisions du poste")).toContainText("Il ne part avec aucun plan");
 });
 
 test("POSTE-PORTEE08 chaque valeur sur son plan, même avec une lecture mesurée sur un autre plan", options, async ({ ui }) => {

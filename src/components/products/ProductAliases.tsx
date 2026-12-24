@@ -5,6 +5,7 @@ import { XIcon } from "lucide-react";
 
 import { fetchApi } from "@/components/catalogue/api";
 import { Button } from "@/components/ui/button";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type ProductAlias = { id: string; alias: string; created_at: string };
 
@@ -53,7 +54,7 @@ export function ProductAliases({ productId }: Readonly<{ productId: string }>) {
           : previous,
       );
     } catch (failure) {
-      setError(failure instanceof Error && failure.message ? failure.message : "Le nom usuel n’a pas pu être retiré.");
+      setError(userErrorMessage(failure, "Le nom usuel n’a pas pu être retiré."));
     } finally {
       setRemoving(null);
     }
@@ -65,7 +66,7 @@ export function ProductAliases({ productId }: Readonly<{ productId: string }>) {
         Noms usuels
       </h3>
       <p className="mt-1 text-xs text-muted-foreground">
-        Les mots des techniciens pour cet article, retenus quand une ligne de demande y est rattachée.
+        Mots des techniciens, retenus depuis les demandes.
       </p>
       {current === null ? <p className="mt-2 text-sm text-muted-foreground">Chargement…</p> : null}
       {current?.status === "error" ? (
@@ -79,14 +80,14 @@ export function ProductAliases({ productId }: Readonly<{ productId: string }>) {
           {current.items.map((item) => (
             <li
               key={item.id}
-              className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-surface-subtle py-1 pr-1 pl-4 text-sm text-foreground"
+              className="inline-flex max-w-full items-center gap-1 rounded-tag border border-border bg-surface-subtle py-1 pr-1 pl-2 text-sm text-foreground"
             >
               <span className="min-w-0 break-words">{item.alias}</span>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="size-8 shrink-0 rounded-full"
+                className="shrink-0"
                 loading={removing === item.id}
                 disabled={removing !== null && removing !== item.id}
                 aria-label={`Retirer le nom usuel « ${item.alias} »`}

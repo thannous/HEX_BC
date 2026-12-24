@@ -53,8 +53,8 @@ export function QuantityEntryDialog({ quantity, unit, busy, equippedSurface = fa
           <DialogTitle>Justifier la quantité saisie</DialogTitle>
           <DialogDescription>
             {equippedSurface
-              ? `Surface réellement équipée saisie · ${quantityText(quantity)} ${unit}. Indiquez la source qui établit cette surface.`
-              : `Le plan ne montre pas cette quantité. La quantité saisie, ${quantityText(quantity)} ${unit}, sera enregistrée avec ce qui la fonde. La décision reste dans le journal.`}
+              ? `Surface réellement équipée saisie · ${quantityText(quantity)} ${unit}.`
+              : `Le plan ne montre pas cette quantité · ${quantityText(quantity)} ${unit}.`}
           </DialogDescription>
         </DialogHeader>
         {/* Enter saves from the list or the note (a select never submits by itself), never from a button. */}
@@ -76,10 +76,10 @@ export function QuantityEntryDialog({ quantity, unit, busy, equippedSurface = fa
               aria-describedby={`${noteId}-hint`} aria-invalid={note !== "" && !noteValid} />
             <FieldDescription id={`${noteId}-hint`} className={noteValid || (note === "" && !hypothesis) ? undefined : "text-danger"}>
               {equippedSurface && !hypothesis
-                ? `Indiquez le document ou le calcul et son repère (${length} / ${HYPOTHESIS_NOTE.max} caractères, au moins ${HYPOTHESIS_NOTE.min}).`
+                ? `Document ou calcul, avec son repère (${length} / ${HYPOTHESIS_NOTE.max}, ${HYPOTHESIS_NOTE.min} au moins).`
                 : hypothesis
-                ? `Obligatoire pour une hypothèse : dites ce qui est supposé et ce qui reste à confirmer (${length} / ${HYPOTHESIS_NOTE.max} caractères, au moins ${HYPOTHESIS_NOTE.min}).`
-                : `Facultatif : la fiche, le plan ou le calcul qui la fonde (${length} / ${QUANTITY_ENTRY_NOTE_MAX} caractères).`}
+                ? `Obligatoire : ce qui est supposé et ce qui reste à confirmer (${length} / ${HYPOTHESIS_NOTE.max}, ${HYPOTHESIS_NOTE.min} au moins).`
+                : `Facultatif : fiche, plan ou calcul (${length} / ${QUANTITY_ENTRY_NOTE_MAX}).`}
             </FieldDescription>
           </Field>
         </div>

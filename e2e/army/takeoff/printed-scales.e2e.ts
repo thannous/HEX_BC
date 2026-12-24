@@ -66,7 +66,7 @@ armyTest("ECHELLES01 vérifie chaque vue du plan et du scan sans étendre son é
     await writeFile(join(dir, names[1]), await sheets("B"));
     await uploadSamplePlan(ui, army, set, join(dir, names[0]));
     await browser.locator("input[type='file'][accept*='pdf']").first().setInputFiles(join(dir, names[1]));
-    await expect(screen.getByRole("button", "Supprimer " + names[1], exact)).toBeVisible({ timeout: 60_000 });
+    await expect(screen.getByRole("button", "Actions pour " + names[1], exact)).toBeVisible({ timeout: 60_000 });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

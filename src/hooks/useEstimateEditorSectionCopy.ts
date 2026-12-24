@@ -15,7 +15,7 @@ import { acquireEstimateDraftLock, releaseEstimateDraftLock } from "@/lib/estima
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import {
   formatSectionDuplicateTargetLabel,
-  resolveEstimateActionError,
+  resolveEstimateCreationError,
 } from "@/lib/estimates/editor-presentation";
 import { duplicateEstimateSection } from "@/lib/estimates/section-copy-client";
 import { describeV3ConvertedLines } from "@/lib/estimates/v3-converted-lines";
@@ -171,7 +171,7 @@ export function useEstimateEditorSectionCopyToVersion({
         router.push(`/dashboard/estimates/${targetVersionId}/edit`);
       } catch (error) {
         setActionError(
-          resolveEstimateActionError(
+          resolveEstimateCreationError(
             error instanceof Error
               ? error.message
               : "Impossible de dupliquer la section vers cette version."

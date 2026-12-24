@@ -216,7 +216,7 @@ describe("AssemblyDimensionVariantsDialog", () => {
       renderDialog();
       await screen.findByRole("table", { name: /Lignes du kit par dimension/ });
 
-      expect(screen.getByText("Sous-ouvrages repris tels quels dans chaque kit : Calorifuge fictif DN20 (× 2). Le déboursé affiché ne les compte pas.")).toBeTruthy();
+      expect(screen.getByText("Sous-ouvrages repris tels quels, hors déboursé affiché : Calorifuge fictif DN20 (× 2).")).toBeTruthy();
       const note = "Avec une quantité nulle, le temps de pose total est de 0 h. Les heures par unité sont conservées.";
       const quantity = screen.getByRole("textbox", { name: "Quantité, ligne 1, DN25" });
       // Rounded for 2,5, the hours keep their hours per unit: nothing to say. At 0 the total is zero and the rate is kept.

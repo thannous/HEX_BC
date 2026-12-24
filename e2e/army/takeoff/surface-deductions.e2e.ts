@@ -1,4 +1,4 @@
-import { openPlanSend } from "./plan-sheet-actions";
+import { openAffaireReview, openPlanSend } from "./plan-sheet-actions";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -270,7 +270,7 @@ describe("Déductions de surface sur le plan", () => {
     expect(linkedParams.get("surface")).toBe(target.vectorId);
 
     await app.open(takeoffHref);
-    await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+    await openAffaireReview(screen);
     await screen.getByRole("row", new RegExp(label)).getByRole("button", "Vue du plan", { exact: true }).click();
     const fullscreen = screen.getByRole("button", "Plein écran", { exact: true });
     const exitFullscreen = screen.getByRole("button", "Quitter le plein écran", { exact: true });
@@ -772,14 +772,14 @@ describe("Déductions de surface sur le plan", () => {
     const prepare = ui.getByRole("button", { name: "Confirmer le calage et préparer le report du métré" });
     await compare.click();
     await prepare.click();
-    await expect(ui.getByText("1 contribution(s) reportée(s) · 0 à revoir à la résolution comparée.")).toBeVisible();
+    await expect(ui.getByText("1 contribution reportée · 0 à revoir à la résolution comparée.")).toBeVisible();
     await expect(ui.getByText("Sol fictif · 94 m2 · Tracé reporté")).toBeVisible();
     await ui.keyboard.press("Escape");
     await compare.click();
     await expect(prepare).toBeVisible();
     await querySql(`update public.takeoff_items set is_excluded=true, exclusion_reason='Exclusion du cas témoin' where id=${text(lineId)};`);
     await prepare.click();
-    await expect(ui.getByText("0 contribution(s) reportée(s) · 1 à revoir à la résolution comparée.")).toBeVisible();
+    await expect(ui.getByText("0 contribution reportée · 1 à revoir à la résolution comparée.")).toBeVisible();
     await recordEvidence(army, "PLAN-INDICE-SURFACE", { gross: 100, net: 94, excludedAfterOpening: true });
   });
 

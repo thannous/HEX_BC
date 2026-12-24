@@ -101,7 +101,7 @@ describe("lire_blocages_envoi", () => {
         { libelle: "Prix manquant", description: "Le prix unitaire de fourniture est absent ou égal à 0.", nombre: 2, forcage: "Peut être forcé par un administrateur",
           porte_sur: "lignes du devis", autres_lignes: 0,
           lignes: [`[[ligne:${versionId}/${lineB}|Vanne à sphère]]`, `[[ligne:${versionId}/${lineA}|Tube cuivre]]`] },
-        { libelle: "PDF absent", description: "Aucun document PDF n'est généré pour cette version. Lancez une génération avant l'envoi.", nombre: 1, forcage: "Peut être forcé par un administrateur", porte_sur: "devis entier" },
+        { libelle: "PDF absent", description: "Générez le PDF avant l’envoi.", nombre: 1, forcage: "Peut être forcé par un administrateur", porte_sur: "devis entier" },
       ],
     });
     expect(database.requests.filter(({ table }) => table === ITEMS_RPC).map(({ url, method }) => ({

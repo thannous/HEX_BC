@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { isQuickFilterValueActive, QuickFilterChips } from "@/components/data-table/QuickFilterChips";
 import type { ProductCatalogueCounters } from "@/components/products/product-view";
 
@@ -23,20 +25,28 @@ const QUICK_FILTERS: QuickFilterDefinition[] = [
 ];
 
 /** A counter is active when its filter holds its value alone. */
-export function isQuickFilterActive(filter: ProductQuickFilter, values: readonly string[]) {
+function isQuickFilterActive(filter: ProductQuickFilter, values: readonly string[]) {
   return isQuickFilterValueActive(filter.value, values);
+}
+
+/** The filter's current value is the one a counter shows pressed: the row of filters need not say it again. */
+export function isQuickFilterShown(key: ProductQuickFilter["key"], values: readonly string[]) {
+  return QUICK_FILTERS.some((filter) => filter.key === key && isQuickFilterActive(filter, values));
 }
 
 export function ProductsQuickFilters({
   counters,
   filterValues,
   onToggle,
+  trailing,
 }: {
   /** Absent until the first page is read. */
   counters: ProductCatalogueCounters | undefined;
   filterValues: Record<ProductQuickFilter["key"], readonly string[]>;
   /** Sets the filter to the counter's value, or clears it when the counter is active. */
   onToggle: (filter: ProductQuickFilter, active: boolean) => void;
+  /** The table's controls, at the end of the row. */
+  trailing?: ReactNode;
 }) {
   return (
     <QuickFilterChips
@@ -45,11 +55,13 @@ export function ProductsQuickFilters({
         label: filter.label,
         count: counters ? filter.count(counters) : undefined,
         active: isQuickFilterActive(filter, filterValues[filter.key]),
-      }))}
+      // Nothing to show behind a zero; an active filter keeps its way out.
+      })).filter(({ count, active }) => count !== 0 || active)}
       onToggle={(id, active) => {
         const filter = QUICK_FILTERS.find((candidate) => `${candidate.key}:${candidate.value}` === id);
         if (filter) onToggle(filter, active);
       }}
+      trailing={trailing}
     />
   );
 }

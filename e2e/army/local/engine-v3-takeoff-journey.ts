@@ -9,7 +9,7 @@ import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSample
 import { confirmPreparationStep, expectLaunchSent, expectLaunchWithoutVersion, fillTakeoffPreparation, LAUNCH_TAKEOFF, openPreparationStep, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { readOwnedLaunchRequests } from "./automatic-start-support";
 import { querySql } from "./calculation-gate-support";
-import { callServerAction, captureScreen, confirmTakeoffPreparationViaAction, seedLegacyAffaire, createV3Version,
+import { callServerAction, captureScreen, confirmTakeoffPreparationViaAction, seedAffaire, createV3Version,
   openPolicy3, policySnapshot, seedSupplyLine, serverActionId, storedVersions, TAKEOFF_V3_REASON, versionInsertsLogged, type Ui,
 } from "./engine-v3-creators-support";
 import { switchToExpertMode } from "./engine-v3-editor-support";
@@ -25,7 +25,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
   const { app, screen, browser } = ui;
     requireLocalPlansBackend();
     if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("V3C08 requires the campaign's worker-blocking server guard.");
-    const anchor = await seedLegacyAffaire(army, owner, `ARMY-L2-V3C08-${army.runPrefix}`);
+    const anchor = await seedAffaire(army, owner, `ARMY-L2-V3C08-${army.runPrefix}`);
     const policy = await openPolicy3(owner, army, "V3C08");
     let jobs: ReturnType<typeof ownedTakeoffJobs> | null = null;
     try {
@@ -49,7 +49,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
         return preparation;
       };
       // Les options du métré restent accessibles sur une v3, avant toute ligne de devis, depuis la zone du métré.
-      await app.open(`/dashboard/affaires/${anchor.projectId}?view=estimate`);
+      await app.open(`/dashboard/affaires/${anchor.projectId}?view=estimate#metre`);
       const zone = takeoffZone({ screen });
       await expect(zone).toBeVisible({ timeout: 60_000 });
       const prepare = zone.getByRole("button", "Options du métré", { exact: true });
@@ -70,7 +70,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
       // The prerequisite uses the API; reload the hub to read its committed line count.
       await browser.reload();
       await waitForHydration(browser);
-      await expect(screen.getByRole("heading", "Plans, preuves & exceptions", { exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect(screen.getByRole("heading", "Plans et métrés", { exact: true })).toBeVisible({ timeout: 60_000 });
       await openTakeoffPreparation({ ...ui, army });
       dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [plan.file_name] });
       await expectLaunchWithoutVersion(dialog);

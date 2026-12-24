@@ -65,117 +65,117 @@ export const ESTIMATE_GATING_FLAG_META: Record<
   margin_not_configured: {
     label: "Marge par tranches non configurée",
     description:
-      "Le mode de marge par tranches est actif mais aucune tranche n'est configurée pour cette organisation.",
+      "Aucune tranche de marge n’est configurée pour l’organisation.",
   },
   total_exceeds_budget: {
     label: "Budget dépassé",
     description:
-      "Le total HT du devis dépasse le plafond budgétaire configuré pour le projet.",
+      "Le total HT dépasse le budget de l’affaire.",
   },
   no_pdf_generated: {
     label: "PDF absent",
     description:
-      "Aucun document PDF n'est généré pour cette version. Lancez une génération avant l'envoi.",
+      "Générez le PDF avant l’envoi.",
   },
   rule_violation: {
     label: "Règles métier non respectées",
     description:
-      "Des règles métier (marge, remise, approbation) ne sont pas satisfaites.",
+      "Marge, remise ou approbation à régler.",
   },
   critical_missing_pieces: {
     label: "Documents critiques manquants",
     description:
-      "Le registre affaire contient des pièces manquantes critiques encore ouvertes.",
+      "Des pièces critiques manquent ou n’ont pas été exploitées.",
   },
   critical_open_questions: {
     label: "Questions critiques ouvertes",
     description:
-      "Le registre affaire contient des hypothèses ou pièces manquantes critiques encore ouvertes.",
+      "Des points critiques sont encore ouverts au registre.",
   },
   client_missing_documents_required: {
     label: "Documents attendus du client",
     description:
-      "Le registre affaire contient des pièces attendues du client avant l'envoi.",
+      "Le client doit encore fournir des pièces.",
   },
   client_clarification_required: {
     label: "Clarification client requise",
     description:
-      "Le registre affaire contient des points à clarifier avec le client avant l'envoi.",
+      "Des points restent à clarifier avec le client.",
   },
   missing_pieces_pending: {
     label: "Documents manquants à traiter",
     description:
-      "Des pièces manquantes non critiques restent ouvertes dans le registre affaire.",
+      "Des pièces non critiques manquent encore au dossier.",
   },
   open_questions_pending: {
     label: "Questions ouvertes à traiter",
     description:
-      "Des hypothèses ou pièces manquantes non critiques restent ouvertes dans le registre affaire.",
+      "Des points non critiques sont encore ouverts au registre.",
   },
   version_zero_review_pending: {
-    label: "V0 IA à revoir",
+    label: "Version zéro à revoir",
     description:
-      "Une V0 assistée est encore active sur cette version. La revue humaine explicite doit être finalisée avant envoi.",
+      "Une version zéro attend votre revue.",
   },
   not_priced_unclassified: {
     label: "Lignes non chiffrées à classer",
     description:
-      "Une ligne « Non chiffrée » ne part pas chez le client sans décision. Chiffrez-la, ou donnez-lui le statut qui convient : Inclus, Pour mémoire, Hors lot ou Sans objet.",
+      "À chiffrer, ou à classer : Inclus, Pour mémoire, Hors lot ou Sans objet.",
   },
   priced_line_without_amount: {
     label: "Lignes chiffrées à 0 €",
     description:
-      "Une ligne « Chiffrée » sans prix ni heures partirait à 0 €. Chiffrez-la, ou donnez-lui le statut « Inclus » ou « Pour mémoire ».",
+      "Ces lignes partiraient à 0 €. À chiffrer, ou à passer en « Inclus » ou « Pour mémoire ».",
   },
   priced_line_placeholder_amount: {
     label: "Prix nul ou de 0,01 € à corriger",
     description:
-      "Une ligne précédemment « Non chiffrée » a un prix nul ou de 0,01 € sans heures. Saisissez son prix ou choisissez le statut qui convient.",
+      "Saisissez le prix de ces lignes ou changez leur statut.",
   },
   excluded_without_reason: {
     label: "Motif interne d'exclusion à saisir",
     description:
-      "Une prestation laissée « Non chiffrée » puis classée Inclus, Pour mémoire, Hors lot ou Sans objet dit pourquoi avant l'envoi. Ce motif reste interne : le client ne le lit jamais.",
+      "Dites pourquoi ces lignes ne sont pas chiffrées. Le client ne lit pas ce motif.",
   },
   offer_reserve_declared: {
     label: "Réserves écrites dans l'offre",
     description:
-      "Ces lignes partent « Non chiffrée », avec une réserve déclarée par un administrateur. Vérifiez la base de chaque réserve : en marché public à prix global et forfaitaire, une réserve peut rendre l'offre irrégulière.",
+      "Vérifiez la base de chaque réserve : dans un marché public à prix global et forfaitaire, elle peut rendre l’offre irrégulière.",
   },
   offer_limits_required: {
     label: "Précisions et limites de prestation à rédiger",
     description:
-      "Une offre qui réserve des lignes, ou annonce des quantités provisionnelles, le dit par écrit : le texte « Précisions et limites de prestation » ne peut pas rester vide. Insérez la liste des réserves ou les mentions, relisez-les, puis enregistrez.",
+      "L’offre a des réserves ou des quantités provisionnelles : écrivez-les dans les précisions, puis enregistrez.",
   },
   provisional_quantity_mention_missing: {
     label: "Mention « quantité provisionnelle » à écrire",
     description:
-      "Ces lignes chiffrées partent avec une quantité provisionnelle déclarée par un administrateur : leur phrase, écrite d'après la ligne actuelle (titre, quantité, unité), doit figurer dans le texte « Précisions et limites de prestation ». Si la ligne a changé depuis, insérez la phrase nouvelle.",
+      "La phrase de ces lignes manque dans les précisions, ou la ligne a changé depuis. Insérez-la de nouveau.",
   },
   provisional_quantity_mention_stale: {
     label: "Mention « quantité provisionnelle » à relire",
     description:
-      "Le texte « Précisions et limites de prestation » contient une phrase « quantité provisionnelle » qui ne correspond à aucune ligne déclarée telle qu'elle est aujourd'hui (quantité, titre ou unité changés, déclaration retirée) : le client la lira. Retirez-la ou corrigez-la.",
+      "Une phrase « quantité provisionnelle » des précisions ne correspond plus à aucune ligne. Le client la lira : retirez-la ou corrigez-la.",
   },
   offer_choice_unreadable: {
     label: "Choix d'offre illisible",
     description:
-      "Une réserve ou une quantité provisionnelle est déclarée sur ces lignes, mais l'outil ne sait pas la relire : l'offre ne partirait pas comme déclarée. Un administrateur la déclare de nouveau depuis la ligne (bouton « Hypothèse »). Si la ligne ne propose pas ce bouton, c'est un défaut de l'outil à signaler : l'envoi reste bloqué.",
+      "Déclaration illisible : un administrateur doit la refaire depuis la ligne (bouton « Hypothèse »). Sans ce bouton, signalez-le.",
   },
   exclusion_recall_missing: {
     label: "Lignes PM ou HL à rappeler dans les précisions",
     description:
-      "Ces lignes « Pour mémoire » ou « Hors lot » restent dans leur rubrique, mais le texte « Précisions et limites de prestation » ne les cite pas. Rappelez-les sous « Non compris » (bouton « Rappeler les lignes PM, NC et HL » des précisions), ou envoyez sans si la mention sur la ligne suffit.",
+      "Les précisions ne citent pas ces lignes. Rappelez-les sous « Non compris », ou envoyez sans si la mention sur la ligne suffit.",
   },
   designation_repeats_unit: {
     label: "Unité dans la désignation",
     description:
-      "La désignation de ces lignes se termine par une unité (« (ml) », « le ml », « (forfait) »…). Comparez-la à la colonne Unité de la ligne : si elle y figure déjà, retirez-la de la désignation pour que le client ne la lise qu'une fois ; si elle diffère, corrigez l'une ou l'autre.",
+      "La désignation finit par une unité (« ml », « forfait »…). Retirez-la si la colonne Unité la donne déjà ; si elles diffèrent, corrigez l’une des deux.",
   },
   takeoff_hypothesis_without_mention: {
     label: "Quantités sur hypothèse sans mention",
     description:
-      "La quantité de ces lignes chiffrées repose sur une hypothèse du métré, et l'offre ne le dit pas : le client lira une quantité ferme. Un administrateur peut déclarer une quantité provisionnelle sur la ligne (bouton « Hypothèse » de la ligne).",
+      "Le client lira une quantité ferme. Un administrateur peut la déclarer provisionnelle (bouton « Hypothèse »).",
   },
 };
 

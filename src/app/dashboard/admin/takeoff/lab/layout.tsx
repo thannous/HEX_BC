@@ -13,7 +13,7 @@ export default async function TakeoffLabLayout({ children }: Readonly<{ children
   const gate = await readTakeoffLabPageAccess();
   if (gate.status !== "allowed") {
     return (
-      <div className="flex h-full items-start justify-center overflow-auto p-8">
+      <div className="flex h-full items-start overflow-auto p-6">
         <Alert variant="warning" className="max-w-xl">
           <AlertTitle>Labo métré indisponible</AlertTitle>
           <AlertDescription>{gate.message}</AlertDescription>

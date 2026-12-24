@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeftIcon } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
+import { buttonVariants } from "@/components/ui/button";
 import { getFreshAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { readRoleHistory, readRolePolicy } from "@/lib/auth/role-policy-server";
 import { RoleEditor } from "./role-editor";
@@ -11,18 +12,14 @@ export default async function RoleSettingsPage() {
   const policy = await readRolePolicy(supabase, tenantId);
   const history = policy.revision ? await readRoleHistory(supabase, tenantId) : [];
   return (
-    <main className="mx-auto max-w-6xl space-y-6">
-      <header className="space-y-2">
-        <Link href="/dashboard/admin" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeftIcon aria-hidden="true" size={14} /> Administration
-        </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">Rôles et permissions</h1>
-        <p className="text-sm text-muted-foreground">
-          Les changements s’appliquent à tous les membres de {tenantName || "cette organisation"}.
-          {" "}<Link className="underline underline-offset-4" href="/dashboard/tenants">Gérer les membres</Link>
-        </p>
-      </header>
+    <div>
+      <PageHeader
+        breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
+        title="Rôles et permissions"
+        description={`S’applique à tous les membres de ${tenantName || "cette organisation"}.`}
+        actions={<Link className={buttonVariants({ variant: "outline" })} href="/dashboard/tenants">Gérer les membres</Link>}
+      />
       <RoleEditor key={tenantId + "/" + policy.revision} tenantId={tenantId} policy={policy} history={history} />
-    </main>
+    </div>
   );
 }

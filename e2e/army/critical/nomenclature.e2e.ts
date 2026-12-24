@@ -14,7 +14,9 @@ armyTest("NOM01 the admin previews document numbers, short codes and the annual 
   await app.open("/dashboard/admin");
   await screen.getByRole("link", /Nomenclature/).click();
   await expect(screen.getByRole("heading", "Nomenclature", { level: 1 })).toBeVisible();
+  await screen.getByRole("tab", "Codes", { exact: true }).click();
   await screen.getByLabel("Code entreprise").fill("xyz");
+  await screen.getByRole("tab", "Documents", { exact: true }).click();
   const types = screen.getByRole("group", "Type de document", { exact: true });
   await expect(types.getByRole("button", /Avenant/)).toHaveCount(0);
   await expect(types.getByRole("button", "Bon de livraison", { exact: true })).toBeDisabled();
@@ -31,7 +33,7 @@ armyTest("NOM01 the admin previews document numbers, short codes and the annual 
   await types.getByRole("button", /^Devis/).click();
   await screen.getByRole("button", "Avenant", { exact: true }).click();
   await expect(screen.getByText(/^XYZ-DEV-.*_AVT_1_/)).toBeVisible();
-  await screen.getByRole("button", "Code entreprise", { exact: true }).click();
+  await screen.getByRole("tab", "Codes", { exact: true }).click();
   await expect(screen.getByLabel("Code entreprise")).toHaveValue("XYZ");
   await screen.getByLabel("Code entreprise").fill("abc");
   await screen.getByLabel("Longueur maximale", { exact: true }).selectOption({ value: "4" });
@@ -39,13 +41,13 @@ armyTest("NOM01 the admin previews document numbers, short codes and the annual 
   await screen.getByRole("checkbox", "Attribuer automatiquement un code à la création").click();
   await screen.getByRole("button", "Fournisseurs").click();
   await expect(screen.getByLabel("Longueur maximale", { exact: true })).toHaveValue("4");
-  await expect(screen.getByLabel("Rechercher une fiche")).toBeVisible();
-  await screen.getByRole("button", "Numérotation").click();
+  await expect(screen.getByLabel("Rechercher une fiche (nom, référence, code)", { exact: true })).toBeVisible();
+  await screen.getByRole("tab", "Numérotation", { exact: true }).click();
   await screen.getByRole("button", "Simuler janvier prochain").click();
   await expect(screen.getByText(/^ABC-COM-\d{2}01-1$/)).toBeVisible();
   await screen.getByRole("button", "Annuler", { exact: true }).click();
   await browser.setViewport({ width: 390, height: 844 });
-  await screen.getByRole("button", "Documents", { exact: true }).click();
+  await screen.getByRole("tab", "Documents", { exact: true }).click();
   await screen.getByRole("button", /Bon de commande/).click();
   await expect(screen.getByRole("heading", "Bon de commande", { exact: true })).toBeVisible();
   await expect(screen.getByText("Confirmation de commande", { exact: true })).toBeVisible();
@@ -65,6 +67,7 @@ armyTest("NOM02 the three sheets and Nomenclature edit the same codes", {
   };
   const page = "/dashboard/admin/nomenclature";
   await open(page);
+  await screen.getByRole("tab", "Codes", { exact: true }).click();
   await screen.getByLabel("Code entreprise").fill("XYZ");
   await button("Enregistrer").click();
   await expect(screen.getByText("Nomenclature enregistrée.")).toBeVisible();
@@ -100,7 +103,7 @@ armyTest("NOM02 the three sheets and Nomenclature edit the same codes", {
   await openFicheDialog({ app, screen, browser }, "SCI Les Pins");
   await edit("Code client", "LESPINS", "PINS");
   await open(page);
-  await button("Code entreprise").click();
+  await screen.getByRole("tab", "Codes", { exact: true }).click();
   await expect(screen.getByRole("textbox", /Résidence des dunes/)).toHaveValue("DUNES");
   await button("Clients").click();
   await expect(screen.getByLabel("SCI Les Pins", { exact: true })).toHaveValue("PINS");

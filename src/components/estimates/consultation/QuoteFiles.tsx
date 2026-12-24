@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { downloadBlob } from "@/lib/browser-download";
 import type { Recipient, QuoteFile } from "@/lib/estimates/consultation/drafts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { readQuote } from "./quote-files";
 
 const PdfView = dynamic(() => import("@/components/documents/ContinuousPdfPreview"),
@@ -23,7 +24,7 @@ export function SaveQuote({ supplier, attach, file }: { supplier: string; attach
     setMessage("");
     setBusy(true);
     try { setMessage(await attach(original)); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Devis non enregistré. Réessayez."); }
+    catch (error) { setMessage(userErrorMessage(error, "Devis non enregistré. Réessayez.")); }
     finally { setBusy(false); }
   }
   const label = file ? "Enregistrer ce devis" : "Joindre un devis";

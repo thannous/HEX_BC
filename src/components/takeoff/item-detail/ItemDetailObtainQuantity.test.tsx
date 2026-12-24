@@ -146,7 +146,7 @@ describe("getting the quantity of a count poste", () => {
     const marks = marksValue();
     show("u", { marks });
     const row = within(tools()!);
-    expect(row.getAllByText("Touchez le plan à chaque élément à compter ; chaque repère compte une unité.")).toHaveLength(1);
+    expect(row.getAllByText("Touchez chaque élément à compter : un repère, une unité.")).toHaveLength(1);
     fireEvent.click(row.getByRole("button", { name: "Ajouter un repère" }));
     expect(marks.startAdd).toHaveBeenCalledOnce();
     expect(row.getByRole("button", { name: "Saisir une quantité" })).toBeVisible();

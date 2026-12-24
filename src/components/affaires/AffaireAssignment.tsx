@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import { allows, inScope, policyOf, ROLES, type Role } from "@/lib/auth/role-policy";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -85,14 +86,12 @@ function AssignmentDialog({ projectId, assignment, reload, onClose }: Props &
             <option key={member.userId} value={member.userId}>{member.label} · {policy[member.role].name}</option>)}
         </NativeSelect>
         <p role="status" className="text-sm leading-reading">
-          {next && current ? <>{next.label} deviendra responsable de cette affaire.{" "}
-            {current.role && policy[current.role].open === "own"
-              ? current.label + " perdra l’accès à cette affaire."
-              : "Les autorisations de chaque profil continueront de s’appliquer."}
-          </> : "Cette affaire a un seul responsable. L’affectation le remplace, sans changer les rôles dans l’organisation."}
+          {next && current ? <>{next.label} deviendra responsable de cette affaire.
+            {current.role && policy[current.role].open === "own" ? ` ${current.label} perdra l’accès à cette affaire.` : null}
+          </> : "L’affectation remplace le responsable actuel, sans changer les rôles."}
         </p>
         {next?.role === "engineer" && <p className="text-sm text-muted-foreground">
-          Les lignes restent accessibles. L’historique des imports d’un autre utilisateur reste privé. Le brief peut nécessiter une actualisation après le transfert.
+          Le brief pourra demander une actualisation. L’historique des imports d’un autre utilisateur reste privé.
         </p>}
       </div> :
       <p className="text-sm">Aucun autre responsable disponible.{" "}
@@ -149,7 +148,9 @@ function AccessTable({ ownerRole }: { ownerRole: Role | null }) {
   </table>;
 }
 
-function AssignmentOptions({ label, self, ownerRole, onAssign, onRetry }: {
+function AssignmentOptions({ label, self, ownerRole, asValue = false, onAssign, onRetry }: {
+  /** The value of a « Chargé d’affaires » term: its label is then said by the term, and read out only. */
+  asValue?: boolean;
   label: string;
   self: boolean;
   ownerRole: Role | null;
@@ -169,19 +170,16 @@ function AssignmentOptions({ label, self, ownerRole, onAssign, onRetry }: {
   const shortName = name.includes("@") && self ? "Vous" : name;
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger id="affectation" render={<Button type="button" size="xs" variant="ghost" />}
-      className="max-w-[min(21rem,calc(100vw-4rem))] gap-1 text-xs font-normal">
-      <span>Chargé d’affaires :</span>
+      className={cn("-mx-2 max-w-[min(21rem,calc(100vw-4rem))] gap-1 font-normal", asValue ? "ms-0 text-sm" : "text-xs")}>
+      <span className={asValue ? "sr-only" : undefined}>Chargé d’affaires :</span>
       <span className="min-w-0 truncate font-medium" title={name}>{shortName}</span>
       <ChevronDown aria-hidden="true" className="size-3" />
       <span className="sr-only">Accès à l’affaire</span>
     </PopoverTrigger>
-    <PopoverContent align="end" className="max-h-[80dvh] w-96 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto p-4">
-      <div>
-        <PopoverTitle>Qui peut ouvrir cette affaire ?</PopoverTitle>
-        <p className="mt-1 wrap-anywhere text-xs text-muted-foreground">
-          Chargé d’affaires · {name}{self && " (vous)"}
-        </p>
-      </div>
+    <PopoverContent align="start" className="max-h-[80dvh] w-96 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto p-4">
+      <PopoverTitle>Qui peut ouvrir cette affaire ?</PopoverTitle>
+      {/* Only the account its button shortens: a name is already read there. */}
+      {shortName !== name && <p className="wrap-anywhere text-xs text-muted-foreground">{name}</p>}
       <AccessTable ownerRole={ownerRole} />
       {admin && <Link className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
         href="/dashboard/admin/roles">Gérer les rôles et permissions</Link>}
@@ -197,14 +195,14 @@ function AssignmentOptions({ label, self, ownerRole, onAssign, onRetry }: {
   </Popover>;
 }
 
-function ManagerAssignment({ projectId }: Props) {
+function ManagerAssignment({ projectId, asValue }: Props & { asValue?: boolean }) {
   const state = useAssignment(projectId);
   const profile = useOptionalUserContext()?.profile;
   const canAssign = allows(profile, "assign");
   const [open, setOpen] = useState(false);
   const label = state.assignment?.current.label ?? (state.assignment === null ? "Indisponible" : "Chargement…");
   return <>
-    <AssignmentOptions label={label} self={!!profile?.id && state.assignment?.current.userId === profile.id}
+    <AssignmentOptions label={label} asValue={asValue} self={!!profile?.id && state.assignment?.current.userId === profile.id}
       ownerRole={state.assignment?.current.role ?? (profile?.id && state.assignment?.current.userId === profile.id ? profile.tenant_role : null)}
       onAssign={canAssign ? () => setOpen(true) : undefined}
       onRetry={state.assignment === null ? state.reload : undefined} />
@@ -212,11 +210,11 @@ function ManagerAssignment({ projectId }: Props) {
   </>;
 }
 
-export function AffaireAssignment({ projectId }: Props) {
+export function AffaireAssignment({ projectId, asValue }: Props & { asValue?: boolean }) {
   const profile = useOptionalUserContext()?.profile;
   if (!profile?.tenant_role) return null;
   const manager = policyOf(profile)[profile.tenant_role].open === "all";
   return manager
-    ? <ManagerAssignment key={projectId} projectId={projectId} />
-    : <AssignmentOptions key={projectId} label={profile.full_name} ownerRole={profile.tenant_role} self />;
+    ? <ManagerAssignment key={projectId} projectId={projectId} asValue={asValue} />
+    : <AssignmentOptions key={projectId} label={profile.full_name} ownerRole={profile.tenant_role} asValue={asValue} self />;
 }

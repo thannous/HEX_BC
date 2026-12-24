@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { driveFilePreviewMime, driveFileUrl, isDrivePdfExport, type DriveFile } from "@/lib/affaires/google-drive/contracts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { IntakePdfPreview } from "./IntakePdfPreview";
 
 export class DriveRequestError extends Error {
@@ -51,7 +52,7 @@ export function GoogleDriveFilePreview({ file, endpoint, close, onExpired }: {
       .catch((cause: unknown) => {
         if (abort.signal.aborted) return;
         if (cause instanceof DriveRequestError && cause.status === 401) return expired();
-        setError(cause instanceof Error ? cause.message : "Aperçu indisponible.");
+        setError(userErrorMessage(cause, "Aperçu indisponible."));
       });
     return () => {
       abort.abort();

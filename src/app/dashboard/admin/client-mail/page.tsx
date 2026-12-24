@@ -20,12 +20,12 @@ export default async function AdminClientMailPage() {
       <PageHeader
         breadcrumbs={[
           { label: "Administration", href: "/dashboard/admin" },
-          { label: "Mail client" },
+          { label: "E-mail client" },
         ]}
-        title="Mail client"
-        description="Les textes proposés à chaque membre pour accompagner un préchiffrage ou un devis. Chacun peut les adapter dans son profil."
+        title="E-mail client"
+        description="Proposés à tous ; chacun peut les adapter dans son profil."
       />
-      <div data-slot="card" className="flex max-w-6xl flex-col gap-6 rounded-card border border-border bg-surface p-card shadow-card">
+      <div data-slot="card" className="flex max-w-6xl flex-col gap-4 rounded-card border border-border bg-surface p-card">
         <CompanyClientMailTemplateSettings />
       </div>
     </div>

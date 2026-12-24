@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * Failure modes guarded here (history and undo of the products and prices template import, Produits page):
  *  1. A confirmed template import cannot be found again, nor undone, from the Produits page.
  *  2. After an import, nothing says what it brought, nor leads to its articles or to those still without a price;
- *     the banner comes back once dismissed, names another member's import, or undoes without a confirmation.
+ *     the banner stands there at an ordinary visit, stays once dismissed or undone, or names another import.
  *  3. The list filtered on an import shows other articles, or cannot be brought back to the whole catalogue.
  * The page runs on its real fetch helper and SWR; only the network and the router are replaced.
  */
@@ -17,6 +17,13 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => "/dashboard/products",
   useSearchParams: () => new URLSearchParams(navigation.search),
+}));
+
+// The import itself has its own tests: here it only ends, with the batch it created.
+vi.mock("@/components/products/ProductPriceTemplateImport", () => ({
+  ProductPriceTemplateImport: ({ onClose, onImported }: { onClose: () => void; onImported: (summary: { batch_id: string }) => Promise<void> }) => (
+    <button type="button" onClick={() => void onImported({ batch_id: endedBatch }).then(onClose)}>Terminer l’import</button>
+  ),
 }));
 
 import ProductsPage from "@/app/dashboard/products/page";
@@ -44,6 +51,7 @@ const latest = {
   can_undo: true, template: templateBatch.template,
 };
 let latestItem: typeof latest | null = latest;
+let endedBatch = BATCH;
 const calls: URL[] = [];
 const posts: string[] = [];
 const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
@@ -73,11 +81,18 @@ function renderPage() {
   );
 }
 
+async function endImport(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Plus · Actions du catalogue" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Importer produits et tarifs" }));
+  await user.click(await screen.findByRole("button", { name: "Terminer l’import" }));
+}
+
 describe("Produits page, history of the imports", () => {
   beforeEach(() => {
     calls.length = 0;
     posts.length = 0;
     latestItem = latest;
+    endedBatch = BATCH;
     navigation.search = "";
     window.localStorage.clear();
     fetchMock.mockClear();
@@ -93,56 +108,62 @@ describe("Produits page, history of the imports", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("button", { name: "Ouvrir les actions du catalogue" }));
+    await user.click(screen.getByRole("button", { name: "Plus · Actions du catalogue" }));
     await user.click(await screen.findByRole("menuitem", { name: "Historique des imports" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Historique des imports" });
     const [row] = within(await within(dialog).findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
     expect(row).toHaveTextContent("bible-v3.xlsx · 2 400 articles créés, 100 mis à jour · 1 800 tarifs ajoutés");
-    expect(within(row).getByRole("button", { name: "Annuler cet import" })).toBeEnabled();
+    expect(within(row).getByRole("button", { name: "Annuler l’import" })).toBeEnabled();
   });
 
-  it("says what the latest import brought and leads to its articles, and to those without a reference price (2)", async () => {
+  it("says what the import that just ended brought, and leads to its articles and to those without a price (2)", async () => {
+    const user = userEvent.setup();
     renderPage();
+    await waitFor(() => expect(calls.some((url) => url.pathname.endsWith("/latest-template"))).toBe(true));
+    expect(screen.queryByRole("region", { name: "Dernier import" })).not.toBeInTheDocument();
 
+    await endImport(user);
     const banner = await screen.findByRole("region", { name: "Dernier import" });
     expect(banner).toHaveTextContent("2 500 articles importés");
-    expect(within(banner).getByRole("link", { name: "voir ces articles" }))
+    expect(within(banner).getByRole("link", { name: "Voir ces articles" }))
       .toHaveAttribute("href", `/dashboard/products?import_batch=${BATCH}`);
-    expect(within(banner).getByRole("link", { name: "compléter les 37 sans prix" }))
+    expect(within(banner).getByRole("link", { name: "Compléter les 37 sans prix" }))
       .toHaveAttribute("href", `/dashboard/products?import_batch=${BATCH}&reference_price=missing`);
+
+    await user.click(within(banner).getByRole("button", { name: "Masquer" }));
+    expect(screen.queryByRole("region", { name: "Dernier import" })).not.toBeInTheDocument();
   });
 
-  it("undoes the import from the banner once confirmed, then says what it removed (2)", async () => {
+  it("never names another import than the one that ended (2)", async () => {
+    const user = userEvent.setup();
+    endedBatch = "b0000000-0000-4000-8000-000000000010";
+    renderPage();
+    await endImport(user);
+    await waitFor(() => expect(calls.filter((url) => url.pathname.endsWith("/latest-template")).length).toBeGreaterThan(1));
+    expect(screen.queryByRole("region", { name: "Dernier import" })).not.toBeInTheDocument();
+  });
+
+  it("ends with the import once it is undone from the history (1, 2)", async () => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
     renderPage();
-    const banner = await screen.findByRole("region", { name: "Dernier import" });
+    await endImport(user);
+    await screen.findByRole("region", { name: "Dernier import" });
 
-    await user.click(within(banner).getByRole("button", { name: "annuler cet import" }));
-    expect(confirm).toHaveBeenCalledWith("Annuler cet import de produits et tarifs ?");
+    await user.click(screen.getByRole("button", { name: "Plus · Actions du catalogue" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Historique des imports" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Historique des imports" }));
+    await user.click(await dialog.findByRole("button", { name: "Annuler l’import" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
     expect(posts).toEqual([]);
 
-    await user.click(within(banner).getByRole("button", { name: "annuler cet import" }));
+    await user.click(dialog.getByRole("button", { name: "Annuler l’import" }));
     expect(await screen.findByText(
       "Import annulé : 2 400 articles supprimés, 100 articles remis à leurs valeurs précédentes, 1 800 tarifs supprimés.",
     )).toBeVisible();
     expect(posts).toEqual([`/api/catalogue/import-batches/${BATCH}/undo`]);
     await waitFor(() => expect(screen.queryByRole("region", { name: "Dernier import" })).not.toBeInTheDocument());
-  });
-
-  it("hides the banner of that import once dismissed, for good (2)", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    const banner = await screen.findByRole("region", { name: "Dernier import" });
-
-    await user.click(within(banner).getByRole("button", { name: "Masquer" }));
-    expect(screen.queryByRole("region", { name: "Dernier import" })).not.toBeInTheDocument();
-
-    cleanup();
-    renderPage();
-    await waitFor(() => expect(calls.filter((url) => url.pathname.endsWith("/latest-template")).length).toBeGreaterThan(1));
-    expect(screen.queryByRole("region", { name: "Dernier import" })).not.toBeInTheDocument();
   });
 
   it("lists the articles of an import only, and comes back to the whole catalogue (3)", async () => {

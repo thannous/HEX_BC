@@ -65,7 +65,7 @@ async function openSeededEditor(ui: Ui, ids: OwnedEstimate) {
   await ui.app.open(`/dashboard/estimates/${ids.versionId}/edit`);
   await expect(grid(ui)).toBeVisible();
   await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status"))
-    .toHaveText(/^(À jour|Sauvegardé)$/, { timeout: 30_000 });
+    .toHaveText(/^(À jour|Enregistré)$/, { timeout: 30_000 });
 }
 
 async function reloadAcknowledgedEditor(ui: Ui, army: ArmyState, ids: OwnedEstimate, label: string,
@@ -77,7 +77,7 @@ async function reloadAcknowledgedEditor(ui: Ui, army: ArmyState, ids: OwnedEstim
   // A structural write can already be acknowledged by the batch. Flush only a pending edit.
   try {
     if ((await status.textContent())?.trim() === "En attente") await expectEditorSavedByShortcut(ui);
-    await expect(status).toHaveText(/^(À jour|Sauvegardé)$/);
+    await expect(status).toHaveText(/^(À jour|Enregistré)$/);
     afterAck = await readEstimate(ui.browser, ids.versionId);
   } finally {
     await recordEvidence(army, `${label}-reload-ack`, {
@@ -538,7 +538,7 @@ armyTest("LEP03 automatic title save reaches the saved badge and survives leave 
         return observed.items.find((item) => item.id === lineId)?.title ?? null;
       }, { timeout: 90_000, intervals: [1000], message: "The automatic save must persist this exact line title without Ctrl+S or a manual save." })
         .toBe(updatedTitle);
-      await expect(status).toHaveText("Sauvegardé");
+      await expect(status).toHaveText("Enregistré");
     } finally {
       await recordEvidence(army, "lep03-autosave-observed", {
         ...ids, lineId, expectedTitle: updatedTitle, elapsedMs: Date.now() - startedAt,
@@ -1184,7 +1184,7 @@ armyTest("LEP09 a line menu opened while the draft lease is pending keeps its fo
       await expect(associate).toBeDisabled();
       await expect.poll(focusInMenu).toEqual({ inMenu: true, focusedCell: null });
       await lease.release();
-      await expect(status).toHaveText(/^(À jour|Sauvegardé)$/, { timeout: 30_000 });
+      await expect(status).toHaveText(/^(À jour|Enregistré)$/, { timeout: 30_000 });
       await expect(associate).toBeEnabled();
       // Navigation is enabled once its first cell holds the grid's tab stop.
       // ArrowDown in the menu is a discrete update: React first flushes any

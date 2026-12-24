@@ -5,7 +5,7 @@ export function AffaireHubSkeleton() {
     <div role="status" aria-live="polite" aria-busy="true">
       <span className="sr-only">Chargement de l’affaire…</span>
       <div aria-hidden="true">
-        <div className="mb-6 flex items-center gap-2">
+        <div className="mb-4 flex items-center gap-2">
           <Skeleton className="h-3.5 w-15" />
           <Skeleton className="h-3.5 w-2" />
           <Skeleton className="h-3.5 w-20" />
@@ -13,7 +13,7 @@ export function AffaireHubSkeleton() {
           <Skeleton className="h-3.5 w-30 min-w-0" />
         </div>
 
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <Skeleton className="h-7 w-70 max-w-full" />
             <Skeleton className="mt-2 h-4 w-45 max-w-full" />
@@ -24,7 +24,7 @@ export function AffaireHubSkeleton() {
           </div>
         </div>
 
-        <div data-slot="card" className="mb-6 rounded-card border border-border bg-surface p-card shadow-card">
+        <div data-slot="card" className="mb-4 rounded-card border border-border bg-surface p-card">
           <Skeleton className="mb-4 h-4 w-35" />
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {Array.from({ length: 4 }, (_, i) => (
@@ -36,12 +36,12 @@ export function AffaireHubSkeleton() {
           </div>
         </div>
 
-        <div data-slot="card" className="mb-6 rounded-card border border-border bg-surface p-card shadow-card">
+        <div data-slot="card" className="mb-4 rounded-card border border-border bg-surface p-card">
           <Skeleton className="mb-4 h-4 w-30" />
           <div className="space-y-4">
             {Array.from({ length: 3 }, (_, i) => (
               <div key={i} className="flex items-center gap-4">
-                <Skeleton className="size-8 shrink-0 rounded-full" />
+                <Skeleton className="size-8 shrink-0 rounded-control" />
                 <div className="min-w-0 flex-1">
                   <Skeleton className="h-3.5 w-40 max-w-full" />
                   <Skeleton className="mt-1 h-3 w-25 max-w-full" />
@@ -53,11 +53,11 @@ export function AffaireHubSkeleton() {
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div data-slot="card" className="rounded-card border border-border bg-surface p-card shadow-card">
+          <div data-slot="card" className="rounded-card border border-border bg-surface p-card">
             <Skeleton className="mb-4 h-4 w-30" />
             <Skeleton className="h-12 w-full rounded-control" />
           </div>
-          <div data-slot="card" className="rounded-card border border-border bg-surface p-card shadow-card">
+          <div data-slot="card" className="rounded-card border border-border bg-surface p-card">
             <Skeleton className="mb-4 h-4 w-30" />
             <Skeleton className="h-12 w-full rounded-control" />
           </div>

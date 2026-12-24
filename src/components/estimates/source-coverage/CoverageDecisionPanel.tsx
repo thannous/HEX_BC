@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -49,10 +50,9 @@ export function CoverageDecisionPanel({ requirement, proposedTreatment = null, p
     <h3 className="font-semibold">Décider du traitement</h3>
     <p className="text-sm">Traitement enregistré : <strong>{treatmentLabels[requirement.treatment]}</strong> · {unavailable ? "validité à la dernière lecture" : "validité"} : <strong>{validityLabels[requirement.validity]}</strong></p>
     {requirement.reasons.length ? <ul className="list-disc space-y-1 pl-6 text-sm text-warning">{requirement.reasons.map((value, index) => <li key={index}>{value}</li>)}</ul> : null}
-    {last ? <details className="rounded-control border border-border p-4"><summary className="cursor-pointer text-sm font-medium">Faits de la dernière décision — {sourceReferenceDate(last.occurredAt)}</summary>
-      <div className="mt-4"><CoverageDecisionEvidence decision={last} /></div></details> : null}
+    {last ? <Disclosure label="Faits de la dernière décision" count={sourceReferenceDate(last.occurredAt)}><CoverageDecisionEvidence decision={last} /></Disclosure> : null}
     <fieldset disabled={disabled || dirty} className="space-y-4"><legend className="sr-only">Nouveau traitement</legend>
-      {proposedTreatment ? <p className="text-sm text-muted-foreground">Traitement présélectionné par le lien d’ouverture : vérifiez les faits et confirmez-le vous-même.</p> : null}
+      {proposedTreatment ? <p className="text-sm text-muted-foreground">Traitement proposé par le lien : vérifiez-le avant de confirmer.</p> : null}
       <label className="block space-y-1 text-sm"><span>Traitement</span><NativeSelect value={treatment} onChange={(event) => { setTreatment(event.target.value as typeof treatment); setAcknowledged(null); }}>{Object.entries(treatmentLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</NativeSelect></label>
       <label className="block space-y-1 text-sm"><span>Motif de décision</span><Textarea value={reason} maxLength={1000} onChange={(event) => { setReason(event.target.value); setAcknowledged(null); }} /></label>
       {treatment === "other_lot" ? <label className="block space-y-1 text-sm"><span>Lot destinataire</span><Input value={otherLot} maxLength={200} onChange={(event) => { setOtherLot(event.target.value); setAcknowledged(null); }} /></label> : null}
@@ -65,10 +65,10 @@ export function CoverageDecisionPanel({ requirement, proposedTreatment = null, p
       {preview.facts.citations.map((citation) => <blockquote key={citation.id} className="border-l-2 border-border pl-4 text-sm">Page {citation.page}{citation.folio ? ` · folio ${citation.folio}` : ""} : {citation.excerpt}</blockquote>)}
       {preview.facts.targets.map((target) => <div key={target.linkId}>{target.fact ? <CoverageFact fact={target.fact} /> : <p className="text-sm text-warning">{target.reason ?? "Cible indisponible"}</p>}</div>)}
       {blockingReasons.length ? <Alert variant="warning"><ul className="list-disc pl-6">{blockingReasons.map((value, index) => <li key={index}>{value}</li>)}</ul></Alert> : null}
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" disabled={disabled || dirty} checked={acknowledged === preview.reviewedFingerprint} onChange={(event) => setAcknowledged(event.target.checked ? preview.reviewedFingerprint : null)} /><span>J’ai examiné les faits et le traitement proposé</span></label>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={disabled || dirty} checked={acknowledged === preview.reviewedFingerprint} onChange={(event) => setAcknowledged(event.target.checked ? preview.reviewedFingerprint : null)} /><span>J’ai examiné les faits et le traitement proposé</span></label>
     </section> : null}
     {error ? <Alert variant="danger">{error}</Alert> : null}
     <Button type="button" disabled={disabled || dirty || !reason.trim() || !preview || acknowledged !== preview.reviewedFingerprint || blockingReasons.length > 0} onClick={decide}>Confirmer le traitement</Button>
-    <p className="text-sm text-muted-foreground">La décision décrit les éléments examinés. Elle ne certifie pas l’exhaustivité du CCTP et ne modifie aucun montant du devis.</p>
+    <p className="text-sm text-muted-foreground">Aucun montant du devis ne change.</p>
   </section>;
 }

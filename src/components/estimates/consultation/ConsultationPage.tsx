@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { useUserContext } from "@/lib/auth/user-context";
+import { Alert } from "@/components/ui/alert";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -10,6 +11,7 @@ import { readAcceptedConsultation } from "@/lib/estimates/consultation/read";
 import { offerCents, sellerDocument, type Batch } from "@/lib/estimates/consultation/drafts";
 import { formatCurrency } from "@/lib/money";
 import { frenchDateOnly } from "@/lib/date-only";
+import { displayUnit } from "@/lib/units/display";
 import { BatchList, batchTitle } from "./BatchList";
 
 const QuoteLinks = dynamic(() => import("./QuoteFiles").then(m => m.QuoteLinks));
@@ -68,10 +70,10 @@ function AcceptedHistory({ id, scope }: { id: string; scope: string }) {
     }, () => { if (!stale) setFailed(true); });
     return () => { stale = true; };
   }, [id, scope]);
-  if (failed) return <p role="alert">Impossible de lire vos consultations pour ce devis.</p>;
-  if (!batches) return <p role="status">Lecture de l’historique…</p>;
+  if (failed) return <Alert variant="danger">Impossible de lire vos consultations pour ce devis.</Alert>;
+  if (!batches) return <p role="status" className="text-sm text-muted-foreground">Lecture de l’historique…</p>;
   const batch = batches[index];
-  if (!batch) return <p>Aucune consultation personnelle enregistrée sur cette version.</p>;
+  if (!batch) return <p className="text-sm text-muted-foreground">Vous n’avez aucune consultation sur cette version.</p>;
   return <div className="grid overflow-hidden rounded-card border border-border lg:grid-cols-[18rem_minmax(0,1fr)]">
     <BatchList batches={batches} index={index} select={setIndex} />
     <div className="min-w-0 space-y-4 p-4 text-sm">
@@ -93,7 +95,7 @@ function AcceptedHistory({ id, scope }: { id: string; scope: string }) {
           {r.articles.map((a, n) => {
             const price = offerCents(a.price);
             return !a.excluded && <p key={n} className="border-t border-border py-2">
-              {batch.lines[n].marker} · {a.articleName || a.title} {a.quoteRef} · {price ? formatCurrency(price, batch.currency) + " HT / " + batch.lines[n].unit : "Sans prix"}
+              {batch.lines[n].marker} · {a.articleName || a.title} {a.quoteRef} · {price ? formatCurrency(price, batch.currency) + " HT / " + displayUnit(batch.lines[n].unit) : "Sans prix"}
               {a.delay && " · " + a.delay} {a.proof && " · " + a.proof}
             </p>;
           })}

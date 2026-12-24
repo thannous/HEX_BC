@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { reconcileProjectPlanDossier } from "@/lib/takeoff/activity-client";
 
 export function PlanDossierSyncNotice({
@@ -19,7 +22,7 @@ export function PlanDossierSyncNotice({
       setFailure(null);
       callbackRef.current(changed);
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : "La vérification des plans du dossier a échoué.");
+      setFailure(userErrorMessage(error, "La vérification des plans du dossier a échoué.", "Connexion interrompue."));
     } finally {
       setBusy(false);
     }
@@ -31,11 +34,12 @@ export function PlanDossierSyncNotice({
 
   if (!failure) return null;
   return (
-    <div role="alert" className="mb-4 rounded-control border border-warning-border bg-warning-subtle p-4 text-sm text-warning">
-      {failure}{" "}
-      <button type="button" className="font-semibold underline" disabled={busy} onClick={() => void synchronize()}>
+    <Alert role="alert" variant="warning" className="mb-4" action={
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void synchronize()}>
         {busy ? "Actualisation…" : "Réessayer"}
-      </button>
-    </div>
+      </Button>
+    }>
+      {failure}
+    </Alert>
   );
 }

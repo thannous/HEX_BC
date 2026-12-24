@@ -187,7 +187,7 @@ if (!existsSync(liveProbePath)) test("MRIA01 the photo of a material request is 
     await openOriginal();
     const original = screen.getByRole("dialog", "Original de la demande", { exact: true });
     // No photo, no reading to offer.
-    await expect(original.getByText("Aucune pièce jointe.", { exact: true })).toBeVisible();
+    await expect(original.getByRole("button", "Joindre des fichiers", { exact: true })).toBeVisible();
     await expect(original.getByRole("button", "Analyser la photo avec l’IA", { exact: true })).toHaveCount(0);
 
     // A 1x1 PNG, generated here: no real photograph in a public repository.
@@ -1554,7 +1554,7 @@ if (!existsSync(liveProbePath)) test("ASSIST10 written corrections change the op
     await expect.poll(async () => (await requests()).length, DEV_SERVER_WORK).toBe(1);
     const [{ id: requestId }] = await requests();
     // The list behind the chatbox reads its requests again: the new one is there without a reload.
-    await expect(browser.locator(`ul[aria-label="Demandes de matériel"] a[href="/dashboard/affaires/${projectId}/demandes-materiel/${requestId}"]`))
+    await expect(browser.locator(`table[aria-label="Demandes de matériel"] a[href="/dashboard/affaires/${projectId}/demandes-materiel/${requestId}"]`))
       .toHaveCount(1, DEV_SERVER_WORK);
     const saved = await apiRequest<Envelope<{ request: object; lines: object[] }>>(browser, "GET", `${base}/${requestId}`);
     expect(saved.status).toBe(200);
@@ -1912,7 +1912,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
       .toBe(kFoTotal);
     await proposalCard(clamp.title).getByRole("button", "Ignorer", exact).click(DEV_SERVER_WORK);
     await expect(roundCard(clamp.title).getByRole("status")).toHaveText("Proposition ignorée : rien n’a été écrit.");
-    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
     const last = await readEstimate(browser, ids.versionId);
     expect([last.version.total_ht_cents, lineOf(last, clamp.id).pricing_status]).toEqual([kFoTotal, "priced"]);
     expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ etape: "terminée" });

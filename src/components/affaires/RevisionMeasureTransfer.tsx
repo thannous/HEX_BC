@@ -3,6 +3,7 @@
 import { inspectRevisionScale } from "@/app/dashboard/affaires/_actions/revision-scale";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { Button } from "@/components/ui/button";
 import { readAffaireDossier } from "./useAffaireDossier";
@@ -45,7 +46,6 @@ import {
   type TakeoffVectorReadingResponse,
 } from "@/lib/takeoff/vectors/read-contracts";
 import { plural } from "@/lib/text/plural";
-import { actionErrorMessage } from "@/lib/http/action-refusal";
 
 export type TransferPageGeometry = {
   viewBox: readonly [number, number, number, number];
@@ -344,9 +344,7 @@ export function RevisionMeasureTransfer({
       if (!handResult.ok) {
         setHandState(null);
         setHandLoadError(
-          handResult.error instanceof Error
-            ? `Les tracés à la main n’ont pas pu être chargés : ${handResult.error.message}`
-            : "Les tracés à la main n’ont pas pu être chargés.",
+          `Les tracés à la main n’ont pas pu être chargés. ${userErrorMessage(handResult.error, "Réessayez.")}`,
         );
       } else if (handPreview && handPreview.sourceTraces.length > 0) {
         setHandLoadError("");
@@ -385,7 +383,7 @@ export function RevisionMeasureTransfer({
         rows: [...vectorRows, ...handRows],
       });
     } catch (e) {
-      setMessage(actionErrorMessage(e, "Report indisponible."));
+      setMessage(userErrorMessage(e, "Report indisponible."));
     } finally {
       setBusy(false);
     }
@@ -494,8 +492,7 @@ export function RevisionMeasureTransfer({
         });
       }
     } catch (e) {
-      const errorText =
-        e instanceof Error ? e.message : "Impossible de reporter les tracés à la main sur le nouvel indice.";
+      const errorText = userErrorMessage(e, "Impossible de reporter les tracés à la main sur le nouvel indice.");
       const deterministicRefusal = isTakeoffApiError(e) && (e.status === 400 || e.status === 409);
       if (deterministicRefusal) {
         try {
@@ -543,7 +540,7 @@ export function RevisionMeasureTransfer({
         setMessage("Copie de travail ajoutée au dossier.");
       }
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Enregistrement impossible.");
+      setMessage(userErrorMessage(e, "Enregistrement impossible."));
     } finally {
       setBusy(false);
     }
@@ -568,7 +565,7 @@ export function RevisionMeasureTransfer({
           {vectorRows.length > 0 && (
             <>
               <p>
-                {vectorRows.filter((r) => !r.review).length} contribution(s) reportée(s) ·{" "}
+                {plural(vectorRows.filter((r) => !r.review).length, "contribution reportée", "contributions reportées")} ·{" "}
                 {vectorRows.filter((r) => r.review).length} à revoir à la résolution comparée.
               </p>
               <ul>
@@ -586,9 +583,9 @@ export function RevisionMeasureTransfer({
             <div className="space-y-2 rounded border border-border/60 p-4">
               <h3 className="text-sm font-medium">Tracés à la main</h3>
               <p>
-                {transferableCount} tracé(s) intact(s) reportable(s) · {reviewHandCount} à re-mesurer
-                {alreadyPresentCount > 0 ? ` · ${alreadyPresentCount} déjà présent(s)` : ""}
-                {frozenHandCount > 0 ? ` · ${frozenHandCount} figé(s)` : ""}
+                {plural(transferableCount, "tracé intact reportable", "tracés intacts reportables")} · {reviewHandCount} à re-mesurer
+                {alreadyPresentCount > 0 ? ` · ${plural(alreadyPresentCount, "déjà présent", "déjà présents")}` : ""}
+                {frozenHandCount > 0 ? ` · ${plural(frozenHandCount, "figé", "figés")}` : ""}
               </p>
               <ul>
                 {projectedHand.map((entry) => (
@@ -602,8 +599,7 @@ export function RevisionMeasureTransfer({
               </ul>
               {!targetSealed ? (
                 <p role="status">
-                  Le nouvel indice n’a pas encore été lu dans le métré : la copie PDF inclut les tracés projetés, et le
-                  report direct dans l’outil sera disponible après une lecture du nouvel indice.
+                  Nouvel indice non lu : report direct indisponible. La copie PDF inclut déjà les tracés.
                 </p>
               ) : !targetSealed.edit.allowed ? (
                 <p role="status">

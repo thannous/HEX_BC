@@ -74,7 +74,7 @@ describe("EvidencePanel", () => {
     expect(screen.queryByText(/Repère masqué/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Modifier" }));
     expect(screen.getByLabelText("Preuve")).toHaveValue("Repère S1");
-    fireEvent.click(screen.getByRole("button", { name: "Sauvegarder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(defaultProps.onUpdateEvidence).not.toHaveBeenCalled();
   });
 

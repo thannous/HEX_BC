@@ -548,7 +548,7 @@ describe("buildTakeoffMetricsStatsPayload", () => {
     });
 
     expect(payload.pilot.goNoGo.status).toBe("go");
-    expect(payload.pilot.goNoGo.label).toBe("GO");
+    expect(payload.pilot.goNoGo.label).toBe("Favorable");
     expect(payload.pilot.goNoGo.criteria.every((criterion) => criterion.passed)).toBe(
       true
     );
@@ -605,7 +605,7 @@ describe("buildTakeoffMetricsStatsPayload", () => {
           key: "applied_high_score_correction_rate",
           // TI-681: an observed rate over every plan, shown with its sample size n; never a reliability bound.
           actualLabel: "10 % sur n = 20 lignes (2 corrigées)",
-          note: "Taux observé, tous plans confondus : indicateur, pas une borne de fiabilité.",
+          note: "Taux indicatif, tous plans confondus.",
           status: "fail",
           passed: false,
         }),
@@ -637,7 +637,7 @@ describe("buildTakeoffMetricsStatsPayload", () => {
     });
 
     expect(payload.pilot.goNoGo.status).toBe("inconclusive");
-    expect(payload.pilot.goNoGo.label).toBe("Inconclusif");
+    expect(payload.pilot.goNoGo.label).toBe("À compléter");
     expect(payload.pilot.goNoGo.summary).toMatch(/Aucun dossier exploitable/);
     expect(payload.pilot.goNoGo.criteria).toEqual(
       expect.arrayContaining([

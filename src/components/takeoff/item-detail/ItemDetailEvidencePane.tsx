@@ -78,7 +78,7 @@ import { cn } from "@/lib/utils";
  */
 
 /** What a plan without a measure to retain says when the window offers no way to get one here. */
-export const NO_MEASURE_SENTENCE = "Ce plan ne donne pas de mesure à retenir. Relisez le plan ou renseignez une saisie justifiée pour ce poste.";
+export const NO_MEASURE_SENTENCE = "Ce plan ne donne pas de mesure. Relisez-le ou saisissez une quantité justifiée.";
 
 type Props = {
   projectId: string;
@@ -432,9 +432,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   ];
   const info = (
     <PosteInfo state={infoState} onChange={setInfoState}
-      summary={<PosteSummary path={path.full} terms={terms} line={line} showPosteDecision={showPosteDecision} proofPage={proofPage}
-        selectedObservation={selectedObservation} plan={plan} documentState={documentState} lecture={lectureWords} proofTitle={proofTitle}
-        onProof={() => setInfoState({ open: true, tab: "preuve" })} onObservation={onObservation} onPage={onPage} />}
+      summary={<PosteSummary path={path.full} terms={terms} line={line} showPosteDecision={showPosteDecision}
+        plan={plan} documentState={documentState} lecture={lectureWords} />}
       proof={<PosteProof projectId={projectId} title={proofTitle} line={line} choice={choice} earlier={earlier} historical={historical}
         proof={proof} unavailable={unavailable} answer={answer} reading={reading} hand={hand} uncertainty={uncertainty}
         enter={canEnter.offered ? () => decide.onGesture("enter_quantity") : null} showPosteDecision={showPosteDecision}
@@ -490,7 +489,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       {!earlier && !unavailable && writtenReview}
       {reading?.sent ? (
         <p role="status" className="rounded-control bg-surface-subtle px-2 py-2 text-xs" data-testid="poste-detail-sent">
-          Ce plan est envoyé au devis : sa lecture se consulte ici, aucune décision ne s’y prend plus.
+          Plan envoyé au devis : cette lecture se consulte seulement.
         </p>
       ) : null}
       {answer?.replacesManualAt && !earlier ? (
@@ -506,8 +505,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       {reading?.verifiedMarks?.verified ? <p className="text-xs">{countScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
         : reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
         `${countScope === "historical" ? "Comptage de l’ancien périmètre" : "Comptage vérifié"}${showPosteDecision && reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} · ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
-      {wholeEntry ? <p className="text-xs text-muted-foreground">Total saisi pour toute l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
-        Ce total ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p> : null}
+      {wholeEntry ? <p className="text-xs text-muted-foreground">Total pour toute l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
+        Il ne part avec aucun plan.</p> : null}
 
       {/* What was entered, and what the member may do with it or with the measure, stays in view. */}
       {!earlier && (reading?.entry || line.entry || entryScopeActions || measureRetention) ? (

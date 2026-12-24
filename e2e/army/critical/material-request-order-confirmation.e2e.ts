@@ -267,7 +267,7 @@ armyTest(
       .toEqual([["unclassified", null, 0, 11928]]);
     await browser.goto(`/dashboard/affaires/${ids.projectId}/demandes-materiel`, { waitUntil: "domcontentloaded" });
     const section = screen.getByRole("region", "Coût des fournitures", { exact: true });
-    await expect(section.getByText("Budget en attente du devis accepté : le commandé et l’en-cours sont affichés sans budget.", { exact: true }))
+    await expect(section.getByText("Budget en attente du devis accepté.", { exact: true }))
       .toBeVisible({ timeout: 60_000 });
     // The affaire's totals lead the page; the table per supply type opens under them.
     const detail = section.getByRole("button", "Détail par famille de fourniture", { exact: true });

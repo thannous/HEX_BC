@@ -409,7 +409,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       eligible: ["enter_quantity"], wholeEntry: { ...saved, author: "Camille Fictive" } }] });
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
     await settle();
-    expect(evidence().getByText(/^Total saisi pour toute l’affaire · 4 u/)).toBeVisible();
+    expect(evidence().getByText(/^Total pour toute l’affaire · 4 u/)).toBeVisible();
     fireEvent.click(evidence().getByRole("button", { name: "Saisir une quantité" }));
     fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "5" } });
     fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
@@ -1169,7 +1169,7 @@ describe("TakeoffItemDetailScreen, review of #483", () => {
   it("offers no keyboard decision under a historical reading", async () => {
     open(ITEMS.basin, PLAN_RDC, JOB_EARLIER, `postePlan=${PLAN_RDC}`);
     await settle();
-    expect(details("Preuve").getByText(/Lecture antérieure du poste/)).toBeTruthy();
+    expect(details("Preuve").getByText(/Lecture antérieure : sa preuve/)).toBeTruthy();
     await closeDetails();
     expect(evidence().queryByRole("textbox", { name: "Quantité retenue" })).toBeNull();
     fireEvent.keyDown(list(), { key: "F2" });

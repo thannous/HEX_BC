@@ -82,16 +82,16 @@ export function RegisterTransitionDialog({
           showCloseButton={!isMutationPending}
           footerNoteId={noteId}
           footerNote={missingReason
-            ? <TaskReason kind="blocking">Précisez le motif en quelques mots pour la prochaine synthèse du brief.</TaskReason>
+            ? <TaskReason kind="blocking">Précisez le motif.</TaskReason>
             : isConfirmDisabled
             ? <TaskReason kind="blocking">Cochez au moins une étape à relancer.</TaskReason>
-            : "Rien n’est enregistré avant votre confirmation."}
+            : undefined}
           actions={
             <>
-              <Button variant="outline" size="lg" disabled={isMutationPending} onClick={onClose}>
+              <Button variant="outline" disabled={isMutationPending} onClick={onClose}>
                 Annuler
               </Button>
-              <Button size="lg" loading={isMutationPending} disabled={disabled}
+              <Button loading={isMutationPending} disabled={disabled}
                 aria-describedby={disabled ? noteId : undefined} onClick={onConfirm}>
                 {prompt.actionLabel}
               </Button>
@@ -105,12 +105,11 @@ export function RegisterTransitionDialog({
               // The point decided on, whole: it describes the dialog with its outcome. A sentence reads from its start.
               { term: "Point", value: <span className="block text-start [overflow-wrap:anywhere]">{pendingTransition.entry.text}</span>, mono: false },
               { term: "Statut actuel", value: AFFAIRE_REGISTER_STATUS_LABELS[pendingTransition.entry.status], mono: false },
-              ...(pendingTransition.entry.scopeLabel.trim()
+              ...(pendingTransition.entry.scopeType !== "project" && pendingTransition.entry.scopeLabel.trim()
                 ? [{ term: AFFAIRE_REGISTER_SCOPE_LABELS[pendingTransition.entry.scopeType], value: pendingTransition.entry.scopeLabel, mono: false }]
                 : []),
             ]}
           >
-            <p className="m-0 text-sm text-muted-foreground">{prompt.description}</p>
             <ul className="m-0 flex list-disc flex-col gap-1 ps-4 text-sm text-foreground-secondary">
               {prompt.impactItems.map((item) => <li key={item}>{item}</li>)}
             </ul>
@@ -132,7 +131,7 @@ export function RegisterTransitionDialog({
             {closing && pendingTransition.nextStatus === "rejected" && !transitionComment.trim() && (
               <Button variant="outline" size="sm" onClick={() => onChangeComment("Doublon")}>Doublon</Button>
             )}
-            {closing && <p className="text-sm text-muted-foreground">Le brief relira cette décision à la prochaine synthèse. Vous choisirez ce qui sera repris.</p>}
+            {closing && <p className="text-sm text-muted-foreground">Reprise au choix dans la prochaine synthèse du brief.</p>}
           </TaskSection>
 
           {pendingTransition.kind === "request_revalidation" ? (
@@ -160,14 +159,13 @@ export function RegisterTransitionDialog({
                 </label>
               </div>
               <fieldset className="m-0 flex min-w-0 flex-col border-0 p-0">
-                <legend className="text-xs font-medium text-foreground-secondary">Étapes impactées à relancer</legend>
-                <p className="mt-1 mb-2 text-xs text-muted-foreground">Ciblez uniquement les étapes réellement rouvertes.</p>
+                <legend className="mb-2 text-xs font-medium text-foreground-secondary">Étapes impactées à relancer</legend>
                 {Object.entries(AFFAIRE_REGISTER_REVALIDATION_IMPACTED_STAGE_LABELS).map(([value, label]) => (
                   <label key={value}
                     className="flex min-h-11 cursor-pointer items-center gap-2 border-t border-border-subtle text-sm text-foreground-secondary">
                     <input
                       type="checkbox"
-                      className="accent-primary"
+                      className="shrink-0"
                       checked={revalidationForm.impactedStages.includes(value as AffaireRegisterRevalidationImpactedStage)}
                       onChange={() => onToggleRevalidationStage(value as AffaireRegisterRevalidationImpactedStage)}
                     />

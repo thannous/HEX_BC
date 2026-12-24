@@ -74,7 +74,7 @@ describe("ProductFormModal — laying values", () => {
     await user.selectOptions(screen.getByLabelText("Rôle de main-d’œuvre"), MONTEUR);
     await user.type(screen.getByLabelText("K FO"), "1,1");
     await user.type(screen.getByLabelText("K MO"), "1,2");
-    await user.click(screen.getByRole("button", { name: "Ajouter le produit" }));
+    await user.click(screen.getByRole("button", { name: "Ajouter l’article" }));
 
     expect(await submitted(onSubmit)).toMatchObject({
       labor_hours_per_unit: 0.0125, labor_role_id: MONTEUR, default_k_fo: 1.1, default_k_mo: 1.2,
@@ -86,7 +86,7 @@ describe("ProductFormModal — laying values", () => {
     const { onSubmit } = renderForm(null);
 
     await user.type(screen.getByLabelText("Désignation *"), "Coude");
-    await user.click(screen.getByRole("button", { name: "Ajouter le produit" }));
+    await user.click(screen.getByRole("button", { name: "Ajouter l’article" }));
 
     const payload = await submitted(onSubmit);
     for (const key of ["labor_hours_per_unit", "labor_role_id", "default_k_fo", "default_k_mo"]) {

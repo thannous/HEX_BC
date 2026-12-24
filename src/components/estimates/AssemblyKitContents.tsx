@@ -10,6 +10,7 @@ import { fetchEstimateAssembly, type EstimateAssemblyLaborRole } from "@/lib/est
 import { PRECISE_FORMAT } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import { readLineHoursPerUnit } from "@/lib/estimates/assembly-article-link";
+import { displayUnit } from "@/lib/units/display";
 import { formatHours } from "./assembly-cost-preview";
 import { formatHourlyRate, metadataRecord } from "./assembly-editor-draft";
 import { AssemblyIllustration } from "./AssemblyIllustration";
@@ -41,7 +42,7 @@ export function KitContents({ id, expanded = false, laborRoles }: {
       <div className="mt-2 grid gap-2 border-l border-info-border pl-4">
         {data.items.map(line => <div key={line.id} className="flex flex-wrap items-center gap-2">
           <AssemblyIllustration title={line.title} type={line.cost_type} className="size-7" />
-          <span className="grow">{line.default_quantity ?? "—"} {line.unit} ×{" "}
+          <span className="grow">{line.default_quantity ?? "—"} {displayUnit(line.unit)} ×{" "}
             <ProductEditLink productId={line.product_id}>{line.title}</ProductEditLink>
           </span>
           {line.cost_type !== "labor" && <span className="text-info">

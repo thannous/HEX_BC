@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { coverageTargetsSchema, type CoverageTargetFact, type CoverageTargets } from "@/lib/estimates/source-coverage-contracts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 import { coverageJson } from "./source-coverage-client";
 import { CoverageFact } from "./CoverageFacts";
@@ -39,7 +40,7 @@ export function CoverageTargetPicker({ versionId, sectionOnly = false, disabled,
       queryRef.current = { kind, search: search.trim() };
       setResult((previous) => append && previous ? { ...value, items: [...previous.items, ...value.items.filter((item) => !previous.items.some((old) => old.id === item.id))] } : value);
     } catch (error) {
-      if (request.current === controller && !controller.signal.aborted) setFailure(error instanceof Error ? error.message : "Les cibles sont indisponibles.");
+      if (request.current === controller && !controller.signal.aborted) setFailure(userErrorMessage(error, "Les cibles sont indisponibles."));
     } finally {
       clearTimeout(timer);
       if (request.current === controller) { if (timedOut) setFailure("La recherche a dépassé le délai autorisé. Réessayez."); setBusy(false); request.current = null; }

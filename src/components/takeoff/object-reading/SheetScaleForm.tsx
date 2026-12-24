@@ -2,11 +2,11 @@
 
 import { useId, useState, type FormEvent } from "react";
 
-import { errorMessageOr } from "@/components/takeoff/error-message";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { CountMarkPoint } from "@/lib/takeoff/count-marks-view";
 import { createPlanTracesClient } from "@/lib/takeoff/plan-traces/client";
 import { HAND_SCALE_TYPED_REFUSALS, handMeasureCommandPage, parseTypedLength, roundPlanTraceCommand } from "@/lib/takeoff/plan-traces/hand-measures";
@@ -45,7 +45,7 @@ export function SheetScaleForm({ projectId, plan, page, frame, dimension, onPose
       if (sent?.outcome === "applied") return onPosed();
       setFailure("La feuille vient de changer : réessayez.");
     } catch (error) {
-      setFailure(errorMessageOr(error, "L’échelle n’est pas enregistrée : réessayez."));
+      setFailure(userErrorMessage(error, "L’échelle n’est pas enregistrée : réessayez."));
     } finally {
       setBusy(false);
     }

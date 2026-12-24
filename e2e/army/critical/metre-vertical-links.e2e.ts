@@ -34,9 +34,10 @@ armyTest("MVL01 the estimator declares a series of verticals in a gaine, checks 
 
   // From the métré of the affaire, its « Liaisons verticales ».
   await app.open(`/dashboard/affaires/${estimate.projectId}/takeoff`);
-  await screen.getByRole("link", "Liaisons verticales", { exact: true }).click();
+  await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
+  await screen.getByRole("menuitem", "Liaisons verticales", { exact: true }).click();
   await expect(screen.getByRole("heading", "Liaisons verticales", { exact: true })).toBeVisible();
-  await expect(screen.getByText("Aucune liaison verticale déclarée. Ajoutez-en ci-dessous, une à une ou en série.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Aucune liaison verticale", { exact: true })).toBeVisible();
 
   // A series of three EU in a new gaine: the names are announced before adding.
   const adding = screen.getByRole("group", "Ajouter une liaison verticale", { exact: true });

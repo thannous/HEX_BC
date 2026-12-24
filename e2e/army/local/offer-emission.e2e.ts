@@ -32,17 +32,13 @@ async function openPage(ui: OfferUi, pathname: string) {
 
 async function expectEstimateSummaryStatus(ui: OfferUi, label: string) {
   await expect.poll(async () => ui.browser.evaluate(() => {
-    const terms = Array.from(document.querySelectorAll("dt"))
-      .filter((term) => term.textContent?.trim() === "Statut");
-    const badges = terms.flatMap((term) =>
-      Array.from(term.parentElement?.querySelectorAll(":scope > dd > span") ?? []));
+    const badges = Array.from(document.querySelectorAll("[data-testid=\"estimate-status\"] > *"));
     return {
-      termCount: terms.length,
       labels: badges.map((badge) => badge.textContent?.trim() ?? ""),
       visible: badges.map((badge) => badge.getClientRects().length > 0
         && getComputedStyle(badge).visibility === "visible"),
     };
-  }), { timeout: 30000 }).toEqual({ termCount: 1, labels: [label], visible: [true] });
+  }), { timeout: 30000 }).toEqual({ labels: [label], visible: [true] });
 }
 
 type PdfReadDiagnosticEvent = {
@@ -172,13 +168,9 @@ async function finishPdfReadDiagnostic(browser: Browser) {
 }
 
 async function closePdfActionsMenu(ui: OfferUi) {
-  const expanded = await ui.browser.evaluate(() => {
-    const buttons = document.querySelectorAll('[data-testid="estimate-page-toolbar-more-actions-button"]');
-    if (buttons.length !== 1) throw new Error("Expected exactly one estimate toolbar actions toggle.");
-    return buttons[0].getAttribute("aria-expanded") === "true";
-  });
-  if (expanded) await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-  await expect(ui.screen.getByTestId("estimate-page-toolbar-more-actions-menu")).toHaveCount(0);
+  const toggle = ui.screen.getByRole("button", "Exporter", { exact: true });
+  if (await toggle.getAttribute("aria-expanded") === "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText("Résultat à vérifier");
 }
 
@@ -260,7 +252,7 @@ async function prepare(ui: OfferUi, caseId: string) {
   await ui.browser.keyboard.press("Tab");
   await saveTwentyEuroLine(ui, title);
   await expect.poll(async () => totals((await readEstimate(ui.browser, ids.versionId)).version), { timeout: 45000 }).toEqual([2000, 400, 2400]);
-  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
+  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Enregistré)$/);
   // The totals prove quantity and price only. Wait for the typed unit too (a historical line keeps it in
   // description, a v3 line in unit_code), so a lost unit fails here rather than in the PDF text.
   const persistedUnit = (estimate: Awaited<ReturnType<typeof readEstimate>>) => {
@@ -276,11 +268,11 @@ async function prepare(ui: OfferUi, caseId: string) {
     versionStatus: baseline.version.status, totals: totals(baseline.version),
     lineId: line.data.item.id, lineTitle: title, quantity: 1, unit: persistedUnit(baseline) });
   await openPage(ui, `/dashboard/estimates/${ids.versionId}`);
-  await expect(ui.screen.getByRole("button", "Envoyer par email", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true })).toBeVisible();
   if (caseId !== "OF0L" && !caseId.startsWith("PDFL")) {
     // The workbench shows one domain at a time: the PDF and its email are prepared in « Remise ».
     await openPage(ui, `/dashboard/affaires/${ids.projectId}?view=submission`);
-    await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).click();
+    await ui.screen.getByRole("button", "Générer le PDF", { exact: true }).click();
     const layout = ui.screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
     await expect(layout).toBeVisible();
     const endpoint = new URL(`/api/estimates/${ids.versionId}/pdf?force=1`, ui.app.baseUrl!).href;
@@ -324,7 +316,7 @@ async function prepare(ui: OfferUi, caseId: string) {
       source: "actual affaire PDF preparation UI", originalTerms, requestedPdfLayout });
     await expect(layout).not.toBeVisible();
     await openPage(ui, `/dashboard/estimates/${ids.versionId}`);
-    await expect(ui.screen.getByRole("button", "Envoyer par email", { exact: true })).toBeVisible();
+    await expect(ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true })).toBeVisible();
   }
   return { ids, originalName, baseline, originalTerms, requestedPdfLayout };
 }
@@ -337,9 +329,9 @@ async function send(ui: OfferUi, caseId: string, versionId: string, resend = fal
     if (route.request.method === "POST") sendPosts += 1;
     await route.fallback();
   });
-  const open = ui.screen.getByRole("button", resend ? "Renvoyer par email" : "Envoyer par email", { exact: true });
+  const open = ui.screen.getByRole("button", resend ? "Renvoyer par e-mail" : "Envoyer par e-mail", { exact: true });
   await open.click();
-  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+  const modal = ui.screen.getByRole("dialog", resend ? "Renvoyer le devis par e-mail" : "Envoyer le devis par e-mail", { exact: true });
   await expect(modal).toBeVisible();
   if (caseId === "OF01") {
     await modal.getByLabel("Destinataire *", { exact: true }).fill("army-of01@offer.invalid");
@@ -575,11 +567,11 @@ offerTest("EC01 corrupt confirmation retains its request and replays one actual 
     return probe.snapshot();
   });
   try {
-    await ui.screen.getByRole("button", "Envoyer par email", { exact: true }).click();
-    const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+    await ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true }).click();
+    const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
     await expect(modal).toBeVisible();
     await modal.getByLabel("Destinataire *", { exact: true }).fill("army-ec01@offer.invalid");
-    await modal.getByLabel("CC", { exact: true }).fill("army-ec01-copy@offer.invalid");
+    await modal.getByLabel("CC, adresses séparées par des virgules", { exact: true }).fill("army-ec01-copy@offer.invalid");
     await modal.getByLabel("Objet *", { exact: true }).fill("EC01 confirmation à vérifier");
     await modal.getByLabel("Message *", { exact: true }).fill("ARMY envoi unique malgré une confirmation perdue.");
     await modal.getByRole("button", "Envoyer", { exact: true }).click();
@@ -599,7 +591,7 @@ offerTest("EC01 corrupt confirmation retains its request and replays one actual 
     expect(receiptsAfterFirst.filter((name) => !receiptsBefore.includes(name))).toHaveLength(1);
     expect(issued.version.status).toBe("sent");
     expect(totals(issued.version)).toEqual([2000, 400, 2400]);
-    for (const label of ["Destinataire *", "CC", "Objet *", "Message *"]) {
+    for (const label of ["Destinataire *", "CC, adresses séparées par des virgules", "Objet *", "Message *"]) {
       await expect(modal.getByLabel(label, { exact: true })).toBeDisabled();
     }
     await expect(modal.getByRole("button", "Envoyer", { exact: true })).toBeEnabled();
@@ -823,11 +815,11 @@ offerTest("OF0L another page lease prevents confirmation without takeover", opti
   const lease = await apiRequest(ui.browser, "POST", `/api/estimates/${p.ids.versionId}/lock`, {}, leaseHeaders);
   expect(lease.status).toBe(201);
   try {
-    await ui.screen.getByRole("button", "Envoyer par email", { exact: true }).click();
-    const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+    await ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true }).click();
+    const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
     await modal.getByLabel("Destinataire *", { exact: true }).fill("army-lock@offer.invalid");
     await modal.getByLabel("Message *", { exact: true }).fill("ARMY contrôle du bail concurrent.");
-    await expect(modal.getByText(/autre page|autre utilisateur/)).toBeVisible();
+    await expect(modal.getByText("Devis ouvert dans une autre page. Fermez-la avant d’envoyer.", { exact: true })).toBeVisible();
     await expect(modal.getByRole("button", "Envoyer", { exact: true })).toBeDisabled();
     const retained = await apiRequest(ui.browser, "PATCH", `/api/estimates/${p.ids.versionId}/lock`, {}, leaseHeaders);
     expect(retained.status).toBe(200);
@@ -1010,7 +1002,7 @@ offerTest("PDFL1 Affaire prepares PDF using its own page lease", options, async 
   const witness = await observePdfLease(ui, p.ids.versionId);
   try {
     await openPage(ui, `/dashboard/affaires/${p.ids.projectId}`);
-    await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).click();
+    await ui.screen.getByRole("button", "Générer le PDF", { exact: true }).click();
     const modal = ui.screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
     const confirm = modal.getByRole("button", "Générer et télécharger", { exact: true });
     await expect(confirm).toBeEnabled();
@@ -1041,7 +1033,7 @@ offerTest("PDFL2 another page identity blocks PDF without forced takeover", opti
   const receiptsBefore = (await receiptNames()).length;
   try {
     await openPage(ui, `/dashboard/affaires/${p.ids.projectId}`);
-    await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).click();
+    await ui.screen.getByRole("button", "Générer le PDF", { exact: true }).click();
     const modal = ui.screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
     await expect(modal.getByRole("alert")).toContainText(/autre|déjà ouvert|disponible/i);
     await expect(modal.getByRole("button", "Générer et télécharger", { exact: true })).toBeDisabled();
@@ -1074,7 +1066,7 @@ offerTest("PDFL3 PDF lease renews while an actual status read is held", options,
   });
   try {
     await openPage(ui, `/dashboard/affaires/${p.ids.projectId}`);
-    await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).click();
+    await ui.screen.getByRole("button", "Générer le PDF", { exact: true }).click();
     const modal = ui.screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
     const confirm = modal.getByRole("button", "Générer et télécharger", { exact: true });
     await expect(confirm).toBeEnabled();
@@ -1135,8 +1127,8 @@ offerTest("PDFL5 closing PDF preserves the parent editor lease", options, async 
   await expect(ui.screen.getByRole("heading", "Éditer le chiffrage", { exact: true })).toBeVisible();
   const witness = await observePdfLease(ui, p.ids.versionId);
   try {
-    await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-    await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).click();
+    await ui.screen.getByRole("button", "Exporter", { exact: true }).click();
+    await ui.screen.getByRole("button", "Générer le PDF", { exact: true }).click();
     const modal = ui.screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
     await expect(modal.getByRole("button", "Générer et télécharger", { exact: true })).toBeEnabled();
     await modal.getByRole("button", "Annuler", { exact: true }).click();
@@ -1172,8 +1164,8 @@ offerTest("PDFL6 PDF freeze reconciles editor tokens and real line snapshots bef
   const title = `${ui.army.runPrefix}-PDFL6-pending-title`;
   await ui.screen.getByTestId("estimate-line-title-input").fill(title);
   await ui.browser.keyboard.press("Tab");
-  await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-  await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).click();
+  await ui.screen.getByRole("button", "Exporter", { exact: true }).click();
+  await ui.screen.getByRole("button", "Générer le PDF", { exact: true }).click();
   const modal = ui.screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
   const generate = modal.getByRole("button", "Générer et télécharger", { exact: true });
   await expect(generate).toBeEnabled();
@@ -1203,7 +1195,7 @@ offerTest("PDFL6 PDF freeze reconciles editor tokens and real line snapshots bef
     baselineAfterPdf: { updatedAt: afterPdf.version.updated_at, contentRevision: afterPdf.version.content_revision } });
   expect(saved.status).toBe(200);
   await expect.poll(async () => totals((await readEstimate(ui.browser, p.ids.versionId)).version), { timeout: 45000 }).toEqual([4000, 800, 4800]);
-  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
+  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Enregistré)$/);
   const persisted = await readEstimate(ui.browser, p.ids.versionId);
   expect(persisted.items.find((item) => item.id === line.id)).toMatchObject({ title, quantity: 2,
     line_total_ht_cents: 4000, line_tax_cents: 800, line_total_ttc_cents: 4800 });
@@ -1231,9 +1223,9 @@ offerTest("PDFL7 interrupted post-freeze read blocks stale writes and recovers p
   expect(totals(before.version)).toEqual([2000, 400, 2400]);
   await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
   const toggle = ui.screen.getByTestId("estimate-page-toolbar-autosave-toggle");
-  const restoreAutoSave = !((await toggle.textContent()) ?? "").includes("Désactivée");
+  const restoreAutoSave = (await toggle.getAttribute("aria-checked")) === "true";
   if (restoreAutoSave) await toggle.click();
-  await expect(toggle).toContainText("Désactivée");
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
   await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
   const title = `${ui.army.runPrefix}-PDFL7-pending-title`;
   await ui.screen.getByTestId("estimate-line-title-input").fill(title);
@@ -1263,8 +1255,8 @@ offerTest("PDFL7 interrupted post-freeze read blocks stale writes and recovers p
     await route.fallback();
   });
   try {
-    await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-    await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).click();
+    await ui.screen.getByRole("button", "Exporter", { exact: true }).click();
+    await ui.screen.getByRole("button", "Générer le PDF", { exact: true }).click();
     const modal = ui.screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
     const generate = modal.getByRole("button", "Générer et télécharger", { exact: true });
     await expect(generate).toBeEnabled();
@@ -1415,8 +1407,8 @@ offerTest("PDFL8 interrupted PDF read blocks catalogue edits of a newly created 
       totals: [body.data?.version?.total_ht_cents, body.data?.version?.total_tax_cents, body.data?.version?.total_ttc_cents] };
   }, { versionId: p.ids.versionId, roleId: role.id });
   try {
-    await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-    await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).click();
+    await ui.screen.getByRole("button", "Exporter", { exact: true }).click();
+    await ui.screen.getByRole("button", "Générer le PDF", { exact: true }).click();
     const modal = ui.screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
     const generate = modal.getByRole("button", "Générer et télécharger", { exact: true });
     await expect(generate).toBeEnabled();
@@ -1583,13 +1575,13 @@ async function efExerciseFirstSend(ui: OfferUi, caseId: EfCase) {
     leases.push({ method: route.request.method, forced: force === "true" || force === "1", sessionSha256: session ? digest(session) : null });
     await route.fallback();
   });
-  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
   let primaryBodyFailed = true;
   let probeRestored = caseId === "EF01";
   const cleanupErrors: string[] = [];
   try {
     if (caseId !== "EF01") await efInstallHeaderProbe(ui.browser, endpoint, originalToken, injectedToken, caseId === "EF03");
-    await ui.screen.getByRole("button", "Envoyer par email", { exact: true }).click();
+    await ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true }).click();
     await expect(modal).toBeVisible();
     await modal.getByLabel("Destinataire *", { exact: true }).fill(`army-${caseId.toLowerCase()}@offer.invalid`);
     await modal.getByLabel("Objet *", { exact: true }).fill(`${caseId} contrôle bail et concurrence`);
@@ -1767,7 +1759,7 @@ offerTest("EF04 another draft request key rejects before freezing its source", o
     }
     await route.fallback();
   });
-  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
   let secondEndpoint: string | null = null;
   let secondLeasePattern: RegExp | null = null;
   let primaryBodyFailed = true;
@@ -1775,7 +1767,7 @@ offerTest("EF04 another draft request key rejects before freezing its source", o
   const cleanupErrors: string[] = [];
   try {
     const receiptsBeforeFirst = await receiptNames();
-    await ui.screen.getByRole("button", "Envoyer par email", { exact: true }).click();
+    await ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true }).click();
     await expect(modal).toBeVisible();
     await modal.getByLabel("Destinataire *", { exact: true }).fill("army-ef04-a@offer.invalid");
     await modal.getByLabel("Objet *", { exact: true }).fill("EF04 première offre normale");
@@ -1858,7 +1850,7 @@ offerTest("EF04 another draft request key rejects before freezing its source", o
     const installed = await ef04InstallKeyProbe(ui.browser, secondEndpoint, originalToken, firstRequestKey);
     firstRequestKey = null;
     if (!installed.installed) throw new Error("EF04 missing setup: own fetch probe not installed.");
-    await ui.screen.getByRole("button", "Envoyer par email", { exact: true }).click();
+    await ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true }).click();
     await expect(modal).toBeVisible();
     await modal.getByLabel("Destinataire *", { exact: true }).fill("army-ef04-b@offer.invalid");
     await modal.getByLabel("Objet *", { exact: true }).fill("EF04 deuxième brouillon sans mutation");
@@ -2025,14 +2017,14 @@ offerTest("EF05 valid foreign page session rejects before intent", options, asyn
     leases.push({ method: route.request.method, forced: force === "true" || force === "1", sessionSha256: session ? digest(session) : null });
     await route.fallback();
   });
-  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
   let primaryBodyFailed = true;
   let probeRestored = false;
   const cleanupErrors: string[] = [];
   try {
     const installed = await ef05InstallReplacementProbe(ui.browser, endpoint, originalToken);
     if (!installed.installed) throw new Error("EF05 missing setup: own fetch probe not installed.");
-    await ui.screen.getByRole("button", "Envoyer par email", { exact: true }).click();
+    await ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true }).click();
     await expect(modal).toBeVisible();
     await modal.getByLabel("Destinataire *", { exact: true }).fill("army-ef05@offer.invalid");
     await modal.getByLabel("Objet *", { exact: true }).fill("EF05 session étrangère refusée");
@@ -2151,16 +2143,16 @@ offerTest("NF02 first offer prepares PDF in email before human confirmation", op
     }
     await route.fallback();
   });
-  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
   const layout = ui.screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
   let primaryBodyFailed = true;
   try {
-    await ui.screen.getByRole("button", "Envoyer par email", { exact: true }).click();
+    await ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true }).click();
     await expect(modal).toBeVisible();
     await modal.getByLabel("Destinataire *", { exact: true }).fill("army-nf02@offer.invalid");
     await modal.getByLabel("Objet *", { exact: true }).fill("NF02 première offre vérifiée");
     await modal.getByLabel("Message *", { exact: true }).fill("Veuillez vérifier notre proposition commerciale préparée.");
-    const action = modal.getByRole("button", "Préparer le PDF", { exact: true });
+    const action = modal.getByRole("button", "Générer le PDF", { exact: true });
     await recordOfferEvidence(ui.army, "NF02-pdf-action-actual", { ids: p.ids,
       pdfActionCount: await action.count(), sendPosts: requests.length,
       collectorUnchanged: JSON.stringify(await receiptNames()) === JSON.stringify(beforeReceipts),
@@ -2191,7 +2183,7 @@ offerTest("NF02 first offer prepares PDF in email before human confirmation", op
     const [generation] = await Promise.all([ui.browser.waitForResponse(pdfEndpoint, { timeout: 120000 }), confirm.click()]);
     await expect(layout).not.toBeVisible({ timeout: 120000 });
     await expect(modal).not.toBeVisible({ timeout: 30000 });
-    await expect(ui.screen.getByRole("button", "Envoyer par email", { exact: true })).toBeEnabled();
+    await expect(ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true })).toBeEnabled();
     const prepared = await readEstimate(ui.browser, p.ids.versionId);
     const preview = await ui.browser.evaluate(async (id) => {
       const response = await fetch(`/api/estimates/${id}/pdf?format=json`, { credentials: "same-origin" });
@@ -2224,7 +2216,7 @@ offerTest("NF02 first offer prepares PDF in email before human confirmation", op
 
     // Explicit reopening, with no page navigation/reload or timestamp injection.
     expectedToken = prepared.version.updated_at;
-    await ui.screen.getByRole("button", "Envoyer par email", { exact: true }).click();
+    await ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true }).click();
     await expect(modal).toBeVisible();
     await expect(modal.getByLabel("Destinataire *", { exact: true })).toHaveValue("army-nf02@offer.invalid");
     await expect(modal.getByLabel("Objet *", { exact: true })).toHaveValue("NF02 première offre vérifiée");
@@ -2320,14 +2312,14 @@ offerTest("NF04 PDF preparation is disabled while the real email is submitting",
     if (route.request.method === "POST") pdfPosts += 1;
     await route.fallback();
   });
-  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
   let responsePromise: ReturnType<typeof ui.browser.waitForResponse> | undefined;
   let primaryError: unknown = null;
   let primaryBodyFailed = true;
   let normalEmissionVerified = false;
   const cleanupErrors: string[] = [];
   try {
-    await ui.screen.getByRole("button", "Envoyer par email", { exact: true }).click();
+    await ui.screen.getByRole("button", "Envoyer par e-mail", { exact: true }).click();
     await expect(modal).toBeVisible();
     await modal.getByLabel("Destinataire *", { exact: true }).fill("army-nf04@offer.invalid");
     await modal.getByLabel("Objet *", { exact: true }).fill("NF04 émission normale pendant attente UI");
@@ -2338,7 +2330,7 @@ offerTest("NF04 PDF preparation is disabled while the real email is submitting",
     void responsePromise.catch(() => undefined);
     await confirm.click();
     await expect.poll(() => holdActive, { timeout: 5000 }).toBe(true);
-    const action = modal.getByRole("button", "Préparer le PDF", { exact: true });
+    const action = modal.getByRole("button", "Générer le PDF", { exact: true });
     const actionCount = await action.count();
     const actionDisabled = actionCount === 1 ? await action.isDisabled() : null;
     const submitDisabled = await confirm.isDisabled();
@@ -2523,7 +2515,7 @@ offerTest("NF03 first Affaire opening after editor PDF sends its original projec
     await ui.screen.getByLabel(`Unité pour ${title}`, { exact: true }).fill("u"); await ui.browser.keyboard.press("Tab");
     await saveTwentyEuroLine(ui, title);
     await expect.poll(async () => totals((await readEstimate(ui.browser, ids.versionId)).version), { timeout: 45000 }).toEqual([2000, 400, 2400]);
-    await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
+    await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Enregistré)$/);
     const beforePdf = await readEstimate(ui.browser, ids.versionId);
     expect(beforePdf.items.find((item) => item.id === line.data.item.id)).toMatchObject({
       quantity: 1, unit_code: "u", unit_price_ht_cents: 2000, k_fo: 1, k_fo_manual: true,
@@ -2533,8 +2525,8 @@ offerTest("NF03 first Affaire opening after editor PDF sends its original projec
     if (!Object.hasOwn(beforePdf.version, "approval_evaluated_at") || beforePdf.version.approval_evaluated_at !== null) throw new Error("NF03 missing prerequisite: approval_evaluated_at must really be NULL before editor PDF, without resetting it.");
     expect(beforePdf.project.name).toBe(originalName); expect(beforePdf.version.calc_engine_version).toBe(3); expect(beforePdf.version.status).toBe("draft");
     await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/estimates/${ids.versionId}/edit(?:[?#].*)?$`));
-    await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
-    await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).click();
+    await ui.screen.getByRole("button", "Exporter", { exact: true }).click();
+    await ui.screen.getByRole("button", "Générer le PDF", { exact: true }).click();
     const pdfModal = ui.screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
     await expect(pdfModal.getByRole("button", "Générer et télécharger", { exact: true })).toBeEnabled();
     const [generation] = await Promise.all([ui.browser.waitForResponse(pdfUrl, { timeout: 120000 }), pdfModal.getByRole("button", "Générer et télécharger", { exact: true }).click()]);
@@ -2574,7 +2566,7 @@ offerTest("NF03 first Affaire opening after editor PDF sends its original projec
     if (afterGating.responseStatus !== 200 || afterGating.ok !== true || !afterGating.codesShapeValid || afterGating.blockingFlags?.length !== 0) throw new Error("NF03 missing prerequisite: actual first-open Affaire gating has blockers; no send override.");
     expect(beforeSource.commercialFingerprint).toBe(afterSource.commercialFingerprint); expect(sendEnabled).toBe(true);
     await open.click();
-    const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+    const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
     await modal.getByLabel("Destinataire *", { exact: true }).fill("army-nf03@offer.invalid");
     await modal.getByLabel("Objet *", { exact: true }).fill("NF03 première offre Affaire");
     await modal.getByLabel("Message *", { exact: true }).fill("ARMY confirmation depuis la première projection Affaire.");
@@ -2620,7 +2612,7 @@ offerTest("NF03 first Affaire opening after editor PDF sends its original projec
   finally {
     const errors: string[] = [];
     try {
-      const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+      const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
       if (primaryBodyFailed && await modal.count() === 1 && await modal.isVisible()) {
         await modal.getByRole("button", "Annuler", { exact: true }).click();
       }

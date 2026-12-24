@@ -1,4 +1,5 @@
 import { Alert } from "@/components/ui/alert";
+import { Chip, ChipRow } from "@/components/ui/chips";
 import type { EstimateStructureDraft } from "@/lib/estimates/structure-drafts-client";
 import {
   confidenceText,
@@ -8,7 +9,6 @@ import {
   type NodeOverrideState,
   type TreeFilterKey,
 } from "@/lib/estimates/estimate-structure-draft";
-import { cn } from "@/lib/utils";
 
 import { PreviewNodeCard } from "./PreviewNodeCard";
 import { TREE_FILTER_CHIPS } from "./shared";
@@ -42,7 +42,7 @@ export function SelectionStep({
     filteredFlatNodeIds === null || filteredFlatNodeIds.size > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
         <div
           role="group"
@@ -60,9 +60,7 @@ export function SelectionStep({
           </p>
           {isAssemblyOnlyWeakMode && selectedRootIds.length === 0 ? (
             <Alert variant="warning" className="mt-4">
-              Aucune suggestion défendable n&apos;est présélectionnée dans ce contexte.
-              Sélectionnez manuellement un lot à faible confiance si vous souhaitez poursuivre,
-              ou enrichissez d&apos;abord les sources de l&apos;affaire.
+              Aucun lot coché d’office. Choisissez-les vous-même ou ajoutez des sources à l’affaire.
             </Alert>
           ) : null}
           <div className="mt-4 space-y-2">
@@ -73,7 +71,6 @@ export function SelectionStep({
               >
                 <input
                   type="checkbox"
-                  className="mt-1 size-4 shrink-0 cursor-pointer rounded-tag accent-primary"
                   checked={selectedRootIds.includes(node.id)}
                   onChange={() => onToggleRootSelection(node.id)}
                 />
@@ -96,7 +93,7 @@ export function SelectionStep({
                   ) : null}
                   {isWeakSignalNode(node) ? (
                     <p className="mt-1 text-xs text-danger">
-                      Suggestion issue des ouvrages seuls, non présélectionnée par défaut.
+                      Tiré des seuls ouvrages.
                     </p>
                   ) : null}
                 </div>
@@ -115,35 +112,23 @@ export function SelectionStep({
           >
             Aperçu de l&apos;arborescence
           </h3>
-          <div
-            className="mt-4 flex flex-wrap gap-2"
-            role="group"
-            aria-label="Filtrer les nœuds"
-          >
-            {TREE_FILTER_CHIPS.map((chip) => {
-              const isActive = activeFilters.has(chip.key);
-              return (
-                <button
-                  key={chip.key}
-                  type="button"
-                  aria-pressed={isActive}
-                  className={cn(
-                    "inline-flex items-center gap-2 rounded-full border px-2 py-1 text-xs font-medium transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                    isActive ? chip.activeClass : chip.inactiveClass
-                  )}
-                  onClick={() => onToggleFilter(chip.key)}
-                >
-                  {chip.label}
-                  <span className="text-micro tabular-nums">{filterCounts[chip.key]}</span>
-                </button>
-              );
-            })}
-          </div>
+          <ChipRow label="Filtrer les lots" className="mt-4">
+            {TREE_FILTER_CHIPS.map((chip) => (
+              <Chip
+                key={chip.key}
+                variant="filter"
+                count={filterCounts[chip.key]}
+                aria-pressed={activeFilters.has(chip.key)}
+                onClick={() => onToggleFilter(chip.key)}
+              >
+                {chip.label}
+              </Chip>
+            ))}
+          </ChipRow>
           <div className="mt-4 space-y-4">
             {!hasFilteredPreviewResults ? (
               <p className="rounded-control border border-dashed border-border-strong bg-surface-subtle p-4 text-sm text-muted-foreground">
-                Aucun nœud ne correspond aux filtres actifs.
-                Désactivez un filtre pour réafficher l&apos;aperçu.
+                Aucun lot ne correspond aux filtres.
               </p>
             ) : null}
             {flatNodes.map((node) => {

@@ -48,7 +48,7 @@ describe("ProductReferenceNamingForm", () => {
     expect(saveMock).toHaveBeenCalledWith({
       enabled: true, patterns: DEFAULT_PRODUCT_REFERENCE_PATTERNS, abbreviations: { multicouche: "MEC" },
     });
-    expect(await screen.findByText(/les références existantes ne changent pas/)).toBeVisible();
+    expect(await screen.findByText("Nomenclature enregistrée.")).toBeVisible();
     expect(screen.queryByText(/Aucune nomenclature n’est enregistrée/)).not.toBeInTheDocument();
   });
 
@@ -102,7 +102,7 @@ describe("ProductReferenceNamingForm", () => {
     unmount();
 
     render(<ProductReferenceNamingForm initial={UNSAVED_PRODUCT_REFERENCE_NAMING} saved={false} available={false} />);
-    expect(screen.getByText(/après l’installation de la migration catalogue/)).toBeVisible();
+    expect(screen.getByText(/la base doit être mise à jour/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Enregistrer la nomenclature" })).toBeDisabled();
   });
 });

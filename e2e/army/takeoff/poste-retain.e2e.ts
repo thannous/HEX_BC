@@ -186,7 +186,8 @@ test("POSTE-RETENIR06 compare la mesure retenue à la maquette au seuil exact et
   await writeFile(file, "\uFEFFniveau;tranche;categorie;reseau;diametre_mm;nombre;longueur_etage_m\r\nRDC;T1;Tube;EF;20;1;10\r\n");
 
   await app.open("/dashboard/affaires/" + seeded.projectId + "/takeoff");
-  await screen.getByRole("button", "Comparer à la maquette", { exact: true }).first().click();
+  await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
+  await screen.getByRole("menuitem", "Comparer à la maquette", { exact: true }).click();
   const dialog = screen.getByRole("dialog", "Comparer à la maquette", { exact: true });
   await expect(dialog).toBeVisible();
   const start = await browser.evaluate(() => performance.now());

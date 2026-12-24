@@ -27,7 +27,7 @@ export function ImportHistoryDialog({ open, onOpenChange, onChanged }: Readonly<
           {batches.page && !batches.page.items.length && !batches.loadError ? (
             <p className="text-sm text-muted-foreground">Aucun import pour le moment.</p>
           ) : null}
-          <ImportBatchesPanel batches={batches} draftsHref="/dashboard/products?catalogue_status=draft" />
+          <ImportBatchesPanel bare batches={batches} draftsHref="/dashboard/products?catalogue_status=draft" />
         </DialogBody>
       </DialogContent>
     </Dialog>

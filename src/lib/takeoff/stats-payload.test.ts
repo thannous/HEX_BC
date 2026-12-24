@@ -532,7 +532,7 @@ const EXPECTED_EMPTY = {
     killSwitchEnabled: false,
     killSwitchLabel: "Pilote coupé",
     satisfactionLabel: "0 %",
-    satisfactionDefinition: "Proxy calculé sur les dossiers exploitables validés rapidement ou sans retouche explicite.",
+    satisfactionDefinition: "Dossiers validés vite ou sans retouche.",
     weeklySnapshots: [
       {
         key: "2026-02-08",
@@ -587,8 +587,8 @@ const EXPECTED_EMPTY = {
     ],
     goNoGo: {
       status: "inconclusive",
-      label: "Inconclusif",
-      summary: "Aucun dossier mesuré sur la période. Le pilote n’est pas encore concluant.",
+      label: "À compléter",
+      summary: "Aucun dossier mesuré sur la période.",
       criteria: [
         {
           key: "volume",
@@ -832,7 +832,7 @@ const EXPECTED_SINGLE = {
     killSwitchEnabled: true,
     killSwitchLabel: "Pilote actif",
     satisfactionLabel: "100 %",
-    satisfactionDefinition: "Proxy calculé sur les dossiers exploitables validés rapidement ou sans retouche explicite.",
+    satisfactionDefinition: "Dossiers validés vite ou sans retouche.",
     weeklySnapshots: [
       {
         key: "2026-03-04",
@@ -847,8 +847,8 @@ const EXPECTED_SINGLE = {
     ],
     goNoGo: {
       status: "inconclusive",
-      label: "Inconclusif",
-      summary: "Certaines mesures pilote manquent encore. Complétez les dossiers mesurés avant de décider.",
+      label: "À compléter",
+      summary: "Des mesures manquent encore pour décider.",
       criteria: [
         {
           key: "volume",
@@ -1169,7 +1169,7 @@ const EXPECTED_MULTI = {
     killSwitchEnabled: true,
     killSwitchLabel: "Pilote actif",
     satisfactionLabel: "50 %",
-    satisfactionDefinition: "Proxy calculé sur les dossiers exploitables validés rapidement ou sans retouche explicite.",
+    satisfactionDefinition: "Dossiers validés vite ou sans retouche.",
     weeklySnapshots: [
       {
         key: "2025-12-10",
@@ -1304,8 +1304,8 @@ const EXPECTED_MULTI = {
     ],
     goNoGo: {
       status: "inconclusive",
-      label: "Inconclusif",
-      summary: "Certaines mesures pilote manquent encore. Complétez les dossiers mesurés avant de décider.",
+      label: "À compléter",
+      summary: "Des mesures manquent encore pour décider.",
       criteria: [
         {
           key: "volume",
@@ -1344,7 +1344,7 @@ const EXPECTED_MULTI = {
           label: "Corrections malgré un score élevé",
           targetLabel: "≤ 5 % sur ≥ 20 lignes appliquées",
           actualLabel: "n = 5 lignes appliquées sur 20 requises",
-          note: "Taux observé, tous plans confondus : indicateur, pas une borne de fiabilité.",
+          note: "Taux indicatif, tous plans confondus.",
           passed: false,
           status: "inconclusive",
         },
@@ -1780,7 +1780,7 @@ const EXPECTED_LISTS = {
     killSwitchEnabled: true,
     killSwitchLabel: "Pilote actif",
     satisfactionLabel: "75 %",
-    satisfactionDefinition: "Proxy calculé sur les dossiers exploitables validés rapidement ou sans retouche explicite.",
+    satisfactionDefinition: "Dossiers validés vite ou sans retouche.",
     weeklySnapshots: [
       {
         key: "2026-02-08",
@@ -1836,7 +1836,7 @@ const EXPECTED_LISTS = {
     goNoGo: {
       status: "watch",
       label: "À surveiller",
-      summary: "Un critère pilote reste fragile. Poursuivez le pilote client avant la décision finale.",
+      summary: "Un critère est hors cible : poursuivre le pilote avant de décider.",
       criteria: [
         {
           key: "volume",
@@ -1875,7 +1875,7 @@ const EXPECTED_LISTS = {
           label: "Corrections malgré un score élevé",
           targetLabel: "≤ 5 % sur ≥ 20 lignes appliquées",
           actualLabel: "4,5 % sur n = 22 lignes (1 corrigée)",
-          note: "Taux observé, tous plans confondus : indicateur, pas une borne de fiabilité.",
+          note: "Taux indicatif, tous plans confondus.",
           passed: true,
           status: "pass",
         },
@@ -2202,7 +2202,7 @@ const EXPECTED_PILOT_GO = {
   killSwitchEnabled: true,
   killSwitchLabel: "Pilote actif",
   satisfactionLabel: "100 %",
-  satisfactionDefinition: "Proxy calculé sur les dossiers exploitables validés rapidement ou sans retouche explicite.",
+  satisfactionDefinition: "Dossiers validés vite ou sans retouche.",
   weeklySnapshots: [
     {
       key: "2026-03-04",
@@ -2217,8 +2217,8 @@ const EXPECTED_PILOT_GO = {
   ],
   goNoGo: {
     status: "go",
-    label: "GO",
-    summary: "Les indicateurs restent compatibles avec une poursuite du pilote pour ce client.",
+    label: "Favorable",
+    summary: "Tous les critères sont tenus.",
     criteria: [
       {
         key: "volume",
@@ -2257,7 +2257,7 @@ const EXPECTED_PILOT_GO = {
         label: "Corrections malgré un score élevé",
         targetLabel: "≤ 5 % sur ≥ 20 lignes appliquées",
         actualLabel: "0 % sur n = 20 lignes (0 corrigée)",
-        note: "Taux observé, tous plans confondus : indicateur, pas une borne de fiabilité.",
+        note: "Taux indicatif, tous plans confondus.",
         passed: true,
         status: "pass",
       },
@@ -2276,7 +2276,7 @@ const EXPECTED_PILOT_GO = {
 const EXPECTED_GO_NO_GO_LOW_VOLUME = {
   status: "watch",
   label: "À surveiller",
-  summary: "Le volume terrain reste insuffisant pour conclure un go/no-go robuste.",
+  summary: "Trop peu de dossiers pour décider.",
   criteria: [
     {
       key: "volume",
@@ -2315,7 +2315,7 @@ const EXPECTED_GO_NO_GO_LOW_VOLUME = {
       label: "Corrections malgré un score élevé",
       targetLabel: "≤ 5 % sur ≥ 20 lignes appliquées",
       actualLabel: "0 % sur n = 20 lignes (0 corrigée)",
-      note: "Taux observé, tous plans confondus : indicateur, pas une borne de fiabilité.",
+      note: "Taux indicatif, tous plans confondus.",
       passed: true,
       status: "pass",
     },
@@ -2333,7 +2333,7 @@ const EXPECTED_GO_NO_GO_LOW_VOLUME = {
 const EXPECTED_GO_NO_GO_ONE_FAILED = {
   status: "watch",
   label: "À surveiller",
-  summary: "Un critère pilote reste fragile. Poursuivez le pilote client avant la décision finale.",
+  summary: "Un critère est hors cible : poursuivre le pilote avant de décider.",
   criteria: [
     {
       key: "volume",
@@ -2372,7 +2372,7 @@ const EXPECTED_GO_NO_GO_ONE_FAILED = {
       label: "Corrections malgré un score élevé",
       targetLabel: "≤ 5 % sur ≥ 20 lignes appliquées",
       actualLabel: "0 % sur n = 20 lignes (0 corrigée)",
-      note: "Taux observé, tous plans confondus : indicateur, pas une borne de fiabilité.",
+      note: "Taux indicatif, tous plans confondus.",
       passed: true,
       status: "pass",
     },
@@ -2389,8 +2389,8 @@ const EXPECTED_GO_NO_GO_ONE_FAILED = {
 
 const EXPECTED_GO_NO_GO_SEVERAL_FAILED = {
   status: "no_go",
-  label: "NO-GO",
-  summary: "Plusieurs critères pilote sont hors cible. La généralisation doit rester bloquée.",
+  label: "Défavorable",
+  summary: "Plusieurs critères sont hors cible : ne pas généraliser.",
   criteria: [
     {
       key: "volume",
@@ -2429,7 +2429,7 @@ const EXPECTED_GO_NO_GO_SEVERAL_FAILED = {
       label: "Corrections malgré un score élevé",
       targetLabel: "≤ 5 % sur ≥ 20 lignes appliquées",
       actualLabel: "0 % sur n = 20 lignes (0 corrigée)",
-      note: "Taux observé, tous plans confondus : indicateur, pas une borne de fiabilité.",
+      note: "Taux indicatif, tous plans confondus.",
       passed: true,
       status: "pass",
     },
@@ -2446,8 +2446,8 @@ const EXPECTED_GO_NO_GO_SEVERAL_FAILED = {
 
 const EXPECTED_GO_NO_GO_NO_SUCCESS = {
   status: "inconclusive",
-  label: "Inconclusif",
-  summary: "Aucun dossier exploitable n’a encore abouti. Le pilote reste trop immature pour conclure.",
+  label: "À compléter",
+  summary: "Aucun dossier exploitable n’a encore abouti.",
   criteria: [
     {
       key: "volume",

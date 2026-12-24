@@ -104,8 +104,8 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
         <DialogHeader>
           <DialogTitle>Justifier l’acceptation</DialogTitle>
           <DialogDescription>
-            Chaque échec ci-dessous s’accepte avec un motif codé et un texte de {ACCEPTANCE_NOTE.min} à {ACCEPTANCE_NOTE.max} caractères.
-            La décision reste dans le journal.
+            Chaque contrôle en échec s’accepte avec un motif et un texte de {ACCEPTANCE_NOTE.min} à {ACCEPTANCE_NOTE.max}{" "}
+            caractères, gardés au journal.
           </DialogDescription>
         </DialogHeader>
 
@@ -179,7 +179,7 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
               </p>
             ) : null}
             {retain !== null ? (
-              <Button size="sm" variant="secondary" className="self-start" disabled={busy} onClick={() => onRetainPrinted(retain)}>
+              <Button size="sm" variant="outline" className="self-start" disabled={busy} onClick={() => onRetainPrinted(retain)}>
                 Retenir {squareMetres(retain)}
               </Button>
             ) : null}

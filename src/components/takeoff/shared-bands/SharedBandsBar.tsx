@@ -123,9 +123,9 @@ function Drawing({ bands }: { bands: SharedBandsContextValue }) {
       <span className="font-medium">{placing ? `Placer la bande de ${placing.sides[0].name} sur cette feuille` : "Bande commune"} :</span>
       <span>{instruction}</span>
       <div role="group" aria-label="Forme de la bande" className="flex gap-1">
-        <Button size="xs" variant={drawing.mode === "rectangle" ? "secondary" : "ghost"} aria-pressed={drawing.mode === "rectangle"} className={touch}
+        <Button size="xs" variant={drawing.mode === "rectangle" ? "outline" : "ghost"} aria-pressed={drawing.mode === "rectangle"} className={touch}
           onClick={() => bands.setMode("rectangle")}>Rectangle</Button>
-        <Button size="xs" variant={drawing.mode === "polygon" ? "secondary" : "ghost"} aria-pressed={drawing.mode === "polygon"} className={touch}
+        <Button size="xs" variant={drawing.mode === "polygon" ? "outline" : "ghost"} aria-pressed={drawing.mode === "polygon"} className={touch}
           onClick={() => bands.setMode("polygon")}>Polygone</Button>
       </div>
       {drawing.mode === "polygon" && drawing.points.length >= 3
@@ -179,7 +179,7 @@ function DrawnForm({ bands }: { bands: SharedBandsContextValue }) {
         </label>
       </div>
       <p className="text-xs text-foreground-secondary">
-        Sur la feuille qui ne la compte pas, la part des tracés du poste dans la bande sort du total, qui le dit ; rien n’est supprimé.
+        Sur la feuille qui ne la compte pas, les tracés dans la bande sortent du total. Rien n’est supprimé.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="xs" className={touch}>Enregistrer la bande</Button>

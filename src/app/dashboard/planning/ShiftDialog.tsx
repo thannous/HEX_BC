@@ -79,7 +79,9 @@ export function ShiftDialog({
             {person.name} · {days[day]} décembre
           </DialogTitle>
           <DialogDescription>
-            {person.team} · Prévu {notation(shift.plan) || "aucun créneau"} · Présence nette {h(shift.present)}
+            {person.team} · Prévu {notation(shift.plan) || "aucun créneau"}
+            {/* While the hours are allocated, « Total attendu » says it. */}
+            {(plan || !canEdit) && " · Présence nette " + h(shift.present)}
             {shift.absence > 0 && " · Absence " + h(shift.absence)}
           </DialogDescription>
         </DialogHeader>
@@ -97,10 +99,10 @@ export function ShiftDialog({
           <>
             <p>
               {plan
-                ? "Modifier les affaires prévues sans changer le relevé réel."
+                ? "Le relevé réel ne change pas."
                 : !existing.length
                   ? "Saisie manquante. Vérifiez la proposition du planning."
-                  : "Répartition du temps travaillé, pauses exclues."}
+                  : "Pauses exclues."}
             </p>
             {rows.map((row, i) => (
               <div className={"flex items-center gap-2" + (plan ? " flex-wrap sm:flex-nowrap" : "")} key={i}>
@@ -179,10 +181,6 @@ export function ShiftDialog({
                 Aucun créneau prévu {between(gap)} ({h(gap.to - gap.from)}). Ce temps reste non affecté.
               </p>
             ))}
-            {person.id === "M042" && day === 2 && <p>Pause de 12 h à 13 h exclue du total.</p>}
-            {person.id === "M042" && day === 3 && (
-              <p>Noé reprend les 3 h de l’après-midi à l’École des Pins dans le scénario initial.</p>
-            )}
           </>
         )}
         <DialogFooter>

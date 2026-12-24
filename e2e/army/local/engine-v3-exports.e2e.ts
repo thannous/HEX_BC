@@ -437,7 +437,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
 
 // Lot 2, sous-lot 2.7b — exports CSV et BDC V1.1 d'une v3 (A9, A10, A11 ; décision D-a du 18/10/2026 ; contrat et
 // preuves : docs/testing/estimate-engine-v3-2.7b.md). Défaillances observables, écrites avant le code :
-//  V3X-08 « Exporter CSV » et « Exporter BDC V1.1 » restent fermés dans l'éditeur d'une v3 (menu compact et « Plus
+//  V3X-08 « Exporter CSV » et « Exporter BDC V1.1 » restent fermés dans l'éditeur d'une v3 (menu « Exporter » et « Plus
 //         d'actions »), et le bouton « Exporter le BDC » du hub reçoit 409 ESTIMATE_ENGINE_UNAVAILABLE.
 //  V3X-09 Le CSV d'une v3 est construit dans le navigateur (editor-export.ts) : totaux du client nuls sur une v3,
 //         unité lue dans description, PU et total recalculés ou absents ; attendu : le serveur l'écrit depuis le
@@ -659,8 +659,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
 
       await openV3Editor(ui, army, draft, "v3x04");
       await waitForDraftLease(ui);
-      const more = screen.getByTestId("estimate-page-toolbar-more-actions-button");
-      await more.tap();
+      await screen.getByRole("button", "Exporter", { exact: true }).tap();
       const bdcButton = screen.getByTestId("estimate-page-toolbar-export-bdc-button");
       await expect(bdcButton).toBeVisible({ timeout: 30_000 });
       const bdcEnabled = await bdcButton.isEnabled();
@@ -762,8 +761,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       const csvRows = readCsv(csvBytes);
       expect(csvBytes.toString("utf8")).toContain(`"${multilineTitle}"`);
       expect(csvRows.filter((row) => row[1] === multilineTitle)).toHaveLength(1);
-      const more = screen.getByTestId("estimate-page-toolbar-more-actions-button");
-      await more.tap();
+      await compact.tap();
       const bdc = await downloadFrom(browser, new RegExp(`/api/estimates/${versionId}/export\\?format=xlsx&mode=bdc$`),
         () => screen.getByTestId("estimate-page-toolbar-export-bdc-button").tap());
       const csvExportCalls = await browser.evaluate(() => performance.getEntriesByType("resource")

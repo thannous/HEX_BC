@@ -30,17 +30,14 @@ export function UnknownResolutionPanel({
   const hasUnknowns = unknownSuppliersCount > 0 || unknownProductsCount > 0;
 
   return (
-    <section data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card">
-      <div className="border-b border-border px-card py-section-y">
-        <h3 className="text-sm font-semibold text-foreground">Étape 3 — Résoudre les inconnus</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Fournisseurs inconnus : {unknownSuppliersCount} · Produits inconnus : {unknownProductsCount}
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2 px-4 py-4 sm:px-6">
+    <div className="border-t border-border-subtle pt-4">
+      <h3 className="text-sm font-semibold text-foreground">
+        Fournisseurs inconnus : {unknownSuppliersCount} · Produits inconnus : {unknownProductsCount}
+      </h3>
+      <div className="mt-4 flex flex-wrap gap-2">
         <Button
           variant="outline"
-          size="lg"
+          size="md"
           onClick={() => void onResolveAutomatically()}
           disabled={isCreatingMissing || isSubmitting || !areLookupsReady || !hasUnknowns}
           loading={isResolving}
@@ -49,7 +46,7 @@ export function UnknownResolutionPanel({
         </Button>
         <Button
           variant="outline"
-          size="lg"
+          size="md"
           onClick={() => void onCreateMissing()}
           disabled={isResolving || isSubmitting || !areLookupsReady || !hasUnknowns}
           loading={isCreatingMissing}
@@ -58,13 +55,13 @@ export function UnknownResolutionPanel({
         </Button>
         <Button
           variant="outline"
-          size="lg"
+          size="md"
           onClick={onDownloadCorrectionsCsv}
           disabled={rejectedRowsCount === 0}
         >
           Exporter les corrections CSV
         </Button>
       </div>
-    </section>
+    </div>
   );
 }

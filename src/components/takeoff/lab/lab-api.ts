@@ -1,5 +1,6 @@
 "use client";
 
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type {
   LabBenchReportSummary, LabCampaign, LabRun, LabRunRequest, LabRunSummary, LabState, LabStats, LabStoredVerdict, LabVectorPage, LabVerdict,
 } from "@/lib/takeoff/lab/contracts";
@@ -55,7 +56,7 @@ export const labApi = {
 };
 
 export function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Erreur inattendue du labo.";
+  return userErrorMessage(error, "Erreur inattendue du labo.");
 }
 
 const integer = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });

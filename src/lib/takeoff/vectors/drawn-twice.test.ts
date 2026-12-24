@@ -81,10 +81,20 @@ describe("a pipe drawn by its two edges", () => {
     expect(read(inside, [text("EF DN25", 302, 262), text("EF DN15", 522, 346)], { [MAGENTA]: "EF" }).filter(({ segment }) => Math.abs(segment.y0 - 304) < 1).map(({ dn, length_pt }) => [dn, Math.round(length_pt)])).toEqual([[15, 560]]);
   });
 
+  it("changes size at the joint of its edges", () => {
+    const strokes = [290, 310].flatMap((y) => [line(100, y, 300, y), line(300, y, 700, y)]);
+    const runs = read([...strokes, line(100, 300, 700, 300, { color: MAGENTA })], [text("EF DN25", 170, 287), text("EF DN15", 540, 287)], { [MAGENTA]: "EF" });
+    expect(runs.map(({ dn, length_pt }) => [dn, Math.round(length_pt)]).sort((one, other) => Number(one[1]) - Number(other[1]))).toEqual([[25, 200], [15, 400]]);
+  });
+
   it("is one pipe where the page prints its width beside two such pipes", () => {
     const capped = (x1: number, y: number) => [...edges(100, x1, y, { color: ORANGE }), line(100, y - GAP / 2, 100, y + GAP / 2, { color: ORANGE })];
     const strokes = [...capped(400, 300), ...capped(400, 400), ...capped(250, 500)];
     expect(pipes(read(strokes, [text("Ø125", 200, 295), text("Ø125", 200, 395)]))).toEqual([["EU", 300, 300], ["EU", 300, 400], ["EU", 150, 500]]);
+    // The size as its labels write it: a DN 150 in steel is 168.3 mm wide.
+    const steel = (x1: number, y: number) => [...[y - 4.77, y + 4.77].map((edge) => line(100, edge, x1, edge)), ...[100, x1].map((x) => line(x, y - 4.77, x, y + 4.77))];
+    const sizes = read([...steel(400, 300), ...steel(400, 400), ...steel(250, 500)], [text("EF acier DN150", 200, 292), text("EF acier DN150", 200, 392)]);
+    expect(sizes.map(({ dn, notation, length_pt }) => [dn, notation, Math.round(length_pt)])).toEqual([[150, "DN", 300], [150, "DN", 300], [150, "DN", 150]]);
     // One size alone may be that of one of two pipes.
     expect(read(strokes, [text("Ø125", 200, 295)]).filter(({ length_pt }) => length_pt > 10)).toHaveLength(6);
   });

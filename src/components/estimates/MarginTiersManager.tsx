@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 
-import { MarginTiersExplanation } from "@/components/estimates/MarginTiersExplanation";
+import { MarginTiersHelp } from "@/components/estimates/MarginTiersExplanation";
 import { parseLocalizedNumberInput } from "@/components/ui-legacy/NumberInput";
 import { parseEuroToCents } from "@/lib/money";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
@@ -131,24 +131,19 @@ export function MarginTiersManager({
   return (
     // `dashboard-card` stays as an e2e hook (demo-eight-parameters selects this card by it);
     // the trailing overrides cancel its legacy hover lift on this non-interactive card.
-    <Card className="dashboard-card p-card hover:transform-none! hover:border-border! hover:shadow-card!">
+    <Card className="dashboard-card p-card">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-foreground">
-            Tranches de marge
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Barème commun à votre organisation, paramétrable par un administrateur.
-          </p>
-          <MarginTiersExplanation tiers={tiers} />
-          <p className="mt-2 text-xs text-muted-foreground">
-            Les modifications s’appliquent aux chiffrages en cours utilisant ce
-            barème. Les montants des devis figés sont conservés.
+          <div className="flex items-center gap-1">
+            <h2 className="text-lg font-semibold text-foreground">Tranches de marge</h2>
+            <MarginTiersHelp tiers={tiers} />
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            S’applique aux chiffrages en cours. Les devis figés ne changent pas.
           </p>
           {!canEdit ? (
             <p className="mt-2 text-sm text-muted-foreground">
-              Consultation seule : la modification nécessite les droits
-              administrateur et un devis modifiable.
+              Lecture seule : réservé aux administrateurs, sur un devis modifiable.
             </p>
           ) : null}
         </div>
@@ -161,7 +156,7 @@ export function MarginTiersManager({
       )}
 
       {canEdit && (
-        <div className="estimate-role-form mt-6 grid gap-4 sm:grid-cols-[1fr_180px_auto]">
+        <div className="estimate-role-form mt-4 grid gap-4 sm:grid-cols-[1fr_180px_auto]">
           <div className="flex min-w-0 flex-col gap-2">
             <FieldLabel htmlFor="new-tier-threshold">
               Seuil de coût HT (EUR)
@@ -217,12 +212,12 @@ export function MarginTiersManager({
       )}
 
       <div
-        className="table-scroll mt-6"
+        className="table-scroll mt-4"
         role="region"
         aria-label="Tranches de marge configurées"
         tabIndex={0}
       >
-        <table className="data-table">
+        <table className="register-table" data-register="atelier">
           <thead>
             <tr>
               <th scope="col">Seuil de coût HT (EUR)</th>

@@ -10,6 +10,7 @@ import {
   savePersonalClientMailTemplatesAction,
 } from "@/app/dashboard/_actions/client-mail";
 import { PageSection } from "@/components/layout/page-section";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { RevealOnHash } from "@/components/ui/reveal-on-hash";
 import {
@@ -30,7 +31,7 @@ import { ClientMailTemplateEditor, type ClientMailEditorValues } from "./ClientM
  */
 
 /** Where the migration is not applied yet, no template exists and none can be saved. */
-const NOT_INSTALLED = "Les modèles ne sont pas encore disponibles sur cette installation : les textes standard s’appliquent.";
+const NOT_INSTALLED = "Modèles pas encore disponibles sur cette installation : les textes standard s’appliquent.";
 
 type Load = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; templates: ClientMailTemplates };
 
@@ -44,7 +45,7 @@ function useTemplates() {
         if (current) setLoad(result.ok ? { status: "ready", templates: result.value } : { status: "error", message: result.message });
       },
       () => {
-        if (current) setLoad({ status: "error", message: "Les modèles de mail n’ont pas pu être lus." });
+        if (current) setLoad({ status: "error", message: "Les modèles d’e-mail n’ont pas pu être lus." });
       },
     );
     return () => {
@@ -64,10 +65,7 @@ function useTemplates() {
 function LoadState({ load, retry }: Readonly<{ load: Exclude<Load, { status: "ready" }>; retry: () => void }>) {
   if (load.status === "loading") return <p role="status" className="text-sm text-muted-foreground">Lecture des modèles…</p>;
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
-      <p role="alert" className="font-medium text-danger">{load.message}</p>
-      <Button type="button" variant="outline" size="sm" onClick={retry}>Réessayer</Button>
-    </div>
+    <Alert variant="danger" action={<Button type="button" variant="outline" size="sm" onClick={retry}>Réessayer</Button>}>{load.message}</Alert>
   );
 }
 
@@ -89,8 +87,8 @@ export function ClientMailTemplateSettings() {
   return (
     <PageSection
       id={CLIENT_MAIL_SETTINGS_ANCHOR}
-      title="Mail client des devis"
-      description="Vos textes pour accompagner un préchiffrage ou un devis. Vous seul les voyez."
+      title="E-mail client"
+      description="Vous seul voyez ces textes."
       className="scroll-mt-20"
     >
       {/* The section arrives after the page's own loading state: the address that names it is followed here. */}

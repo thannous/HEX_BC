@@ -380,9 +380,9 @@ decimalTest("local decimal purchase preparation creates exact quantities and rep
   await expect(screen.getByText("La réponse de vérification est illisible. Vérifiez à nouveau la préparation.", { exact: true })).toBeVisible();
   expect(fixture.requests.filter((entry) => entry.pathname === endpoint && entry.method === "POST")).toHaveLength(1);
   await retry.tap();
-  await expect(screen.getByText("Préparation déjà enregistrée", { exact: true })).toBeVisible();
+  await expect(screen.getByText(/^Préparation déjà enregistrée · \d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
   await browser.reload();
-  await expect(screen.getByText("Préparation déjà enregistrée", { exact: true })).toBeVisible();
+  await expect(screen.getByText(/^Préparation déjà enregistrée · \d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
   expect(fixture.requests.filter((entry) => entry.pathname === endpoint && entry.method === "POST")).toHaveLength(1);
   expect(await items(browser, order.purchase_order_id)).toEqual(persisted);
   await recordEvidence(army, "decimal-recovery-and-reload", { order, persisted, requests: fixture.requests,
@@ -427,7 +427,7 @@ decimalTest("local decimal manual purchase accepts fractional lines with exact p
   expect(order).toMatchObject({ status: "draft", total_ht_cents: 1651 });
   await app.open("/dashboard/orders");
   await screen.getByLabel("Rechercher par référence…", { exact: true }).fill(order.reference);
-  await expect(screen.getByRole("status").filter({ hasText: /Affichage de 1 sur \d+ commandes/ })).toBeVisible();
+  await expect(screen.getByRole("status").filter({ hasText: /^1 sur \d+ bons/ })).toBeVisible();
   const exports: unknown[] = [];
   for (const format of ["csv", "xlsx"] as const) {
     await screen.getByRole("button", "Exporter", { exact: true }).tap();
@@ -593,7 +593,7 @@ decimalTest(corrected
   }
   await app.open("/dashboard/orders");
   await screen.getByLabel("Rechercher par référence…", { exact: true }).fill(bulk.prefix);
-  await expect(screen.getByRole("status").filter({ hasText: /Affichage de 2 sur \d+ commandes/ })).toBeVisible();
+  await expect(screen.getByRole("status").filter({ hasText: /^2 sur \d+ bons/ })).toBeVisible();
   if (corrected) {
     const order = bulk.orders[0];
     const before = await items(browser, order.id);

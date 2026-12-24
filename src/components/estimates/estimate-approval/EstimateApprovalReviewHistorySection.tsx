@@ -1,62 +1,60 @@
+import { Disclosure } from "@/components/ui/disclosure";
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
 
-import { DecisionBadge, formatDateTime, REVIEW_SCOPE_ORDER, SCOPE_LABELS } from "./shared";
+import { APPROVAL_SECTION_CLASS, DecisionBadge, formatDateTime, REVIEW_SCOPE_ORDER, SCOPE_LABELS } from "./shared";
 
 type ReviewCycle = EstimateApprovalSummary["reviewHistory"][number];
 
 export function EstimateApprovalReviewHistorySection({
   latestReview,
   olderReviews,
+  saidByCard = false,
 }: Readonly<{
   latestReview: ReviewCycle | null;
   olderReviews: ReviewCycle[];
+  /** The card's own tag already gives this decision. */
+  saidByCard?: boolean;
 }>) {
   if (!latestReview) {
     return null;
   }
+  const decidedAt = formatDateTime(latestReview.decidedAt);
+  // The page already names the affaire: its comments need a title only beside others.
+  const onlyAffaire = latestReview.comments.every((comment) => comment.scopeType === "project");
 
   return (
-    <section className="rounded-control border border-border bg-surface p-4">
+    <section className={APPROVAL_SECTION_CLASS}>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground">
-            Dernière décision
-          </h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Cycle {latestReview.cycleNumber} décidé le {formatDateTime(latestReview.decidedAt)}
-            {latestReview.deciderName ? ` par ${latestReview.deciderName}` : ""}.
-          </p>
-        </div>
-        <DecisionBadge decision={latestReview.decision} />
+        <p className="min-w-0 text-sm text-foreground-secondary">
+          {saidByCard ? "Décidé" : "Dernière décision"} le {decidedAt}
+          {latestReview.deciderName ? ` par ${latestReview.deciderName}` : ""}
+          {olderReviews.length > 0 ? ` · Cycle ${latestReview.cycleNumber}` : ""}
+        </p>
+        {saidByCard ? null : <DecisionBadge decision={latestReview.decision} />}
       </div>
 
-      {latestReview.assignedReviewer ? (
+      {latestReview.assignedReviewer && latestReview.assignedReviewer.fullName !== latestReview.deciderName ? (
         <p className="mt-4 break-words text-sm text-foreground-secondary">
           Validateur assigné :{" "}
           <span className="font-medium text-foreground">
             {latestReview.assignedReviewer.fullName}
           </span>
-          {latestReview.assignedReviewer.workEmail
+          {latestReview.assignedReviewer.workEmail &&
+          latestReview.assignedReviewer.workEmail !== latestReview.assignedReviewer.fullName
             ? ` (${latestReview.assignedReviewer.workEmail})`
             : ""}
         </p>
       ) : null}
       {latestReview.submissionMessage ? (
-        <div className="mt-4 rounded-control border border-border-subtle bg-surface-subtle px-4 py-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Message de contexte
-          </p>
+        <div className="mt-4">
+          <p className="typo-meta">Message de contexte</p>
           <p className="mt-1 whitespace-pre-line break-words text-sm text-foreground-secondary">
             {latestReview.submissionMessage}
           </p>
         </div>
       ) : null}
 
-      {latestReview.comments.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          Aucun commentaire ciblé n&apos;a été enregistré sur ce cycle.
-        </p>
-      ) : (
+      {latestReview.comments.length === 0 ? null : (
         <div className="mt-4 space-y-4">
           {REVIEW_SCOPE_ORDER.map((scopeType) => ({
             scopeType,
@@ -67,29 +65,34 @@ export function EstimateApprovalReviewHistorySection({
             .filter((group) => group.comments.length > 0)
             .map((group) => (
               <div key={group.scopeType}>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {SCOPE_LABELS[group.scopeType]}
-                  {group.comments.length > 1 ? ` (${group.comments.length})` : ""}
-                </p>
-                <ul className="space-y-2">
+                {onlyAffaire ? null : (
+                  <p className="typo-meta">
+                    {SCOPE_LABELS[group.scopeType]}
+                    {group.comments.length > 1 ? ` (${group.comments.length})` : ""}
+                  </p>
+                )}
+                <ul className="divide-y divide-border-subtle">
                   {group.comments.map((comment) => (
                     <li
                       key={comment.id}
-                      className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4"
+                      className="py-2"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <p className="min-w-0 break-words text-sm font-semibold text-foreground">
-                          {comment.scopeLabel}
-                        </p>
-                        <span className="text-xs text-muted-foreground">
-                          {formatDateTime(comment.createdAt)}
-                        </span>
+                        {/* The page already names the affaire. */}
+                        {comment.scopeType === "project" ? null : (
+                          <p className="min-w-0 break-words text-sm font-semibold text-foreground">
+                            {comment.scopeLabel}
+                          </p>
+                        )}
+                        {formatDateTime(comment.createdAt) === decidedAt ? null : (
+                          <span className="text-xs text-muted-foreground">{formatDateTime(comment.createdAt)}</span>
+                        )}
                       </div>
-                      <p className="mt-2 break-words text-sm text-foreground-secondary">
+                      <p className="mt-1 break-words text-sm text-foreground-secondary">
                         {comment.comment}
                       </p>
-                      {comment.authorName ? (
-                        <p className="mt-2 text-xs text-muted-foreground">
+                      {comment.authorName && comment.authorName !== latestReview.deciderName ? (
+                        <p className="mt-1 text-xs text-muted-foreground">
                           Par {comment.authorName}
                         </p>
                       ) : null}
@@ -102,15 +105,12 @@ export function EstimateApprovalReviewHistorySection({
       )}
 
       {olderReviews.length > 0 ? (
-        <details className="mt-4 rounded-control border border-border-subtle bg-surface-subtle px-4 py-4">
-          <summary className="cursor-pointer rounded-tag text-sm font-medium text-foreground-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-            Voir les cycles précédents ({olderReviews.length})
-          </summary>
-          <div className="mt-4 space-y-4">
+        <Disclosure label="Cycles précédents" count={olderReviews.length} className="mt-2">
+          <div className="divide-y divide-border-subtle">
             {olderReviews.map((cycle) => (
               <div
                 key={cycle.id}
-                className="rounded-control border border-border bg-surface px-4 py-4"
+                className="py-4 first:pt-0"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -125,7 +125,7 @@ export function EstimateApprovalReviewHistorySection({
                   <DecisionBadge decision={cycle.decision} />
                 </div>
                 {cycle.assignedReviewer ? (
-                  <p className="mt-4 break-words text-sm text-foreground-secondary">
+                  <p className="mt-2 break-words text-sm text-foreground-secondary">
                     Validateur assigné : {cycle.assignedReviewer.fullName}
                   </p>
                 ) : null}
@@ -135,7 +135,7 @@ export function EstimateApprovalReviewHistorySection({
                   </p>
                 ) : null}
                 {cycle.comments.length > 0 ? (
-                  <ul className="mt-4 space-y-2">
+                  <ul className="mt-2 space-y-1">
                     {cycle.comments.map((comment) => (
                       <li key={comment.id} className="break-words text-sm text-foreground-secondary">
                         <span className="font-medium text-foreground">
@@ -146,15 +146,11 @@ export function EstimateApprovalReviewHistorySection({
                       </li>
                     ))}
                   </ul>
-                ) : (
-                  <p className="mt-4 text-sm text-muted-foreground">
-                    Aucun commentaire ciblé sur ce cycle.
-                  </p>
-                )}
+                ) : null}
               </div>
             ))}
           </div>
-        </details>
+        </Disclosure>
       ) : null}
     </section>
   );

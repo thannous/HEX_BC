@@ -6,7 +6,6 @@ import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
-import { Card } from "@/components/ui/card";
 import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useToast } from "@/components/feedback/toast-provider";
@@ -22,6 +21,10 @@ import {
   APPROVAL_DECISION_JOURNAL_AUTHOR_QUERY_PARAM,
   APPROVAL_DECISION_JOURNAL_STATUS_QUERY_PARAM,
 } from "@/lib/estimates/approval-decision-journal";
+import { userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
+
+const FILTERS_FROM = 6;
 
 const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("fr-FR", {
   day: "2-digit",
@@ -47,7 +50,7 @@ const DECISION_META: Record<
     variant: "warning",
   },
   changes_requested: {
-    label: "Retour correction",
+    label: "À corriger",
     variant: "danger",
   },
 };
@@ -99,7 +102,7 @@ function parseDecisionFilter(value: string | null): EstimateApprovalDecisionFilt
 export function EstimateApprovalDecisionJournalCard({
   versionId,
   initialJournal,
-  title = "Journal de décision",
+  title = "Journal des décisions",
 }: Readonly<{
   versionId: string;
   initialJournal: EstimateApprovalDecisionJournal;
@@ -148,11 +151,7 @@ export function EstimateApprovalDecisionJournalCard({
           setJournal(nextJournal);
           setError(null);
         } catch (loadError) {
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : "Impossible de charger le journal de décision."
-          );
+          setError(userErrorMessage(loadError, "Impossible de charger le journal de décision."));
         }
       })();
     });
@@ -202,85 +201,63 @@ export function EstimateApprovalDecisionJournalCard({
 
   const hasActiveFilters = Boolean(selectedAuthor || selectedDecision);
 
-  if (!journal.events.length && !hasActiveFilters && !isPending && !error) {
-    return <Disclosure label={title} count="Aucune décision" className="rounded-control border border-border p-2 text-sm">
-      <p className="my-2 text-muted-foreground">Les décisions de validation de cette version apparaîtront ici.</p>
-      <Button size="sm" variant="outline" onClick={() => loadJournal()}>Actualiser le journal</Button>
-    </Disclosure>;
-  }
+  const count = journal.events.length;
+  // A few decisions read at a glance; the filters stay while one is set, to be cleared.
+  const showFilters = hasActiveFilters || count >= FILTERS_FROM;
 
   return (
-    <Card className="min-w-0 overflow-hidden p-card" aria-busy={isPending}>
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="min-w-0 flex-1 basis-[14rem]">
-          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Décisions historisées, filtrables par auteur et statut.
-          </p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:justify-end">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={isPending}
-            onClick={() =>
-              loadJournal({
-                authorUserId: selectedAuthor || null,
-                decision:
-                  (selectedDecision as EstimateApprovalDecisionFilter | "") || null,
-              })
-            }
-          >
-            {isPending ? "Chargement…" : "Actualiser"}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={isExporting || journal.events.length === 0}
-            onClick={() => {
-              setIsExporting(true);
-              void (async () => {
-                try {
-                  await downloadEstimateApprovalDecisionJournalCsv(versionId, {
-                    authorUserId: selectedAuthor || null,
-                    decision:
-                      (selectedDecision as EstimateApprovalDecisionFilter | "") || null,
-                  });
-                  toast.success({
-                    title: "Export prêt",
-                    description: "Le journal de décision a été exporté en CSV.",
-                  });
-                } catch (downloadError) {
-                  toast.error({
-                    title: "Export impossible",
-                    description:
-                      downloadError instanceof Error
-                        ? downloadError.message
-                        : "Impossible d'exporter le journal de décision.",
-                  });
-                } finally {
-                  setIsExporting(false);
-                }
-              })();
-            }}
-          >
-            {isExporting ? "Export…" : "Exporter en CSV"}
-          </Button>
-        </div>
+    <Disclosure
+      label={title}
+      count={<span aria-live="polite">{count > 0 ? plural(count, "décision") : "Aucune décision"}</span>}
+      defaultOpen={hasActiveFilters}
+      className="rounded-card border border-border bg-surface px-6 py-2"
+      aria-busy={isPending}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={isPending}
+          onClick={() =>
+            loadJournal({
+              authorUserId: selectedAuthor || null,
+              decision:
+                (selectedDecision as EstimateApprovalDecisionFilter | "") || null,
+            })
+          }
+        >
+          {isPending ? "Chargement…" : "Actualiser"}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={isExporting || journal.events.length === 0}
+          onClick={() => {
+            setIsExporting(true);
+            void (async () => {
+              try {
+                await downloadEstimateApprovalDecisionJournalCsv(versionId, {
+                  authorUserId: selectedAuthor || null,
+                  decision:
+                    (selectedDecision as EstimateApprovalDecisionFilter | "") || null,
+                });
+                toast.success({ title: "Export prêt" });
+              } catch (downloadError) {
+                toast.error({
+                  title: "Export impossible",
+                  description: userErrorMessage(downloadError, "Impossible d'exporter le journal de décision."),
+                });
+              } finally {
+                setIsExporting(false);
+              }
+            })();
+          }}
+        >
+          {isExporting ? "Export…" : "Exporter en CSV"}
+        </Button>
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-4">
-        <p
-          className="basis-full rounded-control border border-border-subtle bg-surface-subtle px-4 py-2 text-sm text-foreground-secondary"
-          aria-live="polite"
-        >
-          {journal.events.length} décision
-          {journal.events.length > 1 ? "s" : ""}
-          {hasActiveFilters
-            ? " visible(s) avec les filtres actifs."
-            : " historisée(s) sur cette version."}
-        </p>
-
+      {showFilters ? <div className="mt-4 flex flex-wrap gap-4">
         <div className="flex min-w-0 flex-1 basis-[180px] flex-col gap-2">
           <FieldLabel htmlFor={authorSelectId}>Auteur</FieldLabel>
           <NativeSelect
@@ -331,7 +308,7 @@ export function EstimateApprovalDecisionJournalCard({
             ))}
           </NativeSelect>
         </div>
-      </div>
+      </div> : null}
 
       {error ? (
         <Alert variant="danger" className="mt-4">
@@ -339,14 +316,12 @@ export function EstimateApprovalDecisionJournalCard({
         </Alert>
       ) : null}
 
-      {journal.events.length === 0 ? (
-        <p className="mt-4 rounded-control border border-dashed border-border bg-surface-subtle px-4 py-6 text-sm text-foreground-secondary">
-          {hasActiveFilters
-            ? "Aucune décision ne correspond aux filtres actifs."
-            : "Aucune décision d'approbation n'a encore été historisée pour cette version."}
-        </p>
+      {count === 0 ? (
+        hasActiveFilters ? (
+          <p className="mt-4 text-sm text-foreground-secondary">Aucune décision ne correspond aux filtres actifs.</p>
+        ) : null
       ) : (
-        <ul className="mt-4 space-y-4">
+        <ul className="mt-2 divide-y divide-border-subtle">
           {journal.events.map((event) => {
             const meta = DECISION_META[event.decision];
             const actorLabel = resolveActorLabel({
@@ -357,7 +332,7 @@ export function EstimateApprovalDecisionJournalCard({
             return (
               <li
                 key={event.id}
-                className="rounded-control border border-border bg-surface p-4"
+                className="py-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="min-w-0">
@@ -378,10 +353,6 @@ export function EstimateApprovalDecisionJournalCard({
                     </p>
                   </div>
 
-                  <div className="text-xs text-muted-foreground sm:text-right">
-                    <p>{event.commentCount} commentaire{event.commentCount > 1 ? "s" : ""}</p>
-                    <p>{event.scopeCount} portée{event.scopeCount > 1 ? "s" : ""}</p>
-                  </div>
                 </div>
 
                 {event.rulesTriggered.length > 0 ? (
@@ -398,18 +369,17 @@ export function EstimateApprovalDecisionJournalCard({
                 ) : null}
 
                 {event.comments.length > 0 ? (
-                  <ul className="mt-4 space-y-2">
+                  <ul className="mt-2 space-y-2">
                     {event.comments.map((comment, index) => (
                       <li
                         key={`${event.id}-${comment.scopeType}-${comment.scopeId ?? "project"}-${index}`}
-                        className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4"
                       >
-                        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                          {SCOPE_LABELS[comment.scopeType]}
-                        </p>
-                        <p className="mt-1 break-words text-sm font-semibold text-foreground">
-                          {comment.scopeLabel}
-                        </p>
+                        <p className="typo-meta">{SCOPE_LABELS[comment.scopeType]}</p>
+                        {comment.scopeLabel === event.perimeterLabel ? null : (
+                          <p className="mt-1 break-words text-sm font-semibold text-foreground">
+                            {comment.scopeLabel}
+                          </p>
+                        )}
                         <p className="mt-2 break-words text-sm text-foreground-secondary">
                           {comment.comment}
                         </p>
@@ -422,6 +392,6 @@ export function EstimateApprovalDecisionJournalCard({
           })}
         </ul>
       )}
-    </Card>
+    </Disclosure>
   );
 }

@@ -269,7 +269,7 @@ armyTest("DRV01 Google Drive POC stays disabled until OAuth approval and links n
   // A fresh affaire offers Drive beside the computer in its next step; a press before hydration is lost.
   await waitForHydration(browser);
   await screen.getByRole("button", "Choisir dans Drive", { exact: true }).click();
-  await expect(screen.getByText("Google Drive est indisponible sur cet environnement. Vous pouvez ajouter des fichiers depuis votre ordinateur.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Google Drive n’est pas disponible. Ajoutez vos fichiers depuis l’ordinateur.", { exact: true })).toBeVisible();
   await expect(screen.getByRole("link", "Ajouter un compte Google", { exact: true })).toHaveCount(0);
   const blocked = await browser.evaluate(async (projectId) => {
     const call = async (body: unknown) => {
@@ -422,7 +422,7 @@ driveTest("DRV02 fictional Drive links persist under real RLS without any stored
   await screen.getByText("Fichier dans Google Drive", { exact: true }).click();
   await expect(screen.getByRole("dialog", "Document et détails", { exact: true }).getByRole("link", file.name, { exact: true }))
     .toHaveAttribute("href", `https://drive.google.com/file/d/${file.id}/view`);
-  await expect(screen.getByText("Le fichier reste dans Google Drive. MergeOne conserve son lien et peut garder une copie pour le métré ou l’import DPGF. Une modification dans Drive n’est pas réanalysée automatiquement.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Le fichier reste dans Google Drive. Une modification dans Drive n’est pas réanalysée.", { exact: true })).toBeVisible();
   await expect(screen.getByText("Pour le métré, un plan PDF lié garde une copie de travail, retirée avec le lien.", { exact: true })).toBeVisible();
   const linkScreenshot = await relativeOutputPath(await app.screenshot("TI652-document-drive-link"));
   await screen.getByRole("button", { name: "Retirer le lien", exact: true }).click();

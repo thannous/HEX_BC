@@ -11,6 +11,8 @@ import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { downloadBlob } from "@/lib/browser-download";
 import { checkHatchedWalls, WALL_TYPES, type WallType } from "@/lib/cad/wall-checks";
+import { formatDecimal } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { openPlanPdf, inspectPlanPage } from "@/lib/takeoff/plan-pdf-client";
 import { matchHatch, sampleHatch, wallStrip } from "@/lib/takeoff/pdf-wall-legend";
 import type { XY } from "@/lib/takeoff/measurement-shapes";
@@ -102,7 +104,7 @@ export function PdfWallReview({ projectId, documents }: { projectId: string; doc
         await task.destroy();
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Lecture impossible.");
+      setError(userErrorMessage(e, "Lecture impossible."));
     } finally {
       setBusy(false);
     }
@@ -136,7 +138,7 @@ export function PdfWallReview({ projectId, documents }: { projectId: string; doc
       ]);
       setPoints([]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Repères invalides.");
+      setError(userErrorMessage(e, "Repères invalides."));
     }
   }
   useEffect(() => {
@@ -292,7 +294,7 @@ export function PdfWallReview({ projectId, documents }: { projectId: string; doc
             {rows.map((r) => (
               <li key={r.id}>
                 {text(r.kind)} · {r.measurement
-                  ? <UiText value="{net} m nets" values={{ net: r.measurement.net.toFixed(2) }} />
+                  ? <UiText value="{net} m nets" values={{ net: formatDecimal(r.measurement.net, 2) }} />
                   : "Axe à vérifier"}
               </li>
             ))}

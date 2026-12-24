@@ -55,7 +55,7 @@ it("discloses the transcription model and shared ceiling before a first key-paid
   const submit = vi.fn();
   render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={2} firstAnalysis
     isRelaunch={false} onClose={vi.fn()} onSubmit={submit} />);
-  expect(await screen.findByText(/nécessite GPT‑6\.3 Astra.*Plafond de 5,00 € \(5,41 \$ US\) pour tout le lot/)).toBeVisible();
+  expect(await screen.findByText(/il faut GPT‑6\.3 Astra.*Plafond de 5,00 € \(5,41 \$ US\) pour tout le lot/)).toBeVisible();
   expect(submit).not.toHaveBeenCalled();
 });
 
@@ -92,11 +92,11 @@ it("shows one selection for the entire retry and explains the independent Decisi
   expect(dialog.getByText(/3 pièces à réanalyser/)).toBeVisible();
   const source = await dialog.findByLabelText("Source de l’IA");
   expect(source).toHaveValue("chatgpt_plan");
-  expect(dialog.getByText(/classement des pièces utilise l’API Decisions/)).toBeVisible();
-  expect(dialog.getByText(/sont transcrits avec cette source, sur GPT‑6\.3 Astra avec un effort élevé/)).toBeVisible();
+  expect(dialog.getByText(/Classement des pièces par Decisions/)).toBeVisible();
+  expect(dialog.getByText(/sont transcrits avec cette source/)).toBeVisible();
   await user.selectOptions(source, "personal_api_key");
   expect(source).toHaveAccessibleDescription(/5,00 € \(5,41 \$ US\)/);
-  expect(dialog.getByText(/nécessite GPT‑6\.3 Astra avec un effort élevé/)).toBeVisible();
+  expect(dialog.getByText(/non transcrits : il faut GPT‑6\.3 Astra, effort élevé/)).toBeVisible();
   expect(submit).not.toHaveBeenCalled();
   await user.click(dialog.getByRole("button", { name: "Démarrer la relance" }));
   expect(submit).toHaveBeenCalledExactlyOnceWith({
@@ -122,7 +122,7 @@ it.each([true, false])("asks before reviewing Drive and defaults to rules even w
   const submit = vi.fn();
   render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={1} driveOnly firstAnalysis={firstAnalysis}
     isRelaunch={!firstAnalysis} onClose={vi.fn()} onSubmit={submit} />);
-  expect(await screen.findByText(/sans IA ni nouvelle transcription/)).toBeVisible();
+  expect(await screen.findByText(/Classement par règles, sans IA/)).toBeVisible();
   expect(submit).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: firstAnalysis ? "Lancer l’analyse" : "Démarrer la relance" }));
   expect(submit).toHaveBeenCalledExactlyOnceWith({ source: "rules_only" });

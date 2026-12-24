@@ -165,7 +165,7 @@ it("blocks catalogue editing without permission and refuses incompatible units",
   expect(await screen.findByText("Article en lecture seule.")).toBeVisible();
   expect(button("Modifier l’article")).toBeDisabled();
   await tab("Écarts");
-  expect(panel("Écarts")).toHaveTextContent("Les unités diffèrent");
+  expect(panel("Écarts")).toHaveTextContent("Unités différentes");
   expect(screen.queryByRole("button", { name: /Reprendre les réglages/ })).toBeNull();
 });
 

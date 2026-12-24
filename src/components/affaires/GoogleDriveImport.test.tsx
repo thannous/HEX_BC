@@ -278,7 +278,7 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
     expect(screen.getByText(cctp.name, { selector: "strong" })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Reprendre les fichiers en échec" }));
     expect(posted("link_files")[1].files).toEqual([{ id: plan.id, folderId: folder.id }]);
-    expect(await screen.findByText(/1 lien enregistré · 0 déjà en place · 1 en échec/)).toBeVisible();
+    expect(await screen.findByText("1 lien enregistré · 1 en échec")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Reprendre les fichiers en échec" })).toBeNull();
   });
 
@@ -466,7 +466,7 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
       }),
     ).toBeVisible();
     expect(
-      await screen.findByText("Destination :", { exact: false }),
-    ).toHaveTextContent("Affaire fictive");
+      await screen.findByRole("link", { name: "Dossier fictif" }),
+    ).toBeVisible();
   });
 });

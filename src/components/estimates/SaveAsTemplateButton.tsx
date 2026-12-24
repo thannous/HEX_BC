@@ -17,6 +17,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { createEstimateTemplate } from "@/lib/estimates/templates-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 
 type SaveAsTemplateButtonProps = {
@@ -80,14 +81,12 @@ export function SaveAsTemplateButton({ versionId, className }: SaveAsTemplateBut
       setIsOpen(false);
       toast.success({
         title: "Modèle enregistré",
-        description: "Le modèle a été ajouté à vos modèles de chiffrage.",
       });
     } catch (error) {
       setIsSubmitting(false);
       toast.error({
         title: "Enregistrement impossible",
-        description:
-          error instanceof Error ? error.message : "Impossible d'enregistrer le modèle.",
+        description: userErrorMessage(error, "Impossible d'enregistrer le modèle."),
       });
     }
   }
@@ -116,7 +115,7 @@ export function SaveAsTemplateButton({ versionId, className }: SaveAsTemplateBut
           <DialogHeader>
             <DialogTitle>Sauvegarder comme modèle</DialogTitle>
             <DialogDescription>
-              Le modèle reprend les sections, les lignes et les paramètres de cette version.
+              Reprend les sections, les lignes et les paramètres.
             </DialogDescription>
           </DialogHeader>
 
@@ -151,10 +150,10 @@ export function SaveAsTemplateButton({ versionId, className }: SaveAsTemplateBut
             </Field>
 
             <DialogFooter>
-              <Button type="button" variant="outline" size="lg" onClick={closeModal} disabled={isSubmitting}>
+              <Button type="button" variant="outline" size="md" onClick={closeModal} disabled={isSubmitting}>
                 Annuler
               </Button>
-              <Button type="submit" size="lg" loading={isSubmitting}>
+              <Button type="submit" size="md" loading={isSubmitting}>
                 Enregistrer
               </Button>
             </DialogFooter>

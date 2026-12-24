@@ -8,15 +8,9 @@ import { Button } from "@/components/ui/button";
 import { describeHandAnalysisPages, HAND_ANALYSIS_NO_READING, HAND_ANALYSIS_REFUSALS } from "@/lib/takeoff/hand-analysis-contracts";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
-/** Said above the plans the member may open by hand, apart from « Lancer le métré ». */
-export const PREPARATION_HAND_ANALYSIS_NOTE = "Un plan confirmé peut aussi être mesuré à la main, plan par plan, "
-  + `sans attendre de lecture. ${HAND_ANALYSIS_NO_READING}`;
-
 /** Said beside « Confirmer sans lancer », for plans the preparation does not confirm yet. */
-export function preparationHandConfirmNote(count: number) {
-  return `${count > 1 ? `${count} plans ne sont` : "Un plan n’est"} pas encore confirmé${count > 1 ? "s" : ""}. « Confirmer sans `
-    + "lancer » vérifie et scelle les plans retenus pour les mesurer à la main, sans lancer le métré. "
-    + HAND_ANALYSIS_NO_READING;
+function preparationHandConfirmNote(count: number) {
+  return `${count > 1 ? `${count} plans ne sont` : "Un plan n’est"} pas encore confirmé${count > 1 ? "s" : ""}.`;
 }
 
 /** « Confirmer sans lancer »: the panel's confirmation without a subscription, a payment or a launch. */
@@ -50,7 +44,7 @@ export function TakeoffPreparationHandAnalysis({ projectId, sources, confirmatio
     <section className="space-y-2 border-t border-border pt-4 text-sm" aria-labelledby="mesure-a-la-main-titre"
       data-testid="preparation-mesure-a-la-main">
       <h4 id="mesure-a-la-main-titre" className="font-semibold">Mesure à la main</h4>
-      <p className="text-muted-foreground">{PREPARATION_HAND_ANALYSIS_NOTE}</p>
+      <p className="text-muted-foreground">{HAND_ANALYSIS_NO_READING}</p>
       {needsList && (
         <p role="status">
           La mesure à la main nécessite une liste de postes enregistrée et disponible.{" "}

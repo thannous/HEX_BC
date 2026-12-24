@@ -9,6 +9,7 @@ import { costProof } from "@/lib/estimates/consultation/costs";
 import { offerCents, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
+import { displayUnit } from "@/lib/units/display";
 import type { ProposedCost } from "./SupplierDrafts";
 import { QuoteLinks } from "./QuoteFiles";
 
@@ -29,7 +30,7 @@ export function ArticleComparison(props: ComparisonProps) {
   return <section className="space-y-2 pt-2">
     <h3 className="font-semibold">Comparaison par article</h3>
     <p className="text-xs text-muted-foreground">
-      Prix unitaires HT en {currency}. Ouvrez un article pour voir les délais et les sources. La reprise dans le devis nécessite votre confirmation.
+      Prix unitaires HT en {currency}.
     </p>
     <div role="region" aria-label="Prix par fournisseur" tabIndex={0}
       className="@container/comparison max-h-[65vh] overflow-auto rounded-card border border-border-strong focus-visible:outline-2 focus-visible:outline-ring">
@@ -80,7 +81,7 @@ function ComparisonRow({ batch, n, currency, editable, today, article, ready, ca
       </div>}
     </th>
     <td className="break-words border-b border-border px-4 py-4 text-right tabular-nums group-last:border-b-0">
-      {formatDecimalInput(l.quantity)} {l.unit}
+      {formatDecimalInput(l.quantity)} {displayUnit(l.unit)}
       {l.provisional && <span className="block text-xs text-muted-foreground">Provisoire</span>}
     </td>
     {batch.recipients.map((r, i) => {

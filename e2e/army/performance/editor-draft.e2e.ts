@@ -112,7 +112,7 @@ async function armEditorMeasurement(browser: Browser, itemId: string, title: str
       const check = () => {
         if (start === null) return;
         const status = document.querySelector('[data-testid="estimate-page-toolbar-autosave-status"]')?.textContent?.trim();
-        if (status !== "À jour" && status !== "Sauvegardé") sawSaving = true;
+        if (status !== "À jour" && status !== "Enregistré") sawSaving = true;
         if (pending) return;
         const current = document.querySelector<HTMLInputElement>(`[data-estimate-item-id="${itemId}"] [data-testid="estimate-line-title-input"]`);
         if (current?.value !== title) return;
@@ -122,7 +122,7 @@ async function armEditorMeasurement(browser: Browser, itemId: string, title: str
           if (start === null) return;
           painted ??= performance.now();
           const currentStatus = document.querySelector('[data-testid="estimate-page-toolbar-autosave-status"]')?.textContent?.trim();
-          const saved = currentStatus === "À jour" || currentStatus === "Sauvegardé";
+          const saved = currentStatus === "À jour" || currentStatus === "Enregistré";
           if (!saved || !sawSaving) return;
           const end = performance.now();
           const started = start;

@@ -26,7 +26,7 @@ export default async function AffaireMaterialRequestPage({ params }: Props) {
         affaireName={project.name}
         canEditCatalogue={project.canEditCatalogue}
         canCreateSupplyType={project.canCreateSupplyType}
-        pageHeader={{ projectId, projectName: project.name, listHref }}
+        pageHeader={{ projectId, projectName: project.name, listHref, estimating: project.consultations?.estimating }}
       />
     </div>
   );

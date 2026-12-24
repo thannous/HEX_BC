@@ -19,7 +19,7 @@ describe("TakeoffPlanLocationsPanel", () => {
         <TakeoffPlanLocationsPanel jobId="11111111-1111-4111-8111-111111111111" />
       </SWRConfig>
     );
-    fireEvent.click(screen.getByRole("button", { name: "Afficher le bâtiment et le niveau des plans" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bâtiment et niveau des plans" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Lecture des cartouches impossible (fictive).");
   });
 });

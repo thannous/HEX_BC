@@ -24,15 +24,18 @@ export function LabScreens() {
 
 /** The lab's name and its four state tags, for the Workspace's `topEnd` slot. */
 export function LabStateStrip() {
-  const { state } = useTakeoffLab();
+  const { state, refreshError } = useTakeoffLab();
   const budget = state.decisions.budget;
   const chatgptReady = state.chatgpt.connected && Boolean(state.chatgpt.model);
   return (
     <WorkspaceStrip label={<h1>Labo métré</h1>} className="flex-wrap">
-      <Badge variant={state.configured ? "success" : "warning"}>
-        <StateSign kind={state.configured ? "validated" : "proposed"} />
-        {state.configured ? "Dataset configuré" : "Dataset non configuré"}
-      </Badge>
+      {/* Not configured, the lab's warning already says it, and why: the tag stays only when another warning takes its place. */}
+      {state.configured || refreshError || !state.message ? (
+        <Badge variant={state.configured ? "success" : "warning"}>
+          <StateSign kind={state.configured ? "validated" : "proposed"} />
+          {state.configured ? "Dataset configuré" : "Dataset non configuré"}
+        </Badge>
+      ) : null}
       <Tooltip>
         <TooltipTrigger render={<span tabIndex={0} />} className="rounded-tag focus-visible:outline-2 focus-visible:outline-ring">
           <Badge variant={state.decisions.available ? "info" : "neutral"}>
@@ -57,6 +60,18 @@ export function LabStateStrip() {
   );
 }
 
+/** The warning's id, for the button it disables (aria-describedby). */
+const LAB_SHELL_NOTE_ID = "takeoff-lab-note";
+
+/**
+ * Whether a reason already reads in the lab's warning: the button it disables then points at it, never repeats it.
+ * Returns the warning's id, or null when the reason has to be said beside the button.
+ */
+export function useLabNoteSaying(reason: string | null) {
+  const { state, refreshError } = useTakeoffLab();
+  return reason !== null && reason === (refreshError ?? state.message) ? LAB_SHELL_NOTE_ID : null;
+}
+
 /**
  * The lab's warning (« Dataset non configuré… », a failed refresh), for the Workspace's `notice` slot: whole at every
  * width, wrapping rather than cut, since it says why nothing can be launched.
@@ -66,7 +81,7 @@ export function LabShellNote() {
   const message = refreshError ?? state.message;
   if (!message) return null;
   return (
-    <WorkspaceNote tone="warning">
+    <WorkspaceNote id={LAB_SHELL_NOTE_ID} tone="warning">
       <StateSign kind="proposed" />
       <span className="min-w-0 break-words">{message}</span>
     </WorkspaceNote>

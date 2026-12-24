@@ -224,7 +224,7 @@ armyTest(
     expect((await read()).request.material_confirmed).toBe(false);
 
     // The complete lines are ready without any material.
-    const validateReady = screen.getByRole("button", "Valider les lignes sans alerte (3)", { exact: true });
+    const validateReady = screen.getByRole("button", /^Valider les lignes(?: sans alerte)? \(3\)/);
     await expect(validateReady).toBeVisible({ timeout: 15_000 });
     await validateReady.tap();
     await expect.poll(async () => statuses(await read()), { timeout: 30_000 }).toEqual([
@@ -563,7 +563,7 @@ armyTest(
     const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
     await navigation.getByRole("link", "Consultations", { exact: true }).tap({ timeout: 60_000 });
     await expect(browser).toHaveURL(new RegExp(`/dashboard/affaires/${ids.projectId}/demandes-materiel\\?consultations=1$`), { timeout: 60_000 });
-    await expect(screen.getByRole("heading", "Consultations fournisseurs", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(screen.getByRole("heading", "Consultations", { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(screen.getByLabel("Désignation", { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toHaveCount(0);
     await expect(screen.getByRole("region", "Coût des fournitures", { exact: true })).toHaveCount(0);
@@ -596,31 +596,18 @@ armyTest(
     ]);
     const first = (await read()).lines.map((line) => line.id);
 
-    // Bulk actions with nothing to do are not offered; the screen says why, and what to do.
+    // Bulk actions with nothing to do are not offered: each line keeps its own gesture.
     await original.getByRole("button", "Fermer", { exact: true }).tap();
-    const proposalDetails = screen.getByRole("button", "Détails des propositions", { exact: true });
-    await expect(proposalDetails).toBeVisible({ timeout: 30_000 });
+    await expect(screen.getByRole("button", "Chercher ou créer l’article, ligne 1", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(screen.getByRole("button", /^Rattacher les références et noms connus \(\d+\)$/)).toHaveCount(0);
     await expect(screen.getByRole("button", /^Retenir les fournisseurs proposés \(\d+\)$/)).toHaveCount(0);
-    await proposalDetails.tap();
-    await expect(screen.getByText(
-      "Rien à rattacher d’un coup : aucune ligne ne porte une référence ou un nom usuel connus, sans réserve. Rattachez les articles ligne par ligne (« Rattacher », « Chercher ou créer ») ; un nom usuel mémorisé au rattachement sera reconnu ensuite.",
-      { exact: true },
-    )).toBeVisible({ timeout: 30_000 });
-    await expect(screen.getByText(
-      "Aucun fournisseur à retenir : un fournisseur se propose une fois l’article de la ligne rattaché.",
-      { exact: true },
-    )).toBeVisible();
 
     // The message is corrected: the lines do not follow by themselves, and splitting it again replaces them.
     await showOriginal.tap();
     await original.getByRole("button", "Modifier le message", { exact: true }).tap();
     await screen.getByLabel("Message reçu, tel quel", { exact: true }).fill("50 coudes DN50, 10 manchons DN15\n4 tés égaux DN50");
     await screen.getByRole("button", "Enregistrer le message", { exact: true }).tap();
-    await expect(screen.getByText(
-      "Message enregistré. Les lignes ne suivent pas d’elles-mêmes : redécoupez le message pour les remplacer.",
-      { exact: true },
-    )).toBeVisible({ timeout: 30_000 });
+    await expect(screen.getByText("Message enregistré.", { exact: true })).toBeVisible({ timeout: 30_000 });
     await screen.getByRole("button", "Redécouper le message", { exact: true }).tap();
     await screen.getByRole("button", "Remplacer les 2 lignes", { exact: true }).tap();
     await expect.poll(readLines, { timeout: 30_000 }).toEqual([

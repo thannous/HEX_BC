@@ -179,8 +179,8 @@ journey("BIZ01 approval UI separates engineer and direction, corrects and resubm
   await app.open(detail);
   await screen.getByRole("button", "Marquer corrigé", { exact: true }).tap();
   await expect.poll(async () => (await approvalSummary(browser, scenario.versionId)).correctionChecklist?.allTreated).toBe(true);
-  await screen.getByRole("button", "Resoumettre", { exact: true }).tap();
-  await screen.getByRole("button", "Confirmer la resoumission", { exact: true }).tap();
+  await screen.getByRole("button", "Soumettre de nouveau", { exact: true }).tap();
+  await screen.getByRole("button", "Confirmer la nouvelle soumission", { exact: true }).tap();
   await expect.poll(async () => (await approvalSummary(browser, scenario.versionId)).activeCycle?.cycleNumber).toBe(2);
 
   await switchActor(ui, "DIRECTOR");
@@ -279,7 +279,7 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
     await expect.poll(async () => (await purchaseState(browser, receipt.id)).orders[0]?.status).toBe(status);
     await browser.reload();
     await expect(screen.getByLabel("Statut de la commande", { exact: true })).toHaveValue(status);
-    await expect(screen.getByText("Modèle conservé · Chantier avec visa", { exact: true })).toBeVisible();
+    // The model chosen at creation: its box for the supplier's agreement.
     await expect(screen.getByText("Accord du fournisseur", { exact: true })).toBeVisible();
     const state = await purchaseState(browser, receipt.id);
     expect(state.items).toEqual(draft.items);

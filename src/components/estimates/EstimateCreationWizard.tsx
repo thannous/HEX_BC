@@ -25,6 +25,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { InstantiateEstimateTemplateConversion } from "@/lib/estimates/templates-client";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { Loader2Icon } from "lucide-react";
 
 const QUICK_CREATE_HINT = "Créer directement avec les paramètres par défaut";
@@ -108,11 +109,7 @@ export function EstimateCreationWizard({
         onCreated(result.versionId);
       }
     } catch (error) {
-      setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Impossible de créer le chiffrage."
-      );
+      setSubmitError(userErrorMessage(error, "Impossible de créer le chiffrage.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsSubmitting(false);
     }
@@ -133,11 +130,7 @@ export function EstimateCreationWizard({
       clearEstimateCreationDraft();
       onCreated(versionId);
     } catch (error) {
-      setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Impossible de créer le chiffrage."
-      );
+      setSubmitError(userErrorMessage(error, "Impossible de créer le chiffrage.", OUTCOME_UNKNOWN_MESSAGE));
       setIsSubmitting(false);
       return;
     }
@@ -146,7 +139,7 @@ export function EstimateCreationWizard({
   const isLastStep = currentStep === STEPS.length - 1;
 
   return (
-    <div>
+    <div className="grid min-w-0 gap-4">
       <StepIndicator
         currentStep={currentStep}
         validatedSteps={validatedSteps}
@@ -157,13 +150,13 @@ export function EstimateCreationWizard({
       />
 
       {submitError && (
-        <Alert variant="danger" className="mb-6">
+        <Alert variant="danger">
           {submitError}
         </Alert>
       )}
 
       {errors._root && (
-        <Alert variant="danger" className="mb-6">
+        <Alert variant="danger">
           {errors._root}
         </Alert>
       )}
@@ -171,15 +164,8 @@ export function EstimateCreationWizard({
       <section className="journey-panel" aria-labelledby={stepHeadingId}>
         <header className="journey-panel-heading">
           <h2 id={stepHeadingId}>{STEPS[currentStep].label}</h2>
-          <span>
-            Étape {currentStep + 1} sur {STEPS.length}
-          </span>
         </header>
         <div className="journey-panel-body">
-          <p className="mb-6 text-sm text-muted-foreground">
-            {STEPS[currentStep].description}
-          </p>
-
           {currentStep === 0 && (
             <ProjectStep
               data={data}
@@ -206,12 +192,11 @@ export function EstimateCreationWizard({
             />
           )}
 
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border-subtle pt-6">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-border-subtle pt-6">
             <div className="flex items-center gap-4">
               {currentStep > 0 && (
                 <Button
                   variant="outline"
-                  size="lg"
                   onClick={goBack}
                   disabled={isSubmitting}
                 >
@@ -226,8 +211,7 @@ export function EstimateCreationWizard({
                   <TooltipTrigger
                     render={
                       <Button
-                        variant="ghost"
-                        size="lg"
+                        variant="outline"
                         onClick={handleQuickCreate}
                         disabled={isSubmitting}
                         aria-describedby={quickCreateHintId}
@@ -248,7 +232,6 @@ export function EstimateCreationWizard({
               {isLastStep ? (
                 <Button
                   variant="primary"
-                  size="lg"
                   onClick={handleSubmit}
                   disabled={isSubmitting}
                   aria-busy={isSubmitting || undefined}
@@ -268,7 +251,6 @@ export function EstimateCreationWizard({
               ) : (
                 <Button
                   variant="primary"
-                  size="lg"
                   onClick={goNext}
                   disabled={isSubmitting}
                 >

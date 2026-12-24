@@ -13,7 +13,7 @@ import { prepareEstimate } from "../local/estimate-prerequisite";
 import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd, VECTOR_PLAN } from "../takeoff/vector-plan-fixture";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { confirmPreparationStep, expectLaunchWithoutVersion, fillTakeoffPreparation, RECAP_CONFIRMATION, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
+import { confirmPreparationStep, expectLaunchWithoutVersion, fillTakeoffPreparation, NO_VERSION, RECAP_CONFIRMATION, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 type PreparationRow = {
@@ -22,8 +22,6 @@ type PreparationRow = {
   confirmed_at: string | null;
   confirmed_snapshot: { preparation_revision: number; preparation: TakeoffPreparation } | null;
 };
-/** What the « Devis » row of the recap says once unfolded. */
-const DESTINATION_DETAIL = "Après la revue, vous choisissez les quantités à envoyer au devis et confirmez la version destinataire.";
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-launch", "premetre"], timeout: 180_000 };
 
 async function setup(ui: Ui, caseId: string, fixturePath?: string) {
@@ -34,7 +32,7 @@ async function setup(ui: Ui, caseId: string, fixturePath?: string) {
   await createLineViaApi(ui.browser, estimate.versionId, `${ui.army.runPrefix}-BASE`);
   const planSet = await createPlanSet(ui, ui.army, estimate, `${ui.army.runPrefix} plans`);
   const file = await uploadSamplePlan(ui, ui.army, planSet, fixturePath);
-  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate#metre`);
   await expect(ui.screen.getByRole("heading", "Ajoutez le dossier de consultation", { exact: true })).toHaveCount(0);
   // One access to the takeoff's options, in its zone; no competing « Préparer le métré » on the affaire.
   await expect(ui.screen.getByRole("button", "Options du métré", { exact: true })).toHaveCount(1);
@@ -60,7 +58,7 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
     await dialog.getByRole("heading", "Plans à lire", { exact: true }).scrollIntoView();
     const documentsScreenshot = await ui.app.screenshot("HUB01-preparation-plans");
     await openAdvancedSettings(dialog);
-    await dialog.getByText(DESTINATION_DETAIL, { exact: true }).scrollIntoView();
+    await dialog.getByText(NO_VERSION).scrollIntoView();
     const questionsScreenshot = await ui.app.screenshot("HUB01-preparation-advanced");
     await launch.scrollIntoView();
     const summaryScreenshot = await ui.app.screenshot("HUB01-preparation-launch");
@@ -82,12 +80,13 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
     await expect(dialog.getByRole("radio", /^Choisir les mesures/)).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: "Compter les équipements", exact: true })).toBeChecked();
     await openScopeFilters(dialog);
-    await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true })).toContainText("Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2");
     await expect(dialog.getByLabel("Exclusions", { exact: true })).toHaveValue("RDC, Zone 2");
     await expectLaunchWithoutVersion(dialog);
     await dialog.getByRole("button", /^Réglages IA /).click();
     await expect(dialog.getByRole("region", "Réglages IA", { exact: true }).getByRole("link", /Mon profil/)).toBeVisible();
-    await expect(dialog.getByRole("region", "Ce que vous lancez", { exact: true })).toContainText("Comptages");
+    const launchRecap = dialog.getByRole("region", "Ce que vous lancez", { exact: true });
+    await expect(launchRecap).toContainText("Comptages");
+    await expect(launchRecap).toContainText("Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2");
     await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
     await expect(dialog.getByText(/forfait ChatGPT.*local/i).first()).toBeVisible();
@@ -151,7 +150,6 @@ armyTest("PRE05 dossier defaults stay unsaved, retain no plan and require the re
     await expect(navigation.getByRole("button", new RegExp(`${title}$`))).not.toContainText("À compléter");
   }
   await openPreparationStep(dialog, "Vérifier et lancer");
-  await expect(dialog.getByText(DESTINATION_DETAIL, { exact: true })).toBeHidden();
   await expect(dialog.getByRole("region", "Ce que vous lancez", { exact: true })).toContainText("Tout mesurer");
   await expect(dialog.getByRole("button", /^Réglages IA /)).toBeVisible();
   await expect(dialog.getByRole("heading", /^À finaliser/)).toHaveCount(0);
@@ -165,8 +163,6 @@ armyTest("PRE05 dossier defaults stay unsaved, retain no plan and require the re
   await expect(reading).toHaveValue("whole");
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await expect(dialog.getByRole("radio", /^Tout mesurer/)).toBeChecked();
-  await openScopeFilters(dialog);
-  await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true })).toContainText("Tous les ouvrages des plans retenus");
   await saveTakeoffPreparation(ui);
   const before = await stored();
   await ui.browser.reload();
@@ -247,10 +243,14 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     // Moving between the steps and closing and opening their disclosures sends nothing. The assistance sits in
     // the preparation below the fields, whichever step is open.
     await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
-    const assistance = dialog.getByText("Assistance au cadrage", { exact: true });
+    const assistance = dialog.getByRole("region", "Assistance au cadrage", { exact: true })
+      .getByLabel("Consigne pour le métré", { exact: true });
     await expect(assistance).toBeVisible();
-    await openStepContent(dialog, "Vérifier et lancer").getByRole("button", /^Devis /).click();
-    await expect(dialog.getByText(DESTINATION_DETAIL, { exact: true })).toBeHidden();
+    const quantities = openStepContent(dialog, "Vérifier et lancer").getByRole("button", /^Quantités /);
+    for (const expanded of ["true", "false"]) {
+      await quantities.click();
+      await expect(quantities).toHaveAttribute("aria-expanded", expanded);
+    }
     await openScopeFilters(dialog);
     await dialog.getByText("Filtres, zones et exclusions", { exact: true }).click();
     await expect(dialog.getByLabel("Lots", { exact: true })).toBeHidden();
@@ -352,7 +352,7 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
   await preview.getByRole("button", "Supprimer ce point", { exact: true }).click();
   await expect(secondPoint).toHaveCount(0);
   await expect(preview.getByRole("button", "Point 1", { exact: true })).toBeVisible();
-  await expect(preview.getByText("Pointez deux extrémités", { exact: true })).toBeVisible();
+  await expect(preview.getByText("Pointez la fin de la première cote.", { exact: true })).toBeVisible();
   await secondCanvas.press("Shift+ArrowRight");
   await secondCanvas.press("Enter");
   await expect(preview.getByText("0,353 m à 1/100", { exact: true })).toBeVisible();

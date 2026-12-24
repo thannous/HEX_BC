@@ -156,11 +156,8 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
       }))} />}
     {!compactReason && <Disclosure label="Détails du tri" contentClassName="space-y-2 text-sm [overflow-wrap:anywhere]">
       {messages.map(({ id, text }) => <p key={id}>{text}</p>)}
-      {!messages.length && quota && <p>Vérifiez le plafond du compte ou du modèle avant de reprendre.</p>}
-      <p className="takeoff-prep-note">Decisions propose le type, le niveau et la zone de chaque page des plans actifs.
-        La reprise envoie les pages sans réponse ou modifiées. Les pages incertaines restent sélectionnées.</p>
-      <p className="takeoff-prep-note">Accepter le tri met à jour la sélection et demande de confirmer à nouveau le document.
-        Toute page modifiée ensuite porte la mention « Corrigée ».</p>
+      <p className="takeoff-prep-note">Decisions propose le type, le niveau et la zone de chaque page.
+        La reprise n’envoie que les pages sans réponse ou modifiées. Les pages incertaines restent sélectionnées.</p>
     </Disclosure>}
     {!compact && triaged.map(source => <TriagedPages key={source.document_id} source={source} disabled={disabled || busy}
       onUpdate={next => update(source.document_id, () => next)} />)}
@@ -212,7 +209,7 @@ export function TriagedPages({ source, disabled, inline, onUpdate }: {
       </div>
     </Disclosure>
     <div className="takeoff-triage-source-foot">
-      <p className="takeoff-prep-note">{!triage.accepted && <span className="block font-medium">Accepter remplace la sélection. Corrigez-la ensuite.</span>}{triage.pages.filter((page) => page.proposal === "exclude").length} à écarter · {triage.pages.filter((page) => page.proposal === "review").length} à vérifier</p>
+      <p className="takeoff-prep-note">{!triage.accepted && <span className="block font-medium">Accepter remplace la sélection.</span>}{triage.pages.filter((page) => page.proposal === "exclude").length} à écarter · {triage.pages.filter((page) => page.proposal === "review").length} à vérifier</p>
       <button type="button" className={buttonVariants({ variant: "outline", className: "h-10 shrink-0" })} disabled={disabled} aria-label={`Accepter le tri de ${source.document_name}`} onClick={() => onUpdate(acceptTakeoffPageTriage(source))}>Accepter le tri</button>
     </div>
   </div>;

@@ -328,7 +328,7 @@ export function ProductSuppliers({
         Fournisseurs de l’article
       </h3>
       <p className="mt-1 text-xs text-muted-foreground">
-        Les tarifs se modifient dans « Tarifs fournisseurs ». Les changements de référence sont enregistrés aussitôt.
+        Tarifs dans « Tarifs fournisseurs ». Références enregistrées aussitôt.
       </p>
       {current === null ? <p className="mt-2 text-sm text-muted-foreground">Chargement…</p> : null}
       {current?.status === "error" ? (
@@ -355,10 +355,10 @@ export function ProductSuppliers({
                           {!item.has_price ? "Sans tarif" : loadingPrices ? "Chargement du tarif…" : "Tarif indisponible"}
                         </span>
                       )}
-                      {item.reference_needs_review ? <Badge variant="warning" size="sm">à vérifier</Badge> : null}
+                      {item.reference_needs_review ? <Badge variant="warning" size="sm">À vérifier</Badge> : null}
                       {preferred === item.supplier_id ? (
                         <Badge variant="info" size="sm">
-                          privilégié
+                          Privilégié
                         </Badge>
                       ) : null}
                     </p>
@@ -453,7 +453,7 @@ export function ProductSuppliers({
       ) : null}
       {current?.status === "ready" && active.length > 0 ? (
         <p id={withdrawHintId} className="mt-2 text-xs text-muted-foreground">
-          Les prix de ce fournisseur restent enregistrés mais ne sont plus proposés tant qu’il est retiré de l’article.
+          Les prix d’un fournisseur retiré sont gardés, mais ne sont plus proposés.
         </p>
       ) : null}
 
@@ -482,7 +482,7 @@ export function ProductSuppliers({
               <SupplierFields
                 idPrefix={`${ids}-add`}
                 skuLabel="Référence chez ce fournisseur"
-                urlLabel="Lien vers l’article (facultatif)"
+                urlLabel="Lien vers l’article"
                 draft={draft}
                 onChange={setDraft}
                 onSubmit={() => void add()}
@@ -490,7 +490,7 @@ export function ProductSuppliers({
               <p id={addHintId} className="text-xs text-muted-foreground">
                 {directory === "error"
                   ? "La liste des fournisseurs n’a pas pu être chargée."
-                  : "Une référence ou un lien suffit. Le prix se saisit dans les tarifs."}
+                  : "Une référence ou un lien suffit."}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button

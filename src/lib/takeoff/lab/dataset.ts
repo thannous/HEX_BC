@@ -168,7 +168,7 @@ export async function listLabDocuments(): Promise<{ documents: LabDocumentSummar
       }
     } catch (cause) {
       documents.length = 0;
-      error = `Dataset non configuré : ${cause instanceof Error ? cause.message : "dataset illisible."} Les fixtures fictives restent lisibles.`;
+      error = `Dataset non configuré : ${cause instanceof Error ? cause.message : "dataset illisible."}`;
     }
   }
   for (const fixture of await fixtureEntries()) {

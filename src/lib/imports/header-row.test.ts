@@ -31,6 +31,21 @@ describe("header-row detection", () => {
     expect(detectHeaderRowIndex(matrix)).toBe(2);
   });
 
+  // The second line holds more header words than the first: the detection picks it.
+  it.each([
+    ["the supplier, one article column and the price", ["raw_supplier", "raw_designation", "raw_price"], 0],
+    ["the names of the former export", ["raw_supplier", "raw_product", "raw_price"], 0],
+    ["no article column", ["raw_supplier", "raw_price", "raw_unit", "raw_currency", "error_code", "suggested_fix"], 1],
+    ["no price", ["raw_supplier", "raw_reference", "raw_designation", "raw_product", "raw_unit"], 1],
+    ["no supplier", ["raw_reference", "raw_designation", "raw_product", "raw_price", "line_number"], 1],
+    ["a name that only starts alike", ["raw_supplier_name", "raw_reference", "raw_price"], 1],
+    ["none of the names", ["fournisseur", "article", "tarif"], 1],
+  ])("recognises the header of a price corrections file by its needed columns alone: %s", (_case, names, expected) => {
+    const matrix = [names, ["Référence", "Désignation", "Unité", "Quantité", "Prix", "Montant"], ["A", "B", "u", "1", "2", "2"]];
+    expect(detectHeaderRowIndex(matrix)).toBe(1);
+    expect(resolveHeaderRowIndex(matrix)).toBe(expected);
+  });
+
   it("does not let dense data rows outrank sparse generic headers", () => {
     const matrix = [
       ["Export chantier"],

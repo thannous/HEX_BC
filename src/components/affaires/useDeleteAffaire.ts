@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type DeleteTarget = {
   projectId: string;
@@ -45,9 +46,7 @@ export function useDeleteAffaire() {
       setTarget(null);
       router.refresh();
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Échec de la suppression."
-      );
+      setErrorMessage(userErrorMessage(error, "Échec de la suppression."));
     } finally {
       setDeleting(false);
     }
@@ -61,7 +60,7 @@ export function useDeleteAffaire() {
       ? {
           open: true,
           title: "Supprimer l'affaire",
-          message: `Êtes-vous sûr de vouloir supprimer définitivement l'affaire « ${target.projectName} » ? Ses versions, chiffrages, métrés et historiques directement rattachés seront aussi supprimés. Les documents associés ne seront plus accessibles depuis l'affaire. Cette action est irréversible.`,
+          message: `« ${target.projectName} » sera supprimée définitivement, avec ses versions, chiffrages, métrés et historiques. Ses documents ne seront plus accessibles. Cette action est irréversible.`,
           confirmLabel: deleting ? "Suppression…" : "Supprimer",
           variant: "danger" as const,
           confirmDisabled: deleting,

@@ -95,14 +95,14 @@ describe("SupplierReferenceQueue", () => {
     renderQueue();
     const table = within(await screen.findByRole("table", { name: "Références fournisseur à vérifier" }));
     expect(table.getByRole("checkbox", { name: "Sélectionner BO-3 de Dépôt Boréal pour TUBE-3" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Valider la sélection" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Valider la sélection" })).not.toBeInTheDocument();
 
     await user.click(table.getByRole("checkbox", { name: "Sélectionner les références de cette page" }));
     await user.click(screen.getByRole("button", { name: "Valider la sélection" }));
 
     await waitFor(() => expect(reviews()).toEqual([{ action: "validate", ids: [reference(1).id, reference(2).id] }]));
     expect(await screen.findByText("2 références validées.")).toBeVisible();
-    await waitFor(() => expect(screen.getByText("1 référence à vérifier")).toBeVisible());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Valider la référence" })).toBeVisible());
   });
 
   it("validates every reference of the filter on screen, after a confirmation, and says what was left (2, 3)", async () => {
@@ -194,7 +194,7 @@ describe("SupplierReferenceQueue", () => {
     await user.click(screen.getByRole("button", { name: "Valider la sélection" }));
 
     expect(await screen.findByText("1 référence validée.")).toBeVisible();
-    expect(await screen.findByText("1 / 1")).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Suivant" })).not.toBeInTheDocument());
     expect(await screen.findByRole("checkbox", { name: "Sélectionner AT-50 de Comptoir Atlas pour TUBE-50" })).toBeVisible();
   });
 

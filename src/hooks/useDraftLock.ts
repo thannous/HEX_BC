@@ -12,6 +12,7 @@ import {
 } from "@/lib/estimates/client-locks";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { releaseOrphanedTabDraftLock } from "@/lib/estimates/release-orphaned-draft-lock";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 /**
  * Battement de coeur du verrou de brouillon : trois renouvellements par bail de
@@ -104,21 +105,6 @@ function isDraftLockLostError(error: unknown) {
   return (
     isEstimateApiError(error) && (error.status === 404 || error.status === 403)
   );
-}
-
-function resolveDraftLockErrorMessage(error: unknown, fallback: string) {
-  if (isEstimateApiError(error)) {
-    return error.message;
-  }
-
-  if (error instanceof Error) {
-    const trimmed = error.message.trim();
-    if (trimmed.length > 0) {
-      return trimmed;
-    }
-  }
-
-  return fallback;
 }
 
 export function useDraftLock({
@@ -256,7 +242,7 @@ export function useDraftLock({
       } catch (releaseError) {
         if (!options.keepalive && isCurrentTarget(target)) {
           setError(
-            resolveDraftLockErrorMessage(
+            userErrorMessage(
               releaseError,
               "Impossible de libérer le verrou de brouillon."
             )
@@ -330,7 +316,7 @@ export function useDraftLock({
       setIsLockedByOther(false);
       setLock(null);
       setError(
-        resolveDraftLockErrorMessage(
+        userErrorMessage(
           acquireError,
           "Impossible d'acquérir le verrou de brouillon."
         )
@@ -406,7 +392,7 @@ export function useDraftLock({
       setError(
         signal?.aborted
           ? "Impossible de renouveler le verrou de brouillon."
-          : resolveDraftLockErrorMessage(
+          : userErrorMessage(
               renewError,
               "Impossible de renouveler le verrou de brouillon."
             )
@@ -461,7 +447,7 @@ export function useDraftLock({
     } catch (takeoverError) {
       if (isCurrentTarget(target)) {
         setError(
-          resolveDraftLockErrorMessage(
+          userErrorMessage(
             takeoverError,
             "Impossible de reprendre le verrou de brouillon."
           )

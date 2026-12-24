@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { ArrowUpRight } from "lucide-react";
 
+import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { canAddToCatalogue } from "@/lib/catalogue/access";
@@ -15,12 +16,10 @@ export function SupplierTariffImportLink() {
   return (
     <a href="/dashboard/products/import-workbook" target="_blank" rel="noopener noreferrer"
       aria-labelledby={actionId} aria-describedby={`${scopeId} ${tabId}`}
-      className="inline-flex min-h-11 min-w-0 flex-col justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-      <span id={actionId} className="inline-flex items-center gap-1 text-sm font-medium text-primary underline underline-offset-2">
-        Importer un tarif fournisseur
-        <ArrowUpRight aria-hidden="true" className="size-4 shrink-0" />
-      </span>
-      <span id={scopeId} className="text-xs text-muted-foreground">Excel · catalogue de l’entreprise</span>
+      title="Excel · catalogue de l’entreprise" className={buttonVariants({ variant: "outline", size: "md" })}>
+      <span id={actionId}>Importer un tarif fournisseur</span>
+      <ArrowUpRight aria-hidden="true" className="size-4 shrink-0" />
+      <span id={scopeId} className="sr-only">Excel · catalogue de l’entreprise</span>
       <span id={tabId} className="sr-only">Ouvre un nouvel onglet.</span>
     </a>
   );
@@ -37,7 +36,7 @@ export function SupplierDocumentsHint({ className }: Readonly<{ className?: stri
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
       <Disclosure label="Devis et confirmations" className={className ?? "min-w-0 flex-1 basis-48 text-sm text-muted-foreground"}>
-        <p>Dans Achats, joignez le devis à la demande de matériel et la confirmation au bon de commande.</p>
+        <p>Joignez le devis à la demande de matériel et la confirmation au bon de commande.</p>
       </Disclosure>
       {role && canAddToCatalogue(role) ? <SupplierTariffImportLink /> : null}
     </div>

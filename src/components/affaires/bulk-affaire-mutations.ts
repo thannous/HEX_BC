@@ -15,7 +15,7 @@ async function postBulkAction<T>(path: string, projectIds: string[], errorMessag
 }
 
 export async function archiveAffaires(projectIds: string[], toast: Toast) {
-  const result = await postBulkAction<BulkArchiveAffairesResult>("/api/affaires/bulk-archive", projectIds, "Échec de l'archivage groupe.");
+  const result = await postBulkAction<BulkArchiveAffairesResult>("/api/affaires/bulk-archive", projectIds, "Archivage impossible. Réessayez.");
   if (result.archivedIds.length > 0 && result.failures.length === 0) {
     toast.success({
       title: `${result.archivedIds.length} affaire${result.archivedIds.length > 1 ? "s" : ""} archivée${result.archivedIds.length > 1 ? "s" : ""}`,
@@ -35,7 +35,7 @@ export async function archiveAffaires(projectIds: string[], toast: Toast) {
 }
 
 export async function deleteAffaires(projectIds: string[], toast: Toast) {
-  const result = await postBulkAction<BulkDeleteAffairesResult>("/api/affaires/bulk-delete", projectIds, "Échec de la suppression groupee.");
+  const result = await postBulkAction<BulkDeleteAffairesResult>("/api/affaires/bulk-delete", projectIds, "Suppression impossible. Réessayez.");
   if (result.deletedIds.length > 0 && result.failures.length === 0) {
     toast.success({
       title: `${result.deletedIds.length} affaire${result.deletedIds.length > 1 ? "s" : ""} supprimée${result.deletedIds.length > 1 ? "s" : ""}`,

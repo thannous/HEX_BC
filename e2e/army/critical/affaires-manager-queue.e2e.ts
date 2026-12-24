@@ -58,13 +58,13 @@ armyTest("MGRQ01 the affaires list qualifies a thirty-affaire portfolio and filt
     await browser.setViewport({ width: 1440, height: 900 });
     await app.open(`/dashboard/affaires?q=${encodeURIComponent(army.runPrefix)}`);
     const chips = screen.getByRole("group", "Filtrer par relance manager", { exact: true });
-    const followUpChip = chips.getByRole("button", `À relancer en priorité (${BARE_AFFAIRES + 1})`, { exact: true });
-    const reservesChip = chips.getByRole("button", "À revoir sous réserves (1)", { exact: true });
-    const revalidationChip = chips.getByRole("button", "À rouvrir en revalidation (1)", { exact: true });
+    const followUpChip = chips.getByRole("button", new RegExp(`^À relancer\\s*${BARE_AFFAIRES + 1}$`));
+    const reservesChip = chips.getByRole("button", /^Sous réserves\s*1$/);
+    const revalidationChip = chips.getByRole("button", /^À revalider\s*1$/);
     await expect(followUpChip).toBeEnabled();
     await expect(reservesChip).toBeEnabled();
     await expect(revalidationChip).toBeEnabled();
-    await expect(screen.getByText(/Qualification manager (indisponible|incomplète)/)).toHaveCount(0);
+    await expect(screen.getByText(/Relances (indisponibles|non calculées)/)).toHaveCount(0);
 
     const row = (name: string) => screen.getByRole("checkbox", `Sélectionner l'affaire ${name}`, { exact: true });
     for (const [chip, kept, param] of [
@@ -82,10 +82,10 @@ armyTest("MGRQ01 the affaires list qualifies a thirty-affaire portfolio and filt
     // Twenty-eight affaires to relance span two pages: narrow the portfolio to one affaire to place it exactly.
     const narrowed = (name: string) => `/dashboard/affaires?q=${encodeURIComponent(name)}&manager=follow_up`;
     await app.open(narrowed(followUp.name));
-    await expect(chips.getByRole("button", "À relancer en priorité (1)", { exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(chips.getByRole("button", /^À relancer\s*1$/)).toHaveAttribute("aria-pressed", "true");
     await expect(row(followUp.name)).toBeVisible();
     await app.open(narrowed(reserves.name));
-    await expect(chips.getByRole("button", "À relancer en priorité (0)", { exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(chips.getByRole("button", /^À relancer\s*0$/)).toHaveAttribute("aria-pressed", "true");
     await expect(reservesChip).toBeEnabled();
     await expect(row(reserves.name)).toHaveCount(0);
 

@@ -13,7 +13,7 @@ import {
   Sheet,
   SheetClose,
   SheetContent,
-  SheetDescription,
+
   SheetTitle,
 } from "@/components/ui/sheet";
 import {
@@ -30,7 +30,9 @@ import {
   type KitPriceChoice,
   type KitPriceOptions,
 } from "@/lib/estimates/kit-price-sources";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
+import { displayUnit } from "@/lib/units/display";
 import { KitPriceSourcesForm } from "@/components/estimates/KitPriceSourcesForm";
 
 type AssemblyPickerProps = {
@@ -295,9 +297,7 @@ export function AssemblyPicker({
       }
       closePicker();
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Impossible d'insérer l'ouvrage."
-      );
+      setActionError(userErrorMessage(error, "Impossible d'insérer l'ouvrage.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       if (inserted.length > 0) {
         const remaining = selectedAssemblyIds.filter((id) => !inserted.includes(id));
@@ -331,7 +331,8 @@ export function AssemblyPicker({
     } catch (error) {
       if (priceRequest.current !== request) return;
       setPriceOptionsFailed(true);
-      setActionError(`${error instanceof Error ? error.message : "Impossible de charger les prix des articles."} Réessayez pour vérifier les prix et les coefficients avant l’ajout.`);
+      const failure = userErrorMessage(error, "Impossible de charger les prix des articles.", "Connexion interrompue.");
+      setActionError(`${failure} Réessayez pour vérifier les prix avant l’ajout.`);
       return;
     } finally {
       if (priceRequest.current === request) setIsLoadingPrices(false);
@@ -368,9 +369,7 @@ export function AssemblyPicker({
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-card py-section-y">
           <div className="min-w-0">
             <SheetTitle className="text-lg font-semibold">Ajouter un ouvrage</SheetTitle>
-            <SheetDescription className="mt-1">
-              Recherchez un ou plusieurs ouvrages, vérifiez leur coût puis ajoutez-les au chiffrage.
-            </SheetDescription>
+
             <p className="mt-1 text-xs font-medium text-foreground-secondary">
               Emplacement :{" "}
               {anchorLabel ??
@@ -430,11 +429,11 @@ export function AssemblyPicker({
                         <span>
                           {assembly.itemCount} composant{assembly.itemCount > 1 ? "s" : ""}
                         </span>
-                        {assembly.unit ? <span>· {assembly.unit}</span> : null}
+                        {assembly.unit ? <span>· {displayUnit(assembly.unit)}</span> : null}
                         {assembly.directCostCents !== undefined ? (
                           <span className="tabular-nums">
                             · coût direct {formatCurrency(assembly.directCostCents)}
-                            {assembly.unit ? ` / ${assembly.unit}` : ""}
+                            {assembly.unit ? ` / ${displayUnit(assembly.unit)}` : ""}
                           </span>
                         ) : null}
                         {lineCost !== null ? <span className="tabular-nums text-warning">· lignes {formatCurrency(lineCost)}</span> : null}
@@ -464,7 +463,7 @@ export function AssemblyPicker({
             <div className="flex-1 overflow-auto p-4">
               {!selectedAssemblyId ? (
                 <p className="text-sm text-muted-foreground">
-                  Sélectionnez un ouvrage pour afficher son aperçu et son impact financier.
+                  Choisissez un ouvrage pour voir son coût.
                 </p>
               ) : !selectedDetail ? (
                 <LoadingState label="Chargement de l’aperçu…" className="justify-start py-0" />
@@ -503,28 +502,28 @@ export function AssemblyPicker({
                     aria-label="Composants de l’ouvrage"
                     tabIndex={0}
                   >
-                    <table className="data-table">
+                    <table className="register-table" data-register="atelier">
                       <thead>
                         <tr>
-                          <th>Pos.</th>
-                          <th>Désignation</th>
-                          <th>Unité</th>
-                          <th>K FO</th>
-                          <th>K MO</th>
-                          <th>Qté défaut</th>
-                          <th>Coût unitaire</th>
+                          <th scope="col">Pos.</th>
+                          <th scope="col">Désignation</th>
+                          <th scope="col">Unité</th>
+                          <th scope="col" data-figure>K FO</th>
+                          <th scope="col" data-figure>K MO</th>
+                          <th scope="col" data-figure>Qté défaut</th>
+                          <th scope="col" data-figure>Coût unitaire</th>
                         </tr>
                       </thead>
                       <tbody>
                         {selectedDetail.items.map((item) => (
                           <tr key={item.id}>
                             <td className="font-mono">{item.position}</td>
-                            <td>{item.title}</td>
-                            <td>{item.unit ?? "-"}</td>
-                            <td className="tabular-nums">{item.k_fo ?? 1}</td>
-                            <td className="tabular-nums">{item.k_mo ?? 1}</td>
-                            <td className="tabular-nums">{item.default_quantity ?? 1}</td>
-                            <td className="tabular-nums">{formatCurrency(item.unit_cost_ht_cents)}</td>
+                            <td className="min-w-48 whitespace-normal">{item.title}</td>
+                            <td>{displayUnit(item.unit) || "—"}</td>
+                            <td data-figure>{item.k_fo ?? 1}</td>
+                            <td data-figure>{item.k_mo ?? 1}</td>
+                            <td data-figure>{item.default_quantity ?? 1}</td>
+                            <td data-figure>{formatCurrency(item.unit_cost_ht_cents)}</td>
                           </tr>
                         ))}
                       </tbody>

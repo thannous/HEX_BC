@@ -15,6 +15,7 @@ import type { PlanAttempt, PlanSheetRow } from "@/lib/takeoff/plan-sheet";
 import { planSheetView, setPlanSheetView } from "@/lib/takeoff/plan-review-navigation";
 import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
 import { TakeoffJobActions, TakeoffJobResumeDetails, type ActionKind } from "./TakeoffJobActions";
+import { plural } from "@/lib/text/plural";
 
 const when = (value: string) => PARIS_SHORT_DAY_FORMAT.format(new Date(value));
 
@@ -95,7 +96,7 @@ function AttemptDetails({
           <div>
             {job.model && <p>Modèle · {job.model}</p>}
             {job.reasoningEffort && <p>Effort · {job.reasoningEffort}</p>}
-            <p>{job.itemCount} ligne(s) extraite(s)</p>
+            <p>{plural(job.itemCount, "ligne lue", "lignes lues")}</p>
             <p>Couverture DPGF · {job.coveragePercent === null ? "Non évaluée" : `${job.coveragePercent} %`}</p>
             <TakeoffJobResumeDetails job={job} />
             {(job.resume?.action === "retry_now" || job.canCancel) && (

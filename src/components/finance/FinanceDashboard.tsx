@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { saveFinance } from "@/app/dashboard/finance/actions";
 import { PageHeader } from "@/components/layout/page-header";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { examplePlan } from "@/lib/finance/example";
@@ -15,7 +16,7 @@ import { Editor } from "./Editor";
 import { Jobs } from "./Jobs";
 import { Overview } from "./Overview";
 import { Guarantees, Invoices } from "./Receivables";
-import { date, muted, tabs, type Edit, type Tab } from "./shared";
+import { date, tabs, type Edit, type Tab } from "./shared";
 
 export function FinanceDashboard({ data }: { data: FinanceData }) {
   const [live, setLive] = useState(data.initial);
@@ -28,14 +29,6 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
   const [tab, setTab] = useState<Tab>("overview");
   const [editor, setEditor] = useState<Edit | null>(null);
   const plan = example ?? live;
-  const empty =
-    !example &&
-    live &&
-    !live.jobs.length &&
-    !live.flows.length &&
-    !live.invoices.length &&
-    !live.guarantees.length &&
-    Object.entries(live.company).every(([key, value]) => key === "day" || value === null);
   const toggleExample = () => {
     setTab("overview");
     const sample = example ? null : examplePlan();
@@ -58,48 +51,40 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
     setLive(next);
   }
   const header = (
-    <>
-      <PageHeader
-        title="Finance"
-        description={
-          example
-            ? "Atelier Boréal · Données fictives au " + date(example.company.day, true) + " · Sans sauvegarde"
-            : [
-                data.name,
-                live && "Situation au " + date(live.company.day, true),
-                updated &&
-                  "Modifiée le " +
-                    new Date(updated).toLocaleString("fr-FR", {
-                      timeZone: "Europe/Paris",
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    }),
-              ]
-                .filter(Boolean)
-                .join(" · ")
-        }
-        actions={
-          <>
-            <Button variant="outline" onClick={toggleExample}>
-              {example ? "Quitter l’exemple" : "Essayer un exemple"}
-            </Button>
-            {plan && <Button onClick={() => setEditor({ kind: "company" })}>Données entreprise</Button>}
-          </>
-        }
-      />
-      <p className={muted}>
-        <strong>Version de travail.</strong> Les calculs restent à valider avant toute décision de gestion.
-      </p>
-    </>
+    <PageHeader
+      title="Finance"
+      description={
+        (example
+          ? "Atelier Boréal · Données fictives au " + date(example.company.day, true) + " · Sans sauvegarde"
+          : [
+              data.name,
+              live && "Situation au " + date(live.company.day, true),
+              updated &&
+                "Modifiée le " +
+                  new Date(updated).toLocaleString("fr-FR", {
+                    timeZone: "Europe/Paris",
+                    dateStyle: "short",
+                    timeStyle: "short",
+                  }),
+            ]
+              .filter(Boolean)
+              .join(" · ")) + " · Les calculs restent à valider avant toute décision de gestion."
+      }
+      actions={
+        <>
+          <Button variant="outline" onClick={toggleExample}>
+            {example ? "Quitter l’exemple" : "Essayer un exemple"}
+          </Button>
+          {plan && <Button onClick={() => setEditor({ kind: "company" })}>Données entreprise</Button>}
+        </>
+      }
+    />
   );
   if (!plan)
     return (
       <>
         {header}
-        <p role="alert">
-          La situation financière est indisponible. Rechargez la page pour réessayer. Aucune saisie ne sera
-          écrasée.
-        </p>
+        <Alert variant="danger">Situation financière indisponible. Rechargez la page ; vos saisies sont conservées.</Alert>
       </>
     );
   const view = {
@@ -113,7 +98,7 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
     <div className="min-w-0">
       {header}
       {numberError && !example && (
-        <p role="alert">Enregistré. Rechargez la page pour actualiser les numéros de suivi.</p>
+        <Alert variant="warning" role="alert" className="mb-4">Enregistré. Rechargez la page pour actualiser les numéros de suivi.</Alert>
       )}
       <Tabs
         key={example ? "example" : "live"}
@@ -121,22 +106,16 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
         onValueChange={(value) => setTab(value as Tab)}
         className="gap-4"
       >
-        <div className="overflow-x-auto border-b border-border pb-1">
-          <TabsList aria-label="Rubriques Finance" variant="line" className="min-h-10">
+        <div className="overflow-x-auto border-b border-border">
+          <TabsList aria-label="Rubriques Finance" variant="line">
             {Object.entries(tabs).map(([id, title]) => (
-              <TabsTrigger key={id} value={id} className="px-2 sm:px-4">
+              <TabsTrigger key={id} value={id}>
                 {title}
               </TabsTrigger>
             ))}
           </TabsList>
         </div>
         <TabsContent value="overview" className="space-y-4">
-          {empty && (
-            <p className={muted}>
-              Commencez par le solde de votre entreprise ou reprenez vos affaires dans Rentabilité. Le bouton
-              d’information détaille chaque calcul.
-            </p>
-          )}
           <Overview {...view} go={setTab} />
         </TabsContent>
         <TabsContent value="jobs" className="space-y-4">

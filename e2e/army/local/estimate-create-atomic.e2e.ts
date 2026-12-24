@@ -144,8 +144,7 @@ async function assertExports(ui: Ui, versionId: string, lines: ArmyItem[], secti
   const allFiles = async () => (await readdir(root, { recursive: true })).map((entry) => path.resolve(root, entry));
   for (const mode of ["standard", "dpgf"] as const) {
     const previous = new Set(await allFiles());
-    if (mode === "standard") await ui.screen.getByRole("button", "Exporter", { exact: true }).tap();
-    else await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+    await ui.screen.getByRole("button", "Exporter", { exact: true }).tap();
     const download = await ui.browser.waitForDownload(() => mode === "standard"
       ? ui.screen.getByRole("button", "Excel (.xlsx)", { exact: true }).tap()
       : ui.screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 });
@@ -222,7 +221,7 @@ armyTest("CA01 each API creation immediately persists exact historical totals, t
       if (phase === "reloaded") await ui.browser.reload({ timeout: 15_000 });
       await expect(ui.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
       await expect(ui.screen.getByLabel(`Quantité pour ${firstLine.title}`, { exact: true })).toBeEnabled();
-      await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+      await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
       const state = await readEstimate(ui.browser, owned.versionId);
       await recordEvidence(ui.army, `ca01-${phase}`, { state, writes, dialogs });
       expect(totals(state.version)).toEqual([71000, 14200, 85200]);

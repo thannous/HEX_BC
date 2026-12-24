@@ -21,8 +21,7 @@ export function LabFlowPoints({ reading }: { reading?: FlowReading }) {
       {warning ? <p className="my-2 text-muted-foreground">{warning}</p> : (
         <>
           <p className="my-2 text-muted-foreground">
-            Une arrivée peut indiquer un raccordement. Vérifiez le réseau, le diamètre et la hauteur sur les feuilles voisines.
-            Une traversée correspond à un seul repère.
+            Vérifiez réseau, diamètre et hauteur sur les feuilles voisines. Une traversée compte pour un seul repère.
           </p>
           <ul className="m-0 grid list-none gap-2 p-0">
             {points.map((point, index) => (

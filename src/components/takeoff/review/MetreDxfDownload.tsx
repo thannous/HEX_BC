@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { downloadBlob } from "@/lib/browser-download";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { exportMetreDxf } from "@/lib/takeoff/metre-dxf";
 
 export function MetreDxfDownload({ label, prepare }: {
@@ -26,7 +27,7 @@ export function MetreDxfDownload({ label, prepare }: {
       downloadBlob(new Blob([file.text], { type: "application/dxf" }), file.filename);
       setMessage(file.filename + (file.missing ? " · Surfaces sans contour exportable : " + file.missing : ""));
     } catch (cause) {
-      if (active.current) setMessage(cause instanceof Error ? cause.message : "L’export DXF a échoué.");
+      if (active.current) setMessage(userErrorMessage(cause, "L’export DXF a échoué."));
     } finally {
       if (active.current) setBusy(false);
     }

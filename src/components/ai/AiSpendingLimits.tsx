@@ -5,6 +5,7 @@ import { aiAccessApi, aiAccessErrorMessage } from "@/components/ai/ai-access-api
 import { PageSection } from "@/components/layout/page-section";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
@@ -62,33 +63,41 @@ export function AiSpendingLimits({ state, onSaved }: {
   }
 
   return <PageSection variant="plain" headingLevel={3} title="Plafonds de ma clé API"
-    description="Fixez en euros les plafonds de vos prochaines demandes sur cette installation. Un lot partage son plafond entre toutes ses pièces. Les traitements en cours gardent leur budget initial.">
-    <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+    description="Plafond par demande. Un lot partage le sien entre ses pièces ; les traitements en cours gardent le leur.">
+    <div className="@container">
+    <div className="grid grid-cols-2 gap-x-6 gap-y-4 @md:grid-cols-3">
       {kinds.map(kind => {
         const cents = parseCeilingCents(fields[kind]);
         const fieldId = `${id}-${kind}`;
+        // The conversion is said while an amount changes; its rate stays in the help.
+        const note = cents === null ? "Saisissez un montant positif en euros avec deux décimales au maximum."
+          : cents !== saved[kind] ? "Soit " + formatUsdCeiling(usdCentsForEuros(cents) * NANO_USD_PER_CENT) : null;
         return <div key={kind} className="min-w-0 space-y-2">
           <FieldLabel htmlFor={fieldId}>{labels[kind]}</FieldLabel>
           <div className="flex items-center gap-2">
             <Input id={fieldId} inputMode="decimal" disabled={busy || !offerId} className="w-full tabular-nums"
-              aria-invalid={cents === null} aria-describedby={fieldId + "-conversion"}
+              aria-invalid={cents === null} aria-describedby={note ? fieldId + "-conversion" : undefined}
               value={fields[kind]} onChange={event => change({ ...fields, [kind]: event.currentTarget.value })} />
             <span aria-hidden="true">€</span>
           </div>
-          <p id={fieldId + "-conversion"} className="text-xs text-muted-foreground tabular-nums">
-            {cents === null ? "Saisissez un montant positif en euros avec deux décimales au maximum."
-              : "Soit " + formatUsdCeiling(usdCentsForEuros(cents) * NANO_USD_PER_CENT)}
-          </p>
+          {note && <p id={fieldId + "-conversion"} className="text-xs text-muted-foreground tabular-nums">{note}</p>}
         </div>;
       })}
     </div>
-    <p className="mt-4 text-sm text-muted-foreground">
-      OpenAI facture en dollars US. Taux fixe de la BCE du {AI_EXCHANGE_RATE.date}, 1 € = {(AI_EXCHANGE_RATE.usdPerTenThousandEur / 10_000).toFixed(4).replace(".", ",")} $ US.
-      Le plafond est arrondi au centime inférieur. Le taux de votre banque peut différer. Pour le métré, la limite de l’entreprise reste applicable.
-    </p>
+    </div>
+    <div className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
+      <p>Pour le métré, la limite de l’entreprise reste applicable.</p>
+      <InfoPopover label="À propos de la conversion" title="Conversion en dollars">
+        <p>
+          OpenAI facture en dollars US. Taux fixe de la BCE du {AI_EXCHANGE_RATE.date}, 1 € = {(AI_EXCHANGE_RATE.usdPerTenThousandEur / 10_000).toFixed(4).replace(".", ",")} $ US.
+          Le plafond est arrondi au centime inférieur. Le taux de votre banque peut différer.
+        </p>
+      </InfoPopover>
+    </div>
     <div className="mt-4 flex flex-wrap items-center gap-4">
-      <Button type="button" disabled={!valid || !dirty || busy} loading={busy} onClick={() => void save()}>Enregistrer les plafonds</Button>
-      <Button type="button" variant="outline" disabled={busy || !offerId} onClick={() => change(valuesOf(DEFAULT_AI_CEILINGS))}>Rétablir 5 € partout</Button>
+      <Button type="button" variant="outline" disabled={!valid || !dirty || busy} loading={busy} onClick={() => void save()}>Enregistrer les plafonds</Button>
+      {kinds.some(kind => parseCeilingCents(fields[kind]) !== DEFAULT_AI_CEILINGS[kind]) &&
+        <Button type="button" variant="ghost" disabled={busy || !offerId} onClick={() => change(valuesOf(DEFAULT_AI_CEILINGS))}>Rétablir 5 € partout</Button>}
       {dirty && <Button type="button" variant="ghost" disabled={busy} onClick={() => { setDraft(null); setError(null); }}>Annuler</Button>}
       {confirmed && <span role="status" className="text-sm">Plafonds enregistrés.</span>}
       {error && <span role="alert" className="text-sm text-danger">{error}</span>}

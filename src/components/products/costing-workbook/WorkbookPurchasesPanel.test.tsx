@@ -32,7 +32,10 @@ const REPORT: CostingWorkbookPurchasesReport = {
   not_imported: [{
     sheet: "Achats", row: 3, slot: "current", reason: "supplier_not_found", article_reference: "TUB.F.20",
     supplier_label: "Négoce Ailleurs", supplier_sku: null, value: null,
-  }],
+  }, ...[4, 5, 6].map((row) => ({
+    sheet: "Achats" as const, row, slot: "current" as const, reason: "not_a_supplier" as const, article_reference: "TUB.F.20",
+    supplier_label: "1", supplier_sku: null, value: null,
+  }))],
   suppliers_to_resolve: [{ label: "Négoce Ailleurs", prices: 1, reason: "supplier_not_found", candidates: [] }],
   not_suppliers: [{ label: "1", prices: 3 }],
 };
@@ -76,7 +79,7 @@ describe("WorkbookPurchasesPanel", () => {
     expect(await screen.findByText("1 prix à importer")).toBeInTheDocument();
     expect(requests[0]).toMatchObject({ url: "/api/catalogue/workbook-import/supplier-prices", body: { purchases: PURCHASES, confirm: false, source_name: "bible-fictive.xlsm" } });
     expect(screen.getByText("1 prix arrondi au centime")).toBeInTheDocument();
-    expect(screen.getByText(/« 1 » \(3\)/)).toBeInTheDocument();
+    expect(screen.getByText("Ce libellé ne désigne pas un fournisseur · 3")).toBeInTheDocument();
     expect(screen.getByText("Fournisseur inconnu du catalogue · 1")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Créer le fournisseur Négoce Ailleurs" }));

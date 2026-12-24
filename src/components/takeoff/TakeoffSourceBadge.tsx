@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { usePopover } from "@/hooks/usePopover";
 import { readVersionZeroLineOrigin, type VersionZeroLineOrigin } from "@/lib/estimates/version-zero-utils";
+import { formatPercent } from "@/lib/format/fr";
 import { SUPPORTED_TAKEOFF_SOURCE_BADGE_PROVIDERS } from "@/lib/takeoff/source-badge";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { isRecord, toNonEmptyString } from "@/lib/value-guards";
@@ -256,7 +257,7 @@ function formatAiConfidence(application: AiStructureApplication) {
       ? Math.round(application.confidence * 100)
       : null;
   const label = application.confidenceLabel ?? "non renseignee";
-  return score !== null ? `${label} (${score}%)` : label;
+  return score !== null ? `${label} (${formatPercent(score, 0)})` : label;
 }
 
 function formatMoneyFromCents(value: number | null) {
@@ -646,8 +647,8 @@ export function TakeoffSourceBadge({
           {isAssemblyLibrary ? (
             <>
               <p className="takeoff-source-badge__title">Origine : bibliothèque d&apos;ouvrages</p>
-              <p className="text-sm text-slate-700">
-                La provenance d&apos;origine est conservée. Vérifiez la quantité et les exigences du devis actuel.
+              <p className="text-sm text-foreground-secondary">
+                Provenance d’origine conservée. Vérifiez la quantité et les exigences de ce devis.
               </p>
               <Link className="takeoff-source-badge__job-link mt-4 inline-block" href="/dashboard/estimates/assemblies">
                 Ouvrir la bibliothèque d&apos;ouvrages
@@ -656,42 +657,42 @@ export function TakeoffSourceBadge({
           ) : isAiStructure ? (
             <>
               <p className="takeoff-source-badge__title">Structure IA</p>
-              <div className="space-y-4 text-sm text-slate-700">
+              <div className="space-y-4 text-sm text-foreground-secondary">
                 {aiApplications.slice(0, 3).map((application) => (
                   <div
                     key={`${application.draftId}-${application.label}`}
-                    className="rounded-control border border-slate-200 bg-surface p-4"
+                    className="rounded-control border border-border bg-surface p-4"
                   >
-                    <p className="font-medium text-slate-900">
+                    <p className="font-medium text-foreground">
                       {application.label}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {application.hierarchyLevel
                         ? `Niveau ${application.hierarchyLevel}`
                         : "Niveau non renseigné"}{" "}
                       · {formatAiConfidence(application)} ·{" "}
                       {application.appliedAction ?? "action non renseignee"}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Genere le {formatExtractionDate(application.generatedAt)}
                     </p>
                     {application.provenance.length > 0 ? (
-                      <p className="mt-2 text-xs text-slate-600">
+                      <p className="mt-2 text-xs text-foreground-secondary">
                         Provenance: {application.provenance.join(" · ")}
                       </p>
                     ) : null}
                     {application.facts.length > 0 ? (
-                      <p className="mt-2 text-xs text-slate-600">
+                      <p className="mt-2 text-xs text-foreground-secondary">
                         Faits: {application.facts.join(" · ")}
                       </p>
                     ) : null}
                     {application.hypotheses.length > 0 ? (
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-foreground-secondary">
                         Hypothèses: {application.hypotheses.join(" · ")}
                       </p>
                     ) : null}
                     {application.inferences.length > 0 ? (
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-foreground-secondary">
                         Inferences: {application.inferences.join(" · ")}
                       </p>
                     ) : null}
@@ -702,47 +703,47 @@ export function TakeoffSourceBadge({
           ) : isGeneratedOuvrage && generatedOuvrageSnapshot ? (
             <>
               <p className="takeoff-source-badge__title">Ouvrage compose IA</p>
-              <div className="space-y-4 text-sm text-slate-700">
-                <div className="rounded-control border border-slate-200 bg-surface p-4">
-                  <p className="font-medium text-slate-900">
+              <div className="space-y-4 text-sm text-foreground-secondary">
+                <div className="rounded-control border border-border bg-surface p-4">
+                  <p className="font-medium text-foreground">
                     {generatedOuvrageSnapshot.summary.assemblyName ?? "Snapshot applique"}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Référence:{" "}
                     {generatedOuvrageSnapshot.summary.assemblyReferenceCode ??
                       NOT_AVAILABLE_LABEL}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     DS: {formatMoneyFromCents(generatedOuvrageSnapshot.summary.dsCents)} · Prix
                     cible:{" "}
                     {formatMoneyFromCents(
                       generatedOuvrageSnapshot.summary.indicativeTargetPriceCents
                     )}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Confiance:{" "}
                     {generatedOuvrageSnapshot.summary.confidence !== null
-                      ? `${Math.round(generatedOuvrageSnapshot.summary.confidence * 100)}%`
+                      ? formatPercent(generatedOuvrageSnapshot.summary.confidence * 100, 0)
                       : NOT_AVAILABLE_LABEL}
                   </p>
                   {generatedOuvrageSnapshot.summary.riskSignals.length > 0 ? (
-                    <p className="mt-2 text-xs text-slate-600">
+                    <p className="mt-2 text-xs text-foreground-secondary">
                       Risques: {generatedOuvrageSnapshot.summary.riskSignals.join(" · ")}
                     </p>
                   ) : null}
                   {generatedOuvrageSnapshot.summary.facts.length > 0 ? (
-                    <p className="mt-2 text-xs text-slate-600">
+                    <p className="mt-2 text-xs text-foreground-secondary">
                       Faits: {generatedOuvrageSnapshot.summary.facts.join(" · ")}
                     </p>
                   ) : null}
                   {generatedOuvrageSnapshot.summary.hypotheses.length > 0 ? (
-                    <p className="mt-1 text-xs text-slate-600">
+                    <p className="mt-1 text-xs text-foreground-secondary">
                       Hypothèses:{" "}
                       {generatedOuvrageSnapshot.summary.hypotheses.join(" · ")}
                     </p>
                   ) : null}
                   {generatedOuvrageSnapshot.summary.inferences.length > 0 ? (
-                    <p className="mt-1 text-xs text-slate-600">
+                    <p className="mt-1 text-xs text-foreground-secondary">
                       Inferences:{" "}
                       {generatedOuvrageSnapshot.summary.inferences.join(" · ")}
                     </p>
@@ -752,22 +753,22 @@ export function TakeoffSourceBadge({
                 {generatedOuvrageSnapshot.components.slice(0, 4).map((component) => (
                   <div
                     key={`${component.designation}-${component.costType}`}
-                    className="rounded-control border border-slate-200 bg-surface p-4"
+                    className="rounded-control border border-border bg-surface p-4"
                   >
-                    <p className="font-medium text-slate-900">
+                    <p className="font-medium text-foreground">
                       {component.designation}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {component.costType ?? "composant"} ·{" "}
                       {component.quantity ?? NOT_AVAILABLE_LABEL}{" "}
                       {component.unit ?? ""}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       PU HT: {formatMoneyFromCents(component.unitCostHtCents)} · DS:{" "}
                       {formatMoneyFromCents(component.dsCents)}
                     </p>
                     {component.sourceLabel ? (
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-foreground-secondary">
                         Provenance: {component.sourceLabel}
                       </p>
                     ) : null}
@@ -780,57 +781,57 @@ export function TakeoffSourceBadge({
               <p className="takeoff-source-badge__title">
                 {versionZeroFromBrief ? "V0 issue du brief confirmé" : "V0 matérialisée"}
               </p>
-              <div className="space-y-4 text-sm text-slate-700">
+              <div className="space-y-4 text-sm text-foreground-secondary">
                 {versionZeroApplications.slice(0, 3).map((application) => (
                   <div
                     key={application.draftId}
-                    className="rounded-control border border-slate-200 bg-surface p-4"
+                    className="rounded-control border border-border bg-surface p-4"
                   >
-                    <p className="font-medium text-slate-900">
+                    <p className="font-medium text-foreground">
                       {application.effective.title ?? lineLabel ?? "Ligne V0"}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Lot: {application.lotLabel ?? NOT_AVAILABLE_LABEL} · Revue:{" "}
                       {application.reviewStatus ?? NOT_AVAILABLE_LABEL}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Confiance:{" "}
                       {application.confidence !== null
-                        ? `${Math.round(application.confidence * 100)}%`
+                        ? formatPercent(application.confidence * 100, 0)
                         : NOT_AVAILABLE_LABEL}
                     </p>
                     {application.effective.description ? (
-                      <p className="mt-2 text-xs text-slate-600">
+                      <p className="mt-2 text-xs text-foreground-secondary">
                         Description: {application.effective.description}
                       </p>
                     ) : null}
                     {application.provenance.length > 0 ? (
-                      <p className="mt-2 text-xs text-slate-600">
+                      <p className="mt-2 text-xs text-foreground-secondary">
                         Provenance: {application.provenance.join(" · ")}
                       </p>
                     ) : null}
                     {application.facts.length > 0 ? (
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-foreground-secondary">
                         Faits: {application.facts.join(" · ")}
                       </p>
                     ) : null}
                     {application.hypotheses.length > 0 ? (
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-foreground-secondary">
                         Hypothèses: {application.hypotheses.join(" · ")}
                       </p>
                     ) : null}
                     {application.inferences.length > 0 ? (
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-foreground-secondary">
                         Inferences: {application.inferences.join(" · ")}
                       </p>
                     ) : null}
                     {application.missingSignals.length > 0 ? (
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-foreground-secondary">
                         Manquants: {application.missingSignals.join(" · ")}
                       </p>
                     ) : null}
                     {application.riskSignals.length > 0 ? (
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-foreground-secondary">
                         Risques: {application.riskSignals.join(" · ")}
                       </p>
                     ) : null}
@@ -851,7 +852,7 @@ export function TakeoffSourceBadge({
                   <dd>{sourcePageLabel}</dd>
                 </div>
                 <div className="takeoff-source-badge__meta-row">
-                  <dt>Date extraction</dt>
+                  <dt>Lue le</dt>
                   <dd>{extractedAtLabel}</dd>
                 </div>
                 <div className="takeoff-source-badge__meta-row">

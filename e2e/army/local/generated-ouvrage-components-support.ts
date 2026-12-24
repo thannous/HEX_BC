@@ -183,7 +183,7 @@ export async function componentExports(ui: Ui, p: PreparedComponents, expected: 
   const root = sdkResultsRoot(), observed = [];
   for (const mode of ["standard", "dpgf"] as const) {
     const old = new Set(await files(root));
-    if (mode === "standard") await ui.screen.getByRole("button", "Exporter", { exact: true }).click(); else await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
+    await ui.screen.getByRole("button", "Exporter", { exact: true }).click();
     const download = await ui.browser.waitForDownload(() => mode === "standard" ? ui.screen.getByRole("button", "Excel (.xlsx)", { exact: true }).click() : ui.screen.getByTestId("estimate-page-toolbar-export-dpgf-button").click(), { timeout: 60_000 });
     const returned = path.normalize(download.path); if (returned.split(path.sep).includes("..")) throw new Error("Component export escaped artifact directory.");
     const found = (await files(root)).filter((f) => !old.has(f) && (path.isAbsolute(returned) ? f === returned : f.endsWith(path.sep + returned))); expect(found).toHaveLength(1);

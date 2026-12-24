@@ -6,6 +6,7 @@ import { AlertTriangleIcon, PlusIcon, XIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import {
   PRODUCT_PACKAGING_DUPLICATE,
@@ -44,7 +45,7 @@ export const PRODUCT_PACKAGINGS_UNIT_NOTICE_ID = "product-packagings-unit-notice
 const EMPTY_ADD_DRAFT: AddDraft = { label: "", quantity: "", isUsual: false };
 /** What « usuel » drives since TI-690/TI-691 (owner, 2026-11-22). */
 const USUAL_PACKAGING_HINT =
-  "L’usuel propose d’arrondir les quantités des demandes de matériel à des conditionnements entiers et remplit le champ {conditionnement} du message aux fournisseurs.";
+  "L’usuel propose d’arrondir les quantités des demandes à des conditionnements entiers et remplit {conditionnement} dans le message aux fournisseurs.";
 const QUANTITY_REFUSAL = "La quantité doit être un nombre supérieur à zéro, avec trois décimales au plus.";
 
 /** Enter saves the row it is typed in; it must never submit the article form around it. */
@@ -296,7 +297,6 @@ export function ProductPackagings({
 
   const headingId = `${ids}-heading`;
   const hintId = `${ids}-hint`;
-  const usualHintId = `${ids}-usual-hint`;
   /** A write is on its way: the others wait. */
   const writing = busy !== null || pendingUsual !== null;
   const suggestionsId = `${ids}-suggestions`;
@@ -304,12 +304,16 @@ export function ProductPackagings({
 
   return (
     <section aria-labelledby={headingId} className="border-t border-border pt-4">
-      <h3 id={headingId} className="text-sm font-semibold text-foreground">
-        Conditionnements de vente
-      </h3>
+      <div className="flex items-center gap-2">
+        <h3 id={headingId} className="text-sm font-semibold text-foreground">
+          Conditionnements de vente
+        </h3>
+        <InfoPopover size="sm" label="À quoi sert le conditionnement usuel" title="Conditionnement usuel">
+          {USUAL_PACKAGING_HINT}
+        </InfoPopover>
+      </div>
       <p id={hintId} className="mt-1 text-xs text-muted-foreground">
-        Quantité d’unités de l’article dans un conditionnement, {unitInWords} : « Barre » et 6 pour une barre de
-        6 mètres d’un article au mètre linéaire.{canEdit ? " Chaque changement est enregistré aussitôt." : ""}
+        Quantité d’unités de l’article, par exemple « Barre » et 6 pour une barre de 6 m.{canEdit ? " Chaque changement est enregistré aussitôt." : ""}
       </p>
       {/* Always rendered once the list is read, so that the notice is announced when it appears. */}
       {canEdit ? (
@@ -335,12 +339,12 @@ export function ProductPackagings({
           {items.map((item) => (
             <li
               key={item.id}
-              className="inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-surface-subtle px-4 py-1 text-sm text-foreground"
+              className="inline-flex max-w-full items-center gap-2 rounded-tag border border-border bg-surface-subtle px-2 py-1 text-sm text-foreground"
             >
               <span className="min-w-0 break-words">{describePackaging(item, item.unit)}</span>
               {item.is_usual ? (
                 <Badge variant="info" size="sm">
-                  usuel
+                  Usuel
                 </Badge>
               ) : null}
             </li>
@@ -382,12 +386,10 @@ export function ProductPackagings({
                     onSubmit={() => void saveRow(item)}
                   />
                 </div>
-                <label className="inline-flex min-h-8 shrink-0 items-center gap-2 text-sm text-foreground-secondary">
+                <label className="inline-flex min-h-8 shrink-0 items-center gap-2 text-sm text-foreground-secondary pointer-coarse:min-h-11">
                   <input
                     type="checkbox"
-                    className="size-4 accent-primary"
                     aria-label={`Usuel : ${named}`}
-                    aria-describedby={usualHintId}
                     checked={isUsualShown(item)}
                     disabled={busy !== null}
                     onChange={(event) => void chooseUsual(item, event.target.checked)}
@@ -423,11 +425,6 @@ export function ProductPackagings({
             );
           })}
         </ul>
-      ) : null}
-      {current?.status === "ready" && items.length > 0 ? (
-        <p id={usualHintId} className="mt-2 text-xs text-muted-foreground">
-          {USUAL_PACKAGING_HINT}
-        </p>
       ) : null}
 
       {canEdit ? (
@@ -470,21 +467,14 @@ export function ProductPackagings({
                   />
                 </div>
               </div>
-              <div>
-                <label className="inline-flex items-center gap-2 text-sm text-foreground-secondary">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-primary"
-                    aria-describedby={`${usualHintId}-add`}
-                    checked={addDraft.isUsual}
-                    onChange={(event) => setAddDraft({ ...addDraft, isUsual: event.target.checked })}
-                  />
-                  Conditionnement usuel
-                </label>
-                <p id={`${usualHintId}-add`} className="mt-1 text-xs text-muted-foreground">
-                  {USUAL_PACKAGING_HINT}
-                </p>
-              </div>
+              <label className="flex w-fit items-center gap-2 text-sm text-foreground-secondary pointer-coarse:min-h-11">
+                <input
+                  type="checkbox"
+                  checked={addDraft.isUsual}
+                  onChange={(event) => setAddDraft({ ...addDraft, isUsual: event.target.checked })}
+                />
+                Conditionnement usuel
+              </label>
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
@@ -526,11 +516,6 @@ export function ProductPackagings({
               Ajouter un conditionnement
             </Button>
           )}
-          {items.length > 1 ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Un seul conditionnement est usuel : en cocher un autre lui transfère la mention.
-            </p>
-          ) : null}
         </div>
       ) : null}
 

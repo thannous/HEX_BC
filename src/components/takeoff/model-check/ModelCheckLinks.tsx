@@ -4,6 +4,8 @@ import { memo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { OneLine } from "@/components/ui/one-line";
+import { RegisterTableScroll } from "@/components/ui/register-card";
 import type { LocationLinkView, ModelLevel, PosteMatchView } from "@/lib/takeoff/model-check/model-comparison";
 import type { ModelKey } from "@/lib/takeoff/model-check/model-identity";
 
@@ -49,12 +51,11 @@ export const ModelCheckLinks = memo(function ModelCheckLinks({ keys, levels, loc
     return value === AUTO ? autoText(poste) : value === NONE ? "Non rapproché" : keyLabel.get(value) ?? "Non rapproché";
   };
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <section aria-labelledby="model-check-levels-title" className="space-y-2">
         <h4 id="model-check-levels-title" className="text-sm font-semibold">Niveaux</h4>
         {locations.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Aucun plan localisé ne porte de quantité retenue : les quantités sont comparées
-            sous « Non localisé », ou tous niveaux confondus.</p>
+          <p className="text-sm text-muted-foreground">Aucune quantité retenue n’a de niveau : comparaison sous « Non localisé » ou tous niveaux confondus.</p>
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2">
             {locations.map(({ location, auto }) => (
@@ -82,24 +83,23 @@ export const ModelCheckLinks = memo(function ModelCheckLinks({ keys, levels, loc
             </Button>
           )}
         </div>
-        <div className="overflow-x-auto rounded-control border border-border" role="region" tabIndex={0}
-          aria-labelledby="model-check-postes-title">
-          <table className="sheet-table w-full min-w-[760px] text-left text-sm">
-            <thead className="bg-surface-subtle text-xs text-muted-foreground">
+        <RegisterTableScroll label="Postes">
+          <table className="register-table" data-register="atelier">
+            <thead>
               <tr>
-                <th scope="col" className="px-cell-x py-cell-y">Poste</th>
-                <th scope="col" className="px-cell-x py-cell-y text-right">Retenu</th>
-                <th scope="col" className="px-cell-x py-cell-y">Lecture de la désignation</th>
-                <th scope="col" className="px-cell-x py-cell-y">Comparé à</th>
+                <th scope="col">Poste</th>
+                <th scope="col" data-figure>Retenu</th>
+                <th scope="col">Lecture de la désignation</th>
+                <th scope="col">Comparé à</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-subtle">
+            <tbody>
               {shown.map((poste) => (
                 <tr key={poste.itemId}>
-                  <td className="px-cell-x py-cell-y font-medium">{poste.label}</td>
-                  <td className="px-cell-x py-cell-y text-right tabular-nums">{formatModelQuantity(poste.total, poste.unit)}</td>
-                  <td className="px-cell-x py-cell-y text-xs text-muted-foreground">{verdictText(poste.verdict, poste.excluded)}</td>
-                  <td className="px-cell-x py-cell-y">
+                  <td className="w-full max-w-0 min-w-64 font-medium"><OneLine>{poste.label}</OneLine></td>
+                  <td data-figure>{formatModelQuantity(poste.total, poste.unit)}</td>
+                  <td className="text-muted-foreground">{verdictText(poste.verdict, poste.excluded)}</td>
+                  <td>
                     {editing === poste.itemId ? (
                       <NativeSelect size="sm" aria-label={`Ligne de la maquette pour ${poste.label}`} autoFocus
                         value={valueOf(posteLinks, poste.itemId)} onBlur={() => setEditing(null)}
@@ -122,7 +122,7 @@ export const ModelCheckLinks = memo(function ModelCheckLinks({ keys, levels, loc
               ))}
             </tbody>
           </table>
-        </div>
+        </RegisterTableScroll>
       </section>
     </div>
   );

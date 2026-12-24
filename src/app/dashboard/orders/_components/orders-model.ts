@@ -71,15 +71,8 @@ export const ORDER_STATUS_OPTIONS: { value: OrderStatus; label: string }[] = PUR
   label: PURCHASE_ORDER_STATUS_LABELS[value],
 }));
 
-export function statusLabel(status: OrderStatus, validationRevision?: number | null) {
-  if (status === "draft" && validationRevision) return "Validée en interne";
+export function statusLabel(status: OrderStatus) {
   return ORDER_STATUS_OPTIONS.find((option) => option.value === status)?.label ?? status;
-}
-
-/** Legacy `.status-badge` pills: kept as the shared status hook used across the app. */
-export function statusClass(status: OrderStatus) {
-  const known = ORDER_STATUS_OPTIONS.some((option) => option.value === status);
-  return `status-badge status-${known ? status : "draft"}`;
 }
 
 export function relatedName(value: PurchaseOrderListRow["suppliers"]) {
@@ -103,5 +96,5 @@ export function formatOrderDate(dateStr: string | null) {
 export function orderDestination(order: Pick<PurchaseOrderListRow, "manual_delivery" | "delivery_sites" | "project" | "project_id">) {
   if (!order.manual_delivery) return relatedName(order.delivery_sites);
   const assignment = order.project_id ? relatedName(order.project ?? null) : "Frais généraux";
-  return [assignment, order.manual_delivery.address].join(" · ");
+  return [assignment, order.manual_delivery.address].filter((part) => part !== "-").join(" · ");
 }

@@ -4,19 +4,21 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { PlanSheetRow } from "@/lib/takeoff/plan-sheet";
 
-export function PlanSheetMenu({ row, onLocate, onHistory, onRead, readLabel, handHref, handDisabled, objectsHref, send }: {
+export function PlanSheetMenu({ row, onLocate, onHistory, onRead, readLabel, handHref, onHand, handDisabled, objectsHref, send }: {
   row: PlanSheetRow;
   onLocate?: () => void;
   onHistory?: () => void;
   onRead?: () => void;
   readLabel: string;
   handHref: string | null;
+  /** The plan not opened by hand yet: asks for the confirmation, which outlives the menu. */
+  onHand?: () => void;
   handDisabled: boolean;
   /** « Compter les objets » of this plan; null where it is not offered. */
   objectsHref: string | null;
   send?: { kind: "send" | "redistribute"; open: () => void };
 }) {
-  if (!onLocate && !onHistory && !onRead && !handHref && !handDisabled && !objectsHref && !send) return null;
+  if (!onLocate && !onHistory && !onRead && !handHref && !onHand && !handDisabled && !objectsHref && !send) return null;
   const item = "min-h-9 pointer-coarse:min-h-11";
   return (
     <DropdownMenu>
@@ -33,6 +35,10 @@ export function PlanSheetMenu({ row, onLocate, onHistory, onRead, readLabel, han
         </DropdownMenuItem>}
         {handHref ? (
           <DropdownMenuItem className={item} render={<Link href={handHref} />}>
+            <Ruler aria-hidden /> Mesurer ce plan à la main
+          </DropdownMenuItem>
+        ) : onHand ? (
+          <DropdownMenuItem className={item} onSelect={onHand}>
             <Ruler aria-hidden /> Mesurer ce plan à la main
           </DropdownMenuItem>
         ) : handDisabled && (

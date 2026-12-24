@@ -288,7 +288,7 @@ function Body({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
 
 function Footer({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("mt-6 flex flex-wrap items-center justify-end gap-4", className)} {...props} />
+    <div className={cn("mt-4 flex flex-wrap items-center justify-end gap-4", className)} {...props} />
   );
 }
 

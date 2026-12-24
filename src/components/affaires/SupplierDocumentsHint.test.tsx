@@ -37,7 +37,7 @@ it.each(["admin", "engineer"] as const)("offers the supplier workbook outside th
   expect(disclosure).toHaveAttribute("aria-expanded", "false");
   expectWorkbookPreview();
   fireEvent.click(disclosure);
-  expect(screen.getByText(/joignez le devis à la demande de matériel/u)).toBeVisible();
+  expect(screen.getByText(/Joignez le devis à la demande de matériel/u)).toBeVisible();
 });
 
 it.each(["viewer", "director", null] as const)("keeps the quote instructions without offering catalogue writes for %s", role => {

@@ -28,6 +28,16 @@ describe("ChoiceChips", () => {
     expect(screen.getByRole("button", { name: "m" })).toHaveAttribute("aria-pressed", "false")
   })
 
+  it("filters a list by one view, each with its count", async () => {
+    const user = userEvent.setup()
+    const change = vi.fn()
+    render(<ChoiceChips variant="filter" label="Afficher" value="all" onValueChange={change}
+      options={[{ value: "all", label: "Tous", count: 20 }, { value: "open", label: "À relire", count: 0 }]} />)
+    expect(screen.getByRole("button", { name: "Tous 20" })).toHaveAttribute("aria-pressed", "true")
+    await user.click(screen.getByRole("button", { name: "À relire 0" }))
+    expect(change).toHaveBeenCalledWith("open")
+  })
+
   it("chooses nothing while disabled", async () => {
     const user = userEvent.setup()
     const change = vi.fn()
@@ -46,5 +56,12 @@ describe("Chip", () => {
     await user.click(screen.getByRole("group", { name: "Motif" }).querySelector("button")!)
     expect(act).toHaveBeenCalledOnce()
     expect(submit).not.toHaveBeenCalled()
+  })
+
+  it("reads its count after its label, and says it is still being counted", () => {
+    const { rerender } = render(<Chip variant="filter" count={2076} aria-pressed={false}>Brouillons</Chip>)
+    expect(screen.getByRole("button", { name: /^Brouillons 2\s076$/ })).toHaveAttribute("aria-pressed", "false")
+    rerender(<Chip variant="filter" count={null} aria-pressed>Brouillons</Chip>)
+    expect(screen.getByRole("button", { name: "Brouillons …" })).toHaveAttribute("aria-pressed", "true")
   })
 })

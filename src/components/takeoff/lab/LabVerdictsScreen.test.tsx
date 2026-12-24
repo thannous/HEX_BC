@@ -208,13 +208,15 @@ describe("LabVerdictsScreen", () => {
     expect(good).toHaveFocus();
   });
 
-  it("says what was just recorded beside the decisions, and their keys until then", async () => {
+  it("says what was just recorded beside the decisions, each decision showing its key", async () => {
     campaignMock.mockResolvedValue({ campaign: "campagne-a", elements: [element(ID_A, "Premier élément"), element(ID_A2, "Second élément")] });
     render(<LabVerdictsScreen />);
     await screen.findAllByText(/Premier élément/);
     // The line sits with the decisions' bar, where the eye is when a key is pressed.
     const besideActions = within(screen.getByRole("toolbar", { name: "Verdict" }).parentElement!);
-    expect(besideActions.getByText("B : pas bon · S : passer · G : bon · Échap : annuler le dernier verdict")).toBeVisible();
+    for (const [decision, key] of [["Pas bon", "B"], ["Passer", "S"], ["Bon", "G"], ["Annuler", "Échap"]] as const) {
+      expect(within(besideActions.getByRole("button", { name: new RegExp(`^${decision}`) })).getByText(key)).toBeInTheDocument();
+    }
 
     fireEvent.keyDown(document.body, { key: "g" });
     expect(await besideActions.findByText("Bon : verdict enregistré.")).toBeVisible();

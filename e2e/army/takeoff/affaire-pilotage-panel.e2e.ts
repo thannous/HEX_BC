@@ -1,4 +1,4 @@
-import { nativeTest as test, describe, expect, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, seedHistoricalEstimate, ensureEstimatePdfReady, type NativeUi as Page } from "./native-ui";
+import { nativeTest as test, describe, expect, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, seedEstimate, ensureEstimatePdfReady, type NativeUi as Page } from "./native-ui";
 import type { Locator } from "e2e";
 import { randomUUID } from "node:crypto";
 import { waitForHydration } from "../critical/hydration-support";
@@ -371,111 +371,6 @@ async function fetchSupplyTypeId(page: Page, versionId: string) {
   return seedOwnedSupplyType(page.army, versionId);
 }
 
-async function seedFinishLineLine(input: {
-  tenantId: string;
-  versionId: string;
-  supplyTypeId: string;
-  unitPriceHtCents?: number;
-  puHtCents?: number;
-  title?: string;
-  quantity?: number;
-}) {
-  const sb = await getAuthenticatedSupabaseClient();
-  const sectionId = randomUUID();
-  const lineId = randomUUID();
-  const quantity = input.quantity ?? 12;
-  const puHtCents = input.puHtCents ?? 0;
-  const { data: latestRootItems, error: latestRootItemsError } = await sb
-    .from("estimate_items")
-    .select("position")
-    .eq("version_id", input.versionId)
-    .is("parent_id", null)
-    .order("position", { ascending: false })
-    .limit(1);
-
-  if (latestRootItemsError) {
-    throw new Error(
-      `Load finish line root position failed: ${latestRootItemsError.message}`
-    );
-  }
-
-  const nextRootPosition = (latestRootItems?.[0]?.position ?? -1) + 1;
-
-  const { error } = await sb.from("estimate_items").insert(
-    [
-      {
-        id: sectionId,
-        tenant_id: input.tenantId,
-        version_id: input.versionId,
-        item_type: "section",
-        position: nextRootPosition,
-        title: "Section finish line",
-        description: null,
-        quantity: null,
-        unit_price_ht_cents: null,
-        tax_rate_bp: null,
-        k_fo: null,
-        h_mo: null,
-        h_mo_majoration: 1,
-        k_mo: null,
-        h_mo_atelier: null,
-        k_mo_atelier: 1,
-        labor_role_atelier_id: null,
-        h_mo_chantier: null,
-        k_mo_chantier: 1,
-        labor_role_chantier_id: null,
-        pu_ht_cents: null,
-        labor_role_id: null,
-        category_id: null,
-        supply_type_id: null,
-        selected_supplier_price_id: null,
-        line_total_ht_cents: null,
-        line_tax_cents: null,
-        line_total_ttc_cents: null,
-      },
-      {
-        id: lineId,
-        tenant_id: input.tenantId,
-        version_id: input.versionId,
-        parent_id: sectionId,
-        item_type: "line",
-        position: 1,
-        title: input.title ?? "Tube cuivre 18",
-        description: "ml",
-        quantity,
-        unit_price_ht_cents: input.unitPriceHtCents ?? 0,
-        tax_rate_bp: 2000,
-        k_fo: 1,
-        h_mo: 0,
-        h_mo_majoration: 1,
-        k_mo: 1,
-        h_mo_atelier: null,
-        k_mo_atelier: 1,
-        labor_role_atelier_id: null,
-        h_mo_chantier: null,
-        k_mo_chantier: 1,
-        labor_role_chantier_id: null,
-        pu_ht_cents: input.puHtCents ?? 0,
-        labor_role_id: null,
-        category_id: null,
-        supply_type_id: input.supplyTypeId,
-        selected_supplier_price_id: null,
-        line_total_ht_cents: puHtCents * quantity,
-        line_tax_cents: Math.round((puHtCents * quantity * 2000) / 10000),
-        line_total_ttc_cents:
-          puHtCents * quantity +
-          Math.round((puHtCents * quantity * 2000) / 10000),
-      },
-    ] as never
-  );
-
-  if (error) {
-    throw new Error(`Seed finish line estimate items failed: ${error.message}`);
-  }
-
-  return { lineId };
-}
-
 async function seedDeliverySite(input: {
   tenantId: string;
   name: string;
@@ -505,9 +400,8 @@ async function seedDeliverySite(input: {
   return { siteId };
 }
 
-async function seedSelectedSupplierPrice(input: {
+async function seedSupplierPrice(input: {
   tenantId: string;
-  lineId: string;
   supplierName: string;
   productDesignation: string;
   supplierReference: string;
@@ -572,19 +466,6 @@ async function seedSelectedSupplierPrice(input: {
     throw new Error(
       `Seed supplier price failed: ${priceError?.message ?? "missing id"}`
     );
-  }
-
-  const { error: lineError } = await sb
-    .from("estimate_items")
-    .update({
-      selected_supplier_price_id: supplierPriceId,
-      unit_price_ht_cents: input.unitPriceCents,
-      pu_ht_cents: input.unitPriceCents,
-    })
-    .eq("id", input.lineId);
-
-  if (lineError) {
-    throw new Error(`Seed estimate line supplier selection failed: ${lineError.message}`);
   }
 
   return { supplierId, productId, supplierPriceId };
@@ -685,18 +566,18 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     let pilotageSection = await openAffaireHub(page, projectId);
 
-    // Each open point of the register is its own item, the blocking one first, counted as the affaire's column counts it.
+    // Each open point of the register is its own item, the blocking ones first and the only ones marked.
     const points = pilotageSection.getByRole("region", { name: "Points à traiter", exact: true });
     // The pending brief contributes one assumption alongside the two explicitly seeded points.
     // Technical checks join the register only when the brief is confirmed.
-    await expect(points.getByText("3 décisions · 1 suivi · 1 point critique", { exact: true })).toBeVisible();
+    await expect(points.getByRole("listitem")).toHaveCount(4);
     await expect(points.getByText("Acces chantier standard", { exact: true })).toHaveCount(1);
     await expect(points.getByText("Verifier les interfaces", { exact: true })).toHaveCount(0);
     const criticalPoint = points.getByRole("listitem").filter({ hasText: "Clarifier le perimetre exact avec le client" });
     await expect(criticalPoint.getByText("Bloquant", { exact: true })).toBeVisible();
     await expect(pilotageSection.getByRole("link", { name: "Consulter le brief" })).toBeVisible();
     await expect(
-      criticalPoint.getByRole("link", { name: "Dans le registre" })
+      criticalPoint.getByRole("link", { name: "Clarifier le perimetre exact avec le client" })
     ).toHaveAttribute(
       "href",
       `/dashboard/affaires/${projectId}?registerStatus=open&registerSeverity=critical&registerFocus=${criticalEntryId}#register`
@@ -710,7 +591,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(page.locator("#brief")).toBeVisible();
 
     pilotageSection = await openAffaireHub(page, projectId);
-    await clickWithin(pilotageSection.getByRole("listitem").filter({ hasText: "Clarifier le perimetre exact avec le client" }), "link", "Dans le registre");
+    await clickWithin(pilotageSection.getByRole("listitem").filter({ hasText: "Clarifier le perimetre exact avec le client" }), "link", "Clarifier le perimetre exact avec le client");
     await expect(
       page.locator("#register").getByText("Clarifier le perimetre exact avec le client", { exact: true }).first()
     ).toBeVisible();
@@ -724,35 +605,33 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
       )
     );
     await expect(
-      page.getByRole("heading", { name: /Revue des exceptions & preuves/i })
+      page.getByRole("heading", { name: /Revue du métré/i })
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /Revoir les écarts DPGF/i })).toBeVisible();
-    // The validation mode offers the DPGF gaps once, beside its summary, and the detailed review once.
-    await expect(page.getByRole("button", { name: "Revue détaillée", exact: true })).toBeVisible();
+    // The validation mode offers the DPGF gaps once, beside its summary; the detailed review is the tab « Production ».
+    await expect(page.getByRole("tab", { name: /^Production/ })).toBeVisible();
   });
 
   test("regroupe la remise et masque les achats prématurés", async ({ ui: page }) => {
-    const { versionId, projectId } = await seedHistoricalEstimate(page, {
+    const { versionId, projectId } = await seedEstimate(page, {
       projectName: buildEstimateName("US51-FINISH"),
       title: "US-5.1 Finish line",
     });
-    const tenantId = await getTenantIdForVersion(versionId);
     const supplyTypeId = await fetchSupplyTypeId(page, versionId);
 
-    await seedFinishLineLine({
-      tenantId,
-      versionId,
-      supplyTypeId,
+    await createLineViaApi(page.browser, versionId, "Tube cuivre 18", {
+      supply_type_id: supplyTypeId, unit_code: "ml", quantity: 12, unit_price_ht_cents: 0,
     });
 
     const overview = await openAffaireHub(page, projectId);
     // The zero-total draft stays in the estimate. Sending is available for inspection in Remise.
-    await expect(overview.getByRole("link", { name: "Reprendre le devis", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ouvrir le chiffrage", exact: true })).toBeVisible();
+    await expect(overview.getByText("1 ligne", { exact: true })).toBeVisible();
     await expect(page.locator("#finish-line-output")).toHaveCount(0);
     await page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
       .getByRole("link", { name: "Remise", exact: true }).click();
     const pilotageSection = page.getByRole("region", { name: "Remise et commandes", exact: true });
-    await expect(pilotageSection.getByText("Vérifiez la validation et les points bloquants, puis préparez le PDF et l'email client.", { exact: true })).toBeVisible();
+    await expect(pilotageSection.getByRole("heading", { name: "Documents et envoi", exact: true })).toBeVisible();
     await expect(page.locator("#finish-line-output")).toHaveCount(1);
     await expect(page.locator("#finish-line-orders")).toHaveCount(0);
     await expect(pilotageSection.getByText("Finish line", { exact: true })).toHaveCount(0);
@@ -780,7 +659,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
       pilotageSection.getByText("Documents et envoi", { exact: true })
     ).toBeVisible();
     await expect(
-      pilotageSection.getByRole("button", { name: "Préparer le PDF", exact: true })
+      pilotageSection.getByRole("button", { name: "Générer le PDF", exact: true })
     ).toBeVisible();
     await expect(
       pilotageSection.getByRole("button", { name: "Préparer l'envoi" })
@@ -791,48 +670,36 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     await clickWithin(pilotageSection, "button", "Préparer l'envoi");
     await expect(
-      page.getByRole("heading", { name: /Envoyer le devis par email/i })
+      page.getByRole("heading", { name: /Envoyer le devis par e-mail/i })
     ).toBeVisible();
     await expect(page.getByLabel("Objet *")).toHaveValue(`Devis - ${page.army.runPrefix} ${projectName} V1`);
     await page.getByRole("button", { name: "Annuler" }).click();
     await expect(
-      page.getByRole("heading", { name: /Envoyer le devis par email/i })
+      page.getByRole("heading", { name: /Envoyer le devis par e-mail/i })
     ).not.toBeVisible();
   });
 
   test("prepare des brouillons commandes par fournisseur sans cacher les lignes bloquees", async ({ ui: page }) => {
-    const { versionId, projectId } = await seedHistoricalEstimate(page, {
+    const { versionId, projectId } = await seedEstimate(page, {
       projectName: buildEstimateName("US53-COMMANDES"),
       title: "US-5.3 Brouillons commandes",
     });
     const tenantId = await getTenantIdForVersion(versionId);
     const supplyTypeId = await fetchSupplyTypeId(page, versionId);
 
-    const { lineId: selectedLineId } = await seedFinishLineLine({
+    const { productId, supplierPriceId } = await seedSupplierPrice({
       tenantId,
-      versionId,
-      supplyTypeId,
-      title: "Tube cuivre 18",
-      quantity: 12,
-      unitPriceHtCents: 2_100,
-      puHtCents: 2_100,
-    });
-    await seedFinishLineLine({
-      tenantId,
-      versionId,
-      supplyTypeId,
-      title: "Ligne sans prix fournisseur",
-      quantity: 4,
-      unitPriceHtCents: 1_000,
-      puHtCents: 1_000,
-    });
-    await seedSelectedSupplierPrice({
-      tenantId,
-      lineId: selectedLineId,
       supplierName: "Best Supplier",
       productDesignation: "Tube cuivre 18",
       supplierReference: "TC18-LIVE",
       unitPriceCents: 2_100,
+    });
+    await createLineViaApi(page.browser, versionId, "Tube cuivre 18", {
+      supply_type_id: supplyTypeId, unit_code: "ml", quantity: 12, unit_price_ht_cents: 2_100,
+      product_id: productId, selected_supplier_price_id: supplierPriceId,
+    });
+    await createLineViaApi(page.browser, versionId, "Ligne sans prix fournisseur", {
+      supply_type_id: supplyTypeId, unit_code: "ml", quantity: 4, unit_price_ht_cents: 1_000,
     });
     const { siteId } = await seedDeliverySite({
       tenantId,
@@ -846,10 +713,12 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(pilotageSection).toBeVisible({ timeout: 30_000 });
 
     await expect(
-      pilotageSection.getByText("Brouillons par fournisseur, sans ressaisie")
+      pilotageSection.getByRole("heading", { name: "Préparation des achats", exact: true })
     ).toBeVisible();
     await expect(pilotageSection.getByText("À traiter avant la création")).toBeVisible();
-    await expect(pilotageSection.getByText("Brouillons proposés")).toBeVisible();
+    await expect(
+      pilotageSection.getByRole("heading", { name: "Brouillons proposés · 1 fournisseur", exact: true })
+    ).toBeVisible();
     await expect(pilotageSection.getByText("Best Supplier")).toBeVisible();
 
     await pilotageSection
@@ -861,7 +730,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(createDraft).toBeEnabled();
     await clickWithin(pilotageSection, "button", "Créer le brouillon");
 
-    await expect(pilotageSection.getByText("Brouillons créés")).toBeVisible();
+    await expect(pilotageSection.getByText(/^\d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
     await expect(
       pilotageSection.getByRole("link", { name: "Ouvrir le brouillon" })
     ).toHaveAttribute("href", /\/dashboard\/orders\/.+/);
@@ -891,16 +760,19 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await page.goto(`/dashboard/affaires/${projectId}?view=overview`, { waitUntil: "domcontentloaded" });
 
     // The study's tools stay folded under the steps, whatever the step.
-    await page.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
+    await page.getByText("Base du devis et métrés", { exact: true }).click();
     await expect(page.getByRole("region", { name: "Base du devis", exact: true })).toBeVisible();
     await expect(page.getByText("Reprise par l’ancien parcours")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Ouvrir l’ancien parcours" })).toHaveCount(0);
     // The action bar and its link to the affaire's takeoffs belong to « Chiffrage ».
     const navigation = page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true });
     await navigation.getByRole("link", { name: "Chiffrage", exact: true }).click();
-    const affaireTakeoffLink = page.getByRole("link", { name: "Ouvrir les métrés", exact: true });
+    await page.getByRole("button", { name: "Plus", exact: true }).click();
+    const affaireTakeoffLink = page.getByRole("menuitem", { name: "Ouvrir les métrés", exact: true });
     await expect(affaireTakeoffLink).toBeVisible();
     await expect(affaireTakeoffLink).toHaveAttribute("href", `/dashboard/affaires/${projectId}?view=takeoff`);
+    await page.keyboard.press("Escape");
+    await expect(affaireTakeoffLink).not.toBeVisible();
 
     // The Métrés tab keeps the affaire's navigation visible after a version has been created.
     const metres = navigation.getByRole("link", { name: "Métrés", exact: true });

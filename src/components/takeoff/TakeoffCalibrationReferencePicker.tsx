@@ -282,8 +282,8 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
       {!previewOnly && !multiplePages && <Disclosure label="Aide au pointage"
         className="px-2 text-xs data-open:basis-full" contentClassName="py-1">
         <p className="px-2 py-1 text-muted-foreground">
-          Cliquez pour pointer, glissez pour déplacer la vue. Au clavier, utilisez les flèches puis Entrée. Pour zoomer, pincez le trackpad ou utilisez Ctrl/⌘ et la molette.
-          Sélectionnez un point pour le déplacer avec les flèches ou le faire glisser. Suppr retire le point.
+          Cliquez pour pointer, glissez pour déplacer la vue. Zoom : pincez, ou Ctrl/⌘ et molette. Clavier : flèches puis Entrée.
+          Point sélectionné : flèches ou glissé pour le déplacer, Suppr pour le retirer.
         </p>
       </Disclosure>}
     </div>
@@ -343,7 +343,7 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
         </svg>}
       </button>
       {points.map((point, index) => <Button data-plan-handle="" key={index} type="button" variant="ghost" size="icon-sm" aria-label={`Point ${index + 1}`} aria-pressed={selected === index}
-        className="absolute size-8 pointer-coarse:size-11 -translate-x-1/2 -translate-y-1/2 touch-none cursor-grab rounded-full p-0 active:cursor-grabbing active:scale-100"
+        className="absolute size-8 pointer-coarse:size-11 -translate-x-1/2 -translate-y-1/2 touch-none cursor-grab rounded-full p-0 active:cursor-grabbing active:scale-100 aria-pressed:border-transparent aria-pressed:bg-transparent"
         style={{ left: point.x * scale, top: point.y * scale }} disabled={saving}
         onClick={() => setSelected(index)} onKeyDown={(event) => move(event, index)}
         onPointerDown={(event) => startDrag(event, index, point)} onPointerMove={(event) => moveDrag(event, index)}

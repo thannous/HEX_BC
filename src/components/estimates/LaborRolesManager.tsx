@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 
 type LaborRole = Database["public"]["Tables"]["labor_roles"]["Row"];
 
+const INVALID_RATE_MESSAGE = "Taux horaire invalide : deux décimales au plus.";
+
 type LaborRolesManagerProps = {
   roles: LaborRole[];
   isSaving: boolean;
@@ -65,7 +67,7 @@ export function LaborRolesManager({
     const trimmedName = newName.trim();
     const rateCents = parseEuroToCents(newRate.trim() || "0");
     if (rateCents === null || rateCents < 0) {
-      setFormError("Saisissez un taux horaire valide, avec au plus deux décimales.");
+      setFormError(INVALID_RATE_MESSAGE);
       return;
     }
 
@@ -87,7 +89,7 @@ export function LaborRolesManager({
     const trimmedName = draft.name.trim();
     const rateCents = parseEuroToCents(draft.rate.trim() || "0");
     if (rateCents === null || rateCents < 0) {
-      setFormError("Saisissez un taux horaire valide, avec au plus deux décimales.");
+      setFormError(INVALID_RATE_MESSAGE);
       return;
     }
     setFormError(null);
@@ -114,14 +116,9 @@ export function LaborRolesManager({
   return (
     <Card className="p-card">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-foreground">
-            Rôles main-d&apos;œuvre
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Gérer les rôles MO disponibles pour vos chiffrages.
-          </p>
-        </div>
+        <h2 className="min-w-0 text-lg font-semibold text-foreground">
+          Rôles main-d&apos;œuvre
+        </h2>
       </div>
 
       {error && (
@@ -130,7 +127,7 @@ export function LaborRolesManager({
         </Alert>
       )}
 
-      <div className="estimate-role-form mt-6 grid gap-4 sm:grid-cols-[1fr_180px_auto]">
+      <div className="estimate-role-form mt-4 grid gap-4 sm:grid-cols-[1fr_180px_auto]">
         <div className="flex min-w-0 flex-col gap-2">
           <FieldLabel htmlFor="new-role-name">Nom du rôle</FieldLabel>
           <Input
@@ -176,12 +173,12 @@ export function LaborRolesManager({
       )}
 
       <div
-        className="table-scroll mt-6"
+        className="table-scroll mt-4"
         role="region"
         aria-label="Rôles main-d'œuvre"
         tabIndex={0}
       >
-        <table className="data-table">
+        <table className="register-table" data-register="atelier">
           <thead>
             <tr>
               <th scope="col">Rôle</th>
@@ -253,7 +250,6 @@ export function LaborRolesManager({
                       <label className="estimate-toggle">
                         <input
                           type="checkbox"
-                          className="accent-primary"
                           checked={active}
                           aria-label={`Rôle ${role.name} actif`}
                           disabled={!canManage || isSaving || !priced}

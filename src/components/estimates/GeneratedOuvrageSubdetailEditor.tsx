@@ -13,7 +13,6 @@ import { formatCurrency, MAX_CENTS } from "@/lib/money";
 import { deriveGeneratedOuvrageLaborHours } from "@/lib/estimates/generated-ouvrage-labor-hours";
 import { toStoredEstimateNumeric } from "@/lib/estimates/stored-item-numeric";
 import { generatedOuvrageComponentContentJson, normalizeGeneratedOuvrageComponentContent } from "@/lib/estimates/generated-ouvrage-component-content";
-import { cn } from "@/lib/utils";
 
 import type {
   GeneratedOuvrageSubdetailEditorComponent,
@@ -30,6 +29,8 @@ import type {
   GeneratedOuvrageRiskSignal,
   GeneratedOuvrageSubdetailResult,
 } from "@/lib/estimates/generated-ouvrages";
+import { displayUnit } from "@/lib/units/display";
+import { plural } from "@/lib/text/plural";
 
 type GeneratedOuvrageSubdetailEditorProps = {
   candidateLabel: string;
@@ -127,10 +128,10 @@ function serializeComponents(
 }
 
 /** Risk labels are free text: wrapping pills instead of single-line badges. */
-const RISK_SIGNAL_CLASSES: Record<GeneratedOuvrageRiskSignal["severity"], string> = {
-  critical: "border-danger-border bg-danger-subtle text-danger",
-  warning: "border-warning-border bg-warning-subtle text-warning",
-  info: "border-border bg-muted text-foreground-secondary",
+const RISK_SIGNAL_VARIANTS: Record<GeneratedOuvrageRiskSignal["severity"], "danger" | "warning" | "neutral"> = {
+  critical: "danger",
+  warning: "warning",
+  info: "neutral",
 };
 
 const COST_TYPE_LABELS: Record<GeneratedOuvrageSubdetailEditorComponent["costType"], string> = {
@@ -236,7 +237,7 @@ function GeneratedOuvrageSubdetailEditorForm({
       }
       const cost = computeComponentDsCents(component);
       if (!Number.isInteger(cost) || cost < 0 || (component.status !== "rejected" && cost > MAX_CENTS)) {
-        return "Le coût calculé dépasse la limite autorisée. Corrigez le prix ou la quantité.";
+        return "Coût au-delà de la limite. Corrigez le prix ou la quantité.";
       }
       return null;
     } catch {
@@ -335,7 +336,7 @@ function GeneratedOuvrageSubdetailEditorForm({
   function numberError(component: EditableComponent, field: GeneratedOuvrageNumericField, fieldId: string) {
     const error = component.numericErrors[field];
     return error ? <p id={fieldId + "-" + field + "-error"} className="text-xs text-danger" role="alert">
-      {error}{component.status === "rejected" ? " Ce composant est écarté ; sa dernière valeur valide sera conservée." : ""}
+      {error}{component.status === "rejected" ? " Composant écarté ; sa dernière valeur valide est gardée." : ""}
     </p> : null;
   }
 
@@ -536,20 +537,19 @@ function GeneratedOuvrageSubdetailEditorForm({
           </p>
           <h4 className="mt-1 text-sm font-semibold text-foreground">{candidateLabel}</h4>
           <p className="mt-1 text-xs text-muted-foreground">
-            Validation humaine requise avant insertion. Les coûts restent indicatifs
-            tant que les hypothèses ne sont pas confirmées.
+            Coûts indicatifs tant que les hypothèses ne sont pas confirmées.
           </p>
           {reviewStateIsCurrent ? (
             <p className="mt-2 text-xs font-medium text-success">
-              Revue enregistrée. Aucun changement local depuis la validation.
+              Validation enregistrée.
             </p>
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
           <Badge variant="neutral" size="sm">
             {retainedComponents.length === components.length
-              ? `${components.length} composant(s)`
-              : `${retainedComponents.length} retenu(s) sur ${components.length}`}
+              ? plural(components.length, "composant")
+              : `${plural(retainedComponents.length, "retenu")} sur ${components.length}`}
           </Badge>
           <Badge variant="info" size="sm">
             DS {hasCostOverflow ? "à corriger" : formatCurrency(dsCents, "EUR")}
@@ -566,26 +566,24 @@ function GeneratedOuvrageSubdetailEditorForm({
 
       {laborHours === null ? (
         <p role="alert" className="mt-4 text-sm text-danger">
-          Les heures calculées dépassent la limite de stockage. Corrigez la quantité ou le rendement avant validation.
+          Heures au-delà de la limite. Corrigez la quantité ou le rendement.
         </p>
       ) : null}
 
       {hasCostOverflow ? <p role="alert" className="mt-4 text-sm text-danger">
-        Le coût ou le prix cible calculé dépasse la limite autorisée. Corrigez la composition avant validation.
+        Coût ou prix cible au-delà de la limite. Corrigez la composition.
       </p> : null}
 
       {subdetail.summary.riskSignals.length > 0 ? (
         <div className="mt-4 flex flex-wrap gap-2">
           {subdetail.summary.riskSignals.map((signal) => (
-            <span
+            <Badge
               key={`${signal.severity}-${signal.basis}-${signal.label}`}
-              className={cn(
-                "inline-flex items-center rounded-full border px-2 py-1 text-micro font-semibold",
-                RISK_SIGNAL_CLASSES[signal.severity] ?? RISK_SIGNAL_CLASSES.info
-              )}
+              variant={RISK_SIGNAL_VARIANTS[signal.severity] ?? "neutral"}
+              size="sm"
             >
               {signal.label}
-            </span>
+            </Badge>
           ))}
         </div>
       ) : null}
@@ -633,12 +631,10 @@ function GeneratedOuvrageSubdetailEditorForm({
                       {component.designation || "Composant sans désignation"}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {component.quantity} {component.unit ?? "u"} · DS{" "}
+                      {component.quantity} {displayUnit(component.unit ?? "u")} · déboursé{" "}
                       {formatCurrency(componentDsCents, "EUR")}
-                      {" · "}
-                      {component.facts.length} fait(s), {component.hypotheses.length} hypothèse(s),
-                      {" "}
-                      {component.inferences.length} inférence(s), {component.sources.length} source(s)
+                      {component.hypotheses.length > 0 && ` · ${plural(component.hypotheses.length, "hypothèse")}`}
+                      {` · ${plural(component.sources.length, "source")}`}
                     </p>
                   </div>
                 </div>
@@ -650,7 +646,7 @@ function GeneratedOuvrageSubdetailEditorForm({
               {isExpanded ? (
                 <div id={`${fieldId}-panel`}>
                   <div className="mt-4 flex flex-wrap gap-2 border-t border-border-subtle pt-4">
-                    <Button type="button" variant="secondary" size="xs" onClick={() => toggleComponent(index)}>
+                    <Button type="button" variant="outline" size="xs" onClick={() => toggleComponent(index)}>
                       {isRejected ? component.rejectedFromStatus ? "Rétablir" : "Rétablir comme saisie manuelle" : "Écarter"}
                     </Button>
                     <Button

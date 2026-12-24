@@ -55,7 +55,7 @@ describe("Gabarit de postes de l’entreprise", () => {
 
     // The administrator corrects one line, sees what publishing changes, and publishes version 2.
     await app.open("/dashboard/admin/takeoff/item-template");
-    await expect(screen.getByText("Version publiée : 1 (livrée avec l’application).", { exact: false })).toBeVisible();
+    await expect(screen.getByText("Version 1 · publiée", { exact: true })).toBeVisible();
     // A draft saved then discarded leaves nothing: the editor starts again from the published version, and the next
     // draft is saved without a reload, never refused as a stale one.
     const lavaboDetails = screen.getByRole("button", /^Discriminants et synonymes du poste lavabo : /);
@@ -65,9 +65,9 @@ describe("Gabarit de postes de l’entreprise", () => {
     await synonyms.fill("Évier provisoire, Vasque provisoire");
     await screen.getByRole("textbox", "Désignation du poste lavabo", { exact: true }).fill("Lavabo provisoire");
     await screen.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
-    await expect(screen.getByText("Brouillon enregistré (révision 1).", { exact: false })).toBeVisible();
+    await expect(screen.getByText("Brouillon enregistré.", { exact: true })).toBeVisible();
     await screen.getByRole("button", "Abandonner le brouillon", { exact: true }).click();
-    await expect(screen.getByText("Aucun brouillon enregistré.", { exact: false })).toBeVisible();
+    await expect(screen.getByRole("button", "Abandonner le brouillon", { exact: true })).toHaveCount(0);
     if (!(await synonyms.isVisible())) await lavaboDetails.click();
     await expect(synonyms).toHaveValue("Vasque, Lave-mains");
     await expect(screen.getByRole("textbox", "Désignation du poste lavabo", { exact: true })).toHaveValue("Lavabo");
@@ -78,11 +78,11 @@ describe("Gabarit de postes de l’entreprise", () => {
     await screen.getByRole("textbox", "Unité du poste eu-pvc-40", { exact: true }).fill("u");
     await expect(screen.getByRole("button", "Publier la version 2", { exact: true })).toBeDisabled();
     await screen.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
-    await expect(screen.getByText("Brouillon enregistré (révision 1).", { exact: false })).toBeVisible();
+    await expect(screen.getByText("Brouillon enregistré.", { exact: true })).toBeVisible();
     expect(await rows(`select revision, definition::text like '%Lavabo sur colonne%' as corrected
       from public.takeoff_item_template_drafts where tenant_id = '${owner.tenantId}'`)).toEqual([{ revision: 1, corrected: true }]);
     await screen.getByRole("button", "Publier la version 2", { exact: true }).click();
-    await expect(screen.getByText("Version publiée : 2.", { exact: false })).toBeVisible();
+    await expect(screen.getByText("Version 2 · publiée", { exact: true })).toBeVisible();
     expect(await rows(`select version, based_on_version, line_count from public.takeoff_item_template_versions
       where tenant_id = '${owner.tenantId}'`)).toEqual([{ version: 2, based_on_version: 1, line_count: 23 }]);
 
@@ -141,7 +141,7 @@ describe("Gabarit de postes de l’entreprise", () => {
     await screen.getByRole("textbox", "Unité du poste lavabo-2", { exact: true }).fill("u");
     await screen.getByRole("textbox", "Base de mesure du poste lavabo-2", { exact: true }).fill("Comptage des éléments distincts");
     await screen.getByRole("button", "Enregistrer le brouillon", { exact: true }).click();
-    await expect(screen.getByText("Brouillon enregistré (révision 1).", { exact: false })).toBeVisible();
+    await expect(screen.getByText("Brouillon enregistré.", { exact: true })).toBeVisible();
 
     // Another tab discards this draft and saves its own: « Publier » in this one is refused, nothing is published.
     const [draft] = await rows(`select token, definition from public.takeoff_item_template_drafts
@@ -157,7 +157,7 @@ describe("Gabarit de postes de l’entreprise", () => {
       where tenant_id = '${owner.tenantId}'`)).toEqual([{ version: 2 }]);
     await browser.reload();
     await screen.getByRole("button", "Publier la version 3", { exact: true }).click();
-    await expect(screen.getByText("Version publiée : 3.", { exact: false })).toBeVisible();
+    await expect(screen.getByText("Version 3 · publiée", { exact: true })).toBeVisible();
 
     // The affaire is asked whether the new line is the item it had, with what tells the two apart, never told.
     table = await openList(ui, existing);
@@ -380,7 +380,7 @@ describe("Gabarits personnels de postes", () => {
     await personalTemplateLink(ui, copied).click();
     await expect(designation).toHaveCount(23);
     await expect(screen.getByRole("textbox", "Désignation du poste lavabo", exact)).toHaveValue("Lavabo");
-    await screen.getByRole("link", "Retour aux gabarits", exact).click();
+    await screen.getByRole("link", "Gabarits de postes", exact).click();
 
     await browser.setViewport({ width: 390, height: 844 });
     await expect(personalTemplateLink(ui, copied)).toBeVisible();
@@ -411,7 +411,7 @@ describe("Gabarits personnels de postes", () => {
     await screen.getByRole("textbox", "Désignation du poste lavabo", exact).fill(companyDesignation);
     await screen.getByRole("button", "Enregistrer le brouillon", exact).click();
     await screen.getByRole("button", "Publier la version 2", exact).click();
-    await expect(screen.getByText("Version publiée : 2.", { exact: false })).toBeVisible();
+    await expect(screen.getByText("Version 2 · publiée", { exact: true })).toBeVisible();
 
     const author = await signUpTemplateMember(ui, admin.tenantId, "engineer", "T741V2E");
     const projectId = await affaire(admin.tenantId, author.userId, `${army.runPrefix} affaire gabarit personnel`);
@@ -493,7 +493,7 @@ describe("Gabarits personnels de postes", () => {
     await openPersonalTemplates(ui);
     await expect(personalTemplateLink(ui, savedTitle)).toHaveCount(0);
     await screen.getByRole("link", "Gérer la publication", exact).click();
-    await expect(screen.getByText("Version publiée : 2.", { exact: false })).toBeVisible();
+    await expect(screen.getByText("Version 2 · publiée", { exact: true })).toBeVisible();
     await expect(lavabo).toHaveValue(companyDesignation);
     const adminPicker = await withoutMyChoice(projectId);
     await adminPicker.getByRole("button", "Annuler", exact).click();
@@ -514,7 +514,8 @@ describe("Gabarits personnels de postes", () => {
     await openPersonalTemplates(ui);
     await personalTemplateLink(ui, savedTitle).click();
     await expect(lavabo).toHaveValue(revisedDesignation);
-    await screen.getByRole("button", "Supprimer mon gabarit", exact).click();
+    await screen.getByRole("button", "Autres actions du gabarit", exact).click();
+    await screen.getByRole("menuitem", "Supprimer mon gabarit", exact).click();
     await screen.getByRole("button", "Confirmer la suppression", exact).click();
     await expect(browser).toHaveURL(personalTemplatesUrl);
 
@@ -526,19 +527,18 @@ describe("Gabarits personnels de postes", () => {
     const spareTitle = "Raccords de chantier";
     await createSinglePostTemplate(ui, spareTitle, "Raccord union", "u");
     await waitForHydration(browser);
-    const deleteSelection = screen.getByRole("button", /^Supprimer la sélection/);
-    await expect(deleteSelection).toBeDisabled();
+    await expect(screen.getByRole("button", /^Supprimer la sélection/)).toHaveCount(0);
     await screen.getByRole("checkbox", `Sélectionner « ${otherTitle} »`, exact).check();
     await expect(screen.getByRole("button", "Supprimer la sélection (1)", exact)).toBeEnabled();
     await screen.getByRole("checkbox", "Tout sélectionner", exact).check();
     await screen.getByRole("button", "Supprimer la sélection (2)", exact).click();
-    const bulkConfirmation = screen.getByRole("region", "Confirmer la suppression des gabarits", exact);
+    const bulkConfirmation = screen.getByRole("alertdialog");
     await expect(bulkConfirmation.getByText("Supprimer tous vos gabarits personnels (2) ?", exact)).toBeVisible();
     await bulkConfirmation.getByRole("button", "Confirmer la suppression", exact).click();
     await expect(screen.getByRole("status").filter({ hasText: "2 gabarits supprimés." })).toBeVisible();
     await expect(personalTemplateLink(ui, otherTitle)).toHaveCount(0);
     await expect(personalTemplateLink(ui, spareTitle)).toHaveCount(0);
-    await expect(screen.getByText("Vous n’avez pas encore de gabarit personnel.", exact)).toBeVisible();
+    await expect(screen.getByText("Aucun gabarit personnel", exact)).toBeVisible();
     expect(await rows(`select id from public.takeoff_personal_item_templates
       where tenant_id = '${admin.tenantId}' and owner_id = '${author.userId}'`)).toEqual([]);
     table = await openTemplateDossier(ui, projectId);
@@ -632,7 +632,7 @@ describe("Gabarits personnels de postes", () => {
     await screen.getByRole("textbox", "Unité du poste lavabo", exact).fill("m");
     await screen.getByRole("button", "Enregistrer le brouillon", exact).click();
     await screen.getByRole("button", "Publier la version 2", exact).click();
-    await expect(screen.getByText("Version publiée : 2.", { exact: false })).toBeVisible();
+    await expect(screen.getByText("Version 2 · publiée", { exact: true })).toBeVisible();
 
     await browser.setViewport({ width: 1440, height: 900 });
     await openTemplateDossier(ui, projectId);
@@ -783,7 +783,7 @@ describe("Gabarits personnels de postes", () => {
     await expect(dialog.getByText("Ligne 7 : Désignation manquante.", exact)).toBeVisible();
     await expect(dialog.getByText("Ligne 10 : Même poste que la ligne 9 : regroupé.", exact)).toBeVisible();
     // The file has no column of base de mesure: each poste takes the one its unit gives, and the dialog says so.
-    await expect(dialog.getByText("4 postes lus dans 2 familles. 1 ligne en erreur non reprise. 1 doublon regroupé. Base de mesure déduite de l’unité pour 4 postes.", exact)).toBeVisible();
+    await expect(dialog.getByText("4 postes lus dans 2 familles. Base de mesure déduite de l’unité pour 4 postes.", exact)).toBeVisible();
     await dialog.getByRole("button", "Reprendre 4 postes", exact).click();
     await expect(dialog).toHaveCount(0);
 

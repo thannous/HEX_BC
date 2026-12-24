@@ -37,6 +37,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 
 import { FileTypeIcon, getFileTypeLabel } from "./FileTypeIcon";
@@ -439,7 +440,7 @@ export function DevisList({
         <CardTitle className="flex items-center gap-2 text-sm">
           <PaperclipIcon aria-hidden="true" className="size-4 text-muted-foreground" />
           Documents joints
-          <Badge variant="neutral" size="sm">{items.length}</Badge>
+          {items.length ? <Badge variant="neutral" size="sm">{items.length}</Badge> : null}
         </CardTitle>
         {canManage ? uploadAction : <Badge variant="neutral"><LockIcon aria-hidden="true" />Lecture seule</Badge>}
       </CardHeader>
@@ -452,7 +453,7 @@ export function DevisList({
         {canManage && items.length > 1 && (
           <p className="text-xs text-muted-foreground">Glissez les documents pour modifier leur ordre.</p>
         )}
-        {error ? <Alert variant="danger">{error.message}</Alert> : null}
+        {error ? <Alert variant="danger">{userErrorMessage(error, "Impossible de charger les devis.")}</Alert> : null}
         {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
 
         {isLoading && !uploader && items.length === 0 ? (

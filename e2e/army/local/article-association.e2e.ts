@@ -111,7 +111,7 @@ armyTest(
       const price = await screen.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true }).inputValue();
       expect(Math.round(Number(price.replace(/\s/g, "").replace(",", ".")) * 100)).toBe(product.unit_price_cents);
 
-      await screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+      await screen.getByRole("button", "Exporter", { exact: true }).tap();
       const download = await browser.waitForDownload(
         () => screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 }
       );

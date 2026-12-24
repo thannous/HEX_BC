@@ -30,7 +30,7 @@ it("opens the decision form with the proposed treatment selected, and prepares o
   render(<CoverageDecisionPanel requirement={requirement} proposedTreatment="priced" preview={null} disabled={false} dirty={false}
     unavailable={false} onPreview={onPreview} onDecide={onDecide} />);
   expect(screen.getByLabelText("Traitement")).toHaveValue("priced");
-  expect(screen.getByText("Traitement présélectionné par le lien d’ouverture : vérifiez les faits et confirmez-le vous-même.")).toBeVisible();
+  expect(screen.getByText("Traitement proposé par le lien : vérifiez-le avant de confirmer.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Confirmer le traitement" })).toBeDisabled();
   expect(onPreview).not.toHaveBeenCalled();
   expect(onDecide).not.toHaveBeenCalled();
@@ -96,7 +96,7 @@ describe("the requirements page", () => {
     render(<SourceCoverageWorkspace scope={scope} initialWorkspace={workspace}
       proposal={{ requirementId: requirement.id, treatment: "priced", target: { id: lineFact.itemId, title: lineFact.title, fact: lineFact } }} />);
   }
-  const notice = "Traitement présélectionné par le lien d’ouverture : vérifiez les faits et confirmez-le vous-même.";
+  const notice = "Traitement proposé par le lien : vérifiez-le avant de confirmer.";
 
   it("preselects the treatment and proposes the line on the opened requirement while it is « Non arbitré »", () => {
     renderPage(requirement);

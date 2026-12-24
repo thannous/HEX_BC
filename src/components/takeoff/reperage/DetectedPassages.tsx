@@ -464,7 +464,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
             />
           )}
           <div className="overflow-auto" hidden={shown.every(isRiser)}>
-            <table className="data-table sheet-table">
+            <table className="register-table [&_td]:whitespace-normal [&_td]:py-2 [&_td]:align-top" data-register="atelier">
               <thead>
                 <tr>
                   <th>Verticale proposée</th>
@@ -500,7 +500,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                           {offsets.length > 0 && " · " + offsetCount(offsets.length)}
                         </div>
                         {c.passages.length === 1 && (
-                          <div>Un seul niveau : repère sans tronçon, diamètre à saisir dans la rubrique.</div>
+                          <div>Un seul niveau : pas de tronçon, diamètre à saisir dans la rubrique.</div>
                         )}
                         {stale && <div>Calage modifié : relancez la détection.</div>}
                         {vertical && <div>Correspond à {name} de la rubrique</div>}
