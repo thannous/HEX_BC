@@ -92,8 +92,8 @@ describe("a new plan set", () => {
     ["its own sentence for a failure", () => actions.planSet.mockRejectedValue(masked()), "Impossible de créer le jeu de plans."],
   ])("keeps the form open and shows %s", async (_name, answer, text) => {
     answer();
-    render(<ProjectPlanCenter projectId="p" initialPlanSets={[]} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Créer mon premier jeu de plans/ }));
+    render(<ProjectPlanCenter projectId="p" projectName="Résidence fictive" initialPlanSets={[]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Créer un jeu de plans" }));
     fireEvent.change(await screen.findByLabelText("Nom du jeu"), { target: { value: "Plans fictifs" } });
     fireEvent.submit(screen.getByLabelText("Nom du jeu").closest("form")!);
     expect(await screen.findByText(text)).toBeVisible();
@@ -114,8 +114,9 @@ describe("the deletion of a plan set", () => {
   ])("shows %s", async (_name, answer, description) => {
     answer();
     vi.mocked(fetchPlanSetsForProject).mockResolvedValueOnce([planSet]);
-    render(<ProjectPlanCenter projectId={planSet.project_id} initialPlanSets={[planSet]} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Supprimer.*Plans fictifs/ }));
+    render(<ProjectPlanCenter projectId={planSet.project_id} projectName="Résidence fictive" initialPlanSets={[planSet]} />);
+    fireEvent.click(await screen.findByRole("button", { name: 'Actions du jeu "Plans fictifs"' }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Supprimer le jeu" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith({ title: "Suppression impossible", description }));
     expect(screen.queryByText(/supprimé/)).toBeNull();
   });

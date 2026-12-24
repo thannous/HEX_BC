@@ -5,7 +5,9 @@ import dynamic from "next/dynamic";
 import { FileText, Check, RotateCcw } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { RegisterCard } from "@/components/ui/register-card";
 import { Textarea } from "@/components/ui/textarea";
+import { formatDay } from "@/lib/format/fr";
 import { prepareCompanyTerms } from "./actions";
 import type { TermsSettings } from "./settings";
 
@@ -24,7 +26,7 @@ function TermsPreview({ pdf }: { pdf: string }) {
   if (!url) return null;
   return <section aria-label="Aperçu A4" className="min-w-0">
     <div className="mb-4 flex items-center justify-between gap-4">
-      <h2 className="font-semibold">Aperçu A4</h2>
+      <h2 className="text-lg font-semibold">Aperçu A4</h2>
       <a href={url} target="_blank" rel="noopener" className="text-sm text-primary underline">Ouvrir le PDF</a>
     </div>
     <div className="flex h-[min(75vh,850px)] flex-col overflow-hidden rounded-card border border-border">
@@ -81,23 +83,23 @@ export function TermsEditor({ tenantId, admin, settings }: {
   }
 
   if (!admin && !current) return <Alert>Aucune version active pour cette entreprise.</Alert>;
-  return <div className={pdf ? "grid items-start gap-6 xl:grid-cols-2" : "max-w-4xl"}>
-    <section className="min-w-0 space-y-4 rounded-card border border-border bg-surface p-card shadow-card">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 className="font-semibold">{current?.is_active
-          ? "Version " + current.version + " active depuis le " +
-              new Date(current.legal_reviewed_at).toLocaleDateString("fr-FR", { timeZone: "UTC" })
-          : "Aucune version active"}</h2>
-        <Button variant="outline" onClick={() => submit("preview")} disabled={!ready}
-          loading={pending === "preview"} leftIcon={<FileText aria-hidden="true" />}>
-          Aperçu A4
-        </Button>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {policy === "required" ? "Les CGV actives sont jointes automatiquement à tous les nouveaux devis."
-          : policy === "default" ? "Les CGV sont proposées par défaut à la préparation du PDF."
-          : "Vous pouvez joindre les CGV actives au moment de préparer le PDF."}
-        {settings.templateA && " Les préchiffrages sont exclus."} Les devis déjà émis restent inchangés.
+  return <div className={pdf ? "grid items-start gap-4 xl:grid-cols-2" : "max-w-4xl"}>
+    <RegisterCard
+      title={current?.is_active
+        ? "Version " + current.version + " active depuis le " + formatDay(current.legal_reviewed_at.slice(0, 10))
+        : "Aucune version active"}
+      actions={<Button variant="outline" onClick={() => submit("preview")} disabled={!ready}
+        loading={pending === "preview"} leftIcon={<FileText aria-hidden="true" />}>
+        Aperçu A4
+      </Button>}
+    >
+      <div className="space-y-4">
+      <p className="text-sm text-muted-foreground first-letter:uppercase">
+        {current?.is_active ? "" : "Une fois activées : "}
+        {policy === "required" ? "jointes automatiquement aux nouveaux devis."
+          : policy === "default" ? "proposées par défaut à la préparation du PDF."
+          : "au choix, à la préparation du PDF."}
+        {settings.templateA && " Hors préchiffrages."} Les devis déjà émis ne changent pas.
       </p>
       <div className="grid gap-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -108,16 +110,16 @@ export function TermsEditor({ tenantId, admin, settings }: {
           </Button>}
         </div>
         <Textarea id="terms-body" value={body} readOnly={!admin || !!pending} maxLength={12000}
-          className="h-[clamp(22rem,48vh,42rem)] resize-y [field-sizing:fixed] leading-relaxed"
+          className="h-[clamp(14rem,36vh,42rem)] resize-y [field-sizing:fixed] leading-relaxed"
           onChange={event => edit(event.currentTarget.value)} aria-describedby="terms-hint" />
         <p id="terms-hint" className="text-sm text-muted-foreground">
-          {admin ? "Séparez les articles par une ligne vide. Pour un intertitre, écrivez « 1. TITRE - Texte »."
+          {admin ? "Une ligne vide sépare les articles. Intertitre : « 1. TITRE - Texte »."
             : "Seuls les administrateurs de votre entreprise peuvent modifier les CGV."}
         </p>
       </div>
       {editable && <div className="grid gap-4 border-t border-border pt-4">
-        <label className="flex items-start gap-4 text-sm">
-          <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" checked={confirmed}
+        <label className="flex items-start gap-2 text-sm pointer-coarse:min-h-11">
+          <input type="checkbox" checked={confirmed}
             disabled={!ready} onChange={event => setConfirmed(event.currentTarget.checked)} />
           Je confirme que mon entreprise a validé ce texte pour ses devis.
         </label>
@@ -128,7 +130,8 @@ export function TermsEditor({ tenantId, admin, settings }: {
       </div>}
       {error && <Alert variant="danger">{error}</Alert>}
       {saved && <Alert variant="success">La version {current?.version} est active pour toute votre entreprise.</Alert>}
-    </section>
+      </div>
+    </RegisterCard>
     {pdf && <TermsPreview pdf={pdf} />}
   </div>;
 }

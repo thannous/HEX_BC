@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, Folder, FolderOpen, FolderPlus, ListTree, MoreHorizontal } from "lucide-react";
+import { CircleAlert, Folder, FolderOpen, FolderPlus, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
@@ -215,8 +215,7 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
             changeAll([...open]);
           }
         }} />}
-      {data.interrupted && !data.controls?.length && <p className="text-sm text-warning">Les plans interrompus restent à vérifier à la reprise.</p>}
-      {data.limited && <p className="text-sm text-warning">Aperçu partiel du plan en cours. Les autres ouvrages apparaîtront à la fin de sa lecture.</p>}
+      {data.limited && <p className="text-sm text-warning">Aperçu partiel : le reste arrive à la fin de la lecture.</p>}
       {!checksOnSheet && !!data.checks?.length && <Disclosure label="Repères à recouper entre les vues" count={data.checks.length}>
         <ul className="divide-y divide-border-subtle">
           {data.checks.map(check => <li key={check.tag} className="space-y-1 py-2 text-sm wrap-anywhere">
@@ -228,7 +227,7 @@ function Contents({ viewerKey, projectId, target, revision, folds, changeAll, ch
       {data.sections.length ? <div className="divide-y divide-border-subtle border-t border-border-subtle">
         {data.sections.map(node => <Chapter key={node.key} node={node} folds={{ ...folds, edit, save, revision: data.revision, questionKey }} live={data.live} />)}
       </div> : <p className="py-2 text-sm text-muted-foreground">
-        {data.live ? "Les premiers ouvrages apparaîtront ici au fil de la lecture des plans." : "Aucun ouvrage disponible pour cette lecture."}
+        {data.live ? "Les ouvrages apparaîtront ici pendant la lecture." : "Aucun ouvrage disponible pour cette lecture."}
       </p>}
     </>}
   </div>;
@@ -255,10 +254,9 @@ function Outline({ storage, ...props }: Props & { storage: string }) {
     open: key => expanded.has(key),
     change: (key, next) => save(true, next ? [...opened, key] : opened.filter(entry => entry !== key)),
   };
-  return <section aria-label="Structure provisoire du devis" className="min-w-0 rounded-control border border-border bg-surface px-4 py-1">
+  return <section aria-label="Structure provisoire du devis" className="min-w-0">
     <Disclosure open={shown} onOpenChange={next => save(next, opened)}
-      label={<span className="flex flex-wrap items-center gap-2 py-2">
-        <ListTree className="size-4 text-primary" aria-hidden="true" />
+      label={<span className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-foreground">Structure du devis</span>{" "}
         <Badge variant="info">Provisoire</Badge>
       </span>}>

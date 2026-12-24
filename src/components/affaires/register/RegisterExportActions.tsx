@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Download, Ellipsis } from "lucide-react";
+import { Download, Ellipsis, ShieldCheck } from "lucide-react";
 
 import { fetchAffaireRegisterReviewExportAction } from "@/app/dashboard/affaires/_actions/register";
 import { useToast } from "@/components/feedback/toast-provider";
 import { buttonVariants } from "@/components/ui/button";
-import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
+import { accepted } from "@/lib/http/action-refusal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 function downloadBlob(content: string, filename: string, type: string) {
   const blob = new Blob([content], { type });
@@ -30,11 +31,14 @@ function buildReviewNoteFilename(csvFilename: string) {
 type RegisterExportActionsProps = {
   projectId: string;
   versionId: string | null;
+  /** Leads to the estimate's checks before its remise; absent while there is none to read. */
+  onOpenChecks?: () => void;
 };
 
 export function RegisterExportActions({
   projectId,
   versionId,
+  onOpenChecks,
 }: Readonly<RegisterExportActionsProps>) {
   const toast = useToast();
   const [isExporting, setIsExporting] = useState(false);
@@ -68,7 +72,7 @@ export function RegisterExportActions({
       } catch (error) {
         toast.error({
           title: "Export impossible",
-          description: actionErrorMessage(error, "Impossible d'exporter la revue du registre."),
+          description: userErrorMessage(error, "Impossible d'exporter la revue du registre."),
         });
       } finally {
         setIsExporting(false);
@@ -79,15 +83,19 @@ export function RegisterExportActions({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className={buttonVariants({ variant: "ghost", size: "icon-lg" })}
+        className={buttonVariants({ variant: "outline", size: "icon" })}
         aria-label={isExporting ? "Export de la revue en cours" : "Actions du registre"}
         disabled={isExporting}
       >
-        <Ellipsis size={20} aria-hidden="true" />
+        <Ellipsis aria-hidden="true" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56 bg-surface text-foreground">
-        <DropdownMenuItem onSelect={handleExport} disabled={isExporting} className="min-h-11 px-4">
-          <Download size={16} aria-hidden="true" />
+      <DropdownMenuContent align="end" className="w-auto min-w-56">
+        {onOpenChecks ? <DropdownMenuItem onSelect={onOpenChecks}>
+          <ShieldCheck aria-hidden="true" />
+          Voir les contrôles du devis
+        </DropdownMenuItem> : null}
+        <DropdownMenuItem onSelect={handleExport} disabled={isExporting}>
+          <Download aria-hidden="true" />
           Exporter la revue
         </DropdownMenuItem>
       </DropdownMenuContent>

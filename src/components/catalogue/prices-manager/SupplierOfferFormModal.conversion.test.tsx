@@ -68,7 +68,7 @@ describe("SupplierOfferFormModal conversion", () => {
     await user.selectOptions(screen.getByLabelText("Unité du devis"), "");
     expect(screen.getByLabelText("Quantité par unité d'achat")).toHaveValue("");
     expect(screen.getByLabelText("Arrondi à l'unité d'achat")).toHaveValue("");
-    await user.click(screen.getByRole("button", { name: "Enregistrer l’offre" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
 
     await waitFor(() => expect(mocks.fetchApi).toHaveBeenCalled());
     const [, request] = mocks.fetchApi.mock.calls.at(-1) as [string, RequestInit];

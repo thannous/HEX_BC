@@ -6,7 +6,6 @@ import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { buttonVariants } from "@/components/ui/button";
 import { allows } from "@/lib/auth/role-policy";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
-import styles from "./AffairesList.module.css";
 
 type Props = {
   emptyVariant: "no-data" | "filtered";
@@ -23,13 +22,11 @@ export default function AffairesEmptyState({ emptyVariant, createHref, colSpan }
   const content = (
     <EmptyState
       variant={colSpan ? "plain" : "card"}
-      className={styles.empty}
       icon={firstAffaire ? <FolderIcon aria-hidden="true" /> : <SearchIcon aria-hidden="true" />}
       title={unassigned ? "Aucune affaire ne vous est affectée" : firstAffaire ? "Créez votre première affaire" : "Aucune affaire trouvée"}
-      description={unassigned ? "Pour reprendre un dossier existant, demandez à un administrateur de vous affecter le chiffrage depuis la fiche de l’affaire."
-        : firstAffaire ? "Démarrez un nouveau projet pour lancer votre premier chiffrage." : "Modifiez vos filtres ou votre recherche pour afficher des résultats."}
+      description={unassigned ? "Demandez à un administrateur de vous affecter une affaire." : undefined}
       action={canCreate && firstAffaire && createHref ? (
-        <NavigationLink href={createHref} className={buttonVariants({ variant: "outline", size: "lg" })}>
+        <NavigationLink href={createHref} className={buttonVariants({ variant: "outline" })}>
           <PlusIcon aria-hidden="true" />
           Nouvelle affaire
         </NavigationLink>

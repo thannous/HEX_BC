@@ -111,7 +111,7 @@ describe("ProductFormModal, reference of the article", () => {
 
     const reference = screen.getByLabelText("Référence", { exact: true });
     expect(reference).toHaveAttribute("readonly");
-    expect(screen.getByText(/figée après la création/)).toBeVisible();
+    expect(screen.getByText(/^Figée : devis, demandes et commandes/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Corriger la référence" })).not.toBeInTheDocument();
     await user.type(reference, "X");
     expect(reference).toHaveValue("TUB-316L-DN50-SD-E2");

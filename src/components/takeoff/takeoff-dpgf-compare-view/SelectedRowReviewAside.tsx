@@ -30,7 +30,7 @@ import {
 import {
   formatConfidence,
   formatNumber,
-  formatPercent,
+  formatSignedPercent,
   formatProofConfidence,
   getDecisionImpactText,
   measuredQuantityLabel,
@@ -137,7 +137,7 @@ export function SelectedRowReviewAside({
     return (
       <aside className="dpgf-band-review">
         <div className="dpgf-review-card">
-          <p className="review-note">Sélectionnez une ligne pour afficher les preuves, hypothèses et décisions.</p>
+          <p className="review-note">Sélectionnez une ligne pour voir ses preuves et ses décisions.</p>
         </div>
       </aside>
     );
@@ -151,7 +151,6 @@ export function SelectedRowReviewAside({
     <aside className="dpgf-band-review">
       <div className="dpgf-review-card">
         <div>
-          <p className="typo-meta">Revue détaillée</p>
           <h3>{selectedRow.line_label}</h3>
           <OneLine as="p" className="mt-1 text-xs text-muted-foreground">
             {`Position ${selectedRow.dpgf.position}${selectedRow.dpgf.source_file_name ? ` · ${selectedRow.dpgf.source_file_name}` : ""}${
@@ -185,7 +184,7 @@ export function SelectedRowReviewAside({
             unit={selectedRow.quantity_unit ?? undefined}
             note={
               <>
-                Valeur supérieure retenue. Référence DPGF et métré conservés séparément. Vérification au-delà de 1 % d’écarts cumulés sur cette ligne.
+                Valeur supérieure retenue. À vérifier au-delà de 1 % d’écarts cumulés sur cette ligne.
                 {selectedRow.composition ? " La ligne somme les métrés qu’elle garde : l’écart se lit sur ce total." : ""}
                 {roundingNote ? ` ${roundingNote}` : ""}
               </>
@@ -197,7 +196,7 @@ export function SelectedRowReviewAside({
               { term: "Métré", value: measuredQuantityLabel(selectedRow) },
               {
                 term: "Écart",
-                value: selectedRow.delta_absolute === null ? "—" : `${formatNumber(selectedRow.delta_absolute)} · ${formatPercent(selectedRow.delta_percent)}`,
+                value: selectedRow.delta_absolute === null ? "—" : `${formatNumber(selectedRow.delta_absolute)} · ${formatSignedPercent(selectedRow.delta_percent)}`,
               },
             ]}
           />
@@ -208,7 +207,7 @@ export function SelectedRowReviewAside({
           <SubTitle>Rapprochement</SubTitle>
           <DefinitionList
             items={[
-              { term: "Matching", value: `${Math.round(selectedRow.matching_score * 100)} %` },
+              { term: "Correspondance", value: `${Math.round(selectedRow.matching_score * 100)} %` },
               // The journey reads the matching mode as written here (« Mode: manual »).
               { term: "Liens", value: `Mode: ${selectedRow.matched_by ?? "aucun"}`, mono: false },
               {
@@ -219,9 +218,9 @@ export function SelectedRowReviewAside({
               { term: "Confiance globale", value: formatConfidence(selectedRow.confidence_score), mono: false },
             ]}
           />
-          <p className="typo-meta mt-4">Items de métré reliés</p>
+          <p className="typo-meta mt-4">Lignes du métré reliées</p>
           {linkedItems.length === 0 ? (
-            <p className="review-note mt-1">Aucun item de métré relié</p>
+            <p className="review-note mt-1">Aucune ligne reliée</p>
           ) : (
             <ul className="mt-1 grid gap-1 text-sm">
               {linkedItems.map((item) => (
@@ -246,14 +245,8 @@ export function SelectedRowReviewAside({
               ? `${RISK_SEVERITY_LABELS[selectedRow.risk.severity]} · ${selectedRow.risk.score}/100`
               : "Aucun signal spécifique sur cette ligne"}
           </p>
-          <p className="review-note">
-            {selectedRow.risk?.causes.length
-              ? selectedRow.risk.causes.join(" · ")
-              : "Le radar complet reste visible dans la file À traiter."}
-          </p>
-          {selectedLineRiskItems.length === 0 ? (
-            <p className="review-note mt-2">Aucun signal de risque persistant sur cette ligne.</p>
-          ) : (
+          {selectedRow.risk?.causes.length ? <p className="review-note">{selectedRow.risk.causes.join(" · ")}</p> : null}
+          {selectedLineRiskItems.length === 0 ? null : (
             <div className="dpgf-entries mt-4">
               {selectedLineRiskItems.map((item) => (
                 <article key={item.alert_id} className="grid gap-2">
@@ -342,8 +335,7 @@ export function SelectedRowReviewAside({
 
         <div className="grid gap-4">
           <div>
-            <h4 className="review-subtitle">Traçabilité persistée</h4>
-            <p className="review-note">Provenance détaillée, historique et remplacements de preuves.</p>
+            <h4 className="review-subtitle">Traçabilité</h4>
             <div className="review-actions mt-2">
               <Button
                 type="button"
@@ -374,7 +366,7 @@ export function SelectedRowReviewAside({
           <div>
             <SubTitle>Arbitrage humain</SubTitle>
             <p className="review-note">
-              Contrôle recommandé avant application ; cet avertissement de quantité ne bloque pas la poursuite.
+              Contrôle recommandé ; l’envoi reste possible.
             </p>
             <Button type="button" size="sm" variant="outline" className="mt-2"
               disabled={draftNotice?.kind === "unlisted"} onClick={onOpenManualLinkModal}>
@@ -435,12 +427,9 @@ export function SelectedRowReviewAside({
             />
           </div>
 
-          <div className="grid gap-2">
-            <Button type="button" size="lg" variant="outline" className="justify-self-start" loading={decisionSaving} onClick={onDecisionSave}>
-              Enregistrer la décision
-            </Button>
-            <p className="review-note">Provenance visible, confiance explicite, aucune application silencieuse.</p>
-          </div>
+          <Button type="button" size="lg" variant="outline" className="justify-self-start" loading={decisionSaving} onClick={onDecisionSave}>
+            Enregistrer la décision
+          </Button>
         </div>
       </div>
     </aside>

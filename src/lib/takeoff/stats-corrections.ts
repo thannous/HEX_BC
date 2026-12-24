@@ -8,7 +8,7 @@ export type TakeoffMetricsAuditLogRow = {
 };
 
 export const PILOT_SATISFACTION_DEFINITION =
-  "Proxy calculé sur les dossiers exploitables validés rapidement ou sans retouche explicite.";
+  "Dossiers validés vite ou sans retouche.";
 
 export const PILOT_GO_NO_GO_MAX_AVG_COST_CENTS = 1_000;
 export const PILOT_GO_NO_GO_MAX_AVG_DURATION_MS = 600_000;

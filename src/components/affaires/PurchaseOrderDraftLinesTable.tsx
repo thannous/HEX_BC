@@ -1,5 +1,8 @@
+import { RegisterTableScroll } from "@/components/ui/register-card";
 import type { EstimatePurchaseOrderDraftPreparation } from "@/lib/estimates/purchase-order-draft-contracts";
+import { formatPercent, QUANTITY_FORMAT } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
+import { displayUnit } from "@/lib/units/display";
 
 type PurchaseOrderDraftLinesTableProps = Pick<
   EstimatePurchaseOrderDraftPreparation["groups"][number],
@@ -11,77 +14,42 @@ export function PurchaseOrderDraftLinesTable({
   lines,
 }: PurchaseOrderDraftLinesTableProps) {
   return (
-    <div className="mt-4 overflow-x-auto">
-      <table className="sheet-table w-full text-left text-sm text-muted-foreground">
-        <caption className="sr-only">
-          Lignes à relire pour {supplierName}
-        </caption>
+    <RegisterTableScroll label={`Lignes à relire pour ${supplierName}`} className="mt-4">
+      <table className="register-table" data-register="atelier">
+        <caption className="sr-only">Lignes à relire pour {supplierName}</caption>
         <thead>
-          <tr className="border-b border-border">
-            <th scope="col" className="px-cell-x py-cell-y">
-              Ligne
-            </th>
-            <th scope="col" className="px-cell-x py-cell-y">
-              Quantité
-            </th>
-            <th scope="col" className="px-cell-x py-cell-y">
-              Coût unitaire HT
-            </th>
-            <th scope="col" className="px-cell-x py-cell-y">
-              HT
-            </th>
-            <th scope="col" className="px-cell-x py-cell-y">
-              TVA
-            </th>
-            <th scope="col" className="px-cell-x py-cell-y">
-              TTC
-            </th>
+          <tr>
+            <th scope="col">Ligne</th>
+            <th scope="col" data-figure>Quantité</th>
+            <th scope="col" data-figure>Coût unitaire HT</th>
+            <th scope="col" data-figure>HT</th>
+            <th scope="col" data-figure>TVA</th>
+            <th scope="col" data-figure>TTC</th>
           </tr>
         </thead>
         <tbody>
           {lines.map((line) => (
-            <tr
-              key={line.itemId}
-              className="border-b border-border last:border-0"
-            >
-              <th
-                scope="row"
-                className="px-cell-x py-cell-y font-medium text-foreground"
-              >
+            <tr key={line.itemId}>
+              <th scope="row" className="py-1 whitespace-normal">
                 {line.itemTitle}
                 {line.supplierReference ? (
-                  <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                    Réf. {line.supplierReference}
-                  </span>
+                  <span className="block text-xs font-normal text-muted-foreground">Réf. {line.supplierReference}</span>
                 ) : null}
               </th>
-              <td className="whitespace-nowrap px-cell-x py-cell-y">
-                <span>
-                  {line.orderedQuantity} {line.orderedUnit}
-                </span>
+              <td data-figure className="py-1">
+                {QUANTITY_FORMAT.format(line.orderedQuantity)} {line.orderedUnit}
                 {line.orderedUnit !== line.unit ? (
-                  <span className="mt-1 block text-xs">
-                    soit {line.quantity} {line.unit} au devis
-                  </span>
+                  <span className="block text-xs text-muted-foreground">soit {QUANTITY_FORMAT.format(line.quantity)} {displayUnit(line.unit)} au devis</span>
                 ) : null}
               </td>
-              <td className="whitespace-nowrap px-cell-x py-cell-y">
-                {formatEUR(line.orderedUnitPriceHtCents)}
-              </td>
-              <td className="whitespace-nowrap px-cell-x py-cell-y">
-                {formatEUR(line.lineTotalHtCents)}
-              </td>
-              <td className="whitespace-nowrap px-cell-x py-cell-y">
-                {formatEUR(line.lineTaxCents)} (
-                {line.taxRateBp / 100} %)
-              </td>
-              <td className="whitespace-nowrap px-cell-x py-cell-y">
-                {formatEUR(line.lineTotalTtcCents)}
-              </td>
+              <td data-figure>{formatEUR(line.orderedUnitPriceHtCents)}</td>
+              <td data-figure>{formatEUR(line.lineTotalHtCents)}</td>
+              <td data-figure>{formatEUR(line.lineTaxCents)} ({formatPercent(line.taxRateBp / 100, 2)})</td>
+              <td data-figure>{formatEUR(line.lineTotalTtcCents)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </RegisterTableScroll>
   );
 }

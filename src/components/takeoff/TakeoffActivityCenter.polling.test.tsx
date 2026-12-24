@@ -214,7 +214,7 @@ describe("TakeoffActivityCenter polling", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(16_500); });
     expect(currentReads()).toBe(1);
     const clock = new Intl.DateTimeFormat("fr-FR", { timeStyle: "medium", timeZone: "Europe/Paris" });
-    expect(screen.getByTestId("takeoff-request-freshness")).toHaveTextContent(`état de ${clock.format(new Date(markerChecks.at(-1)!))}`);
+    expect(screen.getByTestId("takeoff-request-freshness")).toHaveTextContent(`État de ${clock.format(new Date(markerChecks.at(-1)!))}`);
   });
 
   // Codex review: an analysis without a request reported to the estimate moves the marker but not the light read's

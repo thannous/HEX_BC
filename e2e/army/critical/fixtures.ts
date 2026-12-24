@@ -419,7 +419,7 @@ export async function showEstimateColumn(screen: Screen, label: string) {
 
 // Line autosave is debounced for 60 s (AUTOSAVE_DEBOUNCE_MS). A journey that does not test
 // that cadence flushes its buffered line edits with Ctrl+S, the editor's manual save, and
-// still proves persistence with waitForAutoSave: same API predicate, same "Sauvegardé" or
+// still proves persistence with waitForAutoSave: same API predicate, same "Enregistré" or
 // "À jour" toolbar state. The shortcut does nothing without buffered edits or while the
 // draft lock is pending ("Connexion…"), so first wait until the toolbar reports buffered
 // edits ("En attente") or a save in flight. If it were still ignored, the 60 s autosave
@@ -457,5 +457,5 @@ export async function expectEditorSavedByShortcut(ui: Pick<Ui, "screen" | "brows
   await expect.poll(async () => {
     await saveEditorNowIfPending(ui);
     return ui.screen.getByTestId("estimate-page-toolbar-autosave-status").textContent();
-  }, { timeout, intervals: [500] }).toMatch(/^(À jour|Sauvegardé)$/);
+  }, { timeout, intervals: [500] }).toMatch(/^(À jour|Enregistré)$/);
 }

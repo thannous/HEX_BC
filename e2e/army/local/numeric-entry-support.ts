@@ -212,7 +212,7 @@ export async function reuseNumeric(c: NumericContext, versionId: string, project
   assertNumericReuse(c, reused, ordinaryRows, assembly.id);
   await expect(dialog).toHaveCount(0);
   const autosave = ui.screen.getByTestId("estimate-page-toolbar-autosave-status");
-  await expect(autosave).toHaveText(/^(À jour|Sauvegardé)$/);
+  await expect(autosave).toHaveText(/^(À jour|Enregistré)$/);
   const ready = await readEstimate(ui.browser, versionId);
   await numericWitness(c, "reuse-ready", c.oracle, { versionId, statusText: await autosave.textContent(), estimate: ready });
   expect(ready).toEqual(reused.estimate);
@@ -264,7 +264,7 @@ async function numericProvenanceUi(c: NumericContext, versionId: string) {
     expect(truthTitle).toContain("La provenance d'origine ne mesure pas la confiance dans la quantité du devis actuel."); expect(truthTitle).not.toMatch(/\d+\s*%/);
     const badge = menu.getByRole("button", "Afficher la provenance de la bibliothèque", { exact: true }); await expect(badge).toBeVisible(); await expect(badge).toContainText(/bibliothèque/i); await badge.click();
     const tooltip = c.ui.screen.getByRole("tooltip").filter({ hasText: "Origine : bibliothèque d'ouvrages" });
-    await expect(tooltip).toBeVisible(); await expect(tooltip).toContainText("La provenance d'origine est conservée. Vérifiez la quantité et les exigences du devis actuel.");
+    await expect(tooltip).toBeVisible(); await expect(tooltip).toContainText("Provenance d’origine conservée. Vérifiez la quantité et les exigences de ce devis.");
     const link = tooltip.getByRole("link", "Ouvrir la bibliothèque d'ouvrages", { exact: true }); await expect(link).toHaveAttribute("href", "/dashboard/estimates/assemblies");
     observations.push({ lineId: line.id, truthText: truthLabel.text, truthLabel, truthTitle, popoverText: await tooltip.textContent(), href: await link.getAttribute("href") });
     await c.ui.browser.keyboard.press("Escape"); await expect(tooltip).toHaveCount(0); await row.getByTestId("estimate-line-more-trigger").click(); await expect(menu).toHaveCount(0);
@@ -281,7 +281,7 @@ async function numericExports(c: NumericContext, versionId: string, target: "pri
   expect(amounts(api.version)).toEqual(c.oracle.totals);
   for (const mode of ["standard", "dpgf"] as const) {
     const old = new Set(await files(root));
-    if (mode === "standard") await c.ui.screen.getByRole("button", "Exporter", { exact: true }).click(); else await c.ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
+    await c.ui.screen.getByRole("button", "Exporter", { exact: true }).click();
     const download = await c.ui.browser.waitForDownload(() => mode === "standard" ? c.ui.screen.getByRole("button", "Excel (.xlsx)", { exact: true }).click()
       : c.ui.screen.getByTestId("estimate-page-toolbar-export-dpgf-button").click(), { timeout: 60000 });
     const returned = path.normalize(download.path); if (returned.split(path.sep).includes("..")) throw new Error("Numeric export escaped artifacts.");

@@ -63,7 +63,7 @@ armyTest(
     await expect(imposed).not.toHaveAttribute("aria-invalid", "true");
     await finalise.click();
     await expect(browser).toHaveURL("/dashboard/estimates/" + ids.versionId + "/synthese");
-    await screen.getByRole("link", "Retour au chiffrage").click();
+    await screen.getByRole("link", "Éditer", { exact: true }).click();
     await expect(grid).toBeVisible();
     await browser.reload();
     await expect(grid).toBeVisible();
@@ -242,7 +242,7 @@ armyTest(
     await screen.getByRole("button", "Enregistrer le paramétrage", { exact: true }).click();
     const propagation = screen.getByTestId("estimate-v3-tax-propagation-dialog");
     await expect(propagation).toBeVisible();
-    await propagation.getByRole("button", "Non", { exact: true }).click();
+    await propagation.getByRole("button", "Nouvelles lignes seulement", { exact: true }).click();
     await expect.poll(async () => (await readEstimate(browser, ids.versionId)).version.tax_rate_bp).toBe(550);
     expect((await lineOf())?.tax_rate_bp).toBe(2000);
     if (!await tax.isVisible()) {
@@ -344,7 +344,7 @@ armyTest("NUMNAV01 invalid estimate numbers release focus without saving and rec
     await saveLineEditsWithShortcut(ui, draft.versionId, title, army);
     await expect.poll(async () => { const saved = await savedLine(); return [saved.unit_price_ht_cents, saved.k_fo]; })
       .toEqual([8025, 1.5]);
-    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
     for (const [field, label] of [[price, priceLabel], [coefficient, coefficientLabel]] as const) {
       await field.fill("invalid");
       await field.press("Escape");

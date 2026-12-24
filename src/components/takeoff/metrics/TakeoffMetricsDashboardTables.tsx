@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPercent } from "@/lib/format/fr";
 import type {
   TakeoffCorrectionMetricsByLevel,
   TakeoffCorrectionMetricsEventCount,
@@ -8,7 +9,7 @@ import type {
   TakeoffMetricsRecentJob,
   TakeoffRuleForcingMetrics,
 } from "@/lib/takeoff/types";
-import { TAKEOFF_RULE_FORCING_GUIDE, TAKEOFF_RULE_FORCING_RATE_NOTE } from "@/lib/takeoff/metrics-types";
+import { TAKEOFF_RULE_FORCING_RATE_NOTE } from "@/lib/takeoff/metrics-types";
 import type { TakeoffPilotWeeklySnapshot } from "@/lib/takeoff/pilot-metrics";
 
 import { Badge, type BadgeProps } from "@/components/ui/badge";
@@ -18,10 +19,9 @@ import {
   formatConfidence,
   formatCostCents,
   formatDate,
-  formatDecimal,
+  formatUpToDecimals,
   formatDurationMs,
   formatNumber,
-  formatPercent,
 } from "./takeoff-metrics-formatters";
 
 // Each table sits flush in a register card (RegisterCard flush): the first column stays in view when the table
@@ -72,11 +72,11 @@ export function ErrorsTable({ errors }: { errors: TakeoffMetricsErrorEntry[] }) 
 
 export function RecentJobsTable({ jobs }: { jobs: TakeoffMetricsRecentJob[] }) {
   if (jobs.length === 0) {
-    return <RegisterCardNote>Aucune extraction sur la période.</RegisterCardNote>;
+    return <RegisterCardNote>Aucune analyse sur la période.</RegisterCardNote>;
   }
 
   return (
-    <RegisterTableScroll label="Tableau des extractions récentes">
+    <RegisterTableScroll label="Tableau des analyses récentes">
       <table className="register-table min-w-[40rem]" data-register="synthese">
         <thead>
           <tr>
@@ -85,7 +85,7 @@ export function RecentJobsTable({ jobs }: { jobs: TakeoffMetricsRecentJob[] }) {
             <th scope="col">Modèle</th>
             <th scope="col" data-figure>Durée</th>
             <th scope="col" data-figure>Coût</th>
-            <th scope="col" data-figure>Score extraction</th>
+            <th scope="col" data-figure>Score</th>
             <th scope="col" data-figure>Date</th>
           </tr>
         </thead>
@@ -94,7 +94,7 @@ export function RecentJobsTable({ jobs }: { jobs: TakeoffMetricsRecentJob[] }) {
             <tr key={job.id}>
               <td data-sticky="start"><StatusBadge status={job.status} /></td>
               <td className="typo-data">{job.level}</td>
-              <td className="typo-data text-muted-foreground">{job.model ?? "-"}</td>
+              <td className="typo-data text-muted-foreground">{job.model ?? "—"}</td>
               <td data-figure>{formatDurationMs(job.durationMs)}</td>
               <td data-figure>{formatCostCents(job.costCents)}</td>
               <td data-figure className={job.confidence == null ? "text-muted-foreground" : undefined}>
@@ -121,10 +121,10 @@ export function CostByLevelTable({ data }: { data: TakeoffMetricsCostByLevel[] }
           <tr>
             <th scope="col" data-sticky="start">Niveau</th>
             <th scope="col" data-figure>Coût</th>
-            <th scope="col" data-figure>Extractions</th>
+            <th scope="col" data-figure>Analyses</th>
             <th scope="col" data-figure>Durée moy.</th>
             <th scope="col" data-figure>Taux d’échec</th>
-            <th scope="col" data-figure>Lignes/extraction</th>
+            <th scope="col" data-figure>Lignes / analyse</th>
           </tr>
         </thead>
         <tbody>
@@ -134,8 +134,8 @@ export function CostByLevelTable({ data }: { data: TakeoffMetricsCostByLevel[] }
               <td data-figure>{formatCostCents(entry.totalCostCents)}</td>
               <td data-figure>{entry.jobCount}</td>
               <td data-figure>{formatDurationMs(entry.avgDurationMs)}</td>
-              <td data-figure>{formatPercent(entry.failureRate)} %</td>
-              <td data-figure>{formatDecimal(entry.avgItemsPerJob)}</td>
+              <td data-figure>{formatPercent(entry.failureRate)}</td>
+              <td data-figure>{formatUpToDecimals(entry.avgItemsPerJob)}</td>
             </tr>
           ))}
         </tbody>
@@ -150,7 +150,7 @@ export function CorrectionEventsTable({
   events: TakeoffCorrectionMetricsEventCount[];
 }) {
   if (events.length === 0) {
-    return <RegisterCardNote>Aucune correction explicite enregistrée sur la période.</RegisterCardNote>;
+    return <RegisterCardNote>Aucune correction sur la période.</RegisterCardNote>;
   }
 
   return (
@@ -181,11 +181,11 @@ export function CorrectionByLevelTable({
   rows: TakeoffCorrectionMetricsByLevel[];
 }) {
   if (rows.length === 0) {
-    return <RegisterCardNote>Aucun dossier exploitable pour la lecture métier.</RegisterCardNote>;
+    return <RegisterCardNote>Aucun dossier exploitable.</RegisterCardNote>;
   }
 
   return (
-    <RegisterTableScroll label="Tableau de la lecture métier par niveau">
+    <RegisterTableScroll label="Tableau des corrections par niveau">
       <table className="register-table" data-register="synthese">
         <thead>
           <tr>
@@ -193,8 +193,8 @@ export function CorrectionByLevelTable({
             <th scope="col" data-figure>Dossiers corrigés</th>
             <th scope="col" data-figure>Validation rapide</th>
             <th scope="col" data-figure>Sans retouche</th>
-            <th scope="col" data-figure>Taux correction</th>
-            <th scope="col" data-figure>Taux validation rapide</th>
+            <th scope="col" data-figure>Taux de correction</th>
+            <th scope="col" data-figure>Taux de validation rapide</th>
           </tr>
         </thead>
         <tbody>
@@ -204,8 +204,8 @@ export function CorrectionByLevelTable({
               <td data-figure>{formatNumber(row.correctedJobs)}</td>
               <td data-figure>{formatNumber(row.quicklyValidatedJobs)}</td>
               <td data-figure>{formatNumber(row.untouchedSuccessfulJobs)}</td>
-              <td data-figure>{formatPercent(row.correctionRate)} %</td>
-              <td data-figure>{formatPercent(row.quickValidationRate)} %</td>
+              <td data-figure>{formatPercent(row.correctionRate)}</td>
+              <td data-figure>{formatPercent(row.quickValidationRate)}</td>
             </tr>
           ))}
         </tbody>
@@ -216,10 +216,12 @@ export function CorrectionByLevelTable({
 
 /** TI-686 D10 (H19): per rule, the false positives declared at forcing over the applied lines it fails. */
 export function RuleForcingTable({ data }: { data: TakeoffRuleForcingMetrics }) {
+  if (data.forcedLines === 0) {
+    return <RegisterCardNote>Aucune ligne forcée sur la période.</RegisterCardNote>;
+  }
+
   return (
     <div>
-      <p className="max-w-4xl px-6 pb-4 text-sm text-muted-foreground">{TAKEOFF_RULE_FORCING_GUIDE}</p>
-      {data.forcedLines === 0 ? <RegisterCardNote>Aucune ligne forcée sur la période.</RegisterCardNote> : null}
       <RegisterTableScroll label="Tableau des forçages par règle">
         <table className="register-table min-w-[40rem]" data-register="synthese">
           <thead>
@@ -227,7 +229,7 @@ export function RuleForcingTable({ data }: { data: TakeoffRuleForcingMetrics }) 
               <th scope="col" data-sticky="start">Règle</th>
               <th scope="col" data-figure>Lignes en échec appliquées</th>
               <th scope="col" data-figure>Forcées</th>
-              <th scope="col" data-figure>Faux positifs déclarés au forçage</th>
+              <th scope="col" data-figure>Faux positifs</th>
               <th scope="col" data-figure>Taux observé (n/N)</th>
             </tr>
           </thead>
@@ -242,8 +244,8 @@ export function RuleForcingTable({ data }: { data: TakeoffRuleForcingMetrics }) 
                   {!row.canBlock
                     ? "Sans objet"
                     : row.falsePositiveRate === null
-                      ? "-"
-                      : `${formatPercent(row.falsePositiveRate)} % (${formatNumber(row.falsePositiveLines)}/${formatNumber(row.failedLines)})`}
+                      ? "—"
+                      : `${formatPercent(row.falsePositiveRate)} (${formatNumber(row.falsePositiveLines)}/${formatNumber(row.failedLines)})`}
                 </td>
               </tr>
             ))}
@@ -263,11 +265,11 @@ export function PilotWeeklyTable({
   rows: TakeoffPilotWeeklySnapshot[];
 }) {
   if (rows.length === 0) {
-    return <RegisterCardNote>Aucune semaine pilote disponible.</RegisterCardNote>;
+    return <RegisterCardNote>Aucune semaine mesurée.</RegisterCardNote>;
   }
 
   return (
-    <RegisterTableScroll label="Tableau du suivi hebdo pilote">
+    <RegisterTableScroll label="Tableau du suivi par semaine">
       <table className="register-table min-w-[40rem]" data-register="synthese">
         <thead>
           <tr>
@@ -275,7 +277,7 @@ export function PilotWeeklyTable({
             <th scope="col" data-figure>Volume</th>
             <th scope="col" data-figure>Coût moyen</th>
             <th scope="col" data-figure>Temps moyen</th>
-            <th scope="col" data-figure>Taux correction</th>
+            <th scope="col" data-figure>Taux de correction</th>
             <th scope="col" data-figure>Satisfaction</th>
           </tr>
         </thead>
@@ -286,8 +288,8 @@ export function PilotWeeklyTable({
               <td data-figure>{formatNumber(row.totalJobs)}</td>
               <td data-figure>{formatCostCents(row.avgCostCentsPerJob)}</td>
               <td data-figure>{formatDurationMs(row.avgDurationMs)}</td>
-              <td data-figure>{formatPercent(row.correctionRate)} %</td>
-              <td data-figure>{formatPercent(row.satisfactionRate)} %</td>
+              <td data-figure>{formatPercent(row.correctionRate)}</td>
+              <td data-figure>{formatPercent(row.satisfactionRate)}</td>
             </tr>
           ))}
         </tbody>

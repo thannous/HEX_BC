@@ -6,6 +6,7 @@ import { Check, Pencil, ShoppingCart } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { effectiveLineMaterial } from "@/lib/material-requests/alerts";
 import { MATERIAL_REQUEST_IMPUTATION_LABELS } from "@/lib/material-requests/contracts";
 import { cn } from "@/lib/utils";
@@ -155,15 +156,15 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
       </div>
       {/* A line says its purchase order once it has one: « not yet » is every line's case until then. */}
       {ordered && mark ? (
-        <div className={cn("col-span-full min-w-0 text-xs sheet:[grid-column:3/-1] sheet:row-start-2 sheet:pb-2", CELL_PAD)}>
+        <div className={cn("mr-line-note col-span-full min-w-0 text-xs sheet:[grid-column:3/-1] sheet:row-start-2 sheet:pb-2", CELL_PAD)}>
           {ordered.can_open ? (
             <Link href={purchaseOrderHref(ordered.purchase_order_id)} className="inline-flex items-start gap-1 text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"><ShoppingCart aria-hidden="true" className="size-4 shrink-0" />{mark}</Link>
           ) : <span className="text-muted-foreground">{mark}</span>}
         </div>
       ) : null}
-      {error ? <p role="alert" className={cn("col-span-full text-sm text-danger sheet:[grid-column:3/-1] sheet:row-start-3 sheet:pb-2", CELL_PAD)}>{error}</p> : null}
+      {error ? <p role="alert" className={cn("mr-line-error col-span-full text-sm text-danger sheet:[grid-column:3/-1] sheet:row-start-3 sheet:pb-2", CELL_PAD)}>{error}</p> : null}
       {opened ? (
-        <div id={detailsId} hidden={!inspected} className={cn("col-span-full mt-2 min-w-0 border-t border-border pt-4 sheet:mt-0 sheet:row-start-4", LINE_BAND)}>
+        <div id={detailsId} hidden={!inspected} className={cn("mr-line-details col-span-full mt-2 min-w-0 border-t border-border pt-4 sheet:mt-0 sheet:row-start-4", LINE_BAND)}>
           <MaterialRequestLineInspector {...props} />
         </div>
       ) : null}
@@ -175,14 +176,12 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
 function MaterialRequestLineInspector(props: WorkbenchProps) {
   const { numbered, uiText } = useLineLabels(props.line.position);
   const { line, article, request, canWrite } = props;
-  const material = effectiveLineMaterial(line, { ...request, material_confirmed: request.material_confirmed && line.imputation === "project" });
   const ownSupplier = supplierName(props.supplierOptions, line.supplier_id);
   const inheritedSupplier = supplierFromRequest(request, props.supplierOptions);
+  // The row above already says the quantity, the size and the material.
   const values = [
     ["Article lié", line.product_id ? article ? article.reference ?? "Sans référence" : "Article rattaché" : "Non rattaché"],
     ["Libellé (source)", line.original_text ?? "Ligne ajoutée à la main"],
-    ["Quantité", line.quantity === null ? "Non renseignée" : `${formatQuantity(line.quantity)} ${line.unit ?? ""}`],
-    ["Dimension / matière", [line.dimension && line.dimension !== "-" ? line.dimension : line.no_dimension ? "Sans dimension" : null, material.material && material.material !== "-" ? `${material.material}${material.source === "presumed" ? " (demande)" : ""}` : null].filter(Boolean).join(" · ") || "Non renseignées"],
     ...(line.product_match && MATCH_LABELS[line.product_match] ? [["Rattachement", MATCH_LABELS[line.product_match]]] : []),
     ...(line.material_precision ? [["Précision / norme", line.material_precision]] : []),
     ...(line.reference ? [["Référence écrite", line.reference]] : []),
@@ -204,11 +203,11 @@ function MaterialRequestLineInspector(props: WorkbenchProps) {
           onChooseTypeSupplier={props.onChooseTypeSupplier} onSave={props.onSave} onRetain={props.onRetainSupplier} onCreateSupplier={props.onCreateSupplier} />
         <dl className="text-sm"><div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4"><dt className="text-muted-foreground">Imputation</dt><dd className="font-medium">{MATERIAL_REQUEST_IMPUTATION_LABELS[line.imputation]}{line.overhead_category ? ` · ${line.overhead_category}` : ""}</dd></div></dl>
         {article && canWrite && (!article.material?.trim() || !article.dimensions?.trim()) ? <div className="rounded-control bg-primary/5 p-4"><IncompleteArticle article={article} canEditCatalogue={props.canEditCatalogue} /></div> : null}
-        {canWrite ? <details><summary role="button" className="cursor-pointer rounded-control border border-border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">Actions sur la ligne</summary><div className="mt-4 space-y-4">
+        {canWrite ? <Disclosure label="Actions sur la ligne">
         <MaterialRequestArticleCell compact line={line} article={article} canWrite={canWrite} canEditCatalogue={props.canEditCatalogue}
           proposals={props.proposals} change={props.change} notice={props.articleNotice} conflict={props.articleConflict}
           onLink={props.onLinkArticle} onUnlink={props.onUnlinkArticle} onOpenPanel={props.onOpenArticles} onRetryProposals={props.onRetryProposals} />
-        </div></details> : null}
+        </Disclosure> : null}
       </div>
     </aside>
   );

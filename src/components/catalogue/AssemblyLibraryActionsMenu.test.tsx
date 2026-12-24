@@ -24,18 +24,18 @@ describe("AssemblyLibraryActionsMenu", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<AssemblyLibraryActionsMenu search=" kit démo " />);
 
-    await user.click(screen.getByRole("button", { name: "Ouvrir les actions des ouvrages" }));
+    await user.click(screen.getByRole("button", { name: "Plus · Actions des ouvrages" }));
     let menu = within(await screen.findByRole("menu"));
     expect(menu.getByRole("menuitem", { name: "Télécharger le modèle vide" })).toBeInTheDocument();
     await user.click(menu.getByRole("menuitem", { name: "Exporter vers Excel" }));
     expect(fetchMock).toHaveBeenCalledWith("/api/catalogue/mergeone-workbook?scope=kits&search=kit+d%C3%A9mo", { credentials: "same-origin" });
 
-    await user.click(screen.getByRole("button", { name: "Ouvrir les actions des ouvrages" }));
+    await user.click(screen.getByRole("button", { name: "Plus · Actions des ouvrages" }));
     menu = within(await screen.findByRole("menu"));
     await user.click(menu.getByRole("menuitem", { name: "Importer depuis Excel" }));
     expect(await screen.findByRole("dialog", { name: "Importer des ouvrages depuis Excel" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Ouvrir les actions des ouvrages" }));
+    await user.click(screen.getByRole("button", { name: "Plus · Actions des ouvrages" }));
     menu = within(await screen.findByRole("menu"));
     await user.click(menu.getByRole("menuitem", { name: "Historique des imports" }));
     expect(await screen.findByRole("dialog", { name: "Historique des imports" })).toBeInTheDocument();

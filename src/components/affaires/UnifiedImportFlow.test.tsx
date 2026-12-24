@@ -321,7 +321,7 @@ describe("UnifiedImportFlow", () => {
     render(<UnifiedImportFlow projectId="22" takeoffEnabled existingPlanCount={1} registerExit={exit} onComplete={complete} />);
     await screen.findByRole("button", { name: /Suivant : Aperçu/i });
     await advanceToConfirmation(user);
-    expect(screen.queryByText("Reprise du métré")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Reprise du métré/)).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: /Créer le chiffrage/i }));
     expect(await screen.findByText(/5 quantités importées · 5 prix à compléter/)).toBeVisible();
     expect(screen.getByText(/1 plan au dossier/)).toBeVisible();
@@ -478,7 +478,7 @@ describe("UnifiedImportFlow", () => {
       expect(screen.getByRole("button", { name: /Suivant : Aperçu/i })).toBeInTheDocument();
     });
     await user.click(screen.getByRole("button", { name: /Suivant : Aperçu/i }));
-    expect(await screen.findByText("223 ligne(s) « Non chiffrée »")).toBeInTheDocument();
+    expect(await screen.findByText("223 lignes « Non chiffrée »")).toBeInTheDocument();
     expect(screen.getByText(/Les lignes sans PU de vente imposé seront créées « Non chiffrée », jamais à 0 €\./u)).toBeInTheDocument();
     expect(screen.queryByText(/ligne\(s\) à 0 €/u)).not.toBeInTheDocument();
 

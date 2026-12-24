@@ -10,7 +10,7 @@ import type { AddressNavigationMember } from "@/components/shell/page-navigation
 import type { AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 import {
   AFFAIRE_NAVIGATION_LABEL, AFFAIRE_PURCHASING, AFFAIRE_SECTIONS, affaireNavigationRoute, affaireNavigationScope,
-  affairePurchasingHref, affaireSectionHref, affaireShowsTakeoff, type AffaireNavigationRoute,
+  affairePurchasingHref, affairePurchasingLabel, affaireSectionHref, affaireShowsTakeoff, type AffaireNavigationRoute,
 } from "@/lib/affaires/sections";
 import { takeoffMayBeEnabled, useTakeoffEnabled } from "@/hooks/useTakeoffEnabled";
 import { isPlanViewerRoute } from "@/lib/navigation/dashboard-navigation-mode";
@@ -106,7 +106,7 @@ export function affairePageNavigation({ route, showTakeoff, criticalCount, docum
       })),
       {
         id: AFFAIRE_PURCHASING.id,
-        label: estimating ? "Consultations" : AFFAIRE_PURCHASING.label,
+        label: affairePurchasingLabel(estimating),
         icon: estimating ? <MessagesSquare aria-hidden="true" strokeWidth={1.75} /> : <AFFAIRE_PURCHASING.icon aria-hidden="true" strokeWidth={1.75} />,
         href: affairePurchasingHref(projectId, estimating),
         submenu: estimating,
@@ -187,6 +187,22 @@ function AffairePagesSectionsOf({ route, estimating }: { route: AffaireNavigatio
 /** A row of the affaire's sections directly under a page's head: the hub's (with its section switch) or another page's. */
 export function AffaireSectionsUnderHead({ navigation }: { navigation: PageNavigation }) {
   return <div className="affaire-pages-sections"><AffaireSectionRow navigation={navigation} /></div>;
+}
+
+/**
+ * The documents' own page stands at the hub's address without the hub, which would register its sections: they are given
+ * here to the shell with what the hub's own list says (the pieces, the current version, the estimating phase).
+ */
+export function AffaireDocumentsNavigation({ projectId, documentCount, versionNumber, estimating }: {
+  projectId: string; documentCount: number; versionNumber: number | null; estimating: boolean;
+}) {
+  const route = useMemo<AffaireNavigationRoute>(() => (
+    { projectId: projectId.toLowerCase(), onHub: true, current: "dossier", currentIsPage: false }), [projectId]);
+  const showTakeoff = useMemberShowsTakeoff(route);
+  const criticalCount = useRememberedAffaireCriticalCount(route.projectId);
+  usePageNavigation(useMemo(() => affairePageNavigation({ route, showTakeoff, criticalCount, documentCount, versionNumber, estimating }),
+    [route, showTakeoff, criticalCount, documentCount, versionNumber, estimating]));
+  return null;
 }
 
 /**

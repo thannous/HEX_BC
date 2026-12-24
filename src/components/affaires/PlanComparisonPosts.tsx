@@ -13,8 +13,9 @@ import { downloadBlob } from "@/lib/browser-download";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { parseQuantity } from "@/lib/numeric-input/parsers";
+import { displayUnit } from "@/lib/units/display";
 
-const quantityText = (value: number | null, unit: string) => value === null ? "—" : `${QUANTITY_FORMAT.format(value)} ${unit}`;
+const quantityText = (value: number | null, unit: string) => value === null ? "—" : `${QUANTITY_FORMAT.format(value)} ${displayUnit(unit)}`;
 const signedMoney = (cents: number, currency: SupportedEstimateCurrency) =>
   (cents > 0 ? "+" : "") + formatCurrency(cents, currency);
 const decisions = { pending: "À vérifier", retained: "Retenu", excluded: "Écarté" } as const;
@@ -107,7 +108,7 @@ function PostForm({ lines, proof, currentProof, label, rows, newPost, onRow, onC
       <label className="grid gap-1 text-sm font-medium">Libellé<Input name="title" defaultValue={newPost?.title} maxLength={180} required /></label>
       <label className="grid gap-1 text-sm font-medium">Unité<Input name="unit" defaultValue={newPost?.unit} maxLength={24} required /></label>
     </div> : null}
-    <label className="grid max-w-xs gap-1 text-sm font-medium">Quantité révisée{line ? ` (${line.unit})` : ""}
+    <label className="grid max-w-xs gap-1 text-sm font-medium">Quantité révisée{line ? ` (${displayUnit(line.unit)})` : ""}
       <Input ref={quantityRef} name="quantity" defaultValue={newPost?.quantity} inputMode="decimal" maxLength={17} required />
     </label>
     {line ? <p className="text-sm text-muted-foreground">Quantité du devis accepté · {quantityText(line.quantity, line.unit)}</p> : null}
@@ -183,7 +184,7 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div>
         <h2 id="plan-comparison-posts" className="text-lg font-semibold">Plus et moins par poste</h2>
-        <p className="text-sm text-muted-foreground" aria-live="polite">{totals.review} à vérifier · {totals.unpriced} à chiffrer</p>
+        <p className="text-sm text-muted-foreground" aria-live="polite">{rows.length > 0 && <>{totals.review} à vérifier · {totals.unpriced} à chiffrer</>}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {!readOnly && proof && !form ? <Button variant="outline" onClick={() => openForm(proof)}><Plus aria-hidden="true" />Relever un écart</Button> : null}
@@ -230,7 +231,7 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
           })}</tbody>
         </table>
       </div>
-    ) : <p className="text-sm text-muted-foreground">{proof && !readOnly ? "Relevez un écart sur les pages confirmées." : "Aucun écart relevé."}</p>}
+    ) : <p className="text-sm text-muted-foreground">Aucun écart relevé.</p>}
     <dl className="grid grid-cols-3 gap-4 rounded-card border bg-muted/40 p-4" aria-live="polite">
       {([
         ["Plus-values retenues", totals.plus], ["Moins-values retenues", totals.minus], ["Solde HT retenu", totals.net],

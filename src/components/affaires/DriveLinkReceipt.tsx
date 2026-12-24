@@ -23,8 +23,8 @@ export function DriveLinkReceipt({ results, busy, onRetry, onMore }: {
       <div role="status">
         <h3 className="font-semibold">{title}</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          {plural(linked, "lien enregistré", "liens enregistrés")} · {existing} déjà en place · {failed} en échec
-          {unknown > 0 && ` · ${unknown} à vérifier`}
+          {[linked > 0 && plural(linked, "lien enregistré", "liens enregistrés"), existing > 0 && `${existing} déjà en place`,
+            failed > 0 && `${failed} en échec`, unknown > 0 && `${unknown} à vérifier`].filter(Boolean).join(" · ")}
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -40,7 +40,6 @@ export function DriveLinkReceipt({ results, busy, onRetry, onMore }: {
           </li>
         ))}
       </ul>
-      {linked > 0 && <p className="text-xs text-muted-foreground">Dans le dossier, lancez le classement des nouvelles pièces. Vérifiez et confirmez le DPGF avant de créer les lignes de chiffrage.</p>}
     </section>
   );
 }

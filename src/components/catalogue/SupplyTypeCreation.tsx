@@ -8,6 +8,7 @@ import { fetchApi } from "@/components/catalogue/api";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 
 /** A supply type of the tenant, as `POST /api/catalogue/supply-types` returns it. */
@@ -61,7 +62,7 @@ export function useSupplyTypeCreation({
       setName("");
       setOpen(false);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Création de la famille impossible.");
+      setError(userErrorMessage(failure, "Création de la famille impossible."));
     } finally {
       setBusy(false);
     }

@@ -8,6 +8,7 @@ import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { TaskDialogContent, TaskReason } from "@/components/ui/task-dialog";
 import { fetchEstimateItemsForVersion, type EstimateItem } from "@/lib/estimates/editor-read-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   checkApplyGuard,
   DEFAULT_LOW_CONFIDENCE_THRESHOLD,
@@ -204,11 +205,7 @@ function TakeoffApplyScreen({
         }));
       } catch (error) {
         if (!active) return;
-        setSectionsError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de charger les sections du devis."
-        );
+        setSectionsError(userErrorMessage(error, "Impossible de charger les sections du devis."));
       } finally {
         if (active) setIsLoadingSections(false);
       }
@@ -320,8 +317,8 @@ function TakeoffApplyScreen({
   // reassurance give way to one).
   const note: ReactNode = isSubmitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
     : nothingRetained ? <TaskReason kind="blocking">Aucune ligne retenue à envoyer : réintégrez au moins une ligne dans la revue.</TaskReason>
-      : !previewData ? (preview.error || sectionsError ? <TaskReason kind="blocking">L’aperçu d’impact n’a pas pu être calculé.</TaskReason>
-        : "Calcul de l’aperçu d’impact…")
+      // A failed reading and one awaited are said in the body, with their way out.
+      : !previewData ? null
         : mergeWouldOverwrite ? <TaskReason kind="blocking">La fusion écraserait des lignes de cette section : choisissez-en une autre.</TaskReason>
           : !pagesReady ? <TaskReason kind="proposed">Décidez des pages déjà au devis avant l’envoi.</TaskReason>
             : guardBlocking ? <TaskReason kind="blocking">Des lignes sont bloquées par les contrôles.</TaskReason>
@@ -354,7 +351,6 @@ function TakeoffApplyScreen({
           previewData={generation ? previewData : null}
           previewError={generation ? preview.error : null}
           isLoadingPreview={!!generation && preview.loading}
-          sourceFileName={sourceFileName}
           targetVersionLabel={targetVersionLabel}
           targetSectionLabel={selectedSectionLabel}
           isSubmitting={isSubmitting}

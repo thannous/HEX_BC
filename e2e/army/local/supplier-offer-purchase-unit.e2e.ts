@@ -87,13 +87,15 @@ armyTest("PU01 the offer form declares a bar of 3 m rounded up to whole bars", o
   const offerList = screen.getByRole("region", "Prix fournisseurs", { exact: true });
   await expect(offerList.getByText(products.p4.designation, { exact: true })).toBeVisible({ timeout: 30_000 });
   // The comfortable rows show the purchase unit conversion under the price (the compact rows keep it in its title).
-  await screen.getByRole("radio", "Confortable", { exact: true }).click();
+  await screen.getByRole("button", "Affichage", { exact: true }).click();
+  await screen.getByRole("menuitemradio", "Confortable", { exact: true }).click();
+  await browser.keyboard.press("Escape");
   await offerList.getByRole("button", /^Actions pour le tarif /).first().tap();
   await screen.getByRole("menuitem", "Modifier le tarif", { exact: true }).click();
   await screen.getByLabel("Unité du devis", { exact: true }).selectOption({ value: "ml" });
   await screen.getByLabel("Quantité par unité d'achat", { exact: true }).fill("3");
   await screen.getByLabel("Arrondi à l'unité d'achat", { exact: true }).selectOption({ value: "ceil" });
-  await screen.getByRole("button", "Enregistrer l’offre", { exact: true }).tap();
+  await screen.getByRole("button", "Enregistrer", { exact: true }).tap();
   await expect(offerList.getByText("3 ml par barre", { exact: false }).first()).toBeVisible({ timeout: 30_000 });
   const saved = await priceItem(browser, fixture, offers.p4Bar.id);
   await recordEvidence(army, "pu01-offer", saved);
@@ -172,7 +174,7 @@ armyTest("PU04 a converted offer is applied from the article sheet, the purchase
     await expect(browser.locator("#finish-line-orders")).toHaveCount(0);
     await screen.getByRole("link", "Préparer les achats de cette version", { exact: true }).tap();
     const convertedLine = browser.locator("#finish-line-orders tr").filter({ hasText: lines.puUiConverted.title });
-    await expect(convertedLine.getByText("10 barre", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(convertedLine.getByRole("cell", "10 barre soit 30 ml au devis", { exact: true })).toBeVisible({ timeout: 60_000 });
     // fr-FR separators (U+202F, U+00A0) match \s.
     await expect(convertedLine).toContainText(/262,45\s€/);
   });

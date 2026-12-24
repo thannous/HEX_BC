@@ -4,6 +4,7 @@ import {
   instantiateEstimateFromTemplate,
   type InstantiateEstimateTemplateConversion,
 } from "@/lib/estimates/templates-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   DEFAULT_VALIDITE_JOURS,
   DEFAULT_CREATION_ENGINE,
@@ -34,7 +35,7 @@ function buildV3PricingPayload(data: WizardData) {
   const saleCoefficientFo = parseWizardSaleCoefficient(data.saleCoefficientFo);
   const saleCoefficientMo = parseWizardSaleCoefficient(data.saleCoefficientMo);
   if (saleCoefficientFo === null || saleCoefficientMo === null) {
-    throw new Error("Coefficient de vente invalide : nombre supérieur à 0 et au plus 10, 4 décimales au plus.");
+    throw new Error("Coefficient de vente : supérieur à 0, 10 au plus, 4 décimales au plus.");
   }
   const rounding = resolveWizardV3Rounding(data);
   return {
@@ -77,7 +78,7 @@ export async function submitEstimateCreation({
       await importLinkedDpgfSource(templateResult.versionId);
       return { versionId: templateResult.versionId, ...conversion };
     } catch (error) {
-      const detail = error instanceof Error ? error.message : null;
+      const detail = userErrorMessage(error, "");
       return {
         versionId: templateResult.versionId,
         ...conversion,

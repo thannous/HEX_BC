@@ -16,20 +16,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { formatDay } from "@/lib/format/fr";
 import { cn } from "@/lib/utils";
 
-import styles from "./AffairesList.module.css";
-import { AffaireFavoriteButton } from "./AffaireFavoriteButton";
 import type { AffaireListItem } from "./types";
 
-const AFFAIRE_DATE_FORMATTER = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-});
-
 export function formatAffaireListDate(iso: string): string {
-  return AFFAIRE_DATE_FORMATTER.format(new Date(iso));
+  return formatDay(iso);
 }
 
 export function getAffaireListItemState(item: AffaireListItem) {
@@ -48,28 +41,24 @@ export function getAffaireListItemState(item: AffaireListItem) {
 
 type AffaireRowActionsProps = {
   item: AffaireListItem;
-  isFavoritePending: boolean;
-  onToggleFavorite: () => void;
   onRequestDelete: () => void;
-  /** Larger targets for the card list on phones and touch screens. */
+  /** Larger targets for the card list on phones. */
   touch?: boolean;
 };
 
 /**
- * Favorite + the main estimate action stay visible; the rest (hub, delete) sits in a
- * keyboard-accessible menu, so a row never shows more than three icon controls.
+ * The main estimate action stays visible; the rest (hub, assignment, delete) sits in a keyboard-accessible menu. The
+ * favourite stands beside the affaire's name.
  */
 export function AffaireRowActions({
   item,
-  isFavoritePending,
-  onToggleFavorite,
   onRequestDelete,
   touch = false,
 }: Readonly<AffaireRowActionsProps>) {
   const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
   const profile = useOptionalUserContext()?.profile;
   const [assigning, setAssigning] = useState(false);
-  const sizeClass = touch ? "max-sm:size-11 pointer-coarse:size-11" : undefined;
+  const sizeClass = touch ? "size-11" : undefined;
   const primaryAction = hasCurrentVersion
     ? item.currentStatus === "draft"
       ? {
@@ -88,12 +77,6 @@ export function AffaireRowActions({
 
   return (
     <div className="inline-flex items-center gap-1">
-      <AffaireFavoriteButton
-        isFavorite={item.isFavorite}
-        isPending={isFavoritePending}
-        onToggle={onToggleFavorite}
-        className={sizeClass}
-      />
       {primaryAction ? (
         <Tooltip>
           <TooltipTrigger
@@ -109,7 +92,7 @@ export function AffaireRowActions({
           >
             {primaryAction.icon}
           </TooltipTrigger>
-          <TooltipContent className={styles.tip}>{primaryAction.tooltip}</TooltipContent>
+          <TooltipContent>{primaryAction.tooltip}</TooltipContent>
         </Tooltip>
       ) : null}
       <DropdownMenu>
@@ -120,16 +103,15 @@ export function AffaireRowActions({
         >
           <EllipsisIcon aria-hidden="true" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className={cn(styles.popup, "w-auto min-w-[min(--spacing(52),var(--available-width))]")}>
+        <DropdownMenuContent align="end" className="w-auto min-w-52">
           <DropdownMenuItem
-            className="min-h-10 px-2"
             render={<Link href={`/dashboard/affaires/${item.projectId}`} prefetch={false} />}
           >
             <HouseIcon aria-hidden="true" />
             Ouvrir l’affaire
           </DropdownMenuItem>
           {allows(profile, "assign") ? (
-            <DropdownMenuItem className="min-h-10 px-2" onSelect={() => setAssigning(true)}>
+            <DropdownMenuItem onSelect={() => setAssigning(true)}>
               <UserRoundCheckIcon aria-hidden="true" />
               Affecter le chiffrage
             </DropdownMenuItem>
@@ -139,7 +121,6 @@ export function AffaireRowActions({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                className="min-h-10 px-2"
                 onSelect={onRequestDelete}
               >
                 <TrashIcon aria-hidden="true" />

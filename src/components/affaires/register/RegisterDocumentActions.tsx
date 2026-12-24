@@ -47,11 +47,11 @@ export function RegisterDocumentActions({ entry, answer, projectId, versionId, b
   const needsAnswer = draft?.some(c => c.reason === "answered" && !c.answer.trim());
   const needsFile = draft?.some(c => c.reason === "found" && !files.some(f => f.documentId === c.documentId));
   const outcomes = {
-    rejected: "Le point sera écarté. Le motif restera consultable dans le registre.",
-    clarify_with_client: "La remise restera bloquée jusqu’à la décision sur la pièce attendue. Aucun message ne sera envoyé.",
+    rejected: "Le point sera écarté, motif conservé.",
+    clarify_with_client: "La remise reste bloquée jusqu’à la décision. Aucun message n’est envoyé.",
     open: "Le point restera ouvert tant qu’une pièce reste à vérifier.",
     validated: draft?.some(choice => choice.reason === "answered") ? "Le point sera traité avec les réponses indiquées."
-      : "Le point sera traité avec la pièce sélectionnée comme justificatif. Son classement restera inchangé.",
+      : "Le point sera traité avec cette pièce. Son classement ne change pas.",
   };
   const unchanged = draft && ((!entry.documentDecision && draft.every(c => c.reason === "pending")) ||
     JSON.stringify(draft) === JSON.stringify(entry.documentDecision?.choices));
@@ -87,7 +87,7 @@ export function RegisterDocumentActions({ entry, answer, projectId, versionId, b
           expectedUpdatedAt: entry.updatedAt, comment: note.trim() || null,
         }));
         setDraft(null);
-        toast.success({ title: "Décision enregistrée", description: outcomes[status] });
+        toast.success({ title: "Décision enregistrée" });
         router.refresh();
       } catch (cause) {
         setError(getErrorMessage(cause));
@@ -98,7 +98,7 @@ export function RegisterDocumentActions({ entry, answer, projectId, versionId, b
   return <>
     {!(grouped && !entry.documentDecision && entry.previousSchedules) && <>
     <Button variant="ghost" type="button" className="reg-action" aria-expanded={rejecting} onClick={() => setRejecting(!rejecting)}>
-      <X aria-hidden /><span>Écarter ce point<small>Document inexistant ou non fourni.</small></span><ChevronRight aria-hidden />
+      <X aria-hidden /><span>Écarter ce point</span><ChevronRight aria-hidden />
     </Button>
     {rejecting && <div className="flex flex-wrap gap-2">
       {(["absent", "not_supplied"] as const).map(reason =>
@@ -130,7 +130,6 @@ export function RegisterDocumentActions({ entry, answer, projectId, versionId, b
           </Button>
         </>}>
         <p className="font-medium wrap-anywhere">{entry.text}</p>
-        {grouped && <p className="text-sm text-muted-foreground">Vérifiez les deux pièces avant de confirmer.</p>}
         {draft.map((choice, index) => <div key={slots[index]} className="grid gap-2">
           {grouped && <label className="grid gap-1">{slots[index]}
             <NativeSelect disabled={pending} value={choice.reason} onChange={event => change(index, choiceFor(event.target.value as DocumentReason))}>

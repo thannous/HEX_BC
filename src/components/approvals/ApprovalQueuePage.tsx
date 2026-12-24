@@ -14,6 +14,7 @@ import type {
   SortOption,
   SortState,
 } from "@/components/TableFilterBar/types";
+import { FilterRow, FilterRowEnd } from "@/components/TableFilterBar/FilterRow";
 import { SortControl } from "@/components/TableFilterBar/SortControl";
 import { PageHeader } from "@/components/layout/page-header";
 import { cn } from "@/lib/utils";
@@ -114,47 +115,34 @@ export function ApprovalQueuePage({
   }, [initialOnlyExceptions, onlyExceptions, updateParams]);
 
   const count = initialData.length;
-  const countLabel = onlyExceptions
-    ? `${count} affaire${count !== 1 ? "s" : ""} avec exception en attente de revue`
-    : `${count} affaire${count !== 1 ? "s" : ""} en attente de revue`;
+  const countLabel = `${count} affaire${count !== 1 ? "s" : ""}`;
 
   return (
     <div>
-      <PageHeader
-        title="Approbations"
-        description={
-          // Seul le décompte est annoncé quand le tri ou le filtre change.
-          <span role="status" aria-live="polite" aria-atomic="true" className={count === 0 ? "sr-only" : undefined}>
-            {countLabel}
-          </span>
-        }
-        actions={
-          <>
-            {isPending ? (
-              <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2Icon aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />
-                Actualisation…
-              </span>
-            ) : null}
-            <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground-secondary">
-              <input
-                type="checkbox"
-                name="onlyExceptions"
-                checked={onlyExceptions}
-                onChange={handleExceptionsToggle}
-                className="size-4 cursor-pointer rounded-tag border-border-strong accent-primary"
-              />
-              Exceptions seulement
-            </label>
-            <SortControl
-              options={SORT_OPTIONS}
-              value={sortState}
-              onSortChange={handleSortChange}
-              onDirectionToggle={handleDirectionToggle}
-            />
-          </>
-        }
-      />
+      <PageHeader title="Approbations" />
+
+      <FilterRow label="Filtres des approbations">
+        <label>
+          <input type="checkbox" name="onlyExceptions" checked={onlyExceptions} onChange={handleExceptionsToggle} />
+          Exceptions seulement
+        </label>
+        <SortControl
+          options={SORT_OPTIONS}
+          value={sortState}
+          onSortChange={handleSortChange}
+          onDirectionToggle={handleDirectionToggle}
+        />
+        {/* Only the count is announced when the sort or the filter changes; an empty list already says it below. */}
+        <FilterRowEnd
+          announcedOnly={count === 0 && !isPending}
+          count={isPending ? (
+            <span className="inline-flex items-center gap-2">
+              <Loader2Icon aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />
+              Actualisation…
+            </span>
+          ) : countLabel}
+        />
+      </FilterRow>
 
       <div
         aria-busy={isPending}
@@ -163,7 +151,7 @@ export function ApprovalQueuePage({
           isPending && "pointer-events-none opacity-60"
         )}
       >
-        <ApprovalQueueCardList items={initialData} onlyExceptions={onlyExceptions} />
+        <ApprovalQueueCardList items={initialData} onlyExceptions={onlyExceptions} onShowAll={handleExceptionsToggle} />
       </div>
     </div>
   );

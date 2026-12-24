@@ -20,6 +20,7 @@ import { PRICE_STATES } from "@/lib/estimates/consultation/prices";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { plural } from "@/lib/text/plural";
+import { displayUnit } from "@/lib/units/display";
 
 export const emptyArticle = { title: "", unit: "", amount: "", lot: "*" };
 export function hasArticleInput(article: typeof emptyArticle) {
@@ -35,7 +36,7 @@ type Props = {
   work: Workspace; change: (patch: Partial<Workspace>) => void;
   focus?: (id: string) => void; numbers: Readonly<Record<string, string>>;
 };
-const amount = (quantity: number | null, unit: string) => quantity == null ? "—" : formatDecimalInput(quantity) + " " + unit;
+const amount = (quantity: number | null, unit: string) => quantity == null ? "—" : formatDecimalInput(quantity) + " " + displayUnit(unit);
 const signed = new Intl.NumberFormat("fr-FR", { signDisplay: "always", maximumFractionDigits: 6 });
 
 function Sources({ need, reviews, currency, focus, numbers }: Pick<Props, "currency" | "focus" | "numbers"> & {
@@ -58,7 +59,7 @@ function Sources({ need, reviews, currency, focus, numbers }: Pick<Props, "curre
         {" · "}{amount(line.quantity, line.unit)}
         {line.kit && <span> · {formatDecimalInput(line.kit.quantity)} kits × {amount(line.coefficient, line.unit)}</span>}
         <p>{PRICE_STATES[reviews[i].state]} · {reviews[i].reasons.join(" · ")}</p>
-        <p>{cost.origin} · {cost.supplier ?? "Fournisseur inconnu"} · {cost.cents == null ? "Sans prix" : formatCurrency(cost.cents, currency) + " HT / " + line.unit}
+        <p>{cost.origin} · {cost.supplier ?? "Fournisseur inconnu"} · {cost.cents == null ? "Sans prix" : formatCurrency(cost.cents, currency) + " HT / " + displayUnit(line.unit)}
           {" · "}{frenchDateOnly(cost.date) ?? "Date inconnue"}</p>
         {cost.from && <p>Validité du {frenchDateOnly(cost.from)} au {frenchDateOnly(cost.until) ?? "—"}</p>}
         {cost.reference && <p>Référence validée pour {amount(cost.reference.quantity, cost.reference.unit)}</p>}
@@ -175,16 +176,16 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
   return <div className="space-y-4">
     {reviewLines && <div className="space-y-1 rounded-control bg-surface-subtle p-2 text-sm">
       <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={fromStudy}
-        onChange={e => setFromStudy(e.target.checked)} />Besoins liés à la revue · {requested.size} ligne(s) d’origine</label>
-      <p>Les besoins regroupés peuvent inclure d’autres lignes. Vérifiez les sources et les quantités avant la sélection.</p>
-      {fromStudy && <p>{new Set(visible.flatMap(r => r.need.lines.filter(l => requested.has(l.id)).map(l => l.id))).size} ligne(s) retrouvée(s) dans les besoins visibles.</p>}
+        onChange={e => setFromStudy(e.target.checked)} />Besoins liés à la revue · {plural(requested.size, "ligne")} d’origine</label>
+      <p>Un besoin regroupé peut couvrir d’autres lignes : vérifiez sa quantité.</p>
+      {fromStudy && <p>{plural(new Set(visible.flatMap(r => r.need.lines.filter(l => requested.has(l.id)).map(l => l.id))).size, "ligne retrouvée", "lignes retrouvées")} dans les besoins visibles.</p>}
     </div>}
     {inline && !empty && <div className="space-y-1">
       <h2 className="text-lg font-semibold">Pour quels articles souhaitez-vous un prix ?</h2>
       <p className="text-sm text-muted-foreground">{manualOnly
-        ? "Chaque article ajouté est coché. Décochez ceux à garder pour une autre demande."
-        : "Le menu coche les articles visibles. Vous pouvez modifier les quantités et la sélection. Les prix à revoir sont expirés ou à vérifier."}</p>
-      {!manualOnly && <p className="text-xs text-muted-foreground">{note || "La quantité retenue au métré est proposée en priorité, puis celle du devis."}</p>}
+        ? "Les articles ajoutés sont cochés."
+        : "« À revoir » : prix expirés ou à vérifier."}</p>
+      {!manualOnly && <p className="text-xs text-muted-foreground">{note || "Quantité du métré, sinon celle du devis."}</p>}
     </div>}
     {!empty && <div className="flex flex-wrap items-end gap-2">
       {!manualOnly && <SelectionMenu visible={visible} scoped={!!filtered || lot !== "*"} select={selectSupplies} />}
@@ -220,14 +221,14 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
       <Disclosure label="Articles sélectionnés hors filtre" folds={!!inline && hidden.length > 3} contentClassName="max-h-52 overflow-y-auto">
         {hidden.map(({ need, choice }) => <label key={need.key} className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked onChange={() => change({ choices: { ...work.choices, [need.key]: { ...choice, selected: false } } })} />
-          {need.title} · {choice.amount} {need.unit}{need.lot && " · " + need.lot}
+          {need.title} · {choice.amount} {displayUnit(need.unit)}{need.lot && " · " + need.lot}
         </label>)}
       </Disclosure>
     </div>}
     {(empty || adding) && <div className="space-y-4 rounded-card border border-border bg-surface p-4">
       {empty && <div className="space-y-1">
         <h2 className="text-lg font-semibold">Ajoutez votre premier article</h2>
-        <p className="text-sm text-muted-foreground">Aucune fourniture à reprendre pour ce devis. Ajoutez un article ici ou complétez le chiffrage pour sélectionner les fournitures sans prix.</p>
+        <p className="text-sm text-muted-foreground">Aucune fourniture sans prix dans ce devis.</p>
       </div>}
       <div className="flex flex-wrap items-end gap-2">
         <label className="min-w-0 grow basis-64 text-sm">{inline ? "Désignation" : "Article hors catalogue"}
@@ -278,11 +279,11 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
             <p className="text-xs text-muted-foreground">Saisie manuelle{need.lot && " · " + need.lot}</p>
           </div> : <>
           <div className="min-w-0 break-words">
-            <label className="flex items-start gap-2 font-semibold"><input className="mt-1" type="checkbox" checked={choice.selected}
+            <label className="flex items-start gap-2 font-semibold"><input type="checkbox" checked={choice.selected}
               aria-label={"Inclure " + need.title} onChange={e => patch({ selected: e.target.checked })} />{need.title || "Sans désignation"}</label>
             <p className="text-xs text-muted-foreground">{need.kind} · {need.lot || "Sans lot"}</p>
             <p className="mt-1 tabular-nums">Métré {amount(need.measured, need.unit)} · Devis {amount(need.estimate, need.unit)}</p>
-            {delta != null && delta !== 0 && <p className="font-medium">Écart {signed.format(delta)} {need.unit}</p>}
+            {delta != null && delta !== 0 && <p className="font-medium">Écart {signed.format(delta)} {displayUnit(need.unit)}</p>}
             {need.issue && <p className="font-medium text-warning">{need.issue} · saisir la quantité retenue</p>}
             <Sources need={need} reviews={reviews} currency={currency} {...links} />
           </div>
@@ -290,18 +291,18 @@ export function SupplyNeeds({ groups, reviewLines, needs, currency, today, work,
             <Badge variant={state === "current" ? "success" : state === "missing" ? "danger" : "warning"}>{PRICE_STATES[state]}</Badge>
             <p className="text-xs">{reasons.join(" · ") || "Aucun coût d’achat"}</p>
             {need.lines.map(({ id, cost, title, unit }) => <p key={id} className="text-xs">
-              {need.lines.length > 1 && title + " · "}{cost.cents != null && formatCurrency(cost.cents, currency) + " HT / " + unit + " · "}
+              {need.lines.length > 1 && title + " · "}{cost.cents != null && formatCurrency(cost.cents, currency) + " HT / " + displayUnit(unit) + " · "}
               {cost.supplier || cost.origin}</p>)}
           </div>
           </>}
           <div>
-            <label className="text-xs">À consulter ({need.unit || "unité absente"})
+            <label className="text-xs">À consulter ({displayUnit(need.unit) || "unité absente"})
               <Input aria-label={"Quantité à consulter pour " + need.title} value={choice.amount} inputMode="decimal"
                 onChange={e => patch({ amount: e.target.value, selected: true })} /></label>
             {choice.selected && (!quantity || !need.unit || !need.title.trim()) &&
               <p className="text-xs text-danger">{!need.unit || !need.title.trim() ? "Compléter le poste source" : "Quantité positive, 3 décimales maximum"}</p>}
             {quantity && need.proposed != null && quantity !== need.proposed &&
-              <p className="text-xs">Ajustement {signed.format(quantity - need.proposed)} {need.unit}</p>}
+              <p className="text-xs">Ajustement {signed.format(quantity - need.proposed)} {displayUnit(need.unit)}</p>}
           </div>
         </article>;
       })}

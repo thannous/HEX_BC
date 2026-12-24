@@ -152,7 +152,8 @@ describe("PriceBookCsvImport", () => {
     selectCsvFile(new File([file], "prix.csv", { type: "text/csv" }));
     analyzeSelectedFile();
 
-    const refused = (await screen.findByText("ROW_PAST_HEADINGS")).closest("tr")!;
+    // Its reason, in words: the code is not shown.
+    const refused = (await screen.findByText(/^La ligne continue après la dernière colonne titrée/)).closest("tr")!;
     expect(refused).toHaveTextContent("La ligne continue après la dernière colonne titrée : donnez un titre à la colonne en plus, ou vérifiez les guillemets et les séparateurs de la ligne.");
     expect(refused).toHaveTextContent(/^2/);
     expect(document.body).toHaveTextContent(/Importables ?1Ignorées/);

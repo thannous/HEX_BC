@@ -30,6 +30,10 @@ export type AffaireRegisterCardProps = {
   timelineEvents?: AffaireRegisterTimelineEvent[];
   isReadOnly?: boolean;
   errorMessage?: string;
+  /** The page's head, where the section's actions show; null until it is there. Absent: the section shows them itself. */
+  actionsTarget?: HTMLElement | null;
+  /** Leads to the estimate's checks before its remise, while some are open. */
+  onOpenChecks?: () => void;
 };
 
 export type RegisterScopeType = "project" | "lot" | "line" | "exception";

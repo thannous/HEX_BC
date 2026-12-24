@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -154,10 +155,10 @@ describe("AffaireRegisterCard", () => {
     const toggle = screen.getByRole("button", { name: "Traiter Hauteur sous plafond du niveau 2 à confirmer" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     const group = pointGroup("Hauteur sous plafond");
-    expect(within(group).queryByText("Décision à prendre")).toBeNull();
+    expect(within(group).queryByRole("heading")).toBeNull();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(within(group).getByText("Ce point concerne toute l'affaire Affaire fictive.")).toBeVisible();
+    expect(within(group).getByRole("heading", { name: "Hauteur sous plafond du niveau 2 à confirmer" })).toBeVisible();
     expect(within(group).getByRole("group", { name: "Actions de statut" })).toBeVisible();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -176,7 +177,7 @@ describe("AffaireRegisterCard", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(toggle).toHaveFocus();
     // A press in the opened detail reads it, it does not close the point.
-    fireEvent.click(within(group).getByText("Ce point concerne toute l'affaire Affaire fictive."));
+    fireEvent.click(within(group).getByRole("heading"));
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(within(row).getAllByText("Hypothèse")[0]);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -203,7 +204,7 @@ describe("AffaireRegisterCard", () => {
     updateStatus.mockResolvedValue({});
     renderRegister();
     fireEvent.click(screen.getByRole("button", { name: "Traiter Hauteur sous plafond du niveau 2 à confirmer" }));
-    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité Le point est considéré comme levé ou accepté." }));
+    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité" }));
     const dialog = await screen.findByRole("dialog", { name: "Marquer ce point comme traité" });
     const outcome = within(dialog).getByRole("region", { name: "Ce que cela change" });
     expect(within(outcome).getByText("Validée")).toBeVisible();
@@ -218,7 +219,7 @@ describe("AffaireRegisterCard", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(updateStatus).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité Le point est considéré comme levé ou accepté." }));
+    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité" }));
     const again = await screen.findByRole("dialog", { name: "Marquer ce point comme traité" });
     fireEvent.change(within(again).getByRole("textbox"), { target: { value: "Vérifié sur la coupe fictive." } });
     fireEvent.click(within(again).getByRole("button", { name: "Marquer comme traité" }));
@@ -232,7 +233,7 @@ describe("AffaireRegisterCard", () => {
     updateStatus.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; })).mockResolvedValueOnce({});
     renderRegister();
     fireEvent.click(screen.getByRole("button", { name: "Traiter Hauteur sous plafond du niveau 2 à confirmer" }));
-    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité Le point est considéré comme levé ou accepté." }));
+    fireEvent.click(screen.getByRole("button", { name: "Marquer comme traité" }));
     const dialog = await screen.findByRole("dialog", { name: "Marquer ce point comme traité" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Vérifié sur la coupe fictive." } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Marquer comme traité" }));
@@ -369,6 +370,19 @@ describe("AffaireRegisterCard", () => {
     expect(blocking).not.toContain("registerSeverity");
   });
 
+  it("gives its actions to the page's head, the estimate's checks in their menu", async () => {
+    const head = document.body.appendChild(document.createElement("div"));
+    const onOpenChecks = vi.fn();
+    renderRegister({ actionsTarget: head, onOpenChecks });
+    fireEvent.click(within(head).getByRole("button", { name: "Ajouter un point" }));
+    expect(screen.getByRole("region", { name: "Ajouter un point manuel" })).toBeVisible();
+    await userEvent.click(within(head).getByRole("button", { name: "Actions du registre" }));
+    expect(await screen.findByRole("menuitem", { name: "Exporter la revue" })).toBeVisible();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Voir les contrôles du devis" }));
+    expect(onOpenChecks).toHaveBeenCalledOnce();
+    head.remove();
+  });
+
   it("shows the other filters behind their button", () => {
     renderRegister();
     const toggle = screen.getByRole("button", { name: "Filtres du registre" });
@@ -396,12 +410,11 @@ describe("AffaireRegisterCard", () => {
       expect(views.getByRole("button", { name })).toBeEnabled();
     }
     expect(screen.queryByTestId("register-open-count")).toBeNull();
-    expect(screen.queryByText(/Aucun blocage/)).toBeNull();
 
     const page = registerPage({ items: [POINTS[0]], summary: { ...SUMMARY, openMissingPieceCount: 0 } });
     rerender(<AffaireRegisterCard {...props} registerPage={page} />);
     expect(views.getByRole("button", { name: "Hypothèses 1" })).toBeVisible();
-    expect(views.getByRole("button", { name: "Pièces 0" })).toBeVisible();
+    expect(views.getByRole("button", { name: "Pièces" })).toBeVisible();
     expect(views.getByRole("button", { name: "Bloquants 1" })).toBeVisible();
   });
 
@@ -420,7 +433,8 @@ describe("AffaireRegisterCard", () => {
     expect(screen.queryByRole("button", { name: "Ajouter un point" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Consulter Hauteur sous plafond du niveau 2 à confirmer" }));
     expect(screen.queryByRole("group", { name: "Actions de statut" })).toBeNull();
-    expect(within(pointGroup("Hauteur sous plafond")).getByText("Décision à prendre")).toBeVisible();
+    expect(within(pointGroup("Hauteur sous plafond")).getByRole("heading", { name: "Hauteur sous plafond du niveau 2 à confirmer" })).toBeVisible();
+    expect(within(pointGroup("Hauteur sous plafond")).getAllByText("À confirmer")[0]).toBeVisible();
   });
 
   it("adds a point in place: its one forward action waits for a sentence, and closing gives the add action back", () => {
@@ -429,9 +443,10 @@ describe("AffaireRegisterCard", () => {
     const form = screen.getByRole("region", { name: "Ajouter un point manuel" });
     const add = within(form).getByRole("button", { name: "Ajouter au registre" });
     expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription("Décrivez le point.");
     fireEvent.change(within(form).getByLabelText("Texte"), { target: { value: "Réservation fictive à vérifier" } });
     expect(add).toBeEnabled();
-    expect(add).toHaveAccessibleDescription("Prêt à ajouter. Le point sera créé en statut ouvert et historisé.");
+    expect(within(form).queryByText("Décrivez le point.")).toBeNull();
     fireEvent.click(within(form).getByRole("button", { name: "Fermer" }));
     expect(screen.queryByRole("region", { name: "Ajouter un point manuel" })).toBeNull();
     expect(screen.getByRole("button", { name: "Ajouter un point" })).toBeVisible();
@@ -460,8 +475,8 @@ describe("AffaireRegisterCard", () => {
 
   it("pages through the register from the card's foot", () => {
     renderRegister({ registerPage: registerPage({ nextCursor: "curseur-fictif" }) });
-    expect(screen.getByRole("button", { name: "Revenir au début" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Charger les points suivants" }));
+    expect(screen.getByRole("button", { name: "Précédent" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Suivant" }));
     expect(String(replace.mock.calls.at(-1)?.[0])).toContain("registerCursor=curseur-fictif");
   });
 });

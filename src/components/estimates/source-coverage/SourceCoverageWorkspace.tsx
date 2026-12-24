@@ -9,8 +9,11 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import reading from "@/components/estimates/estimate-reading.module.css";
 import { Button } from "@/components/ui/button";
+import { OneLine } from "@/components/ui/one-line";
+import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/components/ui/register-card";
 import { Textarea } from "@/components/ui/textarea";
 import { sourceReferenceDate, type SourceReferenceScope } from "@/components/estimates/source-reference/source-reference-state";
+import { plural } from "@/lib/text/plural";
 import type { CoverageRequirementPayload, CoverageWorkspace } from "@/lib/estimates/source-coverage-contracts";
 import type { CoverageProposal } from "@/lib/estimates/source-coverage-proposal";
 
@@ -109,31 +112,70 @@ export function SourceCoverageWorkspace({ scope, initialWorkspace, proposal = nu
     void controller.mutate({ kind: "requirement", actorId: scope.actorId, versionId: scope.versionId, request: actualValue ? { ...shared, operation: "update", expectedRevision: actualValue.revision } : { ...shared, operation: "create", expectedRevision: 0 } });
   }
 
-  return <div className={reading.reviewStack}>
-    {controller.storageError ? <Alert variant="danger"><p>{controller.storageError}</p><div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={controller.retryStorage}>Réessayer la reprise</Button><Button variant="outline" disabled={busy} onClick={() => void controller.abandon()}>Abandonner la reprise locale et actualiser</Button></div></Alert> : null}
-    {controller.failure || controller.workspaceUnavailable ? <Alert variant="danger"><p>Vérification indisponible : {controller.failure?.message ?? "Actualisez la revue avant une nouvelle décision."}</p><p className="mt-2">Les informations affichées restent celles de la dernière lecture réussie ; aucune nouvelle validité n’est déduite de cet échec.</p><Button className="mt-4" variant="outline" disabled={busy} onClick={() => navigate({ action: "refresh", id: selected?.id })}>Actualiser les exigences</Button></Alert> : null}
-    {controller.pending ? <Alert variant="warning"><p>Un enregistrement attend son résultat. La même demande et sa clé sont conservées dans cet onglet. Aucun envoi n’a été relancé au chargement.</p>
-      <div className="mt-4 flex flex-wrap gap-2"><Button disabled={busy || Boolean(controller.storageError)} onClick={() => void controller.mutate()}>Reprendre l’enregistrement</Button><Button variant="outline" disabled={busy} onClick={() => void controller.abandon()}>Abandonner cette intention et actualiser</Button></div>
-      <p className="mt-2 text-sm">Abandonner la reprise locale n’annule aucun enregistrement déjà réalisé sur le serveur.</p>
-    </Alert> : null}
-    {controller.receipt ? <Alert variant="success"><p>{controller.receipt.replayed ? "Enregistrement déjà réalisé : le même reçu a été retrouvé." : "Enregistrement confirmé par le serveur."}</p><p className="mt-1 text-sm">Le reçu concerne cette action. Le traitement et la validité courants restent ceux de la dernière lecture réussie ci-dessous.</p></Alert> : null}
-    {!workspace.canWrite ? <Alert variant="info">Revue en lecture seule : {workspace.readOnlyReason === "version" ? "le devis n’est plus un brouillon." : workspace.readOnlyReason === "archived" ? "l’affaire est archivée." : "votre rôle ne permet pas de modifier cette revue."}</Alert> : null}
-    {!referenceAvailable ? <Alert variant="info">Confirmez d’abord la <Link className="underline" href={`/dashboard/estimates/${scope.versionId}/source-review`} prefetch={false}>référence CCTP</Link> avant d’ajouter des exigences.</Alert> : null}
-    {navigation ? <Alert variant="warning"><p>La saisie contient des modifications non enregistrées.</p>{navigation.action === "address" ? <p className="mt-1 text-sm">Le lien d’ouverture remplace l’exigence affichée. Rien n’est enregistré ni préparé par ce lien.</p> : null}<div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={() => { if (navigation.action === "address") setAddress({ ...address, incoming: null }); setNavigation(null); }}>Continuer la saisie</Button><Button onClick={() => navigate(navigation, true)}>Abandonner les modifications</Button></div></Alert> : null}
+  const scopeLabel = (requirement: CoverageWorkspace["requirements"][number]) =>
+    requirement.scope.mode === "whole_project" ? "Ensemble de l’affaire" : requirement.scope.mode === "unspecified" ? "Non précisé"
+      : [requirement.scope.zoneId, requirement.scope.networkId].filter(Boolean)
+        .map((id) => workspace.dimensions.find((dimension) => dimension.id === id)?.label ?? "Périmètre indisponible").join(" · ");
+  const pendingActions = <>
+    <Button disabled={busy || Boolean(controller.storageError)} onClick={() => void controller.mutate()}>Reprendre l’enregistrement</Button>
+    <Button variant="outline" disabled={busy} onClick={() => void controller.abandon()}>Abandonner la demande et actualiser</Button>
+  </>;
 
-    <section aria-label="Exigences identifiées" className={reading.coverageList}>
-      <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className={reading.panelTitle}>Exigences identifiées</h2><p className="mt-1 text-sm text-muted-foreground">{workspace.counts.total} exigences actives · {workspace.counts.validities.needs_review} à revérifier. Ces compteurs ne mesurent pas l’exhaustivité du CCTP.</p></div>
-        <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => navigate({ action: "refresh", id: selected?.id })}>Actualiser les exigences</Button><Button disabled={disabled || !referenceAvailable} onClick={() => navigate({ action: "new" })}>Ajouter une exigence</Button></div></div>
-      <div className="mt-4 flex flex-wrap gap-2">{Object.entries(treatmentLabels).map(([key, label]) => <Badge key={key} variant="outline">{label} : {workspace.counts.treatments[key as keyof typeof treatmentLabels]}</Badge>)}</div>
-      <div className={reading.libraryViewport}><table className={reading.libraryTable} role="table"><caption className="sr-only">Traitement et validité des exigences identifiées</caption><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Prescription</th><th scope="col" role="columnheader">Périmètre</th><th scope="col" role="columnheader">Traitement</th><th scope="col" role="columnheader">Validité</th><th scope="col" role="columnheader"><span className="sr-only">Actions</span></th></tr></thead><tbody role="rowgroup">
-        {workspace.requirements.map((requirement) => <tr key={requirement.id} data-testid={`coverage-requirement-${requirement.id}`} className={reading.libraryRow} role="row"><td role="cell">{requirement.prescription}{requirement.archived ? <Badge className="ml-2">Archivée</Badge> : null}</td>
-          <td role="cell" data-label="Périmètre">{requirement.scope.mode === "whole_project" ? "Ensemble de l’affaire" : requirement.scope.mode === "unspecified" ? "Non précisé" : [requirement.scope.zoneId, requirement.scope.networkId].filter(Boolean).map((id) => workspace.dimensions.find((dimension) => dimension.id === id)?.label ?? "Périmètre indisponible").join(" · ")}</td>
-          <td role="cell" data-label="Traitement">{treatmentLabels[requirement.treatment]}</td><td role="cell" data-label="Validité"><Badge variant={controller.workspaceUnavailable ? "neutral" : requirement.validity === "current" ? "success" : requirement.validity === "needs_review" ? "warning" : "neutral"}>{controller.workspaceUnavailable ? "Dernière lecture : " : ""}{validityLabels[requirement.validity]}</Badge></td>
-          <td role="cell"><Button variant="ghost" size="sm" disabled={busy} onClick={() => navigate({ action: "select", id: requirement.id })}>Ouvrir l’exigence</Button></td></tr>)}
-      </tbody></table></div>
-      {workspace.requirements.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Aucune exigence enregistrée dans cette liste.</p> : null}
-      {workspace.nextAfterId ? <Button className="mt-4" variant="outline" disabled={busy || dirty} onClick={() => void controller.more("list")}>Afficher les exigences suivantes</Button> : null}
-    </section>
+  /** One notice at a time: the question the member must answer, then an error, a request to resume, and why nothing can be added. */
+  function notice() {
+    if (navigation) return <Alert variant="warning"><p>La saisie contient des modifications non enregistrées.</p>{navigation.action === "address" ? <p className="mt-1 text-sm">Le lien ouvre une autre exigence. Rien n’est enregistré.</p> : null}<div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" onClick={() => { if (navigation.action === "address") setAddress({ ...address, incoming: null }); setNavigation(null); }}>Continuer la saisie</Button><Button onClick={() => navigate(navigation, true)}>Abandonner les modifications</Button></div></Alert>;
+    if (controller.storageError) return <Alert variant="danger"><p>{controller.storageError}</p><div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={controller.retryStorage}>Réessayer la reprise</Button><Button variant="outline" disabled={busy} onClick={() => void controller.abandon()}>Abandonner la demande et actualiser</Button></div></Alert>;
+    if (controller.failure || controller.workspaceUnavailable) return <Alert variant="danger">
+      <p>Vérification indisponible : {controller.failure?.message ?? "Actualisez la revue avant une nouvelle décision."}</p>
+      <p className="mt-1 text-sm">Informations de la dernière lecture réussie.</p>
+      {controller.pending ? <p className="mt-1 text-sm">Un enregistrement attend son résultat : reprenez-le. Abandonner n’annule pas un enregistrement déjà fait.</p> : null}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {controller.pending ? pendingActions : null}
+      </div>
+    </Alert>;
+    if (controller.pending) return <Alert variant="warning"><p>Un enregistrement attend son résultat : reprenez-le.</p>
+      <div className="mt-4 flex flex-wrap gap-2">{pendingActions}</div>
+      <p className="mt-2 text-sm">Abandonner n’annule pas un enregistrement déjà fait.</p>
+    </Alert>;
+    if (!workspace.canWrite) return <Alert variant="info">Revue en lecture seule : {workspace.readOnlyReason === "version" ? "le devis n’est plus un brouillon." : workspace.readOnlyReason === "archived" ? "l’affaire est archivée." : "votre rôle ne permet pas de modifier cette revue."}</Alert>;
+    if (!referenceAvailable) return <Alert variant="info">Confirmez d’abord la <Link className="underline" href={`/dashboard/estimates/${scope.versionId}/source-review`} prefetch={false}>référence CCTP</Link> avant d’ajouter des exigences.</Alert>;
+    return null;
+  }
+
+  return <div className={reading.reviewStack}>
+    {notice()}
+    {controller.receipt ? <p role="status" className="text-sm font-medium text-success">{controller.receipt.replayed ? "Enregistrement déjà réalisé : le même reçu a été retrouvé." : "Enregistrement confirmé par le serveur."}</p> : null}
+
+    <RegisterCard flush aria-label="Exigences identifiées" title="Exigences identifiées"
+      actions={<>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => navigate({ action: "refresh", id: selected?.id })}>Actualiser les exigences</Button>
+        <Button variant={editorId ? "outline" : "primary"} size="sm" disabled={disabled || !referenceAvailable} onClick={() => navigate({ action: "new" })}>Ajouter une exigence</Button>
+      </>}>
+      {workspace.counts.total > 0 ? <p className="px-6 pb-4 text-sm text-muted-foreground">
+        {plural(workspace.counts.total, "exigence")} · {workspace.counts.validities.needs_review} à revérifier. Le CCTP peut en contenir d’autres.
+      </p> : null}
+      <div className="flex flex-wrap gap-2 px-6 pb-4 empty:hidden">{Object.entries(treatmentLabels).map(([key, label]) => {
+        const count = workspace.counts.treatments[key as keyof typeof treatmentLabels];
+        return count > 0 ? <Badge key={key} variant="outline">{label} : {count}</Badge> : null;
+      })}</div>
+      {workspace.requirements.length === 0 ? <RegisterCardNote>Aucune exigence enregistrée.</RegisterCardNote> : <RegisterTableScroll label="Liste des exigences" className="register-table-frame">
+        <table className="register-table" data-register="synthese">
+          <caption className="sr-only">Traitement et validité des exigences identifiées</caption>
+          <thead><tr><th scope="col">Prescription</th><th scope="col" data-fold-below="48">Périmètre</th><th scope="col">Traitement</th><th scope="col">Validité</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>{workspace.requirements.map((requirement) => <tr key={requirement.id} data-testid={`coverage-requirement-${requirement.id}`} aria-current={!creating && selected?.id === requirement.id ? "true" : undefined}>
+            <td className="w-full max-w-0 min-w-48">
+              <div className="flex min-w-0 items-center gap-2"><OneLine>{requirement.prescription}</OneLine>{requirement.archived ? <Badge size="sm">Archivée</Badge> : null}</div>
+              <span data-unfold-below="48" className="text-xs text-muted-foreground">{scopeLabel(requirement)}</span>
+            </td>
+            <td data-fold-below="48" className="whitespace-nowrap">{scopeLabel(requirement)}</td>
+            <td className="whitespace-nowrap">{treatmentLabels[requirement.treatment]}</td>
+            <td className="whitespace-nowrap"><Badge size="sm" variant={controller.workspaceUnavailable ? "neutral" : requirement.validity === "current" ? "success" : requirement.validity === "needs_review" ? "warning" : "neutral"}>{controller.workspaceUnavailable ? "Dernière lecture : " : ""}{validityLabels[requirement.validity]}</Badge></td>
+            <td className="text-end"><Button variant="outline" size="sm" disabled={busy} onClick={() => navigate({ action: "select", id: requirement.id })}>Ouvrir l’exigence</Button></td>
+          </tr>)}</tbody>
+        </table>
+      </RegisterTableScroll>}
+      {workspace.nextAfterId ? <div className="border-t border-border-subtle px-6 py-2"><Button variant="outline" size="sm" disabled={busy || dirty} onClick={() => void controller.more("list")}>Afficher les exigences suivantes</Button></div> : null}
+    </RegisterCard>
 
     {editorId ? <section aria-label="Exigence sélectionnée" data-testid={`coverage-editor-${editorId}`} className={reading.reviewPanel}>
       <h2 className={reading.reviewTitle}>{actualValue ? "Revue de l’exigence" : "Nouvelle exigence"}</h2>
@@ -142,15 +184,15 @@ export function SourceCoverageWorkspace({ scope, initialWorkspace, proposal = nu
         disabled={disabled || Boolean(actualValue?.archived)} onSave={save} onDirty={setDirty} onDraft={onFormDraft} onChanged={controller.invalidatePreview}
         onDimension={(request) => void controller.mutate({ kind: "dimension", actorId: scope.actorId, versionId: scope.versionId, request })}
         onConsult={(citation) => { if (actualValue) void controller.consult(citation, actualValue.revision); }} />
-      {actualValue ? <div className="mt-6 space-y-6"><CoverageDecisionPanel key={`${actualValue.id}:${actualValue.revision}:${workspace.referenceRevision}:${address.count}`} onDraft={onDecisionDraft} requirement={actualValue} proposedTreatment={proposed?.treatment ?? null} preview={controller.preview} disabled={disabled || actualValue.archived} dirty={dirty} unavailable={controller.workspaceUnavailable}
+      {actualValue ? <div className="mt-4 space-y-4"><CoverageDecisionPanel key={`${actualValue.id}:${actualValue.revision}:${workspace.referenceRevision}:${address.count}`} onDraft={onDecisionDraft} requirement={actualValue} proposedTreatment={proposed?.treatment ?? null} preview={controller.preview} disabled={disabled || actualValue.archived} dirty={dirty} unavailable={controller.workspaceUnavailable}
         onPreview={() => void controller.prepareDecision(actualValue.id)} onDecide={(request) => void controller.mutate({ kind: "decision", actorId: scope.actorId, versionId: scope.versionId, request })} />
-        <details className="border-t border-border pt-4"><summary className="cursor-pointer text-sm font-medium">{actualValue.archived ? "Réouvrir l’exigence" : "Archiver l’exigence"}</summary><p className="mt-2 text-sm text-muted-foreground">L’historique est conservé. Une exigence archivée sort des comptes actifs sans devenir une exclusion technique.</p>
+        <details className="border-t border-border pt-4"><summary className="cursor-pointer text-sm font-medium">{actualValue.archived ? "Réouvrir l’exigence" : "Archiver l’exigence"}</summary><p className="mt-2 text-sm text-muted-foreground">L’historique est conservé. L’exigence sort des comptes, sans devenir une exclusion.</p>
           <label className="mt-4 block space-y-1 text-sm"><span>Motif d’archivage ou de réouverture</span><Textarea value={archiveReason} maxLength={1000} disabled={disabled || dirty} onChange={(event) => setArchiveReason(event.target.value)} /></label>
           <Button className="mt-4" variant="outline" disabled={disabled || dirty || !archiveReason.trim()} onClick={() => void controller.mutate({ kind: "requirement", actorId: scope.actorId, versionId: scope.versionId, request: {
             operation: actualValue.archived ? "reopen" : "archive", requirementId: actualValue.id, expectedRevision: actualValue.revision, expectedReferenceRevision: workspace.referenceRevision, operationKey: crypto.randomUUID(), reason: archiveReason.trim(),
           } })}>{actualValue.archived ? "Réouvrir avec ce motif" : "Archiver avec ce motif"}</Button></details>
       </div> : null}
-    </section> : <p className="text-sm text-muted-foreground">Ouvrez une exigence pour examiner ses passages et ses liens, ou ajoutez une prescription identifiée.</p>}
+    </section> : null}
 
     {controller.viewer ? <section aria-label="Consultation du passage cité" className={reading.reviewPanel}>
       <div className="flex flex-wrap items-start justify-between gap-4"><h2 ref={viewerHeading} tabIndex={-1} className={reading.panelTitle}>Consultation du passage cité</h2><Button variant="ghost" onClick={controller.closeViewer}>Fermer la consultation</Button></div>
@@ -159,8 +201,7 @@ export function SourceCoverageWorkspace({ scope, initialWorkspace, proposal = nu
         <iframe title="Copie conservée du CCTP" src={`${controller.viewer.url}#page=${controller.viewer.page}`} className="my-4 h-[65vh] w-full rounded-control border border-border" />
       </PdfNavigation>
       <a className="text-sm underline" href={`${controller.viewer.url}#page=${controller.viewer.page}`} target="_blank" rel="noopener noreferrer">Ouvrir cette copie dans un nouvel onglet</a>
-      <p className="mt-4 text-sm text-muted-foreground">Le chargement vérifie les octets du document. Il ne confirme pas que vous avez examiné le passage.</p>
-      <label className="mt-4 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" disabled={disabled || dirty || controller.viewer.copyId !== workspace.activeCopyId} checked={controller.humanVerified} onChange={(event) => controller.setHumanVerified(event.target.checked)} /><span>J’ai vérifié ce passage dans cette copie</span></label>
+      <label className="mt-4 flex items-start gap-2 text-sm"><input type="checkbox" disabled={disabled || dirty || controller.viewer.copyId !== workspace.activeCopyId} checked={controller.humanVerified} onChange={(event) => controller.setHumanVerified(event.target.checked)} /><span>J’ai vérifié ce passage dans cette copie</span></label>
       <Button className="mt-4" disabled={disabled || dirty || !controller.humanVerified || controller.viewer.copyId !== workspace.activeCopyId} onClick={() => { const citation = selected?.citations.find((value) => value.id === controller.viewer?.citationId); if (citation) void controller.verify(citation); }}>Vérifier la citation</Button>
     </section> : null}
 

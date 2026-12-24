@@ -101,7 +101,6 @@ export function EstimateBulkSelectionBar({
         size="md"
         onClick={() => void onApplyBulkMove()}
         disabled={meta.isReadOnly}
-        title="Déplacer toutes les lignes sélectionnées vers la destination choisie."
         data-testid="estimate-editor-bulk-move-apply-button"
       >
         Déplacer

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 
 import { fetchApi } from "@/components/catalogue/api";
 import type {
@@ -25,6 +25,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useToast } from "@/components/feedback/toast-provider";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { parseEuroToCents } from "@/lib/money";
 import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
 import { maxPriceValidTo, resolvePriceValidity } from "@/lib/catalogue/price-validity";
@@ -221,15 +222,6 @@ export function SupplierOfferFormModal({
   const editingId = item?.id ?? null;
   const isEditing = editingId !== null;
   const canEditTransport = userContext?.profile?.tenant_role === "admin" && Boolean(catalogItem);
-  const selectedProductLabel = useMemo(
-    () =>
-      productOptions.find((option) => option.value === priceDraft.product_id)
-        ?.label ??
-      item?._productName ??
-      null,
-    [item?._productName, priceDraft.product_id, productOptions],
-  );
-
   useEffect(() => {
     if (!open) return;
     setSupplierMode("existing");
@@ -302,11 +294,7 @@ export function SupplierOfferFormModal({
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setFormError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de vérifier la fiche fournisseur.",
-        );
+        setFormError(userErrorMessage(error, "Impossible de vérifier la fiche fournisseur."));
       })
       .finally(() => {
         if (active) setIsCatalogItemLoading(false);
@@ -502,11 +490,7 @@ export function SupplierOfferFormModal({
       handleClose();
       await onSaved();
     } catch (error) {
-      setFormError(
-        error instanceof Error
-          ? error.message
-          : "Impossible d’enregistrer l’offre fournisseur.",
-      );
+      setFormError(userErrorMessage(error, "Impossible d’enregistrer l’offre fournisseur."));
     } finally {
       setIsSaving(false);
     }
@@ -527,28 +511,21 @@ export function SupplierOfferFormModal({
         <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-(--reserve-dialog-close) sm:px-6 sm:py-6">
           <DialogTitle>
             {isEditing
-              ? "Modifier l’offre fournisseur"
-              : "Ajouter un fournisseur / tarif"}
+              ? "Modifier le tarif"
+              : "Ajouter un tarif"}
           </DialogTitle>
-          <DialogDescription>
-            L’article porte les caractéristiques communes ; la référence et l’URL appartiennent
-            au fournisseur.
+          <DialogDescription className="sr-only">
+            Article, fournisseur et tarif.
           </DialogDescription>
         </DialogHeader>
 
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
-          <DialogBody className="min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-6 sm:px-6">
-            <section className="rounded-control border border-border p-4">
+          <DialogBody className="min-h-0 flex-1 gap-4 overflow-y-auto px-6 py-6 sm:px-6">
+            <section>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold text-foreground">
-                    1. Article commun
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Désignation et caractéristiques partagées par tous les
-                    fournisseurs.
-                  </p>
-                </div>
+                <h3 className="text-sm font-semibold text-foreground">
+                  Article{productMode === "existing" ? <span aria-hidden="true"> *</span> : null}
+                </h3>
                 {!isEditing && !defaultProductId ? (
                   <Button
                     variant="outline"
@@ -577,7 +554,7 @@ export function SupplierOfferFormModal({
                 <Field className="gap-2">
                   <FieldLabel
                     htmlFor="offer-product-id"
-                    className="text-xs font-semibold text-foreground-secondary"
+                    className="sr-only"
                   >
                     Article *
                   </FieldLabel>
@@ -597,11 +574,6 @@ export function SupplierOfferFormModal({
                       setCatalogItem(null);
                     }}
                   />
-                  {selectedProductLabel ? (
-                    <p className="text-xs text-muted-foreground">
-                      Article retenu : {selectedProductLabel}
-                    </p>
-                  ) : null}
                 </Field>
               ) : (
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -677,16 +649,11 @@ export function SupplierOfferFormModal({
               )}
             </section>
 
-            <section className="rounded-control border border-border p-4">
+            <section className="border-t border-border-subtle pt-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold text-foreground">
-                    2. Fournisseur
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Un seul fournisseur et une seule référence pour cet article.
-                  </p>
-                </div>
+                <h3 className="text-sm font-semibold text-foreground">
+                  Fournisseur{supplierMode === "existing" ? <span aria-hidden="true"> *</span> : null}
+                </h3>
                 {!isEditing ? (
                   <Button
                     variant="outline"
@@ -715,7 +682,7 @@ export function SupplierOfferFormModal({
                 <Field className="gap-2">
                   <FieldLabel
                     htmlFor="offer-supplier-id"
-                    className="text-xs font-semibold text-foreground-secondary"
+                    className="sr-only"
                   >
                     Fournisseur *
                   </FieldLabel>
@@ -755,7 +722,7 @@ export function SupplierOfferFormModal({
                     onChange={(value) => updateSupplier("phone", value)}
                   />
                   <TextField
-                    label="Email"
+                    label="E-mail"
                     type="email"
                     value={supplierDraft.email}
                     onChange={(value) => updateSupplier("email", value)}
@@ -816,30 +783,28 @@ export function SupplierOfferFormModal({
               </div>
               {isCatalogItemLoading ? (
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Vérification de la fiche existante...
+                  Vérification de la fiche existante…
                 </p>
               ) : null}
               {!isCatalogItemLoading && !priceDraft.supplier_sku.trim() ? (
-                <p className="mt-2 rounded-control border border-warning-border bg-warning-subtle px-4 py-2 text-xs text-foreground">
+                <Alert variant="warning" className="mt-2">
                   Sans référence fournisseur, ce tarif ne comptera pas dans le prix de référence.
-                </p>
+                </Alert>
               ) : null}
               {catalogItem ? (
-                <p className="mt-2 rounded-control border border-info-border bg-info-subtle px-4 py-2 text-xs text-foreground">
+                <Alert variant="info" className="mt-2">
                   {isEditing
-                    ? "La référence fournisseur et l’URL sont partagées par les tarifs de cet article chez ce fournisseur. Seul le tarif ouvert est modifié."
-                    : "La référence fournisseur et l’URL de la fiche existante seront réutilisées. Pour les changer, ouvrez une offre depuis la liste."}
-                </p>
+                    ? "Référence et URL communes à tous les tarifs de cet article chez ce fournisseur."
+                    : "Référence et URL déjà connues. Pour les changer, modifiez un tarif de la liste."}
+                </Alert>
               ) : null}
             </section>
 
-            <section className="rounded-control border border-border p-4">
-              <h3 className="text-sm font-semibold text-foreground">
-                3. Tarif
-              </h3>
+            <section className="border-t border-border-subtle pt-6">
+              <h3 className="text-sm font-semibold text-foreground">Tarif</h3>
               {!isEditing ? (
                 <p className="text-xs text-muted-foreground">
-                  Le transport est précisé ensuite par un responsable autorisé, dans le prix de référence de l’article.
+                  Transport : à préciser ensuite dans le prix de référence.
                 </p>
               ) : null}
               <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -939,6 +904,7 @@ export function SupplierOfferFormModal({
                   value={priceDraft.valid_to}
                   min={priceDraft.valid_from || undefined}
                   max={priceDraft.valid_from ? maxPriceValidTo(priceDraft.valid_from) : undefined}
+                  hint="Six mois au plus ; calculée si vide."
                   onChange={(value) => updatePrice("valid_to", value)}
                 />
                 <TextField
@@ -976,23 +942,20 @@ export function SupplierOfferFormModal({
               </div>
             </section>
 
-            <p className="text-xs text-muted-foreground">
-              Validité maximale : six mois à partir de la date de début. Une fin non renseignée est calculée automatiquement.
-            </p>
             {formError ? <Alert variant="danger">{formError}</Alert> : null}
           </DialogBody>
 
           <DialogFooter className="mt-0 shrink-0 border-t border-border px-6 py-4 sm:px-6">
-            <Button variant="outline" size="lg" disabled={isSaving} onClick={handleClose}>
+            <Button variant="outline" size="md" disabled={isSaving} onClick={handleClose}>
               Annuler
             </Button>
             <Button
               type="submit"
-              size="lg"
+              size="md"
               disabled={isCatalogItemLoading}
               loading={isSaving}
             >
-              {isEditing ? "Enregistrer l’offre" : "Ajouter le fournisseur / tarif"}
+              {isEditing ? "Enregistrer" : "Ajouter"}
             </Button>
           </DialogFooter>
         </form>
@@ -1010,6 +973,7 @@ function TextField({
   disabled = false,
   min,
   max,
+  hint,
 }: {
   label: string;
   value: string;
@@ -1019,13 +983,16 @@ function TextField({
   disabled?: boolean;
   min?: string;
   max?: string;
+  hint?: string;
 }) {
-  return (
+  const hintId = useId();
+  const field = (
     <label
-      className={`flex min-w-0 flex-col gap-2 text-xs font-semibold text-foreground-secondary ${className}`}
+      className={`flex min-w-0 flex-col gap-2 text-xs font-semibold text-foreground-secondary ${hint ? "" : className}`}
     >
       {label}
       <Input
+        aria-describedby={hint ? hintId : undefined}
         type={type}
         value={value}
         disabled={disabled}
@@ -1034,6 +1001,14 @@ function TextField({
         onChange={(event) => onChange(event.target.value)}
       />
     </label>
+  );
+  if (!hint) return field;
+  // Beside the label, so the field keeps its own name.
+  return (
+    <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
+      {field}
+      <p id={hintId} className="text-xs text-muted-foreground">{hint}</p>
+    </div>
   );
 }
 

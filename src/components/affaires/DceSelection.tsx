@@ -9,6 +9,7 @@ import { applyTriageAdvice } from "@/lib/affaires/dce-selection";
 import { counts, presentRow } from "./dce-presentation";
 import { DceMethod, DceSummary } from "./DceSummary";
 import { originalPositions, restoreSelection, sources, splitSelection, type WorkFolder } from "@/lib/affaires/dce-workspace";
+import { CONNECTION_LOST_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { DceReview } from "./DceReview";
 import { useDceReading } from "./useDceReading";
 import type { DceNavigation } from "./DceWorkspace";
@@ -164,8 +165,7 @@ export function DceSelection({
       return true;
     } catch (reason) {
       if (changed) setInterrupted(true);
-      setError((changed ? "Tri partiellement enregistré. Rechargez les décisions. " : "") + (reason instanceof Error && !(reason instanceof TypeError) && reason.name !== "TimeoutError"
-        ? reason.message : "Connexion interrompue. Réessayez."));
+      setError((changed ? "Tri partiellement enregistré. Rechargez les décisions. " : "") + userErrorMessage(reason, CONNECTION_LOST_MESSAGE));
       return false;
     } finally {
       onBusy?.(false);
@@ -249,17 +249,16 @@ export function DceSelection({
           )}
           {editing && (
             <div className="space-y-4 pb-4">
-              <h2 className="text-xl font-semibold">Quels lots souhaitez-vous chiffrer ?</h2>
+              <h2 className="text-lg font-semibold">Quels lots souhaitez-vous chiffrer ?</h2>
               <p className="text-muted-foreground">
-                {files.length} fichiers · Les lots numérotés sont proposés en priorité. À défaut, les pièces
-                écrites orientent la sélection.
+                {files.length} fichiers · Lots proposés d’après les pièces.
               </p>
               <Originals project={project} dossier={dossier} />
               {lots.map((l) => (
                 <label key={l.name} className="flex min-w-0 items-start gap-4 border-t border-border pt-4">
                   <input
                     type="checkbox"
-                    className="mt-1 size-4 shrink-0 accent-primary"
+                    className="shrink-0"
                     checked={checkedLots.has(l.name)}
                     onChange={(e) =>
                       setSelected(
@@ -283,7 +282,7 @@ export function DceSelection({
 
               {mismatch && (
                 <p className="text-warning" role="status">
-                  Seules les propositions automatiques seront recalculées. Vos classements et les pièces déjà ajoutées sont conservés.
+                  Vos classements et les pièces déjà ajoutées sont conservés.
                 </p>
               )}
               <div className="flex flex-wrap gap-2">

@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { actionErrorMessage } from "@/lib/http/action-refusal";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { areasForPlan, MAX_TAKEOFF_AREA_POINTS, MAX_TAKEOFF_PLAN_AREAS, takeoffPlanAreaSchema, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import type { ScopeInstruction } from "@/lib/affaires/scope-instruction";
@@ -73,7 +73,7 @@ export function TakeoffPlanAreas({ projectId, plans, sources = plans, areas, dis
   });
   return <section className="space-y-4" aria-label="Zones délimitées sur plan">
     <h4 className="text-sm font-semibold">Zones délimitées sur plan</h4>
-    <p className="takeoff-prep-note">Un tracé ne limite que sa page. Les autres pages de mesure sont prises en entier, hors exclusions.</p>
+    {plans.length > 0 && <p className="takeoff-prep-note">Un tracé ne limite que sa page ; les autres pages de mesure sont prises en entier, hors exclusions.</p>}
     {areas.length > 0 && <ul className="space-y-2">
       {areas.map((area) => {
         const plan = plans.find((candidate) => candidate.document_id === area.document_id);
@@ -143,8 +143,7 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
     <DialogContent size="plan">
       <DialogHeader>
         <DialogTitle>Délimiter une zone sur le plan</DialogTitle>
-        <DialogDescription>{instruction && <strong className="block wrap-anywhere">{instruction.text}</strong>}
-          Placez les sommets, ajustez le contour et retenez le périmètre de cette page.</DialogDescription>
+        {instruction && <DialogDescription className="wrap-anywhere font-semibold">{instruction.text}</DialogDescription>}
       </DialogHeader>
       <div className="grid gap-4 sm:grid-cols-3">
         <label className="min-w-0 space-y-1 text-sm"><span>Plan</span>
@@ -344,7 +343,7 @@ export function PlanAreaTool({ projectId, documentId, page, label, mode, existin
       setProposalMessage(suggestion ? "Proposition de l’IA. Vérifiez les limites et ajustez les sommets avant de retenir."
         : "L’IA n’a pas pu délimiter cette zone. Vous pouvez tracer le contour sur le plan.");
     } catch (error) {
-      setProposalMessage(actionErrorMessage(error, "La proposition est indisponible."));
+      setProposalMessage(userErrorMessage(error, "La proposition est indisponible."));
     } finally {
       setProposing(false);
     }
@@ -356,8 +355,8 @@ export function PlanAreaTool({ projectId, documentId, page, label, mode, existin
     </div>
     <p id={helpId} className="text-sm text-muted-foreground">
       {navigation.hand ? "Faites glisser le plan. Désactivez Déplacer pour reprendre le tracé."
-        : shape === "Rectangle" ? "Pointez deux coins opposés du rectangle." : "Cliquez pour placer un sommet ou faites glisser le plan pour vous déplacer. Au clavier, utilisez les flèches puis Entrée."}
-      {" "}Pincez ou utilisez Ctrl/⌘ + molette pour zoomer.
+        : shape === "Rectangle" ? "Pointez deux coins opposés du rectangle." : "Cliquez pour placer un sommet, glissez pour déplacer le plan. Clavier : flèches puis Entrée."}
+      {" "}Zoom : pincez, ou Ctrl/⌘ et molette.
     </p>
     <div className="flex flex-wrap items-center gap-4">
       <div role="group" aria-label="Règle du tracé" className="inline-flex gap-1 rounded-control border border-border bg-surface-subtle p-1">

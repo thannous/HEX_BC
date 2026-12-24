@@ -126,9 +126,7 @@ armyTest("HUB-PERIMETRE a PDF contour survives saving and reopening the cadrage 
   await expect(review.getByRole("list", "Zones retenues sur cette page", { exact: true }).getByRole("listitem")).toHaveCount(2);
   await review.getByRole("button", "Liste des plans", { exact: true }).click();
   await openScopeFilters(preparation);
-  const scope = preparation.getByRole("region", "Périmètre retenu", { exact: true });
-  await scope.getByRole("button", /1 zone à mesurer · 1 exclusion/).click();
-  const contours = scope.getByRole("list", "Contours retenus", { exact: true });
+  const contours = preparation.getByRole("region", "Zones délimitées sur plan", { exact: true }).getByRole("list");
   await expect(contours.getByRole("listitem")).toHaveCount(2);
   await expect(contours).toContainText(file.file_name);
   await expect(contours).toContainText("Atelier fictif · À mesurer");
@@ -153,7 +151,7 @@ armyTest("HUB03 a fresh affaire without plans hides the plans section, the takeo
   const estimate = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-HUB03`, title: "ARMY hub sans plans" }, ui.army);
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=dossier`);
   await expect(ui.screen.getByRole("heading", "Ajoutez le dossier de consultation", { exact: true })).toBeVisible();
-  await expect(ui.screen.getByRole("heading", "Plans, preuves & exceptions", { exact: true })).toHaveCount(0);
+  await expect(ui.screen.getByRole("heading", "Plans et métrés", { exact: true })).toHaveCount(0);
   await expect(ui.screen.getByRole("button", "Préparer le métré", { exact: true })).toHaveCount(0);
   await expect(takeoffZone(ui)).toHaveCount(0);
   await expect(ui.screen.getByRole("button", "Options du métré", { exact: true })).toHaveCount(0);
@@ -308,7 +306,6 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
 
   // Plans: the only primary action opens the preparation of the set that holds the PDF.
   await app.open(plansPath);
-  await expect(screen.getByRole("heading", "Analyser les plans", { exact: true })).toBeVisible();
   const prepare = screen.getByRole("link", "Préparer le métré", { exact: true });
   await expect(prepare).toHaveCount(1);
   await expect(prepare).toHaveAttribute("href", `${takeoffPath}?launch=1&launchPlanSet=${set.id}`);
@@ -330,11 +327,13 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await browser.reload();
   await expect(plans).toContainText("Jamais analysé");
   await app.open(`${takeoffPath}?tab=jobs`);
-  // The reading card shows that analysis and offers its review: the next-step card is not repeated, its step is announced.
+  // The reading card shows that analysis and offers its review: the next-step card says the step, without a second link to it.
   const reviewHref = `${takeoffPath}/${job.jobId}/review?versionId=${estimate.versionId}`;
-  await expect(screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toHaveCount(0);
+  const nextStep = screen.getByRole("region", "Métré de l’affaire", { exact: true });
+  await expect(nextStep.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toBeVisible();
   await expect(screen.getByRole("status").filter({ hasText: "Vérifier le métré proposé" })).toBeAttached();
   await expect(screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true })).toHaveAttribute("href", reviewHref);
+  await expect(nextStep.getByRole("link")).toHaveCount(0);
   await expect(screen.getByRole("heading", "Suivi des analyses", { exact: true })).toBeVisible();
 
   const analysis = screen.getByRole("row").filter({ hasText: "ARMY-next-step.csv" });
@@ -359,7 +358,7 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
 
   // Once an analysis exists, the plans lead to the métrés instead of a second launch.
   await app.open(plansPath);
-  await expect(screen.getByRole("heading", "Suivre le métré", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("link", "Ouvrir les métrés", { exact: true })).toBeVisible();
   await expect(screen.getByRole("link", "Préparer le métré", { exact: true })).toHaveCount(0);
   await screen.getByRole("link", "Ouvrir les métrés", { exact: true }).click();
   await expect(browser).toHaveURL(takeoffPath);
@@ -372,6 +371,6 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await expect(review).toHaveAttribute("href", reviewPath);
   await review.click();
   await expect(browser).toHaveURL(reviewPath);
-  await expect(screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true, level: 1 })).toBeVisible();
+  await expect(screen.getByRole("heading", "Revue du métré", { exact: true, level: 1 })).toBeVisible();
   await recordEvidence(army, "HUB12-next-steps", { estimate, planSetId: set.id, jobId: job.jobId, resultId: job.resultId, reviewPath });
 });

@@ -6,7 +6,7 @@ import {
 ProductFormModal
 } from "@/components/products/ProductFormModal";
 
-const TECHNICAL_DETAILS_SUMMARY = "Détails techniques (optionnel)";
+const TECHNICAL_DETAILS_SUMMARY = "Détails techniques";
 
 describe("ProductFormModal", () => {
   afterEach(() => {
@@ -51,7 +51,7 @@ describe("ProductFormModal", () => {
     await fill("Dimensions", "DN50 · 60,3 × 2");
     await fill("Norme", "EN 10217-7");
 
-    await user.click(screen.getByRole("button", { name: "Ajouter le produit" }));
+    await user.click(screen.getByRole("button", { name: "Ajouter l’article" }));
 
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith({

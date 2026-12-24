@@ -136,7 +136,8 @@ describe("EstimateChecklist", () => {
 
     const row = within(delivery.getByRole("listitem"));
     expect(row.getByText("Prix manquant")).toBeTruthy();
-    fireEvent.click(row.getByRole("link", { name: "1 ligne" }));
+    expect(row.getByText(/1 ligne/)).toBeTruthy();
+    fireEvent.click(row.getByRole("link", { name: "Voir la ligne" }));
     expect(onShowLine).toHaveBeenCalledWith("line-2");
   });
 
@@ -148,18 +149,18 @@ describe("EstimateChecklist", () => {
     expect(delivery.getByText("PDF absent")).toBeTruthy();
     expect(delivery.queryByRole("button")).toBeNull();
     // Looking at the line changes nothing.
-    expect(delivery.getByRole("link", { name: "1 ligne" })).toBeTruthy();
+    expect(delivery.getByRole("link", { name: "Voir la ligne" })).toBeTruthy();
   });
 
   // A director approves requests without writing the quote: the way to the approvals stays, the settings do not open.
   it("keeps for a read-only role what only leads somewhere", () => {
     const writer = renderChecklist({ delivery: blocked(APPROVAL) });
-    expect(writer.delivery.getByRole("link", { name: "Ouvrir les approbations" })).toBeTruthy();
+    expect(writer.delivery.getByRole("link", { name: "Ouvrir la validation" })).toBeTruthy();
     expect(writer.delivery.getByRole("button", { name: "Revoir les prix" })).toBeTruthy();
     cleanup();
 
     const reader = renderChecklist({ delivery: blocked(APPROVAL), readOnly: true });
-    expect(reader.delivery.getByRole("link", { name: "Ouvrir les approbations" }).getAttribute("href"))
+    expect(reader.delivery.getByRole("link", { name: "Ouvrir la validation" }).getAttribute("href"))
       .toBe(`/dashboard/estimates/${VERSION_ID}#approval`);
     expect(reader.delivery.queryByRole("button")).toBeNull();
   });

@@ -134,7 +134,8 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     // No family in the file, and none invented. No material either: each draft says it is needed before validation.
     expect(within(table).getAllByText("sans famille")).toHaveLength(3);
     expect(within(table).getAllByText("matière à compléter")).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "Matière à compléter avant validation · 3" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /^À examiner/ }));
+    expect(screen.getByRole("button", { name: "Matière à compléter avant validation 3" })).toBeVisible();
     expect(screen.queryByText(/divers/i)).not.toBeInTheDocument();
     // The headers read at load are the file's doing: no journal of corrections, nothing to lose by leaving.
     expect(journal()).not.toBeInTheDocument();
@@ -180,7 +181,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     // Another sheet: a new preview of that sheet, and the families chosen for the first are not sent for it.
     await user.selectOptions(screen.getByLabelText("Onglet lu"), "CVC");
     const familyWarning = await screen.findByRole("alertdialog", { name: "Changer d’onglet ?" });
-    expect(familyWarning).toHaveTextContent("Les familles choisies");
+    expect(familyWarning).toHaveTextContent("les familles choisies");
     expect(sent).toHaveLength(2);
     await user.click(within(familyWarning).getByRole("button", { name: "Changer d’onglet" }));
     await waitFor(() => expect(sent).toHaveLength(3));
@@ -197,7 +198,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await user.selectOptions(screen.getByLabelText("Onglet lu"), "Plomberie");
     const question = await screen.findByRole("alertdialog", { name: "Changer d’onglet ?" });
     expect(sent).toHaveLength(4);
-    expect(question).toHaveTextContent("Les corrections et les exclusions de lignes de cet onglet seront effacées.");
+    expect(question).toHaveTextContent("Corrections et exclusions de lignes de cet onglet seront effacées, comme les familles choisies et les références écartées.");
     expect(within(question).queryByRole("button", { name: "Reprendre les corrections" })).not.toBeInTheDocument();
     await user.click(within(question).getByRole("button", { name: "Changer d’onglet" }));
     await waitFor(() => expect(sent).toHaveLength(5));
@@ -243,7 +244,10 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
       "Aucune colonne de référence ni de désignation n’a été reconnue dans l’onglet « Tarif 2026 ». Indiquez-les dans « Colonnes du classeur ».",
     )).toBeVisible();
     expect(screen.queryByText(/All_data|lignes envoyées/)).not.toBeInTheDocument();
-    expect(screen.getByText("Des colonnes obligatoires manquent : Référence, Désignation.")).toBeVisible();
+    // Each missing column says on its own line that the workbook cannot be read without it.
+    const absent = within(screen.getByRole("list", { name: "Colonnes absentes du classeur" }));
+    expect(absent.getAllByText("obligatoire")).toHaveLength(2);
+    expect(absent.getAllByText("Sans cette colonne, le classeur ne peut pas être lu.")).toHaveLength(2);
 
     await user.selectOptions(screen.getByLabelText("En-tête du classeur à lire comme Référence"), "A · Article");
     expect(await screen.findByText(

@@ -23,10 +23,9 @@ export function OrdersListEmpty({ isLoading, hasOrders }: OrdersListEmptyProps) 
         variant="plain"
         icon={<ShoppingCartIcon aria-hidden="true" />}
         title="Aucun bon de commande"
-        description="Les bons de commande sont générés depuis un chiffrage accepté."
         action={
-          <Link href="/dashboard/affaires" className={buttonVariants({ variant: "outline", size: "md" })}>
-            Voir les affaires
+          <Link href="/dashboard/orders/new" className={buttonVariants({ variant: "outline", size: "md" })}>
+            Nouveau bon de commande
           </Link>
         }
       />
@@ -38,7 +37,6 @@ export function OrdersListEmpty({ isLoading, hasOrders }: OrdersListEmptyProps) 
       variant="plain"
       icon={<SearchIcon aria-hidden="true" />}
       title="Aucun résultat"
-      description="Modifiez vos filtres pour voir plus de résultats."
     />
   );
 }

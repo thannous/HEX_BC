@@ -1,5 +1,7 @@
 "use client";
 
+import { useState, type ReactNode } from "react";
+
 import { MissingPriceOutline, type MissingPriceOutlineProps } from "@/components/estimates/components/MissingPriceOutline";
 import { gridViews, useGridView } from "../context/EstimateGridView";
 import { useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
@@ -8,6 +10,7 @@ import { EstimateBulkSelectionBar, type BulkMoveDestination, type EstimateCatego
 import { positionToolbarPanel, TOOLBAR_PANEL_ROOM_CLASS } from "./position-toolbar-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 
@@ -20,6 +23,7 @@ import {
   useEstimateEditorMeta,
 } from "@/components/estimates/context/EstimateEditorContext";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
+import { useIsApplePlatform } from "@/hooks/useIsApplePlatform";
 import { usePopover } from "@/hooks/usePopover";
 import type { ColumnKey, ColumnPreset } from "@/hooks/useColumnVisibility";
 import type { EstimateColumnId } from "@/hooks/useEstimateColumnWidths";
@@ -108,6 +112,16 @@ const RIGHT_PANEL_CLASS =
   `absolute right-0 top-full z-40 mt-2 ${TOOLBAR_PANEL_ROOM_CLASS} w-[min(380px,calc(100vw-32px))] overflow-y-auto rounded-card border border-border bg-surface p-4 shadow-dropdown`;
 const SECTION_STACK_CLASS =
   "[&>section+section]:mt-4 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-4";
+
+/** The member's own columns, their order and their reset: open while no view decides for them. */
+function OtherColumnSettings({ folds, viewChosen, children }: Readonly<{ folds: boolean; viewChosen: boolean; children: ReactNode }>) {
+  const [asked, setAsked] = useState<boolean | null>(null);
+  return (
+    <Disclosure className="mt-2" folds={folds} label="Autres réglages de colonnes" open={asked ?? !viewChosen} onOpenChange={setAsked}>
+      {children}
+    </Disclosure>
+  );
+}
 
 /** Full-width entries of the ribbon panels (long labels may wrap). */
 const PANEL_ITEM_CLASS =
@@ -224,6 +238,7 @@ export function EstimateEditorCommandBar({
 }: EstimateEditorCommandBarProps) {
   const { text: uiText } = useUiLanguage();
   const meta = useEstimateEditorMeta();
+  const isApplePlatform = useIsApplePlatform();
   const hideWorkshop = useWorkshopColumnsHidden();
   const { control, view } = useGridView();
   const isSimplifiedMode = uiMode === "simplified";
@@ -257,13 +272,13 @@ export function EstimateEditorCommandBar({
       size="md"
       className="min-h-10 text-foreground-secondary"
       onClick={openCommandPalette}
-      title="Rechercher une action sans parcourir les menus. Raccourci : Ctrl+K."
-      aria-keyshortcuts="Control+K"
+      title={`Rechercher une action (${isApplePlatform ? "⌘K" : "Ctrl+K"})`}
+      aria-keyshortcuts="Control+K Meta+K"
       data-testid="estimate-editor-command-palette-button"
     >
       Commandes
       <kbd className="rounded-tag border border-border bg-surface-subtle px-2 py-1 text-micro font-semibold text-muted-foreground">
-        Ctrl K
+        {isApplePlatform ? "⌘K" : "Ctrl K"}
       </kbd>
     </Button>
   );
@@ -378,9 +393,6 @@ export function EstimateEditorCommandBar({
                   <p className="text-micro font-semibold uppercase tracking-widest text-muted-foreground">
                     Assistants optionnels
                   </p>
-                  <p className="mt-1 text-xs leading-reading text-muted-foreground">
-                    Proposent un contenu que vous gardez libre de valider.
-                  </p>
                 </div>
               ) : null}
               {onOpenEstimateStructureDraftDialog ? (
@@ -462,7 +474,7 @@ export function EstimateEditorCommandBar({
               aria-expanded={controlsOpen}
               aria-haspopup="dialog"
               aria-controls={CONTROLS_PANEL_ID}
-              title="Vérifier le chiffrage avant l’envoi : finalisation, anomalies et traitements groupés."
+              title="Finalisation, anomalies et traitements groupés"
               data-testid="estimate-editor-controls-button"
             >
               Contrôles
@@ -555,9 +567,9 @@ export function EstimateEditorCommandBar({
                       data-testid="estimate-editor-kfo-refresh-status"
                     >
                       {kfoRefresh.automaticCount === 0
-                        ? "Aucune ligne en K FO automatique : les coefficients saisis à la main sont conservés."
+                        ? "Aucun K FO automatique dans ce devis."
                         : kfoRefresh.staleCount === 0
-                          ? "Tous les K FO automatiques suivent les coefficients enregistrés."
+                          ? "K FO automatiques à jour."
                           : `${kfoRefresh.staleCount} ligne${kfoRefresh.staleCount > 1 ? "s" : ""} à mettre à jour avec les coefficients enregistrés.`}
                     </p>
                     <Button
@@ -636,9 +648,6 @@ export function EstimateEditorCommandBar({
                     >
                       Contrôles avancés
                     </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      Réglages de détection et traitements groupés du chiffrage.
-                    </p>
                     <div className="mt-2 grid grid-cols-[minmax(0,1fr)_96px] gap-2">
                       <div>
                         <label
@@ -759,7 +768,7 @@ export function EstimateEditorCommandBar({
             aria-expanded={displayOpen}
             aria-haspopup="dialog"
             aria-controls={DISPLAY_PANEL_ID}
-            title="Choisir la structure visible et les colonnes, ouvrir le paramétrage."
+            title="Structure, colonnes et paramétrage"
             data-testid="estimate-editor-display-button"
           >
             Affichage
@@ -827,16 +836,15 @@ export function EstimateEditorCommandBar({
                   >
                     Colonnes
                   </h3>
-                  <span className="text-xs text-muted-foreground">
-                    {gridViews.find(entry => entry.id === view)?.label ?? columnPresetLabels[columnPreset]}
-                  </span>
+                  {/* A chosen view is the pressed button just under. */}
+                  {view ? null : <span className="text-xs text-muted-foreground">{columnPresetLabels[columnPreset]}</span>}
                 </div>
                 {control && (
                   <div className="mt-2">
                     <div role="group" aria-label="Vue du chiffrage"
                       className="grid grid-cols-3 gap-1 rounded-control bg-surface-subtle p-1">
                       {gridViews.map(({ id, label, help }) => (
-                        <Button key={id} type="button" size="xs" variant={view === id ? "primary" : "ghost"}
+                        <Button key={id} type="button" size="xs" variant="ghost"
                           aria-pressed={view === id} title={help} onClick={() => control.select(id)}
                           className="min-h-9 px-1">
                           {label}
@@ -850,14 +858,14 @@ export function EstimateEditorCommandBar({
                 )}
                 {control?.setShowTax && (
                   <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm">
-                    <input type="checkbox" className="size-4 accent-primary" checked={control.showTax}
+                    <input type="checkbox" checked={control.showTax}
                       onChange={(event) => control.setShowTax?.(event.target.checked)} />
                     Afficher la TVA par ligne
                   </label>
                 )}
                 {isLaborSplitEnabled && onWorkshopHiddenChange ? (
                   <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm">
-                    <input type="checkbox" className="size-4 accent-primary" checked={!hideWorkshop}
+                    <input type="checkbox" checked={!hideWorkshop}
                       onChange={(event) => onWorkshopHiddenChange(!event.target.checked)} />
                     Afficher les colonnes atelier
                   </label>
@@ -882,60 +890,60 @@ export function EstimateEditorCommandBar({
                 {view && <Button type="button" variant="link" size="xs" className="mt-2" onClick={() => control?.select(null)}>
                   Retrouver mes colonnes
                 </Button>}
-                {control && <p className="mt-2 border-t border-border pt-2 text-xs font-medium text-muted-foreground">Autres réglages de colonnes</p>}
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  {availableColumnPresets.map((preset) => (
-                    <Button
-                      key={preset}
-                      type="button"
-                      variant={!view && columnPreset === preset ? "primary" : "outline"}
-                      size="md"
-                      className="min-h-10"
-                      aria-pressed={!view && columnPreset === preset}
-                      onClick={() => onColumnPresetChange(preset)}
-                    >
-                      {columnPresetLabels[preset]}
-                    </Button>
-                  ))}
-                </div>
-                {!view && columnPreset === "custom" ? (
-                  <div className="mt-2 space-y-1 rounded-control border border-border p-2">
-                    {allAdvancedColumns.map((column) => (
-                      <label
-                        key={column}
-                        className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground-secondary"
+                <OtherColumnSettings folds={Boolean(control)} viewChosen={Boolean(view)}>
+                  <div className="grid grid-cols-2 gap-2">
+                    {availableColumnPresets.map((preset) => (
+                      <Button
+                        key={preset}
+                        type="button"
+                        variant="outline"
+                        size="md"
+                        className="min-h-10"
+                        aria-pressed={!view && columnPreset === preset}
+                        onClick={() => onColumnPresetChange(preset)}
                       >
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-primary"
-                          checked={columnVisibleColumns.has(column)}
-                          onChange={() => onToggleColumn(column)}
-                        />
-                        {columnLabels[column]}
-                      </label>
+                        {columnPresetLabels[preset]}
+                      </Button>
                     ))}
                   </div>
-                ) : null}
-                {columnOrder && onMoveColumn ? (
-                  <EstimateColumnOrderControls
-                    order={columnOrder}
-                    isLaborSplitEnabled={isLaborSplitEnabled}
-                    onMoveColumn={onMoveColumn}
-                  />
-                ) : null}
-                {onResetColumns ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="md"
-                    className="mt-4 h-auto min-h-9 w-full whitespace-normal py-2"
-                    onClick={onResetColumns}
-                  >
-                    Réinitialiser les colonnes et leurs largeurs
-                  </Button>
-                ) : null}
+                  {!view && columnPreset === "custom" ? (
+                    <div className="mt-2 space-y-1 rounded-control border border-border p-2">
+                      {allAdvancedColumns.map((column) => (
+                        <label
+                          key={column}
+                          className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground-secondary"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={columnVisibleColumns.has(column)}
+                            onChange={() => onToggleColumn(column)}
+                          />
+                          {columnLabels[column]}
+                        </label>
+                      ))}
+                    </div>
+                  ) : null}
+                  {columnOrder && onMoveColumn ? (
+                    <EstimateColumnOrderControls
+                      order={columnOrder}
+                      isLaborSplitEnabled={isLaborSplitEnabled}
+                      onMoveColumn={onMoveColumn}
+                    />
+                  ) : null}
+                  {onResetColumns ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="md"
+                      className="mt-4 h-auto min-h-9 w-full whitespace-normal py-2"
+                      onClick={onResetColumns}
+                    >
+                      Réinitialiser les colonnes et leurs largeurs
+                    </Button>
+                  ) : null}
+                </OtherColumnSettings>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Préférences personnelles enregistrées sur ce navigateur. Le document client reste indépendant.
+                  Réglage de ce navigateur ; le document client ne change pas.
                 </p>
               </section>
               {onOpenSettings ? (

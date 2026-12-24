@@ -91,7 +91,7 @@ export function ItemDetailPosteWindow({ id, icon, control, className, bodyClassN
   const shown = ORDER.flatMap((name) => entries.filter((entry) => entry.id === name));
   return (
     <PosteWindowContext.Provider value={value}>
-      <WorkspacePanel id={id} icon={icon} title="Poste sélectionné" control={control} className={className} bodyClassName={bodyClassName}
+      <WorkspacePanel id={id} icon={icon} title="Poste sélectionné" shownTitle="Poste" control={control} className={className} bodyClassName={bodyClassName}
         resizable={false}
         actions={<>
           <span ref={setInfoSlot} className="contents" />

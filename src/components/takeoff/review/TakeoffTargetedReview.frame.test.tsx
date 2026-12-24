@@ -92,6 +92,8 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
+/** The plan's reading under way: no failure takes the first place of the note. */
+const stillReading = () => new Promise<Response>(() => undefined);
 const review = (canEdit = true) => render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId={PROJECT_ID} canEdit={canEdit} />);
 /** The send's note: what the send button is described by. */
 const sendNote = () => document.getElementById(
@@ -114,13 +116,11 @@ describe("TakeoffTargetedReview, « Couverture » and its note (F1, F2)", () => 
     await waitFor(() => expect(noteSaying("2 points de couverture à voir.")).not.toBeNull());
     const note = noteSaying("2 points de couverture à voir.");
     expect(listening.has(note!)).toBe(true);
-    // One note for the points, apart from the send's.
-    expect(note).not.toBe(sendNote());
     expect(screen.getByRole("button", { name: "Couverture" })).toHaveAccessibleDescription("2 à voir");
 
     fireEvent.click(within(note!).getByRole("button", { name: "Voir la couverture" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Couverture" })).toHaveFocus());
-    expect(screen.getByText("1 élément(s) sans rattachement chiffré : enjeu financier inconnu, contrôle recommandé.")).toBeVisible();
+    expect(screen.getByText("1 ligne sans rattachement chiffré : enjeu financier inconnu.")).toBeVisible();
     expect(screen.getByRole("list", { name: "Postes à contrôler" })).toHaveAttribute("data-coverage-point", "posts");
     const coverage = screen.getByRole("button", { name: "Couverture" });
     fireEvent.keyDown(screen.getByRole("list", { name: "Postes à contrôler" }), { key: "Escape" });
@@ -135,7 +135,7 @@ describe("TakeoffTargetedReview, « Couverture » and its note (F1, F2)", () => 
     expect(noteSaying("points de couverture")).toBeNull();
   });
 
-  it("says the amounts' error in a danger note of its own, never only inside the folded panel", async () => {
+  it("says the amounts' error over the plan, never only inside the folded panel", async () => {
     stubFetch(null);
     review();
     const sentence = "Montants de contrôle indisponibles : le risque financier reste à apprécier.";
@@ -143,7 +143,7 @@ describe("TakeoffTargetedReview, « Couverture » and its note (F1, F2)", () => 
     await waitFor(() => expect(screen.getByText(sentence)).toBeVisible());
     expect(screen.getAllByText(sentence)).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Couverture" })).toHaveAttribute("aria-expanded", "false");
-    expect(noteSaying(sentence)).not.toBe(sendNote());
+    expect(screen.getByRole("alert")).toHaveTextContent(sentence);
   });
 });
 
@@ -210,7 +210,7 @@ describe("TakeoffTargetedReview under 64rem, one sheet at a time", () => {
 
     // E acts on the line « Décision » shows (the write mocked).
     fireEvent.keyDown(decision, { key: "e" });
-    const dialog = await screen.findByRole("dialog", { name: "Exclure 1 item" });
+    const dialog = await screen.findByRole("dialog", { name: "Exclure 1 ligne" });
     fireEvent.change(within(dialog).getByLabelText(/Motif d.exclusion/), { target: { value: "Doublon fictif" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Exclure" }));
     await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledWith(JOB_ID, { items: [expect.objectContaining({
@@ -327,7 +327,7 @@ describe("TakeoffTargetedReview, why the send waits", () => {
 
   it("keeps the reason of a disabled send in « Plan seul », as a warning", async () => {
     job("C");
-    stubFetch(CONTEXT);
+    stubFetch(CONTEXT, stillReading);
     review(false);
     await screen.findByRole("region", { name: "Lecture vectorielle du plan" });
     const send = screen.getByRole("button", { name: "Envoyer au tableau de chiffrage" });
@@ -352,6 +352,7 @@ describe("TakeoffTargetedReview, why the send waits", () => {
     rerender(<TakeoffTargetedReview jobId={JOB_ID} projectId={PROJECT_ID} versionId={null} canEdit />);
     expect(screen.queryByText(/Rapprochement DPGF indisponible/)).toBeNull();
     expect(send()).toBeEnabled();
+    expect(send()).not.toHaveAttribute("aria-describedby");
     expect(fetchTakeoffDpgfSummary).toHaveBeenCalledOnce();
   });
 
@@ -381,7 +382,8 @@ describe("TakeoffTargetedReview, why the send waits", () => {
     job("C", ITEMS.map((line) => ({ ...line, rule_results: [], confidence: 0.99 })));
     let fail: (error: unknown) => void = () => undefined;
     vi.mocked(fetchTakeoffDpgfSummary).mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }) as never);
-    stubFetch(CONTEXT);
+    // No point of coverage: a warning beside it would keep the note.
+    stubFetch({ ...CONTEXT, unlinked_item_ids: [], posts: [] }, stillReading);
     review();
     await screen.findByRole("region", { name: "Lecture vectorielle du plan" });
     await waitFor(() => expect(sendNote()).toHaveTextContent("Chargement du rapprochement DPGF…"));
@@ -433,7 +435,7 @@ describe("TakeoffTargetedReview in the vector reading's frame (level C)", () => 
   it("offers the rules' recompute once, the same through the loading frame and the reading's", async () => {
     job("C", ITEMS.map((line) => ({ ...line, rules_stale: true })));
     const recompute = vi.fn(() => new Promise<Response>(() => undefined));
-    stubFetch(CONTEXT, async (url) => (url.endsWith("/rules/recompute") ? recompute() : new Response(null, { status: 404 })));
+    stubFetch(CONTEXT, async (url) => (url.endsWith("/rules/recompute") ? recompute() : stillReading()));
     review();
     fireEvent.click(await screen.findByRole("button", { name: "Recalculer les règles" }));
     await screen.findByRole("region", { name: "Lecture vectorielle du plan" });

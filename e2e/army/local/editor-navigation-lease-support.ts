@@ -336,7 +336,7 @@ export async function withLeaseEvidence(ui: LeaseUi, p: LeasePrepared, observer:
 export async function leaseEditorReady(ui: LeaseUi, p: LeasePrepared, timeout = 10_000) {
   await expect(ui.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible({ timeout });
   await expect(ui.screen.getByLabel(`Quantité pour ${p.title}`, { exact: true })).toBeEnabled({ timeout });
-  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/, { timeout });
+  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/, { timeout });
 }
 
 type PopupMemory = { popup: Window; originalSession: string; firstPopupSession: string | null };

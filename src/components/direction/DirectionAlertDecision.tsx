@@ -19,11 +19,10 @@ export function directionAlertMoves(alert: Pick<DirectionSyntheticAlert, "status
   return STATUS_ORDER.filter((status) => status !== alert.status);
 }
 
-/** Each surface's words for the moves: quiet links on the affaire, outline buttons on the direction dashboard. */
+/** The one word of each move, wherever the alert is decided. */
 const MOVE_LABELS = {
-  quiet: { to_process: "Remettre à traiter", assumed: "Assumer", false_positive: "Fausse alerte" },
-  outline: { to_process: "Marquer à traiter", assumed: "Marquer comme assumée", false_positive: "Marquer comme fausse alerte" },
-} as const satisfies Record<string, Record<TakeoffRiskStatus, string>>;
+  to_process: "Remettre à traiter", assumed: "Assumer", false_positive: "Fausse alerte",
+} as const satisfies Record<TakeoffRiskStatus, string>;
 
 /** An alert is decided on its takeoff job: without a job or alert ids there is nothing to update. */
 export function canDecideDirectionAlert(alert: DirectionSyntheticAlert): alert is DirectionSyntheticAlert & { jobId: string } {
@@ -161,12 +160,13 @@ export type DirectionAlertDecision = ReturnType<typeof useDirectionAlertDecision
 
 /**
  * An alert's moves, wherever it is decided: each decision opens its note form, « à traiter » is set back at once. The
- * one list of moves the direction dashboard and the affaire share; only their words and weight differ.
+ * one list of moves the direction dashboard and the affaire share; only their weight differs: outline buttons on the
+ * dashboard, quiet links on the affaire.
  */
 export function DirectionAlertDecisionActions({ alert, decision, tone }: Readonly<{
   alert: DirectionSyntheticAlert;
   decision: DirectionAlertDecision;
-  tone: keyof typeof MOVE_LABELS;
+  tone: "quiet" | "outline";
 }>) {
   return directionAlertMoves(alert).map((status) => {
     const key = `${alert.alertKey}:${status}`;
@@ -175,12 +175,12 @@ export function DirectionAlertDecisionActions({ alert, decision, tone }: Readonl
         key={status}
         type="button"
         variant={tone === "quiet" ? "link" : "outline"}
-        size={tone === "quiet" ? "sm" : undefined}
+        size="sm"
         ref={decision.triggerRef(key)}
         disabled={decision.isPending}
         onClick={() => (status === "to_process" ? decision.reset(alert, key) : decision.open(alert, status, key))}
       >
-        {MOVE_LABELS[tone][status]}
+        {MOVE_LABELS[status]}
       </Button>
     );
   });
@@ -208,7 +208,7 @@ export function DirectionAlertNoteForm({ alert, decision, confirmLabel, confirmV
           onChange={(event) => decision.setNote(event.target.value)}
           rows={3}
           className="min-h-20 resize-none text-sm"
-          placeholder="Expliquez pourquoi cette alerte est assumée ou fausse."
+          placeholder="Motif de la décision"
         />
       </Field>
       <div className="mt-4 flex flex-wrap gap-2">

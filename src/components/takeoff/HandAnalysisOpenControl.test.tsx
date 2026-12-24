@@ -146,8 +146,7 @@ describe("TakeoffPreparationHandAnalysis", () => {
     const { rerender } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} sources={[source]} confirmation={{ disabled: false, busy: false, run }} />);
     const section = await screen.findByRole("region", { name: "Mesure à la main" });
     expect(section.textContent).toContain("Un plan n’est pas encore confirmé.");
-    expect(section.textContent).toContain("sans lancer le métré");
-    expect(section.textContent).toContain("Aucune lecture automatique, aucun coût.");
+    expect(section.textContent!.match(/Aucune lecture automatique, aucun coût\./g)).toHaveLength(1);
     expect(within(section).queryByRole("button", { name: "Mesurer ce plan à la main" })).toBeNull();
     fireEvent.click(within(section).getByRole("button", { name: "Confirmer sans lancer" }));
     expect(run).toHaveBeenCalledTimes(1);

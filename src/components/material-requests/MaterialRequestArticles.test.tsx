@@ -317,6 +317,18 @@ describe("linking request lines to catalogue articles", () => {
     expect(screen.getByRole("button", { name: "Rattacher l’article proposé à la ligne 2" })).toBeEnabled();
   });
 
+  it("says how many articles are left to check among the lines one gesture validates", async () => {
+    const lineB = line({ id: LINE_B, position: 2, product_type: "Écrou" });
+    await openEditor({
+      [`GET ${BASE}`]: { data: detail({ lines: [line(), lineB] }) },
+      [`GET ${BASE}/candidates`]: {
+        data: { lines: { [LINE_A]: [candidate()], [LINE_B]: [candidate({ warnings: ["Unité différente : l’article se compte en u."] })] } },
+      },
+    });
+    expect(await screen.findByRole("button", { name: "Valider les lignes (2) · 1 article à vérifier" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /^Valider les lignes sans alerte/ })).toBeNull();
+  });
+
   it("links in bulk only reference and usual-name proposals without a warning, and reports the counts (3)", async () => {
     const lines = [
       line(),
@@ -779,7 +791,7 @@ describe("linking request lines to catalogue articles", () => {
       const panel = await screen.findByRole("dialog", { name: "Article de la ligne" });
       await user.click(within(panel).getByRole("button", { name: "Créer l’article" }));
 
-      expect(await within(panel).findByText("Aucune famille n’existe encore. Créez-en une avec « Nouvelle famille ».")).toBeVisible();
+      expect(await within(panel).findByText("Aucune famille n’existe encore.")).toBeVisible();
       expect(within(panel).getByRole("button", { name: "Créer et rattacher" })).toBeDisabled();
       await user.click(within(panel).getByRole("button", { name: "Nouvelle famille" }));
       await user.type(within(panel).getByLabelText("Nom de la nouvelle famille"), "Fixation");
@@ -866,10 +878,8 @@ describe("linking request lines to catalogue articles", () => {
     const link = screen.getByRole("button", { name: "Rattacher l’article proposé à la ligne 1" });
     expect(link).toBeDisabled();
     expect(link).toHaveAccessibleDescription(expect.stringContaining("Une modification de cette ligne n’est pas enregistrée"));
-    // With nothing left to do the bulk action leaves the screen (it read (1) before the failure); the sentence that
-    // says why stays under « Détails des propositions » (TI-690).
+    // With nothing left to do the bulk action leaves the screen (it read (1) before the failure).
     expect(screen.queryByRole("button", { name: BULK })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Détails des propositions" })).toBeInTheDocument();
     expect(screen.getByLabelText("Repère, ligne 1")).toHaveValue("Chaufferie");
     expect(writes().map((call) => call.method)).toEqual(["PATCH"]);
   });
@@ -913,6 +923,7 @@ describe("linking request lines to catalogue articles", () => {
 
     // A validated line is one row of the sheet: what can still be done to it is read under the row, on request.
     await user.click(await screen.findByRole("button", { name: "Afficher les détails de la ligne 1" }));
+    await user.click(await screen.findByRole("button", { name: "Actions sur la ligne" }));
     const link = await screen.findByRole("button", { name: "Rattacher l’article proposé à la ligne 1" });
     expect(link).toHaveAccessibleDescription(expect.stringContaining("La ligne repassera en brouillon."));
     // A validated line is never part of the bulk link: it would leave the validated lines without a word. With

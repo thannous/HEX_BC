@@ -11,17 +11,17 @@ const intentSchema = z.strictObject({ schemaVersion: z.literal(1), tenantId: z.s
 
 export async function coverageJson<T>(url: string, schema: z.ZodType<T>, signal: AbortSignal, body?: unknown): Promise<T> {
   const serialized = body === undefined ? undefined : JSON.stringify(body);
-  if (serialized && new TextEncoder().encode(serialized).byteLength > 131072) throw new Error("La demande dépasse la taille autorisée (128 Kio). Réduisez les passages ou les liens.");
+  if (serialized && new TextEncoder().encode(serialized).byteLength > 131072) throw new Error("Demande trop volumineuse (128 Ko). Réduisez les passages ou les liens.");
   const response = await fetch(url, { method: serialized === undefined ? "GET" : "POST", credentials: "same-origin", redirect: "error", cache: "no-store", signal,
     ...(serialized === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: serialized }) });
   const value: unknown = await response.json();
   if (!response.ok) {
     const error = coverageErrorResponseSchema.safeParse(value);
     if (error.success) throw new SourceReferenceRequestError(error.data.error.code, error.data.error.message);
-    throw new Error("La réponse du serveur est illisible. Aucun résultat n’est déduit de cette réponse.");
+    throw new Error("Réponse illisible. Reprenez la demande.");
   }
   const parsed = z.strictObject({ ok: z.literal(true), data: schema }).safeParse(value);
-  if (!parsed.success) throw new Error("La réponse du serveur est incohérente. Actualisez ou reprenez la même demande.");
+  if (!parsed.success) throw new Error("Réponse incohérente. Reprenez la demande.");
   return parsed.data.data;
 }
 

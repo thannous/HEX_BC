@@ -331,7 +331,7 @@ describe("ProductFormModal, suppliers of the article", () => {
 
     const withdraw = await screen.findByRole("button", { name: "Retirer Comptoir Bêta de l’article" });
     expect(withdraw).toHaveAccessibleDescription(
-      "Les prix de ce fournisseur restent enregistrés mais ne sont plus proposés tant qu’il est retiré de l’article.",
+      "Les prix d’un fournisseur retiré sont gardés, mais ne sont plus proposés.",
     );
     await user.click(withdraw);
 
@@ -357,7 +357,7 @@ describe("ProductFormModal, suppliers of the article", () => {
 
     await waitFor(() => expect(preferred).toHaveValue(""));
     expect(preferred).toHaveDisplayValue("Aucun : celui de la famille");
-    expect(screen.queryByText("privilégié")).not.toBeInTheDocument();
+    expect(screen.queryByText("Privilégié")).not.toBeInTheDocument();
     expect(within(preferred).queryByRole("option", { name: "Fournisseur retiré de l’article" })).not.toBeInTheDocument();
   });
 

@@ -65,7 +65,8 @@ describe("Niveaux du bâtiment", () => {
     const user = userEvent.setup();
     actions.load.mockResolvedValue(empty);
     await open(user);
-    expect(screen.getByText(/Aucun niveau enregistré\. Lisez les niveaux du dossier/)).toBeTruthy();
+    expect(screen.getByText("Aucun niveau enregistré.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Lire les niveaux du dossier" })).toHaveProperty("disabled", false);
   });
 
   it("reads the levels from the top down, lets the member correct one, add the étage courant in one gesture and save", async () => {
@@ -78,7 +79,7 @@ describe("Niveaux du bâtiment", () => {
     }));
     await open(user);
     await user.click(screen.getByRole("button", { name: "Lire les niveaux du dossier" }));
-    await screen.findByText(/5 feuille\(s\) lue\(s\), 5 avec une altitude/);
+    await screen.findByText(/5 feuilles lues, 5 avec une altitude/);
     const names = () => screen.getAllByRole("textbox", { name: /^Nom du niveau/ }).map((input) => (input as HTMLInputElement).value);
     expect(names()).toEqual(["R+7", "R+1", "RDC", "SS1"]);
     expect(screen.getByText("Hauteur de SS1 à RDC : 2,80 m — natures différentes (fini au-dessus, brut au-dessous)")).toBeTruthy();
@@ -118,7 +119,7 @@ describe("Niveaux du bâtiment", () => {
       message: "La pile des niveaux a été modifiée entre-temps, dans un autre onglet ou par un autre membre. Vos modifications restent affichées : rechargez la pile enregistrée pour les comparer." } });
     await open(user);
     await user.click(screen.getByRole("button", { name: "Lire les niveaux du dossier" }));
-    await screen.findByText(/5 feuille\(s\) lue\(s\)/);
+    await screen.findByText(/5 feuilles lues/);
     const altitude = screen.getByRole("textbox", { name: "Altitude du niveau R+7" });
     await user.clear(altitude);
     await user.type(altitude, "53,05");
@@ -169,7 +170,7 @@ describe("Niveaux du bâtiment", () => {
     actions.save.mockReturnValue(new Promise((done) => { finish = done; }));
     await open(user);
     await user.click(screen.getByRole("button", { name: "Lire les niveaux du dossier" }));
-    await screen.findByText(/5 feuille\(s\) lue\(s\)/);
+    await screen.findByText(/5 feuilles lues/);
     await user.click(screen.getByRole("button", { name: "Enregistrer les niveaux" }));
     await screen.findByText("Enregistrement des niveaux…");
     for (const control of [screen.getByRole("textbox", { name: "Altitude du niveau RDC" }), screen.getByRole("textbox", { name: "Nom du niveau RDC" }),
@@ -203,7 +204,7 @@ describe("Niveaux du bâtiment", () => {
     expect(screen.getByRole("status")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Lire les niveaux du dossier" }));
     await screen.findByText("Altitudes différentes lues : choisissez.");
-    expect(screen.getByRole("status").textContent).toContain("feuille(s) lue(s)");
+    expect(screen.getByRole("status").textContent).toMatch(/feuilles? lues?/);
     expect(screen.getByRole("button", { name: "Étage courant… depuis la feuille du niveau R+1" })).toBeTruthy();
     const second = screen.getByRole("button", { name: /^Retenir 34,40 m · fini · NGF \(1 feuille\) pour le niveau R\+1$/ });
     expect(second.getAttribute("aria-pressed")).toBe("false");
@@ -275,7 +276,7 @@ describe("Niveaux du bâtiment: the reading's proposal", () => {
       .mockImplementationOnce(savedAs(2));
     await open(user);
     await user.click(screen.getByRole("button", { name: "Lire les niveaux du dossier" }));
-    await screen.findByText(/feuille\(s\) lue\(s\)/);
+    await screen.findByText(/feuilles? lues?/);
     expect((screen.getByRole("textbox", { name: "Altitude du niveau R+1" }) as HTMLInputElement).value).toBe("34,40");
     await user.click(screen.getByRole("button", { name: "Enregistrer les niveaux" }));
     expect((await screen.findByRole("alert")).textContent).toContain("a expiré");
@@ -295,7 +296,7 @@ describe("Niveaux du bâtiment: the reading's proposal", () => {
       levels: proposeLevelStack([{ sheet: sheet(3, "R+1"), candidates: [line("R+1", 34.40)] }]) } });
     await open(user);
     await user.click(screen.getByRole("button", { name: "Lire les niveaux du dossier" }));
-    await screen.findByText(/feuille\(s\) lue\(s\)/);
+    await screen.findByText(/feuilles? lues?/);
     await user.click(screen.getByRole("button", { name: "Enregistrer les niveaux" }));
     expect((await screen.findByRole("alert")).textContent).toContain("a expiré");
     expect(actions.save).not.toHaveBeenCalled();
@@ -309,7 +310,7 @@ describe("Niveaux du bâtiment: the reading's proposal", () => {
     actions.save.mockImplementation(async () => ({ ok: true, data: { revision: 2, levels: storedStack().data.levels } }));
     await open(user);
     await user.click(screen.getByRole("button", { name: "Lire les niveaux du dossier" }));
-    await screen.findByText(/feuille\(s\) lue\(s\)/);
+    await screen.findByText(/feuilles? lues?/);
     const altitude = screen.getByRole("textbox", { name: "Altitude du niveau R+2" });
     await user.type(altitude, "37,50");
     await user.click(screen.getByRole("button", { name: "Enregistrer les niveaux" }));
@@ -327,7 +328,7 @@ describe("Niveaux du bâtiment: the reading's proposal", () => {
     actions.save.mockImplementation(async () => ({ ok: true, data: { revision: 2, levels: storedStack().data.levels } }));
     await open(user);
     await user.click(screen.getByRole("button", { name: "Lire les niveaux du dossier" }));
-    await screen.findByText(/feuille\(s\) lue\(s\)/);
+    await screen.findByText(/feuilles? lues?/);
     await user.type(screen.getByRole("textbox", { name: "Altitude du niveau R+2" }), "37,50");
     await user.click(screen.getByRole("button", { name: "Enregistrer les niveaux" }));
     expect((await screen.findByRole("alert")).textContent).toContain("a expiré");

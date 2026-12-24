@@ -35,6 +35,7 @@ import {
 import type { EstimateDraftAiRequest } from "@/lib/estimates/schemas";
 import { EstimateDraftAiSettings, useEstimateDraftAiSettings } from "./EstimateDraftAiSettings";
 import { parseVersionZeroQuantityInput } from "@/lib/estimates/version-zero-utils";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 import type { VersionZeroDraftDialogProps } from "@/hooks/estimate-editor-view-props";
 
@@ -96,10 +97,6 @@ const CONFIDENCE_LABELS: Record<VersionZeroReviewLine["confidenceLabel"], string
   moyenne: "Confiance moyenne",
   faible: "Confiance faible",
 };
-
-/** Native checkbox kept for keyboard and Playwright `check()`. */
-const NATIVE_CHECKBOX_CLASS =
-  "size-4 shrink-0 cursor-pointer rounded-tag accent-primary disabled:cursor-not-allowed disabled:opacity-50";
 
 function confidenceText(value: number) {
   return `${Math.round(value * 100)}\u00a0%`;
@@ -173,9 +170,7 @@ export function VersionZeroDraftDialog({
         });
       })
       .catch((error: unknown) => {
-        setErrorMessage(
-          error instanceof Error ? error.message : "Impossible de charger la V0."
-        );
+        setErrorMessage(userErrorMessage(error, "Impossible de charger la V0."));
       })
       .finally(() => {
         isBusyRef.current = false;
@@ -220,7 +215,7 @@ export function VersionZeroDraftDialog({
         setReview(nextReview);
       });
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Impossible de générer la V0.");
+      setErrorMessage(userErrorMessage(error, "Impossible de générer la V0."));
     } finally {
       isBusyRef.current = false;
       setIsBusy(false);
@@ -275,9 +270,7 @@ export function VersionZeroDraftDialog({
         setReview(nextReview);
       });
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Impossible de mettre à jour la ligne."
-      );
+      setErrorMessage(userErrorMessage(error, "Impossible de mettre à jour la ligne."));
     } finally {
       isBusyRef.current = false;
       setIsBusy(false);
@@ -314,9 +307,7 @@ export function VersionZeroDraftDialog({
       await materializeVersionZeroDraft(versionId, review.draft.id);
       onClose({ materialized: true });
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Impossible de matérialiser la V0."
-      );
+      setErrorMessage(userErrorMessage(error, "Impossible de matérialiser la V0."));
       isBusyRef.current = false;
       setIsBusy(false);
     }
@@ -343,12 +334,9 @@ export function VersionZeroDraftDialog({
       >
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-6 py-4 sm:px-6 sm:py-6">
           <DialogHeader className="min-w-0 flex-1 gap-2 pr-0">
-            <Badge variant="warning" className="tracking-widest uppercase">
-              IA – à revoir
-            </Badge>
-            <DialogTitle>Version zéro assistée</DialogTitle>
+            <DialogTitle>Version zéro assistée par l’IA</DialogTitle>
             <DialogDescription>
-              Fait : aucune suggestion n&apos;est appliquée sans validation humaine explicite.
+              Rien n’est appliqué sans votre validation.
             </DialogDescription>
           </DialogHeader>
           <Button
@@ -370,24 +358,18 @@ export function VersionZeroDraftDialog({
           ) : null}
 
           {!review ? (
-            <div className="space-y-6">
+            <div className="space-y-4">
               <section
                 aria-labelledby="version-zero-generation-title"
                 className="rounded-control border border-border bg-surface-subtle p-6"
               >
-                <div className="space-y-1">
-                  <h3
-                    id="version-zero-generation-title"
-                    className="text-base font-semibold text-foreground"
-                  >
-                    Génération V0
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    Hypothèse : la version courante est vide et un brief confirmé est disponible.
-                  </p>
-                </div>
-                <fieldset className="mt-4">
-                  <legend className="sr-only">Lots à générer</legend>
+                <h3
+                  id="version-zero-generation-title"
+                  className="text-base font-semibold text-foreground"
+                >
+                  Lots à générer
+                </h3>
+                <fieldset className="mt-4" aria-labelledby="version-zero-generation-title">
                   <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                     {(summary?.availableLots ?? []).map((lot) => {
                       const checked = selectedLots.includes(lot);
@@ -403,7 +385,6 @@ export function VersionZeroDraftDialog({
                         >
                           <input
                             type="checkbox"
-                            className={NATIVE_CHECKBOX_CLASS}
                             checked={checked}
                             onChange={() => {
                               setSelectedLots((current) =>
@@ -450,7 +431,7 @@ export function VersionZeroDraftDialog({
               </section>
             </div>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-4">
               <dl className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
                 <StatTile label="Lignes" value={review.draft.counts.lines} />
                 <StatTile
@@ -530,12 +511,10 @@ export function VersionZeroDraftDialog({
                     {lot.riskSignals.length > 0 ? (
                       <div className="mt-4 flex flex-wrap gap-2">
                         {lot.riskSignals.map((signal) => (
-                          <span
-                            key={signal}
-                            className="rounded-full border border-danger-border bg-danger-subtle px-2 py-1 text-xs text-danger"
-                          >
+                          <Badge
+                            key={signal} variant="danger" className="h-auto min-h-6 whitespace-normal">
                             Risque : {signal}
-                          </span>
+                          </Badge>
                         ))}
                       </div>
                     ) : null}
@@ -723,12 +702,10 @@ export function VersionZeroDraftDialog({
                             {line.missingSignals.length > 0 ? (
                               <div className="mt-4 flex flex-wrap gap-2">
                                 {line.missingSignals.map((signal) => (
-                                  <span
-                                    key={signal}
-                                    className="rounded-full border border-warning-border bg-warning-subtle px-2 py-1 text-xs text-warning"
-                                  >
+                                  <Badge
+                                    key={signal} variant="warning" className="h-auto min-h-6 whitespace-normal">
                                     Manquant : {signal}
-                                  </span>
+                                  </Badge>
                                 ))}
                               </div>
                             ) : null}
@@ -742,7 +719,7 @@ export function VersionZeroDraftDialog({
 
               <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-4 border-t border-border bg-surface py-4">
                 <p className="text-sm text-muted-foreground">
-                  Fait : la matérialisation reste bloquée tant qu&apos;il reste des lignes en attente.
+                  Traitez les lignes en attente pour continuer.
                 </p>
                 <Button
                   type="button"
@@ -751,7 +728,7 @@ export function VersionZeroDraftDialog({
                   onClick={() => void handleMaterialize()}
                   disabled={isBusy || isMutationBlocked || !canMaterialize}
                 >
-                  {isBusy ? "Application…" : "Matérialiser dans le devis"}
+                  {isBusy ? "Application…" : "Ajouter au devis"}
                 </Button>
               </div>
             </div>

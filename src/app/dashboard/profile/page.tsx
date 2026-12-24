@@ -4,6 +4,7 @@ import { readFoCoefficientSettings } from "@/app/dashboard/_actions/fo-coefficie
 import { FoCoefficientSettings } from "@/components/estimates/FoCoefficientSettings";
 import { LoadingState } from "@/components/layout/loading-state";
 import { getUserContext } from "@/lib/auth/server";
+import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import ProfilePageClient from "./ProfilePageClient";
 
 // Start the coefficient read with the route. A slow read never blocks the personal form.
@@ -17,9 +18,11 @@ async function Coefficients() {
   return <FoCoefficientSettings owner={owner} initial={snapshot} />;
 }
 
-export default function ProfilePage() {
+export default async function ProfilePage() {
+  const { tenantId } = await getUserContext();
+  const takeoffEnabled = Boolean(tenantId && await isTakeoffEnabled(tenantId));
   return (
-    <ProfilePageClient>
+    <ProfilePageClient takeoffEnabled={takeoffEnabled}>
       <Suspense fallback={<LoadingState label="Chargement des coefficients…" />}>
         <Coefficients />
       </Suspense>

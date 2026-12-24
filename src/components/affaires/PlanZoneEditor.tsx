@@ -110,6 +110,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
   const combined = canCombine && !separate && !zones.some(item => item.reference || item.include);
   const included = zones.filter(item => item.include).length;
   const excludesSheet = !combined && !controlOnly && zones.length > 0 && !included;
+  const askInclusion = editable && excludesSheet && !pointing && !confirmExclusion && !zone;
   const status = dirty ? "Modifications à enregistrer" : separate ? "Mesure par cadre" : combined && stored ? "Repérage validé"
     : (stored && !stale) || retained ? "Cadres enregistrés" : zones.length ? "Cadres proposés" : "";
   const canSave = combined ? zones.length > 0 && (!stored || dirty) : dirty || (!retained && (stale || (!stored && !!zones.length)));
@@ -182,12 +183,12 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
     <div>
       <Ruler size={15} aria-hidden="true" />
       <strong>{summary}</strong>
-      {!!zones.length && !controlOnly && !combined && <span>{included} incluse{included > 1 ? "s" : ""} au métré</span>}
+      {!!zones.length && !controlOnly && !combined && !askInclusion && <span>{included} incluse{included > 1 ? "s" : ""} au métré</span>}
       <span role="status">{status}</span>
       {zones.length > 0 && <Button variant="ghost" size="xs" type="button" className="document-desk-icon" aria-label={hidden ? "Afficher les cadres" : "Masquer les cadres"}
         onClick={() => { select(-1); setHidden(!hidden); }}>{hidden ? <Eye size={16}/> : <EyeOff size={16}/>}</Button>}
       {editable && <>
-        {!!zones.length && !zone && <Button variant="ghost" size="xs" type="button" onClick={() => select(0)}>Ajuster</Button>}
+        {!!zones.length && !zone && !askInclusion && <Button variant="ghost" size="xs" type="button" onClick={() => select(0)}>Ajuster</Button>}
         {zones.length < MAX_SHEET_ZONES && <Button variant="ghost" size="xs" type="button" disabled={!!pointing} onClick={() => {
           change([...zones, { bounds: { x0: width * .35, y0: height * .35, x1: width * .65, y1: height * .65 }, ratio: 0, include: false }]);
           select(zones.length);
@@ -195,14 +196,14 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
         {combined && !!zones.length && <Button variant="ghost" size="xs" type="button"
           onClick={() => { setSeparate(true); select(active < 0 ? 0 : active); }}>Mesurer par cadre</Button>}
         {!confirmExclusion && canSave &&
-          <Button variant="ghost" size="xs" className="plan-zone-save" disabled={!!pointing}
+          <Button variant="outline" size="xs" className="plan-zone-save" disabled={!!pointing}
             type="button" onClick={() => void save()}>{combined ? "Valider le repérage" : source.onRetain ? "Retenir les vues" : "Enregistrer les cadres"}</Button>}
         {(dirty || separate) && <Button variant="ghost" size="xs" type="button" onClick={cancel}>Annuler</Button>}
       </>}
       {saving && <span>Enregistrement…</span>}
     </div>
     {combined && (!stored || dirty) && <p>{zones.length
-      ? "Si les cadres vous conviennent, validez le repérage sans pointer de cote. « Mesurer par cadre » sert aux vues indépendantes."
+      ? "Cadres corrects ? Validez-les, sans pointer de cote. « Mesurer par cadre » sert aux vues indépendantes."
       : "Ajoutez un cadre autour des vues à repérer. Vous pouvez laisser l’échelle vide."}</p>}
     {separate && <p>Seuls les cadres cochés seront mesurés. Vérifiez leur échelle sur une cote ou annulez pour lire les vues ensemble.</p>}
     {!source.onRetain && stale && !retained && <p role="alert">Le PDF a changé. Enregistrer ces cadres remplacera les anciens sur toutes les pages. Vérifiez à nouveau le métré.</p>}
@@ -211,7 +212,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
         <strong>Aucune zone cochée. Exclure la page {number} du métré automatique ?</strong>
         <Button type="button" size="xs" variant="outline" onClick={() => select(active < 0 ? 0 : active)}>Revoir les zones</Button>
         <Button type="button" size="xs" variant="ghost" onClick={() => void save(true)}>Enregistrer et exclure la feuille</Button>
-      </div> : !zone &&
+      </div> : askInclusion &&
       <div>
         <span>{(stored && !stale || retained) && !dirty ? "Feuille hors métré automatique." : "Pour inclure une zone, vérifiez une cote puis cochez son inclusion."}</span>
         <Button variant="link" size="xs" type="button" onClick={() => select(0)}>Contrôler la zone 1</Button>

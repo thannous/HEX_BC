@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PrintButton } from "@/components/PrintButton";
 import { PrintTitle } from "@/components/PrintTitle";
 import { PurchaseOrderDocument } from "@/components/PurchaseOrderDocument";
-import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
 import { assertCompletePurchaseOrderSnapshot } from "@/lib/purchase-orders/access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -47,7 +46,7 @@ export default async function OrderPrintPage({
     await assertCompletePurchaseOrderSnapshot(supabase, id, order.edit_revision, order.purchase_order_items.length);
   } catch (error) {
     return (
-      <div className="mx-auto max-w-5xl">
+      <div>
         <PageHeader title="Lecture du bon de commande interrompue" />
         <Alert variant="danger">
           {error instanceof Error ? error.message : "Lecture incomplète ou modifiée. Rechargez la commande."}
@@ -72,21 +71,15 @@ export default async function OrderPrintPage({
   const printTitle = draft ? "BROUILLON_" + sanitizeDownloadFilename(orderNumberLabel) : order.document_filename?.replace(/\.pdf$/i, "") ?? sanitizeDownloadFilename(rawTitle);
 
   return (
-    <div className="mx-auto max-w-5xl print:max-w-none">
+    <div>
       <PrintTitle title={printTitle} />
       <PageHeader
         className="no-print"
         breadcrumbs={[
           { label: "Bons de commande", href: "/dashboard/orders" },
           { label: order.reference, href: `/dashboard/orders/${order.id}` },
-          { label: "Impression" },
         ]}
         title="Aperçu avant impression"
-        meta={
-          <Badge variant="outline" className="font-mono">
-            {order.reference}
-          </Badge>
-        }
         actions={<PrintButton autoPrint={autoPrint} />}
       />
 

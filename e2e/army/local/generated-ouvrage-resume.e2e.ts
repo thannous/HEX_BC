@@ -177,7 +177,7 @@ async function waitForObservedAutosave(browser: Browser, scenario: Scenario, ht:
       const totals = [version.total_ht_cents, version.total_tax_cents, version.total_ttc_cents];
       const previous = observations.at(-1);
       if (!previous || previous.status !== status || JSON.stringify(previous.totals) !== JSON.stringify(totals)) observations.push({ at: new Date().toISOString(), status, totals });
-      return /Sauvegardé|À jour/.test(status ?? "") && JSON.stringify(totals) === JSON.stringify(expected);
+      return /Enregistré|À jour/.test(status ?? "") && JSON.stringify(totals) === JSON.stringify(expected);
     }, { timeout: mode === "automatic" ? 90_000 : 30_000, intervals: [2000] }).toBe(true);
   } finally {
     const bulkRequests = JSON.parse(await browser.evaluate(() => {
@@ -380,7 +380,6 @@ generatedTest("GR02 paginates all 21 owned drafts in stable order and rejects an
   await screen.getByRole("button", "Charger la suite", { exact: true }).tap();
   await expect(screen.getByTestId(/^generated-ouvrage-draft-/)).toHaveCount(21);
   expect(await listedIds(browser)).toEqual(generated.fixture.paginationOrder);
-  await expect(screen.getByText("Tous les brouillons disponibles sont affichés.", { exact: true })).toBeVisible();
   await expect(screen.getByRole("button", "Charger la suite", { exact: true })).toHaveCount(0);
   const next = await replayAction(browser, call, { versionId: s.versionId, cursor: first.result.data!.nextCursor });
   expect(idsFromPage(next.result)).toEqual(generated.fixture.paginationOrder.slice(20));
@@ -567,7 +566,7 @@ generatedTest("GR05 preserves received pages and retries real list and resume re
   await screen.getByRole("button", "Charger la suite", { exact: true }).tap();
   await expect.poll(() => intercepted.filter((entry) => entry.mode === "next503").length).toBe(1);
   expect(await listedIds(browser)).toEqual(generated.fixture.paginationOrder.slice(0, 20));
-  await expect(screen.getByText("Tous les brouillons disponibles sont affichés.", { exact: true })).toHaveCount(0);
+  await expect(screen.getByRole("button", "Réessayer", { exact: true })).toBeVisible();
   mode = "pass";
   await screen.getByRole("button", "Réessayer", { exact: true }).tap();
   await expect(screen.getByTestId(/^generated-ouvrage-draft-/)).toHaveCount(21);
@@ -784,7 +783,7 @@ generatedTest("GR08 preserves the explicitly reviewed parent unit in API UI and 
   const root = sdkResultsRoot();
   if (!root.startsWith(isolatedRunsRoot() + path.sep)) throw new Error("Explicit current download artifact root required.");
   const before = new Set(await artifactFiles(root));
-  await screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+  await screen.getByRole("button", "Exporter", { exact: true }).tap();
   const download = await browser.waitForDownload(() => screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 });
   const returned = path.normalize(download.path);
   if (returned.split(path.sep).includes("..")) throw new Error("Unsafe download path.");

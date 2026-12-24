@@ -19,10 +19,10 @@ export async function sourceReferenceJson<T>(url: string, schema: z.ZodType<T>, 
   if (!response.ok) {
     const failure = sourceReferenceErrorResponseSchema.safeParse(value);
     if (failure.success) throw new SourceReferenceRequestError(failure.data.error.code, failure.data.error.message);
-    throw new Error("La réponse du serveur est illisible. Réessayez avec la même intention.");
+    throw new Error("Réponse illisible. Reprenez la demande.");
   }
   const result = z.strictObject({ ok: z.literal(true), data: schema }).safeParse(value);
-  if (!result.success) throw new Error("La réponse du serveur est incohérente. Aucune confirmation n’est déduite de cette réponse.");
+  if (!result.success) throw new Error("Réponse incohérente. Rien n’est confirmé.");
   return result.data.data;
 }
 
@@ -39,21 +39,21 @@ export async function readSourceReferencePdf(
     try { value = await response.json(); } catch { value = null; }
     const failure = sourceReferenceErrorResponseSchema.safeParse(value);
     if (failure.success) throw new SourceReferenceRequestError(failure.data.error.code, failure.data.error.message);
-    throw new Error("Source indisponible. La copie conservée n’a pas pu être consultée.");
+    throw new Error("Copie conservée non consultable.");
   }
   // Next 16.4.5 removes the Content-Length a route handler sets (vercel/next.js#101120): the body's length and
   // digest below are the proof, and a header that does arrive must still announce the copy's size.
   const contentLength = response.headers.get("Content-Length");
   if (response.status !== 200 || response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/pdf" ||
     (contentLength !== null && contentLength !== String(copy.byteSize)) || response.headers.get("X-Source-Reference-Sha256") !== copy.sha256) {
-    throw new Error("Source indisponible. Les informations du document reçu ne correspondent pas à la copie conservée.");
+    throw new Error("Le document reçu ne correspond pas à la copie conservée.");
   }
   const bytes = await response.arrayBuffer();
   if (signal.aborted) throw new DOMException("Consultation annulée", "AbortError");
   if (bytes.byteLength !== copy.byteSize) throw new Error("Source indisponible. Le document reçu est incomplet.");
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  if (sha256 !== copy.sha256) throw new Error("Source indisponible. L’empreinte du document reçu ne correspond pas à la copie conservée.");
+  if (sha256 !== copy.sha256) throw new Error("Le document reçu ne correspond pas à la copie conservée.");
   return new Blob([bytes], { type: "application/pdf" });
 }
 
@@ -66,7 +66,7 @@ export async function readSourceCoverageCitationPdf(
   const copy = review.selectedCopy;
   if (review.versionId !== versionId || copy?.state !== "verified" || copy.copyId !== citation.copyId ||
     citation.page < 1 || citation.page > copy.pageCount) {
-    throw new Error("Cette citation ne correspond pas à une page consultable de la copie conservée.");
+    throw new Error("Page introuvable dans la copie conservée.");
   }
   return { copy, blob: await readSourceReferencePdf(versionId, copy, signal) };
 }

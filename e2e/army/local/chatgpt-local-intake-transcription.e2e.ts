@@ -569,7 +569,8 @@ test("INTOCR03 a historical Drive reconnection during an individual transcriptio
     await setDecisionsControl({ transcriptionModel: true, holdTranscription: true });
     await signInAs({ app, screen, browser }, caller.email);
     await ui.app.open(`/dashboard/affaires/${projectId}?intakeDocument=${piece}#intake`);
-    await screen.getByRole("button", "Relancer l’analyse de photo.png", { exact: true }).click();
+    await screen.getByRole("button", "Actions pour photo.png", { exact: true }).click();
+    await screen.getByRole("menuitem", "Relancer l’analyse", { exact: true }).click();
     await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
     const expected = [{ page: null, fixtureProfile: "second" }];
     await expect.poll(async () => (await pages()).slice(before), DEV_SERVER_WORK).toEqual(expected);
@@ -652,8 +653,10 @@ test("INTOCR02 the analysis retry reads a stopped transcription again after its 
     // The dossier's document desk, where each piece's analysis is retried.
     const desk = `/dashboard/affaires/${ids.projectId}?intakeDocument=${documentId}#intake`;
     await ui.app.open(desk);
-    const retry = screen.getByRole("button", "Relancer l’analyse de bon-relance-ARMY.png", { exact: true });
-    await expect(retry).toBeEnabled(DEV_SERVER_WORK);
+    const rowActions = screen.getByRole("button", "Actions pour bon-relance-ARMY.png", { exact: true });
+    const retry = screen.getByRole("menuitem", "Relancer l’analyse", { exact: true });
+    await expect(rowActions).toBeEnabled(DEV_SERVER_WORK);
+    await rowActions.click();
     await retry.click();
     await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
     await expect(screen.getByText(/1 pièce analysée\./)).toBeVisible(DEV_SERVER_WORK);
@@ -680,7 +683,8 @@ test("INTOCR02 the analysis retry reads a stopped transcription again after its 
 
     // A second retry keeps the completed reading of the same content: nothing more reaches the plan for it.
     await ui.app.open(desk);
-    await expect(retry).toBeEnabled(DEV_SERVER_WORK);
+    await expect(rowActions).toBeEnabled(DEV_SERVER_WORK);
+    await rowActions.click();
     await retry.click();
     await expect(screen.getByRole("dialog", "Relancer l’analyse", { exact: true })).toHaveCount(0);
     await expect(screen.getByText(/1 pièce analysée\./)).toBeVisible(DEV_SERVER_WORK);

@@ -23,6 +23,7 @@ import {
   type WorkspaceToolbarOption,
 } from "@/components/workspace";
 import { affaireSectionHref } from "@/lib/affaires/sections";
+import { formatDecimal } from "@/lib/format/fr";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
 import styles from "../AtelierTypography.module.css";
@@ -56,9 +57,9 @@ export type WorkshopPanel = {
 /** Why the page's scale is not verified, in one sentence: what the member reads over the plan, or in the review's
  *  settings. */
 export function unverifiedScaleWarning(calibrated: boolean, reason: string | null | undefined): string {
-  if (!calibrated) return `Échelle non vérifiée (${reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.`;
-  return reason === "ambiguous_scale" ? "Le détail ne possède pas de cadre d’échelle vérifiable. Les longueurs sont écartées."
-    : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue.";
+  if (!calibrated) return "Échelle non vérifiée : ni longueur ni surface sur cette page.";
+  return reason === "ambiguous_scale" ? "Échelle de ce détail non vérifiable : ses longueurs sont écartées."
+    : "Une cote contredit l’échelle : longueurs et surfaces à vérifier dans la revue.";
 }
 
 /** Why a page whose letters are drawn (page-images.ts hasDrawnLetters) measures nothing, and what gets it read: another
@@ -105,7 +106,7 @@ export function VectorNetworkToggles({ drawnLetters, networks, surfaces, surface
             onChange={(event) => toggle(entry.name, isolating(event))} />
           <span aria-hidden className={workspaceContent.tick} style={{ "--tick-color": entry.color } as React.CSSProperties} />
           <span className={styles.toggleName}>{entry.name}</span>
-          <span className="typo-data">{entry.length.toFixed(2)} m</span>
+          <span className="typo-data">{formatDecimal(entry.length, 2)} m</span>
           {sources.get(entry.name) ? <span className={styles.toggleSource}>{sources.get(entry.name)}</span> : null}
           {entry.subNetworks ? <span className={styles.toggleSource}>{entry.subNetworks}</span> : null}
         </label>
@@ -118,7 +119,7 @@ export function VectorNetworkToggles({ drawnLetters, networks, surfaces, surface
             onChange={(event) => toggle(surfacesName, isolating(event))} />
           <span aria-hidden className={`${workspaceContent.tick} ${styles.surfaceTick}`} style={{ "--tick-color": surfaceColor } as React.CSSProperties} />
           <span className={styles.toggleName}>{surfacesName} ({surfaces})</span>
-          <span className="typo-data">{surfaceArea.toFixed(2)} m²</span>
+          <span className="typo-data">{formatDecimal(surfaceArea, 2)} m²</span>
         </label>
       </div>
     ) : null}
@@ -134,7 +135,7 @@ export function VectorNetworkToggles({ drawnLetters, networks, surfaces, surface
             onChange={(event) => toggle(entry.name, isolating(event))} />
           <span aria-hidden className="inline-block size-3 rounded-tag" style={{ background: entry.color }} />
           <span className="font-medium">{entry.name}</span>
-          <span className="ml-auto tabular-nums text-muted-foreground">{entry.length.toFixed(2)} m</span>
+          <span className="ml-auto tabular-nums text-muted-foreground">{formatDecimal(entry.length, 2)} m</span>
           {sources.get(entry.name) ? <span className="basis-full pl-6 text-xs text-muted-foreground">{sources.get(entry.name)}</span> : null}
           {entry.subNetworks ? <span className="basis-full pl-6 text-xs text-muted-foreground">{entry.subNetworks}</span> : null}
         </label>
@@ -148,7 +149,7 @@ export function VectorNetworkToggles({ drawnLetters, networks, surfaces, surface
           <span aria-hidden className="inline-block size-3 rounded-tag border-2" style={{ borderColor: surfaceColor }} />
           <span className="font-medium">{surfacesName} ({surfaces})</span>
           <span className="ml-auto tabular-nums text-muted-foreground">
-            {surfaceArea.toFixed(2)} m²
+            {formatDecimal(surfaceArea, 2)} m²
           </span>
         </label>
       </div>

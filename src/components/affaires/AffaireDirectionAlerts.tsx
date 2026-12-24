@@ -14,7 +14,6 @@ import { NumberedItems, type NumberedItem } from "@/components/ui/numbered-items
 import { StateSign } from "@/components/ui/state-sign";
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
 import type { PilotageExceptionSeverity } from "./AffairePilotagePanel.logic";
-import "@/components/journey/journey.css";
 
 // The direction's alerts on one affaire: points of its overview, decided in place through the direction's own
 // decision (DirectionAlertDecision), and one quiet line in the hub's other sections while one is still to process.

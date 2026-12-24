@@ -25,19 +25,6 @@
   text-align: center;
 }
 
-/* The strip's counts: a narrow screen keeps the name and the sending, the lines' panel counts them. */
-.counts {
-  display: inline-flex;
-  flex: none;
-  gap: var(--space-1);
-}
-
-@media (width < 48rem) {
-  .counts {
-    display: none;
-  }
-}
-
 /* ---------- the lines ---------- */
 
 /* The panel's body as one column: the tools, the rows, then the sending status pinned under what scrolls. The panel
@@ -115,15 +102,6 @@
   font-size: var(--font-size-2xs);
 }
 
-.foot {
-  position: sticky;
-  bottom: calc(-1 * var(--space-2));
-  margin: 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
-  padding: var(--space-2) var(--space-4);
-  background: var(--surface);
-  border-block-start: var(--border-width-thin) solid var(--border-subtle);
-}
-
 /* ---------- the decision ---------- */
 
 .decision {
@@ -196,17 +174,4 @@
   gap: var(--space-4);
   min-inline-size: 0;
   overflow-wrap: anywhere;
-}
-
-/* A note mounted before its first message (a live region: the coverage's, the send's): empty, it leaves the flow and
-   shows nothing, yet stays where a screen reader listens. Doubled, so it wins over the note's own padding and border. */
-.quiet.quiet:empty {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }

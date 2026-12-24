@@ -33,7 +33,6 @@ describe("buildTakeoffContinuitySnapshot for a partial failure", () => {
   ] as const)("follows the decision %o", (resume, actionLabel, text) => {
     const snapshot = partialFailure(resume);
     expect(snapshot).toMatchObject({ title: "Reprise après échec partiel", actionLabel });
-    expect(snapshot?.description).toMatch(/^Les analyses déjà acquises restent visibles\./);
     expect(snapshot?.description).toMatch(text);
     expect(snapshot?.description).not.toMatch(/Corrigez ou relancez/);
   });

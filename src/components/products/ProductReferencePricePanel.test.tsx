@@ -106,6 +106,7 @@ describe("ProductReferencePricePanel, offers changed elsewhere", () => {
     const input = await screen.findByLabelText(/Quantité de référence/);
     const validate = () => screen.getByRole("button", { name: /Valider la moyenne/ });
     expect(validate()).toBeDisabled();
+    expect(screen.getByText("Indiquez la quantité de référence, puis calculez la moyenne.")).toBeVisible();
     await user.type(input, "15");
     await user.click(screen.getByRole("button", { name: "Calculer la moyenne" }));
     await waitFor(() => expect(validate()).toBeEnabled());

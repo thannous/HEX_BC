@@ -86,7 +86,5 @@ export function TakeoffReadingProgress({ readings, compact = false, projectId, o
         </li>;
       })}
     </ul>
-    {toReview && (!compact || readings.length > 1 || !readings[0].reviewHref) &&
-      <p className="mt-1 text-muted-foreground">Vérifiez les quantités avant de valider leur envoi au devis.</p>}
   </section>;
 }

@@ -156,7 +156,6 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
                         onChange={(event) => onDraftChange(setPageNote(draft, page.key, event.target.value))} />
                     </label>
                   ) : null}
-                  <p className="text-xs text-muted-foreground">Les deux mesures de cette page resteront au devis, et le motif sera gardé avec le métré.</p>
                 </div>
               ) : null}
               {page.ambiguous_document ? (
@@ -182,7 +181,7 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
       <div className="flex flex-col gap-1">
         <h3 className="m-0 text-xs font-semibold text-foreground">{PAGE_DECISIONS_TITLE}</h3>
         <p className="m-0 text-sm text-muted-foreground">
-          Ces pages sont déjà au devis par un autre métré. {resolution.introduction.text}
+          {resolution.introduction.text}
         </p>
       </div>
 

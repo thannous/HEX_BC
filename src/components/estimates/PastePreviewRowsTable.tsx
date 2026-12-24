@@ -108,11 +108,11 @@ function PastePreviewRowView({
       ) : null}
       <td>
         {!row.include ? (
-          <Badge variant="neutral" size="sm" dot>Exclue</Badge>
+          <Badge variant="neutral" size="sm">Exclue</Badge>
         ) : isInvalid ? (
-          <Badge variant="danger" size="sm" dot>Invalide</Badge>
+          <Badge variant="danger" size="sm">Invalide</Badge>
         ) : (
-          <Badge variant="success" size="sm" dot>Valide</Badge>
+          <Badge variant="success" size="sm">Valide</Badge>
         )}
       </td>
       <td>

@@ -191,10 +191,8 @@ describe("AffaireFinishLineActions", () => {
       finishLineSummary: null,
     });
 
-    expect(screen.getByText(/Version 1 · Envoi en cours/i)).toBeInTheDocument();
-    expect(
-      screen.getAllByText(/Un envoi est déjà réservé/i).length
-    ).toBeGreaterThan(0);
+    const panel = within(screen.getByRole("region", { name: "Documents et envoi" }));
+    expect(panel.getByText(/Un envoi est déjà engagé/i)).toBeInTheDocument();
 
     const resumeButton = within(
       getLatestByTestId("affaire-finish-line-email")
@@ -204,7 +202,7 @@ describe("AffaireFinishLineActions", () => {
     await user.click(resumeButton);
 
     expect(
-      screen.getAllByRole("heading", { name: /Envoyer le devis par email/i })
+      screen.getAllByRole("heading", { name: /Envoyer le devis par e-mail/i })
         .length
     ).toBeGreaterThan(0);
   });

@@ -247,6 +247,7 @@ describe("RoomOutlineSummary", () => {
       />,
     );
 
+    for (const group of screen.getAllByRole("button", { name: /^\d+ pièces?$/ })) fireEvent.click(group);
     const editBtn = screen.getByRole("button", { name: "Modifier Bureau 101" });
     const removeBtn = screen.getByRole("button", { name: "Retirer Bureau 101" });
     expect(screen.queryByRole("button", { name: "Modifier Circulation" })).toBeNull();

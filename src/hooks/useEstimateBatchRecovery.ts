@@ -7,6 +7,7 @@ import {
   subscribeEstimateBatchIntention, type EstimateBatchIdentity, type EstimateBatchIntention,
 } from "@/lib/estimates/batch-intentions";
 import type { EstimateItemUpdatePayload } from "@/lib/estimates/editor-items";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type Input = {
   versionId: string;
@@ -47,7 +48,7 @@ export function useEstimateBatchRecovery(input: Input) {
         canAbandon: !sending && pending.workflow === "generated-ouvrage",
       } : EMPTY);
     } catch (error) {
-      setState({ blocked: true, message: error instanceof Error ? error.message : "Impossible de lire la demande en attente.", canResume: false });
+      setState({ blocked: true, message: userErrorMessage(error, "Impossible de lire la demande en attente."), canResume: false });
     }
   }, [identity]);
   useLayoutEffect(() => {
@@ -112,7 +113,7 @@ export function useEstimateBatchRecovery(input: Input) {
         message: "Aucun résultat n'est encore disponible. Vous pouvez reprendre exactement la même opération ; aucune nouvelle demande n'a été créée." });
     } catch (error) {
       if (epoch !== generation.current) return;
-      latest.current.reportError(error instanceof Error ? error.message : "La vérification a échoué. La demande reste conservée.");
+      latest.current.reportError(userErrorMessage(error, "La vérification a échoué. La demande reste conservée."));
       refresh();
     } finally {
       if (epoch === generation.current) setIsBusy(false);
@@ -134,7 +135,7 @@ export function useEstimateBatchRecovery(input: Input) {
           ? "La demande est abandonnée sans application. Le devis est rechargé ; vous pouvez reprendre la revue."
           : "L'opération a été refusée sans modification. Le devis est rechargé ; vos saisies restent disponibles.");
     } catch (error) {
-      latest.current.reportError(error instanceof Error ? error.message : "Impossible de clôturer la demande locale.");
+      latest.current.reportError(userErrorMessage(error, "Impossible de clôturer la demande locale."));
     }
     refresh();
   }, [identity, refresh]);

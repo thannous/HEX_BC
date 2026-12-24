@@ -9,6 +9,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { saveAssemblyReviews, type EstimateAssemblyLaborRole, type EstimateAssemblySummary } from "@/lib/estimates/assemblies-client";
 import { assemblyControls, awaitingReview, commonAssemblyChecks, reviewLabels } from "@/lib/estimates/assembly-review";
 import { readDimensionFamily } from "@/lib/estimates/assembly-dimension-variants";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { plural } from "@/lib/text/plural";
 import { KitContents } from "./AssemblyKitContents";
@@ -56,7 +57,7 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved, laborRole
       })), validate);
       onSaved(chosen.length, validate);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Enregistrement impossible.");
+      setError(userErrorMessage(cause, "Enregistrement impossible."));
       setBusy(false);
     }
   }
@@ -65,8 +66,8 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved, laborRole
     <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>{series ? "Valider par série" : "Fiabilité de l’ouvrage"}</DialogTitle>
-        <DialogDescription>{series ? "Sélection parmi les résultats affichés. Les kits incomplets restent hors devis." :
-          "Le compteur sur 3 indique vos contrôles manuels. Les alertes sont détectées automatiquement. Seule la validation autorise l’utilisation en devis."}</DialogDescription>
+        <DialogDescription>{series ? "Les kits incomplets restent hors devis." :
+          "Seule la validation autorise l’usage en devis."}</DialogDescription>
       </DialogHeader>
       <fieldset disabled={busy} className="min-h-0 space-y-4 overflow-y-auto pr-2 text-sm">
         {series && <div className="flex flex-wrap items-center justify-between gap-2">
@@ -97,7 +98,7 @@ export function AssemblyReviewDialog({ rows, series, onClose, onSaved, laborRole
         </section>)}
         <div className="space-y-2 rounded-control bg-muted p-4">
           <strong>{series ? "Pour chaque kit sélectionné, j’ai vérifié" : "Contrôles manuels"}</strong>
-          {series && <p className="text-xs text-muted-foreground">Seuls les contrôles déjà confirmés pour tous les ouvrages sélectionnés sont précochés.</p>}
+          {series && <p className="text-xs text-muted-foreground">Seuls les contrôles communs à toute la sélection sont précochés.</p>}
           {assemblyControls.map(({ key, summary }) => <label key={key} className="flex items-center gap-2">
             <input type="checkbox" disabled={!chosen.length} checked={checks[key]}
               onChange={e => setChecks({ ...checks, [key]: e.target.checked })} />

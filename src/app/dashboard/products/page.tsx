@@ -1,22 +1,22 @@
 "use client";
 
-import Link from "next/link";
 import dynamic from "next/dynamic";
 import { CatalogueStart } from "@/components/catalogue/CatalogueStart";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
-import { PlusIcon, RefreshCwIcon, TagsIcon } from "lucide-react";
+import { PlusIcon, XIcon } from "lucide-react";
 
 import { fetchApi } from "@/components/catalogue/api";
 import { nextSortDirection } from "@/components/data-table/SortableHeader";
-import { TableDensityControl } from "@/components/data-table/TableDensityControl";
 import { useTableDensity } from "@/components/data-table/table-density";
+import { TableViewMenu } from "@/components/data-table/TableViewMenu";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout } from "@/components/layout/page-layout";
 import { PageTabs } from "@/components/layout/page-tabs";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { ServerTableFilterBar } from "@/components/TableFilterBar";
 import type {
@@ -28,19 +28,18 @@ import type {
 } from "@/components/TableFilterBar";
 import { ProductCatalogueMenu } from "@/components/products/ProductCatalogueMenu";
 import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-urls";
-import { ProductColumnsMenu } from "@/components/products/ProductColumnsMenu";
-import { PRODUCTS_TABLE_ID } from "@/components/products/product-columns";
+import { PRODUCT_COLUMNS, PRODUCTS_TABLE_ID } from "@/components/products/product-columns";
 import { ProductsPagination } from "@/components/products/ProductsPagination";
-import { ProductsQuickFilters } from "@/components/products/ProductsQuickFilters";
+import { isQuickFilterShown, ProductsQuickFilters } from "@/components/products/ProductsQuickFilters";
 import { ProductsTable } from "@/components/products/ProductsTable";
 import type { ProductCatalogueCounters, ProductView } from "@/components/products/product-view";
 import { useProductColumns } from "@/components/products/useProductColumns";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { RegisterCard } from "@/components/ui/register-card";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { canAddToCatalogue } from "@/lib/catalogue/access";
 import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE } from "@/lib/catalogue/import-review-feedback";
@@ -83,7 +82,7 @@ const AssemblyEditorDialog = dynamic(
   () => import("@/components/estimates/AssemblyEditorDialog").then((module) => module.AssemblyEditorDialog),
   { ssr: false }
 );
-// Shown once the member's latest template import is read: loaded then, out of the page's bundle.
+// Shown on the way back from a template import only: loaded then, out of the page's bundle.
 const TemplateImportBanner = dynamic(
   () => import("@/components/products/TemplateImportBanner").then((module) => module.TemplateImportBanner),
   { ssr: false }
@@ -215,6 +214,8 @@ export default function ProductsPage() {
   const [referenceProduct, setReferenceProduct] = useState<ProductRecord | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isTemplateImportOpen, setIsTemplateImportOpen] = useState(false);
+  /** The import that just ended here: the page says what it brought, until dismissed, undone or left. */
+  const [endedImportId, setEndedImportId] = useState<string | null>(null);
   const [isSupplyTypesOpen, setIsSupplyTypesOpen] = useState(false);
   const [isImportHistoryOpen, setIsImportHistoryOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -291,7 +292,7 @@ export default function ProductsPage() {
       router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
     }).catch((error: unknown) => {
       if (!cancelled) {
-        setFormError(error instanceof Error ? error.message : "Impossible d’ouvrir la fiche produit.");
+        setFormError(userErrorMessage(error, "Impossible d’ouvrir la fiche produit."));
       }
     }).finally(() => {
       if (!cancelled) setIsOpeningProduct(false);
@@ -386,7 +387,7 @@ export default function ProductsPage() {
       const options = await loadEstimateAssemblyOptions();
       setKitEditor({ articles: kitArticles, options });
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Impossible d’ouvrir l’éditeur d’ouvrage.");
+      setFormError(userErrorMessage(error, "Impossible d’ouvrir l’éditeur d’ouvrage."));
     } finally {
       setBulkAction(null);
     }
@@ -400,10 +401,10 @@ export default function ProductsPage() {
       const assembly = await createEstimateAssembly(input);
       setKitEditor(null);
       setSelectedIds(new Set());
-      setSuccessMessage(`Ouvrage « ${assembly.name} » créé dans la bibliothèque d’ouvrages. Brouillon à valider avant utilisation en devis.`);
+      setSuccessMessage(`Ouvrage « ${assembly.name} » créé. Brouillon à valider avant utilisation en devis.`);
     } catch (error) {
       // The editor stays open with its lines; the page says why.
-      setFormError(error instanceof Error ? error.message : "Impossible de créer l’ouvrage.");
+      setFormError(userErrorMessage(error, "Impossible de créer l’ouvrage.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsKitSaving(false);
     }
@@ -423,13 +424,13 @@ export default function ProductsPage() {
         const left = selectedProducts.length - updated;
         setSuccessMessage(
           `Famille donnée à ${plural(updated, "article", "articles")}.`
-          + (left > 0 ? ` ${plural(left, "article inchangé", "articles inchangés")} : il la portait déjà, ou vous ne pouvez pas le modifier.` : ""),
+          + (left > 0 ? ` ${plural(left, "article inchangé", "articles inchangés")} : famille déjà en place, ou modification non autorisée.` : ""),
         );
       }
       setSelectedIds(new Set());
       await mutate();
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "L’action n’a pas pu être appliquée aux articles sélectionnés.");
+      setFormError(userErrorMessage(error, "L’action n’a pas pu être appliquée aux articles sélectionnés."));
       if (isEstimateApiError(error) && error.code === CATALOGUE_BULK_INCOMPLETE) {
         setSelectedIds(new Set());
         await mutate().catch(() => undefined);
@@ -443,57 +444,60 @@ export default function ProductsPage() {
   const globalTotal =
     (data?.counters.withReferencePrice ?? 0) + (data?.counters.withoutReferencePrice ?? 0);
 
-  const productFilters = useMemo<FilterConfig[]>(
-    () => [
-      {
-        type: "multi-select",
-        key: "supply_type",
-        label: "Famille",
-        placeholder: "Toutes les familles",
-        options: (data?.supplyTypes ?? []).map((supplyType) => ({ value: supplyType.id, label: supplyType.name })),
-      },
-      {
-        type: "multi-select",
-        key: "material",
-        label: "Matière",
-        placeholder: "Toutes les matières",
-        options: toOptions(data?.facets.materials ?? []),
-      },
-      {
-        type: "multi-select",
-        key: "unit",
-        label: "Unité",
-        placeholder: "Toutes les unités",
-        options: toOptions(data?.facets.units ?? []),
-      },
-      {
-        type: "multi-select",
-        key: "reference_price",
-        label: "État du prix",
-        placeholder: "Tous les prix",
-        options: REFERENCE_PRICE_OPTIONS,
-      },
-      {
-        type: "multi-select",
-        key: "status",
-        label: "Statut",
-        placeholder: "Tous les statuts",
-        options: STATUS_OPTIONS,
-      },
-      {
-        type: "multi-select",
-        key: "catalogue_status",
-        label: "Validation",
-        placeholder: "Brouillons et validés",
-        options: CATALOGUE_STATUS_OPTIONS,
-      },
-    ],
-    [data?.facets.materials, data?.facets.units, data?.supplyTypes],
-  );
+  // The daily filters on the row; the others in « Filtres », shown on the row once applied.
+  const productFilters: FilterConfig[] = [
+    {
+      type: "multi-select",
+      key: "supply_type",
+      label: "Famille",
+      placeholder: "Toutes les familles",
+      options: (data?.supplyTypes ?? []).map((supplyType) => ({ value: supplyType.id, label: supplyType.name })),
+    },
+    {
+      type: "multi-select",
+      key: "material",
+      label: "Matière",
+      placeholder: "Toutes les matières",
+      options: toOptions(data?.facets.materials ?? []),
+    },
+    {
+      type: "multi-select",
+      key: "unit",
+      secondary: true,
+      label: "Unité",
+      placeholder: "Toutes les unités",
+      options: toOptions(data?.facets.units ?? []),
+    },
+    {
+      type: "multi-select",
+      key: "reference_price",
+      secondary: true,
+      shownElsewhere: isQuickFilterShown("reference_price", referencePriceFilters),
+      label: "Prix",
+      placeholder: "Tous les prix",
+      options: REFERENCE_PRICE_OPTIONS,
+    },
+    {
+      type: "multi-select",
+      key: "status",
+      secondary: true,
+      shownElsewhere: isQuickFilterShown("status", statusFilters),
+      label: "Statut",
+      placeholder: "Tous les statuts",
+      options: STATUS_OPTIONS,
+    },
+    {
+      type: "multi-select",
+      key: "catalogue_status",
+      secondary: true,
+      shownElsewhere: isQuickFilterShown("catalogue_status", catalogueStatusFilters),
+      label: "Validation",
+      placeholder: "Brouillons et validés",
+      options: CATALOGUE_STATUS_OPTIONS,
+    },
+  ];
 
   const stats = data?.counters ?? EMPTY_COUNTERS;
-  const pageStart = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
-  const pageEnd = Math.min(page * pageSize, totalItems);
   const filterState: FilterState = {
     supply_type: supplyTypeFilters,
     material: materialFilters,
@@ -569,14 +573,12 @@ export default function ProductsPage() {
       } else {
         setSuccessMessage(
           editingProduct
-            ? "Produit mis à jour."
-            : `Produit ajouté à la base.${saved.item.reference ? ` Référence : ${saved.item.reference}.` : ""}`,
+            ? "Article mis à jour."
+            : `Article ajouté.${saved.item.reference ? ` Référence : ${saved.item.reference}.` : ""}`,
         );
       }
     } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : "Enregistrement impossible.",
-      );
+      setFormError(userErrorMessage(error, "Enregistrement impossible."));
     } finally {
       setIsSaving(false);
     }
@@ -588,7 +590,7 @@ export default function ProductsPage() {
       const confirmed = await confirm({
         title: `Archiver « ${product.designation} » ?`,
         description:
-          "Il ne sera plus proposé dans les nouveaux chiffrages, mais son historique sera conservé. Vous pourrez le restaurer à tout moment.",
+          "Il ne sera plus proposé dans les chiffrages. Il peut être restauré à tout moment.",
         confirmLabel: "Archiver",
         tone: "danger",
       });
@@ -609,12 +611,10 @@ export default function ProductsPage() {
       });
       await mutate();
       setSuccessMessage(
-        nextIsActive ? "Produit restauré." : "Produit archivé.",
+        nextIsActive ? "Article restauré." : "Article archivé.",
       );
     } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : "Mise à jour impossible.",
-      );
+      setFormError(userErrorMessage(error, "Mise à jour impossible."));
     } finally {
       setUpdatingStatusId(null);
     }
@@ -643,9 +643,7 @@ export default function ProductsPage() {
         setEditingProduct(product);
         setIsFormOpen(true);
       }
-      setFormError(
-        error instanceof Error ? error.message : "Validation impossible.",
-      );
+      setFormError(userErrorMessage(error, "Validation impossible."));
     } finally {
       setUpdatingStatusId(null);
     }
@@ -655,23 +653,10 @@ export default function ProductsPage() {
     <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
       <PageHeader
         title="Produits & prix de référence"
-        meta={
-          <Badge variant="outline" className="font-mono">
-            {data ? `${stats.active.toLocaleString("fr-FR")} produits actifs` : "Chargement…"}
-          </Badge>
-        }
+        context={data ? `${stats.active.toLocaleString("fr-FR")} articles actifs` : "Chargement…"}
         actions={
-          <div className="flex w-full gap-2 sm:w-auto">
-            <Button
-              size="lg"
-              className="min-h-11 flex-1 sm:flex-none"
-              leftIcon={<PlusIcon aria-hidden="true" />}
-              onClick={openCreateForm}
-            >
-              Ajouter
-            </Button>
+          <div className="flex flex-wrap items-center gap-2">
             <ProductCatalogueMenu
-              stats={stats}
               onTemplateImport={openTemplateImport}
               onCsvImport={openCsvImport}
               workbookImportHref={`/dashboard/products/import-workbook${productReturnQuery ? `?${productReturnQuery}` : ""}`}
@@ -681,29 +666,21 @@ export default function ProductsPage() {
               onImportHistory={() => setIsImportHistoryOpen(true)}
               exportUrl={mergeOneExportUrl("articles", apiUrl.split("?")[1] ?? "")}
             />
+            <Button size="md" leftIcon={<PlusIcon aria-hidden="true" />} onClick={openCreateForm}>
+              Ajouter
+            </Button>
           </div>
         }
       />
     }>
 
-      <div className="mb-6 space-y-4 empty:hidden">
+      <div className="mb-4 space-y-4 empty:hidden">
         {isOpeningProduct ? (
-          <LoadingState label="Ouverture de la fiche produit…" className="justify-start py-0" />
+          <LoadingState label="Ouverture de la fiche article…" className="justify-start py-0" />
         ) : null}
-        {latestTemplateImport ? (
-          <TemplateImportBanner
-            latest={latestTemplateImport}
-            onUndone={async (summary) => {
-              setFormError(null);
-              setSuccessMessage(summary);
-              if (importBatchFilter === latestTemplateImport.id) updateUrl({ import_batch: null });
-              await Promise.all([mutate(), mutateLatestImport()]);
-            }}
-            onUndoFailed={(message) => {
-              setSuccessMessage(null);
-              setFormError(message);
-            }}
-          />
+        {/* Not over the articles of an import: the list then names it itself. */}
+        {latestTemplateImport && latestTemplateImport.id === endedImportId && !importBatchFilter ? (
+          <TemplateImportBanner latest={latestTemplateImport} onClose={() => setEndedImportId(null)} />
         ) : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
         {!isFormOpen && !kitEditor && formError ? <Alert variant="danger">{formError}</Alert> : null}
@@ -713,14 +690,14 @@ export default function ProductsPage() {
         <div
           role="status"
           aria-label="Filtre d’import"
-          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm"
+          className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
         >
           <span className="min-w-0 wrap-anywhere">
             {latestTemplateImport?.id === importBatchFilter && latestTemplateImport.source_name
               ? `Articles de l’import « ${latestTemplateImport.source_name} »`
               : "Articles d’un import"}
           </span>
-          <Button variant="ghost" size="sm" onClick={() => updateUrl({ import_batch: null })}>
+          <Button variant="outline" size="sm" onClick={() => updateUrl({ import_batch: null })}>
             Retirer ce filtre
           </Button>
         </div>
@@ -730,83 +707,38 @@ export default function ProductsPage() {
         !querySearch && !searchInput && !importBatchFilter && Object.values(filterState).every((values) => Array.isArray(values) && values.length === 0)
         ? <CatalogueStart onTemplate={openTemplateImport} onCreate={openCreateForm}
             workbookHref="/dashboard/products/import-workbook" />
-        : <>
-      <ServerTableFilterBar
-        compact
-        searchValue={searchInput}
-        searchPlaceholder="Rechercher une référence, une matière, une nuance ou une dimension…"
-        filterState={filterState}
-        filters={productFilters}
-        sortOptions={PRODUCT_SORT_OPTIONS}
-        sortState={{ key: sort, direction }}
-        filteredCount={totalItems}
-        totalCount={globalTotal}
-        totalInHeader={Boolean(data) && stats.active === globalTotal}
-        resultCountLabel="produits"
-        isPending={isValidating || searchInput !== querySearch}
-        onSearchChange={setSearchInput}
-        onFilterChange={handleFilterChange}
-        onSortChange={(key, nextDirection) =>
-          updateUrl({ sort: key, dir: nextDirection ?? "asc" })
-        }
-        onClearAll={() => {
-          setSearchInput("");
-          updateUrl({
-            q: null,
-            supply_type: null,
-            material: null,
-            unit: null,
-            reference_price: null,
-            status: null,
-            catalogue_status: null,
-            import_batch: null,
-          });
-        }}
-      />
-
-      <section
-        aria-label="Base produits"
-        data-slot="card" className={cn(
-          "min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card transition-opacity",
-          isValidating && data && "opacity-70"
-        )}
-        aria-busy={isValidating}
-      >
-        <div className="flex items-center justify-end gap-4 border-b border-border px-card py-2">
-          {totalPages > 1 ? (
-            <p className="mr-auto min-w-0 text-xs text-muted-foreground">
-              Lignes {pageStart}–{pageEnd}
-            </p>
-          ) : null}
-          <div className="flex shrink-0 items-center gap-1">
-            <TableDensityControl value={density} onChange={setDensity} />
-            <Link
-              className={buttonVariants({
-                variant: "ghost",
-                size: "sm",
-                className: "hidden min-h-10 text-primary sm:inline-flex",
-              })}
-              href="/dashboard/prices"
-            >
-              <TagsIcon aria-hidden="true" />
-              Tarifs fournisseurs
-            </Link>
-            <ProductColumnsMenu columns={productColumns} />
-            <IconButton
-              variant="outline"
-              size="icon-lg"
-              label={isValidating ? "Actualisation en cours" : "Actualiser les produits"}
-              disabled={isValidating}
-              onClick={() => void mutate()}
-              icon={
-                <RefreshCwIcon
-                  aria-hidden="true"
-                  className={cn(isValidating && "animate-spin motion-reduce:animate-none")}
-                />
-              }
-            />
-          </div>
-        </div>
+        : <RegisterCard flush aria-label="Base produits" aria-busy={isValidating}>
+        <ServerTableFilterBar
+          searchValue={searchInput}
+          searchPlaceholder="Référence, matière ou dimension…"
+          filterState={filterState}
+          filters={productFilters}
+          sortOptions={PRODUCT_SORT_OPTIONS}
+          sortState={{ key: sort, direction }}
+          filteredCount={totalItems}
+          totalCount={globalTotal}
+          totalInHeader={Boolean(data) && stats.active === globalTotal}
+          resultCountLabel="articles"
+          isPending={isValidating || searchInput !== querySearch}
+          onSearchChange={setSearchInput}
+          onFilterChange={handleFilterChange}
+          onSortChange={(key, nextDirection) =>
+            updateUrl({ sort: key, dir: nextDirection ?? "asc" })
+          }
+          onClearAll={() => {
+            setSearchInput("");
+            updateUrl({
+              q: null,
+              supply_type: null,
+              material: null,
+              unit: null,
+              reference_price: null,
+              status: null,
+              catalogue_status: null,
+              import_batch: null,
+            });
+          }}
+        />
 
         <ProductsQuickFilters
           counters={data?.counters}
@@ -816,19 +748,32 @@ export default function ProductsPage() {
             status: statusFilters,
           }}
           onToggle={(filter, active) => updateUrl({ [filter.key]: active ? null : [filter.value] })}
+          trailing={
+            <TableViewMenu
+              refresh={{ label: "Actualiser les produits", pending: isValidating, onRefresh: () => void mutate() }}
+              density={{ value: density, onChange: setDensity }}
+              columns={{ definitions: PRODUCT_COLUMNS, state: productColumns }}
+            />
+          }
         />
 
         {selectedProducts.length > 0 ? (
           <div
             role="group"
             aria-label="Actions sur les articles sélectionnés"
-            className="flex flex-wrap items-center gap-2 border-b border-border bg-surface-subtle px-card py-2"
+            className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-surface-subtle px-6 py-2"
           >
             <span className="text-sm font-medium">
               {`${selectedProducts.length.toLocaleString("fr-FR")} ${selectedProducts.length === 1 ? "article sélectionné" : "articles sélectionnés"}`}
             </span>
+            <IconButton
+              label="Désélectionner"
+              icon={<XIcon aria-hidden="true" />}
+              disabled={bulkAction !== null}
+              onClick={() => setSelectedIds(new Set())}
+            />
             {tenantRole === "admin" && selectedDrafts.length > 0 ? (
-              <Button size="sm" loading={bulkAction === "validate"} disabled={bulkAction !== null} onClick={() => void runBulk("validate")}>
+              <Button variant="outline" size="sm" loading={bulkAction === "validate"} disabled={bulkAction !== null} onClick={() => void runBulk("validate")}>
                 {`Valider ${selectedDrafts.length.toLocaleString("fr-FR")} ${selectedDrafts.length === 1 ? "brouillon" : "brouillons"}`}
               </Button>
             ) : null}
@@ -836,7 +781,7 @@ export default function ProductsPage() {
               <>
                 <NativeSelect
                   size="sm"
-                  wrapperClassName="w-56"
+                  wrapperClassName="w-44"
                   aria-label="Famille à donner aux articles sélectionnés"
                   value={bulkSupplyTypeId}
                   disabled={bulkAction !== null}
@@ -846,7 +791,7 @@ export default function ProductsPage() {
                   {(data?.supplyTypes ?? []).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
                 </NativeSelect>
                 <Button
-                  variant="secondary"
+                  variant="outline"
                   size="sm"
                   loading={bulkAction === "assign"}
                   disabled={bulkAction !== null || !bulkSupplyTypeId}
@@ -859,7 +804,7 @@ export default function ProductsPage() {
             {canWriteEstimateWorkflows(tenantRole) && kitArticles.length > 0 ? (
               <>
                 <Button
-                  variant="secondary"
+                  variant="outline"
                   size="sm"
                   loading={bulkAction === "kit"}
                   disabled={bulkAction !== null || kitArticles.length > KIT_MAX_ARTICLES}
@@ -879,22 +824,18 @@ export default function ProductsPage() {
                 ) : null}
               </>
             ) : null}
-            <Button variant="ghost" size="sm" disabled={bulkAction !== null} onClick={() => setSelectedIds(new Set())}>
-              Désélectionner
-            </Button>
           </div>
         ) : null}
 
         {loadError ? (
           <div className="p-4">
             <Alert variant="danger">
-              {loadError instanceof Error
-                ? loadError.message
-                : "Impossible de charger la base produits."}
+              {userErrorMessage(loadError, "Impossible de charger les articles.")}
             </Alert>
           </div>
         ) : null}
 
+        <div className={cn("min-w-0 transition-opacity", isValidating && data && "opacity-70")}>
         <ProductsTable
           products={products}
           isInitialLoading={isLoading && !data}
@@ -920,11 +861,13 @@ export default function ProductsPage() {
           onSelectionChange={tenantRole === "admin" || tenantRole === "engineer" ? setSelectedIds : undefined}
           visibleColumns={productColumns.visible}
         />
+        </div>
 
         {totalItems > 0 ? (
           <ProductsPagination
             page={page}
             totalPages={totalPages}
+            total={totalItems}
             pageSize={pageSize}
             pageSizes={PRODUCT_PAGE_SIZES}
             onPageChange={(nextPage) =>
@@ -933,8 +876,7 @@ export default function ProductsPage() {
             onPageSizeChange={(size) => updateUrl({ size: String(size) })}
           />
         ) : null}
-      </section>
-      </>}
+      </RegisterCard>}
 
       <Dialog
         open={Boolean(referenceProduct)}
@@ -948,6 +890,7 @@ export default function ProductsPage() {
           </DialogHeader>
           {referenceProduct ? (
             <ProductReferencePricePanel
+              bare
               key={referenceProduct.id}
               productId={referenceProduct.id}
               onValidated={() => {
@@ -998,7 +941,7 @@ export default function ProductsPage() {
           onClose={() => setIsImportOpen(false)}
           onImported={async () => {
             await mutate();
-            setSuccessMessage("Base produits importée et actualisée.");
+            setSuccessMessage("Articles importés.");
           }}
         />
       ) : null}
@@ -1019,9 +962,10 @@ export default function ProductsPage() {
         <ProductPriceTemplateImport
           open={isTemplateImportOpen}
           onClose={() => setIsTemplateImportOpen(false)}
-          onImported={async () => {
+          onImported={async ({ batch_id }) => {
             // The banner says what the import brought, and leads to its articles.
             setSuccessMessage(null);
+            setEndedImportId(batch_id);
             await Promise.all([mutate(), mutateLatestImport()]);
           }}
         />

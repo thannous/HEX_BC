@@ -65,7 +65,7 @@ test("PLAN-INDICE-POSTES retrouve la preuve de l’ancien plan après un dépôt
   const comparison=page.getByRole("dialog",{name:"Comparer les indices",exact:true});
   await comparison.getByLabel("Plan de référence").selectOption({value:oldPlan.documentId});
   await comparison.getByRole("button",{name:"Confirmer le calage et préparer le report du métré"}).click();
-  await expect(comparison.getByText("0 contribution(s) reportée(s) · 1 à revoir à la résolution comparée.")).toBeVisible();
+  await expect(comparison.getByText("0 contribution reportée · 1 à revoir à la résolution comparée.")).toBeVisible();
   await comparison.getByRole("button",{name:"Verser le report au dossier"}).click();
   await expect(comparison.getByText("Copie de travail ajoutée au dossier.")).toBeVisible();
   const sourceProof = comparison.getByRole("link", { name: new RegExp(label) });

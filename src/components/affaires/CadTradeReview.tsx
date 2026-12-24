@@ -3,12 +3,15 @@
 import { useMemo, useState } from "react";
 import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
 import { DoorScheduleReview } from "@/components/takeoff/review/DoorScheduleReview";
 import { downloadBlob } from "@/lib/browser-download";
 import { drawingDoorOpenings } from "@/lib/cad/door-openings";
 import type { CadDrawing } from "@/lib/cad/model";
 import { checkHatchedWalls, drawingHatches, WALL_TYPES, type WallType } from "@/lib/cad/wall-checks";
+import { formatDecimal } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 export function CadTradeReview({
   drawing,
@@ -31,14 +34,13 @@ export function CadTradeReview({
       const hatches = drawingHatches(drawing, shown, metres);
       return { hatches, rows: checkHatchedWalls(hatches, classes), error: "" };
     } catch (e) {
-      return { rows: [], hatches: [], error: e instanceof Error ? e.message : "Lecture impossible." };
+      return { rows: [], hatches: [], error: userErrorMessage(e, "Lecture impossible.") };
     }
   }, [open, drawing, shown, metres, classes]);
   const openings = useMemo(() => doors ? drawingDoorOpenings(drawing, shown) : [], [doors, drawing, shown]);
   return (
     <>
-      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary>Contrôler les murs et les cloisons</summary>
+      <Disclosure label="Contrôler les murs et les cloisons" open={open} onOpenChange={setOpen}>
         {!metres ? (
           <p>Précisez l’unité du dessin.</p>
         ) : (
@@ -75,7 +77,7 @@ export function CadTradeReview({
                         {r.label} ·{" "}
                         {r.measurement
                           ? <UiText value="{gross} m bruts − {deduction} m = {net} m nets"
-                              values={{ gross: r.measurement.gross.toFixed(2), deduction: r.measurement.deduction.toFixed(2), net: r.measurement.net.toFixed(2) }} />
+                              values={{ gross: formatDecimal(r.measurement.gross, 2), deduction: formatDecimal(r.measurement.deduction, 2), net: formatDecimal(r.measurement.net, 2) }} />
                           : "Axe à vérifier"}
                       </li>
                     ))}
@@ -114,9 +116,8 @@ export function CadTradeReview({
             </>
           )
         )}
-      </details>
-      <details onToggle={(e) => setDoors(e.currentTarget.open)}>
-        <summary>Portes et quincaillerie</summary>
+      </Disclosure>
+      <Disclosure label="Portes et quincaillerie" open={doors} onOpenChange={setDoors}>
         {doors && (
           <DoorScheduleReview
             key={openings.map((o) => o.source).join(",")}
@@ -125,7 +126,7 @@ export function CadTradeReview({
             source={name}
           />
         )}
-      </details>
+      </Disclosure>
     </>
   );
 }

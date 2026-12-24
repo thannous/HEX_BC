@@ -266,7 +266,7 @@ describe("ProductsTable, optional columns", () => {
   it("shows the article and its reference price when no choice is given", () => {
     renderTable();
     expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
-      "Référence", "Désignation", "Caractéristiques", "Prix de référence", "État du prix", "Actions",
+      "Référence", "Désignation", "Caractéristiques", "Prix de référence", "Actions",
     ]);
   });
 
@@ -351,6 +351,7 @@ describe("ProductsTable, optional columns", () => {
         onReviewPrice={vi.fn()}
         onToggleArchive={vi.fn()}
         onValidate={vi.fn()}
+        visibleColumns={new Set(["price", "freshness"])}
       />,
     );
     expect(cellOf(stalePriced, "État du prix").getByText("Prix retenu")).toBeInTheDocument();
@@ -406,7 +407,6 @@ describe("ProductsTable, optional columns", () => {
     expect(table).not.toHaveClass("md:table-auto");
     const header = (name: string) => screen.getByRole("columnheader", { name });
     expect(header("Prix de référence").className).toMatch(/\bmd:w-/);
-    expect(header("État du prix").className).toMatch(/\bsm:w-/);
     expect(header("Actions").className).toMatch(/\bw-/);
   });
 
@@ -444,7 +444,7 @@ describe("ProductsTable, empty base", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Construisez votre première base articles" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ajouter un produit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ajouter un article" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Télécharger le modèle vide" }))
       .toHaveAttribute("href", "/api/catalogue/mergeone-workbook?scope=template");
     expect(screen.getByRole("button", { name: "Importer le modèle" })).toBeInTheDocument();

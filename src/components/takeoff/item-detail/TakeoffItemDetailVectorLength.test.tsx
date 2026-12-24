@@ -226,7 +226,7 @@ describe("TakeoffItemDetailScreen, « Retenir cette longueur »", () => {
     open();
     await settle();
     const retain = await foot().findByRole("button", { name: "Retenir cette longueur" });
-    expect(retain).toHaveAccessibleDescription(`Longueur lue sur le plan : 12,40 ml · ${LABEL} · page 3. Seule longueur du plan pour ce poste, surlignée sur le plan.`);
+    expect(retain).toHaveAccessibleDescription(`Longueur lue sur le plan : 12,40 ml · ${LABEL} · page 3. Seule longueur du plan pour ce poste.`);
     fireEvent.click(retain);
     // The plan turns to the run's page, where its centreline is drawn, before anything is confirmed.
     await waitFor(() => expect(screen.getByRole("img", { name: "Plan RDC, page 3" })).toBeInTheDocument());

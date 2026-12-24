@@ -67,7 +67,7 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
     if (!payload.success) { setError(payload.error.issues[0]?.message ?? "Vérifiez les champs de l’exigence."); return; }
     onSave(payload.data);
   }
-  return <div className="space-y-6">
+  return <div className="space-y-4">
     {error ? <Alert variant="danger">{error}</Alert> : null}
     <fieldset disabled={disabled} className="space-y-4">
       <legend className="sr-only">Prescription et périmètre</legend>
@@ -90,7 +90,7 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
 
     <section aria-label="Citations de l’exigence" className="space-y-4">
       <h3 className="font-semibold">Citations</h3>
-      <p className="text-sm text-muted-foreground">Enregistrez les passages, puis consultez la copie conservée et confirmez chaque vérification. Le numéro de page physique commence à 1.</p>
+      <p className="text-sm text-muted-foreground">Page physique : la première porte le numéro 1.</p>
       {form.citations.map((citation, index) => {
         const saved = value?.citations.find((entry) => entry.id === citation.id);
         return <section key={citation.id} aria-label={`Citation ${index + 1}`} data-testid={`coverage-citation-${citation.id}`} className="space-y-4 rounded-control border border-border p-4">
@@ -110,7 +110,7 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
 
     <section aria-label="Liens de couverture" className="space-y-4">
       <h3 className="font-semibold">Liens de couverture</h3>
-      <p className="text-sm text-muted-foreground">Plusieurs lignes ou entrées du registre peuvent traiter une exigence. Ces liens ne répartissent pas les quantités et n’ajoutent aucun coût au devis.</p>
+      <p className="text-sm text-muted-foreground">Un lien n’ajoute ni quantité ni coût au devis.</p>
       {form.links.map((link) => {
         const target = value?.targets.find((entry) => entry.linkId === link.id);
         const fact = newFacts[link.id] ?? target?.fact;
@@ -135,11 +135,10 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
     </section>
 
     <fieldset disabled={disabled} className="space-y-4 rounded-control bg-muted/40 p-4"><legend className="sr-only">Complétude déclarée</legend>
-      <label className="flex items-start gap-2 text-sm font-medium"><input type="checkbox" className="mt-1" checked={form.completeness === "complete"} onChange={(event) => change({ ...form, completeness: event.target.checked ? "complete" : "partial", completenessReason: event.target.checked ? form.completenessReason : null })} /><span>Prestation entièrement traitée</span></label>
-      <p className="text-sm text-muted-foreground">Cette déclaration humaine concerne uniquement cette exigence et ce périmètre. Ajouter un lien ne la valide pas automatiquement.</p>
-      {form.completeness === "complete" ? <label className="block space-y-1 text-sm"><span>Motif de complétude</span><Textarea value={form.completenessReason ?? ""} maxLength={1000} onChange={(event) => change({ ...form, completenessReason: event.target.value || null })} /></label> : <p className="text-sm">Prestation partiellement traitée : les liens peuvent être conservés sans décision Chiffré ou Inclus ailleurs.</p>}
+      <label className="flex items-start gap-2 text-sm font-medium"><input type="checkbox" checked={form.completeness === "complete"} onChange={(event) => change({ ...form, completeness: event.target.checked ? "complete" : "partial", completenessReason: event.target.checked ? form.completenessReason : null })} /><span>Prestation entièrement traitée</span></label>
+      {form.completeness === "complete" ? <label className="block space-y-1 text-sm"><span>Motif de complétude</span><Textarea value={form.completenessReason ?? ""} maxLength={1000} onChange={(event) => change({ ...form, completenessReason: event.target.value || null })} /></label> : <p className="text-sm">Prestation partielle : ni « Chiffré » ni « Inclus ailleurs » possible.</p>}
     </fieldset>
     <Button type="button" disabled={disabled || (!dirty && value !== null)} onClick={save}>Enregistrer les modifications</Button>
-    {dirty ? <p className="text-sm text-warning" role="status">Modifications non enregistrées. L’aperçu et la vérification des citations attendent cet enregistrement.</p> : null}
+    {dirty ? <p className="text-sm text-warning" role="status">Enregistrez pour voir l’aperçu et vérifier les citations.</p> : null}
   </div>;
 }

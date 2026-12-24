@@ -540,8 +540,6 @@ describe("Tableaux de lecture et d’impression", () => {
     }));
     const html = renderToStaticMarkup(createElement(EstimateV3DraftSummary, {
       currency: "EUR",
-      summary: { totalHtCents: 0, totalTaxCents: 0, payableTtcCents: 0, grossHtCents: 0,
-        discountAppliedCents: 0, commercialRoundingCents: 0, taxByRate: [], costSubtotalCents: null },
       items: [createSection(), ...items],
     }));
     const groups = html.split("<tbody").slice(1);
@@ -563,8 +561,6 @@ describe("Tableaux de lecture et d’impression", () => {
   it("affiche les montants v3 enregistrés, le statut et les valeurs manquantes", () => {
     const html = renderToStaticMarkup(createElement(EstimateV3DraftSummary, {
       currency: "EUR",
-      summary: { totalHtCents: 2020, totalTaxCents: 404, payableTtcCents: 2424,
-        grossHtCents: 2020, discountAppliedCents: 0, commercialRoundingCents: 0, taxByRate: [], costSubtotalCents: null },
       items: [
         createSection(),
         createEstimateItem({ title: "Essai & mesure", quantity: 2, unit_code: "m", pu_ht_cents: 1010, line_total_ht_cents: 2020 }),

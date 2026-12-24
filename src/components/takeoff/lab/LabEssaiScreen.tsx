@@ -15,7 +15,7 @@ import { StateSign } from "@/components/ui/state-sign";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspacePanels, Workspace, WorkspaceNote, WorkspacePanel, WorkspaceToolButton, workspaceContent } from "@/components/workspace";
 import { useTakeoffLab } from "@/components/takeoff/lab/TakeoffLabShell";
-import { LabScreens, LabShellNote, LabStateStrip } from "@/components/takeoff/lab/LabTop";
+import { LabScreens, LabShellNote, LabStateStrip, useLabNoteSaying } from "@/components/takeoff/lab/LabTop";
 import { LabField, LabHistoryPanel, LabStep } from "@/components/takeoff/lab/LabPanelParts";
 import { ConfigStatusBadge, LabResultColumn, scoreText } from "@/components/takeoff/lab/LabResultColumn";
 import { LabPdfCanvas } from "@/components/takeoff/lab/LabPdfCanvas";
@@ -185,7 +185,7 @@ export function LabEssaiScreen() {
   const blocked = !state.configured ? state.message ?? "Dataset non configuré."
     : !document ? "Choisissez un document."
     : !task ? "Choisissez une tâche."
-    : !configs.length || configs.some((config) => !config.provider) ? "La source de Mon profil est indisponible pour cette tâche. Choisissez un fournisseur disponible."
+    : !configs.length || configs.some((config) => !config.provider) ? "Source de Mon profil indisponible ici. Choisissez un fournisseur."
     : configs.some((config) => config.provider === "api_key" && config.model && !apiModels.some((entry) => entry.id === config.model &&
         (config.reasoningEffort === null || entry.reasoningEfforts.includes(config.reasoningEffort)))) ? "Vérifiez le modèle et l’effort de votre clé dans Mon profil."
     : campaignInvalid ? LAB_CAMPAIGN_ERROR
@@ -245,7 +245,9 @@ export function LabEssaiScreen() {
   usePageStatus(document ? { sheet: document.label, page: pagePosition(page, document.pages) } : null);
   const choosePage = (next: number) => { setPage(next); setBox(null); };
   const launchLabel = `Lancer · ${configs.length} configuration${configs.length > 1 ? "s" : ""}`;
-  const launchLine = blocked ?? `${crop ? (box ? "Zone recadrée" : `Page ${page}`) : "PDF entier"} · campagne ${campaign}. Les configurations passent l’une après l’autre.`;
+  // A reason said in the lab's warning or under its field is not said a second time: the button points at it.
+  const campaignErrorId = `${fieldId}-campaign-error`;
+  const reasonElsewhere = useLabNoteSaying(blocked) ?? (blocked === LAB_CAMPAIGN_ERROR ? campaignErrorId : null);
 
   const configuration = (
     <WorkspacePanel
@@ -262,11 +264,11 @@ export function LabEssaiScreen() {
             </p>
           )}
           <Button className="w-full" leftIcon={<Play />} loading={launching} disabled={Boolean(blocked)}
-            aria-describedby={keyConfigured ? fieldId + "-ceiling" : undefined} onClick={() => void launch()}>
+            aria-describedby={describedByIds(keyConfigured && fieldId + "-ceiling", blocked && (reasonElsewhere ?? `${fieldId}-blocked`))} onClick={() => void launch()}>
             {launchLabel}
           </Button>
           {/* Whole at every width: a reason that blocks the launch is read, never guessed from an ellipsis. */}
-          <p className="m-0 text-xs break-words text-muted-foreground">{launchLine}</p>
+          {blocked && !reasonElsewhere ? <p id={`${fieldId}-blocked`} className="m-0 text-xs break-words text-muted-foreground">{blocked}</p> : null}
         </div>
       )}
     >
@@ -299,10 +301,9 @@ export function LabEssaiScreen() {
         ) : null}
         <LabField label="Campagne" htmlFor={`${fieldId}-campaign`}>
           <Input id={`${fieldId}-campaign`} size="sm" className="typo-data" value={campaign} spellCheck={false} aria-invalid={campaignInvalid || undefined}
-            aria-describedby={describedByIds(`${fieldId}-campaign-hint`, campaignInvalid && `${fieldId}-campaign-error`)}
+            aria-describedby={campaignInvalid ? campaignErrorId : undefined}
             onChange={(event) => { setCampaign(event.target.value); setCampaignEdited(true); }} />
-          <p id={`${fieldId}-campaign-hint`} className="m-0 text-xs text-muted-foreground">Par défaut : document et date. Lettres minuscules, chiffres, tirets.</p>
-          {campaignInvalid ? <p id={`${fieldId}-campaign-error`} className="m-0 text-xs text-danger">{LAB_CAMPAIGN_ERROR}</p> : null}
+          {campaignInvalid ? <p id={campaignErrorId} className="m-0 text-xs text-danger">{LAB_CAMPAIGN_ERROR}</p> : null}
         </LabField>
       </LabStep>
       <LabStep index={2} title="Tâche">
@@ -311,30 +312,23 @@ export function LabEssaiScreen() {
           {/* « Classe de calque » is launched from the vectors page, on a whole page read by the server. */}
           {state.tasks.filter((entry) => entry.screen !== "vectors").map((entry) => {
             const selected = entry.id === taskId;
-            const descriptionId = `${fieldId}-task-${entry.id}`;
             return (
-              <div key={entry.id}>
-                {/* The description of the other tasks stays in the title: the four steps fit the height. */}
-                <label title={selected ? undefined : entry.description}
-                  className={cn(workspaceContent.row, selected && workspaceContent.rowSelected, "cursor-pointer")}>
-                  <span className="flex min-w-0 items-center gap-2">
-                    <input type="radio" name="lab-task" value={entry.id} checked={selected} onChange={() => chooseTask(entry.id)}
-                      aria-describedby={selected && entry.description ? descriptionId : undefined} />
-                    <span className={cn("truncate", selected && "font-medium")}>{entry.label}</span>
-                  </span>
-                </label>
-                {selected && entry.description ? (
-                  <p id={descriptionId} className="m-0 px-2 pt-1 pb-2 pl-8 text-xs text-muted-foreground">{entry.description}</p>
-                ) : null}
-              </div>
+              <label key={entry.id} title={entry.label}
+                className={cn(workspaceContent.row, selected && workspaceContent.rowSelected, "cursor-pointer")}>
+                <span className="flex min-w-0 items-center gap-2">
+                  <input type="radio" name="lab-task" value={entry.id} checked={selected} onChange={() => chooseTask(entry.id)} />
+                  <span className={cn("truncate", selected && "font-medium")}>{entry.label}</span>
+                </span>
+              </label>
             );
           })}
         </fieldset>
       </LabStep>
       <LabStep index={3} title="Configurations" fact={`${configs.length} / ${LAB_MAX_CONFIGS}`}>
         {modelsError && chatgptReady ? <p className="m-0 text-xs text-danger">{modelsError}</p> : null}
-        {!chatgptReady && configs.some((config) => config.provider === "chatgpt") ? <p className="m-0 text-xs text-warning">{state.chatgpt.message}</p> : null}
-        {!apiKeyReady && keyConfigured ? <p className="m-0 text-xs text-warning">{state.api_key.message}</p> : null}
+        {/* What the launch line already says as its reason is not said a second time here. */}
+        {!chatgptReady && configs.some((config) => config.provider === "chatgpt") && state.chatgpt.message !== blocked ? <p className="m-0 text-xs text-warning">{state.chatgpt.message}</p> : null}
+        {!apiKeyReady && keyConfigured && state.api_key.message !== blocked ? <p className="m-0 text-xs text-warning">{state.api_key.message}</p> : null}
         {configs.map((config, index) => {
           const options = config.provider === "api_key" ? apiModels : modelOptions;
           const model = options.find((option) => option.id === config.model);
@@ -387,12 +381,9 @@ export function LabEssaiScreen() {
                     </NativeSelect>
                   </LabField>
                 </div>
-              ) : (
-                <p className="clear-both m-0 text-xs text-muted-foreground">
-                  <span className="typo-data text-foreground">{state.decisions.model}</span> · sans effort.
-                  {!state.decisions.available ? <span className="block text-warning">{state.decisions.message}</span> : null}
-                </p>
-              )}
+              ) : !state.decisions.available && state.decisions.message !== blocked ? (
+                <p className="clear-both m-0 text-xs text-warning">{state.decisions.message}</p>
+              ) : null}
             </fieldset>
           );
         })}
@@ -400,10 +391,9 @@ export function LabEssaiScreen() {
           onClick={() => setConfigs((current) => [...current, { ...(current.at(-1) ?? defaultConfig(task)) }])}>
           Ajouter une configuration
         </Button>
-        <p className="m-0 text-xs text-muted-foreground">Même document et même prompt pour chaque configuration.</p>
-        {keyConfigured ? (
+        {configs.filter((config) => config.provider === "api_key").length > 1 ? (
           <p className="m-0 text-xs text-muted-foreground">
-            OpenAI compte l’entrée avant l’analyse. Les configurations sur clé API se partagent le plafond de l’essai.
+            Les configurations sur clé API se partagent le plafond de l’essai.
           </p>
         ) : null}
       </LabStep>
@@ -471,7 +461,7 @@ export function LabEssaiScreen() {
               </>
             ) : (
               <p className="m-0 p-4 text-xs text-muted-foreground">
-                Lancez un essai : une colonne par configuration, avec jetons, latence, score et JSON brut.
+                Aucun essai lancé.
               </p>
             )}
           </WorkspacePanel>

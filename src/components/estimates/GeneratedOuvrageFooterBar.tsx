@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { plural } from "@/lib/text/plural";
 
 type GeneratedOuvrageFooterBarProps = {
   selectedCount: number;
@@ -53,16 +54,16 @@ export function GeneratedOuvrageFooterBar({
     statusTone = "neutral";
   } else if (selectedCount === 0) {
     statusCopy =
-      "Sélectionnez un ouvrage prêt à insérer. Unité, quantité et sous-détail validé sont requis.";
+      "Sélectionnez un ouvrage complet et validé.";
     statusTone = "neutral";
   } else if (selectedMissingParentCount > 0) {
-    statusCopy = `${selectedMissingParentCount} ouvrage(s) sélectionné(s) incomplet(s). Complétez-les avant insertion.`;
+    statusCopy = `${plural(selectedMissingParentCount, "ouvrage incomplet", "ouvrages incomplets")} à compléter.`;
     statusTone = "warning";
   } else if (selectedMissingReviewCount > 0) {
-    statusCopy = `${selectedMissingReviewCount} ouvrage(s) sélectionné(s) sans sous-détail validé. Validez-les avant insertion.`;
+    statusCopy = `${plural(selectedMissingReviewCount, "sous-détail", "sous-détails")} à valider.`;
     statusTone = "warning";
   } else {
-    statusCopy = `${selectedReviewedCount} ouvrage(s) sélectionné(s) prêt(s) à insérer.`;
+    statusCopy = `${plural(selectedReviewedCount, "ouvrage prêt", "ouvrages prêts")} à insérer.`;
     statusTone = "success";
   }
 

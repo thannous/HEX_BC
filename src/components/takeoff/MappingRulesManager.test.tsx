@@ -214,7 +214,7 @@ describe("MappingRulesManager", () => {
 
     expect(ruleAPriorityCalls).toEqual([35]);
     expect(
-      await screen.findByText(/Ordre des priorités enregistré/)
+      await screen.findByText(/Ordre enregistré/)
     ).toBeInTheDocument();
     expect(
       screen.queryByText("Impossible de sauvegarder l'ordre des priorités.")
@@ -227,7 +227,7 @@ describe("MappingRulesManager", () => {
     renderManager();
 
     await user.click(await screen.findByRole("button", { name: "Modifier Renommer PVC" }));
-    const dialog = await screen.findByRole("dialog", { name: "Modifier la règle de mapping" });
+    const dialog = await screen.findByRole("dialog", { name: "Modifier la règle" });
     await user.type(within(dialog).getByLabelText("Nom de la règle"), " bis");
     await user.click(within(dialog).getByRole("button", { name: "Enregistrer la règle" }));
 
@@ -244,19 +244,19 @@ describe("MappingRulesManager", () => {
     renderManager();
 
     await user.click(await screen.findByRole("button", { name: "Modifier Renommer PVC" }));
-    await screen.findByRole("dialog", { name: "Modifier la règle de mapping" });
+    await screen.findByRole("dialog", { name: "Modifier la règle" });
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     await user.click(screen.getByRole("button", { name: "Modifier Renommer PVC" }));
-    const dialog = await screen.findByRole("dialog", { name: "Modifier la règle de mapping" });
+    const dialog = await screen.findByRole("dialog", { name: "Modifier la règle" });
     const name = within(dialog).getByLabelText("Nom de la règle");
     await user.type(name, " bis");
     await user.keyboard("{Escape}");
 
     const question = await within(dialog).findByRole("alert");
     expect(question).toHaveTextContent("Abandonner la règle en cours ?");
-    expect(screen.getByRole("dialog", { name: "Modifier la règle de mapping" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Modifier la règle" })).toBeInTheDocument();
     await user.click(within(question).getByRole("button", { name: "Continuer la saisie" }));
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     expect(name).toHaveFocus();
@@ -273,13 +273,13 @@ describe("MappingRulesManager", () => {
     const user = userEvent.setup();
     renderManager();
     await user.click(await screen.findByRole("button", { name: "Modifier Renommer PVC" }));
-    const dialog = await screen.findByRole("dialog", { name: "Modifier la règle de mapping" });
+    const dialog = await screen.findByRole("dialog", { name: "Modifier la règle" });
     const name = within(dialog).getByLabelText("Nom de la règle");
     await user.type(name, " ter");
     await user.keyboard("{Escape}");
     const question = await within(dialog).findByRole("alert");
     await user.keyboard("{Escape}");
-    expect(screen.getByRole("dialog", { name: "Modifier la règle de mapping" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Modifier la règle" })).toBeInTheDocument();
     await user.click(within(question).getByRole("button", { name: "Continuer la saisie" }));
     expect(name).toHaveFocus();
     expect(name).toHaveValue("Renommer PVC ter");
@@ -291,7 +291,7 @@ describe("MappingRulesManager", () => {
     renderManager();
 
     await user.click(await screen.findByRole("button", { name: "Nouvelle règle" }));
-    const dialog = await screen.findByRole("dialog", { name: "Nouvelle règle de mapping" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouvelle règle" });
     expect(await within(dialog).findByText("Ouvrages indisponibles.")).toBeInTheDocument();
   });
 
@@ -315,7 +315,7 @@ describe("MappingRulesManager", () => {
     rulesState = [];
     renderManager();
 
-    expect(await screen.findByText("Aucune règle de mapping.")).toBeInTheDocument();
+    expect(await screen.findByText("Aucune règle")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Nouvelle règle" })).toHaveLength(1);
   });
 });

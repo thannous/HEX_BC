@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { AffaireHubPanel, AffaireHubPanelData } from "@/lib/affaires/hub-panels";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type Outcome = { status: "loaded" } | { status: "failed"; message: string };
 
@@ -82,7 +83,7 @@ export function useAffaireHubPanel<Panel extends AffaireHubPanel>(input: {
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (isRefusal(error)) setShown(null);
-        setRead({ key, render, attempt, outcome: { status: "failed", message: error instanceof Error ? error.message : String(error) } });
+        setRead({ key, render, attempt, outcome: { status: "failed", message: userErrorMessage(error, "Lecture impossible pour le moment.") } });
       },
     );
     return () => controller.abort();

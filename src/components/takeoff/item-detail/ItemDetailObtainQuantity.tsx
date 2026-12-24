@@ -110,9 +110,9 @@ export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { 
   ];
   if (!tools.length) return null;
   const how = hand ? hand.measure === "surface" ? fillRefusal ? "Touchez le plan point par point autour de la surface."
-    : "Touchez le plan point par point autour de la surface, ou l’intérieur d’une pièce fermée pour la remplir."
+    : "Touchez le contour point par point, ou l’intérieur d’une pièce fermée."
     : "Touchez le plan point par point, ou un trait dessiné."
-    : marks ? "Touchez le plan à chaque élément à compter ; chaque repère compte une unité." : null;
+    : marks ? "Touchez chaque élément à compter : un repère, une unité." : null;
   // Each refusal once, in the row's order: the tools it refuses point to it.
   const reasons = [...new Set(tools.flatMap((tool) => (tool.refused ? [tool.refused] : [])))];
   const reasonOf = (refused: string) => `${reasonId}-${reasons.indexOf(refused)}`;

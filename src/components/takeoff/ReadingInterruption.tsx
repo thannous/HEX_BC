@@ -77,10 +77,11 @@ export function ReadingInterruption({ line, projectId, diagnostic, activityHref,
         <p className="text-xs">{amount ? "Quantité à valider après le contrôle." : "Les quantités restent à valider."}</p>
       </div>
     </div>}
-    {guidance[issue] && <p>{guidance[issue]}</p>}
+    {/* A document or settings to check: the button under it says so. */}
+    {guidance[issue] && !editDocument && !editPlan && <p>{guidance[issue]}</p>}
     {otherPlansRunning && <p>Les autres plans continuent.{saved && " Vous pourrez reprendre ce plan à la fin de l’analyse en cours."}</p>}
     {retained ? !otherPlansRunning && <p>{retained.next}</p> : !blocked && rereadJobId && issue !== "host" && <p className="text-muted-foreground">
-      Aucune reprise partielle disponible. Une nouvelle lecture recommencera au début de ce plan.
+      Une nouvelle lecture recommencera au début de ce plan.
     </p>}
     {saved && otherPlansRunning ? null : saved && onResume ? <Button type="button" className={style} onClick={() => onResume(saved)}>
       <RotateCw aria-hidden />{label}

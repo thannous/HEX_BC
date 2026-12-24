@@ -6,6 +6,7 @@ import Link from "next/link";
 import { TakeoffCalibrationReferencePicker } from "@/components/takeoff/TakeoffCalibrationReferencePicker";
 import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPreparationSourcePreview";
 import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPreparationQuestionInput";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,11 +41,13 @@ export function sourceRole(source: TakeoffPreparation["sources"][number]) {
   return role === null && kind === "dpgf" ? "Utilisée après la mesure pour comparer, une fois importée. Non transmise au lecteur de plans." : null;
 }
 
+export const DESTINATION_MISMATCH = "La destination ne correspond pas à la version de devis choisie.";
+
 /** Under a reservation the reader of plans is not told (`planReadingReservationReach`), why. */
 export const RESERVATION_NOT_TOLD: Record<Exclude<PlanReadingReservationReach, "told">, string> = {
-  piece_not_read: "Non transmise au lecteur de plans, réponse comprise : elle est rattachée à une pièce qu’aucune lecture ne reçoit (DPGF ou annexe), réservée à la comparaison ou au membre.",
-  piece_missing: "Non transmise au lecteur de plans, réponse comprise : la pièce à laquelle elle est rattachée n’est plus dans la préparation.",
-  content_withheld: "Non transmise au lecteur de plans, réponse comprise : elle est rattachée au CCTP, et sa question ou sa réponse porte une quantité, un prix ou un nombre que le lecteur ne reçoit pas.",
+  piece_not_read: "Non transmise, réponse comprise : sa pièce (DPGF ou annexe) n’est pas lue.",
+  piece_missing: "Non transmise, réponse comprise : sa pièce n’est plus dans la préparation.",
+  content_withheld: "Non transmise, réponse comprise : elle porte une quantité, un prix ou un nombre du CCTP.",
 };
 
 export type PreparationSourceOption = TakeoffPreparation["sources"][number] & {
@@ -329,7 +332,6 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
   if (step === 0) {
     const unresolved = getUnresolvedPlanRevisionIds(draft);
     return <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">Vous pouvez restreindre les documents et les pages à analyser.</p>
       <PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />
       {draft.sources.map((source) => <div key={source.document_id} className="space-y-4 rounded-control border border-border p-4">
         <label className="flex items-start gap-2 text-sm font-medium">
@@ -351,7 +353,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
           ? <SourceOutOfDossier source={source} onRemove={() => onChange(removePreparationSource(draft, source.document_id))} />
           : <TakeoffPreparationSourcePreview projectId={projectId} documentId={source.document_id} name={source.document_name} page={source.pages[0]} kind={source.kind} />}
       </div>)}
-      {draft.sources.length === 0 && <p className="text-sm text-muted-foreground">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
+      {draft.sources.length === 0 && <p className="text-sm text-muted-foreground">Aucune pièce disponible.</p>}
       {retainedSources.length > 0 && <PreparationConfirmation label="Je confirme les documents et les pages à analyser"
         checked={retainedSources.every((source) => source.confirmed)} onChange={(confirmed) => {
           const ids = new Set(retainedSources.map((source) => source.document_id));
@@ -370,10 +372,10 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
       <legend className="text-sm font-medium">Objectifs du métré</legend>
       <div className="flex flex-wrap gap-2">
         {(["measure_all", "estimate"] as const).map((value) => <div key={value}>
-          <Button type="button" variant={draft.objective === value ? "secondary" : "outline"}
+          <Button type="button" variant="outline"
             size="sm"
             aria-pressed={draft.objective === value} aria-describedby={`${id}-objective-${value}-help`}
-            className="h-auto min-h-8 whitespace-normal text-left aria-pressed:bg-primary/10"
+            className="h-auto min-h-8 whitespace-normal text-left"
             onClick={() => {
               if (draft.objective !== value) chooseObjective(value);
             }}>
@@ -407,7 +409,6 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
         })}
       </div>
       {scope.instruction && <p className="wrap-anywhere text-sm"><strong>Consigne prioritaire du brief</strong> · {scope.instruction.text}</p>}
-    {measureAll && <p className="text-xs text-muted-foreground">Comptages à vérifier un par un. Longueurs et surfaces à relire.</p>}
     </fieldset>
     <div className="grid gap-4 sm:grid-cols-2">
       <ListField label="Réseaux" values={scope.networks} onChange={(values) => changeScope("networks", values)} placeholder="Ex. Eau froide, Eau chaude sanitaire" />
@@ -449,7 +450,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
             calibration: { ...base, reference_line, measured_span: dimensionSpan(reference_line.points), measured_span_unit: "pdf_points" } } });
           setPointingCalibration(false);
         }} onClose={() => setPointingCalibration(false)} />}
-      <p className="text-xs text-muted-foreground">Pointez la première cote sur le PDF pour l’identifier dans le lecteur de la revue. La calibration s’applique à cette page et à sa révision.</p>
+      <p className="text-xs text-muted-foreground">Vaut pour cette page et cette révision.</p>
     </fieldset>}
     {objectives.includes("prepare_purchase") && <PurchaseConventionsFields draft={draft} onChange={onChange} />}
     <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />
@@ -494,7 +495,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
     </dl>
     {showOptions && <><ReviewerField draft={draft} onChange={onChange} />
     <PreparationConfirmation label={draft.destination.kind === "estimate_review" ? "Je confirme : résultats proposés au devis après ma revue" : "Je confirme : résultats en analyse, relus avant tout envoi au devis"} checked={draft.destination.confirmed} onChange={(checked) => onChange({ ...draft, destination: { ...draft.destination, confirmed: checked } })} /></>}
-    <p className="text-sm text-muted-foreground">Le lancement transmet ce cadrage à l&apos;analyse. Les quantités produites restent à vérifier avant toute application au devis. Une estimation reste une hypothèse même après confirmation.</p>
+    <p className="text-sm text-muted-foreground">Quantités à vérifier avant l’envoi au devis. Une estimation reste une hypothèse, même confirmée.</p>
   </div>;
 }
 
@@ -508,7 +509,7 @@ export function ScopeFilterFields({ scope, onChange }: { scope: TakeoffPreparati
     <ListField label="Lots" values={scope.lots} onChange={(values) => onChange("lots", values)} placeholder="Ex. Plomberie" />
     <ListField label="Bâtiments" values={scope.buildings ?? []} onChange={(values) => onChange("buildings", values)} placeholder="Ex. Bâtiment A" />
     <ListField label="Exclusions" values={scope.exclusions} onChange={(values) => onChange("exclusions", values)} placeholder="Ex. Bouclage ECS" multiline />
-    <p className="text-xs text-muted-foreground sm:col-span-2">Un champ vide reste inconnu. Indiquez « Tous » pour couvrir tout le périmètre d’un champ.</p>
+    <p className="text-xs text-muted-foreground sm:col-span-2">Vide : inconnu. « Tous » : tout le périmètre du champ.</p>
   </div>;
 }
 
@@ -526,5 +527,7 @@ export function ReviewerField({ draft, onChange }: { draft: TakeoffPreparation; 
 
 /** A preparation made for an estimate version, opened where the analysis has no version until its send. */
 export function AnalysisOnlyDestinationNotice({ draft, onChange }: { draft: TakeoffPreparation; onChange: (draft: TakeoffPreparation) => void }) {
-  return <div className="space-y-2 rounded-control border border-warning-border bg-warning-subtle p-4 text-sm"><p>Cette préparation visait une version de devis. L’analyse se fait désormais sans devis : la version qui reçoit les quantités se choisit à leur envoi.</p><button type="button" className="font-medium underline" onClick={() => onChange({ ...draft, destination: { ...draft.destination, kind: "analysis_only", estimate_version_id: null, confirmed: false } })}>Analyser sans devis</button></div>;
+  return <Alert variant="warning" action={<Button type="button" size="sm" variant="outline" onClick={() => onChange({ ...draft, destination: { ...draft.destination, kind: "analysis_only", estimate_version_id: null, confirmed: false } })}>Analyser sans devis</Button>}>
+    Préparation faite pour une version de devis. Cette version se choisit désormais à l’envoi des quantités.
+  </Alert>;
 }

@@ -32,7 +32,7 @@ const read = (selected: CoverageRequirement) => ({
 }) as CoverageWorkspace;
 const priced = (requirement: CoverageRequirement): CoverageProposal =>
   ({ requirementId: requirement.id, treatment: "priced", target: { id: lineFact.itemId, title: lineFact.title, fact: lineFact } });
-const notice = "Traitement présélectionné par le lien d’ouverture : vérifiez les faits et confirmez-le vous-même.";
+const notice = "Traitement proposé par le lien : vérifiez-le avant de confirmer.";
 const page = (workspace: CoverageWorkspace, proposal: CoverageProposal | null = null) =>
   <SourceCoverageWorkspace scope={scope} initialWorkspace={workspace} proposal={proposal} />;
 

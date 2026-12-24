@@ -16,7 +16,7 @@ import { LabFlowPoints } from "./LabFlowPoints";
 import { LabSideHints } from "./LabSideHints";
 import { scaleWarning, useLabAxisTool } from "./useLabAxisTool";
 import { useTakeoffLab } from "@/components/takeoff/lab/TakeoffLabShell";
-import { LabScreens, LabShellNote, LabStateStrip } from "@/components/takeoff/lab/LabTop";
+import { LabScreens, LabShellNote, LabStateStrip, useLabNoteSaying } from "@/components/takeoff/lab/LabTop";
 import { LabField, LabHistoryPanel, LabStep } from "@/components/takeoff/lab/LabPanelParts";
 import { ConfigStatusBadge, LabResultColumn } from "@/components/takeoff/lab/LabResultColumn";
 import { LabPdfCanvas } from "@/components/takeoff/lab/LabPdfCanvas";
@@ -237,7 +237,7 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
         setRunId(result.id);
         results.set("results", true);
       } else {
-        setLaunchNotice(`Ce classement porte sur une autre sélection (${result.document.id}, page ${result.crop?.page ?? 1}) : retrouvez-le dans l’historique de ce document.`);
+        setLaunchNotice(`Classement rangé dans l’historique de ${result.document.id}, page ${result.crop?.page ?? 1}.`);
       }
       await Promise.all([refresh(), loadHistory()]);
     } catch (error) {
@@ -262,7 +262,9 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
   // The plan file, its page and a scale the reading stands behind, for the shell's status bar.
   const trustedScale = scale?.denominator && (scale.status === "verified" || scale.status === "format" || scale.status === "calibrated") ? `1/${formatDenominator(scale.denominator)}` : null;
   usePageStatus(document ? { sheet: document.label, scale: trustedScale, page: pagePosition(page, document.pages) } : null);
-  const launchLine = blocked ?? `${pending} groupe${pending > 1 ? "s" : ""} sans classe par mots-clés · page ${page} · campagne ${campaign}.`;
+  // A reason said in the lab's warning or under its field is not said a second time: the button points at it.
+  const reasonElsewhere = useLabNoteSaying(blocked) ?? (blocked === LAB_CAMPAIGN_ERROR ? `${fieldId}-campaign-error` : null);
+  const launchLine = blocked ?? `${pending} groupe${pending > 1 ? "s" : ""} sans classe par mots-clés.`;
 
   // The page's facts, one quiet strip at the top of the canvas, clear of the plan's centre. Named, as a pane of F6, and
   // kept while another page is read: the plan's free area, which « Ajuster » fits, does not change with the page. It
@@ -302,11 +304,12 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
         <div className="flex w-full min-w-0 flex-col gap-2">
           {launchError ? <Alert variant="danger" className="px-4 py-2 text-xs">{launchError}</Alert> : null}
           {launchNotice ? <Alert variant="info" className="px-4 py-2 text-xs">{launchNotice}</Alert> : null}
-          <Button className="w-full" leftIcon={<Sparkles />} loading={launching} disabled={Boolean(blocked)} onClick={() => void launch()}>
+          <Button className="w-full" leftIcon={<Sparkles />} loading={launching} disabled={Boolean(blocked)}
+            aria-describedby={reasonElsewhere ?? `${fieldId}-launch`} onClick={() => void launch()}>
             Classer avec Decisions
           </Button>
           {/* Whole at every width: a reason that blocks the classement is read, never guessed from an ellipsis. */}
-          <p className="m-0 text-xs break-words text-muted-foreground">{launchLine}</p>
+          {reasonElsewhere ? null : <p id={`${fieldId}-launch`} className="m-0 text-xs break-words text-muted-foreground">{launchLine}</p>}
         </div>
       )}
     >
@@ -332,7 +335,7 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
         <LabSideHints hints={reading?.side_hints} />
         {(reading?.mode !== "raster" || reading.flow?.vector_overlay) && <LabFlowPoints reading={reading?.flow} />}
       </LabStep>
-      <LabStep index={2} title="Groupes affichés" fact={reading ? `${shownGroups.length} / ${groups.length}` : undefined}>
+      <LabStep index={2} title="Groupes affichés">
         <div role="toolbar" aria-label="Sélection des groupes" className="-mx-2 flex flex-wrap gap-1">
           <Button size="xs" variant="ghost" leftIcon={<EyeOff />} disabled={!reading} onClick={() => setHidden(new Set(groups.map((group) => group.id)))}>Tout masquer</Button>
           <Button size="xs" variant="ghost" leftIcon={<Eye />} disabled={!reading} onClick={() => setHidden(new Set())}>Tout afficher</Button>
@@ -429,14 +432,14 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
             ) : null}
             {reading?.run ? (
               <p className="m-0 border-b border-border-subtle px-4 py-2 text-xs text-muted-foreground">
-                {reading.run.applied} / {reading.run.answers} réponse{reading.run.answers > 1 ? "s" : ""} appliquée{reading.run.applied > 1 ? "s" : ""} à la lecture (réseau Decisions mesuré à 80 % et plus).
+                {reading.run.applied} / {reading.run.answers} réponse{reading.run.answers > 1 ? "s" : ""} appliquée{reading.run.applied > 1 ? "s" : ""}. Seuil du réseau : 80 %.
               </p>
             ) : null}
             {config ? (
               <div className="flex min-w-0"><LabResultColumn config={config} /></div>
             ) : (
               <p className="m-0 p-4 text-xs text-muted-foreground">
-                « Classer avec Decisions » demande une classe pour chaque groupe que les mots-clés laissent : latence, jetons, probabilités et JSON brut ici.
+                Aucun classement lancé.
               </p>
             )}
           </WorkspacePanel>

@@ -60,12 +60,11 @@ async function createEstimateViaApi(
 }
 
 async function openPlansSection(page: Page, projectId: string) {
-  // The plans card is folded under « Détails du dossier et du devis » (f63d9cd6); its anchor unfolds it.
+  // The plans and their recovery stand under the fold of the takeoff's zone, on « Chiffrage »: their anchor opens it.
   await page.goto(`/dashboard/affaires/${projectId}#plans`);
 
-  const plansSection = page
-    .locator("section")
-    .filter({ hasText: "Plans, preuves & exceptions" });
+  // The plans' own group: the zone around it lists the reading's progress too.
+  const plansSection = page.getByRole("group", { name: "Plans et métrés" });
   await expect(plansSection).toBeVisible();
   return plansSection;
 }
@@ -128,13 +127,13 @@ describe("US-6.2 - reprise apres attente, erreur ou echec partiel", { session: "
     // relaunch it. This seeded job names no provider, so it reads as the former one: only a new analysis remains.
     await expect(
       plansSection.getByText(
-        "Les analyses déjà acquises restent visibles. Ce fournisseur IA ne permet plus de relancer cette analyse. Préparez une nouvelle analyse depuis l’affaire."
+        "Ce fournisseur IA ne permet plus de relancer cette analyse. Préparez une nouvelle analyse depuis l’affaire."
       )
     ).toBeVisible();
     await expect(plansSection.getByText(/Corrigez ou relancez/)).toHaveCount(0);
-    await expect(plansSection.getByText("1 acquis")).toBeVisible();
-    await expect(plansSection.getByText("0 en attente")).toBeVisible();
-    await expect(plansSection.getByText("1 à corriger")).toBeVisible();
+    // One line of counts, without those at zero: nothing waits here.
+    await expect(plansSection.getByText("1 acquis · 1 à corriger", { exact: true })).toBeVisible();
+    await expect(plansSection.getByText(/en attente/i)).toHaveCount(0);
     const partialRecoveryHistory = plansSection.getByRole("list").first();
     await expect(
       partialRecoveryHistory.getByRole("listitem").filter({ hasText: "V2" }).first()
@@ -204,14 +203,9 @@ describe("US-6.2 - reprise apres attente, erreur ou echec partiel", { session: "
     const plansSection = await openPlansSection(page, projectId);
 
     await expect(plansSection.getByText("Reprise en attente")).toBeVisible();
-    await expect(
-      plansSection.getByText(
-        "Les résultats déjà acquis restent disponibles pendant l'attente. Revenez ici pour suivre ou relancer seulement ce qui manque."
-      )
-    ).toBeVisible();
-    await expect(plansSection.getByText("1 acquis")).toBeVisible();
-    await expect(plansSection.getByText("1 en attente")).toBeVisible();
-    await expect(plansSection.getByText("0 à corriger")).toBeVisible();
+    // One line of counts, without those at zero: nothing to correct here.
+    await expect(plansSection.getByText("1 acquis · 1 en attente", { exact: true })).toBeVisible();
+    await expect(plansSection.getByText(/à corriger/i)).toHaveCount(0);
     const pendingRecoveryHistory = plansSection.getByRole("list").first();
     await expect(
       pendingRecoveryHistory.getByRole("listitem").filter({ hasText: "V2" }).first()

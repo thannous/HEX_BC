@@ -355,7 +355,7 @@ armyTest("DPGF03 generic mapping keeps catalogue linking a two-row dry run", {
     const importButton = screen.getByRole("button", /^(Importer|Lancer l['’]import)$/i, { visible: true });
     await expect(importButton).toHaveCount(1);
     await importButton.tap();
-    const mapLink = screen.getByRole("link", /Mapper les colonnes/i);
+    const mapLink = screen.getByRole("link", /Associer les colonnes/i);
     await expect(mapLink).toBeVisible({ timeout: 60_000 });
     const mapHref = await mapLink.getAttribute("href");
     expect(mapHref).not.toBeNull();
@@ -364,22 +364,22 @@ armyTest("DPGF03 generic mapping keeps catalogue linking a two-row dry run", {
     await recordEvidence(army, "catalogue-dry-run-import", { importId, filename });
     await mapLink.tap();
     await expect(browser).toHaveURL(/\/dashboard\/mappings\?import_id=/i);
-    await expect(screen.getByRole("heading", /Mapping DPGF/i)).toBeVisible();
+    await expect(screen.getByRole("heading", /Colonnes de la DPGF/i)).toBeVisible();
     stage = "mapping";
     for (const field of ["hex_code", "designation", "unit_price_ht"]) {
       const row = browser.locator("table.data-table tbody tr").filter({ hasText: field }).first();
       await expect(row).toBeVisible();
       await row.getByRole("combobox").selectOption({ value: field });
     }
-    await screen.getByRole("button", /Enregistrer le mapping/i).tap();
-    const saved = screen.getByText(/Mapping enregistr[ée] avec succ[eè]s/i);
+    await screen.getByRole("button", /Enregistrer les colonnes/i).tap();
+    const saved = screen.getByText(/^Colonnes enregistr[ée]es/i);
     const memoryError = screen.getByText(/Impossible de mettre a jour la memoire de mapping/i);
     await expect.poll(async () => await saved.isVisible() || await memoryError.isVisible(), { timeout: 60_000 }).toBe(true);
     if (await saved.isVisible()) await screen.getByRole("link", /Lier au catalogue/i).tap();
     else await app.open(`/dashboard/catalogue?import_id=${importId}`);
     await expect(browser).toHaveURL(/\/dashboard\/catalogue\?import_id=/i);
     stage = "catalogue-simulation";
-    await screen.getByRole("tab", /Liaison lignes import[ée]es/i).tap();
+    await screen.getByRole("tab", "Liaison catalogue", { exact: true }).tap();
     await expect(browser.locator("#catalogue-link-import-id")).toHaveValue(importId!);
     await screen.getByLabel(/Simulation/i).check();
     const responsePromise = browser.waitForResponse("**/api/catalogue", { timeout: 60_000 });
@@ -524,7 +524,7 @@ armyTest("DPGFZONE03 approuve une zone scannée depuis Imports sans l’associer
   expect(await matchingImports()).toEqual([]);
   await approve.click();
 
-  const mapping = screen.getByRole("link", /Mapper les colonnes/i);
+  const mapping = screen.getByRole("link", /Associer les colonnes/i);
   await expect(mapping).toBeVisible({ timeout: 45_000 });
   const href = await mapping.getAttribute("href");
   const importId = new URL(href!, app.baseUrl).searchParams.get("import_id");
@@ -532,6 +532,6 @@ armyTest("DPGFZONE03 approuve une zone scannée depuis Imports sans l’associer
   expect(await matchingImports()).toEqual([expect.objectContaining({ id: importId, project_id: null,
     source_format: "pdf", status: "completed", row_count: 3 })]);
   await mapping.click();
-  await expect(screen.getByRole("heading", /Mapping DPGF/i)).toBeVisible();
+  await expect(screen.getByRole("heading", /Colonnes de la DPGF/i)).toBeVisible();
   await recordEvidence(army, "DPGFZONE03", { filename, id: importId, sourceSha256, screenshot });
 });

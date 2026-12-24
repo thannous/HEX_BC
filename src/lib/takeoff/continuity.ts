@@ -15,7 +15,8 @@ export type TakeoffContinuityHistoryEntry = {
 
 export type TakeoffContinuitySnapshot = {
   title: string;
-  description: string;
+  /** What the counts, the history and the link do not already say. */
+  description: string | null;
   /** The link to the takeoff's activity, named after the latest analysis's decision; null when nothing is to follow. */
   actionLabel: string | null;
   latestStatusRaw: string;
@@ -76,30 +77,27 @@ function buildSnapshotCopy(input: {
     const next = decision ? describeTakeoffResume(decision) : TAKEOFF_RESUME_RELOAD_TEXT;
     return {
       title: "Reprise après échec partiel",
-      description: next ? `Les analyses déjà acquises restent visibles. ${next}` : "Les analyses déjà acquises restent visibles.",
+      description: next || null,
     };
   }
 
   if (WAITING_STATUSES.has(input.latestJob.statusRaw) && input.acquiredCount > 0) {
     return {
       title: "Reprise en attente",
-      description:
-        "Les résultats déjà acquis restent disponibles pendant l'attente. Revenez ici pour suivre ou relancer seulement ce qui manque.",
+      description: null,
     };
   }
 
   if (input.latestJob.statusRaw === "review_required" && input.acquiredCount > 1) {
     return {
       title: "Reprise avec revue requise",
-      description:
-        "Les statuts précédents restent visibles. Reprenez depuis la revue des exceptions sans perdre les analyses déjà acquises.",
+      description: null,
     };
   }
 
   return {
-    title: "Statuts précédents conserves",
-    description:
-      "L'affaire garde l'historique récent des analyses pour reprendre au bon endroit sans masquer les sous-resultats déjà acquis.",
+    title: "Analyses précédentes",
+    description: null,
   };
 }
 

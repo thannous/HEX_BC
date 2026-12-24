@@ -91,7 +91,7 @@ async function inspectLibraryProvenanceUi(ui: Ui, p: PreparedComponents, version
     const badge = menu.getByRole("button", "Afficher la provenance de la bibliothèque", { exact: true });
     await expect(badge).toBeVisible(); await expect(badge).toContainText(/bibliothèque/i); await badge.click();
     const tooltip = ui.screen.getByRole("tooltip").filter({ hasText: "Origine : bibliothèque d'ouvrages" });
-    await expect(tooltip).toBeVisible(); await expect(tooltip).toContainText("La provenance d'origine est conservée. Vérifiez la quantité et les exigences du devis actuel.");
+    await expect(tooltip).toBeVisible(); await expect(tooltip).toContainText("Provenance d’origine conservée. Vérifiez la quantité et les exigences de ce devis.");
     const link = tooltip.getByRole("link", "Ouvrir la bibliothèque d'ouvrages", { exact: true }); await expect(link).toHaveAttribute("href", "/dashboard/estimates/assemblies");
     const popoverText = await tooltip.textContent() ?? "";
     observations.push({ lineId: line.id, truthText: truthLabel.text, truthLabel, truthTitle, badgeText: await badge.textContent(), popoverText, libraryHref: await link.getAttribute("href") });
@@ -161,7 +161,7 @@ async function reuse(ui: Ui, p: PreparedComponents, versionId: string, projectId
   expect(amounts(immediate.version)).toEqual(expected);
   await expect(dialog).toHaveCount(0);
   const autosave = ui.screen.getByTestId("estimate-page-toolbar-autosave-status");
-  await expect(autosave).toHaveText(/^(À jour|Sauvegardé)$/);
+  await expect(autosave).toHaveText(/^(À jour|Enregistré)$/);
   const ready = await readEstimate(ui.browser, versionId);
   await recordEvidence(ui.army, `${p.s.label}-reuse-ready`, { assemblyId: assembly.id, statusText: await autosave.textContent(), ready });
   expect(ready).toEqual(immediate);
@@ -217,9 +217,9 @@ armyTest("GC01 excluded components survive restoration reload application export
     const precisionBefore = await p.capture("normalized-quantity-before"), precisionReviewBefore = await actualComponentAction(ui, p, "fetchGeneratedOuvrageSubdetailDraft", reviewRequest);
     const precisionPostsBefore = p.calls.filter((c) => c.name === "updateGeneratedOuvrageSubdetailDraft").length;
     for (const step of [
-      { input: "1.0004", tag: "same", componentDs: /DS\s*40[,.]00/, totalDs: /DS\s*80[,.]00/, badge: "Suggéré" },
-      { input: "1.0005", tag: "half-up", componentDs: /DS\s*40[,.]04/, totalDs: /DS\s*80[,.]04/, badge: "Saisi manuellement" },
-      { input: "1", tag: "restored", componentDs: /DS\s*40[,.]00/, totalDs: /DS\s*80[,.]00/, badge: "Suggéré" },
+      { input: "1.0004", tag: "same", componentDs: /déboursé\s*40[,.]00/, totalDs: /DS\s*80[,.]00/, badge: "Suggéré" },
+      { input: "1.0005", tag: "half-up", componentDs: /déboursé\s*40[,.]04/, totalDs: /DS\s*80[,.]04/, badge: "Saisi manuellement" },
+      { input: "1", tag: "restored", componentDs: /déboursé\s*40[,.]00/, totalDs: /DS\s*80[,.]00/, badge: "Suggéré" },
     ]) {
       await quantity.fill(step.input); await ui.browser.keyboard.press("Tab");
       const after = await p.capture(`normalized-quantity-${step.tag}`), review = await actualComponentAction(ui, p, "fetchGeneratedOuvrageSubdetailDraft", reviewRequest);
@@ -259,14 +259,14 @@ armyTest("GC01 excluded components survive restoration reload application export
         expect(inputAfter).toBe("1000000000"); expect(invalidAfter.estimate).toEqual(after.estimate); expect(invalidAfter.objects).toEqual(after.objects); expect(invalidAfter.calls).toEqual(after.calls);
         expect(invalidReview.records).toHaveLength(1); expect(invalidReview.records[0].reviewToken).toBe(review.records[0].reviewToken);
         expect(p.calls.filter((c) => c.name === "updateGeneratedOuvrageSubdetailDraft").length).toBe(precisionPostsBefore);
-        await expect(materialArticle).toContainText(/DS\s*40[,.]00/); await expect(componentSection(ui, p.s)).toContainText(/DS\s*80[,.]00/);
+        await expect(materialArticle).toContainText(/déboursé\s*40[,.]00/); await expect(componentSection(ui, p.s)).toContainText(/DS\s*80[,.]00/);
         await expect(materialArticle.getByText("Suggéré", { exact: true })).toBeVisible(); await expect(ui.screen.getByTestId("generated-ouvrage-insert-button")).toBeDisabled();
         // Correct the raw draft explicitly before the subsequent half-up witness.
         await quantity.fill(inputBefore); await ui.browser.keyboard.press("Tab");
         await expect(quantity).not.toHaveAttribute("aria-invalid", "true"); await expect(invalidSave).toBeEnabled();
         // A valid correction does not replace explicit human revalidation.
         await expect(ui.screen.getByTestId("generated-ouvrage-insert-button")).toBeDisabled();
-        await expect(materialArticle).toContainText(/DS\s*40[,.]00/); await expect(componentSection(ui, p.s)).toContainText(/DS\s*80[,.]00/);
+        await expect(materialArticle).toContainText(/déboursé\s*40[,.]00/); await expect(componentSection(ui, p.s)).toContainText(/DS\s*80[,.]00/);
         const corrected = await p.capture("invalid-quantity-corrected");
         await recordEvidence(ui.army, "GC01-invalid-quantity-corrected", { correctedInput: await quantity.inputValue(), state: corrected,
           saveDisabled: await invalidSave.isDisabled(), insertionEnabled: await ui.screen.getByTestId("generated-ouvrage-insert-button").isEnabled() });
@@ -355,7 +355,7 @@ armyTest("GC01 excluded components survive restoration reload application export
     await totalLabor.getByLabel("Coût unitaire HT (€)", { exact: true }).fill("0"); await totalLabor.getByLabel("Quantité", { exact: true }).fill("600000000"); await ui.browser.keyboard.press("Tab");
     const totalBefore = await p.capture("overflow-total-hours-before"); await totalLabor.getByRole("button", "Dupliquer", { exact: true }).click();
     const totalAfter = await p.capture("overflow-total-hours-after"), totalLocal = await localSubdetail(ui, p);
-    const totalAlert = "Les heures calculées dépassent la limite de stockage. Corrigez la quantité ou le rendement avant validation.";
+    const totalAlert = "Heures au-delà de la limite. Corrigez la quantité ou le rendement.";
     const totalSave = componentSection(ui, p.s).getByRole("button", /^(Valider|Revalider) le sous-détail$/);
     await recordEvidence(ui.army, "GC01-overflow-total-hours-observed", { individualHours: 600000000, individualCost: 0, combinedHours: 1200000000,
       local: totalLocal, before: totalBefore, after: totalAfter, saveDisabled: await totalSave.isDisabled(), errorHeadings: await pageErrors(ui),

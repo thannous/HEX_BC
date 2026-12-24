@@ -49,7 +49,7 @@ export function ClarificationMessageDialog({
         <DialogHeader>
           <DialogTitle>Message au technicien</DialogTitle>
           <DialogDescription>
-            Seulement ce que le technicien est seul à savoir. À coller dans un SMS ou une messagerie.
+            À coller dans un SMS ou une messagerie.
           </DialogDescription>
         </DialogHeader>
         {message ? (
@@ -76,7 +76,7 @@ export function ClarificationMessageDialog({
           </>
         ) : (
           <p className="text-sm text-foreground">
-            Rien à demander au technicien pour le moment : ce qui reste à régler, le bureau peut le faire seul.
+            Rien à demander au technicien pour le moment.
           </p>
         )}
       </DialogContent>

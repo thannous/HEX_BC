@@ -1,4 +1,8 @@
-import { Button } from "@/components/ui/button";
+"use client";
+
+import { useState } from "react";
+
+import { ListPagination } from "@/components/catalogue/ListPagination";
 
 type RegisterPaginationProps = {
   cursor: string | null;
@@ -7,31 +11,31 @@ type RegisterPaginationProps = {
   onApplyCursor: (cursor: string | null) => void;
 };
 
-/** Where the view is in the register, and the way to its other slices: part of the card's foot. */
+/** The way through the register's pages, in the card's foot, which already draws the hairline and the inset. */
 export function RegisterPagination({
   cursor,
   nextCursor,
   isFilterPending,
   onApplyCursor,
 }: Readonly<RegisterPaginationProps>) {
+  // The server only reads forward: the pages crossed since the first one lead back. A page opened from its address,
+  // with no known way back, returns to the first.
+  const [trail, setTrail] = useState<{ from: string | null; to: string }[]>([]);
+
   return (
-    <div className="flex min-w-0 flex-[1_1_24rem] flex-wrap items-center justify-end gap-x-4 gap-y-2">
-      <p className="m-0 min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">
-        {cursor ? "Vue paginée sur une tranche du registre. " : "Début du registre pour cette vue. "}
-        {nextCursor
-          ? "D'autres points sont disponibles. Chargez la suite pour poursuivre la revue."
-          : "Vous êtes sur la dernière tranche disponible pour ces filtres."}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="lg" className="px-4 text-sm" disabled={!cursor || isFilterPending}
-          onClick={() => onApplyCursor(null)}>
-          Revenir au début
-        </Button>
-        <Button variant="outline" size="lg" className="px-4 text-sm" disabled={!nextCursor || isFilterPending}
-          onClick={() => onApplyCursor(nextCursor)}>
-          Charger les points suivants
-        </Button>
-      </div>
+    <div className="min-w-0 flex-1 [&>nav]:border-t-0 [&>nav]:p-0">
+      <ListPagination
+        label="Pagination du registre"
+        hasPrevious={cursor !== null}
+        hasNext={nextCursor !== null}
+        pending={isFilterPending}
+        onPrevious={() => onApplyCursor(trail.findLast((step) => step.to === cursor)?.from ?? null)}
+        onNext={() => {
+          if (nextCursor === null) return;
+          setTrail((steps) => [...steps.filter((step) => step.to !== nextCursor), { from: cursor, to: nextCursor }]);
+          onApplyCursor(nextCursor);
+        }}
+      />
     </div>
   );
 }

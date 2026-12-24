@@ -6,30 +6,10 @@ import { CellInput } from "@/components/ui/cell-input";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
 import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/components/ui/register-card";
-import { RegisterPageHeader } from "@/components/ui/register-page-header";
 import { StackedBarSwatch } from "@/components/ui/stacked-bar";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
 
 // Fictional pages, families and figures.
-
-describe("RegisterPageHeader", () => {
-  it("gives the page one heading, named by its title alone, with its meta, tag and actions beside it", () => {
-    render(
-      <RegisterPageHeader
-        meta="Administration · Métré"
-        title="Gabarit de postes"
-        tag={<span>Version 3 · publiée</span>}
-        description="Les postes proposés aux affaires."
-        actions={<button type="button">Actualiser</button>}
-      />,
-    );
-    expect(screen.getAllByRole("heading")).toHaveLength(1);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName("Gabarit de postes");
-    expect(screen.getByText("Administration · Métré")).toBeVisible();
-    expect(screen.getByText("Version 3 · publiée")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Actualiser" })).toBeVisible();
-  });
-});
 
 describe("RegisterCard", () => {
   it("is a section named by its title, its fact and foot inside it", () => {

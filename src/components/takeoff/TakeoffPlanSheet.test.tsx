@@ -109,6 +109,20 @@ const fresh: PlanSheet = {
     confirmed: false, attempts: [], pending: null, hand: null, proposals: [] }],
 };
 
+it("range la mesure à la main dans le menu d’un plan en échec, à côté de sa seule relance", async () => {
+  const sheet: PlanSheet = { ...fresh, handOffered: true, rows: [{ ...fresh.rows[0], confirmed: true,
+    hand: { state: "open", job_id: null, plan_file_id: "copie", plan_key: "plan-a", name: "Feuille fictive", page_count: 2, pages: null, reason: null },
+    attempts: [{ id: "lecture", createdAt: "2026-10-12", endedAt: null, state: "failed", versionId: null, requestId: null,
+      listRevisionId: null, reason: "Lecture interrompue", revision: 1, objective: "count", sendAction: null, itemLabels: [], choices: null, pages: [] }] }] };
+  render(<TakeoffPlanSheet sheet={sheet} projectId="affaire" viewerKey="membre" canLaunch />);
+  expect(screen.getByRole("button", { name: "Relancer ce plan" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Mesurer ce plan à la main" })).toBeNull();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Actions du plan Feuille fictive" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Mesurer ce plan à la main" }));
+  expect(await screen.findByRole("alertdialog", { name: "Mesurer ce plan à la main ?" })).toBeVisible();
+});
+
 it("propose de préparer la première lecture et explique les actions en lecture seule", () => {
   const view = render(<TakeoffPlanSheet sheet={fresh} projectId="affaire" viewerKey="membre" canLaunch />);
   expect(screen.getByRole("link", { name: "Préparer le métré" })).toHaveAttribute("href", "/dashboard/affaires/affaire?view=takeoff&metreOptions=1#metre");
@@ -121,11 +135,16 @@ it("propose de préparer la première lecture et explique les actions en lecture
 
 it("explique une seule fois la lecture indisponible pour les plans affichés", () => {
   const rows = [fresh.rows[0], { ...fresh.rows[0], id: "copie-b", name: "Annexe", location: "Annexe" }];
-  const view = render(plans(rows));
-  const hint = "La lecture attend la préparation du métré.";
+  const reader = <TakeoffPlanSheet sheet={{ ...fresh, rows, canPrepare: false }} projectId="projet" viewerKey="tenant:member" canLaunch={false} />;
+  const view = render(reader);
+  const hint = "La lecture est réservée aux membres habilités.";
   expect(screen.getByText(hint)).toBeVisible();
   expect(screen.getByRole("table", { name: "Plans du métré" })).toHaveAccessibleDescription(hint);
   expect(screen.getByRole("rowheader", { name: "Annexe" })).toBeVisible();
+  // A member who can prepare has the action itself.
+  view.rerender(plans(rows));
+  expect(screen.queryByText(hint)).toBeNull();
+  expect(screen.getByRole("link", { name: "Préparer le métré" })).toBeVisible();
   view.rerender(plans(rows.map((row) => ({ ...row, confirmed: true }))));
   expect(screen.queryByText(hint)).toBeNull();
   expect(screen.getAllByRole("button", { name: "Analyser ce plan" })).toHaveLength(2);
@@ -169,12 +188,12 @@ it("garde les raccourcis nommés et distingue zéro poste d’un décompte incon
     expect(await screen.findByRole("menuitem", { name: action })).toBeVisible();
   }
   await user.keyboard("{Escape}");
-  expect(screen.getByRole("button", { name: "À vérifier 0" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "À vérifier" })).toBeVisible();
   view.rerender(display(7));
   expect(screen.getByRole("button", { name: "À vérifier 1" })).toBeVisible();
   expect(screen.getByRole("cell", { name: "7" })).toBeVisible();
   view.rerender(display(null));
-  expect(screen.getByRole("button", { name: "À vérifier 0" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "À vérifier" })).toBeVisible();
   expect(screen.getByRole("cell", { name: "Indéterminé" })).toBeVisible();
 });
 
@@ -293,10 +312,8 @@ it("distingue la liste actuelle des alertes par plan et suit la fin de la relanc
     sheet={{ ...fresh, marker, rows: [a, b], listRevisionId: "actuelle", items: [{ id: itemId, label: "Évier" }] }} />;
   const view = render(list("en-cours"));
   expect(await screen.findByText(/22\/23 postes non trouvés/)).toHaveTextContent("8 hors liste");
-  expect(screen.getByText("1 plan à rapprocher de la liste")).toBeVisible();
-  expect(screen.getByText("1 poste dans la liste")).toBeVisible();
   expect(screen.getByText("Aile Ouest · R+1")).toBeVisible();
-  expect(screen.getByText(/1 plan analysé avant la modification/)).toBeVisible();
+  expect(screen.getByText(/1 plan analysé avant le changement des réglages/)).toBeVisible();
   fireEvent.change(screen.getByRole("combobox", { name: "Trier les plans" }), { target: { value: "remaining" } });
   view.rerender(list("en-cours"));
   expect(screen.getAllByRole("rowheader")[0]).toHaveTextContent("RDC.pdf");

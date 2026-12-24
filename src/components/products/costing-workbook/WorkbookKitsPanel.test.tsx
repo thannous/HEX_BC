@@ -100,13 +100,14 @@ describe("WorkbookKitsPanel", () => {
 
     expect(await screen.findByText("1 ouvrage à créer, 2 lignes")).toBeInTheDocument();
     expect(requests[0]).toMatchObject({ kits: KITS, kit_lines: LINES, confirm: false, labor_roles: [] });
-    expect(screen.getByText("3 déjà dans la bibliothèque (même code de kit), laissés tels quels")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Détail de la comparaison" }));
+    expect(screen.getByText("3 déjà dans la bibliothèque (même code de kit), laissés tels quels")).toBeVisible();
     expect(screen.getByText(/1 composant absent du catalogue/)).toBeInTheDocument();
     expect(screen.getByText("1 ligne à quantité nulle (0 h au total, heures par unité conservées)")).toBeInTheDocument();
     expect(screen.queryByText(/Coude fictif/)).toBeNull();
     expect(screen.getByText("Kit sans ligne · 1")).toBeInTheDocument();
-    expect(screen.getByText("1 ligne liée à son article : chiffrée au prix de référence de l’article, qu’elle suit")).toBeInTheDocument();
-    expect(screen.getByText("1 ligne dont le PR FO du classeur diffère du prix de référence (gardé pour mémoire)")).toBeInTheDocument();
+    expect(screen.getByText("1 ligne au prix de référence de son article")).toBeInTheDocument();
+    expect(screen.getByText("1 ligne à un autre prix dans le classeur")).toBeInTheDocument();
     expect(screen.getByText("1 article sans prix de référence : 1 ligne à 0 € jusqu’à sa validation")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Rôle de main-d’œuvre pour MON" })).toHaveValue(MONTEUR);
 

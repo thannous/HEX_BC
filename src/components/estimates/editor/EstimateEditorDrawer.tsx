@@ -33,8 +33,6 @@ export function EstimateEditorDrawer({
   hasUnsavedSettings,
   onDiscardSettings,
   onSaveBeforeClose,
-  projectName,
-  versionNumber,
   settings,
   totals,
   isSavingSettings,
@@ -48,6 +46,7 @@ export function EstimateEditorDrawer({
   onChangeSettings,
   onSaveSettings,
   v3Settings = null,
+  missingSupplyCostCount,
   showMarginTiers = true,
   laborRoles,
   onCreateRole,
@@ -74,7 +73,7 @@ export function EstimateEditorDrawer({
   auditLogs,
   onRefreshAuditLogs,
   formatAuditTimestamp,
-}: EstimateEditorDrawerProps) {
+}: EstimateEditorDrawerProps & { missingSupplyCostCount?: number }) {
   const [confirmClose, setConfirmClose] = useState(false);
   const [savingBeforeClose, setSavingBeforeClose] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -131,13 +130,13 @@ export function EstimateEditorDrawer({
           <DialogContent size="md" showCloseButton={false} initialFocus={continueEditingRef}>
             <DialogHeader>
               <DialogTitle>Enregistrer les modifications du paramétrage ?</DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="sr-only">
                 Vos modifications ne sont pas encore enregistrées. Vous pouvez les enregistrer, les abandonner ou continuer à modifier le paramétrage.
               </DialogDescription>
             </DialogHeader>
             {saveError && (
               <Alert variant="danger">
-                L’enregistrement n’a pas abouti. Le paramétrage reste ouvert ; vérifiez les erreurs avant de réessayer.
+                Enregistrement impossible. Vérifiez les erreurs, puis réessayez.
               </Alert>
             )}
             <DialogFooter>
@@ -169,11 +168,9 @@ export function EstimateEditorDrawer({
             data-testid="estimate-editor-drawer-close-button"
           />
         </div>
-        <div className="flex-1 overflow-y-auto px-4 py-4 lg:px-6 lg:py-6 space-y-6">
+        <div className="flex-1 overflow-y-auto px-4 py-4 lg:px-6 lg:py-6 space-y-4">
           {recovery ? <EstimateMutationRecoveryAlert recovery={recovery} /> : null}
           <EstimateSettingsPanel
-            projectName={projectName}
-            versionNumber={versionNumber}
             settings={settings}
             totals={totals}
             isSaving={isSavingSettings}
@@ -187,6 +184,7 @@ export function EstimateEditorDrawer({
             onChange={onChangeSettings}
             onSave={onSaveSettings}
             v3={v3Settings}
+            missingSupplyCostCount={missingSupplyCostCount}
           />
 
           <LaborRolesManager
@@ -232,7 +230,6 @@ export function EstimateEditorDrawer({
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <h2 className="text-sm font-semibold text-foreground">Audit admin</h2>
-                    <p className="text-xs text-muted-foreground">Dernières opérations journalisées sur cette version.</p>
                   </div>
                   <Button
                     type="button"
@@ -247,19 +244,19 @@ export function EstimateEditorDrawer({
                 </div>
 
                 {auditError ? (
-                  <Alert variant="danger" className="mt-6" data-testid="estimate-editor-drawer-audit-error">
+                  <Alert variant="danger" className="mt-4" data-testid="estimate-editor-drawer-audit-error">
                     {auditError}
                   </Alert>
                 ) : null}
 
                 <div
-                  className="table-scroll mt-6"
+                  className="table-scroll mt-4"
                   role="region"
                   aria-label="Journal d’audit de la version"
                   tabIndex={0}
                   data-testid="estimate-editor-drawer-audit-table"
                 >
-                  <table className="data-table">
+                  <table className="register-table" data-register="atelier">
                     <thead>
                       <tr>
                         <th scope="col">Date</th>

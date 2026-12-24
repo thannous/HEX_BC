@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -38,6 +38,12 @@ const stored: StoredVerticalRegister & { can_write: boolean } = {
   ],
 };
 
+/** One entry of a vertical's « … » menu. */
+async function choose(user: ReturnType<typeof userEvent.setup>, vertical: string, action: string) {
+  await user.click(screen.getByRole("button", { name: `Actions pour ${vertical}` }));
+  await user.click(await screen.findByRole("menuitem", { name: action }));
+}
+
 describe("Liaisons verticales", () => {
   it("shows each tronçon's calculation, the subtotal under its gaine and the affaire's totals", () => {
     render(<TakeoffVerticalRegister projectId={PROJECT} initial={stored} />);
@@ -46,8 +52,14 @@ describe("Liaisons verticales", () => {
     const subtotal = screen.getByRole("table", { name: "Sous-total GT 1" });
     expect(within(subtotal).getAllByRole("row")[1].textContent).toBe("EUPVC10029,953aucun");
     expect(within(screen.getByRole("table", { name: /^Totaux de l’affaire/ })).getAllByRole("row")[1].textContent).toBe("EUPVC10029,953aucun");
-    expect(screen.getByText("Les totaux de cette rubrique s’ajoutent à un poste depuis son détail, par « Liaisons verticales ».")).toBeVisible();
     expect(screen.getByRole("button", { name: "Enregistrer les liaisons verticales" })).toHaveProperty("disabled", true);
+  });
+
+  it("explains on demand where the heights come from and how a total reaches a poste", async () => {
+    const user = userEvent.setup();
+    render(<TakeoffVerticalRegister projectId={PROJECT} initial={stored} />);
+    await user.click(screen.getByRole("button", { name: "D’où viennent les hauteurs" }));
+    expect(await screen.findByText("Les totaux s’ajoutent à un poste depuis son détail.")).toBeVisible();
   });
 
   it("adds a series in a new gaine, announced before, with the proposed tronçon, and saves it", async () => {
@@ -71,13 +83,13 @@ describe("Liaisons verticales", () => {
   it("asks before removing a vertical, naming what goes with it", async () => {
     const user = userEvent.setup();
     render(<TakeoffVerticalRegister projectId={PROJECT} initial={stored} />);
-    await user.click(screen.getByRole("button", { name: "Supprimer la liaison EU.1" }));
+    await choose(user, "EU.1", "Supprimer la liaison");
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog.textContent).toContain("Supprimer la liaison EU.1 ?");
     expect(dialog.textContent).toContain("Son tronçon est supprimé avec elle.");
     await user.click(within(dialog).getByRole("button", { name: "Garder" }));
     expect(screen.getAllByRole("article")).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: "Supprimer la liaison EU.1" }));
+    await choose(user, "EU.1", "Supprimer la liaison");
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Supprimer la liaison" }));
     expect(screen.getAllByRole("article").map((article) => article.getAttribute("aria-label"))).toEqual(["Liaison EU.2"]);
   });
@@ -88,7 +100,7 @@ describe("Liaisons verticales", () => {
     render(<TakeoffVerticalRegister projectId={PROJECT} initial={stored} />);
     await user.type(screen.getByRole("textbox", { name: "Hauteur saisie du tronçon 1 de EU.1" }), "2,805");
     await user.type(screen.getByRole("textbox", { name: "Complément du tronçon 1 de EU.1" }), "x");
-    await user.click(screen.getByRole("button", { name: "Supprimer la liaison EU.1" }));
+    await choose(user, "EU.1", "Supprimer la liaison");
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Supprimer la liaison" }));
     await user.click(screen.getByRole("button", { name: "Enregistrer les liaisons verticales" }));
     expect(screen.queryByRole("alert")).toBeNull();
@@ -136,9 +148,9 @@ describe("Liaisons verticales", () => {
     actions.save.mockResolvedValue({ ok: false, error: { status: 409, code: "CONFLICT", retryable: false,
       message: "Les liaisons verticales ou les niveaux du bâtiment ont été modifiés entre-temps." } });
     render(<TakeoffVerticalRegister projectId={PROJECT} initial={stored} />);
-    await user.click(within(screen.getByRole("article", { name: "Liaison EU.1" })).getByRole("button", { name: "Dupliquer" }));
+    await choose(user, "EU.1", "Dupliquer");
     expect(screen.getAllByRole("article").map((article) => article.getAttribute("aria-label"))).toEqual(["Liaison EU.1", "Liaison EU.3", "Liaison EU.2"]);
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Niveau bas du tronçon 1 de EU.3");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Niveau bas du tronçon 1 de EU.3"));
     await user.click(screen.getByRole("button", { name: "Enregistrer les liaisons verticales" }));
     expect((await screen.findByRole("alert")).textContent).toContain("modifiés entre-temps");
     expect(screen.getByRole("button", { name: "Abandonner mes modifications et recharger" })).toBeTruthy();

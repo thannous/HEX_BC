@@ -121,7 +121,7 @@ describe("TakeoffSendDialog", () => {
       controls: { ...response().controls, evaluated_for: null, cross_takeoff: null } }));
     const { unmount } = render(view());
     const dialog = await screen.findByRole("dialog");
-    await waitFor(() => expect(dialog).toHaveTextContent("1 mesure retenue"));
+    await waitFor(() => expect(dialog).toHaveTextContent(/1\s*ligne part/));
     expect(dialog).toHaveTextContent(/1\s*ligne part/);
     expect(dialog).toHaveTextContent("une fois la destination choisie");
     expect(dialog).not.toHaveTextContent("Lignes non comptées");

@@ -27,6 +27,7 @@ import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { TaskDialogContent, TaskOutcome, TaskReason, TaskSection } from "@/components/ui/task-dialog";
 import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import { isTakeoffApiError, patchTakeoffItems, previewTakeoffSend, sendTakeoffJobToEstimate, settleTakeoffSendDuplicates } from "@/lib/takeoff/client";
 import { FORCE_MESSAGES, needsEquippedSurfaceBeforeSend } from "@/lib/takeoff/force-reasons";
@@ -127,8 +128,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
           setRequest((current) => ({ read: current.read + 1 }));
           return;
         }
-        setPreview({ read, data: null, error: isTakeoffApiError(error) || error instanceof Error ? error.message
-          : "Impossible de calculer l’aperçu de l’envoi." });
+        setPreview({ read, data: null, error: userErrorMessage(error, "Impossible de calculer l’aperçu de l’envoi.") });
       });
     return () => controller.abort();
   }, [jobId, open, request]);
@@ -196,7 +196,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
       if (lockVersionId) {
         const lock = await ensureTakeoffApplyDraftLock(lockVersionId);
         if (!lock.acquired) {
-          setSubmitError(lock.errorMessage ?? "Impossible d'acquérir le verrou de brouillon de la version cible.");
+          setSubmitError(lock.errorMessage ?? "Le brouillon du devis est déjà ouvert ailleurs. Réessayez dans un instant.");
           return;
         }
         releaseLock = lock.shouldRelease;
@@ -208,7 +208,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
         ...(forced ? { override: true, forced_items: forced.forced_items, forced_justifications: forced.forced_justifications } : {}),
       });
     } catch (error) {
-      const message = isTakeoffApiError(error) || error instanceof Error ? error.message : "Erreur lors de l'envoi au tableau de chiffrage.";
+      const message = userErrorMessage(error, "Erreur lors de l'envoi au tableau de chiffrage.");
       setSubmitError(message);
       // A refusal reads the preview again (a new confirmation, a new id); a timeout keeps the id for « Réessayer ».
       if (isTakeoffApiError(error) && error.status >= 400 && error.status < 500 && error.status !== 408) {
@@ -238,7 +238,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
     try {
       await gesture();
     } catch (error) {
-      setSubmitError(isTakeoffApiError(error) || error instanceof Error ? error.message : "Les doublons n’ont pas pu être enregistrés.");
+      setSubmitError(userErrorMessage(error, "Les doublons n’ont pas pu être enregistrés."));
     } finally {
       pending.current = false;
       setSettling(false);
@@ -270,11 +270,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
   // or read-only) has read no line: « 0 ligne » would read as a takeoff with nothing retained. A refusal that comes
   // with its lines (a destination to choose, a locked draft) keeps its counts.
   const uncounted = !!data?.blocked && data.engine === null && data.lines.length === 0 && data.blocked.reason !== "no_line";
-  const headline = !data?.destination || uncounted ? null
-    : data.destination.kind === "first_draft" ? `Créer un brouillon et y envoyer ${lines}`
-    : data.destination.kind === "version_copy" ? `Copier la version émise et y envoyer ${lines}`
-    : `Envoyer ${lines} dans ${data.destination_label ?? "le brouillon"}`;
-  // What and where, short: the outcome block says the rest.
+  // What and where, said once, by the button: the outcome block says the rest.
   const confirmLabel = submitting ? "Envoi…" : !data?.destination || uncounted ? "Envoyer au devis"
     : data.destination.kind === "first_draft" ? `Créer le devis et y envoyer ${lines}`
       : data.destination.kind === "version_copy" ? `Créer la copie et y envoyer ${lines}`
@@ -284,14 +280,15 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
   // The one line beside the confirmation: the first reason it is disabled, kept beside a refusal (the frame lets only the
   // reassurance give way to one).
   const note: ReactNode = submitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
-    : current?.error ? <TaskReason kind="blocking">L’aperçu n’a pas pu être calculé.</TaskReason>
+    // A failed first reading and a reading awaited are said in the body, with their way out.
+    : current?.error || (loading && !data) ? null
       : loading ? "Calcul de l’aperçu de l’envoi…"
         : data?.blocked ? <TaskReason kind={data.blocked.reason === "choose_destination" ? "proposed" : "blocking"}>{data.blocked.message}</TaskReason>
           : !pagesReady || data?.outcome_pending === "page_decisions"
-            ? <TaskReason kind="proposed">Décidez des pages déjà au devis : les lignes du devis s’affichent ensuite, et l’envoi se confirme sur elles.</TaskReason>
+            ? <TaskReason kind="proposed">Décidez des pages déjà au devis : les lignes du devis s’affichent ensuite.</TaskReason>
             // The server holds the outcome back for a member who cannot force: « seul un administrateur » is said to them.
             : data?.outcome_pending === "blocked" || (guardBlocking && !isAdmin) ? <TaskReason kind="blocking">{guardMessage}</TaskReason>
-              : guardBlocking ? <TaskReason kind="blocking">Des lignes sont bloquées par les contrôles : forcez leur application ci-dessus, chacune avec son motif et sa justification.</TaskReason>
+              : guardBlocking ? <TaskReason kind="blocking">Des lignes sont bloquées par les contrôles : forcez leur application ci-dessus.</TaskReason>
                 : data && sentCount === 0 ? <TaskReason kind="blocking">Aucune ligne retenue à envoyer.</TaskReason>
                   : null;
   const noteId = `takeoff-send-note-${jobId}`;
@@ -304,8 +301,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
   return (
     <Dialog open={open} onOpenChange={handleOpenChange} closeOnOutsidePress={!busy}>
       <TaskDialogContent showCloseButton={!busy} title="Envoyer au devis" name={TAKEOFF_SEND_NAME}
-        meta={shownPlan ? <OneLine>{shownPlan}</OneLine> : !data ? null : uncounted ? "Métré de l’affaire"
-          : `Métré de l’affaire · ${plural(data.lines.length, "mesure retenue", "mesures retenues")}`}
+        meta={shownPlan ? <OneLine>{shownPlan}</OneLine> : !data ? null : "Métré de l’affaire"}
         bodyLabel="Contenu de l’envoi" footerNote={note} footerNoteId={noteId}
         // A lost answer may have written: its own message says so, and the reassurance gives way to it.
         footerReassurance="Rien n’est écrit dans un devis avant votre confirmation : ni version, ni section, ni quantité."
@@ -328,7 +324,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
             </div>
           </Alert>
         ) : null}
-        {data ? <SendOutcome data={data} headline={headline} uncounted={uncounted} disabled={busy}
+        {data ? <SendOutcome data={data} uncounted={uncounted} disabled={busy}
           onDestinationChange={(destination) => { setForcedDrafts({}); setPageChoices(NO_CONFIRMATION_CHOICES); readAgain({ destination }); }}
           onSectionChange={(section) => { readAgain({ destination: data.destination ?? undefined, section }); }} /> : null}
         {proposal ? null : duplicates}
@@ -393,9 +389,8 @@ function crossTakeoffSummary(data: TakeoffSendPreviewResponse) {
  * What the send leads to, read first: the lines of the takeoff that leave against those left out, and where they go (the
  * estimate, its status, the section), with the choices that change it under.
  */
-function SendOutcome({ data, headline, uncounted, disabled, onDestinationChange, onSectionChange }: {
+function SendOutcome({ data, uncounted, disabled, onDestinationChange, onSectionChange }: {
   data: TakeoffSendPreviewResponse;
-  headline: string | null;
   /** The send is refused before its lines are read: none is counted. */
   uncounted: boolean;
   disabled: boolean;
@@ -406,23 +401,23 @@ function SendOutcome({ data, headline, uncounted, disabled, onDestinationChange,
   const leftOut = data.left_out.length;
   const kind = data.destination?.kind ?? null;
   const version = sendVersionOf(data.destination_label);
-  const accumulated = data.impact.accumulated_count;
+  const choosesSection = data.outline_conflict || data.outline_available || (data.destination?.kind === "existing_draft" && data.section_options.length > 0);
   return (
     <TaskOutcome label="Résultat de l’envoi"
       figure={uncounted ? { label: "Lignes du métré", value: "—",
         note: data.destination ? "Lignes non comptées : ce devis ne peut pas recevoir ce métré."
           : "Lignes non comptées." }
       : { label: "Lignes du métré", value: String(sent), unit: sent > 1 ? "lignes partent" : "ligne part",
-        note: [leftOut > 0 ? plural(leftOut, "ligne écartée", "lignes écartées") : null,
-          accumulated > 0 ? `${plural(accumulated, "s’ajoute", "s’ajoutent")} à une ligne existante` : null]
-          .filter(Boolean).join(" · ") || undefined }}
+        note: leftOut > 0 ? plural(leftOut, "ligne écartée", "lignes écartées") : undefined }}
       segments={uncounted ? undefined : [{ value: sent, tone: "ink", label: "Partent" }, { value: leftOut, tone: "soft", label: "Écartées" }]}
       barLabel="Lignes du métré"
       details={[
         { term: "Devis", mono: false, value: kind === null ? "À choisir" : kind === "first_draft" ? "Nouveau devis"
           : kind === "version_copy" ? "Copie de la version émise" : version?.name ?? "Brouillon" },
         { term: "Statut", mono: false, value: kind === null ? "—" : kind === "existing_draft" ? "Brouillon" : "Créé à la confirmation" },
-        { term: "Section", mono: false, value: !data.section ? "—" : data.section.kind === "new" && !data.section.outline ? "Nouvelle" : data.section.title },
+        // The choice under it names the section when there is one to make.
+        ...(data.section && !choosesSection ? [{ term: "Section", mono: false,
+          value: data.section.kind === "new" ? `${data.section.title} (nouvelle)` : data.section.title }] : []),
       ]}>
         {data.destinations.length > 1 ? (
           <div>
@@ -445,11 +440,10 @@ function SendOutcome({ data, headline, uncounted, disabled, onDestinationChange,
             </NativeSelect>
           </div>
         ) : null}
-        {headline ? <p className="m-0 text-xs text-muted-foreground">{headline}</p> : null}
         {data.destination?.kind === "version_copy" ? (
-          <p className="m-0 text-xs text-muted-foreground">La copie est créée à la confirmation ; la version émise n’est jamais modifiée.</p>
+          <p className="m-0 text-xs text-muted-foreground">La version émise n’est jamais modifiée.</p>
         ) : null}
-        {data.outline_conflict || data.outline_available || (data.destination?.kind === "existing_draft" && data.section_options.length > 0) ? (
+        {choosesSection ? (
           <div>
             <label htmlFor="takeoff-send-section" className="block text-xs font-semibold text-foreground-secondary">Section cible</label>
             <NativeSelect id="takeoff-send-section" size="sm" className="mt-1 w-full" disabled={disabled}
@@ -461,10 +455,6 @@ function SendOutcome({ data, headline, uncounted, disabled, onDestinationChange,
               <option value="new">Nouvelle section « {data.new_section_title} »</option>
             </NativeSelect>
           </div>
-        ) : data.section ? (
-          <p className="m-0 text-xs text-muted-foreground">
-            {data.section.kind === "new" ? `Section proposée : « ${data.section.title} », créée à la confirmation.` : `Section : ${data.section.title}`}
-          </p>
         ) : null}
         {/* Nothing is compared for a draft the server refuses before reading it. */}
         {uncounted && data.destination ? null : <p className="m-0 text-xs text-muted-foreground">{crossTakeoffSummary(data)}</p>}
@@ -561,7 +551,7 @@ function SendLines({ data }: { data: TakeoffSendPreviewResponse }) {
       {data.estimate_lines ? (
         <>
           <p className="m-0 text-xs text-muted-foreground">
-            Ce que l’envoi écrit, tel quel : une longueur arrondie au mètre, des longueurs identiques réunies en une ligne.
+            L’envoi arrondit les longueurs au mètre et réunit les longueurs identiques en une ligne.
           </p>
           <ul aria-label="Lignes du devis après l’envoi" className="m-0 flex list-none flex-col p-0 text-sm">
             {data.estimate_lines.map((line, index) => (
@@ -640,8 +630,7 @@ function SendLeftOut({ data }: { data: TakeoffSendPreviewResponse }) {
     groups.set(reason, [...(groups.get(reason) ?? []), line]);
   }
   return (
-    <TaskSection id={`takeoff-send-left-out-${data.job_id}`} title="Ce qui ne part pas"
-      count={data.left_out.length > 0 ? plural(data.left_out.length, "ligne écartée", "lignes écartées") : undefined}>
+    <TaskSection id={`takeoff-send-left-out-${data.job_id}`} title="Ce qui ne part pas">
       {groups.size > 0 ? (
         <ul aria-label="Lignes écartées" className="m-0 flex list-none flex-col p-0 text-sm">
           {[...groups].map(([reason, lines]) => (
@@ -653,20 +642,15 @@ function SendLeftOut({ data }: { data: TakeoffSendPreviewResponse }) {
                     <span className="text-muted-foreground"> · {reason}</span></span>
                 </span>
               ) : (
-                <details className="group w-full min-w-0">
-                  <summary className="flex cursor-pointer list-none items-baseline gap-2 [&::-webkit-details-marker]:hidden">
-                    <StateSign kind="manual" />
-                    <span className="min-w-0 flex-1">
-                      <span className="font-medium text-foreground">{plural(lines.length, "ligne", "lignes")}</span>
-                      <span className="text-muted-foreground"> · {reason}</span>
-                    </span>
-                    <span className="text-xs text-muted-foreground group-open:hidden">Voir la liste</span>
-                    <span className="hidden text-xs text-muted-foreground group-open:inline">Masquer</span>
-                  </summary>
-                  <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0 ps-6 text-muted-foreground">
+                <Disclosure className="w-full" contentClassName="pt-2" label={<span className="flex items-baseline gap-2">
+                  <StateSign kind="manual" />
+                  <span><span className="font-medium text-foreground">{plural(lines.length, "ligne", "lignes")}</span>
+                    <span className="text-muted-foreground"> · {reason}</span></span>
+                </span>}>
+                  <ul className="m-0 flex list-none flex-col gap-1 p-0 ps-6 text-muted-foreground">
                     {lines.map((line) => <li key={line.takeoff_item_id}>{line.designation}</li>)}
                   </ul>
-                </details>
+                </Disclosure>
               )}
             </li>
           ))}
@@ -707,9 +691,9 @@ function PlanScope({ scope }: { scope: TakeoffSendPlanScope }) {
     .filter((part): part is string => part !== null);
   return (
     <section aria-labelledby="takeoff-send-plan-scope" className="flex min-w-0 flex-col gap-2 [overflow-wrap:anywhere]">
-      <h3 id="takeoff-send-plan-scope" className="m-0 text-xs font-semibold text-foreground">Envoi du plan « {name} »</h3>
+      <h3 id="takeoff-send-plan-scope" className="sr-only">Envoi du plan « {name} »</h3>
       <p className="text-sm text-muted-foreground">
-        Seules les lignes retenues de ce plan partent ; les autres plans de la demande s’envoient chacun depuis leur revue.
+        Seules les lignes retenues de ce plan partent.
       </p>
       {scope.location && (scope.location.level || scope.location.building) ? (
         <p className="text-sm text-muted-foreground">

@@ -288,7 +288,7 @@ it("propose une première saisie vide, retient l’article ajouté puis prépare
   expect(screen.queryByLabelText("Prix d’achat")).toBeNull();
   expect(screen.queryByLabelText(/Fournisseurs séparés/)).toBeNull();
   expect(screen.getByRole("button", { name: "Préparation" })).toBeEnabled();
-  expect(screen.queryByRole("checkbox", { name: /Conserver les brouillons/ })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: /Garder brouillons et offres/ })).toBeNull();
   await user.type(screen.getByLabelText("Désignation"), "Réducteur DN 20");
   await user.type(screen.getByLabelText("Unité"), "u");
   const add = screen.getByRole("button", { name: "Ajouter l’article" });
@@ -491,7 +491,7 @@ it("ouvre le suivi et garde les sources d’un envoi sans échéance accessibles
     render(<SupplyConsultationDialog inline versionId="version" items={[]} numbers={{}} onClose={vi.fn()} />);
     expect(await screen.findByRole("button", { name: "Réponses et comparaison" })).toHaveAttribute("aria-current", "step");
     expect(screen.queryByRole("button", { name: /Options d’enregistrement|Copie locale activée/ })).toBeNull();
-    expect(screen.queryByText(/Conserver les brouillons et les offres/)).toBeNull();
+    expect(screen.queryByText(/Garder brouillons et offres/)).toBeNull();
     expect(screen.getByText("Consultation enregistrée sur votre compte.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Demandes envoyées" }));
     expect(screen.getByText("Aucune échéance précisée dans la demande.")).toBeVisible();

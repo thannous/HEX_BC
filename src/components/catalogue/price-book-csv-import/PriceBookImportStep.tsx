@@ -1,14 +1,16 @@
 "use client";
 
 import type { ImportSummary } from "@/components/catalogue/price-book-csv-import/types";
-import { formatNumber } from "@/components/catalogue/price-book-csv-import/utils";
 import { Button } from "@/components/ui/button";
+import { pluralCount } from "@/lib/text/plural";
 
 type PriceBookImportStepProps = {
   canSubmit: boolean;
   isSubmitting: boolean;
   isResolving: boolean;
   isCreatingMissing: boolean;
+  /** Some rows still need a correction: the import leaves them out. */
+  correctionsLeft: boolean;
   importSummary: ImportSummary | null;
   onSubmitImport: () => Promise<void>;
 };
@@ -18,33 +20,34 @@ export function PriceBookImportStep({
   isSubmitting,
   isResolving,
   isCreatingMissing,
+  correctionsLeft,
   importSummary,
   onSubmitImport,
 }: Readonly<PriceBookImportStepProps>) {
   return (
-    <div className="rounded-control border border-border bg-surface-subtle p-4">
-      <h3 className="text-sm font-semibold text-foreground">Étape 4 — Importer</h3>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Vous pouvez importer les lignes prêtes maintenant, même si des corrections restent à faire.
-      </p>
-
-      <div className="mt-4">
+    <div className="border-t border-border-subtle pt-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button
-          variant="accent"
-          size="lg"
+          variant="primary"
+          size="md"
           onClick={() => void onSubmitImport()}
           disabled={!canSubmit || isResolving || isCreatingMissing}
           loading={isSubmitting}
         >
           Importer les lignes prêtes
         </Button>
+        {correctionsLeft ? (
+          <p className="text-xs text-muted-foreground">Les lignes à corriger ne seront pas importées.</p>
+        ) : null}
       </div>
 
       {importSummary ? (
-        <p className="mt-4 text-xs text-foreground-secondary" role="status">
-          Importées : {formatNumber(importSummary.imported)} · Ignorées (hors périmètre) :{" "}
-          {formatNumber(importSummary.ignored)} · À corriger : {formatNumber(importSummary.toFix)} ·
-          Déjà existantes : {formatNumber(importSummary.duplicatesSkipped)}
+        // The figures above already count the rows left out: only what the import did is said here.
+        <p className="mt-4 text-sm font-medium text-success" role="status">
+          Import terminé : {pluralCount(importSummary.imported, "ligne importée", "lignes importées")}
+          {importSummary.duplicatesSkipped > 0
+            ? `, ${pluralCount(importSummary.duplicatesSkipped, "déjà existante", "déjà existantes")}`
+            : null}.
         </p>
       ) : null}
     </div>

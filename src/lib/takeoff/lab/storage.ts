@@ -38,7 +38,7 @@ export function readLabConfiguration(env: NodeJS.ProcessEnv = process.env): LabC
   const datasetDir = absolute(env.TAKEOFF_LAB_DATASET_DIR);
   const outputDir = absolute(env.TAKEOFF_LAB_OUTPUT_DIR);
   if (!datasetDir || !outputDir) {
-    return { status: "not_configured", message: `${NOT_CONFIGURED} : TAKEOFF_LAB_DATASET_DIR et TAKEOFF_LAB_OUTPUT_DIR doivent être des chemins absolus. Les fixtures fictives restent lisibles ; Lancer et les verdicts sont désactivés.` };
+    return { status: "not_configured", message: `${NOT_CONFIGURED} : TAKEOFF_LAB_DATASET_DIR et TAKEOFF_LAB_OUTPUT_DIR attendent un chemin absolu. Lancer et les verdicts sont désactivés.` };
   }
   if (inside(datasetDir, outputDir)) {
     return { status: "not_configured", message: `${NOT_CONFIGURED} : la sortie du labo doit être hors du dataset, qui reste en lecture seule.` };

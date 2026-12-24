@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/feedback/toast-provider";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { TrashIcon } from "lucide-react";
 
@@ -52,10 +53,7 @@ export function DeletePriceModal({
     } catch (deleteError) {
       toast.error({
         title: "Erreur",
-        description:
-          deleteError instanceof Error
-            ? deleteError.message
-            : "Impossible de supprimer le prix fournisseur.",
+        description: userErrorMessage(deleteError, "Impossible de supprimer le prix fournisseur."),
       });
     } finally {
       setIsDeleting(false);

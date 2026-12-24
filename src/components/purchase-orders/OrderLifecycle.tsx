@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { OrderNextStep, OrderStatusShortcuts } from "@/components/purchase-orders/OrderNextStep";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,13 +15,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FilePicker } from "@/components/ui/file-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { RegisterTableScroll } from "@/components/ui/register-card";
 import { Textarea } from "@/components/ui/textarea";
+import { displayUnit } from "@/lib/units/display";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatCentsInput, formatEUR, parseEuroToCents } from "@/lib/money";
 import { computeLineTotals } from "@/lib/order-calculations";
-import { orderNextStep } from "@/lib/purchase-orders/next-step";
+import { orderNextStepTitle } from "@/lib/purchase-orders/next-step";
 import {
   formatOrderDay,
   formatPriceLot,
@@ -80,8 +85,6 @@ export type OrderLifecycleProps = {
   validation?: "required" | "done";
   sendAction?: ReactNode;
   sendHistory?: ReactNode;
-  /** The latest accepted send was redirected to the test mailbox: the supplier has nothing. */
-  sentAsTest?: boolean;
 };
 
 export function OrderLifecycle(props: OrderLifecycleProps) {
@@ -91,20 +94,19 @@ export function OrderLifecycle(props: OrderLifecycleProps) {
   // The proof once sent, kept while the page lives: a retry, even after closing the dialog, names it again.
   const [uploadedProof, setUploadedProof] = useState<UploadedProof | null>(null);
 
-  const step = orderNextStep(status, { validation: props.validation, sentAsTest: props.sentAsTest });
   return (
     <OrderNextStep
-      title={step.title}
+      title={orderNextStepTitle(status, props.validation === "required")}
       actions={
         <>
           {status === "draft" ? props.sendAction : null}
           {(status === "draft" && props.validation !== "required") || status === "sent" ? (
-            <Button variant={status === "draft" ? "outline" : "primary"} size="lg" type="button" onClick={() => setConfirming(true)}>
+            <Button variant={status === "draft" ? "outline" : "primary"} type="button" onClick={() => setConfirming(true)}>
               Confirmer la commande…
             </Button>
           ) : null}
           {status === "confirmed" ? (
-            <Button variant="primary" size="lg" type="button" onClick={() => setReceiving(true)}>
+            <Button variant="primary" type="button" onClick={() => setReceiving(true)}>
               Enregistrer la réception…
             </Button>
           ) : null}
@@ -112,7 +114,6 @@ export function OrderLifecycle(props: OrderLifecycleProps) {
         </>
       }
     >
-      {status === "sent" && props.sentAsTest && <p className="text-sm text-warning">{step.detail}</p>}
       {props.sendHistory}
       {confirmation && (status === "confirmed" || status === "received") ? (
         <p className="text-sm text-muted-foreground">
@@ -242,7 +243,7 @@ function ConfirmationDialog({
       onClose();
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "La commande n’a pas pu être confirmée. Réessayez.");
+      setError(userErrorMessage(caught, "La commande n’a pas pu être confirmée. Réessayez."));
     } finally {
       setSaving(false);
     }
@@ -254,8 +255,7 @@ function ConfirmationDialog({
         <DialogHeader>
           <DialogTitle>Confirmer la commande {reference}</DialogTitle>
           <DialogDescription>
-            Saisissez les prix que le fournisseur a confirmés et joignez sa confirmation (PDF ou image PNG, JPEG ou WebP).
-            Une fois confirmé, le bon ne change plus.
+            La confirmation du fournisseur est obligatoire. Ensuite, le bon ne change plus.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-3">
@@ -284,32 +284,36 @@ function ConfirmationDialog({
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor={`${fileId}-file`}>Ajouter la confirmation du fournisseur</Label>
-            <Input id={`${fileId}-file`} type="file" accept={PROOF_TYPES}
-              onChange={(event) => setNewFile(event.target.files?.[0] ?? null)} />
+            <FilePicker id={`${fileId}-file`} accept={PROOF_TYPES} hint="PDF, PNG, JPEG ou WebP · 10 Mo max."
+              file={newFile} onFile={setNewFile} />
           </div>
         </div>
-        <table className="sheet-table w-full text-sm">
+        <RegisterTableScroll label="Prix des lignes">
+        <table className="register-table" data-register="atelier">
           <thead>
-            <tr className="text-left text-muted-foreground">
-              <th className="px-cell-x py-cell-y font-medium">Ligne</th>
-              <th className="px-cell-x py-cell-y font-medium">Quantité</th>
-              <th className="px-cell-x py-cell-y font-medium">Prix réel HT</th>
-              <th className="px-cell-x py-cell-y font-medium">Lot</th>
-              <th className="px-cell-x py-cell-y text-right font-medium">Total HT</th>
+            <tr>
+              <th scope="col">Ligne</th>
+              <th scope="col" data-figure>Quantité</th>
+              <th scope="col">Prix réel HT</th>
+              <th scope="col">Lot</th>
+              <th scope="col" data-figure>Total HT</th>
             </tr>
           </thead>
           <tbody>
-            {priced.map(({ line, totalHt: lineTotal, pricePer }) => (
-              <tr key={line.id} className="border-t border-border align-top">
-                <td className="py-cell-y px-cell-x">
+            {priced.map(({ line, cents, totalHt: lineTotal, pricePer }) => (
+              <tr key={line.id}>
+                <td className="py-1 whitespace-normal">
                   <span className="font-medium">{line.position}. {line.designation}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {line.fromRequest ? "Prix du devis" : "Prix du brouillon"} : {formatEUR(line.unitPriceHtCents)}
-                    {line.pricePer === 1 ? "" : ` ${formatPriceLot(line.pricePer)}`}
-                  </span>
+                  {/* The field starts at this price: it is said once the price typed differs. */}
+                  {cents === line.unitPriceHtCents && pricePer === line.pricePer ? null : (
+                    <span className="block text-xs text-muted-foreground">
+                      {line.fromRequest ? "Prix du devis" : "Prix du brouillon"} : {formatEUR(line.unitPriceHtCents)}
+                      {line.pricePer === 1 ? "" : ` ${formatPriceLot(line.pricePer)}`}
+                    </span>
+                  )}
                 </td>
-                <td className="py-cell-y px-cell-x whitespace-nowrap">{line.quantity.toLocaleString("fr-FR")} {line.unit ?? ""}</td>
-                <td className="py-cell-y px-cell-x">
+                <td data-figure>{line.quantity.toLocaleString("fr-FR")} {displayUnit(line.unit)}</td>
+                <td className="py-1">
                   {line.checkoutCharge ? (
                     <span className="text-sm">{formatEUR(line.unitPriceHtCents)} · Panier en ligne</span>
                   ) : <Input aria-label={`Prix réel HT, ligne ${line.position}`} inputMode="decimal" size="sm"
@@ -320,7 +324,7 @@ function ConfirmationDialog({
                       setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], price } }));
                     }} />}
                 </td>
-                <td className="py-cell-y px-cell-x">
+                <td className="py-1">
                   <NativeSelect aria-label={`Lot, ligne ${line.position}`} size="sm" value={String(pricePer)}
                     disabled={line.kind !== "article"}
                     onChange={(event) => {
@@ -330,24 +334,25 @@ function ConfirmationDialog({
                     {PURCHASE_ORDER_PRICE_PER.map((per) => <option key={per} value={per}>{per === 1 ? "pour 1" : formatPriceLot(per)}</option>)}
                   </NativeSelect>
                 </td>
-                <td className="px-cell-x py-cell-y text-right whitespace-nowrap" data-testid={`confirmation-line-total-${line.id}`}>
+                <td data-figure data-testid={`confirmation-line-total-${line.id}`}>
                   {lineTotal === null ? "—" : formatEUR(lineTotal)}
                 </td>
               </tr>
             ))}
             {checkoutPendingDiscountCents > 0 ? (
-              <tr className="border-t border-border">
-                <td colSpan={4} className="px-cell-x py-2 font-medium">Remise commune du fournisseur</td>
-                <td className="px-cell-x py-cell-y text-right whitespace-nowrap">{formatEUR(-checkoutPendingDiscountCents)}</td>
+              <tr>
+                <td colSpan={4} className="font-medium">Remise commune du fournisseur</td>
+                <td data-figure>{formatEUR(-checkoutPendingDiscountCents)}</td>
               </tr>
             ) : null}
           </tbody>
         </table>
+        </RegisterTableScroll>
         <dl className="flex justify-end gap-4 text-sm">
           <dt className="text-muted-foreground">Total HT au prix réel</dt>
           <dd className="font-semibold">{totalHt === null ? "—" : formatEUR(totalHt)}</dd>
         </dl>
-        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+        {error ? <Alert variant="danger">{error}</Alert> : null}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" size="lg" type="button" />}>Annuler</DialogClose>
           <Button variant="primary" size="lg" type="button" loading={saving} onClick={() => void submit()}>
@@ -380,7 +385,7 @@ function ReceptionDialog({ orderId, reference, editRevision, orderDate, today, o
       onClose();
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "La réception n’a pas pu être enregistrée. Réessayez.");
+      setError(userErrorMessage(caught, "La réception n’a pas pu être enregistrée. Réessayez."));
     } finally {
       setSaving(false);
     }
@@ -391,7 +396,7 @@ function ReceptionDialog({ orderId, reference, editRevision, orderDate, today, o
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Réception de {reference}</DialogTitle>
-          <DialogDescription>Le bon est reçu en entier. Notez ce qui reste à venir, s’il manque quelque chose.</DialogDescription>
+          <DialogDescription>Le bon entier passera à « Réceptionnée ».</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1">
           <Label htmlFor={`${fieldId}-day`}>Date de réception</Label>
@@ -402,7 +407,7 @@ function ReceptionDialog({ orderId, reference, editRevision, orderDate, today, o
           <Label htmlFor={`${fieldId}-note`}>Reste à venir (facultatif)</Label>
           <Textarea id={`${fieldId}-note`} maxLength={2000} rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
         </div>
-        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+        {error ? <Alert variant="danger">{error}</Alert> : null}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" size="lg" type="button" />}>Annuler</DialogClose>
           <Button variant="primary" size="lg" type="button" loading={saving} onClick={() => void submit()}>

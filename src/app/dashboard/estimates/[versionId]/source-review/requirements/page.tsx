@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { SourceCoverageWorkspace } from "@/components/estimates/source-coverage/SourceCoverageWorkspace";
+import { readReviewTrail } from "@/components/estimates/source-reference/source-reference-server";
 import reading from "@/components/estimates/estimate-reading.module.css";
 import { PageHeader } from "@/components/layout/page-header";
-import { buttonVariants } from "@/components/ui/button";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { ApiError } from "@/lib/http/api-response";
 import { coverageQuerySchema } from "@/lib/estimates/source-coverage-contracts";
@@ -23,10 +22,13 @@ export default async function SourceCoveragePage({ params, searchParams }: Reado
   let context;
   let workspace;
   let proposal;
+  let trail;
   try {
     context = await getAuthenticatedTenantContext();
     workspace = await readSourceCoverage(versionId, query.data);
-    proposal = await readSourceCoverageProposal(context, workspace, preselection);
+    [proposal, trail] = await Promise.all([
+      readSourceCoverageProposal(context, workspace, preselection), readReviewTrail(context, workspace),
+    ]);
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) redirect("/login");
     if (error instanceof ApiError && [400, 403, 404].includes(error.status)) notFound();
@@ -34,8 +36,13 @@ export default async function SourceCoveragePage({ params, searchParams }: Reado
   }
   const scope = { actorId: context.userId, tenantId: context.tenantId, versionId: workspace.versionId };
   return <div className={reading.page}>
-    <PageHeader className={reading.header} title="Exigences du CCTP" description="Reliez les prescriptions identifiées au chiffrage et conservez les faits de chaque arbitrage."
-      actions={<Link href={`/dashboard/estimates/${workspace.versionId}/source-review`} prefetch={false} className={buttonVariants({ variant: "outline" })}>Référence CCTP</Link>} />
+    <PageHeader className={reading.header}
+      breadcrumbs={[
+        { label: "Affaires", href: "/dashboard/affaires" },
+        ...trail,
+        { label: "Référence CCTP", href: `/dashboard/estimates/${workspace.versionId}/source-review` },
+      ]}
+      title="Exigences du CCTP" />
     <SourceCoverageWorkspace key={`${scope.tenantId}:${scope.actorId}:${scope.versionId}`} scope={scope} initialWorkspace={workspace} proposal={proposal} />
   </div>;
 }

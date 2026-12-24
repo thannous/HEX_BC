@@ -258,7 +258,7 @@ armyTest("LEGCLIP02 duplicate mapping and included invalid rows block paste; exc
     expect((await readEstimate(browser, draft.versionId)).items).toEqual(draft.before.items);
     await quantityMapping.selectOption({ value: "quantity" });
     await expect(dialog.getByTestId("paste-preview-dialog-duplicate-mapping-error")).toHaveCount(0);
-    await expect(dialog.getByText("1/2 ligne(s) incluse(s)", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("1/2 lignes incluses", { exact: true })).toBeVisible();
     await expect(confirm).toBeEnabled();
     const preview = await previewTable(browser);
     await confirm.click();
@@ -395,7 +395,7 @@ armyTest("LEGCLIP05 a 200-row paste mounts a bounded accessible window and persi
     const title = (line: number) => `${army.runPrefix} L${line}`;
     const tsv = [headers.join("\t"), ...lineNumbers.map((line) =>
       [title(line), line === invalidLine ? "abc" : String(line), "u", "10", "", "1", "", "1", "100"].join("\t"))].join("\n");
-    const included = (excluded: number) => `${lineNumbers.length - excluded}/${lineNumbers.length} ligne(s) incluse(s)`;
+    const included = (excluded: number) => `${lineNumbers.length - excluded}/${lineNumbers.length} lignes incluses`;
     await focusGridCell(ui, draft.seed.id);
     await dispatchGridPaste(browser, tsv);
     const dialog = screen.getByRole("dialog", previewName, { exact: true });
@@ -445,7 +445,7 @@ armyTest("LEGCLIP05 a 200-row paste mounts a bounded accessible window and persi
     await lastRow.check();
     await expect(lastRow).toBeChecked();
     await expect(confirm).toBeDisabled();
-    await expect(dialog.getByText("1 ligne(s) invalide(s) sont encore incluses.", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("1 ligne invalide encore incluse.", { exact: true })).toBeVisible();
 
     // Scrolled back to the top, the focused last row stays mounted and focused.
     await browser.evaluate(() => {

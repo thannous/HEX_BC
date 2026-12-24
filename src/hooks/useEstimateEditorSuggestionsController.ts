@@ -46,6 +46,7 @@ import {
 import { resolveActionError } from "@/lib/estimates/editor-presentation";
 import { resolveEstimateV3RuleUnit } from "@/lib/estimates/v3-editor";
 import type { EstimateV3EditorWriter } from "@/lib/estimates/v3-editor-writer";
+import { plural } from "@/lib/text/plural";
 import type { Database } from "@/types/database";
 
 type EstimateCategory =
@@ -939,8 +940,8 @@ export function useEstimateEditorSuggestionsController({
             ).length;
             if (failedFeedbackCount > 0) {
               reportError(
-                String(failedFeedbackCount) +
-                  " compteur(s) de suggestions n'ont pas pu être mis à jour."
+                plural(failedFeedbackCount, "compteur de suggestions n'a", "compteurs de suggestions n'ont") +
+                  " pas pu être mis à jour."
               );
             }
           }

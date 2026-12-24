@@ -147,7 +147,7 @@ export function BriefDocuments({ projectId, draft, documents, proposedLot, inven
       {outside.length > 0 && <LotGroup kind="outside" label="Hors lots retenus"
         rows={outside} projectId={projectId} duplicates={duplicates} scopeDetails={scopeDetails} />}
       {shared && <p className="brief-empty-text">
-        Une pièce commune à plusieurs lots compte une seule fois dans le total.
+        Une pièce commune compte une seule fois.
       </p>}
     </section>
   );

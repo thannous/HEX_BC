@@ -59,8 +59,8 @@ function RemoveDialog({ mark, number, onClose, onConfirm, fallback }: { mark: Co
         <DialogHeader>
           <DialogTitle>Retirer le repère {number}</DialogTitle>
           <DialogDescription>
-            {COUNT_MARK_SHOWN_STATE_LABELS[mark.state]} à {countMarkPlace(mark)} de la page. Le retrait est enregistré avec son motif ;
-            le repère reste dans l’historique et peut être rétabli.
+            {COUNT_MARK_SHOWN_STATE_LABELS[mark.state]} à {countMarkPlace(mark)} de la page. Le motif est gardé et le repère
+            peut être rétabli.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4" onKeyDown={(event) => {
@@ -104,7 +104,7 @@ function ReattributeDialog({ number, targets, onClose, onConfirm, fallback }: { 
         <DialogHeader>
           <DialogTitle>Affecter le repère {number} à un autre poste</DialogTitle>
           <DialogDescription>
-            Le repère est retiré de ce poste et retenu pour le poste choisi, dans la même lecture : les deux décomptes changent.
+            Les deux décomptes changent.
           </DialogDescription>
         </DialogHeader>
         <fieldset className="flex max-h-64 flex-col gap-2 overflow-y-auto" onKeyDown={(event) => {
@@ -149,7 +149,6 @@ function AskedQuestion({ marks, numbers, question, fallback }: { marks: CountMar
           <DialogTitle>Même objet ou objet distinct ?</DialogTitle>
           <DialogDescription>
             {who.charAt(0).toUpperCase() + who.slice(1)} {near.length > 1 ? "sont retenus" : "est retenu"} pour ce poste à moins de 4 points.
-            Dites s’il s’agit du même objet ou d’un objet distinct : l’écran ne le décide pas.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2" data-testid="reperes-question">
@@ -222,8 +221,7 @@ function RefusedQuestionDialog({ marks, numbers }: { marks: CountMarksContextVal
         <DialogHeader>
           <DialogTitle>Même objet ou objet distinct ?</DialogTitle>
           <DialogDescription>
-            À moins de 4 points de ce geste, l’enregistrement a trouvé ce qui est déjà retenu pour ce poste :
-            {" "}{neighbours.map(named).join(", ")}. Dites s’il s’agit du même objet ou d’un objet distinct : l’écran ne le décide pas.
+            Déjà retenu pour ce poste à moins de 4 points : {neighbours.map(named).join(", ")}.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2" data-testid="reperes-question-refus">

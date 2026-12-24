@@ -252,7 +252,7 @@ export async function launchWorkerVectorPlan(ui: WorkerUi, fixture?: { bytes: Ui
     ui.browser.locator("input[type='file'][accept*='pdf']").first().setInputFiles(filePath),
   ]);
   expect(uploaded.status).toBe(200);
-  await expect(ui.screen.getByRole("button", `Supprimer ${fileName}`, { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("button", `Actions pour ${fileName}`, { exact: true })).toBeVisible();
   const [file] = await readPlanFiles(ui.browser, plans.id);
   expect(file).toMatchObject({ plan_set_id: plans.id, file_name: storedName, file_type: "application/pdf", file_size_bytes: bytes.length });
   const { client, tenantId } = await localTakeoffWorkerClient(ui.army, ids.versionId, owner.email, owner.password);

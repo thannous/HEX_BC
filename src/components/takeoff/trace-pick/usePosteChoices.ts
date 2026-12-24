@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useState } from "react";
 
 import { fetchItemListSnapshot } from "@/components/takeoff/AddManualPosteDialog";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { readManualPosteAllowed } from "@/lib/takeoff/manual-poste-client";
 import type { PreselectionPoste } from "@/lib/takeoff/poste-preselection";
 
@@ -29,7 +30,7 @@ export function usePosteChoices(projectId: string, open: boolean) {
       }));
       setList({ status: "ready", postes });
     }, (caught: unknown) => {
-      if (live) setList({ status: "error", message: caught instanceof Error ? caught.message : "La liste des postes n’a pas pu être lue." });
+      if (live) setList({ status: "error", message: userErrorMessage(caught, "La liste des postes n’a pas pu être lue.") });
     });
     return () => { live = false; };
   }, [attempt, open, projectId]);

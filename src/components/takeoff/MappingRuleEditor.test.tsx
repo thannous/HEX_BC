@@ -85,11 +85,11 @@ describe("MappingRuleEditor", () => {
     await user.click(screen.getByRole("button", { name: "Créer la règle" }));
 
     const name = screen.getByLabelText("Nom de la règle");
-    const pattern = screen.getByLabelText("Pattern de correspondance");
+    const pattern = screen.getByLabelText("Texte à chercher");
     await waitFor(() => expect(name).toHaveFocus());
     expect(name).toHaveAttribute("aria-invalid", "true");
     expect(name).toHaveAccessibleDescription("Le nom est obligatoire.");
-    expect(pattern).toHaveAccessibleDescription("Le pattern est obligatoire.");
+    expect(pattern).toHaveAccessibleDescription("Le texte à chercher est obligatoire.");
     expect(onSubmit).not.toHaveBeenCalled();
 
     await user.type(name, "Renommage");

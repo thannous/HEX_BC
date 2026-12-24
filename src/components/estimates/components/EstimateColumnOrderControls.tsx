@@ -37,7 +37,7 @@ export function EstimateColumnOrderControls({ order, isLaborSplitEnabled, onMove
         Ordre des colonnes, par groupe
       </summary>
       <p className="my-2 text-xs text-muted-foreground">
-        La désignation reste fixe. Les groupes de calcul restent réunis.
+        La désignation reste fixe ; les groupes de calcul restent réunis.
       </p>
       {applicableGroups.map((group) => {
         const columns = order.filter((id) => group.includes(id) &&

@@ -37,7 +37,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   };
   // An empty dossier's overview: its pieces' step in small, the dossier's upload (and its messages) beside it.
   await app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
-  await expect(screen.getByRole("region", "Du plan au prix", { exact: true }).getByRole("heading", "Ajouter les pièces", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("region", "Du plan au prix", { exact: true }).getByRole("group", "Ajouter les pièces", { exact: true })).toBeVisible();
   // The upload's input reads its files only once React handles it: an earlier choice is lost.
   await waitForHydration(browser);
   const upload = browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first();
@@ -60,7 +60,9 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
   const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
   await expect(drawer.getByRole("button", "Classer les pièces", { exact: true })).toHaveCount(0);
-  await drawer.getByRole("button", /^Tous\s*4$/).click();
+  // « Tous » no longer repeats the count of the head: the rows say that every piece is listed.
+  await drawer.getByRole("button", "Tous", { exact: true }).click();
+  await expect(drawer.getByRole("checkbox", /^Sélectionner .+\.(?:csv|pdf|txt)$/)).toHaveCount(4);
   await expect(drawer.getByRole("columnheader", "Type", { exact: true })).toBeVisible();
   await expect(drawer.getByRole("row").filter({ hasText: fixtures[0].name }).getByRole("cell", "CSV", { exact: true })).toBeVisible();
   for (const file of fixtures.slice(0, 2)) {
@@ -209,7 +211,8 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   const filters = preparation.getByRole("button", /^Filtres, zones et exclusions/);
   if (await filters.getAttribute("aria-expanded") !== "true") await filters.click();
   const scope = preparation.getByRole("region", "Périmètre retenu", { exact: true });
-  const retainedContour = scope.getByRole("list", "Contours retenus", { exact: true }).getByRole("listitem");
+  const zones = preparation.getByRole("region", "Zones délimitées sur plan", { exact: true });
+  const retainedContour = zones.getByRole("list").getByRole("listitem");
   await expect(retainedContour).toBeVisible();
   await expect(retainedContour).toContainText("Atelier · À mesurer");
   const thumbnail = scope.getByRole("button", /^Agrandir le tracé de Atelier/);
@@ -224,7 +227,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   }), { timeout: 45_000 }).toBe(true);
   await thumbnail.focus();
   await app.screenshot("intake-perimetre-retenu");
-  await scope.getByRole("button", "Voir le tracé de Atelier, page 1", { exact: true }).click();
+  await zones.getByRole("button", "Modifier la zone Atelier", { exact: true }).click();
   await expect(screen.getByRole("dialog", "Délimiter une zone sur le plan", { exact: true }).getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible({ timeout: 45_000 });
   await browser.keyboard.press("Escape");
   await preparation.getByRole("button", "Revoir le brief", { exact: true }).click();
@@ -326,7 +329,8 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
     doc.upload_status === "uploaded" && doc.classification_status === "awaiting_launch").length).toBe(3);
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
   const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
-  await drawer.getByRole("button", /^Tous\s*3$/).click();
+  await drawer.getByRole("button", "Tous", { exact: true }).click();
+  await expect(drawer.getByRole("checkbox", /^Sélectionner .+\.pdf$/)).toHaveCount(3);
   for (const file of fixtures) await drawer.getByRole("checkbox", `Sélectionner ${file.name}`, { exact: true }).click();
   await drawer.getByRole("button", "Analyser la sélection (3)", { exact: true }).click();
   await screen.getByRole("dialog", "Analyser les pièces", { exact: true })
@@ -376,7 +380,8 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   const layout = drawer.getByRole("row").filter({ hasText: "Implantation.pdf" });
   await expect(layout.getByRole("cell", "PDF", { exact: true })).toBeVisible();
   await expect(layout.getByRole("combobox")).toHaveCount(1);
-  await layout.getByRole("button", "Voir les échelles de Implantation.pdf", { exact: true }).click();
+  await layout.getByRole("button", "Actions pour Implantation.pdf", { exact: true }).click();
+  await screen.getByRole("menuitem", "Voir les échelles", { exact: true }).click();
   const controls = drawer.getByRole("region", "Échelles par zone", { exact: true });
   await expect(controls.getByText("2 échelles · 2 zones", { exact: true })).toBeVisible({ timeout: 30_000 });
   await drawer.getByRole("button", "Agrandir le document", { exact: true }).click();
@@ -502,8 +507,10 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
       { ratio: 100, include: true, reference: { metres: 6.35 } }, { ratio: 25, include: false },
     ] }] } } });
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
-  await drawer.getByRole("button", /^Tous\s*3$/).click();
-  await layout.getByRole("button", "Voir les échelles de Implantation.pdf", { exact: true }).click();
+  await drawer.getByRole("button", "Tous", { exact: true }).click();
+  await expect(drawer.getByRole("checkbox", /^Sélectionner .+\.pdf$/)).toHaveCount(3);
+  await layout.getByRole("button", "Actions pour Implantation.pdf", { exact: true }).click();
+  await screen.getByRole("menuitem", "Voir les échelles", { exact: true }).click();
   await expect(drawer.getByRole("button", "Zone 2 · 1:25", { exact: true })).toBeVisible();
   await expect(controls.getByText("Cadres enregistrés", { exact: true })).toBeVisible();
   for (const file of fixtures.slice(0, 2)) await drawer.getByRole("checkbox", `Sélectionner ${file.name}`, { exact: true }).click();

@@ -16,9 +16,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { StackedBar } from "@/components/ui/stacked-bar";
 import { StateSign } from "@/components/ui/state-sign";
 
-import "@/components/journey/journey.css";
 import "./review/takeoff-review-register.css";
 import "./review/takeoff-review-expert.css";
+import { plural } from "@/lib/text/plural";
 
 type TakeoffDiffViewProps = {
   compare: TakeoffJobCompareResponse;
@@ -344,7 +344,7 @@ export default function TakeoffDiffView({
   ];
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <section className="review-card" aria-labelledby="takeoff-diff-summary-title">
         <div className="review-card-heading">
           <h2 id="takeoff-diff-summary-title">Résumé des changements</h2>
@@ -410,7 +410,7 @@ export default function TakeoffDiffView({
                 Tout sélectionner (visible)
               </label>
               <span className="typo-data text-muted-foreground">
-                Sélection : {selectedIdsArray.length} ligne(s)
+                {plural(selectedIdsArray.length, "ligne sélectionnée", "lignes sélectionnées")}
               </span>
               <Button
                 variant="outline"

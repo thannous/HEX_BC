@@ -4,9 +4,11 @@ import { Button } from "@/components/ui/button";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { KFO_HELP } from "@/lib/estimates/unified-kfo";
 import { plural } from "@/lib/text/plural";
+import { displayUnit } from "@/lib/units/display";
 import { cn } from "@/lib/utils";
 import type { KitTime } from "./use-assembly-kit-times";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { ComponentKind } from "./AssemblyKitContents";
 import { AssemblyIllustration } from "./AssemblyIllustration";
 import { formatDraftCost, readFiniteNumber, type AssemblyDraftItem } from "./assembly-editor-draft";
@@ -189,7 +191,7 @@ export function AssemblyComposition({
             <dl>
               <dt className={style.eyebrow}>Coût direct {costs.partial || incompleteKits ? "connu" : "estimé"}</dt>
               <dd className={style.total}>{total === 0 && (costs.partial || incompleteKits) ? "À compléter" : formatDraftCost(total)}
-                <span className="ml-2 font-sans text-xs font-normal tracking-normal text-muted-foreground">HT / {unit || "unité"}</span>
+                <span className="ml-2 font-sans text-xs font-normal tracking-normal text-muted-foreground">HT / {displayUnit(unit) || "unité"}</span>
               </dd>
             </dl>
             <Button
@@ -231,7 +233,7 @@ export function AssemblyComposition({
             <DialogContent size="md">
               <DialogHeader>
                 <DialogTitle>Temps de pose</DialogTitle>
-                <DialogDescription>Heures-personne pour 1 {unit || "unité"} d’ouvrage. Chaque K MO s’applique une fois au temps de référence de sa ligne.</DialogDescription>
+                <DialogDescription>Heures-personne pour 1 {displayUnit(unit) || "unité"} d’ouvrage. Le K MO s’applique une fois au temps de chaque ligne.</DialogDescription>
               </DialogHeader>
               <table className="text-right text-sm leading-relaxed tabular-nums">
                 <thead><tr><th scope="col" className="text-left">Poste</th><th scope="col">Référence</th><th scope="col">Avec K MO</th></tr></thead>
@@ -265,12 +267,23 @@ export function AssemblyComposition({
         </section>
       </div>
       <section id={id} hidden={!detail} className="rounded-card border border-border bg-surface p-4 text-sm">
-        <h3 className="font-semibold">Ventilation pour une unité d’ouvrage</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Coût HT avant marge. Les montants de fourniture et de pose concernent les lignes directes. Les sous-kits sont ajoutés séparément.
-          {automatic && " Le K FO automatique inclut déjà la règle de l’entreprise."} Le budget d’achat de l’affaire reprend les fournitures du devis
-          accepté.
-        </p>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <h3 className="font-semibold">Ventilation pour une unité d’ouvrage</h3>
+          <InfoPopover label="Aide : ventilation, K FO et K MO" title="Ventilation, K FO et K MO">
+            <p>Les montants de fourniture et de pose concernent les lignes directes. Les sous-kits sont ajoutés séparément.</p>
+            {automatic && <p>Le K FO automatique inclut déjà la règle de l’entreprise.</p>}
+            <p>Le budget d’achat de l’affaire reprend les fournitures du devis accepté.</p>
+            <p>
+              {KFO_HELP} Dans un devis à calcul automatique, le K FO peut changer selon la famille, le transport et
+              les préférences.
+            </p>
+            <p>
+              Le K MO adapte les heures de référence à la difficulté de pose. Le métier fixe le coût horaire de la
+              ligne. Les chutes et le port n’ajoutent aucune heure.
+            </p>
+          </InfoPopover>
+        </div>
+        <p className="text-xs text-muted-foreground">Coût HT avant marge.</p>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <Groups groups={costs.purchases} label="Fournitures par famille" />
           <Groups groups={costs.trades} label="Pose par métier · heures avec K MO" showHours />
@@ -291,17 +304,7 @@ export function AssemblyComposition({
             </dl>
           </div>
         )}
-        <div className="mt-4 grid gap-2 border-t border-border pt-2 text-xs leading-relaxed text-muted-foreground md:grid-cols-2 md:gap-4">
-          <p>
-            {KFO_HELP} Dans un devis à calcul automatique, le K FO peut changer selon la famille, le transport et
-            les préférences.
-          </p>
-          <p>
-            Le K MO adapte les heures de référence à la difficulté de pose. Le métier fixe le coût horaire de la
-            ligne. Les chutes et le port n’ajoutent aucune heure.
-          </p>
-        </div>
-      </section>
+        </section>
     </>
   );
 }

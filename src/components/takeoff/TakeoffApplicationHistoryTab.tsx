@@ -3,6 +3,7 @@
 import Link from "next/link";
 import useSWR from "swr";
 
+import { Badge } from "@/components/ui/badge";
 import { listTakeoffJobs } from "@/lib/takeoff/client";
 import { EmptyState } from "@/components/layout/empty-state";
 import {
@@ -43,8 +44,7 @@ export default function TakeoffApplicationHistoryTab({
     return (
       <EmptyState
         icon={<ClockIcon aria-hidden="true" />}
-        title="Aucune application"
-        description="Aucune extraction n’a encore été appliquée au devis."
+        title="Aucun métré envoyé au devis"
       />
     );
   }
@@ -55,7 +55,7 @@ export default function TakeoffApplicationHistoryTab({
         {jobs.map((job) => (
           <article
             key={job.id}
-            className="rounded-card border border-border bg-surface p-4 shadow-sm"
+            className="rounded-card border border-border bg-surface p-4"
           >
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
@@ -66,9 +66,9 @@ export default function TakeoffApplicationHistoryTab({
                   {job.source_file_name ?? "Fichier inconnu"}
                 </p>
               </div>
-              <span className="shrink-0 rounded-full bg-muted px-2 py-1 text-xs font-semibold text-foreground-secondary">
+              <Badge>
                 {formatCount(job.items_count)} élément{job.items_count === 1 ? "" : "s"}
-              </span>
+              </Badge>
             </div>
             <p className="mt-4 text-xs text-muted-foreground">
               Appliqué le {formatTimestamp(job.created_at)}

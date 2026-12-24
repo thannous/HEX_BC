@@ -384,7 +384,7 @@ export function AssemblyEditorDialog({
       return;
     }
     if (items.length + members.length === 0) {
-      setValidationError("L'ouvrage doit contenir au moins une ligne ou un sous-ouvrage.");
+      setValidationError("Ajoutez au moins une ligne ou un sous-ouvrage.");
       return;
     }
 
@@ -529,7 +529,7 @@ export function AssemblyEditorDialog({
           onSubmit={handleSubmit}
         >
           {dirty && initialValue?.review?.state === "validated" &&
-            <p className="text-sm text-warning">Avant réutilisation en devis, vérifiez les contrôles concernés par vos modifications.</p>}
+            <p className="text-sm text-warning">Refaites les contrôles touchés par vos modifications avant un usage en devis.</p>}
           {!!initialValue?.review?.parents.length &&
             <p className="text-sm text-warning">Sous-kit utilisé dans {initialValue.review.parents.join(", ")}. Les devis existants gardent leurs valeurs.</p>}
           <AssemblyComposition
@@ -729,8 +729,8 @@ export function AssemblyEditorDialog({
                       />
                     </div>
                     <Button
-                      variant="danger"
-                      size="lg"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => removeMember(index)}
                       disabled={isSubmitting}
                       aria-label={`Retirer le sous-ouvrage ${index + 1}`}
@@ -739,7 +739,7 @@ export function AssemblyEditorDialog({
                     </Button>
                     {member.childAssemblyId && <div className="col-span-full">
                       <KitContents key={member.childAssemblyId} id={member.childAssemblyId} laborRoles={laborRoles} />
-                      <p className="mt-1 text-xs text-muted-foreground">Pour chiffrer ce sous-kit à part, retirez-le ici puis ajoutez-le séparément au devis.</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Pour le chiffrer à part, retirez-le ici et ajoutez-le au devis.</p>
                     </div>}
                   </div>
                 </Disclosure>

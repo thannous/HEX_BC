@@ -90,7 +90,6 @@ export function EstimateApprovalActions({
       {summary.permissions.canDecide ? (
         <EstimateApprovalDecisionComposerSection
           activeCycle={approval.activeCycle}
-          projectLabel={summary.commentTargets.project.label}
           draftScopeType={approval.draftScopeType}
           draftScopeId={approval.draftScopeId}
           scopeOptions={approval.scopeOptions}
@@ -118,6 +117,7 @@ export function EstimateApprovalActions({
       <EstimateApprovalReviewHistorySection
         latestReview={approval.latestReview}
         olderReviews={approval.olderReviews}
+        saidByCard={summary.approvalStatus === approval.latestReview?.decision}
       />
     </div>
   );

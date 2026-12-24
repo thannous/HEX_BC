@@ -110,7 +110,7 @@ try {
       for (const phase of ["reuse", "reuse-reload"]) { validateNumericReuse(find(id, phase).actual, c, primary); check(true, "numeric-own-library-api-rls-reuse"); }
       const reuse = find(id, "reuse").actual; check(reuse.status === 200 && reuse.reply?.ok === true && reuse.assemblyId === library.id, "numeric-real-reuse-response");
       const ready = find(id, "reuse-ready").actual;
-      check(ready.versionId === reuse.versionId && /^(À jour|Sauvegardé)$/.test(ready.statusText), "numeric-reuse-is-visibly-synchronized-before-reload");
+      check(ready.versionId === reuse.versionId && /^(À jour|Enregistré)$/.test(ready.statusText), "numeric-reuse-is-visibly-synchronized-before-reload");
       same(ready.estimate, reuse.state.estimate, "numeric-reuse-needs-no-extra-save-before-reload");
       const reuseStages = ["reuse", "reuse-ready", "reuse-reload"].map((phase) => find(id, phase));
       check(reuseStages.every((w, index) => Number.isSafeInteger(w.observedSequence) && Number.isFinite(Date.parse(w.observedAt)) &&

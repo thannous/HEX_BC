@@ -19,6 +19,7 @@ import {
 import type { EstimateSettingsState } from "@/lib/estimates/editor-settings-state";
 import { createEstimateLaborRole, updateEstimateLaborRole } from "@/lib/estimates/reference-data-client";
 import { recomputeEstimateV3AfterLaborRate } from "@/lib/estimates/v3-editor-writer";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 
 type EditorDocumentPort = ReturnType<typeof useEstimateEditorDocument>;
 
@@ -125,9 +126,7 @@ export function useEstimateEditorLaborRolesController({
         });
       } catch (error) {
         if (!editorDocument.isCurrent(documentScope)) return;
-        setActionError(
-          error instanceof Error ? error.message : "Impossible de créer le rôle."
-        );
+        setActionError(userErrorMessage(error, "Impossible de créer le rôle.", OUTCOME_UNKNOWN_MESSAGE));
         return;
       }
 
@@ -160,7 +159,7 @@ export function useEstimateEditorLaborRolesController({
         await updateEstimateLaborRole(version.id, id, updates);
       } catch (error) {
         if (!editorDocument.isCurrent(documentScope)) return;
-        setActionError(error instanceof Error ? error.message : "Impossible de mettre à jour le rôle.");
+        setActionError(userErrorMessage(error, "Impossible de mettre à jour le rôle."));
         return;
       }
 
@@ -173,7 +172,7 @@ export function useEstimateEditorLaborRolesController({
       if (isV3 && updates.hourly_rate_cents !== undefined) {
         const snapshot = getVersionSnapshot() ?? version;
         await recomputeEstimateV3AfterLaborRate(snapshot.id, snapshot.updated_at, itemsRef.current, id)?.catch((error: unknown) => {
-          if (editorDocument.isCurrent(documentScope)) setActionError(`Le taux horaire est enregistré, mais les montants du devis n'ont pas été recalculés : ${error instanceof Error ? error.message : "erreur inconnue"}`);
+          if (editorDocument.isCurrent(documentScope)) setActionError(`Le taux horaire est enregistré, mais les montants du devis n'ont pas été recalculés : ${userErrorMessage(error, "erreur inconnue")}`);
         });
       }
       if (updates.hourly_rate_cents === undefined || !settings || isV3) return;

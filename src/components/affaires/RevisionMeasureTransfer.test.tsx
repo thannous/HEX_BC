@@ -216,7 +216,7 @@ describe("RevisionMeasureTransfer — manual hand traces", () => {
     fireEvent.click(prepareButton);
 
     await screen.findByText("Tracés à la main");
-    expect(screen.getByText(/1 tracé\(s\) intact\(s\) reportable\(s\) · 1 à re-mesurer/)).toBeTruthy();
+    expect(screen.getByText(/1 tracé intact reportable · 1 à re-mesurer/)).toBeTruthy();
     expect(screen.getByText(/Réseau EF cuivre DN22 · Longueur · 12,50 m · Intact — reportable/)).toBeTruthy();
     expect(
       screen.getByText(/Chape local technique · Surface · 20,00 m² · Modification sur le tracé ou dans la zone\./),
@@ -347,7 +347,7 @@ describe("RevisionMeasureTransfer — manual hand traces", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Confirmer le calage et préparer le report du métré" }),
     );
-    await screen.findByText(/Le nouvel indice n’a pas encore été lu dans le métré/);
+    await screen.findByText(/Nouvel indice non lu/);
     expect(screen.queryByRole("button", { name: /Reporter .* sur le nouvel indice/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Télécharger le plan avec les métrés" })).toBeTruthy();
   });
@@ -382,7 +382,7 @@ describe("RevisionMeasureTransfer — manual hand traces", () => {
       screen.getByRole("button", { name: "Confirmer le calage et préparer le report du métré" }),
     );
 
-    await screen.findByText("0 contribution(s) reportée(s) · 1 à revoir à la résolution comparée.");
+    await screen.findByText("0 contribution reportée · 1 à revoir à la résolution comparée.");
     expect(screen.getByRole("alert").textContent).toContain("Service tracés indisponible.");
     expect(screen.queryByText("Tracés à la main")).toBeNull();
   });

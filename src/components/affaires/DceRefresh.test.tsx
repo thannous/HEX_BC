@@ -119,10 +119,10 @@ it("keeps the active search and marks while a new import and unavailable marks a
   await act(async () => mock.finish());
   expect(await screen.findByText(/Dossier partiel/)).toBeVisible();
   expect(screen.getByRole("searchbox")).toHaveValue("Plan");
-  expect(screen.getByRole("button", { name: "Mes favoris (1)" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Mes favoris 1" })).toBeVisible();
   expect(screen.queryByRole("button", { name: refresh })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Gérer les dépôts" }));
-  expect(screen.getByRole("button", { name: "Ouvrir le dépôt dddddddd" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Reprendre le dépôt 2" })).toBeVisible();
 });
 
 it("retains the last good list and blocks approval after a failed reread even when the directory is online", async () => {
@@ -149,7 +149,7 @@ it.each(["empty", "503"] as const)("blocks approval after an unconfirmed directo
   await screen.findByText(/Dossier partiel/);
   mock.failList();
   await userEvent.click(screen.getByRole("button", { name: "Gérer les dépôts" }));
-  const reopen = await screen.findByRole("button", { name: "Ouvrir le dépôt aaaaaaaa" });
+  const reopen = await screen.findByRole("button", { name: "Reprendre le dépôt 1" });
   expect(screen.getByRole("button", { name: /Ajouter la sélection/ })).toBeDisabled();
   await userEvent.click(reopen);
   await waitFor(() => expect(screen.queryByText(/Dossier partiel/)).toBeNull());

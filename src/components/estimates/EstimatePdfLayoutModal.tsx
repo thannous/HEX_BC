@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -36,6 +37,7 @@ import {
   type EstimateLayoutOutput,
   type EstimatePdfPreset,
 } from "@/lib/estimates/pdf-layout";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type EstimatePdfLayoutModalProps = {
   open: boolean;
@@ -112,6 +114,8 @@ function describeVisiblePrices(layout: EstimatePdfLayoutOptions) {
   return "Prix unitaires + total HT";
 }
 
+const OPEN_ELSEWHERE = "Ce devis est déjà ouvert dans une autre page. Réessayez quand il sera disponible.";
+
 export function EstimatePdfLayoutModal({
   open,
   onOpenChange,
@@ -169,7 +173,7 @@ export function EstimatePdfLayoutModal({
       if (intervalId !== undefined) window.clearInterval(intervalId);
       if (!active) return;
       setOwnsDraftLock(false);
-      setDraftLockError(error instanceof Error ? error.message : "Ce devis n’est pas disponible pour préparer un PDF.");
+      setDraftLockError(userErrorMessage(error, "Ce devis n’est pas disponible pour préparer un PDF."));
     };
     const renew = () => {
       if (!active || !leaseReady) return;
@@ -178,7 +182,7 @@ export function EstimatePdfLayoutModal({
         try {
           const result = await renewEstimateDraftLock(versionId);
           if (!result.renewed || result.lock?.isOwnedByCurrentSession !== true) {
-            throw new Error("Ce devis est ouvert dans une autre page. Fermez cette préparation et réessayez quand il sera disponible.");
+            throw new Error("Devis ouvert dans une autre page. Fermez cette préparation et réessayez plus tard.");
           }
         } catch (error) { block(error); }
       });
@@ -191,14 +195,14 @@ export function EstimatePdfLayoutModal({
         try {
           const existing = await renewEstimateDraftLock(versionId);
           if (!existing.renewed || existing.lock?.isOwnedByCurrentSession !== true) {
-            throw new Error("Ce devis est déjà ouvert dans une autre page. Réessayez quand il sera disponible.");
+            throw new Error(OPEN_ELSEWHERE);
           }
         } catch (error) {
           if (!isEstimateApiError(error) || error.status !== 404) throw error;
           if (!active) return;
           const acquired = await acquireEstimateDraftLock(versionId);
           if (!acquired.acquired || acquired.lock?.isOwnedByCurrentSession !== true) {
-            throw new Error("Ce devis est déjà ouvert dans une autre page. Réessayez quand il sera disponible.");
+            throw new Error(OPEN_ELSEWHERE);
           }
           // The editor may finish acquiring the same page lease while this
           // request is pending. Its lifecycle still owns release in that case.
@@ -283,11 +287,7 @@ export function EstimatePdfLayoutModal({
       .catch((error: unknown) => {
         if (!active) return;
         setConfiguration(null);
-        setConfigurationError(
-          error instanceof Error
-            ? error.message
-            : "Options de mise en page indisponibles."
-        );
+        setConfigurationError(userErrorMessage(error, "Options de mise en page indisponibles."));
       })
       .finally(() => {
         if (active) setIsLoadingConfiguration(false);
@@ -334,11 +334,7 @@ export function EstimatePdfLayoutModal({
       await onConfirm(effectiveLayout);
       onOpenChange(false);
     } catch (error) {
-      setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Impossible de générer le document."
-      );
+      setSubmitError(userErrorMessage(error, "Impossible de générer le document."));
     } finally {
       setIsSubmitting(false);
     }
@@ -363,13 +359,13 @@ export function EstimatePdfLayoutModal({
       >
         <DialogHeader className="shrink-0 border-b border-border px-6 py-6 pr-(--reserve-dialog-close)">
           <DialogTitle>Préparer le devis PDF</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="sr-only">
             Choisissez ce que votre client verra dans le document.
           </DialogDescription>
         </DialogHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-          <div className="space-y-6">
+          <div className="space-y-4">
             <fieldset>
               <legend className="text-sm font-semibold text-foreground">
                 Quel niveau d’information transmettre ?
@@ -386,7 +382,7 @@ export function EstimatePdfLayoutModal({
                       type="button"
                       className={`relative min-h-28 rounded-control border p-4 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none ${
                         selected
-                          ? "border-primary bg-info-subtle shadow-sm"
+                          ? "border-primary bg-info-subtle"
                           : "border-border bg-surface hover:border-border-strong hover:bg-surface-subtle"
                       }`}
                       aria-pressed={selected}
@@ -420,7 +416,7 @@ export function EstimatePdfLayoutModal({
                 <div className="min-w-40">
                   <p
                     id="estimate-pdf-summary-title"
-                    className="text-xs font-semibold uppercase tracking-widest text-brand-accent-dark"
+                    className="typo-meta"
                   >
                     Votre PDF
                   </p>
@@ -432,21 +428,26 @@ export function EstimatePdfLayoutModal({
                 </div>
 
                 <dl className="grid min-w-0 flex-1 gap-4 text-sm sm:grid-cols-3">
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Contenu</dt>
-                    <dd className="mt-1 font-medium text-foreground">
-                      {describeVisibleContent(layout)}
-                      {layout.detailLevel === "lines" && configuration?.lineCount
-                        ? ` (${configuration.lineCount})`
-                        : ""}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Prix affichés</dt>
-                    <dd className="mt-1 font-medium text-foreground">
-                      {describeVisiblePrices(layout)}
-                    </dd>
-                  </div>
+                  {/* The chosen model says its content and prices itself; a personal layout has no model to say them. */}
+                  {activePreset ? null : (
+                    <>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">Contenu</dt>
+                        <dd className="mt-1 font-medium text-foreground">
+                          {describeVisibleContent(layout)}
+                          {layout.detailLevel === "lines" && configuration?.lineCount
+                            ? ` (${configuration.lineCount})`
+                            : ""}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">Prix affichés</dt>
+                        <dd className="mt-1 font-medium text-foreground">
+                          {describeVisiblePrices(layout)}
+                        </dd>
+                      </div>
+                    </>
+                  )}
                   <div>
                     <dt className="text-xs text-muted-foreground">Pages jointes</dt>
                     <dd className="mt-1 font-medium text-foreground">
@@ -532,7 +533,7 @@ export function EstimatePdfLayoutModal({
                       {termsRequired
                         ? "Obligatoire pour votre organisation. Version " + configuration?.terms.version + "."
                         : termsAvailable
-                          ? `${configuration?.terms.title ?? "CGV"}, version ${configuration?.terms.version ?? "-"}`
+                          ? `${configuration?.terms.title ?? "CGV"}, version ${configuration?.terms.version ?? "—"}`
                           : "Aucun modèle validé n’est configuré."}
                     </span>
                   </span>
@@ -540,19 +541,11 @@ export function EstimatePdfLayoutModal({
               </div>
             </fieldset>
 
-            <details className="rounded-control border border-border bg-surface">
-              <summary className="cursor-pointer rounded-control px-4 py-4 text-sm font-semibold text-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-                <span className="ml-1">Personnaliser le contenu et la présentation</span>
-                <Badge
-                  variant={activePreset ? "neutral" : "accent"}
-                  size="sm"
-                  className="ml-4 uppercase tracking-wide"
-                >
-                  {activePreset ? "Réglages du modèle" : "Personnalisé"}
-                </Badge>
-              </summary>
-
-              <div className="space-y-4 border-t border-border p-4">
+            <Disclosure
+              label="Personnaliser le contenu et la présentation"
+              count={activePreset ? "Réglages du modèle" : "Personnalisé"}
+            >
+              <div className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div className="grid gap-2">
                     <FieldLabel htmlFor="estimate-pdf-detail-level">Contenu visible</FieldLabel>
@@ -655,7 +648,7 @@ export function EstimatePdfLayoutModal({
                   </label>
                 </div>
               </div>
-            </details>
+            </Disclosure>
           </div>
         </div>
 
@@ -672,14 +665,14 @@ export function EstimatePdfLayoutModal({
           ) : null}
           <Button
             variant="outline"
-            size="lg"
+            size="md"
             onClick={() => onOpenChange(false)}
             disabled={isSubmitting}
           >
             Annuler
           </Button>
           <Button
-            size="lg"
+            size="md"
             onClick={() => void handleConfirm()}
             disabled={isLoadingConfiguration || (requiresDraftLock && !ownsDraftLock)}
             loading={isSubmitting}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { reclassifyAffaireDocument } from "@/app/dashboard/affaires/_actions/intake";
@@ -13,8 +14,9 @@ import {
 } from "@/lib/affaires/intake";
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import { downloadBlob } from "@/lib/browser-download";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { inspectPlanPage, openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
-import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
+import { accepted } from "@/lib/http/action-refusal";
 import type { SourcePdf } from "./PlanSheetAssembly";
 
 type Part = { file: File; category: AffaireIntakeDocumentKind; id?: string; classified?: boolean };
@@ -41,7 +43,7 @@ export function MixedPdfParts({
     try {
       await action();
     } catch (e) {
-      setMessage(actionErrorMessage(e, "Opération impossible."));
+      setMessage(userErrorMessage(e, "Opération impossible."));
     } finally {
       setBusy(false);
     }
@@ -140,7 +142,7 @@ export function MixedPdfParts({
       </Button>
       {data && (
         <>
-          <p>Les pages consécutives de même catégorie forment une pièce. Vérifiez les pages à classer.</p>
+          <p>Les pages voisines de même catégorie forment une pièce.</p>
           {categories.map((category, i) => (
             <label className="block" key={i}>
               Page {i + 1}
@@ -191,8 +193,7 @@ export function MixedPdfParts({
           )}
         </>
       )}
-      <details>
-        <summary>Reconstituer un PDF séparé</summary>
+      <Disclosure label="Reconstituer un PDF séparé">
         <label>
           Sélectionner toutes les pièces PDF
           <Input
@@ -224,7 +225,7 @@ export function MixedPdfParts({
             }}
           />
         </label>
-      </details>
+      </Disclosure>
       {message && <p role="status">{message}</p>}
     </section>
   );

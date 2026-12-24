@@ -26,7 +26,7 @@ import { generatePdf, pdfText, storedPdfBytes } from "./engine-v3-emission-suppo
 const options = { session: "army", tags: ["critical", "local", "site-cost"], timeout: 420_000 } as const;
 
 const saveSettled = (ui: Ui) =>
-  expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/, { timeout: 30_000 });
+  expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/, { timeout: 30_000 });
 
 armyTest("SC54101 a site cost replaces the catalogue base for one quote, keeps its source and leaves the catalogue reference price as it was",
   options, async ({ app, screen, browser, army }) => {

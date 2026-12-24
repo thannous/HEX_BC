@@ -34,7 +34,8 @@ export type PilotageAction =
 export type PilotageException = {
   id: string;
   title: string;
-  summary: string;
+  /** One sentence, left out when the title says it all. */
+  summary?: string;
   severity: PilotageExceptionSeverity;
   action: PilotageAction;
 };
@@ -68,9 +69,6 @@ export type AffairePilotageStructureMode =
     })
   | null;
 
-type ReadyToSendBlockingFlag =
-  NonNullable<AffaireHubFinishLineSummaryResult>["readyToSend"]["blockingFlags"][number];
-
 type SubmissionReadinessSnapshot =
   NonNullable<AffaireHubFinishLineSummaryResult["submissionReadiness"]>;
 
@@ -96,10 +94,6 @@ export function resolveSubmissionReadiness(
     stalePriceDays: readyToSend.stalePriceDays,
     errorMessage: readyToSend.errorMessage,
   };
-}
-
-export function isPdfFinishLineFlag(flag: ReadyToSendBlockingFlag) {
-  return flag.category === "pdf" || flag.key === "no_pdf_generated";
 }
 
 export function describeSubmissionCheck(flag: { key: string; count: number; label: string }) {
@@ -160,7 +154,7 @@ export function buildPilotageExceptions(input: {
       id: "intake-review",
       title: `Confirmer ${reviewDocumentsCount} pièce${reviewDocumentsCount > 1 ? "s" : ""} ambigu${reviewDocumentsCount > 1 ? "es" : "e"}`,
       summary:
-        "Classez les documents à revoir pour éviter de propager une mauvaise interpretation du dossier.",
+        "Classez les documents à revoir avant de poursuivre.",
       severity: "warning",
       action: {
         kind: "href",
@@ -175,7 +169,7 @@ export function buildPilotageExceptions(input: {
       id: "brief-confirm",
       title: "Confirmer le brief affaire",
       summary:
-        "Validez ou corrigez hypothèses, points de vigilance et manques avant les automations aval.",
+        "Relisez les hypothèses, les points de vigilance et les manques.",
       severity: "warning",
       action: {
         kind: "surface",
@@ -188,13 +182,13 @@ export function buildPilotageExceptions(input: {
   if (input.dpgfSource?.importStatus === "failed") {
     exceptions.push({
       id: "dpgf-import-failed",
-      title: "Corriger l'import du DPGF",
+      title: "Corriger l'import de la DPGF",
       summary:
-        "Le dernier import du DPGF a échoué. Reprenez cette étape avant de structurer le devis.",
+        "L’import de la DPGF a échoué. Relancez-le.",
       severity: "critical",
       action: {
         kind: "href",
-        label: "Voir le DPGF",
+        label: "Voir la DPGF",
         href: "#dpgf",
       },
     });
@@ -203,11 +197,11 @@ export function buildPilotageExceptions(input: {
       id: "dpgf-mapping-pending",
       title: "Finaliser la structure du devis",
       summary:
-        "Le DPGF est importé mais son mapping doit être validé avant de poursuivre le chiffrage.",
+        "Les colonnes de la DPGF restent à valider.",
       severity: "warning",
       action: {
         kind: "href",
-        label: "Vérifier le DPGF",
+        label: "Vérifier la DPGF",
         href: "#dpgf",
       },
     });
@@ -218,8 +212,7 @@ export function buildPilotageExceptions(input: {
     exceptions.push({
       id: "register-critical",
       title: `${count} point${count > 1 ? "s" : ""} critique${count > 1 ? "s" : ""} à arbitrer`,
-      summary:
-        "Traitez d'abord les points qui bloquent la lecture fiable du dossier ou la suite du chiffrage.",
+      summary: count > 1 ? "Ces points bloquent la suite du chiffrage." : "Ce point bloque la suite du chiffrage.",
       severity: "critical",
       action: {
         kind: "href",
@@ -243,8 +236,8 @@ export function buildPilotageExceptions(input: {
       id: "register-revalidation",
       title: `${count} revalidation${count > 1 ? "s" : ""} à relancer`,
       summary: revalidationStages
-        ? `Le dossier a change. Reprenez ${revalidationStages.toLowerCase()} avant la suite.`
-        : "Le dossier a change. Reprenez la revalidation ciblee avant la suite.",
+        ? `Le dossier a changé. À reprendre : ${revalidationStages.toLowerCase()}.`
+        : "Le dossier a changé. Reprenez les étapes concernées.",
       severity: criticalCount > 0 ? "critical" : "warning",
       action: {
         kind: "href",
@@ -265,8 +258,8 @@ export function buildPilotageExceptions(input: {
       title: `${count} clarification${count > 1 ? "s" : ""} client à porter`,
       summary:
         criticalCount > 0
-          ? "Un retour client reste attendu sur un point critique du dossier."
-          : "Le dossier reste actif, mais un retour client reste attendu pour la suite.",
+          ? "Réponse du client attendue sur un point critique."
+          : "Réponse du client attendue.",
       severity: criticalCount > 0 ? "critical" : "warning",
       action: {
         kind: "href",
@@ -282,9 +275,7 @@ export function buildPilotageExceptions(input: {
     const count = input.registerSummary?.openQuestionsCount ?? 0;
     exceptions.push({
       id: "register-open",
-      title: `${count} point${count > 1 ? "s" : ""} registre en attente`,
-      summary:
-        "Le registre concentre les hypothèses et clarifications encore ouvertes dans l'affaire.",
+      title: `${count} point${count > 1 ? "s" : ""} à traiter au registre`,
       severity: "warning",
       action: {
         kind: "href",
@@ -325,7 +316,7 @@ export function buildPilotageExceptions(input: {
       id: "takeoff-exceptions",
       title: `${count} écart${count > 1 ? "s" : ""} majeur${count > 1 ? "s" : ""} sur les métrés`,
       summary:
-        "Revoyez les preuves et les écarts avant d'appliquer les quantités dans le devis.",
+        "Revoyez les écarts avant d’appliquer les quantités.",
       severity: "critical",
       action: {
         kind: "href",
@@ -338,7 +329,7 @@ export function buildPilotageExceptions(input: {
       id: "takeoff-review-required",
       title: "Revoir l'analyse des plans",
       summary:
-        "Le backend signale qu'une revue reste requise avant d'exploiter les métrés dans le devis.",
+        "Une revue est requise avant d’utiliser les métrés dans le devis.",
       severity: "warning",
       action: {
         kind: "href",
@@ -356,7 +347,7 @@ export function buildPilotageExceptions(input: {
       id: "takeoff-launch",
       title: "Analyse des plans",
       summary:
-        "Les plans sont présents dans l'affaire. Consultez le suivi de leur analyse dans les métrés.",
+        "Consultez l’état de l’analyse dans Métrés.",
       severity: "info",
       action: {
         kind: "href",
@@ -371,7 +362,7 @@ export function buildPilotageExceptions(input: {
       id: "approval-rejected",
       title: "Corriger avant validation",
       summary:
-        "La direction a demande des ajustements avant de poursuivre la sortie du devis.",
+        "La direction a demandé des ajustements avant l’envoi.",
       severity: "warning",
       action: {
         kind: "href",

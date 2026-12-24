@@ -7,7 +7,7 @@ import { useEstimatePreferenceKey, useEstimatePreferenceStorage } from "@/hooks/
 export const gridViews = [
   { id: "compact", label: "Compacte", help: "Heures, type et coefficients sur une ligne." },
   { id: "essential", label: "Essentielle", help: "Les coefficients se règlent dans les détails de la ligne." },
-  { id: "detailed", label: "Détaillée", help: "Affiche toutes les colonnes de main-d’œuvre et les coefficients." },
+  { id: "detailed", label: "Détaillée", help: "Toutes les colonnes de main-d’œuvre et les coefficients" },
 ] as const;
 
 type View = typeof gridViews[number]["id"] | null;

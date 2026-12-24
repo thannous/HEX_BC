@@ -1,7 +1,8 @@
-import { Button } from "@/components/ui/button";
 import type { ReactNode } from "react";
 import { InfoPopover } from "@/components/ui/info-popover";
-import { cn } from "@/lib/utils";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import type { Metrics } from "@/lib/finance/metrics";
 import type {
   Credit,
@@ -70,22 +71,24 @@ export function date(day: string | null, full = false) {
   });
 }
 
-export type Help = { meaning: string; formula: string; detail?: string; source: string };
-export function Explain({ title, meaning, formula, detail, source }: Help & { title: string }) {
+export type Help = { meaning?: string; formula?: string; detail?: string; source?: string };
+export function Explain({ title, meaning, formula, detail, source, size }: Help & { title: string; size?: "sm" }) {
   return (
-    <InfoPopover title={title} label={"Comprendre · " + title}>
-      <p>{meaning}</p>
-      <p>
-        <b className="block font-medium text-foreground">Calcul</b>
-        {formula}
-      </p>
+    <InfoPopover size={size} title={title} label={"Comprendre · " + title}>
+      {meaning && <p>{meaning}</p>}
+      {formula && (
+        <p>
+          <b className="block font-medium text-foreground">Calcul</b>
+          {formula}
+        </p>
+      )}
       {detail && (
         <p className="tabular-nums">
           <b className="block font-medium text-foreground">Détail</b>
           {detail}
         </p>
       )}
-      <p className="border-t border-border pt-2 text-xs">Source · {source}</p>
+      {source && <p className="border-t border-border pt-2 text-xs">Source · {source}</p>}
     </InfoPopover>
   );
 }
@@ -100,53 +103,18 @@ export function Figure({
 }: {
   label: string;
   value: string;
-  note: string;
+  /** Only what the page does not already say. */
+  note?: string;
   help: Help;
   alert?: boolean;
   onClick?: () => void;
 }) {
-  return (
-    <div className="min-w-0 bg-surface px-2 pb-2 pt-2 sm:px-4 sm:pb-4">
-      <div className="flex items-center justify-between gap-1 text-sm text-muted-foreground">
-        <span>{label}</span>
-        <Explain title={label} {...help} />
-      </div>
-      <div
-        className={cn(
-          "mt-1 break-words text-xl sm:text-2xl font-medium tracking-heading tabular-nums",
-          value === "—" && "text-muted-foreground",
-        )}
-      >
-        {onClick ? (
-          <Button
-            variant="link"
-            type="button"
-            className="whitespace-normal text-xl sm:text-2xl font-medium text-foreground cursor-pointer rounded-control text-left hover:underline focus-visible:outline-ring"
-            onClick={onClick}
-            aria-label={label + " · " + value}
-          >
-            {value}
-          </Button>
-        ) : (
-          value
-        )}
-      </div>
-      <p className={cn("mt-1 text-xs sm:text-sm text-muted-foreground", alert && "text-danger")}>{note}</p>
-    </div>
-  );
+  const figure = { label, value, note, tone: alert ? ("danger" as const) : undefined, help: <Explain size="sm" title={label} {...help} /> };
+  return onClick ? <KeyFigure {...figure} onClick={onClick} /> : <KeyFigure {...figure} />;
 }
 
-export function Figures({ children, four }: { children: ReactNode; four?: boolean }) {
-  return (
-    <div
-      className={cn(
-        "grid overflow-hidden rounded-card border border-border bg-border gap-px",
-        four ? "min-[370px]:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3",
-      )}
-    >
-      {children}
-    </div>
-  );
+export function Figures({ children }: { children: ReactNode }) {
+  return <KeyFigureGrid framed>{children}</KeyFigureGrid>;
 }
 
 export function Panel({
@@ -161,44 +129,48 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className="min-w-0 rounded-card border border-border bg-surface p-4">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
-          <h2 className="typo-h2">{title}</h2>
-          {help && <Explain title={title} {...help} />}
-        </div>
-        {actions}
-      </div>
+    <RegisterCard
+      title={title}
+      actions={
+        help || actions ? (
+          <>
+            {help && <Explain title={title} {...help} />}
+            {actions}
+          </>
+        ) : undefined
+      }
+    >
       {children}
-    </section>
+    </RegisterCard>
   );
 }
 
-export function Table({ title, headers, children }: { title: string; headers: string[]; children: ReactNode }) {
+/** A column header; `figure` puts its amounts, rates and quantities on the right, with `data-figure` on their cells. */
+type Header = string | { label: string; figure: true } | { label: string; className: string };
+
+export function Table({ title, headers, children }: { title: string; headers: Header[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm tabular-nums">
-        <caption className="sr-only">{title}</caption>
+    // To the edges of its panel: the table brings its own inset.
+    <RegisterTableScroll label={title} className="-mx-6">
+      <table className="register-table">
         <thead>
           <tr>
-            {headers.map((text) => (
-              <th
-                key={text}
-                scope="col"
-                className="whitespace-nowrap border-b border-border py-2 pr-4 text-left font-medium text-muted-foreground last:pr-0"
-              >
-                {text}
-              </th>
-            ))}
+            {headers.map((header) => {
+              const label = typeof header === "string" ? header : header.label;
+              const figure = typeof header === "object" && "figure" in header ? true : undefined;
+              const className = typeof header === "object" && "className" in header ? header.className : undefined;
+              return (
+                <th key={label} scope="col" data-figure={figure} className={className}>
+                  {label}
+                </th>
+              );
+            })}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border [&_td]:py-2 [&_td]:pr-4 [&_td]:whitespace-nowrap [&_td:last-child]:pr-0 [&_th]:pr-4 [&_th]:text-left [&_th]:font-medium">
-          {children}
-        </tbody>
+        <tbody>{children}</tbody>
       </table>
-    </div>
+    </RegisterTableScroll>
   );
 }
 
 export const muted = "text-sm leading-relaxed text-muted-foreground";
-export const companySource = "Situation renseignée dans « Données entreprise ».";

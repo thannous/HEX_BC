@@ -30,6 +30,6 @@ export const TakeoffItemTable = dynamic(() =>
   import("@/components/takeoff/item-table/TakeoffItemTable").then(module => module.TakeoffItemTable)
 );
 
-export const ModelCheckButton = dynamic(() =>
-  import("@/components/takeoff/model-check/ModelCheckButton").then(module => module.ModelCheckButton)
+export const TakeoffMoreActions = dynamic(() =>
+  import("@/components/takeoff/TakeoffMoreActions").then(module => module.TakeoffMoreActions)
 );

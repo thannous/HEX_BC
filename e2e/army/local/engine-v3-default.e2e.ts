@@ -220,7 +220,7 @@ armyTest("V3S03 an admin sets the default sale coefficients and VAT rates of new
     await rates.fill("20 ; 10 ; 5,5");
     await reason.fill(changeReason);
     await screen.getByRole("button", "Enregistrer les réglages", { exact: true }).tap();
-    await expect(screen.getByText("Réglages enregistrés. Les coefficients valent pour les prochains devis, les taux de TVA dès le prochain gel d'un devis v3.", { exact: true }))
+    await expect(screen.getByText("Réglages enregistrés.", { exact: true }))
       .toBeVisible({ timeout: 30_000 });
     const stored = await policyDetails(owner);
     const expectedPolicy = {

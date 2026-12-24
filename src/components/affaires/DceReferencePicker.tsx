@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ChoiceChips } from "@/components/ui/chips";
 import {
   Dialog,
   DialogContent,
@@ -72,26 +73,16 @@ export function DceReferencePicker({
             {BASIS_TITLE} · V{version}
           </DialogTitle>
           <DialogDescription>
-            Cochez les pièces qui font foi pour le client. Vérifiez les indices et les dates sur les originaux. Le
-            tri du dossier et les précisions du devis restent inchangés.
+            Cochez les pièces qui font foi pour le client, après contrôle des indices et des dates.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap gap-2">
-          {(Object.keys(filters) as Filter[]).map((label) => (
-            <Button
-              type="button"
-              key={label}
-              size="sm"
-              aria-pressed={filter === label}
-              variant={filter === label ? "primary" : "outline"}
-              onClick={() => {
-                setFilter(label);
-                setQuery("");
-              }}
-            >
-              {label} ({filters[label].length})
-            </Button>
-          ))}
+          <ChoiceChips variant="filter" label="Afficher les pièces" value={filter}
+            options={(Object.keys(filters) as Filter[]).map((label) => ({ value: label, label, count: filters[label].length }))}
+            onValueChange={(label) => {
+              setFilter(label as Filter);
+              setQuery("");
+            }} />
           <Input
             type="search"
             className="min-w-40 flex-1"
@@ -108,7 +99,7 @@ export function DceReferencePicker({
                 <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 font-semibold">
                   <input
                     type="checkbox"
-                    className="mt-1"
+                    className="shrink-0"
                     checked={row.checked}
                     disabled={busy}
                     onChange={(event) => update(row, { checked: event.target.checked })}

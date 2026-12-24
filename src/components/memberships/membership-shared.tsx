@@ -46,10 +46,13 @@ export function MemberIdentity({
   fullName,
   email,
   isSelf,
+  isDefault = false,
 }: {
   fullName: string;
   email: string | null;
   isSelf: boolean;
+  /** The organisation the person opens on: said on their own row, the only one they can change. */
+  isDefault?: boolean;
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -60,8 +63,13 @@ export function MemberIdentity({
             Vous
           </Badge>
         ) : null}
+        {isDefault ? (
+          <Badge variant="neutral" size="sm">
+            Par défaut
+          </Badge>
+        ) : null}
       </span>
-      {email ? <span className="break-all text-xs text-muted-foreground">{email}</span> : null}
+      {email && email !== fullName ? <span className="break-all text-xs text-muted-foreground">{email}</span> : null}
     </div>
   );
 }

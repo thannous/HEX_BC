@@ -38,7 +38,7 @@ describe("ItemTemplateFamilies", () => {
     expect(details).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("textbox", { name: "Synonymes du poste cu-22" })).toHaveValue("Cuivre 22");
     expect(screen.getByRole("textbox", { name: "Réseau du poste cu-22" })).toHaveValue("EF");
-    expect(within(screen.getByRole("region", { name: "Appareils" })).getByText("Aucun poste : ajoutez le premier ci-dessous.")).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Appareils" })).getByText("Aucun poste")).toBeVisible();
   });
 
   it("shows a line's discriminants as chips under its designation, read with the row, and none when it has none", () => {
@@ -70,6 +70,26 @@ describe("ItemTemplateFamilies", () => {
     expect(within(second).getByText("DN25").closest("p")).toHaveTextContent("Discriminants : DN25, Périmètre Logements");
     expect(within(second).queryByText("Réseau EF")).toBeNull();
     expect(within(screen.getByRole("row", { name: "Poste vanne" })).queryByText(/^Discriminants :/)).toBeNull();
+  });
+
+  it("shows as a chip only what the designation does not say, and reads them all with the row", () => {
+    const line = (id: string, label: string, qualifiers: object) =>
+      ({ id, label, expectedUnit: "m", measurementBasis: null, qualifiers, synonyms: [] });
+    const template = { title: "Essai", families: [{ id: "reseaux", title: "Réseaux", lines: [
+      line("dit", "Distribution eau froide multicouche Ø 20 mm", { network: "EF", material: "Multicouche", diameter: "Ø 20 mm", scope: "Logements" }),
+      line("autre", "Tube Ø 200, ép. 2 mm", { network: "EP", diameter: "Ø 20" }),
+      line("bouclage", "Bouclage ECS", { network: "ECS" }),
+    ] }] } as unknown as ItemTemplateDefinition;
+    render(<ItemTemplateFamilies definition={template} setDefinition={() => undefined} />);
+    const chips = (id: string) => within(screen.getByRole("row", { name: `Poste ${id}` }));
+    expect(chips("dit").getByText("Périmètre Logements")).toBeVisible();
+    for (const text of ["Réseau EF", "Matériau Multicouche", "Ø 20 mm"]) expect(chips("dit").queryByText(text)).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Désignation du poste dit" }))
+      .toHaveAccessibleDescription("Discriminants : Réseau EF, Matériau Multicouche, Ø 20 mm, Périmètre Logements");
+    // Near words are not the same: another diameter, an abbreviation, a loop named by two networks.
+    expect(chips("autre").getByText("Réseau EP")).toBeVisible();
+    expect(chips("autre").getByText("Ø 20")).toBeVisible();
+    expect(chips("bouclage").getByText("Réseau ECS")).toBeVisible();
   });
 
   it("names the synonyms in their column, and opens the line's discriminants and synonyms from it", () => {

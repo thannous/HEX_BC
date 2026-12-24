@@ -5,7 +5,7 @@
 .review-register {
   container-type: inline-size;
   display: grid;
-  gap: var(--space-6);
+  gap: var(--page-gap);
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
@@ -172,23 +172,6 @@
 /* A column, so the decisions sit at the foot of every card of a line. */
 .review-item-card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); }
 
-/* Quiet filter chips: the pressed one on sand, the others text. */
-.review-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
-.review-filters > button {
-  min-height: 32px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-tag);
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  cursor: pointer;
-}
-.review-filters > button:hover { color: var(--foreground); }
-.review-filters > button[aria-pressed="true"] { background: var(--brand-sand); color: var(--foreground); }
-.review-filters > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-
 /* The validation table fits its card: the designation (with its proof under it) and the signals share the room the
    quantity and the actions leave, and their texts end in an ellipsis, so nothing runs under the actions kept in view. */
 .review-validation-table tbody :is(th, td) { padding-block: var(--space-1); }
@@ -198,14 +181,6 @@
 .review-cell-signals > .review-state > :not([data-slot="one-line"]) { flex-shrink: 0; }
 .review-proof-line { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
 .review-row-actions { display: flex; justify-content: flex-end; gap: var(--space-1); }
-
-/* The confidence card: its reading and its figures side by side from 64rem, stacked below. */
-.review-confidence-reading,
-.review-confidence-figures { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-@media (width >= 64rem) {
-  .review-confidence { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22.5rem); gap: var(--space-8); }
-  .review-confidence-figures { padding-top: var(--space-2); }
-}
 
 /* On a phone the kept-in-view actions would cover the designation itself: the row reads first, its actions follow
    at the end of the scroll. */

@@ -3,14 +3,25 @@
 import { notifyCodeChange, observeCodeChanges } from "@/components/code-changes";
 import { useEffect, useState, useTransition } from "react";
 import {
-  ArrowRight, CalendarDays, Check, Copy, FileCheck2, Files, FileText, Hash, Info,
-  ClipboardList, FileMinus2, LockKeyhole, PackageCheck, Pencil, ReceiptText, Send, ShoppingCart, Tags, Truck,
+  Check, ClipboardList, Copy, FileMinus2, FileText, ReceiptText, ShoppingCart, Truck,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
+import { FilterRow, FilterSearch } from "@/components/TableFilterBar";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CellInput } from "@/components/ui/cell-input";
+import { ChoiceChips } from "@/components/ui/chips";
+import { Disclosure } from "@/components/ui/disclosure";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { NotFilled } from "@/components/ui/not-filled";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { financeKinds, financeSeries, type FinanceSeries } from "@/lib/finance/numbering";
 import { readNamingSettings, saveNaming } from "./actions";
 import {
@@ -26,29 +37,24 @@ const financeIcons = { FAC: ReceiptText, SIT: ClipboardList, AVO: FileMinus2 };
 const upcoming = [
   { title: "Bon de livraison", icon: Truck },
 ];
-const tabs = [
-  { title: "Documents", icon: Files },
-  { title: "Code entreprise", icon: Tags },
-  { title: "Numérotation", icon: Hash },
-];
+const tabs = { documents: "Documents", codes: "Codes", numbering: "Numérotation" };
+type Tab = keyof typeof tabs;
 
+/** The life of a document on one line; the step that gives the number stands out. */
 function Steps({ kind }: { kind: DocumentKind }) {
   const order = kind === "order";
   const steps = order
     ? ["Brouillon", "Validation interne", "Envoyer", "Confirmation de commande", "Réceptionnée"]
     : ["Préparation", "Création de l’affaire", "Envoyer", "Réponse client"];
-  const symbols = [Pencil, LockKeyhole, Send, FileCheck2, PackageCheck];
   return <section className={styles.block}>
     <h3>Attribution du numéro</h3>
-    <ol className={styles.steps}>
-      {steps.map((step, index) => {
-        const Icon = symbols[index];
-        return <li key={step}><span><Icon aria-hidden="true" size={17} /></span>{step}</li>;
-      })}
+    <ol className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-sm text-muted-foreground">
+      {steps.map((step, index) => <li key={step} className={cn("not-last:after:ps-2 not-last:after:font-normal not-last:after:text-subtle-foreground not-last:after:content-['›']",
+        index === 1 && "font-semibold text-foreground")}>{step}</li>)}
     </ol>
-    <p className={styles.note}><Info size={16} aria-hidden="true" />
+    <p className="mt-2 text-xs text-muted-foreground">
       {order ? "La validation interne fige le numéro et autorise l’envoi au fournisseur."
-        : kind === "amendment" ? "Créez une affaire distincte pour chaque avenant afin de lui attribuer son propre numéro DEV."
+        : kind === "amendment" ? "Une affaire distincte par avenant lui donne son propre numéro."
           : "Les versions successives d’un devis conservent le même numéro."}
     </p>
   </section>;
@@ -63,7 +69,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
     options: naming.options ?? defaults, codes: naming.codes,
   }));
   const [draft, setDraft] = useState(saved);
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState<Tab>("documents");
   const [kind, setKind] = useState<DocumentKind>("order");
   const [series, setSeries] = useState<FinanceSeries | null>(null);
   const example = series && numberPreview(series, draft, naming.month, naming.counters);
@@ -93,12 +99,11 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
   }, [tenantId, pending, draft, saved]);
   const [month, setMonth] = useState(naming.month);
   const nextJanuary = String(Number(naming.month.slice(0, 2)) + 1).padStart(2, "0").slice(-2) + "01";
-  const { parts, filename, remaining, maxLength } = preview(kind, draft, naming.month, naming.counters);
+  const { parts, filename, remaining } = preview(kind, draft, naming.month, naming.counters);
   const family = kind === "amendment" ? "quote" : kind;
-  const Icon = icons[family];
   const fields = draft.options[kind];
   const rules = draft.options.codeRules ?? { ...defaultRules, automatic: !saved.revision };
-  const { counts, suggestions } = tab === 1 ? codeSuggestions(entities, group, draft.codes, rules, saved.codes)
+  const { counts, suggestions } = tab === "codes" ? codeSuggestions(entities, group, draft.codes, rules, saved.codes)
     : { counts: new Map<string, number>(), suggestions: new Map<string, string>() };
   function editRules(change: Partial<typeof defaultRules>) {
     const updated = { ...rules, ...change };
@@ -116,7 +121,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
   }
   function save() {
     if (!/^[A-Z0-9]{1,5}$/.test(draft.issuer)) {
-      setTab(1);
+      setTab("codes");
       setError("Saisissez un code entreprise de 1 à 5 lettres ou chiffres.");
       return;
     }
@@ -136,7 +141,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
           : seen.has(unique) ? "Le code " + code + " est en double dans " + groups[type] + "."
           : "Choisissez un code valide pour " + name + ". FG est réservé aux frais généraux.");
         setGroup(type);
-        setTab(1);
+        setTab("codes");
         setSearch("");
         setLimit(entities.length);
         return;
@@ -163,274 +168,259 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
     });
   }
 
-  const issuerField = (
-    <div>
-      <label htmlFor="issuer">Code entreprise</label>
-      <Input className="my-2 font-mono" id="issuer" name="issuer" maxLength={5} value={draft.issuer}
-        aria-describedby="issuer-hint" autoComplete="off" spellCheck={false} autoCorrect="off"
-        onChange={event => edit({ issuer: event.target.value.toUpperCase() })} />
-      <p id="issuer-hint" className="text-xs text-muted-foreground">{company} · 1 à 5 lettres ou chiffres</p>
-    </div>
-  );
+  const nextNumbers = [
+    ...kinds.map(key => ({ key, title: key === "quote" ? "Devis ou avenant" : "Bon de commande",
+      note: null,
+      ...preview(key, draft, month, month === naming.month ? naming.counters : {}) })),
+    ...financeKinds.map(key => ({ key, title: financeSeries[key].title, note: "Suivi interne",
+      ...numberPreview(key, draft, month, month === naming.month ? naming.counters : {}) })),
+  ];
 
   return <form className={styles.root} onSubmit={event => { event.preventDefault(); save(); }}>
     <PageHeader title="Nomenclature" breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }, { label: "Nomenclature" }]}
-      description="Références et noms de fichiers des documents de l’entreprise."
       actions={<>
-        {draft !== saved && <Button variant="ghost" type="button" disabled={pending}
+        {draft !== saved && <Button variant="outline" type="button" disabled={pending}
           onClick={() => { setDraft(saved); setMessage(""); setError(""); }}>Annuler</Button>}
-        <Button type="submit" size="lg" loading={pending} disabled={pending || (draft === saved && !!saved.revision)}>
-          <Check aria-hidden="true" />Enregistrer
-        </Button>
+        <Button type="submit" loading={pending} disabled={pending || (draft === saved && !!saved.revision)}
+          leftIcon={<Check aria-hidden="true" />}>Enregistrer</Button>
       </>} />
-    {error && <p role="alert" className="mb-4 text-danger">{error}</p>}
-    <p role="status" className="text-success">{message}</p>
-    {!saved.revision && <p className="mb-4 text-sm text-muted-foreground">
-      Le premier enregistrement active la série DEV pour les nouvelles affaires et la validation interne des bons avant envoi, ainsi que les numéros de suivi SIT, FAC et AVO dans Finance.
-    </p>}
+    {error ? <Alert variant="danger" className="mb-4">{error}</Alert>
+      : message ? <Alert variant="success" className="mb-4">{message}</Alert>
+        : !saved.revision ? <Alert variant="info" className="mb-4">
+          Le premier enregistrement active la série DEV des nouvelles affaires, les séries SIT, FAC et AVO, et la validation interne des bons avant envoi.
+        </Alert> : null}
     <fieldset disabled={pending} className="min-w-0">
       <legend className="sr-only">Réglages de nomenclature de {company}</legend>
-      <nav className={styles.tabs} aria-label="Nomenclature">
-        {tabs.map(({ title, icon: Symbol }, index) => <Button variant="ghost" key={title} type="button" aria-pressed={tab === index}
-          onClick={() => setTab(index)}><Symbol size={17} aria-hidden="true" />{title}</Button>)}
-      </nav>
-      {tab === 0 && <div className={styles.split}>
-        <aside className="grid gap-4">
-          <div className={styles.types} role="group" aria-label="Type de document">
-            <p className={styles.caption}>Type de document</p>
-            {kinds.map(key => {
-              const TypeIcon = icons[key];
-              return <Button variant="ghost" key={key} type="button" aria-pressed={!series && key === family} onClick={() => { setSeries(null); setKind(key); }}>
-                <TypeIcon size={18} aria-hidden="true" />{documentLabels[key]}<code>{key === "order" ? "COM" : "DEV"}</code>
-              </Button>;
-            })}
-            {financeKinds.map(key => {
-              const Symbol = financeIcons[key];
-              return <Button key={key} type="button" variant="ghost" aria-pressed={series === key} onClick={() => setSeries(key)}>
-                <Symbol aria-hidden="true" size={18}/>{financeSeries[key].title}<code>{key}</code>
-              </Button>;
-            })}
-            <p className={styles.caption}>À venir</p>
-            {upcoming.map(({ title, icon: TypeIcon }) => (
-              <Button key={title} variant="ghost" type="button" disabled>
-                <TypeIcon size={18} aria-hidden="true" />{title}
-              </Button>
-            ))}
-          </div>
-          <div className={styles.panel}>
-            {issuerField}
-            <Button type="button" className="mt-2" variant="link" onClick={() => setTab(1)}>
-              Gérer les codes <ArrowRight aria-hidden="true" />
-            </Button>
-          </div>
-        </aside>
-        {series && example ? <section className={styles.card}>
-          <div className={styles.block}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2>{financeSeries[series].title}</h2>
-              <Button type="button" variant="link" onClick={()=>setTab(2)}>Compteur annuel</Button>
+      <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="gap-4">
+        <div className="border-b border-border">
+          <TabsList variant="line" aria-label="Nomenclature">
+            {(Object.keys(tabs) as Tab[]).map(key => <TabsTrigger key={key} value={key}>{tabs[key]}</TabsTrigger>)}
+          </TabsList>
+        </div>
+        <TabsContent value="documents" className={styles.split}>
+          <aside className="grid min-w-0 gap-4">
+            <div className={styles.types} role="group" aria-label="Type de document">
+              <p className="typo-meta">Type de document</p>
+              {kinds.map(key => {
+                const TypeIcon = icons[key];
+                return <Button variant="ghost" key={key} type="button" aria-pressed={!series && key === family} onClick={() => { setSeries(null); setKind(key); }}>
+                  <TypeIcon size={18} aria-hidden="true" />{documentLabels[key]}<code>{key === "order" ? "COM" : "DEV"}</code>
+                </Button>;
+              })}
+              {financeKinds.map(key => {
+                const Symbol = financeIcons[key];
+                return <Button key={key} type="button" variant="ghost" aria-pressed={series === key} onClick={() => setSeries(key)}>
+                  <Symbol aria-hidden="true" size={18}/>{financeSeries[key].title}<code>{key}</code>
+                </Button>;
+              })}
+              <p className="typo-meta">À venir</p>
+              {upcoming.map(({ title, icon: TypeIcon }) => (
+                <Button key={title} variant="ghost" type="button" disabled>
+                  <TypeIcon size={18} aria-hidden="true" />{title}
+                </Button>
+              ))}
             </div>
-            <p className="mt-4 text-sm">{financeSeries[series].rule}</p>
-          </div>
-          <div className={styles.block}>
-            <p className={styles.caption}>Aperçu du numéro de suivi interne</p>
-            <code className="my-4 block text-lg">{example.remaining ? example.parts.join("-") : "Série épuisée"}</code>
-            <p className="text-sm text-muted-foreground">Code entreprise · série · année et mois · compteur annuel. Cet aperçu ne réserve aucun numéro.</p>
-          </div>
-          <div className={styles.block}>
-            <h3>Dans Finance</h3>
-            <p className="mt-2 text-sm">La référence d’origine reste visible. Les codes de l’affaire et du client sont repris si la pièce est rattachée. Les anciennes pièces conservent leurs références.</p>
-            <p className="mt-2 text-sm text-muted-foreground">Ce suivi ne produit aucun document comptable et ne déclenche aucun envoi.</p>
-          </div>
-        </section> : <div className={styles.card}>
-          <div className={styles.block}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2><Icon size={22} aria-hidden="true" />{documentLabels[family]}</h2>
-              <Button type="button" variant="link" onClick={() => setTab(2)}><CalendarDays aria-hidden="true" /> Compteur annuel</Button>
-            </div>
-            {family === "quote" && (
-              <div role="group" aria-label="Réglages du devis" className="mt-4 flex flex-wrap gap-1">
-                {(["quote", "amendment"] as const).map(key => (
-                  <Button key={key} type="button" variant={kind === key ? "accent" : "ghost"}
-                    aria-pressed={kind === key} onClick={() => setKind(key)}>
-                    {key === "quote" ? "Devis initial" : "Avenant"}
-                  </Button>
-                ))}
-              </div>
-            )}
-            <div className={styles.preview}>
-              <p className={styles.caption}>Exemple de référence officielle</p>
-              <div className={styles.parts}>
-                {parts.map((part, index) => <div key={index}><b>{part}</b>
-                  <span>{["Émetteur", "Nature", "Année et mois", "Compteur"][index]}</span></div>)}
-              </div>
-              <p className="mx-4 mb-4 text-center text-xs">
-                {remaining ? <>Référence de {parts.join("-").length} caractères · {maxLength} maximum {draft.issuer ? "avec ce code" : ""}</>
-                  : <>Série {parts[1]} épuisée pour cette année</>}
-                <br />Compteur de 1 à 5 chiffres · {numbers.format(remaining)} sur {numbers.format(annualCapacity)} disponibles
+            {/* Once filled, the code reads in the reference beside and is edited under « Codes ». */}
+            {!draft.issuer && <div className={styles.panel}>
+              <p className="typo-meta">Code entreprise</p>
+              <p className="flex items-center justify-between gap-4">
+                <NotFilled />
+                <Button type="button" variant="link" className="pointer-coarse:min-h-11" onClick={() => setTab("codes")}>Saisir le code</Button>
               </p>
-              {remaining > 0 && <div className={styles.file}>
-                <FileText size={17} aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <code>{filename}</code>
-                  <p className="mt-1 text-xs">Exemple de {filename.length} caractères · 80 conseillés au maximum, .pdf inclus</p>
+            </div>}
+          </aside>
+          {series && example ? <section className={styles.card}>
+            <div className={styles.block}>
+              <h2>{financeSeries[series].title}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{financeSeries[series].rule}</p>
+              <div className={styles.preview}>
+                <p className="typo-meta">Aperçu du numéro de suivi interne</p>
+                <code className="my-2 block text-lg">{example.remaining ? example.parts.join("-") : "Série épuisée"}</code>
+              </div>
+            </div>
+            <div className={styles.block}>
+              <h3>Dans Finance</h3>
+              <p className="mt-2 text-sm">Les anciennes pièces gardent leur référence.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Ce suivi ne produit aucun document comptable et ne déclenche aucun envoi.</p>
+            </div>
+          </section> : <div className={styles.card}>
+            <div className={styles.block}>
+              <h2>{documentLabels[family]}</h2>
+              {family === "quote" && <ChoiceChips label="Réglages du devis" size="compact" className="mt-4" value={kind}
+                options={[{ value: "quote", label: "Devis initial" }, { value: "amendment", label: "Avenant" }]}
+                onValueChange={value => setKind(value as DocumentKind)} />}
+              <div className={styles.preview}>
+                <p className="typo-meta">Exemple de référence officielle</p>
+                <div className={styles.parts}>
+                  {parts.map((part, index) => <div key={index}><b>{part}</b>
+                    <span>{["Émetteur", "Nature", "Année et mois", "Compteur"][index]}</span></div>)}
                 </div>
-                <Button type="button" variant="ghost" size="icon" aria-label="Copier le nom du fichier" onClick={async () => {
-                  try { await navigator.clipboard.writeText(filename); setMessage("Nom du fichier copié."); }
-                  catch { setError("Copie indisponible. Sélectionnez le nom du fichier pour le copier."); }
-                }}><Copy aria-hidden="true" /></Button>
-              </div>}
+                {remaining > 0 ? <div className={styles.file}>
+                  <div className="min-w-0 flex-1">
+                    <code>{filename}</code>
+                    <p className="mt-1 text-muted-foreground">{filename.length} caractères, 80 conseillés au plus</p>
+                  </div>
+                  <Button type="button" variant="ghost" size="icon" aria-label="Copier le nom du fichier" onClick={async () => {
+                    try { await navigator.clipboard.writeText(filename); setMessage("Nom du fichier copié."); }
+                    catch { setError("Copie indisponible. Sélectionnez le nom du fichier pour le copier."); }
+                  }}><Copy aria-hidden="true" /></Button>
+                </div> : <p className="text-sm font-medium text-danger">Série {parts[1]} épuisée pour cette année</p>}
+              </div>
             </div>
+            <fieldset className={styles.block}>
+              <legend className="float-left w-full font-semibold">Champs du nom de fichier</legend>
+              <div className={styles.choices}>
+                <label><input type="checkbox" checked disabled />Affaire</label>
+                {(["recipient", "subject", "version"] as const).map(key => kind === "order" && key === "version" ? null :
+                  <label key={key}><input type="checkbox" name={key} checked={fields[key]} onChange={event =>
+                    edit({ options: { ...draft.options, [kind]: { ...fields, [key]: event.target.checked } } })} />
+                    {key === "recipient" ? (kind === "order" ? "Fournisseur" : "Client") : key === "subject" ? "Objet" : "Version"}
+                  </label>)}
+                {kind === "amendment" && <label><input type="checkbox" checked disabled />N° d’avenant</label>}
+              </div>
+            </fieldset>
+            {kind === "amendment" && <section className={styles.block}>
+              <h3>Identifier un avenant</h3>
+              <p className="mt-1 mb-4 text-sm text-muted-foreground">
+                À choisir avant le premier PDF. Effacez le rang pour revenir à un devis.
+              </p>
+              <label htmlFor="amendment-project">Affaire de la série DEV</label>
+              <NativeSelect id="amendment-project" value={projectId} onChange={event => setProjectId(event.target.value)}
+                wrapperClassName="my-2">
+                <option value="">Choisir une affaire</option>
+                {entities.filter(e => e.kind === "project" && e.estimate_reference?.includes("-DEV-")).map(e =>
+                  <option key={e.id} value={e.id}>
+                    {e.estimate_reference} · {e.name}{draft.amendments[e.id] ? " · AVT_" + draft.amendments[e.id] : ""}
+                  </option>)}
+              </NativeSelect>
+              {projectId && <>
+                <label htmlFor="amendment-position">N° d’avenant</label>
+                <Input type="number" id="amendment-position" min={1} max={9999} step={1} value={draft.amendments[projectId] || ""}
+                  onChange={event => edit({ amendments: { ...draft.amendments, [projectId]: Number(event.target.value) } })} />
+              </>}
+            </section>}
+            <Steps kind={kind} />
+          </div>}
+        </TabsContent>
+        <TabsContent value="codes" className="grid min-w-0 gap-4">
+          <div className={styles.panel}>
+            <label htmlFor="issuer" className="block">Code entreprise</label>
+            <Input className="my-2 max-w-48 font-mono" id="issuer" name="issuer" maxLength={5} value={draft.issuer}
+              aria-describedby="issuer-hint" autoComplete="off" spellCheck={false} autoCorrect="off"
+              onChange={event => edit({ issuer: event.target.value.toUpperCase() })} />
+            <p id="issuer-hint" className="text-xs text-muted-foreground">{company} · 1 à 5 lettres ou chiffres</p>
+            <p className="mt-1 text-xs text-muted-foreground">Début des nouvelles références. Les numéros déjà attribués ne changent pas.</p>
           </div>
-          <fieldset className={styles.block}>
-            <legend className="float-left w-full font-semibold">Champs du nom de fichier</legend>
-            <div className={styles.choices}>
-              <label><input type="checkbox" checked disabled />Affaire</label>
-              {(["recipient", "subject", "version"] as const).map(key => kind === "order" && key === "version" ? null :
-                <label key={key}><input type="checkbox" name={key} checked={fields[key]} onChange={event =>
-                  edit({ options: { ...draft.options, [kind]: { ...fields, [key]: event.target.checked } } })} />
-                  {key === "recipient" ? (kind === "order" ? "Fournisseur" : "Client") : key === "subject" ? "Objet" : "Version"}
-                </label>)}
-              {kind === "amendment" && <label><input type="checkbox" checked disabled />N° d’avenant</label>}
+          <RegisterCard flush title="Codes abrégés">
+            <div role="group" aria-labelledby="code-rules" className="border-t border-border-subtle px-6 py-4 text-sm">
+              <div className="flex items-center gap-1">
+                <h3 id="code-rules">Règles communes aux trois catégories</h3>
+                <InfoPopover size="sm" label="Règles des codes" title="Règles des codes">
+                  Pour une affaire, la référence passe avant le nom. Chaque code est unique dans sa catégorie ; en cas de
+                  doublon, la suggestion ajoute un numéro. Sans code, le fichier prend les 10 premiers caractères de la
+                  référence ou du nom.
+                </InfoPopover>
+              </div>
+              <div className="mt-2 flex flex-wrap items-start gap-x-8 gap-y-4">
+                <label>Longueur visée
+                  <NativeSelect size="sm" value={rules.target} onChange={event => editRules({ target: Number(event.target.value) })}>
+                    {Array.from({ length: rules.maximum - 2 }, (_, index) => <option key={index} value={index+3}>{index+3} caractères</option>)}
+                  </NativeSelect>
+                </label>
+                <label>Longueur maximale
+                  <NativeSelect size="sm" value={rules.maximum} onChange={event => editRules({ maximum: Number(event.target.value) })}>
+                    {Array.from({ length: 8 }, (_, index) => <option key={index} value={index+3}>{index+3} caractères</option>)}
+                  </NativeSelect>
+                </label>
+                <div className={styles.rules}>
+                  <label>
+                    <input type="checkbox" checked={rules.preferFull !== false} onChange={event => editRules({ preferFull: event.target.checked })} />
+                    Garder le nom ou la référence en entier si la longueur le permet
+                  </label>
+                  <label>
+                    <input type="checkbox" checked={rules.ignoreLegal !== false} onChange={event => editRules({ ignoreLegal: event.target.checked })} />
+                    Ignorer les formes juridiques (SAS, SARL, SCI…)
+                  </label>
+                  <label>
+                    <input type="checkbox" checked={rules.automatic} onChange={event => editRules({ automatic: event.target.checked })} />
+                    Attribuer automatiquement un code à la création
+                  </label>
+                </div>
+              </div>
+              <p className="mt-4 text-xs text-muted-foreground">Majuscules, chiffres et tirets. FG est réservé aux frais généraux.</p>
             </div>
-          </fieldset>
-          {kind === "amendment" && <section className={styles.block}>
-            <h3>Identifier un avenant</h3>
-            <p className="my-4 text-sm text-muted-foreground">
-              Choisissez le devis dédié à l’avenant avant son premier PDF. Effacez le rang pour le reclasser en devis.
+            <div className="border-t border-border-subtle" />
+            <FilterRow label="Filtres des codes">
+              <FilterSearch placeholder="Rechercher une fiche (nom, référence, code)" value={search}
+                onChange={value => { setSearch(value); setLimit(40); }} />
+              <ChoiceChips variant="filter" label="Catégorie" value={group}
+                options={(Object.keys(groups) as Entity["kind"][]).map(key => ({ value: key, label: groups[key] }))}
+                onValueChange={value => { setGroup(value as Entity["kind"]); setLimit(40); setSearch(""); }} />
+            </FilterRow>
+            {matches.length ? <RegisterTableScroll label="Codes abrégés">
+              <table className="register-table [--register-table-edge:var(--space-6)]" data-register="atelier">
+                <thead><tr>
+                  <th scope="col">Nom</th><th scope="col">Code court</th><th scope="col">Suggestion</th>
+                  <th scope="col"><span className="sr-only">Action</span></th>
+                </tr></thead>
+                <tbody>
+                  {matches.slice(0, limit).map(entity => {
+                    const key = group + ":" + entity.id;
+                    const suggestion = suggestions.get(key) ?? "";
+                    const value = draft.codes[key] ?? "";
+                    const duplicate = (counts.get(value) ?? 0) > 1;
+                    const changeCode = (code: string) => edit({ codes: { ...draft.codes, [key]: code.toUpperCase() } });
+                    return <tr key={key}>
+                      <th scope="row" className="w-full max-w-0 min-w-48 pr-4">
+                        <label htmlFor={key} className="block truncate" title={[entity.name, entity.reference].filter(Boolean).join(" · ")}>{entity.name}
+                          {entity.reference && <span className="ps-2 text-muted-foreground">{entity.reference}</span>}
+                        </label>
+                      </th>
+                      <td className="min-w-36">
+                        <CellInput id={key} name={key} maxLength={rules.maximum} value={value} aria-invalid={duplicate || undefined} autoComplete="off"
+                          aria-describedby={duplicate ? key + "-duplicate" : undefined}
+                          spellCheck={false} autoCorrect="off" className="font-mono" onChange={e => changeCode(e.target.value)} />
+                        {duplicate && <span id={key + "-duplicate"} className="block pb-1 text-xs text-danger">Code déjà utilisé</span>}
+                      </td>
+                      <td className="min-w-28 font-mono">{suggestion ? value !== suggestion && suggestion
+                        : !value && <span className="font-sans text-muted-foreground">À saisir</span>}</td>
+                      <td className="min-w-28 text-end">{suggestion && value !== suggestion ? <Button type="button" variant="outline" size="xs"
+                        aria-label={"Appliquer la suggestion pour " + entity.name} onClick={() => changeCode(suggestion)}>Appliquer</Button> : null}</td>
+                    </tr>;
+                  })}
+                </tbody>
+              </table>
+            </RegisterTableScroll> : <EmptyState variant="plain" title="Aucune fiche trouvée" />}
+            {limit < matches.length && <div className="border-t border-border-subtle px-6 py-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setLimit(limit + 40)}>Afficher la suite</Button>
+            </div>}
+          </RegisterCard>
+        </TabsContent>
+        <TabsContent value="numbering">
+          <RegisterCard flush title="Numérotation annuelle" actions={
+            <ChoiceChips label="Mois de l’aperçu" size="compact" value={month} onValueChange={setMonth}
+              options={[{ value: naming.month, label: "Ce mois" }, { value: nextJanuary, label: "Simuler janvier prochain" }]} />}>
+            <p className="px-6 pb-4 text-sm text-muted-foreground">
+              {numbers.format(annualCapacity)} numéros par série et par an ; le compteur repart à 1 le 1er janvier.
             </p>
-            <label htmlFor="amendment-project">Affaire de la série DEV</label>
-            <NativeSelect id="amendment-project" value={projectId} onChange={event => setProjectId(event.target.value)}
-              wrapperClassName="my-2">
-              <option value="">Choisir une affaire</option>
-              {entities.filter(e => e.kind === "project" && e.estimate_reference?.includes("-DEV-")).map(e =>
-                <option key={e.id} value={e.id}>
-                  {e.estimate_reference} · {e.name}{draft.amendments[e.id] ? " · AVT_" + draft.amendments[e.id] : ""}
-                </option>)}
-            </NativeSelect>
-            {projectId && <>
-              <label htmlFor="amendment-position">N° d’avenant</label>
-              <Input type="number" id="amendment-position" min={1} max={9999} step={1} value={draft.amendments[projectId] || ""}
-                onChange={event => edit({ amendments: { ...draft.amendments, [projectId]: Number(event.target.value) } })} />
-            </>}
-          </section>}
-          <Steps kind={kind} />
-        </div>}
-      </div>}
-      {tab === 1 && <div className="grid gap-4">
-        <div className={styles.panel}>
-          <div className="flex flex-wrap items-center gap-4">
-            {issuerField}
-            <p className="max-w-md text-sm text-muted-foreground">
-              Ce code apparaît au début des nouvelles références de devis et de bons de commande.
-              Les numéros déjà attribués restent inchangés.
-            </p>
-          </div>
-        </div>
-        <section className={styles.panel}>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <h2>Codes abrégés</h2>
-            <div className="flex flex-wrap gap-1">
-              {(Object.keys(groups) as Entity["kind"][]).map(key => <Button key={key} type="button"
-                variant={group === key ? "accent" : "ghost"} aria-pressed={group === key}
-                onClick={() => { setGroup(key); setLimit(40); setSearch(""); }}>{groups[key]}</Button>)}
-            </div>
-          </div>
-          <fieldset className="my-4 rounded-control border border-border p-4">
-            <legend className="px-2 text-sm font-semibold">Règles communes aux trois catégories</legend>
-            <div className="flex flex-wrap gap-4">
-              <label className="text-sm">Longueur visée
-                <NativeSelect value={rules.target} onChange={event => editRules({ target: Number(event.target.value) })}>
-                  {Array.from({ length: rules.maximum - 2 }, (_, index) => <option key={index} value={index+3}>{index+3} caractères</option>)}
-                </NativeSelect>
-              </label>
-              <label className="text-sm">Longueur maximale
-                <NativeSelect value={rules.maximum} onChange={event => editRules({ maximum: Number(event.target.value) })}>
-                  {Array.from({ length: 8 }, (_, index) => <option key={index} value={index+3}>{index+3} caractères</option>)}
-                </NativeSelect>
-              </label>
-            </div>
-            <label className="mt-4 flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={rules.preferFull !== false} onChange={event => editRules({ preferFull: event.target.checked })} />
-              Conserver le nom complet ou la référence si la longueur maximale le permet
-            </label>
-            <label className="mt-2 flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={rules.ignoreLegal !== false} onChange={event => editRules({ ignoreLegal: event.target.checked })} />
-              Ignorer les formes juridiques (SAS, SARL, SCI…)
-            </label>
-            <label className="mt-2 flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={rules.automatic} onChange={event => editRules({ automatic: event.target.checked })} />
-              Attribuer automatiquement un code à la création
-            </label>
-            <p className="mt-2 text-sm text-muted-foreground">Pour une affaire, la référence est prioritaire sur le nom.
-              La longueur visée sert à abréger les noms trop longs.
-              Les codes existants restent modifiables ici ou dans chaque fiche. Chaque code est unique dans sa catégorie.
-              En cas de doublon, la suggestion inclut un numéro.</p>
-          </fieldset>
-          <p className="mb-4 text-sm text-muted-foreground">Lettres majuscules, chiffres et tirets. FG est réservé aux frais généraux.
-            Sans code, le nom de fichier reprend les 10 premiers caractères de la référence ou du nom.</p>
-          <div role="search"><Input name="search" type="search" aria-label="Rechercher une fiche" placeholder="Nom, référence ou code"
-            value={search} onChange={event => { setSearch(event.target.value); setLimit(40); }} /></div>
-          <div className={styles.head}><span>Nom complet</span><span>Code court</span><span>Suggestion</span></div>
-          {matches.slice(0, limit).map(entity => {
-            const key = group + ":" + entity.id;
-            const suggestion = suggestions.get(key) ?? "";
-            const value = draft.codes[key] ?? "";
-            const duplicate = (counts.get(value) ?? 0) > 1;
-            const changeCode = (code: string) => edit({ codes: { ...draft.codes, [key]: code.toUpperCase() } });
-            return <div key={key} className={styles.entry}>
-              <label htmlFor={key}>{entity.name}
-                {entity.reference && <span className="block text-xs text-muted-foreground">{entity.reference}</span>}
-                {duplicate && <span className="block text-xs text-danger">Code déjà utilisé</span>}
-              </label>
-              <Input id={key} name={key} maxLength={rules.maximum} value={value} aria-invalid={duplicate} autoComplete="off"
-                spellCheck={false} autoCorrect="off" className="font-mono" onChange={e => changeCode(e.target.value)} />
-              <code>{suggestion || "À saisir"}</code>
-              <Button type="button" variant="outline" disabled={!suggestion || value === suggestion}
-                aria-label={"Appliquer la suggestion pour " + entity.name} onClick={() => changeCode(suggestion)}>Appliquer</Button>
-            </div>;
-          })}
-          {!matches.length && <p className="py-6 text-muted-foreground">Aucune fiche trouvée.</p>}
-          {limit < matches.length && <Button type="button" variant="outline" onClick={() => setLimit(limit + 40)}>Afficher la suite</Button>}
-        </section>
-      </div>}
-      {tab === 2 && <section className={styles.panel}>
-        <h2>Numérotation annuelle</h2>
-        <p className="my-4 text-muted-foreground">Chaque série dispose de {numbers.format(annualCapacity)} numéros par entreprise et par an.
-          Le compteur continue d’un mois à l’autre et repart à 1 le 1er janvier. L’aperçu ne réserve aucun numéro.</p>
-        <div className="mb-4 flex flex-wrap gap-2">
-          {[naming.month, nextJanuary].map(value => <Button key={value} type="button" variant={month === value ? "accent" : "outline"}
-            onClick={() => setMonth(value)}>{value === naming.month ? "Ce mois" : "Simuler janvier prochain"}</Button>)}
-        </div>
-        {kinds.map(key => {
-          const next = preview(key, draft, month, month === naming.month ? naming.counters : {});
-          return <div key={key} className="border-t border-border py-4">
-            <div className="flex flex-wrap justify-between gap-2">
-              <span>{key === "quote" ? "Prochain devis ou avenant" : "Prochaine commande"}</span>
-              <code>{next.remaining ? next.parts.join("-") : "Série épuisée"}</code>
-            </div>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {numbers.format(next.remaining)} sur {numbers.format(annualCapacity)} disponibles · {key === "quote"
-                ? "Les devis et avenants partagent la série DEV. Une nouvelle version conserve son numéro."
-                : "La validation interne attribue le numéro COM. Un brouillon ne consomme aucun numéro."}
-            </p>
-          </div>;
-        })}
-        {financeKinds.map(key => {
-          const next = numberPreview(key, draft, month, month === naming.month ? naming.counters : {});
-          return <div key={key} className="border-t border-border py-4">
-            <div className="flex flex-wrap justify-between gap-2">
-              <span>{financeSeries[key].title} · suivi interne</span>
-              <code>{next.remaining ? next.parts.join("-") : "Série épuisée"}</code>
-            </div>
-            <p className="mt-2 text-sm text-muted-foreground">{numbers.format(next.remaining)} sur {numbers.format(annualCapacity)} disponibles · {financeSeries[key].rule}</p>
-          </div>;
-        })}
-        <h3 className="mt-4 font-semibold">Quelle longueur prévoir ?</h3>
-        <p className="mt-2 text-sm">Prévoyez 20 caractères pour la référence, tirets compris. Avec un code entreprise de 3 caractères, 18 suffisent.</p>
-        <p className="mt-2 text-sm">Pour garder des noms de fichiers lisibles, visez 80 caractères maximum, extension comprise.
-          Préférez des codes courts pour les affaires, clients et fournisseurs ({rules.maximum} caractères maximum) et un objet de 20 caractères (35 maximum).</p>
-      </section>}
+            <RegisterTableScroll label="Prochains numéros">
+              <table className="register-table">
+                <thead><tr><th scope="col">Série</th><th scope="col">Prochain numéro</th><th scope="col" data-figure>Restants</th></tr></thead>
+                <tbody>
+                  {nextNumbers.map(({ key, title, note, parts: next, remaining: left }) => <tr key={key}>
+                    <th scope="row">{title}{note && <span className="ps-2 text-xs text-muted-foreground">{note}</span>}</th>
+                    <td className="font-mono">{left ? next.join("-") : <Badge variant="danger" size="sm">Série épuisée</Badge>}</td>
+                    <td data-figure>{numbers.format(left)}</td>
+                  </tr>)}
+                </tbody>
+              </table>
+            </RegisterTableScroll>
+            <Disclosure label="Quelle longueur prévoir ?" className="border-t border-border-subtle px-6">
+              <p className="text-sm">Référence : 20 caractères. Objet : 20 conseillés, 35 au plus.</p>
+            </Disclosure>
+          </RegisterCard>
+        </TabsContent>
+      </Tabs>
     </fieldset>
   </form>;
 }

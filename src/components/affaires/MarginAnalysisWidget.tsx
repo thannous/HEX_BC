@@ -1,11 +1,16 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import Link from "next/link";
 
-import { Badge } from "@/components/ui/badge";
+import { Alert } from "@/components/ui/alert";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import type { AffaireHubMarginAnalysisResult, AffaireHubMarginCardData } from "@/lib/affaires/server";
+import { formatDecimal, formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
-import { ChevronRightIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 const MARGIN_THRESHOLDS = { good: 25, fair: 15 } as const;
 
@@ -15,43 +20,28 @@ function getMarginTier(percent: number): "good" | "fair" | "poor" {
   return "poor";
 }
 
-function getMarginBadgeVariant(tier: string): "success" | "warning" | "danger" {
-  return tier === "good" ? "success" : tier === "fair" ? "warning" : "danger";
-}
+/** The threshold a margin misses, told by its figure's colour. */
+const TIER_TONE = { good: "default", fair: "warning", poor: "danger" } as const;
+const TIER_TEXT = { good: undefined, fair: "text-warning", poor: "text-danger" } as const;
 
 function MarginGlobalSummary({
   global,
+  missingPrices,
 }: {
   global: NonNullable<AffaireHubMarginAnalysisResult>["global"];
+  missingPrices: number;
 }) {
-  const tier = getMarginTier(global.marginPercent);
-
+  // Prices missing: « Résumé financier », above, says the margin is not shown and how many prices it waits for.
+  const unknown = missingPrices > 0;
+  const adjusted = global.globalCoefficient !== 1 || global.discountCents > 0;
+  if (unknown && !adjusted) return null;
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-4">
-        <div>
-          <p className="text-xs text-muted-foreground">Marge globale</p>
-          <div className="mt-1 flex items-center gap-2">
-            <Badge variant={getMarginBadgeVariant(tier)}>
-              {global.marginPercent.toFixed(1)}%
-            </Badge>
-          </div>
-        </div>
-
-        <div>
-          <p className="text-xs text-muted-foreground">Montant marge</p>
-          <p className="mt-1 text-lg font-semibold text-foreground">
-            {formatEUR(global.marginEurCents)}
-          </p>
-        </div>
-
-        <div>
-          <p className="text-xs text-muted-foreground">Coeff. de marge</p>
-          <p className="mt-1 text-lg font-semibold text-foreground">
-            x{global.marginMultiplier.toFixed(3)}
-          </p>
-        </div>
-      </div>
+      {unknown ? null : <KeyFigureGrid label="Marge globale">
+        <KeyFigure label="Marge globale" tone={TIER_TONE[getMarginTier(global.marginPercent)]} value={formatPercent(global.marginPercent)} />
+        <KeyFigure label="Montant de marge" value={formatEUR(global.marginEurCents)} />
+        <KeyFigure label="Coeff. de marge" value={`×${formatDecimal(global.marginMultiplier, 3)}`} />
+      </KeyFigureGrid>}
 
       {/*
         EST-E26 (T6, étape 11) : coefficient global et remise affichés à part.
@@ -59,13 +49,13 @@ function MarginGlobalSummary({
         faisait lire comme de la marge. La « Vente HT » ci-dessous les inclut
         (elle est nette, donc égale au total du devis).
       */}
-      {global.globalCoefficient !== 1 || global.discountCents > 0 ? (
-        <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-border-subtle pt-4 text-xs text-muted-foreground">
+      {adjusted ? (
+        <div className={cn("flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground", !unknown && "border-t border-border-subtle pt-4")}>
           {global.globalCoefficient !== 1 ? (
             <span>
               Coefficient global{" "}
               <span className="font-medium text-foreground-secondary tabular-nums">
-                x{global.globalCoefficient.toFixed(3)}
+                ×{formatDecimal(global.globalCoefficient, 3)}
               </span>
             </span>
           ) : null}
@@ -86,105 +76,50 @@ function MarginGlobalSummary({
 function MarginSectionTable({
   sections,
   currentVersionId,
+  missingPrices,
 }: {
   sections: NonNullable<AffaireHubMarginAnalysisResult>["sections"];
   currentVersionId: string;
+  missingPrices: number;
 }) {
   if (sections.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Aucune section disponible.
-      </p>
-    );
+    return <p className="text-sm text-muted-foreground">Aucune section disponible.</p>;
   }
+  // Without every purchase price, a cost or a margin by lot would be false: the summary above says it once.
+  const known = missingPrices === 0;
 
   return (
     <div>
-      <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        Ventilation par lot
-      </h3>
-
-      <div className="hidden sm:block">
-        <table className="sheet-table w-full text-sm">
+      <h3 className="mb-2 text-sm font-semibold">Ventilation par lot</h3>
+      <RegisterTableScroll label="Ventilation par lot" className="register-table-frame -mx-6">
+        <table className="register-table" data-register="atelier" aria-label="Ventilation par lot"
+          style={{ "--register-table-edge": "var(--space-6)" } as CSSProperties}>
           <thead>
-            <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              <th className="pb-2 px-cell-x font-medium">Lot / Section</th>
-              <th className="pb-2 px-cell-x text-right font-medium">Coût</th>
-              <th className="pb-2 px-cell-x text-right font-medium">Vente HT</th>
-              <th className="pb-2 px-cell-x text-right font-medium">Marge EUR</th>
-              <th className="pb-2 px-cell-x text-right font-medium">Marge %</th>
-              <th className="w-6 pb-2" />
+            <tr>
+              <th scope="col">Lot / Section</th>
+              {known ? <th scope="col" data-figure data-fold-below="48">Coût</th> : null}
+              <th scope="col" data-figure>Vente HT</th>
+              {known ? <th scope="col" data-figure data-fold-below="36">Marge €</th> : null}
+              {known ? <th scope="col" data-figure>Marge %</th> : null}
             </tr>
           </thead>
           <tbody>
-            {sections.map((section) => {
-              const tier = getMarginTier(section.marginPercent);
-              return (
-                <tr key={section.sectionId} className="border-b border-border-subtle">
-                  <td className="py-cell-y px-cell-x">
-                    <Link
-                      href={`/dashboard/estimates/${currentVersionId}/edit#section-${section.sectionId}`}
-                      className="text-foreground hover:text-primary hover:underline"
-                    >
-                      {section.sectionTitle}
-                    </Link>
-                  </td>
-                  <td className="py-cell-y px-cell-x text-right tabular-nums text-muted-foreground">
-                    {formatEUR(section.costCents)}
-                  </td>
-                  <td className="py-cell-y px-cell-x text-right tabular-nums text-muted-foreground">
-                    {formatEUR(section.saleCents)}
-                  </td>
-                  <td className="py-cell-y px-cell-x text-right tabular-nums text-muted-foreground">
-                    {formatEUR(section.marginEurCents)}
-                  </td>
-                  <td className="py-cell-y px-cell-x text-right">
-                    <Badge variant={getMarginBadgeVariant(tier)}>
-                      {section.marginPercent.toFixed(1)}%
-                    </Badge>
-                  </td>
-                  <td className="py-cell-y text-subtle-foreground">
-                    <Link
-                      href={`/dashboard/estimates/${currentVersionId}/edit#section-${section.sectionId}`}
-                      aria-label={`Ouvrir ${section.sectionTitle}`}
-                    >
-                      <ChevronRightIcon aria-hidden="true" size={14} />
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
+            {sections.map((section) => (
+              <tr key={section.sectionId}>
+                <th scope="row">
+                  <Link href={`/dashboard/estimates/${currentVersionId}/edit#section-${section.sectionId}`} className="hover:text-primary hover:underline">
+                    {section.sectionTitle}
+                  </Link>
+                </th>
+                {known ? <td data-figure data-fold-below="48">{formatEUR(section.costCents)}</td> : null}
+                <td data-figure>{formatEUR(section.saleCents)}</td>
+                {known ? <td data-figure data-fold-below="36">{formatEUR(section.marginEurCents)}</td> : null}
+                {known ? <td data-figure className={TIER_TEXT[getMarginTier(section.marginPercent)]}>{formatPercent(section.marginPercent)}</td> : null}
+              </tr>
+            ))}
           </tbody>
         </table>
-      </div>
-
-      <div className="space-y-2 sm:hidden">
-        {sections.map((section) => {
-          const tier = getMarginTier(section.marginPercent);
-          return (
-            <Link
-              key={section.sectionId}
-              href={`/dashboard/estimates/${currentVersionId}/edit#section-${section.sectionId}`}
-              className="flex items-center justify-between rounded-control border border-border px-4 py-2 transition-colors hover:bg-surface-subtle"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-foreground">
-                  {section.sectionTitle}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {formatEUR(section.costCents)} → {formatEUR(section.saleCents)}
-                </p>
-              </div>
-              <div className="ml-4 flex shrink-0 items-center gap-2">
-                <Badge variant={getMarginBadgeVariant(tier)}>
-                  {section.marginPercent.toFixed(1)}%
-                </Badge>
-                <ChevronRightIcon aria-hidden="true" stroke="var(--slate-400)" size={14} />
-              </div>
-            </Link>
-          );
-        })}
-      </div>
+      </RegisterTableScroll>
     </div>
   );
 }
@@ -228,14 +163,12 @@ function MarginVersionChart({
 
   return (
     <div>
-      <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        Evolution de la marge
-      </h3>
+      <h3 className="mb-2 text-sm font-semibold">Évolution de la marge</h3>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="w-full"
         role="img"
-        aria-label="Graphique d'evolution de la marge par version"
+        aria-label="Évolution de la marge par version"
       >
         {[MARGIN_THRESHOLDS.fair, MARGIN_THRESHOLDS.good].map((threshold) => {
           const y = toY(threshold);
@@ -277,7 +210,7 @@ function MarginVersionChart({
                 fontSize="10"
                 fill="var(--slate-600)"
               >
-                {p.marginPercent.toFixed(1)}%
+                {formatPercent(p.marginPercent)}
               </text>
               <text
                 x={x}
@@ -299,38 +232,32 @@ function MarginVersionChart({
 export function MarginAnalysisWidget({
   data,
   errorMessage,
+  missingPrices = 0,
 }: {
   data: AffaireHubMarginCardData;
   errorMessage?: string;
+  /** Purchase prices the current version lacks: its costs and margins are then not shown, their count is. */
+  missingPrices?: number;
 }) {
   // Don't render an empty card — it wastes vertical space
   if (!data && !errorMessage) return null;
   // Sous-lot 2.10a (revue Codex de la PR #57) : sans analyse calculable (v3 vierge), l'avis v3 reste seul.
   const analysis = data && "global" in data ? data : null;
+  // A point of the current version would draw a margin its missing prices make wrong.
+  const evolution = (analysis?.versionEvolution ?? []).filter((point) => missingPrices === 0 || point.versionId !== analysis?.currentVersionId);
   const unavailableV3 = data?.versionEvolutionUnavailableV3 ?? [];
 
   return (
-    <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
-      <h2 className="mb-4 text-sm font-semibold text-foreground">
-        Analyse de marge
-      </h2>
-
+    <RegisterCard title="Analyse de marge">
       {errorMessage ? (
-        <div className="rounded-control border border-warning/20 bg-warning/5 px-4 py-2 text-sm text-foreground-secondary">
-          {errorMessage}
-        </div>
+        <Alert variant="warning">{errorMessage}</Alert>
       ) : !data ? null : (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {analysis && (
             <>
-              <MarginGlobalSummary global={analysis.global} />
-              <MarginSectionTable
-                sections={analysis.sections}
-                currentVersionId={analysis.currentVersionId}
-              />
-              {analysis.versionEvolution.length > 1 && (
-                <MarginVersionChart points={analysis.versionEvolution} />
-              )}
+              <MarginGlobalSummary global={analysis.global} missingPrices={missingPrices} />
+              <MarginSectionTable sections={analysis.sections} currentVersionId={analysis.currentVersionId} missingPrices={missingPrices} />
+              {evolution.length > 1 && <MarginVersionChart points={evolution} />}
             </>
           )}
           {/* Sous-lot 2.10a (A16, D-d), revu au lot 3.2 : une v3 sans déboursé calculable est nommée, jamais retirée sans le dire. */}
@@ -342,6 +269,6 @@ export function MarginAnalysisWidget({
           )}
         </div>
       )}
-    </section>
+    </RegisterCard>
   );
 }

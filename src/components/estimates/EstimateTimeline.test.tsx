@@ -22,11 +22,11 @@ it("shows both euro versions and their HT difference against the previous non-ze
       return value;
     };
     expect(labels.queryByText("Total TTC")).not.toBeInTheDocument();
-    return { ht: following("Total HT") };
+    return { ht: following("Total HT :") };
   }
   const updated = amounts(screen.getByRole("link", { current: "page" }));
-  expect(within(updated.ht).getByText("565,20 €")).toBeVisible();
-  expect(within(updated.ht).getByText("+60,00 €")).toBeVisible();
+  expect(updated.ht).toHaveTextContent(/^565,20 €$/);
+  expect(within(screen.getByRole("link", { current: "page" })).getByText("+60,00 €")).toBeVisible();
   expect(screen.queryByText("678,24 €")).not.toBeInTheDocument();
   const original = amounts(screen.getByRole("link", { name: /Première proposition/ }));
   expect(original.ht).toHaveTextContent(/^505,20 €$/);

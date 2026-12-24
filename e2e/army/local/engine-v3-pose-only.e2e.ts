@@ -34,7 +34,7 @@ async function readGating(ui: Ui, versionId: string) {
 }
 
 const saveSettled = (ui: Ui) =>
-  expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/, { timeout: 30_000 });
+  expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/, { timeout: 30_000 });
 
 armyTest("PS53901 an article without price stays a visible missing cost until the quote prices it, and an explicit POSE SEULE line prints its mention",
   options, async ({ app, screen, browser, army }) => {
@@ -47,9 +47,9 @@ armyTest("PS53901 an article without price stays a visible missing cost until th
     // 1. The catalogue form saves an article with a designation only: no reference typed, no price.
     await app.open("/dashboard/products");
     await screen.getByRole("button", "Ajouter", { exact: true }).click();
-    const form = screen.getByRole("dialog", "Ajouter un produit", { exact: true });
+    const form = screen.getByRole("dialog", "Ajouter un article", { exact: true });
     await form.getByLabel("Désignation *", { exact: true }).fill(article);
-    await form.getByRole("button", "Ajouter le produit", { exact: true }).click();
+    await form.getByRole("button", "Ajouter l’article", { exact: true }).click();
     await expect(form).toBeHidden({ timeout: 30_000 });
     const readProduct = async () => {
       const [productRows] = await querySql(`select coalesce(jsonb_agg(jsonb_build_object('id', id, 'reference', reference,

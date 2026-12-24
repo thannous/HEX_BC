@@ -22,7 +22,6 @@ export function TakeoffApplyImpact({
   previewData,
   previewError,
   isLoadingPreview,
-  sourceFileName,
   targetVersionLabel,
   targetSectionLabel,
   isSubmitting,
@@ -32,7 +31,6 @@ export function TakeoffApplyImpact({
   previewData: TakeoffPreviewConversionResponse | null;
   previewError: string | null;
   isLoadingPreview: boolean;
-  sourceFileName?: string | null;
   targetVersionLabel?: string | null;
   targetSectionLabel: string;
   isSubmitting: boolean;
@@ -46,18 +44,18 @@ export function TakeoffApplyImpact({
   return (
     <TaskOutcome label={IMPACT_TITLE}
       figure={{ label: "Lignes retenues", value: summary ? String(retained) : "—",
-        unit: summary ? (retained > 1 ? "lignes partent" : "ligne part") : undefined,
-        note: summary ? <>Source : <span className="text-foreground-secondary [overflow-wrap:anywhere]">{sourceFileName ?? "métré"}</span></> : undefined }}
+        unit: summary ? (retained > 1 ? "lignes partent" : "ligne part") : undefined }}
       segments={summary ? [{ value: retained, tone: "ink", label: "Retenues" }, { value: leftOut, tone: "soft", label: "Écartées" }] : undefined}
       barLabel="Lignes du métré"
       details={[
         { term: "Devis", value: targetVersionLabel ?? "Brouillon ouvert", mono: false },
         { term: "Statut", value: "Brouillon", mono: false },
         ...(summary ? [
-          { term: "Écartées", value: String(leftOut) },
-          { term: "Ouvrages", value: String(summary.assembly_insertions_count) },
-          { term: "Modifiées par une règle", value: String(summary.transformed_count) },
-        ] : []),
+          { term: "Écartées", value: leftOut },
+          { term: "Ouvrages", value: summary.assembly_insertions_count },
+          { term: "Modifiées par une règle", value: summary.transformed_count },
+          // A count at zero says nothing.
+        ].filter(({ value }) => value > 0).map(({ term, value }) => ({ term, value: String(value) })) : []),
       ]}>
       {children}
       {/* Present from the first frame, so that each change of its text is announced. */}

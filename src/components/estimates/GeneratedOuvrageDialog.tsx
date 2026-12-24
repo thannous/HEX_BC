@@ -51,7 +51,8 @@ import { GeneratedOuvrageDraftReview } from "./GeneratedOuvrageDraftReview";
 import { GeneratedOuvrageFooterBar } from "./GeneratedOuvrageFooterBar";
 import { GeneratedOuvrageDraftPicker } from "./GeneratedOuvrageDraftPicker";
 import type { GeneratedOuvrageDialogProps } from "@/hooks/estimate-editor-view-props";
-import { actionErrorMessage } from "@/lib/http/action-refusal";
+import { userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
 
 type DialogStep = "input" | "generating" | "review" | "inserting" | "error";
 
@@ -311,7 +312,7 @@ function GeneratedOuvrageDialogSession({
       if (!isOpenRef.current || generateRequestRef.current !== requestId) return;
       setResumeError({
         draftId: requestedDraftId,
-        message: actionErrorMessage(error, "Réessayez ou actualisez la liste."),
+        message: userErrorMessage(error, "Réessayez ou actualisez la liste."),
       });
       if (failureCode && [
         "GENERATED_OUVRAGE_NOT_RESUMABLE", "CONFLICT", "READ_ONLY",
@@ -364,7 +365,7 @@ function GeneratedOuvrageDialogSession({
           return;
         }
         setErrorMessage(
-          actionErrorMessage(err, "Erreur lors de la génération.")
+          userErrorMessage(err, "Erreur lors de la génération.")
         );
         setStep("error");
       } finally {
@@ -397,7 +398,7 @@ function GeneratedOuvrageDialogSession({
       } catch (err) {
         if (!isOpenRef.current || generateRequestRef.current !== requestId) return;
         setStatusMessage(
-          actionErrorMessage(err, "Erreur lors du rejet.")
+          userErrorMessage(err, "Erreur lors du rejet.")
         );
       } finally {
         if (isOpenRef.current && generateRequestRef.current === requestId) setRejectingCandidateId(null);
@@ -421,7 +422,7 @@ function GeneratedOuvrageDialogSession({
       !subdetailByCandidateId[candidate.candidateId]?.data?.reviewToken);
     if (blocked.length > 0) {
       setStatusMessage(
-        "Chaque ouvrage sélectionné doit avoir un sous-détail explicitement validé avant insertion."
+        "Validez le sous-détail de chaque ouvrage sélectionné."
       );
       return;
     }
@@ -431,7 +432,7 @@ function GeneratedOuvrageDialogSession({
     );
     if (incompleteParents.length > 0) {
       setStatusMessage(
-        "Chaque ouvrage sélectionné doit avoir une désignation, une unité et une quantité avant insertion."
+        "Désignation, unité et quantité sont requises pour chaque ouvrage sélectionné."
       );
       return;
     }
@@ -471,7 +472,7 @@ function GeneratedOuvrageDialogSession({
 
       if (!isOpenRef.current) return;
       if ("outcome" in insertResult || insertResult.replayed) {
-        toast.info({ title: "La demande a déjà un résultat. Vérifiez-le pour recharger le devis actuel." });
+        toast.info({ title: "Demande déjà traitée. Vérifiez le résultat pour recharger le devis." });
         onClose();
         return;
       }
@@ -492,7 +493,7 @@ function GeneratedOuvrageDialogSession({
         reloaded.status === "discarded"
       ) {
         toast.success({
-          title: `${totalInsertedRef.current} ouvrage(s) inséré(s) dans le devis.`,
+          title: `${plural(totalInsertedRef.current, "ouvrage inséré", "ouvrages insérés")} dans le devis.`,
         });
         onClose({ insertedCount: totalInsertedRef.current });
         return;
@@ -500,13 +501,13 @@ function GeneratedOuvrageDialogSession({
 
       setStep("review");
       setStatusMessage(
-        `${insertResult.insertedCount} ouvrage(s) inséré(s). Il reste des propositions à traiter.`
+        `${plural(insertResult.insertedCount, "ouvrage inséré", "ouvrages insérés")}. Il reste des propositions à traiter.`
       );
-      toast.success({ title: `${insertResult.insertedCount} ouvrage(s) inséré(s).` });
+      toast.success({ title: `${plural(insertResult.insertedCount, "ouvrage inséré", "ouvrages insérés")}.` });
     } catch (err) {
       if (!isOpenRef.current) return;
       if (confirmedInsertedCount > 0) {
-        toast.warning({ title: `${confirmedInsertedCount} ouvrage(s) enregistré(s). Le devis doit être rechargé pour afficher le résultat.` });
+        toast.warning({ title: `${plural(confirmedInsertedCount, "ouvrage enregistré", "ouvrages enregistrés")}. Rechargez le devis pour les voir.` });
         onClose({ insertedCount: totalInsertedRef.current });
         return;
       }
@@ -517,9 +518,7 @@ function GeneratedOuvrageDialogSession({
         return;
       }
       setStep("review");
-      setStatusMessage(
-        actionErrorMessage(err, "Erreur lors de l'insertion.")
-      );
+      setStatusMessage(userErrorMessage(err, "Erreur lors de l'insertion."));
     } finally {
       insertionPendingRef.current = false;
     }
@@ -621,11 +620,11 @@ function GeneratedOuvrageDialogSession({
           };
         });
         setStatusMessage(
-          "Les modifications du parent imposent une nouvelle validation du sous-détail."
+          "L’ouvrage a changé : validez de nouveau son sous-détail."
         );
       } else if (parentIncomplete) {
         setStatusMessage(
-          "Le parent doit conserver désignation, unité et quantité avant de pouvoir être sélectionné."
+          "Désignation, unité et quantité sont requises pour le sélectionner."
         );
       }
     },
@@ -685,7 +684,7 @@ function GeneratedOuvrageDialogSession({
         if ("ok" in result) throw new Error(result.error.message);
         if (result.candidateId !== candidateId || result.draftId !== draftId ||
           result.versionId !== targetVersionId || result.projectId !== projectId ||
-          !/^[a-f0-9]{64}$/i.test(result.reviewToken)) throw new Error("Le sous-détail reçu est invalide. Rechargez-le avant de le valider.");
+          !/^[a-f0-9]{64}$/i.test(result.reviewToken)) throw new Error("Sous-détail illisible. Rechargez-le avant de le valider.");
         startTransition(() => {
           setSubdetailByCandidateId((prev) => ({
             ...prev,
@@ -709,7 +708,7 @@ function GeneratedOuvrageDialogSession({
           [candidateId]: {
             status: "error",
             data: prev[candidateId]?.data ?? null,
-            errorMessage: actionErrorMessage(err, "Erreur lors du chargement du sous-détail."),
+            errorMessage: userErrorMessage(err, "Erreur lors du chargement du sous-détail."),
           },
         }));
       }
@@ -785,8 +784,8 @@ function GeneratedOuvrageDialogSession({
             )
           );
           setStatusMessage(result.status === "reviewed"
-            ? "Revue enregistrée. L'insertion exige un parent conforme aux valeurs validées."
-            : "Décisions enregistrées. Rétablissez ou ajoutez un composant pour valider le sous-détail.");
+            ? "Validation enregistrée. L’ouvrage doit rester conforme aux valeurs validées."
+            : "Décisions enregistrées. Il faut au moins un composant pour valider.");
         });
       } catch (err) {
         if (!isOpenRef.current || generateRequestRef.current !== requestId) return;
@@ -795,7 +794,7 @@ function GeneratedOuvrageDialogSession({
           [candidateId]: {
             status: "error",
             data: prev[candidateId]?.data ?? null,
-            errorMessage: actionErrorMessage(err, "Erreur lors de la sauvegarde du sous-détail."),
+            errorMessage: userErrorMessage(err, "Impossible d’enregistrer le sous-détail."),
           },
         }));
       }
@@ -858,8 +857,7 @@ function GeneratedOuvrageDialogSession({
         <DialogHeader className="border-b border-border px-6 py-4 pr-(--reserve-dialog-close) sm:px-6 sm:pr-(--reserve-dialog-close)">
           <DialogTitle>Générer des ouvrages</DialogTitle>
           <DialogDescription>
-            Reprenez vos propositions sauvegardées ou collez un texte (CCTP, note interne…)
-            pour générer des ouvrages à compléter et valider avant insertion.
+            Reprenez un brouillon ou collez un texte (CCTP, note interne…).
           </DialogDescription>
         </DialogHeader>
 

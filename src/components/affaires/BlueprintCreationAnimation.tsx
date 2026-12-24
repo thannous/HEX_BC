@@ -190,13 +190,13 @@ export function BlueprintCreationAnimation({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 flex items-center justify-center bg-surface/60 backdrop-blur-sm z-30"
+            className="absolute inset-0 flex items-center justify-center bg-surface/60 z-30"
           >
             <motion.div
               initial={{ scale: 0.5 }}
               animate={{ scale: 1 }}
               transition={{ type: "spring", bounce: 0.5 }}
-              className="rounded-full bg-surface p-8 shadow-xl border-4 border-success-subtle"
+              className="rounded-card border border-border bg-surface p-8"
             >
               <svg
                 width="120"
@@ -237,7 +237,7 @@ export function BlueprintCreationAnimation({
           {stage !== 3 ? (
             <motion.p
               key="creating"
-              className="rounded-full bg-surface/80 px-6 py-2 text-sm font-medium text-slate-600 shadow-sm backdrop-blur-sm"
+              className="rounded-card border border-border bg-surface px-6 py-2 text-sm font-medium text-muted-foreground"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
@@ -248,7 +248,7 @@ export function BlueprintCreationAnimation({
           ) : (
             <motion.p
               key="done"
-              className="rounded-full bg-surface/80 px-6 py-2 text-sm font-semibold text-success shadow-sm backdrop-blur-sm"
+              className="rounded-card border border-border bg-surface px-6 py-2 text-sm font-semibold text-success"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.2 }}

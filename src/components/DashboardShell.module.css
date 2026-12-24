@@ -433,6 +433,16 @@
   padding-block-start: var(--shell-gutter);
 }
 
+/* The estimate editor's frozen sheet spreads its band and its grid to the edges over a gutter of 24 px, 16 px on a
+   phone: it keeps that one, and its band stands at the top. */
+.content:has(:global(.production-ribbon)) {
+  padding-block-start: 0;
+  padding-inline: var(--space-4);
+}
+@media (width >= 48rem) {
+  .content:has(:global(.production-ribbon)) { padding-inline: var(--space-6); }
+}
+
 /* A tool screen owns the height the shell leaves: its panels scroll, never the page. */
 .tool {
   block-size: calc(100dvh - var(--shell-gutter) - var(--shell-bottom-offset));
@@ -444,7 +454,7 @@
   align-items: center;
   gap: var(--space-4);
   min-block-size: var(--shell-statusbar-height);
-  padding-inline: var(--inset-page);
+  padding-inline: var(--page-gap);
   border-block-start: 1px solid var(--border);
   background: var(--surface);
   color: var(--subtle-foreground);
@@ -763,6 +773,8 @@
     inline-size: var(--shell-fold-size);
     min-inline-size: 0;
     block-size: var(--shell-fold-size);
+    /* The kit's 44 px of a finger is this button's own hit area (::after): its box stays in the band. */
+    min-block-size: 0;
     padding: 0;
     border-radius: var(--radius-tag);
     color: var(--muted-foreground);

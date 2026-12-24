@@ -96,7 +96,7 @@ export async function prepareItemCheckAction(input: Address, updatedAt: string) 
     const scope = await heldItem(input);
     if (scope.item.updated_at !== updatedAt) throw conflict(changed);
     return itemCheckOffer(scope);
-  }, "Contrôle IA indisponible sur cette instance. La vérification manuelle reste possible.");
+  }, "Contrôle IA indisponible. Vérifiez à la main.");
 }
 
 export async function recheckItemAction(input: Address, updatedAt: string, offer: z.input<typeof offerSchema>) {

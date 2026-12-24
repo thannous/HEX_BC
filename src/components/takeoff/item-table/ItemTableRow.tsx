@@ -1,10 +1,11 @@
 "use client";
 
 import { VerticalPosteStatus } from "../VerticalPosteStatus";
+import { InfoPopover } from "@/components/ui/info-popover";
 import type { VerticalStatus } from "@/lib/takeoff/vertical-status";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
-import { ChevronDown, CircleHelp } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 
 import { RevisionQuantities } from "@/components/takeoff/contribution-revision/RevisionQuantities";
 import type { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
@@ -13,7 +14,6 @@ import { rememberItemDetailOpener } from "@/components/takeoff/item-detail/ItemD
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverDescription, PopoverTrigger } from "@/components/ui/popover";
 import { atelierProofHref, atelierProofs } from "@/lib/takeoff/atelier-proof";
 import { canChooseEntryScope } from "@/lib/takeoff/item-entry-choice";
 import { itemTableLineDetailHref } from "@/lib/takeoff/item-detail-address";
@@ -69,15 +69,8 @@ function QuantityColumnHelp({ label, description }: { label: string; description
   return (
     <span className="inline-flex items-center gap-1">
       {label}
-      <Popover openOnHover delay={200}>
-        <PopoverTrigger aria-label={`Définition de « ${label} »`}
-          className="inline-flex size-6 shrink-0 items-center justify-center rounded-tag text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-11">
-          <CircleHelp className="size-3.5" aria-hidden="true" />
-        </PopoverTrigger>
-        <PopoverContent aria-label={label} className="max-w-[calc(100vw-2rem)] border border-border p-4 whitespace-normal normal-case tracking-normal">
-          <PopoverDescription>{description}</PopoverDescription>
-        </PopoverContent>
-      </Popover>
+      <InfoPopover size="sm" label={`Définition de « ${label} »`} title={label}
+        className="normal-case tracking-normal">{description}</InfoPopover>
     </span>
   );
 }
@@ -105,29 +98,29 @@ export function ItemTableHead({ canReview, showDpgf, allOnPage, onSelectPage }: 
         <th scope="col" data-figure>Plans</th>
         <th scope="col" data-figure className="takeoff-item-quantity">
           <QuantityColumnHelp label={ITEM_COMPARISON_LABELS.measured}
-            description="Quantité relevée sur les plans par l’analyse, avant revue, avec la page de sa preuve. La DPGF n’intervient pas dans cette mesure." />
+            description="Quantité lue sur les plans, sans la DPGF, avant revue." />
         </th>
         {showDpgf ? (
           <>
             <th scope="col" data-figure className="takeoff-item-quantity">
               <QuantityColumnHelp label={ITEM_COMPARISON_LABELS.reference}
-                description="Quantité prévue par la DPGF pour ce poste. Elle sert après la mesure, pour comparer." />
+                description="Quantité prévue à la DPGF, pour comparer." />
             </th>
             <th scope="col" data-figure className="takeoff-item-quantity">
               <QuantityColumnHelp label={ITEM_COMPARISON_LABELS.gap}
-                description="Mesuré sur plan moins prévu à la DPGF, pour le même poste, dans la même unité, une fois tous ses plans lus. Il ne change pas avec votre décision." />
+                description="Mesuré moins prévu, une fois tous les plans du poste lus. Votre décision ne le change pas." />
             </th>
           </>
         ) : null}
         <th scope="col" data-figure className="takeoff-item-quantity">
           <QuantityColumnHelp label={ITEM_COMPARISON_LABELS.retained}
-            description="Quantité prise en compte après revue : une mesure acceptée, un comptage vérifié ou une saisie manuelle. Les quantités déjà envoyées au devis s’affichent en dessous, par version." />
+            description="Quantité validée après revue. En dessous : ce qui est déjà au devis." />
         </th>
         {/* The value and its unit are typed apart, each a cell, under one heading. */}
         {canReview ? (
           <th scope="colgroup" colSpan={2}>
             <QuantityColumnHelp label="Saisie"
-              description="Quantité et unité à renseigner manuellement. Une fois la saisie prise en compte, la quantité apparaît dans « Retenu »." />
+              description="Quantité saisie à la main, reprise dans « Retenu » une fois enregistrée." />
           </th>
         ) : null}
         <th scope="col" data-fold="1">Motifs</th>
@@ -152,6 +145,24 @@ export function itemTableColumns(canReview: boolean, showDpgf: boolean) {
 }
 
 type Revisions = ReturnType<typeof useContributionRevisions>;
+
+/** The proof the workshop opens on for a line, on the plan the table is filtered on when there is one. */
+export function itemLineProof(line: ItemTableResponseLine, planKey: string | null) {
+  const proofs = atelierProofs(line, planKey ?? undefined);
+  return proofs.find(({ hasVectorReference }) => hasVectorReference) ?? proofs[0] ?? null;
+}
+
+/** Leaving for one of a line's screens: which line and link opened it, and its code loaded alongside its server read. */
+export function leaveForItemScreen({ projectId, viewerKey, query, itemId, href, from }: {
+  projectId: string; viewerKey: string; query: URLSearchParams; itemId: string; href: string; from?: "label";
+}) {
+  rememberItemDetailOpener(projectId, viewerKey, query, itemId, from);
+  // The destination owns loading errors and the user's retry.
+  const screen = new URL(href, document.baseURI).searchParams.get("revue") === "affaire"
+    ? import("@/components/takeoff/AffaireQuantityReview")
+    : prepareItemDetailScreen();
+  void screen.catch(() => undefined);
+}
 
 /**
  * One item on a line of 44px: its label on up to two lines, every other word of the row on one, the full text of what is
@@ -182,8 +193,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
   onMeasureFind: (planKey: string, planName: string, items: string[]) => void;
 }) {
   const detailHref = itemTableLineDetailHref(projectId, line, query);
-  const proofs = atelierProofs(line, planKey ?? undefined);
-  const proof = proofs.find(({ hasVectorReference }) => hasVectorReference) ?? proofs[0];
+  const proof = itemLineProof(line, planKey);
   // « Voir page N »: the page the detail opens too (itemProofPage), never on an answer set aside.
   const shownPage = itemProofPage(line.readings.filter((reading) => !planKey || reading.planKey === planKey));
   const counted = shownPage && !shownPage.observation ? shownPage.reading : null;
@@ -211,15 +221,8 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
   const blocking = reasons.find(([, blocks]) => blocks)?.[0];
   // Without the « Unité » column the unit reads in the quantities; a line that shows none says it after its family.
   const unitShown = comparison.measured.kind === "value" || line.retained !== null;
-  const remember = (href: string, from?: "label") => () => {
-    rememberItemDetailOpener(projectId, viewerKey, query, line.itemId, from);
-    // Start the chosen screen alongside its server read, only on navigation.
-    // The destination owns loading errors and the user's retry.
-    const screen = new URL(href, document.baseURI).searchParams.get("revue") === "affaire"
-      ? import("@/components/takeoff/AffaireQuantityReview")
-      : prepareItemDetailScreen();
-    void screen.catch(() => undefined);
-  };
+  const remember = (href: string, from?: "label") => () =>
+    leaveForItemScreen({ projectId, viewerKey, query, itemId: line.itemId, href, from });
   const sent: ReactNode[] = line.readings.filter((reading) => reading.sent && reading.answer).flatMap((reading) =>
     revisions.data?.[reading.answer!.jobId]?.flatMap((version) => {
       const item = version.items.find((entry) => entry.item_id === line.itemId);
@@ -240,9 +243,13 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
       <th scope="row" data-sticky="start" className="takeoff-item-label" aria-labelledby={`poste-libelle-${line.itemId}`}>
         {/* A wrapping line: the label grows to its own width only, so what follows it stays beside it; what opens or
             unfolds under it takes a line of its own (CellDisclosure). */}
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1">
-          <Link href={proofHref} prefetch={false} data-poste-label-link="" title={line.label} onNavigate={remember(proofHref, "label")}
-            className="min-w-0 max-w-fit grow basis-0 font-medium text-primary underline underline-offset-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1 pointer-coarse:[&>:not([data-poste-label-link])]:relative">
+          {/* The line's one written way in: the item on its plan. The way back restores this page and gives the keyboard
+              back to this link, whichever of the line's links was followed. Under a finger the whole cell opens it, but what
+              the cell holds besides. */}
+          <Link href={detailHref} prefetch={false} data-poste-label-link="" data-poste-detail-link="" title={line.label}
+            aria-label={`Détail de « ${line.label} » sur le plan`} onNavigate={remember(detailHref)}
+            className="min-w-0 max-w-fit grow basis-0 font-medium text-primary underline underline-offset-2 pointer-coarse:after:absolute pointer-coarse:after:inset-0">
             {/* Two lines tell long designations apart; the line's detail says it whole. */}
             <span id={`poste-libelle-${line.itemId}`} className="line-clamp-2 whitespace-normal [overflow-wrap:anywhere]">{line.label}</span>
           </Link>
@@ -256,7 +263,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
             <CellDisclosure summary={crossCheck.differences.length ? "Écart possible entre vues" : "Vues complémentaires"}>
               {crossCheck.differences.length ? <strong>{crossCheck.differences.join(" · ")}</strong> : null}
               {crossCheck.evidence.map((text, index) => <p key={index}>{text}</p>)}
-              <p>Lectures initiales. Vérifiez le périmètre et les repères avant de retenir une quantité. Ne cumulez pas les vues du même ouvrage.</p>
+              <p>Lectures initiales : vérifiez les repères et ne cumulez pas les vues d’un même ouvrage.</p>
             </CellDisclosure>
           ) : null}
           {sourceFind ? (
@@ -355,7 +362,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
                   {line.retained.partial ? " partiel" : ""}</>}
               </span>
             ) : null}</>
-        ) : line.decision === "pending" ? <span className="font-sans">{ITEM_COMPARISON_LABELS.toDecide}</span> : null}
+        ) : line.decision === "pending" ? "—" : null}
         {/* The quantities already sent, per version: the one place a row grows, so a correction is never folded away. */}
         {sent.length ? <div className="whitespace-normal font-sans">{sent}</div> : null}
         {revisions.error && line.readings.some((reading) => reading.sent) && <span className="font-sans">Impossible de lire les apports du devis.</span>}
@@ -391,18 +398,11 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
       </td>
       <td>{line.decision === "none" ? null : <ItemDecisionLabel decision={line.decision} />}</td>
       <td data-sticky="end">
-        <span className="inline-flex items-center gap-1">
-          {/* The item on its plan, the second depth of the review; the way back restores this page. */}
-          <Link data-poste-detail-link="" prefetch={false} className="text-xs text-primary underline underline-offset-2"
-            aria-label={`Détail de « ${line.label} » sur le plan`} href={detailHref} onNavigate={remember(detailHref)}>
-            Détail
-          </Link>
-          <Button variant="ghost" size="icon-xs" aria-expanded={open} aria-controls={`poste-detail-ligne-${line.itemId}`}
-            aria-label={`Détail du poste « ${line.label} »`} className="pointer-coarse:size-11" onClick={onToggle}>
-            <ChevronDown aria-hidden="true"
-              className={`transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : "-rotate-90"}`} />
-          </Button>
-        </span>
+        <Button variant="ghost" size="icon-xs" aria-expanded={open} aria-controls={`poste-detail-ligne-${line.itemId}`}
+          aria-label={`Détail du poste « ${line.label} »`} onClick={onToggle}>
+          <ChevronDown aria-hidden="true"
+            className={`transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : "-rotate-90"}`} />
+        </Button>
       </td>
     </tr>
   );

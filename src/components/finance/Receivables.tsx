@@ -1,8 +1,8 @@
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { sum } from "@/lib/finance/metrics";
-import { cn } from "@/lib/utils";
+import { formatDay } from "@/lib/format/fr";
 import {
-  date,
   eur,
   Explain,
   Figure,
@@ -27,30 +27,47 @@ function Tracking({ numbers, id }: { numbers: View["numbers"]; id: string }) {
     </span>
   );
 }
-export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
+
+const releaseTones = { watch: "warning", blocked: "danger", confirmed: "info", released: "success" } as const;
+
+/** An issued invoice reads by what its client owes: paid, late, or simply issued. */
+function InvoiceState({ invoice: i }: { invoice: View["metrics"]["invoices"][number] }) {
+  if (i.state !== "draft" && !i.outstanding)
+    return (
+      <Badge size="sm" variant="success">
+        Soldée
+      </Badge>
+    );
+  const late = i.overdue && i.state === "issued";
+  return (
+    <Badge size="sm" variant={late || i.state === "dispute" ? "danger" : i.state === "issued" ? "info" : "neutral"}>
+      {late ? "En retard" : stateNames[i.state]}
+    </Badge>
+  );
+}
+
+export function Invoices({ metrics: m, plan, edit, numbers }: View) {
   const credited = sum(m.credits, (c) => c.value);
-  const source = "Situations, factures et avoirs saisis dans Finance au " + date(plan.company.day, true) + ".";
   const invoice = (id: string) => edit({ kind: "invoices", item: plan.invoices.find((i) => i.id === id) });
   const open = sum(m.open, (i) => i.outstanding);
   const draft = sum(m.drafts, (i) => i.ht);
   const overdue = sum(m.late, (i) => i.outstanding);
+  const disputed = sum(m.late.filter((i) => i.state === "dispute"), (i) => i.outstanding);
   return (
     <>
       <Figures>
         <Figure
           label="À facturer HT"
           value={eur(draft)}
-          note={m.drafts.length + (m.drafts.length === 1 ? " situation" : " situations")}
+          note={m.drafts.length ? m.drafts.length + (m.drafts.length === 1 ? " situation" : " situations") : undefined}
           help={{
             meaning: "Travaux à facturer, exclus de la prévision de trésorerie.",
             formula: "Somme des montants HT au statut « À facturer ».",
-            source,
           }}
         />
         <Figure
           label="Reste à encaisser"
           value={eur(open)}
-          note="Net des retenues, règlements et avoirs"
           help={{
             meaning: "Créances sur les factures émises, y compris les litiges.",
             formula: "Total TTC émis − retenues − règlements reçus − avoirs imputés.",
@@ -62,26 +79,17 @@ export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
               eur(sum(m.issued, (i) => i.paid)) +
               " − " +
               eur(credited),
-            source,
           }}
         />
         <Figure
           label="Dont en retard"
           value={eur(overdue)}
-          note={
-            eur(
-              sum(
-                m.late.filter((i) => i.state === "dispute"),
-                (i) => i.outstanding,
-              ),
-            ) + " en litige"
-          }
+          note={disputed ? eur(disputed) + " en litige" : undefined}
           alert={overdue > 0}
           help={{
             meaning: "Créances non soldées après leur échéance contractuelle.",
             formula:
               "Somme des restes à encaisser dont l’échéance précède la date de situation, même en cas de litige.",
-            source,
           }}
         />
       </Figures>
@@ -93,7 +101,7 @@ export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
           formula:
             "Après activation dans Nomenclature, chaque série suit le format entreprise – série – AAMM – compteur annuel. La situation SIT reste attachée à la facture FAC. Un avoir AVO s’impute sur son solde.",
           detail:
-            "L’enregistrement réserve un numéro. Les modifications conservent ce numéro et les codes de l’affaire et du client. L’exemple utilise des numéros fictifs.",
+            "Les modifications conservent ce numéro et les codes de l’affaire et du client. L’exemple utilise des numéros fictifs.",
           source: "Administration · Nomenclature · Numérotation",
         }}
         actions={
@@ -102,23 +110,18 @@ export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
           </Button>
         }
       >
-        <p className={muted}>
-          {numbering
-            ? "Les numéros de suivi SIT, FAC et AVO complètent les références d’origine."
-            : "Les références d’origine sont conservées."}{" "}
-          Finance n’émet aucun document. Seules les factures émises, hors litige, avec une date d’encaissement
-          future alimentent la prévision.
-        </p>
+        <p className={muted}>Finance n’émet aucun document.</p>
         {m.invoices.length > 0 && (
           <Table
             title="Factures clients"
             headers={[
               "Affaire et référence",
               "État",
-              "HT",
-              "Net à payer",
-              "Solde",
-              "Échéance",
+              { label: "HT", figure: true },
+              { label: "Net à payer", figure: true },
+              { label: "Solde", figure: true },
+              // Clear of the balance, which ends where the date starts.
+              { label: "Échéance", className: "ps-6" },
               "Prévu le",
               "Avoirs",
             ]}
@@ -131,18 +134,15 @@ export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
                   </Button>
                   <Tracking numbers={numbers} id={i.id} />
                 </th>
-                <td className={cn(i.overdue && i.outstanding > 0 && "text-danger")}>
-                  {i.state !== "draft" && !i.outstanding
-                    ? "Soldée"
-                    : i.overdue && i.state === "issued"
-                      ? "En retard"
-                      : stateNames[i.state]}
-                </td>
-                <td>{eur(i.ht)}</td>
                 <td>
+                  <InvoiceState invoice={i} />
+                </td>
+                <td data-figure>{eur(i.ht)}</td>
+                <td data-figure>
                   <span className="inline-flex items-center gap-1">
                     {eur(i.net)}
                     <Explain
+                      size="sm"
                       title={"Net à payer · " + i.reference}
                       meaning="Montant initial dû par le client avant déduction des règlements et des avoirs."
                       formula="HT + TVA − retenue sur le TTC. Chaque montant est arrondi au centime."
@@ -166,13 +166,12 @@ export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
                           ? " · Avoirs imputés · " + eur(i.credited) + " · Solde · " + eur(i.outstanding)
                           : "")
                       }
-                      source={source}
                     />
                   </span>
                 </td>
-                <td>{i.state === "draft" ? "—" : eur(i.outstanding)}</td>
-                <td>{date(i.due, true)}</td>
-                <td>{m.expected.some((e) => e.id === i.id) ? date(i.expected, true) : "—"}</td>
+                <td data-figure>{i.state === "draft" ? "—" : eur(i.outstanding)}</td>
+                <td className="typo-data ps-6">{formatDay(i.due)}</td>
+                <td className="typo-data">{m.expected.some((e) => e.id === i.id) ? formatDay(i.expected) : "—"}</td>
                 <td>
                   {i.state === "draft" ? (
                     "—"
@@ -214,7 +213,6 @@ export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
 }
 
 export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
-  const source = "Retenues sur factures émises et garanties ajoutées manuellement.";
   const confirmed = m.retained.filter(
     (g) => g.release === "confirmed" && g.releaseDay && g.releaseDay > plan.company.day,
   );
@@ -224,11 +222,10 @@ export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
         <Figure
           label="Retenues immobilisées"
           value={eur(sum(m.retained, (g) => g.value))}
-          note={m.retained.length + (m.retained.length === 1 ? " retenue en cours" : " retenues en cours")}
+          note={m.retained.length ? m.retained.length + (m.retained.length === 1 ? " retenue en cours" : " retenues en cours") : undefined}
           help={{
             meaning: "Sommes retenues par les clients qui restent à récupérer.",
             formula: "Retenues facturées et historiques, hors montants libérés et cautions.",
-            source,
           }}
         />
         <Figure
@@ -236,10 +233,8 @@ export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
           value={eur(sum(confirmed, (g) => g.value))}
           note="Confirmées et datées"
           help={{
-            meaning: "Restitutions qui disposent d’une date confirmée.",
             formula:
               "Somme des retenues confirmées après la date de situation. Seules celles à 91 jours ou moins figurent dans la prévision.",
-            source,
           }}
         />
         <Figure
@@ -248,8 +243,7 @@ export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
           note="Hors trésorerie"
           help={{
             meaning: "Engagements par signature en cours auprès des banques.",
-            formula: "Somme des cautions non libérées. Une levée de caution ne constitue pas un encaissement.",
-            source,
+            formula: "Somme des cautions non libérées.",
           }}
         />
       </Figures>
@@ -262,11 +256,10 @@ export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
         }
       >
         <p className={muted}>
-          Les retenues liées à une facture se modifient sur celle-ci. Ajoutez ici les autres garanties. Vérifiez
-          les réserves et la date de libération au contrat.
+          Vérifiez au contrat les réserves et la date de libération.
         </p>
         {m.guarantees.length > 0 && (
-          <Table title="Garanties" headers={["Affaire", "Nature", "Montant", "Libération", "Date", "Origine"]}>
+          <Table title="Garanties" headers={["Affaire", "Nature", { label: "Montant", figure: true }, { label: "Libération", className: "ps-6" }, "Date", "Origine"]}>
             {m.guarantees.map((g) => {
               const i = plan.invoices.find((row) => row.id === g.id);
               return (
@@ -280,9 +273,13 @@ export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
                     </Button>
                   </th>
                   <td>{g.kind === "retention" ? "Retenue" : "Caution"}</td>
-                  <td>{eur(g.value)}</td>
-                  <td className={cn(g.release === "blocked" && "text-danger")}>{releaseNames[g.release]}</td>
-                  <td>{date(g.releaseDay, true)}</td>
+                  <td data-figure>{eur(g.value)}</td>
+                  <td className="ps-6">
+                    <Badge size="sm" variant={releaseTones[g.release]}>
+                      {releaseNames[g.release]}
+                    </Badge>
+                  </td>
+                  <td className="typo-data">{formatDay(g.releaseDay)}</td>
                   <td>
                     {i ? "Facture" : "Saisie"}
                     <Tracking numbers={numbers} id={g.id} />

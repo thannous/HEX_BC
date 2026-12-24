@@ -160,7 +160,7 @@ describe("ProductPriceTemplateImport", () => {
     );
 
     render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
-    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+    await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile());
 
     const issuesTable = await screen.findByRole("table", { name: "Anomalies détectées" });
     expect(within(issuesTable).getByText("Produits")).toBeInTheDocument();
@@ -195,14 +195,14 @@ describe("ProductPriceTemplateImport", () => {
 
     render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
     const file = xlsxFile();
-    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), file);
+    await user.upload(screen.getByLabelText("Fichier XLSX"), file);
     await screen.findByText("Acier → Inox");
     await user.click(screen.getByRole("checkbox", { name: "Inclure le tarif 2 pour TUBE-001" }));
     expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Comparer au catalogue" }));
     await screen.findByText("Acier → Inox");
     await user.click(screen.getByRole("button", { name: "Confirmer l'import" }));
-    await screen.findByText(/1 ligne\(s\) exclue\(s\)/);
+    await screen.findByText(/1 ligne exclue/);
 
     const [url, options] = request.mock.calls[2];
     expect(url).toBe("/api/catalogue/template-import");
@@ -228,7 +228,7 @@ describe("ProductPriceTemplateImport", () => {
       hasBlockingIssues: true,
     }));
     render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
-    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+    await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile());
     const issues = await screen.findByRole("table", { name: "Anomalies détectées" });
 
     expect(within(issues).getByText("La version du modèle est incompatible.")).toBeInTheDocument();
@@ -242,10 +242,10 @@ describe("ProductPriceTemplateImport", () => {
     const file = xlsxFile();
     mocks.parseWorkbook.mockResolvedValue(buildResult({ products: [], prices: [] }));
     render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
-    const input = screen.getByLabelText("2. Sélectionner le fichier XLSX");
+    const input = screen.getByLabelText("Fichier XLSX");
 
     await user.upload(input, file);
-    await screen.findByText("Fichier : catalogue.xlsx");
+    await screen.findByText("catalogue.xlsx");
     await vi.waitFor(() => expect(input).toBeEnabled());
     await user.upload(input, file);
 
@@ -271,7 +271,7 @@ describe("ProductPriceTemplateImport", () => {
       .mockResolvedValueOnce(Response.json({ data: preview }));
 
     render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
-    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+    await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile());
     await screen.findByText("Familles inconnues du catalogue: Tuyauterie");
     expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeDisabled();
 
@@ -331,12 +331,11 @@ describe("ProductPriceTemplateImport", () => {
     });
 
     render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
-    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+    await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile());
 
-    const unresolved = await screen.findByRole("region", { name: "Lignes non importées" });
-    expect(within(unresolved).getByText(/1 produit\(s\) et 1 tarif\(s\) ne seront pas importés/)).toBeInTheDocument();
-    expect(within(unresolved).getByRole("list", { name: "Familles absentes du catalogue" })).toHaveTextContent("Pompes — 1 produit(s)");
-    expect(within(unresolved).getByRole("list", { name: "Fournisseurs absents du catalogue" })).toHaveTextContent("ARCUS — 1 tarif(s)");
+    const unresolved = await screen.findByRole("region", { name: "1 article et 1 tarif non importés, faute de famille ou de fournisseur" });
+    expect(within(unresolved).getByRole("list", { name: "Familles absentes du catalogue" })).toHaveTextContent("Pompes — 1 article");
+    expect(within(unresolved).getByRole("list", { name: "Fournisseurs absents du catalogue" })).toHaveTextContent("ARCUS — 1 tarif");
     expect(screen.getByText("Fournisseur « ARCUS » absent du catalogue : tarif non importé.")).toBeInTheDocument();
     // Nothing unresolved blocks: the lines are left out, as shown.
     expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeEnabled();
@@ -349,7 +348,7 @@ describe("ProductPriceTemplateImport", () => {
     expect(screen.getByRole("button", { name: "Créer le fournisseur manquant" })).toBeEnabled();
 
     await user.click(screen.getByRole("button", { name: "Confirmer l'import" }));
-    await screen.findByText(/1 tarif\(s\) non importé\(s\)/);
+    await screen.findByText(/1 tarif non importé/);
     const confirmation = request.mock.calls.find(([url]) => url === "/api/catalogue/template-import");
     expect(JSON.parse(String(confirmation?.[1]?.body)).preview_fingerprint).toBe("après");
   });
@@ -368,9 +367,9 @@ describe("ProductPriceTemplateImport", () => {
     } }));
 
     render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
-    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+    await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile());
 
-    const unresolved = await screen.findByRole("region", { name: "Lignes non importées" });
+    const unresolved = await screen.findByRole("region", { name: /non importés, faute de famille ou de fournisseur$/ });
     expect(within(unresolved).getByText("Seul un administrateur peut créer les familles.")).toBeInTheDocument();
     expect(within(unresolved).queryByRole("button")).not.toBeInTheDocument();
   });
@@ -410,7 +409,7 @@ describe("ProductPriceTemplateImport", () => {
       }));
       vi.stubGlobal("fetch", request);
       render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
-      await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile("export-mergeone.xlsx"));
+      await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile("export-mergeone.xlsx"));
 
       const sheet = await screen.findByRole("region", { name: "Aperçu de la feuille Articles" });
       expect(within(sheet).getByText("1 modifié")).toBeInTheDocument();
@@ -443,7 +442,7 @@ describe("ProductPriceTemplateImport", () => {
             errors: ["Cet ID MergeOne n’existe pas dans votre entreprise : rien n’est écrit pour cette ligne."] }] }],
       } })));
       render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
-      await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+      await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile());
 
       expect(await screen.findByText(/n’existe pas dans votre entreprise/)).toBeInTheDocument();
       expect(screen.getByText(/1 ligne est en erreur/)).toBeInTheDocument();
@@ -457,7 +456,7 @@ describe("ProductPriceTemplateImport", () => {
         message: "Ce fichier n’est pas un classeur MergeOne : la feuille « Lisez-moi » est absente.",
       }] });
       render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
-      await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+      await user.upload(screen.getByLabelText("Fichier XLSX"), xlsxFile());
 
       expect(await screen.findByText(/n’est pas un classeur MergeOne/)).toBeInTheDocument();
       expect(fetch).not.toHaveBeenCalled();
@@ -473,7 +472,7 @@ describe("ProductPriceTemplateImport", () => {
       }] });
       const file = xlsxFile();
       render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
-      await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), file);
+      await user.upload(screen.getByLabelText("Fichier XLSX"), file);
       const start = await screen.findByRole("button", { name: "Ouvrir l’aperçu du classeur" });
       expect(fetch).not.toHaveBeenCalled();
       expect(mocks.push).not.toHaveBeenCalled();

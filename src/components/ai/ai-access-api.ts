@@ -8,6 +8,7 @@ import type {
 // body of a same-origin PUT; no response, URL, cookie or storage carries it back.
 
 import type { AiCeilings } from "@/lib/ai/request-ceilings";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 const ROOT = "/api/ai-access/api-key";
 
@@ -48,7 +49,7 @@ export const aiAccessApi = {
 };
 
 export function aiAccessErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "La demande n’a pas abouti. Réessayez.";
+  return userErrorMessage(error, "La demande n’a pas abouti. Réessayez.");
 }
 
 const dateTime = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });

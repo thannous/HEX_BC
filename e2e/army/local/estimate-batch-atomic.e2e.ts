@@ -190,7 +190,7 @@ armyTest("WFC01 failed ordinary batch preserves current line allocations and foo
       if (phase === "reloaded") await browser.reload({ timeout: 15_000 });
       await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
       await expect(screen.getByLabel(`Quantité pour ${firstLine.title}`, { exact: true })).toBeEnabled();
-      await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+      await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
       const originAfter = await browser.evaluate(() => performance.timeOrigin);
       const state = await readEstimate(browser, versionId);
       await recordEvidence(army, `wfc01-${phase}`, { state, originBefore, originAfter, repairs, dialogs });
@@ -204,8 +204,7 @@ armyTest("WFC01 failed ordinary batch preserves current line allocations and foo
     const allFiles = async () => (await readdir(artifactRoot, { recursive: true })).map((entry) => path.resolve(artifactRoot, entry));
     for (const mode of ["standard", "dpgf"] as const) {
       const oldFiles = new Set(await allFiles());
-      if (mode === "standard") await screen.getByRole("button", "Exporter", { exact: true }).tap();
-      else await screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+      await screen.getByRole("button", "Exporter", { exact: true }).tap();
       const download = await browser.waitForDownload(() => mode === "standard"
         ? screen.getByRole("button", "Excel (.xlsx)", { exact: true }).tap()
         : screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 });

@@ -496,7 +496,7 @@ describe("MaterialRequestEditor", () => {
       },
     });
 
-    expect(screen.getByText("Matière à confirmer")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Confirmer la matière" })).toBeVisible();
     // The material is optional: the line names none and relies on nothing, so nothing holds it back.
     const material = screen.getByLabelText("Matière, ligne 1");
     expect(material).not.toHaveAttribute("aria-invalid", "true");
@@ -516,7 +516,7 @@ describe("MaterialRequestEditor", () => {
       body: { material_confirmed: true, expected_presumed_material: "Laiton brut" },
     });
     expect(await screen.findByText("Matière confirmée")).toBeVisible();
-    expect(screen.queryByText("Matière à confirmer")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirmer la matière" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Valider les lignes sans alerte (1)" })).toBeEnabled();
   });
 
@@ -1122,7 +1122,6 @@ describe("MaterialRequestEditor", () => {
       expect(uploadToSignedUrlMock).not.toHaveBeenCalled();
       expect(events).toEqual([`POST ${BASE}/files`]);
       expect(screen.queryByRole("img")).not.toBeInTheDocument();
-      expect(screen.getByText("Aucune pièce jointe.")).toBeVisible();
     });
 
     it("drops what was prepared and lists nothing when a photo does not reach storage (15)", async () => {
@@ -1152,7 +1151,6 @@ describe("MaterialRequestEditor", () => {
       ]);
       expect(events.slice(3).sort()).toEqual([`DELETE ${BASE}/files/${FILE_ID}`, `DELETE ${BASE}/files/${FILE_2}`].sort());
       expect(screen.queryByRole("img")).not.toBeInTheDocument();
-      expect(screen.getByText("Aucune pièce jointe.")).toBeVisible();
       expect(screen.getByRole("button", { name: "Joindre des fichiers" })).toBeEnabled();
     });
 
@@ -1279,7 +1277,6 @@ describe("MaterialRequestEditor", () => {
       expect(events.at(-1)).toBe(`POST ${BASE}/files/complete`);
       expect(events.filter((event) => event.startsWith("DELETE"))).toEqual([]);
       expect(screen.queryByRole("img")).not.toBeInTheDocument();
-      expect(screen.getByText("Aucune pièce jointe.")).toBeVisible();
     });
   });
 
@@ -1309,7 +1306,7 @@ describe("MaterialRequestEditor", () => {
 
       await waitFor(() => expect(writes()).toHaveLength(1));
       expect(writes()[0].body).toEqual({ presumed_material: "PVC pression", material_confirmed: false });
-      expect(await screen.findByText("Matière à confirmer")).toBeVisible();
+      expect(await screen.findByRole("button", { name: "Confirmer la matière" })).toBeVisible();
       expect(screen.queryByText(/repassées? en brouillon/)).not.toBeInTheDocument();
       expect(screen.getAllByText("Validée")).toHaveLength(2);
       expect(screen.queryByText("Brouillon")).not.toBeInTheDocument();
@@ -1335,9 +1332,8 @@ describe("MaterialRequestEditor", () => {
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect((writes()[0].body as { lines: unknown[] }).lines).toEqual(read.slice(0, 300));
-    const notice = await screen.findByText(/lignes lues dans ce message/);
-    expect(notice).toHaveTextContent("302 lignes lues dans ce message, 300 créées en brouillon : une demande en compte 300 au plus.");
-    expect(notice).toHaveTextContent("Les 2 dernières sont à reprendre à la main, à partir du message qui reste affiché ci-dessus.");
+    const notice = await screen.findByText(/lignes créées sur/);
+    expect(notice).toHaveTextContent("300 lignes créées sur 302 lues (300 au plus par demande). Reprenez les 2 dernières à la main.");
     expect(screen.queryByRole("button", { name: "Découper le texte en lignes" })).not.toBeInTheDocument();
     expect(screen.getByText(/^article 1\s+article 2$/)).toBeVisible();
   });
@@ -1519,7 +1515,7 @@ describe("MaterialRequestEditor", () => {
       await user.click(screen.getByRole("button", { name: "Afficher les détails de la ligne 1" }));
       const firstDetails = screen.getByRole("complementary", { name: "Détails de la ligne 1" });
       expect(within(firstDetails).getByLabelText("Fournisseur, ligne 1")).toHaveDisplayValue("");
-      expect(within(firstDetails).getByText("Acheté chez : Négoce Exemple (demande)")).toBeVisible();
+      expect(within(rows[0]).getByText("Négoce Exemple (demande)")).toBeVisible();
       expect(within(rows[1]).getByText("PVC pression")).toBeVisible();
       await user.click(screen.getByRole("button", { name: "Afficher les détails de la ligne 2" }));
       expect(within(screen.getByRole("complementary", { name: "Détails de la ligne 2" })).getByLabelText("Fournisseur, ligne 2")).toHaveDisplayValue("Négoce Exemple");
@@ -1588,7 +1584,7 @@ describe("MaterialRequestEditor", () => {
       ]);
       expect(reads).toBe(2);
       expect(screen.getByLabelText("Matière présumée")).toHaveValue("PVC pression");
-      expect(screen.getByText("Matière à confirmer")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Confirmer la matière" })).toBeVisible();
       expect(screen.queryByText("Matière confirmée")).not.toBeInTheDocument();
     });
 
@@ -1620,7 +1616,7 @@ describe("MaterialRequestEditor", () => {
         { method: "PATCH", path: BASE, body: { supplier_confirmed: true, expected_presumed_supplier_id: SUPPLIER_ID } },
       ]);
       expect(screen.getByLabelText("Fournisseur présumé")).toHaveDisplayValue("Comptoir Fictif");
-      expect(screen.getByText("Fournisseur à confirmer")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Confirmer le fournisseur" })).toBeVisible();
       expect(screen.queryByText("Fournisseur confirmé")).not.toBeInTheDocument();
     });
 
@@ -1650,7 +1646,7 @@ describe("MaterialRequestEditor", () => {
       const confirm = screen.getByRole("button", { name: "Confirmer la matière" });
       expect(confirm).toHaveAttribute("aria-disabled", "true");
       expect(confirm).toHaveAccessibleDescription(
-        "La matière saisie n’est pas encore enregistrée : confirmez-la une fois qu’elle l’est.",
+        "Matière en cours d’enregistrement.",
       );
 
       // Pressing it leaves the field, which saves the material; it confirms nothing while that save runs.
@@ -1960,7 +1956,7 @@ describe("the steps of a request", () => {
     const lines = [ready({ price_quote_id: "77777777-7777-4777-8777-777777777777", unit_price_ht_cents: 100 })];
     await open(lines, { ready_line_ids: [LINE_A], can_create: false });
 
-    expect(await screen.findByText("Faites créer les bons de commande", { exact: true })).toBeVisible();
+    expect(await screen.findByText(/Demandez à un collègue habilité/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Créer les brouillons de commande/ })).not.toBeInTheDocument();
   });
 
@@ -2010,9 +2006,13 @@ describe("the steps of a request", () => {
     });
     render(<MaterialRequestEditor projectId={PROJECT_ID} requestId={REQUEST_ID} />);
 
-    expect(await screen.findByText("Laiton brut (à confirmer)")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Replier" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: "Confirmer la matière" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Confirmer la matière" })).toBeVisible();
+    const fold = screen.getByRole("button", { name: "Replier" });
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+    // Open, the fields say it all; folded, the summary takes over.
+    expect(screen.queryByText("Laiton brut (à confirmer)")).not.toBeInTheDocument();
+    await userEvent.setup().click(fold);
+    expect(screen.getByText("Laiton brut (à confirmer)")).toBeVisible();
   });
 });
 
@@ -2173,13 +2173,11 @@ describe("a lighter lines table (TI-690)", () => {
     expect(bar.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("hides a bulk action with nothing to do and keeps the sentence that says why (25)", async () => {
-    const user = await openEditor({ [`GET ${BASE}`]: { data: detail({ lines: [line()] }) } });
+  it("hides a bulk action with nothing to do: each line keeps its own gesture (25)", async () => {
+    await openEditor({ [`GET ${BASE}`]: { data: detail({ lines: [line()] }) } });
 
-    const disclosure = await screen.findByRole("button", { name: "Détails des propositions" });
+    expect(await screen.findByRole("button", { name: "Chercher ou créer l’article, ligne 1" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Rattacher les références et noms connus/ })).not.toBeInTheDocument();
-    await user.click(disclosure);
-    expect(screen.getByText(/^Rien à rattacher d’un coup : aucune ligne ne porte une référence ou un nom usuel connus/)).toBeVisible();
   });
 });
 
@@ -2220,8 +2218,7 @@ describe("the usual packaging of a line's article (TI-690) (27)", () => {
     expect(writes()[0]).toEqual({ method: "PATCH", path: `${BASE}/lines/${LINE_A}`, body: { quantity: 18 } });
     await waitFor(() => expect(screen.getByLabelText("Quantité, ligne 1")).toHaveValue("18"));
     expect(within(row).queryByRole("button", { name: /^Arrondir/ })).not.toBeInTheDocument();
-    // What was asked before stays in sight, and one click asks for it again.
-    expect(within(row).getByText(/14 ml demandés/)).toBeVisible();
+    // What was asked before stays in sight on the gesture that asks for it again.
     await user.click(within(row).getByRole("button", { name: "Revenir à 14 ml, ligne 1" }));
     await waitFor(() => expect(writes()).toHaveLength(2));
     expect(writes()[1].body).toEqual({ quantity: 14 });

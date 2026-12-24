@@ -15,7 +15,7 @@ export function OrderDocumentViewport({ label, children, className }: OrderDocum
   return (
     <div className={cn("print:m-0", className)}>
       <p className="no-print mb-1 text-xs text-muted-foreground md:hidden">
-        Document au format A4 : faites-le défiler horizontalement pour tout voir.
+        Faites défiler pour voir tout le document.
       </p>
       <div
         role="region"
@@ -23,8 +23,8 @@ export function OrderDocumentViewport({ label, children, className }: OrderDocum
         tabIndex={0}
         className="relative overflow-x-auto rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring print:overflow-visible"
       >
-        {/* Bottom padding keeps the sheet shadow from being cut by the scroll container. */}
-        <div className="min-w-[210mm] pb-6 print:min-w-0 print:pb-0">{children}</div>
+        {/* Bottom padding keeps the sheet shadow from being cut by the scroll container; the page spaces the sheet's top. */}
+        <div className="min-w-[210mm] pb-6 [&_.document-page]:mt-0 print:min-w-0 print:pb-0">{children}</div>
       </div>
     </div>
   );

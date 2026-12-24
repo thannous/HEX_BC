@@ -1,4 +1,5 @@
 import type { PdfPageFailure } from "@/components/takeoff/review/usePdfPage";
+import { formatDecimal } from "@/lib/format/fr";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 import { CLASS_SOURCE_LABELS, isModelSource, type ClassSource } from "@/lib/takeoff/vectors/classify";
 import { foldSubNetwork, preferredSpelling } from "@/lib/takeoff/vectors/vocabulary";
@@ -61,7 +62,7 @@ export function subNetworkLengths(items: VectorPage["items"], network: string) {
   }
   const parts = [...lengths.values()].map(({ spellings, length }) => ({ name: preferredSpelling(spellings) ?? "", length }))
     .sort((left, right) => (left.name < right.name ? -1 : 1));
-  return parts.length ? `Dont ${parts.map((part) => `${part.name} ${part.length.toFixed(2)} m`).join(" · ")}` : null;
+  return parts.length ? `Dont ${parts.map((part) => `${part.name} ${formatDecimal(part.length, 2)} m`).join(" · ")}` : null;
 }
 
 /** The toggle an item follows: its network (an insulation with its pipe), « Surfaces » for a room polygon. */
