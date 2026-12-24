@@ -9,7 +9,7 @@ import { readCardAnswer } from "./card-answer";
 import { drawCard, type CardPlan } from "./card-request-server";
 import { lookFailureOf } from "./claude-reader";
 import { inDatabase } from "./database-server";
-import type { LookFailure, SheetLookReader } from "./reader";
+import type { CARD_ARRIVED, LookFailure, SheetLookReader } from "./reader";
 import type { CardSheet } from "./sheet-server";
 
 /**
@@ -20,7 +20,7 @@ import type { CardSheet } from "./sheet-server";
  */
 export type SheetCardRun = { lookId: string; runToken: string; pdf: Uint8Array } & Pick<CardSheet, "card" | "isLeftOut">;
 
-type End = Omit<Database["public"]["Functions"]["finish_takeoff_sheet_look"]["Args"], "p_look" | "p_run" | "p_failure"> & { p_failure?: LookFailure };
+type End = Omit<Database["public"]["Functions"]["finish_takeoff_sheet_look"]["Args"], "p_look" | "p_run" | "p_failure"> & { p_failure?: LookFailure | typeof CARD_ARRIVED };
 
 /** The database takes 256 KB of an answer, without a null character nor half a surrogate pair. The rest of the look is kept all the same. */
 const MAX_KEPT_BYTES = 250_000;
@@ -47,6 +47,12 @@ function endOf({ outcome, text, model, costNanoUsd, tokens }: ClaudeReply, { pen
   if (outcome !== "complete") return { ...billed, p_failure: UNUSABLE[outcome] };
   const result = readCardAnswer(text, pens);
   return { ...billed, ...(isStorable(text) && { p_answer: { text, model } }), ...(result ? { p_result: result } : { p_failure: "INVALID" }) };
+}
+
+/** Writes the end of a look. Not recorded for three minutes: the look ends by itself, as lost if it had left. */
+export async function endSheetCard({ lookId, runToken }: Pick<SheetCardRun, "lookId" | "runToken">, end: End) {
+  const service = createServiceRoleClient();
+  await inDatabase(() => service.rpc("finish_takeoff_sheet_look", { p_look: lookId, p_run: runToken, ...end })).catch(() => console.error("takeoff.sheet_look.unrecorded", { look_id: lookId }));
 }
 
 export async function runSheetCard({ lookId, runToken, pdf, card, isLeftOut }: SheetCardRun, reader: SheetLookReader) {
@@ -78,6 +84,5 @@ export async function runSheetCard({ lookId, runToken, pdf, card, isLeftOut }: S
   }
 
   const end = await ask();
-  // Not recorded for three minutes: the look ends by itself, as lost if it had left.
-  if (end) await inDatabase(() => service.rpc("finish_takeoff_sheet_look", { ...look, ...end })).catch(() => console.error("takeoff.sheet_look.unrecorded", { look_id: lookId }));
+  if (end) await endSheetCard({ lookId, runToken }, end);
 }

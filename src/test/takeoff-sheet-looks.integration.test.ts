@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { inspect } from "node:util";
@@ -9,9 +9,11 @@ import { PDFDocument } from "pdf-lib";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as follow, POST as ask } from "@/app/api/affaires/[projectId]/takeoff/sheet-looks/route";
+import { defaultAiAccessDirectory } from "@/lib/ai/access/api-key-store";
 import { claudeKeyAccess } from "@/lib/ai/access/claude-api";
 import { CLAUDE_PRICES, costOfClaudeUsage } from "@/lib/ai/access/claude-pricing";
 import { E2E_SECRET_STORE } from "@/lib/ai/access/secret-store";
+import { ownerKey } from "@/lib/ai/chatgpt-local-store";
 import { usdCentsForEuros } from "@/lib/ai/request-ceilings";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { renderSheetPdf, type Sheet } from "@/lib/takeoff/bench/fictional-plans/sheet";
@@ -444,6 +446,21 @@ describe.runIf(enabled)("The card of a sheet", () => {
     expect(await lookOf(id)).toMatchObject({ failure: "LAPSED", costEuroCents: 0 });
   });
 
+  it("does not leave, and costs nothing, when the key's file cannot be read once the database has said yes", async () => {
+    const { id } = await launch(), file = path.join(defaultAiAccessDirectory(), `${ownerKey({ userId: ids.user, tenantId: ids.tenant })}.claude.json`);
+    // A folder in its place: the file is really read, and really fails.
+    meanwhile.push({ name: "send_takeoff_sheet_look", happens: async () => { await rename(file, `${file}.kept`); await mkdir(file); } });
+    try {
+      await run();
+    } finally {
+      await rm(file, { recursive: true });
+      await rename(`${file}.kept`, file);
+    }
+    expect(left()).toBe(0);
+    expect(rowOf(id)).toMatchObject({ failure: "LAPSED", cost_nano_usd: 0, sent_at: expect.any(String) });
+    expect(await lookOf(id)).toMatchObject({ failure: "LAPSED", costEuroCents: 0 });
+  });
+
   it("keeps an answer already paid while the database is away, and says it is lost only when nobody could write it", async () => {
     answer = (asked) => { awayUntil = Date.now() + 40_000 / HASTE; return card(asked); };
     const { id } = await launch();
@@ -513,6 +530,35 @@ describe.runIf(enabled)("The card of a sheet", () => {
     meanwhile.length = 0;
     expect(await call({ ...later, hasCard: true })).toMatchObject({ status: 202 });
     expect(left()).toBe(1);
+  });
+
+  it("does not pay again for a card that came while its own start was lost and asked again, and shows that card", async () => {
+    const { body } = await shownOf(), theirs = { ...body, intentKey: randomUUID() };
+    // The start never arrives; before it is asked again, another tab's card is asked, and finished.
+    meanwhile.push({ name: "start_takeoff_sheet_look", happens: async () => { await call(theirs); await run(); throw new TypeError("fetch failed"); } });
+    // Sent again after a lost answer, it is refused in the same words.
+    for (const time of ["asked", "sent again"]) expect(await call(body), time).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_CARD_ARRIVED" });
+    const [ready, stopped] = rows();
+    expect([left(), rows().length, afterwards.length]).toEqual([1, 2, 0]);
+    expect(stopped).toMatchObject({ state: "failed", failure: "CARD_ARRIVED", cost_nano_usd: 0, sent_at: null });
+    expect(await looks()).toEqual([expect.objectContaining({ id: ready.id, state: "done" })]);
+    // Shown that card, the person may pay for another one, with another intention.
+    expect(await call({ ...body, hasCard: true })).toMatchObject({ status: 409, code: "TAKEOFF_LOOKS_INTENT_CONFLICT" });
+    expect(await call({ ...body, hasCard: true, intentKey: randomUUID() })).toMatchObject({ status: 202, data: { state: "preparing" } });
+  });
+
+  it("starts nothing, and holds nobody, when it cannot look again for a card that came", async () => {
+    const { body } = await shownOf();
+    meanwhile.push({ name: "start_takeoff_sheet_look", happens: async () => { unread = "state=eq.done"; } });
+    expect(await call(body)).toMatchObject({ status: 500, code: "INTERNAL_ERROR" });
+    unread = null;
+    await run();
+    expect([left(), drawing.most, afterwards.length]).toEqual([0, 0, 0]);
+    expect(rows()).toEqual([expect.objectContaining({ state: "failed", failure: "LAPSED", cost_nano_usd: 0, sent_at: null })]);
+    // Unread once only, it looks again, and the card is asked.
+    meanwhile.push({ name: "start_takeoff_sheet_look", happens: async () => { meanwhile.push({ name: "takeoff_sheet_looks", happens: () => Promise.reject(new TypeError("fetch failed")) }); } });
+    await launch();
+    expect(meanwhile).toEqual([]);
   });
 
   it("refuses what the person was not shown: another price, another key, another sheet, more than the company allows", async () => {
@@ -586,6 +632,13 @@ describe.runIf(enabled)("The card of a sheet", () => {
       ["reference", on(5, PLANS.copy), "left_out"], ["whole", on(5), "ready"]] as const) {
       scoped(choice);
       expect((await preview(at)).sheets, `${choice} ${at.planFileId} ${at.page}`).toEqual([expect.objectContaining({ ...at, status })]);
+    }
+    // Nor on a copy read whole by choice, unless a contour is in force: then the sheet is not whole for the takeoff.
+    const copy = { ...preparation.sources.find((one) => one.document_id === PLANS.sheet)!, document_id: PLANS.copy, document_name: "copie-fictive.pdf" };
+    const twins = changePlanScope({ ...preparation, sources: [...preparation.sources, copy] }, PLANS.copy, "whole");
+    for (const [choice, status] of [["zone", "left_out"], ["excluded", "ready"], ["reference", "ready"]] as const) {
+      scoped(choice, twins);
+      expect((await preview(on(5, PLANS.copy))).sheets, `copy whole, ${choice}`).toEqual([expect.objectContaining({ status })]);
     }
     scoped("zone", { ...preparation, scope: { ...preparation.scope, plan_areas: [] } });
     expect(await call(body)).toMatchObject({ status: 422, code: "TAKEOFF_LOOKS_LEFT_OUT" });

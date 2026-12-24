@@ -1,7 +1,12 @@
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
 import type { ClaudeReply } from "@/lib/ai/access/claude-api";
+import { readClaudeKeyFile } from "@/lib/ai/access/claude-key-store";
+import { ownerKey } from "@/lib/ai/chatgpt-local-store";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { CardPlan } from "./card-request-server";
 import type { SheetLookReader } from "./reader";
@@ -40,11 +45,15 @@ it.each([
 });
 
 it("counts nothing for what failed before it left, and does not say that it may have been billed; does not know after", async () => {
-  const lost = new ApiKeyError("AI_KEY_RESPONSE_LOST", { provider: "claude", costNanoUsd: null }), unexpected = new ApiKeyError("AI_KEY_UNEXPECTED", { provider: "claude", costNanoUsd: 0 });
-  for (const error of [new Error("Fictif"), unexpected]) expect(await endOf(async () => { throw error; })).toEqual({ p_failure: "LAPSED", p_cost: 0 });
+  const lost = new ApiKeyError("AI_KEY_RESPONSE_LOST", { provider: "claude", costNanoUsd: null }), owner = { userId: "membre", tenantId: "entreprise" };
+  // The key's file as it really fails: a folder is in its place.
+  const directory = await mkdtemp(path.join(tmpdir(), "mergeone-cle-"));
+  await mkdir(path.join(directory, `${ownerKey(owner)}.claude.json`));
+  const unreadable: unknown = await readClaudeKeyFile(directory, owner).catch((error: unknown) => error).finally(() => rm(directory, { recursive: true }));
+  for (const error of [new Error("Fictif"), unreadable]) expect(await endOf(async () => { throw error; })).toEqual({ p_failure: "LAPSED", p_cost: 0 });
   expect(written).toHaveLength(2);
-  // The key's file, read a last time once the database has said yes.
-  expect(await endOf(async (_, beforeSend) => { await beforeSend(); throw unexpected; })).toEqual({ p_failure: "LAPSED", p_cost: 0 });
+  // It is read a last time once the database has said yes.
+  expect(await endOf(async (_, beforeSend) => { await beforeSend(); throw unreadable; })).toEqual({ p_failure: "LAPSED", p_cost: 0 });
   expect(await endOf(async (_, beforeSend) => { await beforeSend(); throw lost; })).toEqual({ p_failure: "LOST", p_cost: undefined });
   expect(await endOf(async (_, beforeSend) => { await beforeSend(); throw new Error("Fictif"); })).toEqual({ p_failure: "FAILED", p_cost: undefined });
 });

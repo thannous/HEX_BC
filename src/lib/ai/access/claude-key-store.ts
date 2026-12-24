@@ -46,7 +46,7 @@ export async function readClaudeKeyFile(directory: string, owner: AiAccessOwner)
     text = await readFile(filePath(directory, owner), "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { file: empty, unreadable: false };
-    throw new ApiKeyError("AI_KEY_UNEXPECTED", { provider: "claude" });
+    throw new ApiKeyError("AI_KEY_UNEXPECTED", { provider: "claude", costNanoUsd: 0 });
   }
   try {
     return { file: fileSchema.parse(JSON.parse(text)), unreadable: false };

@@ -49,8 +49,10 @@ async function preparationOf({ context, project }: Pick<SheetLookAccess, "contex
   const plan = source && { ...source, active: true, confirmed: true, content_hash: sha256 };
   const book = plan && scaleBook(plan), sheet = book?.sheets.find((one) => one.page === page);
   // The pictures would show what a contour leaves out: whatever the method, and on any copy of the same file. Put aside with a plan
-  // excluded or kept as a reference, a contour still says it. « zone » without one in force: put aside, or not drawn yet.
-  const contours = [...preparation?.scope.plan_areas ?? [], ...preparation?.sources.flatMap((one) => (one.plan_scope === "whole" ? [] : one.saved_plan_areas ?? [])) ?? []];
+  // excluded or kept as a reference, a contour still says it, unless the member chose to read this plan whole. « zone » without one
+  // in force: put aside, or not drawn yet.
+  const kept = plan?.plan_scope === "whole" ? [] : preparation?.sources.flatMap((one) => (one.plan_scope === "whole" ? [] : one.saved_plan_areas ?? [])) ?? [];
+  const contours = [...preparation?.scope.plan_areas ?? [], ...kept];
   const leftOut = pageLeftOut({ preparation, plan, documentId: planFileId, fileName, page, sheet, matchesPdf: book?.sha256 === sha256 }) !== null || plan?.plan_scope === "zone"
     || contours.some((area) => area.page === page && (area.document_id === planFileId || area.source_sha256 === sha256));
   return { preparation, plan, sheet, leftOut };

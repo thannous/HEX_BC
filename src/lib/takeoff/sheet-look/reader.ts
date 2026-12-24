@@ -26,6 +26,9 @@ export const SHEET_CARD = {
 export type LookFailure = "LAPSED" | "LOST" | "DISABLED" | "PAYER_NOT_ELIGIBLE" | "PLAN_REPLACED" | "MASKED" | "LEFT_OUT" | "OVER_CEILING" | "KEY"
   | "CREDIT" | "RETENTION" | "BUSY" | "REJECTED" | "NOT_DRAWN" | "CUT" | "REFUSED" | "INVALID" | "FAILED";
 
+/** How a look ends when a card had come before it was asked. No screen says it: that card is the one to show. */
+export const CARD_ARRIVED = "CARD_ARRIVED";
+
 /** One provider, one payer. `beforeSend` runs last before the request leaves: when it throws, nothing is sent. */
 export interface SheetLookReader {
   send(request: ClaudeRequest, beforeSend: () => Promise<void>): Promise<ClaudeReply>;
