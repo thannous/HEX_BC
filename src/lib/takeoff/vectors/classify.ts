@@ -292,6 +292,18 @@ export function undecidedGroups(model: PageModel, classes: readonly GroupClass[]
   });
 }
 
+/**
+ * The pens a word alone said to be no pipe, a member's or a sure enough model's, that would wait for a person without it
+ * (`undecidedGroups`), by index: the plan proves nothing of them. Never the mark of a network, whose lines wait by themselves
+ * (worker-server.ts markedNetworks): the plan says it first.
+ */
+export function dismissedGroups(model: PageModel, classes: readonly GroupClass[]) {
+  const dismissed = classes.map((entry) => !marksNetwork(entry) && entry.class !== null && !isNetworkClass(entry.class)
+    && (entry.source === "user" || (isModelSource(entry.source) && accepted(entry))));
+  const unsaid: GroupClass = { class: null, source: null, confidence: null, candidates: [] };
+  return undecidedGroups(model, classes.map((entry, index) => (dismissed[index] ? unsaid : entry))).filter((index) => dismissed[index]);
+}
+
 /** Detection badge: classified length ÷ stroke length of the page without near-white strokes, filters ignored. */
 export function detectionShare(model: PageModel, classes: readonly GroupClass[]) {
   if (model.visibleLength_pt <= 0) return null;

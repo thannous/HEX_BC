@@ -1,9 +1,9 @@
 import type { NetworkCode, PipeNetworkCode } from "@/lib/takeoff/trade-keys";
 import { isAirNetwork, NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { candidateFilterReasons, type CandidateFilterReason } from "@/lib/takeoff/vectors/candidate-filter";
-import { acceptedConfidence, isMarked, isMeasuredNetwork, LABEL_AGREEMENT, undecidedGroups } from "@/lib/takeoff/vectors/classify";
+import { acceptedConfidence, dismissedGroups, isMarked, isMeasuredNetwork, LABEL_AGREEMENT, undecidedGroups } from "@/lib/takeoff/vectors/classify";
 import { isGrey, parseHexColor } from "@/lib/takeoff/vectors/colors";
-import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, SegmentIndex, segmentLength, textFrame, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, polylineLength, SegmentIndex, segmentLength, textFrame, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { mergeTextLines, readMergedLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade, networksJoin } from "@/lib/takeoff/vectors/legend";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
@@ -12,14 +12,16 @@ import { besideName } from "@/lib/takeoff/vectors/pipe-names";
 import { networksNamedAnywhere, normalizeToken, ownLayer, saysNotToLay } from "@/lib/takeoff/vectors/vocabulary";
 
 // What a member is asked of a sheet, and in what order: the pens (or layers) the reading leaves without a network. The
-// member's answer is a correspondence (user-correspondence.ts): a group of the page, and its network, or « pas du tuyau ».
+// member's answer is a correspondence (user-correspondence.ts): a group of the page, and its network, or « Ne pas compter ».
 // - One question per convention of the office: a layer copied by floor, a legend row drawn with several widths, and across
 //   sheets the same pen or layer (officeQuestions).
 // - Ranked by the pipe an answer probably frees, not by the ink: the length drawn in straight runs, times how much of the
 //   evidence of a pipe the pen carries. A pen that is almost surely no pipe is no question: it is told in `aside`, pen by
-//   pen, with its reason, and a member may still answer it.
+//   pen, with its reason, and a member may still answer it. So is a pen a model said to be no pipe.
 // - What the legend or a layer says nobody has to lay (classify.ts isMarked) is set aside too, whatever its length, with the
 //   network it names. Where the layer's words may speak of the place, the member is asked.
+// - A colour printed as wide filled lines is asked however little it covers: a pipe drawn at its true width, or the arrows
+//   of a flow, or a fire wall. Only the member can tell.
 // - With the likeliest network and what says so, for the member to confirm. Nothing is chosen for them.
 // The sheet is read WITHOUT the member's own answers (pipeline.ts `withoutMember`): what was asked or set aside before an
 // answer still is after it, whatever the answer. The screen takes the answered ones out.
@@ -64,7 +66,7 @@ export type ReviewAside = {
 };
 
 export const ASIDE_REASONS = {
-  tail: "très peu de tuyau possible", labels: "ses étiquettes nomment plusieurs réseaux", title: "même dessin sur plusieurs feuilles : cadre ou cartouche",
+  tail: "très peu de tuyau possible", model: "l’IA a répondu : pas du tuyau", labels: "ses étiquettes nomment plusieurs réseaux", title: "même dessin sur plusieurs feuilles : cadre ou cartouche",
   backdrop: "gris ou noir, sans plus d’étiquettes que le reste du plan", small: "moins d’un millième des traits de la feuille",
   layer: "dit par le calque", legend: "dit par la légende",
 } as const;
@@ -77,6 +79,18 @@ const RUN_GAP_PT = 6, DASH_GAP_PT = 20;
 const LABEL_REACH_HEIGHTS = 2.5;
 /** Labels a pen needs, and how many times more than its share of the drawing, to be a labelled pipe and no backdrop. */
 const LABELS_MIN = 2, LABELS_LIFT = 4;
+/** Straight runs that wide filled lines of one colour need to be asked, and not taken for a mark. */
+const WIDE_RUNS = 3;
+
+/**
+ * The coloured pens drawn mostly as wide filled lines (extraction.ts `body`): pipes at their true width, and also arrows and
+ * fire walls. A layer is none: its name speaks for it.
+ */
+function widePens({ extraction: { groups: styles, paths, points }, groups, groupOf }: PageModel): ReadonlySet<number> {
+  const wide = groups.map(() => 0);
+  if (styles.some(({ body }) => body)) for (const { group, start, count } of paths) if (styles[group].body) wide[groupOf[group]] += polylineLength(points, start, count);
+  return new Set(groups.flatMap(({ layer, grey, length_pt }, group) => (layer === null && !grey && wide[group] > length_pt / 2 ? [group] : [])));
+}
 
 /** The straight runs of each group, pieces on one line joined over short blanks. */
 function straightRuns(model: PageModel, reading: ReviewedSheet["reading"]) {
@@ -372,8 +386,12 @@ export function conventionOf(pen: Pick<VectorPageReading["groups"][number], "id"
   }
   if (pen.layer !== null) return `calque:${pen.id}`;
   const dash = pen.dash?.split("@", 1)[0] ?? "";
-  return `stylo:${pen.colors.join("+")}|${pen.width}|${dash}`;
+  return `${PEN}${pen.colors.join("+")}|${pen.width}|${dash}`;
 }
+/** How the convention of a pen starts, and that of a question asked only because its pen is printed wide: officeQuestions joins these. */
+const PEN = "stylo:", WIDE_PEN = "large:";
+/** The convention of a pen without its width. */
+const colourOf = (convention: string) => convention.split("|").filter((_, part) => part !== 1).join("|");
 
 /** The bands along the edges of a sheet where a frame stands, and where a title block starts, in shares of its sides. */
 const EDGE = 0.08, TITLE = 2 / 3;
@@ -386,9 +404,11 @@ const ON_LINE_PT = 2;
  * - a frame runs along the four edges, and nothing that draws in the plan passes it;
  * - a title block is a box closed on its four sides, down to the bottom right corner: small, or all the way down the right
  *   or along the bottom.
- * One stroke of the pen elsewhere, or a side missing, and it is asked.
+ * One stroke of the pen elsewhere, or a side missing, and it is asked. But a pen that draws too little to be asked, were its
+ * lines not wide (`slight`), may be a logo when they are all in that corner: it needs no box, and has a colour near the
+ * legend's as often as another.
  */
-function aroundPlan(model: PageModel, pens: readonly Pen[]) {
+function aroundPlan(model: PageModel, pens: readonly Pen[], slight: ReadonlySet<number>) {
   const { width, height } = model.extraction, strokeAt = readStrokes(model);
   const left = EDGE * width, right = width - left, top = EDGE * height, bottom = height - top;
   const beside = ({ x0, y0, x1, y1 }: Segment) => Math.max(x0, x1) <= left || Math.min(x0, x1) >= right || Math.max(y0, y1) <= top || Math.min(y0, y1) >= bottom;
@@ -419,6 +439,7 @@ function aroundPlan(model: PageModel, pens: readonly Pen[]) {
     && (other.all.x0 < all.x0 - ON_LINE_PT || other.all.y0 < all.y0 - ON_LINE_PT || other.all.x1 > all.x1 + ON_LINE_PT || other.all.y1 > all.y1 + ON_LINE_PT));
   return new Set(pens.flatMap(({ group, evidence: { runs } }) => {
     const { all, away } = drawn[group];
+    if (slight.has(group) && all.x0 >= TITLE * width && all.y0 >= TITLE * height) return [group];
     return (frame(runs) && !passes(all) ? nothing(away) || title(runs, away) : title(runs, all)) ? [group] : [];
   }));
 }
@@ -439,16 +460,21 @@ export type ReviewPlan = {
 
 /** What a sheet asks and what it sets aside: every group the reading leaves open is in one of the two, once. */
 export function reviewPlan({ model, reading }: ReviewedSheet): ReviewPlan {
-  const open = openGroups({ model, reading }), small = smallPens({ model, reading }, open);
-  if (open.length + small.length === 0) return { questions: [], aside: [], strokes: new Map() };
-  const wanted = new Set(open), evidence = evidenceOf(model, reading, wanted), filtered = candidateFilterReasons(model, reading, wanted);
+  const open = openGroups({ model, reading }), few = smallPens({ model, reading }, open), dismissed = reading.mode === "raster" ? [] : dismissedGroups(model, reading.groups);
+  if (open.length + few.length + dismissed.length === 0) return { questions: [], aside: [], strokes: new Map() };
+  const wide = widePens(model), slight = few.filter((group) => wide.has(group)), wanted = new Set([...open, ...slight]);
+  const evidence = evidenceOf(model, reading, wanted), filtered = candidateFilterReasons(model, reading, wanted);
   // A class a rule spreads (same colour, band) never tells a sheet apart: it may come from a member's own answer.
-  const sheet = { black: !reading.groups.some((group, id) => !group.grey && !model.groups[id].hidden && (wanted.has(id) || isMeasuredNetwork(group))),
+  const opened = new Set(open), sheet = { black: !reading.groups.some((group, id) => !group.grey && !model.groups[id].hidden && (opened.has(id) || isMeasuredNetwork(group))),
     named: reading.groups.some((group) => group.layerName !== null && group.source !== "rule" && isMeasuredNetwork(group)) };
-  const pens = open.map((group) => readPen(reading, group, evidence.get(group)!, filtered[group], sheet));
-  const idOf = (pen: Pen) => model.groups[pen.group].id, ink = (pen: Pen) => model.groups[pen.group].visibleLength_pt;
-  const convention = (pen: Pen) => conventionOf(reading.groups[pen.group]);
+  const read = (group: number) => readPen(reading, group, evidence.get(group)!, filtered[group], sheet);
+  const convention = ({ group }: Pick<Pen, "group">) => conventionOf(reading.groups[group]);
+  const idOf = (pen: Pen) => model.groups[pen.group].id, ink = (pen: Pen) => model.groups[pen.group].visibleLength_pt, runs = (pen: Pen) => pen.evidence.runs.length;
   const total = (list: readonly Pen[], of: (pen: Pen) => number) => list.reduce((sum, pen) => sum + of(pen), 0);
+  // Drawn too little to be asked, but as wide lines: a pipe changes size along its way, so the runs of its widths add up.
+  const widths = Map.groupBy(slight.map(read).filter(({ aside }) => aside === null), (pen) => colourOf(convention(pen)));
+  const widened = [...widths.values()].filter((list) => total(list, runs) >= WIDE_RUNS).flat(), onlyWide = new Set(widened.map(({ group }) => group));
+  const usual = open.map(read), pens = [...usual, ...widened];
   // Two pens of one convention whose evidence names two networks are two questions.
   const asked = new Map<string, Pen[]>();
   for (const pen of pens) {
@@ -456,31 +482,39 @@ export function reviewPlan({ model, reading }: ReviewedSheet): ReviewPlan {
     const key = `${convention(pen)}§${pen.evidence.labelled ? pen.proposal?.network ?? "" : ""}`;
     asked.set(key, [...(asked.get(key) ?? []), pen]);
   }
-  const around = aroundPlan(model, pens.filter((pen) => pen.aside === null && !pen.signed));
-  const least = TAIL_SHARE * total(pens, (pen) => (pen.aside === null ? pen.probable : 0));
+  const least = TAIL_SHARE * total(usual, (pen) => (pen.aside === null ? pen.probable : 0));
+  // A pen that carries a label stays a question, however little it draws.
+  const tail = new Set([...asked.values()].filter((list) => total(list, (pen) => pen.probable) < least && !list.some(({ evidence: { spoken } }) => spoken)));
+  const little = new Set([...onlyWide, ...[...tail].flat().map(({ group }) => group)]);
+  // The colour of the pipes the plan reads is more than a logo's.
+  const drawsRead = (group: number) => reading.groups.some((other, id) => id !== group && isMeasuredNetwork(other) && other.colors.some((color) => reading.groups[group].colors.includes(color)));
+  const colourOnly = ({ group, proposal }: Pen) => little.has(group) && !drawsRead(group) && (proposal?.evidence ?? []).every(({ kind }) => kind === "tint" || kind === "same");
+  const around = aroundPlan(model, pens.filter((pen) => pen.aside === null && (!pen.signed || colourOnly(pen))), little);
   const set = (pen: Pen, reason: string): ReviewAside => ({ id: idOf(pen), convention: convention(pen), reason, length_pt: ink(pen), answerable: !readByLabels(reading, pen),
     ...(pen.existing && { existing: pen.existing }) });
   const questions: ReviewQuestion[] = [], aside = pens.flatMap((pen) => (pen.aside === null ? [] : [set(pen, pen.aside)]));
   for (const list of asked.values()) {
     list.sort((left, right) => ink(right) - ink(left));
-    const probable_pt = total(list, (pen) => pen.probable);
-    // A pen that carries a label stays a question, however little it draws.
-    if (probable_pt < least && !list.some((pen) => pen.evidence.spoken)) {
+    const probable_pt = total(list, (pen) => pen.probable), { group: longest } = list[0];
+    // A pen printed as wide lines stays a question too.
+    if (tail.has(list) && !onlyWide.has(longest) && !list.some((pen) => wide.has(pen.group) && runs(pen) >= WIDE_RUNS)) {
       aside.push(...list.map((pen) => set(pen, ASIDE_REASONS.tail)));
       continue;
     }
+    // The sign of labels that disagree names no network: a wide pen that carries them joins no other width.
+    const torn = list.some(({ evidence: { labelled, named, led, written } }) => labelled && named.length + led.length + written.length > 0 && !agreed([...named, ...led, ...written]));
     const proposals = list.flatMap((pen) => (pen.proposal ? [pen.proposal] : [])), network = agreed(proposals.flatMap((proposal) => proposal.network ?? []));
     questions.push({
-      ids: list.map(idOf), convention: convention(list[0]), length_pt: total(list, ink), probable_pt,
+      ids: list.map(idOf), convention: onlyWide.has(longest) && !torn ? convention(list[0]).replace(PEN, WIDE_PEN) : convention(list[0]), length_pt: total(list, ink), probable_pt,
       print: list.every((pen) => around.has(pen.group)) ? list.map((pen) => printOf(model, pen.group)).join(";") : null,
       proposal: proposals.length > 0 ? { network, evidence: allSigns(proposals.flatMap((proposal) => proposal.evidence)),
         choices: [...new Set([...(network ? [network] : []), ...proposals.flatMap((proposal) => proposal.choices)])].slice(0, CHOICES) } : null,
       shared: list.some((pen) => reading.groups[pen.group].candidates.length > 0),
     });
   }
-  for (const group of small) {
+  for (const [groups, reason] of [[few.filter((group) => !onlyWide.has(group)), ASIDE_REASONS.small], [dismissed, ASIDE_REASONS.model]] as const) for (const group of groups) {
     const { id, visibleLength_pt } = model.groups[group];
-    aside.push({ id, convention: conventionOf(reading.groups[group]), reason: ASIDE_REASONS.small, length_pt: visibleLength_pt, answerable: !readByLabels(reading, { group }) });
+    aside.push({ id, convention: convention({ group }), reason, length_pt: visibleLength_pt, answerable: !readByLabels(reading, { group }) });
   }
   questions.sort((left, right) => right.probable_pt - left.probable_pt);
   aside.sort((left, right) => right.length_pt - left.length_pt);
@@ -525,38 +559,46 @@ const asideKey = ({ convention, reason, answerable, existing }: Pick<ReviewAside
  * evidence proves different networks stay two questions: a pen may change its meaning from a sheet to another. A sheet
  * that draws too little of a pen to ask it still takes the answer given on the others. What draws the very same strokes
  * on several sheets, around the plan and without a sign of a pipe, is the title block's: it is set aside.
+ * The widths asked only because they are printed wide are one question, colour by colour. A width a sheet asks alone keeps
+ * its own, and so do those that labels name, were it one label, but with the widths they name alike: the same red may be hot
+ * water and a fire wall.
  */
 export function officeQuestions(sheets: ReadonlyArray<{ page: number; questions: readonly ReviewQuestion[]; aside: readonly ReviewAside[] }>): {
   questions: OfficeQuestion[]; aside: OfficeAside[];
 } {
-  const questions: OfficeQuestion[] = [], aside = new Map<string, OfficeAside>(), drawn = new Map<string, number>();
+  const questions: OfficeQuestion[] = [], alone = new Set<OfficeQuestion>(), aside = new Map<string, OfficeAside>(), drawn = new Map<string, number>();
   const setAside = (page: number, ids: readonly string[], pen: Omit<ReviewAside, "id">) => {
     const key = asideKey(pen), known = aside.get(key);
     if (known) known.length_pt += pen.length_pt;
     else aside.set(key, { ...pen, sheets: [] });
     draw(aside.get(key)!.sheets, page, ids);
   };
-  for (const { convention, print } of sheets.flatMap((sheet) => sheet.questions)) if (print) drawn.set(`${convention}§${print}`, (drawn.get(`${convention}§${print}`) ?? 0) + 1);
-  for (const { page, questions: own } of sheets) for (const { ids, print, proposal, ...question } of own) {
-    if ((drawn.get(`${question.convention}§${print}`) ?? 0) >= SAME_DRAWING_SHEETS) {
-      setAside(page, ids, { convention: question.convention, reason: ASIDE_REASONS.title, length_pt: question.length_pt, answerable: true });
-      continue;
-    }
-    const proven = proposal?.network ?? null, evidence = (proposal?.evidence ?? []).map((sign) => ({ ...sign, pages: [page] }));
-    const same = questions.find((other) => other.convention === question.convention
-      && (proven === null || !other.proposal?.network || networksJoin(proven, other.proposal.network)));
-    if (!same) {
-      questions.push({ ...question, proposal: proposal && { ...proposal, evidence }, framed: 0, sheets: [{ page, ids: [...ids] }] });
-      continue;
-    }
-    draw(same.sheets, page, ids);
+  const join = (same: OfficeQuestion, { sheets: on, proposal, ...question }: OfficeQuestion) => {
+    for (const { page, ids } of on) draw(same.sheets, page, ids);
     same.length_pt += question.length_pt;
     same.probable_pt += question.probable_pt;
     same.shared ||= question.shared;
-    if (!proposal) continue;
-    const before = same.proposal ?? { network: null, evidence: [], choices: [] }, network = before.network ?? proven;
-    same.proposal = { network, evidence: allSigns([...before.evidence, ...evidence]),
+    if (!proposal) return;
+    const before = same.proposal ?? { network: null, evidence: [], choices: [] }, network = before.network ?? proposal.network;
+    same.proposal = { network, evidence: allSigns([...before.evidence, ...proposal.evidence]),
       choices: [...new Set([...(network ? [network] : []), ...before.choices, ...proposal.choices])].slice(0, CHOICES) };
+  };
+  const printed = ({ convention, print }: ReviewQuestion) => `${convention.replace(WIDE_PEN, PEN)}§${print}`;
+  for (const question of sheets.flatMap((sheet) => sheet.questions)) if (question.print) drawn.set(printed(question), (drawn.get(printed(question)) ?? 0) + 1);
+  // A pen printed wide that another sheet draws in its plan is no title block's.
+  const inPlan = new Set(sheets.flatMap((sheet) => sheet.questions.flatMap(({ convention, print }) => (print ? [] : [convention.replace(WIDE_PEN, PEN)]))));
+  for (const { page, questions: own } of sheets) for (const asked of own) {
+    const { ids, print, proposal, ...rest } = asked, convention = rest.convention.replace(WIDE_PEN, PEN), proven = proposal?.network ?? null;
+    if (print && !(rest.convention !== convention && inPlan.has(convention)) && drawn.get(printed(asked))! >= SAME_DRAWING_SHEETS) {
+      setAside(page, ids, { convention, reason: ASIDE_REASONS.title, length_pt: rest.length_pt, answerable: true });
+      continue;
+    }
+    const question: OfficeQuestion = { ...rest, convention, framed: 0, sheets: [{ page, ids: [...ids] }],
+      proposal: proposal && { ...proposal, evidence: proposal.evidence.map((sign) => ({ ...sign, pages: [page] })) } };
+    const same = questions.find((other) => other.convention === convention && (proven === null || !other.proposal?.network || networksJoin(proven, other.proposal.network)));
+    if (same) join(same, question);
+    else questions.push(question);
+    if (rest.convention === convention) alone.add(same ?? question);
   }
   for (const { page, aside: own } of sheets) for (const { id, ...pen } of own) {
     const asked = pen.reason === ASIDE_REASONS.tail || (pen.reason === ASIDE_REASONS.small && pen.answerable) ? questions.filter(({ convention }) => convention === pen.convention) : [];
@@ -566,6 +608,18 @@ export function officeQuestions(sheets: ReadonlyArray<{ page: number; questions:
     }
     draw(asked[0].sheets, page, [id]);
     asked[0].length_pt += pen.length_pt;
+  }
+  const named = ({ proposal }: OfficeQuestion) => {
+    const networks = proposal?.evidence.flatMap(({ kind, network }) => ((kind === "labels" || kind === "few") && network ? [network] : [])) ?? [];
+    return networks.length > 0 ? [...new Set(networks)] : [proposal?.network ?? ""];
+  };
+  // A width whose labels change from a sheet to another says nothing of the next width.
+  const single = questions.filter((question) => !alone.has(question) && named(question).length === 1);
+  for (const [first, ...others] of Map.groupBy(single, (question) => `${colourOf(question.convention)}§${named(question)[0]}`).values()) {
+    for (const other of others) {
+      join(first, other);
+      questions.splice(questions.indexOf(other), 1);
+    }
   }
   for (const question of questions) {
     question.sheets.sort((left, right) => left.page - right.page);

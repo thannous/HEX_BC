@@ -7,7 +7,7 @@ import { prepareVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { readQuestions, type QuestionList, type QuestionSheet } from "@/lib/takeoff/vectors/question-sheet";
 import type { ReviewAnswer } from "@/lib/takeoff/vectors/review-questions";
 import { reviewQuestionsSchema, STROKE_UNITS } from "@/lib/takeoff/vectors/review-questions-contracts";
-import { penId, PIPE, sheet, WALLS, type Drawn } from "@/lib/takeoff/vectors/review-questions.test-utils";
+import { HEAVY, penId, PIPE, sheet, WALLS, written, type Drawn } from "@/lib/takeoff/vectors/review-questions.test-utils";
 
 import { answerReviewQuestion, readQuestionStrokes, readReviewQuestions } from "./review-questions-server";
 
@@ -126,6 +126,49 @@ describe("readReviewQuestions", () => {
     expect(after.answered.map(({ answer, counted }) => [answer, counted])).toEqual([["autre", true], ["EF", true]]);
     [dismissals, networks] = [[], []];
     expect(await readReviewQuestions(JOB)).toEqual({ ...before, waiting: 2 });
+  });
+
+  it("asks once about a fire wall printed in two widths, and keeps its answer as one", async () => {
+    const [thick, thin] = [penId("#ff0000", 4), penId("#ff0000", 3)], wall: Drawn[] = [HEAVY, { ...PIPE, lines: [[60, 600, 1120, 600]] },
+      { color: "#ff0000", width: 4, body: true, lines: [[300, 640, 700, 640], [700, 640, 700, 800]] }, { color: "#ff0000", width: 3, body: true, lines: [[700, 800, 1000, 800]] }];
+    pages = [1, 2].map((n) => page(n, sorted(wall)));
+    expect((await readReviewQuestions(JOB)).questions.map(({ targets }) => targets)).toEqual([on([1, 2], MAGENTA), on([1, 2], thick, thin)]);
+    dismissals = [1, 2].flatMap((n) => [thick, thin].map((group_id, at) => ({ id: id(20 + 2 * n + at), group_id, source_page: n })));
+    const view = await readReviewQuestions(JOB);
+    expect(view.questions.map(({ targets }) => targets)).toEqual([on([1, 2], MAGENTA)]);
+    expect(view.answered.map(({ answer, targets }) => [answer, targets])).toEqual([["autre", on([1, 2], thick, thin)]]);
+    expect(view.waiting).toBe(1);
+  });
+
+  it("says of a small wide pipe that its colour is that of what the plan says is there, on another sheet or its own", async () => {
+    const BROWN = "#a05000", pipe: Drawn["lines"] = [[100, 700, 190, 700], [190, 700, 190, 760], [190, 760, 280, 760]], fill: Drawn = { color: BROWN, width: 3, body: true, lines: pipe }, main: Drawn = { ...PIPE, lines: [[60, 600, 1120, 600]] };
+    const asked = async () => (await readReviewQuestions(JOB)).questions.filter(({ pen }) => pen.colors[0] === BROWN).map(({ targets, evidence }) => ({ targets, evidence }));
+    const legend = [written("Réseau EU existant", 88, 60), written("Eau froide", 88, 84)], samples: Drawn[] = [{ color: BROWN, width: 3, lines: [[40, 56, 80, 56]] }, { color: "#00a040", lines: [[40, 80, 80, 80]] }];
+    const first = prepareVectorPage(sheet([HEAVY, main, fill, ...samples], legend)), brown = penId(BROWN, 3);
+    pages = [page(1, readQuestions(first.withoutMember(), first.reading.groups)), page(2, sorted([HEAVY, main, fill]))];
+    expect(await asked()).toEqual([{ targets: on([2], brown), evidence: [{ text: "Même couleur qu’un réseau EU existant ou hors lot", pages: [pageId(1)] }] }]);
+    // Once a member counts it there, the plan's word is no hint any more.
+    networks = [{ id: id(20), group_id: brown, source_page: 1, network: "EU" }];
+    expect(await asked()).toEqual([{ targets: on([2], brown), evidence: [] }]);
+    networks = [];
+    // One who says it is not to count agrees with the plan.
+    dismissals = [{ id: id(20), group_id: brown, source_page: 1 }];
+    expect(await asked()).toEqual([{ targets: on([2], brown), evidence: [{ text: "Même couleur qu’un réseau EU existant ou hors lot", pages: [pageId(1)] }] }]);
+    dismissals = [];
+    pages = [page(1, sorted([HEAVY, main, { color: BROWN, layer: "RESEAU EXISTANT", lines: pipe }, fill]))];
+    expect(await asked()).toEqual([{ targets: on([1], brown), evidence: [{ text: "Même couleur qu’un réseau existant ou hors lot", pages: [pageId(1)] }] }]);
+    // Two sheets say it: they are told in their order, whichever draws the most.
+    const layered = (layer: string, length: number): Drawn => ({ color: BROWN, layer, lines: [[60, 700, 60 + length, 700]] });
+    pages = [page(1, sorted([HEAVY, main, layered("EP EXISTANT", 300)])), page(2, sorted([HEAVY, main, layered("EU EXISTANT", 900)])), page(3, sorted([HEAVY, main, fill]))];
+    expect(await asked()).toEqual([{ targets: on([3], brown), evidence: [{ text: "Même couleur qu’un réseau EU ou EP existant ou hors lot", pages: [pageId(1), pageId(2)] }] }]);
+    // The sheet reads the same colour as pipe to lay too, by its solid line: the colour says nothing.
+    const old: Drawn = { color: BROWN, width: 1, dash: "6,3@0", lines: [[40, 56, 80, 56], [300, 500, 900, 500]] }, solid: Drawn = { color: BROWN, width: 1, lines: [[40, 80, 80, 80], [300, 560, 900, 560]] };
+    const both = prepareVectorPage(sheet([WALLS, old, solid], [legend[0], written("Réseau EU projeté", 88, 84)]));
+    pages = [page(1, readQuestions(both.withoutMember(), both.reading.groups)), page(2, sorted([WALLS, { ...solid, lines: [[300, 560, 900, 560]] }]))];
+    expect(await asked()).toEqual([{ targets: on([2], penId(BROWN, 1)), evidence: [] }]);
+    // Black and grey draw anything.
+    pages = [page(1, sorted([{ ...WALLS, color: "#000000", layer: "RESEAU EXISTANT" }, { ...PIPE, color: "#000000" }]))];
+    expect((await readReviewQuestions(JOB)).questions.map(({ evidence }) => evidence)).toEqual([[]]);
   });
 
   it("ranks a question by what is left of it", async () => {

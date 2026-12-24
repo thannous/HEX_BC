@@ -192,8 +192,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // The note over the plan is drawn by the loading frame, then by the reading's: unfolded in the one, it is in the other.
   const notesUnfolded = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null, selectedId !== null,
-    searchParams.get("questions") !== null);
+  const questionsAsked = searchParams.get("questions");
+  const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null, selectedId !== null, questionsAsked !== null);
   const setPanel = panels.set;
   // What the plan leaves to name, counted in the strip: the same reading as the panel's (questions/useReviewQuestions.tsx).
   const { data: questions, error: questionsError } = useQuestionList(jobId, job?.level === "C");
@@ -950,7 +950,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                 poste: { title: titles.poste, landmark: "complementary" } },
               startPanels: [{ panelKey: "coverage", title: titles.coverage, count: coverageCount, control: panels.control("coverage"),
                 children: coverage }],
-              questions: { open: panels.open.questions, control: panels.control("questions"), postsHref: itemListSend.itemList ? reviewHref : null } }} />
+              questions: { open: panels.open.questions, control: panels.control("questions"), postsHref: itemListSend.itemList ? reviewHref : null, asked: questionsAsked === null ? undefined : { aside: questionsAsked === "ecartes", sheet: searchParams.get("feuille") } } }} />
         </Suspense>
       ) : ownFrame(job ? "Pas de tracé pour ce niveau : la preuve est dans le panneau de décision." : null, true)}
 

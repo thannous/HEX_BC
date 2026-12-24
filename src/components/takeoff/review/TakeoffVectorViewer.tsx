@@ -34,7 +34,7 @@ import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 import { focusOffset, planFrame as readPlanFrame } from "@/lib/takeoff/plan-framing";
 import { ATELIER_NO_LOCATION } from "@/lib/takeoff/atelier-proof";
 import { screenPointToVisible } from "@/lib/takeoff/pdf-page-geometry";
-import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
+import { attestedTakeoffPlanHref, takeoffReviewHref, type TakeoffReviewHrefInput } from "@/lib/takeoff/review-href";
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import type { SurfaceDeductionReport, SurfacePoint } from "@/lib/takeoff/surface-deduction-contracts";
 import { isLocalModelPromptVersion } from "@/lib/takeoff/vectors/classify";
@@ -130,7 +130,9 @@ type Workshop = {
    *  the plan. */
   questions?: { open: boolean; control: WorkspacePanelControl;
     /** The items of a plan read against the affaire's list, where a named network's length is taken. */
-    postsHref: string | null };
+    postsHref: string | null;
+    /** What the address asked for: the strokes set aside or what is to name, and the sheet they were counted on. */
+    asked?: { aside: boolean; sheet: string | null } };
 };
 type PlanDrag = { x: number; y: number; pointerId: number; moved: boolean; itemId?: string };
 
@@ -162,7 +164,7 @@ function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | u
  */
 export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds, focusRevision = 0, sourcePage, sourceName, sourcePlanFileId, renderSourcePdf, proofSelection, workshop, fill = false, attestedPlan: attestedByScreen = false,
   editDeductions = false, readOnly: readOnlyProp = false, initialSurfaceId = null, surfaceReportTarget, roomReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
-  onCalibrationSaved, onRoomOutlineSaved, calibrationDisabled = false, roomAsked = false, onRoomAskSettled, questionsHref }: {
+  onCalibrationSaved, onRoomOutlineSaved, calibrationDisabled = false, roomAsked = false, onRoomAskSettled, questionsAt }: {
   /** The affaire, for the way to its dossier from a page that another file of the plan would get read. */
   projectId?: string;
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
@@ -185,8 +187,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
    *  the sheet cannot take a room or another task holds the plan; `onRoomAskSettled` then ends the ask, either way. */
   roomAsked?: boolean;
   onRoomAskSettled?: () => void;
-  /** Where this takeoff's questions are asked, for a screen that does not ask them itself. */
-  questionsHref?: string;
+  /** The review where this takeoff's questions are asked, for a screen that does not ask them itself. */
+  questionsAt?: Pick<TakeoffReviewHrefInput, "projectId" | "jobId" | "versionId">;
 }) {
   const { text: uiText } = useUiLanguage();
   const [reading, setReading] = useState<TakeoffVectorReadingResponse | null>(null);
@@ -237,7 +239,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const showingLinkedSurface = linkedItemId !== null && selection !== null && selection.itemId === linkedItemId
     && selection.zoneId === linkedZoneId && selection.pageId === pageId;
   const followFocus = focusRequested || (focusChanged && !showingLinkedSurface);
-  if (reading && (turnedFor.jobId !== reading.job_id || focusChanged || focusRequested || changedAddress)) {
+  // The questions hold the sheet they show: a line that comes meanwhile is turned to once they fold.
+  const heldByQuestions = Boolean(workshop?.questions?.open);
+  if (reading && (turnedFor.jobId !== reading.job_id || (focusChanged && !heldByQuestions) || focusRequested || changedAddress)) {
     const first = turnedFor.jobId !== reading.job_id;
     setTurnedFor({ jobId: reading.job_id, focusKey, focusRevision, linkedItemId, linkedZoneId });
     const linkedPage = linkedItemId && linkedZoneId && !focusRequested && (first || changedAddress)
@@ -384,7 +388,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   // « Rechercher dans les plans » reads every sheet of the takeoff; a sheet it opens beside the post's is read-only.
   // A pipe trace and a surface deduction are drawn on the sheet they started on: changing sheet would drop them, so the
   // search keeps them as a room in progress.
-  const { data: questionList } = useQuestionList(jobId, Boolean(workshop?.questions || (questionsHref && page)));
+  const { data: questionList } = useQuestionList(jobId, Boolean(workshop?.questions || (questionsAt && page)));
   const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
   const search = usePlanSearch({ enabled: Boolean(workshop), jobId, planSetId, attested: attestedPlan, reading, sheets, pageId, setPageId, setReading, setAimed,
     navigationBlocked: roomBusy ? "room" : trace.active ? "trace" : editor.draft || editor.pending ? "surface" : null });
@@ -878,12 +882,13 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const decisions = page?.reading.decisions ?? null;
   const decisionCalls = decisions ? decisions.calls.batch + decisions.calls.dedicated : 0;
   const reviewCount = page?.reading.to_review ?? 0;
-  // What a sheet leaves to say is asked once its strokes were sorted (« Réseaux à nommer »); a sheet read before keeps its count.
-  const pageQuestions = questionList?.sheets.some((entry) => entry.id === pageId && entry.sorted)
-    ? questionList.questions.filter(({ targets }) => targets.some((target) => target.page === pageId)).length : null;
-  const pageAside = questionList?.aside.filter(({ targets }) => targets.some((target) => target.page === pageId)).length ?? 0;
-  const questionsWords = pageQuestions ? pluralCount(pageQuestions, "réseau à nommer", "réseaux à nommer")
-    : pageAside > 0 ? pluralCount(pageAside, "tracé écarté", "tracés écartés") : null;
+  // What a sheet leaves to say is asked once its strokes were sorted (« Réseaux à nommer »), beside what it sets aside; a sheet
+  // read before keeps its count.
+  const sorted = questionList?.sheets.some((entry) => entry.id === pageId && entry.sorted) ? questionList : null;
+  const onSheet = (list: ReadonlyArray<{ targets: ReadonlyArray<{ page: string }> }>) =>
+    list.filter(({ targets }) => targets.some((target) => target.page === pageId)).length;
+  const toQuestions = sorted && questionsAt ? ([[onSheet(sorted.questions), "réseau à nommer", "réseaux à nommer", true],
+    [onSheet(sorted.aside), "tracé écarté", "tracés écartés", "ecartes"]] as const).filter(([count]) => count > 0) : [];
 
   const canStartTrace = Boolean(trace.sheet?.retained && trace.sheet.scale_usable && trace.sheet.can_validate);
   const shownItems = (page?.items ?? []).filter((item) => !hidden.has(toggleOf(item))).length;
@@ -1020,9 +1025,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       </p>
     ) : null}
     {decisions?.stop ? <p role="status" className="text-xs text-warning">{decisions.stop.message}</p> : null}
-    {pageQuestions === null ? reviewCount > 0 && <p className="text-xs text-muted-foreground">{plural(reviewCount, "groupe")} de tracés à revoir</p>
-      : questionsHref && questionsWords && <p className="text-xs text-muted-foreground">{planBusy ? questionsWords
-        : <Link href={questionsHref} className="inline-flex min-h-11 items-center underline underline-offset-4">{questionsWords}</Link>}</p>}
+    {!sorted ? reviewCount > 0 && <p className="text-xs text-muted-foreground">{plural(reviewCount, "groupe")} de tracés à revoir</p>
+      : questionsAt && toQuestions.length > 0 && <p className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+        {toQuestions.map(([count, one, several, questions]) => planBusy ? <span key={one}>{pluralCount(count, one, several)}</span>
+          : <Link key={one} href={takeoffReviewHref({ ...questionsAt, targeted: true, questions, sheet: pageId ?? undefined })}
+            className="inline-flex min-h-11 items-center underline underline-offset-4">{pluralCount(count, one, several)}</Link>)}
+      </p>}
   </>;
   const report = measured.length > 0 && <SurfaceDeductionsReport surfaces={measured} zoneHref={zoneHref} container={workshop?.root} locate={(surface, zone) => {
     editor.clear();

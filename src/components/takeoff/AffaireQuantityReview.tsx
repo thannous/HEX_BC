@@ -23,7 +23,7 @@ import { itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
 import { canChooseEntryScope } from "@/lib/takeoff/item-entry-choice";
 import { fetchItemLine, fetchItemTable, itemReviewStaleLines } from "@/lib/takeoff/item-table-client";
 import { ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
-import { attestedTakeoffPlanHref, takeoffItemDetailHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { attestedTakeoffPlanHref, takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { isSquareMetreUnit } from "@/lib/takeoff/vectors/room-outline-summary";
 
 import styles from "./AtelierTypography.module.css";
@@ -508,7 +508,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
           {fromAnalysis ? (analysisProof && proofPage
             ? <TakeoffVectorViewer key={params.get(TAKEOFF_ANALYSIS_POINT_PARAM)} jobId={proofPage.jobId} planSetId={null} projectId={projectId} sourcePage={page}
               sourcePlanFileId={proofPage.fileId} focusItemIds={proofPage.vectorItemIds} attestedPlan fill readOnly
-              questionsHref={takeoffReviewHref({ projectId, jobId: proofPage.jobId, targeted: true, questions: true })}
+              questionsAt={{ projectId, jobId: proofPage.jobId }}
               renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} page={page} vectorState={vectorState}
                 attestedJobId={proofPage.jobId} resolution={{ state: "ready", view: {
                 plan: { key: proofPage.fileId, name: proofPage.name, planFileId: proofPage.fileId, generation: null,
@@ -554,7 +554,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
                 })} /> }}
             roomReportTarget={roomReportTarget}
             reviewQuery={query} proofSelection={{ id: params.get("preuve"), select: id => { navigation?.selectReceipt(id); } }} focusItemIds={selectedAnswer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])}
-            questionsHref={takeoffReviewHref({ projectId, jobId: selectedAnswer.jobId, targeted: true, questions: true })}
+            questionsAt={{ projectId, jobId: selectedAnswer.jobId }}
             onRoomOutlineSaved={() => { void mutate(); }} roomAsked={roomAsk.asked} onRoomAskSettled={roomAsk.settle} attestedPlan fill />
           </TakeoffToolViewContext.Provider>
           : frame(<WorkspaceNote>{reading?.answer ? "La réponse ne désigne pas cette page." : "Aucune réponse de cette analyse pour ce poste."}{" "}

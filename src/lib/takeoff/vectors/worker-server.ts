@@ -16,7 +16,7 @@ import { takeoffScopeFreeLevels } from "@/lib/takeoff/page-triage";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
 import { sha256Hex } from "@/lib/takeoff/sha256";
-import { isClassified, isMarked, marksNetwork } from "@/lib/takeoff/vectors/classify";
+import { dismissedGroups, isClassified, isMarked } from "@/lib/takeoff/vectors/classify";
 import { createVectorDocumentReader, extractVectorPage, VectorExtractionError, type VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { GROUP_DECISIONS_PROMPT_VERSION, GROUP_DECISIONS_VERSION } from "@/lib/takeoff/vectors/group-decisions";
 import {
@@ -207,7 +207,7 @@ export type VectorPageOutcome = {
   paperAnchors?: PageAnchors;
   /** What the page asks its members (question-sheet.ts), on a plan file's drawing; absent elsewhere, or when it could not be sorted. */
   questions?: QuestionSheet;
-  /** What a member alone settled of the page (memberWord): its lengths still wait for a person. */
+  /** What a word alone settled of the page (wordAlone): its lengths still wait for a person. */
   dismissed?: number;
   settled?: NetworkCode[];
   /** The networks the legend or a layer says nobody has to lay (classify.ts isMarked): their lines alone wait for a person. */
@@ -215,11 +215,12 @@ export type VectorPageOutcome = {
 };
 
 /**
- * What the reading leaves nothing undecided of by a member's word alone: the pens said to be no pipe, and the networks a
- * shared colour's unnamed strokes were hesitating between. From the groups as measured, whatever else the page is asked.
+ * What the reading leaves nothing undecided of by a word alone, the plan proving nothing: the pens said to be no pipe that
+ * would have held the page (dismissedGroups), and the networks a shared colour's unnamed strokes were hesitating between
+ * before a member chose. From the groups as measured, whatever else the page is asked.
  */
-function memberWord({ groups, networks }: VectorPageReading): Pick<VectorPageOutcome, "dismissed" | "settled"> {
-  const dismissed = groups.filter((group) => group.source === "user" && group.class === "autre" && !marksNetwork(group)).length;
+function wordAlone(measured: PageModel, { groups, networks }: VectorPageReading): Pick<VectorPageOutcome, "dismissed" | "settled"> {
+  const dismissed = dismissedGroups(measured, groups).length;
   return { ...(dismissed > 0 && { dismissed }), ...(networks?.settledNetworks && { settled: networks.settledNetworks }) };
 }
 /** The networks marked in the views the page is measured on: a detail left out holds nothing. */
@@ -578,12 +579,13 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
             if (denominator === null) paperAnchors = extracted;
             else anchors = extracted;
           }
+          const measured = withoutOmittedViews(prepared.model, sheet);
           outcomes.push({ document: original.document, fileName: original.fileName, page, record: vectorPageRecord(reading, location, decisions),
             ...(render && (render.dropped_images || render.annotations_omitted) ? { renderOmissions: {
               dropped_images: render.dropped_images, ...(render.annotations_omitted && { annotations_omitted: true as const }),
             } } : {}),
             items: vectorItemRecords(reading, location), error: null, anchors, ...(paperAnchors ? { paperAnchors } : {}),
-            ...(questions && { questions }), ...memberWord(reading), ...markedNetworks(withoutOmittedViews(prepared.model, sheet), reading) });
+            ...(questions && { questions }), ...wordAlone(measured, reading), ...markedNetworks(measured, reading) });
         } catch (error) {
           if (run?.jobError) throw run.jobError.error;
           const reason = error instanceof VectorExtractionError ? error.reason : "reading_failed";
