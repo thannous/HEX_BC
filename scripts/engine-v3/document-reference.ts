@@ -1,8 +1,11 @@
+import { coverAmount, headings, rowValues, validate, visibleRows } from "@/components/estimate-document/CommercialEstimateDocument";
+import { estimateDocumentRowText } from "@/components/estimate-document/EstimateDocumentTableRows";
 import { computeEstimateV3Breakdown, projectEstimateV3Snapshot } from "@/lib/estimates/engine-v3";
-import { buildDpgfClientRows } from "@/lib/estimates/dpgf-client-export";
+import { buildDpgfClientRows, DPGF_CLIENT_COLUMNS } from "@/lib/estimates/dpgf-client-export";
 import { buildCanonicalEstimateSealPayload, computeEstimateSealHash } from "@/lib/estimates/estimate-seal";
+import { fullyIncludedKitIds } from "@/lib/estimates/kit-presentation";
 import { buildClientContract2 } from "@/lib/estimates/offer-contract-v2";
-import { ESTIMATE_PDF_PRESETS } from "@/lib/estimates/pdf-layout";
+import { ESTIMATE_PDF_PRESETS, type EstimatePdfPreset } from "@/lib/estimates/pdf-layout";
 import { prepareEstimateV3DocumentData, type EstimateItem } from "@/lib/estimates/prepare-estimate-document-data";
 import { buildEstimateV3CsvRows } from "@/lib/estimates/v3-csv-export";
 import { writeEstimateV3DpgfWorkbook, writeEstimateV3Workbook, type EstimateV3ExportDocument } from "@/lib/estimates/v3-export";
@@ -14,11 +17,12 @@ import {
 import { canonicalize, sha256Hex, type CanonicalJson } from "./document-fingerprints-format";
 
 /**
- * Reference of the engine 3 documents: what the client contract, the exports and the seal carry for each family of
- * V3_FAMILIES, from the stored rows to the figures, through the production functions. No database: the server reads,
- * the SQL freeze and the PDF bytes stay with the engine-v3-emission and engine-v3-exports journeys.
+ * Reference of the engine 3 documents: what the client contract, the printed rows, the exports and the seal carry for
+ * each family of V3_FAMILIES, from the stored rows to the figures, through the production functions. No database: the
+ * server reads, the SQL freeze and the PDF bytes stay with the engine-v3-emission and engine-v3-exports journeys.
  *
- * Only figures are recorded in clear, under the title of their line, so a wording change does not touch the reference.
+ * A table is recorded row by row in its order, each cell under its column heading: a figure that moves to the next
+ * column or the next row shows as much as one that changes.
  */
 
 export const DOCUMENT_REFERENCE_PATH = "src/test/fixtures/engine-v3-documents.json";
@@ -48,7 +52,7 @@ function storedInputs(family: V3FamilySpec): EstimateItem[] {
       unit_price_ht_cents: line?.unitPriceCents ?? null, unit_code: line?.unitCode ?? null,
       tax_rate_bp: line ? line.taxRateBp ?? family.settings.tax_rate_bp : null,
       pricing_status: line?.pricingStatus ?? "priced", imposed_pu_ht_cents: line?.imposedPuCents ?? null,
-      k_fo: line?.kFo ?? 1, fo_provision: line?.foProvision ?? 1, fo_price_origin: null, h_mo_majoration: 1, k_mo: 1,
+      k_fo: line?.kFo ?? 1, fo_provision: line?.foProvision ?? 1, fo_price_origin: null, h_mo_majoration: line?.majoration ?? 1, k_mo: line?.kMo ?? 1,
       h_mo_per_unit: line?.hoursPerUnit ?? null, labor_role_id: line?.role ? LABOR_ROLES[line.role].id : null,
       h_mo_atelier_per_unit: split?.hAtelier ?? null, k_mo_atelier: split?.kAtelier ?? null,
       labor_role_atelier_id: split ? LABOR_ROLES.atelier.id : null,
@@ -83,38 +87,41 @@ function frozenDocument(family: V3FamilySpec) {
     margin_mode: "fixed", margin_multiplier: 1, global_coefficient: 1, discount_mode: "simple", discount_steps: [], max_section_depth: 4,
     content_revision: 1, calc_snapshot_content_revision: 1, calc_snapshot_context: structuredClone(projection.context), seal_hash: null,
   } as unknown as EstimateV3ExportDocument["version"];
-  const prepared = prepareEstimateV3DocumentData({
-    calcEngineVersion: 3, items, version, currency: "EUR", validiteJours: VALIDITE_JOURS, layout: { ...ESTIMATE_PDF_PRESETS.fo_mo },
-  });
+  const prepared = prepare(version, items, "fo_mo");
   return { version, items, prepared, frozen: true } satisfies EstimateV3ExportDocument;
 }
 
-/** Figures of a table, row by row: under the title of its corpus row, or in order under « pied ». */
-function figures(family: V3FamilySpec, rows: ReadonlyArray<readonly unknown[]>) {
-  const titles = new Set(family.items.map((item) => item.title));
-  const byRow: Record<string, unknown[]> = {};
-  const footer: unknown[] = [];
-  for (const row of rows) {
-    const numbers = row.filter((cell) => typeof cell === "number");
-    if (numbers.length === 0) continue;
-    // The last match: the CSV writes the chapter of a line before its own title.
-    const title = row.map((cell) => (typeof cell === "string" ? cell.trim() : "")).findLast((cell) => titles.has(cell));
-    if (title && byRow[title]) throw new Error(`Two rows of ${family.key} carry the title ${title}.`);
-    if (title) byRow[title] = numbers;
-    else footer.push(...numbers);
-  }
-  return { ...byRow, pied: footer };
+function prepare(version: EstimateV3ExportDocument["version"], items: EstimateItem[], preset: EstimatePdfPreset) {
+  return prepareEstimateV3DocumentData({
+    calcEngineVersion: 3, items, version, currency: "EUR", validiteJours: VALIDITE_JOURS, layout: { ...ESTIMATE_PDF_PRESETS[preset] },
+  });
+}
+
+/** The spaces of a printed amount depend on the ICU version of Node. */
+const plainSpaces = (cell: unknown) => (typeof cell === "string" ? cell.replace(/\s+/g, " ").trim() : cell);
+
+/** The filled cells of a table under their heading, row by row. A row is named by its place and its title. */
+function table(columns: readonly string[], rows: ReadonlyArray<readonly unknown[]>) {
+  if (new Set(columns).size !== columns.length) throw new Error(`Two columns carry the same heading: ${columns.join(", ")}.`);
+  const title = Math.max(0, columns.indexOf("Désignation"));
+  return Object.fromEntries(rows.flatMap((row, index) => {
+    const cells = row.map((cell, column) => [columns[column] ?? `colonne ${column + 1}`, plainSpaces(cell)] as const)
+      .filter(([, cell], column) => column !== title && cell !== null && cell !== undefined && cell !== "");
+    const name = String(plainSpaces(row[title]) ?? "");
+    return name || cells.length > 0 ? [[`${String(index + 1).padStart(2, "0")} ${name}`, Object.fromEntries(cells)]] : [];
+  }));
 }
 
 /** Collects the rows an export writes, sheet by sheet. */
 function workbookRecorder() {
-  const sheets: Record<string, unknown[][]> = {};
+  const sheets: Record<string, { columns?: Array<{ header: string }>; rows: unknown[][] }> = {};
   return {
-    sheets,
+    table: (name: string) => table(sheets[name].columns!.map((column) => column.header), sheets[name].rows),
     factory: () => ({
       addWorksheet: (name: string) => {
-        const rows = (sheets[name] ??= []);
-        return { addRow: (values: unknown[]) => { rows.push(values); return { commit() {} }; }, commit() {} };
+        const rows: unknown[][] = [];
+        const sheet = { rows, addRow: (values: unknown[]) => { rows.push(values); return { commit() {} }; }, commit() {} };
+        return (sheets[name] = sheet);
       },
       commit: async () => {},
     }),
@@ -124,7 +131,7 @@ function workbookRecorder() {
 export async function computeDocumentReference(family: V3FamilySpec): Promise<Record<string, unknown>> {
   const document = frozenDocument(family);
   const { version, items, prepared } = document;
-  const contract = buildClientContract2({
+  const contractOf = (data: typeof prepared) => buildClientContract2({
     version: {
       id: version.id, tenantId: TENANT.id, projectId: PROJECT.id, number: family.index, contentRevision: 1, calcEngineVersion: 3,
       dateDevis: DATE_DEVIS, validiteJours: VALIDITE_JOURS, currency: "EUR", contractorRole: family.settings.contractor_role,
@@ -135,8 +142,22 @@ export async function computeDocumentReference(family: V3FamilySpec): Promise<Re
       clientName: PROJECT.clientName, siteAddress: PROJECT.siteAddress,
     },
     issuer: { userId: OWNER.id, displayName: OWNER.fullName, displayRole: OWNER.jobTitle, phone: OWNER.phone, email: OWNER.workEmail },
-    company: COMPANY, sourceRows: items, prepared, exclusions: family.exclusions,
+    company: COMPANY, sourceRows: items, prepared: data, exclusions: family.exclusions,
   });
+  const contract = contractOf(prepared);
+  /** The rows the client reads, in the PDF and on the portal. */
+  const printed = (preset: EstimatePdfPreset) => {
+    const data = prepare(version, items, preset);
+    const model = validate({ contract: contractOf(data), layout: data.layout, terms: null });
+    const columns = headings(data.layout);
+    const html = estimateDocumentRowText({ ...data, currency: "EUR", v3LinesById: data.v3.linesById, includedKits: fullyIncludedKitIds(items) });
+    return {
+      pdf: table(columns, visibleRows(model).map((row) => rowValues(row, model))),
+      html: table(columns, html.map((row) => [row.kind === "section" && row.number ? `${row.number} ${row.title}` : row.title,
+        ...(row.kind === "line" ? [row.quantity, row.unit] : ["", ""]), ...row.prices, row.total])),
+      cover: plainSpaces(coverAmount(model.contract)),
+    };
+  };
   const identity = {
     projectName: PROJECT.name, projectReference: PROJECT.reference, projectClient: PROJECT.clientName, projectAuthor: OWNER.fullName,
     versionNumber: family.index, versionTitle: family.title, versionStatus: "draft", dateDevis: DATE_DEVIS, versionId: version.id,
@@ -148,6 +169,7 @@ export async function computeDocumentReference(family: V3FamilySpec): Promise<Re
   const dpgf = workbookRecorder();
   await writeEstimateV3DpgfWorkbook({ identity, document, supplyTypeById: none, laborRoleNameById, categoryById: none,
     stream: process.stdout, workbookWriterFactory: dpgf.factory });
+  const [csvColumns, ...csvRows] = buildEstimateV3CsvRows({ document, supplyTypeById: none, laborRoleNameById, supplierLabels: () => ["", "", ""] });
   return {
     totals: prepared.v3.totals,
     lines: Object.fromEntries(items.filter((item) => item.item_type === "line").map((item) => [item.title, {
@@ -161,12 +183,14 @@ export async function computeDocumentReference(family: V3FamilySpec): Promise<Re
         .filter(([key]) => key.endsWith("Cents") || key === "quantity" || key === "taxRateBp" || key === "pricingStatus"))])),
       totals: contract.totals,
     },
+    printed: { unitPrices: printed("client_detailed"), foMo: printed("fo_mo") },
     exports: {
-      devis: figures(family, estimate.sheets["Devis"]),
-      dpgf: figures(family, dpgf.sheets["Données"]),
-      dpgfMetadata: figures(family, dpgf.sheets["Metadata"]),
-      dpgfClient: figures(family, buildDpgfClientRows(document).map((row) => row.cells)),
-      csv: figures(family, buildEstimateV3CsvRows({ document, supplyTypeById: none, laborRoleNameById, supplierLabels: () => ["", "", ""] })),
+      devis: estimate.table("Devis"),
+      resume: estimate.table("Resume"),
+      dpgf: dpgf.table("Données"),
+      dpgfMetadata: dpgf.table("Metadata"),
+      dpgfClient: table(DPGF_CLIENT_COLUMNS, buildDpgfClientRows(document).map((row) => row.cells)),
+      csv: table(csvColumns as string[], csvRows),
     },
     sha256: {
       contract: sha256Hex(JSON.stringify(canonicalize(contract))),

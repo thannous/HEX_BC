@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 
-import { buildCalculationReference, CALCULATION_REFERENCE_PATH } from "./calculation-reference";
+import { buildCalculationReference, CALCULATION_REFERENCE_PATH, ENGINE_BROKEN } from "./calculation-reference";
 import { buildDocumentReference, DOCUMENT_REFERENCE_PATH } from "./document-reference";
 
 /**
@@ -22,12 +22,14 @@ async function main(argv: string[]) {
   const changed = execFileSync("git", ["status", "--porcelain", "--", "src", ":!src/test", ":!src/**/*.test.ts", ":!src/**/*.test.tsx"], { encoding: "utf8" });
   if (changed.trim()) throw new Error(`Production code differs from HEAD:\n${changed}`);
   const { estimates, ...header } = buildCalculationReference();
+  const broken = Object.entries(estimates).find(([, estimate]) => "refused" in estimate && estimate.refused.startsWith(ENGINE_BROKEN));
+  if (broken) throw new Error(`${broken[0]}: ${JSON.stringify(broken[1])}`);
   // One estimate per line: a diff shows which ones moved.
   const rows = Object.entries(estimates).map(([label, estimate]) => `    ${JSON.stringify(label)}: ${JSON.stringify(estimate)}`);
   fs.writeFileSync(CALCULATION_REFERENCE_PATH,
     `${JSON.stringify(header, null, 2).slice(0, -2)},\n  "estimates": {\n${rows.join(",\n")}\n  }\n}\n`);
-  // The figures of a row stay on one line.
-  const documents = JSON.stringify(await buildDocumentReference(), null, 2).replace(/\[[\s\d.,-]+\]/g, (row) => row.replace(/\s+/g, " "));
+  // The cells of a row stay on one line.
+  const documents = JSON.stringify(await buildDocumentReference(), null, 2).replace(/\{[^{}[\]]*\}/g, (row) => row.replace(/\n\s*/g, " "));
   fs.writeFileSync(DOCUMENT_REFERENCE_PATH, `${documents}\n`);
   for (const file of paths) console.log(`${file}: ${fs.statSync(file).size} bytes`);
 }

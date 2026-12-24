@@ -270,6 +270,10 @@ type V3LineSpec = {
   kFo?: number;
   foProvision?: number;
   hoursPerUnit?: number;
+  /** Labour uplift; it applies to the split hours too. */
+  majoration?: number;
+  /** K MO of the single rate; the split has its own two. */
+  kMo?: number;
   role?: LaborRoleKey;
   /** Hours per unit; the family must enable the labour split. */
   split?: { hAtelier: number; kAtelier: number; hChantier: number; kChantier: number };
@@ -342,13 +346,13 @@ export const V3_FAMILIES: readonly V3FamilySpec[] = [
       { kind: "line", key: "l2", parent: "s1", position: 1, title: "WC suspendu", unitCode: "u", quantity: 3, unitPriceCents: 8790, nature: "supply_only" },
       { kind: "section", key: "s2", position: 1, title: "Chauffage" },
       { kind: "section", key: "s2a", parent: "s2", position: 0, title: "Chaufferie" },
-      // 6,5 x 4000 x 1,2 = 31 200
-      { kind: "line", key: "l3", parent: "s2a", position: 0, title: "Mise en service", unitCode: "ens", quantity: 1, unitPriceCents: 0, hoursPerUnit: 6.5, role: "pose", nature: "labor_only" },
+      // 6,5 x 4000 x 1,15 (uplift) x 1,1 (K MO) x 1,2 = 26 000 x 1,518 = 39 468
+      { kind: "line", key: "l3", parent: "s2a", position: 0, title: "Mise en service", unitCode: "ens", quantity: 1, unitPriceCents: 0, hoursPerUnit: 6.5, majoration: 1.15, kMo: 1.1, role: "pose", nature: "labor_only" },
     ],
-    // 37 663 + 34 281 + 31 200 = 103 144; - 15 000 = 88 144; TVA 17 628,8 -> 17 629
+    // 37 663 + 34 281 + 39 468 = 111 412; - 15 000 = 96 412; TVA 19 282,4 -> 19 282
     expected: {
-      grossHtCents: 103_144, discountCents: 15_000, commercialRoundingCents: 0, netHtCents: 88_144,
-      taxByRate: [{ rateBp: 2000, baseHtCents: 88_144, taxCents: 17_629 }], taxCents: 17_629, payableTtcCents: 105_773,
+      grossHtCents: 111_412, discountCents: 15_000, commercialRoundingCents: 0, netHtCents: 96_412,
+      taxByRate: [{ rateBp: 2000, baseHtCents: 96_412, taxCents: 19_282 }], taxCents: 19_282, payableTtcCents: 115_694,
     },
   },
   {
@@ -433,13 +437,14 @@ export const V3_FAMILIES: readonly V3FamilySpec[] = [
       { kind: "line", key: "l1", parent: "s1", position: 0, title: "Collecteur préfabriqué", unitCode: "u", quantity: 4, unitPriceCents: 12_500, split: { hAtelier: 0.625, kAtelier: 1, hChantier: 1, kChantier: 1.1 }, nature: "supply_and_labor" },
       // No split hours, the single rate applies: 2100 x 1,3 + 0,15 x 4000 x 1,2 = 2730 + 720 = 3450; x 10 = 34 500
       { kind: "line", key: "l2", parent: "s1", position: 1, title: "Calorifuge", unitCode: "ml", quantity: 10, unitPriceCents: 2100, hoursPerUnit: 0.15, role: "pose", nature: "supply_and_labor" },
-      // (0,5 x 3500 x 1,2 + 0,75 x 4500) x 1,2 = 6570; x 3 = 19 710
-      { kind: "line", key: "l3", parent: "s1", position: 2, title: "Pose de vannes fournies", unitCode: "u", quantity: 3, unitPriceCents: 0, split: { hAtelier: 0.5, kAtelier: 1.2, hChantier: 0.75, kChantier: 1 }, nature: "labor_only" },
+      // (0,5 x 3500 x 1,2 + 0,75 x 4500) x 1,25 (uplift) x 1,2 = 5475 x 1,5 = 8212,5 -> 8213; x 3 = 24 639.
+      // The K MO of 1,3 belongs to the single rate: split hours leave it out.
+      { kind: "line", key: "l3", parent: "s1", position: 2, title: "Pose de vannes fournies", unitCode: "u", quantity: 3, unitPriceCents: 0, majoration: 1.25, kMo: 1.3, split: { hAtelier: 0.5, kAtelier: 1.2, hChantier: 0.75, kChantier: 1 }, nature: "labor_only" },
     ],
-    // 153 470 x 5 % = 7673,5 -> 7674; TVA 145 796 x 20 % = 29 159,2 -> 29 159
+    // 99 260 + 34 500 + 24 639 = 158 399; x 5 % = 7919,95 -> 7920; TVA 150 479 x 20 % = 30 095,8 -> 30 096
     expected: {
-      grossHtCents: 153_470, discountCents: 7674, commercialRoundingCents: 0, netHtCents: 145_796,
-      taxByRate: [{ rateBp: 2000, baseHtCents: 145_796, taxCents: 29_159 }], taxCents: 29_159, payableTtcCents: 174_955,
+      grossHtCents: 158_399, discountCents: 7920, commercialRoundingCents: 0, netHtCents: 150_479,
+      taxByRate: [{ rateBp: 2000, baseHtCents: 150_479, taxCents: 30_096 }], taxCents: 30_096, payableTtcCents: 180_575,
     },
   },
   {

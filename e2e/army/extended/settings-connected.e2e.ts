@@ -1,7 +1,7 @@
 import { expect } from "e2e";
 
 import { apiRequest, armyTest, readEstimate, recordEvidence, type ArmyEstimate, type ArmyItem } from "../critical/fixtures";
-import { connectedApi, connectedEstimate, connectedLine, connectedOpen, connectedSession, connectedSettings, retainFixture, type Envelope } from "./connected-support";
+import { connectedApi, connectedHistoricalEstimate, connectedLine, connectedOpen, connectedSession, connectedSettings, retainFixture, type Envelope } from "./connected-support";
 
 const options = { session: "army", tags: ["critical", "extended", "settings-connected"], trace: "off" as const, timeout: 360_000 };
 type Tier = { id: string; threshold_cents: number; multiplier: number };
@@ -12,7 +12,7 @@ const money = (snapshot: ArmyEstimate) => ({
 
 armyTest("SET-C01 tenant tiers persist at exact threshold and labor inputs preserve revision protection", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
-  const created = await connectedEstimate(ui, "Barème pilote", { margin_mode: "tiered" });
+  const created = await connectedHistoricalEstimate(ui, "Barème pilote", { margin_mode: "tiered" });
   const versionId = created.version.id;
   await connectedOpen(ui, versionId);
   let drawer = await connectedSettings(ui);
@@ -155,7 +155,7 @@ armyTest("SET-C01 tenant tiers persist at exact threshold and labor inputs prese
 
 armyTest("SET-C02 changing title preserves historical cascade discounts and exact financial values", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
-  const created = await connectedEstimate(ui, "Remises historiques", { discount_mode: "cascade", discount_steps: [500, 1000], global_coefficient: 1.02 });
+  const created = await connectedHistoricalEstimate(ui, "Remises historiques", { discount_mode: "cascade", discount_steps: [500, 1000], global_coefficient: 1.02 });
   const versionId = created.version.id;
   await connectedOpen(ui, versionId);
   await connectedLine(ui, versionId);
@@ -179,7 +179,7 @@ armyTest("SET-C02 changing title preserves historical cascade discounts and exac
 
 armyTest("SET-C03 tiered AID supports replace clear and menu navigation without changing money", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
-  const created = await connectedEstimate(ui, "AID tiered", { margin_mode: "tiered" });
+  const created = await connectedHistoricalEstimate(ui, "AID tiered", { margin_mode: "tiered" });
   const versionId = created.version.id;
   await connectedOpen(ui, versionId);
   const headers = await connectedSession(ui, versionId);

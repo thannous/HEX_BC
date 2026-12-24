@@ -361,8 +361,10 @@ armyTest("BC04 partial paste retains the committed first 100 rows after a real s
     expect((replies[1].response.body.data.results as Array<{ status: string }>).some((result) => result.status === "error")).toBe(true);
     const lines = state.items.filter((item) => item.item_type === "line");
     expect(lines.map((item) => item.title).sort()).toEqual(titles.slice(0, 100).sort());
-    // 1,00 € × the default K FO of 1,02 = 1,02 € a line, 102,00 € in all; VAT 20,40 €, shared between 20 and 21 cents a line.
-    expect(lines.every((item) => item.quantity === 1 && item.unit_price_ht_cents === 100 && item.line_total_ht_cents === 102 && [20, 21].includes(Number(item.line_tax_cents)))).toBe(true);
+    // 1,00 € × the default K FO of 1,02 = 1,02 € a line, 102,00 € in all; VAT 20,40 €: each line owes 20,4 cents,
+    // so all get 20 and the 40 cents left go one by one to 40 lines.
+    expect(lines.every((item) => item.quantity === 1 && item.unit_price_ht_cents === 100 && item.line_total_ht_cents === 102)).toBe(true);
+    expect([20, 21].map((cents) => lines.filter((item) => item.line_tax_cents === cents).length)).toEqual([60, 40]);
     expect(totals(state.version)).toEqual([10200, 2040, 12240]);
     expect(observed.requests.filter((entry) => entry.method === "DELETE")).toHaveLength(0);
     await expect(ui.screen.getByRole("alert").filter({ hasText: "100 ligne(s) ont été enregistrées. Le collage s'est arrêté ; les lignes enregistrées sont conservées." })).toBeVisible();
