@@ -232,8 +232,7 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     await handed;
   });
   try {
-    // Filling the scope reads the list of items again at each character (https://github.com/thannous/HEX_BC/issues/1747),
-    // and the recap waits for those reads: nothing is held yet.
+    // Selecting the plans and saving the initial scope both need their own list.
     const dialog = await fillTakeoffPreparation(ui, { sources: [file.file_name] });
     await saveTakeoffPreparation(ui);
     const saved = await read();
@@ -263,6 +262,16 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     expect(held).toEqual([]);
     expect((await read()).draft).toEqual(saved.draft);
     expect(await jobs.list()).toEqual([]);
+    // A draft scope must not put a read ahead of its own save (#1747). The final saved scope can read again.
+    await openScopeFilters(dialog);
+    const exclusions = dialog.getByLabel("Exclusions", { exact: true });
+    holding = true;
+    await exclusions.fill("Bouclage ECS");
+    await expect(exclusions).toHaveValue("Bouclage ECS");
+    expect(held).toEqual([]);
+    holding = false;
+    await saveTakeoffPreparation(ui);
+    expect((await read()).draft.scope.exclusions).toEqual(["Bouclage ECS"]);
     await recordEvidence(ui.army, "PRE07-steps-send-no-request", { estimate, savedRevision: saved.revision, heldStepRequests: held.length, assistanceVisibleInPreparation: true,
       screenshot: await ui.app.screenshot("PRE07-scope-assistance"),
       boundary: "Server Actions sent while the disclosures were opened are held in the browser; the save and the assistance answer without them." });

@@ -1854,8 +1854,12 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     await user.click(await screen.findByRole("button", { name: "Détailler les postes et mesures" }));
     await user.click(step("Plans et périmètre"));
     await user.click(screen.getByText("Filtres, zones et exclusions"));
-    fireEvent.change(screen.getByLabelText("Zones"), { target: { value: "Local technique" } });
+    const before = readItemList.mock.calls.length;
+    const zones = screen.getByLabelText("Zones");
+    for (const value of ["L", "Lo", "Loc", "Local technique"]) fireEvent.change(zones, { target: { value } });
+    expect(readItemList).toHaveBeenCalledTimes(before);
     await waitFor(() => expect(stored.scope.zones).toEqual(["Local technique"]));
+    await waitFor(() => expect(readItemList).toHaveBeenCalledTimes(before + 1));
     await user.click(step("Postes et mesures"));
     expect(step("Postes et mesures")).toHaveAttribute("aria-current", "step");
   });

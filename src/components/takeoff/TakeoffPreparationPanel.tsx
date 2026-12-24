@@ -255,8 +255,15 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   // write, and the app's cache outlives a sign-in as another member in this browser. Keyed on the plans the launch reads,
   // with no previous answer kept: a list read for other plans or pages says nothing of these.
   const itemListRead = asPage && itemListOrder && Boolean(launchSources);
+  // While typing, keep intermediate scopes out of the server action queue. Never authorize a
+  // launch using the previous list. Initial loads and saved selections read immediately.
+  const [settledPlans, setSettledPlans] = useState(launchPlans);
+  const waitingForScope = itemListRead && saveState !== "saved" && settledPlans !== launchPlans;
+  useEffect(() => {
+    if (!waitingForScope && settledPlans !== launchPlans) setSettledPlans(launchPlans);
+  }, [launchPlans, settledPlans, waitingForScope]);
   const { data: itemList, error: itemListError, isValidating: itemListReading, mutate: rereadItemList } = useSWR(
-    itemListRead ? ["preparation-item-list", viewerKey, projectId, planSetId ?? "", launchPlans] : null,
+    itemListRead && !waitingForScope ? ["preparation-item-list", viewerKey, projectId, planSetId ?? "", launchPlans] : null,
     async ([, , project, , plans]) => unwrapTakeoffActionResult(await readPreparationItemListAction(project, JSON.parse(plans))),
     { revalidateOnFocus: false, shouldRetryOnError: false });
   // A list that the launch would not find holds it, and so does a list not read yet for these plans, being read again, or
@@ -264,7 +271,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const method = preparationMethod(itemList, effective?.measurement_method, launchDisabled && launchWaiting?.itemList);
   const itemListMissing = itemList?.ready === false && !method.automatic;
   const itemListFailed = itemListRead && itemListError !== undefined && !itemListReading;
-  const itemListUnsettled = itemListRead && (itemList === undefined || itemListReading || itemListError !== undefined);
+  const itemListUnsettled = itemListRead && (waitingForScope || itemList === undefined || itemListReading || itemListError !== undefined);
   const readiness = useMemo(() => effective && launchSources
     ? evaluateTakeoffPreparation({ ...effective, sources: launchSources,
       ...(method.needsConfirmation && { conventions: { ...effective.conventions, confirmed: false } }) }, { requireExplicitConfirmations: true })
