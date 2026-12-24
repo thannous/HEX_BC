@@ -9,7 +9,7 @@ vi.mock("@/lib/purchase-orders/access", () => ({
   getAccessiblePurchaseOrderOrNull: vi.fn(),
 }));
 
-import { DELETE } from "@/app/api/purchase-orders/[id]/devis/[devisId]/route";
+import { DELETE, PATCH } from "@/app/api/purchase-orders/[id]/devis/[devisId]/route";
 import {
   DEVIS_ID,
   ORDER_ID,
@@ -55,6 +55,18 @@ describe("purchase order devis item route", () => {
       status: "draft",
     } as never);
     mockedCanWrite.mockResolvedValue(true);
+  });
+
+  it("answers 404 to an identifier that names no document, without asking the database for it", async () => {
+    const harness = installHarness();
+    const from = vi.spyOn(harness.supabase, "from");
+    const unknown = { params: Promise.resolve({ id: ORDER_ID, devisId: "not-a-document" }) };
+    const renamed = new Request("http://localhost/", { method: "PATCH", body: JSON.stringify({ name: "Devis" }) });
+    for (const response of [await PATCH(renamed, unknown), await DELETE(deleteRequest(), unknown)]) {
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: "Devis introuvable." });
+    }
+    expect(from).not.toHaveBeenCalled();
   });
 
   it("does not delete the database row when Storage deletion fails", async () => {

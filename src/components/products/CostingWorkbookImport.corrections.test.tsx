@@ -16,6 +16,7 @@ vi.mock("@/lib/export", async (importOriginal) => ({
 }));
 
 import { CostingWorkbookImport } from "./CostingWorkbookImport";
+import { previewAnswered } from "./costing-workbook/preview-answered.test-utils";
 
 /**
  * Failure modes of correcting the costing workbook in the import screen (TI-711), written before the code. The
@@ -164,11 +165,13 @@ async function openSupplierReferences(user: ReturnType<typeof userEvent.setup>) 
   await screen.findByRole("table", { name: "Articles proposés en brouillon" });
   await user.click(screen.getByRole("tab", { name: "Références fournisseur" }));
   await waitFor(() => expect(supplierPreviews()).toHaveLength(1));
+  await previewAnswered();
 }
 
 
 /** The main import opens its recap: it is sent from the recap's button, which bears the same words. */
 async function confirmImport(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await previewAnswered();
   await user.click(await screen.findByRole("button", { name }));
   const recap = await screen.findByRole("alertdialog");
   await user.click(within(recap).getByRole("button", { name }));
@@ -206,6 +209,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await user.upload(fileInput(), costingWorkbook());
     // The display chosen for the first workbook is kept: no columns dialog this time.
     await waitFor(() => expect(previews()).toHaveLength(2));
+    await previewAnswered();
 
     await user.click(screen.getByRole("button", { name: "Actualiser l’aperçu" }));
     await waitFor(() => expect(previews()).toHaveLength(3));
@@ -371,12 +375,14 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await user.upload(fileInput(), workbook);
     const criterion = await screen.findByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" });
     await user.type(criterion, "Fiabilité à zéro");
+    await previewAnswered();
     await user.click(screen.getByRole("button", { name: "Analyser 2 lignes" }));
     const proposal = within(await screen.findByRole("dialog", { name: "Lignes dont la fiabilité Excel est à zéro" }));
     expect(proposal.getByText("Ligne Excel 2")).toBeVisible();
     await user.click(proposal.getByRole("checkbox"));
     await user.click(proposal.getByRole("button", { name: "Écarter 1 ligne de l’import" }));
     await waitFor(() => expect(supplierPreviews()).toHaveLength(2));
+    await previewAnswered();
     expect(supplierPreviews()[1].body?.rows?.[1]).toEqual([]);
     // What is set aside lives in the page only, and the screen says so next to it.
     expect(screen.getByText("1 ligne écartée de l’import").parentElement).toHaveTextContent(
@@ -392,6 +398,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await user.click(within(table).getByRole("button", { name: "Corriger la cellule E3" }));
     await user.type(screen.getByLabelText("Nouvelle valeur de la cellule E3"), "9,90{Enter}");
     await waitFor(() => expect(previews()).toHaveLength(2));
+    await previewAnswered();
     // The journal says the Excel file is unchanged, and that the work lives in the page; that last sentence is said
     // once, even with rows set aside next to it.
     const journal = await screen.findByRole("region", { name: "Corrections appliquées à l’aperçu" });
@@ -489,6 +496,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     // The name is remembered for the supplier: the sheet is not touched, the preview reads it again.
     await user.click(await screen.findByRole("button", { name: "Associer Pt.P à Point P Matériaux" }));
     await waitFor(() => expect(supplierPreviews()).toHaveLength(2));
+    await previewAnswered();
     expect(sent.find((call) => call.url === "/api/catalogue/supplier-aliases" && call.method === "POST")?.body)
       .toEqual({ supplier_id: "s1", alias: "Pt.P" });
     expect(supplierPreviews()[1].body?.rows).toEqual(supplierPreviews()[0].body?.rows);
@@ -499,6 +507,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     expect(within(screen.getByRole("list", { name: "Noms associés" })).getByRole("listitem")).toHaveTextContent("« Pt.P » est Point P Matériaux");
     await user.click(screen.getByRole("button", { name: "Retirer l’association de Pt.P" }));
     await waitFor(() => expect(supplierPreviews()).toHaveLength(3));
+    await previewAnswered();
     expect(sent.some((call) => call.url === "/api/catalogue/supplier-aliases/alias-1" && call.method === "DELETE")).toBe(true);
 
     await user.click(await screen.findByRole("button", { name: "Fournisseur actif introuvable" }));
@@ -629,6 +638,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await user.click(within(table).getByRole("button", { name: "Corriger la cellule E3" }));
     await user.type(screen.getByLabelText("Nouvelle valeur de la cellule E3"), "9,90{Enter}");
     await waitFor(() => expect(previews()).toHaveLength(2));
+    await previewAnswered();
     await user.upload(fileInput(), xlsxFile("nouveau.xlsx", { All_data: SHEET_ROWS }));
     const dialog = await screen.findByRole("alertdialog", { name: "Changer de classeur ?" });
     expect(previews()).toHaveLength(2);
@@ -660,7 +670,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await act(async () => finish(await respond(201, { ok: true, data: { item: { id: "s9", name: "Pt.P" } } })));
     await waitFor(() => expect(supplierPreviews()).toHaveLength(2));
     expect(supplierPreviews()[1].body?.rows).toHaveLength(3);
-    expect(fileInput()).toBeEnabled();
+    await previewAnswered();
     expect(screen.queryByRole("button", { name: "Créer le fournisseur Pt.P" })).not.toBeInTheDocument();
   });
 
@@ -673,6 +683,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await user.click(within(table).getByRole("button", { name: "Corriger la cellule E3" }));
     await user.type(screen.getByLabelText("Nouvelle valeur de la cellule E3"), "9,90{Enter}");
     await waitFor(() => expect(previews()).toHaveLength(2));
+    await previewAnswered();
 
     const changed = [...SHEET_ROWS[2]];
     changed[4] = 13;

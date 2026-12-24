@@ -7,6 +7,7 @@ import { CostingWorkbookFormatError, readCostingWorkbookRows } from "@/lib/catal
 import type { CostingWorkbookImportReport } from "@/lib/catalogue/costing-workbook-contract";
 
 import { CostingWorkbookImport } from "./CostingWorkbookImport";
+import { previewAnswered } from "./costing-workbook/preview-answered.test-utils";
 
 /**
  * Failure modes of importing an ordinary list of articles from the import screen, written before the code. The
@@ -176,6 +177,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     expect(families.getByLabelText("Tubes")).toHaveDisplayValue("Aucune : à préciser sur chaque brouillon");
     await user.selectOptions(families.getByLabelText("Plomberie"), "Plomberie sanitaire");
     await waitFor(() => expect(sent).toHaveLength(2));
+    await previewAnswered();
     expect(sent[1]).toMatchObject({ confirm: false, supply_type_families: [{ family_code: "Plomberie", supply_type_id: TYPE_PLUMBING }] });
 
     // Another sheet: a new preview of that sheet, and the families chosen for the first are not sent for it.
@@ -194,6 +196,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await user.click(within(table).getByRole("button", { name: "Corriger la cellule D4" }));
     await user.type(screen.getByLabelText("Nouvelle valeur de la cellule D4"), "ml{Enter}");
     await waitFor(() => expect(sent).toHaveLength(4));
+    await previewAnswered();
     expect(journal()).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Onglet lu"), "Plomberie");
     const question = await screen.findByRole("alertdialog", { name: "Changer d’onglet ?" });
@@ -216,6 +219,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await user.click(view("Colonnes du classeur"));
     await user.click(screen.getByRole("button", { name: "Ne plus lire « Prix HT » comme Prix" }));
     await waitFor(() => expect(sent).toHaveLength(2));
+    await previewAnswered();
     // The header is the file's again, and its cells are no longer the server's to read.
     expect(sent[1].rows[0]).toEqual(["ID", "Caractéristique", "Unité", "Prix HT"]);
     expect(sent[1].rows[2]).toEqual(["TUB-020", "Tube cuivre écroui 20x22", "ml"]);
@@ -336,6 +340,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await user.click(within(table).getByRole("button", { name: "Corriger la cellule D4" }));
     await user.type(screen.getByLabelText("Nouvelle valeur de la cellule D4"), "ml{Enter}");
     await waitFor(() => expect(sent).toHaveLength(2));
+    await previewAnswered();
 
     await user.upload(fileInput(), listFile("autre.xlsx", { Feuil1: [["Référence", "Désignation"], ["Z-1", "Autre"]], CVC: [["Référence", "Désignation"], ["Z-2", "Autre CVC"]] }));
     const question = await screen.findByRole("alertdialog", { name: "Changer de classeur ?" });
@@ -362,11 +367,13 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await user.clear(screen.getByLabelText("Nouvelle valeur de la cellule D3"));
     await user.type(screen.getByLabelText("Nouvelle valeur de la cellule D3"), "13,00{Enter}");
     await waitFor(() => expect(sent).toHaveLength(2));
+    await previewAnswered();
 
     await user.upload(fileInput(), tarif());
     await user.click(within(await screen.findByRole("alertdialog", { name: "Changer de classeur ?" })).getByRole("button", { name: "Reprendre les corrections" }));
     expect(await screen.findByText("1 correction reprise, 0 écartées.")).toBeVisible();
     await waitFor(() => expect(sent).toHaveLength(3));
+    await previewAnswered();
     expect(sent[2].rows[2]).toEqual(["TUB-020", "Tube cuivre écroui 20x22", "ml", "13,00"]);
 
     // A list whose reference and designation the office pointed itself.
@@ -384,6 +391,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     await user.clear(screen.getByLabelText("Nouvelle valeur de la cellule C2"));
     await user.type(screen.getByLabelText("Nouvelle valeur de la cellule C2"), "3,50{Enter}");
     await waitFor(() => expect(sent.at(-1)?.rows[1]).toEqual(["X-1", "Tube", "3,50"]));
+    await previewAnswered();
 
     const before = sent.length;
     await user.upload(fileInput(), pointed());

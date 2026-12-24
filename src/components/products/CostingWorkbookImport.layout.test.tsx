@@ -11,6 +11,7 @@ vi.mock("@/lib/auth/user-context", () => ({
 }));
 
 import { CostingWorkbookImport } from "./CostingWorkbookImport";
+import { previewAnswered } from "./costing-workbook/preview-answered.test-utils";
 
 /**
  * Lot 4b: the import screen holds together on a laptop. Written before the code; rows are invented, the network is
@@ -188,6 +189,7 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     // One row back: the others stay left out, and the counts follow the rows sent.
     await user.click(excluded().getByRole("button", { name: "Réintégrer la ligne 3" }));
     await waitFor(() => expect(lastSent()).toEqual([ROWS[0], ROWS[1], ROWS[2], ROWS[3], []]));
+    await previewAnswered();
     expect(page.getByText("1 ligne écartée de l’import, dont 1 masquée ou filtrée dans Excel")).toBeInTheDocument();
     expect(await recapLines(user, "Importer 3 articles en brouillon")).toContain("1 ligne écartée, dont 1 masquée ou filtrée dans Excel");
 
@@ -195,6 +197,7 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     const coude = table.getByRole("row", { name: /COUDE-25/ });
     await user.click(within(coude).getByRole("button", { name: "Écarter cette ligne" }));
     await waitFor(() => expect(lastSent()).toEqual([ROWS[0], ROWS[1], ROWS[2], [], []]));
+    await previewAnswered();
     expect(page.getByText("2 lignes écartées de l’import, dont 1 masquée ou filtrée dans Excel")).toBeInTheDocument();
     expect(excluded().getAllByRole("row").slice(1).map((row) => row.textContent)).toEqual([
       "4COUDE-25CoudeRéintégrer",
@@ -205,6 +208,7 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     // The hidden row taken back: only the office's own is left, with no word of Excel.
     await user.click(excluded().getByRole("button", { name: "Réintégrer la ligne 5" }));
     await waitFor(() => expect(lastSent()).toEqual([ROWS[0], ROWS[1], ROWS[2], [], ROWS[4]]));
+    await previewAnswered();
     expect(page.queryByText(/masquées? ou filtrées? dans Excel/)).not.toBeInTheDocument();
     expect(await recapLines(user, "Importer 3 articles en brouillon")).toContain("1 ligne écartée");
 
@@ -269,6 +273,7 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     const table = await preview(user);
     await user.click(within(table.getByRole("row", { name: /COUDE-25/ })).getByRole("button", { name: "Écarter cette ligne" }));
     await waitFor(() => expect(lastSent()).toEqual([ROWS[0], ROWS[1], [], [], []]));
+    await previewAnswered();
 
     await user.click(within(importPage()).getByRole("button", { name: "Plus · Autres actions sur le classeur" }));
     await user.click(await screen.findByRole("menuitem", { name: "Écarter des lignes avec l’IA" }));

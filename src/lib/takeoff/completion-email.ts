@@ -4,7 +4,8 @@ import { Resend, type CreateEmailOptions, type ErrorResponse } from "resend";
 
 import { canonicalJsonHash } from "@/lib/email/estimate-email-hash";
 import {
-  countGivenUp, emptyNoticeEmailDrain, isNoticeEmailConfigured, readNoticeEmailConfiguration, type NoticeEmailDrain,
+  areNoticeEmailsEnabled, countGivenUp, emptyNoticeEmailDrain, isNoticeEmailConfigured, NOTICE_STALE_AFTER_MS,
+  readNoticeEmailConfiguration, type NoticeEmailDrain,
 } from "@/lib/email/notice-email";
 import { isOneMailbox, routeOutgoingEmail } from "@/lib/email/outgoing-routing";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -194,9 +195,11 @@ const ENDED_WITHOUT_DELIVERY = new Set(["failed", "unknown", "unavailable"]);
 /**
  * One turn of the recovery sweep, or the sending of one notice by its id. It answers with what it gave up and whether
  * the deployment can write an e-mail (NoticeEmailDrain): a database error ends the turn, not the account of it.
+ * With the notices off (areNoticeEmailsEnabled) it does nothing and has nothing to report.
  */
 export async function drainTakeoffCompletionEmails(options: { id?: string; limit?: number } = {}): Promise<NoticeEmailDrain> {
   const report = emptyNoticeEmailDrain();
+  if (!areNoticeEmailsEnabled(process.env)) return report;
   try {
     await sendDueCompletionEmails(options, report);
   } catch {
@@ -206,14 +209,31 @@ export async function drainTakeoffCompletionEmails(options: { id?: string; limit
   return report;
 }
 
+/**
+ * The notices still to send, the longest due first. One left waiting past NOTICE_STALE_AFTER_MS stays as it is, never
+ * sent: the end of a métré writes its row, which the application shows, whether or not the notices leave by e-mail.
+ */
+async function waitingNotices(client: ReturnType<typeof createServiceRoleClient>, id?: string) {
+  const since = new Date(Date.now() - NOTICE_STALE_AFTER_MS).toISOString();
+  // A pending notice has a next attempt, one being sent has a lease: never both.
+  let waiting = client.from("takeoff_completion_notifications").select("id, next_attempt_at, lease_expires_at")
+    .in("delivery_state", ["pending", "sending"]).or(`next_attempt_at.gte.${since},lease_expires_at.gte.${since}`);
+  if (id) waiting = waiting.eq("id", id);
+  const { data, error } = await waiting.order("finished_at").limit(1_000);
+  if (error) throw new Error("Impossible de lire les courriels de métré en attente.");
+  const dueAt = (row: (typeof data)[number]) => Date.parse(row.next_attempt_at ?? row.lease_expires_at ?? "");
+  return data.sort((a, b) => dueAt(a) - dueAt(b));
+}
+
 async function sendDueCompletionEmails(options: { id?: string; limit?: number }, report: NoticeEmailDrain) {
   const client = createServiceRoleClient();
   const limit = options.id ? 1 : Math.max(1, Math.min(options.limit ?? 5, 20));
-  for (let i = 0; i < limit; i += 1) {
-    const { data, error } = await client.rpc("claim_takeoff_completion_email", { p_id: options.id });
+  for (const { id } of (await waitingNotices(client, options.id)).slice(0, limit)) {
+    const { data, error } = await client.rpc("claim_takeoff_completion_email", { p_id: id });
     if (error) throw new Error("Impossible de réserver le courriel de métré.");
     const row = data?.[0];
-    if (!row?.lease_token) break;
+    // Not due yet, or taken by another sweep.
+    if (!row?.lease_token) continue;
     report.claimed += 1;
 
     const outcome = await deliverTakeoffCompletionEmail(row, {
@@ -274,10 +294,6 @@ async function sendDueCompletionEmails(options: { id?: string; limit?: number },
 
   // Said at each turn, also between two attempts, when nothing is due and nothing was claimed.
   if (!isNoticeEmailConfigured(process.env)) {
-    let waiting = client.from("takeoff_completion_notifications").select("id").in("delivery_state", ["pending", "sending"]);
-    if (options.id) waiting = waiting.eq("id", options.id);
-    const { data, error } = await waiting.limit(1);
-    if (error) throw new Error("Impossible de lire les courriels de métré en attente.");
-    report.configurationMissing = data.length > 0;
+    report.configurationMissing = (await waitingNotices(client, options.id)).length > 0;
   }
 }

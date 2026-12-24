@@ -152,7 +152,7 @@ export async function fetchApprovalQueue(
   });
 
   if (error) {
-    throw new Error(`Erreur lors du chargement de la file d'approbation: ${error.message}`);
+    throw new Error("Erreur lors du chargement de la file d'approbation.", { cause: error });
   }
 
   const rows = (data ?? []) as RpcRow[];
@@ -264,6 +264,6 @@ export async function markApprovalQueueItemState(
     );
 
   if (error) {
-    throw new Error(`Erreur lors de la mise à jour de l'état: ${error.message}`);
+    throw new Error("Erreur lors de la mise à jour de l'état.", { cause: error });
   }
 }

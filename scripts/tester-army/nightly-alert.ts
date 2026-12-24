@@ -54,7 +54,7 @@ export const ALERT_WORKFLOWS: Record<string, WatchedWorkflow> = {
     meaning: [
       "Ce passage envoie les e-mails en attente de la production et reprend les tâches interrompues.",
       "",
-      "- `email-configuration-missing` : des e-mails de ce type attendent et le déploiement ne peut pas les écrire. Vérifier `EMAIL_FROM`, `RESEND_API_KEY`, `MERGEONE_TAKEOFF_EMAIL_ORIGIN`, et `EMAIL_REDIRECT_TO` ou `EMAIL_DELIVERY_MODE`.",
+      "- `email-configuration-missing` : des e-mails de ce type attendent et le déploiement ne peut pas les écrire. Vérifier `EMAIL_FROM`, `RESEND_API_KEY`, `MERGEONE_TAKEOFF_EMAIL_ORIGIN`, et `EMAIL_REDIRECT_TO` ou `EMAIL_DELIVERY_MODE`. Les avis `takeoff-completion` et `assembly-review` se coupent en retirant `MERGEONE_NOTICE_EMAILS`.",
       "- `email-given-up` : des e-mails de ce type sont abandonnés, avec le code de la cause. Ils ne seront pas renvoyés, même quand ce ticket se ferme.",
       "- `recovery-step-failed` : cette étape de la reprise a échoué ou n'a pas fini à temps ; les autres ont eu lieu.",
     ].join("\n") },

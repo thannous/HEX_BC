@@ -2,6 +2,7 @@ import "server-only";
 
 import { ZodError } from "zod";
 import { ApiError } from "@/lib/http/api-response";
+import { reportUnexpectedError } from "@/lib/observability/unexpected-errors";
 import { TakeoffError } from "@/lib/takeoff/errors";
 import { TakeoffPreparationNotReadyError } from "@/lib/takeoff/preparation";
 import type { SafeTakeoffActionResult, TakeoffActionFailure } from "@/lib/takeoff/action-result";
@@ -42,6 +43,7 @@ function expectedFailure(error: unknown, failureMessage: string): TakeoffActionF
   if (error instanceof ZodError) {
     return { status: 400, code: "VALIDATION_ERROR", message: "La demande est invalide. Vérifiez les champs de la préparation avant de continuer.", retryable: false };
   }
+  reportUnexpectedError(error, "Unexpected takeoff action error");
   return { status: 503, code: "TAKEOFF_ACTION_UNAVAILABLE", message: failureMessage, retryable: true };
 }
 

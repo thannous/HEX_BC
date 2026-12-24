@@ -118,7 +118,7 @@ export function startOwnedWorker(ui: WorkerUi, ids: OwnedEstimate | { projectId:
     ...(options.trigger ? { ARMY_TAKEOFF_WORKER_TRIGGER: options.trigger } : {}),
     ...(options.affaireWithoutVersion ? { ARMY_TAKEOFF_AFFAIRE_WITHOUT_VERSION: "1" } : {}),
     ...(options.mailCollector ? {
-      E2E_TAKEOFF_MAIL_COLLECTOR_ORIGIN: options.mailCollector,
+      E2E_TAKEOFF_MAIL_COLLECTOR_ORIGIN: options.mailCollector, MERGEONE_NOTICE_EMAILS: "1",
       RESEND_BASE_URL: options.mailCollector, RESEND_API_KEY: "LOCAL_ONLY_INVALID_RESEND_SENTINEL",
       EMAIL_FROM: "ARMY Métré <metre@fixture.invalid>", EMAIL_DELIVERY_MODE: "redirect",
       EMAIL_REDIRECT_TO: "collecteur@fixture.invalid", MERGEONE_TAKEOFF_EMAIL_ORIGIN: ui.app.baseUrl!,

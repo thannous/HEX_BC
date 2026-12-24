@@ -1087,7 +1087,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     queryParameters: [
       { name: "project_id", schema: uuidSchema, description: "Affaire cible.", required: true },
       { name: "view", schema: z.enum(TAKEOFF_REQUEST_ACTIVITY_VIEWS), description: "current (défaut), history, request ou job." },
-      { name: "requestId", schema: uuidSchema, description: "Demande à afficher (vue request), par exemple depuis le courriel de fin." },
+      { name: "requestId", schema: uuidSchema, description: "Demande à afficher (vue request), par exemple depuis l'avis de fin." },
       { name: "jobId", schema: uuidSchema, description: "Analyse dont la demande est affichée (vue job), depuis sa revue." },
       { name: "offset", schema: z.number().int().min(0), description: "Décalage de la page des demandes précédentes (vue history)." },
       { name: "limit", schema: z.number().int().min(1).max(20), description: "Nombre de demandes précédentes par page (5 par défaut)." },

@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+
+import { idParamsSchema } from "@/lib/http/request";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -22,6 +24,7 @@ export default async function OrderPrintPage({
   searchParams?: Promise<{ print?: string }>;
 }>) {
   const { id } = await params;
+  if (!idParamsSchema.safeParse({ id }).success) notFound();
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
   const autoPrint =
     resolvedSearchParams?.print === "1" ||

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { idParamsSchema } from "@/lib/http/request";
 import type { SelectList } from "@/lib/supabase/select-columns";
 import type { Database } from "@/types/database";
 
@@ -36,6 +37,8 @@ export async function getAccessiblePurchaseOrderOrNull<
   orderId: string,
   columns: SelectList<"purchase_orders">
 ): Promise<T | null> {
+  // An address that names no order: Postgres would refuse it as a malformed identifier.
+  if (!idParamsSchema.safeParse({ id: orderId }).success) return null;
   const { data, error } = await supabase
     .from("purchase_orders")
     .select(columns)

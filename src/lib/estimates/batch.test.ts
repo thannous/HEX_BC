@@ -1007,7 +1007,7 @@ describe("executeEstimateBatch", () => {
       const response = await PATCH_ITEMS(new Request(`http://localhost/api/estimates/${VERSION_ID}/items`, {
         method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
       }), { params: Promise.resolve({ versionId: VERSION_ID }) });
-      const payload = await response.json() as { data?: { item: Row; version: Row }; error?: { code: string } };
+      const payload = await response.json() as { data?: { item: Row; version: Row }; error?: { code: string; message: string } };
       const stored = db.rows.estimate_items.filter((item) => item.item_type === "line");
       return { status: response.status, payload,
         lines: Object.fromEntries(stored.map((item) => [item.id, item.line_total_ht_cents])),
@@ -1188,10 +1188,12 @@ describe("executeEstimateBatch", () => {
       // The SQL writer refuses it (a child added to the section meanwhile, a depth it counts otherwise): nothing is written.
       db.commit.mockResolvedValue({ data: {
         committed: false, version: { id: VERSION_ID, updated_at: UPDATED_AT },
-        results: [{ index: 0, op: "update", status: "error", code: "ESTIMATE_BATCH_INVALID_INPUT", message: "Demande de batch invalide." }],
+        results: [{ index: 0, op: "update", status: "error", code: "ESTIMATE_BATCH_INVALID_INPUT", message: "Le lot a été annulé." }],
       }, error: null });
       const result = await patchItems({ id: OTHER_ID, item_type: "section" });
-      expect([result.status, result.payload.error?.code]).toEqual([400, "ESTIMATE_BATCH_INVALID_INPUT"]);
+      // The sentence of the code, not the one the transaction gives every refusal.
+      expect([result.status, result.payload.error?.code, result.payload.error?.message])
+        .toEqual([400, "ESTIMATE_BATCH_INVALID_INPUT", "Cette modification n’a pas pu être enregistrée. Rien n’a été écrit."]);
       expect(db.forbiddenWrite).not.toHaveBeenCalled();
       expect([result.lines, result.totalHt]).toEqual([{ [ITEM_ID]: 550, [OTHER_ID]: 550 }, 1100]);
     });

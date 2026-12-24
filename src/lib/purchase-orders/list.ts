@@ -137,11 +137,13 @@ function orderListRows(data: unknown): PurchaseOrderListItem[] {
   });
 }
 
+const LIST_UNREADABLE = "Impossible de lire les commandes. Réessayez.";
+
 export async function listOrdersPage(query: OrdersListQueryInput, scope?: CompanyScope): Promise<OrdersListResponse> {
   const company = scope ?? await activeCompany();
   const offset = (query.page - 1) * query.size;
   const { data, error, count } = await filteredOrders(company, query, LIST_COLUMNS).range(offset, offset + query.size - 1);
-  if (error) throw badRequest(error.message);
+  if (error) throw badRequest(LIST_UNREADABLE);
   if (count === null || !Number.isSafeInteger(count) || count < 0) throw internalError("Le nombre de commandes est indisponible.");
   const rows = orderListRows(data);
   const expectedRows = Math.min(query.size, Math.max(0, count - offset));
@@ -159,7 +161,7 @@ async function listOrdersLookups(company = activeCompany()) {
     readAllRows(() => client.from("delivery_sites").select("id, name", { count: "exact" }).eq("tenant_id", tenantId), { pageSize: 1000 }),
     client.from("purchase_orders").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId),
   ]);
-  for (const result of [suppliers, sites, orders]) if (result.error) throw badRequest(result.error.message);
+  for (const result of [suppliers, sites, orders]) if (result.error) throw badRequest(LIST_UNREADABLE);
   if (orders.count === null || !Number.isSafeInteger(orders.count)) throw internalError("Le nombre de commandes est indisponible.");
   const byName = (a: OrdersLookupRow, b: OrdersLookupRow) => a.name.localeCompare(b.name, "fr") || a.id.localeCompare(b.id);
   return { suppliers: (suppliers.data ?? []).sort(byName), delivery_sites: (sites.data ?? []).sort(byName), totalOrders: orders.count };
@@ -171,7 +173,7 @@ async function listOrdersLegacy(query: OrdersListQueryInput) {
     company.then(scope => readAllRows(() => filteredOrders(scope, query, LIST_COLUMNS))),
     listOrdersLookups(company),
   ]);
-  if (orders.error) throw badRequest(orders.error.message);
+  if (orders.error) throw badRequest(LIST_UNREADABLE);
   // Existing API consumers retain their complete inventory. The UI opts into
   // view=page, so it never pays for this compatibility projection.
   return { items: orderListRows(orders.data), ...lookups };
@@ -212,7 +214,7 @@ async function exportOrders(query: OrdersListQueryInput, expectedScope?: string 
   const { supabase } = company;
   const selection = async () => {
     const result = await readAllRows(() => filteredOrders(company, query, SELECTION_COLUMNS));
-    if (result.error) throw badRequest(result.error.message);
+    if (result.error) throw badRequest(LIST_UNREADABLE);
     return result.data ?? [];
   };
   const before = await selection();
