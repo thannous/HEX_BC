@@ -615,7 +615,7 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
   budgeted.forEach((outcome, index) => {
     if (outcome.items.length === outcomes[index].items.length) return;
     console.error("takeoff.vector.page_items_dropped", { job_id: options.context?.jobId ?? null, tenant_id: options.context?.tenantId ?? null,
-      document: outcome.document, page: outcome.page, reason: outcome.error });
+      document: outcome.document, page: outcome.page, reason: outcome.error ?? "item_budget: proposed lines" });
   });
   return budgeted;
 }

@@ -1,5 +1,6 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isAirNetwork, NETWORK_CODES } from "@/lib/takeoff/trade-keys";
+import { isPaleColor } from "@/lib/takeoff/vectors/colors";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, matchLegendGroups, type LegendReviewReason, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
@@ -269,6 +270,17 @@ export function applyDecisions(model: PageModel, classes: readonly GroupClass[],
     if (isNetworkClass(answer.class) && (group.nearWhite || group.grey || group.hidden || !agreesWithLabels(answer.class, entry.labelNetworks))) return entry;
     return { class: answer.class, source, confidence: source === "rule" ? null : answer.confidence, candidates: [] };
   });
+}
+
+/**
+ * Whether a card (pipeline.ts `card`) may propose this network for a group, by index: one that no rule, label, answer or model
+ * decides, not even as a fluid outside the list (`proposal`), under the conditions asked of a model (applyDecisions,
+ * group-rules.ts rejectsModelNetwork). Never an air duct, which is evidence only. Of a hidden or near-white group nothing is measured.
+ */
+export function openToProposal(model: PageModel, classes: readonly GroupClass[], position: number, network: NetworkCode) {
+  const entry = classes[position], group = model.groups[position];
+  return entry.class === null && entry.candidates.length === 0 && !entry.legendReview && entry.proposal === undefined
+    && !group.grey && !(group.layer === null && group.colors.every(isPaleColor)) && !isAirNetwork(network) && agreesWithLabels(network, entry.labelNetworks);
 }
 
 /**

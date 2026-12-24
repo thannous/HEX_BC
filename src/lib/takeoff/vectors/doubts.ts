@@ -2,8 +2,8 @@ import { CONFIDENCE_DOUBT_CODES, type ConfidenceDoubtCode } from "@/lib/takeoff/
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
-import type { MeasuredNetwork, NetworkRun } from "@/lib/takeoff/vectors/measure";
-import { BAND_MAX_PT } from "@/lib/takeoff/vectors/measure-tolerances";
+import type { MeasuredNetwork, NetworkRun, ReviewExtent } from "@/lib/takeoff/vectors/measure";
+import { BAND_MAX_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { foldSubNetwork, subNetworkOfLabel } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -17,7 +17,8 @@ import { foldSubNetwork, subNetworkOfLabel } from "@/lib/takeoff/vectors/vocabul
 // - PARALLEL_TWIN_RUNS: the twin length is more than DOUBT_LENGTH_SHARE of L. Twin length: for each run a of
 //   `mine`, the longest overlap along a with another run of the family parallel within TWIN_ANGLE_DEG, both ends of
 //   which lie off a's line by at most BAND_MAX_PT and at least TWIN_MIN_OFFSET_PT (not the same axis), at most a's
-//   length; summed over `mine`;
+//   length; summed over `mine`. For what a card proposes, a run that is not in T, whatever its network, counts too where it
+//   lies on a's own axis (to RUN_GAP_PT, what makes one run): one pipe held twice;
 // - SHARED_COLOUR_UNRESOLVED: the runs without network one of whose candidates is related to n are longer than
 //   DOUBT_LENGTH_SHARE of L;
 // - SCALE_NOT_CHECKED: the page scale is neither verified nor calibrated;
@@ -27,7 +28,7 @@ import { foldSubNetwork, subNetworkOfLabel } from "@/lib/takeoff/vectors/vocabul
 // - DASHED_STROKE: a measured group of class n is drawn with a dash pattern of the PDF;
 // - LABEL_CONFLICT: a run of the family has labels that disagree at one place;
 // - LABEL_CROSSING_AMBIGUOUS: a run in this total has a size leader on an unjoined crossing;
-// - CLASS_FROM_MODEL: a measured group of class n holds its class from a model;
+// - CLASS_FROM_MODEL: a measured group of class n holds its class from a model, or T is what a card proposes;
 // - CLASS_FROM_RULE: a measured group of class n holds its class from a geometric rule (group-rules.ts: same colour,
 //   band, propagation);
 // - CLASS_FROM_MEMBER: a measured group of class n holds its class from a member's correspondence on the plan page
@@ -52,12 +53,15 @@ export const TWIN_MIN_OFFSET_PT = 0.05;
 
 const TWIN_SINE = Math.sin((TWIN_ANGLE_DEG * Math.PI) / 180);
 
+/** Whether a length makes one line whatever its sizes: held for a reason of the drawing. What a card proposes keeps a line for each size. */
+export const isHeldWhole = (extent: ReviewExtent | undefined) => typeof extent === "string" && extent !== "proposed";
+
 /** The runs a total counts, as vectorItems and vectorItemRecords select them. */
 export function totalRuns(runs: readonly NetworkRun[],
   total: Pick<MeasuredNetwork, "network" | "material" | "dn" | "notation" | "reviewExtent" | "scale_zone" | "subNetwork">) {
   const subNetwork = total.subNetwork === undefined ? null : foldSubNetwork(total.subNetwork);
   // What is held for one reason makes one total for each network, whatever its sizes (measure.ts ReviewExtent).
-  const sameSize = (run: NetworkRun) => typeof total.reviewExtent === "string" || (run.material === total.material && run.dn === total.dn
+  const sameSize = (run: NetworkRun) => isHeldWhole(total.reviewExtent) || (run.material === total.material && run.dn === total.dn
     && (run.notation ?? null) === (total.notation ?? null));
   return runs.filter((run) => run.network === total.network && sameSize(run)
     && run.reviewExtent === total.reviewExtent && run.scale_zone === total.scale_zone
@@ -78,8 +82,8 @@ function lengthOf(runs: readonly NetworkRun[]) {
   return runs.reduce((total, run) => total + run.length_pt, 0);
 }
 
-/** The stretches of `run`, along it, beside which each run of `family` lies (see the header). */
-export function twinStretches({ segment: { x0, y0, x1, y1 } }: NetworkRun, family: readonly NetworkRun[]): Array<[number, number]> {
+/** The stretches of `run`, along it, beside which each run of `family` lies (see the header), between two distances off the line. */
+export function twinStretches({ segment: { x0, y0, x1, y1 } }: NetworkRun, family: readonly NetworkRun[], least = TWIN_MIN_OFFSET_PT, most = BAND_MAX_PT): Array<[number, number]> {
   const length = Math.hypot(x1 - x0, y1 - y0);
   if (length <= 0) return [];
   const ux = (x1 - x0) / length, uy = (y1 - y0) / length;
@@ -89,18 +93,18 @@ export function twinStretches({ segment: { x0, y0, x1, y1 } }: NetworkRun, famil
     const off0 = Math.abs((s.x0 - x0) * -uy + (s.y0 - y0) * ux);
     const off1 = Math.abs((s.x1 - x0) * -uy + (s.y1 - y0) * ux);
     // The run itself lies on its own axis: it is no twin.
-    if (Math.max(off0, off1) > BAND_MAX_PT || Math.min(off0, off1) < TWIN_MIN_OFFSET_PT) return [];
+    if (Math.max(off0, off1) > most || Math.min(off0, off1) < least) return [];
     const along0 = (s.x0 - x0) * ux + (s.y0 - y0) * uy, along1 = (s.x1 - x0) * ux + (s.y1 - y0) * uy;
     const from = Math.max(0, Math.min(along0, along1)), to = Math.min(length, Math.max(along0, along1));
     return to > from ? [[from, to]] : [];
   });
 }
 
-/** The twin length of `mine` among `family` (see the header). */
-export function twinLength(mine: readonly NetworkRun[], family: readonly NetworkRun[]) {
+/** The twin length of `mine` among `family` (see the header), between two distances off the line. */
+export function twinLength(mine: readonly NetworkRun[], family: readonly NetworkRun[], least?: number, most?: number) {
   return mine.reduce((sum, run) => {
     if (run.length_pt <= 0) return sum;
-    const best = twinStretches(run, family).reduce((longest, [from, to]) => Math.max(longest, to - from), 0);
+    const best = twinStretches(run, family, least, most).reduce((longest, [from, to]) => Math.max(longest, to - from), 0);
     return sum + Math.min(best, run.length_pt);
   }, 0);
 }
@@ -126,16 +130,19 @@ export function vectorTotalDoubts(reading: Pick<VectorPageReading, "networks" | 
   const runs = total.scale_zone === undefined ? sourceRuns : sourceRuns.filter(run => run.scale_zone === total.scale_zone);
   const network = total.network;
   const mine = totalRuns(runs, total);
-  const family = runs.filter((run) => run.network !== null && relatedNetworks(run.network, network));
+  // What a card proposes changes no doubt of another line (pipeline.ts withProposed); its own read the pens the card names.
+  const proposed = total.reviewExtent === "proposed";
+  const family = runs.filter((run) => run.network !== null && relatedNetworks(run.network, network) && (proposed || run.reviewExtent !== "proposed"));
   const length = lengthOf(mine);
   const over = (part: number, share: number) => part > share * length;
-  const measured = reading.groups.filter((group) => group.class === network && isMeasuredNetwork(group));
+  const measured = reading.groups.filter((group) => (proposed ? total.proposedGroups?.includes(group.id) : group.class === network && isMeasuredNetwork(group)));
   const present: Record<ConfidenceDoubtCode, boolean> = {
     DN_NOT_READ: total.dn === null,
     MATERIAL_NOT_READ: total.material === null,
     NETWORK_PARTLY_UNSIZED: total.dn !== null && over(lengthOf(family.filter((run) => run.dn === null)), DOUBT_LENGTH_SHARE),
     LENGTH_IN_FRAGMENTS: over(lengthOf(mine.filter((run) => run.length_pt <= FRAGMENT_MAX_PT)), FRAGMENT_SHARE),
-    PARALLEL_TWIN_RUNS: over(twinLength(mine, family), DOUBT_LENGTH_SHARE),
+    PARALLEL_TWIN_RUNS: over(twinLength(mine, family), DOUBT_LENGTH_SHARE)
+      || (proposed && over(twinLength(mine, runs.filter((run) => run.network !== null && !(run.network === network && run.reviewExtent === "proposed")), 0, RUN_GAP_PT), DOUBT_LENGTH_SHARE)),
     SHARED_COLOUR_UNRESOLVED: over(lengthOf(runs.filter((run) => run.network === null
       && run.candidates.some((candidate) => relatedNetworks(candidate, network)))), DOUBT_LENGTH_SHARE),
     SCALE_NOT_CHECKED: reading.scale.status !== "verified" && reading.scale.status !== "calibrated"
@@ -145,9 +152,9 @@ export function vectorTotalDoubts(reading: Pick<VectorPageReading, "networks" | 
     DASHED_STROKE: measured.some((group) => group.dash !== null && group.dash !== ""),
     LABEL_CONFLICT: family.some((run) => run.attached === "conflict"),
     LABEL_CROSSING_AMBIGUOUS: mine.some((run) => run.reviewDiameterCrossing),
-    CLASS_FROM_MODEL: measured.some((group) => isModelSource(group.source)),
+    CLASS_FROM_MODEL: proposed || measured.some((group) => isModelSource(group.source)),
     CLASS_FROM_RULE: measured.some((group) => group.source === "rule"),
-    CLASS_FROM_MEMBER: measured.some((group) => group.source === "user") || reading.groups.some((group) => group.rest === network),
+    CLASS_FROM_MEMBER: measured.some((group) => group.source === "user") || (!proposed && reading.groups.some((group) => group.rest === network)),
     AIR_DUCT_EVIDENCE: isAirNetwork(network),
     AIR_DUCT_WIDTH_MISMATCH: isAirNetwork(network) && total.dn !== null && ductWidthMismatch(mine, total.dn,
       total.scale_zone === undefined ? reading.scale.denominator : reading.scale.zones?.[total.scale_zone]?.denominator ?? null),

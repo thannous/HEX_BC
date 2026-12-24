@@ -175465,6 +175465,10 @@
                         "minimum": 0,
                         "maximum": 11
                       },
+                      "proposed": {
+                        "type": "boolean",
+                        "const": true
+                      },
                       "segments_m": {
                         "maxItems": 4000,
                         "type": "array",
@@ -175927,6 +175931,10 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 11
+                      },
+                      "proposed": {
+                        "type": "boolean",
+                        "const": true
                       },
                       "segments_m": {
                         "maxItems": 4000,
@@ -181321,6 +181329,10 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 11
+                              },
+                              "proposed": {
+                                "type": "boolean",
+                                "const": true
                               },
                               "segments_m": {
                                 "maxItems": 4000,

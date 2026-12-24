@@ -15,7 +15,7 @@ import {
 import { quantityReductionTargetSchema, type QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import { quantityEntryError, quantityEntryNote, quantityEntrySchema } from "@/lib/takeoff/quantity-entry";
 import { pruneJustification, verificationError, verificationJustificationSchema } from "@/lib/takeoff/rules/verification";
-import { AIR_DUCT_EVIDENCE_PATCH_ERROR, isAirDuctEvidence } from "@/lib/takeoff/vectors/alternatives";
+import { AIR_DUCT_EVIDENCE_PATCH_ERROR, includedDesignation, isAirDuctEvidence } from "@/lib/takeoff/vectors/alternatives";
 
 const takeoffItemPatchFieldSchema = z
   .object({
@@ -203,6 +203,9 @@ export function prepareTakeoffItemPatch(input: {
       Object.assign(updatePayload, { [field]: next });
     }
   }
+
+  const plainName = includedDesignation(currentItem.designation);
+  if (fields.is_excluded === false && fields.designation === undefined && plainName !== currentItem.designation) updatePayload.designation = plainName;
 
   if (fields.is_excluded !== undefined) {
     updatePayload.is_excluded = fields.is_excluded;

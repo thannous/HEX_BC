@@ -39,8 +39,16 @@ export function networkSources(page: VectorPage | null) {
     .join(", ")]));
 }
 
+/** What a card alone proposes stands apart: its length is no part of its network's. */
+const PROPOSED = " · proposé par l’IA";
+
 export function networkLabel(item: VectorPage["items"][number]) {
-  return item.geometry.network ?? "à revoir";
+  return `${item.geometry.network ?? "à revoir"}${item.geometry.proposed ? PROPOSED : ""}`;
+}
+
+/** The order of the toggles, which gives the networks their colours: what a card proposes comes last, and changes no other's. */
+export function byNetworkLabel(left: string, right: string) {
+  return Number(left.endsWith(PROPOSED)) - Number(right.endsWith(PROPOSED)) || (left < right ? -1 : 1);
 }
 
 /** The network of an item as the inspector names it: its network, then the sub-network its plan labels print (« EF · EF-Nord »). */

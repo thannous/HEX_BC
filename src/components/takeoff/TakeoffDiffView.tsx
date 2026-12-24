@@ -284,7 +284,8 @@ export default function TakeoffDiffView({
     [entries]
   );
 
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(selectableIds));
+  // What the takeoff counts today: applying the selection as it arrives includes no line that is left out.
+  const [selectedIds, setSelectedIds] = useState(() => new Set(entries.flatMap(({ baseItem }) => (baseItem && !baseItem.is_excluded ? [baseItem.id] : []))));
 
   const filteredEntries = useMemo(() => {
     if (filter === "all") return entries;

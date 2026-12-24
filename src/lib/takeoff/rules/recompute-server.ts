@@ -380,9 +380,10 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
   const items = ((itemData ?? []) as ItemRow[]).map((item) => ({ item, inputs: readRuleInputs(item.metadata) }));
   const arrivalCandidateIds = input.arrivalCandidates?.(items.filter(({ inputs }) => inputs !== null).map(({ item }) => item));
   if (arrivalCandidateIds?.size === 0) return null;
-  const vectorJobs = [...new Set(items.filter(({ item, inputs }) => inputs !== null ||
-    item.job_id === input.calibration?.jobId || hasComputedPageRule(item.rule_results)
-    || requiresEquippedSurface({ designation: item.designation, unit: item.unit })).map(({ item }) => item.job_id))];
+  const jobsRead = (waits?: (item: ItemRow) => boolean) => [...new Set(items.filter(({ item, inputs }) => item.job_id === input.calibration?.jobId
+    || (!waits?.(item) && (inputs !== null || hasComputedPageRule(item.rule_results)
+      || requiresEquippedSurface({ designation: item.designation, unit: item.unit })))).map(({ item }) => item.job_id))];
+  const vectorJobs = jobsRead();
   if (vectorJobs.length === 0) return null;
 
   const jobOrder = new Map(jobs.map((job, index) => [job.id, index]));
@@ -401,8 +402,12 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     return geometry.success ? [[row.takeoff_item_id, { page: row.vector_page_id, jobId: row.job_id, geometry: geometry.data, deductions }] as const] : [];
   }));
 
+  // What a card proposes is compared once a person includes it: until then it changes no result of another line, nor do the
+  // pages of a takeoff read for it alone.
+  const waits = (item: ItemRow) => item.is_excluded && geometries.get(item.id)?.geometry.proposed === true;
+  const vectorJobIds = new Set(jobsRead(waits));
   const jobsById = new Map(jobs.map((job) => [job.id, job]));
-  const pageRows = pageData ?? [];
+  const pageRows = (pageData ?? []).filter((row) => vectorJobIds.has(row.job_id));
   const canCompareZones = pageRows.length > 1 && items.some(({ inputs }) => inputs?.kind === "network" || inputs?.kind === "insulation");
   const pageSources = pageRows.map((row) => {
     const jobSources = sources.get(row.job_id);
@@ -448,7 +453,6 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       source_page: row.source_page, scale_mismatch: scale?.reason === "dimension_mismatch" });
   }
 
-  const vectorJobIds = new Set(vectorJobs);
   const linkedSurface = z.object({ surface_deductions: z.object({ geometry_id: z.uuid(), page_id: z.uuid() }) });
   const lines: RuleLine[] = items.filter(({ item, inputs }) => inputs !== null || vectorJobIds.has(item.job_id)).map(({ item, inputs }) => {
     const linked = linkedSurface.safeParse(item.metadata);
@@ -466,7 +470,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
       // A line set aside whole at a send keeps its quantity: nothing of it is removed.
       quantity_reductions: (quantityReductionsSchema.safeParse(item.quantity_reductions).data ?? [])
         .filter((entry) => entry.reason !== "duplicate" || entry.at_send !== "set_aside"),
-      inputs,
+      inputs: waits(item) ? null : inputs,
       // A line read by the model belongs to the vector page of its own document and page, when the job read one (scale rule).
       page_key: stored?.page ?? appliedGeometry?.page ?? ruleLinePage(item, candidates),
       ambiguousCalibrationSource: !stored && !appliedGeometry && ruleLinePage(item, candidates, true) === null,
