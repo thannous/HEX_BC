@@ -159,7 +159,7 @@ async function loadAffaireRegisterGateSummary(
 }
 
 // Per request, on the member's client and the scope ids. Safe for the whole render: no write of a page render touches
-// affaire_register_entries (the approval projection writes estimate_versions, the V0 refresh its own drafts).
+// affaire_register_entries (the approval projection writes estimate_versions).
 const readRequestAffaireRegisterGateSummary = requestMemo(loadAffaireRegisterGateSummary);
 
 /**

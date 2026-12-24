@@ -545,11 +545,10 @@ export function AffaireHub({
   const cockpitInput = useMemo<HubCockpitInput>(() => ({
     projectId: summary.project.id, takeoffEnabled, isReadOnlyReview, plansSummary, registerSummary: registerSummary ?? null,
     approvalSummary: approvalSummary ?? null, hasIntakeWorkspaceError: Boolean(dossierError), intakeWorkspace: intakeWorkspace ?? null,
-    versionZeroSummary: versionZeroSummary ?? null,
     currentVersion: summary.currentVersion ? { id: summary.currentVersion.id, status: summary.currentVersion.status } : null,
     structureMode: summary.structureMode ?? null, lineCount: summary.lineCount,
   }), [approvalSummary, dossierError, intakeWorkspace, isReadOnlyReview, plansSummary, registerSummary, summary.currentVersion,
-    summary.lineCount, summary.project.id, summary.structureMode, takeoffEnabled, versionZeroSummary]);
+    summary.lineCount, summary.project.id, summary.structureMode, takeoffEnabled]);
   const cockpit = useHubCockpitSuggestions({
     serverSuggestions: serverCockpitSuggestions, fromRead: dossier.fromRead, input: cockpitInput, preferences: cockpitPreferences,
   });

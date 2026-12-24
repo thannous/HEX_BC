@@ -37,3 +37,13 @@ it.each([["model", "IA V0"], [undefined, "V0"]] as const)(
     expect(screen.getByText(label)).toBeVisible();
   },
 );
+
+it.each([["no metadata", undefined], ["no stored application", { applications: [] }]] as const)(
+  "still names the origin of a version zero line with %s, without a popover to open",
+  (_name, sourceMetadata) => {
+    render(<TakeoffSourceBadge versionId="version-1" sourceProvider="version_zero_draft" sourceMetadata={sourceMetadata} />);
+    expect(screen.getByText("V0")).toBeVisible();
+    expect(screen.getByText("Ligne issue d’une version zéro")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  },
+);
