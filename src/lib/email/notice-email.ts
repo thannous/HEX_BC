@@ -1,6 +1,22 @@
 import { emailAppOrigin } from "@/lib/email/app-origin";
 import { readOutgoingEmailRouting } from "@/lib/email/outgoing-routing";
 
+/**
+ * Whether the two notices of the recovery sweep leave by e-mail: the end of a métré, and the ouvrages to validate. Off
+ * unless the deployment sets MERGEONE_NOTICE_EMAILS=1. Off, their drains touch nothing and report nothing; the notices
+ * shown in the application do not depend on it. The other e-mails never read it.
+ */
+export function areNoticeEmailsEnabled(env: Readonly<Record<string, string | undefined>>): boolean {
+  return env.MERGEONE_NOTICE_EMAILS?.trim() === "1";
+}
+
+/**
+ * A notice nobody took for this long is old news: it is never sent. The database goes on writing notices while they are
+ * off, so this is what keeps them from leaving the day they are turned on again. Longer than a working queue ever
+ * waits: two sweeps are 26 hours apart at most (.github/workflows/recover-durable-fallback.yml).
+ */
+export const NOTICE_STALE_AFTER_MS = 3 * 24 * 60 * 60 * 1_000;
+
 /** The e-mails given up in one run, counted by delivery code: a code alone, never an address or an identifier. */
 export type EmailsGivenUp = Record<string, number>;
 

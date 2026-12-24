@@ -4,6 +4,21 @@ Un lien de portail reçu dans la boîte de test reste actif. Une acceptation par
 ce lien vaut acceptation du devis. Vérifier séparément les e-mails de Supabase
 Auth dans la console du projet hébergé. Un lien `mailto:` ouvre la messagerie.
 
+## Avis de métré terminé et d’ouvrages à valider
+
+Ces deux e-mails sont coupés par défaut, sans alerte. Les notifications de
+l’application et les autres e-mails ne dépendent pas de ce réglage.
+
+Pour les rallumer, vérifier `EMAIL_FROM`, `RESEND_API_KEY`,
+`MERGEONE_TAKEOFF_EMAIL_ORIGIN` et le mode d’envoi, définir
+`MERGEONE_NOTICE_EMAILS=1`, puis redéployer. Pour les couper de nouveau, retirer
+ce réglage et redéployer.
+
+Au retour, un avis en attente depuis plus de trois jours ne part pas. L’e-mail
+des ouvrages donne le nombre à valider ce jour-là ; des ouvrages pour lesquels un
+e-mail avait déjà été préparé avant la coupure n’en déclenchent pas un nouveau à
+eux seuls.
+
 ## Avant un déploiement
 
 Définir `EMAIL_REDIRECT_TO` pour le mode de redirection et vérifier le mode

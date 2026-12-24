@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 const { listed } = vi.hoisted(() => ({ listed: { notifications: [] as unknown[], awaitingReview: 0 } }));
 
@@ -31,10 +31,26 @@ const failure = {
   project: { name: "Seconde affaire" }, job: { estimate_version_id: null, error_code: "AI_PROVIDER" },
 };
 
+afterEach(() => { vi.unstubAllEnvs(); });
+
 async function render(...notifications: unknown[]) {
   listed.notifications = notifications;
   return renderToStaticMarkup(await NotificationsPage({ searchParams: Promise.resolve({}) }));
 }
+
+// While the notices do not leave by e-mail, nobody waits for one: the notification itself is complete without it.
+it.each([["unavailable", "Livraison indisponible"], ["unknown", "Livraison à vérifier"], ["failed", "E-mail non envoyé"]])(
+  "speaks of an e-mail that did not arrive (%s) only when the notices leave by e-mail", async (delivery_state, label) => {
+    vi.stubEnv("MERGEONE_NOTICE_EMAILS", "");
+    const off = await render({ ...success, delivery_state });
+    expect(off).not.toContain(label);
+    expect(off).toContain("Affaire fictive");
+    expect(off).toContain("Ouvrir la revue");
+    expect(off).toBe(await render(success));
+
+    vi.stubEnv("MERGEONE_NOTICE_EMAILS", "1");
+    expect(await render({ ...success, delivery_state })).toContain(label);
+  });
 
 it("links a completed versionless job directly to its review", async () => {
   const markup = await render(success);

@@ -36191,7 +36191,7 @@
           {
             "name": "requestId",
             "in": "query",
-            "description": "Demande à afficher (vue request), par exemple depuis le courriel de fin.",
+            "description": "Demande à afficher (vue request), par exemple depuis l'avis de fin.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/GetTakeoffActivityCenterRequestsRequestIdParameter"
@@ -39084,7 +39084,7 @@
           "Takeoff"
         ],
         "summary": "Enregistrer la revue humaine d'une suggestion de prix",
-        "description": "Applique explicitement une borne, conserve le prix courant ou rejette la suggestion. Une note humaine explicite est obligatoire et aucune application n'est silencieuse.",
+        "description": "Applique explicitement une borne, conserve le prix courant ou rejette la suggestion. Une note humaine explicite est obligatoire et aucune application n'est silencieuse. Appliquer une borne ecrit le prix d'achat de la ligne comme une saisie dans le devis, quel que soit le moteur de calcul : la page doit posseder le verrou du brouillon et transmettre son identifiant de session, et un prix change depuis la suggestion la refuse (409).",
         "parameters": [
           {
             "name": "jobId",
@@ -39102,6 +39102,15 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/TakeoffPriceSuggestionIdPathParameter"
+            }
+          },
+          {
+            "name": "x-estimate-draft-lock-session-id",
+            "in": "header",
+            "description": "Identifiant UUID stable de la page d'edition qui acquiert et utilise le verrou.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EstimateDraftLockSessionHeaderParameter"
             }
           }
         ],
@@ -39193,6 +39202,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Resultat de l'ecriture du prix inconnu (BATCH_OUTCOME_UNKNOWN) ou lecture prealable indisponible : relire la suggestion avant toute nouvelle decision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
                 }
               }
             }

@@ -3,7 +3,8 @@ import "server-only";
 import { Resend, type CreateEmailOptions, type ErrorResponse } from "resend";
 
 import {
-  countGivenUp, emptyNoticeEmailDrain, isNoticeEmailConfigured, readNoticeEmailConfiguration, type NoticeEmailDrain,
+  areNoticeEmailsEnabled, countGivenUp, emptyNoticeEmailDrain, isNoticeEmailConfigured, NOTICE_STALE_AFTER_MS,
+  readNoticeEmailConfiguration, type NoticeEmailDrain,
 } from "@/lib/email/notice-email";
 import { isOneMailbox, routeOutgoingEmail } from "@/lib/email/outgoing-routing";
 import { ASSEMBLIES_AWAITING_REVIEW_HREF, assemblyReviewWords } from "@/lib/estimates/assembly-review";
@@ -33,6 +34,8 @@ const RETRY_DELAYS_SECONDS = [60, 300, 900, 3_600, 14_400] as const;
 const MAX_ATTEMPTS = 6;
 // Resend retains the key for 24 hours: a later attempt could send the message twice.
 const IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1_000;
+// Queued before the notices were turned off: closed without a send when they are on again, and nothing to alert about.
+const STALE_CODE = "NOTICE_STALE";
 const SEND_TIMEOUT_MS = 15_000;
 // The sweep that sends these e-mails recovers other work after them: the rest of the queue waits for the next one.
 const DRAIN_BUDGET_MS = 30_000;
@@ -72,7 +75,9 @@ export async function deliverAssemblyReviewEmail(
     await io.settle(result);
     return result;
   };
-  if (now.getTime() - Date.parse(claim.created_at) >= IDEMPOTENCY_WINDOW_MS) {
+  const age = now.getTime() - Date.parse(claim.created_at);
+  if (age >= NOTICE_STALE_AFTER_MS) return settle({ state: "failed", code: STALE_CODE });
+  if (age >= IDEMPOTENCY_WINDOW_MS) {
     return settle({ state: "failed", code: "IDEMPOTENCY_WINDOW_EXPIRED" });
   }
   if (!isOneMailbox(claim.recipient_email)) {
@@ -113,12 +118,13 @@ export async function deliverAssemblyReviewEmail(
  * what is due. A database that has not received the migration yet has nothing to send: that is not a failure.
  * These e-mails are kept out of the application's reach, so what stops one is said here: it answers with what it gave
  * up and whether the deployment can write an e-mail (NoticeEmailDrain). A database error ends the turn, not the
- * account of it.
+ * account of it. With the notices off (areNoticeEmailsEnabled) it does nothing and has nothing to report.
  */
 export async function drainAssemblyReviewEmails(
   options: { limit?: number; clock?: () => number } = {},
 ): Promise<AssemblyReviewEmailDrain> {
   const report: AssemblyReviewEmailDrain = { queued: 0, ...emptyNoticeEmailDrain() };
+  if (!areNoticeEmailsEnabled(process.env)) return report;
   try {
     await sendDueReviewEmails(options, report);
   } catch {
@@ -165,7 +171,7 @@ async function sendDueReviewEmails(options: { limit?: number; clock?: () => numb
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       }),
     }, process.env, new Date(clock()));
-    if (outcome.state === "failed") {
+    if (outcome.state === "failed" && outcome.code !== STALE_CODE) {
       countGivenUp(report.givenUp, outcome.code);
       console.error("assembly_review.email.given_up", { code: outcome.code });
     }
