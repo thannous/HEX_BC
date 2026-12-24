@@ -574,8 +574,9 @@ armyTest("TKW13 the list decides the resume of several stopped analyses without 
       await expect(retry(row)).toHaveCount(0);
       await expect(row).not.toContainText(/AI_PROVIDER|AI_TIMEOUT|\(code /);
     }
-    // The banner follows the newest analysis's decision (a new analysis, for an operator who may write the affaire).
-    await expect(ui.screen.getByRole("button", "Préparer un nouveau métré", { exact: true })).toBeVisible();
+    // The banner says the newest analysis's decision (a new analysis); the page's own link opens the affaire's options.
+    await expect(ui.screen.getByRole("region", "Métré de l’affaire", { exact: true })).toContainText("Préparez une nouvelle analyse depuis l’affaire.");
+    await expect(ui.screen.getByRole("link", "Paramètres du métré", { exact: true })).toBeVisible();
     expect(detailReads).toEqual([]);
   } finally {
     await ui.browser.unroute(JOB_DETAIL_READ);

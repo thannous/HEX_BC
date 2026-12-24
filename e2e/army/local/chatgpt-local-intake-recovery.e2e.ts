@@ -1,4 +1,4 @@
-import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, readOwnedPlanJobs } from "../takeoff/plan-dispatch-support";
+import { readOwnedPlanJobs } from "../takeoff/plan-dispatch-support";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -251,7 +251,6 @@ test("INTPROFILE01 a second usable profile cannot take or pay for the first prof
 async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters<typeof hydratedUi>[0], untickSecond: boolean) {
   const owner = await createLocalChatGptOwner();
   const store = await writePlanFixture(owner.email, null, false);
-  await activateOwnedPlanDispatch();
   try {
     const { ui, army, projectId, first, second } = await startTwoPlanRequest({ app, screen, browser }, owner, { timeoutWriting: true });
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[0], { timeout: 180_000 }).toMatchObject({
@@ -374,7 +373,6 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
   } finally {
     await setDecisionsControl({});
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }
 }
@@ -392,7 +390,6 @@ if (!existsSync(liveProbePath)) test("RELANCE03 stopping a request offers its in
 }, async ({ app, screen, browser }) => {
   const owner = await createLocalChatGptOwner();
   const store = await writePlanFixture(owner.email, null, false);
-  await activateOwnedPlanDispatch();
   try {
     const { ui, projectId, first, second, readsBefore } = await startTwoPlanRequest({ app, screen, browser }, owner, { holdPlanReading: true });
     await expect.poll(async () => (await readOwnedPlanJobs(projectId)).map((job) => [job.plans, job.status]), DEV_SERVER_WORK)
@@ -425,7 +422,6 @@ if (!existsSync(liveProbePath)) test("RELANCE03 stopping a request offers its in
   } finally {
     await setDecisionsControl({});
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }
 });

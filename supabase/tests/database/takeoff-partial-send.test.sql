@@ -26,7 +26,6 @@ insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at)
 select pg_temp.f(n), 'partial-send-' || n || '@example.test', '{}'::jsonb, now() from generate_series(1, 2) as n;
 update public.tenant_memberships set is_default = false where user_id::text like 'd5c50000-%';
 insert into public.tenants (id, name, slug) values (pg_temp.f(10), 'Envoi par plan (fictif)', 'partial-send-test');
-update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default, created_at) values
   (pg_temp.f(10), pg_temp.f(1), 'engineer', true, '2020-01-01'),
   (pg_temp.f(10), pg_temp.f(2), 'admin', true, '2020-01-01');
@@ -35,6 +34,8 @@ values (pg_temp.f(20), pg_temp.f(10), pg_temp.f(1), 'Affaire envoi par plan (fic
 insert into public.affaire_intake_uploads (id, project_id, created_by, status) values (pg_temp.f(30), pg_temp.f(20), pg_temp.f(1), 'ready');
 insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
 values (pg_temp.f(60), pg_temp.f(20), pg_temp.f(30), 'confirme', 'Résumé fictif', 'Objet fictif', now(), pg_temp.f(1));
+-- The module last: a brief confirmed while it is on reserves the affaire's automatic start, which refuses a command.
+update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.plan_sets (id, tenant_id, project_id, name) values (pg_temp.f(40), pg_temp.f(10), pg_temp.f(20), 'Plans du dossier');
 -- Plans A (two pages), B and C (one page each): 101, 102, 103, in the order of their names.
 insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
@@ -91,9 +92,6 @@ set local session_replication_role = replica;
 insert into public.takeoff_preparations (tenant_id, project_id, revision, draft, confirmed_snapshot, confirmed_at, confirmed_by, updated_by)
 values (pg_temp.f(10), pg_temp.f(20), 1, pg_temp.snapshot() -> 'preparation', pg_temp.snapshot(), now(), pg_temp.f(1), pg_temp.f(1));
 set local session_replication_role = origin;
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute') on conflict do nothing;
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute') on conflict do nothing;
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute') on conflict do nothing;
 select results_eq($$select outcome from public.launch_manual_takeoff_plan_request(pg_temp.f(10), pg_temp.f(20), pg_temp.f(1), pg_temp.f(500),
     'initial', null, pg_temp.host(), pg_temp.selection(), pg_temp.manifest(), pg_temp.snapshot(), pg_temp.jobs(), pg_temp.f(40), 1,
     (select array_agg(f.id) from public.plan_files f where f.plan_set_id = pg_temp.f(40)))$$,

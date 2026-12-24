@@ -40,7 +40,6 @@ insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at)
 select pg_temp.f(n), 'item-remeasure-' || n || '@example.test', '{}'::jsonb, now() from generate_series(1, 2) as n;
 update public.tenant_memberships set is_default = false where user_id::text like 'd5700000-%';
 insert into public.tenants (id, name, slug) values (pg_temp.f(10), 'Nouvelle mesure (fictif)', 'item-remeasure-test');
-update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default, created_at) values
   (pg_temp.f(10), pg_temp.f(1), 'engineer', true, '2020-01-01'),
   (pg_temp.f(10), pg_temp.f(2), 'engineer', true, '2020-01-01');
@@ -50,6 +49,8 @@ values (pg_temp.f(20), pg_temp.f(10), pg_temp.f(1), 'Affaire remesurée (fictive
 insert into public.affaire_intake_uploads (id, project_id, created_by, status) values (pg_temp.f(30), pg_temp.f(20), pg_temp.f(1), 'ready');
 insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
 values (pg_temp.f(60), pg_temp.f(20), pg_temp.f(30), 'confirme', 'Résumé fictif', 'Objet fictif', now(), pg_temp.f(1));
+-- The module last: a brief confirmed while it is on reserves the affaire's automatic start, which refuses a command.
+update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.plan_sets (id, tenant_id, project_id, name) values (pg_temp.f(40), pg_temp.f(10), pg_temp.f(20), 'Plans du dossier');
 insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
 select pg_temp.f(100 + n), pg_temp.f(10), pg_temp.f(40), name,
@@ -244,12 +245,6 @@ returns text language sql as $$
     pg_temp.f(key), pg_temp.job(1, plans[1]), pg_temp.host(), pg_temp.selection(), manifest, snapshot, pg_temp.jobs(round, plans),
     pg_temp.f(40), plans, targets, pg_temp.confirmation())
 $$;
-
--- Every activation, the second measuring order's included.
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute');
 
 select pg_temp.sign_in(1);
 select is((select count(*)::integer from public.count_takeoff_item_table(pg_temp.f(10),pg_temp.f(20))
@@ -599,21 +594,98 @@ select is(pg_temp.attempt($query$select (
 
 -- The options confirmed a new revision for A alone. B is still a plan of the dossier.
 -- Its old attestation may be reused only when it describes exactly the copy omitted here.
-create function pg_temp.skipped_plan_options(changed boolean) returns text language sql stable as $$
+create function pg_temp.skipped_plan_options(change jsonb default '{}') returns text language sql stable as $$
   with seal as (select jsonb_set(pg_temp.snapshot(array[pg_temp.plan(0),pg_temp.plan(1)]),'{preparation_revision}','2') s),
   skipped as (select jsonb_set(s,'{preparation,sources,1}',(s#>'{preparation,sources,1}')
-    || jsonb_build_object('active',false,'selected_in_plan_set',true)
-    || case when changed then jsonb_build_object('content_hash',repeat('c',64)) else '{}'::jsonb end) s from seal)
+    || '{"active":false,"confirmed":false,"selected_in_plan_set":true,"content_hash":null,"pages":[7]}' || change) s from seal)
   select format('update public.takeoff_preparations set revision=2,draft=%L::jsonb,confirmed_snapshot=%L::jsonb,
     confirmed_at=%L::timestamptz where tenant_id=pg_temp.f(10) and project_id=pg_temp.f(20)',
     s->'preparation',s,s->>'confirmed_at') from skipped
 $$;
-select is(pg_temp.attempt($q$select public.read_takeoff_plan_preparation(pg_temp.f(10),pg_temp.f(20),2)
-  #>>'{preparation,sources,1,active}'$q$,array[pg_temp.skipped_plan_options(false)]),'true',
-  'a confirmed PDF omitted only from the last launch can be read from its row');
-select is(pg_temp.attempt($q$select public.read_takeoff_plan_preparation(pg_temp.f(10),pg_temp.f(20),2)
-  #>>'{preparation,sources,1,active}'$q$,array[pg_temp.skipped_plan_options(true)]),'false',
-  'a copy with different bytes cannot inherit the earlier confirmation');
+-- What a relaunch reads of plan B: whether it is read, on whose confirmation, its bytes and today's pages.
+create function pg_temp.restored(change jsonb default '{}', setup text[] default '{}', tenant integer default 10,
+  project integer default 20) returns text language sql as $$
+  select pg_temp.attempt(format($q$select concat_ws(' ', b->'active', b->'confirmed', b->'content_hash' = to_jsonb(pg_temp.digest(pg_temp.plan(1))),
+    b->'pages', b ? 'selected_in_plan_set') from (select public.read_takeoff_plan_preparation(pg_temp.f(%s),pg_temp.f(%s),2)
+    #>'{preparation,sources,1}') r(b)$q$, tenant, project), array[pg_temp.skipped_plan_options(change)] || setup)
+$$;
+-- Plan B's scales on its attested bytes: the member's sheet 7, the dossier's sheet and the one scaled whole.
+create function pg_temp.sheet_scales(reading text, measured boolean, dossier integer, whole integer) returns jsonb language sql immutable as $$
+  select jsonb_build_object(
+    'view_scales',jsonb_build_object('sha256',sha,'sheets',jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('page',7,
+      'reading',reading,'zones',jsonb_build_array(jsonb_build_object('include',measured)))))),
+    'drawing_view',jsonb_build_object('scaleSheets',jsonb_build_object('sha256',sha,'sheets',jsonb_build_array(jsonb_build_object('page',dossier)))),
+    'sheet_scales',jsonb_build_object('sha256',sha,'pages',jsonb_build_array(jsonb_build_object('page',whole))))
+  from (select pg_temp.digest(pg_temp.plan(1))) d(sha)
+$$;
+-- A zone drawn on plan B's page 7 and its attested bytes, but for what differs.
+create function pg_temp.zone_sql(change jsonb) returns text language sql immutable as $$
+  select format($u$update public.takeoff_preparations set confirmed_snapshot=jsonb_set(confirmed_snapshot,'{preparation,scope}',%L)
+    where project_id=pg_temp.f(20)$u$, jsonb_build_object('plan_areas',jsonb_build_array(jsonb_build_object('document_id',pg_temp.plan(1),
+      'source_sha256',pg_temp.digest(pg_temp.plan(1)),'page',7,'mode','include') || change)))
+$$;
+-- The affaire's requests, as an earlier relaunch of plan B left them: its own copy active, never confirmed.
+create function pg_temp.unconfirmed_requests(requests text) returns text[] language sql immutable as $$
+  select array['set local session_replication_role = replica', format($u$update public.takeoff_launch_requests r set preparation_snapshot =
+    jsonb_set(r.preparation_snapshot,'{preparation,sources}',(select jsonb_agg(case when s->>'document_id'=pg_temp.plan(1)::text
+      then s || '{"confirmed":false}' else s end) from jsonb_array_elements(r.preparation_snapshot#>'{preparation,sources}') s))
+    where r.project_id=pg_temp.f(20) and %s$u$, requests), 'set local session_replication_role = origin']
+$$;
+select is(pg_temp.restored(),'true true t [7] f',
+  'a plan left out of the last launch is read from its row, confirmed as its attested copy was, on today''s pages');
+select is(pg_temp.restored('{}',array['set local session_replication_role = replica',
+    $s$insert into public.takeoff_launch_requests select (jsonb_populate_record(r,jsonb_build_object('id',pg_temp.f(97),'intent_key',pg_temp.f(97),
+      'admitted_at',r.admitted_at+interval '1 minute'))).* from public.takeoff_launch_requests r
+      where r.project_id=pg_temp.f(20) and r.preparation_snapshot#>'{preparation,sources}' @> jsonb_build_array(
+        jsonb_build_object('document_id',pg_temp.plan(1),'active',true)) order by r.admitted_at desc limit 1$s$]
+    || pg_temp.unconfirmed_requests('r.id=pg_temp.f(97)')),'true true t [7] f',
+  'a later request that carried it unconfirmed does not hide the confirmation behind it');
+select is(pg_temp.restored('{}',pg_temp.unconfirmed_requests('true')),'false false f [7] t',
+  'a copy no request confirmed stays out');
+select is(pg_temp.restored(change),'false false f [7] t',what)
+from (values
+  (jsonb_build_object('document_id',pg_temp.f(199)),'a plan no request ever admitted stays out'),
+  ('{"source_version":"version-suivante"}','another version of the file stays out'),
+  ('{"file_path":"autre/plan-b.pdf"}','another copy of the file stays out'),
+  (jsonb_build_object('plan_set_id',pg_temp.f(41)),'the file under another plan set stays out'),
+  (jsonb_build_object('content_hash',repeat('c',64)),'other bytes stay out'),
+  (jsonb_build_object('sheet_scales',jsonb_build_object('sha256',repeat('c',64),'pages','[{"page":7}]'::jsonb)),
+    'sheet scales read on other bytes keep it out'),
+  (jsonb_build_object('view_scales',jsonb_build_object('sha256',repeat('c',64))),'view scales drawn on other bytes keep it out'),
+  (jsonb_build_object('view_scales',jsonb_build_object('sha256',pg_temp.digest(pg_temp.plan(1))),
+    'drawing_view',jsonb_build_object('scaleSheets',jsonb_build_object('sha256',repeat('c',64)))),
+    'the dossier''s scales drawn on other bytes keep it out, whatever the preparation''s own'),
+  (pg_temp.sheet_scales('combined',false,7,8),'a sheet located by the member and scaled in the dossier since keeps it out'),
+  (pg_temp.sheet_scales(null,true,8,7),'a sheet with its own scales and another for the whole sheet keeps it out'),
+  (pg_temp.sheet_scales(null,false,8,8),'a sheet none of whose frames is measured keeps it out'),
+  ('{"plan_scope":"zone"}','a plan to measure by zone without any zone stays out')
+) as refused(change,what);
+select is(pg_temp.restored(change),'true true t [7] f',what)
+from (values
+  (pg_temp.sheet_scales('combined',false,8,8),'a located sheet comes back with it when the other scales are on other pages'),
+  (pg_temp.sheet_scales(null,true,7,8),'and so do the member''s scales, which replace the dossier''s on their sheet')
+) as kept(change,what);
+select is(pg_temp.restored(change::jsonb,array['set local session_replication_role = replica',pg_temp.zone_sql(zone::jsonb)]),expected,what)
+from (values
+  ('{}','{}','true true t [7] f','a zone drawn on its bytes, on a page still retained, comes back with it'),
+  ('{"plan_scope":"zone"}','{}','true true t [7] f','and answers the choice to measure by zone'),
+  ('{"pages":[]}','{"page":2}','true true t [] f','a plan read whole retains the page of any zone'),
+  ('{}','{"page":2}','false false f [7] t','a zone on a page no longer retained keeps it out'),
+  ('{}',jsonb_build_object('source_sha256',repeat('c',64)),'false false f [7] t','a zone drawn on other bytes keeps it out'),
+  ('{}',jsonb_build_object('source_sha256',repeat('c',64),'document_id',pg_temp.plan(0)),'true true t [7] f',
+    'another plan''s zone does not')
+) as zones(change,zone,expected,what);
+select is(pg_temp.restored(jsonb_build_object('sheet_scales',jsonb_build_object('sha256',pg_temp.digest(pg_temp.plan(1)),
+    'pages','[{"page":7}]'::jsonb))),'true true t [7] f','scales read on its attested bytes come back with it');
+-- The same options in another affaire, then in another company: neither has a request of its own.
+select is(pg_temp.restored('{}',array['set local session_replication_role = replica',format(
+    'insert into public.takeoff_preparations select (jsonb_populate_record(p,%L)).* from public.takeoff_preparations p
+      where p.project_id=pg_temp.f(20)',row_)],tenant,project),'false false f [7] t',what)
+from (values (10,21,'another affaire''s confirmation is not used'),(11,20,'nor another company''s')) as other(tenant,project,what)
+cross join lateral (select jsonb_build_object('tenant_id',pg_temp.f(tenant),'project_id',pg_temp.f(project))) r(row_);
+select is((select string_agg(role,',' order by role) from unnest(array['anon','authenticated','service_role']) role
+    where has_function_privilege(role,'public.read_takeoff_plan_preparation(uuid,uuid,integer)','execute')),'service_role',
+  'only the server reads it');
 
 -- 3. The admission's refusals: each writes nothing.
 create temp table requests_before as select count(*)::integer as n from public.takeoff_launch_requests;

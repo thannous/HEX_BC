@@ -6,6 +6,7 @@ import path from "node:path";
 import { appendFile } from "node:fs/promises";
 import { z } from "zod";
 import { readChatGptLiveProbe } from "./chatgpt-live-probe.mts";
+import { controlAnswer } from "../../../scripts/tester-army/takeoff-worker-control-answer.mjs";
 
 const processRole = () => ["next", "next-dev.js", "start-server.js", "processChild.js", "_tsc.js", "detached-flush.js", "dev-chatgpt-local.mjs"]
   .find(value => value === path.basename(process.argv[1] ?? "")) ?? "other";
@@ -438,7 +439,8 @@ globalThis.fetch = async (input, init) => {
     assert(!tools.some(name => /modifier|supprimer|ecrire|appliquer/.test(name)), "The assistant only reads.");
     assert(["lister_pieces", "lire_piece", "lire_brief_registre"].every(name => tools.includes(name)), "The dossier reads must be offered (lot 2).");
     const versionId = /Devis ouvert : versionId ([0-9a-f-]{36})/.exec(rules)?.[1];
-    assert(versionId, "The open estimate must reach the assistant.");
+    // A takeoff is launched without an estimate: its review (ASSIST02) has none open.
+    assert(versionId || question.startsWith("ASSIST02 "), "The open estimate must reach the assistant.");
     assert.equal(body.input.filter(entry => entry.type === "function_call").length, outputs.length, "Each tool result answers a replayed call.");
     // Whether a piece's automatic transcription reached the plan with its read (INTOCR02).
     const transcriptionSent = body.input.some(entry => Array.isArray(entry.content) && entry.content.some(part =>
@@ -540,10 +542,12 @@ globalThis.fetch = async (input, init) => {
     }
   }
   const sourceMatched = () => pdf || preparation;
+  // The automatic takeoff reads each plan, then counts it again in a second call.
+  const control = Boolean(pdf) && JSON.stringify(body.input).includes("CONTRÔLE INDÉPENDANT DU MÉTRÉ.");
   const transportEntry = (provider) => ({ provider, model: body.model, sourceMatched: true,
     // The fixture logs the effort only when one is sent: requests on the profile (no effort) keep their entries.
     ...(liveProbe ? { reasoningEffort: body.reasoning?.effort ?? null } : body.reasoning ? { reasoningEffort: body.reasoning.effort } : {}),
-    ...(pdf ? { inputKind: "pdf" } : preparation ? { inputKind: "preparation" } : {}) });
+    ...(control ? { inputKind: "control" } : pdf ? { inputKind: "pdf" } : preparation ? { inputKind: "preparation" } : {}) });
   if (liveProbe) {
     assert(new Headers(init?.headers).get("authorization") === `Bearer ${liveProbe.accessToken}`, "Unexpected live plan credential.");
     assert(["/v1/models", "/v1/responses"].includes(url.pathname), "Unexpected OpenAI endpoint.");
@@ -796,6 +800,16 @@ globalThis.fetch = async (input, init) => {
     ].map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
   }
   assert(sourceMatched(), "Uploaded source must reach the plan request.");
+  // The second count receives none of the first quantities: the same plan gives the same figures.
+  if (control) {
+    const counted = { "Tuyauterie cuivre DN20": 12.5, "Vanne isolement DN20": 4 };
+    const answer = await controlAnswer(pdf.file_data.split(",")[1], planPrompt, ({ designation }) => counted[designation]);
+    await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify(transportEntry("chatgpt-fixture")) + "\n");
+    return new Response([
+      { type: "response.output_text.delta", output_index: 0, content_index: 0, delta: JSON.stringify(answer) },
+      { type: "response.completed", response: { status: "completed", output: [], usage: { input_tokens: 24, output_tokens: 18, total_tokens: 42 } } },
+    ].map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+  }
   const data = {
     items: [
       { designation: "Tuyauterie cuivre DN20", quantity: 12.5, unit: "m", source_page: 1, confidence: 0.99, evidence: "Cotes 5,00 m et 7,50 m" },

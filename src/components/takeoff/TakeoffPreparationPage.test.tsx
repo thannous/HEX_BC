@@ -736,6 +736,24 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(actions.save).toHaveBeenCalledTimes(saves);
   });
 
+  it("opens only rows that have something to show: a launch without a version says all of its estimate on the row", async () => {
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await steps();
+    await user.click(step("Vérifier et lancer"));
+    const summary = within(recap());
+    expect(summary.getByText("Devis").nextElementSibling).toHaveTextContent("Aucun lié · destinataire choisi à l’envoi");
+    expect(summary.queryByRole("button", { name: /^Devis / })).toBeNull();
+    const folded = summary.getAllByRole("button", { expanded: false }).filter((button) => button.textContent !== "Ouvrir l’assistant");
+    expect(folded.length).toBeGreaterThan(2);
+    for (const button of folded) {
+      await user.click(button);
+      expect(document.getElementById(button.getAttribute("aria-controls")!)?.textContent, button.textContent!).not.toBe("");
+    }
+    // Every row that opens is open: the command now folds them back.
+    expect(summary.getByRole("button", { name: "Tout replier" })).toBeVisible();
+  });
+
   it("holds the launch until the recap is confirmed, then sends the five explicit confirmations", async () => {
     stored = buildDeducedTakeoffPreparation({ sources: [SOURCE], planSetId: PLAN_SET_ID });
     const onLaunch = vi.fn();

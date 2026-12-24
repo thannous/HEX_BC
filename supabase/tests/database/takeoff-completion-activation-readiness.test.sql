@@ -63,7 +63,7 @@ $$;
 create function pg_temp.state(p_suffix text) returns text language sql as $$
   select status::text || coalesce(' ' || error_code, '') from public.takeoff_jobs where id = pg_temp.job(p_suffix);
 $$;
-create temporary table clock as select date_trunc('second', now()) - interval '2 days' as t;
+create temporary table clock as select date_trunc('second', now()) - interval '20 hours' as t;
 create function pg_temp.recover_at(p_offset interval) returns setof uuid language plpgsql as $$
 declare
   at timestamptz := (select t from clock) + p_offset;
@@ -75,7 +75,7 @@ begin
 end;
 $$;
 
-insert into private.takeoff_completion_activation (active_from) select t - interval '1 hour' from clock;
+update private.takeoff_completion_activation set active_from = t - interval '1 hour' from clock;
 
 -- 1. A Mac that polls but whose claims the tenant's limits refuse is not leaving its jobs untaken: they wait their
 -- turn. a1 is live and idle for hours; 03 has spent the daily processing quota (20 a member); 04 has six active jobs
@@ -127,8 +127,8 @@ where j.analysis_outcome is null and j.analysis_requested_by is null and j.retry
   and j.created_at < (select captured_from from private.takeoff_requester_capture)
   and (j.status in ('pending', 'processing') or (j.status = 'failed' and j.next_retry_at is not null));
 
--- 41, 42 and 44 were created before installation, 46 after it.
-select pg_temp.add_job(x.n, '01', 'a3') from (values ('41'), ('42'), ('44'), ('46')) as x(n);
+-- 41, 42 and 44 were created before installation, 46 after it; each on its own Mac, which reads one job at a time.
+select pg_temp.add_job(x.n, '01', x.host) from (values ('41', 'a3'), ('42', 'a4'), ('44', 'a5'), ('46', 'a6')) as x(n, host);
 update public.takeoff_jobs set created_at = (select t from clock) - interval '1 day'
 where id in (pg_temp.job('41'), pg_temp.job('42'), pg_temp.job('44'));
 select pg_temp.claim(x.n, 'pending', 0, ('bbbbbbbb-0000-4000-8000-0000000000' || x.n)::uuid)
@@ -233,7 +233,7 @@ select results_eq($$select delivery_state, attempt_count, lease_token is null, n
   'each gave its attempt back: the delivery is pending, with no attempt spent');
 
 -- 6. A reader who cannot read the job sees only codes that have a public French reason.
-select pg_temp.add_job(x.n, '05', 'a3') from (values ('51'), ('52')) as x(n);
+select pg_temp.add_job(x.n, '05', x.host) from (values ('51', 'a3'), ('52', 'a4')) as x(n, host);
 select pg_temp.claim(x.n, 'pending', 0, ('bbbbbbbb-0000-4000-8000-0000000000' || x.n)::uuid) from (values ('51'), ('52')) as x(n);
 select pg_temp.fail('51', 'bbbbbbbb-0000-4000-8000-000000000051', 'TAKEOFF_PREPARATION_SOURCE_CHANGED', null, 'failure');
 select pg_temp.fail('52', 'bbbbbbbb-0000-4000-8000-000000000052', 'AI_SAFETY', null, 'failure');
@@ -248,8 +248,9 @@ select is(private.takeoff_public_failure_codes(), array['AI_PROVIDER', 'AI_RATE_
   'TAKEOFF_WORKER_NOT_STARTED', 'TAKEOFF_WORKER_OUTCOME_UNKNOWN', 'TAKEOFF_WORKER_QUEUE_EXPIRED'],
   'the allow-list holds the codes the application labels in French (FAILURE_FACTS, src/lib/takeoff/visible-status.ts)');
 
--- Migration A (20261121231238_takeoff_plan_dispatcher.sql), not activated: a job failed with its retry still to run that is
--- then cancelled keeps the outcome it had (none), as before; only a plan of one analysis per plan is cancelled with one.
+-- A job launched outside one analysis per plan (20261121231238_takeoff_plan_dispatcher.sql) that failed with its retry
+-- still to run, then is cancelled, keeps the outcome it had (none); only a plan of one analysis per plan is cancelled
+-- with one.
 select pg_temp.add_job('53', '05', 'a3');
 select pg_temp.claim('53', 'pending', 0, 'bbbbbbbb-0000-4000-8000-000000000053'::uuid);
 select pg_temp.fail('53', 'bbbbbbbb-0000-4000-8000-000000000053', 'AI_TIMEOUT', clock_timestamp() + interval '1 hour', null);

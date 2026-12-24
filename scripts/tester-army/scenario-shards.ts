@@ -9,7 +9,7 @@ import type { Selection, ShardDurations, ShardPlan } from "./select-journeys.ts"
 const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, number>> }> = {
   // Mean first-attempt seconds on PRs #1290 and #1291, runs 48839631528 and 48841117335.
   "e2e/army/critical/hub-launch-metre.e2e.ts": {
-    sha256: "5c459b582ce71146e92c62aeaa1589161a653b04bec14e855fd5218245118dab",
+    sha256: "3a6d068d121c1f42ee941b4db50e6652806bf97ea0ac8cb78d96a3effa5a8abe",
     seconds: { HUB01: 11.9, PRE01: 15.1, PRE02: 9.7, PRE03: 7.4, PRE04: 10.2, PRE05: 7.6, PRE06: 8.7, PRE07: 8.3 },
   },
   "e2e/army/local/engine-v3-editor-actions.e2e.ts": {
@@ -25,7 +25,7 @@ const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, 
   },
   // Max per case across #1430, #1434, #1437 and #1743. A single slow worker bounds its serial group.
   "e2e/army/takeoff/worker-lifecycle.e2e.ts": {
-    sha256: "9fce461c20ebafa0819536dbd87b72a026c2af973969c03558c1505384c96a64",
+    sha256: "47f8a826ca68f6fdd00f2329bc18739bef80c054edf47c3043d6816139c9281f",
     seconds: { TKW01: 27.1, TKW12: 6.8, TKW02: 10, TKW03: 7.2, TKW04: 8.8, TKW05: 9.9, TKW06: 1.5,
       TKW07: 3.9, TKW13: 5.8, TKW08: 17.4, TKW09: 7.4, TKW20: 11.8, TKW11: 8 },
   },

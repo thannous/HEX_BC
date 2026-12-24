@@ -15,7 +15,7 @@ import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-co
 import { apiRequest, armyTest, recordEvidence } from "../critical/fixtures";
 import { querySql } from "../local/calculation-gate-support";
 import { callServerAction, serverActionId } from "../local/engine-v3-creators-support";
-import { startOwnedTakeoffAdmission } from "./affaire-admission-support";
+import { launchOwnedPlans } from "./affaire-admission-support";
 import { buildVectorPlanPdf } from "./vector-plan-fixture";
 import { ownedWorkerSelection, signUpWorkerOwner, startOwnedWorker } from "./worker-support";
 
@@ -100,6 +100,8 @@ armyTest("TKPL01 a plan's building and level show their source, are corrected on
 
   // A preparation confirmed on A and B: the analysis attests these two revisions.
   const preparation = createEmptyTakeoffPreparation({ estimateVersionId: null });
+  // No list of items: the automatic method, as the options seal it.
+  preparation.measurement_method = { kind: "automatic", list_revision: 0 };
   preparation.objective = "measure_length";
   preparation.objective_confirmed = true;
   preparation.scope = { ...preparation.scope, lots: ["Plomberie"], networks: ["EF"], buildings: ["A", "B"], confirmed: true };
@@ -247,14 +249,16 @@ armyTest("TKPL01 a plan's building and level show their source, are corrected on
       candidates: [{ value: "R+1", source: "title_block", pages: [1] }, { value: "R+2", source: "title_block", pages: [2] }] } } });
   await closeLocation();
 
-  // 5. The analysis of A and B: its review shows the correction of the revision it read; the worker's raw reading stays.
-  const admit = (operationId: string) => startOwnedTakeoffAdmission(owner, ui.army.runPrefix, projectId, planSetId, operationId);
-  const launched = await admit(randomUUID()).done;
-  const jobId = launched.receipt!.id;
-  const completed = await startOwnedWorker(ui, { projectId, versionId: null }, jobId, "success", { owner, vectors: true, providerItems: [
-    { designation: "ARMY tube localisé", quantity: 4, unit: "m", source_page: 1, confidence: 0.9, evidence: "Tube, page 1" },
-  ] }).done;
-  expect(completed.job).toMatchObject({ status: "completed" });
+  // 5. One analysis for A and one for B: each review shows the correction of the revision it read; the worker's raw reading stays.
+  const launched = await launchOwnedPlans(owner, { projectId, planSetId });
+  expect(launched.jobs.map((job) => job.plans)).toEqual([[ids.a], [ids.b]]);
+  const [{ id: jobId }, { id: jobB }] = launched.jobs;
+  for (const id of [jobId, jobB]) {
+    const completed = await startOwnedWorker(ui, { projectId, versionId: null }, id, "success", { owner, vectors: true, providerItems: [
+      { designation: "ARMY tube localisé", quantity: 4, unit: "m", source_page: 1, confidence: 0.9, evidence: "Tube, page 1" },
+    ] }).done;
+    expect(completed.job).toMatchObject({ status: "completed" });
+  }
   const rawVector = await apiRequest<{ data: TakeoffVectorReadingResponse }>(ui.browser, "GET", `/api/takeoff/jobs/${jobId}/vector-pages`);
   const rawPage = rawVector.body.data.pages.find((page) => page.plan_file_id === ids.a);
   // The worker's own reading, known before any correction (as TKW08 pins it): the location it takes from
@@ -269,22 +273,27 @@ armyTest("TKPL01 a plan's building and level show their source, are corrected on
   const reviewRow = (name: string) => ui.browser.locator("[data-testid='takeoff-plan-location']").filter({ hasText: name });
   await expect(reviewRow(A_NAME)).toContainText("L02");
   await expect(reviewRow(A_NAME)).toContainText(/Corrigé par .+ le /);
+  await expect(reviewRow(B_NAME)).toHaveCount(0);
+  const reviewScreenshot = await ui.app.screenshot("takeoff-plan-location-review");
+  await ui.app.open(takeoffReviewHref({ projectId, jobId: jobB }));
+  await expect(panel).toBeVisible({ timeout: 60_000 });
+  await showLocations();
   // B's level was marked « À préciser » (4b): the review shows it so, the readings beside it.
   await expect(reviewRow(B_NAME)).toContainText("À préciser");
   await expect(reviewRow(B_NAME)).toContainText(/Marqué à préciser par .+ le /);
   await expect(reviewRow(B_NAME)).toContainText("Autre lecture : R+1 (cartouche, page 1), R+2 (cartouche, page 2)");
   await expect(reviewRow(C_NAME)).toHaveCount(0);
-  const reviewScreenshot = await ui.app.screenshot("takeoff-plan-location-review");
 
   // 6. A relaunch on the same revision finds the same correction, with nothing asked.
-  const relaunched = await admit(randomUUID()).done;
-  const relaunchId = relaunched.receipt!.id;
-  expect(relaunchId).not.toBe(jobId);
+  const relaunched = await launchOwnedPlans(owner, { projectId, planSetId, after: { jobId, planFileIds: [ids.a, ids.b] } });
+  const [{ id: relaunchId }, { id: relaunchB }] = relaunched.jobs;
+  expect([jobId, jobB]).not.toContain(relaunchId);
   const again = await apiRequest<{ data: TakeoffJobPlanLocations }>(ui.browser, "GET", `/api/takeoff/jobs/${relaunchId}/plan-locations`);
+  const againB = await apiRequest<{ data: TakeoffJobPlanLocations }>(ui.browser, "GET", `/api/takeoff/jobs/${relaunchB}/plan-locations`);
   expect(again.body.data.plans.find((plan) => plan.plan_file_id === ids.a)).toMatchObject({ status: "current",
     revision: { source_id: ids.a, content_hash: sha256(bytes.a) }, annotation: { revision: 3, level: { value: "L02", set_revision: 3 } },
     carry_over: null, location: { level: { value: "L02", state: "corrected", origin: "operator" } } });
-  expect(again.body.data.plans.find((plan) => plan.plan_file_id === ids.b)).toMatchObject({ status: "current",
+  expect(againB.body.data.plans.find((plan) => plan.plan_file_id === ids.b)).toMatchObject({ status: "current",
     location: { level: { value: null, state: "unknown", origin: "operator" } } });
 
   // 7. A new revision of A arrives as another file, and the preparation retains it over A: A's correction is only a
@@ -458,6 +467,8 @@ armyTest("TKPL02 a dossier plan replaced while its location is open: the member 
   const planSetId = first.plan_set_id;
   (ui.army.ownedPlanSets ??= []).push({ projectId, planSetId, tenantId });
   const preparation = createEmptyTakeoffPreparation({ estimateVersionId: null });
+  // No list of items: the automatic method, as the options seal it.
+  preparation.measurement_method = { kind: "automatic", list_revision: 0 };
   preparation.objective = "measure_length";
   preparation.objective_confirmed = true;
   preparation.scope = { ...preparation.scope, lots: ["Plomberie"], networks: ["EF"], buildings: ["A"], confirmed: true };
@@ -474,8 +485,7 @@ armyTest("TKPL02 a dossier plan replaced while its location is open: the member 
   expect(snapshot.readiness.can_launch).toBe(true);
   expect((await setup.from("takeoff_preparations").insert({ tenant_id: tenantId, project_id: projectId, revision: 1, draft: preparation,
     confirmed_snapshot: snapshot, confirmed_at: confirmedAt, confirmed_by: userId, updated_by: userId })).error).toBeNull();
-  const launched = await startOwnedTakeoffAdmission(owner, ui.army.runPrefix, projectId, planSetId, randomUUID()).done;
-  const jobId = launched.receipt!.id;
+  const { jobs: [{ id: jobId }] } = await launchOwnedPlans(owner, { projectId, planSetId });
   const completed = await startOwnedWorker(ui, { projectId, versionId: null }, jobId, "success", { owner, providerItems: [
     { designation: "ARMY tube du dossier", quantity: 2, unit: "m", source_page: 1, confidence: 0.9, evidence: "Tube, page 1" },
   ] }).done;

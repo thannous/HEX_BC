@@ -64,8 +64,6 @@ insert into auth.users (instance_id, id, aud, role, email, encrypted_password, e
 values ('00000000-0000-0000-0000-000000000000', 'd5c60000-0000-4000-8000-000000000001', 'authenticated', 'authenticated',
   'partial-send-race@example.test', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now(), '', '', '', '');
 update public.tenant_memberships set role = 'engineer' where user_id = 'd5c60000-0000-4000-8000-000000000001';
-update public.feature_flags set enabled = true where flag_key = 'TAKEOFF_MODULE_ENABLED' and tenant_id = (select m.tenant_id
-  from public.tenant_memberships m where m.user_id = 'd5c60000-0000-4000-8000-000000000001' and m.is_default);
 insert into public.estimate_projects (id, tenant_id, user_id, name, is_archived)
 select ('d5c60000-0000-4000-8000-0000000000' || (20 + n))::uuid, m.tenant_id, m.user_id, 'Envoi par plan en concurrence ' || n || ' (fictive)', false
 from public.tenant_memberships m cross join generate_series(0, 10) as n
@@ -77,6 +75,9 @@ insert into public.affaire_briefs (id, project_id, upload_id, status, summary, p
 select ('d5c60000-0000-4000-8000-0000000000' || (60 + n))::uuid, ('d5c60000-0000-4000-8000-0000000000' || (20 + n))::uuid,
   ('d5c60000-0000-4000-8000-0000000000' || (30 + n))::uuid, 'confirme', 'Résumé fictif', 'Objet fictif', now(),
   'd5c60000-0000-4000-8000-000000000001' from generate_series(0, 10) as n;
+-- The module last: a brief confirmed while it is on reserves the affaire's automatic start, which refuses a command.
+update public.feature_flags set enabled = true where flag_key = 'TAKEOFF_MODULE_ENABLED' and tenant_id = (select m.tenant_id
+  from public.tenant_memberships m where m.user_id = 'd5c60000-0000-4000-8000-000000000001' and m.is_default);
 insert into public.plan_sets (id, tenant_id, project_id, name)
 select ('d5c60000-0000-4000-8000-0000000000' || (40 + n))::uuid, p.tenant_id, p.id, 'Plans du dossier'
 from generate_series(0, 10) as n join public.estimate_projects p on p.id = ('d5c60000-0000-4000-8000-0000000000' || (20 + n))::uuid;
@@ -90,11 +91,8 @@ join public.plan_sets s on s.id = ('d5c60000-0000-4000-8000-0000000000' || (40 +
 insert into public.dpgf_imports (id, tenant_id, user_id, filename, source_format, status, row_count, parse_mode)
 select 'd5c60000-0000-4000-8000-000000000071', m.tenant_id, m.user_id, 'dpgf-fictif.csv', 'csv', 'completed', 0, 'server'
 from public.tenant_memberships m where m.user_id = 'd5c60000-0000-4000-8000-000000000001' and m.is_default;
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 hour');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 hour');
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 hour');
 commit;
-$setup$), 'COMMIT', 'eleven affaires of three plans each, with the activations');
+$setup$), 'COMMIT', 'eleven affaires of three plans each');
 
 create function pg_temp.tenant() returns uuid language sql stable as $$
   select tenant_id from public.estimate_projects where id = pg_temp.f(20)
@@ -925,15 +923,11 @@ end
 $clean$;
 delete from private.takeoff_host_slots where host_id = 'urn:uuid:d5c60000-0000-4000-8000-000000000099';
 delete from private.takeoff_local_job_work where host_id = 'urn:uuid:d5c60000-0000-4000-8000-000000000099';
-delete from private.takeoff_plan_dispatch_activation;
-delete from private.takeoff_launch_activation;
-delete from private.takeoff_completion_activation;
 delete from public.profiles where id = 'd5c60000-0000-4000-8000-000000000001';
 delete from auth.users where id = 'd5c60000-0000-4000-8000-000000000001';
 commit;
-$cleanup$), 'COMMIT', 'synthetic fixtures and the activations cleaned');
+$cleanup$), 'COMMIT', 'synthetic fixtures cleaned');
 select is((select count(*)::integer from public.takeoff_jobs where id::text like 'd5c60000-%'), 0, 'no fixture job is left');
-select is((select count(*)::integer from private.takeoff_plan_dispatch_activation), 0, 'the database is left without an activation');
 select is(extensions.dblink_disconnect(session.name), 'OK', format('%s disconnected', session.name))
 from (values ('race_setup'), ('race_stage'), ('race_a'), ('race_b'), ('race_c')) as session(name);
 select * from finish();

@@ -107,6 +107,9 @@ const ADVANCED_MARKS: Partial<Record<PreparationStep, string>> = {
   "Vérifier et lancer": "Destination des résultats",
 };
 
+/** What the recap's « Devis » row says of a launch that names no version. */
+export const NO_VERSION = /^Aucun lié · destinataire choisi à l’envoi/;
+
 /**
  * Opens a step's closed « Réglages avancés », by default the launch's destination; they may already
  * be open, by the member or by themselves.
@@ -115,12 +118,12 @@ export async function openAdvancedSettings(page: Container, step: PreparationSte
   await openPreparationStep(page, step);
   const content = openStepContent(page, step);
   const mark = content.getByRole("heading", ADVANCED_MARKS[step]!, { exact: true });
-  if (step === "Vérifier et lancer") {
+  if (step === "Vérifier et lancer" && await isPreparationPage(page)) {
     const destination = content.getByRole("button", /^Devis /);
-    if (await destination.isVisible()) {
-      if ((await destination.getAttribute("aria-expanded")) !== "true") await destination.click();
-      return;
-    }
+    // A launch without a version says all of it on the row: there is nothing to open.
+    await expect(destination.or(content.getByText(NO_VERSION)).first()).toBeVisible();
+    if (await destination.isVisible() && (await destination.getAttribute("aria-expanded")) !== "true") await destination.click();
+    return;
   }
   if (!(await mark.isVisible())) {
     if (await isPreparationPage(page)) {
@@ -128,6 +131,27 @@ export async function openAdvancedSettings(page: Container, step: PreparationSte
     } else await content.getByText("Réglages avancés", { exact: true }).click();
   }
   await expect(mark).toBeVisible();
+}
+
+/** The launch names none of the affaire's versions: the one that receives the quantities is chosen when they are sent. */
+export async function expectLaunchWithoutVersion(page: Container) {
+  await openAdvancedSettings(page);
+  await expect(openStepContent(page, "Vérifier et lancer").getByText(NO_VERSION)).toBeVisible();
+  await expect(page.getByLabel("Version cible", { exact: true })).toHaveCount(0);
+}
+
+/** The options give way to the launch's tracking once the server admitted the command. */
+export async function expectLaunchSent(ui: Pick<Ui, "screen">) {
+  await expect(ui.screen.getByRole("region", "Suivi du métré", { exact: true })
+    .getByRole("heading", "Analyse transmise au traitement", { exact: true })).toBeVisible({ timeout: 45_000 });
+}
+
+/** A first launch retains no plan by itself, and a reload forgets the choice: the member says which plans to read. */
+export async function retainPlan(page: Container, fileName: string, value: "whole" | "zone" = "whole") {
+  await openPreparationStep(page, "Mes documents");
+  const reading = page.getByRole("combobox", `Lecture de ${fileName}`, { exact: true });
+  if (await reading.inputValue() === "excluded") await reading.selectOption({ value });
+  await expect(reading).toHaveValue(value);
 }
 
 export async function openScopeFilters(page: Container) {

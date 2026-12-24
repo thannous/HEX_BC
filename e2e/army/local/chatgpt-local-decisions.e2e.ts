@@ -16,7 +16,7 @@ import {
   restrictCriticalBrowser,
 } from "../critical/fixtures";
 import { hydratedUi, signIn } from "../critical/hydration-support";
-import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
+import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadSamplePlan } from "../critical/plans-support";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 import {
@@ -161,6 +161,7 @@ if (!existsSync(liveProbePath)) test("LOCALREV01 a chosen plan revision supplies
     expect((await readTransport()).slice(start)).toEqual([]);
     await openPreparationStep(dialog, "Mes documents");
     await dialog.getByRole("button", `Retenir ${b}`, { exact: true }).click();
+    await retainPlan(dialog, b);
     await validateTakeoffPreparation(dialog);
     const settings = dialog.getByRole("button", /^Réglages IA /);
     await expect(settings).toContainText("Forfait ChatGPT · army-plan-model · Effort moyen");
@@ -241,11 +242,12 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   await expect(classifications).toBeVisible();
   await expect(classifications.getByText(file.file_name, { exact: true })).toBeVisible();
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
-  // Folding the destination and switching steps preserve the proposal without sending it.
-  const destination = openStepContent(dialog, "Vérifier et lancer").getByRole("button", /^Devis /);
-  await expect(destination).toHaveAttribute("aria-expanded", "true");
-  await destination.click();
-  await expect(destination).toHaveAttribute("aria-expanded", "false");
+  // Opening and folding a row, then switching steps, preserve the proposal without sending it.
+  const quantities = openStepContent(dialog, "Vérifier et lancer").getByRole("button", /^Quantités /);
+  for (const expanded of ["true", "false"]) {
+    await quantities.click();
+    await expect(quantities).toHaveAttribute("aria-expanded", expanded);
+  }
   await openPreparationStep(dialog, "Mes documents");
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
   await openAdvancedSettings(dialog);
@@ -393,14 +395,17 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   await browser.reload();
   // The address keeps the page open across the reload; the accepted triage sits under the plans.
   const reopened = await openTakeoffPreparation({ ...ui, army });
-  await openPreparationStep(reopened, "Mes documents");
+  await retainPlan(reopened, name);
   const reloadedTable = reopened.getByRole("listitem", name, { exact: true }).getByRole("table", `Tri proposé pour ${name}`, { exact: true });
   await expect(reloadedTable.getByRole("row", /^Page 1\b.*Corrigée/)).toBeVisible();
   await expect(reopened.getByLabel(`Retenir la page 1 de ${name}`, { exact: true })).toBeChecked();
+  // Retaining the plan again is a change of its own; the second request for a triage must add none.
+  await saveTakeoffPreparation({ ...ui, army });
+  const retained = await read();
   await reopened.getByRole("button", "Proposer le tri des pages", { exact: true }).click();
   await expect(reopened.getByText("Tri terminé. Vérifiez les pages à retenir.", { exact: true })).toBeVisible();
   const reloaded = await read();
-  expect(reloaded.row.revision).toBe(corrected.row.revision);
+  expect(reloaded.row.revision).toBe(retained.row.revision);
   expect(reloaded.source.pages).toEqual(corrected.source.pages);
   expect(reloaded.source.page_triage?.pages[0].status).toBe("corrected");
   expect((await triageCalls()).length).toBe(callsBeforeReload);
@@ -487,7 +492,7 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
     const beforeReload = (await readCalls()).length;
     await browser.reload();
     const dialog = await openTakeoffPreparation({ ...ui, army });
-    await openPreparationStep(dialog, "Mes documents");
+    await retainPlan(dialog, name);
     await expect(resume).toBeEnabled();
     await expect(quota).toBeVisible();
     expect((await readCalls()).length).toBe(beforeReload);

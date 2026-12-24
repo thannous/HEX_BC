@@ -13,8 +13,8 @@ import { describe, expect, nativeTest as test } from "./native-ui";
 // affaires whose list was read on several plans and published (poste-send-support.ts), the measured items accepted by
 // the table's own command. No model is called, no e-mail is sent. Fictional values only.
 //
-// What these journeys cannot reach on the test application: the reading of a plan against the list (no model runtime,
-// nothing activated), so the answers are seeded as the worker publishes them; a DPGF line as a target (it needs a
+// What these journeys cannot reach on the test application: the reading of a plan against the list (no model runtime),
+// so the answers are seeded as the worker publishes them; a DPGF line as a target (it needs a
 // confirmed import with its raw-row lineage; the planner's and the writer's tests cover it), so the DPGF case is the one
 // of a list whose import has no line in the destination; « Par bâtiment », « Non réparti », the mapping rules and
 // « Remplacer », which the planner's and the writer's tests cover with the same screen.

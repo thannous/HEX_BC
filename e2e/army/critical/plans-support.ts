@@ -157,17 +157,17 @@ export async function markOwnedPlansAsIntake(army: ArmyState, estimate: OwnedEst
     fixtureBoundary: "Seeded intake upload and classified plans document as the provenance of a real uploaded plan; no classifier or sync job runs." });
 }
 
-export function ownedTakeoffJobs(browser: Browser, estimate: OwnedEstimate) {
-  type Job = { id: string; estimate_version_id: string; level: string; source_file_name: string; status: string };
+/** The analyses of the affaire, attached to a version or launched without one. */
+export function ownedTakeoffJobs(browser: Browser, estimate: Pick<OwnedEstimate, "projectId">) {
+  type Job = { id: string; estimate_version_id: string | null; level: string; source_file_name: string; status: string };
   const list = async () => {
-    const response = await apiRequest<Envelope<{ jobs: Job[] }>>(browser, "GET", `/api/takeoff/jobs?estimate_version_id=${estimate.versionId}`);
+    const response = await apiRequest<Envelope<{ jobs: Job[] }>>(browser, "GET", `/api/takeoff/jobs?project_id=${estimate.projectId}`);
     expect([response.status, response.body.ok]).toEqual([200, true]);
     return response.body.data.jobs.map(({ id, estimate_version_id, level, source_file_name, status }) =>
       ({ id, estimate_version_id, level, source_file_name, status }));
   };
   const cancel = async () => {
     for (const job of await list()) {
-      expect(job.estimate_version_id).toBe(estimate.versionId);
       if (!["pending", "processing"].includes(job.status)) continue;
       const response = await apiRequest<Envelope<{ job: Job }>>(browser, "POST", `/api/takeoff/jobs/${job.id}/cancel`);
       if (response.status === 409) {

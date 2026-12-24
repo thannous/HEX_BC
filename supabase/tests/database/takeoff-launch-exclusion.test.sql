@@ -4,7 +4,7 @@
 -- aside, as M4 did. A first analysis is refused on an affaire that has one. An analysis launched outside any request that
 -- something will still move runs (a command is answered with it, an automatic admission waits); a historical one nothing
 -- moves blocks nothing. Once both cut-offs are set a member registers no job outside a request and restarts none while a
--- request of the affaire runs, while before them the previous application's statements are unchanged. Isolation
+-- request of the affaire runs; withdrawing them restores the previous application's statements. Isolation
 -- justified: every rule is a refusal of a database function or write that the affaire's screen never reaches once it obeys
 -- the same rule; races between two sessions are in takeoff-launch-request-race.test.sql. Written before each round's
 -- migration change: red on 64a0e1c2a, then on 5298da6a3. All values are fictional.
@@ -107,11 +107,12 @@ create function pg_temp.request(n integer) returns uuid language sql as $$
   select id from public.takeoff_launch_requests where project_id = pg_temp.f(20 + n) and origin = 'automatic'
 $$;
 
--- Analyses launched on a version before the activation (jobs without a request): B's finished, C's still read.
+-- Analyses launched on a version before the activation (jobs without a request): B's finished, C's still read, E's waiting.
 set local session_replication_role = replica;
 insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, level, status, created_by) values
   (pg_temp.f(61), pg_temp.f(10), pg_temp.f(21), pg_temp.f(41), 'C', 'completed', pg_temp.f(1)),
-  (pg_temp.f(62), pg_temp.f(10), pg_temp.f(22), pg_temp.f(42), 'C', 'processing', pg_temp.f(1));
+  (pg_temp.f(62), pg_temp.f(10), pg_temp.f(22), pg_temp.f(42), 'C', 'processing', pg_temp.f(1)),
+  (pg_temp.f(80), pg_temp.f(10), pg_temp.f(24), pg_temp.f(44), 'C', 'pending', pg_temp.f(1));
 set local session_replication_role = origin;
 
 -- E's confirmed preparation, which the previous application's admission attests a job against.
@@ -127,40 +128,13 @@ create function pg_temp.admit_unrequested(id integer) returns void language sql 
     (select confirmed_snapshot from public.takeoff_preparations where project_id = pg_temp.f(24))))
 $$;
 
--- 1. Before the cut-offs, nothing changes for the previous application: its admission of a job without a request runs.
-select pg_temp.sign_in(1);
-set local role authenticated;
-select lives_ok($$select pg_temp.admit_unrequested(80)$$, 'before the activation a member''s admission without a request runs');
-reset role;
-select pg_temp.sign_out();
-select is((select count(*)::integer from public.takeoff_jobs where id = pg_temp.f(80) and launch_request_id is null), 1,
-  'its job is registered outside any request');
--- Before the cut-offs, the Mac's claim of a retry that has waited a month runs as before (no restart guard, no ceiling).
-set local session_replication_role = replica;
-insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, level, status, created_by, execution_provider,
-  execution_host_id, next_retry_at, error_code)
-values (pg_temp.f(173), pg_temp.f(10), pg_temp.f(24), pg_temp.f(44), 'C', 'failed', pg_temp.f(1), 'chatgpt_local', pg_temp.host(),
-  now() - interval '30 days', 'AI_TIMEOUT');
-set local session_replication_role = origin;
-select is(public.takeoff_local_retry_floor(), null::timestamptz, 'before the cut-offs no retry expires for the Mac''s poll');
-select is((select count(*)::integer from public.claim_observed_local_takeoff_job(pg_temp.f(173), pg_temp.f(10), pg_temp.host(), now(),
-  pg_temp.f(97), now() + interval '5 minutes', 'modele-fictif', 'fixture', 'failed', 0)), 1,
-  'and its claim of a month-old retry runs as before');
-set local session_replication_role = replica;
-update public.takeoff_jobs set status = 'completed' where id = pg_temp.f(173);
-set local session_replication_role = origin;
-
--- The owner activates the automatic start and the notices.
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
-
--- 2. Once active, a member registers no new job outside a request; a job that exists still reaches its unique key.
+-- 1. A member registers no new job outside a request; a job that exists still reaches its unique key.
 select pg_temp.sign_in(1);
 set local role authenticated;
 select throws_ok($$select pg_temp.admit_unrequested(81)$$, '55000', 'TAKEOFF_JOB_REQUEST_REQUIRED',
-  'once active the admission of a new job without a request is refused');
+  'the admission of a new job without a request is refused');
 select throws_ok($$select pg_temp.admit_unrequested(80)$$, '23505', null,
-  'a replay of the job admitted before still meets its unique key, as it did');
+  'a replay of a job admitted before the cut-offs still meets its unique key');
 select throws_ok($$insert into public.takeoff_jobs (id, tenant_id, project_id, estimate_version_id, plan_set_id, level, created_by)
   values (pg_temp.f(82), pg_temp.f(10), pg_temp.f(24), null, pg_temp.f(44), 'C', pg_temp.f(1))$$, '55000', 'TAKEOFF_JOB_REQUEST_REQUIRED',
   'nor does a member''s direct insert register one');
@@ -168,7 +142,7 @@ reset role;
 select pg_temp.sign_out();
 select is((select count(*)::integer from public.takeoff_jobs where id in (pg_temp.f(81), pg_temp.f(82))), 0, 'no job was registered');
 
--- 3. While the affaire's automatic start can still begin, no command sets it aside: it is taken on from the zone.
+-- 2. While the affaire's automatic start can still begin, no command sets it aside: it is taken on from the zone.
 select results_eq($$select state, reason_code, payer_id from public.confirm_affaire_brief_takeoff(pg_temp.f(10), pg_temp.f(20),
   pg_temp.f(3), (select updated_at from public.affaire_briefs where id = pg_temp.f(35)), null, null, null, 'LOCAL_RUNTIME_REQUIRED',
   p_actor_claims => jsonb_build_object('sub', pg_temp.f(3), 'role', 'authenticated'))$$,
@@ -187,7 +161,7 @@ select is((select count(*)::integer from private.takeoff_launch_commands where p
   'and the refused command recorded nothing');
 select is((select count(*)::integer from public.takeoff_jobs where id = pg_temp.f(63)), 0, 'no job either');
 
--- 3b. An automatic start that cannot start without a new dossier change, or without an eligible payer, waits for nothing
+-- 2b. An automatic start that cannot start without a new dossier change, or without an eligible payer, waits for nothing
 -- a gesture or its Mac can do: a relaunch sets it aside, as M4 did (red on 5298da6a3: refused, the affaire had no way to
 -- start). H's start, evaluated for its eligible payer, can start: refused.
 set local session_replication_role = replica;
@@ -216,7 +190,7 @@ select throws_ok($$select * from pg_temp.launch(7, 78, 'reread_plans', pg_temp.f
   'a relaunch while the automatic start is evaluated for its eligible payer is refused');
 select is((select state from public.takeoff_launch_requests where id = pg_temp.f(127)), 'evaluating', 'that start is untouched');
 
--- 4b. Once active, a member's resubmit of an analysis launched outside any request takes the affaire's lock and is refused
+-- 3. A member's resubmit of an analysis launched outside any request takes the affaire's lock and is refused
 -- while a request of the affaire runs (red on 5298da6a3: the row went back to pending, two analyses ran); without a running
 -- request it is written as before. The server's statement, under the member's session.
 set local session_replication_role = replica;
@@ -246,10 +220,10 @@ set local session_replication_role = replica;
 update public.takeoff_jobs set execution_provider = 'chatgpt_local', execution_host_id = pg_temp.host(),
   next_retry_at = now() - interval '1 minute' where id = pg_temp.f(168);
 set local session_replication_role = origin;
-select throws_ok($$select id from public.claim_local_takeoff_job(pg_temp.f(168), pg_temp.f(10), pg_temp.host(), now(), pg_temp.f(98),
-  now() + interval '5 minutes', 'modele-fictif', 'fixture')$$, '55000', 'TAKEOFF_LAUNCH_REQUEST_RUNNING',
+select throws_ok($$select id from public.claim_observed_local_takeoff_job(pg_temp.f(168), pg_temp.f(10), pg_temp.host(), now(), pg_temp.f(98),
+  now() + interval '5 minutes', 'modele-fictif', 'fixture', 'failed', 0)$$, '55000', 'TAKEOFF_LAUNCH_REQUEST_RUNNING',
   'its Mac''s retry while that relaunch runs is refused');
--- The analyses 3b admitted and J's resubmitted one end, as their worker would end them: a member has at most six in flight.
+-- The analyses 2b admitted and J's resubmitted one end, as their worker would end them: a member has at most six in flight.
 set local session_replication_role = replica;
 update public.takeoff_jobs set status = 'completed' where id in (pg_temp.f(155), pg_temp.f(156), pg_temp.f(169));
 set local session_replication_role = origin;
@@ -378,7 +352,7 @@ select is(pg_temp.resubmit(171), 1, 'and a member''s resubmit while a request ru
 reset role;
 select pg_temp.sign_out();
 
--- What the affaire's zone reads of 3b's starts, to offer the options' launch or only their saving.
+-- What the affaire's zone reads of 2b's starts, to offer the options' launch or only their saving.
 select ok(public.takeoff_launch_request_can_start(pg_temp.f(127), pg_temp.f(1)), 'the zone reads that H''s start can still begin');
 select ok(not public.takeoff_launch_request_can_start(pg_temp.f(125), pg_temp.f(1)), 'and that F''s, set aside, cannot');
 

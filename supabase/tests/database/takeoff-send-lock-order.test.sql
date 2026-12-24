@@ -14,7 +14,7 @@
 -- 5. A first draft previewed before another member created V1: the stale preview is refused as soon as it holds the
 --    affaire, before it waits for anything, and that member's save on V1 is not refused meanwhile (red on 9ed38ced: the
 --    preview held the affaire while it waited for the takeoff's lock, and the save's FOR SHARE NOWAIT on it failed).
--- 4. The end of an analysis of another takeoff of the draft, with the notices activated, and a send of the same draft:
+-- 4. The end of an analysis of another takeoff of the draft, and a send of the same draft:
 --    the worker holds the draft's rule lock and inserts its notice (a foreign key to the affaire); the send holds the
 --    affaire and waits for the rule lock. Both complete (red on 2ad71cfb: the send held the affaire FOR UPDATE, the
 --    notice's key-share lock waited for it, and the two deadlocked). The send is then told the draft gained a takeoff
@@ -112,17 +112,17 @@ begin
     from public.tenant_memberships m where m.user_id = 'd3b00000-0000-4000-8000-000000000001' and m.is_default
     on conflict (tenant_id, project_id) do update set revision = excluded.revision, draft = excluded.draft,
       confirmed_snapshot = excluded.confirmed_snapshot$prep$, pg_temp.fx(p_project), p_revision, draft));
-  perform extensions.dblink_exec('lock_setup', 'set role authenticated');
-  perform 1 from extensions.dblink('lock_setup', format($admit$
-    select null::text from public.admit_prepared_takeoff_job(jsonb_build_object('id', %1$L, 'tenant_id',
-      (select tenant_id from public.estimate_projects where id = %2$L), 'project_id', %2$L, 'plan_set_id', %3$L, 'level', 'C',
-      'created_by', 'd3b00000-0000-4000-8000-000000000001', 'execution_provider', 'chatgpt_local',
-      'execution_host_id', 'urn:uuid:d3b00000-0000-4000-8000-000000000090', 'processing_strategy', 'sync',
-      'preparation_snapshot', (select confirmed_snapshot from public.takeoff_preparations where project_id = %2$L)))$admit$,
-    pg_temp.fx(p_job), pg_temp.fx(p_project), pg_temp.fx(100 + p_set))) as admitted(nothing text);
-  perform extensions.dblink_exec('lock_setup', 'reset role');
+  -- Launched before the automatic start was activated, outside any request: no writer creates such an analysis any more, so
+  -- it is seeded without its triggers.
+  perform extensions.dblink_exec('lock_setup', format($admit$begin;
+    set local session_replication_role = replica;
+    insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, level, status, created_by, execution_provider,
+      execution_host_id, processing_strategy, preparation_snapshot)
+    select %1$L, tenant_id, project_id, %3$L, 'C', 'completed', 'd3b00000-0000-4000-8000-000000000001', 'chatgpt_local',
+      'urn:uuid:d3b00000-0000-4000-8000-000000000090', 'sync', confirmed_snapshot
+    from public.takeoff_preparations where project_id = %2$L;
+    commit$admit$, pg_temp.fx(p_job), pg_temp.fx(p_project), pg_temp.fx(100 + p_set)));
   perform extensions.dblink_exec('lock_setup', format($done$
-    update public.takeoff_jobs set status = 'completed' where id = %1$L;
     insert into public.takeoff_results (id, tenant_id, job_id) select %2$L, tenant_id, id from public.takeoff_jobs where id = %1$L;
     insert into public.takeoff_items (id, tenant_id, job_id, result_id, designation, quantity, unit, evidence, source_file_name,
       source_page, confidence, metadata)
@@ -400,20 +400,19 @@ select is((select body -> 'error' from answers where name = '5'),
   'the stale preview is told a version was created, without having waited for the takeoff');
 select is((select count(*)::integer from extensions.dblink_get_result('lock_member', false) as x(body text)), 0, 'the preview is done');
 
--- 4. The Mac ends a takeoff attached to V1 whose line carries rule inputs, once the notices are activated, while the
+-- 4. The Mac ends a takeoff attached to V1 whose line carries rule inputs, and publishes its notice, while the
 -- engineer sends takeoff 13 to V1. The worker is stopped on V1's rule lock (held here) before it publishes its notice;
 -- the send holds the affaire and waits for the same lock behind it.
 select is(extensions.dblink_exec('lock_setup', format($worker$
 begin;
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '2 hours');
 insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, created_by, execution_provider, execution_host_id)
 select %1$L, tenant_id, %2$L, 'A', 'd3b00000-0000-4000-8000-000000000001', 'chatgpt_local',
   'urn:uuid:d3b00000-0000-4000-8000-000000000090'
 from public.estimate_versions where id = %2$L;
-select count(*) from public.claim_local_takeoff_job(%1$L, (select tenant_id from public.estimate_versions where id = %2$L),
-  'urn:uuid:d3b00000-0000-4000-8000-000000000090', now(), %3$L, now() + interval '1 hour', 'fixture', 'fixture');
+select count(*) from public.claim_observed_local_takeoff_job(%1$L, (select tenant_id from public.estimate_versions where id = %2$L),
+  'urn:uuid:d3b00000-0000-4000-8000-000000000090', now(), %3$L, now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0);
 commit;
-$worker$, pg_temp.fx(50), pg_temp.fx(601), pg_temp.fx(51))), 'COMMIT', 'the cut-off is set and the Mac works on a takeoff of V1');
+$worker$, pg_temp.fx(50), pg_temp.fx(601), pg_temp.fx(51))), 'COMMIT', 'the Mac works on a takeoff of V1');
 select is((select status::text from public.takeoff_jobs where id = pg_temp.fx(50)), 'processing', 'the takeoff is being processed');
 insert into commands values ('13', pg_temp.confirmed(pg_temp.to_draft(13)));
 select is(extensions.dblink_exec('lock_setup', 'begin'), 'BEGIN', 'the fixture session starts');
@@ -449,7 +448,7 @@ select is((select (x.receipt::jsonb ->> 'replayed') from extensions.dblink('lock
   'previewed again, takeoff 13 is sent to V1');
 select is((select estimate_version_id from public.takeoff_jobs where id = pg_temp.fx(13)), pg_temp.fx(601), 'it is on V1');
 
--- Clean the committed synthetic fixtures of this disposable database, as takeoff-send-race.test.sql does, and the cut-off.
+-- Clean the committed synthetic fixtures of this disposable database, as takeoff-send-race.test.sql does.
 select is(extensions.dblink_exec('lock_setup', $cleanup$
 begin;
 set local session_replication_role = replica;
@@ -479,13 +478,11 @@ begin
 end
 $clean$;
 delete from private.takeoff_local_job_work where job_id::text like 'd3b00000-%';
-delete from private.takeoff_completion_activation;
 delete from public.profiles where id in ('d3b00000-0000-4000-8000-000000000001', 'd3b00000-0000-4000-8000-000000000002');
 delete from auth.users where id in ('d3b00000-0000-4000-8000-000000000001', 'd3b00000-0000-4000-8000-000000000002');
 commit;
-$cleanup$), 'COMMIT', 'synthetic fixtures and the cut-off cleaned');
+$cleanup$), 'COMMIT', 'synthetic fixtures cleaned');
 select is((select count(*)::integer from public.takeoff_jobs where id::text like 'd3b00000-%'), 0, 'no fixture job is left');
-select is((select count(*)::integer from private.takeoff_completion_activation), 0, 'the database is left without a cut-off');
 select is(extensions.dblink_disconnect(session.name), 'OK', format('%s disconnected', session.name))
 from (values ('lock_setup'), ('lock_stage'), ('lock_member'), ('lock_editor'), ('lock_worker')) as session(name);
 select * from finish();

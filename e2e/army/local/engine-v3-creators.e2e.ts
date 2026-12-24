@@ -8,7 +8,7 @@ import {
   apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, type ArmyEstimate, type ArmyItem,
 } from "../critical/fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "../critical/plans-support";
-import { confirmPreparationStep, fillTakeoffPreparation, LAUNCH_TAKEOFF, openAdvancedSettings, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { confirmPreparationStep, expectLaunchWithoutVersion, fillTakeoffPreparation, LAUNCH_TAKEOFF, openPreparationStep, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "./calculation-gate-support";
 import {
@@ -353,7 +353,7 @@ armyTest("V3C07 « Créer l'affaire » from the onboarding creates the affaire a
 
 /* ---------- N3 : métré, structure IA, version zéro ---------- */
 
-armyTest("V3C08 v3 takeoff remains available and requires a local ChatGPT plan before creating a job or source copy", capturing,
+armyTest("V3C08 the takeoff of an affaire on a v3 requires a local ChatGPT plan before creating a job, and copies no version", capturing,
   async ({ app, screen, browser, army }) => {
     requireLocalPlansBackend();
     if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("V3C08 requires the campaign's worker-blocking server guard.");
@@ -377,8 +377,9 @@ armyTest("V3C08 v3 takeoff remains available and requires a local ChatGPT plan b
         const link = screen.getByRole("link", "Analyser ce jeu", { exact: true });
         await expect(link).toHaveAttribute("href", `/dashboard/affaires/${anchor.projectId}/takeoff?launch=1&launchPlanSet=${planSet.id}`);
         await link.click();
-        const preparation = screen.getByRole("dialog", "Préparer le métré", { exact: true });
-        await expect(preparation).toBeVisible();
+        // The link opens the affaire's options on this plan set.
+        const preparation = takeoffPreparationPage({ screen });
+        await expect(preparation.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(planSet.id, { timeout: 60_000 });
         return preparation;
       };
       // Les options du métré restent accessibles sur une v3, avant toute ligne de devis, depuis la zone du métré.
@@ -390,10 +391,8 @@ armyTest("V3C08 v3 takeoff remains available and requires a local ChatGPT plan b
       const preparationEnabled = await prepare.isEnabled();
       await prepare.click();
       let dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
-      // The target version sits among the launch step's advanced settings.
-      await openAdvancedSettings(dialog);
+      await expectLaunchWithoutVersion(dialog);
       const proposal = {
-        targetsV3: await dialog.getByLabel("Version cible", { exact: true }).inputValue() === versionId,
         reasonShown: (await dialog.getByText(TAKEOFF_V3_REASON, { exact: true }).count()) > 0,
         launchEnabled: preparationEnabled,
       };
@@ -407,7 +406,7 @@ armyTest("V3C08 v3 takeoff remains available and requires a local ChatGPT plan b
       await expect(screen.getByRole("heading", "Plans et métrés", { exact: true })).toBeVisible({ timeout: 60_000 });
       await openTakeoffPreparation({ ...ui, army });
       dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [plan.file_name] });
-      const target = await dialog.getByLabel("Version cible", { exact: true }).inputValue();
+      await expectLaunchWithoutVersion(dialog);
       const reasonShown = (await dialog.getByText(TAKEOFF_V3_REASON, { exact: true }).count()) > 0;
       const launchEnabled = await dialog.getByRole("button", LAUNCH_TAKEOFF).isEnabled();
       await captureScreen(ui, army, "v3c08-takeoff-dialog");
@@ -426,14 +425,12 @@ armyTest("V3C08 v3 takeoff remains available and requires a local ChatGPT plan b
       // version. The audit count catches a copy created then deleted as well.
       await openPlanPreparation();
       dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [plan.file_name] });
-      // The uploaded CSV is not in the dossier: the plan-set preparation keeps it and blocks the launch until the
-      // member takes it out of the sources. It is never dropped without being shown.
-      const escapedCsvName = csvName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      await expect(dialog.getByText(new RegExp(`^Le fichier téléversé « ${escapedCsvName} » est indisponible dans le dossier[.]`))).toBeVisible();
-      await expect(dialog.getByRole("button", LAUNCH_TAKEOFF)).toBeDisabled();
-      await dialog.getByRole("button", /Mes documents$/).click();
+      // The uploaded CSV is not in the dossier: the options say so and keep it until the member takes it out. It is never
+      // dropped without being shown.
+      await openPreparationStep(dialog, "Mes documents");
       await expect(dialog.getByText("Fichier téléversé indisponible dans le dossier.", { exact: true })).toBeVisible();
-      await dialog.getByLabel(`Utiliser ${csvName}`, { exact: true }).uncheck();
+      await dialog.getByRole("button", `Retirer ${csvName} de la préparation`, { exact: true }).click();
+      await expect(dialog.getByText("Fichier téléversé indisponible dans le dossier.", { exact: true })).toHaveCount(0);
       await confirmPreparationStep(dialog, "Mes documents");
       await saveTakeoffPreparation({ ...ui, army });
       const preparationRevision = async () => {
@@ -455,10 +452,11 @@ armyTest("V3C08 v3 takeoff remains available and requires a local ChatGPT plan b
       expect(savedProcessing).toEqual({ level: "C", provider: "chatgpt" });
       const versionsBefore = await storedVersions(owner, anchor.projectId);
       const insertsBefore = await versionInsertsLogged(owner, anchor.projectId);
+      // The former command on a source version, sent by an old tab: refused before any copy of that version.
       const action = await callServerAction(browser, await serverActionId("launchPreparedTakeoffFromSourceVersionPlanSetAction"),
         { projectId: anchor.projectId, planSetId: planSet.id, sourceVersionId: versionId, level: "C", provider: "chatgpt", preparationRevision: await preparationRevision() });
       expect(action).toEqual({ status: 200, digest: null, ok: false, errorStatus: 409, errorCode: "CONFLICT",
-        errorMessage: "Vérifiez et confirmez la préparation du métré avant de lancer l'analyse." });
+        errorMessage: "Le métré de l’affaire se lance désormais depuis ses options, sans version : rechargez l’affaire et ouvrez « Options du métré »." });
       const versionsAfter = await storedVersions(owner, anchor.projectId);
       const fromSource = { status: action.status, masked: action.digest !== null,
         versionsAdded: versionsAfter.length - versionsBefore.length,
@@ -467,30 +465,30 @@ armyTest("V3C08 v3 takeoff remains available and requires a local ChatGPT plan b
       const priorJobs = await jobs.list();
       const beforeReopenRevision = await preparationRevision();
       const reopenedDialog = await openPlanPreparation();
-      const reopenedTarget = await reopenedDialog.getByLabel("Version cible", { exact: true }).inputValue();
-      await expect(reopenedDialog.getByText("Analyse détaillée avec votre forfait ChatGPT", { exact: true })).toBeVisible();
+      await expectLaunchWithoutVersion(reopenedDialog);
       expect(await preparationProcessing()).toEqual(savedProcessing);
+      const preparationRevisionPreserved = await preparationRevision() === beforeReopenRevision;
+      await retainPlan(reopenedDialog, plan.file_name);
+      await validateTakeoffPreparation(reopenedDialog);
       await expect(reopenedDialog.getByRole("button", LAUNCH_TAKEOFF)).toBeEnabled();
       await reopenedDialog.getByRole("button", LAUNCH_TAKEOFF).click();
-      const refusal = reopenedDialog.getByRole("alert");
-      await expect(refusal).toBeVisible();
-      await expect(refusal).toContainText("Le forfait ChatGPT est disponible dans MergeOne local sur le Mac connecté.");
+      await expect(reopenedDialog.getByText(/Le forfait ChatGPT est disponible dans MergeOne local sur le Mac connecté[.]/).first()).toBeVisible();
       const replayedJobs = await jobs.list();
-      const reopen = { targetIsSource: reopenedTarget === versionId,
-        preparationRevisionPreserved: await preparationRevision() === beforeReopenRevision,
+      const reopen = {
+        preparationRevisionPreserved,
         versionsAdded: (await storedVersions(owner, anchor.projectId)).length - versionsAfter.length,
         sameJobIds: JSON.stringify(replayedJobs.map((job) => job.id)) === JSON.stringify(priorJobs.map((job) => job.id)) };
       const written = await jobs.list();
-      const observed = { proposal, dialog: { targetIsV3: target === versionId, reasonShown, launchEnabled },
+      const observed = { proposal, dialog: { reasonShown, launchEnabled },
         fromSource, reopen, jobLevels: written.map((job) => job.level),
         policyUnchanged: samePolicy(await policySnapshot(owner), policy) };
       await recordEvidence(army, "v3c08", { owner, estimate, planSetId: planSet.id, action, written, observed, savedProcessing,
         replayBoundary: "Reopen preserves the detailed local ChatGPT preparation. No provider is connected in this production-mode campaign: neither job nor source-version copy may be created." });
       expect(observed).toEqual({
-        proposal: { targetsV3: true, reasonShown: false, launchEnabled: true },
-        dialog: { targetIsV3: true, reasonShown: false, launchEnabled: true },
+        proposal: { reasonShown: false, launchEnabled: true },
+        dialog: { reasonShown: false, launchEnabled: true },
         fromSource: { status: 200, masked: false, versionsAdded: 0, versionsInserted: 0, jobLevels: [] },
-        reopen: { targetIsSource: true, preparationRevisionPreserved: true, versionsAdded: 0, sameJobIds: true },
+        reopen: { preparationRevisionPreserved: true, versionsAdded: 0, sameJobIds: true },
         jobLevels: [], policyUnchanged: true,
       });
     } finally {

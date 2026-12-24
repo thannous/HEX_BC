@@ -10,23 +10,11 @@ import { querySql } from "../local/calculation-gate-support";
 import { assertOwnedCampaign } from "./plan-dispatch-support";
 import type { WorkerOwner, WorkerUi } from "./worker-support";
 
-// The second measuring order (lot 4) on the owned worker stack: its activation for the duration of a journey, the list of
-// an affaire without a DPGF taken from its tenant's published template (a dedicated owner's own tenant), and the stored
-// answers read back as a member reads them (public.read_takeoff_item_readings, migration
-// 20261122080845_takeoff_item_answers.sql). The takeoff journeys run one at a time: the activation is set aside again when
-// the journey ends.
+// The second measuring order (lot 4) on the owned worker stack: the list of an affaire without a DPGF taken from its
+// tenant's published template (a dedicated owner's own tenant), and the stored answers read back as a member reads them
+// (public.read_takeoff_item_readings, migration 20261122080845_takeoff_item_answers.sql).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-export async function activateOwnedItemListOrder() {
-  assertOwnedCampaign();
-  await querySql("insert into private.takeoff_item_list_order_activation (active_from) values (clock_timestamp()) on conflict do nothing;");
-}
-
-export async function deactivateOwnedItemListOrder() {
-  assertOwnedCampaign();
-  await querySql("delete from private.takeoff_item_list_order_activation;");
-}
 
 /** The countable rows of a job, with their ids: what a contribution's observation names (`takeoff_item_id`). */
 export async function readOwnedPlanItemRows(jobId: string) {

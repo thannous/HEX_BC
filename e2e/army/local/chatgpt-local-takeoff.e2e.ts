@@ -10,11 +10,10 @@ import { expect } from "e2e";
 
 import { apiRequest, createEstimateViaWizard, readEstimate, recordEvidence, restrictCriticalBrowser, type ArmyState } from "../critical/fixtures";
 import { hydratedUi, signIn } from "../critical/hydration-support";
-import { fillTakeoffPreparation, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
+import { expectLaunchSent, fillTakeoffPreparation, openPreparationStep, openScopeFilters, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadPlansUnderNames, uploadSamplePlan } from "../critical/plans-support";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
-import { TAKEOFF_READ_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { TakeoffExchangeSchema } from "@/lib/takeoff/schemas";
 import {
   chatGptLocalServer, liveProbePath, localChatGptClient, writeDecisionsControl, writePlanFixture,
@@ -24,10 +23,10 @@ import { createBlankEstimateFixture } from "./blank-estimate-fixture";
 import { callServerAction, serverActionId } from "./engine-v3-creators-support";
 import { verifyV3TakeoffCreation } from "./engine-v3-takeoff-journey";
 import { localTakeoffWorkerClient } from "../takeoff/fixtures";
-import { activateOwnedTakeoffNotices, readOwnedTakeoffNotice } from "../takeoff/completion-support";
+import { readOwnedAffaireNotices, readOwnedLaunchRequests } from "./automatic-start-support";
 
 // The takeoff jobs of the ChatGPT local journeys, on this file's own development server: the local-only provider
-// rules (LOCAL01 to LOCAL06), the launch of a second plan set (LOCAL07), the plan set picked in the launch dialogue
+// rules (LOCAL01 to LOCAL06), the launch of a second plan set (LOCAL07), the plan set picked in the options
 // (LOCAL08), the profile's OAuth start, the PDF takeoff on the plan, and V3C08.
 // Decisions, lab and price reuse run in chatgpt-local-decisions.e2e.ts. Dossier journeys run in
 // the chatgpt-local-intake-* files. Each file owns its server. The order matters: LOCAL01 and the OAuth start
@@ -84,9 +83,10 @@ test("LOCAL01 no ChatGPT connection never launches or offers Gemini", {
   await expect(dialog.getByRole("region", "Réglages IA", { exact: true })).toContainText(/ChatGPT/);
   await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeDisabled();
   expect(await jobs.list()).toEqual([]);
+  // The former command on a version, forged with an API provider: refused before the provider is even read.
   const forged = await callServerAction(browser, await serverActionId("launchPreparedTakeoffFromPlanSetAction", LOCAL_RUNTIME_ACTIONS),
     { projectId: estimate.projectId, planSetId: planSet.id, versionId: estimate.versionId, level: "B", provider: "gemini" });
-  expect(forged).toMatchObject({ ok: false, errorStatus: 422, errorCode: "AI_PROVIDER" });
+  expect(forged).toMatchObject({ ok: false, errorStatus: 409, errorCode: "CONFLICT" });
   expect(await jobs.list()).toEqual([]);
   const transport = (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
   expect(transport.filter(entry => entry.provider === "forbidden")).toEqual([]);
@@ -127,6 +127,7 @@ if (!existsSync(liveProbePath)) test("LOCAL02 a legacy drafting choice converts 
     const dialog = await openTakeoffPreparation({ ...ui, army });
     await openPreparationStep(dialog, "Mes documents");
     await expect(dialog.getByText(/Préparation précédente adaptée/)).toBeVisible();
+    await retainPlan(dialog, file.file_name);
     await openPreparationStep(dialog, "Ce que je veux mesurer");
     await expect(dialog.getByRole("radio", /^Tout mesurer/)).toBeChecked();
     await openPreparationStep(dialog, "Vérifier et lancer");
@@ -172,7 +173,7 @@ if (!existsSync(liveProbePath)) test("LOCAL02 a legacy drafting choice converts 
 
 // Regression: the plan set the member left keeps the identical copy it set aside, which must not refuse the launch of
 // the plan set chosen next.
-if (!existsSync(liveProbePath)) test("LOCAL07 another plan set launches after the first one set an identical copy aside", {
+if (!existsSync(liveProbePath)) test("LOCAL07 another plan set launches after one of the first set's two identical copies was read", {
   tags: ["critical", "local", "chatgpt", "premetre"], session: "army", timeout: 300_000,
 }, async ({ app, screen, browser }) => {
   if (!await preparePlanFixture()) throw new Error("LOCAL07 requires a separate temporary ChatGPT profile.");
@@ -197,59 +198,59 @@ if (!existsSync(liveProbePath)) test("LOCAL07 another plan set launches after th
     const { client } = await localClient();
     const launchedJobs = async () => {
       const result = await client.from("takeoff_jobs").select("id,plan_set_id,status,error_code,preparation_snapshot")
-        .eq("estimate_version_id", estimate.versionId).order("created_at");
+        .eq("project_id", estimate.projectId).order("created_at");
       expect(result.error).toBeNull();
       return result.data!;
     };
-    // Once an analysis exists, the hub no longer offers a launch: another plan set is analysed from its launch link in
-    // the activity center (« Analyser ce jeu », under an opened set of the plans center).
+    // Another plan set is analysed from its launch link (« Analyser ce jeu », under an opened set of the plans
+    // center), which opens the affaire's options on it.
     const openLaunch = async (planSetId: string) => {
       await ui.app.open(`/dashboard/affaires/${estimate.projectId}/takeoff?launch=1&launchPlanSet=${planSetId}`);
-      const dialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
+      const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
       await expect(dialog.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(planSetId);
       return dialog;
     };
     const plans = (job: { preparation_snapshot: unknown }) => (job.preparation_snapshot as unknown as { preparation: TakeoffPreparation })
       .preparation.sources.filter((source) => source.kind === "plan");
 
-    const firstDialog = await openLaunch(first.id);
-    await validateTakeoffPreparation(firstDialog);
-    await firstDialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
-    await expect(firstDialog.getByText(/· 1 plan[.]/)).toBeVisible({ timeout: 45_000 });
-    await expect.poll(async () => (await launchedJobs()).length, { timeout: 45_000 }).toBe(1);
-    const [firstJob] = await launchedJobs();
-    expect(firstJob.plan_set_id).toBe(first.id);
-    // Either identical file may be the one retained: the other is set aside as its copy.
-    const firstSetPlans = plans(firstJob).filter((source) => source.plan_set_id === first.id);
-    const retained = firstSetPlans.filter((source) => source.active);
-    expect(retained).toHaveLength(1);
-    const setAside = firstSetPlans.find((source) => !source.active)!;
-    expect(setAside).toMatchObject({ alternate_of: retained[0].document_id });
-    expect([retained[0].document_id, setAside.document_id].sort()).toEqual(identical.map(({ id }) => id).sort());
-
-    const secondDialog = await openLaunch(second.id);
-    await validateTakeoffPreparation(secondDialog);
-    await secondDialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
-    // The launch either succeeds or shows the refusal this journey guards against; the refusal is named if it appears.
-    await expect(secondDialog.getByText(/· 1 plan[.]|Une version de plan a changé/).first()).toBeVisible({ timeout: 45_000 });
-    await expect(secondDialog.getByText(/Une version de plan a changé/)).toHaveCount(0);
-    await expect(secondDialog.getByText(/· 1 plan[.]/)).toBeVisible();
-    await expect.poll(async () => (await launchedJobs()).length, { timeout: 45_000 }).toBe(2);
-    const secondJob = (await launchedJobs())[1];
-    expect(secondJob.plan_set_id).toBe(second.id);
-    expect(plans(secondJob).filter((source) => source.active).map((source) => source.document_id)).toEqual([other.id]);
-    // The first plan set keeps the copy it set aside, for a return to it.
-    expect(plans(secondJob).find((source) => source.document_id === setAside.document_id))
-      .toMatchObject({ active: false, alternate_of: retained[0].document_id });
-    // Both analyses end before the next journey counts its provider calls.
-    await expect.poll(async () => {
+    const completed = async (count: number) => expect.poll(async () => {
       const current = await launchedJobs();
       const failed = current.find((job) => job.status === "failed");
       if (failed) throw new Error(`Local plan-set fixture failed: ${failed.error_code ?? "unknown"}`);
       return current.map((job) => job.status);
-    }, { timeout: 150_000 }).toEqual(["completed", "completed"]);
+    }, { timeout: 150_000 }).toEqual(Array(count).fill("completed"));
+
+    const firstOptions = await openLaunch(first.id);
+    // The member keeps one of the two identical copies: the options set neither aside by themselves.
+    await retainPlan(firstOptions, "Réseau RDC.pdf");
+    await validateTakeoffPreparation(firstOptions);
+    await firstOptions.getByRole("button", "Lancer le métré", { exact: true }).click();
+    await expectLaunchSent({ screen });
+    // One launch of the affaire at a time: the other set waits for the end of the first.
+    await completed(1);
+    const [firstJob] = await launchedJobs();
+    expect(firstJob.plan_set_id).toBe(first.id);
+    const read = plans(firstJob).filter((source) => source.active).map((source) => source.document_id);
+    expect(read).toHaveLength(1);
+    expect(identical.map(({ id }) => id)).toContain(read[0]);
+
+    const secondOptions = await openLaunch(second.id);
+    await retainPlan(secondOptions, "Réseau R+1.pdf");
+    await validateTakeoffPreparation(secondOptions);
+    await secondOptions.getByRole("button", /^(Lancer le métré|Relancer 1 plan)/).click();
+    // The launch either succeeds or shows the refusal this journey guards against; the refusal is named if it appears.
+    const sent = screen.getByRole("heading", "Analyse transmise au traitement", { exact: true });
+    await expect(sent.or(secondOptions.getByText(/Une version de plan a changé/)).first()).toBeVisible({ timeout: 45_000 });
+    await expect(sent).toBeVisible();
+    const secondJob = (await launchedJobs())[1];
+    expect(secondJob.plan_set_id).toBe(second.id);
+    expect(plans(secondJob).filter((source) => source.active).map((source) => source.document_id)).toEqual([other.id]);
+    // The copy the member left out was read by neither launch.
+    expect((await readOwnedLaunchRequests(estimate.projectId)).map((request) => request.manifest_plans)).toEqual([read, [other.id]]);
+    // The analysis ends before the next journey counts its provider calls.
+    await completed(2);
     await recordEvidence(army, "local-plan-set-switch", { estimate, firstPlanSetId: first.id, secondPlanSetId: second.id,
-      retainedCopy: retained[0].document_id, setAsideCopy: setAside.document_id, jobs: (await jobs.list()).map(({ id, status }) => ({ id, status })),
+      readCopy: read[0], jobs: (await jobs.list()).map(({ id, status }) => ({ id, status })),
       boundary: "Fictional plans and ChatGPT transport fixture on an owned local backend." });
   } finally {
     if (fixtureStore) await rm(fixtureStore, { force: true });
@@ -360,7 +361,6 @@ if (!existsSync(liveProbePath)) test("LOCAL05 a definitively ended ChatGPT job r
 }, async ({ app, screen, browser }) => {
   if (!await preparePlanFixture()) throw new Error("LOCAL05 requires a separate temporary ChatGPT profile.");
   try {
-    await activateOwnedTakeoffNotices();
     await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
     const prefix = `ARMY-local-retry-${Date.now()}`;
     const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
@@ -382,7 +382,8 @@ if (!existsSync(liveProbePath)) test("LOCAL05 a definitively ended ChatGPT job r
     const after = (await read()).body.data;
     expect(after).toMatchObject({ job: { status: "failed", retry_count: failed.job.retry_count }, items: { data: [] } });
     expect(after.result?.id).toBe(failed.result?.id);
-    expect(await readOwnedTakeoffNotice(jobId)).toMatchObject({ outcome: "failure" });
+    // One notice for the launch, the request's: none for each of its analyses.
+    expect(await readOwnedAffaireNotices(estimate.projectId)).toMatchObject([{ subject_kind: "request", outcome: "failure" }]);
     expect((await readEstimate(browser, estimate.versionId)).items).toEqual(before.items);
     const transport = (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
     expect(transport.filter(entry => entry.provider === "forbidden")).toEqual([]);
@@ -396,16 +397,12 @@ if (!existsSync(liveProbePath)) test("LOCAL05 a definitively ended ChatGPT job r
   }
 });
 
-// Regression: the launch dialogue opened from the link of one plan set went back to that set each time the activity
-// center rendered again (it maps its plan sets into a new array on every render, as when it reads its analyses every
-// 20 s while one is under way), so the member launched a plan set they had not chosen.
-if (!existsSync(liveProbePath)) test("LOCAL08 the plan set picked in the launch dialogue is the one analysed", {
+// Regression: the options opened from the link of one plan set went back to that set at a later render, so the member
+// launched a plan set they had not chosen (the renders themselves: LaunchMetreDialog.test.tsx).
+if (!existsSync(liveProbePath)) test("LOCAL08 the plan set picked in the options is the one analysed, not the one of the link", {
   tags: ["critical", "local", "chatgpt", "premetre"], session: "army", timeout: 240_000,
 }, async ({ app, screen, browser }) => {
   if (!await preparePlanFixture()) throw new Error("LOCAL08 requires a separate temporary ChatGPT profile.");
-  let releaseRead = () => {};
-  const readHeld = new Promise<void>((resolve) => { releaseRead = resolve; });
-  let activityRead: RegExp | undefined;
   try {
     await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
     const prefix = `ARMY-local-plan-set-choice-${Date.now()}`;
@@ -423,43 +420,21 @@ if (!existsSync(liveProbePath)) test("LOCAL08 the plan set picked in the launch 
     await screen.getByRole("heading", chosen.name, { exact: true }).click();
     const [chosenFile] = await uploadPlansUnderNames(ui, army, chosen, ["Réseau R+1.pdf"]);
 
-    // The activity center's read of its analyses waits until the member has picked the other set: its answer renders
-    // the page again, with equal plan sets in a new array, while the dialogue stays open.
-    let heldReads = 0;
-    let firstHeldAt = 0;
-    activityRead = new RegExp(`/api/takeoff/activity-center\\?project_id=${estimate.projectId}&`);
-    await browser.route(activityRead, async (route) => {
-      heldReads += 1;
-      firstHeldAt ||= Date.now();
-      await readHeld;
-      await route.fallback();
-    });
     await ui.app.open(`/dashboard/affaires/${estimate.projectId}/takeoff?launch=1&launchPlanSet=${linked.id}`);
-    const dialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
-    const planSet = dialog.getByLabel("Jeu de plans à analyser", { exact: true });
+    const page = screen.getByRole("region", "Préparer le métré", { exact: true });
+    const planSet = page.getByLabel("Jeu de plans à analyser", { exact: true });
     await expect(planSet).toHaveValue(linked.id);
-    await expect.poll(() => heldReads, { timeout: 15_000 }).toBeGreaterThan(0);
     await planSet.selectOption({ value: chosen.id });
     await expect(planSet).toHaveValue(chosen.id);
-    releaseRead();
-    // A read held past the client's limit would end in an error panel instead of an answer.
-    const heldMs = Date.now() - firstHeldAt;
-    expect(heldMs).toBeLessThan(TAKEOFF_READ_REQUEST_TIMEOUT_MS);
-    // The next step behind the dialogue is drawn from that answer.
-    await expect(screen.getByText(/^Confirmez le périmètre : l’IA lit ensuite/)).toBeVisible({ timeout: 15_000 });
-    await browser.unroute(activityRead);
-    activityRead = undefined;
-
+    await retainPlan(page, "Réseau R+1.pdf");
+    await validateTakeoffPreparation(page);
     await expect(planSet).toHaveValue(chosen.id);
-    await validateTakeoffPreparation(dialog);
-    const launch = dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true });
-    await expect(launch).toBeEnabled();
-    await launch.click();
-    await expect(dialog.getByText(/· 1 plan[.]/)).toBeVisible({ timeout: 45_000 });
+    await page.getByRole("button", "Lancer le métré", { exact: true }).click();
+    await expectLaunchSent({ screen });
     const { client } = await localClient();
     const launchedJobs = async () => {
       const result = await client.from("takeoff_jobs").select("id,plan_set_id,status,error_code,preparation_snapshot")
-        .eq("estimate_version_id", estimate.versionId).order("created_at");
+        .eq("project_id", estimate.projectId).order("created_at");
       expect(result.error).toBeNull();
       return result.data!;
     };
@@ -476,14 +451,11 @@ if (!existsSync(liveProbePath)) test("LOCAL08 the plan set picked in the launch 
       return current.status;
     }, { timeout: 150_000 }).toBe("completed");
     await recordEvidence(army, "local-plan-set-choice", { estimate, linkedPlanSetId: linked.id, chosenPlanSetId: chosen.id,
-      linkedFileId: linkedFile.id, chosenFileId: chosenFile.id, heldActivityReads: heldReads, heldMs, jobId: job.id, jobPlanSetId: job.plan_set_id,
-      boundary: "Fictional plans and ChatGPT transport fixture on an owned local backend; one activity read held until the member's choice." });
+      linkedFileId: linkedFile.id, chosenFileId: chosenFile.id, jobId: job.id, jobPlanSetId: job.plan_set_id,
+      boundary: "Fictional plans and ChatGPT transport fixture on an owned local backend." });
   } finally {
-    releaseRead();
-    // The profile goes first: the next journeys need an owner without one, even if the page is already gone.
     if (fixtureStore) await rm(fixtureStore, { force: true });
     fixtureStore = undefined;
-    if (activityRead) await browser.unroute(activityRead).catch(() => undefined);
   }
 });
 
@@ -569,13 +541,12 @@ test("ChatGPT local: PDF plan uses the chosen subscription provider and persists
   const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [path.basename(file)],
     objective: "extract_quantities", unit: "Unités des lignes sources", inclusions: "Toutes les quantités documentées",
     levels: "Tous", zones: "Toutes", exclusions: "" });
-  await expect(browser.locator('[role="dialog"] select option[value="gemini"]')).toHaveCount(0);
-  await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
-  await expect(dialog.getByRole("link", "Voir dans Métrés", { exact: true })).toBeVisible();
-  const { client } = await localClient();
-  const jobs = await client.from("takeoff_jobs").select("id").eq("estimate_version_id", ids.versionId).eq("plan_set_id", plans.id).single();
-  expect(jobs.error).toBeNull();
-  const jobId = jobs.data!.id;
+  await expect(browser.locator('select option[value="gemini"]')).toHaveCount(0);
+  await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
+  await expectLaunchSent({ screen });
+  const launched = ownedTakeoffJobs(browser, ids);
+  await expect.poll(async () => (await launched.list()).length, { timeout: 45_000 }).toBe(1);
+  const [{ id: jobId }] = await launched.list();
   const read = () => apiRequest<{ ok: boolean; data: TakeoffJobDetailResponse }>(browser, "GET", `/api/takeoff/jobs/${jobId}`);
   await expect.poll(async () => (await read()).body.data.job.status, { timeout: 180_000 }).toBe("completed");
   const detail = (await read()).body.data;
@@ -674,10 +645,8 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
     beforeAssistance, afterAssistance, acceptedProposalIds: [], screenshot: assistanceScreenshot });
   // Observe the suggestions without accepting them; the independently fixed scope was confirmed before the suggestions.
   await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
-  // On the page, the preparation gives way to the tracking of the analysis just launched.
-  await expect(screen.getByRole("region", "Suivi du métré", { exact: true })
-    .getByRole("link", "Voir le suivi et les actions", { exact: true })).toBeVisible();
-  const jobs = await client.from("takeoff_jobs").select("id").eq("estimate_version_id", ids.versionId).eq("plan_set_id", planSet.id);
+  await expectLaunchSent({ screen });
+  const jobs = await client.from("takeoff_jobs").select("id").eq("project_id", ids.projectId).eq("plan_set_id", planSet.id);
   expect(jobs.error).toBeNull();
   expect(jobs.data).toHaveLength(1);
   const jobId = jobs.data![0].id;
@@ -712,7 +681,7 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
   expect(transport.filter(entry => entry.provider === "chatgpt-live" && entry.inputKind === "preparation")).toHaveLength(1);
   expect(transport.filter(entry => entry.inputKind === "pdf" || entry.inputKind === "preparation")
     .every(entry => entry.model === selectedProbe.model && entry.reasoningEffort === "medium")).toBe(true);
-  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`);
+  await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review`);
   await screen.getByRole("tab", "Assisté : Revue guidée carte par carte", { exact: true }).click();
   for (const item of detail.items.data) {
     const card = screen.getByRole("article", item.designation, { exact: true });
@@ -726,7 +695,7 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
 
 // The creator/copy journey moved from the production fixture: new AI jobs are local-only.
 // Keep its business assertions and timeout, using the same disposable realm as other ChatGPT journeys.
-test("V3C08 a takeoff targeting a v3 is offered and launched, and a v3 source is copied as a v3", {
+test("V3C08 the takeoff of an affaire on a v3 is offered and launched without a version, and copies none", {
   tags: ["critical", "local", "chatgpt", "engine-v3", "creators"], session: "army", timeout: 600_000,
 }, async ({ app, screen, browser }) => {
   await preparePlanFixture();

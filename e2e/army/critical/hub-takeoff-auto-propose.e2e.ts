@@ -1,17 +1,16 @@
 import { expect } from "e2e";
 
+import { localClient } from "../takeoff/native-ui";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { createPlanSet, duplicateHubVersion, markOwnedPlansAsIntake, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { openAdvancedSettings, openPreparationStep, openTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
+import { expectLaunchWithoutVersion, openPreparationStep, openTakeoffPreparation, retainPlan, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-auto-propose"], timeout: 180_000 };
 
-// The takeoff of an affaire has one place on its page, its zone (lot 2): its state, the access to its options and,
-// once the automatic start is on, the gesture its request allows. The former proposal, its 24-hour snooze and its
-// permanent dismissal are gone; every former « Préparer le métré » leads to the zone and launches nothing. This
-// campaign runs before the automatic start is activated: the options still launch on a version. The files that
-// activate it for their journeys never share this file's shard where two files run at once (army-shards.json, aloneInShard).
+// The takeoff of an affaire has one place on its page, its zone (lot 2): its state, the access to its options and the
+// gesture its request allows. The former proposal, its 24-hour snooze and its permanent dismissal are gone; every former
+// « Préparer le métré » leads to the zone and launches nothing. The options launch without a version.
 async function openHubZone(ui: Ui, caseId: string, syncedIntake = false) {
   requireLocalPlansBackend();
   const estimate = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${caseId}`, title: "ARMY zone du métré" }, ui.army);
@@ -75,7 +74,7 @@ armyTest("HUB07 every former launch of the affaire leads to its zone, by keyboar
   await recordEvidence(ui.army, "HUB07-zone-entries", { estimate, entries: ["menu", "plans-in-zone", "anchor"], keyboard: true, jobs: 0 });
 });
 
-armyTest("HUB09 intake-synced plans retain provenance and analysis choices in the zone's options", options, async ({ app, screen, browser, army }) => {
+armyTest("HUB09 intake-synced plans retain provenance, and their launch waits for the brief's confirmation", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const { estimate, set, plansSection } = await openHubZone(ui, "HUB09", true);
   const provenance = /repris du dossier/i;
@@ -84,36 +83,28 @@ armyTest("HUB09 intake-synced plans retain provenance and analysis choices in th
   await openPreparationStep(dialog, "Mes documents");
   await expect(dialog.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(set.id);
   await expect(dialog.getByText("Plans synchronisés depuis les pièces confirmées du dossier. Toutes les pages des plans retenus sont analysées par défaut.", { exact: true })).toHaveCount(0);
-  // Before the automatic start is activated, the options still launch on a version, chosen among the advanced settings.
-  await openAdvancedSettings(dialog);
-  await expect(dialog.getByRole("combobox", "Version cible", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", /^Réglages IA /).click();
-  await expect(dialog.getByRole("region", "Réglages IA", { exact: true }).getByRole("link", /Mon profil/)).toBeVisible();
-  await expect(dialog.getByRole("radio", "Standard", { exact: true })).toHaveCount(0);
-  await recordEvidence(ui.army, "HUB09-intake-provenance", { estimate, planSetId: set.id, hubProvenance: true, dialogProvenance: false, level: "C" });
+  await expectLaunchWithoutVersion(dialog);
+  // The choices can be saved, but no launch is offered beside the one the confirmed brief starts: nothing to pay for yet.
+  await expect(dialog.getByText("Vous pourrez choisir les plans à analyser en confirmant le brief.", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", /^Réglages IA /)).toHaveCount(0);
+  await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeDisabled();
+  await recordEvidence(ui.army, "HUB09-intake-provenance", { estimate, planSetId: set.id, hubProvenance: true, dialogProvenance: false, launch: "after the brief" });
 });
 
-armyTest("HUB10 before the automatic start, the zone's options still copy an older version into a new draft only at launch", options, async ({ app, screen, browser, army }) => {
+armyTest("HUB10 an affaire with two versions launches without naming either, and opening its options creates no draft", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
-  const { estimate } = await openHubZone(ui, "HUB10");
+  const { estimate, file } = await openHubZone(ui, "HUB10");
   const current = await duplicateHubVersion(ui.browser, ui.army, estimate);
   await ui.browser.reload();
   const dialog = await openTakeoffPreparation(ui);
-  await openAdvancedSettings(dialog);
-  const selector = dialog.getByRole("combobox", "Version cible", { exact: true });
-  await expect(selector).toBeVisible();
-  const labels = await ui.browser.locator("#launch-metre-target-version option").allTextContents();
-  expect(labels.length).toBeGreaterThan(1);
-  await expect(selector).toHaveValue(current.versionId);
-  await selector.selectOption({ value: estimate.versionId });
-  await expect(selector).toHaveValue(estimate.versionId);
-  // The choice itself says that it copies the older version…
-  await expect(ui.browser.locator(`#launch-metre-target-version option[value="${estimate.versionId}"]`)).toHaveText("Créer un brouillon depuis V1");
-  // …and the launch names the version it writes to, even with the advanced settings closed.
-  await expect(dialog.getByRole("region", "Lancement", { exact: true })
-    .getByText("Devis lié : Un brouillon sera créé depuis V1.", { exact: true })).toBeVisible();
+  await retainPlan(dialog, file.file_name);
+  await expectLaunchWithoutVersion(dialog);
   await validateTakeoffPreparation(dialog);
   await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeEnabled();
-  await recordEvidence(ui.army, "HUB10-version-target", { source: estimate, current, labels, selectedSourceVersionId: estimate.versionId,
-    boundary: "Once the automatic start is on, the options launch a request without a version: AUTO06 (local) checks that no draft exists before the send." });
+  const { client } = await localClient();
+  const versions = await client.from("estimate_versions").select("id").eq("project_id", estimate.projectId);
+  expect(versions.error).toBeNull();
+  expect(versions.data!.map(({ id }) => id).sort()).toEqual([estimate.versionId, current.versionId].sort());
+  await recordEvidence(ui.army, "HUB10-no-version-target", { source: estimate, current, versions: versions.data!.length,
+    boundary: "The launch itself, without any draft, runs in AUTO06 (local)." });
 });

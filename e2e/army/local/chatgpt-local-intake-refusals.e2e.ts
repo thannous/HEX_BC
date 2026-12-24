@@ -1,6 +1,5 @@
 import { reviewedSections } from "../critical/brief-review-support";
 import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
-import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch } from "../takeoff/plan-dispatch-support";
 import { readFile, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -34,7 +33,7 @@ async function showTakeoffPreparation(ui: Parameters<typeof takeoffZone>[0]) {
 
 // The automatic start of the takeoff (lot 2, migration 20261121170448_takeoff_launch_requests.sql). Each journey has
 // owners of its own (createLocalChatGptOwner): their analyses count against no other journey's admission budget, and the
-// file's owner keeps no profile for them. The automatic start is activated for the journey only.
+// file's owner keeps no profile for them.
 const server = chatGptLocalServer();
 let serverState: ChatGptLocalServer;
 const { signInAs, uploadDossierPlan, waitForDossierAnalysis, openBriefConfirmation, planReads, forbiddenRequests } = createIntakePlanActions(() => serverState);
@@ -49,20 +48,17 @@ beforeAll(async () => {
 
 afterAll(() => server.stop());
 
-if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown without the payer notice engages nobody, and nothing is spent", {
+if (!existsSync(liveProbePath)) test("AUTO04 a brief confirmed without launching engages nobody, and nothing is spent until a member launches one plan", {
   tags: ["critical", "local", "chatgpt", "intake", "premetre"], session: "army", trace: "off", timeout: 240_000,
 }, async ({ app, screen, browser }) => {
   const owner = await createLocalChatGptOwner();
   const store = await writePlanFixture(owner.email, null, false);
-  // The notices' cut-off only: the automatic start is off while the member reads the affaire.
-  await activateOwnedPlanDispatch();
-  await deactivateOwnedPlanDispatch();
   try {
     await signInAs({ app, screen, browser }, owner.email);
     const prefix = `ARMY-auto-unnotified-${Date.now()}`;
     const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
     const ui = hydratedUi({ app, screen, browser }, localOrigin);
-    const ids = await createEstimateViaWizard(ui, { projectName: prefix, title: "Confirmation sans mention du forfait" }, army);
+    const ids = await createEstimateViaWizard(ui, { projectName: prefix, title: "Confirmation sans lancement" }, army);
     const markedPdf = async (marker: string) => {
       const pdf = await PDFDocument.load(await readFile("e2e/fixtures/sample-plan.pdf"));
       pdf.getPage(0).node.set(PDFName.of("ArmyPlanChoice"), PDFName.of(marker));
@@ -73,16 +69,15 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
     await uploadDossierPlan(ui, ids.projectId, `${prefix}-plan-toiture.pdf`, owner.email, "opened", "classified", undefined, await markedPdf("B"));
     await expect.poll(async () => (await readOwnedBrief(ids.projectId))?.status ?? null, DEV_SERVER_WORK).toBe("a_confirmer");
     const readsBefore = await planReads();
-    const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId, false);
+    const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId, "closed", false);
     await confirm.click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await expect(dialog).toBeVisible();
-    // The dialog has answered who pays (its read at the opening) before its absence is read and the start turned on.
+    // The dialog names who would pay for a launch; confirming alone asks nothing of that subscription.
     const confirmOnly = dialog.getByRole("button", "Confirmer le brief sans lancer", { exact: true });
     await expect(confirmOnly).toBeEnabled(DEV_SERVER_WORK);
     await openPreparationStep(dialog, "Vérifier et lancer");
-    await expect(dialog).not.toContainText(PAYER_NOTICE);
-    await activateOwnedPlanDispatch();
+    await expect(dialog).toContainText(PAYER_NOTICE, DEV_SERVER_WORK);
     await confirmOnly.click();
     await expect.poll(async () => (await readOwnedBrief(ids.projectId))?.status, DEV_SERVER_WORK).toBe("confirme");
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
@@ -154,11 +149,10 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     await expect(zone.getByText(`Ajoutés : ${prefix}-extension.pdf`, { exact: true })).toBeVisible(DEV_SERVER_WORK);
     expect(await forbiddenRequests()).toBe(0);
-    await recordEvidence(army, "AUTO04-unnotified-confirmation", { ids, requests: await readOwnedLaunchRequests(ids.projectId),
+    await recordEvidence(army, "AUTO04-confirmation-without-launch", { ids, requests: await readOwnedLaunchRequests(ids.projectId),
       manualJobs: 1, manualPlanId: chosen, transportPlans: sends.map(row => row.planChoice), automaticReads: 0, boundary: "Fictional dossier and ChatGPT transport fixture on an owned local backend; no API key or other provider." });
   } finally {
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }
 });
@@ -168,7 +162,6 @@ if (!existsSync(liveProbePath)) test("AUTO08 unchecked 201-page PDF", {
 }, async ({ app, screen, browser }) => {
   const owner = await createLocalChatGptOwner();
   const store = await writePlanFixture(owner.email, null, false);
-  await activateOwnedPlanDispatch();
   try {
     await signInAs({ app, screen, browser }, owner.email);
     const prefix = `ARMY-AUTO08-${Date.now()}`;
@@ -196,7 +189,7 @@ if (!existsSync(liveProbePath)) test("AUTO08 unchecked 201-page PDF", {
     await prepareIntakeBrief(screen);
     await expect.poll(async () => (await readOwnedBrief(ids.projectId))?.updated_at, DEV_SERVER_WORK).not.toBe(beforeCopyPublication);
     await waitForDossierAnalysis(ui, ids.projectId);
-    await (await openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
+    await (await openBriefConfirmation(ui, ids.projectId, owner.userId)).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await openPreparationStep(dialog, "Mes documents");
     await expect(dialog.getByRole("combobox", /^Lecture de .*\.pdf$/)).toHaveCount(2);
@@ -219,7 +212,6 @@ if (!existsSync(liveProbePath)) test("AUTO08 unchecked 201-page PDF", {
     expect(await planReads() - before).toBe(1);
   } finally {
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }
 });
@@ -239,7 +231,6 @@ for (const scenario of copyScenarios) {
   }, async ({ app, browser, screen }) => {
     const owner = await createLocalChatGptOwner();
     const store = await writePlanFixture(owner.email, null, false);
-    await activateOwnedPlanDispatch();
     try {
       expect(await querySql("select public.intake_current_brief_active();")).toContain("f");
       await signInAs({ app, screen, browser }, owner.email);
@@ -294,7 +285,7 @@ for (const scenario of copyScenarios) {
         await expect.poll(async () => (await readOwnedBrief(projectId))?.updated_at, DEV_SERVER_WORK).not.toBe(beforeCopyPublication);
         await waitForDossierAnalysis(ui, projectId);
       }
-      await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
+      await (await openBriefConfirmation(ui, projectId, owner.userId)).click();
       const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
       await openPreparationStep(dialog, "Mes documents");
       const first = dialog.getByRole("combobox", /^Lecture de .*Plan-original\.pdf/);
@@ -345,7 +336,7 @@ for (const scenario of copyScenarios) {
         await screen.getByLabel("Périmètre 1", { exact: true }).fill("Périmètre du dossier mis à jour.");
         await screen.getByRole("button", "Enregistrer", { exact: true }).click();
         // Both identical files carry the previous analysis. Go straight to the brief review.
-        await (await openBriefConfirmation(ui, projectId, owner.userId, true, "closed", false)).click();
+        await (await openBriefConfirmation(ui, projectId, owner.userId, "closed", false)).click();
         await openPreparationStep(dialog, "Mes documents");
         const selection = (await ownedPlanChoices(projectId)).filter(plan => plan.id === id);
         expect(selection).toHaveLength(1);
@@ -366,7 +357,7 @@ for (const scenario of copyScenarios) {
         await browser.reload();
         await prepareIntakeBrief(screen);
         await expect.poll(async () => (await readOwnedBrief(projectId))?.updated_at, DEV_SERVER_WORK).not.toBe(beforeReplacement);
-        await (await openBriefConfirmation(ui, projectId, owner.userId, true, "closed", false)).click();
+        await (await openBriefConfirmation(ui, projectId, owner.userId, "closed", false)).click();
         await openPreparationStep(dialog, "Mes documents");
         await expect(twin).toBeEnabled();
         return;
@@ -425,7 +416,6 @@ for (const scenario of copyScenarios) {
     } finally {
       if (scenario.startsWith("AUTO10")) await setDecisionsControl({});
       await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-      await deactivateOwnedPlanDispatch();
       await rm(store, { force: true });
     }
   });
