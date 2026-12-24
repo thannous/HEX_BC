@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
+import ts from "typescript";
+
 import { databaseTypesBody, renderDatabaseTypes, TYPE_FILE, verifiedDatabaseTypesBody, writeDatabaseTypes } from "./database-types";
 import { requireGitSuccess, runSupabaseMigrationGitGuard } from "./supabase-migration-git-guard";
 import {
@@ -15,7 +17,8 @@ import {
 // Two files are derived from the migrations: the manifest and the generated types, whose receipt is a digest of every
 // migration. Two branches that each add a migration therefore always conflict on both. The schema of the merge is the
 // two schemas put together, so the types can be merged as text, without a database, when each side carries the types
-// of its own migrations. Whenever that is not established, this module refuses and names `npm run supabase:types`.
+// of its own migrations and nothing copied from an entry the other side changed. Whenever that is not established, this
+// module refuses and names `npm run supabase:types`.
 // The rls-matrix check still compares the merged file with a migrated database.
 
 const MIGRATIONS = "supabase/migrations";
@@ -93,6 +96,57 @@ function assertSharedMigrationsKept(root: string, base: string, commit: string, 
   }
 }
 
+const typeOf = (node: ts.Node | undefined, name: string) => node && ts.isTypeLiteralNode(node)
+  ? node.members.filter(ts.isPropertySignature).find((member) => (member.name as ts.StringLiteral).text === name)?.type : undefined;
+const columnsOf = (node: ts.Node | undefined) => node && ts.isTypeLiteralNode(node)
+  ? node.members.map((member) => member.getText().replace(/[;,]$/, "").replace(/\s+/g, " ")).sort().join("\n") : null;
+
+function publicSchema(body: string) {
+  const source = ts.createSourceFile(TYPE_FILE, body, ts.ScriptTarget.Latest, true);
+  const database = source.statements.filter(ts.isTypeAliasDeclaration).find((statement) => statement.name.text === "Database");
+  return typeOf(database?.type, "public");
+}
+
+/**
+ * The generator copies a table into other entries, where the side that did not change it keeps the former text: the
+ * columns of a function that returns its rows, and the relations between tables and views.
+ */
+function assertCopiesFollow(base: string, ours: string, theirs: string, merged: string) {
+  const views = (body: string) => typeOf(publicSchema(body), "Views")?.getText();
+  const relations = (body: string) => {
+    const tables = typeOf(publicSchema(body), "Tables");
+    return tables && ts.isTypeLiteralNode(tables)
+      ? tables.members.filter(ts.isPropertySignature).map((table) => typeOf(table.type, "Relationships")?.getText() ?? "").filter((text) => text !== "[]").join("\n") : "";
+  };
+  for (const [one, other] of [[ours, theirs], [theirs, ours]]) {
+    if (views(one) !== views(base) && relations(other) !== relations(base)) {
+      throw new Error(`one side changes a view and the other a relation between tables; ${REGENERATE}`);
+    }
+  }
+
+  const schema = publicSchema(merged);
+  const stale: string[] = [];
+  let compared = 0;
+  const visit = (node: ts.Node) => {
+    const table = typeOf(typeOf(node, "SetofOptions"), "to");
+    if (table) {
+      compared += 1;
+      const name = (table as ts.LiteralTypeNode).literal.getText().slice(1, -1);
+      const returned = typeOf(node, "Returns");
+      const row = typeOf(typeOf(typeOf(schema, "Tables"), name) ?? typeOf(typeOf(schema, "Views"), name), "Row");
+      if (columnsOf(returned && ts.isArrayTypeNode(returned) ? returned.elementType : returned) !== columnsOf(row)) stale.push(name);
+    }
+    ts.forEachChild(node, visit);
+  };
+  if (schema) visit(schema);
+  if (compared !== (merged.match(/\bSetofOptions\b/g) ?? []).length) {
+    throw new Error(`the generated types are written in a way this command does not know; ${REGENERATE}`);
+  }
+  if (stale.length > 0) {
+    throw new Error(`one side changes the columns of ${[...new Set(stale)].join(", ")}, which a function of the other side returns; ${REGENERATE}`);
+  }
+}
+
 function mergeTypesBodies(root: string, directory: string, ancestor: string, ours: string, theirs: string) {
   const base = databaseTypesBody(git(root, ["show", `${ancestor}:${TYPE_FILE}`], "Cannot read the types of the common ancestor"));
   const files = Object.entries({ ours, base, theirs }).map(([name, body]) => {
@@ -102,7 +156,9 @@ function mergeTypesBodies(root: string, directory: string, ancestor: string, our
   });
   const merged = runGit(root, ["merge-file", "-p", "--quiet", ...files]);
   if (merged.status !== 0) throw new Error(`both sides change the same generated types; ${REGENERATE}`);
-  return merged.stdout.toString("utf8");
+  const body = merged.stdout.toString("utf8");
+  assertCopiesFollow(base, ours, theirs, body);
+  return body;
 }
 
 function assertOnlyMergedInputs(root: string, ours: string, theirs: string) {

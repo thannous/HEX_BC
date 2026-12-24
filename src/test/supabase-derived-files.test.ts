@@ -4,7 +4,7 @@
 // 2. it accepts types that no text merge can give: both sides change the same lines, a side added a migration without
 //    regenerating its types, a migration changed since either side generated them, a side changed or deleted a
 //    migration both had when it generated them, even if it is restored since, both sides added a migration of the same
-//    name with different contents;
+//    name with different contents, one side changes an entry the generator copies into one of the other side;
 // 3. a refusal leaves something written, or a rename afterwards asks for a database again.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -56,6 +56,34 @@ function commit(root: string, message: string) {
 const types = (...tables: string[]) =>
   `export type Json = string;\n\nexport type Database = {\n${tables.map((name) => `  ${name}: { id: string };\n`).join("")}};\n`;
 
+/** The real layout, where a function that returns the rows of a table holds a copy of its columns. */
+function publicTypes({ lineColumns = ["id"], tables = "", views = "", functions = "" }: { lineColumns?: string[]; tables?: string; views?: string; functions?: string } = {}) {
+  return `export type Json = string;
+
+export type Database = {
+  public: {
+    Tables: {
+      "lines": {
+        Row: {
+          ${lineColumns.map((name) => `"${name}": string`).join("\n          ")}
+        }
+        Relationships: []
+      }${tables}
+    }
+    Views: {
+      "open_lines": { Row: { "id": string | null } }${views}
+    }
+    Functions: {
+      "count_lines": { Args: never; Returns: number }${functions}
+    }
+  }
+}
+`;
+}
+const readLines = (...columns: string[]) => `
+      "read_lines": { Args: never; Returns: {${columns.map((name) => ` "${name}": string`).join(",")} }[]
+        SetofOptions: { from: "*"; to: "lines"; isOneToOne: false; isSetofReturn: true } }`;
+
 /** One migration as a pull request delivers it; `body: null` forgets to regenerate the types. */
 function migrate(root: string, name: string, body: string | null) {
   write(root, `supabase/migrations/${name}`, `-- ${name}\nselect 1;\n`);
@@ -80,14 +108,14 @@ function restored(root: string) {
 }
 
 /** `feature` and `main` each add a migration, then `feature` merges `main` and stops on the conflict. */
-function mergedBranches({ ours = types("alpha", "beta", "gamma", "omega"), theirs = types("aardvark", "alpha", "beta", "omega"), theirName = THEIRS, onFeature, onMain }:
-  { ours?: string | null; theirs?: string; theirName?: string; onFeature?: (root: string) => void; onMain?: (root: string) => void } = {}) {
+function mergedBranches({ base = types("alpha", "beta", "omega"), ours = types("alpha", "beta", "gamma", "omega"), theirs = types("aardvark", "alpha", "beta", "omega"), theirName = THEIRS, onFeature, onMain }:
+  { base?: string; ours?: string | null; theirs?: string; theirName?: string; onFeature?: (root: string) => void; onMain?: (root: string) => void } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "supabase-sync-"));
   directories.push(root);
   git(root, "init", "-q", "--initial-branch=main");
   write(root, "supabase/config.toml", "[db.seed]\nenabled = false\n");
   write(root, `supabase/migrations/${TOMBSTONE}`, "");
-  migrate(root, EXISTING, types("alpha", "beta", "omega"));
+  migrate(root, EXISTING, base);
   git(root, "checkout", "-q", "-b", "feature");
   onFeature?.(root);
   migrate(root, OURS, ours);
@@ -160,7 +188,37 @@ describe("supabase:migrations:sync", () => {
     expect(verifiedDatabaseTypesBody(root)).toBe(types("aardvark", "abacus", "alpha", "beta", "gamma", "omega"));
   });
 
+  it("puts together a table and the function that returns it when one side changes both, and a view of the other side", () => {
+    const root = mergedBranches({
+      base: publicTypes({ functions: readLines("id") }),
+      ours: publicTypes({ lineColumns: ["id", "label"], functions: readLines("id", "label") }),
+      theirs: publicTypes({ views: `\n      "late_lines": { Row: { "id": string | null } }`, functions: readLines("id") }),
+    });
+    expect(sync(root)).toEqual({ status: 0, output: expect.stringContaining("newer than those merged") });
+  });
+
   it.each<{ name: string; root: () => string; expected: string }>([
+    {
+      name: "one side adds a column to a table that a new function of the other side returns",
+      root: () => mergedBranches({ base: publicTypes(), ours: publicTypes({ lineColumns: ["id", "label"] }), theirs: publicTypes({ functions: readLines("id") }) }),
+      expected: "one side changes the columns of lines, which a function of the other side returns",
+    },
+    {
+      name: "one side adds a view and the other a relation between tables",
+      root: () => mergedBranches({
+        base: publicTypes(),
+        ours: publicTypes({ tables: `\n      "sites": { Row: { "id": string }; Relationships: [{ referencedRelation: "lines" }] }` }),
+        theirs: publicTypes({ views: `\n      "late_lines": { Row: { "id": string | null } }` }),
+      }),
+      expected: "one side changes a view and the other a relation between tables",
+    },
+    {
+      name: "the generator writes the returned table in another way",
+      root: () => mergedBranches({
+        base: publicTypes(), ours: publicTypes({ lineColumns: ["id", "label"] }), theirs: publicTypes({ functions: readLines("id").replace(`to: "lines"`, `table: "lines"`) }),
+      }),
+      expected: "the generated types are written in a way this command does not know",
+    },
     {
       name: "the branch edited a shared migration, generated its types from it, then restored it",
       root: () => restored(mergedBranches({ onFeature: (root) => tamper(root, "create table public.edited ();\n") })),
