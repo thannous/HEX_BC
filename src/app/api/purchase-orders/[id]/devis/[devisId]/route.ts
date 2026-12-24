@@ -148,7 +148,7 @@ export async function DELETE(
     .eq("purchase_order_id", id);
 
   if (deleteError) {
-    return NextResponse.json({ error: deleteError.message }, { status: 400 });
+    return NextResponse.json({ error: "Impossible de supprimer le devis. Réessayez." }, { status: 400 });
   }
 
   return NextResponse.json({ success: true });

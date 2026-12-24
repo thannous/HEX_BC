@@ -90,7 +90,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     return NextResponse.json(
-      { error: error.message ?? "Unable to fetch audit logs." },
+      { error: "Impossible de lire le journal d’audit. Réessayez." },
       { status: 500 }
     );
   }

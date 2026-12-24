@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { requestCache } from "@/lib/http/route-request-scope";
 
+import { reportingFetch } from "@/lib/observability/database-failures";
 import type { Database } from "@/types/database";
 import { getSupabasePublicEnv, getSupabaseCookieOptions } from "@/lib/supabase/public-env";
 
@@ -12,6 +13,7 @@ const createCookieClient = requestCache(async (cookieMode?: "route") => {
   const { supabaseUrl, supabaseAnonKey } = getSupabasePublicEnv();
 
   return createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
+    global: { fetch: reportingFetch },
     cookieOptions: getSupabaseCookieOptions(),
     cookies: {
       getAll() {

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 
+import { reportUnexpectedError } from "@/lib/observability/unexpected-errors";
+
 export type HttpApiErrorLike = {
   status: number;
   code: string;
@@ -204,7 +206,7 @@ function resolveApiError<TError extends HttpApiErrorLike>(
     return options.mapZodError(error);
   }
 
-  console.error(options.unexpectedLogMessage, error);
+  reportUnexpectedError(error, options.unexpectedLogMessage);
   return options.createInternalError();
 }
 
