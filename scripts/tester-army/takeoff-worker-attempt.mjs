@@ -4,6 +4,8 @@ import { createInterface } from "node:readline";
 import { register } from "tsx/cjs/api";
 import { createClient } from "@supabase/supabase-js";
 
+import { agreeingControl, isControlPrompt } from "./takeoff-worker-control-answer.mjs";
+
 // Test-only worker entrypoint. The application keeps its Edge dispatch guard.
 // Invoke exactly one newly owned job; never scan a queue or seed its outcome.
 const [projectId, rawVersionId, jobId, prefix, mode = "success"] = process.argv.slice(2);
@@ -108,12 +110,17 @@ const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new
 // The job's local provider, controlled: the processor resolves it in place of the creator's ChatGPT plan, then claims
 // the job as this host and calls it like the plan.
 const providerSelection = { profileId: "army-worker-profile", model: "army-worker-model", reasoningEffort: null };
+let readItems = [];
+const answer = (options, data) => ({ data, tokenCount: 0, tokenUsage: { inputTokens: 0, reasoningTokens: 0, outputTokens: 0, totalTokens: 0 },
+  costCents: 0, durationMs: 1, model: options.context.model, promptVersion: options.context.promptVersion });
 const call = async (options) => {
   assert.equal(options.context.jobId, jobId);
   assert.equal(options.context.tenantId, tenantId);
   const current = await readJob();
   assert.equal(current.status, "processing");
   assert(current.processing_lease_token, "Real processing lease required before provider.");
+  if (isControlPrompt(options.prompt)) return answer(options, options.schema.parse(await agreeingControl(options.files.at(-1).data,
+    options.prompt, (_, index) => readItems[index].quantity)));
   const sourceProof = options.files?.map((file) => ({ mimeType: file.mimeType, bytes: Buffer.from(file.data, "base64").length,
     sha256: createHash("sha256").update(Buffer.from(file.data, "base64")).digest("hex") })) ?? [];
   assert(sourceProof.some((file) => file.mimeType === "application/pdf" && file.bytes > 100), "Real stored PDF must reach the provider boundary.");
@@ -140,8 +147,8 @@ const call = async (options) => {
     metadata: { level: current.level, prompt_version: options.context.promptVersion, file_type: "pdf", schema_version: "v1" },
     confidence: 0.95,
   });
-  return { data, tokenCount: 0, tokenUsage: { inputTokens: 0, reasoningTokens: 0, outputTokens: 0, totalTokens: 0 },
-    costCents: 0, durationMs: 1, model: options.context.model, promptVersion: options.context.promptVersion };
+  readItems = data.items;
+  return answer(options, data);
 };
 const resolveProvider = async (_supabase, job) => {
   assert.equal(job.id, jobId);

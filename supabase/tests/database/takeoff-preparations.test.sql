@@ -96,19 +96,22 @@ select set_config('request.jwt.claims','{"role":"authenticated","sub":"7d000000-
 set local role authenticated;
 select is((select count(*) from public.takeoff_preparations),1::bigint,'engineer reads only own project preparation');
 select is((select count(*) from public.takeoff_preparation_profiles),1::bigint,'tenant profiles are shared with members');
-select throws_ok($$select pg_temp.prep_insert_job(602,null)$$,'42501','TAKEOFF_PREPARATION_REQUIRED','direct client insert cannot bypass confirmation');
-select throws_ok($$select pg_temp.prep_insert_job(602,'{"readiness":{"can_launch":true}}')$$,'42501','TAKEOFF_PREPARATION_REQUIRED','forged readiness JSON is rejected');
+select throws_ok($$select pg_temp.prep_insert_job(602,null)$$,'55000','TAKEOFF_JOB_REQUEST_REQUIRED','a member registers no job outside a launch request');
 select throws_ok($$update public.takeoff_preparations set confirmed_snapshot='{}'$$,'42501',null,'clients cannot forge persisted confirmations');
+reset role;
+-- What a job must attest, whoever writes it: the server's role from here on, members having no direct insert left.
+set local role service_role;
+select throws_ok($$select pg_temp.prep_insert_job(602,'{"readiness":{"can_launch":true}}')$$,'42501','TAKEOFF_PREPARATION_REQUIRED','forged readiness JSON is rejected');
 reset role;
 
 update public.takeoff_preparations set revision=3,draft=pg_temp.prep_snapshot(3)->'preparation',confirmed_snapshot=pg_temp.prep_snapshot(3),
  confirmed_at='2026-10-29T00:00:00Z',confirmed_by=updated_by where project_id='7d000000-0000-4000-8000-000000000201';
-set local role authenticated;
+set local role service_role;
 select lives_ok($$select pg_temp.prep_insert_job(603,pg_temp.prep_snapshot(3))$$,'exact confirmed snapshot admits a new job');
 reset role;
 select is((select preparation_snapshot->'preparation_revision' from public.takeoff_jobs where id='7d000000-0000-4000-8000-000000000603'),'3'::jsonb,'job persists the reviewed revision');
 update public.takeoff_preparations set revision=4,confirmed_snapshot=null,confirmed_at=null,confirmed_by=null,draft='{"decision":"changed"}' where project_id='7d000000-0000-4000-8000-000000000201';
-set local role authenticated;
+set local role service_role;
 select throws_ok($$select pg_temp.prep_insert_job(604,pg_temp.prep_snapshot(3))$$,'42501','TAKEOFF_PREPARATION_REQUIRED','saving a new draft invalidates the old launch snapshot');
 reset role;
 select is((select preparation_snapshot->'preparation_revision' from public.takeoff_jobs where id='7d000000-0000-4000-8000-000000000603'),'3'::jsonb,'later draft changes preserve a running job snapshot');
@@ -116,7 +119,7 @@ select is((select preparation_snapshot->'preparation_revision' from public.takeo
 update public.takeoff_preparations set revision=5,draft=pg_temp.prep_snapshot(5,true,'7d000000-0000-4000-8000-000000000301')->'preparation',
  confirmed_snapshot=pg_temp.prep_snapshot(5,true,'7d000000-0000-4000-8000-000000000301'),confirmed_at='2026-10-29T00:00:00Z',confirmed_by=updated_by
  where project_id='7d000000-0000-4000-8000-000000000201';
-set local role authenticated;
+set local role service_role;
 select lives_ok($$select pg_temp.prep_insert_job(605,pg_temp.prep_snapshot(5,true,'7d000000-0000-4000-8000-000000000301'),true)$$,'confirmed plan sources match the selected plan set');
 select throws_ok($$select pg_temp.prep_insert_job(606,pg_temp.prep_snapshot(5,true,'7d000000-0000-4000-8000-000000000301'),true)$$,
  '23505',null,'different request IDs cannot duplicate the same prepared target receipt');
@@ -124,43 +127,45 @@ reset role;
 update public.takeoff_preparations set revision=6,draft=pg_temp.prep_snapshot(6,true,'7d000000-0000-4000-8000-000000000301')->'preparation',
  confirmed_snapshot=pg_temp.prep_snapshot(6,true,'7d000000-0000-4000-8000-000000000301'),confirmed_at='2026-10-29T00:00:00Z',confirmed_by=updated_by
  where project_id='7d000000-0000-4000-8000-000000000201';
-set local role authenticated;
+set local role service_role;
 select lives_ok($$select pg_temp.prep_insert_job(607,pg_temp.prep_snapshot(6,true,'7d000000-0000-4000-8000-000000000301'),true)$$,
  'a deliberately confirmed new revision can create another analysis for the same target');
 select throws_ok($$select pg_temp.prep_insert_job(606,pg_temp.prep_snapshot(6,true,'7d000000-0000-4000-8000-000000000301'),true,302)$$,
  '42501','TAKEOFF_PREPARATION_DESTINATION_MISMATCH','confirmation cannot launch into a different estimate version');
+reset role;
+set local role authenticated;
 select throws_ok($$select pg_temp.prep_insert_version_receipt(701,301,6,101,201,1)$$,'42501',null,
  'authenticated clients cannot forge a server-created version receipt');
 reset role;
 select is((select parent_version_id from public.estimate_versions where id='7d000000-0000-4000-8000-000000000302'),null::uuid,
  'a normal copy is independent of variant parent semantics');
 select pg_temp.prep_insert_version_receipt(702,302);
-set local role authenticated;
+set local role service_role;
 select throws_ok($$select pg_temp.prep_insert_job(608,pg_temp.prep_snapshot(6,true,'7d000000-0000-4000-8000-000000000301'),true,302)$$,
  '42501','TAKEOFF_PREPARATION_DESTINATION_MISMATCH','a receipt for another source version does not authorize the copy');
 reset role;
 select pg_temp.prep_insert_version_receipt(703,301,6,102);
-set local role authenticated;
+set local role service_role;
 select throws_ok($$select pg_temp.prep_insert_job(608,pg_temp.prep_snapshot(6,true,'7d000000-0000-4000-8000-000000000301'),true,302)$$,
  '42501','TAKEOFF_PREPARATION_DESTINATION_MISMATCH','a receipt from another tenant does not authorize the copy');
 reset role;
 select pg_temp.prep_insert_version_receipt(704,301,5);
-set local role authenticated;
+set local role service_role;
 select throws_ok($$select pg_temp.prep_insert_job(608,pg_temp.prep_snapshot(6,true,'7d000000-0000-4000-8000-000000000301'),true,302)$$,
  '42501','TAKEOFF_PREPARATION_DESTINATION_MISMATCH','a receipt from an older preparation revision does not authorize the copy');
 reset role;
 select pg_temp.prep_insert_version_receipt(705,301,6,101,202);
-set local role authenticated;
+set local role service_role;
 select throws_ok($$select pg_temp.prep_insert_job(608,pg_temp.prep_snapshot(6,true,'7d000000-0000-4000-8000-000000000301'),true,302)$$,
  '42501','TAKEOFF_PREPARATION_DESTINATION_MISMATCH','a receipt from another project does not authorize the copy');
 reset role;
 select pg_temp.prep_insert_version_receipt(706);
-set local role authenticated;
+set local role service_role;
 select lives_ok($$select pg_temp.prep_insert_job(608,pg_temp.prep_snapshot(6,true,'7d000000-0000-4000-8000-000000000301'),true,302)$$,
  'a normal copy with a valid trusted receipt admits its prepared analysis');
 reset role;
 update public.plan_files set page_count=2 where id='7d000000-0000-4000-8000-000000000501';
-set local role authenticated;
+set local role service_role;
 select throws_ok($$select pg_temp.prep_insert_job(606,(select confirmed_snapshot from public.takeoff_preparations where project_id='7d000000-0000-4000-8000-000000000201'),true)$$,
  '42501','TAKEOFF_PREPARATION_SOURCE_STALE','source metadata changes invalidate launch under the database lock');
 reset role;
@@ -169,7 +174,7 @@ select throws_ok($$update public.takeoff_preparations set revision=7,confirmed_s
  '42501','TAKEOFF_PREPARATION_WRITE_FORBIDDEN','server writes recheck a revoked operator role');
 set local role authenticated;
 select is((select count(*) from public.takeoff_preparations),1::bigint,'a downgraded owner retains read access');
-select throws_ok($$select pg_temp.prep_insert_job(606,null)$$,'42501',null,'a downgraded owner cannot launch');
+select throws_ok($$select pg_temp.prep_insert_job(606,null)$$,'55000','TAKEOFF_JOB_REQUEST_REQUIRED','a downgraded owner cannot launch');
 reset role;
 
 select set_config('request.jwt.claim.sub','7d000000-0000-4000-8000-000000000003',true);

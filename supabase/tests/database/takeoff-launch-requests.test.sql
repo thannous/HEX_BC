@@ -1,5 +1,5 @@
--- Lot 2, M4 (20261121170448_takeoff_launch_requests.sql): the launch requests of a takeoff. Nothing is written before
--- the owner's activation; one automatic start per affaire, paid by the member who confirmed the brief when they may
+-- Lot 2, M4 (20261121170448_takeoff_launch_requests.sql): the launch requests of a takeoff. One
+-- automatic start per affaire, paid by the member who confirmed the brief when they may
 -- launch, otherwise waiting for an operator's explicit gesture; an admission seals the request and inserts its job with
 -- both creation records in one commit; the recorded end of its job closes it with one notice. All values are fictional.
 begin;
@@ -61,39 +61,29 @@ insert into public.affaire_intake_uploads (id, project_id, created_by, status) v
   (pg_temp.f(32), pg_temp.f(22), pg_temp.f(1), 'ready');
 insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by) values
   (pg_temp.f(35), pg_temp.f(20), pg_temp.f(30), 'a_confirmer', 'Résumé fictif', 'Objet fictif', null, null),
-  (pg_temp.f(36), pg_temp.f(21), pg_temp.f(31), 'a_confirmer', 'Résumé fictif', 'Objet fictif', null, null),
-  (pg_temp.f(37), pg_temp.f(22), pg_temp.f(32), 'confirme', 'Résumé fictif', 'Objet fictif', now() - interval '1 day', pg_temp.f(1));
+  (pg_temp.f(36), pg_temp.f(21), pg_temp.f(31), 'a_confirmer', 'Résumé fictif', 'Objet fictif', null, null);
+-- Confirmed before the activation, when a confirmation reserved nothing: its insertion fires no trigger.
+set local session_replication_role = replica;
+insert into public.affaire_briefs (id, tenant_id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by) values
+  (pg_temp.f(37), pg_temp.f(10), pg_temp.f(22), pg_temp.f(32), 'confirme', 'Résumé fictif', 'Objet fictif', '2026-11-20T00:00:00Z', pg_temp.f(1));
+set local session_replication_role = origin;
 insert into public.plan_sets (id, tenant_id, project_id, name) values
   (pg_temp.f(40), pg_temp.f(10), pg_temp.f(20), 'Plans du dossier'),
   (pg_temp.f(41), pg_temp.f(10), pg_temp.f(21), 'Plans du dossier du lecteur');
 
--- 1. Before activation: no write touches another table, no mandate, no claim, no command.
 insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count) values
   (pg_temp.f(50), pg_temp.f(10), pg_temp.f(40), 'plan-rdc.pdf',
     concat_ws('/', pg_temp.f(10), pg_temp.f(40), pg_temp.f(50), 'plan-rdc.pdf'), 'application/pdf', 8, 1),
   (pg_temp.f(51), pg_temp.f(10), pg_temp.f(41), 'plan-etage.pdf',
     concat_ws('/', pg_temp.f(10), pg_temp.f(41), pg_temp.f(51), 'plan-etage.pdf'), 'application/pdf', 8, 1);
-update public.affaire_briefs set status = 'confirme', confirmed_at = now(), confirmed_by = pg_temp.f(1) where id = pg_temp.f(35);
-select is((select count(*)::integer from private.takeoff_launch_marks), 0, 'before activation a dossier write records nothing');
-select is((select count(*)::integer from pg_temp.confirm(20, 1) where request_id is not null), 0,
-  'before activation a confirmation reserves no request');
-select is((select count(*)::integer from public.takeoff_launch_requests), 0, 'no request exists');
-select is((select count(*)::integer from public.claim_takeoff_launch_evaluations(pg_temp.host(), gen_random_uuid())), 0,
-  'before activation a Mac claims nothing');
-select throws_ok($$select * from public.launch_manual_takeoff_request(pg_temp.f(10), pg_temp.f(20), pg_temp.f(1), gen_random_uuid(),
-  'reread_plans', gen_random_uuid(), pg_temp.host(), pg_temp.selection(), '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, pg_temp.f(40), 1)$$,
-  '55000', 'TAKEOFF_LAUNCH_INACTIVE', 'before activation a command is refused');
 
--- 2. The owner activates the automatic start and the notices.
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
-update public.affaire_briefs set status = 'a_confirmer', confirmed_at = null, confirmed_by = null where id = pg_temp.f(35);
+-- 1. The confirmation and its automatic request.
 create temp table seen_brief as select updated_at from public.affaire_briefs where id = pg_temp.f(35);
 select results_eq($$select state, reason_code, payer_id from pg_temp.confirm(20, 1)$$,
   $$values ('evaluating'::text, null::text, pg_temp.f(1))$$, 'the confirmer who may launch pays, on the Mac of the gesture');
 -- One mark per transaction and affaire (this file runs in one transaction): its reopening and confirmation mark it once.
 select ok((select count(*) from private.takeoff_launch_marks where project_id = pg_temp.f(20) and cause = 'brief') >= 1,
-  'after activation a change of the brief records the need of an evaluation');
+  'a change of the brief records the need of an evaluation');
 
 -- The member who did not win the brief's confirmation never pays (a director, who may confirm the affaire).
 select results_eq($$select outcome, request_id from public.confirm_affaire_brief_takeoff(pg_temp.f(10), pg_temp.f(20), pg_temp.f(3),
@@ -132,7 +122,7 @@ select results_eq($$select state, payer_id from pg_temp.take_on(21, 1)$$, $$valu
 select is((select payer_id from public.takeoff_launch_requests where project_id = pg_temp.f(21)), pg_temp.f(1),
   'who took it on pays and receives its end');
 
--- 3. RLS: readers of the affaire see the state, never the host, the selection or the manifest; nobody writes directly.
+-- 2. RLS: readers of the affaire see the state, never the host, the selection or the manifest; nobody writes directly.
 create function pg_temp.sign_in(n integer) returns void language sql as $$
   select set_config('request.jwt.claim.sub', pg_temp.f(n)::text, true);
   select set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', pg_temp.f(n))::text, true);
@@ -166,7 +156,7 @@ select throws_ok($$delete from public.takeoff_launch_requests$$, '42501', 'TAKEO
   'nor deletes one');
 reset role;
 
--- 4. The Mac of the mandate claims and evaluates; a stale position aborts the admission.
+-- 3. The Mac of the mandate claims and evaluates; a stale position aborts the admission.
 create temp table claimed as select * from public.claim_takeoff_launch_evaluations(pg_temp.host(), pg_temp.f(90));
 select is((select count(*)::integer from claimed), 2, 'the Mac claims the two requests that wait for their evaluation');
 select is((select count(*)::integer from public.claim_takeoff_launch_evaluations(pg_temp.host(), pg_temp.f(91))), 0,
@@ -286,7 +276,7 @@ select is(pg_temp.admission_after_plan(false),array['admitted',null,'1'],
 select is(pg_temp.admission_after_plan(true),array['blocked','BRIEF_NOT_CONFIRMED','0','BRIEF_NOT_CONFIRMED','0','admitted','1'],
   'after activation no job is admitted until a new publication and a separate confirmation');
 
--- 5. The admission: the request sealed, its job and both creation records in one commit.
+-- 4. The admission: the request sealed, its job and both creation records in one commit.
 delete from claimed;
 insert into claimed select * from public.claim_takeoff_launch_evaluations(pg_temp.host(), pg_temp.f(92));
 select results_eq($$select outcome, job_id from public.admit_takeoff_launch_request(pg_temp.request(20), pg_temp.f(92),
@@ -303,7 +293,7 @@ select is((select after_data #>> '{metadata,launch_request_id}' from public.audi
   and record_id = pg_temp.f(60)), pg_temp.request(20)::text, 'the job''s creation record names its request');
 select is((select count(*)::integer from public.audit_logs where action = 'takeoff.request.admitted'
   and record_id = pg_temp.request(20)), 1, 'the request''s admission is recorded');
--- Migration A (20261121231238_takeoff_plan_dispatcher.sql), not activated: a grouped admission records exactly what lot 2 does.
+-- A grouped admission records what it did before one analysis per plan (20261121231238_takeoff_plan_dispatcher.sql).
 select is((select after_data -> 'metadata' ? 'format_version' from public.audit_logs where action = 'takeoff.request.admitted'
   and record_id = pg_temp.request(20)), false, 'its admission record is the one lot 2 writes');
 select results_eq($$select outcome, job_id from public.admit_takeoff_launch_request(pg_temp.request(20), pg_temp.f(92), 0,
@@ -323,7 +313,7 @@ select results_eq($$select state, payer_id from public.takeoff_launch_requests w
 select is((select count(*)::integer from public.claim_takeoff_launch_evaluations(pg_temp.host(), pg_temp.f(93))
   where request_id = pg_temp.request(20)), 0, 'an admitted request is never evaluated again');
 
--- 6. One admitted request per affaire: a command meanwhile returns the running one.
+-- 5. One admitted request per affaire: a command meanwhile returns the running one.
 select results_eq($$select outcome, request_id, job_id from public.launch_manual_takeoff_request(pg_temp.f(10), pg_temp.f(20), pg_temp.f(1),
   pg_temp.f(70), 'reread_plans', pg_temp.f(60), pg_temp.host(), pg_temp.selection(), pg_temp.manifest(), pg_temp.snapshot(), pg_temp.job(62), pg_temp.f(40), 1)$$,
   $$values ('already_running'::text, pg_temp.request(20), pg_temp.f(60))$$, 'a relaunch while the analysis runs returns it');
@@ -334,19 +324,18 @@ select results_eq($$select answer, request_id, job_id from private.takeoff_launc
   $$values ('already_running'::text, pg_temp.request(20), pg_temp.f(60))$$, 'its receipt names the analysis it found running');
 select is((select count(*)::integer from public.takeoff_jobs where project_id = pg_temp.f(20)), 1, 'no job either');
 
--- 7. The end of its job closes the request and publishes its one notice; the job publishes none of its own.
+-- 6. The end of its job closes the request and publishes its one notice; the job publishes none of its own.
 select is((select count(*)::integer from public.claim_observed_local_takeoff_job(pg_temp.f(60), pg_temp.f(10), pg_temp.host(),
   now(), pg_temp.f(95), now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0)), 1, 'the Mac claims the job');
--- Before the owner's activation of one analysis per plan (20261121231238_takeoff_plan_dispatcher.sql), a call of this
--- grouped analysis is checked against its request's balance as before and reserves nothing: nothing new is written.
+-- A call of this grouped analysis is reserved on its request's balance before it is sent, as a plan's is.
 select results_eq($$select outcome, reason from public.reserve_takeoff_launch_call(pg_temp.f(60), pg_temp.f(95), 'C:0', 'pdf', 30000)$$,
-  $$values ('unreserved'::text, null::text)$$, 'before one analysis per plan is active, a call is checked and not reserved');
-select is((select count(*)::integer from private.takeoff_launch_usage where job_id = pg_temp.f(60)), 0, 'no ledger row is written for it');
+  $$values ('reserved'::text, null::text)$$, 'a call is reserved before it is sent');
+select is((select state from private.takeoff_launch_usage where job_id = pg_temp.f(60)), 'reserved', 'its ledger row is written');
 -- Its reading answered in one call of 1200 tokens, recorded by the worker under its lease and counted on the request.
 select results_eq($$select remaining_tokens from public.record_takeoff_launch_usage(pg_temp.f(60), pg_temp.f(95), 'C:0', 1200, 0)$$,
   $$values (398800::bigint)$$, 'the call is recorded and the request has the rest of its budget');
-select results_eq($$select tokens, state, settled_at, reserved_at from private.takeoff_launch_usage where job_id = pg_temp.f(60)$$,
-  $$values (1200::bigint, 'observed'::text, null::timestamptz, null::timestamptz)$$, 'its row is the one lot 2 writes');
+select results_eq($$select tokens, state, settled_at is not null, reserved_at is not null from private.takeoff_launch_usage
+    where job_id = pg_temp.f(60)$$, $$values (1200::bigint, 'observed'::text, true, true)$$, 'the same row is settled with what was observed');
 select isnt(public.finalize_local_takeoff_result(pg_temp.f(60), pg_temp.f(10), pg_temp.f(95), clock_timestamp(), 'fixture', 'fixture',
   '{"extracted_json": {"items": []}, "warnings": [], "tables": [], "provider_meta": {}, "token_count": 1200, "cost_cents": 0,
     "run_metrics": [{"level": "C", "provider": "chatgpt", "model": "fixture", "chunk_index": 0, "chunk_start_page": 1,
@@ -366,7 +355,7 @@ select results_eq($$select subject_kind, request_id, job_id, recipient_user_id, 
 select is((select id from public.takeoff_completion_notifications where request_id = pg_temp.request(20)),
   (select completion_event_id from public.takeoff_launch_requests where id = pg_temp.request(20)), 'its event is the request''s');
 
--- 8. An explicit relaunch: a new manual request, on the clicker's subscription, with its predecessor; its key survives a
+-- 7. An explicit relaunch: a new manual request, on the clicker's subscription, with its predecessor; its key survives a
 -- double click and refuses other content.
 select results_eq($$select outcome, job_id from public.launch_manual_takeoff_request(pg_temp.f(10), pg_temp.f(20), pg_temp.f(1),
   pg_temp.f(71), 'reread_plans', pg_temp.f(60), pg_temp.host(), pg_temp.selection(), pg_temp.manifest(), pg_temp.snapshot(), pg_temp.job(63), pg_temp.f(40), 1)$$,
@@ -386,7 +375,7 @@ select throws_ok($$select * from public.launch_manual_takeoff_request(pg_temp.f(
   '23505', 'TAKEOFF_LAUNCH_INTENT_CONFLICT', 'the same key with other content (a first analysis, without predecessor) is a conflict');
 select is((select count(*)::integer from public.takeoff_jobs where project_id = pg_temp.f(20)), 2, 'two jobs in all: the first and the relaunch');
 
--- 9. The admission and its records roll back together: a payer over the admission limit is blocked, visibly.
+-- 8. The admission and its records roll back together: a payer over the admission limit is blocked, visibly.
 select results_eq($$select outcome from public.launch_manual_takeoff_request(pg_temp.f(10), pg_temp.f(20), pg_temp.f(1),
   pg_temp.f(72), 'reread_plans', pg_temp.f(60), pg_temp.host(), pg_temp.selection(), pg_temp.manifest(), pg_temp.snapshot(), pg_temp.job(65), pg_temp.f(40), 1)$$,
   $$values ('already_running'::text)$$, 'the relaunch still runs');
@@ -413,7 +402,7 @@ select is((select count(*)::integer from public.audit_logs where record_id in (p
 select results_eq($$select state, reason_code, admitted_at, manifest from public.takeoff_launch_requests where id = pg_temp.request(21)$$,
   $$values ('blocked'::text, 'ADMISSION_LIMIT'::text, null::timestamptz, null::jsonb)$$, 'the request is visibly blocked, unsealed');
 
--- 10. A payer who lost the right to launch before the admission is blocked.
+-- 9. A payer who lost the right to launch before the admission is blocked.
 update public.tenant_memberships set role = 'director' where user_id = pg_temp.f(1) and tenant_id = pg_temp.f(10);
 update public.takeoff_launch_requests set evaluated_at = now() - interval '1 hour', evaluation_lease_token = null,
   evaluation_lease_expires_at = null where id = pg_temp.request(21);
@@ -424,7 +413,7 @@ select results_eq($$select outcome, reason_code from public.admit_takeoff_launch
   $$values ('blocked'::text, 'PAYER_NOT_ELIGIBLE'::text)$$, 'a payer demoted before the admission pays nothing');
 update public.tenant_memberships set role = 'engineer' where user_id = pg_temp.f(1) and tenant_id = pg_temp.f(10);
 
--- 11. A job of a request that nobody takes ends as never started (the recovery closes it so), and its request with it.
+-- 10. A job of a request that nobody takes ends as never started (the recovery closes it so), and its request with it.
 select set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claims', '', true);
 delete from public.takeoff_job_admissions where tenant_id = pg_temp.f(10) and job_id not in (select id from public.takeoff_jobs);
 insert into public.estimate_projects (id, tenant_id, user_id, name) values
@@ -516,7 +505,7 @@ select throws_ok($$select * from public.take_on_takeoff_launch_request(pg_temp.f
 select is(public.takeoff_launch_request_awaits_mac((select id from public.takeoff_launch_requests where project_id = pg_temp.f(24))), true,
   'a request taken on waits for the Mac of its mandate (the page tells when that Mac stays silent)');
 
--- 12. Deleting an affaire removes its requests, their jobs and notices, also through the service role (its intake events
+-- 11. Deleting an affaire removes its requests, their jobs and notices, also through the service role (its intake events
 -- go only with the controlled deletion of the application, 20260801153247).
 select set_config('app.bulk_delete_draft_affaires', 'on', true);
 set local role service_role;
@@ -532,7 +521,7 @@ select lives_ok($$delete from public.estimate_projects where id = pg_temp.f(21)$
 reset role;
 select is((select count(*)::integer from public.takeoff_jobs where id = pg_temp.f(69)), 0, 'the running job is gone with its affaire');
 
--- 13. Every takeoff action the application writes passes the audit check.
+-- 12. Every takeoff action the application writes passes the audit check.
 select lives_ok(format($$insert into public.audit_logs (tenant_id, user_id, table_name, record_id, action, after_data)
   values (%L, %L, 'takeoff_jobs', gen_random_uuid(), %L, '{}'::jsonb)$$, pg_temp.f(10), pg_temp.f(1), action),
   format('the audit check accepts %s', action))

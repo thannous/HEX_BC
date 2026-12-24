@@ -1348,26 +1348,33 @@ async function assertAuthenticatedTakeoffWorkflow() {
     }
   };
   const jobId = randomUUID();
-  const { data: insertedJob, error: insertJobError } = await engineerClient
+  const pendingJob = {
+    id: jobId,
+    tenant_id: seedContext.tenantId,
+    estimate_version_id: seedContext.versionId,
+    level: "A",
+    status: "pending",
+    processing_strategy: "sync",
+    source_file_path: `${seedContext.tenantId}/${jobId}/rls-fixture.csv`,
+    prompt_version: "rls-e2e-v1",
+    created_by: users.engineer.userId,
+    preparation_snapshot: preparationSnapshot,
+  };
+  // A member's analysis comes only from a launch request: even a job attesting its confirmed preparation is refused.
+  const { error: memberInsertError } = await engineerClient
     .from("takeoff_jobs")
-    .insert({
-      id: jobId,
-      tenant_id: seedContext.tenantId,
-      estimate_version_id: seedContext.versionId,
-      level: "A",
-      status: "pending",
-      processing_strategy: "sync",
-      source_file_path: `${seedContext.tenantId}/${jobId}/rls-fixture.csv`,
-      prompt_version: "rls-e2e-v1",
-      created_by: users.engineer.userId,
-      preparation_snapshot: preparationSnapshot,
-    })
-    .select("id, status")
-    .single();
-  await assertNoError("authenticated INSERT takeoff job", insertJobError);
-  if (insertedJob?.id !== jobId || insertedJob.status !== "pending") {
-    throw new Error("Authenticated takeoff job INSERT did not return the pending job");
+    .insert(pendingJob);
+  if (
+    memberInsertError?.code !== "55000" ||
+    memberInsertError.message !== "TAKEOFF_JOB_REQUEST_REQUIRED"
+  ) {
+    trackRow("takeoff_jobs", jobId);
+    throw new Error(
+      `Authenticated takeoff job INSERT outside a launch request must be denied [${memberInsertError?.code ?? "no-code"}]`
+    );
   }
+  const { error: insertJobError } = await serviceAdmin.from("takeoff_jobs").insert(pendingJob);
+  await assertNoError("seed pending takeoff job", insertJobError);
   trackRow("takeoff_jobs", jobId);
 
   // Audit events drive both correction metrics and override authorization.
@@ -1398,69 +1405,6 @@ async function assertAuthenticatedTakeoffWorkflow() {
     }
   }
 
-  const invalidInitialJobId = randomUUID();
-  const { error: invalidInitialJobError } = await engineerClient
-    .from("takeoff_jobs")
-    .insert({
-      id: invalidInitialJobId,
-      tenant_id: seedContext.tenantId,
-      estimate_version_id: seedContext.versionId,
-      level: "A",
-      status: "applied",
-      processing_strategy: "sync",
-      source_file_path: `${seedContext.tenantId}/${invalidInitialJobId}/rls-fixture.csv`,
-      prompt_version: "rls-e2e-v1",
-      created_by: users.engineer.userId,
-    });
-  if (invalidInitialJobError?.code !== "42501") {
-    trackRow("takeoff_jobs", invalidInitialJobId);
-    throw new Error(
-      `Authenticated takeoff job accepted a forged initial state [${invalidInitialJobError?.code ?? "no-code"}]`
-    );
-  }
-
-  const forgedSourceJobId = randomUUID();
-  const { error: forgedSourceError } = await engineerClient
-    .from("takeoff_jobs")
-    .insert({
-      id: forgedSourceJobId,
-      tenant_id: seedContext.tenantId,
-      estimate_version_id: seedContext.versionId,
-      level: "A",
-      status: "pending",
-      processing_strategy: "sync",
-      source_file_path: `${seedContext.tenantId}/${jobId}/foreign-job.csv`,
-      prompt_version: "rls-e2e-v1",
-      created_by: users.engineer.userId,
-    });
-  if (forgedSourceError?.code !== "42501") {
-    trackRow("takeoff_jobs", forgedSourceJobId);
-    throw new Error(
-      `Authenticated takeoff job reused another job's source path [${forgedSourceError?.code ?? "no-code"}]`
-    );
-  }
-
-  const forgedTenantJobId = randomUUID();
-  const { error: forgedTenantError } = await engineerClient
-    .from("takeoff_jobs")
-    .insert({
-      id: forgedTenantJobId,
-      tenant_id: seedContext.isolatedTenantId,
-      estimate_version_id: seedContext.versionId,
-      level: "A",
-      status: "pending",
-      processing_strategy: "sync",
-      source_file_path: `${seedContext.isolatedTenantId}/${forgedTenantJobId}/rls-fixture.csv`,
-      prompt_version: "rls-e2e-v1",
-      created_by: users.engineer.userId,
-    });
-  if (forgedTenantError?.code !== "42501") {
-    trackRow("takeoff_jobs", forgedTenantJobId);
-    throw new Error(
-      `Authenticated takeoff job accepted a forged tenant [${forgedTenantError?.code ?? "no-code"}]`
-    );
-  }
-
   const viewerProjectId = randomUUID();
   const viewerVersionId = randomUUID();
   const { error: viewerProjectError } = await serviceAdmin
@@ -1482,27 +1426,6 @@ async function assertAuthenticatedTakeoffWorkflow() {
     title: nextSuffix("viewer-takeoff-version"),
   }]);
   trackRow("estimate_versions", viewerVersionId);
-
-  const viewerJobId = randomUUID();
-  const { error: viewerJobError } = await asAnyClient(users.viewer.client)
-    .from("takeoff_jobs")
-    .insert({
-      id: viewerJobId,
-      tenant_id: seedContext.tenantId,
-      estimate_version_id: viewerVersionId,
-      level: "A",
-      status: "pending",
-      processing_strategy: "sync",
-      source_file_path: `${seedContext.tenantId}/${viewerJobId}/rls-fixture.csv`,
-      prompt_version: "rls-e2e-v1",
-      created_by: users.viewer.userId,
-    });
-  if (viewerJobError?.code !== "42501") {
-    trackRow("takeoff_jobs", viewerJobId);
-    throw new Error(
-      `Viewer-owner takeoff INSERT must be denied [${viewerJobError?.code ?? "no-code"}]`
-    );
-  }
 
   const viewerCompletedJobId = await seedBoundaryJob({
     estimate_version_id: viewerVersionId,
@@ -1726,7 +1649,7 @@ async function assertAuthenticatedTakeoffWorkflow() {
   }
 
   const crossProjectPlanJobId = randomUUID();
-  const { error: crossProjectPlanJobError } = await engineerClient
+  const { error: crossProjectPlanJobError } = await serviceAdmin
     .from("takeoff_jobs")
     .insert({
       id: crossProjectPlanJobId,
@@ -1742,12 +1665,12 @@ async function assertAuthenticatedTakeoffWorkflow() {
   if (crossProjectPlanJobError?.code !== "42501") {
     trackRow("takeoff_jobs", crossProjectPlanJobId);
     throw new Error(
-      `Authenticated takeoff job crossed project plan-set scope [${crossProjectPlanJobError?.code ?? "no-code"}]`
+      `Takeoff job crossed project plan-set scope [${crossProjectPlanJobError?.code ?? "no-code"}]`
     );
   }
 
   const sameProjectPlanJobId = randomUUID();
-  const { error: sameProjectPlanJobError } = await engineerClient
+  const { error: sameProjectPlanJobError } = await serviceAdmin
     .from("takeoff_jobs")
     .insert({
       id: sameProjectPlanJobId,
@@ -2242,7 +2165,7 @@ async function assertAuthenticatedTakeoffWorkflow() {
 
   const rollbackJobId = randomUUID();
   preparationSnapshot = await seedPreparation([uploadSource]);
-  const { error: rollbackInsertError } = await engineerClient
+  const { error: rollbackInsertError } = await serviceAdmin
     .from("takeoff_jobs")
     .insert({
       id: rollbackJobId,
@@ -2327,12 +2250,12 @@ async function assertAuthenticatedTakeoffWorkflow() {
     await assertNoError("release active batch fixture", error);
   }
 
-  // Each deleted job still consumes its rolling admission. Otherwise a client
-  // could create, delete, and recreate jobs indefinitely within one day.
+  // Each deleted job still consumes its rolling admission. Otherwise jobs
+  // could be created, deleted and recreated indefinitely within one day.
   let admissionRejected = false;
   for (let attempt = 0; attempt < 11; attempt += 1) {
     const budgetJobId = randomUUID();
-    const { error: budgetInsertError } = await engineerClient
+    const { error: budgetInsertError } = await serviceAdmin
       .from("takeoff_jobs")
       .insert({
         id: budgetJobId,

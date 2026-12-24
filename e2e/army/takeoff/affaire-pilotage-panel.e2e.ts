@@ -918,10 +918,10 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     expect(copy.status()).toBe(201);
     const bookmark = `/dashboard/estimates/${versionId}/takeoff/new?plan_set_id=${planSetId}`;
     await page.goto(bookmark);
-    await expect(page.browser).toHaveURL(`/dashboard/affaires/${projectId}/takeoff?launch=1&version=${versionId}&launchPlanSet=${planSetId}`);
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByLabel("Jeu de plans à analyser")).toHaveValue(planSetId);
-    await expect(dialog.getByLabel("Version cible")).toHaveValue(versionId);
+    // The old bookmark of a version leads to the affaire's options, on its plan set: the launch names no version.
+    await expect(page.browser).toHaveURL(`/dashboard/affaires/${projectId}?view=takeoff&metreOptions=1&launchPlanSet=${planSetId}#metre`);
+    await expect(preparation.getByLabel("Jeu de plans à analyser")).toHaveValue(planSetId);
+    await expect(preparation.getByLabel("Version cible")).toHaveCount(0);
     await page.goto(`/dashboard/affaires/${projectId}/plans`);
     await expect(page.getByRole("heading", { name: "Plans de la première version", exact: true })).toBeVisible();
   });

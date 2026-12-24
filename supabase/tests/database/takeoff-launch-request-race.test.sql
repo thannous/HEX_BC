@@ -52,8 +52,6 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default)
 select m.tenant_id, member.id, 'admin', true from public.tenant_memberships m
 cross join (values ('d4900000-0000-4000-8000-000000000002'::uuid), ('d4900000-0000-4000-8000-000000000003'::uuid)) as member(id)
 where m.user_id = 'd4900000-0000-4000-8000-000000000001' and m.is_default;
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 hour');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 hour');
 update public.feature_flags set enabled = true where flag_key = 'TAKEOFF_MODULE_ENABLED' and tenant_id = (select m.tenant_id
   from public.tenant_memberships m where m.user_id = 'd4900000-0000-4000-8000-000000000001' and m.is_default);
 insert into public.estimate_projects (id, tenant_id, user_id, name, is_archived)
@@ -115,7 +113,7 @@ from public.tenant_memberships m cross join generate_series(5, 7) as n
 where m.user_id = 'd4900000-0000-4000-8000-000000000001' and m.is_default;
 set local session_replication_role = origin;
 commit;
-$setup$), 'COMMIT', 'affaires whose briefs wait for their confirmation after activation, with one plan each');
+$setup$), 'COMMIT', 'affaires whose briefs wait for their confirmation, with one plan each');
 
 create temp table race_pids(label text primary key, pid integer);
 insert into race_pids
@@ -603,7 +601,6 @@ select extensions.dblink_exec('race_setup',format($setup$
   update public.affaire_briefs set status='a_confirmer',confirmed_by=null,confirmed_at=null where project_id=%1$L;
   update public.plan_sets set name='Plans import' where id=%2$L;
   insert into public.plan_sets(id,project_id,tenant_id,name) values(%3$L,%1$L,%4$L,'Archives');
-  insert into private.takeoff_plan_dispatch_activation(active_from) values(now()-interval '1 hour');
   insert into storage.objects(bucket_id,name,metadata,version)
     select 'plan-files',file_path,jsonb_build_object('size',file_size_bytes),gen_random_uuid()::text from public.plan_files where id=%5$L;
   commit;
@@ -665,11 +662,10 @@ select is((select outcome from extensions.dblink('race_b',(select body from scop
   'the same lease and payload admit the selected plan once its set is current again');
 select extensions.dblink_exec('race_setup',format($clean$begin;
   set local storage.allow_delete_query='true';
-  delete from storage.objects where bucket_id='plan-files' and name=%L;
-  delete from private.takeoff_plan_dispatch_activation; commit;$clean$,
+  delete from storage.objects where bucket_id='plan-files' and name=%L; commit;$clean$,
   (select file_path from public.plan_files where id=pg_temp.fx(195))));
 
--- Clean the committed synthetic fixtures and the cut-offs.
+-- Clean the committed synthetic fixtures.
 select is(extensions.dblink_exec('race_setup', $cleanup$
 begin;
 set local session_replication_role = replica;
@@ -698,13 +694,10 @@ begin
   end loop;
 end
 $clean$;
-delete from private.takeoff_launch_activation;
-delete from private.takeoff_completion_activation;
 delete from public.profiles where id::text like 'd4900000-0000-4000-8000-00000000000_';
 delete from auth.users where id::text like 'd4900000-0000-4000-8000-00000000000_';
 commit;
-$cleanup$), 'COMMIT', 'synthetic fixtures and the cut-offs cleaned');
-select is((select count(*)::integer from private.takeoff_launch_activation), 0, 'the database is left without a cut-off');
+$cleanup$), 'COMMIT', 'synthetic fixtures cleaned');
 select is(extensions.dblink_disconnect(session.name), 'OK', format('%s disconnected', session.name))
 from (values ('race_setup'), ('race_writer'), ('race_a'), ('race_b')) as session(name);
 select * from finish();

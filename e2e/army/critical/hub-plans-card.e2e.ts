@@ -9,7 +9,7 @@ import { PDFDocument } from "pdf-lib";
 import { localTakeoffFixture } from "../takeoff/fixtures";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence } from "./fixtures";
 import { createPlanSet, duplicateHubVersion, requireLocalPlansBackend, uploadPlansUnderNames, uploadSamplePlan } from "./plans-support";
-import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
+import { expectLaunchWithoutVersion, fillTakeoffPreparation, openPreparationStep, openScopeFilters, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-plans"], timeout: 180_000 };
 
@@ -36,7 +36,7 @@ armyTest("HUB-VUES accepte le repérage sans pointer de cote et le retrouve à l
 
   await app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
   const preparation = await openTakeoffPreparation(ui);
-  await openPreparationStep(preparation, "Mes documents");
+  await retainPlan(preparation, "atelier-fictif.pdf");
   await preparation.getByRole("button", /^Voir le plan atelier-fictif/).click();
   const dialog = screen.getByRole("dialog", "Préparation du plan", { exact: true });
   await dialog.getByRole("button", "Vérification", { exact: true }).click();
@@ -57,7 +57,7 @@ armyTest("HUB-VUES accepte le repérage sans pointer de cote et le retrouve à l
   await saveTakeoffPreparation(ui);
   await browser.reload();
   await openTakeoffPreparation(ui);
-  await openPreparationStep(preparation, "Mes documents");
+  await retainPlan(preparation, "atelier-fictif.pdf");
   await expect(preparation.getByRole("button", /^Échelle de atelier-fictif/)).toContainText("Repérage");
   await expect(preparation.getByText("Vues à préciser", { exact: true })).toHaveCount(0);
   await preparation.getByRole("button", /^Voir le plan atelier-fictif/).click();
@@ -121,6 +121,10 @@ armyTest("HUB-PERIMETRE a PDF contour survives saving and reopening the cadrage 
   await browser.reload();
   await openTakeoffPreparation(ui);
   preparation = screen.getByRole("region", "Préparer le métré", { exact: true });
+  await retainPlan(preparation, file.file_name, "zone");
+  // Measuring by zone again opens the drawing, where both contours are kept.
+  await expect(review.getByRole("list", "Zones retenues sur cette page", { exact: true }).getByRole("listitem")).toHaveCount(2);
+  await review.getByRole("button", "Liste des plans", { exact: true }).click();
   await openScopeFilters(preparation);
   const scope = preparation.getByRole("region", "Périmètre retenu", { exact: true });
   await scope.getByRole("button", /1 zone à mesurer · 1 exclusion/).click();
@@ -170,8 +174,8 @@ armyTest("HUB04 the takeoff's zone opens its options on the retained plan set, w
   const dialog = await openTakeoffPreparation(ui);
   await openPreparationStep(dialog, "Mes documents");
   await expect(dialog.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(set.id);
-  await openAdvancedSettings(dialog);
-  await expect(dialog.getByLabel("Version cible", { exact: true })).toHaveValue(estimate.versionId);
+  await retainPlan(dialog, file.file_name);
+  await expectLaunchWithoutVersion(dialog);
   await validateTakeoffPreparation(dialog);
   await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeEnabled();
   await recordEvidence(ui.army, "HUB04-hero", { estimate, planSetId: set.id, fileId: file.id, fileCount: 1, deducedPreparationReady: true });
@@ -240,6 +244,7 @@ armyTest("HUB-ORDRE compact plans follow levels without losing the selected scop
   await browser.setViewport({ width: 1280, height: 800 });
   await expect(rows).toHaveCount(4);
   await expect(rows.getByRole("checkbox", /pour le lot$/)).toHaveCount(0);
+  for (const index of [1, 2]) await retainPlan(preparation, names[index]);
   await preparation.getByRole("button", "En lot", { exact: true }).click();
   await rows.nth(0).getByRole("checkbox", /pour le lot$/).check();
   await expect(reading(0, 1)).toHaveValue("whole");
@@ -264,6 +269,8 @@ armyTest("HUB-ORDRE compact plans follow levels without losing the selected scop
   await space("Préparation").click();
   await openPreparationStep(preparation, "Mes documents");
   await expect(reading(0, 1)).toHaveValue("reference");
+  // The choice of plans follows the member from one space of the open affaire to another.
+  await expect(reading(1, 2)).toHaveValue("whole");
 });
 
 armyTest("HUB05 carried-over exceptions target the currently linked estimate version", options, async ({ app, screen, browser, army }) => {
@@ -306,11 +313,9 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await expect(prepare).toHaveCount(1);
   await expect(prepare).toHaveAttribute("href", `${takeoffPath}?launch=1&launchPlanSet=${set.id}`);
   await prepare.click();
-  const dialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
-  await expect(dialog.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(set.id);
-  await browser.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(browser).toHaveURL(takeoffPath);
+  // It opens the affaire's options on that set; the activity center is one address away, without a launch.
+  await expect(takeoffPreparationPage(ui).getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(set.id);
+  await app.open(takeoffPath);
 
   // Métrés without analysis: one way to start, nothing to follow yet.
   const plans = screen.getByRole("table", "Plans du métré", { exact: true });

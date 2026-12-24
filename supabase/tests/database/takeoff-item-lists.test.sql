@@ -11,8 +11,7 @@
 --    confirmation record commit together.
 -- 6. Two writers of one list at once: the second waits for the first, then refuses as stale; an admission sealing a list
 --    while a writer records a revision waits for it, then is stale.
--- 7. The seal of the second measuring order: refused before its activation, then only with the affaire's own latest
---    revision, recorded on the request.
+-- 7. The seal of the second measuring order: only with the affaire's own latest revision, recorded on the request.
 -- Isolation justified: rights under RLS, the identity rule in SQL, digests, the seal and the cross-session wait are not
 -- observable from a journey. All values are fictional.
 begin;
@@ -83,7 +82,7 @@ set local role service_role;
 select results_eq($$ select public.takeoff_item_list_may_write(pg_temp.fx(10), pg_temp.fx(20), pg_temp.fx(n))
   from unnest(array[1, 5, 2, 3]) n $$, $$ values (true), (true), (false), (false) $$,
   'the affaire''s owner and an administrator may write its list; another engineer and a director may not');
-select is(public.takeoff_item_list_order_is_active(), false, 'the second measuring order is not active by default');
+select is(public.takeoff_item_list_order_is_active(), true, 'the second measuring order is active in every database');
 reset role;
 
 -- 2. Templates. The shipped definition is named by the server: here its lines « lavabo » and « baignoire ».
@@ -647,7 +646,7 @@ select throws_ok(format($$ select public.record_dpgf_import_confirmation(%L, %L,
   pg_temp.fx(257), (select rows_sha256 from review_pair)), '40001', 'DPGF_IMPORT_CONFIRMATION_STALE',
   'a remap after the preview''s read refuses the confirmation made with it');
 
--- 6. Two writers at once, and an admission against a writer (before this session activates the second order).
+-- 6. Two writers at once, and an admission against a writer.
 create temp table race_connection as select format('host=%s port=%s dbname=%s user=postgres password=postgres',
   trim(split_part(current_setting('unix_socket_directories'), ',', 1)), current_setting('port'), current_database()) as connection;
 select is(extensions.dblink_connect(session.name, (select connection from race_connection)), 'OK', format('%s connected', session.name))
@@ -713,12 +712,11 @@ $$;
 -- An admission sealing revision 1 while a writer records revision 2: it waits for the writer, then is stale.
 select is(extensions.dblink_exec('race_setup', format($setup$
 begin;
-insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute');
 set local session_replication_role = replica;
 insert into public.takeoff_launch_requests (id, tenant_id, project_id, origin, intent, intent_key, state)
 select %L, tenant_id, id, 'automatic', 'initial', %L, 'evaluating' from public.estimate_projects where id = %L;
 commit;
-$setup$, pg_temp.fx(91), pg_temp.fx(91), pg_temp.fx(22))), 'COMMIT', 'a request of that affaire, the second order activated');
+$setup$, pg_temp.fx(91), pg_temp.fx(91), pg_temp.fx(22))), 'COMMIT', 'a request of that affaire');
 create temp table race_manifest as select jsonb_build_object('order', jsonb_build_object('kind', 'item_list', 'version', 2,
   'list', jsonb_build_object('revision_id', r.revision_id, 'revision', r.revision, 'content_sha256', r.content_sha256,
   'item_count', r.item_count))) || pg_temp.plan_units() as manifest
@@ -988,7 +986,6 @@ $restored$), 'COMMIT', 'the digest is restored');
 select is(extensions.dblink_exec('race_setup', format($cleanup$
 begin;
 delete from public.takeoff_launch_requests where id = %L;
-delete from private.takeoff_item_list_order_activation;
 delete from public.estimate_projects where id in (%L, %L);
 delete from auth.users where id = %L;
 commit;
@@ -1020,15 +1017,9 @@ returns jsonb language sql stable as $$
 $$;
 select is(private.assert_takeoff_launch_order(pg_temp.request(),
   '{"order":{"kind":"free_extraction","version":1,"list":null}}'), null, 'the free extraction seals no list');
-select throws_ok($$ select private.assert_takeoff_launch_order(pg_temp.request(), pg_temp.order_manifest(5)) $$,
-  '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'before its activation, the second order is refused as before the migration');
-insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute');
-set local role service_role;
-select is(public.takeoff_item_list_order_is_active(), true, 'once its activation has started, the server reads it active');
-reset role;
 select is(private.assert_takeoff_launch_order(pg_temp.request(), pg_temp.order_manifest(5)),
   (select id from public.takeoff_list_revisions where project_id = pg_temp.fx(20) and revision = 5),
-  'once activated, the affaire''s revision is sealed');
+  'the affaire''s revision is sealed');
 select throws_ok($$ select private.assert_takeoff_launch_order(pg_temp.request(), pg_temp.order_manifest(5, 20,
   repeat('a', 64))) $$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'a digest other than the stored one is refused');
 select throws_ok($$ select private.assert_takeoff_launch_order(pg_temp.request(), pg_temp.order_manifest(4)) $$,
@@ -1062,7 +1053,7 @@ create function pg_temp.snapshot() returns jsonb language sql stable as $$
 $$;
 -- Through the seal: a grouped request (lot 2's format 1) never seals a list, the latest one included (it could never
 -- publish its answers). The seal of a list on a request of one analysis per plan, and its record on the request, are in
--- takeoff-plan-dispatcher.test.sql (section 16).
+-- takeoff-plan-dispatcher.test.sql (section 15).
 select throws_ok($$ select private.seal_takeoff_launch_request(pg_temp.request(), pg_temp.sealed_manifest(5), pg_temp.snapshot(), 0) $$,
   '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'the seal of a grouped request refuses a list, the latest one included');
 -- A request that sealed revision 5 (admitted as a request of one analysis per plan would be), for the next check.

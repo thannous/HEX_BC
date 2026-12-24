@@ -12,7 +12,7 @@
 //    input token count, and Responses answered from the fictional plan's independent truth (12,5 m of copper
 //    pipe, four valves). A reading against the affaire's list of items (its prompt carries a MANIFESTE) answers each
 //    item asked, as the manifest names it: « not found » when several are asked, two units on the first page it owns
-//    when one is asked alone (a new measure of that item). Every request is checked (fixed origin, key, store false, Standard tier, no cache
+//    when one is asked alone (a new measure of that item). The automatic method's second count gets the same truth. Every request is checked (fixed origin, key, store false, Standard tier, no cache
 //    write, bounded output, model and effort the key may use). Mode « echo » returns the key in the answer (once
 //    escaped in the JSON, once literal), the model id and the request id, as a provider bug would. The journey gives only the key's SHA-256
 //    (ARMY_API_KEY_CONTROL); the transport log never holds the key.
@@ -20,6 +20,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { appendFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
+import { agreeingControl, isControlPrompt } from "../../../scripts/tester-army/takeoff-worker-control-answer.mjs";
 
 const development = process.env.NODE_ENV !== "production" && process.env.E2E_ARMY === "1";
 const localRuntime = process.env.MERGEONE_LOCAL_RUNTIME === "1" && URL.parse(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "")?.hostname === "127.0.0.1";
@@ -111,10 +112,11 @@ globalThis.fetch = async (input, init) => {
   assert(!body.stream, "Only the scripted assistant question may stream.");
   const format = body.text?.format?.type;
   // The manifest of a reading against the list of items: the line after « MANIFESTE » in its prompt.
-  const lines = String(parts.find((part) => part.type === "input_text")?.text ?? "").split("\n");
+  const prompt = String(parts.find((part) => part.type === "input_text")?.text ?? "");
+  const lines = prompt.split("\n");
   const manifest = pdf && lines.includes("MANIFESTE") ? JSON.parse(lines[lines.indexOf("MANIFESTE") + 1]) : null;
-  await log({ operation: "responses", model: body.model, reasoningEffort: body.reasoning?.effort ?? null, inputKind: pdf ? "pdf" : "none",
-    format, store: body.store, maxOutputTokens: body.max_output_tokens, serviceTier: body.service_tier, echo: mode === "echo",
+  await log({ operation: "responses", model: body.model, reasoningEffort: body.reasoning?.effort ?? null,
+    inputKind: isControlPrompt(prompt) ? "control" : pdf ? "pdf" : "none", format, store: body.store, maxOutputTokens: body.max_output_tokens, serviceTier: body.service_tier, echo: mode === "echo",
     ...(manifest && { askedItems: manifest.requested_posts.length }) });
   const echo = mode === "echo";
   let text;
@@ -130,6 +132,9 @@ globalThis.fetch = async (input, init) => {
         : { post_id: post.post_id, outcome: "not_found", searched_pages: owned, reason_code: "NO_INDICATION",
           reason_text: "Aucun indice sur les pages lues.", observations: [] }),
       unreadable_pages: [], unlisted_findings: [], warnings: [] });
+  } else if (isControlPrompt(prompt)) {
+    const counted = { "Tuyauterie cuivre DN20": 12.5, "Vanne isolement DN20": 4 };
+    text = JSON.stringify(await agreeingControl(pdf.file_data.split(",")[1], prompt, ({ designation }) => counted[designation]));
   } else if (pdf) {
     assert(pdf.file_data.startsWith("data:application/pdf;base64,JVBER"), "The plan reaches OpenAI inline.");
     assert.equal(format, "json_object");

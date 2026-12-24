@@ -1033,17 +1033,15 @@ describe("TesterArmy shard plans", () => {
   });
 
   it("gives a shard of its own to a file that switches a database-wide setting, where shards run several workers", () => {
-    // The registry: the journeys of the critical suite, run two files at a time, that reach an activation statement.
-    const switches = /insert into private\.takeoff_(?:launch|plan_dispatch)_activation/u;
-    const owners = new Set(files.filter((file) => file.startsWith("e2e/army/") && /\.[cm]?[jt]s$/u.test(file) &&
-      switches.test(fs.readFileSync(path.join(root, file), "utf8"))));
-    expect(owners).toContain("e2e/army/takeoff/plan-dispatch-support.ts");
-    for (const owner of owners) {
-      for (const importer of graph.importers.get(owner) ?? []) if (importer.startsWith("e2e/army/")) owners.add(importer);
-    }
+    // The takeoff's launch settings are rows of a migration (20261224034500_takeoff_activation_as_production.sql): no
+    // journey switches them any more. The files alone in their shard are those that did; they stay so until a campaign
+    // on the whole suite shows which can share one.
+    const switches = /(?:insert into|delete from|update) private\.takeoff_(?:launch|plan_dispatch|item_list_order)_activation/u;
+    expect(files.filter((file) => file.startsWith("e2e/army/") && /\.[cm]?[jt]s$/u.test(file) &&
+      switches.test(fs.readFileSync(path.join(root, file), "utf8")))).toEqual([]);
     expect(durations.suites.critical.workers).toBeGreaterThan(1);
     expect([durations.suites.full.workers, durations.suites.takeoff.workers]).toEqual([1, 1]);
-    expect([...(durations.aloneInShard ?? [])].sort()).toEqual(criticalSuite.filter((file) => owners.has(file)).sort());
+    expect(criticalSuite).toEqual(expect.arrayContaining(durations.aloneInShard ?? []));
 
     // The plans of this tree: alone beside the login in Critical, placed as any other file by the one-worker Full.
     const critical = selectFromRepository(root, { event: "push", forceFull: "whole Critical suite", repositoryFiles: files }).shards;

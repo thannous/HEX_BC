@@ -146,18 +146,18 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
   }
   /**
    * Opens the brief of the affaire for `memberId` on a page the server rendered once what its payer notice depends on is
-   * stored, with (`notice`) or without the automatic start. The server reads the notice once, when it renders the page,
+   * stored. The server reads the notice once, when it renders the page,
    * and only for a brief to confirm; the hub's own reads of the dossier then bring the brief over that render without it.
    * The page the upload opened was rendered before the brief existed, and opening its address again only moves to the
    * fragment: its button showed the brief those reads brought, with a dialog that had no notice (CI run 44999469481,
    * AUTO03 then AUTO01). The page is therefore loaded again after the stored state is read. The hub opens the brief's
    * section from the address once hydrated, and `next dev` hydrates only after the `load` a reload waits for.
    */
-  async function openBriefConfirmation(ui: ReturnType<typeof hydratedUi>, projectId: string, memberId: string, notice: boolean,
-    launchState: "closed" | "running" = "closed", prepareTakeoff = notice) {
+  async function openBriefConfirmation(ui: ReturnType<typeof hydratedUi>, projectId: string, memberId: string,
+    launchState: "closed" | "running" = "closed", prepareTakeoff = true) {
     await waitForDossierAnalysis(ui, projectId, { launchRunning: launchState === "running" });
     await expect.poll(() => readOwnedPayerNoticeBasis(projectId, memberId), DEV_SERVER_WORK)
-      .toEqual({ brief: "a_confirmer", active: notice, payer: true });
+      .toEqual({ brief: "a_confirmer", active: true, payer: true });
     const confirm = ui.screen.getByRole("region", "Brief affaire", { exact: true }).getByRole("button", "Préparer le métré", { exact: true });
     await ui.app.open(`/dashboard/affaires/${projectId}#brief`);
     await ui.browser.reload();
@@ -197,7 +197,7 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
     await expect.poll(async () => (await ownedPlanChoices(projectId)).length, DEV_SERVER_WORK).toBe(2);
     const [first, second] = await ownedPlanChoices(projectId);
     expect(first && second).toBeTruthy();
-    await (await openBriefConfirmation(ui, projectId, owner.userId, true)).click();
+    await (await openBriefConfirmation(ui, projectId, owner.userId)).click();
     const brief = screen.getByRole("region", "Préparer le métré", { exact: true });
     await openPreparationStep(brief, "Mes documents");
     await brief.getByRole("combobox", /^Lecture de .*N01\.pdf/).selectOption({ value: "whole" });
