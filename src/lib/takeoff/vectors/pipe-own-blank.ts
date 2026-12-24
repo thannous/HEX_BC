@@ -77,8 +77,9 @@ function ownLengths(gaps: readonly number[]): number[] {
   return found.map(({ length }) => length);
 }
 
-/** The runs that lie whole in one of these blanks, of the network of the line: the letters it writes there. */
-function lettersIn(runs: readonly Run[], blanks: readonly Blank[], width: number): Set<number> {
+/** The runs that lie whole in one of these blanks, of the network and the colour of the line: the letters it writes there, in a thinner pen at times. */
+function lettersIn(model: PageModel, runs: readonly Run[], blanks: readonly Blank[], width: number): Set<number> {
+  const { groups } = model.extraction, colours = runs.map(({ styles }) => styles.map((style) => groups[style].color));
   const letters = new Set<number>(), segments = runs.map(runSegment), index = new SegmentIndex(segments, width);
   for (const { from, to, blank } of blanks) {
     if (blank < WORD_MIN_PT) continue;
@@ -87,7 +88,7 @@ function lettersIn(runs: readonly Run[], blanks: readonly Blank[], width: number
     let under = 0, over = 0;
     for (const id of index.near({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, blank / 2)) {
       const { x0, y0, x1, y1 } = segments[id];
-      if (id === from.run || id === to.run || networkOf(runs[id]) !== networkOf(runs[from.run])) continue;
+      if (id === from.run || id === to.run || networkOf(runs[id]) !== networkOf(runs[from.run]) || !colours[id].some((colour) => colours[from.run].includes(colour))) continue;
       const ends = [[x0, y0], [x1, y1]].map(([x, y]) => ({ along: (x - from.x) * ux + (y - from.y) * uy, across: (y - from.y) * ux - (x - from.x) * uy }));
       if (ends.some(({ along, across }) => along <= 0 || along >= blank || Math.abs(across) > blank / 2)) continue;
       word.push(id);
@@ -167,7 +168,7 @@ const middleOf = ({ from, to }: Pick<Blank, "from" | "to">) => ({ x: (from.x + t
 export function joinOwnBlanks(runs: readonly Run[], model: PageModel, allStrokes: PageStrokes, gap: number, closed: ClosedBeside, near: NearbyLabels): Run[] {
   const width = model.extraction.width, crossed = crossedBlanks(model, allStrokes);
   // The letters first, seen from the pieces longer than they are: the bar of an E lies in the middle of its blank.
-  const letters = lettersIn(runs, ownBlanks(runs, width, gap, closed, crossed, WORD_MIN_PT), width);
+  const letters = lettersIn(model, runs, ownBlanks(runs, width, gap, closed, crossed, WORD_MIN_PT), width);
   const lines = letters.size ? runs.filter((_, id) => !letters.has(id)) : runs, pieces = joinPieces(lines);
   for (const blank of ownBlanks(lines, width, gap, closed, crossed)) pieces.join(blank.from.run, blank.to.run, false, middleOf(blank));
   const joined = pieces.lines();
