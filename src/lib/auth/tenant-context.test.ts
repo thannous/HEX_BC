@@ -186,7 +186,7 @@ describe("authenticated tenant context", () => {
     await expect(getAuthenticatedTenantContext()).rejects.toMatchObject({
       status: 403,
       code: "FORBIDDEN",
-      message: "Aucun tenant actif pour cet utilisateur.",
+      message: "Aucune entreprise active pour votre compte. Contactez votre administrateur.",
     } satisfies Partial<ApiError>);
   });
 

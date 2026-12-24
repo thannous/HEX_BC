@@ -85,6 +85,11 @@ const eslintConfig = defineConfig([
     rules: { "mergeone/no-literal-layout-assertion": "error" },
   },
   {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: testSources,
+    rules: { "mergeone/no-server-action-error-text": "error" },
+  },
+  {
     files: testSources,
     rules: {
       "mergeone/no-snapshot-assertion": conventionRule("mergeone/no-snapshot-assertion"),

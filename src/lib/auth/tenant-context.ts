@@ -142,7 +142,7 @@ async function loadAuthenticatedTenantContext(check: SessionCheck): Promise<Auth
   }
 
   if (!membership?.tenant_id || !membership.role) {
-    throw forbidden("Aucun tenant actif pour cet utilisateur.");
+    throw forbidden("Aucune entreprise active pour votre compte. Contactez votre administrateur.");
   }
 
   return {

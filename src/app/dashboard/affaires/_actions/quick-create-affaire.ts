@@ -13,6 +13,8 @@ import {
 import { ensureEngineerOrAdmin } from "@/lib/auth/engineer-or-admin";
 import { readTenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
 import { createEstimate } from "@/lib/estimates/version-creation-server";
+import { answerRefusal, type ActionRefusal } from "@/lib/http/action-refusal";
+import { badRequest, conflict, unauthorized } from "@/lib/http/api-error";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { toNonEmptyString } from "@/lib/value-guards";
 
@@ -119,7 +121,7 @@ async function getQuickCreateContext() {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    throw new Error("Authentification requise.");
+    throw unauthorized();
   }
 
   const membership = await getCurrentMembershipOrThrow(supabase, user.id);
@@ -155,7 +157,7 @@ async function createAndOptionallyLinkEmptyAffaire(input: {
     });
 
     if (importRow.project_id) {
-      throw new Error("Cet import est déjà lié a une autre affaire.");
+      throw conflict("Cet import est déjà lié à une autre affaire.");
     }
   }
 
@@ -179,9 +181,15 @@ async function createAndOptionallyLinkEmptyAffaire(input: {
   };
 }
 
+type InitializeAffaireDraftActionInput = InitializeAffaireDraftInput & { linkImportId?: string | null };
+
 export async function initializeAffaireDraft(
-  input: InitializeAffaireDraftInput & { linkImportId?: string | null }
-): Promise<InitializeAffaireDraftResult> {
+  input: InitializeAffaireDraftActionInput
+): Promise<InitializeAffaireDraftResult | ActionRefusal> {
+  return answerRefusal(() => createAffaireDraft(input));
+}
+
+async function createAffaireDraft(input: InitializeAffaireDraftActionInput): Promise<InitializeAffaireDraftResult> {
   const parsed = affaireProjectMetadataSchema
     .extend({
       linkImportId: z.string().uuid("linkImportId invalide.").nullable().optional(),
@@ -194,7 +202,7 @@ export async function initializeAffaireDraft(
   const context = await getQuickCreateContext();
 
   const { customerId, customerContactId } = parsed.data;
-  if (customerContactId && !customerId) throw new Error("Choisissez la fiche client du destinataire.");
+  if (customerContactId && !customerId) throw badRequest("Choisissez la fiche client du destinataire.");
   if (customerId) {
     await assertCustomerLink({ supabase: context.supabase, tenantId: context.membership.tenant_id }, customerId, customerContactId ?? null);
   }
