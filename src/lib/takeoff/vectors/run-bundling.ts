@@ -19,7 +19,9 @@ import type { PipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number;
   /** The band of a filled closed outline this stroke is a side of (pipe-outlines.ts): its sides and the strokes between them are one band. */
-  band?: number; straight?: number; retained?: true; clipped?: number };
+  band?: number; straight?: number; retained?: true; clipped?: number;
+  /** An edge of a filled surface as wide as a duct, to be checked (symbol-strokes.ts): neither one read on its axis (`band`) nor a duct's own. */
+  surface?: true };
 
 /** A stroke can run either way along the bundle. Keep only the cut at this station. */
 export function clippedAt({ segment, clipped }: RawSegment, u: Point, station: number) {

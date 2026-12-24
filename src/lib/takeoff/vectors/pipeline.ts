@@ -89,7 +89,10 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 43: what the page asks is stored otherwise (review-questions.ts): a colour printed as wide filled lines is a question however
 // little it draws, and a pen a model said to be no pipe is told, and holds the lengths of its page as a member's word does
 // (classify.ts dismissedGroups). The classes and the lengths are those of 42.
-export const VECTOR_READING_VERSION = 43;
+// 44: what may not be the pipe it is counted as waits for review, one line for each network, sub-network and reason (measure
+// rule 32): the surfaces as wide as a duct, the second colour of the hot water beside the first, the small strokes away from
+// the pipes.
+export const VECTOR_READING_VERSION = 44;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
 export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {

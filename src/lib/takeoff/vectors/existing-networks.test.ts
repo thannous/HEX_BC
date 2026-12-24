@@ -240,6 +240,16 @@ describe("a layer that says its network is not to lay", () => {
     }
   });
 
+  it("is the pipe that short new tappings touch: they are counted, not taken for marks", () => {
+    // Ten tappings of 0.45 m at 1/100, away from the new pipes of their network, on a pipe that is there already, whatever says so.
+    const tappings = Array.from({ length: 10 }, (_, k): Line => [120 + 50 * k, 300, 120 + 50 * k, 287.24]), calibration = { page: 1, denominator: 100, source: "test" } as const;
+    const drawn: Drawn = { color: "#0060c0", layer: "EF", lines: [...tappings, ...[600, 640, 680].flatMap((y) => lines(y))] };
+    for (const [layer, color, note = ""] of [["EF EXISTANT", "#808080"], ["EXISTANT", "#808080"], ["RESEAUX EXISTANTS", "#000000"], ["EF", "#808080"], ["EF", "#0060c0", "EF existant conservé"]]) {
+      expect(measured(read([{ color, layer, lines: lines(300) }, drawn], note ? [written(note, 300, 298)] : [], { calibration }))).toEqual([["EF", null, 65]]);
+    }
+    expect(measured(read([drawn], [], { calibration }))).toEqual([["EF", null, 60], ["EF", null, 5, "loose"]]);
+  });
+
   it("gives its mark to no wall, nor to the rest of the sheet, which does not wait for it", () => {
     const reading = read([pipe("EF", 200), pipe("MURS EXISTANTS", 300, "#000000"), pipe("EU EXISTANT", 400, "#a05000")]);
     expect(groupOf(reading, "MURS EXISTANTS")).toMatchObject({ class: "mur" });

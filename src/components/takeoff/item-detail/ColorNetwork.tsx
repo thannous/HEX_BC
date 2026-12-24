@@ -404,7 +404,7 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
             {` · échelle 1/${Math.round(shown.result.scale_denominator)}`}
           </p>
           {shown.result.background_m ? <p className="text-foreground-secondary">
-            {formatHandQuantity(shown.result.background_m, "m")} en gris, comme l’existant, non comptés.</p> : null}
+            {formatHandQuantity(shown.result.background_m, "m")} à vérifier, non comptés{shown.result.length_m > 0 ? "" : "\u00a0: tracez la longueur à la main"}.</p> : null}
           {shown.result.kept ? <p className="text-foreground-secondary">
             Couleur déjà associée à {NETWORKS[shown.result.network].label.toLowerCase()} par {shown.result.kept.mine ? "vous" : "un membre"}.</p> : null}
           {shown.result.previous ? <p role="note" className="text-warning">{shown.result.previous === DISMISSED_PEN
@@ -413,7 +413,7 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
           {band ? <p className="text-foreground-secondary" data-testid="couleur-reseau-bande">{band.sentence}.</p> : null}
           {shown.result.segments_cut ? <p className="text-foreground-secondary">Une partie des traits n’est pas dessinée ; la longueur les compte tous.</p> : null}
           <div className="flex gap-2 pt-1">
-            {quantity !== null ? (
+            {quantity ? (
               <Button size="sm" variant="primary" className={cn("min-w-0 flex-1", "pointer-coarse:h-11")} disabled={state.kind === "preview" && state.saving}
                 onClick={onRetain} data-testid="couleur-reseau-retenir">
                 Retenir {formatHandQuantity(quantity, unit)} pour ce poste

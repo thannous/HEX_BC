@@ -57,7 +57,7 @@ export type UserCorrespondencePreview = {
   /** Length of the network on the page with the correspondence, and the part it adds, in page points. */
   network_pt: number;
   added_pt: number;
-  /** What the length leaves out: the network's runs drawn in the grey of the background, in page points. */
+  /** What the length leaves out: the network's runs that wait for a person, the grey of the background first (measure.ts ReviewExtent), in page points. */
   background_pt: number;
   /** The network's runs on the page with the correspondence, in [0, 1] of the visible page (x0, y0, x1, y1). */
   segments: Array<[number, number, number, number]>;
@@ -118,10 +118,10 @@ function penOf(group: GroupStats): UserCorrespondencePen {
   return { group_id: group.id, colors: [...group.colors], width: group.width, dash: group.dash, layer_name: group.layerName };
 }
 
-/** The network's runs of a reading: those a length counts, and those in the grey of the background, which wait for a person. */
+/** The network's runs of a reading: those a length counts, and those that wait for a person (measure.ts ReviewExtent), the grey of the background among them. */
 function networkRuns(reading: Pick<VectorPageReading, "networks">, network: NetworkCode) {
-  const runs = (reading.networks?.runs ?? []).filter((run) => run.network === network), inGrey = (run: (typeof runs)[number]) => run.reviewExtent === "background";
-  return { counted: runs.filter((run) => !inGrey(run)), background: runs.filter(inGrey) };
+  const runs = (reading.networks?.runs ?? []).filter((run) => run.network === network);
+  return { counted: runs.filter((run) => !run.reviewExtent), held: runs.filter((run) => run.reviewExtent), background: runs.filter((run) => run.reviewExtent === "background") };
 }
 
 const totalLength = (runs: readonly { length_pt: number }[]) => runs.reduce((sum, run) => sum + run.length_pt, 0);
@@ -159,11 +159,11 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
   // A colour the legend gives to several networks: the answer is for its strokes no label names (classify.ts `rest`).
   if (!said || (said.class ?? said.rest) !== input.network || said.source !== "user") return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.shared };
 
-  const { counted: runs, background } = networkRuns(after, input.network), former = networkRuns(before, input.network);
-  const network_pt = totalLength(runs);
-  // The answer may prove a grey to be the background's: what it takes from the network's other pens is no part of this one's length.
-  const added_pt = network_pt - totalLength(former.counted) + Math.max(0, totalLength(background) - totalLength(former.background));
-  if (!(added_pt > 0.005)) return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.nothingAdded };
+  const { counted: runs, held, background } = networkRuns(after, input.network), former = networkRuns(before, input.network);
+  const network_pt = totalLength(runs), waiting = new Set(held.filter((run) => run.reviewExtent !== "background").map(runKey));
+  // The answer may prove a grey to be the background's, or small strokes to be marks: what it takes from the network's other pens is no part of this one's length.
+  const added_pt = Math.max(0, network_pt - totalLength(former.counted.filter((run) => !waiting.has(runKey(run)))) + Math.max(0, totalLength(background) - totalLength(former.background)));
+  if (!(added_pt > 0.005 || totalLength(held) - totalLength(former.held) > 0.005)) return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.nothingAdded };
 
   const was = input.stored?.get(group.id) ?? before.groups.find((entry) => entry.id === group.id)?.class ?? null;
   const previous: VectorClass | null = was && was !== input.network ? was : null;
@@ -185,7 +185,7 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
   return {
     kind: "preview", pen: penOf(group), network: input.network,
     previous,
-    network_pt: round(network_pt), added_pt: round(added_pt), background_pt: round(totalLength(background)),
+    network_pt: round(network_pt), added_pt: round(added_pt), background_pt: round(totalLength(held)),
     segments, segments_cut: cut,
     runs_pt: runs.map((run) => [run.segment.x0, run.segment.y0, run.segment.x1, run.segment.y1]),
     page_size_pt: [round(width), round(height)],

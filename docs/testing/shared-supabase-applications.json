@@ -2540,6 +2540,21 @@
         "Avis de sécurité inchangés, mêmes objets avant et après.",
         "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-24",
+      "title": "Base partagée · table des regards de Claude, fermée (#1816)",
+      "migrations": [
+        "20261224155000_takeoff_sheet_looks"
+      ],
+      "checks": [
+        "Après fusion dans main (53b63f04f). Appliquée seule, avec le SQL du fichier sans ses lignes begin et commit, et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 644 à 645 entrées, version distante 20261224175806. Taille et SHA-256 du SQL enregistré identiques au fichier Git sans ces deux lignes : 13592 octets, b7bb9ca075c3db8eff5952d42162b7663656df3928d02f526050e444f1117ddf. Empreinte des 644 autres entrées inchangée.",
+        "Deux tables et cinq fonctions nouvelles, aucune existante modifiée. Le texte des cinq fonctions est celui du dépôt, search_path vide. Quatre sont ouvertes à service_role seul, la cinquième à postgres.",
+        "Accès : les membres lisent vingt colonnes par la règle commune du métré, jamais le jeton, la clé de demande ni la réponse brute. Seul postgres atteint l'interrupteur. Les deux tables sont vides : aucune entreprise n'est activée.",
+        "Avis de sécurité : un de plus, de niveau information, attendu. L'interrupteur a la protection par ligne sans règle, comme les 66 autres tables privées signalées.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
     }
   ]
 }

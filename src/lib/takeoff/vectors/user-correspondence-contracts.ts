@@ -51,7 +51,7 @@ export const userCorrespondencePreviewSchema = z.strictObject({
   /** The network's length on the page with the correspondence, and the part this pen adds, in metres to the centimetre. */
   length_m: finite,
   added_m: finite,
-  /** The network's length in the grey of the background, which the length leaves out; absent when there is none. */
+  /** The network's length that waits for a person, in the grey of the background or held for another reason, which the length leaves out; absent when there is none. */
   background_m: finite.optional(),
   scale_denominator: finite,
   segments: z.array(z.tuple([finite, finite, finite, finite])),

@@ -4,7 +4,7 @@ import { attachBareSizes } from "@/lib/takeoff/vectors/bare-sizes";
 import { measureBranchesAtFaces } from "@/lib/takeoff/vectors/branch-faces";
 import { isAirNetwork, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { airDuctBand, isAirDuct, joinDuctEnds, labelledSharedDucts } from "@/lib/takeoff/vectors/air-ducts";
-import { isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
+import { isMarked, isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import {
   SegmentIndex,
   axisNeighbours,
@@ -29,6 +29,8 @@ import { inOtherPens, runsAcrossGaps } from "@/lib/takeoff/vectors/size-gaps";
 import { spreadSizes, type SizeSeed } from "@/lib/takeoff/vectors/size-spread";
 import { hasPipeSpecification, railCallouts, specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
 import { straightPathIds } from "@/lib/takeoff/vectors/pipe-insulation";
+import { hotWaterReturns } from "@/lib/takeoff/vectors/hot-water-returns";
+import { loosePieces } from "@/lib/takeoff/vectors/loose-pieces";
 import { closedOutlineBands, triangleSeams, wideLineBands } from "@/lib/takeoff/vectors/pipe-outlines";
 import { pageStrokes, readStrokes, type PageModel, type PageStrokes } from "@/lib/takeoff/vectors/page-model";
 import { cutBackgroundRuns } from "@/lib/takeoff/vectors/background-runs";
@@ -181,10 +183,18 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 // not decide, the line a complete label is written on, in its own ink, is that pipe (labelled-lines.ts).
 // 31: a length drawn only in the grey another network's layer proves to be the background waits for review, its size kept
 // (faded-strokes.ts `held`, background-runs.ts): one total for each network, whatever its sizes.
-export const MEASURE_RULE_VERSION = 31;
+// 32: three more reasons hold a length, removing none of it: the edges of a filled surface as wide as a duct, a size printed
+// along it without its network or the elbows of a round one in it (symbol-strokes.ts), the second colour of a hot-water layer
+// where it runs beside the first (hot-water-returns.ts), the small strokes that touch no pipe (loose-pieces.ts). A length so
+// held keeps its insulation, held with it.
+export const MEASURE_RULE_VERSION = 32;
 
-/** Why a length is only to be checked: strokes no pipe explains, or the grey of the sheet's background (« background »). */
-export type ReviewExtent = true | "background";
+/**
+ * Why a length is only to be checked: strokes no pipe explains (true), or a reason its line gives (items.ts), one line for
+ * each network, sub-network and reason: the grey of the sheet's background, a surface as wide as a duct (symbol-strokes.ts), the second
+ * colour of a hot-water layer (hot-water-returns.ts), small strokes that touch no pipe (loose-pieces.ts).
+ */
+export type ReviewExtent = true | "background" | "surface" | "return" | "loose";
 
 export type NetworkRun = {
   /** Portions inferred between printed ends, in sheet points. */
@@ -298,7 +308,7 @@ export function measureNetworks(input: {
   excluded += arrows.strokes.size;
   const lines = arrows.strokes.size ? eligibleStrokes.filter((id) => !arrows.strokes.has(id)) : eligibleStrokes;
   // So are the circles, arrow heads, valves and letters a network's pen draws (symbol-strokes.ts).
-  const sized = sizePrintedAlong(input.labels), symbols = symbolStrokes(model, lines, sized);
+  const sized = sizePrintedAlong(input.labels), { symbols, surfaces } = symbolStrokes(model, lines, sized);
   excluded += symbols.size;
   const read = symbols.size ? lines.filter((id) => !symbols.has(id)) : lines;
   const width = Math.max(model.extraction.width, 1);
@@ -338,7 +348,7 @@ export function measureNetworks(input: {
     const entry = classes[model.segmentGroup[id]];
     const side = outlines.get(id);
     return { segment: side?.segment ?? at(id), network: written.get(id) ?? (isMeasuredNetwork(entry) ? entry.class : null), candidates: entry.candidates,
-      style: model.segmentStyle[id], band: side?.band, straight: straight[id], ...(clipped.has(id) && { clipped: clipped.get(id) }), ...(retained.has(id) && { retained: true }) };
+      style: model.segmentStyle[id], band: side?.band, straight: straight[id], ...(clipped.has(id) && { clipped: clipped.get(id) }), ...(retained.has(id) && { retained: true }), ...(surfaces.has(id) && !side && !isDuctSegment(id) && { surface: true }) };
   });
   // Networks are bundled apart: two pipes of different networks side by side never make one run.
   const byNetwork = new Map<string, RawSegment[]>();
@@ -557,6 +567,14 @@ export function measureNetworks(input: {
     if (drawnSize && result[id].dn === null && result[id].attached === null) Object.assign(result[id], { ...drawnSize, attached: "propagated" });
   });
   completeLegendMaterials(input.legend, model.extraction.groups, runs, result);
+  // The edges of a surface as wide as a duct keep their length too, to be checked (symbol-strokes.ts): not the axis of a pipe
+  // drawn at the width of its size, nor the edge that carries the label of a pipe.
+  const isNamed = (id: number) => pieces[id].labels.some(({ block: { label } }) => label.network !== null);
+  runs.forEach(({ printed, drawnSize }, id) => {
+    if (surfaces.size > 0 && printed.length > 0 && printed.every(({ surface }) => surface) && !drawnSize && !isNamed(id)) result[id].reviewExtent = "surface";
+  });
+  // So does the second colour of the hot water that runs beside the first (hot-water-returns.ts).
+  if (active) for (const id of hotWaterReturns(model, classes, runs, result, isNamed)) result[id].reviewExtent = "return";
   // The second of two lines that may be one pipe's edges keeps its length, to be checked, and orders no size.
   runs.forEach(({ second }, id) => {
     if (second) Object.assign(result[id], { reviewExtent: true, dn: null, notation: null, material: null, insulated: false, attached: null });
@@ -606,19 +624,24 @@ export function measureNetworks(input: {
   if (byWidth) completeLegendMaterials(input.legend, model.extraction.groups, byWidth.pens.map((pen) => ({ styles: byWidth.edgeStyles[pen] })), byWidth.runs);
   const beside = byWidth && runsBesideTubes(strokeRuns.map((run, id) => ({ run, styles: runs[origins[id]].styles, pipe: runs[origins[id]].drawnSize != null })), byWidth, input.denominator as number);
   if (beside) excluded += beside.dropped;
-  const measuredRuns = byWidth && beside ? [...byWidth.runs, ...beside.runs] : strokeRuns;
+  // The small pieces that touch no pipe, neither a new one nor what is there already, are to be checked (loose-pieces.ts).
+  const allRuns = byWidth && beside ? [...byWidth.runs, ...beside.runs] : strokeRuns;
+  const isAside = (id: number) => (retained.has(id) || faded.has(model.segmentStyle[id]) || isMarked(classes[model.segmentGroup[id]])) && !model.segmentNearWhite[id];
+  const aside = retained.size > 0 || faded.size > 0 || classes.some(isMarked) ? model.segments.filter((_, id) => isAside(id)) : [];
+  const loose = loosePieces(allRuns, width, input.denominator, aside);
+  const measuredRuns = allRuns.map((run, id) => (loose.has(id) && !run.reviewExtent ? { ...run, reviewExtent: "loose" as const } : run));
   const attachedLabels = byWidth ? new Set([...byWidth.labels, ...attached.labels.flatMap(row => row.map(entry => entry.block))]).size : attached.count + extraLabels;
   const totals = new Map<string, MeasuredNetwork>();
   const spellings = new Map<string, Map<string, number>>();
   for (const run of measuredRuns) {
     if (run.network === null) continue;
     const subNetwork = subNetworkOfLabel(run.label, run.network);
-    const { reviewExtent } = run, sizes = reviewExtent === "background" ? [] : [run.material, run.dn, run.notation ?? null];
+    const { reviewExtent } = run, sizes = typeof reviewExtent === "string" ? [] : [run.material, run.dn, run.notation ?? null];
     const key = JSON.stringify([run.network, ...sizes, reviewExtent ?? false, subNetwork === null ? null : foldSubNetwork(subNetwork)]);
     const total = totals.get(key) ?? { ...(reviewExtent && { reviewExtent }), network: run.network,
       ...(subNetwork !== null && { subNetwork }), material: run.material, dn: run.dn, notation: run.notation ?? null, runs: 0,
       length_pt: 0, length_m: null, insulated_pt: 0, insulated_m: null };
-    // One line for what a network draws in the background's grey: a size or a material only where all of it has the same.
+    // One line for what a network holds for one reason: a size or a material only where all of it has the same.
     if (total.dn !== run.dn || total.notation !== (run.notation ?? null)) Object.assign(total, { dn: null, notation: null });
     if (total.material !== run.material) total.material = null;
     total.runs += 1;

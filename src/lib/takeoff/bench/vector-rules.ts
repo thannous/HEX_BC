@@ -2,6 +2,7 @@ import { totalRuns } from "@/lib/takeoff/vectors/doubts";
 import { isClassified } from "@/lib/takeoff/vectors/classify";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
+import { insulationDesignation } from "@/lib/takeoff/vectors/items";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { evaluateTakeoffRules, type LevelRegistration, type RuleLine, type RulePage } from "@/lib/takeoff/rules/evaluate";
 import { ruleInputsFromDesignation, ruleInputsFromVector } from "@/lib/takeoff/rules/inputs";
@@ -46,10 +47,10 @@ export function vectorItemRuleData(reading: VectorPageReading): BenchRuleData[] 
         notation: total.notation, quantity }),
       geometry: { scale_zone: total.scale_zone, segments_m: segments(false), polygon_m: null, length_m: total.length_m, area_m2: null },
     });
-    if (total.insulated_m !== null && total.insulated_m >= 0.01 && total.dn !== null) {
+    if (insulationDesignation(total)) {
       data.push({
         inputs: ruleInputsFromVector({ kind: "insulation", network: total.network, subNetwork: total.subNetwork, material: "calorifuge", dn: total.dn,
-          notation: total.notation, quantity: round(total.insulated_m, 2) }),
+          notation: total.notation, quantity: round(total.insulated_m!, 2) }),
         geometry: { scale_zone: total.scale_zone, segments_m: segments(true), polygon_m: null, length_m: total.insulated_m, area_m2: null },
       });
     }

@@ -82,7 +82,8 @@ function onItsStrokes(run: Run): Run {
     a: line.x0 * u.x + line.y0 * u.y, b: line.x1 * u.x + line.y1 * u.y };
 }
 
-function covered(intervals: ReadonlyArray<[number, number]>) {
+/** The length of the union of the intervals. */
+export function covered(intervals: ReadonlyArray<[number, number]>) {
   let total = 0, end = -Infinity;
   for (const [lo, hi] of [...intervals].sort((a, b) => a[0] - b[0])) {
     total += Math.max(0, hi - Math.max(lo, end));
