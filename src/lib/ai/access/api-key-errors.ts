@@ -1,3 +1,5 @@
+import { CLAUDE_PRICES } from "@/lib/ai/access/claude-pricing";
+
 // The closed set of failures of a personal API key (spec « Si la clé cesse de
 // fonctionner »). Only these codes and their fixed French messages cross a
 // boundary: response, log, audit, error report, lab run, test trace. A
@@ -37,8 +39,15 @@ export const API_KEY_ERROR_CODES = [
   "AI_KEY_LOCAL_ONLY",
   "AI_KEY_LOOPBACK_ONLY",
   "AI_KEY_UNEXPECTED",
+  // Claude only.
+  "AI_KEY_RETENTION",
+  "AI_KEY_WORKSPACE",
+  "AI_KEY_CLAUDE_OFF",
 ] as const;
 export type ApiKeyErrorCode = (typeof API_KEY_ERROR_CODES)[number];
+
+/** Whose key: OpenAI's unless a caller says otherwise. */
+export type ApiKeyProvider = "openai" | "claude";
 
 /** Values MergeOne computed itself, never provider text. */
 export type ApiKeyErrorDetail = { ceiling?: string; bound?: string; cost?: string };
@@ -53,7 +62,24 @@ export function frenchClockTime(iso: string) {
   return `${Number(hour)} h ${minute}`;
 }
 
-export function apiKeyErrorMessage(code: ApiKeyErrorCode, detail: ApiKeyErrorDetail & { retryAt?: string | null } = {}): string {
+/** What a Claude key says otherwise; its other sentences are those below, with its own name. */
+const CLAUDE_SENTENCES: Partial<Record<ApiKeyErrorCode, string>> = {
+  AI_KEY_FORMAT: "Cette valeur ne ressemble pas à une clé API Claude : une clé commence par « sk-ant- ». Une clé d’administration ne convient pas.",
+  AI_KEY_MISSING: "Aucune clé API Claude n’est enregistrée dans votre profil local. Ajoutez-la dans Mon profil → Accès IA.",
+  AI_KEY_MODEL_FORBIDDEN: `Cette clé ne donne pas accès à ${CLAUDE_PRICES.name}. Vérifiez son espace de travail dans la console Claude.`,
+  AI_KEY_SPEND_LIMIT: "Votre compte Claude n’a plus de crédit ou a atteint sa limite de dépense.",
+  // Also said of a request MergeOne refused to send. No model nor effort to choose here.
+  AI_KEY_REQUEST_REJECTED: "La demande n’a pas été acceptée : son format ou sa taille ne convient pas à Claude. Rien n’a été facturé.",
+};
+
+type MessageDetail = ApiKeyErrorDetail & { retryAt?: string | null };
+
+export function apiKeyErrorMessage(code: ApiKeyErrorCode, { provider = "openai", ...detail }: MessageDetail & { provider?: ApiKeyProvider } = {}): string {
+  if (provider === "openai") return sentenceOf(code, detail);
+  return CLAUDE_SENTENCES[code] ?? sentenceOf(code, detail).replaceAll("OpenAI", "Claude");
+}
+
+function sentenceOf(code: ApiKeyErrorCode, detail: MessageDetail): string {
   switch (code) {
     case "AI_KEY_REFUSED":
       return "OpenAI a refusé cette clé. Remplacez-la dans Mon profil pour poursuivre.";
@@ -121,6 +147,12 @@ export function apiKeyErrorMessage(code: ApiKeyErrorCode, detail: ApiKeyErrorDet
       return "Pour protéger votre clé, ouvrez MergeOne à l’adresse 127.0.0.1 depuis la machine qui l’héberge ou utilisez son adresse HTTPS déclarée.";
     case "AI_KEY_UNEXPECTED":
       return "La demande n’a pas abouti. Réessayez ; si cela persiste, relancez MergeOne.";
+    case "AI_KEY_RETENTION":
+      return "Ce modèle demande que votre compte Claude conserve les données 30 jours. Autorisez-le dans la console Claude, puis réessayez.";
+    case "AI_KEY_WORKSPACE":
+      return "Cette clé vaut pour toute l’organisation. Créez une clé limitée à un espace de travail.";
+    case "AI_KEY_CLAUDE_OFF":
+      return "La clé Claude n’est pas ouverte pour votre entreprise.";
   }
 }
 
@@ -140,6 +172,7 @@ export type ApiKeyCallUsage = {
  */
 export class ApiKeyError extends Error {
   readonly code: ApiKeyErrorCode;
+  readonly provider: ApiKeyProvider;
   readonly providerStatus: number | null;
   readonly requestId: string | null;
   readonly retryAt: string | null;
@@ -153,10 +186,12 @@ export class ApiKeyError extends Error {
   constructor(code: ApiKeyErrorCode, options: {
     providerStatus?: number | null; requestId?: string | null; retryAt?: string | null; detail?: ApiKeyErrorDetail;
     usage?: ApiKeyCallUsage | null; model?: string | null; serviceTier?: string | null; costNanoUsd?: number | null;
+    provider?: ApiKeyProvider;
   } = {}) {
-    super(apiKeyErrorMessage(code, { ...options.detail, retryAt: options.retryAt ?? null }));
+    super(apiKeyErrorMessage(code, { ...options.detail, retryAt: options.retryAt ?? null, provider: options.provider }));
     this.name = "ApiKeyError";
     this.code = code;
+    this.provider = options.provider ?? "openai";
     this.providerStatus = options.providerStatus ?? null;
     this.requestId = options.requestId ?? null;
     this.retryAt = options.retryAt ?? null;

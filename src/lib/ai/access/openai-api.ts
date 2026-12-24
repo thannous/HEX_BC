@@ -8,7 +8,7 @@ import { openAiUsageSchema, usageOf } from "@/lib/ai/access/openai-usage";
 import { ApiKeyError, isApiKeyError, type ApiKeyCallUsage, type ApiKeyErrorCode } from "@/lib/ai/access/api-key-errors";
 import { opaqueOfferId } from "@/lib/ai/access/offer-id";
 import { createOpenAiLiveSession } from "@/lib/ai/access/openai-live";
-import { ApiKeySecret } from "@/lib/ai/access/api-key-secret";
+import { ApiKeySecret, maskAnswerString, maskAnswerValue } from "@/lib/ai/access/api-key-secret";
 import {
   defaultAiAccessDirectory, readAiAccessFile, readAnalysisPreferences, wasUnreadable, withAiAccessLock, writeAiAccessFile, type AiAccessFile, type AiAccessItemRef, type AiAccessOwner,
   type StoredApiKeyConnection,
@@ -427,20 +427,6 @@ async function generateWith(
   // As received: decoded and masked by `readAnswer` before anything reads, stores or shows it.
   const text = parts.filter((part) => part.type === "output_text").map((part) => part.text ?? "").join("");
   return { model, usage, serviceTier, requestId: reply.requestId, text, refused };
-}
-
-/** A real OpenAI key's shape: « sk- » then at least 20 key characters. Plan text such as « Bearer bracket » is not one. */
-const OPENAI_KEY_SHAPE = /\bsk-[A-Za-z0-9_-]{20,}/g;
-
-function maskAnswerString(value: string, secret: ApiKeySecret) {
-  return secret.maskIn(value, REDACTED).replace(OPENAI_KEY_SHAPE, REDACTED);
-}
-
-function maskAnswerValue(value: unknown, secret: ApiKeySecret, depth = 0): unknown {
-  if (typeof value === "string") return maskAnswerString(value, secret);
-  if (depth > 32 || value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value.map((entry) => maskAnswerValue(entry, secret, depth + 1));
-  return Object.fromEntries(Object.entries(value).map(([name, entry]) => [maskAnswerString(name, secret), maskAnswerValue(entry, secret, depth + 1)]));
 }
 
 /** Keep the last token-like word until its end, so a key split across deltas is masked before any of it is sent. */
