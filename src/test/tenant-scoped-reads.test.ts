@@ -25,6 +25,9 @@ const ALLOWED = [
   // The local helper `scoped` adds the company, the affaire and the item.
   "lib/takeoff/item-table-server.ts: takeoff_item_review_events",
   "lib/takeoff/item-table-server.ts: takeoff_item_vertical_part_events",
+  // The alert on e-mails given up asks whether one still waits, in any company, and shows nothing of it.
+  "lib/estimates/assembly-review-email.ts: estimate_assemblies",
+  "lib/takeoff/completion-email.ts: takeoff_completion_notifications",
   // The recovery worker serves every company.
   "lib/workflows/intake-launch-recovery.ts: affaire_intake_uploads",
 ];

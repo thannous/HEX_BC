@@ -9,7 +9,6 @@ vi.mock("@/lib/estimates/read-all-items-server", () => ({
   assertEstimateVersionUnchanged: vi.fn(),
 }));
 vi.mock("@/lib/feature-flags", () => ({ isFeatureEnabled: vi.fn() }));
-vi.mock("@/lib/estimates/ai-draft-availability", () => ({ isEstimateAiDraftEnabled: () => false }));
 vi.mock("@/lib/estimates/structure-drafts", () => ({
   readAiStructureApplicationsForVersion: vi.fn(async () => []),
   enrichEstimateItemsWithAiStructureProvenance: vi.fn(async (input: { items: unknown[] }) => input.items),
@@ -18,10 +17,6 @@ vi.mock("@/lib/estimates/generated-ouvrage-provenance", () => ({
   readGeneratedOuvrageApplicationsForVersion: vi.fn(async () => []),
   enrichEstimateItemsWithGeneratedOuvrageProvenance: vi.fn(async (input: { items: unknown[] }) => input.items),
 }));
-vi.mock("@/lib/estimates/version-zero-drafts", () => ({
-  fetchVersionZeroDraftSummary: vi.fn(async () => null),
-  enrichEstimateItemsWithVersionZeroProvenance: vi.fn(async (input: { items: unknown[] }) => input.items),
-}));
 
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { selectedFoPriceOrigin } from "./fo-price-origin";
@@ -29,7 +24,6 @@ import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/esti
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
 import { enrichEstimateItemsWithAiStructureProvenance } from "@/lib/estimates/structure-drafts";
 import { enrichEstimateItemsWithGeneratedOuvrageProvenance } from "@/lib/estimates/generated-ouvrage-provenance";
-import { enrichEstimateItemsWithVersionZeroProvenance } from "@/lib/estimates/version-zero-drafts";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 import { conflict, internalError } from "@/lib/http/api-response";
 import {
@@ -179,6 +173,16 @@ describe("getEstimateVersionDetails export calculation context", () => {
     expect(details.is_labor_split_enabled).toBe(true);
   });
 
+  it.each([
+    ["its stored provenance", { applications: [{ draft_id: "d1", generation_origin: "brief", confidence: 0.82 }] }, 0.82],
+    ["no stored provenance", {}, 0.5],
+  ])("still opens a version zero line with %s, its amounts and its brief origin unchanged", async (_label, source_metadata, score) => {
+    const line = { ...SENT_ENGINE_1_LINE, source_provider: "version_zero_draft", source_job_id: null, source_metadata };
+    const { details, read } = await readDetails(SENT_ENGINE_1_VERSION, line, "draft");
+    expect(details.items[0]).toMatchObject({ ...line, line_truth: { source: { kind: "brief" }, confidence: { score } } });
+    expect(read.filter((table) => table.includes("version_zero"))).toEqual([]);
+  });
+
   it("runs provenance enrichers concurrently and merges multi-layer metadata overlays", async () => {
     let active = 0;
     let peak = 0;
@@ -198,20 +202,12 @@ describe("getEstimateVersionDetails export calculation context", () => {
       active -= 1;
       return items.map((item) => ({ ...item, source_metadata: { generated_ouvrage: { candidate_id: "c1" } } })) as never;
     });
-    vi.mocked(enrichEstimateItemsWithVersionZeroProvenance).mockImplementationOnce(async ({ items }) => {
-      active += 1;
-      peak = Math.max(peak, active);
-      await defer();
-      active -= 1;
-      return items.map((item) => ({ ...item, source_metadata: { version_zero: { line_id: "l1" } } })) as never;
-    });
 
     const { details } = await readDetails(SENT_ENGINE_1_VERSION, SENT_ENGINE_1_LINE, "draft");
-    expect(peak).toBe(3);
+    expect(peak).toBe(2);
     expect(details.items[0].source_metadata).toMatchObject({
       ai_structure: { draft_id: "d1" },
       generated_ouvrage: { candidate_id: "c1" },
-      version_zero: { line_id: "l1" },
     });
   });
 });

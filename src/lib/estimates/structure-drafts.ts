@@ -1928,19 +1928,6 @@ async function buildDraftNodesFromSources(input: {
   };
 }
 
-export async function buildEstimateStructurePreview(input: {
-  supabase: Supabase;
-  tenantId: string;
-  project: DraftProjectAccess;
-  version: DraftVersionAccessRow;
-  ai: EstimateDraftAiGeneration;
-  requireExecution: () => Promise<void>;
-  existingSections?: MutableExistingSection[];
-}) {
-  const sourceBundle = await loadStructureDraftSourceBundle(input);
-  return buildDraftNodesFromSources({ ...input, sourceBundle });
-}
-
 async function loadEstimateStructureDraftOrThrow(input: {
   supabase: Supabase;
   tenantId: string;

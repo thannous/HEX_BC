@@ -338,20 +338,10 @@ const SUBMISSION_EVALUATION_READS = [
   "GET profiles",
   "GET estimate_approvals",
   "GET estimate_approvals",
-  "GET tenant_memberships",
-  "GET estimate_versions",
-  "GET affaire_briefs",
-  "GET estimate_version_zero_drafts",
-  "GET estimate_items",
 ];
 
 function expectSubmissionReads(harness: Harness, ...after: string[]) {
   expect(harness.trace()).toEqual([...ACCESS_READS, ...SUBMISSION_EVALUATION_READS, ...after]);
-  // The V0 summary probes presence only. No unbounded read, even when submission is refused.
-  const probes = harness.requests.filter((request) => request.table === "estimate_items");
-  expect(probes.map(({ url }) => Object.fromEntries(url.searchParams))).toEqual([
-    { select: "id", tenant_id: `eq.${TENANT_ID}`, version_id: `eq.${VERSION_ID}`, limit: "1" },
-  ]);
 }
 
 const EVALUATED_AT = "2026-03-07T08:00:00.000Z";
@@ -611,13 +601,13 @@ describe("submitEstimateApproval submit_for_review", () => {
         approvalCreatedAt: NOW,
       })
     );
-    // The access read and a readiness read; no re-read without a freeze.
+    // The access read alone; no re-read without a freeze.
     const seamIndex = harness.requests.findIndex((request) => request.table === "openEstimateReviewCycle");
     expect(
       harness.requests
         .slice(0, seamIndex)
         .filter((request) => request.table === "estimate_versions" && request.method === "GET")
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(openEstimateReviewCycle).toHaveBeenCalledWith({
       versionId: VERSION_ID,
       tenantId: TENANT_ID,
@@ -665,6 +655,24 @@ describe("submitEstimateApproval submit_for_review", () => {
     });
   });
 
+  it("submits an estimate that still holds an open version zero draft, and leaves the draft as it is", async () => {
+    const harness = setup({
+      role: "engineer",
+      tables: {
+        estimate_rules: [ruleRow()],
+        estimate_version_zero_drafts: [{
+          id: "99999999-9999-4999-8999-999999999999", tenant_id: TENANT_ID, version_id: VERSION_ID, status: "ia_a_revoir",
+          selected_lots: ["CVC"], summary: {}, created_at: NOW, materialized_at: null,
+        }],
+      },
+    });
+
+    await expect(
+      submitEstimateApproval({ versionId: VERSION_ID, action: "submit_for_review", ruleIds: [], assignedReviewerUserId: REVIEWER_ID })
+    ).resolves.toMatchObject({ requestedRuleIds: [RULE_ID] });
+    expect(harness.trace().filter((request) => request.includes("version_zero"))).toEqual([]);
+  });
+
   it("re-reads the version when the draft snapshot is frozen before evaluation", async () => {
     const harness = setup({ role: "admin", tables: { estimate_rules: [ruleRow()] } });
     vi.mocked(freezeApprovalDraftIfRequired).mockResolvedValueOnce({
@@ -678,13 +686,13 @@ describe("submitEstimateApproval submit_for_review", () => {
       assignedReviewerUserId: REVIEWER_ID,
     });
 
-    // The access read and a readiness read load the version (2 reads unfrozen); a freeze adds a
+    // The access read loads the version (1 read unfrozen); a freeze adds a
     // re-read of the access before the evaluation.
     const seamIndex = harness.requests.findIndex((request) => request.table === "openEstimateReviewCycle");
     const versionReadsBeforeSeam = harness.requests
       .slice(0, seamIndex)
       .filter((request) => request.table === "estimate_versions" && request.method === "GET");
-    expect(versionReadsBeforeSeam).toHaveLength(3);
+    expect(versionReadsBeforeSeam).toHaveLength(2);
     expect(vi.mocked(freezeApprovalDraftIfRequired).mock.calls[0]![1]).toMatchObject({ id: VERSION_ID });
   });
 

@@ -30,7 +30,6 @@
     "src/lib/estimates/pdf-generator.tsx": 1600,
     "src/lib/estimates/schemas.ts": 1700,
     "src/lib/estimates/structure-drafts.ts": 3300,
-    "src/lib/estimates/version-zero-drafts.ts": 2000,
     "src/lib/imports/server.ts": 1100,
     "src/lib/mappings/server.ts": 1700,
     "src/lib/openapi/registry.ts": 5300,

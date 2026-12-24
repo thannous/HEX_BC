@@ -56,11 +56,6 @@ import {
 } from "@/lib/estimates/structure-drafts";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 import { listEstimateVersionVariants } from "@/lib/estimates/version-list-server";
-import {
-  fetchVersionZeroDraftSummary,
-  generateVersionZeroDraft,
-  materializeVersionZeroDraft,
-} from "@/lib/estimates/version-zero-drafts";
 import { createOptionalServiceRoleClient, createServiceRoleClient } from "@/lib/supabase/service-role";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -201,8 +196,6 @@ const WRITER_ROLE_REQUIRED =
 // Refusals met after the access rule, on the fixture's single draft version without lock, draft or recorded work.
 const LOCK_REQUIRED = "409 LOCK_REQUIRED: Un verrou actif est requis pour modifier cette version brouillon.";
 const NO_SUCH_DRAFT = "404 NOT_FOUND: Ressource introuvable.";
-const ENGINE_3_UNAVAILABLE =
-  "EstimateEngineUnavailableError: Ce devis utilise le moteur de calcul 3, pas encore disponible pour cette action.";
 const REVIEW_UNREADABLE =
   "503 GENERATED_OUVRAGE_READ_UNAVAILABLE: Impossible de vérifier le travail enregistré. Réessayez la lecture.";
 const OUTCOME_UNREADABLE =
@@ -277,7 +270,7 @@ const RULES: Array<{ rule: string; entryPoints: EntryPoint[]; active: Expected; 
     archived: HIDDEN_FROM_EVERYONE,
   },
   {
-    rule: "AI drafts (structure, version zero, generated ouvrages): the editor's rule, refused on an archived project",
+    rule: "AI drafts (structure, generated ouvrages): the editor's rule, refused on an archived project",
     entryPoints: [
       { name: "getEstimateStructureDraft", call: () => getEstimateStructureDraft(VERSION_ID, DRAFT_ID), afterAccess: [NO_SUCH_DRAFT] },
       {
@@ -290,19 +283,6 @@ const RULES: Array<{ rule: string; entryPoints: EntryPoint[]; active: Expected; 
         name: "applyEstimateStructureDraft",
         call: () => applyEstimateStructureDraft(VERSION_ID, DRAFT_ID, { mode: "append", selected_root_node_ids: [] } as never),
         afterAccess: [LOCK_REQUIRED],
-        refusedBefore: WRITERS_ONLY,
-      },
-      { name: "fetchVersionZeroDraftSummary", call: () => fetchVersionZeroDraftSummary({ versionId: VERSION_ID }) },
-      {
-        name: "generateVersionZeroDraft",
-        call: () => generateVersionZeroDraft({ versionId: VERSION_ID, ai: { source: "fallback" } }),
-        afterAccess: [ENGINE_3_UNAVAILABLE],
-        refusedBefore: WRITERS_ONLY,
-      },
-      {
-        name: "materializeVersionZeroDraft",
-        call: () => materializeVersionZeroDraft({ versionId: VERSION_ID, draftId: DRAFT_ID }),
-        afterAccess: [ENGINE_3_UNAVAILABLE],
         refusedBefore: WRITERS_ONLY,
       },
       { name: "listResumableGeneratedOuvrageDrafts", call: () => listResumableGeneratedOuvrageDrafts({ versionId: VERSION_ID }) },

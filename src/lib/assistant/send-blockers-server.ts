@@ -13,7 +13,7 @@ export const SEND_BLOCKERS_REFUSED = "Ce devis est introuvable, ou son contrôle
 /**
  * What blocks the send of a draft, for the assistant (TI-742). The same path and the same access as
  * `GET /api/estimates/{version}/gating`: the member's own client, the editor's rule (the affaire's owner or an
- * administrator). Like that read, it may update the status of an active V0 draft. It forces nothing and sends nothing.
+ * administrator). It writes nothing, forces nothing and sends nothing.
  * `projectId`, when given, is the conversation's affaire: another affaire's estimate is refused.
  */
 export async function readEstimateSendBlockers({ versionId, projectId }: { versionId: string; projectId?: string }): Promise<SendBlockersReading> {

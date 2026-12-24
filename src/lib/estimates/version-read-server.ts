@@ -6,7 +6,6 @@ import { parseEstimateEditorResponse } from "@/lib/estimates/editor-read-contrac
 import { referenceProductId, type SelectedReferencePrice } from "./reference-quantity";
 import { readSelectedReferencePrices } from "./reference-quantity-server";
 import { type SupabaseClient } from "@supabase/supabase-js";
-import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { readTenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
@@ -29,10 +28,6 @@ import {
   readGeneratedOuvrageApplicationsForVersion,
 } from "./generated-ouvrage-provenance";
 import { enrichEstimateItemsWithAiStructureProvenance, readAiStructureApplicationsForVersion } from "./structure-drafts";
-import {
-  enrichEstimateItemsWithVersionZeroProvenance,
-  fetchVersionZeroDraftSummary,
-} from "./version-zero-drafts";
 import { resolveEstimateLineTruth, type EstimateLineTruth } from "./line-truth";
 import {
   getAuthenticatedContext,
@@ -296,7 +291,7 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
   versionApplications?: VersionApplicationReads;
 }): Promise<EstimateItemWithTruthRow[]> {
   if (input.items.length === 0) return [];
-  const [withTakeoff, withAiStructure, withGeneratedOuvrage, withVersionZero, verticals, sentQuantities] = await Promise.all([
+  const [withTakeoff, withAiStructure, withGeneratedOuvrage, verticals, sentQuantities] = await Promise.all([
     enrichEstimateItemsWithTakeoffProvenance(input),
     enrichEstimateItemsWithAiStructureProvenance({
       supabase: input.supabase,
@@ -312,11 +307,6 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
       items: input.items,
       versionApplications: input.versionApplications?.generatedOuvrage,
     }),
-    enrichEstimateItemsWithVersionZeroProvenance({
-      supabase: input.supabase,
-      tenantId: input.tenantId,
-      items: input.items,
-    }),
     readVerticalLineSources(input.supabase, input.tenantId, input.projectId, input.targetVersionId),
     readSentQuantityStatuses(input),
   ]);
@@ -325,7 +315,6 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
     withTakeoff,
     withAiStructure as EstimateItemWithProvenanceRow[],
     withGeneratedOuvrage as EstimateItemWithProvenanceRow[],
-    withVersionZero as EstimateItemWithProvenanceRow[],
   ];
 
   return input.items.map((baseItem, index) => {
@@ -435,7 +424,6 @@ export async function getEstimateVersionDetails(
     laborRolesResult,
     rulesResult,
     marginTiersResult,
-    versionZeroSummary,
     taxPolicy,
     exportLaborSplitEnabled,
   ] =
@@ -452,9 +440,6 @@ export async function getEstimateVersionDetails(
       laborRolesQuery,
       rulesQuery,
       marginTiersQuery,
-      isEstimateAiDraftEnabled()
-        ? fetchVersionZeroDraftSummary({ versionId }).catch(() => null)
-        : Promise.resolve(null),
       options?.includeEditorTaxRates && version.status === "draft" && usesSaleCoefficients(resolveEstimateEngineVersion(version))
         ? readTenantCalcPolicy(supabase, tenantId)
         : null,
@@ -555,7 +540,6 @@ export async function getEstimateVersionDetails(
     suggestion_rules: (rulesResult.data ?? []) as SuggestionRuleRow[],
     margin_tiers: (marginTiersResult.data ?? []) as MarginTierRow[],
     is_labor_split_enabled: exportLaborSplitEnabled,
-    version_zero_summary: versionZeroSummary,
     ...(taxPolicy ? { allowed_tax_rates_bp: taxPolicy.allowedTaxRatesBp } : {}),
   };
 
