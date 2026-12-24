@@ -5,6 +5,7 @@ import {
 } from "@/lib/estimates/server-context";
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import { badRequest, internalError, mapSupabaseError, notFound } from "@/lib/http/api-response";
+import { readArticleFoTypes } from "@/lib/estimates/article-family-server";
 import { parseEstimateLinePriceSources, parseKitPriceOptions } from "@/lib/estimates/kit-price-sources";
 import { readSelectedReferencePrices } from "./reference-quantity-server";
 
@@ -41,7 +42,7 @@ export async function getAssemblyPriceOptions(input: { versionId: string; assemb
 
 /**
  * Kits lot C: the price sources of an article line inserted from a kit (reference price, tariffs valid today, state of
- * the tariff it holds). The line must be in this version, of the active company.
+ * the tariff it holds), with the FO family of its article. The line must be in this version, of the active company.
  */
 export async function getEstimateLinePriceSources(input: { versionId: string; itemId: string }) {
   const context = await getAuthenticatedContext();
@@ -66,7 +67,13 @@ export async function getEstimateLinePriceSources(input: { versionId: string; it
     throw internalError("Sources de prix illisibles.", parseError, "ESTIMATE_LINE_PRICE_SOURCES_UNREADABLE");
   }
   if (sources.version_id !== input.versionId) throw notFound("Ligne introuvable.");
-  const prices = await readSelectedReferencePrices(supabase, context.tenantId, [sources.product_id]);
+  const [prices, article] = await Promise.all([
+    readSelectedReferencePrices(supabase, context.tenantId, [sources.product_id]),
+    supabase.from("products").select("supply_type_id, product_type").eq("tenant_id", context.tenantId).eq("id", sources.product_id).maybeSingle(),
+  ]);
+  if (article.error) throw mapSupabaseError(article.error, "Impossible de charger l’article de la ligne.");
+  const familyOf = await readArticleFoTypes(supabase, context.tenantId, article.data ? [article.data] : []);
+  sources = { ...sources, article_supply_type_id: article.data ? familyOf(article.data) : null };
   const reference = prices.get(sources.product_id);
   return reference && reference.unit_price_cents === sources.reference_price_cents
     ? { ...sources, reference_price: reference } : sources;

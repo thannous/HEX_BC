@@ -54,10 +54,10 @@ const conditions = (patch: SupplierOfferConditions = {}): SupplierOfferCondition
 });
 
 function proposals(target: PriceProposalLine, suggestions: CataloguePriceSuggestion[],
-  offerConditions: Record<string, SupplierOfferConditions> = { [OFFER]: conditions() }, currency = "EUR") {
+  offerConditions: Record<string, SupplierOfferConditions> = { [OFFER]: conditions() }, currency = "EUR", articleFamily: string | null = SUPPLY_TYPE) {
   return cataloguePriceProposals({
     line: target, suggestions, conditions: new Map(Object.entries(offerConditions)), currency, stalePriceDays: 180,
-    now: NOW, supplyTypeIdOf: () => SUPPLY_TYPE,
+    now: NOW, supplyTypeIdOf: () => articleFamily,
   });
 }
 
@@ -89,9 +89,10 @@ describe("cataloguePriceProposals", () => {
     expect(proposal?.data).not.toHaveProperty("title");
   });
 
-  it("leaves the FO family of a line that has one to the writer", () => {
-    const [proposal] = proposals(line({ supply_type_id: "ffffffff-ffff-4fff-8fff-ffffffffffff" }), [suggestion()]);
-    expect(proposal?.data).not.toHaveProperty("supply_type_id");
+  it("sends the family of the article with its price to a line that has another one, and none when the article has none", () => {
+    const target = line({ supply_type_id: "ffffffff-ffff-4fff-8fff-ffffffffffff" });
+    expect(proposals(target, [suggestion()])[0]?.data).toMatchObject({ supply_type_id: SUPPLY_TYPE });
+    expect(proposals(target, [suggestion()], undefined, "EUR", null)[0]?.data).not.toHaveProperty("supply_type_id");
   });
 
   it("never proposes a price in another unit, nor on a line without unit (2)", () => {

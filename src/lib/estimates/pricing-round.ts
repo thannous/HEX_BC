@@ -23,6 +23,8 @@ export function isPricingRoundLine(item: RoundLine, flags: readonly string[] | u
 export type RetainableOffer = Parameters<typeof alternativePriceForLineUnit>[0] & {
   supplier_price_id: string;
   transport_mode?: "included" | "excluded" | null;
+  /** The FO family of the offer's article, or none. */
+  article_supply_type_id?: string | null;
 };
 
 export type OfferSelectionPatch = {
@@ -31,11 +33,12 @@ export type OfferSelectionPatch = {
   unit_price_ht_cents: number;
   selected_supplier_price_id: string;
   fo_price_origin?: FoPriceOrigin | null;
+  supply_type_id?: string;
 };
 
 /**
  * « Retenir cette offre »: the line's purchase price in the line's unit and the offer chosen, with the FO price origin on
- * a v3 line, or the offer's unit on a v1 line. One patch for the comparison panel and the pricing round: built once per
+ * a v3 line and the family of its article, or the offer's unit on a v1 line. One patch for the comparison panel and the pricing round: built once per
  * choice (its origin carries a new selection), it is the one the round simulates and then writes.
  */
 export function offerSelectionPatch(offer: RetainableOffer, lineUnit: string | null, isV3: boolean): OfferSelectionPatch {
@@ -46,7 +49,8 @@ export function offerSelectionPatch(offer: RetainableOffer, lineUnit: string | n
   return {
     // A v3 line keeps its unit_code; only its PR FO and the offer change.
     ...(isV3
-      ? { fo_price_origin: selectedFoPriceOrigin({ product_id: "", supplier_price_id: offer.supplier_price_id, transport_mode: offer.transport_mode }) }
+      ? { fo_price_origin: selectedFoPriceOrigin({ product_id: "", supplier_price_id: offer.supplier_price_id, transport_mode: offer.transport_mode }),
+        ...(offer.article_supply_type_id ? { supply_type_id: offer.article_supply_type_id } : {}) }
       : { description: selectedUnit || null }),
     unit_price_ht_cents: linePrice.priceCents,
     selected_supplier_price_id: offer.supplier_price_id,

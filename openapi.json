@@ -101260,6 +101260,7 @@
                               ]
                             },
                             "fo_price_origin": {
+                              "description": "Origine du prix de fourniture (moteur 3). Une origine complète de l'article ou de l'offre de la ligne, ou null, dit tout de la fourniture : supply_type_id est pris tel qu'il est écrit, même vide. Sans ce champ, un article ou une offre nouvellement choisi donne son propre type de fourniture.",
                               "anyOf": [
                                 {
                                   "oneOf": [
@@ -101807,6 +101808,7 @@
                           ]
                         },
                         "fo_price_origin": {
+                          "description": "Origine du prix de fourniture (moteur 3). Une origine complète de l'article ou de l'offre de la ligne, ou null, dit tout de la fourniture : supply_type_id est pris tel qu'il est écrit, même vide. Sans ce champ, un article ou une offre nouvellement choisi donne son propre type de fourniture.",
                           "anyOf": [
                             {
                               "oneOf": [
@@ -102583,6 +102585,7 @@
                                           ]
                                         },
                                         "fo_price_origin": {
+                                          "description": "Origine du prix de fourniture (moteur 3). Une origine complète de l'article ou de l'offre de la ligne, ou null, dit tout de la fourniture : supply_type_id est pris tel qu'il est écrit, même vide. Sans ce champ, un article ou une offre nouvellement choisi donne son propre type de fourniture.",
                                           "anyOf": [
                                             {
                                               "oneOf": [
@@ -103077,6 +103080,7 @@
                                       ]
                                     },
                                     "fo_price_origin": {
+                                      "description": "Origine du prix de fourniture (moteur 3). Une origine complète de l'article ou de l'offre de la ligne, ou null, dit tout de la fourniture : supply_type_id est pris tel qu'il est écrit, même vide. Sans ce champ, un article ou une offre nouvellement choisi donne son propre type de fourniture.",
                                       "anyOf": [
                                         {
                                           "oneOf": [
@@ -104360,6 +104364,7 @@
                                           ]
                                         },
                                         "fo_price_origin": {
+                                          "description": "Origine du prix de fourniture (moteur 3). Une origine complète de l'article ou de l'offre de la ligne, ou null, dit tout de la fourniture : supply_type_id est pris tel qu'il est écrit, même vide. Sans ce champ, un article ou une offre nouvellement choisi donne son propre type de fourniture.",
                                           "anyOf": [
                                             {
                                               "oneOf": [
@@ -104854,6 +104859,7 @@
                                       ]
                                     },
                                     "fo_price_origin": {
+                                      "description": "Origine du prix de fourniture (moteur 3). Une origine complète de l'article ou de l'offre de la ligne, ou null, dit tout de la fourniture : supply_type_id est pris tel qu'il est écrit, même vide. Sans ce champ, un article ou une offre nouvellement choisi donne son propre type de fourniture.",
                                       "anyOf": [
                                         {
                                           "oneOf": [
@@ -108813,6 +108819,7 @@
                 ]
               },
               "fo_price_origin": {
+                "description": "Origine du prix de fourniture (moteur 3). Une origine complète de l'article ou de l'offre de la ligne, ou null, dit tout de la fourniture : supply_type_id est pris tel qu'il est écrit, même vide. Sans ce champ, un article ou une offre nouvellement choisi donne son propre type de fourniture.",
                 "anyOf": [
                   {
                     "oneOf": [
@@ -110448,6 +110455,7 @@
             ]
           },
           "fo_price_origin": {
+            "description": "Origine du prix de fourniture (moteur 3). Une origine complète de l'article ou de l'offre de la ligne, ou null, dit tout de la fourniture : supply_type_id est pris tel qu'il est écrit, même vide. Sans ce champ, un article ou une offre nouvellement choisi donne son propre type de fourniture.",
             "anyOf": [
               {
                 "oneOf": [
@@ -112357,6 +112365,18 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
               },
+              "article_supply_type_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "current": {
                 "anyOf": [
                   {
@@ -112895,6 +112915,7 @@
                   ]
                 },
                 "fo_price_origin": {
+                  "description": "Origine du prix de fourniture (moteur 3). Une origine complète de l'article ou de l'offre de la ligne, ou null, dit tout de la fourniture : supply_type_id est pris tel qu'il est écrit, même vide. Sans ce champ, un article ou une offre nouvellement choisi donne son propre type de fourniture.",
                   "anyOf": [
                     {
                       "oneOf": [
@@ -118034,6 +118055,19 @@
                             {
                               "type": "object",
                               "properties": {
+                                "article_supply_type_id": {
+                                  "description": "Type de fourniture de l'article : celui qu'il déclare, sinon le seul que son type en texte nomme. Retenir l'offre l'envoie avec fo_price_origin.",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "currency": {
                                   "type": [
                                     "string",
@@ -118239,6 +118273,19 @@
                           "items": {
                             "type": "object",
                             "properties": {
+                              "article_supply_type_id": {
+                                "description": "Type de fourniture de l'article : celui qu'il déclare, sinon le seul que son type en texte nomme. Retenir l'offre l'envoie avec fo_price_origin.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "currency": {
                                 "type": [
                                   "string",
@@ -132289,6 +132336,19 @@
                         {
                           "type": "object",
                           "properties": {
+                            "article_supply_type_id": {
+                              "description": "Type de fourniture de l'article : celui qu'il déclare, sinon le seul que son type en texte nomme. Retenir l'offre l'envoie avec fo_price_origin.",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "currency": {
                               "type": [
                                 "string",
@@ -132494,6 +132554,19 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "article_supply_type_id": {
+                            "description": "Type de fourniture de l'article : celui qu'il déclare, sinon le seul que son type en texte nomme. Retenir l'offre l'envoie avec fo_price_origin.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "currency": {
                             "type": [
                               "string",
@@ -132793,6 +132866,19 @@
                             {
                               "type": "object",
                               "properties": {
+                                "article_supply_type_id": {
+                                  "description": "Type de fourniture de l'article : celui qu'il déclare, sinon le seul que son type en texte nomme. Retenir l'offre l'envoie avec fo_price_origin.",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "currency": {
                                   "type": [
                                     "string",
@@ -132996,6 +133082,19 @@
                         "proposed_alternative": {
                           "type": "object",
                           "properties": {
+                            "article_supply_type_id": {
+                              "description": "Type de fourniture de l'article : celui qu'il déclare, sinon le seul que son type en texte nomme. Retenir l'offre l'envoie avec fo_price_origin.",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "currency": {
                               "type": [
                                 "string",
@@ -133294,6 +133393,19 @@
                             {
                               "type": "object",
                               "properties": {
+                                "article_supply_type_id": {
+                                  "description": "Type de fourniture de l'article : celui qu'il déclare, sinon le seul que son type en texte nomme. Retenir l'offre l'envoie avec fo_price_origin.",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "currency": {
                                   "type": [
                                     "string",
@@ -133499,6 +133611,19 @@
                           "items": {
                             "type": "object",
                             "properties": {
+                              "article_supply_type_id": {
+                                "description": "Type de fourniture de l'article : celui qu'il déclare, sinon le seul que son type en texte nomme. Retenir l'offre l'envoie avec fo_price_origin.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "currency": {
                                 "type": [
                                   "string",

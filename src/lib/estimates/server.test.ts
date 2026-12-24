@@ -1286,6 +1286,7 @@ function createAssemblyInsertSupabaseMock(input?: {
           select: () => builder, eq: () => builder,
           in: async () => ({ data: [{ id: ITEM_ID_2, unit: "m", unit_price_cents: 1000, catalogue_status: "validated",
             reference_price_validation_id: "interne", reference_quantity: 800 }], error: null }),
+          maybeSingle: async () => ({ data: { supply_type_id: ITEM_ID_1, product_type: "Tube" }, error: null }),
         };
         return builder;
       }
@@ -1411,7 +1412,7 @@ describe("estimate assemblies insertion", () => {
     vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
 
     await expect(getEstimateLinePriceSources({ versionId: VERSION_ID, itemId: INSERTED_LINE_ID })).resolves.toEqual({
-      ...sources, reference_price: { product_id: ITEM_ID_2, unit: "m", unit_price_cents: 1000, reference_quantity: 800 },
+      ...sources, article_supply_type_id: ITEM_ID_1, reference_price: { product_id: ITEM_ID_2, unit: "m", unit_price_cents: 1000, reference_quantity: 800 },
     });
     expect(supabase.rpc).toHaveBeenCalledWith("estimate_line_price_sources", { p_item_id: INSERTED_LINE_ID });
 

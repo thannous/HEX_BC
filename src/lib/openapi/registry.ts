@@ -550,6 +550,9 @@ const suggestedCataloguePriceSchema = z.object({
 });
 
 const estimateSupplierComparisonAlternativeSchema = z.object({
+  article_supply_type_id: uuidSchema.nullable().optional().describe(
+    "Type de fourniture de l'article : celui qu'il déclare, sinon le seul que son type en texte nomme. Retenir l'offre l'envoie avec fo_price_origin."
+  ),
   currency: z.string().nullable(),
   unit: z.string().nullable().optional(),
   min_quantity: z.number().nullable().optional(),

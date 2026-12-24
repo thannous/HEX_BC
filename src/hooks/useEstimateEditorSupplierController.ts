@@ -15,7 +15,7 @@ import {
 
 import { bulkUpdateEstimateItems } from "@/lib/estimates/items-client";
 import { resolveEditorEngineContext } from "@/lib/estimates/editor-engine";
-import { storedSupplyUpdates } from "@/lib/estimates/fo-provision";
+import { storedSupplyByItem } from "@/lib/estimates/fo-provision";
 import { commitEstimateV3OperationsWithResults } from "@/lib/estimates/v3-editor-writer";
 import {
   buildEstimateItemUpdatePayload,
@@ -648,8 +648,7 @@ export function useEstimateEditorSupplierController({
         return;
       }
       // The article may have given the line its family, hence its automatic K FO: show what the database stored.
-      const stored = new Map("results" in result
-        ? storedSupplyUpdates(selectedLines, result.results).map((entry) => [entry.id, entry.updates]) : []);
+      const stored = storedSupplyByItem("results" in result ? result.results : []);
       if (!acceptItemsReceipt(operation, {
         version: result.versionToken,
         totals: result.totals ?? versionTotalsPatch,

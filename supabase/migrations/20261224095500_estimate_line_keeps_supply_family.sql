@@ -9,8 +9,20 @@
 -- Unchanged: a family changed in the same write is kept, and a line inserted from the kit library without a family stays
 -- without one, since the price review before its insertion has shown the K FO of that choice.
 --
--- Copied from supabase/current/functions (20261112093830, patched by 20261221050148); only the reads of the article and
--- the family written change. No row is rewritten: a line takes the rule the next time an article or offer is chosen.
+-- A write that states where its price comes from states its whole supply, so its family is taken as written, none
+-- included. That is a complete origin (kind and source_id) of the article or offer it carries, or an explicit null. An
+-- undo, or a deleted line created again, sends back the origin the line had and gets exactly the line from before. A new
+-- choice either sends the family of its article with its origin, or no origin and leaves both to the trigger.
+-- An explicit null now counts on an update too: commit_estimate_batch passes it as it already did for a creation, since
+-- the row alone cannot tell a stated null from an origin the write does not mention.
+--
+-- DELIVERY: apply this migration together with the deployment of the application of the same commit, not at the merge.
+-- The application projects the same rule and the database checks its amounts. While one is new and the other old,
+-- choosing an article or an offer whose family differs between the two rules is refused with a 400
+-- (ESTIMATE_BATCH_PROJECTION_MISMATCH).
+--
+-- Copied from supabase/current/functions (20261112093830, patched by 20261221050148). No row is rewritten: a line takes
+-- the rule the next time an article or offer is chosen.
 begin;
 
 create or replace function private.derive_estimate_item_fo_provision()
@@ -36,9 +48,11 @@ declare
   exact_type_count integer;
   requested_selection uuid;
   preserve_absence boolean := false;
+  stated boolean := false;
   site boolean := false;
 begin
-  if tg_op='INSERT' and new.fo_price_origin='{}'::jsonb then
+  -- The writers pass a stated null as {} (public.estimate_fo_price_origin_write_input): no catalogue origin is derived.
+  if new.fo_price_origin='{}'::jsonb then
     preserve_absence := true;
     new.fo_price_origin := null;
   end if;
@@ -90,7 +104,7 @@ begin
     selected := not preserve_absence and not site and (new.selected_supplier_price_id is not null or new.product_id is not null);
   else
     changed_origin := new.fo_price_origin is distinct from old.fo_price_origin;
-    selected := not site and ((new.selected_supplier_price_id is not null and new.selected_supplier_price_id is distinct from old.selected_supplier_price_id)
+    selected := not preserve_absence and not site and ((new.selected_supplier_price_id is not null and new.selected_supplier_price_id is distinct from old.selected_supplier_price_id)
       or (new.product_id is not null and new.product_id is distinct from old.product_id)
       or (changed_origin and new.fo_price_origin is not null));
     -- A catalogue origin falls with its price, its offer or its article. A kept site cost is proven by its offer,
@@ -129,12 +143,15 @@ begin
         where p.id=source_product and p.tenant_id=tenant for share;
       if not found then raise exception using errcode='22023',message='FO_PRICE_SOURCE_INVALID'; end if;
     end if;
+    -- A complete origin of this very source states the supply: the family is the one written, none included.
+    stated := (tg_op='INSERT' or changed_origin)
+      and coalesce(new.fo_price_origin->>'kind'=source_kind and new.fo_price_origin->>'source_id'=source_id::text,false);
     new.fo_price_origin := jsonb_build_object('selection_id',coalesce(requested_selection,source_id),
       'kind',source_kind,'source_id',source_id,'transport_mode',transport);
-    if (new.supply_type_id is null and not (
+    if not stated and ((new.supply_type_id is null and not (
         tg_op='INSERT' and new.source_provider is not distinct from 'assembly_library'
         and coalesce(new.source_metadata @> '{"kind":"assembly_library"}'::jsonb,false)))
-      or (tg_op='UPDATE' and new.supply_type_id is not distinct from old.supply_type_id) then
+      or (tg_op='UPDATE' and new.supply_type_id is not distinct from old.supply_type_id)) then
       -- The family the article declares, else the only one its free-text type names, else the family of the line.
       -- Isolant falls back to Calorifuge when no exact tenant type exists.
       select count(*),case when count(*)=1 then min(s.id::text)::uuid else null end into exact_type_count,inferred_type
@@ -164,7 +181,22 @@ end;
 $function$;
 
 comment on function private.derive_estimate_item_fo_provision() is
-  'Engine 3 line trigger. Records where the supply price comes from (fo_price_origin). On a newly chosen article or offer whose write leaves the family unchanged, sets the supply family: the one the article declares, else the only one its free-text type names, else the one the line has. Sets the automatic K FO of that family (private.estimate_kfo_base) unless it is manual; fo_provision stays 1. Sections and engine 1/2 lines keep fo_provision 1 and refuse an origin (ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED).';
+  'Engine 3 line trigger. Records where the supply price comes from (fo_price_origin). A write that states its origin, complete for its article or offer or {} for none, keeps the supply family it carries, none included. Otherwise, on a newly chosen article or offer whose write leaves the family unchanged, sets the family: the one the article declares, else the only one its free-text type names, else the one the line has. Sets the automatic K FO of that family (private.estimate_kfo_base) unless it is manual; fo_provision stays 1. Sections and engine 1/2 lines keep fo_provision 1 and refuse an origin (ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED).';
 revoke all on function private.derive_estimate_item_fo_provision() from public, anon, authenticated, service_role;
+
+-- The update of a line passes a stated null origin on, as the creations do.
+do $migration$
+declare
+  definition text := pg_get_functiondef(
+    'public.commit_estimate_batch(uuid,uuid,timestamptz,uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)'::regprocedure);
+  old_text constant text := $old$jsonb_populate_record(old_item,data-array[$old$;
+begin
+  if cardinality(string_to_array(definition,old_text)) <> 2 then
+    raise exception 'Unexpected batch writer';
+  end if;
+  execute replace(definition,old_text,
+    $new$jsonb_populate_record(old_item,public.estimate_fo_price_origin_write_input(data)-array[$new$);
+end
+$migration$;
 
 commit;

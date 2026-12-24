@@ -308,6 +308,16 @@ export function storedSupplyUpdates(items: EditorEstimateItem[], results: readon
       ...(item.k_fo !== items[index].k_fo ? { k_fo: item.k_fo } : {}) } }] : []);
 }
 
+/** The whole supply state the writer stored for each updated row, for an operation that owns these fields. */
+export function storedSupplyByItem(results: readonly EstimateBatchOperationResult[]) {
+  return new Map(results.flatMap((result) => {
+    const row = storedFoProvision(result);
+    if (!row) return [];
+    const { id, fo_price_origin: origin, ...updates } = row;
+    return [[id, { ...updates, ...(origin === undefined ? {} : { fo_price_origin: readFoPriceOrigin(origin) }) }] as const];
+  }));
+}
+
 type StoredFoProvision = {
   id: string;
   supply_type_id: string | null;

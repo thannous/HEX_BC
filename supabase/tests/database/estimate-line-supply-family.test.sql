@@ -1,5 +1,6 @@
 -- The supply family of an engine 3 line when an article or a supplier offer is chosen for it.
--- The family the article declares, else the only one its free text names, else the family the line has.
+-- The family the article declares, else the only one its free text names, else the family the line has. A write that
+-- states its price origin (an undo, a deleted line created again) keeps the family it carries, none included.
 --
 -- Isolation: the trigger reads the catalogue row under a lock and also serves the SQL writers (kits, templates, sends);
 -- a journey cannot tell which of the three families was taken, nor show that an issued version stays still.
@@ -7,7 +8,7 @@
 -- One line of 10 units at 100.00, sale coefficient 1.25, no labour. Its unit price is worked out by hand and compared
 -- by the SQL engine (private.estimate_v3_assert_draft), which refuses any other amount:
 --   declared  K FO 1.20 -> 100 x 1.20 x 1.25 = 150.00    its transport included 1.08 -> 135.00
---   text      K FO 1.30 -> 162.50
+--   text      K FO 1.30 -> 162.50                        its transport included 1.17 -> 146.25
 --   line      K FO 1.40 -> 175.00                        its transport included 1.26 -> 157.50
 --   no family K FO 1.02 -> 127.50                        manual K FO 1.10 -> 137.50
 begin;
@@ -47,6 +48,10 @@ from (values
   (24, 'blank', null, null),
   (25, 'twice', null, 'Doublon')
 ) article(n, label, family, product_type);
+-- Their own reference price includes the transport.
+insert into public.products (id, tenant_id, designation, unit, unit_price_cents, supply_type_id, product_type, reference_transport_mode)
+values (pg_temp.f(26), current_setting('test.tenant_id')::uuid, 'Article rendu, famille déclarée', 'u', 10000, pg_temp.f(11), null, 'included'),
+  (pg_temp.f(27), current_setting('test.tenant_id')::uuid, 'Article rendu, famille du texte', 'u', 10000, null, 'Famille texte', 'included');
 insert into public.suppliers (id, tenant_id, name) values (pg_temp.f(2), current_setting('test.tenant_id')::uuid, 'Négoce fictif');
 insert into public.supplier_catalog_items (id, tenant_id, supplier_id, product_id, supplier_sku)
 select pg_temp.f(n + 10), current_setting('test.tenant_id')::uuid, pg_temp.f(2), pg_temp.f(n), 'SF-' || n from generate_series(21, 25) n;
@@ -117,6 +122,11 @@ create function pg_temp.pick(p_article integer, p_by text) returns jsonb languag
     else jsonb_build_object('product_id', pg_temp.f(p_article), 'selected_supplier_price_id', pg_temp.f(p_article + 20)) end
 $$;
 create function pg_temp.family(n integer) returns jsonb language sql as $$ select jsonb_build_object('supply_type_id', pg_temp.f(n)) $$;
+-- The complete origin the application sends for an offer: its own selection, and the offer.
+create function pg_temp.origin(p_selection integer, p_offer integer) returns jsonb language sql as $$
+  select jsonb_build_object('fo_price_origin', jsonb_build_object('selection_id', pg_temp.f(p_selection), 'kind', 'supplier',
+    'source_id', pg_temp.f(p_offer), 'transport_mode', case when p_offer > 50 then 'included' else 'excluded' end))
+$$;
 
 select is(pg_temp.choose(null, pg_temp.pick(23, 'article'), 12749), 'no family|1.02|auto 22023 ESTIMATE_V3_PROJECTION_MISMATCH',
   'the engine refuses a unit price one cent away: the amounts below are its own');
@@ -159,18 +169,24 @@ select is(pg_temp.choose(pg_temp.family(13), jsonb_build_object('product_id', pg
   'sf-declared|1.08|auto|13500', 'an offer with its transport takes that K FO of the declared family');
 select is(pg_temp.choose(pg_temp.family(13), jsonb_build_object('product_id', pg_temp.f(23), 'selected_supplier_price_id', pg_temp.f(53)), 15750),
   'sf-line|1.26|auto|15750', 'an offer with its transport takes that K FO of the family the line keeps');
+select is(pg_temp.choose(before, jsonb_build_object('product_id', pg_temp.f(article)), pu), expected, label || ', ' || moment)
+from (values
+  (26, 13500, 'sf-declared|1.08|auto|13500', 'an article whose reference price includes the transport takes that K FO of the declared family'),
+  (27, 14625, 'sf-text|1.17|auto|14625', 'an article whose reference price includes the transport takes that K FO of the family of its text')
+) c(article, pu, expected, label) cross join (values (null::jsonb, 'at the creation'), (pg_temp.family(13), 'on a line')) line(before, moment);
 select is(pg_temp.choose(pg_temp.family(13), jsonb_build_object('selected_supplier_price_id', pg_temp.f(41)), 15000),
   'sf-declared|1.2|auto|15000', 'an offer chosen without naming its article reads the family of that article');
 select is(pg_temp.choose(pg_temp.family(13) || '{"line_nature":"pose_only"}', pg_temp.pick(21, 'article'), 12500),
   'sf-declared|1|auto|12500', 'a line of labour only keeps its neutral K FO');
 
--- Choosing the same offer again is a new choice; any other write is not one.
-select is(pg_temp.choose(pg_temp.pick(article, 'offer') || pg_temp.family(13), jsonb_build_object('fo_price_origin', jsonb_build_object(
-    'selection_id', pg_temp.f(90), 'kind', 'supplier', 'source_id', pg_temp.f(article + 20), 'transport_mode', 'excluded')), pu), expected, label)
+-- Choosing the same offer again sends a new origin, with the family of the article if it has one.
+select is(pg_temp.choose(pg_temp.pick(article, 'offer') || pg_temp.family(13), pg_temp.origin(90, article + 20) || family, pu), expected, label)
 from (values
-  (21, 15000, 'sf-declared|1.2|auto|15000', 'the same offer chosen again brings the declared family back'),
-  (23, 17500, 'sf-line|1.4|auto|17500', 'the same offer chosen again keeps the family of the line')
-) c(article, pu, expected, label);
+  (21, pg_temp.family(11), 15000, 'sf-declared|1.2|auto|15000', 'the same offer chosen again brings the declared family back'),
+  (23, '{}', 17500, 'sf-line|1.4|auto|17500', 'the same offer chosen again keeps the family of the line')
+) c(article, family, pu, expected, label);
+select is(pg_temp.choose(pg_temp.family(13), pg_temp.pick(21, 'offer') || pg_temp.origin(90, 43), 15000), 'sf-declared|1.2|auto|15000',
+  'an origin of another offer than the one of the line states nothing: the article gives its family');
 select is(pg_temp.choose(pg_temp.pick(21, 'offer') || pg_temp.family(13), '{"title":"Autre"}', 17500), 'sf-line|1.4|auto|17500',
   'a family set by hand on an article stays when something else is edited');
 select is(pg_temp.choose(pg_temp.pick(21, 'offer') || pg_temp.family(13), '{"selected_supplier_price_id":null}', 17500), 'sf-line|1.4|auto|17500',
@@ -191,6 +207,114 @@ from (values
 ) c(article, extra, pu, expected, label) cross join (values ('article'), ('offer')) source(by);
 select is(pg_temp.choose('{"source_provider":"assembly_library","source_metadata":{"kind":"assembly_library"}}', pg_temp.pick(21, 'offer'), 15000),
   'sf-declared|1.2|auto|15000', 'an article chosen later for a kit line follows the common rule');
+
+-- ---------------------------------------------------------------------------
+-- An undo or a redo gives back exactly the line it names, through the batch writer, which refuses any other amount.
+-- The editor leaves out a field that is already the stored one: here, the family.
+-- ---------------------------------------------------------------------------
+insert into public.draft_locks (version_id, user_id, tenant_id, expires_at, session_id)
+values (pg_temp.f(4), pg_temp.f(1), current_setting('test.tenant_id')::uuid, statement_timestamp() + interval '30 minutes', pg_temp.f(7));
+
+-- Every step is one batch with the unit price expected from it. Answers the line after each of them: its family, K FO
+-- and mode, then its article, offer, selection and transport. Always rolled back.
+create function pg_temp.replay(p_steps jsonb) returns text[] language plpgsql as $$
+declare
+  step jsonb;
+  pu integer;
+  answer jsonb;
+  states text[] := '{}';
+begin
+  begin
+    for step in select * from jsonb_array_elements(p_steps) loop
+      pu := (step->>'pu')::integer;
+      drop table if exists pg_temp._estimate_item_bulk_snapshot;
+      perform set_config('role', 'authenticated', true), set_config('request.jwt.claim.sub', pg_temp.f(1)::text, true);
+      answer := public.commit_estimate_batch(pg_temp.f(4), gen_random_uuid(),
+        (select updated_at from public.estimate_versions where id = pg_temp.f(4)), pg_temp.f(7),
+        jsonb_build_array(case step->>'op'
+          when 'create' then jsonb_build_object('op', 'create', 'data', jsonb_build_object('item_type', 'line', 'parent_id', pg_temp.f(5),
+            'position', 1, 'title', 'Ligne', 'unit_code', 'u', 'quantity', 10, 'unit_price_ht_cents', 10000, 'k_fo', 1.02,
+            'k_fo_manual', false) || (step->'data'))
+          when 'delete' then jsonb_build_object('op', 'delete', 'id', pg_temp.f(6))
+          else jsonb_build_object('op', 'update', 'id', pg_temp.f(6), 'data', step->'data') end),
+        case when step->>'op' = 'create' then jsonb_build_array(jsonb_build_object('index', 0, 'id', pg_temp.f(6))) else '[]' end,
+        case when step->>'op' = 'delete' then '[]' else jsonb_build_array(jsonb_build_object('id', pg_temp.f(6), 'pu_ht_cents', pu,
+          'line_total_ht_cents', 10 * pu, 'line_tax_cents', 2 * pu, 'line_total_ttc_cents', 12 * pu)) end,
+        jsonb_build_object('total_ht_cents', 10 * pu, 'total_tax_cents', 2 * pu, 'total_ttc_cents', 12 * pu, 'gross_ht_cents', 10 * pu,
+          'discount_applied_cents', 0, 'commercial_rounding_cents', 0),
+        '{"labor_roles":[],"margin_tiers":[],"labor_split_flag":null}'::jsonb, null);
+      perform set_config('role', 'none', true), set_config('request.jwt.claim.sub', '', true);
+      if not (answer->>'committed')::boolean then raise exception 'refused %', answer->'results'; end if;
+      states := states || coalesce((select concat_ws(' ', pg_temp.line_state(), right(product_id::text, 2),
+          coalesce(right(selected_supplier_price_id::text, 2), '-'), coalesce(right(fo_price_origin->>'selection_id', 2), '-'),
+          fo_price_origin->>'transport_mode')
+        from public.estimate_items where id = pg_temp.f(6)), 'deleted');
+    end loop;
+    raise exception using errcode = 'P0001', message = 'ROLLBACK_PROBE';
+  exception when others then
+    if sqlerrm <> 'ROLLBACK_PROBE' then states := states || (sqlstate || ' ' || sqlerrm); end if;
+    return states;
+  end;
+end $$;
+create function pg_temp.step(p_op text, p_pu integer, p_data jsonb default '{}') returns jsonb language sql as $$
+  select jsonb_build_object('op', p_op, 'pu', p_pu, 'data', p_data)
+$$;
+
+-- An article whose family was corrected by hand, then another article that names none, undone and redone.
+select is(pg_temp.replay(jsonb_build_array(
+    pg_temp.step('create', before_pu, pg_temp.pick(21, 'offer') || jsonb_build_object('selected_supplier_price_id', pg_temp.f(offer))
+      || pg_temp.origin(91, offer) || line),
+    pg_temp.step('update', chosen_pu, pg_temp.pick(23, 'offer') || pg_temp.origin(92, 43)),
+    pg_temp.step('update', before_pu, jsonb_build_object('product_id', pg_temp.f(21), 'selected_supplier_price_id', pg_temp.f(offer))
+      || pg_temp.origin(91, offer)),
+    pg_temp.step('update', chosen_pu, pg_temp.pick(23, 'offer') || pg_temp.origin(92, 43)))),
+  array[before_state, chosen_state, before_state, chosen_state], label)
+from (values
+  (41, pg_temp.family(13), 17500, 'sf-line|1.4|auto 21 41 91 excluded', 17500, 'sf-line|1.4|auto 23 43 92 excluded',
+    'undoing a choice gives back the family set by hand, not the one the article declares'),
+  (51, pg_temp.family(13), 15750, 'sf-line|1.26|auto 21 51 91 included', 17500, 'sf-line|1.4|auto 23 43 92 excluded',
+    'undoing a choice gives back the K FO of the transport included'),
+  (41, pg_temp.family(13) || '{"k_fo":1.1,"k_fo_manual":true}', 13750, 'sf-line|1.1|manual 21 41 91 excluded', 13750,
+    'sf-line|1.1|manual 23 43 92 excluded', 'undoing a choice keeps a manual K FO'),
+  (41, '{"supply_type_id":null}', 12750, 'no family|1.02|auto 21 41 91 excluded', 12750, 'no family|1.02|auto 23 43 92 excluded',
+    'undoing a choice leaves without a family a line that had none')
+) c(offer, line, before_pu, before_state, chosen_pu, chosen_state, label);
+
+select is(pg_temp.replay(jsonb_build_array(
+    pg_temp.step('create', 17500, pg_temp.pick(21, 'offer') || pg_temp.origin(91, 41) || pg_temp.family(13)),
+    pg_temp.step('update', 16250, pg_temp.pick(22, 'offer') || pg_temp.origin(92, 42) || pg_temp.family(12)),
+    pg_temp.step('update', 17500, pg_temp.pick(21, 'offer') || pg_temp.origin(91, 41) || pg_temp.family(13)),
+    pg_temp.step('update', 16250, pg_temp.pick(22, 'offer') || pg_temp.origin(92, 42) || pg_temp.family(12)))),
+  array['sf-line|1.4|auto 21 41 91 excluded', 'sf-text|1.3|auto 22 42 92 excluded',
+    'sf-line|1.4|auto 21 41 91 excluded', 'sf-text|1.3|auto 22 42 92 excluded'],
+  'a choice that changed the family is undone and redone with it');
+
+-- The price of the line was typed by hand: it has an article and no origin. The second undo starts from a null origin too.
+select is(pg_temp.replay(jsonb_build_array(
+    pg_temp.step('create', 17500, pg_temp.pick(26, 'article') || '{"fo_price_origin":null}' || pg_temp.family(13)),
+    pg_temp.step('update', 17500, pg_temp.pick(23, 'offer') || pg_temp.origin(92, 43)),
+    pg_temp.step('update', 17500, pg_temp.pick(26, 'article') || '{"fo_price_origin":null}'),
+    pg_temp.step('update', 17500, pg_temp.pick(23, 'article') || '{"fo_price_origin":null}'),
+    pg_temp.step('update', 17500, pg_temp.pick(26, 'article') || '{"fo_price_origin":null}'),
+    pg_temp.step('update', 17500, pg_temp.pick(23, 'article')),
+    pg_temp.step('update', 13500, pg_temp.pick(26, 'article')))),
+  array['sf-line|1.4|auto 26 - -', 'sf-line|1.4|auto 23 43 92 excluded', 'sf-line|1.4|auto 26 - -', 'sf-line|1.4|auto 23 - -',
+    'sf-line|1.4|auto 26 - -', 'sf-line|1.4|auto 23 - 23', 'sf-declared|1.08|auto 26 - 23 included'],
+  'an origin stated as null stays null with the family of the line; the same article without that word is a new choice');
+
+-- A deleted line is created again from what the editor held, without its source.
+select is(pg_temp.replay(jsonb_build_array(
+    pg_temp.step('create', pu, pg_temp.pick(21, 'offer') || pg_temp.origin(91, 41) || line || '{"source_provider":"assembly_library"}'),
+    pg_temp.step('delete', 0),
+    pg_temp.step('create', pu, pg_temp.pick(21, 'offer') || pg_temp.origin(91, 41) || line),
+    pg_temp.step('delete', 0),
+    pg_temp.step('create', pu, pg_temp.pick(21, 'offer') || pg_temp.origin(91, 41) || line))),
+  array[state, 'deleted', state, 'deleted', state], label)
+from (values
+  ('{"supply_type_id":null}'::jsonb, 12750, 'no family|1.02|auto 21 41 91 excluded', 'a deleted line without a family comes back without one'),
+  (pg_temp.family(13), 17500, 'sf-line|1.4|auto 21 41 91 excluded', 'a deleted line comes back with the family set by hand'),
+  ('{"supply_type_id":null,"k_fo":1.1,"k_fo_manual":true}', 13750, 'no family|1.1|manual 21 41 91 excluded', 'a deleted line comes back with its manual K FO')
+) c(line, pu, state, label);
 
 -- ---------------------------------------------------------------------------
 -- What is already stored stays still: a family declared later in the catalogue, then an issued version.

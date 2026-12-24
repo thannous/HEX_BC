@@ -590,6 +590,6 @@
     "20261224051000_takeoff_relaunch_skipped_plan_confirmed.sql": "24c84760584c9d5b216abbe6638c064f42edc874b0fc3ead5a8384d3e02e9c60",
     "20261224061800_source_coverage_engine_3_unit.sql": "6ee9c379ed9d3aae99343fdbc5a7f30efe1ea02dae8c0c01454d63ced73095a7",
     "20261224092000_radar_scope_triggers_read_once.sql": "38c932874a066ac7870ca0c8ed21474d47c6108c5010c6f5167ec0b2ef4e993f",
-    "20261224095500_estimate_line_keeps_supply_family.sql": "f35b4933e30663deb7ebabd3e84c9a68c0c9388bf93fb3e1d0621af9599df28b"
+    "20261224095500_estimate_line_keeps_supply_family.sql": "c27d673c1103ee0c7c26212d82555b1f9c46c02f86a5bc657a3adb2a11207ed3"
   }
 }

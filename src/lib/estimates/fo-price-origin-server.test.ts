@@ -102,4 +102,29 @@ describe("family of a line when an article or an offer is chosen", () => {
     expect((await resolve({ ...line(null), ...pick("none", "offer") }, line("line"))).supply_type_id).toBeNull();
     expect((await resolve({ ...line(null), ...pick("both", "offer") }, line("line"))).supply_type_id).toBe("declared");
   });
+
+  const uuid = (n: number) => `5a600000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const stated = (source: number, kind = "supplier") => ({ fo_price_origin: { selection_id: uuid(90), kind, source_id: uuid(source), transport_mode: "included" } });
+
+  it("keeps the family written with the complete origin of its offer, none included", async () => {
+    tables.products.push({ id: uuid(21), supply_type_id: "declared", product_type: null, reference_transport_mode: "included" } as never);
+    tables.supplier_pricebook.push({ id: uuid(41), product_id: uuid(21), transport_mode: "included" } as never);
+    const resolve = createFoPriceResolver(catalogue, "tenant");
+    const chosen = { product_id: uuid(21), selected_supplier_price_id: uuid(41) };
+    await resolve.preload([{ ...line(null), ...chosen }]);
+    for (const family of ["line", null]) {
+      expect((await resolve({ ...line(family), ...chosen, ...stated(41) }, line(family))).supply_type_id).toBe(family);
+      expect((await resolve({ ...line(family), ...chosen, ...stated(41) })).supply_type_id).toBe(family);
+    }
+    // Another source, or an origin the write does not change, states nothing.
+    expect((await resolve({ ...line("line"), ...chosen, ...stated(42) }, line("line"))).supply_type_id).toBe("declared");
+    expect((await resolve({ ...line("line"), ...chosen, ...stated(41) }, { ...line("line"), ...stated(41) })).supply_type_id).toBe("declared");
+  });
+
+  it("derives nothing for an update that states a null origin", async () => {
+    const resolve = createFoPriceResolver(catalogue, "tenant");
+    const back = { ...line("line"), ...pick("both", "article") };
+    expect(await resolve(back, line("line"), true)).toEqual(back);
+    expect(await resolve(back, line("line"))).toMatchObject({ supply_type_id: "declared", fo_price_origin: { kind: "reference" } });
+  });
 });

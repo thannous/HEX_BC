@@ -22,6 +22,8 @@ import {
 normalizeSupplierPreselectionReview,
 useEstimateEditorSupplierController,
 } from "@/hooks/useEstimateEditorSupplierController";
+import { withBufferedFoProvision, withRederivedFoProvision } from "@/lib/estimates/fo-provision";
+import { buildEstimateV3ItemUpdatePayload } from "@/lib/estimates/v3-editor";
 import type {
 EditorEstimateItem,
 EstimateItem,
@@ -119,6 +121,7 @@ function createHarness(input?: {
   routeVersionId?: string;
   items?: EditorEstimateItem[];
   isMutationBlocked?: boolean;
+  normalizeLine?: (item: EditorEstimateItem) => EditorEstimateItem;
 }) {
   let items = input?.items ?? [createLine()];
   let version = createVersion(input?.routeVersionId ?? "version-1");
@@ -132,11 +135,11 @@ function createHarness(input?: {
       else items = typeof update === "function" ? update(items) : update;
     }
   );
-  const normalizeLine = vi.fn((item: EditorEstimateItem) => ({
+  const normalizeLine = vi.fn(input?.normalizeLine ?? ((item: EditorEstimateItem) => ({
     ...item,
     pu_ht_cents: item.unit_price_ht_cents,
     line_total_ht_cents: item.unit_price_ht_cents,
-  }));
+  })));
   const applyVersionToken = vi.fn((updatedAt: string) => {
     version = { ...version, updated_at: updatedAt };
   });
@@ -339,6 +342,36 @@ it("preserves a newer confirmed supplier choice when an earlier successful recei
   expect(harness.result.current.state.isOpen).toBe(true);
   expect(harness.setTotalsOutOfSync).not.toHaveBeenCalledWith(false);
   expect(harness.applyVersionToken).not.toHaveBeenCalled();
+});
+
+it.each([["was the one now stored", 1.08], ["was another one", 1.26]])(
+  "shows the stored supply of a line that had a catalogue origin, and does not write the preview back, when its K FO %s", async (_label, k_fo) => {
+  const [offer, article, declared, byHand] = [51, 21, 11, 13].map((n) => `5a600000-0000-4000-8000-${String(n).padStart(12, "0")}`);
+  const provisions = new Map([[declared, { value: 1.2, transportIncluded: 1.08, transportSensitive: false, unified: true }],
+    [byHand, { value: 1.4, transportIncluded: 1.26, transportSensitive: false, unified: true }]]);
+  const origin = { selection_id: article, kind: "reference" as const, source_id: article, transport_mode: "included" as const };
+  const document = new EstimateEditorDocument({ actorId: "actor-1", tenantId: "tenant-1", versionId: "version-1" });
+  document.setConfirmedVersion({ ...createVersion("version-1", "2026-10-28T10:00:00.123456Z"),
+    tenant_id: "tenant-1", calc_engine_version: 3, estimate_projects: null });
+  const line = createLine({ supply_type_id: k_fo === 1.08 ? declared : byHand, k_fo, k_fo_manual: false, fo_provision: 1,
+    product_id: article, fo_price_origin: origin, line_nature: "supply_only", aid: null, category_id: null, labor_role_id: null });
+  document.acceptItems([line], (source, merged) => withBufferedFoProvision(source, merged, provisions, true));
+  const shown = () => document.getSnapshot().items[0];
+  const harness = createHarness({ document, normalizeLine: (item) => withRederivedFoProvision(shown(), item, provisions) });
+  await openWithPayload(harness);
+  const stored = { unit_price_ht_cents: 750, selected_supplier_price_id: "price-1", supply_type_id: declared, k_fo: 1.08, k_fo_manual: false,
+    fo_price_origin: { ...origin, kind: "supplier" as const, source_id: offer } };
+  clientMocks.batchEstimateOperations.mockImplementationOnce(async () => {
+    // Until the answer, the preview has lost the old origin and its transport.
+    expect(shown()).toMatchObject({ fo_price_origin: null, k_fo: k_fo === 1.08 ? 1.2 : 1.4 });
+    return { committed: true, versionToken: { id: "version-1", updated_at: "2026-10-28T10:00:00.123457Z" },
+      results: [{ index: 0, op: "update", status: "ok", data: { item: { ...line, ...stored } } }] };
+  });
+  await act(async () => { await harness.result.current.actions.apply(); });
+  expect(shown()).toMatchObject(stored);
+  expect(document.getSnapshot().confirmedItems[0]).toMatchObject(stored);
+  document.enqueueItem(line.id, buildEstimateV3ItemUpdatePayload({ ...shown(), title: "Autre titre" }));
+  expect(document.getPendingUpdates().get(line.id)).toEqual({ title: "Autre titre" });
 });
 
 it("shows the family and the K FO the database gave an engine 3 line with its offer", async () => {

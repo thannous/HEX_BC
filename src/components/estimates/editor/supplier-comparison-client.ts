@@ -61,6 +61,7 @@ function toSupplierComparisonAlternative(
     supplier_id: supplierId,
     supplier_name: supplierName,
     transport_mode: record.transport_mode === "included" || record.transport_mode === "excluded" ? record.transport_mode : null,
+    article_supply_type_id: toNonEmptyString(record.article_supply_type_id),
     adjusted_unit_price_cents: adjustedUnitPriceCents,
     adjusted_purchase_unit_price_cents: typeof record.adjusted_purchase_unit_price_cents === "number" &&
       Number.isFinite(record.adjusted_purchase_unit_price_cents) ? record.adjusted_purchase_unit_price_cents : null,

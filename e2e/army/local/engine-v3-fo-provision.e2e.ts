@@ -122,6 +122,21 @@ armyTest("FO53401 catalogue families and transport are retained once before marg
       return [selected?.k_fo, (selected?.fo_price_origin as { transport_mode?: string } | null)?.transport_mode];
     }).toEqual([1.1, "included"]);
 
+    // The same sheet gives a line without a family the one of its article; the undo takes both away.
+    const untyped = async () => {
+      const line = (await readEstimate(ui.browser, draft.versionId)).items.find(item => item.id === rows[3].id);
+      return [line?.product_id, line?.supply_type_id, line?.unit_price_ht_cents, line?.fo_price_origin ? "catalogue" : null];
+    };
+    await ui.screen.getByRole("button", `Plus d'actions pour ${rows[3].title}`, { exact: true }).click();
+    await ui.screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true }).click();
+    await ui.screen.getByLabel("Rechercher dans le catalogue", { exact: true }).fill(designation);
+    await ui.browser.locator('[role="dialog"] button').filter({ hasText: designation }).click();
+    await expect.poll(untyped, { timeout: 30_000 }).toEqual([product.id, tube, expect.any(Number), "catalogue"]);
+    await saveSettled(ui);
+    await ui.screen.getByTestId("estimate-editor-undo-button", { visible: true }).click();
+    await expect.poll(untyped, { timeout: 30_000 }).toEqual([null, null, 10000, null]);
+    expect((await readEstimate(ui.browser, draft.versionId)).items.find(item => item.id === rows[3].id)?.k_fo).toBe(1.02);
+
     await saveSettled(ui);
     await ui.app.open("/dashboard/affaires");
     await lockVersion(ui.browser, draft.versionId);

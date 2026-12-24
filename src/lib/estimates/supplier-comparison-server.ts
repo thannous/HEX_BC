@@ -6,6 +6,7 @@ import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { type SupabaseClient } from "@supabase/supabase-js";
 
 import { isPriceStale } from "@/lib/catalogue/stale-prices";
+import { readArticleFoTypes } from "@/lib/estimates/article-family-server";
 import { readSiteCostSource } from "@/lib/estimates/fo-price-origin";
 
 import { getFeatureFlagValueForTenant, getStalePriceDaysForTenant } from "@/lib/feature-flags";
@@ -420,12 +421,17 @@ async function readComparisonProducts(
     ? await getFeatureFlagValueForTenant(tenantId, "PREFERRED_SUPPLIER_ID", { supabase }) : null;
   const preferredByProduct = new Map([...grouped].map(([id, group]) => [id, preferred && /^[0-9a-fA-F-]{36}$/.test(preferred)
     ? preferred : mostFrequentSupplier(group)]));
+  const articleOf = (candidate: HydratedSuggestedCatalogueCandidate) =>
+    ({ supply_type_id: candidate.product_supply_type_id, product_type: candidate.product_type });
+  const familyOf = await readArticleFoTypes(supabase, tenantId, candidates.map(articleOf));
   const products = items.map((item, index): ComparisonProduct => {
     const id = productIds[index];
     const group = id ? grouped.get(id) ?? [] : [];
     const retained = item.selected_supplier_price_id && retainedOnly.get(item.selected_supplier_price_id);
+    const compared = retained ? [...group, retained] : group;
     return {
-      candidates: retained ? [...group, retained] : group,
+      candidates: compared,
+      articleSupplyTypeId: compared[0] ? familyOf(articleOf(compared[0])) : null,
       preferredSupplierId: id ? preferredByProduct.get(id) ?? null : null,
     };
   });
