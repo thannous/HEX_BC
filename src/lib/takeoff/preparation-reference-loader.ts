@@ -122,21 +122,21 @@ const CSV_SEPARATOR_SAMPLE_CHARS = 1024;
 /**
  * The rows of a CSV: separated as its `sep=` line says, else by what separates the most cells at its start. Prescriptions
  * may hold more commas than their semicolons: when the quotes, all paired, do not open and close cells so separated, the
- * next separator is tried.
+ * next separator is tried. One row past the bound of cells is enough to refuse the file.
  */
 function csvRows(text: string) {
   const stated = /^sep=([^\r\n])(?:\r\n|\r|\n)/.exec(text);
-  if (stated) return splitDelimited(text.slice(stated[0].length), stated[1]!).rows;
+  if (stated) return splitDelimited(text.slice(stated[0].length), stated[1]!, MAX_WORKSHEET_CELLS + 1).rows;
   const records = countSeparators(text.slice(0, CSV_SEPARATOR_SAMPLE_CHARS), CSV_SEPARATORS);
   const [first, ...others] = CSV_SEPARATORS.map((separator, index) =>
     ({ separator, total: records.reduce((sum, record) => sum + record[index]!, 0) })).sort((a, b) => b.total - a.total);
   try {
-    return splitDelimited(text, first!.separator).rows;
+    return splitDelimited(text, first!.separator, MAX_WORKSHEET_CELLS + 1).rows;
   } catch (refusal) {
     const paired = text.split('"').length % 2 === 1;
     for (const { separator, total } of paired ? others : []) {
       try {
-        if (total) return splitDelimited(text, separator).rows;
+        if (total) return splitDelimited(text, separator, MAX_WORKSHEET_CELLS + 1).rows;
       } catch {
         // Said below, as the likeliest separator reads it.
       }
@@ -145,9 +145,26 @@ function csvRows(text: string) {
   }
 }
 
-/** A row as one passage: its cells separated by a semicolon, a line break inside one read as a space. */
-function rowPassage(cells: readonly string[]) {
-  return cells.map((cell) => /[;"\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell).join(";").replaceAll("\n", " ");
+/** A CSV as a sheet, within the bound of a workbook's cells: a sheet holds an object for each cell, empty ones included. */
+function csvSheet(text: string) {
+  const rows = csvRows(text);
+  if (rows.length * rows.reduce((widest, row) => Math.max(widest, row.length), 0) > MAX_WORKSHEET_CELLS) throw new Error("Classeur hors limites.");
+  return XLSX.utils.aoa_to_sheet(rows, { dense: true });
+}
+
+/** The rows `sheet_to_csv` writes, in order: a line break inside a quoted cell does not end its row. */
+function sheetRows(csv: string) {
+  const records: string[] = [];
+  let record = "";
+  let quoted = false;
+  for (const character of csv) {
+    if (character === '"') quoted = !quoted;
+    if (character === "\n" && !quoted) {
+      records.push(record);
+      record = "";
+    } else record += character === "\n" || character === "\r" ? " " : character;
+  }
+  return [...records, record];
 }
 
 /** The passages of a workbook or of a CSV: for each sheet of a workbook its name, then each row, its cells separated by a semicolon. */
@@ -161,7 +178,7 @@ function spreadsheetPassages(bytes: Buffer, document: Pick<PreparationIntakeDocu
     }
   }
   const workbook = csv
-    ? { SheetNames: ["CSV"], Sheets: { CSV: XLSX.utils.aoa_to_sheet(csvRows(decodeText(bytes, document.mime_type)), { dense: true }) } }
+    ? { SheetNames: ["CSV"], Sheets: { CSV: csvSheet(decodeText(bytes, document.mime_type)) } }
     : XLSX.read(bytes, { type: "buffer", dense: true, raw: true, cellHTML: false });
   if (!workbook.SheetNames.length || workbook.SheetNames.length > 32) throw new Error("Nombre de feuilles hors limites.");
   const passages: string[] = [];
@@ -180,7 +197,7 @@ function spreadsheetPassages(bytes: Buffer, document: Pick<PreparationIntakeDocu
     size += Buffer.byteLength(rows, "utf8");
     if (size > PREPARATION_REFERENCE_LIMITS.contextBytes) throw new Error("Contenu du classeur hors limites.");
     // A CSV has no sheet of its own: the name the parser gives it is not a passage.
-    passages.push(...(csv ? [] : [`Feuille ${JSON.stringify(name)}`]), ...splitDelimited(rows.replaceAll("\r", " "), ";").rows.map(rowPassage));
+    passages.push(...(csv ? [] : [`Feuille ${JSON.stringify(name)}`]), ...sheetRows(rows));
   }
   return passages;
 }

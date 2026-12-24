@@ -27,6 +27,30 @@ export class OpenQuoteError extends Error {
   }
 }
 
+/** Why a row of `rowsPastHeadings` is not taken. */
+export const ROW_PAST_HEADINGS = "La ligne dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs";
+
+/**
+ * The rows under the headings (indexes) whose values may stand under another heading, a price or a quantity among them:
+ * a cell of the file held the separator (`"Tube 1/2", cuivre"`, `12,50` between commas). Such a row fills a cell past the
+ * last heading, or holds a quote and more cells than the rows without one: only separators past the table shift nothing.
+ */
+export function rowsPastHeadings(rows: readonly (readonly string[])[], headingIndex: number): Set<number> {
+  const headings = rows[headingIndex] ?? [];
+  const named = headings.findLastIndex((heading) => heading.trim()) + 1;
+  const quoted = (row: readonly string[]) => row.some((cell) => cell.includes("\""));
+  let width = headings.length;
+  for (let index = headingIndex + 1; index < rows.length; index += 1) {
+    if (rows[index]!.length > width && !quoted(rows[index]!)) width = rows[index]!.length;
+  }
+  const past = new Set<number>();
+  for (let index = headingIndex + 1; index < rows.length; index += 1) {
+    const row = rows[index]!;
+    if (row.length > named && (row.some((cell, at) => at >= named && cell.trim()) || (row.length > width && quoted(row)))) past.add(index);
+  }
+  return past;
+}
+
 const QUOTE = 34;
 const LINE_FEED = 10;
 const CARRIAGE_RETURN = 13;

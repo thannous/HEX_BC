@@ -145,6 +145,19 @@ describe("price book csv import validation with lookups", () => {
     expect(result.rejectedRows[0]?.reason).toContain("Fournisseur ambigu");
   });
 
+  it("rejects a row past the headings for that alone, unless the member maps a column without a heading", async () => {
+    const rows: CsvImportRow[] = [{ fournisseur: "CEDEO", ref: "INCONNU", prix: "10", col_4: "12.50" }];
+    const mapping: PriceBookColumnMapping = { fournisseur: "supplier_name", ref: "product_reference", prix: "unit_price" };
+    const options = { lookups: TEST_LOOKUPS, rowLineNumbers: [7], pastHeadingsLines: [7] };
+
+    const refused = await validatePriceBookRows(rows, mapping, options);
+    expect(refused.rejectedRows.map((row) => [row.lineNumber, row.errorCode])).toEqual([[7, "ROW_PAST_HEADINGS"]]);
+
+    const mapped = await validatePriceBookRows([{ ...rows[0]!, ref: "TUBE-INOX-28" }],
+      { fournisseur: "supplier_name", ref: "product_reference", col_4: "unit_price" }, options);
+    expect(mapped.acceptedItems.map((row) => row.unit_price_cents)).toEqual([1250]);
+  });
+
   it("uses provided source line numbers when available", async () => {
     const rows: CsvImportRow[] = [
       { fournisseur: "", ref: "TUBE-INOX-28", prix: "10,00" },

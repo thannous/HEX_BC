@@ -574,6 +574,16 @@ describe("confirmed preparation reference contents", () => {
     expect(attachedText(result[0]).split("\n")).toEqual(['Feuille "Nomenclature"', "Vannes d'isolement;laiton", "Robinets;quart de tour"]);
   });
 
+  it("reads a workbook whose formula has no stored result", async () => {
+    const workbook = XLSX.utils.book_new();
+    const sheet: XLSX.WorkSheet = { A1: { t: "n", f: 'B1&";"&C1' }, B1: { t: "s", v: "Tubes en cuivre" }, A2: { t: "s", v: "Vannes" }, "!ref": "A1:B2" };
+    XLSX.utils.book_append_sheet(workbook, sheet, "Nomenclature");
+    const bytes = Buffer.from(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+    const { document, source } = fixture(bytes, { file_name: "Nomenclature CCTP.xlsx", mime_type: null });
+    const result = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
+    expect(attachedText(result[0])).toBe('Feuille "Nomenclature"\nVannes;');
+  });
+
   it.each(["tenant_id", "project_id", "updated_at", "storage_path", "document_kind", "deleted_at", "deletion_token", "upload_status"])("rejects a changed %s without loading a substitute", async (field) => {
     const bytes = await pdfBytes();
     const { document, source } = fixture(bytes);

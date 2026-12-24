@@ -17,6 +17,7 @@ export const ITEM_TEMPLATE_MESSAGES = {
   synonymTooLong: { label: "Synonymes : 120 caractères au plus chacun" },
   noLabelColumn: { label: "Aucune colonne de désignation : choisissez la colonne « Désignation »." },
   missingFamily: { label: "Famille manquante : la colonne « Famille » est vide." },
+  pastHeadings: { label: "La ligne dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs." },
   missingLabel: { label: "Désignation manquante." },
   familyInError: { label: "Non repris : famille de la ligne {row} en erreur." },
   lineIdUsed: { label: "ID poste « {id} » déjà employé ligne {row}." },

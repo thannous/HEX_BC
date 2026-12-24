@@ -60,6 +60,7 @@ function createFlowState(overrides?: Partial<{
   submitError: string | null;
   workerError: string | null;
   modeMessage: string | null;
+  pastHeadingsNotice: string | null;
   lastMode: "worker" | "server" | "unknown" | null;
   lastImportId: string | null;
 }>) {
@@ -73,6 +74,7 @@ function createFlowState(overrides?: Partial<{
     submitError: null,
     workerError: null,
     modeMessage: null,
+    pastHeadingsNotice: null,
     lastMode: null,
     lastImportId: null,
     importFile: importFileMock,
@@ -100,6 +102,14 @@ describe("ImportWizard", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("keeps the rows to check in sight once the file is imported", () => {
+    useImportFlowMock.mockReturnValue(createFlowState({ lastImportId: "import-2", pastHeadingsNotice: "La ligne 3 est à vérifier." }));
+    render(<ImportWizard />);
+
+    expect(screen.getByRole("link", { name: /mapper les colonnes/i })).toBeInTheDocument();
+    expect(screen.getByText("La ligne 3 est à vérifier.")).toBeInTheDocument();
   });
 
   it("does not force detected header row when user did not provide one", async () => {

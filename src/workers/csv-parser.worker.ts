@@ -1,5 +1,5 @@
 import { resolveHeaderRowIndex } from "../lib/imports/header-row";
-import { countSeparators, decodeTextFile, OpenQuoteError, splitDelimited, type TextFileEncoding } from "../lib/text/delimited";
+import { countSeparators, decodeTextFile, OpenQuoteError, rowsPastHeadings, splitDelimited, type TextFileEncoding } from "../lib/text/delimited";
 
 type ParsedImportScalar = string | number | boolean | null;
 type ParsedImportRow = Record<string, ParsedImportScalar>;
@@ -15,6 +15,8 @@ type ParseWorkerSuccessResponse = {
   ok: true;
   rows: ParsedImportRow[];
   rowLineNumbers?: number[];
+  /** Those of `rowLineNumbers` whose values may stand under another heading (rowsPastHeadings). */
+  pastHeadingsLines: number[];
   detectedEncoding: TextFileEncoding;
 };
 
@@ -50,33 +52,20 @@ function isEmptyRow(row: string[]): boolean {
   return row.every((cell) => cell.trim().length === 0);
 }
 
-function findFirstNonEmptyLine(text: string): string {
-  let cursor = 0;
-  while (cursor < text.length) {
-    const nl = text.indexOf("\n", cursor);
-    const end = nl === -1 ? text.length : nl;
-    const lineEnd = end > cursor && text.charCodeAt(end - 1) === 13 ? end - 1 : end;
-    const trimmed = text.slice(cursor, lineEnd).trim();
-    if (trimmed.length > 0) return trimmed;
-    if (nl === -1) break;
-    cursor = nl + 1;
-  }
-  return "";
-}
-
 function detectDelimiter(text: string): string {
-  const [counts = []] = countSeparators(findFirstNonEmptyLine(text), CANDIDATE_DELIMITERS, 1);
+  const [counts = []] = countSeparators(text, CANDIDATE_DELIMITERS, 1);
   return CANDIDATE_DELIMITERS[counts.indexOf(Math.max(...counts))] ?? ",";
 }
 
 function toImportRows(
   matrix: string[][],
   headerRowNumber?: number | null
-): { rows: ParsedImportRow[]; rowLineNumbers: number[] } {
+): { rows: ParsedImportRow[]; rowLineNumbers: number[]; pastHeadingsLines: number[] } {
   if (matrix.length === 0) {
     return {
       rows: [],
       rowLineNumbers: [],
+      pastHeadingsLines: [],
     };
   }
 
@@ -109,6 +98,7 @@ function toImportRows(
   return {
     rows,
     rowLineNumbers,
+    pastHeadingsLines: [...rowsPastHeadings(matrix, headerIndex)].map((index) => index + 1),
   };
 }
 
@@ -140,6 +130,7 @@ if (typeof self !== "undefined") {
         ok: true,
         rows: parsed.rows,
         rowLineNumbers: parsed.rowLineNumbers,
+        pastHeadingsLines: parsed.pastHeadingsLines,
         detectedEncoding,
       });
     } catch (error) {

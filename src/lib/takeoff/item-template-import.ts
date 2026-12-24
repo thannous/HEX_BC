@@ -170,10 +170,12 @@ function storedBasis(line: ImportedItemTemplateLine, basisColumn: boolean): Impo
 
 /**
  * The families and lines of a sheet's rows under its heading row (`headerIndex`, 0-based in the matrix), as the columns
- * map them. `rowNumber` turns a matrix index into the spreadsheet's own row number.
+ * map them. `rowNumber` turns a matrix index into the spreadsheet's own row number; `pastHeadings` holds the rows of a CSV
+ * whose values may stand under another heading, listed in error.
  */
 export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], columns: readonly ItemTemplateColumn[],
-  headerIndex: number, rowNumber: (index: number) => number = (index) => index + 1, t: Translate = frenchText): ItemTemplateImportReading {
+  headerIndex: number, rowNumber: (index: number) => number = (index) => index + 1, t: Translate = frenchText,
+  pastHeadings: ReadonlySet<number> = new Set()): ItemTemplateImportReading {
   const mapped = columns.filter((column): column is ItemTemplateColumn & { role: ItemTemplateColumnRole } => column.role !== null);
   const shape = mapped.some((column) => column.role === "family") ? "families" : "headings";
   const basisColumn = mapped.some((column) => column.role === "basis");
@@ -210,6 +212,10 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
       if (text) values[column.role] = text;
     }
     if (Object.keys(values).length === 0) continue;
+    if (pastHeadings.has(index)) {
+      reading.errors.push({ row, message: say(t, "pastHeadings") });
+      continue;
+    }
     const problems = rowProblems(values, t);
 
     if (shape === "headings" && values.label && !values.unit && !values.lineId && !values.reference) {

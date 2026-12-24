@@ -1,5 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import * as XLSX from "xlsx";
+
 import { parseProductCsv } from "@/components/products/product-csv";
 import { readItemTemplateFile } from "@/lib/takeoff/item-template-file-read";
 import { readModelCsv } from "@/lib/takeoff/model-check/model-csv";
@@ -8,7 +10,7 @@ import {
   createPreparationReferenceBudget, PreparationReferenceRefusal, readPreparationReference,
 } from "@/lib/takeoff/preparation-reference-loader";
 
-import { countSeparators, decodeTextFile, splitDelimited } from "./delimited";
+import { countSeparators, decodeTextFile, rowsPastHeadings, splitDelimited } from "./delimited";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** A line as every reader gives it: its designation, its price. */
@@ -24,7 +26,7 @@ const HEADINGS = headings("Désignation");
 const table = (rows: Array<[written: string, price: string]>, lineEnd = "\n", blanks = "") => (heading: string) =>
   [headings(heading), ...rows.map(([written, price]) => `${blanks}${written};RDC;;${price};${price}`)].join(lineEnd) + lineEnd;
 
-const workerResponses: Array<{ rows?: Record<string, string>[]; rowLineNumbers?: number[]; detectedEncoding?: string; error?: string; openQuoteRow?: number }> = [];
+const workerResponses: Array<{ rows?: Record<string, string>[]; rowLineNumbers?: number[]; pastHeadingsLines?: number[]; detectedEncoding?: string; error?: string; openQuoteRow?: number }> = [];
 beforeAll(async () => {
   vi.stubGlobal("self", { postMessage: (response: never) => workerResponses.push(response) });
   await import("@/workers/csv-parser.worker");
@@ -134,6 +136,39 @@ describe("what each reader keeps of its own", () => {
     expect(await referencePassages(utf8("sep=;\r\na, b, c;d"))).toEqual(["a, b, c;d"]);
   });
 
+  // An inch mark before the separator closes its cell: the price would be read under another heading.
+  it.each([
+    ["an inch mark before the separator", '"Tube 1/2", cuivre",RDC,20,10,12.50'],
+    ["two inch marks", '"Réduction 3/4" laiton, 1/2" mâle",RDC,20,10,12.50'],
+    ["a last cell left empty", '"Tube 1/2", cuivre",RDC,20,12.50,'],
+    ["a decimal comma between commas", "Tube,RDC,20,10,12,50"],
+  ])("takes no value from a row shifted by %s", (_name, row) => {
+    const file = `Désignation,Niveau,Diamètre,Nombre,Prix HT\nCoude,RDC,20,25,3.00\n${row}\n`;
+    const { acceptedRows, rejectedRows } = parseProductCsv(file);
+    expect(acceptedRows.map((product) => [product.designation, product.unit_price_cents])).toEqual([["Coude", 300]]);
+    expect(rejectedRows).toMatchObject([{ line: 3, reasons: ["La ligne dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs"] }]);
+    expect(readWithWorker(utf8(file)).pastHeadingsLines).toEqual([3]);
+    const model = readModelCsv(file.replace("Désignation", "Catégorie ou réseau"));
+    expect(model.rows.map(({ line, count }) => [line, count])).toEqual([[2, 25]]);
+    expect(model.issues).toEqual([{ line: 3, message: "La ligne dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs." }]);
+  });
+
+  it("finds the separator after a line break between quotes in the first heading", () => {
+    const file = '"N°\nprix";Désignation;Niveau;Catégorie ou réseau;Diamètre;Nombre;Prix unitaire HT\n1;Tube, coudé;RDC;Tube;20;2;12,50\n';
+    expect(parseProductCsv(file)).toMatchObject({ delimiter: ";", rejectedRows: [], acceptedRows: [{ designation: "Tube, coudé", unit_price_cents: 1250 }] });
+    expect(readWithWorker(utf8(file)).rows).toMatchObject([{ Désignation: "Tube, coudé", "Prix unitaire HT": "12,50" }]);
+    expect(readModelCsv(file).rows).toMatchObject([{ line: 2, label: "Tube", count: 2 }]);
+  });
+
+  it("refuses a reference of too many cells before it builds its sheet", async () => {
+    const built = vi.spyOn(XLSX.utils, "aoa_to_sheet");
+    const wide = `Article;Pose${";".repeat(16_382)}\n`.repeat(100);
+    for (const file of [wide, ";".repeat(1_000_001), "a\n".repeat(1_000_001)]) {
+      await expect(referencePassages(utf8(file))).rejects.toThrow("invalid_content");
+    }
+    expect(built).not.toHaveBeenCalled();
+  });
+
   it("says which encoding the worker read", () => {
     expect(readWithWorker(utf8(HEADINGS)).detectedEncoding).toBe("utf-8");
     expect(readWithWorker(windows1252(HEADINGS)).detectedEncoding).toBe("windows-1252");
@@ -170,6 +205,22 @@ describe("splitDelimited", () => {
     const started = performance.now();
     expect(splitDelimited('"a"b;'.repeat(cells), ";").rows[0]).toHaveLength(cells + 1);
     expect(performance.now() - started).toBeLessThan(5_000);
+  });
+});
+
+describe("rowsPastHeadings", () => {
+  const past = (text: string, headingIndex = 0) => [...rowsPastHeadings(splitDelimited(text, ";").rows, headingIndex)];
+
+  it("leaves separators past the table alone, inch marks included, and names the row of a stray note only", () => {
+    expect(past('Désignation;Prix;;\nTube 1/2";2;;\nCoude;3;;\n;;;\n')).toEqual([]);
+    expect(past('Désignation;Prix\nTube 1/2";2;;\nCoude;3;;\n')).toEqual([]);
+    expect(past('Désignation;Prix\n"R1";"Tube 1/2""\n')).toEqual([]);
+    expect(past("Désignation;Prix\nTube;2;;à revoir\nCoude;3\n")).toEqual([1]);
+    expect(past("Désignation;Prix;\nTube;10;12,50\nCoude;3;\n")).toEqual([1]);
+  });
+
+  it("looks under the headings only", () => {
+    expect(past("Devis;fictif;du;chantier\nDésignation;Prix\nTube;2\nCoude;3;4\n", 1)).toEqual([3]);
   });
 });
 

@@ -3311,6 +3311,7 @@
   "La lecture vectorielle n’a pas pu être chargée.": "否则,维多利亚阅读无法充电。",
   "La ligne contient des fournitures ou de la main-d’œuvre exclues par la nature sélectionnée. Corrigez la nature ou les valeurs avant publication.": "该行包含所选行类型排除的材料或人工。发布前请更正类型或数值。",
   "La ligne de destination diffère du rapprochement initial.": "目的地线与初始接近不同。",
+  "La ligne dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs.": "该行超出了最后一列：请检查其引号和分隔符。",
   "La ligne somme les métrés qu’elle garde : l’écart se lit sur ce total.": "总数线将其列出它所保留的数量:差距在这个总数上被读取。",
   "La liste a changé. Actualisez-la pour reprendre un brouillon.": "列表已经改变了,更新它以恢复一个漏洞。",
   "La liste complète des jeux n’a pas pu être actualisée.": "游戏的完整列表未能更新。",

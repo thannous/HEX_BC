@@ -35,6 +35,7 @@ export function ImportWizard() {
     submitError,
     workerError,
     modeMessage,
+    pastHeadingsNotice,
     lastMode,
     lastImportId,
     importFile,
@@ -91,6 +92,7 @@ export function ImportWizard() {
 
   return (
     <div className="space-y-6">
+      {pastHeadingsNotice && !isSubmitting ? <Alert variant="warning">{pastHeadingsNotice}</Alert> : null}
       {lastImportId && !isSubmitting && !dismissedSuccess ? (
         <ImportSuccessCta
           importId={lastImportId}

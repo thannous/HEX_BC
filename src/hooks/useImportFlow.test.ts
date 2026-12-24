@@ -133,6 +133,22 @@ describe("useImportFlow", () => {
     expect(result.current.workerError).toBeNull();
   });
 
+  it("imports a CSV with shifted rows, and names them until the next file", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => jsonResponse({ ok: true, data: { id: "import-created" } })));
+    const { result } = renderHook(() => useImportFlow());
+    await waitFor(() => expect(result.current.isLoadingImports).toBe(false));
+    const importWith = async (pastHeadingsLines: number[]) => {
+      parseFileMock.mockResolvedValue({ mode: "worker", parser: "csv", rows: [{ a: "1" }], rowLineNumbers: [2], pastHeadingsLines });
+      await act(async () => { await result.current.importFile(new File(["x"], "dpgf.csv")); });
+      expect(result.current.lastImportId).toBe("import-created");
+      return result.current.pastHeadingsNotice;
+    };
+
+    expect(await importWith([3])).toBe("La ligne 3 du fichier dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs, sa quantité et son prix peuvent être décalés.");
+    expect(await importWith([3, 5, 6, 7, 8, 9, 12])).toBe("Les lignes 3, 5, 6, 7, 8 et 2 autres du fichier dépassent la dernière colonne : vérifiez leurs guillemets et leurs séparateurs, leurs quantités et leurs prix peuvent être décalés.");
+    expect(await importWith([])).toBeNull();
+  });
+
   it("shows once a reason the browser and the server both give", async () => {
     const reason = "La ligne d'en-tête 50 est hors limites pour ce fichier.";
     parseFileMock.mockRejectedValue(new Error(reason));

@@ -1,6 +1,6 @@
 import { restoreNeutralizedText } from "@/lib/catalogue/mergeone-workbook-format";
 import { matchSupplyTypeByName } from "@/lib/catalogue/supply-types";
-import { countSeparators, splitDelimited } from "@/lib/text/delimited";
+import { countSeparators, ROW_PAST_HEADINGS, rowsPastHeadings, splitDelimited } from "@/lib/text/delimited";
 import { stripAccents } from "@/lib/text/fold";
 
 export type ProductCsvRow = {
@@ -88,7 +88,7 @@ function normalizeHeader(value: string): string {
 }
 
 function detectDelimiter(text: string): "," | ";" {
-  const [semicolons = 0, commas = 0] = countSeparators(text.split(/\r?\n/, 1)[0] ?? "", [";", ","], 1)[0] ?? [];
+  const [semicolons = 0, commas = 0] = countSeparators(text, [";", ","], 1)[0] ?? [];
   return semicolons > commas ? ";" : ",";
 }
 
@@ -147,6 +147,7 @@ export function parseProductCsv(
   const acceptedRows: ProductCsvRow[] = [];
   const rejectedRows: RejectedProductCsvRow[] = [];
   const seenReferences = new Set<string>();
+  const pastHeadings = rowsPastHeadings(records, 0);
 
   records.slice(1).forEach((record, rowIndex) => {
     if (record.every((cell) => !cell.trim())) return;
@@ -159,6 +160,10 @@ export function parseProductCsv(
     const designation = getValue("designation").trim();
     const reference = optionalValue(getValue("reference"));
     const unitPriceRaw = getValue("unit_price").trim();
+    if (pastHeadings.has(rowIndex + 1)) {
+      rejectedRows.push({ line, designation, reasons: [ROW_PAST_HEADINGS] });
+      return;
+    }
     const reasons: string[] = [];
 
     if (!designation) reasons.push("Désignation obligatoire");

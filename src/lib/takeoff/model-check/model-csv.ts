@@ -9,7 +9,7 @@
  * - by tranche: `niveau;tranche;categorie;reseau;diametre_mm;nombre;longueur_etage_m`.
  */
 
-import { OpenQuoteError, splitDelimited } from "@/lib/text/delimited";
+import { countSeparators, OpenQuoteError, ROW_PAST_HEADINGS, rowsPastHeadings, splitDelimited } from "@/lib/text/delimited";
 
 export const MODEL_CSV_MAX_BYTES = 5 * 1024 * 1024;
 export const MODEL_CSV_MAX_ROWS = 50_000;
@@ -94,8 +94,8 @@ function columnOf(headings: string[], names: readonly string[]) {
 export function readModelCsv(input: string): ModelCsv {
   const text = input.replace(/^\uFEFF/, "");
   if (!text.trim()) throw new ModelCsvError("Le fichier est vide.");
-  const firstLine = text.slice(0, text.search(/\r|\n|$/));
-  const delimiter = firstLine.includes(";") ? ";" : firstLine.includes("\t") ? "\t" : ",";
+  const [semicolons = 0, tabs = 0] = countSeparators(text, [";", "\t"], 1)[0] ?? [];
+  const delimiter = semicolons ? ";" : tabs ? "\t" : ",";
   const lines = splitModelCsv(text, delimiter);
   const headingIndex = lines.findIndex((cells) => cells.some((cell) => cell.trim()));
   const headings = lines[headingIndex].map((cell) => fold(cell));
@@ -121,6 +121,7 @@ export function readModelCsv(input: string): ModelCsv {
     skipped += 1;
     if (issues.length < MAX_ISSUES) issues.push({ line, message });
   };
+  const pastHeadings = rowsPastHeadings(lines, headingIndex);
   const cellOf = (cells: string[], index: number) => (index >= 0 ? cells[index] ?? "" : "").trim();
 
   for (let index = headingIndex + 1; index < lines.length; index += 1) {
@@ -129,6 +130,10 @@ export function readModelCsv(input: string): ModelCsv {
     if (!cells.some((cell) => cell.trim())) continue;
     if (rows.length >= MODEL_CSV_MAX_ROWS) {
       throw new ModelCsvError(`Le fichier dépasse ${MODEL_CSV_MAX_ROWS.toLocaleString("fr-FR")} lignes : découpez l’export.`);
+    }
+    if (pastHeadings.has(index)) {
+      flag(line, `${ROW_PAST_HEADINGS}.`);
+      continue;
     }
     const level = cellOf(cells, column.level);
     const category = layout === "tranche" ? cellOf(cells, column.category) : null;
@@ -160,6 +165,7 @@ export function readModelCsv(input: string): ModelCsv {
       category: category || null, network: network || null, diameter: diameter as number | null, count: count as number | null,
       length: length as number | null, inScope: scope as boolean | null });
   }
-  if (!rows.length) throw new ModelCsvError("Aucune ligne de quantités lisible dans le fichier.");
+  if (!rows.length) throw new ModelCsvError("Aucune ligne de quantités lisible dans le fichier."
+    + (pastHeadings.size ? ` Ligne ${issues[0]!.line} : ${issues[0]!.message}` : ""));
   return { layout, rows, issues, skipped };
 }

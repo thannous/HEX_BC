@@ -140,6 +140,24 @@ describe("PriceBookCsvImport", () => {
     expect(revokeObjectURLMock).toHaveBeenCalledWith("blob:price-book-corrections");
   });
 
+  it("prices no row shifted past the last heading, and says which", async () => {
+    fetchApiMock.mockResolvedValue({ ...TEST_IMPORT_RESPONSE, id: "33333333-3333-4333-8333-333333333333" });
+    const file = 'fournisseur,reference_produit,designation,conditionnement,prix_unitaire\n'
+      + 'CEDEO,TUBE-INOX-28,"Tube 1/2", inox",10,12.50\nCEDEO,TUBE-INOX-28,Tube inox 28,10,3.00\n';
+    parseFileMock.mockResolvedValueOnce({ mode: "worker", parser: "csv", ...(await readWithCsvWorker(file)) });
+    render(createElement(PriceBookCsvImport, { onImported: vi.fn(), lookups: {
+      suppliers: [{ id: "11111111-1111-4111-8111-111111111111", name: "CEDEO" }],
+      products: [{ id: "22222222-2222-4222-8222-222222222222", reference: "TUBE-INOX-28", designation: "Tube inox 28" }],
+    } }));
+    selectCsvFile(new File([file], "prix.csv", { type: "text/csv" }));
+    analyzeSelectedFile();
+
+    const refused = (await screen.findByText("ROW_PAST_HEADINGS")).closest("tr")!;
+    expect(refused).toHaveTextContent("La ligne dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs.");
+    expect(refused).toHaveTextContent(/^2/);
+    expect(document.body).toHaveTextContent(/Importables ?1Ignorées/);
+  });
+
   it("exports the texts of the rows to fix as text cells and reads them back unchanged", async () => {
     const lookups = { ...TEST_LOOKUPS, products: [{ id: "11111111-1111-4111-8111-111111111111", designation: "-Tube\rcoudé" }] };
     const source = { fournisseur: "+Clim Fictive", designation: "-Tube\rcoudé", prix: "10,00" };

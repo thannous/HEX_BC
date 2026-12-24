@@ -76,6 +76,16 @@ describe("useFileParser", () => {
     expect(worker.terminate).toHaveBeenCalledTimes(1);
   });
 
+  it("passes on the rows the worker found past the headings", async () => {
+    const { worker } = installWorkerStub();
+    const { result } = renderHook(() => useFileParser());
+    const parsing = result.current.parseFile(createFile("prices.csv", "", new ArrayBuffer(4)));
+    const [{ requestId }] = await getPostedRequest(worker);
+    worker.onmessage!(new MessageEvent("message", { data: { requestId, ok: true, rows: [], rowLineNumbers: [], pastHeadingsLines: [3], detectedEncoding: "utf-8" } }));
+
+    expect((await parsing).pastHeadingsLines).toEqual([3]);
+  });
+
   it("rejects with the row of a quote the worker found never closed", async () => {
     const { worker } = installWorkerStub();
     const { result } = renderHook(() => useFileParser());

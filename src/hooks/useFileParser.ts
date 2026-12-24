@@ -19,6 +19,8 @@ type ParseWorkerSuccessResponse = {
   ok: true;
   rows: ParsedImportRow[];
   rowLineNumbers?: number[];
+  /** The lines of a CSV whose values may stand under another heading. */
+  pastHeadingsLines?: number[];
   detectedEncoding?: TextFileEncoding;
   /** A workbook: the worksheet row where the table read starts. */
   sheetFirstRow?: number | null;
@@ -42,6 +44,7 @@ export type FileParseResult = {
   parser: ParserKind;
   rows: ParsedImportRow[];
   rowLineNumbers?: number[];
+  pastHeadingsLines?: number[];
   detectedEncoding?: TextFileEncoding;
   sheetFirstRow?: number | null;
 };
@@ -99,6 +102,7 @@ function runWorkerParser(
 ): Promise<{
   rows: ParsedImportRow[];
   rowLineNumbers?: number[];
+  pastHeadingsLines?: number[];
   detectedEncoding?: TextFileEncoding;
   sheetFirstRow?: number | null;
 }> {
@@ -130,6 +134,7 @@ function runWorkerParser(
         resolve({
           rows: response.rows,
           rowLineNumbers: response.rowLineNumbers,
+          pastHeadingsLines: response.pastHeadingsLines,
           detectedEncoding: response.detectedEncoding,
           sheetFirstRow: response.sheetFirstRow ?? null,
         });
@@ -170,7 +175,7 @@ export function useFileParser() {
       }
 
       const buffer = await file.arrayBuffer();
-      const { rows, rowLineNumbers, detectedEncoding, sheetFirstRow } = await runWorkerParser(
+      const { rows, rowLineNumbers, pastHeadingsLines, detectedEncoding, sheetFirstRow } = await runWorkerParser(
         parser,
         buffer,
         options
@@ -181,6 +186,7 @@ export function useFileParser() {
         parser,
         rows,
         rowLineNumbers,
+        pastHeadingsLines,
         detectedEncoding,
         sheetFirstRow: parser === "xlsx" ? sheetFirstRow ?? null : null,
       };

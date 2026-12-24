@@ -24,6 +24,7 @@ import {
 import { UploadStep } from "./unified-import-flow/UploadStep";
 import { ChevronLeftIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
 
 const LazyPlansStep = dynamic(
@@ -81,14 +82,16 @@ export function UnifiedImportFlow({
   const [previewData, setPreviewData] = useState<PreviewStepResult | null>(null);
 
   const [fileName, setFileName] = useState("");
+  const [fileNotice, setFileNotice] = useState<string | null>(null);
   const hasStartedImport = importId !== null;
   const stepperSteps = useMemo(
     () => (takeoffEnabled ? STEPPER_STEPS_WITH_PLANS : STEPPER_STEPS_BASE),
     [takeoffEnabled],
   );
 
-  const handleImportReady = useCallback((id: string, name: string) => {
+  const handleImportReady = useCallback((id: string, name: string, notice: string | null) => {
     setFileName(name);
+    setFileNotice(notice);
     setImportId(id);
     setCurrentMapping({});
     setWasAutoAdvanced(false);
@@ -228,6 +231,8 @@ export function UnifiedImportFlow({
         {(step === "upload" || step === "mapping" || step === "preview") && backButton}
         {step !== "upload" && fileName && <span className="w-full truncate text-xs text-muted-foreground" title={fileName}>DPGF · {fileName}</span>}
       </div>
+
+      {fileNotice && step !== "upload" && step !== "plans" && <Alert variant="warning">{fileNotice}</Alert>}
 
       {step === "upload" && (
         <UploadStep autoStartDossierFile={autoStartDossierFile && !hasStartedImport} projectId={projectId} onImportReady={handleImportReady} intakeDpgfCandidates={intakeDpgfCandidates} />

@@ -52,6 +52,8 @@ export type ItemTemplateSheet = {
   name: string; matrix: string[][]; firstRow: number; truncatedRows: boolean; truncatedColumns: boolean;
   /** Excel can format a number as a string that is ambiguous outside its cell. Coordinates are relative to the matrix. */
   readNumber?: (row: number, column: number) => number | null;
+  /** Read from a CSV: a cell that held the separator shifts the rest of its row. */
+  separated?: true;
 };
 
 /** Whether a sheet's read may have left out rows or columns (see ItemTemplateSheet). */
@@ -168,7 +170,7 @@ export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "a
         refusal: say(t, "csvUnclosedQuote", { row: unclosedQuoteRow }) };
     }
     if (!rows.some((row) => row.some((cell) => cell.trim()))) return { refusal: say(t, "noRows") };
-    const sheet = { name: file.name, matrix: rows.map((row) => row.map(restoreNeutralizedText)), firstRow: 1, truncatedRows, truncatedColumns };
+    const sheet = { name: file.name, matrix: rows.map((row) => row.map(restoreNeutralizedText)), firstRow: 1, truncatedRows, truncatedColumns, separated: true as const };
     return { kind: "sheets", names: [file.name], omitted: 0, selected: 0, sheet, read: () => sheet };
   }
 

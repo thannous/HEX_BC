@@ -78,6 +78,17 @@ describe("importing a file into the member's own template", () => {
     "Car.bri.250;lavabo  céramique;U;1;90",
   ].join("\n");
 
+  it("takes no line from a row shifted past the last heading, unless the member reads that column", async () => {
+    render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
+    const dialog = await importFile(csvFile("liste-fictive.csv", 'Famille;Désignation;Unité;\nRobinets;"Vanne 1/2"; laiton";u\nRobinets;Clapet;u;\n'));
+
+    const refused = "Ligne 2 : La ligne dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs.";
+    expect(within(dialog).getByText(refused)).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Reprendre 1 poste" })).toBeEnabled();
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Colonne 4" }), { target: { value: "synonyms" } });
+    expect(within(dialog).queryByText(refused)).toBeNull();
+  });
+
   it("recognises the columns, ignores the prices, lists the rows it leaves out, and fills the editor unsaved", async () => {
     render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
     const dialog = await importFile(csvFile("devis-fictif.csv", quote));

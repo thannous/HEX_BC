@@ -3,6 +3,7 @@ import {
   type BulkCreateSupplierPricesInput,
 } from "@/lib/catalogue/schemas";
 import { parseEuroToCents } from "@/lib/money";
+import { ROW_PAST_HEADINGS } from "@/lib/text/delimited";
 import { foldWords } from "@/lib/text/fold";
 import { measurementUnitToken, normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { unitFromDesignationEnd } from "@/lib/units/stated-unit";
@@ -44,6 +45,8 @@ export type PriceBookRowIssueCode =
   | "DUPLICATE_CANDIDATE"
   | "ZOD_VALIDATION_ERROR"
   | "NO_SUPPLIER_PRICE"
+  /** Its values may stand under another column, the price among them. */
+  | "ROW_PAST_HEADINGS"
   /** The same supplier, article, currency and price at two units: the office keeps one offer. */
   | "UNIT_CONFLICT";
 
@@ -128,6 +131,8 @@ export type ValidatePriceBookRowsOptions = {
   previewLimit?: number;
   chunkSize?: number;
   rowLineNumbers?: number[];
+  /** The lines whose values may stand under another heading (rowsPastHeadings): none is priced. */
+  pastHeadingsLines?: readonly number[];
   lookups?: PriceBookLookups;
   profile?: PriceBookProfile;
   sourceImportId?: string | null;
@@ -419,6 +424,8 @@ function suggestFixForIssue(code: PriceBookRowIssueCode): string | null {
       return "Aucun prix fournisseur sur cette ligne.";
     case "ZOD_VALIDATION_ERROR":
       return "Vérifier les champs obligatoires de la ligne.";
+    case "ROW_PAST_HEADINGS":
+      return "Doubler les guillemets écrits dans une cellule, ou retirer la valeur en trop.";
     case "UNIT_CONFLICT":
       return "Garder une seule des offres dans le fichier, avec l'unité de son prix, puis le recharger.";
     default:
@@ -870,6 +877,9 @@ export async function validatePriceBookRows(
     ? buildPriceBookLookupIndex(options.lookups)
     : null;
   let duplicateCandidatesCount = 0;
+  // A member who maps a column without a heading reads past the last one on purpose.
+  const pastHeadings = new Set(Object.entries(mapping).some(([column, target]) => target && /^col_\d+$/.test(column))
+    ? [] : options.pastHeadingsLines);
 
   const totalRows = normalizedRows.candidates.length + baseIgnoredRowsCount;
 
@@ -976,6 +986,10 @@ export async function validatePriceBookRows(
 
       if (typeof parsedPriceCents === "number" && parsedPriceCents <= 0) {
         issues.push({ code: "PRICE_NON_POSITIVE", message: "Prix doit être strictement positif." });
+      }
+
+      if (pastHeadings.has(candidate.lineNumber)) {
+        issues.splice(0, issues.length, { code: "ROW_PAST_HEADINGS", message: `${ROW_PAST_HEADINGS}.` });
       }
 
       const rowCurrency = ensureCurrency(mappedValues.currency);
