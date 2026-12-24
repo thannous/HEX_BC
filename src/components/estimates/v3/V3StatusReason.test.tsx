@@ -36,7 +36,7 @@ describe("V3 internal reason of an exclusion (TI-682)", () => {
     expect(onPatchItem).toHaveBeenNthCalledWith(1, "line-1", { pricing_status: "out_of_scope" }, { persist: true });
     const dialog = await screen.findByTestId("estimate-v3-status-reason-dialog");
     expect(dialog).toHaveTextContent("passe en « Hors lot »");
-    expect(dialog).toHaveTextContent("le client ne le lit jamais");
+    expect(dialog).toHaveTextContent("jamais lu par le client");
 
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer le motif" }));
     expect(await screen.findByText("Choisissez un motif.")).toBeInTheDocument();

@@ -10,6 +10,7 @@ import {
   createEstimateVariant,
   duplicateEstimateVersion,
 } from "@/lib/estimates/version-variant-client";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 
 type DuplicateEstimateButtonProps = {
@@ -39,9 +40,7 @@ export function DuplicateEstimateButton({
       router.push(`/dashboard/estimates/${duplicatedVersionId}/edit`);
       router.refresh();
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Une erreur est survenue."
-      );
+      setActionError(userErrorMessage(error, "Une erreur est survenue.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setPendingAction(null);
     }
@@ -58,9 +57,7 @@ export function DuplicateEstimateButton({
       router.push(`/dashboard/estimates/${variantVersionId}/edit`);
       router.refresh();
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Une erreur est survenue."
-      );
+      setActionError(userErrorMessage(error, "Une erreur est survenue.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setPendingAction(null);
     }

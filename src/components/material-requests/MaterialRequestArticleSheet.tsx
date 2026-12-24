@@ -58,7 +58,7 @@ function CandidateItem({
   const [busy, setBusy] = useState(false);
   return (
     <li className="rounded-control border border-border px-4 py-2">
-      <ArticleIdentity article={candidate.article} />
+      <ArticleIdentity article={candidate.article} draftExplained={candidate.warnings.length > 0} />
       <CandidateReasons candidate={candidate} warningsId={warningsId} />
       <Button
         type="button"
@@ -213,7 +213,7 @@ function ArticleCreationForm({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        L’article arrive en brouillon dans le catalogue, marqué « Nouveau » jusqu’à sa validation. * obligatoire.
+        Créé en brouillon, à valider dans le catalogue. * obligatoire.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-2">
@@ -263,7 +263,7 @@ function ArticleCreationForm({
             {none ? (
               <p className="text-warning">
                 {offerCreation
-                  ? "Aucune famille n’existe encore. Créez-en une avec « Nouvelle famille »."
+                  ? "Aucune famille n’existe encore."
                   : "Aucune famille n’existe encore : un administrateur peut en créer une."}
               </p>
             ) : null}
@@ -282,7 +282,7 @@ function ArticleCreationForm({
             onChange={set("designation")}
           />
           <p id={id("designation-hint")} className="text-xs text-muted-foreground">
-            Laissée vide, elle est composée du type, de la matière et de la dimension.
+            Composée automatiquement si vide.
           </p>
         </div>
         <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
@@ -295,7 +295,6 @@ function ArticleCreationForm({
           words={learnable}
           checked={learn}
           size="sm"
-          hint="Pour toute l’équipe : les prochaines demandes qui l’écrivent proposeront l’article créé."
           onChange={setLearn}
         />
       ) : null}
@@ -429,8 +428,9 @@ export function MaterialRequestArticleSheet({
                 {line.original_text ? ` · Texte du technicien : « ${line.original_text} »` : ""}
               </SheetDescription>
             </SheetHeader>
-            <div className="space-y-6 px-4 pb-6">
-              {hold ? (
+            <div className="space-y-4 px-4 pb-6">
+              {/* The creation form says the hold beside its own button. */}
+              {hold ? view === "create" ? null : (
                 <Alert variant="warning">
                   <AlertDescription>{hold}</AlertDescription>
                 </Alert>
@@ -474,7 +474,7 @@ export function MaterialRequestArticleSheet({
                       </Button>
                     </div>
                     <p id={`${ids}-q-hint`} className="text-xs text-muted-foreground">
-                      Vos mots remplacent le type de la ligne ; sa dimension et sa matière restent.
+                      La dimension et la matière de la ligne restent appliquées.
                     </p>
                   </form>
 
@@ -488,7 +488,7 @@ export function MaterialRequestArticleSheet({
                       <p className="text-sm text-muted-foreground">Recherche d’articles…</p>
                     ) : null}
                     {!searched && proposals?.status === "error" ? (
-                      <p className="text-sm text-muted-foreground">Propositions indisponibles : cherchez un article ci-dessus.</p>
+                      <p className="text-sm text-muted-foreground">Propositions indisponibles.</p>
                     ) : null}
                     {(current.result.status === "ready" || (!searched && proposals?.status === "ready")) && listed.length === 0 ? (
                       <p className="text-sm text-muted-foreground">
@@ -500,7 +500,6 @@ export function MaterialRequestArticleSheet({
                         words={learnable}
                         checked={learning}
                         size="sm"
-                        hint="Pour toute l’équipe : les prochaines demandes qui l’écrivent proposeront l’article que vous rattachez. Rien n’est retenu s’il porte déjà ce nom."
                         onChange={(checked) => setLearnFor(checked ? line.id : null)}
                       />
                     ) : null}
@@ -523,8 +522,7 @@ export function MaterialRequestArticleSheet({
                     ) : null}
                   </section>
 
-                  <div className="space-y-2 border-t border-border pt-4">
-                    <p className="text-sm text-muted-foreground">L’article n’est pas au catalogue ?</p>
+                  <div className="border-t border-border pt-4">
                     <Button type="button" variant="outline" onClick={() => setMode({ lineId: line.id, view: "create" })}>
                       <PackagePlus aria-hidden="true" />
                       Créer l’article

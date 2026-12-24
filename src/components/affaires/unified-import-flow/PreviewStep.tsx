@@ -6,6 +6,7 @@ import { startTransition, useCallback, useEffect, useRef, useState } from "react
 import { previewUnifiedImportFlowLines } from "@/app/dashboard/affaires/_actions/import-flow";
 import type { ImportFlowLinesPreview } from "@/lib/affaires/import-flow-results";
 import type { ColumnMapping } from "@/components/mappings/ColumnMapper";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { MappingTemplateExactMatch } from "@/lib/mappings/server";
 
 import {
@@ -26,10 +27,10 @@ import {
   type StructurePreviewData,
 } from "./types";
 import { ArrowRightIcon } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
-import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
+import { accepted } from "@/lib/http/action-refusal";
 
 const LazyDataPreview = dynamic(
   () =>
@@ -39,7 +40,7 @@ const LazyDataPreview = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-8 text-center text-sm text-muted-foreground">
+      <div data-slot="card" className="rounded-card border border-border bg-surface p-8 text-center text-sm text-muted-foreground">
         Chargement de l&apos;aperçu…
       </div>
     ),
@@ -126,11 +127,7 @@ export function PreviewStep({
           return;
         }
 
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Impossible de charger l'aperçu.",
-        );
+        setError(userErrorMessage(err, "Impossible de charger l'aperçu."));
       })
       .finally(() => {
         if (!cancelled && requestIdRef.current === requestId) {
@@ -172,11 +169,7 @@ export function PreviewStep({
           return;
         }
 
-        setStructureError(
-          err instanceof Error
-            ? err.message
-            : "Impossible de charger la structure du DPGF.",
-        );
+        setStructureError(userErrorMessage(err, "Impossible de charger la structure du DPGF."));
       })
       .finally(() => {
         if (!cancelled && structureRequestIdRef.current === requestId) {
@@ -215,7 +208,7 @@ export function PreviewStep({
       .catch((err) => {
         if (cancelled || linesRequestIdRef.current !== requestId) return;
         setLinesPreviewError(
-          actionErrorMessage(err, "Impossible de calculer l'aperçu des lignes."),
+          userErrorMessage(err, "Impossible de calculer l'aperçu des lignes."),
         );
       })
       .finally(() => {
@@ -261,45 +254,14 @@ export function PreviewStep({
 
   return (
     <div className="space-y-4">
-      {templateExactMatch && (
-        <div
-          className="rounded-card border border-success/20 bg-success-subtle px-4 py-4 text-sm text-success"
-          role="status"
-          aria-label={`Colonnes du modèle ${templateExactMatch.name}`}
-        >
-          <p className="font-medium">
-            Colonnes du modèle &laquo;{templateExactMatch.name}&raquo;
-            {templateExactMatch.supplier_name && (
-              <span className="ml-1 font-normal text-success">
-                ({templateExactMatch.supplier_name})
-              </span>
-            )}
-          </p>
-        </div>
-      )}
-
-      {wasAutoAdvanced && (
-        <div
-          className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-info/20 bg-info/5 px-4 py-4 text-sm text-foreground-secondary"
-          role="status"
-          aria-label="Colonnes associées automatiquement"
-        >
-          <div>
-            <p className="font-medium">Colonnes associées automatiquement</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Vérifiez les lignes avant de confirmer.
-            </p>
-          </div>
-          {onEditMapping && (
-            <button
-              type="button"
-              className={cn(buttonVariants({ variant: "outline", size: "md" }))}
-              onClick={onEditMapping}
-            >
-              Modifier les colonnes
-            </button>
-          )}
-        </div>
+      {(templateExactMatch || wasAutoAdvanced) && (
+        <Alert variant={templateExactMatch ? "success" : "info"}
+          action={wasAutoAdvanced && onEditMapping
+            ? <Button variant="outline" onClick={onEditMapping}>Modifier les colonnes</Button> : undefined}>
+          {templateExactMatch
+            ? <>Colonnes du modèle « {templateExactMatch.name} »{templateExactMatch.supplier_name && ` (${templateExactMatch.supplier_name})`}</>
+            : "Colonnes associées automatiquement"}
+        </Alert>
       )}
       <LazyDataPreview
         rows={rows}

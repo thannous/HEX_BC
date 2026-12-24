@@ -79,7 +79,7 @@ describe("SupplierOfferFormModal", () => {
     expect(mocks.fetchApi.mock.calls.filter(([, request]) => request?.method === "POST")).toHaveLength(0);
 
     await user.click(
-      screen.getByRole("button", { name: "Ajouter le fournisseur / tarif" }),
+      screen.getByRole("button", { name: "Ajouter" }),
     );
 
     await waitFor(() => expect(mocks.fetchApi.mock.calls.filter(([, request]) => request?.method === "POST")).toHaveLength(1));
@@ -129,12 +129,12 @@ describe("SupplierOfferFormModal", () => {
     expect(screen.getByLabelText("Référence fournisseur")).toBeDisabled();
     expect(screen.getByLabelText("URL fournisseur")).toBeDisabled();
     expect(
-      screen.getByText(/La référence fournisseur et l’URL de la fiche existante/),
+      screen.getByText(/Référence et URL déjà connues/),
     ).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Prix unitaire HT *"), "12,50");
     await user.click(
-      screen.getByRole("button", { name: "Ajouter le fournisseur / tarif" }),
+      screen.getByRole("button", { name: "Ajouter" }),
     );
 
     await waitFor(() => expect(mocks.fetchApi).toHaveBeenCalledTimes(2));
@@ -164,7 +164,7 @@ describe("SupplierOfferFormModal", () => {
     const warning = "Sans référence fournisseur, ce tarif ne comptera pas dans le prix de référence.";
     expect(screen.getByText(warning)).toBeInTheDocument();
     // At creation, the form says where transport is stated, since it has no field for it.
-    expect(screen.getByText(/Le transport est précisé ensuite par un responsable autorisé/)).toBeInTheDocument();
+    expect(screen.getByText(/Transport : à préciser ensuite dans le prix de référence/)).toBeInTheDocument();
 
     await user.click(screen.getByLabelText("Fournisseur *"));
     await user.click(screen.getByRole("option", { name: "DJO" }));
@@ -172,7 +172,7 @@ describe("SupplierOfferFormModal", () => {
     expect(screen.getByText(warning)).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Prix unitaire HT *"), "4");
-    await user.click(screen.getByRole("button", { name: "Ajouter le fournisseur / tarif" }));
+    await user.click(screen.getByRole("button", { name: "Ajouter" }));
     await waitFor(() => expect(mocks.fetchApi.mock.calls.some(([, request]) => request?.method === "POST")).toBe(true));
   });
 

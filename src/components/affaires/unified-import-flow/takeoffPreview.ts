@@ -1,7 +1,6 @@
 import type { TakeoffCarryOverSummary } from "@/lib/takeoff/types";
 
 export type TakeoffCarryOverPreviewCopy = {
-  toneClassName: string;
   title: string;
   description: string;
 };
@@ -25,7 +24,6 @@ export function getTakeoffCarryOverPreviewCopy(
 
   if (summary.state === "not_applicable") {
     return {
-      toneClassName: "border-border bg-surface-subtle",
       title: "Aucun métré à reprendre",
       description:
         "Cette création ne repart d'aucune version de métré précédente.",
@@ -34,7 +32,6 @@ export function getTakeoffCarryOverPreviewCopy(
 
   if (summary.state === "empty") {
     return {
-      toneClassName: "border-border bg-surface-subtle",
       title: sourceLabel
         ? `Aucune analyse de métré à reprendre depuis ${sourceLabel}`
         : "Aucune analyse de métré à reprendre",
@@ -45,7 +42,6 @@ export function getTakeoffCarryOverPreviewCopy(
 
   if (summary.state === "unavailable") {
     return {
-      toneClassName: "border-warning-border bg-warning-subtle",
       title: "État de reprise de métré indisponible",
       description:
         "Vérifiez les analyses reprises après la création du devis.",
@@ -54,17 +50,15 @@ export function getTakeoffCarryOverPreviewCopy(
 
   if (summary.state === "ready") {
     return {
-      toneClassName: "border-success-border bg-success-subtle",
       title: sourceLabel
         ? `Reprise du métré prête depuis ${sourceLabel}`
         : "Reprise du métré prête",
       description:
-        "Les analyses déjà acquises restent visibles sur la nouvelle version.",
+        "Les analyses acquises suivent la nouvelle version.",
     };
   }
 
   return {
-    toneClassName: "border-warning-border bg-warning-subtle",
     title: sourceLabel
       ? `Reprise du métré à surveiller depuis ${sourceLabel}`
       : "Reprise du métré à surveiller",

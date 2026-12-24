@@ -25,7 +25,7 @@ export function BatchPicker({ batches, index, select, pending }: ListProps & { p
   const title = current ? batchTitle(current) : "Nouvelle préparation";
   const count = new Set(batches.map(batch => batch.group)).size;
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger disabled={pending} render={<Button type="button" variant="accent" />}
+    <PopoverTrigger disabled={pending} render={<Button type="button" variant="primary" />}
       aria-label={`Choisir une consultation, ${title}, ${plural(count, "consultation disponible", "consultations disponibles")}`}
       className="h-auto w-full max-w-full py-2 text-left sm:w-80">
       <Folders aria-hidden="true" className="size-5" />

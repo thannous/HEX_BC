@@ -89,7 +89,7 @@ it("retains live plan states in the dashboard and refreshes after leaving the af
     line.readings[0] = { name: "RDC", state: "review", label: "Prêt à revoir" };
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     expect(screen.getByText("1 plan lu sur 2 · 1 en échec")).toBeVisible();
-    expect(screen.getByText(/Vérifiez les quantités avant/)).toBeVisible();
+    expect(screen.getByRole("list", { name: "Avancement par plan" })).toHaveTextContent("Prêt à revoir");
     expect(screen.queryByText("Envoyé au devis")).toBeNull();
     elsewhere.unmount();
   } finally { window.history.replaceState(null, "", prior); }

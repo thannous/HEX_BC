@@ -115,7 +115,7 @@ function SiteCostForm({ item, onClose, onPatchItem, proposal }: { proposal?: Pro
           <DialogTitle>Coût chantier</DialogTitle>
           <DialogDescription>
             {proposal && <>Vérifiez le remplacement du coût de {euros(item.unit_price_ht_cents)} € HT par {cost} € HT par {item.unit_code}. </>}
-            {lineLabel}. Ce coût vaut pour ce devis seulement. Le catalogue et son prix de référence ne changent pas.
+            {lineLabel}. Pour ce devis seulement ; le catalogue ne change pas.
           </DialogDescription>
         </DialogHeader>
         <form className="flex min-h-0 flex-col gap-4" aria-label={`Coût chantier pour ${lineLabel}`} noValidate

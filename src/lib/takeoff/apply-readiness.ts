@@ -1,3 +1,5 @@
+import { plural } from "@/lib/text/plural";
+
 /**
  * Whether the takeoff review may open the send dialog, and what it says about it. One computation for the review's
  * panels and readiness bar; the send dialog and the server check the same conditions again on their side.
@@ -55,30 +57,32 @@ export type TakeoffApplyReadiness = {
 };
 
 export const TAKEOFF_NO_INCLUDED_LINE_MESSAGE =
-  "Aucune ligne retenue. Réintégrez au moins une ligne avant l'envoi au tableau de chiffrage.";
+  "Aucune ligne retenue : réintégrez-en au moins une avant l’envoi.";
 
-export const TAKEOFF_COMPARISON_DEFERRED = "Comparaison au devis disponible à l’envoi.";
+/** Said once per screen while the comparison waits: « Doublons et couverture entre métrés : vérifiés à l’envoi. » */
 export const TAKEOFF_CROSS_JOB_COMPARISON_LABEL = "Doublons et couverture entre métrés";
+export const TAKEOFF_CROSS_JOB_COMPARISON_DEFERRED = " : vérifiés à l’envoi.";
+export const TAKEOFF_ALREADY_SENT_MESSAGE = "Ce métré a déjà été envoyé au devis.";
+
+export const TAKEOFF_READY_MESSAGE = "Vérifiez l’aperçu, puis confirmez l’envoi.";
 
 const BLOCKER_MESSAGES: Record<TakeoffApplyBlocker, string> = {
   read_only: "Ce métré est accessible en lecture seule.",
-  already_applied: "Ce métré a déjà été appliqué au chiffrage.",
+  already_applied: TAKEOFF_ALREADY_SENT_MESSAGE,
   pending_review: "Confirmez ou écartez les ouvrages en attente.",
   no_included_line: TAKEOFF_NO_INCLUDED_LINE_MESSAGE,
-  saving: "Attendez la fin des sauvegardes avant l'envoi au tableau de chiffrage.",
-  save_errors: "Corrigez les lignes en erreur avant l'envoi au tableau de chiffrage.",
-  blocking_anomalies: "Corrigez les anomalies bloquantes avant l'envoi au tableau de chiffrage.",
-  dpgf_pending: "Attendez le chargement du rapprochement DPGF avant l'envoi au tableau de chiffrage.",
-  dpgf_error:
-    "Impossible de valider le rapprochement DPGF. Rechargez cette revue avant l'envoi au tableau de chiffrage.",
-  dpgf_exceptions:
-    "Des rapprochements DPGF restent à trancher. Ouvrez la revue détaillée pour finaliser les liens manuels.",
+  saving: "Enregistrement en cours : l’envoi attend la fin.",
+  save_errors: "Corrigez les lignes en erreur avant l’envoi.",
+  blocking_anomalies: "Corrigez les anomalies bloquantes avant l’envoi.",
+  dpgf_pending: "Rapprochement DPGF en cours de chargement.",
+  dpgf_error: "Rapprochement DPGF non lu. Rechargez la revue avant l’envoi.",
+  dpgf_exceptions: "Des rapprochements DPGF restent à trancher dans la revue détaillée.",
 };
 
 function forceGuidance(blockedCount: number): string {
   return blockedCount === 1
-    ? "1 ligne reste à trancher. Vous pouvez la traiter dans la revue ciblée ou la justifier à l’envoi."
-    : `${blockedCount} lignes restent à trancher. Vous pouvez les traiter dans la revue ciblée ou les justifier une par une à l’envoi.`;
+    ? "1 ligne reste à trancher : dans la revue ciblée, ou avec un motif à l’envoi."
+    : `${blockedCount} lignes restent à trancher : dans la revue ciblée, ou avec un motif chacune à l’envoi.`;
 }
 
 export function takeoffApplyReadiness(input: TakeoffApplyReadinessInput): TakeoffApplyReadiness {
@@ -110,10 +114,8 @@ export function takeoffApplyReadiness(input: TakeoffApplyReadinessInput): Takeof
     ? BLOCKER_MESSAGES[blockers[0]]
     : guidance ??
       (guardBlocked
-        ? `Le contrôle de ${input.guardBlockedCount} ligne(s) reste incomplet : complétez les preuves localisées, tranchez les règles en échec ou validez les lignes avant l'application.`
-        : comparisonDeferred
-          ? `${TAKEOFF_COMPARISON_DEFERRED} L’aperçu de l’envoi choisit la destination et y vérifie les doublons et la couverture entre métrés avant que vous confirmiez.`
-          : "Prêt pour l'envoi au tableau de chiffrage : vérifiez l'aperçu d'impact avant de confirmer.");
+        ? `${plural(input.guardBlockedCount, "ligne")} à contrôler avant l’envoi : preuve à compléter ou règle à trancher.`
+        : TAKEOFF_READY_MESSAGE);
 
   return {
     state,

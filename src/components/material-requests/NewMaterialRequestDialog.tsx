@@ -177,7 +177,7 @@ export function NewMaterialRequestDialog({
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Nouvelle demande</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="sr-only">
             Indiquez qui demande. Vous pouvez aussi joindre des fichiers après la création.
           </DialogDescription>
         </DialogHeader>
@@ -190,7 +190,6 @@ export function NewMaterialRequestDialog({
                   <>
                     <p className="font-semibold">La demande est créée, mais sans ses pièces jointes.</p>
                     <p>{createdWithWarnings.filesError}</p>
-                    <p>Ouvrez la demande pour les ajouter.</p>
                   </>
                 ) : <p className="font-semibold">La demande est créée.</p>}
                 {createdWithWarnings.unconfirmedLines.length > 0 ? (
@@ -350,7 +349,7 @@ export function NewMaterialRequestDialog({
                     addFiles(selection);
                   }}
                 />
-                <p className="text-sm text-muted-foreground">Déposez vos photos, PDF ou Excel (.xlsx), jusqu’à 20 Mo par fichier.</p>
+                <p className="text-sm text-muted-foreground">Photos, PDF ou Excel (.xlsx) · 20 Mo max. par fichier</p>
                 <Button
                   type="button"
                   variant="outline"

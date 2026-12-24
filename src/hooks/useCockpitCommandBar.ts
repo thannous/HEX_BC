@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 
 import type { CockpitSuggestion } from "@/lib/cockpit/suggestions";
 
-const MAX_VISIBLE = 3;
+/** The rest waits behind « +N autres »: the estimate’s figures come first. */
+const MAX_VISIBLE = 2;
 
 export function useCockpitCommandBar(suggestions: CockpitSuggestion[]) {
   const [activeIndex, setActiveIndex] = useState(0);

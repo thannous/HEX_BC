@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { StateSign } from "@/components/ui/state-sign";
 import {
-  useWorkspacePanels, Workspace, WorkspaceFreeArea, WorkspaceNote, WorkspacePanel, WorkspaceStrip, type WorkspaceEndResize,
+  useWorkspacePanels, Workspace, WorkspaceFreeArea, WorkspacePanel, WorkspaceStrip, type WorkspaceEndResize,
   type WorkspacePanelControl,
 } from "@/components/workspace";
 import { plural } from "@/lib/text/plural";
@@ -81,7 +81,7 @@ export function TargetedReviewSend({ itemList, canSendItems, blocked, statusId, 
 }>) {
   if (itemList) return canSendItems ? <Button size="sm" className="shrink-0" onClick={onSendItems}>Envoyer ce plan au devis</Button> : null;
   return (
-    <Button size="sm" className="shrink-0" variant={blocked ? "outline" : "primary"} disabled={blocked} aria-describedby={statusId}
+    <Button size="sm" className="shrink-0" variant={blocked ? "outline" : "primary"} disabled={blocked} aria-describedby={blocked ? statusId : undefined}
       onClick={onSendTable}>Envoyer au tableau de chiffrage</Button>
   );
 }
@@ -109,10 +109,9 @@ export function TargetedReviewQuestions({ count, open, onOpen }: Readonly<{ coun
   );
 }
 
-/** The top end: back to the métrés, the screen's name and job, its counts, the complete review and the sending. */
-export function TargetedReviewStrip({ job, counts, pendingRetention, reviewHref, metresHref, questions, send }: Readonly<{
-  job: { name: string; version: number | null; level: string | null } | null;
-  counts: { rejected: number; uncertain: number } | null;
+/** The top end: back to the métrés, the screen's name and job, the complete review and the sending. */
+export function TargetedReviewStrip({ job, pendingRetention, reviewHref, metresHref, questions, send }: Readonly<{
+  job: { name: string; version: number | null } | null;
   pendingRetention: boolean;
   reviewHref: string;
   metresHref: string;
@@ -120,7 +119,7 @@ export function TargetedReviewStrip({ job, counts, pendingRetention, reviewHref,
   questions?: ReactNode;
   send: ReactNode;
 }>) {
-  const meta = job ? `${job.name}${job.version ? ` · V${job.version}` : ""}${job.level ? ` · niveau ${job.level}` : ""}` : null;
+  const meta = job ? `${job.name}${job.version ? ` · V${job.version}` : ""}` : null;
   return (
     <WorkspaceStrip label={<>
       <h1><span className="font-semibold text-foreground">Revue ciblée</span></h1>
@@ -129,13 +128,7 @@ export function TargetedReviewStrip({ job, counts, pendingRetention, reviewHref,
       <Link href={metresHref} className={buttonVariants({ variant: "ghost", size: "sm", className: "order-first shrink-0" })}>
         <ArrowLeft aria-hidden="true" className="size-4" /><span className="max-xl:sr-only">Métrés</span>
       </Link>
-      {/* Under 48rem the lines' panel counts the lines and the send's note what blocks; the post to retain stays named. */}
-      {counts ? (
-        <span className={styles.counts}>
-          <Badge size="sm" variant={counts.rejected > 0 ? "danger" : "neutral"} className={counts.rejected > 0 ? undefined : "max-lg:hidden"}>{plural(counts.rejected, "rejetée")}</Badge>
-          <Badge size="sm" variant={counts.uncertain > 0 ? "warning" : "neutral"}>{plural(counts.uncertain, "incertaine")}</Badge>
-        </span>
-      ) : null}
+      {/* The lines' filters count them: « Règle en échec », « Incertaines ». */}
       {questions}
       {pendingRetention ? <Badge size="sm" variant="warning" className="shrink-0">1 poste à retenir</Badge> : null}
       {/* A phone reaches the complete review from the send's note when a blocker names it. */}
@@ -154,22 +147,17 @@ export function targetedCoverageCount(points: readonly TargetedCoveragePoint[]):
 }
 
 /**
- * The coverage's one warning over the plan: its point's own sentence, or how many there are, and « Voir la couverture »
- * (the panel opens, its heading takes the focus, the point named scrolls into view). Mounted before its first message,
- * so a point that arrives later is announced; empty, it takes no room (targeted-review.module.css).
+ * The coverage's one warning in the note over the plan: its point's own sentence, or how many there are, and « Voir la
+ * couverture » (the panel opens, its heading takes the focus, the point named scrolls into view).
  */
-export function TargetedReviewCoverageNote({ points, onShow }: Readonly<{
+export function TargetedReviewCoveragePoint({ points, onShow }: Readonly<{
   points: readonly TargetedCoveragePoint[]; onShow: (target: string) => void;
 }>) {
   const [first] = points;
-  return (
-    <WorkspaceNote tone="warning" className={styles.quiet}>
-      {first ? <>
-        <span className="min-w-0">{points.length > 1 ? `${points.length} points de couverture à voir.` : first.sentence}</span>
-        <Button size="xs" variant="ghost" className="shrink-0" onClick={() => onShow(first.target)}>Voir la couverture</Button>
-      </> : null}
-    </WorkspaceNote>
-  );
+  return first ? <>
+    <span className="min-w-0">{points.length > 1 ? `${points.length} points de couverture à voir.` : first.sentence}</span>
+    <Button size="xs" variant="ghost" className="shrink-0" onClick={() => onShow(first.target)}>Voir la couverture</Button>
+  </> : null;
 }
 
 /** The plan's place when no vector reading lies there: one muted sentence in what the panels leave free. */

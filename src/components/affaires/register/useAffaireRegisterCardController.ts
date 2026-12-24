@@ -109,10 +109,6 @@ export function useAffaireRegisterCardController({
   const [revalidationForm, setRevalidationForm] = useState<RegisterRevalidationFormState>(
     INITIAL_REVALIDATION_FORM_STATE
   );
-  const [inlineFeedback, setInlineFeedback] = useState<{
-    tone: "success" | "info";
-    message: string;
-  } | null>(null);
   const [form, setForm] = useState<RegisterEntryFormState>(INITIAL_FORM_STATE);
   const [isFormExpanded, setIsFormExpanded] = useState(false);
 
@@ -221,17 +217,9 @@ export function useAffaireRegisterCardController({
         form.scopeLabel.trim().length > 0) ||
       ((form.scopeType === "lot" || form.scopeType === "line") &&
         form.scopeId.trim().length > 0));
-  const formHint =
-    form.scopeType === "project"
-      ? "Le point concernera toute l'affaire."
-      : form.scopeType === "lot"
-        ? "Sélectionnez le lot précis concerné pour éviter une ambiguïté de traitement."
-        : form.scopeType === "line"
-          ? "Sélectionnez la ligne exacte impactée sur la version courante."
-          : "Renseignez une référence et un libellé lisibles pour tracer l'exception.";
   const formReadinessMessage =
     form.text.trim().length === 0
-      ? "Ajoutez une formulation courte, factuelle et actionnable."
+      ? "Décrivez le point."
       : scopeHelpMessage
         ? scopeHelpMessage
         : form.scopeType === "exception" &&
@@ -239,13 +227,13 @@ export function useAffaireRegisterCardController({
           ? "La référence et le libellé de l'exception sont requis."
           : (form.scopeType === "lot" || form.scopeType === "line") &&
               form.scopeId.trim().length === 0
-            ? "Sélectionnez un scope cible pour activer l'ajout."
-            : "Prêt à ajouter. Le point sera créé en statut ouvert et historisé.";
+            ? "Choisissez le lot ou la ligne."
+            : null;
 
   async function handleCreateEntry() {
     startMutationTransition(async () => {
       try {
-        const result = accepted(await createAffaireRegisterEntryAction({
+        accepted(await createAffaireRegisterEntryAction({
           projectId,
           versionId,
           kind: form.kind,
@@ -271,15 +259,7 @@ export function useAffaireRegisterCardController({
           sourceFileName: "",
         }));
         setIsFormExpanded(false);
-        setInlineFeedback({
-          tone: "success",
-          message:
-            "Entrée ajoutée. Elle apparaîtra aussi dans l'historique récent du registre.",
-        });
-        toast.success({
-          title: "Entrée ajoutée",
-          description: `${AFFAIRE_REGISTER_KIND_LABELS[result.entry.kind]} enregistrée dans le registre.`,
-        });
+        toast.success({ title: "Entrée ajoutée" });
         router.refresh();
       } catch (error) {
         toast.error({
@@ -330,14 +310,7 @@ export function useAffaireRegisterCardController({
           }));
         }
         const feedback = resolveTransitionFeedback(transition);
-        setInlineFeedback({
-          tone: "info",
-          message: feedback.inlineMessage,
-        });
-        toast.success({
-          title: feedback.toastTitle,
-          description: feedback.toastDescription,
-        });
+        toast.success({ title: feedback.toastTitle });
         resetTransitionDialog();
         router.refresh();
       } catch (error) {
@@ -351,7 +324,6 @@ export function useAffaireRegisterCardController({
   }
 
   function openTransitionDialog(transition: PendingTransition, initialComment = "") {
-    setInlineFeedback(null);
     setTransitionComment(initialComment);
     setRevalidationForm(
       transition.kind === "request_revalidation"
@@ -451,12 +423,10 @@ export function useAffaireRegisterCardController({
     pendingTransition,
     transitionComment,
     revalidationForm,
-    inlineFeedback,
     form,
     isFormExpanded,
     scopeHelpMessage,
     canCreateEntry,
-    formHint,
     formReadinessMessage,
     applyFilters,
     resetFilters,

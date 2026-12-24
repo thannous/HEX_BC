@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Power, PowerOff, Trash2 } from "lucide-react";
+import { Pencil, Power, PowerOff, RefreshCwIcon, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 
@@ -8,7 +8,10 @@ import {
   MappingRuleEditor,
   type MappingRuleEditorSubmitPayload,
 } from "@/components/takeoff/MappingRuleEditor";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
+import { FilterRow, FilterSearch } from "@/components/TableFilterBar";
 import { useConfirm } from "@/components/feedback/confirm-provider";
+import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -16,20 +19,21 @@ import { Button } from "@/components/ui/button";
 import { CellInput } from "@/components/ui/cell-input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
 import { OneLine } from "@/components/ui/one-line";
 import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
-import { RegisterPageHeader } from "@/components/ui/register-page-header";
+import { PageHeader } from "@/components/layout/page-header";
 import { StateSign } from "@/components/ui/state-sign";
 import {
   fetchEstimateAssemblies,
   type EstimateAssemblySummary,
 } from "@/lib/estimates/assemblies-client";
+import { formatDecimal } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
 import {
   createTakeoffMappingRule,
   deleteTakeoffMappingRule,
   fetchTakeoffMappingRules,
-  isTakeoffApiError,
   updateTakeoffMappingRule,
 } from "@/lib/takeoff/client";
 import type {
@@ -77,25 +81,13 @@ function parsePriorityInput(value: string): number | null {
   return parsed;
 }
 
-function toErrorMessage(error: unknown, fallback: string) {
-  if (isTakeoffApiError(error)) {
-    return error.message || fallback;
-  }
-
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-
-  return fallback;
-}
-
 function assembliesErrorMessage(error: unknown) {
-  return toErrorMessage(error, "Impossible de charger les ouvrages pour l’action « Appliquer un ouvrage ».");
+  return userErrorMessage(error, "Impossible de charger les ouvrages pour l’action « Appliquer un ouvrage ».");
 }
 
 function formatDate(dateIso: string) {
   const parsed = new Date(dateIso);
-  if (Number.isNaN(parsed.getTime())) return "-";
+  if (Number.isNaN(parsed.getTime())) return "—";
   const day = String(parsed.getDate()).padStart(2, "0");
   const month = String(parsed.getMonth() + 1).padStart(2, "0");
   const year = parsed.getFullYear();
@@ -108,19 +100,19 @@ function renderActionDetails(
 ) {
   switch (rule.action) {
     case "rename":
-      return `=> ${rule.action_params.designation}`;
+      return `→ ${rule.action_params.designation}`;
     case "set_price":
-      return `${rule.action_params.unit_price_cents} cts`;
+      return formatDecimal(rule.action_params.unit_price_cents / 100, 2);
     case "set_category":
       return rule.action_params.category_id;
     case "apply_assembly": {
       const assembly = assembliesById.get(rule.action_params.assembly_id);
       return assembly
-        ? `${assembly.name} (${assembly.itemCount} ligne(s))`
+        ? `${assembly.name} (${plural(assembly.itemCount, "ligne")})`
         : rule.action_params.assembly_id;
     }
     case "skip":
-      return "Ignore l'item source";
+      return "Ligne ignorée";
     default: {
       const exhaustiveCheck: never = rule;
       return exhaustiveCheck;
@@ -349,7 +341,7 @@ export function MappingRulesManager() {
       } catch (error) {
         // Said in the dialog, beside the confirmation just pressed: the page behind the backdrop cannot be read.
         setEditorError(
-          toErrorMessage(error, "Impossible d’enregistrer la règle de mapping.")
+          userErrorMessage(error, "Impossible d’enregistrer la règle.")
         );
       } finally {
         setIsEditorSubmitting(false);
@@ -373,7 +365,7 @@ export function MappingRulesManager() {
         await mutate();
       } catch (error) {
         setActionError(
-          toErrorMessage(error, "Impossible de modifier l'état actif/inactif.")
+          userErrorMessage(error, "Impossible de modifier l'état actif/inactif.")
         );
       } finally {
         setBusyRuleId(null);
@@ -398,7 +390,7 @@ export function MappingRulesManager() {
     filteredRules.forEach((rule) => {
       const parsedDraft = parsePriorityInput(priorityDraftById[rule.id] ?? "");
       if (parsedDraft === null) {
-        nextFieldErrors[rule.id] = "Entier 0-100000 attendu.";
+        nextFieldErrors[rule.id] = "Nombre de 0 à 100 000.";
         return;
       }
       if (parsedDraft !== rule.priority) {
@@ -462,11 +454,11 @@ export function MappingRulesManager() {
 
       try {
         await mutate();
-        setSuccessMessage("Ordre des priorités enregistré.");
+        setSuccessMessage("Ordre enregistré.");
       } catch {
         setActionError(null);
         setSuccessMessage(
-          "Ordre des priorités enregistré. Impossible d'actualiser la liste pour le moment."
+          "Ordre enregistré. Rechargez la page pour le voir."
         );
       }
     } catch (writeError) {
@@ -480,7 +472,7 @@ export function MappingRulesManager() {
       await mutate().catch(() => undefined);
       setSuccessMessage(null);
       setActionError(
-        toErrorMessage(
+        userErrorMessage(
           writeError,
           "Impossible de sauvegarder l'ordre des priorités."
         )
@@ -511,7 +503,7 @@ export function MappingRulesManager() {
       await mutate();
     } catch (error) {
       setActionError(
-        toErrorMessage(error, "Impossible de supprimer la règle de mapping.")
+        userErrorMessage(error, "Impossible de supprimer la règle.")
       );
     } finally {
       setBusyRuleId(null);
@@ -532,20 +524,18 @@ export function MappingRulesManager() {
     focusBeforeQuestion.current?.focus();
   };
   const createDisabled = Boolean(editorState) || isEditorSubmitting || isReordering;
-  const ruleCount = `${filteredRules.length} règle${filteredRules.length > 1 ? "s" : ""}${
-    search.trim() ? ` sur ${sortedRules.length}` : ""}`;
+  // An empty list already says it on screen: announced only.
+  const ruleCount = filteredRules.length === 0 ? <span className="sr-only">0 règle</span> : search.trim() ? `${filteredRules.length} sur ${plural(sortedRules.length, "règle")}` : plural(sortedRules.length, "règle");
 
   return (
-    <div className="space-y-6">
-      <RegisterPageHeader
-        meta="Administration · Métré"
-        title="Règles d’enrichissement de l’extraction"
-        description="Créez, testez et priorisez les règles d’enrichissement automatique des métrés."
+    <div className="space-y-4">
+      <PageHeader
+        breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
+        title="Règles de métrés"
         actions={
           <>
-            <Button variant="outline" onClick={() => void mutate()} loading={isRulesRefreshing}>
-              Actualiser
-            </Button>
+            <IconButton label="Actualiser" variant="outline" size="icon" icon={<RefreshCwIcon />}
+              loading={isRulesRefreshing} onClick={() => void mutate()} />
             <Button variant="primary" onClick={openCreate} disabled={createDisabled}>
               Nouvelle règle
             </Button>
@@ -556,11 +546,11 @@ export function MappingRulesManager() {
       {rulesLoadError && rules.length === 0 ? (
         <Alert variant="danger">
           <AlertDescription>
-            {toErrorMessage(rulesLoadError, "Impossible de charger les règles de mapping.")}
+            {userErrorMessage(rulesLoadError, "Impossible de charger les règles.")}
           </AlertDescription>
         </Alert>
       ) : null}
-      {assembliesLoadError ? (
+      {assembliesLoadError && !editorState ? (
         <Alert variant="danger">
           <AlertDescription>{assembliesErrorMessage(assembliesLoadError)}</AlertDescription>
         </Alert>
@@ -582,14 +572,14 @@ export function MappingRulesManager() {
           <DialogContent size="lg">
             <DialogHeader>
               <DialogTitle className="font-sans text-lg font-semibold">
-                {editorState.mode === "edit" ? "Modifier la règle de mapping" : "Nouvelle règle de mapping"}
+                {editorState.mode === "edit" ? "Modifier la règle" : "Nouvelle règle"}
               </DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="sr-only">
                 Configurez la correspondance de désignation et l’action d’enrichissement.
               </DialogDescription>
             </DialogHeader>
             {assembliesLoadError ? (
-              // Repeated here: the action « Appliquer un ouvrage » offers no work while the list failed to load.
+              // Said here while the dialog covers the page: the action « Appliquer un ouvrage » offers no work while the list failed to load.
               <Alert variant="danger">
                 <AlertDescription>{assembliesErrorMessage(assembliesLoadError)}</AlertDescription>
               </Alert>
@@ -599,6 +589,7 @@ export function MappingRulesManager() {
               mode={editorState.mode}
               initialRule={editorState.rule}
               assemblies={assemblies}
+              assembliesLoading={isAssembliesLoading}
               defaultPriority={nextCreatePriority}
               isSubmitting={isEditorSubmitting}
               onCancel={closeEditor}
@@ -627,54 +618,38 @@ export function MappingRulesManager() {
 
       <RegisterCard
         flush
-        title="Règles"
-        actions={
-          <div className="w-full sm:w-64">
-            <label htmlFor="mapping-rules-search" className="sr-only">Rechercher</label>
-            <Input
-              id="mapping-rules-search"
-              type="search"
-              size="sm"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Nom, pattern ou action"
-            />
-          </div>
-        }
-        footer={
-          <>
-            <p className="typo-meta">
-              {ruleCount} · {isAssembliesLoading ? "ouvrages : chargement…" : `${assemblies.length} ouvrage(s)`}
-            </p>
-            <Button
-              variant="outline"
-              onClick={() => void handleSaveOrder()}
-              disabled={!hasPriorityChanges || isEditorSubmitting}
-              loading={isReordering}
-            >
-              Enregistrer l’ordre
-            </Button>
-          </>
-        }
+        aria-label="Règles de métrés"
+        footer={hasPriorityChanges ? (
+          <Button
+            variant="outline"
+            className="ms-auto"
+            onClick={() => void handleSaveOrder()}
+            disabled={isEditorSubmitting}
+            loading={isReordering}
+          >
+            Enregistrer l’ordre
+          </Button>
+        ) : undefined}
       >
+        <FilterRow label="Filtres des règles" count={ruleCount} onClear={search ? () => setSearch("") : undefined}>
+          <FilterSearch value={search} onChange={setSearch} placeholder="Rechercher par nom, texte ou action" />
+        </FilterRow>
         {isRulesLoading ? (
-          <LoadingState label="Chargement des règles de mapping…" />
+          <LoadingState label="Chargement des règles…" />
         ) : filteredRules.length === 0 ? (
-          <p className="border-t border-border-subtle px-6 py-12 text-center text-sm text-muted-foreground">
-            Aucune règle de mapping.
-          </p>
+          <EmptyState variant="plain" title={search.trim() ? "Aucun résultat" : "Aucune règle"} />
         ) : (
-          <RegisterTableScroll label="Règles de mapping">
+          <RegisterTableScroll label="Liste des règles de métrés">
             <table className="register-table" data-register="synthese">
               <thead>
                 <tr>
                   <th scope="col" data-sticky="start">Priorité</th>
                   <th scope="col">État</th>
                   <th scope="col">Nom</th>
-                  <th scope="col">Match</th>
+                  <th scope="col">Correspondance</th>
                   <th scope="col">Action</th>
                   <th scope="col">Créée le</th>
-                  <th scope="col" data-sticky="end" className="text-end">Opérations</th>
+                  <th scope="col" data-sticky="end"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -748,18 +723,12 @@ export function MappingRulesManager() {
                             onClick={() => openEditor({ mode: "edit", rule })}
                             disabled={rowDisabled}
                           />
-                          <IconButton
-                            label={`${rule.is_active ? "Désactiver" : "Activer"} ${rule.name}`}
-                            icon={rule.is_active ? <PowerOff /> : <Power />}
-                            onClick={() => void handleToggleActive(rule)}
-                            disabled={rowDisabled}
-                          />
-                          <IconButton
-                            label={`Supprimer ${rule.name}`}
-                            icon={<Trash2 />}
-                            onClick={() => void confirmDelete(rule)}
-                            disabled={rowDisabled}
-                          />
+                          <RowActionsMenu name={rule.name} disabled={rowDisabled} actions={[
+                            rule.is_active
+                              ? { label: "Désactiver", icon: <PowerOff />, onSelect: () => void handleToggleActive(rule) }
+                              : { label: "Activer", icon: <Power />, onSelect: () => void handleToggleActive(rule) },
+                            { label: "Supprimer", icon: <Trash2 />, destructive: true, onSelect: () => void confirmDelete(rule) },
+                          ]} />
                         </div>
                       </td>
                     </tr>

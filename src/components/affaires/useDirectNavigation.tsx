@@ -23,15 +23,12 @@ type Input = {
   hasContent: boolean;
   takeoffZone: AffaireTakeoffZoneData | null;
   selectGuardedSection: (section: AffaireWorkbenchSection) => void;
-  briefOutdated: boolean;
-  hasWaitingPieces: boolean;
-  hasPlans: boolean;
 };
 
 /** Keep Direct, deep links, and the workbench panel on the same address and save guard. */
 export function useDirectNavigation({ projectId, activeSection, takeoffEnabled, liveDossier, isReadOnlyReview,
-  showImportFlow, detailsOpen, takeoffDetails, hasContent, takeoffZone, selectGuardedSection, briefOutdated,
-  hasWaitingPieces, hasPlans, takeoffZoneFocusRequest }: Input) {
+  showImportFlow, detailsOpen, takeoffDetails, hasContent, takeoffZone, selectGuardedSection,
+  takeoffZoneFocusRequest }: Input) {
   const router = useFeedbackRouter();
   const documentSearchParams = useSearchParams();
   const [tracking, setTracking] = useState(false);
@@ -68,15 +65,10 @@ export function useDirectNavigation({ projectId, activeSection, takeoffEnabled, 
         onDossier={activeSection !== "dossier" || detailsOpen ? () => selectGuardedSection("dossier") : undefined}
         onPreparation={takeoffOptionsRequested ? undefined : openTakeoffPreparation}
         onSuivi={activeSection !== "takeoff" || takeoffOptionsRequested ? () => selectGuardedSection("takeoff") : undefined}
-        hint={activeSection !== "dossier" ? undefined
-          : briefOutdated ? "Brief à actualiser"
-          : hasWaitingPieces ? "Classement à terminer"
-          : hasPlans ? "Choisissez les plans à lire dans Préparation."
-          : "Ajoutez des plans au dossier ou à un jeu de plans."}
       />
     );
   return { directNavigation, directChoices, setTracking, takeoffOptionsRequested,
-    takeoffOptionsPlanSetId, showTakeoffZone, takeoffZoneOnPage, needsTakeoffContent, openTakeoffPreparation };
+    takeoffOptionsPlanSetId, takeoffZoneOnPage, needsTakeoffContent, openTakeoffPreparation };
 }
 
 // As with the status panel, check an ongoing reading before freezing the options for this member.

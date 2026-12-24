@@ -1,5 +1,5 @@
 import { PageSkeleton } from "@/components/layout/page-skeleton";
 
 export default function Loading() {
-  return <PageSkeleton variant="list" label="Chargement des données financières…" />;
+  return <PageSkeleton variant="dashboard" label="Chargement des données financières…" />;
 }

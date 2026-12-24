@@ -1,3 +1,5 @@
+import { plural } from "@/lib/text/plural";
+
 /** What the server did with a supplier asked for deletion (deleteSupplier in src/lib/catalogue/suppliers.ts). */
 export type SupplierDeletionMode = "deleted" | "archived";
 
@@ -9,10 +11,9 @@ export type SupplierDeletionMode = "deleted" | "archived";
  */
 export function supplierDeletionPrompt(name: string, linkedOrdersCount: number) {
   if (linkedOrdersCount > 0) {
-    const plural = linkedOrdersCount > 1 ? "s" : "";
     return {
       title: `Archiver « ${name} » ?`,
-      description: `Ce fournisseur est cité dans ${linkedOrdersCount} bon${plural} de commande que vous pouvez consulter. Il sera archivé et retiré de la liste active ; ses bons de commande sont conservés.`,
+      description: `Cité dans ${plural(linkedOrdersCount, "bon")} de commande que vous pouvez consulter ; ${linkedOrdersCount > 1 ? "ils sont conservés" : "il est conservé"}. Le fournisseur sera archivé et quittera la liste active.`,
       confirmLabel: "Archiver",
       tone: "danger" as const,
     };
@@ -20,7 +21,7 @@ export function supplierDeletionPrompt(name: string, linkedOrdersCount: number) 
   return {
     title: `Supprimer « ${name} » ?`,
     description:
-      "Aucun des bons de commande que vous pouvez consulter ne cite ce fournisseur. Il sera supprimé du référentiel, ou archivé et retiré de la liste active s’il est encore référencé ailleurs (tarifs, références d’articles, autres bons de commande).",
+      "Suppression définitive, sauf s’il est encore cité ailleurs (tarifs, articles, autres bons) : il sera alors archivé.",
     confirmLabel: "Supprimer",
     tone: "danger" as const,
   };

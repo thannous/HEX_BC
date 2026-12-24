@@ -8,6 +8,7 @@ import { Boxes, Download, FileText, Layers, LoaderCircle, RefreshCw } from "luci
 
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCadOriginal } from "@/hooks/useCadOriginal";
@@ -35,6 +36,7 @@ import { DRAWING_RUNS_HINT, drawingSurvey, surveyCsv } from "@/lib/cad/survey";
 import { cadQuantitiesCsv, cadUsedLayers, measureCadDrawing, type CadLayerQuantity } from "@/lib/cad/quantities";
 import type { CadSummary } from "@/lib/cad/summary";
 import { buildCadScene, cadDisplayColor } from "@/lib/cad/view";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { IntakeCadCanvas } from "./IntakeCadCanvas";
 import { IntakeCadModel } from "./IntakeCadModel";
 import { CadLayoutPreview } from "./CadLayoutPreview";
@@ -44,9 +46,9 @@ import { IntakeIfcModel } from "./IntakeIfcModel";
 const MAX_BLOCK_ROWS = 200;
 
 const SUMMARY_GUIDANCE: Record<CadSummary["format"], string> = {
-  dwg: "Le dessin de ce DWG n’est pas affiché. Enregistrez ce plan en DXF pour le visualiser et relever ses quantités, ou ajoutez son export PDF pour le métré.",
-  rvt: "Une maquette Revit n’est pas lue dans MergeOne. Exportez-la en IFC depuis Revit et déposez ce fichier pour la voir en 3D et relever ses quantités, ou ajoutez ses plans exportés en DXF ou en PDF pour les métrer.",
-  fcstd: "Les solides d’une maquette FreeCAD ne sont pas dessinés dans MergeOne, et cette maquette n’a pas d’esquisse que MergeOne sache dessiner. Pour le métré, ajoutez ses plans exportés en DXF ou en PDF.",
+  dwg: "Dessin non affiché. Déposez ce plan en DXF pour le voir et le mesurer, ou en PDF pour le métré.",
+  rvt: "Maquette Revit non lue. Déposez son export IFC pour la 3D et les quantités, ou ses plans en DXF ou PDF pour le métré.",
+  fcstd: "Maquette FreeCAD sans esquisse affichable. Déposez ses plans en DXF ou PDF pour le métré.",
 };
 
 /** A model has a large view when something in it has a shape: the list of its objects. */
@@ -207,7 +209,7 @@ function CadDrawingView({
   const sketched = source?.format === "fcstd", model = source && sketched ? listedModel(source) : null;
   const origin = !source
     ? drawing.version.label
-    : sketched ? `Esquisses de la maquette ${source.version?.label ?? "FreeCAD"}` : `DWG ${source.version?.label ?? drawing.version.label}, converti par LibreDWG`;
+    : sketched ? `Esquisses de la maquette ${source.version?.label ?? "FreeCAD"}` : `DWG ${source.version?.label ?? drawing.version.label}, converti`;
 
   const addPlot = async (all = false) => {
     setPlotState({ status: "running" });
@@ -220,7 +222,7 @@ function CadDrawingView({
       setPlotState({ status: "done", fileName: added.fileName, plot: plotted });
       router.refresh();
     } catch (cause) {
-      setPlotState({ status: "error", message: cause instanceof Error ? cause.message : cadPlotMessage("failed") });
+      setPlotState({ status: "error", message: userErrorMessage(cause, cadPlotMessage("failed")) });
     }
   };
 
@@ -259,8 +261,10 @@ function CadDrawingView({
               {/* A sketch of a model is drawn, not placed: only a reading cut short matters there. */}
               {survey && <CadQuality checks={sketched ? survey.checks.filter((check) => check.level === "stop") : survey.checks} warnings={warnings} />}
 
-              {source && !sketched && <p className="document-cad-hint">Ce dessin est la conversion du DWG par LibreDWG : vérifiez une cote connue avant de vous fier aux quantités.</p>}
-              {sketched && <p className="document-cad-hint">Chaque esquisse est dessinée dans son propre plan, sur un calque à son nom : les esquisses ne sont pas placées les unes par rapport aux autres comme dans la maquette. Affichez un calque à la fois pour le lire ou le tracer.</p>}
+              {source && !sketched && <p className="document-cad-hint">Dessin converti du DWG : vérifiez une cote connue avant de relever.</p>}
+              {sketched && <p className="document-cad-hint flex items-center gap-1">Affichez un calque à la fois.
+                <InfoPopover size="sm" label="Esquisses de la maquette" title="Esquisses de la maquette">Chaque esquisse a son plan et son calque ; elles ne sont pas placées les unes par rapport aux autres.</InfoPopover>
+              </p>}
 
               <section aria-labelledby="cad-quantities-title">
                 <header>
@@ -325,34 +329,32 @@ function CadDrawingView({
               </Disclosure>
 
               {quantities.blocks.length > 0 && (
-                <details>
-                  <summary>Blocs par calque ({quantities.blocks.length.toLocaleString("fr-FR")})</summary>
-                  <table className="sheet-table">
+                <Disclosure label="Blocs par calque" count={quantities.blocks.length.toLocaleString("fr-FR")}>
+                  <table className="register-table" data-register="atelier">
                     <thead>
-                      <tr><th scope="col">Bloc</th><th scope="col">Calque</th><th scope="col">Nombre</th></tr>
+                      <tr><th scope="col">Bloc</th><th scope="col">Calque</th><th scope="col" data-figure>Nombre</th></tr>
                     </thead>
                     <tbody>
                       {quantities.blocks.slice(0, MAX_BLOCK_ROWS).map((block) => (
                         <tr key={`${block.layer}:${block.unnamed ? "*" : ""}${block.label}`}>
                           <td>{block.label}</td>
                           <td>{block.layerName}</td>
-                          <td>{block.count.toLocaleString("fr-FR")}</td>
+                          <td data-figure>{block.count.toLocaleString("fr-FR")}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                   {quantities.blocks.length > MAX_BLOCK_ROWS && <p className="document-cad-hint">Les {MAX_BLOCK_ROWS} premiers sont listés : l’export CSV les contient tous.</p>}
-                </details>
+                </Disclosure>
               )}
 
               {!tab && <CadTradeReview drawing={drawing} shown={shown} metres={metresPerUnit} name={fileName} />}
               {drawing.unsupported.length > 0 && (
-                <details>
-                  <summary>Objets non lus ({drawing.unsupported.reduce((sum, entry) => sum + entry.count, 0).toLocaleString("fr-FR")})</summary>
+                <Disclosure label="Objets non lus" count={drawing.unsupported.reduce((sum, entry) => sum + entry.count, 0).toLocaleString("fr-FR")}>
                   <ul className="document-cad-unsupported">
                     {drawing.unsupported.map((entry) => <li key={entry.type}>{entry.type} × {entry.count.toLocaleString("fr-FR")}</li>)}
                   </ul>
-                </details>
+                </Disclosure>
               )}
 
               {model && <IntakeCadModel model={model} fileName={fileName} />}
@@ -369,7 +371,7 @@ function CadDrawingView({
                   <p className="document-cad-hint">
                     {tab ? "La feuille conserve son format, son cartouche et l’échelle de chaque fenêtre." : metresPerUnit === null
                       ? "Choisissez l’unité du dessin pour tracer à l’échelle."
-                      : "Les calques affichés sont tracés à l’échelle sur un PDF, que le métré sait relire."}
+                      : "Seuls les calques affichés sont tracés."}
                   </p>
                   <button
                     type="button"

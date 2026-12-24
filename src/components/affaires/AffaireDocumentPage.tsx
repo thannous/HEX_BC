@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
+import { plural } from "@/lib/text/plural";
 import { useToast } from "@/components/feedback/toast-provider";
 import { AffaireDocumentDesk } from "./AffaireDocumentDesk";
 import { useIntakeUploadFeedback, IntakeUploadFeedback } from "./IntakeUploadFeedback";
@@ -78,7 +79,7 @@ export function AffaireDocumentPage({
         onComplete={(result) => {
           toast.success({
             title: "Import terminé",
-            description: `${result.stats.insertedRows} ligne(s) insérée(s).`,
+            description: `${plural(result.stats.insertedRows, "ligne insérée", "lignes insérées")}.`,
           });
           overview("dpgf");
           router.refresh();

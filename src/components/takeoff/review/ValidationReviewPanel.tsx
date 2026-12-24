@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/layout/empty-state";
 import { Button } from "@/components/ui/button";
+import { ChoiceChips } from "@/components/ui/chips";
 import { DefinitionList } from "@/components/ui/definition-list";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { StackedBar } from "@/components/ui/stacked-bar";
@@ -13,20 +14,19 @@ import {
 } from "@/components/takeoff/TakeoffReviewTable";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import {
-  TAKEOFF_COMPARISON_DEFERRED,
   TAKEOFF_NO_INCLUDED_LINE_MESSAGE,
-  type TakeoffApplyBlocker,
   type TakeoffApplyReadiness,
 } from "@/lib/takeoff/apply-readiness";
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
 import { lineConfidence } from "@/lib/takeoff/quantity-review-policy";
 import { editReviewItem } from "@/lib/takeoff/review-item-edits";
 import type { TakeoffDpgfComparisonSummary } from "@/lib/takeoff/types";
+import { plural } from "@/lib/text/plural";
 import { CircleCheckIcon } from "lucide-react";
 
 import { PRIORITY_ISSUES, ValidationItemsTable } from "./ValidationItemsTable";
 import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
-import { CONTROL_PENDING, interruptedControl, isControlPending } from "@/lib/takeoff/control-hold";
+import { interruptedControl, isControlPending } from "@/lib/takeoff/control-hold";
 import "./takeoff-review-register.css";
 
 type ValidationReviewPanelProps = {
@@ -167,39 +167,6 @@ function matchesFilter(flagged: FlaggedItem, filter: ValidationFilter): boolean 
 }
 
 
-/** The panel's own wording of the blockers its header names; the other blockers leave it to its review advice. */
-const HEADER_BLOCKER_MESSAGES: Partial<Record<TakeoffApplyBlocker, string>> = {
-  saving: "Sauvegarde en cours. Attendez la confirmation avant l'envoi au tableau de chiffrage.",
-  save_errors: "Certaines décisions ne sont pas encore enregistrées. Reprenez les lignes en erreur avant de continuer.",
-  dpgf_exceptions:
-    "Des rapprochements DPGF restent à trancher. Ouvrez la revue détaillée pour finaliser les liens manuels.",
-};
-
-function buildStatusMessage(input: {
-  blockers: readonly TakeoffApplyBlocker[];
-  summary: {
-    priorityCount: number;
-    flaggedCount: number;
-  };
-  isApplyReady: boolean;
-}) {
-  const blocker = input.blockers.find((candidate) => HEADER_BLOCKER_MESSAGES[candidate] !== undefined);
-  if (blocker) return HEADER_BLOCKER_MESSAGES[blocker];
-
-  if (input.summary.priorityCount > 0) {
-    return "Commencez par les exceptions critiques : preuves manquantes, source incomplète et faible confiance.";
-  }
-
-  if (input.summary.flaggedCount > 0) {
-    if (input.isApplyReady) {
-      return "Le métré peut être appliqué. Des contrôles humains restent recommandés mais ne bloquent pas cette étape.";
-    }
-    return "Les exceptions principales sont levées. Finalisez les validations humaines restantes.";
-  }
-
-  return "La revue est propre. Vous pouvez passer à l'étape suivante sans dispersion.";
-}
-
 export function ValidationReviewPanel({
   items,
   dpgfSummary = null,
@@ -271,7 +238,6 @@ export function ValidationReviewPanel({
       )
     ).length;
     const unverified = includedItems.filter((item) => !item.is_verified).length;
-    const verified = total - unverified;
     const coveragePct =
       total > 0
         ? Math.round(
@@ -297,7 +263,6 @@ export function ValidationReviewPanel({
       missingSourceContext,
       withAnomalies,
       unverified,
-      verified,
       coveragePct,
       confidenceToConfirm,
       flaggedCount: flaggedItems.length,
@@ -309,40 +274,41 @@ export function ValidationReviewPanel({
   const controlRequired = pendingItems.length > 0 ||
     includedItems.some(item => !item.is_verified && interruptedControl(item.metadata));
   const isApplyReady = !controlRequired && readiness?.state === "ready";
-  const adminMayForce = readiness?.state === "admin_may_force";
-  const comparisonDeferred = readiness?.comparisonDeferred === true
-    || includedItems.some(item => item.rule_results?.some(result => result.details?.cross_job_comparison === "deferred"));
-  const statusMessage = comparisonDeferred ? TAKEOFF_COMPARISON_DEFERRED
-    : buildStatusMessage({ blockers: readiness?.blockers ?? [], summary, isApplyReady });
+  // Why the send waits, or, where none is offered (one plan of the reading), that no line is kept. Ready, the button is
+  // the next step; the lines to settle are the tables beside it.
+  const nextStep = controlRequired
+    ? (pendingItems.length ? "Ouvrez « Suivi des analyses » pour reprendre les contrôles." : "Validez les quantités corrigées dans la revue.")
+    : isApplyReady ? null
+    : readiness?.message ?? (summary.total === 0 && awaiting.length === 0 ? TAKEOFF_NO_INCLUDED_LINE_MESSAGE : null);
+  const toSettle = summary.unverified + awaiting.length + pendingItems.length;
+  const nothingFlagged = summary.total > 0 && flaggedItems.length === 0;
 
   if (items.length === 0) {
     return (
       <EmptyState
         icon={<CircleCheckIcon aria-hidden="true" />}
-        title="Aucun item à valider"
-        description="Le relevé ne contient aucun item."
+        title="Aucune ligne à valider"
         headingLevel={2}
       />
     );
   }
 
-  const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
   const handlers = { onOpenEvidencePanel, onVerifyItem, onExcludeItem, onIncludeItem: includeItem, requiresLocalizedProof };
 
   return (
     <div className="review-band">
       <div className="review-main">
-        {(flaggedItems.length > 0 || hasDirtyOrSaving || hasSaveErrors || onOpenDpgfExceptions || !awaiting.length) && (
+        {(flaggedItems.length > 0 || hasDirtyOrSaving || hasSaveErrors || onOpenDpgfExceptions || nothingFlagged) && (
         <section className="review-card" data-flush aria-labelledby="validation-exceptions-heading">
           <div className="review-card-heading">
-            <h2 id="validation-exceptions-heading">Traitez d&apos;abord les exceptions qui peuvent biaiser le chiffrage</h2>
-            <span className="review-card-fact typo-data">{plural(filteredItems.length, "ligne")}</span>
+            <h2 id="validation-exceptions-heading">Exceptions à traiter</h2>
+            {flaggedItems.length > 0 ? <span className="typo-meta">{plural(filteredItems.length, "ligne")}</span> : null}
           </div>
-          <p className="review-note">{controlRequired ? CONTROL_PENDING : readiness?.guidance ?? statusMessage}</p>
+          {nothingFlagged ? <p className="review-note">Aucune exception à traiter sur les lignes retenues.</p> : null}
           {/* At the head of the exceptions, as the gaps are one of them: reached before the tables at every width. */}
           {onOpenDpgfExceptions ? (
             <div className="review-actions">
-              <Button variant="outline" size="lg" onClick={onOpenDpgfExceptions}>Revoir les écarts DPGF</Button>
+              <Button variant="outline" onClick={onOpenDpgfExceptions}>Revoir les écarts DPGF</Button>
             </div>
           ) : null}
 
@@ -350,27 +316,20 @@ export function ValidationReviewPanel({
             <p className={`review-state text-sm ${hasSaveErrors ? "text-danger" : "text-muted-foreground"}`} role="status">
               <StateSign kind={hasSaveErrors ? "blocking" : "proposed"} />
               {hasSaveErrors
-                ? "Certaines décisions n'ont pas pu être sauvegardées. Reprenez les lignes en erreur avant de continuer."
-                : "Sauvegarde automatique en cours. Les décisions seront confirmées dans quelques instants."}
+                ? "Des décisions n’ont pas été enregistrées. Reprenez les lignes en erreur."
+                : "Enregistrement en cours…"}
             </p>
           )}
 
           {flaggedItems.length > 0 && (
-            <div role="group" aria-labelledby="validation-filter-label" className="review-filters">
-              <span id="validation-filter-label" className="typo-meta">Filtrer :</span>
-              {FILTER_OPTIONS.map((option) => (
-                <button key={option.value} type="button" onClick={() => setChosenFilter(option.value)}
-                  aria-pressed={filter === option.value}>
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            <ChoiceChips variant="filter" label="Filtrer les lignes" options={FILTER_OPTIONS} value={filter}
+              onValueChange={(value) => setChosenFilter(value as ValidationFilter)} />
           )}
 
           {filteredItems.length > 0 ? (
             <ValidationItemsTable label="Exceptions à traiter" rows={filteredItems} {...handlers} />
           ) : flaggedItems.length > 0 ? (
-            <p className="review-note">Aucun item ne correspond au filtre sélectionné.</p>
+            <p className="review-note">Aucune ligne pour ce filtre.</p>
           ) : null}
         </section>)}
 
@@ -378,9 +337,10 @@ export function ValidationReviewPanel({
           <section className="review-card" data-flush aria-labelledby="validation-control-heading">
             <div className="review-card-heading">
               <h2 id="validation-control-heading">En attente de contrôle</h2>
-              <span className="review-card-fact typo-data">{plural(pendingItems.length, "ouvrage")}</span>
+              {/* Alone to settle, the summary beside already counts them. */}
+              {pendingItems.length < toSettle ? <span className="typo-meta">{plural(pendingItems.length, "ouvrage")}</span> : null}
             </div>
-            <p className="review-note">Ouvrez « Suivi des analyses » pour vérifier ces ouvrages. Leurs quantités restent hors du chiffrage.</p>
+            <p className="review-note">Hors du chiffrage tant qu’ils ne sont pas vérifiés.</p>
             <ValidationItemsTable label="En attente de contrôle" rows={pendingItems.map(item => ({ item, issues: [] }))}
               onOpenEvidencePanel={onOpenEvidencePanel} requiresLocalizedProof={requiresLocalizedProof} />
           </section>
@@ -389,7 +349,7 @@ export function ValidationReviewPanel({
           <section className="review-card" data-flush aria-labelledby="validation-waiting-heading">
             <div className="review-card-heading">
               <h2 id="validation-waiting-heading">Ouvrages à confirmer</h2>
-              <span className="review-card-fact typo-data">{awaiting.length}</span>
+              {awaiting.length < toSettle ? <span className="typo-meta">{plural(awaiting.length, "ouvrage")}</span> : null}
             </div>
             <ValidationItemsTable label="Ouvrages à confirmer" rows={awaiting.map(item => ({ item, issues: [] }))} {...handlers} />
           </section>
@@ -397,13 +357,10 @@ export function ValidationReviewPanel({
         {excludedItems.length > 0 && (
           <section className="review-card" data-flush aria-labelledby="validation-excluded-heading">
             <div className="review-card-heading">
-              <h2 id="validation-excluded-heading">Items exclus</h2>
-              <span className="review-card-fact typo-data">{plural(excludedItems.length, "exclu")}</span>
+              <h2 id="validation-excluded-heading">Lignes exclues</h2>
+              <span className="typo-meta">{plural(excludedItems.length, "ligne")}</span>
             </div>
-            <p className="review-note">
-              Gardez les exclusions visibles ici pour pouvoir les réintégrer sans quitter la revue validation.
-            </p>
-            <ValidationItemsTable label="Items exclus" rows={excludedItems.map((item) => ({ item, issues: [] }))} {...handlers} />
+            <ValidationItemsTable label="Lignes exclues" rows={excludedItems.map((item) => ({ item, issues: [] }))} {...handlers} />
           </section>
         )}
       </div>
@@ -413,19 +370,17 @@ export function ValidationReviewPanel({
           <div className="review-card-heading">
             <h2 id="validation-summary-heading">Résumé de validation</h2>
           </div>
-          <KeyFigure label="À traiter" value={summary.unverified + awaiting.length + pendingItems.length}
-            unit={`sur ${plural(items.length, "ouvrage")}`} />
-          <StackedBar label="Lignes incluses par état" segments={[
+          <KeyFigure label="À traiter" value={toSettle}
+            unit={`sur ${plural(items.length, "ligne")}`} />
+          {summary.total > 0 ? <StackedBar label="Lignes incluses par état" segments={[
             { value: summary.cleanCount, tone: "success", label: "Conformes" },
             { value: summary.flaggedCount - summary.priorityCount, tone: "warning", label: "À vérifier" },
             { value: summary.priorityCount, tone: "danger", label: "Prioritaires" },
-          ]} />
-          <DefinitionList items={[
-            { term: "Retenus", value: summary.total },
-            { term: "À décider", value: awaiting.length + pendingItems.length },
-            { term: "Écartés", value: excludedItems.length },
-            { term: requiresLocalizedProof ? "Preuves localisées" : "Couverture preuve", value: `${summary.coveragePct} %`,
-              tone: summary.coveragePct >= 80 ? "default" : summary.coveragePct >= 50 ? "warning" : "danger" },
+          ]} /> : null}
+          <DefinitionList hideZeros items={[
+            // A share of the included lines: nothing to say while none is.
+            ...(summary.total > 0 ? [{ term: requiresLocalizedProof ? "Preuves localisées" : "Couverture preuve", value: `${summary.coveragePct} %`,
+              tone: summary.coveragePct >= 80 ? "default" as const : summary.coveragePct >= 50 ? "warning" as const : "danger" as const }] : []),
             { term: "Confiance faible", value: summary.lowConfidence, tone: summary.lowConfidence > 0 ? "danger" : "default" },
             { term: "Sans preuve", value: summary.missingEvidence, tone: summary.missingEvidence > 0 ? "warning" : "default" },
             { term: "Source incomplète", value: summary.missingSourceContext,
@@ -433,45 +388,26 @@ export function ValidationReviewPanel({
             { term: "Anomalies", value: summary.withAnomalies, tone: summary.withAnomalies > 0 ? "danger" : "default" },
             { term: "Confiance à confirmer", value: summary.confidenceToConfirm,
               tone: summary.confidenceToConfirm > 0 ? "warning" : "default" },
-            { term: "Validés", value: `${summary.verified} / ${items.length - excludedItems.length}` },
           ]} />
-          {controlRequired || awaiting.length || readiness?.blockers.includes("pending_review") ? null : summary.total === 0 ? (
-            <p className="review-note" role="status">{TAKEOFF_NO_INCLUDED_LINE_MESSAGE}</p>
-          ) : adminMayForce ? (
-            <p className="review-note" role="status">Des lignes bloquées demandent une décision.</p>
-          ) : summary.flaggedCount === 0 ? comparisonDeferred ? null : (
-            <p className="review-state text-sm text-foreground" role="status">
-              <StateSign kind="validated" />
-              Tous les items sont conformes. La revue peut passer à l&apos;étape suivante.
-            </p>
-          ) : isApplyReady && summary.priorityCount === 0 ? (
+          {isApplyReady && !awaiting.length && summary.flaggedCount > 0 ? (
             <p className="review-note" role="status">
-              {summary.flaggedCount} contrôle{summary.flaggedCount > 1 ? "s" : ""} humain{summary.flaggedCount > 1 ? "s" : ""} reste{summary.flaggedCount > 1 ? "nt" : ""} recommandé{summary.flaggedCount > 1 ? "s" : ""}. L&apos;application n&apos;est pas bloquée.
+              {plural(summary.flaggedCount, "contrôle recommandé", "contrôles recommandés")}. L’envoi reste possible.
             </p>
-          ) : (
-            <p className="review-note" role="status">
-              {summary.flaggedCount} item{summary.flaggedCount > 1 ? "s" : ""} nécessite{summary.flaggedCount > 1 ? "nt" : ""} une vérification,
-              dont {summary.priorityCount} prioritaire{summary.priorityCount > 1 ? "s" : ""}.
+          ) : null}
+          {nextStep ? (
+            <p id="validation-next-step" className="border-t border-border-subtle pt-4 text-sm text-muted-foreground">
+              Prochaine étape :{" "}<span className="font-medium text-foreground">{nextStep}</span>
             </p>
-          )}
-          <p id="validation-next-step" className="border-t border-border-subtle pt-4 text-sm text-muted-foreground">
-            Prochaine étape :{" "}
-            <span className="font-medium text-foreground">
-              {controlRequired ? (pendingItems.length ? "Ouvrez « Suivi des analyses » pour reprendre les contrôles."
-                : "Validez les quantités corrigées dans la revue.") : isApplyReady
-                ? "Prêt pour l'envoi au tableau de chiffrage : vérifiez l'aperçu d'impact puis confirmez."
-                : (readiness?.message ?? statusMessage)}
-            </span>
-          </p>
+          ) : null}
           <div className="review-actions">
             {onOpenApplyWizard ? (
               <Button variant="primary" size="lg" className="w-full" onClick={onOpenApplyWizard}
-                disabled={controlRequired || !readiness?.canOpen} aria-describedby="validation-next-step">
+                disabled={controlRequired || !readiness?.canOpen} aria-describedby={nextStep ? "validation-next-step" : undefined}>
                 Envoyer au tableau de chiffrage
               </Button>
             ) : null}
             {onOpenDetailedReview ? (
-              <Button variant="ghost" size="lg" onClick={onOpenDetailedReview}>Revue détaillée</Button>
+              <Button variant="outline" size="lg" className="w-full" onClick={onOpenDetailedReview}>Revue détaillée</Button>
             ) : null}
           </div>
         </section>
@@ -481,9 +417,6 @@ export function ValidationReviewPanel({
             <div className="review-card-heading">
               <h2 id="validation-dpgf-heading">Rapprochement DPGF</h2>
             </div>
-            <p className="review-note">
-              Gardez les cas simples hors du chemin. Ouvrez seulement les lignes sans preuve, à confirmer ou à lier manuellement.
-            </p>
             {dpgfLoading ? (
               <p className="review-note">Chargement des écarts DPGF…</p>
             ) : dpgfError ? (
@@ -492,7 +425,7 @@ export function ValidationReviewPanel({
               <DefinitionList items={[
                 { term: "Sans preuve", value: dpgfSummary.lines_without_proof,
                   tone: dpgfSummary.lines_without_proof > 0 ? "warning" : "default" },
-                { term: dpgfSummary.total_lines === 0 ? "Items à ajouter au chiffrage" : "Items orphelins",
+                { term: dpgfSummary.total_lines === 0 ? "Lignes à ajouter au chiffrage" : "Lignes sans poste DPGF",
                   value: dpgfSummary.unused_takeoff_items,
                   tone: dpgfSummary.total_lines > 0 && dpgfSummary.unused_takeoff_items > 0 ? "warning" : "default" },
                 { term: "Revue manuelle", value: dpgfSummary.forced_manual, tone: dpgfSummary.forced_manual > 0 ? "warning" : "default" },

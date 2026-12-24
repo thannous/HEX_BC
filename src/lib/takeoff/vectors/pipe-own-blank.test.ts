@@ -13,7 +13,7 @@ import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 // - two networks are joined through one blank; the dashed edges of an insulation become two pipes, or a supply and its
 //   return, both dashed, are taken for such edges.
 
-type Stroke = { points: readonly number[]; layer?: string };
+type Stroke = { points: readonly number[]; layer?: string; /** In the other pen of that layer. */ other?: true };
 const DASH = 60, BLANK = 16;
 const line = (x0: number, y0: number, x1: number, y1: number, layer = "EF"): Stroke => ({ points: [x0, y0, x1, y1], layer });
 /** `count` long dashes in a row with the same blank between them, from x = 100. */
@@ -23,13 +23,13 @@ const spanOf = (count: number, blank = BLANK) => count * DASH + (count - 1) * bl
 /** What the page measures of each network, in points of the sheet. */
 function read(strokes: readonly Stroke[]) {
   const names = ["EF", "ECS"], paths: VectorPath[] = [], points: number[] = [];
-  for (const { points: xy, layer = "EF" } of strokes) {
-    paths.push({ group: names.indexOf(layer), start: points.length / 2, count: xy.length / 2, closed: false });
+  for (const { points: xy, layer = "EF", other } of strokes) {
+    paths.push({ group: names.indexOf(layer) + (other ? names.length : 0), start: points.length / 2, count: xy.length / 2, closed: false });
     points.push(...xy);
   }
   const extraction: VectorPageExtraction = {
     page: 1, pages: 1, width: 1190.55, height: 841.89, userUnit: 1, rotate: 0, layers: names.map((name) => ({ id: name, name: `PLB_${name}`, visible: true })),
-    groups: names.map((layer, k): VectorGroupKey => ({ layer, color: ["#0000ff", "#ff0000"][k], width: 0.7, dash: null })), texts: [], paths, points: Float32Array.from(points),
+    groups: ["#0000ff", "#ff0000", "#00aaff", "#ff6600"].map((color, k): VectorGroupKey => ({ layer: names[k % 2], color, width: 0.7, dash: null })), texts: [], paths, points: Float32Array.from(points),
     counts: { operators: 0, strokePaths: paths.length, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
     timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 },
   };
@@ -98,6 +98,9 @@ describe("the blank a pen repeats", () => {
     // Nor are two of them side by side.
     const pairs = branches.flatMap(({ points: [x, y0, , y1] }) => [line(x - 3, y0, x - 3, y1), line(x + 3, y0, x + 3, y1)]);
     expect(read([...row(10, 300), ...pairs]).EF).toBe(spanOf(10) + 18 * 7);
+    // Nor are two short pipes of another pen, on both sides of the line.
+    const pipes = [294, 306].map((y): Stroke => ({ ...line(166, y, 174, y), other: true }));
+    expect(read([...row(9, 300, 24), ...pipes])).toEqual({ EF: spanOf(9, 24) + 16 });
     // A branch that leaves the dash next to the blank is no letter.
     expect(read([...row(10, 300), line(158, 300, 158, 360)]).EF).toBe(spanOf(10) + 60);
   });

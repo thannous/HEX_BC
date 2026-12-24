@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { InfoPopover } from "@/components/ui/info-popover";
 import {
   WORKBOOK_PURCHASE_CODE_HEADERS, WORKBOOK_PURCHASE_HEADERS, WORKBOOK_PURCHASE_SLOT_LABELS, WORKBOOK_PURCHASES_SHEET,
   WORKBOOK_SUPPLIER_PRICES_SHEET,
@@ -17,6 +18,7 @@ import { readWorkbookCompanionSheets } from "@/lib/catalogue/costing-workbook-co
 import { CostingWorkbookFileError, type CostingWorkbookRows } from "@/lib/catalogue/costing-workbook-file";
 import { rememberSupplierAlias } from "@/lib/catalogue/import-review-client";
 import { catalogueErrorMessage, createCatalogueSupplier } from "@/lib/catalogue/supplier-items-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 
 import { filledRows, formatCount, plural, postWorkbookSheets, reasonGroups } from "./shared";
@@ -110,7 +112,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
       setReport(await requestPurchases(current, false, { source_name: fileName.slice(0, 255) }));
       setResult(null);
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, failure instanceof Error ? failure.message : "Les prix n’ont pas pu être comparés."));
+      setError(catalogueErrorMessage(failure, userErrorMessage(failure, "Les prix n’ont pas pu être comparés.")));
     } finally {
       setWorking(null);
     }
@@ -148,19 +150,23 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
   const sources = [
     sheets.purchases ? `« ${WORKBOOK_PURCHASES_SHEET} » (${formatCount(filledRows(sheets.purchases))} ${plural(filledRows(sheets.purchases), "ligne", "lignes")})` : null,
     sheets.supplierPrices ? `« ${WORKBOOK_SUPPLIER_PRICES_SHEET} » (${formatCount(filledRows(sheets.supplierPrices))} ${plural(filledRows(sheets.supplierPrices), "ligne", "lignes")})` : null,
-  ].filter(Boolean).join(" et ");
+  ].filter(Boolean);
   const rounded = report?.proposed.filter((entry) => entry.rounded_from !== null) ?? [];
   const otherUnit = report?.proposed.filter((entry) => entry.article_unit !== null) ?? [];
 
   return (
-    <section aria-labelledby="workbook-purchases-title" className="mt-8 space-y-4 rounded-control border border-border bg-surface p-4 sm:p-6">
+    <section aria-labelledby="workbook-purchases-title" className="mt-4 space-y-4 rounded-card border border-border bg-surface p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-1">
-          <h2 id="workbook-purchases-title" className="typo-h3">Prix d’achat datés</h2>
+          <div className="flex items-center gap-2">
+            <h2 id="workbook-purchases-title" className="typo-h3">Prix d’achat datés</h2>
+            <InfoPopover size="sm" label="Comment un prix rejoint son article" title="Prix d’achat datés">
+              Un prix rejoint son article par « ID (nous) », ou par une référence fournisseur déjà connue.
+            </InfoPopover>
+          </div>
           <p className="text-sm text-muted-foreground">
-            {`Ce classeur a ${sources === "" ? "des prix fournisseur" : `les onglets ${sources}`}. `}
-            Chaque prix daté est rattaché à son article par « ID (nous) », ou par la référence fournisseur que le catalogue connaît déjà.
-            Les articles doivent être au catalogue : importez-les d’abord.
+            {sources.length > 0 ? `Prix ${sources.length === 1 ? "de l’onglet" : "des onglets"} ${sources.join(" et ")}. ` : ""}
+            {report ? "" : "Importez d’abord les articles."}
           </p>
         </div>
         <Button variant="outline" disabled={busy} loading={working === "preview"} onClick={() => void preview(sheets)}>
@@ -187,10 +193,10 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
             </Alert>
           ))}
           <ul className="space-y-1 text-sm">
-            <li>{`${formatCount(report.to_import)} ${plural(report.to_import, "prix à importer", "prix à importer")}`}</li>
+            <li>{`${formatCount(report.to_import)} ${"prix à importer"}`}</li>
             {report.already_registered > 0 ? <li className="text-muted-foreground">{`${formatCount(report.already_registered)} déjà au catalogue pour la même date, laissés tels quels`}</li> : null}
             {report.duplicates > 0 ? <li className="text-muted-foreground">{`${formatCount(report.duplicates)} en double dans le classeur (même article, fournisseur et date) : le premier est gardé`}</li> : null}
-            {report.not_imported.length > 0 ? <li className="text-warning">{`${formatCount(report.not_imported.length)} non importés, détaillés ci-dessous`}</li> : null}
+            {report.not_imported.length > 0 ? <li className="text-warning">{`${formatCount(report.not_imported.length)} non importés`}</li> : null}
           </ul>
 
           {report.suppliers_to_resolve.length > 0 ? (
@@ -207,7 +213,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
                     </span>
                     <span className="flex flex-wrap gap-2">
                       {entry.candidates.map((candidate) => (
-                        <Button key={candidate.id} size="sm" variant="secondary" disabled={busy}
+                        <Button key={candidate.id} size="sm" variant="outline" disabled={busy}
                           aria-label={`Associer ${entry.label} à ${candidate.label}`}
                           onClick={() => void changeSupplier(() => rememberSupplierAlias(candidate.id, entry.label), "Ce nom n’a pas pu être associé au fournisseur.")}>
                           {`C’est ${candidate.label}`}
@@ -225,13 +231,6 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
                 ))}
               </ul>
             </div>
-          ) : null}
-
-          {report.not_suppliers.length > 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {`Ces libellés de la colonne « Fournisseur » ne désignent pas un fournisseur ; leurs prix ne sont pas importés : ${report.not_suppliers
-                .map(({ label, prices }) => `« ${label} » (${formatCount(prices)})`).join(", ")}.`}
-            </p>
           ) : null}
 
           {rounded.length > 0 ? (

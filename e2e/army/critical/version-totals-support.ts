@@ -97,7 +97,7 @@ export async function reconcileStoredTotals(
   expect(read.fromLines, "persisted lines").toEqual(expected);
   // The API can observe the commit before the editor receives its acknowledgement (waitForAutoSave):
   // the next action starts only once the editor reports the save as done.
-  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
 }
 
 /**
@@ -115,7 +115,7 @@ export async function expectStoredTotalsMatchLines(
   await app.open(`/dashboard/affaires/${estimate.projectId}#financial`);
   // The KPI labels are rendered uppercase: rendered text is matched case-insensitively.
   const hub = browser.locator("#financial");
-  await expect(hub).toContainText(/HT version courante/i, { timeout: 30_000 });
+  await expect(hub).toContainText(/Total HT · V\d+/i, { timeout: 30_000 });
   const hubText = await hub.textContent();
   await app.open(`/dashboard/affaires?q=${encodeURIComponent(projectName)}`);
   const listText = await screen.getByRole("row").filter({ hasText: projectName }).textContent();
@@ -124,6 +124,6 @@ export async function expectStoredTotalsMatchLines(
     projectId: estimate.projectId, expected, ...read.evidence, hubText, listText,
   });
   expectTotals(read, expected);
-  expect(hubText, "affaire hub HT").toMatch(new RegExp(`HT version courante\\s*${euroPattern(expected[0])}`, "i"));
+  expect(hubText, "affaire hub HT").toMatch(new RegExp(`Total HT · V\\d+\\s*${euroPattern(expected[0])}`, "i"));
   expect(listText, "affaires list HT").toMatch(new RegExp(`(?:^|\\s)${euroPattern(expected[0])}(?:\\s|$)`));
 }

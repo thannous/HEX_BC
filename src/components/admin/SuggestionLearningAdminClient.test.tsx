@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -74,12 +75,11 @@ describe("SuggestionLearningAdminClient purge confirmation", () => {
         name: "Apprentissage des suggestions",
       })
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Actualiser" })).toHaveClass(
-      "w-full",
-      "sm:w-auto"
-    );
+    expect(screen.getByRole("button", { name: "Actualiser" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Purger" }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Plus · Autres actions des suggestions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Supprimer les anciennes" }));
 
     // Outside the ConfirmProvider, useConfirm falls back to window.confirm(title).
     expect(confirmMock).toHaveBeenCalledWith(

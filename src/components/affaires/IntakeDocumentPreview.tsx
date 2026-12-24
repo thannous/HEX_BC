@@ -6,7 +6,6 @@ import { OfficeView } from "./DcePreviewContent";
 import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
 
 import { Button } from "@/components/ui/button";
-import { formatFileSize } from "@/lib/file-validation";
 import { affaireIntakeFileUrl, isAffaireIntakeCadDocument } from "@/lib/affaires/intake";
 
 import { useEffect, useRef, useState } from "react";
@@ -34,6 +33,7 @@ import {
   driveVersionStatusSchema,
   type DriveVersionStatus,
 } from "@/lib/affaires/google-drive/contracts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { IntakeDocumentTranscription } from "./IntakeDocumentTranscription";
 import type { PlanScaleControls } from "./PlanZoneEditor";
 import { IntakePdfPreview, type IntakePdfReader, type IntakePdfView } from "./IntakePdfPreview";
@@ -184,9 +184,7 @@ export function IntakeDocumentPreview({
       })
       .catch((cause) => {
         if (!abort.signal.aborted)
-          setError(
-            cause instanceof Error ? cause.message : "Aperçu indisponible.",
-          );
+          setError(userErrorMessage(cause, "Aperçu indisponible."));
       });
     return () => {
       abort.abort();
@@ -282,20 +280,11 @@ export function IntakeDocumentPreview({
     <>
       <div className="document-preview-heading">
         <div>
-          <span>Aperçu du document</span>
           <h2 title={document.fileName}>{document.fileName}</h2>
           {importDpgf && <Button type="button" size="sm" variant="link" disabled={importDpgf.busy} onClick={importDpgf.open}>
             Importer cette DPGF
           </Button>}
         </div>
-        <button
-          className="document-desk-icon"
-          disabled={!canExpand}
-          aria-label="Agrandir le document"
-          onClick={() => expand(true)}
-        >
-          <Maximize2 size={17} />
-        </button>
       </div>
       {canManage && !detached && document.driveSource && document.uploadStatus === "uploaded" && !document.isBeingDeleted && (
         <DriveVersionNotice
@@ -334,18 +323,11 @@ export function IntakeDocumentPreview({
           />
         )}
       <div className="document-preview-footer">
-        <p>
-          {document.driveSource
-            ? "Fichier lié depuis Google Drive"
-            : "Fichier déposé dans l’affaire"}
-          {document.sizeBytes
-            ? ` · ${formatFileSize(document.sizeBytes)}`
-            : ""}
-        </p>
         <div>
           {canExpand && (
             <button
               className="document-desk-button"
+              aria-label="Agrandir le document"
               onClick={() => expand(true)}
             >
               <Maximize2 size={14} />
@@ -376,7 +358,7 @@ export function IntakeDocumentPreview({
         <DialogContent size={isPdf ? "plan" : "xl"} className={isPdf ? "overflow-hidden" : "document-preview-dialog"}>
           <DialogHeader className="min-w-0 shrink-0">
             <DialogTitle className={isPdf ? "truncate" : "break-all"} title={document.fileName}>{document.fileName}</DialogTitle>
-            <DialogDescription className={isPdf ? "sr-only" : undefined}>
+            <DialogDescription className="sr-only">
               Aperçu de la pièce du dossier.
             </DialogDescription>
           </DialogHeader>

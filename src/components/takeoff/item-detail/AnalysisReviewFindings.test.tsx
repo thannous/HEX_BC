@@ -142,7 +142,7 @@ const sentCommands = () => client.sendFindDecision.mock.calls.map(([, command]) 
 describe("the finds to sort", () => {
   it("lists this reading's finds by page, each with its whole evidence, and counts those left to sort", async () => {
     await openFindings();
-    expect(panel().getByText("Vus sur ce plan, hors de la liste des postes. Sans quantité : rien n’est ajouté sans vous.")).toBeVisible();
+    expect(panel().getByText("Vus sur ce plan, hors de la liste.")).toBeVisible();
     expect(panel().getByRole("region", { name: "Page 1" })).toHaveTextContent("Page 1 · 2");
     expect(panel().getByRole("region", { name: "Page 2" })).toHaveTextContent("Page 2 · 1");
     // The whole sentence, never cut nor kept in a tooltip.
@@ -163,7 +163,7 @@ describe("the finds to sort", () => {
     expect(panel().getByText(new RegExp(`21 postes sur 23 non trouvés sur ${PLAN_NAME}`))).toBeVisible();
     expect(panel().getByRole("link", { name: "Voir la liste des postes" }))
       .toHaveAttribute("href", `/dashboard/affaires/${FIXTURE_ITEM_PROJECT}/takeoff?postes=liste`);
-    expect(panel().getByText("La lecture a vu davantage d’ouvrages que ceux affichés ici.")).toBeVisible();
+    expect(panel().getByText("Liste incomplète : la lecture a vu d’autres ouvrages.")).toBeVisible();
   });
 
   it("shows the finds without a tick or a gesture to a member who may only read", async () => {
@@ -356,7 +356,7 @@ describe("adding a find as postes", () => {
     await user.click(within(rowOf(SIPHON).getByRole("group", { name: "Unité" })).getByRole("button", { name: "u" }));
     await user.click(rowOf(SIPHON).getByRole("button", { name: "Ajouter au métré" }));
     expect(await rowOf(SIPHON).findByText("La réponse n’est pas arrivée.")).toBeVisible();
-    expect(rowOf(SIPHON).getByText("L’ajout reste à confirmer. Réessayez pour renvoyer la même demande.")).toBeVisible();
+    expect(rowOf(SIPHON).getByText("L’ajout reste à confirmer.")).toBeVisible();
     expect(rowOf(SIPHON).getByRole("textbox", { name: "Désignation" })).toBeDisabled();
     // Folded, the window says what still waits.
     await user.click(panel().getByRole("button", { name: SIPHON.designation }));

@@ -17,17 +17,17 @@ import {
  *  2. a corrupted, foreign or outdated stored value breaks the table or shows columns that no longer exist;
  *  3. Référence or Désignation can be hidden;
  *  4. one person's choice is read by another person, or in another company;
- *  5. a choice saved before the page was refocused on the reference price (v1) hides « Prix de référence » or
- *     « État du prix », or loses the person's other columns.
+ *  5. a choice saved before the page was refocused on the reference price (v1) hides « Prix de référence », or loses
+ *     the person's other columns.
  */
 
 describe("product columns", () => {
-  it("shows Caractéristiques, Prix de référence and État du prix by default (1)", () => {
-    expect([...DEFAULT_PRODUCT_COLUMNS]).toEqual(["characteristics", "price", "freshness"]);
+  it("shows Caractéristiques and Prix de référence by default, the state of the price on demand (1)", () => {
+    expect([...DEFAULT_PRODUCT_COLUMNS]).toEqual(["characteristics", "price"]);
     expect(DEFAULT_PRODUCT_COLUMNS.map((id) => PRODUCT_COLUMNS.find((column) => column.id === id)?.label))
-      .toEqual(["Caractéristiques", "Prix de référence", "État du prix"]);
+      .toEqual(["Caractéristiques", "Prix de référence"]);
     expect(isDefaultProductColumns(new Set(DEFAULT_PRODUCT_COLUMNS))).toBe(true);
-    expect(isDefaultProductColumns(new Set(["characteristics", "price"]))).toBe(false);
+    expect(isDefaultProductColumns(new Set(["characteristics", "price", "freshness"]))).toBe(false);
   });
 
   it("offers every requested column, Référence and Désignation fixed (3)", () => {
@@ -79,7 +79,7 @@ describe("product columns", () => {
   it("keeps a v1 choice where its columns still exist and shows the default ones again (5)", () => {
     // v1: the plain « Prix de référence » column (referencePrice) beside a hidden « Prix », État hidden.
     const migrated = migrateLegacyProductColumns(JSON.stringify({ columns: ["material", "referencePrice", "updatedAt", "ghost"] }));
-    expect([...migrated]).toEqual(["characteristics", "material", "price", "freshness", "updatedAt"]);
+    expect([...migrated]).toEqual(["characteristics", "material", "price", "updatedAt"]);
     expect([...migrateLegacyProductColumns(null)]).toEqual([...DEFAULT_PRODUCT_COLUMNS]);
     expect([...migrateLegacyProductColumns("{oops")]).toEqual([...DEFAULT_PRODUCT_COLUMNS]);
   });

@@ -167,7 +167,7 @@ describe("IntakeCadPreview", () => {
   it("shows what a DWG says of itself, and how to have its plan read", async () => {
     const { onEnlargeableChange } = await opened(DWG);
     expect(screen.getByText("Format DWG AutoCAD 2018")).toBeInTheDocument();
-    expect(screen.getByText(/Enregistrez ce plan en DXF/)).toBeInTheDocument();
+    expect(screen.getByText(/Déposez ce plan en DXF/)).toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Calques et quantités" })).not.toBeInTheDocument();
     expect(onEnlargeableChange).toHaveBeenLastCalledWith(false);
@@ -191,8 +191,8 @@ describe("IntakeCadPreview", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Calques et quantités" }));
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText("DWG AutoCAD 2018, converti par LibreDWG · 2 calques · 7 m de tracé")).toBeInTheDocument();
-    expect(dialog.getByText(/vérifiez une cote connue avant de vous fier aux quantités/)).toBeInTheDocument();
+    expect(dialog.getByText("DWG AutoCAD 2018, converti · 2 calques · 7 m de tracé")).toBeInTheDocument();
+    expect(dialog.getByText(/vérifiez une cote connue avant de relever/)).toBeInTheDocument();
     expect(dialog.getByText("Tracé").nextElementSibling).toHaveTextContent("7 m");
     expect(dialog.getByRole("button", { name: "Ajouter le tracé PDF au dossier" })).toBeEnabled();
   });
@@ -210,7 +210,7 @@ describe("IntakeCadPreview", () => {
     await answer(workers[0], { requestId: first.requestId, ok: true, type: "read", original: { kind: "summary", summary: { format: "dwg", version: { code: "AC1009", label: "AutoCAD R11/R12" }, thumbnail: null } } });
     expect(await screen.findByText(refusal)).toBeInTheDocument();
     expect(screen.getByText("Format DWG AutoCAD R11/R12")).toBeInTheDocument();
-    expect(screen.queryByText(/Enregistrez ce plan en DXF/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Déposez ce plan en DXF/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Calques et quantités" })).not.toBeInTheDocument();
     expect(workers[0].postMessage).toHaveBeenCalledTimes(1);
     expect(onEnlargeableChange).toHaveBeenLastCalledWith(false);
@@ -250,7 +250,7 @@ describe("IntakeCadPreview", () => {
     expect(screen.getByRole("img", { name: "Aperçu enregistré dans le fichier" })).toHaveAttribute("src", "blob:apercu");
     expect(screen.getByText("Version non lue")).toBeInTheDocument();
     // What is not read says the way that is: the export of the model in IFC.
-    expect(screen.getByText(/Une maquette Revit n’est pas lue dans MergeOne\. Exportez-la en IFC depuis Revit et déposez ce fichier pour la voir en 3D et relever ses quantités/)).toBeInTheDocument();
+    expect(screen.getByText(/Maquette Revit non lue\. Déposez son export IFC/)).toBeInTheDocument();
     cleanup();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:apercu");
   });
@@ -259,7 +259,7 @@ describe("IntakeCadPreview", () => {
     const { onEnlargeableChange } = await opened({ kind: "summary", summary: fcstdSummary() }, FCSTD);
     expect(screen.getByText("Maquette FreeCAD 1.0")).toBeInTheDocument();
     expect(screen.getByText("4 objets")).toBeInTheDocument();
-    expect(screen.getByText(/ne sont pas dessinés dans MergeOne/)).toBeInTheDocument();
+    expect(screen.getByText(/Maquette FreeCAD sans esquisse affichable/)).toBeInTheDocument();
     expect(onEnlargeableChange).toHaveBeenLastCalledWith(true);
 
     await userEvent.click(screen.getByRole("button", { name: "Objets et dimensions" }));
@@ -366,8 +366,8 @@ describe("IntakeCadPreview", () => {
     const { dialog } = await enlarged({ kind: "drawing", drawing, source: fcstdSummary({ ...MODEL, sketches: 3 }) }, FCSTD);
     expect(dialog.getByRole("img", { name: "Plan Chaufferie.FCStd" })).toBeInTheDocument();
     expect(dialog.getByText(/^Esquisses de la maquette FreeCAD 1\.0 · /)).toBeInTheDocument();
-    expect(dialog.getByText(/Chaque esquisse est dessinée dans son propre plan/)).toBeInTheDocument();
-    expect(dialog.queryByText(/LibreDWG/)).not.toBeInTheDocument();
+    expect(dialog.getByText(/Affichez un calque à la fois/)).toBeInTheDocument();
+    expect(dialog.queryByText(/Dessin converti du DWG/)).not.toBeInTheDocument();
     expect(dialog.getByRole("table", { name: "Objets par nature" })).toBeInTheDocument();
     expect(dialog.getByRole("button", { name: "Exporter les objets (CSV)" })).toBeInTheDocument();
     // The sketches are a drawing like another: measured by layer, and plotted for the métré.
@@ -392,7 +392,7 @@ describe("IntakeCadPreview", () => {
     const { dialog } = await enlarged();
     expect(dialog.getByRole("heading", { name: "Réseaux.dxf" })).toBeInTheDocument();
     expect(dialog.getByText("AutoCAD 2013 · 2 calques · 7 m de tracé")).toBeInTheDocument();
-    expect(dialog.queryByText(/LibreDWG/)).not.toBeInTheDocument();
+    expect(dialog.queryByText(/Dessin converti du DWG/)).not.toBeInTheDocument();
     expect(dialog.getByRole("img", { name: "Plan Réseaux.dxf" })).toBeInTheDocument();
     const rows = within(dialog.getByRole("list", { name: "Calques" })).getAllByRole("listitem").map((row) => row.textContent);
     // By name; a layer the file turns off is listed, and counts for nothing until it is shown.
@@ -442,7 +442,7 @@ describe("IntakeCadPreview", () => {
     }));
     const { dialog } = await enlarged({ kind: "drawing", drawing: withBlocks });
     expect(dialog.getByText("Blocs posés").nextElementSibling).toHaveTextContent("2");
-    expect(dialog.getByText("Blocs par calque (1)")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Blocs par calque 1" })).toBeInTheDocument();
     expect(dialog.getByRole("row", { name: "VANNE EF 2", hidden: true })).toBeInTheDocument();
   });
 

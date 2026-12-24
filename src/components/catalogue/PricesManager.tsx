@@ -3,14 +3,13 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   BracesIcon,
   FileSpreadsheetIcon,
   HistoryIcon,
   PackageIcon,
   PlusIcon,
-  RefreshCwIcon,
   UploadIcon,
   UsersIcon,
   XIcon,
@@ -35,11 +34,10 @@ import { usePriceLookups } from "@/components/catalogue/prices-manager/usePriceL
 import { useSupplierPricesList } from "@/components/catalogue/prices-manager/useSupplierPricesList";
 import { MergeOneWorkbookMenuItems } from "@/components/catalogue/MergeOneWorkbookMenuItems";
 import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
-import { QuickFilterChips, isQuickFilterValueActive, type QuickFilterChip } from "@/components/data-table/QuickFilterChips";
+import { QuickFilterChips, type QuickFilterChip } from "@/components/data-table/QuickFilterChips";
 import { nextSortDirection } from "@/components/data-table/SortableHeader";
-import { TableColumnsMenu } from "@/components/data-table/TableColumnsMenu";
-import { TableDensityControl } from "@/components/data-table/TableDensityControl";
 import { useTableDensity } from "@/components/data-table/table-density";
+import { TableViewMenu } from "@/components/data-table/TableViewMenu";
 import { useTableColumns } from "@/components/data-table/useTableColumns";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout } from "@/components/layout/page-layout";
@@ -53,13 +51,12 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
+import { RegisterCard } from "@/components/ui/register-card";
 import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-urls";
-import {
-  SUPPLIER_OFFER_VALIDITY_LABELS,
-  SUPPLIER_OFFER_VALIDITY_STATES,
-  type SupplierOfferValidityState,
-} from "@/lib/catalogue/supplier-offer-validity";
+import type { SupplierOfferValidityState } from "@/lib/catalogue/supplier-offer-validity";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { TARIFS_TABS, TARIFS_TABS_LABEL } from "@/lib/navigation/section-tabs";
+import { pluralCount } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 const PriceBookCsvImport = dynamic(
@@ -91,17 +88,12 @@ const ImportHistoryDialog = dynamic(
   { ssr: false }
 );
 
-const STATE_OPTIONS = SUPPLIER_OFFER_VALIDITY_STATES.map((state) => ({
-  value: state,
-  label: SUPPLIER_OFFER_VALIDITY_LABELS[state],
-}));
-
 const PRICES_SORT_OPTIONS: SortOption[] = [
   { key: "supplier", label: "Fournisseur", defaultDirection: "asc" },
   { key: "product", label: "Article", defaultDirection: "asc" },
   { key: "unit_price_cents", label: "Prix HT", defaultDirection: "asc" },
   { key: "validity", label: "Validité", defaultDirection: "asc" },
-  { key: "updated_at", label: "Dernière mise à jour", defaultDirection: "desc" },
+  { key: "updated_at", label: "Mise à jour", defaultDirection: "desc" },
 ];
 
 const PRICE_PAGE_SIZES = [25, 50, 100] as const;
@@ -128,17 +120,15 @@ function quickFilterCount(filter: PriceQuickFilter, counters: SupplierPricesCoun
   return filter.kind === "missing-reference" ? counters.missingSupplierReference : counters[filter.state];
 }
 
-function plural(count: number, one: string, many: string) {
-  return `${count.toLocaleString("fr-FR")} ${count === 1 ? one : many}`;
-}
-
 export function PricesManager({
-  embedded = false,
+  header,
   productId = null,
 }: {
-  embedded?: boolean;
+  /** The head of a page that has its own (an affaire's): it places the counts and the actions. */
+  header?: (parts: { counts: string; actions: ReactNode }) => ReactNode;
   productId?: string | null;
 }) {
+  const embedded = Boolean(header);
   const role = useOptionalUserContext()?.profile?.tenant_role;
   const router = useRouter();
   const pathname = usePathname();
@@ -148,8 +138,8 @@ export function PricesManager({
   const [isFormOpen, setIsFormOpen] = useState(() => searchParams.get(NEW_TARIFF_PARAM) === "1");
   const [editingItem, setEditingItem] = useState<EnrichedPrice | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EnrichedPrice | null>(null);
-  // The CSV wizard and the JSON mode open from the « … » menu, above the table; the affaire page opens the wizard.
-  const [isCsvOpen, setIsCsvOpen] = useState(embedded);
+  // The CSV wizard and the JSON mode open from the page's menu, above the table; the affaire page has a button of its own for the wizard.
+  const [isCsvOpen, setIsCsvOpen] = useState(false);
   const [isBulkJsonOpen, setIsBulkJsonOpen] = useState(false);
   const [isTemplateImportOpen, setIsTemplateImportOpen] = useState(false);
   const [isImportHistoryOpen, setIsImportHistoryOpen] = useState(false);
@@ -267,12 +257,9 @@ export function PricesManager({
     : null;
   const totalItems = pagination?.totalItems ?? 0;
   const totalPages = Math.max(pagination?.totalPages ?? 0, 1);
-  const pageStart = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
-  const pageEnd = Math.min(page * pageSize, totalItems);
   const filterState: FilterState = {
     supplier_id: supplierId ?? "",
     unit: unitFilters,
-    state: stateFilters,
   };
 
   const priceFilters = useMemo<FilterConfig[]>(() => {
@@ -294,13 +281,6 @@ export function PricesManager({
         options: facets.units.map((unit) => ({ value: unit, label: unit })),
       });
     }
-    filters.push({
-      type: "multi-select",
-      key: "state",
-      label: "État du tarif",
-      placeholder: "Tous les états",
-      options: STATE_OPTIONS,
-    });
     return filters;
   }, [facets.suppliers, facets.units, unitFilters.length]);
 
@@ -308,13 +288,13 @@ export function PricesManager({
     .filter((filter) => {
       // « À venir » shows when a tariff waits for its start, or while it filters the list.
       if (filter.kind !== "state" || filter.state !== "upcoming") return true;
-      return stats.upcoming > 0 || isQuickFilterValueActive("upcoming", stateFilters);
+      return stats.upcoming > 0 || stateFilters.includes("upcoming");
     })
     .map((filter) => ({
       id: filter.id,
       label: filter.label,
       count: data ? quickFilterCount(filter, stats) : undefined,
-      active: filter.kind === "state" ? isQuickFilterValueActive(filter.state, stateFilters) : missingReference,
+      active: filter.kind === "state" ? stateFilters.includes(filter.state) : missingReference,
     }));
 
   const handleFilterChange = useCallback(
@@ -353,21 +333,23 @@ export function PricesManager({
   }, [handleOffersChanged]);
 
   const counts = data
-    ? `${plural(stats.total, "tarif", "tarifs")} · ${plural(stats.uniqueSuppliers, "fournisseur", "fournisseurs")}`
+    ? `${pluralCount(stats.total, "tarif")} · ${pluralCount(stats.uniqueSuppliers, "fournisseur")}`
     : "Chargement…";
 
   const pageMenu = (
-    <PageActionsMenu label="Ouvrir les actions des prix fournisseurs">
+    <PageActionsMenu label="Actions des prix fournisseurs" showText>
       <DropdownMenuGroup>
         <DropdownMenuLabel className="px-2 py-2 text-micro uppercase tracking-wide">Imports</DropdownMenuLabel>
         <DropdownMenuItem className="min-h-10 px-2" onSelect={() => setIsTemplateImportOpen(true)}>
           <UploadIcon aria-hidden="true" />
           Importer le modèle produits + tarifs
         </DropdownMenuItem>
-        <DropdownMenuItem className="min-h-10 px-2" onSelect={() => setIsCsvOpen(true)}>
-          <FileSpreadsheetIcon aria-hidden="true" />
-          Importer un CSV de prix
-        </DropdownMenuItem>
+        {embedded ? null : (
+          <DropdownMenuItem className="min-h-10 px-2" onSelect={() => setIsCsvOpen(true)}>
+            <FileSpreadsheetIcon aria-hidden="true" />
+            Importer un CSV de prix
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem className="min-h-10 px-2" onSelect={() => setIsBulkJsonOpen(true)}>
           <BracesIcon aria-hidden="true" />
           Mode avancé (JSON)
@@ -392,31 +374,40 @@ export function PricesManager({
   );
 
   const headerActions = (
-    <div className="flex w-full gap-2 sm:w-auto">
+    <div className="flex flex-wrap items-center gap-2">
+      {pageMenu}
+      {/* Open, the import card carries the title and its own « Fermer ». */}
+      {embedded && !isCsvOpen ? (
+        <Button variant="outline" size="md" leftIcon={<FileSpreadsheetIcon aria-hidden="true" />} onClick={() => setIsCsvOpen(true)}>
+          Importer un CSV de prix
+        </Button>
+      ) : null}
+      {/* While the import is open, its own step holds the ink. */}
       <Button
-        size="lg"
-        className="min-h-11 flex-1 sm:flex-none"
+        variant={isCsvOpen ? "outline" : "primary"}
+        size="md"
         leftIcon={<PlusIcon aria-hidden="true" />}
         onClick={openCreateForm}
       >
         Ajouter un tarif
       </Button>
-      {pageMenu}
     </div>
+  );
+
+  // Beside the affaire's own navigation, the counters fill their row: the menu stands beside the sort there.
+  const viewMenu = (
+    <TableViewMenu
+      refresh={{ label: "Actualiser les prix fournisseurs", pending: isValidating, onRefresh: () => void refresh() }}
+      density={{ value: density, onChange: setDensity }}
+      columns={{ definitions: PRICE_COLUMNS, state: priceColumns }}
+    />
   );
 
   const content = (
     <div className="space-y-4">
-      {embedded ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">{counts}</p>
-          {headerActions}
-        </div>
-      ) : null}
-
       {productId ? (
         <div role="status" aria-label="Filtre d’article" className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-border bg-surface-subtle py-1 pr-1 pl-2 text-sm">
+          <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-control border border-border bg-surface-subtle py-1 pr-1 pl-2 text-sm">
             <span className="min-w-0 truncate">
               <span className="text-muted-foreground">Article :</span>{" "}
               <span className="font-medium text-foreground">{focusedProductName ?? "chargement de l’article…"}</span>
@@ -424,7 +415,6 @@ export function PricesManager({
             <IconButton
               variant="ghost"
               size="icon-sm"
-              className="size-7 rounded-full"
               label="Retirer le filtre d’article"
               icon={<XIcon aria-hidden="true" />}
               onClick={() => updateUrl({ product_id: null, [NEW_TARIFF_PARAM]: null })}
@@ -442,22 +432,17 @@ export function PricesManager({
       {productId ? <ProductReferencePricePanel key={productId} productId={productId} offersRevision={offersRevision} /> : null}
 
       {isCsvOpen ? (
-        <section
+        <RegisterCard
+          flush
           id="price-csv-import-panel"
-          aria-labelledby="price-csv-import-title"
-          data-slot="card"
-          className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
-        >
-          <div className="flex items-start justify-between gap-4 border-b border-border px-card py-section-y">
-            <div className="min-w-0">
-              <h2 id="price-csv-import-title" className="text-base font-semibold text-foreground">
-                Importer un CSV de prix
-              </h2>
-            </div>
-            <Button variant="ghost" size="sm" leftIcon={<XIcon aria-hidden="true" />} onClick={() => setIsCsvOpen(false)}>
+          title="Importer un CSV de prix"
+          actions={
+            // The button that opened the import has left the header: the focus comes here.
+            <Button autoFocus={embedded} variant="ghost" size="sm" leftIcon={<XIcon aria-hidden="true" />} onClick={() => setIsCsvOpen(false)}>
               Fermer
             </Button>
-          </div>
+          }
+        >
           {/* Stays mounted while lookups (re)load or fail: unmounting would drop the chosen file and the import in progress. */}
           <PriceBookCsvImport
             onImported={handleImported}
@@ -466,7 +451,7 @@ export function PricesManager({
             lookupsStatus={importLookupsStatus}
             onRetryLookups={retryImportLookups}
           />
-        </section>
+        </RegisterCard>
       ) : null}
 
       {isBulkJsonOpen ? <BulkJsonPanel onCompleted={handleOffersChanged} onClose={() => setIsBulkJsonOpen(false)} /> : null}
@@ -475,11 +460,10 @@ export function PricesManager({
         !searchInput && !querySearch && !productId && !supplierId && !missingReference && !stateFilters.length && !unitFilters.length
         ? <CatalogueStart prices onTemplate={() => setIsTemplateImportOpen(true)} onCreate={openCreateForm}
             workbookHref="/dashboard/products/import-workbook" />
-        : <>
+        : <RegisterCard flush aria-label="Liste des prix fournisseurs" aria-busy={isValidating}>
       <ServerTableFilterBar
-        compact
         searchValue={searchInput}
-        searchPlaceholder="Rechercher un fournisseur, un article ou une référence fournisseur…"
+        searchPlaceholder="Fournisseur, article ou référence…"
         filterState={filterState}
         filters={priceFilters}
         sortOptions={PRICES_SORT_OPTIONS}
@@ -489,6 +473,7 @@ export function PricesManager({
         totalInHeader
         resultCountLabel="tarifs"
         isPending={isValidating || searchInput !== querySearch}
+        viewMenu={embedded ? viewMenu : undefined}
         onSearchChange={setSearchInput}
         onFilterChange={handleFilterChange}
         onSortChange={(key, nextDirection) =>
@@ -500,46 +485,15 @@ export function PricesManager({
         }}
       />
 
-      <section
-        aria-label="Liste des prix fournisseurs"
-        data-slot="card"
-        className={cn(
-          "@container min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card transition-opacity",
-          isValidating && data && "opacity-70"
-        )}
-        aria-busy={isValidating}
-      >
-        <div className="flex items-center justify-end gap-4 border-b border-border px-card py-2">
-          {totalPages > 1 ? (
-            <p className="mr-auto min-w-0 text-xs text-muted-foreground">
-              Lignes {pageStart}–{pageEnd}
-            </p>
-          ) : null}
-          <div className="flex shrink-0 items-center gap-1">
-            <TableDensityControl value={density} onChange={setDensity} />
-            <TableColumnsMenu definitions={PRICE_COLUMNS} columns={priceColumns} />
-            <IconButton
-              variant="outline"
-              size="icon-lg"
-              label={isValidating ? "Actualisation en cours" : "Actualiser les prix fournisseurs"}
-              disabled={isValidating}
-              onClick={() => void refresh()}
-              icon={
-                <RefreshCwIcon
-                  aria-hidden="true"
-                  className={cn(isValidating && "animate-spin motion-reduce:animate-none")}
-                />
-              }
-            />
-          </div>
-        </div>
-
         <QuickFilterChips
           chips={quickFilterChips}
+          trailing={embedded ? undefined : viewMenu}
           onToggle={(id, active) => {
             const filter = QUICK_FILTERS.find((candidate) => candidate.id === id);
             if (!filter) return;
-            if (filter.kind === "state") updateUrl({ state: active ? null : [filter.state] });
+            if (filter.kind === "state") {
+              updateUrl({ state: active ? stateFilters.filter((state) => state !== filter.state) : [...stateFilters, filter.state] });
+            }
             else updateUrl({ [MISSING_REFERENCE_PARAM]: active ? null : "1" });
           }}
         />
@@ -547,11 +501,12 @@ export function PricesManager({
         {loadError ? (
           <div className="p-4">
             <Alert variant="danger">
-              {loadError instanceof Error ? loadError.message : "Impossible de charger les prix fournisseur."}
+              {userErrorMessage(loadError, "Impossible de charger les prix fournisseur.")}
             </Alert>
           </div>
         ) : null}
 
+        <div className={cn("@container min-w-0 transition-opacity", isValidating && data && "opacity-70")}>
         <PricesTable
           items={items}
           isInitialLoading={isLoading && !data}
@@ -568,9 +523,11 @@ export function PricesManager({
             ),
           })}
           visibleColumns={priceColumns.visible}
+          onCreate={openCreateForm}
           onEdit={openEditForm}
           onDelete={setDeleteTarget}
         />
+        </div>
 
         {totalItems > 0 ? (
           <ListPagination
@@ -578,14 +535,14 @@ export function PricesManager({
             itemsLabel="Tarifs"
             page={page}
             totalPages={totalPages}
+            total={totalItems}
             pageSize={pageSize}
             pageSizes={PRICE_PAGE_SIZES}
             onPageChange={(nextPage) => updateUrl({ page: String(nextPage) }, { resetPage: false })}
             onPageSizeChange={(nextPageSize) => updateUrl({ size: String(nextPageSize) })}
           />
         ) : null}
-      </section>
-      </>}
+      </RegisterCard>}
 
       {isFormOpen ? (
         <SupplierOfferFormModal
@@ -632,11 +589,11 @@ export function PricesManager({
     </div>
   );
 
-  if (embedded) return content;
+  if (header) return <>{header({ counts, actions: headerActions })}{content}</>;
   return (
     <PageLayout
       tabs={<PageTabs label={TARIFS_TABS_LABEL} tabs={TARIFS_TABS} section="tarifs" />}
-      header={<PageHeader title="Prix fournisseurs" description={counts} actions={headerActions} />}
+      header={<PageHeader title="Prix fournisseurs" context={counts} actions={headerActions} />}
     >
       {content}
     </PageLayout>

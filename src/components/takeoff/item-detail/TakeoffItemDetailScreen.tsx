@@ -180,7 +180,7 @@ function EntryValueDialog({ projectId, line, initial, initialUnit, origin, dpgf,
       <DialogContent size="xl" showCloseButton={!joining}>
         <DialogHeader>
           <DialogTitle id={titleId}>Importer un relevé CAO ou BIM</DialogTitle>
-          <DialogDescription>Choisissez les lignes à joindre au dossier pour ce poste. Vous confirmerez ensuite la quantité.</DialogDescription>
+          <DialogDescription>Choisissez les lignes à joindre au dossier pour ce poste.</DialogDescription>
         </DialogHeader>
         <BimSurveyImport projectId={projectId} posteLabel={line.label} expectedUnit={line.expectedUnit} titleId={titleId}
           surveyOnly={surveyOnly} onBack={surveyOnly ? onClose : () => setImporting(false)} onBusyChange={setJoining} onImport={onImport} />
@@ -193,7 +193,7 @@ function EntryValueDialog({ projectId, line, initial, initialUnit, origin, dpgf,
         <DialogHeader>
           <DialogTitle ref={title} tabIndex={focusTitle ? -1 : undefined} className="outline-none">Saisir une quantité</DialogTitle>
           <DialogDescription>
-            « {line.label} » : la valeur saisie est écrite à part de la lecture, qui reste consultable.
+            « {line.label} »
             {dpgf ? <span className="block">Source DPGF{dpgf.reference ? ` · ${dpgf.reference}` : ""}</span> : null}
             {proposedBy ? <span className="block">{proposedBy}</span> : null}
             {origin ? <span className="block">{origin}</span> : null}

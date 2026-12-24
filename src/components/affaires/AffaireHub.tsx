@@ -10,6 +10,7 @@ import { useActionFeedback, useFeedbackRouter as useRouter } from "@/components/
 import { Activity, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { EmptyState } from "@/components/layout/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EstimateApprovalActions } from "@/components/estimates/EstimateApprovalActions";
@@ -23,6 +24,7 @@ import {
 } from "@/lib/estimates/version-variant-client";
 import type { VersionZeroDraftSummary } from "@/lib/estimates/editor-read-contracts";
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
+import { plural } from "@/lib/text/plural";
 import { useUiMode } from "@/hooks/useUiMode";
 import type {
   AffaireHubDpgfSourceResult,
@@ -49,7 +51,7 @@ import { AffaireSubmissionSummary } from "./AffaireSubmissionSummary";
 import { AffaireFlowHierarchyPanel } from "./AffaireFlowHierarchyPanel";
 import { isReadyLinkedDpgfSource } from "./AffaireFlowHierarchyPanel.model";
 import { AffaireEmptyDossierStep } from "./AffaireEmptyDossierStep";
-import { FolderInput } from "./useAffairePieceSources";
+import { DossierDeposits, FolderInput } from "./useAffairePieceSources";
 import { offerDraft } from "@/lib/affaires/dce-offer-references";
 import { DceWorkspace, type DceInput } from "./DceWorkspace";
 import { affaireManualEstimateHref } from "./useAffairePieceSources";
@@ -71,15 +73,14 @@ import {
 import { AffaireCreatedOnboardingBanner } from "./AffaireCreatedOnboardingBanner";
 import { AffaireHubActionBar, AffaireHubFirstVersionActionBar } from "./AffaireHubActionBar";
 import { DpgfSourceCard, FinancialSummaryCard, VersionTimelineCard } from "./AffaireHubSections";
-import { affaireEstimateSectionHasInk } from "./affaire-hub-ink";
 import { getAffaireDossierState, isAffaireIntakeDocumentAwaitingLaunch } from "@/lib/affaires/intake";
 import { AFFAIRE_TAKEOFF_ZONE_ID, affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
 import type { CockpitCommandPreference, CockpitIntent, CockpitSuggestion } from "@/lib/cockpit/suggestions";
 import { sortCockpitSuggestions } from "@/lib/cockpit/suggestions";
 import type { CockpitSurfaceId } from "@/lib/cockpit/suggestions";
-import { CockpitDecisionSuggestionCard } from "@/components/cockpit/CockpitDecisionSuggestionCard";
-import { CockpitCommandBar } from "@/components/cockpit/CockpitCommandBar";
+import { useCockpitActions } from "@/components/cockpit/useCockpitActions";
 import { CockpitCommandPreview } from "@/components/cockpit/CockpitCommandPreview";
 import {
   setCockpitSuggestions,
@@ -111,7 +112,6 @@ import {
 } from "./affaire-page-navigation";
 import { usePageNavigation } from "@/components/shell/page-navigation";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
-import { actionErrorMessage } from "@/lib/http/action-refusal";
 import { affairePurchasingHref, affaireShowsTakeoff } from "@/lib/affaires/sections";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import {
@@ -129,6 +129,7 @@ const AffaireDocumentsDrawer = dynamic(
 );
 
 const AffaireOverview = dynamic(() => import("./AffaireOverview").then((module) => module.AffaireOverview));
+const AffaireRemiseOrdersLink = dynamic(() => import("./AffaireJourneyPanel").then((module) => module.AffaireRemiseOrdersLink));
 
 const UnifiedImportFlow = dynamic(
   () => import("./UnifiedImportFlow").then((module) => module.UnifiedImportFlow),
@@ -522,6 +523,8 @@ export function AffaireHub({
   const briefDraft = intakeWorkspace?.briefDraft ?? null;
   const briefReview = useBriefSectionReview(viewerProfileId, summary.project.id, briefDraft, intakeWorkspace?.documents, summary.project.lotName);
   const dceInput = useRef<DceInput>(null);
+  const [registerActionsTarget, setRegisterActionsTarget] = useState<HTMLElement | null>(null);
+  const [deskReferences, setDeskReferences] = useState<number | null>(null);
   const plansSummary = dossier.plansSummary;
   const plansError = dossier.plansFromRead ? undefined : sectionErrors?.plansSummary;
   // Over a read, the suggestions follow the dossier on screen, computed as the server does.
@@ -570,6 +573,8 @@ export function AffaireHub({
     onBriefReturn: () => { setDetailsOpen(true); setActiveSection("dossier"); } });
   const { openDocuments, addDocuments } = documents;
   const [takeoffZoneFocusRequest, setTakeoffZoneFocusRequest] = useState(0);
+  // A link to the plans (`#plans`) opens the fold of « Chiffrage » that holds them.
+  const [plansRequest, setPlansRequest] = useState(0);
   // The overview's tab, in the address (`tab`) so that it can be shared and survives a reload.
   const [overviewTab, setOverviewTab] = useState(() => affaireOverviewTabFromParam(documentSearchParams.get("tab")));
   const selectOverviewTab = useCallback((tab: AffaireOverviewTab) => throughPreparationExit(notesExit.current, () => {
@@ -588,6 +593,7 @@ export function AffaireHub({
     setActiveSection(section);
     setDetailsOpen(false);
     setTakeoffZoneFocusRequest(0);
+    setPlansRequest(0);
     const url = new URL(window.location.href);
     url.searchParams.set("view", section);
     for (const key of ["intakeDocument", "intakeFilter", "briefBlock", "briefEntry", "metreOptions", "metreEtape", "launchPlanSet", "metreDetails", "tab"]) {
@@ -648,12 +654,10 @@ export function AffaireHub({
     estimating, summary.currentVersion]);
   usePageNavigation(affaireNavigation);
   const { directNavigation, directChoices, setTracking, takeoffOptionsRequested,
-    takeoffOptionsPlanSetId, showTakeoffZone, takeoffZoneOnPage, needsTakeoffContent, openTakeoffPreparation } =
+    takeoffOptionsPlanSetId, takeoffZoneOnPage, needsTakeoffContent, openTakeoffPreparation } =
     useDirectNavigation({
       projectId, activeSection, takeoffEnabled, liveDossier, isReadOnlyReview, showImportFlow, detailsOpen, takeoffDetails,
       hasContent: Boolean(takeoffContent), takeoffZone: takeoffZone ?? null, selectGuardedSection, takeoffZoneFocusRequest,
-      briefOutdated: Boolean(intakeWorkspace?.briefOutdated), hasWaitingPieces: waitingPieceNames.length > 0,
-      hasPlans: (plansSummary?.planFileCount ?? 0) > 0,
     });
   const toast = useToast();
   const { isExpert } = useUiMode();
@@ -692,7 +696,7 @@ export function AffaireHub({
       router.push(`/dashboard/estimates/${versionId}/edit`);
       router.refresh();
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : failure);
+      setActionError(userErrorMessage(error, failure, OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setPendingAction(null);
     }
@@ -714,6 +718,7 @@ export function AffaireHub({
     if (shownCreatedToastProjectIds.has(projectId)) return;
 
     shownCreatedToastProjectIds.add(projectId);
+    // The banner says itself that the affaire is created.
     if (
       shouldShowAffaireCreatedOnboardingBanner({
         showOnboardingBanner: true,
@@ -722,11 +727,12 @@ export function AffaireHub({
       })
     ) {
       setShowOnboardingBanner(true);
+      return;
     }
     toast.success({
       title: "Affaire créée !",
       description: dpgfSource
-        ? "DPGF liée — importez-la depuis l'éditeur pour pré-remplir le devis."
+        ? "DPGF liée. Importez-la depuis l’éditeur du devis."
         : undefined,
     });
   }, [justCreated, router, summary.project.id, toast, dpgfSource, intakeWorkspace]);
@@ -801,6 +807,7 @@ export function AffaireHub({
         return;
       }
       setTakeoffZoneFocusRequest(0);
+      if (hash === "#plans") setPlansRequest((request) => request + 1);
       const isDetailsLink = DETAIL_HASHES.includes(hash);
       const driveReturn = Object.hasOwn(DRIVE_OAUTH_OUTCOMES, params.get("drive") ?? "");
       const isDocumentLink = !isFreshStartState && !isDetailsLink && (driveReturn || addressOpensDocuments(url));
@@ -954,8 +961,8 @@ export function AffaireHub({
           setCockpitState(rolledBackState);
           noteCockpitPreference({ actionId: input.actionId, ...previousPreference });
           toast.error({
-            title: "Préférence cockpit non enregistrée",
-            description: actionErrorMessage(error, "Impossible de sauvegarder la préférence."),
+            title: "Préférence non enregistrée",
+            description: userErrorMessage(error, "Impossible de sauvegarder la préférence."),
           });
         }
       });
@@ -995,8 +1002,6 @@ export function AffaireHub({
     documents: intakeWorkspace.documents.filter((document) => !document.isBeingDeleted),
     briefStatus: intakeWorkspace.briefOutdated ? null : intakeWorkspace.briefDraft?.status ?? null,
   }) : null;
-  // One ink per page: the Chiffrage section's own step (the métré zone's, or « Démarrer ») quiets the version bar.
-  const sectionInk = affaireEstimateSectionHasInk({ zone: takeoffEnabled && liveDossier && showTakeoffZone ? { projectId: summary.project.id, data: takeoffZone ?? null, dossier: takeoffDossierState, receivedPlanCount, planFileCount: plansSummary?.planFileCount ?? 0, canOperate: !isReadOnlyReview } : null, versionsCount: summary.versionsCount, timelineShown: !isFreshStartState && (timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded") });
 
   const [directDpgf, setDirectDpgf] = useState(false);
   const [intakeDpgfCandidates, setIntakeDpgfCandidates] = useState<IntakeDpgfCandidate[]>([]);
@@ -1066,61 +1071,41 @@ export function AffaireHub({
       preparationIsNextStep={dominantFlowIntent === "analyze_plans"} onExecuteSuggestion={handleExecuteCockpitSuggestion}
       onImportDpgf={isReadOnlyReview || !intakeWorkspace?.canManageDocuments ? undefined : startIntakeDpgfImport} />,
   };
-  const workbenchToolbar = (
-              !showImportFlow ? (
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {summary.versionsCount === 0 ? (
-                      <AffaireHubFirstVersionActionBar projectId={summary.project.id} quiet={sectionInk} />
-                    ) : (
-                      <AffaireHubActionBar
-                        summary={summary}
-                        versionZeroSummary={versionZeroSummary}
-                        takeoffEnabled={takeoffEnabled}
-                        plansSummary={plansSummary}
-                        freshStart={isFreshStartState}
-                        pendingAction={pendingAction}
-                        onDuplicate={() => runWithFeedback(() => createVersion("duplicate", duplicateEstimateVersion, "Impossible de dupliquer la version."))}
-                        onCreateVariant={() => runWithFeedback(() => createVersion("variant", createEstimateVariant, "Impossible de créer la variante."))}
-                        onOpenTakeoffZone={revealTakeoffZone} quiet={sectionInk}
-                      />
-                    )}
-                    {commandBarSuggestions.length > 0 && (
-                      <>
-                        <div aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
-                        <CockpitDecisionSuggestionCard projectId={summary.project.id} suggestions={visibleCockpitSuggestions} />
-                        <CockpitCommandBar
-                          suggestions={commandBarSuggestions}
-                          onExecute={handleExecuteCockpitSuggestion}
-                          onToggleHidden={(actionId, isHidden) => {
-                            handleToggleCockpitPreference({ actionId, isHidden });
-                          }}
-                          onTogglePinned={(actionId, isPinned) => {
-                            handleToggleCockpitPreference({ actionId, isPinned });
-                          }}
-                        />
-                      </>
-                    )}
-                  </div>
-                  {actionError && (
-                    <Alert variant="danger">
-                      <AlertDescription className="text-danger">{actionError}</AlertDescription>
-                    </Alert>
-                  )}
-                  {previewSuggestion ? (
-                    <CockpitCommandPreview
-                      suggestion={previewSuggestion}
-                      onConfirm={() => {
-                        setPreviewSuggestion(null);
-                        commitCockpitExecution(previewSuggestion);
-                      }}
-                      onCancel={() => setPreviewSuggestion(null)}
-                    />
-                  ) : null}
-                </div>
-              ) : undefined
-
-  );
+  const cockpitActions = useCockpitActions({ projectId: summary.project.id, suggestions: visibleCockpitSuggestions, offered: commandBarSuggestions,
+    onExecute: handleExecuteCockpitSuggestion, onToggle: handleToggleCockpitPreference });
+  const estimateActions = showImportFlow || isReadOnlyReview ? undefined
+    : summary.versionsCount === 0 ? <AffaireHubFirstVersionActionBar projectId={summary.project.id} menuItems={cockpitActions.menuItems} />
+    : <AffaireHubActionBar
+      summary={summary}
+      versionZeroSummary={versionZeroSummary}
+      takeoffEnabled={takeoffEnabled}
+      plansSummary={plansSummary}
+      freshStart={isFreshStartState}
+      pendingAction={pendingAction}
+      onDuplicate={() => runWithFeedback(() => createVersion("duplicate", duplicateEstimateVersion, "Impossible de dupliquer la version."))}
+      onCreateVariant={() => runWithFeedback(() => createVersion("variant", createEstimateVariant, "Impossible de créer la variante."))}
+      onOpenTakeoffZone={revealTakeoffZone}
+      menuItems={cockpitActions.menuItems}
+    />;
+  // The estimate's first suggested steps and the outcome of its actions, over its figures; the rest is in its head's menu.
+  const estimateFollowUp = isReadOnlyReview ? null : <>
+    {actionError && (
+      <Alert variant="danger">
+        <AlertDescription className="text-danger">{actionError}</AlertDescription>
+      </Alert>
+    )}
+    {cockpitActions.strip}
+    {previewSuggestion ? (
+      <CockpitCommandPreview
+        suggestion={previewSuggestion}
+        onConfirm={() => {
+          setPreviewSuggestion(null);
+          commitCockpitExecution(previewSuggestion);
+        }}
+        onCancel={() => setPreviewSuggestion(null)}
+      />
+    ) : null}
+  </>;
   const reviewBrief = () => {
     selectSection("dossier");
     setDetailsOpen(true);
@@ -1147,6 +1132,61 @@ export function AffaireHub({
     writeRouterHistory("push", url);
     openDocuments();
   };
+
+  const zoneInEstimate = takeoffZoneOnPage && activeSection === "estimate";
+  const renderPlansCard = (zone: { saidCause: string | null } | null) => !isFreshStartState && shouldRenderPlansSection({
+    takeoffEnabled, planSetCount: plansSummary?.planSetCount, plansErrorMessage: plansError,
+  }) ? (
+    <div id="plans" className="scroll-mt-24">
+      <PlansMetresCard
+        plans={plansSummary ?? null}
+        projectId={summary.project.id}
+        errorMessage={plansError}
+        inZone={zone}
+        hideLaunchAction={shouldHideAffaireHubTakeoffLaunchAction({
+          dominantIntent: dominantFlowIntent, hasDominantClarificationSuggestion, hasDominantRevalidationSuggestion,
+        })}
+        onOpenTakeoffZone={zone ? undefined : revealTakeoffZone}
+      />
+    </div>
+  ) : null;
+  const takeoffZoneCard = (
+    <DirectChoices.Provider value={directChoices}>
+      <AffaireTakeoffZone
+        onTrackingChange={setTracking}
+        key={takeoffOptionsRequested ? takeoffOptionsPlanSetId ?? "options" : "status"}
+        projectId={summary.project.id}
+        initialData={takeoffZone}
+        dossier={takeoffDossierState}
+        receivedPlanCount={receivedPlanCount}
+        planFileCount={plansSummary?.planFileCount ?? 0}
+        canOperate={!isReadOnlyReview}
+        currentVersion={summary.currentVersion
+          ? { id: summary.currentVersion.id, status: summary.currentVersion.status, versionNumber: summary.currentVersion.versionNumber }
+          : null}
+        availableVersions={projectVersions}
+        plansContext={plansSummary ?? null}
+        initialOptionsOpen={takeoffOptionsRequested}
+        initialPlanSetId={takeoffOptionsPlanSetId}
+        briefDraft={briefDraft}
+        briefOutdated={intakeWorkspace?.briefOutdated}
+        viewerProfileId={viewerProfileId}
+        reviewedBriefSections={briefReview.reviewedSections}
+        onOpenOptions={openTakeoffPreparation}
+        onOptionsClose={() => selectSection("takeoff")}
+        onFollowLaunch={() => router.replace(affaireTakeoffZoneHref(summary.project.id))}
+        onRegisterPreparationExit={registerPreparationExit}
+        onReviewBrief={reviewBrief}
+        onOpenDocuments={openDocuments}
+        waitingPieces={waitingPieceNames}
+        onAddDocuments={addDocuments}
+        onChanged={() => { router.refresh(); void dossier.reload(); }}
+        condensed={zoneInEstimate}
+        revealRequest={takeoffZoneFocusRequest + plansRequest}
+        renderPlans={zoneInEstimate && !plansError ? renderPlansCard : undefined}
+      />
+    </DirectChoices.Provider>
+  );
 
   return (
     <div className="affaire-workbench" onClickCapture={(event) => {
@@ -1182,6 +1222,7 @@ export function AffaireHub({
         throughPreparationExit(exit, () => {
           setDetailsOpen(true);
           setActiveSection(affaireSectionFromLocation(url.searchParams, url.hash));
+          if (url.hash === "#plans") setPlansRequest((request) => request + 1);
           if (exit && url.href !== window.location.href) writeRouterHistory("push", url);
           requestAnimationFrame(() => document.getElementById(url.hash.slice(1))?.scrollIntoView({ block: "start" }));
         });
@@ -1196,8 +1237,9 @@ export function AffaireHub({
         projectId={summary.project.id}
         section={activeSection}
         navigation={affaireNavigation}
+        actions={activeSection === "estimate" ? estimateActions
+          : activeSection === "register" && !isFreshStartState && !showImportFlow ? <div ref={setRegisterActionsTarget} className="contents" /> : undefined}
         values={projectDetailsValues}
-        stage={stageUnread ? undefined : journey.stages.find((stage) => stage.key === journey.current)?.label}
         currentVersion={summary.currentVersion ?? null}
         readOnlyReview={isReadOnlyReview}
         canEditFiche={summary.project.canEditFiche}
@@ -1225,11 +1267,23 @@ export function AffaireHub({
         ? <AffaireDirectionAlertsLine alerts={directionSignals?.alerts ?? []} href={`/dashboard/affaires/${summary.project.id}?view=overview`}
           onOpen={openDirectionAlerts} /> : null}
 
-      {shouldShowAffaireCreatedOnboardingBanner({
-        showOnboardingBanner,
-        intakeWorkspace,
-        dpgfSource,
-      }) && (
+      {/* One banner at a time: the error first, then what the import did, then the welcome. */}
+      {dossierError && !showImportFlow ? (
+        // A hub that does not read its dossier on its own gets it from the page.
+        <DossierUnreadAlert reason={dossierError} onRetry={liveDossier ? dossier.reloadDocuments : async () => { window.location.reload(); return true; }} />
+      ) : importResult ? (
+        <Alert variant="success" className="mb-4 animate-fade-in" action={
+          <Button variant="ghost" size="icon-xs" aria-label="Fermer le résumé d’import" onClick={() => setImportResult(null)}>
+            <XIcon aria-hidden="true" />
+          </Button>
+        }>
+          <AlertTitle className="text-foreground">Import terminé</AlertTitle>
+          <AlertDescription>
+            {plural(importResult.stats.insertedRows, "ligne insérée", "lignes insérées")}
+            {importResult.stats.skippedRows > 0 ? ` · ${plural(importResult.stats.skippedRows, "ignorée")}` : null}
+          </AlertDescription>
+        </Alert>
+      ) : shouldShowAffaireCreatedOnboardingBanner({ showOnboardingBanner, intakeWorkspace, dpgfSource }) ? (
         <AffaireCreatedOnboardingBanner
           manualEstimateHref={
             summary.currentVersion?.status === "draft"
@@ -1247,54 +1301,25 @@ export function AffaireHub({
             openImportFlow();
           }}
         />
-      )}
-
-      {importResult && (
-        <Alert variant="success" className="mb-4 animate-fade-in">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <AlertTitle className="text-foreground">Import terminé</AlertTitle>
-              <AlertDescription className="mt-1 text-xs">
-                {importResult.stats.insertedRows} ligne
-                {importResult.stats.insertedRows > 1 ? "s" : ""} insérée
-                {importResult.stats.insertedRows > 1 ? "s" : ""}
-                {importResult.stats.skippedRows > 0 && (
-                  <>
-                    {" — "}
-                    {importResult.stats.skippedRows} ignorée
-                    {importResult.stats.skippedRows > 1 ? "s" : ""}
-                  </>
-                )}
-              </AlertDescription>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Fermer le résumé d’import"
-              onClick={() => setImportResult(null)}
-            >
-              <XIcon aria-hidden="true" />
-            </Button>
-          </div>
-        </Alert>
-      )}
-
-      {dossierError && !showImportFlow && (
-        // A hub that does not read its dossier on its own gets it from the page.
-        <DossierUnreadAlert reason={dossierError} onRetry={liveDossier ? dossier.reloadDocuments : async () => { window.location.reload(); return true; }} />
-      )}
-      <IntakeUploadFeedback feedback={uploadFeedback} />
+      ) : null}
+      {/* The dossier's own list says each file being added. */}
+      {sharedDossier && !showImportFlow && activeSection === "dossier" && !detailsOpen ? null : <IntakeUploadFeedback feedback={uploadFeedback} />}
       <FolderInput.Provider value={canUseDeposits && isFreshStartState
         ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data) } : null}>
+      {/* A dossier with pieces: its desk offers the folder, the ZIP and the references (DceWorkspace, `quiet`). */}
+      <DossierDeposits.Provider value={canUseDeposits && !isFreshStartState ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data),
+        referencesVersion: deskReferences, openReferences: () => dceInput.current?.openReferences() } : null}>
       <AffaireWorkbench>
         {directNavigation}
         {canUseDeposits && !showImportFlow &&
           (activeSection === "overview" || activeSection === "dossier") &&
           <DceWorkspace version={isReadOnlyReview ? undefined : offerDraft(documentSearchParams, summary.currentVersion)}
+            // The link of a printed estimate leads to its references: their button then stays in view.
+            quiet={Boolean(sharedDossier) && !documentSearchParams.has("references")} onReferences={setDeskReferences}
             projectName={summary.project.name}
             inputRef={dceInput} integrated={isFreshStartState} key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
             view={activeSection} navigate={selectGuardedSection} emptyStep={emptyStep} deferPreview={!addressRead} />}
-        {(summary.project.canEditFiche ?? !isReadOnlyReview) && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
+        {(summary.project.canEditFiche ?? !isReadOnlyReview) && <div ref={setProjectEditorTarget} className="mb-4" hidden={!editingProject} />}
         {!showImportFlow && briefDraft?.status === "confirme" && !intakeWorkspace?.briefOutdated && briefDraft.decisionReview &&
           <DecisionGuidance review={briefDraft.decisionReview} section={activeSection} />}
         {!showImportFlow && activeSection === "submission" && <AffaireSubmissionSummary projectId={summary.project.id}
@@ -1308,11 +1333,9 @@ export function AffaireHub({
             {takeoffEnabled ? "Chargement des métrés…" : "Les métrés sont indisponibles pour cette affaire."}
           </p>
         ) : null}
-        {!showImportFlow && ((isFreshStartState && activeSection === "register") || ((isFreshStartState || !summary.currentVersion) && activeSection === "submission")) ? <section className="affaire-workbench-intro" aria-label={activeSection === "register" ? "Suivi du dossier" : "Préparation de la remise"}>
-          {/* « Points à traiter » is the page's title already: read out here, not shown twice. */}
-          <h2 className={activeSection === "register" ? "sr-only" : undefined}>{activeSection === "register" ? "Points à traiter" : "Préparer la remise"}</h2>
-          <p>{activeSection === "register" ? "Ajoutez les pièces et précisez le périmètre du dossier pour organiser les points à suivre." : "Le devis n’est pas encore chiffré. Préparez le dossier et ses lignes avant la validation et l’envoi."}</p>
-          <Button className="mt-6" variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>
+        {!showImportFlow && ((isFreshStartState && activeSection === "register") || ((isFreshStartState || !summary.currentVersion) && activeSection === "submission")) ? <section aria-label={activeSection === "register" ? "Suivi du dossier" : "Préparation de la remise"}>
+          <EmptyState variant="card" headingLevel={2} title={activeSection === "register" ? "Aucun point à traiter" : "Aucun devis à remettre"}
+            action={<Button variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>} />
         </section> : null}
         {((briefDraft && !sharedDossier) || isFreshStartState || detailsOpen) && intakeAnalysis}
         {!showImportFlow && !isFreshStartState && !dossierError ? <div hidden={activeSection !== "dossier" || detailsOpen}>
@@ -1362,43 +1385,8 @@ export function AffaireHub({
         />
       ) : (
         <>
-          {takeoffZoneOnPage ? (
-            <div className="mb-4">
-              <DirectChoices.Provider value={directChoices}>
-                <AffaireTakeoffZone
-                  onTrackingChange={setTracking}
-                  key={takeoffOptionsRequested ? takeoffOptionsPlanSetId ?? "options" : "status"}
-                  projectId={summary.project.id}
-                  initialData={takeoffZone}
-                  dossier={takeoffDossierState}
-                  receivedPlanCount={receivedPlanCount}
-                  planFileCount={plansSummary?.planFileCount ?? 0}
-                  canOperate={!isReadOnlyReview}
-                  currentVersion={summary.currentVersion
-                    ? { id: summary.currentVersion.id, status: summary.currentVersion.status, versionNumber: summary.currentVersion.versionNumber }
-                    : null}
-                  availableVersions={projectVersions}
-                  plansContext={plansSummary ?? null}
-                  initialOptionsOpen={takeoffOptionsRequested}
-                  initialPlanSetId={takeoffOptionsPlanSetId}
-                  briefDraft={briefDraft}
-                  briefOutdated={intakeWorkspace?.briefOutdated}
-                  viewerProfileId={viewerProfileId}
-                  reviewedBriefSections={briefReview.reviewedSections}
-                  onOpenOptions={openTakeoffPreparation}
-                  onOptionsClose={() => selectSection("takeoff")}
-                  onFollowLaunch={() => router.replace(affaireTakeoffZoneHref(summary.project.id))}
-                  onRegisterPreparationExit={registerPreparationExit}
-                  onReviewBrief={reviewBrief}
-                  onOpenDocuments={openDocuments}
-                  waitingPieces={waitingPieceNames}
-                  onAddDocuments={addDocuments}
-                  onChanged={() => { router.refresh(); void dossier.reload(); }}
-                />
-              </DirectChoices.Provider>
-            </div>
-          ) : null}
-          <div hidden={isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission"}>
+          {zoneInEstimate || !takeoffZoneOnPage ? null : <div className="mb-4">{takeoffZoneCard}</div>}
+          <div className={activeSection === "dossier" && canUseDeposits ? undefined : "mb-4"} hidden={isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission"}>
           {!canUseDeposits && emptyStep}
           {journeyRequested ? <div hidden={isFreshStartState && activeSection !== "overview"}>
             <AffaireOverview {...journeyProps} section={!isFreshStartState && activeSection === "submission" ? "submission" : "overview"} tab={overviewTab} onTabChange={selectOverviewTab} onSelectSection={selectGuardedSection}
@@ -1417,7 +1405,7 @@ export function AffaireHub({
 
           </div>
 
-          <div className="space-y-6">
+          <div className="flex flex-col gap-4">
             <div className="contents">
               {/* An empty dossier's upload (its messages, its missing pieces) shows wherever its step does. */}
               {isFreshStartState && intakeWorkspace !== undefined && (
@@ -1458,19 +1446,34 @@ export function AffaireHub({
                   />
                 </div>
               )}
-              <div hidden={activeSection !== "estimate"} className="space-y-6">
-              {!isReadOnlyReview ? workbenchToolbar : null}
+              <div hidden={activeSection !== "estimate"} className="flex flex-col gap-4">
+              {estimateFollowUp}
               {!isFreshStartState ? (
                 <FinancialSummaryCard
                   summary={summary}
+                  missingPrices={journey.missingPrices}
                   canEditMargin={
                     !isReadOnlyReview && summary.currentVersion?.status === "draft"
                   }
                 />
               ) : null}
+              {!isFreshStartState && <>
+                <AffaireHubPanelPending state={timelinePanel.state} onRetry={timelinePanel.retry}
+                  loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" />
+                {(timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded") && <VersionTimelineCard
+                  timeline={timelinePanel.state.status === "loaded" ? timelinePanel.state.data : timeline}
+                  projectId={summary.project.id}
+                  currentVersionId={currentVersionId}
+                  acceptedVersionId={acceptedVersionId}
+                  errorMessage={timelinePanel.state.status === "loaded" ? undefined : sectionErrors?.timeline}
+                />}
+              </>}
+              {zoneInEstimate ? takeoffZoneCard : null}
+              {activeSection === "estimate" && (!zoneInEstimate || plansError) ? renderPlansCard(null) : null}
               {!isFreshStartState && isExpert && (
                 <MarginAnalysisWidget
                   data={marginAnalysis ?? null}
+                  missingPrices={journey.missingPrices}
                   errorMessage={sectionErrors?.marginAnalysis}
                 />
               )}
@@ -1489,30 +1492,15 @@ export function AffaireHub({
                   }
                 />
               )}
-              {!isFreshStartState && <>
-                <AffaireHubPanelPending state={timelinePanel.state} onRetry={timelinePanel.retry}
-                  loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" />
-                {(timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded") && <VersionTimelineCard
-                  timeline={timelinePanel.state.status === "loaded" ? timelinePanel.state.data : timeline}
-                  projectId={summary.project.id}
-                  currentVersionId={currentVersionId}
-                  acceptedVersionId={acceptedVersionId}
-                  errorMessage={timelinePanel.state.status === "loaded" ? undefined : sectionErrors?.timeline}
-                />}
-              </>}
             </div>
 
             </div>
             {!isFreshStartState ? <div className="contents">
               {/* Register: moved to sidebar (Recommendation #3) */}
               <div id="register" className="scroll-mt-24" hidden={activeSection !== "register"}>
-                {journey.draftChecks.length > 0 && <p className="mb-2 text-sm text-muted-foreground">
-                  Les blocages du registre concernent les décisions du dossier.{" "}
-                  <Button variant="link" size="sm" onClick={() => selectSection("submission")}>
-                    Voir les contrôles du devis
-                  </Button>
-                </p>}
                 <AffaireRegisterCard
+                  actionsTarget={activeSection === "register" ? registerActionsTarget : null}
+                  onOpenChecks={journey.draftChecks.length > 0 ? () => selectSection("submission") : undefined}
                   onAddDocuments={canUseDeposits ? addDocuments : undefined}
                   onOpenDocuments={openDocuments}
                   briefContext={{ documents: intakeWorkspace?.documents, assumptions: briefDraft?.assumptions,
@@ -1554,39 +1542,18 @@ export function AffaireHub({
                 </div>
               ) : null}
               {summary.currentVersion && approvalJournal ? (
-                <div hidden={activeSection !== "submission"} className="mt-6"><EstimateApprovalDecisionJournalCard
+                <div hidden={activeSection !== "submission"}><EstimateApprovalDecisionJournalCard
                   versionId={summary.currentVersion.id}
                   initialJournal={approvalJournal}
                 /></div>
               ) : null}
-              {/* Plans: moved up in sidebar (Recommendation #23) */}
-              {shouldRenderPlansSection({
-                takeoffEnabled,
-                planSetCount: plansSummary?.planSetCount,
-                plansErrorMessage: plansError,
-              }) ? (
-                <div id="plans" className="scroll-mt-24" hidden={activeSection !== "estimate"}>
-                  <PlansMetresCard
-                    onView={activeSection === "estimate"}
-                    plans={plansSummary ?? null}
-                    projectId={summary.project.id}
-                    errorMessage={plansError}
-                    hideLaunchAction={
-                      shouldHideAffaireHubTakeoffLaunchAction({
-                        dominantIntent: dominantFlowIntent,
-                        hasDominantClarificationSuggestion,
-                        hasDominantRevalidationSuggestion,
-                      })
-                    }
-                    onOpenTakeoffZone={revealTakeoffZone}
-                  />
-                </div>
-              ) : null}
+              {activeSection === "submission" ? <AffaireRemiseOrdersLink {...journeyProps} /> : null}
             </div> : null}
           </div>
         </>
       )}
       </AffaireWorkbench>
+      </DossierDeposits.Provider>
       </FolderInput.Provider>
 
       {documents.requested && intakeWorkspace ? (

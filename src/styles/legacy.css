@@ -41,16 +41,8 @@ body {
 /* Card styles */
 .dashboard-card {
   background: var(--surface);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-card);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-card);
-  transition: box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease;
-}
-
-.dashboard-card:hover {
-  box-shadow: var(--shadow-card-hover);
-  border-color: color-mix(in oklab, var(--primary) 20%, transparent);
-  transform: translateY(-1px);
 }
 
 /* Table styles */
@@ -61,8 +53,9 @@ body {
 }
 
 /*
- * Every table of the application reads as a sheet of cells, as the lines of a material request do: one row per
- * record, grid lines between the columns, a quiet header in the words' own case, and a tint under the pointer.
+ * The tables a page is read in: the register table of the kit (registers.css), for the ones that keep their own class.
+ * A header in small mono capitals, one row per record under a hairline, no line between the columns, a tint under the
+ * pointer. The cells typed in as a sheet have their own rules (sheet-cells.css), a printed document those of its paper.
  */
 .data-table {
   width: 100%;
@@ -70,78 +63,51 @@ body {
   border-spacing: 0;
 }
 
-.data-table thead th {
-  background: var(--surface-subtle);
-  border-bottom: 1px solid var(--border);
-  padding: var(--space-2) var(--density-cell-px);
-  text-align: left;
-  font-size: var(--font-size-2xs);
-  font-weight: 500;
+.data-table thead th,
+.sheet-table thead th {
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-medium);
+  /* Over a table's own classes: every header is read in the same capitals. */
+  letter-spacing: var(--tracking-widest) !important;
+  text-transform: uppercase !important;
   color: var(--muted-foreground);
 }
 
-.data-table thead th:first-child {
-  border-top-left-radius: var(--radius-control);
-}
-
-.data-table thead th:last-child {
-  border-top-right-radius: var(--radius-control);
+.data-table thead th {
+  block-size: 2.25rem;
+  padding: 0 var(--density-cell-px);
+  text-align: left;
 }
 
 .data-table tbody td,
 .data-table tbody th {
-  /* A row of 36 px with its line of text, as a sheet is read and typed in at a desk, in every density. */
-  padding: var(--space-2) var(--density-cell-px);
-  border-bottom: 1px solid var(--border);
+  block-size: var(--register-row-synthese);
+  padding: var(--space-1) var(--density-cell-px);
+  border-top: 1px solid var(--border-subtle);
   font-size: var(--font-size-sm);
-  color: var(--slate-700);
+  color: var(--foreground);
 }
 
-/* The grid lines: every cell but the first of its row is bounded on its left. */
-.data-table thead th + th,
-.data-table tbody td + td,
-.data-table tbody th + td,
-.data-table tbody td + th {
-  border-left: 1px solid var(--border);
+/* The outer columns line up with the inset of the card the table sits in. */
+.data-table tr > :is(th, td):first-child {
+  padding-inline-start: var(--inset-card);
 }
 
-.data-table tbody tr:last-child td,
-.data-table tbody tr:last-child th {
-  border-bottom: none;
+.data-table tr > :is(th, td):last-child {
+  padding-inline-end: var(--inset-card);
 }
 
-.data-table tbody tr {
-  transition: background-color 0.15s ease;
-}
-
-.data-table tbody tr:hover {
-  background: color-mix(in srgb, var(--surface-subtle) 60%, transparent);
-}
-
-/*
- * The same sheet of cells for a table that keeps its own sizes and paddings (`sheet-table`, beside its own classes):
- * grid lines between the columns, a quiet header in the words' own case, and a tint under the pointer. A printed
- * document (an estimate, a purchase order) is not such a table: it keeps the layout of its paper.
- */
-.sheet-table tr > * + * {
-  border-left: 1px solid var(--border);
-}
-
-.sheet-table thead th {
-  background-color: var(--surface-subtle);
-  color: var(--muted-foreground);
-  font-weight: 500;
-  /* Over a table's own classes: a header is read in its words' own case everywhere. */
-  text-transform: none !important;
-  letter-spacing: normal !important;
-}
-
+.data-table tbody tr,
 .sheet-table tbody tr {
-  transition: background-color 0.15s ease;
+  transition: background-color 120ms ease;
 }
 
-.sheet-table tbody tr:hover {
-  background: color-mix(in srgb, var(--surface-subtle) 60%, transparent);
+@media (hover: hover) {
+  .data-table tbody tr:hover,
+  .sheet-table tbody tr:hover {
+    background: var(--surface-subtle);
+  }
 }
 
 /* Form input styles */
@@ -176,13 +142,6 @@ body {
 
 .form-input::placeholder {
   color: var(--slate-400);
-}
-
-.form-input--sm {
-  height: 40px;
-  padding: 0 var(--space-4);
-  font-size: var(--font-size-xs);
-  border-radius: var(--radius-control);
 }
 
 .form-select {
@@ -239,8 +198,6 @@ body {
 
 .btn-primary:hover:not(:disabled) {
   background: var(--action-primary-hover);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
 }
 
 .btn-secondary {
@@ -282,56 +239,34 @@ body {
   border-radius: var(--radius-control);
 }
 
-.btn-lg {
-  height: 52px;
-  padding: 0 var(--space-8);
-  font-size: var(--font-size-md);
-  border-radius: var(--radius-card);
-}
-
-/* Status badge styles */
+/* Status tag of the screens that still write their class by hand: the `Badge` of the kit, same box and same tints. */
 .status-badge {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-4);
-  font-size: var(--font-size-2xs);
-  font-weight: 600;
-  border-radius: var(--radius-card);
+  block-size: 1.5rem;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-tag);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
 }
 
-.status-badge::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-}
-
-.status-draft {
-  background: var(--slate-100);
-  color: var(--slate-600);
-}
-
-.status-draft::before {
-  background: var(--slate-400);
+.status-draft,
+.status-archived {
+  background: var(--muted);
+  color: var(--foreground-secondary);
 }
 
 .status-sent {
   background: var(--info-light);
-  color: var(--info);
+  color: var(--brand-blue);
 }
 
-.status-sent::before {
-  background: var(--info);
-}
-
-.status-confirmed {
+.status-confirmed,
+.status-accepted,
+.status-received {
   background: var(--success-light);
   color: var(--success);
-}
-
-.status-confirmed::before {
-  background: var(--success);
 }
 
 .status-warning {
@@ -339,44 +274,9 @@ body {
   color: var(--warning);
 }
 
-.status-warning::before {
-  background: var(--warning);
-}
-
-.status-accepted {
-  background: var(--success-light);
-  color: var(--success);
-}
-
-.status-accepted::before {
-  background: var(--success);
-}
-
-.status-received {
-  background: var(--violet-subtle);
-  color: var(--violet);
-}
-
-.status-received::before {
-  background: var(--violet);
-}
-
 .status-canceled {
-  background: var(--error-light);
-  color: var(--error);
-}
-
-.status-canceled::before {
-  background: var(--error);
-}
-
-.status-archived {
-  background: var(--slate-100);
-  color: var(--slate-500);
-}
-
-.status-archived::before {
-  background: var(--slate-400);
+  background: var(--danger-subtle);
+  color: var(--danger);
 }
 
 /* Page header styles */
@@ -688,75 +588,100 @@ body {
    Table Filter Bar Component
    ======================================== */
 
-/* Container */
+/* One row above its table: the search, the filters, the sort, then the count at its end (FilterRow). It has no box of its
+   own and wraps when the page is narrow. Every control in it is as tall as --filter-control. */
+:root {
+  --filter-control: 2.25rem;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --filter-control: 2.75rem;
+  }
+}
+
 .table-filter-bar {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  box-shadow: var(--shadow-card);
-  margin-bottom: var(--space-6);
-}
-
-/* Primary Row: Search + Sort */
-.table-filter-bar__primary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
-  padding: var(--inset-section-y) var(--inset-card);
-  border-bottom: 1px solid transparent;
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
-  transition: border-color 0.2s ease;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
 }
 
-.table-filter-bar--has-filters .table-filter-bar__primary {
-  border-bottom-color: var(--slate-100);
+/* As a row of the card that holds the table: the card's inset and a hairline instead of a margin. First in the card, it
+   takes the place of the card's own top inset. */
+:is([data-slot="register-card"], [data-slot="card"]) > .table-filter-bar {
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+[data-slot="register-card"]:has(> .table-filter-bar:first-child) {
+  padding-top: 0 !important;
+}
+
+/* The kit's fields and a labelled checkbox, placed straight in the row. */
+.table-filter-bar > [data-slot="native-select-wrapper"] {
+  flex: 0 1 12rem;
+}
+
+.table-filter-bar > input {
+  flex: 1 1 16rem;
+  max-inline-size: 32rem;
+}
+
+.table-filter-bar > input,
+.table-filter-bar > [data-slot="native-select-wrapper"] > select {
+  min-block-size: var(--filter-control);
+}
+
+.table-filter-bar > label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--filter-control);
+  font-size: var(--font-size-xs);
+  color: var(--foreground-secondary);
 }
 
 /* Search Container */
 .table-filter-bar__search {
-  flex: 1;
+  flex: 1 1 16rem;
+  max-inline-size: 32rem;
   position: relative;
   display: flex;
   align-items: center;
-  background: var(--slate-50);
-  border: 1px solid var(--slate-200);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  padding-left: var(--space-1);
-  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, border-left-width 0.15s ease;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .table-filter-bar__search:hover {
-  border-color: var(--slate-300);
+  border-color: var(--border-strong);
 }
 
 .table-filter-bar__search:focus-within {
-  background: var(--surface);
-  border-color: var(--brand-accent);
+  border-color: var(--ring);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 10%, transparent);
-  border-left-width: 4px;
 }
 
 .table-filter-bar__search-icon {
   flex-shrink: 0;
-  width: 44px;
-  height: 44px;
+  inline-size: 2.5rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--slate-400);
-  transition: color 0.2s ease;
-}
-
-.table-filter-bar__search:focus-within .table-filter-bar__search-icon {
-  color: var(--brand-accent);
+  color: var(--subtle-foreground);
 }
 
 .table-filter-bar__search-input {
   flex: 1;
-  height: 52px;
+  height: calc(var(--filter-control) - 2 * var(--border-width-thin));
+  min-width: 0;
   border: none;
   background: transparent;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-xs);
   color: var(--foreground);
   padding-right: var(--space-4);
 }
@@ -766,8 +691,12 @@ body {
 }
 
 .table-filter-bar__search-input::placeholder {
-  color: var(--slate-400);
-  font-style: italic;
+  color: var(--muted-foreground);
+}
+
+/* What is typed stops before « Effacer la recherche ». */
+.table-filter-bar__search-input:not(:placeholder-shown) {
+  padding-right: var(--space-12);
 }
 
 .table-filter-bar__search-clear {
@@ -798,8 +727,6 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--inset-section-y) var(--inset-card);
-  background: var(--slate-50);
   position: relative;
   z-index: var(--z-sticky);
 }
@@ -809,35 +736,44 @@ body {
   position: relative;
 }
 
-/* Individual Filter Pill */
-.filter-pill {
+/* A filter and the sort: the outlined control of the kit; ink on sand when it narrows the table. */
+.filter-pill,
+.sort-button {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: 36px;
+  height: var(--filter-control);
   padding: 0 var(--space-4);
   background: var(--surface);
-  border: 1px solid var(--slate-200);
-  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
   font-size: var(--font-size-xs);
   font-weight: 500;
-  color: var(--slate-600);
+  color: var(--foreground-secondary);
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 150ms ease, border-color 150ms ease;
   white-space: nowrap;
 }
 
-.filter-pill:hover {
-  background: var(--slate-50);
-  border-color: var(--slate-300);
+.filter-pill:hover,
+.sort-button:hover {
+  background: var(--surface-subtle);
+  border-color: var(--border-strong);
 }
 
-.filter-pill--active {
-  background: color-mix(in oklab, var(--primary) 5%, transparent);
-  border-color: var(--brand-blue);
-  color: var(--brand-blue);
-  padding-left: var(--space-4);
-  border-left-width: 3px;
+.filter-pill--active,
+.filter-pill--active:hover {
+  background: var(--secondary);
+  border-color: var(--border-chosen);
+  color: var(--foreground);
+}
+
+@media (pointer: coarse) {
+  .table-filter-bar__search-clear {
+    right: 0;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
 }
 
 .filter-pill__icon {
@@ -851,17 +787,10 @@ body {
 }
 
 .filter-pill__count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 var(--space-1);
-  background: var(--brand-accent);
-  color: var(--on-dark);
-  font-size: var(--font-size-micro);
-  font-weight: 600;
-  border-radius: var(--radius-control);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
 }
 
 .filter-pill__chevron {
@@ -880,34 +809,6 @@ body {
   flex-shrink: 0;
 }
 
-.sort-button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 44px;
-  padding: 0 var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--slate-200);
-  border-radius: var(--radius-control);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  color: var(--slate-600);
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
-  white-space: nowrap;
-}
-
-.sort-button:hover {
-  background: var(--slate-50);
-  border-color: var(--slate-300);
-}
-
-.sort-button__label {
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .sort-button__arrow {
   transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -923,106 +824,31 @@ body {
 /* Result Count Bar */
 .table-filter-bar__status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  padding: var(--space-2) var(--inset-card);
-  background: var(--slate-50);
-  border-top: 1px solid var(--slate-100);
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  gap: var(--space-2);
+  margin-inline-start: auto;
   font-size: var(--font-size-xs);
-  color: var(--slate-500);
+  color: var(--muted-foreground);
 }
 
 .table-filter-bar__count strong {
-  color: var(--slate-700);
+  color: var(--foreground);
   font-weight: 600;
 }
 
-.table-filter-bar__clear {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border: none;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--brand-blue);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.table-filter-bar__clear:hover {
-  background: color-mix(in oklab, var(--primary) 5%, transparent);
-}
-
-.table-filter-bar__clear-count {
-  color: var(--slate-500);
-  font-weight: 400;
-}
-
-/* Compact catalogue variant: keep search and filtering ahead of secondary context. */
-.table-filter-bar--compact {
-  margin-bottom: var(--space-4);
-  box-shadow: none;
-}
-
-.table-filter-bar--compact .table-filter-bar__primary {
-  padding: var(--space-2) var(--inset-card);
-}
-
-.table-filter-bar--compact .table-filter-bar__search-icon {
-  width: 40px;
-  height: 40px;
-}
-
-.table-filter-bar--compact .table-filter-bar__search-input {
-  height: 44px;
-}
-
-.table-filter-bar--compact .table-filter-bar__filters {
-  gap: var(--space-2);
-  padding: var(--space-2) var(--inset-card);
-}
-
-.table-filter-bar--compact .table-filter-bar__status {
-  padding: var(--space-2) var(--inset-card);
-}
-
-.data-table[data-density] thead th {
-  padding: var(--space-2) var(--space-4);
-}
-
+/* A table with a density choice (Produits, Prix fournisseurs): its comfortable rows start at the top of the line. */
 .data-table[data-density] tbody td {
-  padding: var(--space-2) var(--space-4);
+  padding-block: var(--space-2);
   vertical-align: top;
 }
 
-/* Compact rows of a data table with a density choice (Produits, Prix fournisseurs): one line per row, centred on the
-   row's action button. */
+/* Its compact rows: one line per row, centred on the row's action button. */
 .data-table[data-density="compact"] tbody td {
   padding-block: var(--space-1);
   vertical-align: middle;
 }
 
-@media (max-width: 640px) {
-  .data-table[data-density] thead th,
-  .data-table[data-density] tbody td {
-    padding-inline: var(--space-2);
-  }
-}
-
-@media (min-width: 641px) and (max-width: 768px) {
-  .table-filter-bar--compact .table-filter-bar__primary {
-    flex-direction: row;
-  }
-
-  .table-filter-bar--compact .sort-control,
-  .table-filter-bar--compact .sort-button {
-    width: auto;
-  }
-}
 
 @keyframes slide-center-to-left {
   from {
@@ -1212,54 +1038,14 @@ body {
 
 /* Responsive */
 @media (max-width: 768px) {
-  .table-filter-bar__primary {
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-
   .table-filter-bar__search {
-    width: 100%;
-  }
-
-  .sort-control {
-    width: 100%;
-  }
-
-  .sort-button {
-    width: 100%;
-    justify-content: center;
-  }
-
-  .table-filter-bar__filters {
-    flex-wrap: wrap;
-    overflow-x: visible;
-    padding-bottom: var(--space-4);
-    scrollbar-width: none;
-  }
-
-  @supports not (scrollbar-width: none) {
-    .table-filter-bar__filters::-webkit-scrollbar {
-      display: none;
-    }
-  }
-
-  .filter-pill-container {
-    flex-shrink: 0;
-  }
-
-  .filter-pill {
-    height: 44px;
+    flex-basis: 100%;
+    max-inline-size: none;
   }
 
   .expand-button {
     width: 44px;
     height: 44px;
-  }
-
-  .table-filter-bar__status {
-    flex-direction: column;
-    gap: var(--space-2);
-    text-align: center;
   }
 }
 
@@ -1333,13 +1119,6 @@ button, a, [role="button"] {
   align-items: center;
   gap: var(--space-2);
   margin-bottom: 0;
-}
-
-@media (max-width: 768px) {
-  .expand-button {
-    width: 44px;
-    height: 44px;
-  }
 }
 
 } /* @layer legacy */

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { useUserContext } from "@/lib/auth/user-context";
 import { loadActionClient, SESSION_CHANGED } from "@/lib/supabase/action-client";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 export function OrderValidation({ orderId, revision }: { orderId: string; revision: number }) {
@@ -35,7 +36,7 @@ export function OrderValidation({ orderId, revision }: { orderId: string; revisi
     });
   }
   return <div>
-    <Button type="button" size="lg" loading={pending} disabled={pending} onClick={validate}>Valider en interne</Button>
-    {message && <p role="alert" className="mt-2 text-sm text-danger">{message}</p>}
+    <Button type="button" loading={pending} disabled={pending} onClick={validate}>Valider en interne</Button>
+    {message && <Alert variant="danger" className="mt-2">{message}</Alert>}
   </div>;
 }

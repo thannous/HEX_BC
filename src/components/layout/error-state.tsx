@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { reportError } from "@/lib/observability/error-reporter";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +20,7 @@ type ErrorStateProps = {
   className?: string;
 };
 
+/** What failed and how to get out of it, on the page's own left edge: a title, one sentence, « Réessayer » and a way back. */
 export function ErrorState({
   title,
   description = "Vérifiez votre connexion, puis réessayez. Si le problème persiste, contactez votre administrateur.",
@@ -37,33 +38,35 @@ export function ErrorState({
     <section
       role="alert"
       data-slot="card" className={cn(
-        "mx-auto flex max-w-xl flex-col items-center rounded-card border border-border bg-surface px-card py-12 text-center shadow-card",
+        "flex flex-wrap items-start gap-x-4 gap-y-4 rounded-card border border-border bg-surface px-card py-8",
         className
       )}
     >
-      <div className="flex size-12 items-center justify-center rounded-full bg-danger-subtle text-danger">
-        <AlertTriangle aria-hidden="true" className="size-6" />
-      </div>
-      <Heading className="mt-4 text-xl font-semibold text-foreground">{title}</Heading>
-      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
-      {digest ? (
-        <p className="mt-4 font-mono text-micro text-subtle-foreground">Référence : {digest}</p>
-      ) : null}
-      <div className="mt-6 flex flex-wrap justify-center gap-2">
-        {onRetry ? (
-          <button type="button" onClick={onRetry} className={buttonVariants({ variant: "primary", size: "lg" })}>
-            <RotateCcw aria-hidden="true" />
-            Réessayer
-          </button>
-        ) : null}
-        {homeHref ? reloadHome ? (
-          <a href={homeHref} className={buttonVariants({ variant: "outline", size: "lg" })}>
-            {homeLabel}
-          </a>
-        ) : (
-          <Link href={homeHref} className={buttonVariants({ variant: "outline", size: "lg" })}>
-            {homeLabel}
-          </Link>
+      <AlertTriangle aria-hidden="true" className="mt-1 size-5 shrink-0 text-danger" />
+      {/* The actions stand at the end of the row, or under the text on a narrow screen. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0 flex-1 basis-80">
+          <Heading className="text-lg font-semibold text-foreground">{title}</Heading>
+          <p className="mt-1 max-w-prose text-sm text-muted-foreground">{description}</p>
+          {digest ? (
+            <p className="mt-2 font-mono text-micro text-subtle-foreground">Référence : {digest}</p>
+          ) : null}
+        </div>
+        {onRetry || homeHref ? (
+          <div className="flex flex-wrap gap-2">
+            {onRetry ? (
+              <Button onClick={onRetry} leftIcon={<RotateCcw aria-hidden="true" />}>Réessayer</Button>
+            ) : null}
+            {homeHref ? reloadHome ? (
+              <a href={homeHref} className={buttonVariants({ variant: "outline" })}>
+                {homeLabel}
+              </a>
+            ) : (
+              <Link href={homeHref} className={buttonVariants({ variant: "outline" })}>
+                {homeLabel}
+              </Link>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </section>
@@ -98,8 +101,6 @@ export function RouteError({
   }, [error, source]);
 
   return (
-    <div className="py-8">
-      <ErrorState title={title} onRetry={retry} homeHref={homeHref} reloadHome={reloadHome} digest={error.digest} />
-    </div>
+    <ErrorState title={title} onRetry={retry} homeHref={homeHref} reloadHome={reloadHome} digest={error.digest} />
   );
 }

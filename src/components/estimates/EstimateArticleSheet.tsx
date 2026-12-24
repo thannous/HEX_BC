@@ -22,8 +22,10 @@ import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggest
 import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-price";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { ReferencePriceWarning } from "./editor/ReferenceQuantity";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatCurrency } from "@/lib/money";
 import type { SupportedEstimateCurrency } from "@/lib/money";
+import { displayUnit } from "@/lib/units/display";
 
 type EstimateArticleSheetMode = "view" | "associate";
 
@@ -69,7 +71,7 @@ function ProductDetails({ product, familyName }: { product: CatalogueItem; famil
   ].filter((entry): entry is [string, string] => entry[1] !== null);
 
   return (
-    <div className="space-y-6 px-4 pb-6">
+    <div className="space-y-4 px-4 pb-6">
       <div className="rounded-control border border-border bg-surface-subtle p-4">
         <p className="font-medium text-foreground">{product.designation}</p>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -142,11 +144,7 @@ export function EstimateArticleSheet({
       })
       .catch((loadError) => {
         if (abortController.signal.aborted) return;
-        setError(
-          loadError instanceof Error
-            ? loadError.message
-            : "Impossible de charger la fiche article.",
-        );
+        setError(userErrorMessage(loadError, "Impossible de charger la fiche article."));
       })
       .finally(() => {
         if (!abortController.signal.aborted) setIsLoading(false);
@@ -172,11 +170,7 @@ export function EstimateArticleSheet({
         })
         .catch((loadError) => {
           if (abortController.signal.aborted) return;
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : "Impossible de rechercher les articles.",
-          );
+          setError(userErrorMessage(loadError, "Impossible de rechercher les articles."));
         })
         .finally(() => {
           if (!abortController.signal.aborted) setIsLoading(false);
@@ -194,7 +188,7 @@ export function EstimateArticleSheet({
     () =>
       mode === "view"
         ? `Article associé à la ligne « ${lineTitle} ».`
-        : "Recherchez un article du catalogue. Sa désignation et son prix deviennent l’instantané de la ligne.",
+        : "La désignation et le prix sont copiés sur la ligne ; ils ne suivront pas le catalogue.",
     [lineTitle, mode],
   );
 
@@ -276,7 +270,7 @@ export function EstimateArticleSheet({
                           <>
                             {formatCurrency(linePrice.priceCents, currency)}
                             {/* 2.9: the unit of the price (per metre, or per bar for a line in bars). */}
-                            {linePrice.unit ? ` / ${linePrice.unit}` : null}
+                            {linePrice.unit ? ` / ${displayUnit(linePrice.unit)}` : null}
                           </>
                         )}
                       </span>

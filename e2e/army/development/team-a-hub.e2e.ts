@@ -32,8 +32,8 @@ function getTeamARegisterSection(ui: NativeUi) {
 // The study panel (status, hero and dominant action) is folded under the steps « Du plan au prix ».
 async function openTeamAStudyPanel(ui: NativeUi) {
  await expect(ui.getByRole("region", { name: "Du plan au prix" })).toBeVisible();
- const studyPanel = ui.locator("details").filter({ has: ui.getByText("Choisir la base du devis et les métrés", { exact: true }) });
- await studyPanel.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
+ const studyPanel = ui.locator('[data-slot="disclosure"]').filter({ has: ui.getByRole("button", { name: "Base du devis et métrés", exact: true }) });
+ await studyPanel.getByRole("button", { name: "Base du devis et métrés", exact: true }).click();
  await expect(studyPanel.getByRole("region", { name: "Base du devis", exact: true })).toBeVisible();
  return studyPanel;
 }
@@ -70,13 +70,14 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
     // The overview now shows the actual assumption in the points list and the plan action in the study tools.
     const points = page.getByRole("region", { name: "Points à traiter", exact: true });
     await expect(points.getByText("Prix fournisseurs à confirmer après la première passe de chiffrage.", { exact: true })).toBeVisible();
-    await expect(points.getByText("À trancher", { exact: true })).toBeVisible();
+    // It is to decide, like every point of the list; only a blocking one is marked.
+    await expect(points.getByText("Bloquant", { exact: true })).toHaveCount(0);
     await expect(studyPanel.getByRole("button", { name: "Voir l’état du métré", exact: true })).toBeVisible();
     // The contextual actions of the affaire are offered in « Chiffrage ».
     await page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
       .getByRole("link", { name: "Chiffrage", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "Traiter 1 hypothèse ouverte" }),
+      page.getByRole("button", { name: "Traiter 1 point ouvert" }),
     ).toBeVisible();
     const registerSection = await openTeamARegisterSection(page);
     await expect(
@@ -87,7 +88,7 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
     ).toBeVisible();
     await expect(page.getByText("Nadia Martin")).toHaveCount(0);
     await expect(page.getByText("Affaire test")).toHaveCount(0);
-    await registerSection.getByRole("button", { name: "Bloquants 0", exact: true }).click();
+    await registerSection.getByRole("button", { name: "Bloquants", exact: true }).click();
     await expect(registerSection.getByText("Aucun point ne correspond à ces filtres.", { exact: true })).toBeVisible();
     await registerSection.getByRole("button", { name: "Tous", exact: true }).click();
     await expect(registerSection.getByText("Prix fournisseurs à confirmer après la première passe de chiffrage.", { exact: true }).first()).toBeVisible();

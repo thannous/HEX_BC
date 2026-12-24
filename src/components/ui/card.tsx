@@ -3,7 +3,7 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 type CardProps = React.ComponentProps<"div"> & {
-  /** Lifts on hover; reserve for cards that are entirely clickable. */
+  /** Its edge answers the pointer; reserve for cards that are entirely clickable. */
   interactive?: boolean
 }
 
@@ -12,9 +12,9 @@ function Card({ className, interactive = false, ...props }: CardProps) {
     <div
       data-slot="card"
       className={cn(
-        "min-w-0 rounded-card border border-border bg-surface text-foreground shadow-card",
+        "min-w-0 rounded-card border border-border bg-surface text-foreground",
         interactive &&
-          "transition-[box-shadow,border-color,transform] duration-200 hover:-translate-y-px hover:border-primary/20 hover:shadow-card-hover motion-reduce:hover:translate-y-0",
+          "transition-colors duration-150 hover:border-border-strong",
         className
       )}
       {...props}
@@ -64,7 +64,7 @@ function CardTitle({
   return (
     <Heading
       data-slot="card-title"
-      className={cn("font-semibold text-foreground", className)}
+      className={cn("text-lg leading-snug font-semibold text-foreground", className)}
       {...props}
     />
   )

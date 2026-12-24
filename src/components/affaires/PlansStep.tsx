@@ -6,6 +6,8 @@ import {
   PlanFileUploadZone,
   type PlanFileUploadSummary,
 } from "@/components/takeoff/PlanFileUploadZone";
+import { formatFileSize } from "@/lib/file-validation";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   createPlanSet,
   fetchPlanFiles,
@@ -23,18 +25,18 @@ import {
 } from "@/lib/takeoff/default-import-plan-set";
 import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
-import { CheckIcon, CircleCheckBigIcon, FileIcon } from "lucide-react";
+import { LoadingState } from "@/components/layout/loading-state";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert } from "@/components/ui/alert";
+import { RegisterCard } from "@/components/ui/register-card";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
-import { cn } from "@/lib/utils";
+import { plural } from "@/lib/text/plural";
 
 type PlansStepProps = {
   projectId: string;
   versionId: string;
   onSkip: () => void;
   onContinue: () => void;
-  showSuccessBanner?: boolean;
   /**
    * Whether the automatic start is active (both cut-offs), as the affaire's page read it; null when unknown. Before, the
    * step launches on the draft the import created and the plan set that received the files; once active, every analysis
@@ -54,20 +56,17 @@ function PlansStepTakeoffLaunch({ projectId, versionId, planSet, planFileCount, 
   const [open, setOpen] = useState(false);
   const [launched, setLaunched] = useState(false);
   return (
-    <div className="rounded-control border border-primary/20 bg-primary/5 px-4 py-4">
-      <p className="text-xs font-medium text-foreground-secondary">{launched ? "Demande d’analyse créée" : "Préparer le métré"}</p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        {planSet.name} · {planFileCount} fichier{planFileCount > 1 ? "s" : ""}.{" "}
-        {launched ? "Suivez le traitement puis vérifiez les résultats." : "Confirmez les pièces, le périmètre et les conventions avant de lancer une analyse."}
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <p className="text-sm text-muted-foreground">
+        {launched ? <span className="font-medium text-foreground">Demande d’analyse créée.</span>
+          : "Rien n’est lancé avant votre confirmation."}
       </p>
       {launched ? (
-        <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-2")}>
+        <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={buttonVariants({ variant: "outline" })}>
           Suivre l&apos;avancement
         </Link>
       ) : (
-        <button type="button" className={cn(buttonVariants({ variant: "primary", size: "sm" }), "mt-2")} onClick={() => setOpen(true)}>
-          Préparer le métré
-        </button>
+        <Button type="button" variant="outline" onClick={() => setOpen(true)}>Préparer le métré</Button>
       )}
       <LaunchMetreDialog open={open} onOpenChange={setOpen} projectId={projectId}
         currentVersion={{ id: versionId, status: "draft", versionNumber: 0 }}
@@ -81,12 +80,6 @@ function PlansStepTakeoffLaunch({ projectId, versionId, planSet, planFileCount, 
   );
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} o`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
-}
-
 function sumFileSizes(fileSizes: number[]) {
   return fileSizes.reduce((total, size) => total + size, 0);
 }
@@ -96,7 +89,6 @@ export function PlansStep({
   versionId,
   onSkip,
   onContinue,
-  showSuccessBanner = false,
   takeoffLaunchActive = null,
 }: PlansStepProps) {
   const [planSet, setPlanSet] = useState<PlanSetListItem | null>(null);
@@ -154,11 +146,7 @@ export function PlansStep({
       };
     } catch (error) {
       if (generation !== preparationGenerationRef.current) return;
-      setPrepareError(
-        error instanceof Error
-          ? error.message
-          : "Impossible de préparer le jeu de plans."
-      );
+      setPrepareError(userErrorMessage(error, "Impossible de préparer le jeu de plans."));
     } finally {
       if (generation === preparationGenerationRef.current) {
         setIsPreparing(false);
@@ -198,7 +186,7 @@ export function PlansStep({
         );
       }
       setUploadSummaryWarning(
-        "Le compteur affiche une estimation locale. Vérifiez les fichiers depuis la section Plans de votre affaire."
+        "Nombre de fichiers estimé. Vérifiez-le dans Plans."
       );
     }
   }, [planSet]);
@@ -227,115 +215,45 @@ export function PlansStep({
 
   return (
     <section aria-label="Ajouter les plans (optionnel)">
-      {showSuccessBanner && (
-        <div className="mb-4 flex items-center gap-2 rounded-control border border-success-border bg-success-subtle px-4 py-4" role="status">
-          <CircleCheckBigIcon aria-hidden="true" className="shrink-0 text-success" size={20} />
-          <span className="text-sm font-medium text-success">Chiffrage créé avec succès</span>
-        </div>
-      )}
-
-      <div className="rounded-card border border-primary/20 bg-primary/5 px-6 py-4">
-        <div className="flex items-start gap-4">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-primary/10">
-            <FileIcon aria-hidden="true" stroke="var(--brand-blue)" strokeWidth="1.5" size={20} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2
-                ref={headingRef}
-                tabIndex={-1}
-                className="text-sm font-semibold text-foreground outline-none"
-              >
-                Ajouter les plans
-              </h2>
-
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Les plans du dossier restent disponibles. Vous pouvez ajouter d’autres PDF ici ou depuis l’affaire.
-            </p>
-          </div>
-        </div>
-      </div>
+      <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-foreground outline-none">Ajouter les plans</h2>
 
       {prepareError && (
-        <Alert variant="danger" className="mt-4">
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-danger">
-            <span>{prepareError}</span>
-            <Button
-              variant="link"
-              size="sm"
-              className="text-danger"
-              onClick={() => void loadOrCreateDefaultPlanSet()}
-            >
-              Réessayer
-            </Button>
-          </AlertDescription>
+        <Alert variant="danger" className="mt-4"
+          action={<Button variant="outline" size="sm" onClick={() => void loadOrCreateDefaultPlanSet()}>Réessayer</Button>}>
+          {prepareError}
         </Alert>
       )}
 
       {isPreparing && !prepareError && (
-        <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card mt-4 p-card">
-          <div className="flex items-center gap-4">
-            <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-primary" />
-            <span className="text-sm text-muted-foreground">
-              On prépare tout pour vos plans…
-            </span>
-          </div>
-        </div>
+        <LoadingState className="mt-4" label="Préparation du jeu de plans…" />
       )}
 
       {planSet && !prepareError && (
-        <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card mt-4 p-card">
-          <p className="mb-4 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Vos plans
-          </p>
-          <p className="text-sm font-semibold text-foreground">{planSet.name}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Les plans seront accessibles depuis votre affaire.
-          </p>
-
-          <div className="mt-6">
-            <PlanFileUploadZone
-              setId={planSet.id}
-              onUploadsComplete={(summary) => void refreshUploadSummary(summary)}
-              onUploadActivityChange={setIsUploadActive}
-            />
-          </div>
+        <RegisterCard className="mt-4" headingLevel={3} title={planSet.name}
+          fact={plural(planSet.file_count + uploadedCount, "fichier")}>
+          <PlanFileUploadZone
+            setId={planSet.id}
+            onUploadsComplete={(summary) => void refreshUploadSummary(summary)}
+            onUploadActivityChange={setIsUploadActive}
+          />
 
           {isUploadActive && (
             <p className="mt-4 text-xs text-muted-foreground">
-              Upload en cours... terminez l&apos;envoi avant de quitter cette étape.
+              Envoi en cours. Restez sur cette page.
             </p>
           )}
 
           {(uploadedCount > 0 || uploadedSizeBytes > 0) && isUploadActive && (
             <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
               <span>
-                {uploadedCount} {uploadedCount > 1 ? "fichiers uploades" : "fichier uploade"} —{" "}
-                {formatBytes(uploadedSizeBytes)}
+                {plural(uploadedCount, "fichier envoyé", "fichiers envoyés")} · {formatFileSize(uploadedSizeBytes)}
               </span>
             </p>
           )}
 
           {!isUploadActive && uploadedCount > 0 && (
             <div className="mt-4 space-y-4">
-              <div className="flex items-center gap-2 rounded-control border border-success-border bg-success-subtle px-4 py-4">
-                <CheckIcon strokeWidth="2.5" className="shrink-0 text-success" aria-hidden="true" size={14} />
-                <span className="text-xs font-medium text-success">
-                  {uploadedCount} {uploadedCount > 1 ? "fichiers uploades" : "fichier uploade"} — {formatBytes(uploadedSizeBytes)}
-                </span>
-              </div>
-
-              {planSet && (
-                <div className="rounded-control border border-border bg-surface-subtle px-4 py-4">
-                  <p className="text-xs font-medium text-foreground-secondary">
-                    Jeu de plans : <span className="font-semibold">{planSet.name}</span>
-                    <span className="ml-2 text-muted-foreground">
-                      ({planSet.file_count + uploadedCount} {(planSet.file_count + uploadedCount) > 1 ? "fichiers" : "fichier"})
-                    </span>
-                  </p>
-                </div>
-              )}
+              <Alert variant="success">{plural(uploadedCount, "fichier envoyé", "fichiers envoyés")} · {formatFileSize(uploadedSizeBytes)}</Alert>
 
               {takeoffLaunchActive === false && planSet && launchRecommendation ? (
                 <PlansStepTakeoffLaunch projectId={projectId} versionId={versionId} planSet={planSet}
@@ -344,17 +262,8 @@ export function PlansStep({
               ) : (
               /* Once the automatic start is active, the takeoff has one place on the affaire, its zone: this step leads
                  there and launches nothing. */
-              <div className="rounded-control border border-primary/20 bg-primary/5 px-4 py-4">
-                <p className="text-xs font-medium text-foreground-secondary">
-                  Prochaine étape suggérée
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  L’état du métré de l’affaire dit où en est l’analyse de ces plans et ouvre ses options.
-                </p>
-                <Link
-                  href={affaireTakeoffZoneHref(projectId)}
-                  className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-2")}
-                >
+              <div className="flex justify-end">
+                <Link href={affaireTakeoffZoneHref(projectId)} className={buttonVariants({ variant: "outline" })}>
                   Voir l’état du métré
                 </Link>
               </div>
@@ -365,13 +274,13 @@ export function PlansStep({
           {uploadSummaryWarning && (
             <p className="mt-4 text-xs text-warning">{uploadSummaryWarning}</p>
           )}
-        </div>
+        </RegisterCard>
       )}
 
-      <div className="mt-6 flex items-center justify-between">
+      <div className="mt-4 flex items-center justify-between">
         <button
           type="button"
-          className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
+          className={buttonVariants({ variant: "outline" })}
           onClick={handleSkip}
           disabled={isUploadActive}
         >
@@ -379,7 +288,7 @@ export function PlansStep({
         </button>
         <button
           type="button"
-          className={buttonVariants({ variant: "primary", size: "lg" })}
+          className={buttonVariants({ variant: "primary" })}
           onClick={handleFinish}
           disabled={isPreparing || isUploadActive}
         >

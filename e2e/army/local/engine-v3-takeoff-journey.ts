@@ -49,7 +49,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
         return preparation;
       };
       // Les options du métré restent accessibles sur une v3, avant toute ligne de devis, depuis la zone du métré.
-      await app.open(`/dashboard/affaires/${anchor.projectId}?view=estimate`);
+      await app.open(`/dashboard/affaires/${anchor.projectId}?view=estimate#metre`);
       const zone = takeoffZone({ screen });
       await expect(zone).toBeVisible({ timeout: 60_000 });
       const prepare = zone.getByRole("button", "Options du métré", { exact: true });
@@ -70,7 +70,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
       // The prerequisite uses the API; reload the hub to read its committed line count.
       await browser.reload();
       await waitForHydration(browser);
-      await expect(screen.getByRole("heading", "Plans, preuves & exceptions", { exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect(screen.getByRole("heading", "Plans et métrés", { exact: true })).toBeVisible({ timeout: 60_000 });
       await openTakeoffPreparation({ ...ui, army });
       dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [plan.file_name] });
       await expectLaunchWithoutVersion(dialog);

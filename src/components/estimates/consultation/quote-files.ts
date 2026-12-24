@@ -31,7 +31,7 @@ export async function digest(blob: Blob) {
 export async function describeQuote(file: File): Promise<QuoteFile> {
   const format = /\.xlsx$/i.test(file.name) ? "xlsx" : /\.pdf$/i.test(file.name) ? "pdf" : null;
   if (!format || !file.size || file.size > (format === "pdf" ? 10 : 5) * 1024 ** 2)
-    throw new Error("Choisissez un PDF de 10 Mio maximum ou un fichier Excel .xlsx de 5 Mio maximum.");
+    throw new Error("PDF de 10 Mo ou Excel .xlsx de 5 Mo au plus.");
   const signature = new Uint8Array(await file.slice(0, 5).arrayBuffer());
   const expected = format === "pdf" ? [37, 80, 68, 70, 45] : [80, 75, 3, 4];
   if (!expected.every((byte, i) => signature[i] === byte))

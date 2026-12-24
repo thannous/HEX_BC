@@ -6,6 +6,7 @@ import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { countOwnedReviewEvents, readOwnedDecisions, readOwnedEntries, readOwnedRows, seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
 import { map, pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
+import { openAffaireReview } from "./plan-sheet-actions";
 import { fictionalSendPlanPdf, openPosteDetails, seedItemSendAffaire, seedUnansweredPlanRevision } from "./poste-send-support";
 
 // Lot 5, the detail of an item on its plan, opened from the table of items, on the owned stack: an affaire whose plan
@@ -64,7 +65,13 @@ describe("Détail du poste", () => {
       where item_id = '${seeded.items[pipe]}';`);
     expect(currentPair).toBe(`${laterName}|${later.jobId}|${published.jobId}`);
     const table = screen.getByRole("table", "Postes du métré", { exact: true });
-    const post = (name: string) => table.getByRole("link", name, { exact: true });
+    const post = (name: string) => table.getByRole("link", `Détail de « ${name} » sur le plan`, { exact: true });
+    /** The line's proof in the affaire's review, from the line's detail (left open by an earlier visit or opened now). */
+    const openProof = async (name: string) => {
+      const toggle = table.getByRole("button", `Détail du poste « ${name} »`, { exact: true });
+      if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+      return table.getByRole("link", "Ouvrir dans la revue de l’affaire", { exact: true });
+    };
     const planLabel = `${PIPE_SHEET.name} · page ${PIPE_SHEET.page}`;
     const geometry = ui.locator(`${map} [data-focus]`);
     const back = screen.getByRole("link", "Revenir aux postes", { exact: true });
@@ -73,7 +80,7 @@ describe("Détail du poste", () => {
     await app.open(`${pathname}?posteSection=Plomberie&posteLimit=25`);
     await expect(table).toBeVisible();
 
-    await post(pipe).press("Enter");
+    await (await openProof(pipe)).press("Enter");
     await expect(screen.getByLabel(planLabel, { exact: true })).toBeVisible();
     await expect(screen.getByLabel(`${laterName} · page ${PIPE_SHEET.page}`, { exact: true })).toHaveCount(0);
     await expect(geometry).toHaveCount(1);
@@ -87,7 +94,7 @@ describe("Détail du poste", () => {
     await expect(ui.locator(`[data-testid="poste-${seeded.items[pipe]}"]`)).toHaveAttribute("aria-current", "true");
     expect(await query()).toMatchObject({ posteFocus: seeded.items[pipe], posteSection: "Plomberie", posteLimit: "25" });
 
-    await post(unlocated).click();
+    await (await openProof(unlocated)).click();
     await expect(screen.getByLabel(planLabel, { exact: true })).toBeVisible();
     await expect(screen.getByText("Aucun emplacement repéré pour ce poste sur cette feuille.", { exact: true })).toBeVisible();
     await expect(geometry).toHaveCount(0);
@@ -109,7 +116,7 @@ describe("Détail du poste", () => {
     await screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Métrés", { exact: true }).press("Enter");
     await expect(post(notFound)).toBeFocused();
 
-    await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+    await openAffaireReview(screen);
     const choices = screen.getByRole("table", "Quantités par lot et poste", { exact: true }).getByRole("row", /Deux feuilles témoins/);
     // At 1280 px the sheets' column folds: the row's « Vue du plan » names them, then the workshop's tabs choose one.
     const planView = choices.getByRole("button", "Vue du plan", { exact: true });
@@ -423,7 +430,7 @@ describe("Détail du poste", () => {
       entry = await enterQuantity();
       await entry.getByLabel("Source de la quantité", { exact: true }).selectOption({ value: "site_survey" });
       await expect(entry.getByLabel("Note (facultative)", { exact: true })).toBeVisible();
-      await expect(entry.getByText(/La même note est écrite sur chaque poste/)).toHaveCount(0);
+      await expect(entry.getByText(/Cette note sera écrite sur chaque poste/)).toHaveCount(0);
       const saveEntry = entry.getByRole("button", "Enregistrer", { exact: true });
       await expect(saveEntry).toBeEnabled();
       expect(await countOwnedReviewEvents(seeded.projectId)).toBe(eventsBeforeEntry);
@@ -447,7 +454,7 @@ describe("Détail du poste", () => {
 update public.takeoff_jobs set status = 'applied' where id = '${sent.jobId}'; commit;`);
       await app.open(`/dashboard/affaires/${sent.projectId}/takeoff?postePlan=${sent.planId}`);
       await detailLink("Lavabo envoyé").click();
-      await expect(ui.locator('[data-testid="poste-detail-sent"]')).toContainText("Ce plan est envoyé au devis");
+      await expect(ui.locator('[data-testid="poste-detail-sent"]')).toContainText("Plan envoyé au devis");
       await expect(evidence.getByRole("group", "Décider du poste", { exact: true })).toHaveCount(0);
       await expect(evidence.getByRole("textbox", "Quantité retenue", { exact: true })).toHaveCount(0);
       await expect(evidence).toContainText("Aucune décision ne s’applique à ce poste : plan déjà envoyé au devis.");

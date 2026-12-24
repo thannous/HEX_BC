@@ -878,7 +878,7 @@ export function useEstimateEditorSyncController({
 
   const handleBlockedNavigation = useCallback(() => {
     reportError(
-      "La sauvegarde n’a pas abouti. Vos modifications sont conservées sur cette page. Réessayez la sauvegarde avant de quitter."
+      "L’enregistrement n’a pas abouti. Vos modifications sont conservées sur cette page. Enregistrez de nouveau avant de quitter."
     );
   }, [reportError]);
 

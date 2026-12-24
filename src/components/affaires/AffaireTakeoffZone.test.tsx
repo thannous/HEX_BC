@@ -64,11 +64,11 @@ function ZoneWithNavigation(props: Omit<ComponentProps<typeof AffaireTakeoffZone
   return <AffaireTakeoffZone {...props} initialOptionsOpen={open} onOpenOptions={() => setOpen(true)} onOptionsClose={() => setOpen(false)} />;
 }
 
-function show(data: AffaireTakeoffZoneData, canOperate = true, onChanged = vi.fn()) {
+function show(data: AffaireTakeoffZoneData, canOperate = true, onChanged = vi.fn(), condensed = false) {
   render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
     <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate={canOperate}
       currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
-      onAddDocuments={vi.fn()} onChanged={onChanged} />
+      onAddDocuments={vi.fn()} onChanged={onChanged} condensed={condensed} />
   </SWRConfig>);
   return { onChanged };
 }
@@ -173,7 +173,7 @@ describe("AffaireTakeoffZone", () => {
     const launch = await openPreparation(user);
     const resume = await launch.findByRole("button", { name: "Reprendre avec ma clé API" });
     expect(launch.getByRole("heading", { name: "Reprendre la demande existante" })).toBeVisible();
-    expect(launch.getByText(/Si son périmètre a déjà été fixé/)).toBeVisible();
+    expect(launch.getByText(/Si son périmètre est déjà fixé, la demande le garde/)).toBeVisible();
     expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: { kind: "save_only", reason:
       "La clé API OpenAI du payeur a été remplacée ou retirée. Reprenez avec votre propre connexion.",
       waiting: { label: "En attente", itemList: false, reason: null } } }));
@@ -334,8 +334,18 @@ describe("AffaireTakeoffZone", () => {
     // Named in the zone, readable without a press (round 4 of the redesign's review: it hid behind « 1 pièce »).
     expect(within(screen.getByRole("list", { name: "Pièces non lues" })).getByText(/CCTP scanné\.pdf \(sans texte lisible/)).toBeVisible();
     // Each line names only the pieces it counts something of.
-    expect(screen.getByText(/Passages chiffrés du CCTP non transmis au lecteur de plans.* : CCTP lot 9\.pdf \(3\)\./)).toBeInTheDocument();
-    expect(screen.getByText(/Pages du CCTP dont le texte n’a pas été lu en entier.* : CCTP lot 11\.pdf \(4\)\./)).toBeInTheDocument();
+    expect(screen.getByText(/Passages chiffrés du CCTP non transmis au lecteur de plans, gardés pour la comparaison : CCTP lot 9\.pdf \(3\)\./)).toBeInTheDocument();
+    expect(screen.getByText(/Pages du CCTP lues en partie, non transmises au lecteur de plans : CCTP lot 11\.pdf \(4\)\./)).toBeInTheDocument();
+  });
+
+  it("says on the one line of « Chiffrage » that passages of the CCTP were withheld, their piece under the fold", async () => {
+    const data = blocked({ coverage: { plansRetained: 1, plansOmitted: [], referencesOmitted: [],
+      referencesWithheld: [{ name: "CCTP lot 9.pdf", passages: 3 }] } });
+    read.mockResolvedValue({ ok: true, data });
+    show(data, true, vi.fn(), true);
+    expect(screen.getByText(/passages chiffrés du CCTP non transmis$/)).toBeVisible();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Détails et actions du métré" }));
+    expect(screen.getByText(/gardés pour la comparaison : CCTP lot 9\.pdf \(3\)\./)).toBeVisible();
   });
 
   // A reading of eleven plans: its state once (the badge), what to do once, one muted line of facts, one review in ink
@@ -356,13 +366,52 @@ describe("AffaireTakeoffZone", () => {
     expect(within(zone).getByText(`11 plans · ${formatAffaireTakeoffZoneDate("2026-12-07T22:53:00.000Z")}`)).toBeVisible();
     expect(within(zone).getAllByRole("link", { name: /^Revoir/ }).map((link) => [link.textContent, link.getAttribute("href")]))
       .toEqual([["Revoir le dernier plan lu", "/review/job-11"]]);
-    const disclosure = within(zone).getByText("Revoir un plan").closest("summary")!;
-    expect(disclosure).toHaveTextContent("Revoir un plan (11)");
+    const disclosure = within(zone).getByRole("button", { name: "Revoir un plan 11" });
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
     await userEvent.setup().click(disclosure);
     const plans = within(zone).getByRole("list", { name: "Plans de l’analyse" });
     expect(within(plans).getAllByRole("link").map((link) => link.textContent)).toEqual(["Plan RDC.pdf",
       ...Array.from({ length: 10 }, (_, index) => `Plan ${index + 2}`)]);
     expect(within(plans).getByRole("link", { name: "Plan 5" })).toHaveAttribute("href", "/review/job-5");
+  });
+
+  // « Chiffrage »: the estimate comes first, so the zone is one line; what it does stays under its fold.
+  it("condenses to one line that says a failure's cause once, and keeps every action under one fold", async () => {
+    const cause = "Aucun résultat exploitable n’a été enregistré.";
+    const job = { id: "job-1", name: "Plan RDC.pdf", status: "action_required" as const, statusLabel: "Échec", failure: cause,
+      reviewHref: null, createdAt: "2026-12-07T20:00:00.000Z", finishedAt: "2026-12-07T22:10:00.000Z" };
+    const data = { ...blocked({ state: "closed", reason: null, outcome: "failure", action: "none", closedAt: "2026-12-07T22:53:00.000Z",
+      units: { expected: 1, succeeded: 0, failed: 1, canceled: 0 }, jobs: [job], completionEventId: "event-1" }),
+    latestReview: { ...job, id: "job-0", status: "completed" as const, reviewHref: "/review/job-0" },
+    dossierChangedSinceAnalysis: { added: [{ id: "piece-1", name: "Plan ajouté.pdf" }], replaced: [], removed: [] },
+    latestEnd: { eventId: "event-1", outcome: "failure" as const, finishedAt: "2026-12-07T22:53:00.000Z", reason: cause } };
+    read.mockImplementation(async () => ({ ok: true, data }));
+    const user = userEvent.setup();
+    const zone = (revealRequest: number) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+      <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate
+        currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
+        onAddDocuments={vi.fn()} onChanged={vi.fn()} condensed revealRequest={revealRequest}
+        renderPlans={(inZone) => <p>{inZone?.saidCause?.includes(cause) ? "Plans, cause déjà dite" : "Plans seuls"}</p>} />
+    </SWRConfig>;
+    const { rerender } = render(zone(0));
+    const region = screen.getByRole("region", { name: "Métré de l’affaire" });
+    expect(within(region).getByText("Échoué")).toBeVisible();
+    expect(within(region).getAllByText(new RegExp(cause))).toHaveLength(1);
+    expect(within(region).getByText("Dossier modifié depuis l’analyse")).toBeVisible();
+    expect(within(region).getByRole("link", { name: "Ouvrir le métré" })).toHaveAttribute("href", `/dashboard/affaires/${projectId}/takeoff`);
+    expect(within(region).queryByRole("button", { name: "Options du métré" })).not.toBeInTheDocument();
+    const fold = within(region).getByRole("button", { name: "Détails et actions du métré" });
+    await user.click(fold);
+    expect(within(region).getByRole("link", { name: "Revoir l’analyse précédente" })).toBeVisible();
+    expect(within(region).getByRole("button", { name: "Options du métré" })).toBeVisible();
+    expect(within(region).getByRole("link", { name: "Consultations fournisseurs" })).toBeVisible();
+    expect(within(region).getByText("Ajoutés : Plan ajouté.pdf")).toBeVisible();
+    expect(within(region).getByText("Plans, cause déjà dite")).toBeVisible();
+    // A link to the zone opens a fold the member had closed.
+    await user.click(fold);
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    rerender(zone(1));
+    expect(fold).toHaveAttribute("aria-expanded", "true");
   });
 
   it("opens the options in the mode the zone decided, and offers a reader neither gesture nor options", async () => {
@@ -681,13 +730,13 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["Options du métré", "Relancer depuis les options"])("stays on the run if %s cannot refresh, then opens on retry", async (name) => {
+  it("stays on the run if the options cannot refresh, then opens on retry", async () => {
     showAs(OPERATOR, { ...running(), dossierChangedSinceAnalysis: {
       added: [{ id: "n02", name: "N02.pdf" }], removed: [], replaced: [],
     } }, new Map());
     await advance(1_000);
     read.mockRejectedValueOnce(new Error("réseau")).mockResolvedValueOnce({ ok: true, data: ended() });
-    const open = () => screen.getByRole("button", { name }).click();
+    const open = () => screen.getByRole("button", { name: "Options du métré" }).click();
     await act(async () => { open(); });
     expect(toast.error).toHaveBeenCalledWith({ title: "État du métré indisponible. Réessayez." });
     expect(screen.queryByRole("region", { name: "Préparer le métré" })).toBeNull();

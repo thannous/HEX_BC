@@ -148,7 +148,7 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
             const notes = [
               unit.state === "queued" && unit.retryAt ? `Nouvelle tentative à partir du ${formatTakeoffCompletionDate(unit.retryAt)}.` : null,
               !hand && unit.state === "succeeded" && job && !job.applied && job.itemCount === 0
-                ? "La lecture n’a retenu aucune ligne : la revue reste consultable, rien n’est à envoyer au devis." : null,
+                ? "Aucune ligne trouvée : rien à envoyer au devis." : null,
               resume,
             ].filter((note): note is string => Boolean(note));
             const detailId = `${rowsId}-${unit.key}`;
@@ -353,7 +353,7 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
           {changed.added.length ? <p>Plans ajoutés, non mesurés : {changed.added.map((plan) => `« ${plan.name} »`).join(", ")}.</p> : null}
           {changed.replaced.length ? <p>Plans remplacés : {changed.replaced.map((plan) => `« ${plan.name} »`).join(", ")}.</p> : null}
           {changed.removed.length ? <p>Plans retirés : {changed.removed.map((plan) => `« ${plan.name} »`).join(", ")}.</p> : null}
-          <p className="text-xs text-muted-foreground">Rien n’est relu de lui-même : une nouvelle analyse se lance depuis les options du métré.</p>
+          <p className="text-xs text-muted-foreground">Pour relire ces plans, lancez une nouvelle analyse depuis « Paramètres du métré ».</p>
         </div>
       ) : null}
     </>
@@ -545,7 +545,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
             <p className={`text-xs ${staleRead ? "text-warning" : "text-muted-foreground"}`} data-testid="takeoff-request-freshness">
               {staleRead
                 ? `Dernier état connu à ${formatClock(observedAt)} : la lecture suivante a échoué.`
-                : `Mise à jour automatique · état de ${formatClock(observedAt)}`}
+                : `État de ${formatClock(observedAt)}`}
             </p>
           ) : null}
           {current ? (

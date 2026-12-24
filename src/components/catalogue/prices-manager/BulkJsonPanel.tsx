@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/feedback/toast-provider";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type BulkJsonPanelProps = {
   onCompleted: () => Promise<void> | void;
@@ -64,10 +65,7 @@ export function BulkJsonPanel({ onCompleted, onClose }: Readonly<BulkJsonPanelPr
     } catch (bulkError) {
       toast.error({
         title: "Erreur",
-        description:
-          bulkError instanceof Error
-            ? bulkError.message
-            : "Impossible d'exécuter la création en masse.",
+        description: userErrorMessage(bulkError, "Impossible d'exécuter la création en masse."),
       });
     } finally {
       setIsBulkRunning(false);
@@ -77,7 +75,7 @@ export function BulkJsonPanel({ onCompleted, onClose }: Readonly<BulkJsonPanelPr
   return (
     <section
       aria-labelledby="prices-bulk-json-title"
-      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
+      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface"
     >
       <div className="flex items-start justify-between gap-4 border-b border-border px-card py-section-y">
         <div className="min-w-0">
@@ -105,7 +103,7 @@ export function BulkJsonPanel({ onCompleted, onClose }: Readonly<BulkJsonPanelPr
         </div>
 
         <div className="mt-4">
-          <Button variant="accent" size="lg" onClick={() => void onBulkCreate()} loading={isBulkRunning}>
+          <Button variant="primary" size="lg" onClick={() => void onBulkCreate()} loading={isBulkRunning}>
             Lancer la création en masse
           </Button>
         </div>

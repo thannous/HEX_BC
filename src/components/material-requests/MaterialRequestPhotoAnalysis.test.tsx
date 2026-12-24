@@ -397,7 +397,7 @@ describe("AI reading of the photos of a material request", () => {
     await user.click(within(reopened).getByRole("button", { name: "Analyser la photo avec l’IA" }));
 
     expect(await within(reopened).findByRole("button", { name: "Remplacer la ligne" })).toBeDisabled();
-    expect(within(reopened).getByText(/Une modification de ligne n’est pas enregistrée/)).toBeVisible();
+    expect(within(reopened).getByText(/Enregistrez ou abandonnez la modification en cours/)).toBeVisible();
     expect(within(reopened).getByRole("button", { name: "Ajouter à la suite" })).toBeEnabled();
   });
 

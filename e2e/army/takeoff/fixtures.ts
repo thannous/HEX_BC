@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { createClient } from "@supabase/supabase-js";
-import { expect, type JsonValue } from "e2e";
+import { expect, type JsonValue, type Locator } from "e2e";
 import type { Browser } from "@e2e-dev/web";
 
 import { recordEvidence, type ArmyState, type createEstimateViaWizard, type OwnedEstimate } from "../critical/fixtures";
@@ -115,6 +115,20 @@ export async function applyOwnedTakeoff(browser: Browser, versionId: string, job
     });
     return { status: response.status, body: await response.json() as JsonValue };
   }, { versionId, jobId, body: JSON.stringify(body), foreignSession });
+}
+
+/**
+ * The failed rule a line is to review for, in the targeted review's « Décision sur la ligne »: named among its « Raisons »,
+ * in sight, and its code kept in « Données techniques », folded on arrival: opened to read it, then folded again.
+ */
+export async function expectFailedRule(decision: Locator, rule: string, code: string) {
+  await expect(decision.getByRole("region", "Raisons", { exact: true })).toContainText(rule);
+  const technical = decision.getByRole("button", "Données techniques", { exact: true });
+  await expect(technical).toHaveAttribute("aria-expanded", "false");
+  await technical.click();
+  await expect(decision).toContainText(`"code": "${code}"`);
+  await technical.click();
+  await expect(technical).toHaveAttribute("aria-expanded", "false");
 }
 
 type SendUi = Parameters<typeof createEstimateViaWizard>[0];

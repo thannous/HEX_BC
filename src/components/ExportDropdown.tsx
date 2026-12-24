@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { ChevronDownIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,12 @@ type ExportDropdownProps = {
   csvDisabled?: boolean;
   loading?: boolean;
   loadingLabel?: string;
+  /** More entries under Excel and CSV, given what closes the menu. An entry with its own dialog leaves the menu open: closing it would unmount the dialog. */
+  children?: (close: () => void) => ReactNode;
 };
 
-const itemClass =
-  "flex w-full items-center gap-4 rounded-control px-4 py-2 text-left text-sm font-medium text-foreground-secondary transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
+export const exportItemClass =
+  "flex w-full items-center gap-4 rounded-control px-4 py-2 text-left text-sm font-medium text-foreground-secondary transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
 
 export function ExportDropdown({
   onExportExcel,
@@ -29,9 +31,10 @@ export function ExportDropdown({
   csvDisabled = false,
   loading = false,
   loadingLabel = "Export en cours…",
+  children,
 }: ExportDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const triggerDisabled = disabled || loading || (excelDisabled && csvDisabled);
+  const triggerDisabled = disabled || loading || (!children && excelDisabled && csvDisabled);
 
   const handleExcelClick = useCallback(() => {
     setIsOpen(false);
@@ -68,10 +71,10 @@ export function ExportDropdown({
         {loading ? loadingLabel : "Exporter"}
       </PopoverTrigger>
 
-      <PopoverContent align="end" className="w-52 gap-0 p-1">
+      <PopoverContent align="end" className={cn("gap-0 p-1", children ? "w-64" : "w-52")}>
         <button
           type="button"
-          className={itemClass}
+          className={exportItemClass}
           onClick={handleExcelClick}
           disabled={loading || excelDisabled}
         >
@@ -80,13 +83,14 @@ export function ExportDropdown({
         </button>
         <button
           type="button"
-          className={itemClass}
+          className={exportItemClass}
           onClick={handleCSVClick}
           disabled={loading || csvDisabled}
         >
           <FileTextIcon aria-hidden="true" />
           Fichier CSV (.csv)
         </button>
+        {children?.(() => setIsOpen(false))}
       </PopoverContent>
     </Popover>
   );

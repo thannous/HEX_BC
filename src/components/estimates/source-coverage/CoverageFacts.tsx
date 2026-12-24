@@ -1,4 +1,5 @@
 import type { CoverageRequirement, CoverageTargetFact } from "@/lib/estimates/source-coverage-contracts";
+import { displayUnit } from "@/lib/units/display";
 import { ESTIMATE_LINE_PRICING_STATUS_LABELS, normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 /** A line set aside carries its status in place of its unit: « Hors lot · quantité 4 », never « 4 hors lot ». */
@@ -6,7 +7,7 @@ function amount({ quantity, unit, hours }: { quantity: number | null; unit: stri
   const status = normalizeMeasurementUnit(unit).pricingStatus;
   const count = quantity?.toLocaleString("fr-FR");
   return [
-    status ? ESTIMATE_LINE_PRICING_STATUS_LABELS[status] : `${count ?? "Quantité non précisée"} ${unit ?? "Unité non précisée"}`,
+    status ? ESTIMATE_LINE_PRICING_STATUS_LABELS[status] : `${count ?? "Quantité non précisée"} ${displayUnit(unit) || "Unité non précisée"}`,
     status && quantity ? `quantité ${count}` : null,
     typeof hours === "number" && (hours || !status) ? `${hours.toLocaleString("fr-FR")} h` : null,
   ].filter(Boolean).join(" · ");
@@ -16,7 +17,7 @@ export function CoverageFact({ fact }: { fact: CoverageTargetFact }) {
   if (fact.kind === "register") return <div className="space-y-1 text-sm"><p className="font-medium">{fact.text}</p>
     <p>{fact.entryKind === "assumption" ? "Hypothèse" : "Pièce manquante"} · {({ open: "Ouverte", validated: "Validée", rejected: "Rejetée", clarify_with_client: "À clarifier avec le client" })[fact.status]} · {fact.active ? "Active" : "Inactive"}</p>
     <p>Portée du registre : {({ project: "Affaire", lot: "Lot DPGF", line: "Ligne", exception: "Exception déclarée" })[fact.scopeType]}{fact.scopeLabel ? ` · ${fact.scopeLabel}` : ""}</p>
-    {fact.scopeType === "exception" && fact.scopeRef ? <p>Référence de cette portée : {fact.scopeRef}. Son rapprochement avec l’exigence repose sur la justification du lien.</p> : null}
+    {fact.scopeType === "exception" && fact.scopeRef ? <p>Référence : {fact.scopeRef}.</p> : null}
   </div>;
   return <div className="space-y-1 text-sm"><p className="font-medium">{fact.title}</p>
     <p>{amount(fact)}</p>

@@ -49,7 +49,7 @@ export const POLISH_ROUTES: PolishRoute[] = [
   {
     id: "affaire-takeoff-review",
     path: "/dashboard/affaires/:takeoffProjectId/takeoff/:takeoffJobId/review?versionId=:takeoffVersionId",
-    heading: "Revue des exceptions & preuves",
+    heading: "Revue du métré",
     tags: ["takeoff"],
   },
 
@@ -62,7 +62,7 @@ export const POLISH_ROUTES: PolishRoute[] = [
   {
     id: "estimate-detail",
     path: "/dashboard/estimates/:versionId",
-    heading: /^Chiffrage V\d+$/,
+    heading: /^(Devis|Préchiffrage) V\d+$/,
     tags: ["estimates"],
   },
   {
@@ -100,7 +100,7 @@ export const POLISH_ROUTES: PolishRoute[] = [
   { id: "orders", path: "/dashboard/orders", heading: "Bons de commande", tags: ["orders"] },
   { id: "orders-new", path: "/dashboard/orders/new", heading: "Nouveau bon de commande", tags: ["orders"] },
   { id: "order-detail", path: "/dashboard/orders/:orderId", heading: /^C-\d{4}-\d{3}$/, tags: ["orders"] },
-  { id: "order-edit", path: "/dashboard/orders/:orderId/edit", heading: /^C-\d{4}-\d{3}$/, tags: ["orders"] },
+  { id: "order-edit", path: "/dashboard/orders/:orderId/edit", heading: "Modifier", tags: ["orders"] },
   {
     id: "order-print",
     path: "/dashboard/orders/:orderId/print",
@@ -119,7 +119,7 @@ export const POLISH_ROUTES: PolishRoute[] = [
   { id: "prices", path: "/dashboard/prices", heading: "Prix fournisseurs", tags: ["tarifs"] },
   { id: "indices", path: "/dashboard/indices", heading: "Indices matière", tags: ["tarifs"] },
   { id: "imports", path: "/dashboard/imports", heading: "Import DPGF", tags: ["dpgf"] },
-  { id: "mappings", path: "/dashboard/mappings", heading: "Mapping DPGF", tags: ["dpgf"] },
+  { id: "mappings", path: "/dashboard/mappings", heading: "Colonnes de la DPGF", tags: ["dpgf"] },
   { id: "catalogue", path: "/dashboard/catalogue", heading: "Catalogue", tags: ["dpgf"] },
 
   { id: "approvals", path: "/dashboard/approvals", heading: "Approbations", tags: ["pilotage"] },
@@ -152,7 +152,7 @@ export const POLISH_ROUTES: PolishRoute[] = [
   {
     id: "admin-mapping-rules",
     path: "/dashboard/admin/takeoff/mapping-rules",
-    heading: "Règles d’enrichissement de l’extraction",
+    heading: "Règles de métrés",
     tags: ["admin", "takeoff"],
   },
   {
@@ -165,7 +165,7 @@ export const POLISH_ROUTES: PolishRoute[] = [
   {
     id: "memberships",
     path: "/dashboard/memberships",
-    heading: "Membres de l’organisation",
+    heading: "Organisation et membres",
     tags: ["admin"],
   },
   { id: "profile", path: "/dashboard/profile", heading: "Mon profil", tags: ["account"] },

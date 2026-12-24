@@ -217,13 +217,14 @@ armyTest("LR01 the variant comparison of a v1 and its variant holding 1 100 line
     const { ms: pageMs } = await timed(() => app.open(`/dashboard/estimates/${baseId}`));
     const table = await browser.evaluate(async () => {
       const deadline = Date.now() + 30_000;
-      let section = document.querySelector("section[aria-labelledby='variant-comparison-title']");
+      const comparison = "[role='region'][aria-label='Comparatif des variantes']";
+      let section = document.querySelector(comparison);
       while (!section && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 200));
-        section = document.querySelector("section[aria-labelledby='variant-comparison-title']");
+        section = document.querySelector(comparison);
       }
       return [...(section?.querySelectorAll("tbody tr") ?? [])].map((row) => [
-        (row as HTMLTableRowElement).cells[0]?.querySelector("span")?.textContent?.trim() ?? null,
+        (row as HTMLTableRowElement).cells[0]?.querySelector("div")?.firstChild?.textContent?.trim() ?? null,
         (row as HTMLTableRowElement).cells[2]?.textContent?.trim() ?? null,
       ]);
     });
@@ -250,7 +251,7 @@ armyTest("LR01 the variant comparison of a v1 and its variant holding 1 100 line
     await recordEvidence(army, "lr01-variant-line-counts", { projectId, baseId, variantId, emptyVariantId: emptyId, elapsedMs: { seed: seedMs, page: pageMs }, observed });
     expect(observed).toEqual({
       sql: { base: 600, variant: 500, empty: 0 },
-      table: [["Version 1", "600"], ["Variante A · V2", "500"], ["Variante B · V3", "0"]],
+      table: [["V1", "600"], ["Variante A · V2", "500"], ["Variante B · V3", "0"]],
     });
   });
 

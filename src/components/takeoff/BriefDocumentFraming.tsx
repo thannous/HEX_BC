@@ -125,7 +125,7 @@ export function BriefDocumentFraming({ options, visible, children }: {
     </div>
     {preview && proposal && <fieldset className="grid min-w-0 gap-2" disabled={disabled || busy}>
       <legend className="mb-1 font-semibold">Rôle des documents pour ce métré</legend>
-      <p className="text-xs text-muted-foreground">Une référence est lue sans comptage. Une pièce exclue reste dans le dossier. Pour une zone, vous gardez la main sur le tracé.</p>
+      <p className="text-xs text-muted-foreground">Une référence est lue sans comptage ; une pièce exclue reste au dossier.</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" disabled={!next} onClick={() => apply(next, offered)}>
           {offered.length === rows.length ? "Appliquer au brouillon" : `Appliquer aux pièces affichées (${offered.length})`}

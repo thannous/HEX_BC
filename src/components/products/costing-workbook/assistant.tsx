@@ -158,7 +158,7 @@ export function SuggestButton({ label, withAi, loading, disabled, describedBy, o
   const { provider, sources } = useWorkbookAssistant();
   return (
     <Button
-      variant="secondary"
+      variant="outline"
       size="sm"
       loading={loading}
       disabled={disabled || (withAi && sources === "loading")}

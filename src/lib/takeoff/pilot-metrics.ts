@@ -7,7 +7,7 @@ export const TAKEOFF_HIGH_SCORE_MAX_MATERIAL_CORRECTION_RATE = 5;
  * but the display must not present it as a reliability bound. Shown only when there is a rate (n > 0).
  */
 export const TAKEOFF_HIGH_SCORE_RATE_NOTE =
-  "Taux observé, tous plans confondus : indicateur, pas une borne de fiabilité.";
+  "Taux indicatif, tous plans confondus.";
 
 export type TakeoffPilotWeeklySnapshot = {
   key: string;

@@ -106,10 +106,7 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
       {preview && (
         <div className="space-y-4">
           <h3 className="font-medium">Proposition de métré · {preview.proposal.items.length} postes</h3>
-          <p className="text-sm">
-            Vérifiez les ouvrages et leurs repères. Décochez les postes à écarter, puis validez la liste pour la mesure détaillée.
-            {revision > 0 && " Cette validation remplacera les postes issus de la source précédente et conservera les ajouts manuels."}
-          </p>
+          {revision > 0 && <p className="text-sm">La validation remplacera les postes issus de la source précédente et conservera les ajouts manuels.</p>}
           {preview.proposal.cctp.length > 0 && <p className="text-sm">CCTP consultés · {preview.proposal.cctp.join(", ")}</p>}
           {preview.proposal.omittedCctp.length > 0 && <p className="text-sm">CCTP non lus · {preview.proposal.omittedCctp.join(", ")}</p>}
           {Object.entries(DOSSIER_ITEM_STAGES).map(([stage, title]) => {

@@ -1,10 +1,15 @@
 "use client";
 
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { X } from "lucide-react";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { sendFindDecision } from "@/lib/takeoff/item-table-client";
 import { ITEM_REVIEW_LIMITS } from "@/lib/takeoff/item-table";
 import { FIND_REASONS, type FindCommand, type FindsView, type UnlistedFind } from "@/lib/takeoff/unlisted-finds";
@@ -14,7 +19,7 @@ const coord = (f: UnlistedFind) => `${f.jobId}/${f.index}`;
 export function FindSource({ find, decision }: { find: UnlistedFind; decision?: { projectId: string; id: string } }) {
   const query = decision && find.documentId ? `?${new URLSearchParams({ projectId: decision.projectId, decisionId: decision.id })}` : "";
   return <div className="min-w-0 space-y-1 whitespace-normal text-sm font-normal">
-    <p>{find.planName} · page {find.page}</p>
+    <p>{find.planName}</p>
     <p className="break-words text-muted-foreground">{find.evidence}</p>
     <a className="underline" target="_blank" rel="noreferrer"
       href={`/api/takeoff/jobs/${find.jobId}/vector-plans/${find.fileId}${query}#page=${find.page}`}>Voir le plan — page {find.page}</a>
@@ -36,10 +41,10 @@ function FindLine({ find, select, actions, planShown }: { find: UnlistedFind; se
         <strong className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{find.designation}</strong>
         {actions}
       </div>
-      <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
-        <span className="min-w-0 [overflow-wrap:anywhere]">{planShown ? `${find.planName} · page ${find.page}` : `page ${find.page}`}</span>
-        <a className="shrink-0 text-primary underline underline-offset-2" target="_blank" rel="noreferrer"
-          aria-label={`Voir le plan — page ${find.page}`} href={planHref(find)}>Voir le plan</a>
+      <p className="text-sm">
+        <a className="text-primary underline underline-offset-2 [overflow-wrap:anywhere]" target="_blank" rel="noreferrer" href={planHref(find)}>
+          <span className="sr-only">Voir le plan —</span>{" "}{planShown ? `${find.planName} · page ${find.page}` : `page ${find.page}`}
+        </a>
       </p>
       <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{find.evidence}</p>
     </div>
@@ -134,7 +139,7 @@ function CurrentFinds({ view, projectId, planKey, onePlanShown = false, refresh,
       } else setMessage(command.kind === "undo" ? "Mise à l’écart annulée." : "Ouvrage écarté.");
       setEditor(null);
       await refresh(command.kind);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Impossible d’enregistrer la décision."); }
+    } catch (cause) { setError(userErrorMessage(cause, "Impossible d’enregistrer la décision.")); }
     finally { setBusy(false); }
   }
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -167,20 +172,20 @@ function CurrentFinds({ view, projectId, planKey, onePlanShown = false, refresh,
       <h3 id="titre-hors-liste" className="text-md font-semibold">Ouvrages vus sur le plan, hors liste ({finds.length})</h3>
       {view.canWrite && selectedFinds.length > 0 && <Button size="sm" variant="outline" onClick={() => edit("add",selectedFinds)}>Ajouter les {selectedFinds.length} ouvrages à la liste</Button>}
     </div>
-    {truncated.map((n,i) => <p key={i} className="text-sm text-warning">{n.planName} · la lecture a vu davantage d’ouvrages hors liste que ceux affichés.</p>)}
+    {truncated.map((n,i) => <p key={i} className="text-sm text-warning">{n.planName} · liste incomplète : la lecture a vu d’autres ouvrages.</p>)}
     <ul className="divide-y divide-border-subtle">{shown.map(f => <FindLine key={coord(f)} find={f} planShown={planShown}
       select={view.canWrite ? <input type="checkbox" className="mt-2" aria-label={`Sélectionner l’ouvrage « ${f.designation} »`}
         checked={selected.includes(coord(f))} onChange={e => setSelected(e.target.checked ? [...selected,coord(f)] : selected.filter(id => id !== coord(f)))} /> : null}
-      actions={view.canWrite ? <div className="flex shrink-0 gap-1"><Button size="xs" variant="outline" className="pointer-coarse:h-11" onClick={() => edit("add",[f])}>Ajouter à la liste</Button>
-        <Button size="xs" variant="ghost" className="pointer-coarse:h-11" onClick={() => edit("dismiss",[f])}>Écarter</Button></div> : null} />)}</ul>
+      actions={view.canWrite ? <div className="flex shrink-0 items-center gap-1"><Button size="xs" variant="outline" onClick={() => edit("add",[f])}>Ajouter à la liste</Button>
+        <RowActionsMenu name={f.designation} actions={[{ label: "Écarter", icon: <X />, onSelect: () => edit("dismiss",[f]) }]} /></div> : null} />)}</ul>
     {finds.length > FINDS_SHOWN && (folded > 0 || showAll) && <Button size="sm" variant="ghost" aria-expanded={showAll}
       onClick={() => setShowAll(!showAll)}>{showAll ? "Replier la liste des ouvrages" : `Afficher ${folded > 1 ? `les ${folded} autres ouvrages` : "l’autre ouvrage"}`}</Button>}
-    {dismissed.length > 0 && <details><summary className="cursor-pointer text-sm">{dismissed.length} écarté{dismissed.length > 1 ? "s" : ""}</summary>
-      <ul className="divide-y">{dismissed.map(d => <li key={d.id} className="space-y-1 py-2"><strong>{d.designation}</strong>
+    {dismissed.length > 0 && <Disclosure label="Écartés" count={dismissed.length}>
+      <ul className="divide-y divide-border-subtle">{dismissed.map(d => <li key={d.id} className="space-y-1 py-2"><strong>{d.designation}</strong>
         <FindSource find={d} decision={{ projectId, id: d.id }} />
         <p className="text-sm">{d.reason && FIND_REASONS[d.reason]}{d.detail && ` · ${d.detail}`} · {d.author} · {new Date(d.date).toLocaleString("fr-FR")}</p>
         {view.canWrite && <Button size="sm" variant="outline" disabled={busy} onClick={() => void save({ kind: "undo", decisionId: d.id })}>Annuler la mise à l’écart</Button>}
-      </li>)}</ul></details>}
+      </li>)}</ul></Disclosure>}
     {message && <p role="status" className="text-sm">{message}</p>}
     {[...new Set(justAdded.map(d => d.planKey))].map(plan => {
       const group = justAdded.filter(d => d.planKey === plan);
@@ -191,7 +196,7 @@ function CurrentFinds({ view, projectId, planKey, onePlanShown = false, refresh,
           Mesurer les postes ajoutés sur {batch[0].planName} ({group.length > batch.length ? `${start + 1}–${start + batch.length}` : batch.length})</Button>;
       });
     })}
-    {error && !editor && <p role="alert">{error}</p>}
+    {error && !editor && <Alert variant="danger">{error}</Alert>}
     {view.canWrite && editor && <Dialog open onOpenChange={open => { if (!open && !busy) setEditor(null); }}>
       <DialogContent size="md"><DialogHeader><DialogTitle>{editor.kind === "add" ? "Ajouter à la liste" : "Écarter l’ouvrage"}</DialogTitle></DialogHeader>
         <form className="space-y-4" onSubmit={submit}>
@@ -202,7 +207,7 @@ function CurrentFinds({ view, projectId, planKey, onePlanShown = false, refresh,
                 onChange={e => setReason(e.target.value as typeof reason)}>{Object.entries(FIND_REASONS).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</NativeSelect></label>
                 {reason === "other" && <label className="block text-sm">Précisez le motif<Input name="detail" required maxLength={300} /></label>}</>}
           </div>
-          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+          {error && <Alert variant="danger">{error}</Alert>}
           <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={() => setEditor(null)}>Annuler</Button>
             <Button type="submit" disabled={busy}>{editor.kind === "add" ? "Confirmer l’ajout" : "Confirmer la mise à l’écart"}</Button></DialogFooter>
         </form>

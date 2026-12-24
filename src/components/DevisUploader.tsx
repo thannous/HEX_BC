@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { CircleCheckIcon, CloudUploadIcon, XIcon } from "lucide-react";
 
@@ -13,6 +13,7 @@ import {
   formatFileSize,
   validateFileForUpload,
 } from "@/lib/file-validation";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 import { FileTypeIcon } from "./FileTypeIcon";
@@ -42,19 +43,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
   const [dragActive, setDragActive] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
-  const [successCount, setSuccessCount] = useState(0);
   const [announcement, setAnnouncement] = useState("");
-
-  const clearSuccess = useCallback(() => {
-    setSuccessCount(0);
-  }, []);
-
-  useEffect(() => {
-    if (successCount > 0) {
-      const timer = setTimeout(clearSuccess, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [successCount, clearSuccess]);
 
   function generateId() {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
@@ -200,7 +189,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
 
     setIsUploading(true);
     setGlobalError(null);
-    setAnnouncement(`Envoi de ${pendingItems.length} fichier(s) en cours…`);
+    setAnnouncement(`Envoi de ${plural(pendingItems.length, "fichier", "fichiers")}…`);
 
     let successfulUploads = 0;
 
@@ -214,8 +203,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
     setIsUploading(false);
 
     if (successfulUploads > 0) {
-      setSuccessCount(successfulUploads);
-      setAnnouncement(`${successfulUploads} fichier(s) envoyé(s) avec succès.`);
+      setAnnouncement(`${plural(successfulUploads, "fichier envoyé", "fichiers envoyés")}.`);
       await mutate(apiUrl);
       onUploadComplete?.();
     }
@@ -300,14 +288,14 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
               ou <span className="font-medium text-primary">parcourez</span> votre ordinateur
             </p>
             <p className="mt-4 text-xs text-muted-foreground">
-              PDF, images, Excel, emails · Max {MAX_FILE_SIZE_LABEL} par fichier
+              PDF, images, Excel, e-mails · {MAX_FILE_SIZE_LABEL} max. par fichier
             </p>
           </div>
         )}
       </div>
 
       {hasItems ? (
-        <div className="mt-6 space-y-4">
+        <div className="mt-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground-secondary">
               Fichiers sélectionnés
@@ -327,7 +315,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
               <li
                 key={item.id}
                 className={cn(
-                  "flex items-center gap-4 rounded-control border p-4 transition-colors sm:gap-4 sm:p-4",
+                  "flex items-center gap-4 rounded-control border p-4 transition-colors sm:p-4",
                   item.status === "success"
                     ? "border-success-border bg-success-subtle"
                     : item.status === "error"
@@ -386,9 +374,6 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
                 </div>
 
                 <div className="flex items-center">
-                  {item.status === "success" ? (
-                    <CircleCheckIcon aria-hidden="true" className="size-5 text-success" />
-                  ) : null}
                   {item.status === "pending" || item.status === "error" ? (
                     <IconButton
                       label={`Retirer ${item.customName}`}
@@ -404,7 +389,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
 
           {pendingCount > 0 ? (
             <Button
-              variant="accent"
+              variant="primary"
               size="lg"
               className="w-full"
               onClick={handleUploadAll}
@@ -418,14 +403,8 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
         </div>
       ) : null}
 
-      {successCount > 0 ? (
-        <Alert variant="success" className="mt-6">
-          {successCount} fichier{successCount > 1 ? "s" : ""} ajouté{successCount > 1 ? "s" : ""} avec succès
-        </Alert>
-      ) : null}
-
       {globalError ? (
-        <Alert variant="danger" className="mt-6 whitespace-pre-line">
+        <Alert variant="danger" className="mt-4 whitespace-pre-line">
           {globalError}
         </Alert>
       ) : null}

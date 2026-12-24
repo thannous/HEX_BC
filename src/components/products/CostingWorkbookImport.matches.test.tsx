@@ -103,7 +103,7 @@ describe("CostingWorkbookImport, rows recognised by an imported code", () => {
 
     expect(screen.getByText("2 déjà au catalogue (inchangés)")).toBeVisible();
     expect(within(matches).getByText(
-      "1 ligne déjà au catalogue l’est par le code d’import d’un article renommé depuis. Un administrateur peut oublier ce code depuis la fiche de l’article.",
+      "1 ligne déjà au catalogue l’est par le code d’import d’un article renommé depuis.",
     )).toBeVisible();
     // Only the row found by its imported code: the one found by its reference is only counted.
     expect(within(matches).getAllByRole("listitem")).toHaveLength(1);

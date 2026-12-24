@@ -30,8 +30,7 @@ export function reviewPageLength(total: number, pageSize: ReviewPageSize): numbe
 export const formatCount = (value: number) => value.toLocaleString("fr-FR");
 
 /** Corrections, excluded rows and families chosen live in the page only: said wherever they are shown. */
-export const PAGE_ONLY_WORK = "Les corrections, lignes écartées et familles choisies ne sont gardées que tant que cette page reste ouverte. "
-  + "Exportez les corrections avant de la quitter.";
+export const PAGE_ONLY_WORK = "Corrections, lignes écartées et familles choisies sont perdues en quittant la page. Exportez les corrections.";
 
 export function plural(count: number, one: string, many: string) {
   return count === 1 ? one : many;
@@ -94,12 +93,12 @@ export type WorkbookEditor = {
 const WorkbookEditorContext = createContext<WorkbookEditor | null>(null);
 export const WorkbookEditorProvider = WorkbookEditorContext.Provider;
 
-/** Said where a button waits for the preview of the latest change. */
+/** Why a button waits: the preview of the latest change. */
 export const PREVIEW_UPDATING = "L’aperçu se met à jour.";
 
 /**
- * The note said next to buttons that wait for the preview, and the id they are described by: the buttons stay
- * natively disabled, the note visible beside them.
+ * Why a button waits for the preview, and the id it is described by. The page says it once, visibly, in its line of
+ * status: beside each button it is for assistive technologies only.
  */
 export function usePreviewWait(waiting: boolean) {
   const id = useId();
@@ -107,7 +106,7 @@ export function usePreviewWait(waiting: boolean) {
 }
 
 export function PreviewWaitNote({ waiting, id }: Readonly<{ waiting: boolean; id?: string }>) {
-  return waiting ? <span id={id} className="text-xs text-muted-foreground">{PREVIEW_UPDATING}</span> : null;
+  return waiting ? <span id={id} className="sr-only">{PREVIEW_UPDATING}</span> : null;
 }
 
 /**
@@ -153,7 +152,7 @@ export function WorkbookReviewLayout({ groups, active, onSelect, children }: Rea
                   size="sm"
                   aria-pressed={id === active}
                   aria-describedby={`${menuId}-${id}`}
-                  className="flex h-auto min-w-0 justify-between gap-4 rounded-control border-0 px-2 py-2 text-left font-normal whitespace-normal text-foreground transition-none focus-visible:outline-offset-0 active:not-aria-[haspopup]:scale-100 aria-pressed:bg-primary/10 aria-pressed:font-semibold aria-pressed:text-primary hover:aria-pressed:text-primary"
+                  className="flex h-auto min-w-0 justify-between gap-4 rounded-control border-0 px-2 py-2 text-left font-normal whitespace-normal text-foreground transition-none focus-visible:outline-offset-0 active:not-aria-[haspopup]:scale-100 aria-pressed:font-semibold"
                   onClick={() => onSelect(id)}
                 >
                   <span>{label}</span>
@@ -188,13 +187,14 @@ export function ReviewPager({ page, total, onSelect, suffix = "", disabled = fal
 }>) {
   const pageLength = reviewPageLength(total, pageSize);
   const pageCount = Math.ceil(total / pageLength);
-  if (!onPageSizeChange && pageCount <= 1) return null;
+  // One page: the table shows its rows and the menu of the views counts them. The size stays offered while a smaller one would cut the list.
+  if (pageCount <= 1 && (!onPageSizeChange || total <= REVIEW_PAGE_SIZES[0])) return null;
   const start = page * pageLength;
   const end = Math.min(start + pageLength, total);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span aria-live="polite" className="text-xs tabular-nums text-muted-foreground">
-        {total > 0 ? `${formatCount(start + 1)}–${formatCount(end)} sur ${formatCount(total)}${suffix}` : "0 résultat"}
+      <span aria-live="polite" className="text-xs tabular-nums text-muted-foreground empty:hidden">
+        {pageCount > 1 ? `${formatCount(start + 1)}–${formatCount(end)} sur ${formatCount(total)}${suffix}` : null}
       </span>
       {onPageSizeChange ? (
         <NativeSelect size="sm" aria-label="Résultats par page" wrapperClassName="w-32"

@@ -97,7 +97,7 @@ describe("feature flags cache of a tab", () => {
 
   it.each([
     ["Activer l'apprentissage", LEARNING, `${LEARNING} actif sans valeur`],
-    ["Enregistrer le seuil et la rétention", THRESHOLD, `${THRESHOLD} actif 7`],
+    ["Enregistrer", THRESHOLD, `${THRESHOLD} actif 7`],
   ])("reads the active flags again after « %s » on the learning screen", async (button, name, expected) => {
     openTab().show(<><Reader name={name} /><SuggestionLearningAdminClient tenantId={TENANT} /></>);
     await screen.findByDisplayValue("7");
@@ -117,7 +117,7 @@ describe("feature flags cache of a tab", () => {
     await screen.findByText("Apprentissage activé.");
     fireEvent.change(screen.getByDisplayValue("7"), { target: { value: "9" } });
     fireEvent.change(screen.getByDisplayValue("12"), { target: { value: "24" } });
-    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le seuil et la rétention" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     await screen.findByText("Configuration de l'apprentissage mise à jour.");
 
     tab.show(<FeatureFlagsAdminClient tenantId={TENANT} />);

@@ -99,9 +99,7 @@ export function MaterialRequestBulkBar({
       className="rounded-control border border-border bg-surface-subtle p-4"
     >
       <p className="text-sm font-medium text-foreground" aria-live="polite">
-        {none
-          ? "Cochez des lignes pour agir sur la sélection."
-          : `${plural(selectedCount, "ligne sélectionnée", "lignes sélectionnées")}`}
+        {none ? null : plural(selectedCount, "ligne sélectionnée", "lignes sélectionnées")}
       </p>
       <form
         className="mt-2 flex flex-wrap items-end gap-2"
@@ -190,15 +188,15 @@ export function MaterialRequestBulkBar({
             />
           </div>
         ) : null}
-        <Button type="submit" variant="secondary" disabled={none || !patch || busy}>
-          Appliquer à la sélection
+        <Button type="submit" variant="outline" aria-label="Appliquer à la sélection" disabled={none || !patch || busy}>
+          Appliquer
         </Button>
-        <Button type="button" variant="outline" disabled={none || busy} onClick={onValidate}>
-          Valider la sélection
+        <Button type="button" variant="outline" aria-label="Valider la sélection" disabled={none || busy} onClick={onValidate}>
+          Valider
         </Button>
-        <Button ref={deleteButtonRef} type="button" variant="danger" disabled={none || busy} onClick={onDelete}>
+        <Button ref={deleteButtonRef} type="button" variant="danger" aria-label="Supprimer la sélection" disabled={none || busy} onClick={onDelete}>
           <Trash2 aria-hidden="true" />
-          Supprimer la sélection
+          Supprimer
         </Button>
         {none ? null : (
           <Button type="button" variant="ghost" onClick={onClear}>

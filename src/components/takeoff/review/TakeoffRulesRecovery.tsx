@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { fetchTakeoffReview, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client";
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
 
@@ -45,9 +46,9 @@ export function useTakeoffRulesRecovery({ jobId, items, disabled, beginRevision,
       const detail = await fetchTakeoffReview(jobId);
       if (getRevision() !== revision) return;
       onRefreshed(detail);
-      if (body.data.pending) setError("Des règles restent à recalculer. L’application reste bloquée.");
+      if (body.data.pending) setError("Des règles restent à recalculer : l’envoi attend.");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Impossible de recalculer les règles.");
+      setError(userErrorMessage(caught, "Impossible de recalculer les règles."));
     } finally {
       running.current = false;
       setBusy(false);
@@ -62,7 +63,7 @@ export function TakeoffRulesRecoveryNote({ recovery }: { recovery: TakeoffRulesR
   if (!shown) return null;
   return <span className="flex flex-wrap items-center gap-2 text-xs" role="status">
     {(error || busy || pending) && <span>{error ?? (busy ? "Recalcul en cours…" : "Règles à recalculer")}</span>}
-    <Button size="sm" variant="secondary" disabled={disabled || busy} onClick={() => { void recover(); }}>
+    <Button size="sm" variant="outline" disabled={disabled || busy} onClick={() => { void recover(); }}>
       Recalculer les règles
     </Button>
   </span>;

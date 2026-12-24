@@ -142,7 +142,7 @@ describe("catalogue page, a kit from the articles selected", () => {
         h_mo: 0, labor_role_id: null, k_fo: 1, k_mo: 1, position: 2,
       }),
     ]);
-    expect(await screen.findByText("Ouvrage « Kit de démonstration » créé dans la bibliothèque d’ouvrages. Brouillon à valider avant utilisation en devis.")).toBeVisible();
+    expect(await screen.findByText("Ouvrage « Kit de démonstration » créé. Brouillon à valider avant utilisation en devis.")).toBeVisible();
     expect(screen.queryByRole("dialog", { name: "Nouvel ouvrage" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Actions sur les articles sélectionnés" })).not.toBeInTheDocument();
   });

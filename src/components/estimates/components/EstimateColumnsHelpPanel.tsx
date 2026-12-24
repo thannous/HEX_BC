@@ -268,16 +268,10 @@ export function EstimateColumnsHelpPanel() {
         >
           <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 py-6 sm:px-6">
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-widest text-primary">
-                Guide du chiffrage
-              </p>
-              <SheetTitle className="mt-1 text-lg font-semibold text-foreground">
+              <SheetTitle className="text-lg font-semibold text-foreground">
                 Aide des colonnes
               </SheetTitle>
-              <SheetDescription className="mt-2 max-w-md leading-reading text-muted-foreground">
-                Les explications sont regroupées ici pour garder les en-têtes
-                lisibles et laisser les valeurs et alertes prioritaires.
-              </SheetDescription>
+              <SheetDescription className="sr-only">Calcul de chaque colonne du chiffrage</SheetDescription>
             </div>
             <SheetClose
               render={<Button type="button" variant="outline" size="md" className="shrink-0" />}

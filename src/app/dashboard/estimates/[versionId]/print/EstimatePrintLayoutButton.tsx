@@ -33,12 +33,13 @@ export function EstimatePrintLayoutButton({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <NativePdfActions versionId={versionId} revision={revision} layout={initialLayout} />
-      {!locked && <>
-        <Button variant="outline" size="md" type="button" onClick={() => setOpen(true)}
+      <NativePdfActions versionId={versionId} revision={revision} layout={initialLayout}>
+        {!locked && <Button variant="outline" size="md" type="button" onClick={() => setOpen(true)}
           leftIcon={<Settings2Icon aria-hidden="true" />}>
           Mise en page
-        </Button>
+        </Button>}
+      </NativePdfActions>
+      {!locked && (
         <EstimatePdfLayoutModal
           open={open}
           onOpenChange={setOpen}
@@ -49,7 +50,7 @@ export function EstimatePrintLayoutButton({
           output="pdf"
           onConfirm={handleConfirm}
         />
-      </>}
+      )}
     </div>
   );
 }

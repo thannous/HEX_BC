@@ -115,16 +115,17 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
     <section aria-labelledby="costing-workbook-duplicates-title" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="costing-workbook-duplicates-title" className="typo-h3">
-          {search
+          {found.length > 0
             ? `${formatCount(found.length)} ${plural(found.length, "brouillon ressemble", "brouillons ressemblent")} à un article du catalogue`
             : "Doublons possibles"}
         </h3>
         <ReviewPager page={current} total={found.length} onSelect={setPage} />
       </div>
-      <p className="text-sm text-muted-foreground">
-        L’import compare les références. Un article déjà saisi au catalogue sous une autre référence serait créé une
-        seconde fois : la recherche le rapproche par son type, sa matière et sa dimension.
-      </p>
+      {search ? null : (
+        <p className="text-sm text-muted-foreground">
+          Repère les articles déjà au catalogue sous une autre référence.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <SuggestButton
           label={search ? "Chercher à nouveau" : "Chercher les doublons"}
@@ -151,7 +152,7 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
         </p>
       ) : null}
       {provider === "decisions" && requestCount > 1 ? (
-        <p className="text-xs text-muted-foreground">{`Cette recherche peut envoyer jusqu’à ${requestCount} appels Decisions.`}</p>
+        <p className="text-xs text-muted-foreground">{`Cette recherche peut envoyer jusqu’à ${requestCount} demandes.`}</p>
       ) : null}
       {error ? <p role="alert" className="text-xs font-medium text-danger">{error}</p> : null}
       {search ? <SuggestionStatus status={search.status} message={search.message} /> : null}
@@ -186,7 +187,7 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
                             <span className="font-mono text-xs">{candidate.reference ?? "Sans référence"}</span> {candidate.designation}
                             {suggested ? (
                               <Badge variant={sure ? "success" : "info"} size="sm" className="ml-2">
-                                {item.suggestion?.source === "ai" ? `IA · ${confidenceLabel(item.suggestion.confidence)}` : "même article"}
+                                {item.suggestion?.source === "ai" ? `IA · ${confidenceLabel(item.suggestion.confidence)}` : "Même article"}
                               </Badge>
                             ) : null}
                           </p>
@@ -194,7 +195,7 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
                           {candidate.warnings.length > 0 ? <p className="text-xs text-warning">{candidate.warnings.join(" · ")}</p> : null}
                         </div>
                         <Button
-                          variant={suggested ? "secondary" : "outline"}
+                          variant="outline"
                           size="xs"
                           disabled={busy || idColumn === undefined || !candidate.reference}
                           title={candidate.reference ? "Écrit la référence du catalogue dans cette ligne : l’import ne crée pas l’article" : "Cet article du catalogue n’a pas de référence"}

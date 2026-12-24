@@ -1,33 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo } from "react";
+import { useMemo } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { RegisterCard } from "@/components/ui/register-card";
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
+import { ALERT_RISK_STATES } from "@/lib/direction/risk";
 import { takeoffExceptionsLinkHref } from "@/lib/takeoff/review-link";
 
+import { RiskBadge } from "./RiskBadge";
 import { canDecideDirectionAlert, DirectionAlertDecisionActions, DirectionAlertNoteForm, useDirectionAlertDecision } from "./DirectionAlertDecision";
 
 type Props = {
   alerts: DirectionSyntheticAlert[];
 };
 
-const LEVEL_VARIANT = {
-  info: "info",
-  warning: "warning",
-  critical: "danger",
-} as const;
-
 const STATUS_LABEL = {
-  to_process: "À traiter",
   assumed: "Assumée",
   false_positive: "Fausse alerte",
 } as const;
 
 const STATUS_VARIANT = {
-  to_process: "warning",
   assumed: "success",
   false_positive: "neutral",
 } as const;
@@ -48,89 +43,65 @@ export function directionAlertHref(alert: DirectionSyntheticAlert) {
 /** The direction dashboard's portfolio alerts, four at most, each decided in place. */
 export function RiskAlertBanner({ alerts }: Readonly<Props>) {
   const decision = useDirectionAlertDecision();
-  const headingId = useId();
   const visibleAlerts = useMemo(() => alerts.slice(0, 4), [alerts]);
 
   if (visibleAlerts.length === 0) {
     return null;
   }
 
+  const count = alerts.length;
   return (
-    <section
-      aria-labelledby={headingId}
-      data-slot="card"
-      className="min-w-0 rounded-card border border-border bg-surface p-4 shadow-card sm:p-6"
+    <RegisterCard
+      title="Alertes de portefeuille"
+      fact={count > visibleAlerts.length ? `${visibleAlerts.length} sur ${count}` : String(count)}
     >
-      <h2 id={headingId} className="text-base font-semibold text-foreground">
-        Alertes de portefeuille
-      </h2>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="divide-y divide-border-subtle border-t border-border-subtle">
         {visibleAlerts.map((alert) => {
-          const editingStatus = decision.editingStatus(alert);
-          const href = directionAlertHref(alert);
+          const editing = decision.editingStatus(alert) !== null;
+          const decidable = canDecideDirectionAlert(alert);
 
           return (
-            <article
-              key={alert.alertKey}
-              className="min-w-0 rounded-control border border-border bg-surface-subtle p-4"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0 space-y-2">
+            <article key={alert.alertKey} className="min-w-0 py-4 last:pb-0">
+              <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+                <div className="min-w-0 flex-1 basis-80">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={LEVEL_VARIANT[alert.level]} size="sm">
-                      {alert.level === "critical"
-                        ? "Critique"
-                        : alert.level === "warning"
-                          ? "Attention"
-                          : "Info"}
-                    </Badge>
-                    <Badge variant={STATUS_VARIANT[alert.status]} size="sm">
-                      {STATUS_LABEL[alert.status]}
-                    </Badge>
+                    <RiskBadge state={ALERT_RISK_STATES[alert.level]} size="sm" />
+                    {alert.status !== "to_process" && (
+                      <Badge variant={STATUS_VARIANT[alert.status]} size="sm">
+                        {STATUS_LABEL[alert.status]}
+                      </Badge>
+                    )}
                     <span className="text-xs font-medium text-muted-foreground">
                       {alert.projectName}
                     </span>
                   </div>
-
-                  <div>
-                    <h3 className="text-sm font-semibold text-foreground">
-                      {alert.label}
-                    </h3>
-                    <ul className="mt-2 list-disc space-y-1 pl-6 text-sm text-foreground-secondary marker:text-subtle-foreground">
-                      {alert.reasons.map((reason) => (
-                        <li key={reason} className="break-words">
-                          {reason}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  <h3 className="mt-2 text-sm font-semibold text-foreground">
+                    {alert.label}
+                  </h3>
+                  <ul className="mt-1 list-disc space-y-1 pl-6 text-sm text-foreground-secondary marker:text-subtle-foreground">
+                    {alert.reasons.map((reason) => (
+                      <li key={reason} className="break-words">
+                        {reason}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
-                <Link href={href} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  Ouvrir la revue
-                </Link>
+                <div className="flex flex-wrap gap-2">
+                  {decidable && !editing ? <DirectionAlertDecisionActions alert={alert} decision={decision} tone="outline" /> : null}
+                  <Link href={directionAlertHref(alert)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    Ouvrir la revue
+                  </Link>
+                </div>
               </div>
 
-              {canDecideDirectionAlert(alert) ? (
-                <div className="mt-4 border-t border-border pt-4">
-                  {editingStatus ? (
-                    <DirectionAlertNoteForm
-                      alert={alert}
-                      decision={decision}
-                      confirmLabel={editingStatus === "assumed" ? "Confirmer l’hypothèse" : "Confirmer la fausse alerte"}
-                    />
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      <DirectionAlertDecisionActions alert={alert} decision={decision} tone="outline" />
-                    </div>
-                  )}
-                </div>
+              {decidable && editing ? (
+                <DirectionAlertNoteForm alert={alert} decision={decision} confirmLabel="Confirmer" className="mt-4 max-w-2xl" />
               ) : null}
             </article>
           );
         })}
       </div>
-    </section>
+    </RegisterCard>
   );
 }

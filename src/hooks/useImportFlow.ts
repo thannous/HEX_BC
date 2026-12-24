@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useFileParser, type ParsedImportRow } from "@/hooks/useFileParser";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { MAX_PDF_ZONE_REVIEW_BYTES, type ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import type { TabularPdfImportReview } from "@/lib/imports/tabular-pdf";
 import { OpenQuoteError } from "@/lib/text/delimited";
@@ -65,7 +66,7 @@ const CLIENT_PARSE_MAX_SIZE_BYTES = 5 * 1024 * 1024;
 
 /** A file the browser read without any line: the server reads it again and decides (N13). Its own parser reads some
  * CSV files the browser's does not, such as carriage-return line ends; a file it finds empty is refused with the reason. */
-class NoRowReadInBrowserError extends Error {}
+const NO_ROW_READ = "No row read in the browser";
 
 /**
  * The reason a MergeOne API gives for a refusal: `{ error: { code, message } }`, or an older flat shape. An expired
@@ -507,10 +508,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [workerError, setWorkerError] = useState<string | null>(null);
-  const [modeMessage, setModeMessage] = useState<string | null>(null);
   const [pastHeadingsNotice, setPastHeadingsNotice] = useState<string | null>(null);
-  const [lastMode, setLastMode] = useState<ImportExecutionMode | null>(null);
   const hasLoadedOnceRef = useRef(false);
 
   const refreshImports = useCallback(
@@ -527,11 +525,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
         if (!silent) setLoadError(null);
       } catch (error) {
         if (!silent) {
-          setLoadError(
-            error instanceof Error
-              ? error.message
-              : "Impossible de charger la liste des imports."
-          );
+          setLoadError(userErrorMessage(error, "Impossible de charger la liste des imports."));
         }
       } finally {
         hasLoadedOnceRef.current = true;
@@ -549,10 +543,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
       setIsSubmitting(true);
       setUploadProgress(null);
       setSubmitError(null);
-      setWorkerError(null);
-      setModeMessage(null);
       setPastHeadingsNotice(null);
-      setLastMode(null);
       setLastImportId(null);
 
       try {
@@ -563,12 +554,10 @@ export function useImportFlow(options?: UseImportFlowOptions) {
         if (options?.sourceDocumentId && projectId) {
           const response = await postIntakeDpgfAction(projectId, options.sourceDocumentId, { action: "import" });
           createdImportId = await extractCreatedImportId(response);
-          setModeMessage("DPGF du dossier traitée par le serveur.");
-          setLastMode("server");
         } else if (shouldTryWorker) {
           try {
             const parsed = await parseFile(file, { headerRowNumber });
-            if (parsed.rows.length === 0) throw new NoRowReadInBrowserError();
+            if (parsed.rows.length === 0) throw new Error(NO_ROW_READ);
             createdImportId = await postWorkerImport(
               file,
               parsed.rows,
@@ -578,36 +567,17 @@ export function useImportFlow(options?: UseImportFlowOptions) {
               parsed.sheetFirstRow
             );
             if (parsed.pastHeadings?.shiftedLines.length) setPastHeadingsNotice(pastHeadingsSentence(parsed.pastHeadings.shiftedLines));
-            setModeMessage(
-              "Fichier traité dans votre navigateur, envoi terminé."
-            );
-            setLastMode("worker");
           } catch (workerFailure) {
             // The server's reader would merge the rows that follow the quote into one cell, without a word.
             if (workerFailure instanceof OpenQuoteError) throw workerFailure;
-            const workerFailureMessage = workerFailure instanceof NoRowReadInBrowserError
-              ? null
-              : workerFailure instanceof Error
-                ? workerFailure.message
-                : "L'analyse locale du fichier a échoué.";
-            if (workerFailureMessage) setWorkerError(workerFailureMessage);
-            try {
-              createdImportId = await postServerFallback(
-                file,
-                "worker_error",
-                headerRowNumber,
-                projectId,
-                setUploadProgress
-              );
-            } catch (serverRefusal) {
-              // The server refused the file for the reason the browser gave: it is shown once, as the refusal.
-              if (serverRefusal instanceof Error && serverRefusal.message === workerFailureMessage) setWorkerError(null);
-              throw serverRefusal;
-            }
-            setModeMessage(
-              "Fichier envoyé au serveur pour traitement."
+            // The browser could not read the file: the server reads it, and says why when it refuses it too.
+            createdImportId = await postServerFallback(
+              file,
+              "worker_error",
+              headerRowNumber,
+              projectId,
+              setUploadProgress
             );
-            setLastMode("server");
           }
         } else {
           createdImportId = await postServerFallback(
@@ -617,10 +587,6 @@ export function useImportFlow(options?: UseImportFlowOptions) {
             projectId,
             setUploadProgress
           );
-          setModeMessage(
-            "Fichier volumineux, envoyé au serveur pour traitement."
-          );
-          setLastMode("server");
         }
 
         if (createdImportId) {
@@ -635,20 +601,12 @@ export function useImportFlow(options?: UseImportFlowOptions) {
           }
           setLoadError(null);
         } catch (refreshError) {
-          setLoadError(
-            refreshError instanceof Error
-              ? refreshError.message
-              : "Impossible de charger la liste des imports."
-          );
+          setLoadError(userErrorMessage(refreshError, "Impossible de charger la liste des imports."));
         }
 
         return true;
       } catch (error) {
-        setSubmitError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de lancer l'import."
-        );
+        setSubmitError(userErrorMessage(error, "Impossible de lancer l'import."));
         return false;
       } finally {
         setIsSubmitting(false);
@@ -676,10 +634,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
       setIsSubmitting(true);
       setUploadProgress(null);
       setSubmitError(null);
-      setWorkerError(null);
-      setModeMessage(null);
       setPastHeadingsNotice(null);
-      setLastMode(null);
       setLastImportId(null);
 
       try {
@@ -719,10 +674,6 @@ export function useImportFlow(options?: UseImportFlowOptions) {
         if (createdImportId) {
           setLastImportId(createdImportId);
         }
-        setModeMessage(
-          "PDF tabulaire valide, import canonique créé."
-        );
-        setLastMode("server");
 
         try {
           const nextImports = await fetchImportsList();
@@ -732,20 +683,12 @@ export function useImportFlow(options?: UseImportFlowOptions) {
           }
           setLoadError(null);
         } catch (refreshError) {
-          setLoadError(
-            refreshError instanceof Error
-              ? refreshError.message
-              : "Impossible de charger la liste des imports."
-          );
+          setLoadError(userErrorMessage(refreshError, "Impossible de charger la liste des imports."));
         }
 
         return true;
       } catch (error) {
-        setSubmitError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de lancer l'import PDF."
-        );
+        setSubmitError(userErrorMessage(error, "Impossible de lancer l'import PDF."));
         return false;
       } finally {
         setIsSubmitting(false);
@@ -788,10 +731,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
     isPolling,
     loadError,
     submitError,
-    workerError,
-    modeMessage,
     pastHeadingsNotice,
-    lastMode,
     lastImportId,
     maxClientParseSizeBytes: CLIENT_PARSE_MAX_SIZE_BYTES,
     importFile,

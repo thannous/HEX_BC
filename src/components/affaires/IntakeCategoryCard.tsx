@@ -118,7 +118,7 @@ export function IntakeCategoryCard({
   }
 
   return (
-    <div className="rounded-card border border-border bg-surface transition-shadow hover:shadow-sm">
+    <div className="rounded-card border border-border bg-surface ">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}

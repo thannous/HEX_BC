@@ -15,6 +15,7 @@ import { locateInsulatedStrokes, resolveMonochromeBands, type IndependentRails, 
 import { outlineBandClusters } from "@/lib/takeoff/vectors/pipe-outlines";
 import { tubeWidth, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
 import { clipToRun, runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
+import type { PipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number;
   /** The band of a filled closed outline this stroke is a side of (pipe-outlines.ts): its sides and the strokes between them are one band. */
@@ -25,6 +26,9 @@ export function clippedAt({ segment, clipped }: RawSegment, u: Point, station: n
   return !!clipped && (((clipped & 1) !== 0 && Math.abs(segment.x0 * u.x + segment.y0 * u.y - station) < 1e-4)
     || ((clipped & 2) !== 0 && Math.abs(segment.x1 * u.x + segment.y1 * u.y - station) < 1e-4));
 }
+
+/** A size as a label of the page writes it. */
+export type PrintedSize = Pick<PipeLabel, "notation"> & { dn: number };
 
 export type Run = {
   a: number; b: number; offset: number; width: number; u: Point; n: Point; network: NetworkCode | null; candidates: NetworkCode[];
@@ -39,7 +43,7 @@ export type Run = {
   /** Bores met by each explicit size on this axis, shared by its split pieces. */
   labelledWidths?: BoreHints;
   /** A pipe drawn by its two edges (pipe-edges.ts): the size its width proves, null where only the drawing tells the edges. */
-  drawnSize?: number | null;
+  drawnSize?: PrintedSize | null;
   /** The second of two lines a printed size apart: a pipe, or the other edge of the first one, nothing says (side-by-side.ts). */
   second?: true;
   /** Exact ink styles (including layer, width and dash) of the strokes forming the band. */

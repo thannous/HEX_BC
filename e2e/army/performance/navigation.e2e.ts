@@ -66,14 +66,14 @@ test(
           return Boolean(view.__armyNavigation?.headingAt);
         }), { timeout: 90_000 }).toBe(true);
         if (step.route === "/dashboard/orders") {
-          await expect(screen.getByRole("button", "Actualiser", { exact: true })).toBeVisible({ timeout: 90_000 });
+          await expect(screen.getByRole("button", "Actualiser les bons de commande", { exact: true })).toBeVisible({ timeout: 90_000 });
           await expect.poll(() => browser.evaluate(() => {
             const main = document.querySelector("main");
             return Boolean(main?.querySelector("tbody tr")) || /Aucun bon de commande/.test(main?.textContent ?? "");
           }), { timeout: 90_000 }).toBe(true);
           await expect(browser.locator('main [data-slot="alert"][role="alert"]')).not.toBeVisible();
         } else if (step.route === "/dashboard/products") {
-          await expect.poll(() => browser.evaluate(() => /\d[\d\s]* produits actifs/.test(
+          await expect.poll(() => browser.evaluate(() => /\d[\d\s]* articles actifs/.test(
             document.querySelector("main")?.textContent ?? ""
           )), { timeout: 90_000 }).toBe(true);
         }

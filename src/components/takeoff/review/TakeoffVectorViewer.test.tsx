@@ -183,8 +183,8 @@ describe("TakeoffVectorViewer, class sources and Decisions (TI-662 L3d)", () => 
     await settle();
     const networks = screen.getByRole("group", { name: "Réseaux" });
     const row = (name: string) => screen.getByLabelText(`Afficher ${name}`).closest("label")!.textContent;
-    expect(row("EF")).toBe("EF5.00 mmots-clés");
-    expect(row("EU")).toBe("EU5.00 mmots-clés, Decisions 80 %");
+    expect(row("EF")).toBe("EF5,00 mmots-clés");
+    expect(row("EU")).toBe("EU5,00 mmots-clés, Decisions 80 %");
     expect(networks.textContent).not.toContain("à revoir");
     expect(screen.getByText(/de tracés à revoir$/).textContent).toBe("2 groupes de tracés à revoir");
     expect(screen.getByText(/^Decisions :/).textContent).toMatch(/^Decisions : 1 appel, 1\s200 jetons, 3 réponses$/);
@@ -204,8 +204,8 @@ describe("TakeoffVectorViewer, class sources and Decisions (TI-662 L3d)", () => 
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} />);
     await settle();
     const row = (name: string) => screen.getByLabelText(`Afficher ${name}`).closest("label")!.textContent;
-    expect(row("EF")).toBe("EF15.00 mmots-clésDont EF-Nord 5.00 m · EF-Sud 5.00 m");
-    expect(row("EU")).toBe("EU5.00 mmots-clés, Decisions 80 %");
+    expect(row("EF")).toBe("EF15,00 mmots-clésDont EF-Nord 5,00 m · EF-Sud 5,00 m");
+    expect(row("EU")).toBe("EU5,00 mmots-clés, Decisions 80 %");
     expect(screen.queryByLabelText("Afficher EF-Nord")).toBeNull();
   });
 
@@ -224,7 +224,7 @@ describe("TakeoffVectorViewer, class sources and Decisions (TI-662 L3d)", () => 
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} />);
     await settle();
     const row = (name: string) => screen.getByLabelText(`Afficher ${name}`).closest("label")!.textContent;
-    expect(row("EU")).toBe("EU5.00 mChatGPT local 85 %");
+    expect(row("EU")).toBe("EU5,00 mChatGPT local 85 %");
     expect(screen.getByText(/^ChatGPT local :/).textContent).toBe("ChatGPT local : 2 demandes, 100 jetons, 2 réponses");
     expect(screen.queryByText(/^Decisions/)).toBeNull();
   });
@@ -264,11 +264,11 @@ describe("TakeoffVectorViewer, a page whose letters are drawn", () => {
     expect(within(networks).getByRole("link", { name: "Voir le dossier" })).toHaveAttribute("href", "/dashboard/affaires/affaire-fictive?view=dossier#intake");
     expect(screen.getAllByText(/non sélectionnable/)).toHaveLength(1);
     expect(screen.queryByText(/Aucun réseau mesuré|Échelle non vérifiée \(/)).toBeNull();
-    // Any other page without a measure keeps its sentences.
+    // Any other page without a scale says it, and that alone.
     fireEvent.change(screen.getByLabelText("Page lue"), { target: { value: pages[1].id } });
     await settle();
-    expect(networks).toHaveTextContent("Aucun réseau mesuré sur cette page.");
-    expect(screen.getByText("Échelle non vérifiée (no_scale) : ni longueur ni surface sur cette page.")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Réseaux" })).toBeNull();
+    expect(screen.getByText("Échelle non vérifiée : ni longueur ni surface sur cette page.")).toBeInTheDocument();
     expect(screen.queryByText(/non sélectionnable/)).toBeNull();
   });
 });

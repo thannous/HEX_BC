@@ -10,6 +10,7 @@ import { forbidden, badRequest, conflict } from "@/lib/http/api-response";
 import { resolveCalcEngineVersionForDisplay, resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { resolveEffectiveMarginBp, resolveV3NetMarginBp } from "@/lib/estimates/effective-margin";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import { countMissingPrices } from "@/lib/estimates/missing-prices-server";
 import { loadV3MarginEvidence } from "@/lib/estimates/v3-margin-evidence-server";
 import { resolveFixedDiscountSignal, type FixedDiscountSignal } from "@/lib/estimates/effective-discount";
 import { loadCanonicalFixedDiscountEvidence } from "@/lib/estimates/fixed-discount-evidence-server";
@@ -109,6 +110,8 @@ export type DirectionPortfolioCard = {
   ownerName: string | null;
   amountHtCents: number;
   marginBp: number | null;
+  /** Lines without a purchase price: the margin is not shown while there are some. Null when they could not be read. */
+  missingPrices: number | null;
   riskScore: number | null;
   coveragePercent: number | null;
   openHypothesesCount: number;
@@ -926,6 +929,7 @@ export async function fetchDirectionDashboardPageData(
         ownerName: profileById.get(project.user_id) ?? null,
         amountHtCents: version.total_ht_cents ?? 0,
         marginBp,
+        missingPrices: null,
         riskScore,
         coveragePercent: plansMetrics?.coveragePercent ?? null,
         openHypothesesCount: plansMetrics?.openHypothesesCount ?? 0,
@@ -967,10 +971,14 @@ export async function fetchDirectionDashboardPageData(
   );
   const currentPage = Math.min(query.page, totalPages);
   const pageStart = (currentPage - 1) * DIRECTION_PORTFOLIO_PAGE_SIZE;
-  const cards = filteredCards.slice(
+  const pageCards = filteredCards.slice(
     pageStart,
     pageStart + DIRECTION_PORTFOLIO_PAGE_SIZE
   );
+  // Read for the page shown only, and only where a margin would be.
+  const missingPrices = await countMissingPrices(context.supabase, context.tenantId,
+    pageCards.filter((card) => card.marginBp !== null).map((card) => card.versionId));
+  const cards = pageCards.map((card) => ({ ...card, missingPrices: missingPrices?.get(card.versionId) ?? null }));
 
   const weeklyCount = filteredCards.filter((card) => isWithinHorizon(card.submissionDeadlineAt, "this_week", now)).length;
 

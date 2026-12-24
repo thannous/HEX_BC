@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -37,12 +38,12 @@ export function DoorTableImportSettings({ kind, choices, busy, onApply }: {
     if (selected.length) onApply(selected.map(({ sheet, custom, mapping }) => ({ sheet, mapping: custom ? mapping : undefined })));
   }
   return (
-    <details className="space-y-2 rounded-control border p-2 text-sm">
-      <summary>{choices[0]?.sheet === null ? "Choisir les colonnes" : "Choisir les feuilles et les colonnes"}</summary>
+    <Disclosure label={choices[0]?.sheet === null ? "Choisir les colonnes" : "Choisir les feuilles et les colonnes"}
+      contentClassName="space-y-2 pt-2 text-sm">
       {drafts.map((draft, index) => {
         const choice = choices[index]!;
         return (
-          <fieldset key={draft.sheet ?? ""} disabled={busy} className="space-y-2 rounded-control border p-2">
+          <fieldset key={draft.sheet ?? ""} disabled={busy} className="space-y-2 rounded-control border border-border p-2">
             <legend>{draft.sheet ?? "Tableau CSV"}</legend>
             {draft.sheet !== null && (
               <label className="flex items-center gap-2">
@@ -91,6 +92,6 @@ export function DoorTableImportSettings({ kind, choices, busy, onApply }: {
       })}
       <Button size="sm" variant="outline" type="button" disabled={busy} onClick={apply}>Appliquer à l’import</Button>
       {error && <p role="alert">Sélectionnez au moins une feuille.</p>}
-    </details>
+    </Disclosure>
   );
 }

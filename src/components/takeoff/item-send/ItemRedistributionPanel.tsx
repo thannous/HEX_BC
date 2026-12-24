@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import { isTakeoffApiError, requestItemRedistribution } from "@/lib/takeoff/client";
 import type { RedistributionOption, RedistributionPreview } from "@/lib/takeoff/item-redistribution-contracts";
@@ -90,7 +91,7 @@ export function ItemRedistributionPanel({ jobId, viewerKey, versionId, disabled 
       }
     } catch (error) {
       if (!active.current) return;
-      setMessage(error instanceof Error ? error.message : "Impossible de vérifier la redistribution.");
+      setMessage(userErrorMessage(error, "Impossible de vérifier la redistribution."));
       if (isTakeoffApiError(error) && [401, 403, 409, 422].includes(error.status)) {
         setPreview(null);
         if (error.status === 403 || error.status === 401) setOptions([]);

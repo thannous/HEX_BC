@@ -5,9 +5,10 @@ import { FileText, RefreshCw } from "lucide-react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { IconButton } from "@/components/ui/icon-button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/components/ui/register-card";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTakeoffLab } from "@/components/takeoff/lab/TakeoffLabShell";
 import { LabShellNote, LabTopRow } from "@/components/takeoff/lab/LabTop";
@@ -20,30 +21,6 @@ type Axis = "tokens" | "latency";
 
 function groupName(group: LabStatsGroup) {
   return `${group.label} · ${promptVersionLabel(group.prompt_version)}`;
-}
-
-/** A « posée » card of the synthèse register: paper, hairline, radius 16, no shadow; its title Geist 18 / 600. */
-function StatsCard({ title, description, actions, flush = false, children }: Readonly<{
-  title: string;
-  description?: React.ReactNode;
-  actions?: React.ReactNode;
-  /** The body runs to the card's edges: a register table lines itself up with the card's margin. */
-  flush?: boolean;
-  children: React.ReactNode;
-}>) {
-  const headingId = useId();
-  return (
-    <Card role="region" aria-labelledby={headingId} className="flex min-w-0 flex-col shadow-none">
-      <CardHeader className="items-center">
-        <div className="min-w-0">
-          <CardTitle id={headingId} className="text-lg">{title}</CardTitle>
-          {description ? <CardDescription>{description}</CardDescription> : null}
-        </div>
-        {actions ? <CardAction>{actions}</CardAction> : null}
-      </CardHeader>
-      <div className={cn("min-w-0 flex-1", flush ? "overflow-x-auto py-2" : "p-card")}>{children}</div>
-    </Card>
-  );
 }
 
 /** Ranked bars in ink on a muted track: share judged good, with n beside each figure. */
@@ -89,7 +66,7 @@ function ParetoChart({ groups, axis }: { groups: LabStatsGroup[]; axis: Axis }) 
     return group.rate !== null && x !== null ? [{ id: group.id, x: Math.max(x, 1), y: group.rate, group }] : [];
   });
   if (points.length === 0) {
-    return <p className="m-0 py-12 text-center text-sm text-muted-foreground">Aucune configuration jugée : rendez des verdicts pour placer les points.</p>;
+    return <p className="m-0 py-12 text-center text-sm text-muted-foreground">Aucune configuration jugée.</p>;
   }
   const frontier = paretoFrontier(points);
   const onFrontier = new Set(frontier.map((point) => point.id));
@@ -181,10 +158,11 @@ function BenchReports() {
     return () => { selected = false; };
   }, [open]);
   return (
-    <StatsCard title="Rapports du banc (takeoff:bench, lecture seule)" flush>
-      {error ? <p className="m-0 px-card py-2 text-xs text-danger">{error}</p> : null}
-      {reports && reports.length === 0 ? <p className="m-0 px-card py-2 text-sm text-muted-foreground">Aucun rapport takeoff-bench-* à côté de la sortie du labo.</p> : null}
+    <RegisterCard flush title="Rapports du banc">
+      {error ? <RegisterCardNote role="alert" className="text-danger">{error}</RegisterCardNote> : null}
+      {reports && reports.length === 0 ? <RegisterCardNote>Aucun rapport du banc.</RegisterCardNote> : null}
       {reports && reports.length > 0 ? (
+        <RegisterTableScroll label="Liste des rapports du banc">
         <table className="register-table" data-register="synthese">
           <caption className="sr-only">Rapports du banc</caption>
           <thead>
@@ -197,23 +175,23 @@ function BenchReports() {
                 <td className="typo-data text-muted-foreground">{report.commit ? report.commit.slice(0, 8) : "—"}</td>
                 <td className="text-muted-foreground whitespace-normal">{report.couples.map((couple) =>
                   `${couple.model} · ${couple.reasoning_effort ?? "auto"} (${couple.keys_ok.map((ok, pass) => `${ok} / ${couple.keys_scored[pass] ?? "—"}`)
-                    .join(" · ")} clés dans la tolérance)`).join(", ")}</td>
+                    .join(" · ")})`).join(", ")}</td>
                 <td data-figure=""><Button size="xs" variant="ghost" leftIcon={<FileText />} onClick={() => setOpen(report.name)}>Lire</Button></td>
               </tr>
             ))}
           </tbody>
         </table>
+        </RegisterTableScroll>
       ) : null}
       <Sheet open={open !== null} onOpenChange={(value) => { if (!value) setOpen(null); }}>
         <SheetContent side="right" className="data-[side=right]:w-[min(720px,90vw)] data-[side=right]:sm:max-w-none">
           <SheetHeader>
             <SheetTitle>{open}</SheetTitle>
-            <SheetDescription>report.md du banc, en lecture seule.</SheetDescription>
           </SheetHeader>
           <pre className="min-h-0 flex-1 overflow-auto px-4 pb-4 font-mono text-micro leading-relaxed whitespace-pre-wrap break-words">{markdown ?? "Chargement…"}</pre>
         </SheetContent>
       </Sheet>
-    </StatsCard>
+    </RegisterCard>
   );
 }
 
@@ -248,7 +226,7 @@ export function LabStatsScreen() {
     <>
       <span className="flex min-w-0 items-center gap-2">
         <label htmlFor={`${fieldId}-campaign`} className="shrink-0 text-xs text-muted-foreground">Campagne</label>
-        <NativeSelect id={`${fieldId}-campaign`} size="sm" className="typo-data w-48" value={campaign} onChange={(event) => setCampaign(event.target.value)}>
+        <NativeSelect id={`${fieldId}-campaign`} size="sm" className="typo-data w-56" value={campaign} onChange={(event) => setCampaign(event.target.value)}>
           <option value="">Toutes les campagnes</option>
           {state.campaigns.map((name) => <option key={name} value={name}>{name}</option>)}
         </NativeSelect>
@@ -260,69 +238,77 @@ export function LabStatsScreen() {
           {state.tasks.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
         </NativeSelect>
       </span>
-      <Button size="sm" variant="ghost" leftIcon={<RefreshCw />} onClick={() => void load()}>Actualiser</Button>
+      <IconButton label="Actualiser" variant="outline" size="icon" icon={<RefreshCw />} onClick={() => void load()} />
     </>
   );
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-(--workspace-ground)">
       <LabTopRow />
-      <div className="flex shrink-0 justify-center px-2 empty:hidden"><LabShellNote /></div>
+      <div className="flex shrink-0 justify-start px-2 pb-2 empty:hidden"><LabShellNote /></div>
       {/* Positioned: what the cards hide for assistive technologies stays inside the scrolling area. */}
       <div className="@container relative min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         <div className="flex min-w-0 flex-col gap-2">
           {error ? <Alert variant="danger">{error}</Alert> : null}
-          <div className="grid min-w-0 gap-2 @min-[80rem]:grid-cols-2">
-            <StatsCard title="% jugé bon par configuration et version du prompt" actions={filters}
-              description={(
+          <div className={cn("grid min-w-0 gap-2", groups.length > 0 && "@min-[80rem]:grid-cols-2")}>
+            <RegisterCard title="Part jugée bonne" actions={filters}
+              fact={stats ? `${stats.runs} essai${stats.runs > 1 ? "s" : ""} · ${stats.verdicts} verdict${stats.verdicts > 1 ? "s" : ""}` : undefined}>
+              {groups.length > 0 ? (
                 <>
-                  <span className="typo-data text-foreground">{stats ? `${stats.runs} essai${stats.runs > 1 ? "s" : ""} · ${stats.verdicts} verdict${stats.verdicts > 1 ? "s" : ""}` : null}</span>
-                  {stats ? " — " : null}bons / (bons + pas bons) ; n = éléments évalués. Les éléments passés ne comptent pas.
+                  <p className="m-0 pb-2 text-sm text-muted-foreground">n = éléments évalués, sans les passés.</p>
+                  <RateBars groups={groups} />
                 </>
-              )}>
-              {groups.length > 0 ? <RateBars groups={groups} /> : <p className="m-0 text-sm text-muted-foreground">Aucun essai dans cette sélection.</p>}
-            </StatsCard>
-            <StatsCard title={`Validation humaine selon les ${axis === "tokens" ? "jetons" : "latences"}`}
-              description="Un point par configuration ; en haut à gauche : moins coûteuse et mieux jugée."
-              actions={(
-                <fieldset className="m-0 flex items-center gap-4 border-0 p-0 text-xs">
-                  <legend className="sr-only">Axe horizontal</legend>
-                  {(["tokens", "latency"] as const).map((value) => (
-                    <label key={value} className="flex h-9 items-center gap-2">
-                      <input type="radio" name="lab-axis" value={value} checked={axis === value} onChange={() => setAxis(value)} />
-                      {value === "tokens" ? "Jetons" : "Latence"}
-                    </label>
-                  ))}
-                </fieldset>
-              )}>
-              <ParetoChart groups={groups} axis={axis} />
-            </StatsCard>
+              ) : (
+                <p className="m-0 text-sm text-muted-foreground">
+                  {state.configured && !stats && !error ? "Chargement des essais…" : "Aucun essai dans cette sélection."}
+                </p>
+              )}
+            </RegisterCard>
+            {groups.length > 0 ? (
+              <RegisterCard title="Validation humaine"
+                actions={(
+                  <fieldset className="m-0 flex items-center gap-4 border-0 p-0 text-xs">
+                    <legend className="sr-only">Axe horizontal</legend>
+                    {(["tokens", "latency"] as const).map((value) => (
+                      <label key={value} className="flex h-9 items-center gap-2 pointer-coarse:h-11">
+                        <input type="radio" name="lab-axis" value={value} checked={axis === value} onChange={() => setAxis(value)} />
+                        {value === "tokens" ? "Jetons" : "Latence"}
+                      </label>
+                    ))}
+                  </fieldset>
+                )}>
+                <ParetoChart groups={groups} axis={axis} />
+              </RegisterCard>
+            ) : null}
           </div>
-          <StatsCard title="Tableau des configurations" flush>
-            <table className="register-table" data-register="synthese">
-              <caption className="sr-only">Tableau des configurations</caption>
-              <thead>
-                <tr>
-                  <th>Configuration</th><th>Tâche</th><th>Version du prompt</th><th data-figure="">% jugé bon</th><th data-figure="">n</th>
-                  <th data-figure="">Bons</th><th data-figure="">Pas bons</th><th data-figure="">Réponses</th><th data-figure="">Jetons moyens</th><th data-figure="">Latence moyenne</th>
-                </tr>
-              </thead>
-              <tbody>
-                {groups.map((group) => (
-                  <tr key={group.id}>
-                    <td className="typo-data">{group.label}</td><td>{group.task.label}</td>
-                    <td className="typo-data">{promptVersionLabel(group.prompt_version)}</td>
-                    <td data-figure="">{group.rate === null ? "—" : formatPercent(group.rate)}</td>
-                    <td data-figure="">{group.judged}</td><td data-figure="">{group.good}</td>
-                    <td data-figure="">{group.bad}</td><td data-figure="">{group.responses}</td>
-                    <td data-figure="">{group.mean_tokens === null ? "—" : formatInteger(group.mean_tokens)}</td>
-                    <td data-figure="">{formatLatency(group.mean_latency_ms === null ? null : Math.round(group.mean_latency_ms))}</td>
-                  </tr>
-                ))}
-                {groups.length === 0 ? <tr><td colSpan={10} className="text-muted-foreground">Aucune configuration à comparer.</td></tr> : null}
-              </tbody>
-            </table>
-          </StatsCard>
+          {groups.length > 0 ? (
+            <RegisterCard flush title="Tableau des configurations">
+              <RegisterTableScroll label="Configurations comparées">
+                <table className="register-table" data-register="synthese">
+                  <caption className="sr-only">Tableau des configurations</caption>
+                  <thead>
+                    <tr>
+                      <th>Configuration</th><th>Tâche</th><th>Version du prompt</th><th data-figure="">% jugé bon</th><th data-figure="">n</th>
+                      <th data-figure="">Bons</th><th data-figure="">Pas bons</th><th data-figure="">Réponses</th><th data-figure="">Jetons moyens</th><th data-figure="">Latence moyenne</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {groups.map((group) => (
+                      <tr key={group.id}>
+                        <td className="typo-data">{group.label}</td><td>{group.task.label}</td>
+                        <td className="typo-data">{promptVersionLabel(group.prompt_version)}</td>
+                        <td data-figure="">{group.rate === null ? "—" : formatPercent(group.rate)}</td>
+                        <td data-figure="">{group.judged}</td><td data-figure="">{group.good}</td>
+                        <td data-figure="">{group.bad}</td><td data-figure="">{group.responses}</td>
+                        <td data-figure="">{group.mean_tokens === null ? "—" : formatInteger(group.mean_tokens)}</td>
+                        <td data-figure="">{formatLatency(group.mean_latency_ms === null ? null : Math.round(group.mean_latency_ms))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </RegisterTableScroll>
+            </RegisterCard>
+          ) : null}
           <BenchReports />
         </div>
       </div>

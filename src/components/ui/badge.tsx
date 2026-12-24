@@ -7,7 +7,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 /** The tag of the brand system: a tinted ground with the dark text of its hue (each pair at least 4.5:1),
- *  tag radius, medium weight, optional status dot. */
+ *  tag radius, medium weight. The tint and the word say the state: no dot beside them. */
 const badgeVariants = cva(
   "inline-flex w-fit shrink-0 items-center justify-center gap-2 overflow-hidden rounded-tag border font-medium whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3",
   {
@@ -36,25 +36,10 @@ const badgeVariants = cva(
   }
 )
 
-const DOT_TONE: Record<NonNullable<VariantProps<typeof badgeVariants>["variant"]>, string> = {
-  neutral: "bg-subtle-foreground",
-  info: "bg-info",
-  success: "bg-success",
-  warning: "bg-warning",
-  danger: "bg-danger",
-  brand: "bg-primary",
-  accent: "bg-brand-accent",
-  outline: "bg-subtle-foreground",
-  solid: "bg-primary-foreground",
-}
-
 type BadgeProps = React.ComponentProps<"span"> & { render?: RenderProp } &
-  VariantProps<typeof badgeVariants> & {
-    /** Leading status dot (decorative). */
-    dot?: boolean
-  }
+  VariantProps<typeof badgeVariants>
 
-function Badge({ className, variant = "neutral", size = "md", dot = false, render, children, ...props }: BadgeProps) {
+function Badge({ className, variant = "neutral", size = "md", render, ...props }: BadgeProps) {
   return renderElement(
     "span",
     mergeProps(
@@ -62,14 +47,6 @@ function Badge({ className, variant = "neutral", size = "md", dot = false, rende
         "data-slot": "badge",
         "data-variant": variant,
         className: cn(badgeVariants({ variant, size }), className),
-        children: (
-          <>
-            {dot ? (
-              <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", DOT_TONE[variant ?? "neutral"])} />
-            ) : null}
-            {children}
-          </>
-        ),
       },
       props
     ),

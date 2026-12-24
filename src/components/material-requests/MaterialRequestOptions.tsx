@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { History, PencilLine, Settings, Trash2 } from "lucide-react";
+import { EllipsisIcon, History, PencilLine, Trash2 } from "lucide-react";
 
+import { Alert } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -24,7 +25,7 @@ import {
 const ITEM = "min-h-10 px-2";
 
 /**
- * The rare actions on the whole request, behind one gear: its fields, the technician's previous requests and, last,
+ * The rare actions on the whole request, behind one menu: its fields, the technician's previous requests and, last,
  * its deletion. The work of each step stays on the page.
  */
 export function MaterialRequestOptions({
@@ -56,9 +57,9 @@ export function MaterialRequestOptions({
           ref={trigger}
           aria-label="Options de la demande"
           title="Options de la demande"
-          className={buttonVariants({ variant: "outline", size: "icon-lg" })}
+          className={buttonVariants({ variant: "outline", size: "icon", className: "pointer-coarse:size-11" })}
         >
-          <Settings aria-hidden="true" className="size-5" />
+          <EllipsisIcon aria-hidden="true" className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72! max-w-[calc(100vw-2rem)] p-2">
           <DropdownMenuItem className={ITEM} onSelect={onEdit}>
@@ -100,9 +101,7 @@ export function MaterialRequestOptions({
             <AlertDialogDescription>La demande et ses lignes seront supprimées. Cette action est définitive.</AlertDialogDescription>
           </AlertDialogHeader>
           {error ? (
-            <p role="alert" className="text-sm font-medium text-danger">
-              {error}
-            </p>
+            <Alert variant="danger">{error}</Alert>
           ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>Annuler</AlertDialogCancel>

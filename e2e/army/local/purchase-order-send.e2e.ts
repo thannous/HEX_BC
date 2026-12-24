@@ -61,7 +61,6 @@ armyTest(
     await expect(screen.getByRole("button", "Envoyer au fournisseur…", { exact: true })).toHaveCount(0);
     await expect(screen.getByRole("link", "Modifier", { exact: true })).toHaveCount(0);
     await expect(screen.getByRole("button", "Confirmer la commande…", { exact: true })).toBeVisible();
-    await expect(screen.getByText("Modèle conservé · Classique", { exact: true })).toBeVisible();
     const summary = await apiRequest<Envelope<{ orders: Array<{ id: string; status: string }> }>>(browser, "GET", `${one}/orders`);
     expect(summary.body.data.orders.map((entry) => [entry.id, entry.status])).toEqual([[order.id, "sent"]]);
 
@@ -113,8 +112,7 @@ armyTest(
     await expect(dialog.getByText(new RegExp(`${army.runPrefix} Négoce sans adresse n’a pas d’adresse e-mail sur sa fiche\\.`))).toBeVisible();
     await dialog.getByLabel("Objet", { exact: true }).fill(subject);
     await dialog.getByRole("button", "Envoyer le bon", { exact: true }).tap();
-    await expect(dialog.getByRole("alert")).toHaveText(
-      `${army.runPrefix} Négoce sans adresse n’a pas d’adresse e-mail : saisissez le destinataire, ou renseignez l’adresse sur la fiche du fournisseur.`);
+    await expect(dialog.getByRole("alert")).toHaveText("Saisissez l’adresse e-mail du destinataire.");
     const refused = await sendThroughApi(browser, order.id, { expected_revision: 1, idempotency_key: randomUUID(), subject, message: "Bonjour" });
     expect([refused.status, refused.body.error?.code]).toEqual([422, "PURCHASE_ORDER_SEND_NO_RECIPIENT"]);
     expect(refused.body.error?.message).toBe(

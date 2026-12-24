@@ -70,7 +70,7 @@ export function validateAssemblyTotalsBusiness(find, fixture) {
       same(lines.reduce((sum, row) => sum.map((value, index) => value + lineTotals(row)[index]), [0, 0, 0]), expected.footer, "AT allocations do not reconcile to footer.");
     }
     requireValue(expected.ui.test(ui.actual.footerText) && expected.oldRow.test(ui.actual.oldRowText), "Actual AT UI footer/old row differs.");
-    requireValue(/^(À jour|Sauvegardé)$/.test(ui.actual.statusText), "AT canonical header is visibly synchronized before reload.");
+    requireValue(/^(À jour|Enregistré)$/.test(ui.actual.statusText), "AT canonical header is visibly synchronized before reload.");
     if (index) {
       const discount = find(`${caseId}-discount-synchronized`);
       requireValue(discount.caseId === caseId && discount.target.versionId === baseline.target.versionId &&

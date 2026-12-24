@@ -71,7 +71,7 @@ function Details({ label, title, date, children }: { label: string; title: strin
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>Analyse du {formatTakeoffCompletionDate(date)}</SheetDescription>
         </SheetHeader>
-        <div className="space-y-6 px-4 pb-6">{children}</div>
+        <div className="space-y-4 px-4 pb-6">{children}</div>
       </SheetContent>
     </Sheet>
   );
@@ -266,7 +266,11 @@ function Count({ value, one, many }: { value: number; one: string; many: string 
   return <><span className="font-mono">{COUNT_FORMAT.format(value)}</span> {value > 1 ? many : one}</>;
 }
 
-function ReviewProgress({ analysis, review }: { analysis: TakeoffReading; review: TakeoffAnalysisReview | null }) {
+function ReviewProgress({ analysis, review, plansCounted = false }: {
+  analysis: TakeoffReading; review: TakeoffAnalysisReview | null;
+  /** « Plans lus » already stands above, in the reading's three counts. */
+  plansCounted?: boolean;
+}) {
   const total = review ? review.measured + review.pending + review.notMeasured : 0;
   if (review && total > 0) {
     return (
@@ -292,7 +296,7 @@ function ReviewProgress({ analysis, review }: { analysis: TakeoffReading; review
   }
   return (
     <div className="takeoff-reading-figure">
-      {analysis.progress ? (
+      {analysis.progress && !plansCounted ? (
         <>
           <KeyFigure label="Plans lus" size="synthese"
             value={`${COUNT_FORMAT.format(analysis.progress.read)} / ${COUNT_FORMAT.format(analysis.progress.total)}`} />
@@ -456,13 +460,10 @@ function preparedFacts(projectId: string, prepared: TakeoffAnalysisPreparation) 
   return PREPARED_ROWS.filter(({ key }) => prepared[key] !== undefined).map(({ key, term, step, action }) => {
     const value = prepared[key];
     return { term, mono: false, value: value ?? (
-      <>
-        <span className="block">À choisir</span>
-        <Link className="journey-text-action pointer-coarse:min-h-11 [&>svg]:size-3.5" href={takeoffPreparationStepHref(projectId, step)}
-          prefetch={false}>
-          {action} <ArrowRight aria-hidden="true" />
-        </Link>
-      </>
+      <Link className="journey-text-action pointer-coarse:min-h-11 [&>svg]:size-3.5" href={takeoffPreparationStepHref(projectId, step)}
+        prefetch={false}>
+        {action} <ArrowRight aria-hidden="true" />
+      </Link>
     ) };
   });
 }
@@ -518,8 +519,10 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
             ) : null}
           </span>
         ) },
-        plans > 0 ? { term: "Plans retenus", value: `${plans} plan${plans === 1 ? "" : "s"}` }
-          : { term: "Plans retenus", mono: false, value: analysis.sourceName ?? "Périmètre non renseigné" },
+        // « Plans lus 3 / 11 », above, already counts them.
+        ...(pilotage && plans > 0 && analysis.progress ? [] : [plans > 0
+          ? { term: "Plans retenus", value: `${plans} plan${plans === 1 ? "" : "s"}` }
+          : { term: "Plans retenus", mono: false, value: analysis.sourceName ?? "Périmètre non renseigné" }]),
         ...(engine ? [{ term: "Moteur IA", value: engine }] : []),
       ]} />
       {error ? (
@@ -531,7 +534,7 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
       {pilotage ? <details className="w-full text-sm">
         <summary className="w-fit cursor-pointer font-medium">{analysis.hand ? "Postes de la mesure à la main" : "Résultats de la lecture IA"}</summary>
         <div className="space-y-2 pt-4">
-          <ReviewProgress analysis={analysis} review={settings?.review ?? null} />
+          <ReviewProgress analysis={analysis} review={settings?.review ?? null} plansCounted />
           {settings?.review && settings.review.pending > 0 ? (
             <a href="#takeoff-review-points-heading" className="journey-text-action [&>svg]:size-3.5">
               Voir les signalements <ArrowRight aria-hidden="true" />
@@ -645,7 +648,6 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
                   );
                 })}
               </ul>
-              <p className="takeoff-overview-note">Les réglages affichés correspondent à l’analyse sélectionnée.</p>
             </>
           ) : (
             <>

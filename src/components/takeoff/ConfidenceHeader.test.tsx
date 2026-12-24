@@ -19,24 +19,31 @@ describe("ConfidenceHeader", () => {
   it("counts awaiting measurements and leaves human additions out of model confidence", () => {
     const pending = { ...line("x", 0.8, { arrival_review: { category: "count", reason: "À vérifier" } }),
       is_excluded: true, exclusion_reason: "À vérifier" };
-    render(<ConfidenceHeader globalConfidence={0.9} items={[pending, line("y", 0.1, { outline_answer: "a" })]} />);
-    expect(screen.getByText("1 relevé")).toBeVisible();
-    expect(screen.getByText(/1 ouvrage ajouté en revue/)).toBeVisible();
+    render(<ConfidenceHeader items={[pending, line("y", 0.1, { outline_answer: "a" })]} />);
+    expect(screen.getByRole("heading", { name: "Confiance de la lecture" })).toBeVisible();
+    expect(screen.getAllByText("1 ligne")).toHaveLength(1);
+    expect(screen.getByText("1 ouvrage ajouté en revue, sans niveau de confiance.")).toBeVisible();
+  });
+
+  it("says nothing when every line has the same level, which each line already says", () => {
+    render(<ConfidenceHeader items={[line("a", 0.9, {}), line("b", 0.95, {})]} />);
+    expect(screen.queryByRole("heading", { name: "Confiance de la lecture" })).toBeNull();
   });
 
   it("counts a vector line read before the rule, or with a retained doubt, at medium", () => {
     const vector = { group_id: "g-1" };
-    render(<ConfidenceHeader globalConfidence={0.9} items={[
+    render(<ConfidenceHeader items={[
       line("a", 0.9, { vector }),
       line("b", 0.5, { vector, confidence: { rule_version: 1, doubts: ["DN_NOT_READ"] } }),
       line("c", 0.9, { vector, confidence: { rule_version: 1, doubts: [] } }),
     ]} />);
-    const region = screen.getByRole("region", { name: "Indicateurs de confiance du métré" });
+    const region = screen.getByRole("region", { name: "Confiance de la lecture" });
     const count = (level: string) => within(region).getByText(level).nextElementSibling;
     expect(count("Élevée")).toHaveTextContent("1 ligne");
     expect(count("Moyenne")).toHaveTextContent("2 lignes");
-    expect(count("Faible")).toHaveTextContent("0 ligne");
-    expect(region).toHaveTextContent("Confiance globale : Élevée");
+    // A level no line has is not shown, nor a level of the whole takeoff, which could contradict its lines.
+    expect(within(region).queryByText("Faible")).toBeNull();
+    expect(region).not.toHaveTextContent("globale");
     expect(region.textContent).not.toMatch(/\d\s*%/);
   });
 });

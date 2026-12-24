@@ -301,12 +301,12 @@ it("reuses the lost confirmation's intention key after leaving and reopening the
   const createButton = () => screen.getByRole("button", { name: /^Créer le devis et y envoyer \d+ postes?$/ });
   await waitFor(() => expect(createButton()).toBeEnabled());
   fireEvent.click(createButton());
-  await screen.findByText("Failed to fetch");
+  await screen.findByText("Connexion interrompue. Réessayez.");
   first.unmount();
   render(view());
   await waitFor(() => expect(createButton()).toBeEnabled());
   fireEvent.click(createButton());
-  await screen.findByText("Failed to fetch");
+  await screen.findByText("Connexion interrompue. Réessayez.");
   expect(network.confirm.mock.calls[1][1]).toEqual(network.confirm.mock.calls[0][1]);
 });
 
@@ -654,9 +654,9 @@ it("names every poste that stays under its reason, folding the names only beyond
   const holding = screen.getByTestId(`item-send-not-sent-${notAccepted[0].item_id}`).parentElement!.closest("li");
   expect(holding?.parentElement).toBe(groups);
   expect(holding).toHaveTextContent(/3 postes · Mesure à accepter/);
-  // Nine fold under « Voir la liste ».
+  // Nine fold under their reason.
   expect(screen.getByTestId(`item-send-not-sent-${notFound[0].item_id}`)).not.toBeVisible();
-  expect(screen.getByText("Voir la liste")).toBeVisible();
+  expect(screen.getByRole("button", { name: /9 postes/ })).toHaveAttribute("aria-expanded", "false");
 });
 
 it("tags a page « Tranché » only once its decision is complete, as the confirmation reads it", async () => {

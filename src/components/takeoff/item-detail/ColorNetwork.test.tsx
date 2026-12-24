@@ -115,7 +115,6 @@ describe("useColorNetwork", () => {
     const preview = calls.find((call) => call.body?.action === "preview")!;
     expect(preview.body).toMatchObject({ action: "preview", network: "EF", point: { x: 0.1, y: 0.2 } });
     expect(screen.getByText(/EF sur la page 2 : 42,10 m/)).toBeTruthy();
-    expect(screen.getByText(/Rien n’est enregistré/)).toBeTruthy();
     expect(screen.getByTestId("couleur-reseau-traits")).toBeTruthy();
     expect(calls.some((call) => call.body?.action === "save")).toBe(false);
     expect(onRetain).not.toHaveBeenCalled();

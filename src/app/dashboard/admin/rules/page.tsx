@@ -1,15 +1,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { PlusIcon, SlidersHorizontalIcon } from "lucide-react";
 
-import { EmptyTableRow } from "@/components/layout/empty-state";
+import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageSection } from "@/components/layout/page-section";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { OneLine } from "@/components/ui/one-line";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
+import { registerColumnTells } from "@/components/ui/register-columns";
 import { getUserContext } from "@/lib/auth/server";
 import {
   createEstimateRuleForCurrentTenant,
@@ -24,7 +21,9 @@ import {
   toPersistedRuleThreshold,
 } from "@/lib/estimates/rule-threshold";
 
-import { DeleteRuleButton } from "./DeleteRuleButton";
+import { NewRuleButton } from "./NewRuleButton";
+import type { RuleValues } from "./RuleFields";
+import { RuleRowActions } from "./RuleRowActions";
 
 type RuleType =
   | "min_margin"
@@ -68,6 +67,16 @@ const ACTION_OPTIONS: Array<{ value: RuleAction; label: string }> = [
   { value: "require_approval", label: "Demande d'approbation" },
 ];
 
+/** What « Nouvelle règle » proposes. */
+const NEW_RULE: RuleValues = {
+  rule_type: "require_approval",
+  scope_type: "global",
+  scope_id: "",
+  threshold_value: DEFAULT_APPROVAL_THRESHOLD_EUROS,
+  action: "require_approval",
+  is_active: true,
+};
+
 function normalizeOptionalUuid(value: FormDataEntryValue | null) {
   if (typeof value !== "string") {
     return null;
@@ -99,7 +108,7 @@ function parseThresholdValue(
   const parsed = Number.parseFloat(raw);
 
   if (!Number.isFinite(parsed) || parsed < 0) {
-    throw new Error("threshold_value invalide.");
+    throw new Error("Seuil invalide.");
   }
 
   return toPersistedRuleThreshold(ruleType, parsed);
@@ -110,19 +119,19 @@ async function createRuleAction(formData: FormData) {
 
   const ruleType = parseRequiredEnum<RuleType>({
     value: formData.get("rule_type"),
-    fieldName: "rule_type",
+    fieldName: "Type",
     allowed: RULE_TYPE_OPTIONS.map((option) => option.value),
   });
 
   const scopeType = parseRequiredEnum<ScopeType>({
     value: formData.get("scope_type"),
-    fieldName: "scope_type",
+    fieldName: "Portée",
     allowed: SCOPE_TYPE_OPTIONS.map((option) => option.value),
   });
 
   const action = parseRequiredEnum<RuleAction>({
     value: formData.get("action"),
-    fieldName: "action",
+    fieldName: "Action",
     allowed: ACTION_OPTIONS.map((option) => option.value),
   });
 
@@ -146,24 +155,24 @@ async function updateRuleAction(formData: FormData) {
 
   const ruleId = normalizeOptionalUuid(formData.get("rule_id"));
   if (!ruleId) {
-    throw new Error("rule_id invalide.");
+    throw new Error("Règle introuvable.");
   }
 
   const ruleType = parseRequiredEnum<RuleType>({
     value: formData.get("rule_type"),
-    fieldName: "rule_type",
+    fieldName: "Type",
     allowed: RULE_TYPE_OPTIONS.map((option) => option.value),
   });
 
   const scopeType = parseRequiredEnum<ScopeType>({
     value: formData.get("scope_type"),
-    fieldName: "scope_type",
+    fieldName: "Portée",
     allowed: SCOPE_TYPE_OPTIONS.map((option) => option.value),
   });
 
   const action = parseRequiredEnum<RuleAction>({
     value: formData.get("action"),
-    fieldName: "action",
+    fieldName: "Action",
     allowed: ACTION_OPTIONS.map((option) => option.value),
   });
 
@@ -190,24 +199,24 @@ async function toggleRuleAction(formData: FormData) {
 
   const ruleId = normalizeOptionalUuid(formData.get("rule_id"));
   if (!ruleId) {
-    throw new Error("rule_id invalide.");
+    throw new Error("Règle introuvable.");
   }
 
   const ruleType = parseRequiredEnum<RuleType>({
     value: formData.get("rule_type"),
-    fieldName: "rule_type",
+    fieldName: "Type",
     allowed: RULE_TYPE_OPTIONS.map((option) => option.value),
   });
 
   const scopeType = parseRequiredEnum<ScopeType>({
     value: formData.get("scope_type"),
-    fieldName: "scope_type",
+    fieldName: "Portée",
     allowed: SCOPE_TYPE_OPTIONS.map((option) => option.value),
   });
 
   const action = parseRequiredEnum<RuleAction>({
     value: formData.get("action"),
-    fieldName: "action",
+    fieldName: "Action",
     allowed: ACTION_OPTIONS.map((option) => option.value),
   });
 
@@ -236,7 +245,7 @@ async function deleteRuleAction(formData: FormData) {
 
   const ruleId = normalizeOptionalUuid(formData.get("rule_id"));
   if (!ruleId) {
-    throw new Error("rule_id invalide.");
+    throw new Error("Règle introuvable.");
   }
 
   await deleteEstimateRuleForCurrentTenant(ruleId);
@@ -263,6 +272,8 @@ export default async function AdminRulesPage() {
   }
 
   const { rules } = await listEstimateRulesForCurrentTenant();
+  const showScopeId = registerColumnTells(rules.map((rule) => rule.scope_id));
+  const options = { types: RULE_TYPE_OPTIONS, scopes: SCOPE_TYPE_OPTIONS, actions: ACTION_OPTIONS };
 
   return (
     <div className="animate-fade-in">
@@ -272,261 +283,67 @@ export default async function AdminRulesPage() {
           { label: "Règles de contrôle" },
         ]}
         title="Règles de contrôle"
-        description="Configurez les garde-fous de marge et de remise ainsi que les seuils d'approbation."
+        actions={<NewRuleButton defaults={NEW_RULE} options={options} createAction={createRuleAction} />}
       />
 
-      <div className="flex flex-col gap-6">
-        <PageSection title="Nouvelle règle">
-          <form action={createRuleAction} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6 lg:items-start">
-            <Field>
-              <FieldLabel htmlFor="rule-create-type">Type</FieldLabel>
-              <NativeSelect id="rule-create-type" name="rule_type" defaultValue="require_approval">
-                {RULE_TYPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="rule-create-scope">Portée</FieldLabel>
-              <NativeSelect id="rule-create-scope" name="scope_type" defaultValue="global">
-                {SCOPE_TYPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="rule-create-scope-id">Identifiant de portée</FieldLabel>
-              <Input
-                id="rule-create-scope-id"
-                name="scope_id"
-                type="text"
-                placeholder="UUID (facultatif)"
-              />
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="rule-create-threshold">Seuil</FieldLabel>
-              <Input
-                id="rule-create-threshold"
-                name="threshold_value"
-                type="number"
-                min="0"
-                step="0.01"
-                defaultValue={DEFAULT_APPROVAL_THRESHOLD_EUROS}
-                aria-describedby="rule-create-threshold-hint"
-                required
-              />
-              <FieldDescription id="rule-create-threshold-hint" className="text-xs">
-                Pour une approbation, saisissez le montant en euros HT. La règle
-                se déclenche dès que ce seuil est atteint.
-              </FieldDescription>
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="rule-create-action">Action</FieldLabel>
-              <NativeSelect id="rule-create-action" name="action" defaultValue="require_approval">
-                {ACTION_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-
-            <div className="flex flex-wrap items-center gap-4 lg:mt-8">
-              <label className="inline-flex min-h-11 items-center gap-2 text-sm text-foreground-secondary">
-                <input name="is_active" type="checkbox" className="size-4 accent-primary" defaultChecked />
-                Active
-              </label>
-              <button type="submit" className={buttonVariants({ variant: "primary", size: "lg", className: "ml-auto" })}>
-                <PlusIcon aria-hidden="true" />
-                Ajouter la règle
-              </button>
-            </div>
-          </form>
-        </PageSection>
-
-        <PageSection title="Règles configurées" flush>
-          <div
-            role="region"
-            aria-label="Règles configurées"
-            tabIndex={0}
-            className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-          >
-            <table className="data-table">
+      <RegisterCard flush title="Règles configurées">
+        {rules.length === 0 ? <EmptyState variant="plain" title="Aucune règle configurée" /> : (
+          <RegisterTableScroll label="Règles configurées">
+            <table className="register-table" data-register="synthese">
               <thead>
                 <tr>
                   <th scope="col">Règle</th>
                   <th scope="col">Portée</th>
-                  <th scope="col">Identifiant</th>
-                  <th scope="col">Seuil</th>
-                  <th scope="col">Action</th>
+                  {showScopeId ? <th scope="col">Identifiant</th> : null}
+                  <th scope="col" data-figure>Seuil</th>
+                  <th scope="col" className="ps-6">Action</th>
                   <th scope="col">État</th>
-                  <th scope="col" className="text-right">Actions</th>
+                  <th scope="col"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
-                {rules.length === 0 ? (
-                  <EmptyTableRow
-                    colSpan={7}
-                    icon={<SlidersHorizontalIcon />}
-                    title="Aucune règle configurée"
-                    description="Ajoutez une règle pour encadrer les marges, les remises ou les approbations."
-                  />
-                ) : (
-                  rules.map((rule) => {
-                    const ruleLabel = renderRuleTypeLabel(rule.rule_type);
-                    return (
-                      <tr key={rule.id}>
-                        <td className="text-sm text-foreground-secondary">{ruleLabel}</td>
-                        <td className="text-sm text-foreground-secondary">
-                          {renderScopeTypeLabel(rule.scope_type)}
-                        </td>
-                        <td className="font-mono text-xs text-muted-foreground">
-                          {rule.scope_id ?? "—"}
-                        </td>
-                        <td className="text-sm text-foreground-secondary">
-                          {formatRuleThreshold(
-                            rule.rule_type,
-                            rule.threshold_value,
-                          )}
-                        </td>
-                        <td className="text-sm text-foreground-secondary">{renderActionLabel(rule.action)}</td>
-                        <td>
-                          <Badge variant={rule.is_active ? "success" : "neutral"} dot>
-                            {rule.is_active ? "Active" : "Inactive"}
-                          </Badge>
-                        </td>
-                        <td className="text-right">
-                          <div className="flex flex-col items-end gap-2">
-                            <details data-slot="card" className="w-full max-w-[760px] rounded-card border border-border bg-surface p-card text-left shadow-card">
-                              <summary className="min-h-9 cursor-pointer rounded-control text-sm font-medium text-foreground-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                                Modifier
-                              </summary>
-                              <form action={updateRuleAction} className="mt-4 grid gap-2 lg:grid-cols-6">
-                                <input type="hidden" name="rule_id" value={rule.id} />
-                                <NativeSelect
-                                  size="sm"
-                                  name="rule_type"
-                                  aria-label={`Type de la règle ${ruleLabel}`}
-                                  defaultValue={rule.rule_type}
-                                >
-                                  {RULE_TYPE_OPTIONS.map((option) => (
-                                    <option key={option.value} value={option.value}>
-                                      {option.label}
-                                    </option>
-                                  ))}
-                                </NativeSelect>
-                                <NativeSelect
-                                  size="sm"
-                                  name="scope_type"
-                                  aria-label={`Portée de la règle ${ruleLabel}`}
-                                  defaultValue={rule.scope_type}
-                                >
-                                  {SCOPE_TYPE_OPTIONS.map((option) => (
-                                    <option key={option.value} value={option.value}>
-                                      {option.label}
-                                    </option>
-                                  ))}
-                                </NativeSelect>
-                                <Input
-                                  size="sm"
-                                  name="scope_id"
-                                  aria-label={`Identifiant de portée de la règle ${ruleLabel}`}
-                                  defaultValue={rule.scope_id ?? ""}
-                                  placeholder="UUID (facultatif)"
-                                />
-                                <Input
-                                  size="sm"
-                                  name="threshold_value"
-                                  type="number"
-                                  min="0"
-                                  step="0.01"
-                                  aria-label={`Seuil de la règle ${ruleLabel}`}
-                                  defaultValue={toDisplayedRuleThreshold(
-                                    rule.rule_type,
-                                    rule.threshold_value,
-                                  )}
-                                  required
-                                />
-                                <NativeSelect
-                                  size="sm"
-                                  name="action"
-                                  aria-label={`Action de la règle ${ruleLabel}`}
-                                  defaultValue={rule.action}
-                                >
-                                  {ACTION_OPTIONS.map((option) => (
-                                    <option key={option.value} value={option.value}>
-                                      {option.label}
-                                    </option>
-                                  ))}
-                                </NativeSelect>
-                                <div className="flex items-center justify-between gap-2">
-                                  <label className="inline-flex items-center gap-2 text-xs text-foreground-secondary">
-                                    <input
-                                      type="checkbox"
-                                      name="is_active"
-                                      className="size-4 accent-primary"
-                                      defaultChecked={rule.is_active}
-                                    />
-                                    Active
-                                  </label>
-                                  <button type="submit" className={buttonVariants({ variant: "outline", size: "md" })}>
-                                    Enregistrer
-                                  </button>
-                                </div>
-                              </form>
-                            </details>
-
-                            <div className="inline-flex items-center gap-2">
-                              <form action={toggleRuleAction}>
-                                <input type="hidden" name="rule_id" value={rule.id} />
-                                <input type="hidden" name="rule_type" value={rule.rule_type} />
-                                <input type="hidden" name="scope_type" value={rule.scope_type} />
-                                <input type="hidden" name="scope_id" value={rule.scope_id ?? ""} />
-                                <input
-                                  type="hidden"
-                                  name="threshold_value"
-                                  value={toDisplayedRuleThreshold(
-                                    rule.rule_type,
-                                    rule.threshold_value,
-                                  )}
-                                />
-                                <input type="hidden" name="action" value={rule.action} />
-                                <input
-                                  type="hidden"
-                                  name="next_is_active"
-                                  value={rule.is_active ? "false" : "true"}
-                                />
-                                <button type="submit" className={buttonVariants({ variant: "outline", size: "md" })}>
-                                  {rule.is_active ? "Désactiver" : "Activer"}
-                                </button>
-                              </form>
-
-                              <form action={deleteRuleAction}>
-                                <input type="hidden" name="rule_id" value={rule.id} />
-                                <DeleteRuleButton
-                                  ruleLabel={`${ruleLabel} · ${renderScopeTypeLabel(rule.scope_type)}`}
-                                />
-                              </form>
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
+                {rules.map((rule) => (
+                  <tr key={rule.id}>
+                    <td>{renderRuleTypeLabel(rule.rule_type)}</td>
+                    <td>{renderScopeTypeLabel(rule.scope_type)}</td>
+                    {showScopeId ? (
+                      <td className="max-w-40 text-muted-foreground">
+                        {rule.scope_id ? <OneLine className="font-mono text-xs">{rule.scope_id}</OneLine> : "—"}
+                      </td>
+                    ) : null}
+                    <td data-figure>{formatRuleThreshold(rule.rule_type, rule.threshold_value)}</td>
+                    <td className="ps-6">{renderActionLabel(rule.action)}</td>
+                    <td>
+                      <Badge variant={rule.is_active ? "success" : "neutral"} size="sm">
+                        {rule.is_active ? "Active" : "Inactive"}
+                      </Badge>
+                    </td>
+                    <td>
+                      <RuleRowActions
+                        rule={{
+                          id: rule.id,
+                          rule_type: rule.rule_type,
+                          scope_type: rule.scope_type,
+                          scope_id: rule.scope_id ?? "",
+                          threshold_value: toDisplayedRuleThreshold(rule.rule_type, rule.threshold_value),
+                          action: rule.action,
+                          is_active: rule.is_active,
+                        }}
+                        typeLabel={renderRuleTypeLabel(rule.rule_type)}
+                        scopeLabel={renderScopeTypeLabel(rule.scope_type)}
+                        options={options}
+                        updateAction={updateRuleAction}
+                        toggleAction={toggleRuleAction}
+                        deleteAction={deleteRuleAction}
+                      />
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
-          </div>
-        </PageSection>
-      </div>
+          </RegisterTableScroll>
+        )}
+      </RegisterCard>
     </div>
   );
 }

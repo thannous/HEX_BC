@@ -79,7 +79,7 @@ describe("PlanFileUploadZone", () => {
 
     await screen.findByText(/Plans envoyés, mais le dossier n'a pas pu être actualisé/);
     expect(deletePlanFile).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Réessayer l'actualisation" }));
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
     await waitFor(() => expect(screen.queryByText(/Plans envoyés, mais le dossier/)).not.toBeInTheDocument());
     expect(reconcilePlanSetDossier).toHaveBeenCalledTimes(2);
   });

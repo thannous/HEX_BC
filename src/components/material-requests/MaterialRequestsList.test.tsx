@@ -156,18 +156,18 @@ describe("MaterialRequestsList", () => {
     });
     render(<MaterialRequestsList projectId={PROJECT_ID} />);
 
-    const rows = within(await screen.findByRole("list", { name: "Demandes de matériel" })).getAllByRole("listitem");
+    const rows = within(await screen.findByRole("table", { name: "Demandes de matériel" })).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("10/11/2026");
     expect(rows[0]).toHaveTextContent("Alpha");
     expect(rows[0]).toHaveTextContent("Urgent");
-    expect(rows[0]).toHaveTextContent("Pour le 14/11/2026");
-    expect(rows[0]).toHaveTextContent("3 lignes validées sur 8");
+    expect(rows[0]).toHaveTextContent("14/11/2026");
+    expect(rows[0]).toHaveTextContent("3 / 8 validées");
     expect(within(rows[0]).getByRole("link")).toHaveAttribute("href", REQUEST_HREF);
     expect(rows[1]).toHaveTextContent("03/11/2026");
     expect(rows[1]).toHaveTextContent("Technicien non renseigné");
     expect(rows[1]).not.toHaveTextContent("Urgent");
-    expect(rows[1]).toHaveTextContent("2 lignes validées sur 2");
+    expect(rows[1]).toHaveTextContent("2 / 2 validées");
   });
 
   it("says where each request stands, and numbers a step only when the list can know it", async () => {
@@ -189,18 +189,17 @@ describe("MaterialRequestsList", () => {
     });
     render(<MaterialRequestsList projectId={PROJECT_ID} />);
 
-    const rows = within(await screen.findByRole("list", { name: "Demandes de matériel" })).getAllByRole("listitem");
-    const stages = ["Lignes à saisir", "Étape 1 · Lignes", "À chiffrer ou à commander", "Bons de commande faits"];
+    const rows = within(await screen.findByRole("table", { name: "Demandes de matériel" })).getAllByRole("row").slice(1);
+    const stages = ["Lignes à saisir", "Lignes à valider", "À chiffrer ou à commander", "2 lignes sans bon de commande", "Bons de commande faits"];
     expect(rows.map((row) => stages.filter((label) => within(row).queryByText(label) !== null))).toEqual([
       ["Lignes à saisir"],
-      ["Étape 1 · Lignes"],
+      ["Lignes à valider"],
       ["À chiffrer ou à commander"],
-      ["À chiffrer ou à commander"],
+      ["2 lignes sans bon de commande"],
       ["Bons de commande faits"],
       [],
     ]);
     expect(rows[0]).not.toHaveTextContent("Aucune ligne");
-    expect(rows[3]).toHaveTextContent("2 lignes sans bon de commande");
     expect(rows[4]).not.toHaveTextContent("Toutes les lignes ont leur bon de commande");
     expect(rows[5]).not.toHaveTextContent(/commander|bon de commande/);
   });
@@ -423,7 +422,7 @@ describe("MaterialRequestsList", () => {
     mockApi({ [`GET ${BASE}`]: list({ items: [summary()], canWrite: false }) });
     render(<MaterialRequestsList projectId={PROJECT_ID} />);
 
-    await screen.findByRole("list", { name: "Demandes de matériel" });
+    await screen.findByRole("table", { name: "Demandes de matériel" });
     expect(screen.queryByRole("button", { name: "Nouvelle demande" })).not.toBeInTheDocument();
   });
 });

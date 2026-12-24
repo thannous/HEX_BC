@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { activeCalibrationChecks, type CalibrationCheck, type CalibrationCheckInput, type StoredCote } from "@/lib/takeoff/vectors/calibration-check";
 import type { Point } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -104,7 +105,7 @@ export function TakeoffScaleCheck({ scale, capture, canStart, disabled, onStart,
       onChange(null);
       setStatus(capture.replacing ? "Contrôle remplacé." : "Cote de contrôle enregistrée.");
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Le contrôle d’échelle n’a pas pu être enregistré.");
+      setError(userErrorMessage(failure, "Le contrôle d’échelle n’a pas pu être enregistré."));
     } finally {
       setSaving(false);
     }

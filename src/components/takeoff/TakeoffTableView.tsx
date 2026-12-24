@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
+import { Spinner } from "@/components/ui/spinner";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { EditableCell } from "@/components/estimates/EditableCell";
 import {
@@ -19,6 +20,7 @@ import {
 import { detectAnomalies } from "@/components/takeoff/TakeoffReviewTable";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import type { TakeoffTable } from "@/lib/takeoff/types";
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import { exclusionReasonText } from "@/lib/takeoff/comparison-selection";
 import { foldWords } from "@/lib/text/fold";
 import { ChevronDownIcon } from "lucide-react";
@@ -27,6 +29,7 @@ import { EmptyState } from "@/components/layout/empty-state";
 
 import "./review/takeoff-review-register.css";
 import "./review/takeoff-review-expert.css";
+import { plural } from "@/lib/text/plural";
 
 export type TakeoffTableViewProps = {
   readOnly?: boolean;
@@ -264,6 +267,7 @@ function TableCard({
               {tableItems.map((item) => {
                 const anomalies = detectAnomalies(item);
                 const isExcluded = item.is_excluded;
+                const arrival = takeoffArrivalReview(item);
                 const rowIndex = itemRowIndexById.get(item.id);
                 const rowData =
                   typeof rowIndex === "number"
@@ -272,6 +276,7 @@ function TableCard({
                 // A row's state is its sign in the first column, named for assistive technology, not a tinted row.
                 const rowState = item._error
                   ? { kind: "blocking" as const, word: "Erreur d’enregistrement" }
+                  : arrival ? { kind: "proposed" as const, word: "À inclure" }
                   : isExcluded
                     ? { kind: "manual" as const, word: "Exclu" }
                     : anomalies.length > 0
@@ -281,9 +286,9 @@ function TableCard({
                 return (
                   <tr
                     key={item.id}
-                    className={isExcluded ? "text-muted-foreground" : undefined}
+                    className={isExcluded && !arrival ? "text-muted-foreground" : undefined}
                     title={
-                      isExcluded && item.exclusion_reason
+                      arrival ? `À inclure : ${arrival.reason}` : isExcluded && item.exclusion_reason
                         ? `Exclu : ${exclusionReasonText(item.exclusion_reason)}`
                         : undefined
                     }
@@ -317,11 +322,7 @@ function TableCard({
                               inputClassName="review-cell-input"
                             />
                             {item._saving && (
-                              <span
-                                role="status"
-                                aria-label="Sauvegarde en cours"
-                                className="ml-1 inline-block size-3 animate-spin rounded-full border border-info border-t-transparent motion-reduce:animate-none"
-                              />
+                              <Spinner aria-label="Enregistrement en cours" className="ml-1 inline-block size-3 text-info" />
                             )}
                           </td>
                         );
@@ -653,7 +654,7 @@ export function TakeoffTableView({
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <div className="review-field-row items-center">
         <Input
           type="search"
@@ -722,14 +723,14 @@ export function TakeoffTableView({
         </div>
 
         <span className="typo-data text-muted-foreground">
-          {filteredCards.length} / {cards.length} table(s)
+          {filteredCards.length} sur {plural(cards.length, "tableau", "tableaux")}
         </span>
       </div>
 
       {filteredCards.length === 0 ? (
         <EmptyState
           variant="compact"
-          title="Aucune table ne correspond aux filtres"
+          title="Aucun tableau pour ces filtres"
         />
       ) : (
         groupedByPage.map(([page, pageCards]) => (

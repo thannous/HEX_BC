@@ -1,6 +1,6 @@
 import type * as React from "react"
 
-import { OneLine } from "@/components/ui/one-line"
+import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback"
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign"
 import { cn } from "@/lib/utils"
 
@@ -8,8 +8,10 @@ import styles from "./numbered.module.css"
 
 export type NumberedItem = {
   id: string
-  /** On one line; the whole text stays in its title. */
+  /** On two lines at most; the whole text stays in its title. */
   title: string
+  /** Where the item is handled: its title is the link, so the item needs no other one saying it. */
+  href?: string
   /** Puts a state sign in the circle instead of the rank, for an item that is a state rather than a rank. */
   sign?: StateSignKind
   /** A Badge: « Bloquant », « À trancher », « À noter ». */
@@ -48,7 +50,9 @@ export function NumberedItems({ label, items, className }: Readonly<{
           </span>
           <div {...item.bodyProps} className={styles.itemBody}>
             <div className={styles.itemHead}>
-              <OneLine className={styles.itemTitle}>{item.title}</OneLine>
+              {item.href
+                ? <Link href={item.href} title={item.title} className={cn(styles.itemTitle, styles.itemLink)}>{item.title}</Link>
+                : <span title={item.title} className={styles.itemTitle}>{item.title}</span>}
               {item.tag}
             </div>
             {item.sentence ? <p className={styles.itemSentence}>{item.sentence}</p> : null}

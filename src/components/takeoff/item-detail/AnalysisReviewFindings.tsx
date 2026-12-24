@@ -7,6 +7,7 @@ import useSWR from "swr";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { WorkspacePanel, workspaceContent } from "@/components/workspace";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { ITEM_REVIEW_LIMITS } from "@/lib/takeoff/item-table";
 import { fetchUnlistedFinds, sendFindDecision } from "@/lib/takeoff/item-table-client";
@@ -262,7 +263,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
           drafts: current ? Object.fromEntries(Object.entries(sorting.drafts).map(([index, draft]) =>
             [index, sentFor.includes(Number(index)) ? { ...draft, revision: current.revision } : draft])) : sorting.drafts }), at);
       } else {
-        const error = cause instanceof Error ? cause.message : "Impossible d’ajouter les postes.";
+        const error = userErrorMessage(cause, "Impossible d’ajouter les postes.");
         const retryable = status < 400 || status === 408 || status >= 500;
         patch((sorting) => ({ ...sorting, attempt: { indices: sentFor, from: retry?.from ?? from, command: retryable ? sent : null,
           state: retryable ? "retry" : "failed", error } }), at);
@@ -288,7 +289,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         await sendFindDecision(projectId, { kind: "dismiss", jobId: find.jobId, index: find.index, intentKey: intents[keyOf(find)], reason,
           ...(reason === "other" && detail ? { detail } : {}) });
       } catch (cause) {
-        sent.push({ index: find.index, designation: find.designation, message: cause instanceof Error ? cause.message : "Impossible d’écarter l’ouvrage." });
+        sent.push({ index: find.index, designation: find.designation, message: userErrorMessage(cause, "Impossible d’écarter l’ouvrage.") });
       }
     }
     const fresh = await mutate().catch(() => undefined);
@@ -337,7 +338,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         dismissIntents: Object.fromEntries(Object.entries(sorting.dismissIntents)
           .filter(([key]) => (JSON.parse(key) as [number])[0] !== index)) }), at);
     } catch (cause) {
-      patch((sorting) => ({ ...sorting, error: cause instanceof Error ? cause.message : "Impossible d’annuler la mise à l’écart." }), at);
+      patch((sorting) => ({ ...sorting, error: userErrorMessage(cause, "Impossible d’annuler la mise à l’écart.") }), at);
     } finally {
       setDeciding(false);
     }
@@ -358,7 +359,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
       patch((sorting) => ({ ...sorting, measureIntent: { key, intent } }), at);
       setSelection({ scope: at, plan: planKey, name: planName, items, intent, revisionId: current.revisionId });
     } catch (cause) {
-      patch((sorting) => ({ ...sorting, error: cause instanceof Error ? cause.message : "Impossible de préparer la mesure." }), at);
+      patch((sorting) => ({ ...sorting, error: userErrorMessage(cause, "Impossible de préparer la mesure.") }), at);
     } finally {
       setPreparing(false);
     }
@@ -368,7 +369,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
     const mine = attempt && attempt.from === from && attempt.indices.some((index) => indices.includes(index)) ? attempt : null;
     return mine?.state === "sending" ? "Ajout en cours…" : mine?.state === "retry" ? "Réessayer l’ajout" : addLabel(count);
   };
-  const retryNote = <p className="text-sm">L’ajout reste à confirmer. Réessayez pour renvoyer la même demande.</p>;
+  const retryNote = <p className="text-sm">L’ajout reste à confirmer.</p>;
 
   function rowActions(find: UnlistedFind, draft: FindDraft) {
     const mine = attempt?.from === "row" && attempt.indices.includes(find.index) ? attempt : null;
@@ -483,14 +484,14 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         </Alert>
       ))}
       {notices.some((notice) => notice.truncated)
-        ? <p className="text-sm text-warning">La lecture a vu davantage d’ouvrages que ceux affichés ici.</p> : null}
+        ? <p className="text-sm text-warning">Liste incomplète : la lecture a vu d’autres ouvrages.</p> : null}
       {rows.length > 0 && todo.length === 0 ? (
         <ReviewFindsSummary planName={planName} rows={rows} toMeasure={measuredNext} canWrite={canWrite} busy={busy} headingRef={summaryHeading}
           onMeasure={() => void measure()} onUndo={(decisionId) => void undo(decisionId)} />
       ) : null}
       {todo.length > 0 ? <>
         <p className="text-sm text-muted-foreground">
-          Vus sur ce plan, hors de la liste des postes. Sans quantité : rien n’est ajouté sans vous.
+          Vus sur ce plan, hors de la liste.
         </p>
         {[...pages.values()].map((group) => (
           <section key={group[0].find.page} aria-label={`Page ${group[0].find.page}`} className="flex min-w-0 flex-col gap-1">

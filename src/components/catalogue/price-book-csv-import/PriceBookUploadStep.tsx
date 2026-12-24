@@ -8,7 +8,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
-import { controlSurface } from "@/components/ui/input";
+import { FilePicker } from "@/components/ui/file-picker";
+import { StepsBar } from "@/components/ui/steps-bar";
 import { cn } from "@/lib/utils";
 import type { PriceBookColumnMapping, PriceBookProfile } from "@/lib/catalogue/csv-import";
 import type { PriceBookValidationProgress } from "@/lib/catalogue/csv-import";
@@ -20,21 +21,16 @@ import {
   getProgressLabel,
   GUIDE_STEPS,
   TARGET_FIELDS,
-  formatNumber,
 } from "@/components/catalogue/price-book-csv-import/utils";
 
 type PriceBookUploadStepProps = {
   fileInputRef: RefObject<HTMLInputElement | null>;
   selectedFile: File | null;
-  sourceImportId: string | null;
-  detectedEncoding: string | null;
   detectedProfile: PriceBookProfile | null;
   currentStep: number;
   showProgress: boolean;
   progress: PriceBookValidationProgress | null;
   hasRows: boolean;
-  rowsCount: number;
-  autoMappedCount: number;
   sourceColumns: string[];
   mapping: PriceBookColumnMapping;
   canValidate: boolean;
@@ -54,15 +50,11 @@ type PriceBookUploadStepProps = {
 export function PriceBookUploadStep({
   fileInputRef,
   selectedFile,
-  sourceImportId,
-  detectedEncoding,
   detectedProfile,
   currentStep,
   showProgress,
   progress,
   hasRows,
-  rowsCount,
-  autoMappedCount,
   sourceColumns,
   mapping,
   canValidate,
@@ -80,59 +72,32 @@ export function PriceBookUploadStep({
 }: Readonly<PriceBookUploadStepProps>) {
   return (
     <>
-      <ol
-        aria-label="Étapes de l’import"
-        className="flex flex-wrap items-center gap-2 rounded-control border border-border bg-surface px-4 py-4"
-      >
-        {GUIDE_STEPS.map((step, index) => {
-          const stepNumber = index + 1;
-          const isActive = stepNumber === currentStep;
-          const isDone = stepNumber < currentStep;
+      <StepsBar
+        label="Étapes de l’import"
+        steps={GUIDE_STEPS.map((title, index) => ({
+          id: title,
+          title,
+          state: index + 1 < currentStep ? "done" as const : index + 1 === currentStep ? "current" as const : "upcoming" as const,
+        }))}
+      />
 
-          return (
-            <li
-              key={step}
-              aria-current={isActive ? "step" : undefined}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-full border px-4 py-1 text-xs font-medium",
-                isDone
-                  ? "border-success-border bg-success-subtle text-success"
-                  : isActive
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border bg-surface-subtle text-muted-foreground"
-              )}
-            >
-              <span aria-hidden="true">{stepNumber}</span>
-              <span>{step}</span>
-              {isDone ? <span className="sr-only"> (terminée)</span> : null}
-            </li>
-          );
-        })}
-      </ol>
-
-      <div className="rounded-control border border-border bg-surface-subtle p-4">
-        <h3 className="text-sm font-semibold text-foreground">Étape 1 — Charger le CSV</h3>
-        <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_auto_auto] lg:items-end">
+      <div>
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-col gap-2">
             <FieldLabel htmlFor="price-book-csv-input">Fichier CSV</FieldLabel>
-            <input
+            <FilePicker
               ref={fileInputRef}
               id="price-book-csv-input"
-              className={cn(
-                controlSurface,
-                "w-full px-4 py-2 text-sm file:mr-4 file:rounded-control file:border-0 file:bg-muted file:px-4 file:py-2 file:text-sm file:font-medium file:text-foreground"
-              )}
-              type="file"
               accept={ACCEPTED_FILE_TYPES}
-              onChange={(event) => {
-                onFileChange(event.target.files?.[0] ?? null);
-              }}
+              file={selectedFile}
+              onFile={(file) => onFileChange(file)}
               disabled={isBusy}
             />
           </div>
 
           <Button
-            size="lg"
+            variant={currentStep > 1 ? "outline" : "primary"}
+            size="md"
             onClick={() => void onAnalyzeFile()}
             disabled={!selectedFile || isBusy || lookupsStatus !== "ready"}
             loading={isParsing}
@@ -141,8 +106,8 @@ export function PriceBookUploadStep({
           </Button>
 
           <Button
-            variant="outline"
-            size="lg"
+            variant="ghost"
+            size="md"
             onClick={onClearSelection}
             disabled={!selectedFile || isBusy}
           >
@@ -161,8 +126,7 @@ export function PriceBookUploadStep({
           <Alert variant="danger" className="mt-4">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-danger">
               <span>
-                Impossible de charger les fournisseurs et produits existants. L’analyse attend leur
-                chargement pour ne pas les signaler comme inconnus.
+                Impossible de charger les fournisseurs et produits existants. L’analyse attend leur chargement.
               </span>
               {onRetryLookups ? (
                 <Button variant="link" size="sm" className="text-danger" onClick={onRetryLookups}>
@@ -174,13 +138,6 @@ export function PriceBookUploadStep({
         ) : null}
 
         <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-          {selectedFile ? <p className="min-w-0 break-all">{selectedFile.name}</p> : null}
-          {sourceImportId ? (
-            <Badge variant="success" size="sm">
-              Trace canonique liée
-            </Badge>
-          ) : null}
-          {detectedEncoding ? <p>Encodage : {detectedEncoding}</p> : null}
           {detectedProfile ? (
             <Badge variant="brand" size="sm">
               {getProfileLabel(detectedProfile)}
@@ -193,13 +150,13 @@ export function PriceBookUploadStep({
       </div>
 
       {showProgress ? (
-        <div className="rounded-control border border-border bg-surface p-4" role="status">
+        <div className="border-t border-border-subtle pt-4" role="status">
           <div className="flex flex-wrap items-center justify-between gap-4 text-sm">
             <span className="font-medium text-foreground">
               {isParsing ? "Analyse du fichier en cours…" : "Validation des lignes en cours…"}
             </span>
             <span className="text-muted-foreground">
-              {isParsing ? "Préparation…" : getProgressLabel(progress)}
+              {isParsing ? null : getProgressLabel(progress)}
             </span>
           </div>
 
@@ -216,13 +173,8 @@ export function PriceBookUploadStep({
       ) : null}
 
       {hasRows ? (
-        <div className="rounded-control border border-border bg-surface-subtle p-4">
-          <h3 className="text-sm font-semibold text-foreground">Étape 2 — Associer les colonnes</h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {formatNumber(rowsCount)} ligne(s) détectée(s), {autoMappedCount} colonne(s) associée(s)
-            automatiquement.
-          </p>
-
+        <div className="border-t border-border-subtle pt-4">
+          <h3 className="text-sm font-semibold text-foreground">Colonnes</h3>
           <div className="mt-4">
             <ColumnMapper
               sourceColumns={sourceColumns}
@@ -238,16 +190,18 @@ export function PriceBookUploadStep({
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
-              size="lg"
+              size="md"
               onClick={() => void onRefreshPreview()}
               disabled={!canValidate || isBusy || lookupsStatus !== "ready"}
               loading={isValidating}
             >
               Mettre à jour l’aperçu
             </Button>
-            <span className="text-xs text-muted-foreground">
-              Champs requis : Fournisseur, Prix unitaire, et Référence ou Désignation produit.
-            </span>
+            {canValidate ? null : (
+              <span className="text-xs text-muted-foreground">
+                Associez le fournisseur, le prix unitaire et la référence ou la désignation.
+              </span>
+            )}
           </div>
         </div>
       ) : null}

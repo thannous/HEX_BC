@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { displayUnit } from "@/lib/units/display";
 import { cn } from "@/lib/utils";
 
 import {
@@ -68,10 +69,6 @@ const SOURCE_TYPE_LABELS: Record<string, string> = {
   history: "Historique",
   library: "Bibliothèque",
 };
-
-/** Native checkbox kept for keyboard, `toBeChecked` and Playwright `check()`. */
-const NATIVE_CHECKBOX_CLASS =
-  "mt-1 size-4 shrink-0 cursor-pointer rounded-tag accent-primary disabled:cursor-not-allowed disabled:opacity-50";
 
 const GUIDANCE_CLASS = "mt-2 rounded-control border px-4 py-2 text-xs";
 
@@ -198,7 +195,7 @@ export function GeneratedOuvrageCandidateCard({
         </div>
         {candidate.editedUnit && (
           <p className="mt-1 text-xs text-muted-foreground">
-            {isInserted && candidate.appliedValues ? "Unité appliquée" : "Unité proposée"} : {candidate.editedUnit}
+            {isInserted && candidate.appliedValues ? "Unité appliquée" : "Unité proposée"} : {displayUnit(candidate.editedUnit)}
           </p>
         )}
       </div>
@@ -240,7 +237,6 @@ export function GeneratedOuvrageCandidateCard({
       <div className="flex items-start gap-4">
         <input
           type="checkbox"
-          className={NATIVE_CHECKBOX_CLASS}
           checked={candidate.selected}
           onChange={() => onToggleSelect(candidate.candidateId)}
           aria-label={`Sélectionner ${candidate.designation}`}
@@ -269,29 +265,7 @@ export function GeneratedOuvrageCandidateCard({
 
           {nextStep === "parent" && (
             <div className={cn(GUIDANCE_CLASS, "border-warning-border bg-warning-subtle")}>
-              <p className="font-medium text-warning">
-                Cet ouvrage n&apos;est pas prêt à être inséré.
-              </p>
-              <p className="mt-1 text-foreground-secondary">
-                Il manque : {missingFieldsLabel}.
-              </p>
-              <p className="mt-1 text-foreground-secondary">
-                Cliquez sur &laquo;&nbsp;Compléter la ligne&nbsp;&raquo; ci-dessous.
-              </p>
-            </div>
-          )}
-          {nextStep === "subdetail" && (
-            <div className={cn(GUIDANCE_CLASS, "border-info-border bg-info-subtle")}>
-              <p className="font-medium text-info">
-                Ligne complète. Validez le sous-détail pour débloquer l&apos;insertion.
-              </p>
-            </div>
-          )}
-          {nextStep === "select" && (
-            <div className={cn(GUIDANCE_CLASS, "border-success-border bg-success-subtle")}>
-              <p className="font-medium text-success">
-                Ouvrage prêt. Sélectionnez-le pour l&apos;ajouter au devis.
-              </p>
+              <p className="font-medium text-warning">Il manque : {missingFieldsLabel}.</p>
             </div>
           )}
 
@@ -533,9 +507,6 @@ function EditMode({
       data-testid={`candidate-card-${candidate.candidateId}`}
     >
       <div className="space-y-4">
-        <p className="text-xs font-medium text-foreground-secondary">
-          Complétez la ligne pour débloquer la sélection et l&apos;insertion.
-        </p>
         <div className="space-y-2">
           <FieldLabel htmlFor={`${fieldId}-designation`} className="text-xs">
             Désignation
@@ -609,11 +580,7 @@ function EditMode({
           </NativeSelect>
         </div>
 
-        {parentReadiness.isReady ? (
-          <p className="rounded-control border border-success-border bg-success-subtle px-4 py-2 text-xs text-success">
-            Ligne complète. Validez pour passer à l&apos;étape suivante.
-          </p>
-        ) : (
+        {parentReadiness.isReady ? null : (
           <p className="rounded-control border border-warning-border bg-warning-subtle px-4 py-2 text-xs text-warning">
             Renseignez les champs marqués * pour compléter la ligne.
           </p>

@@ -185,11 +185,11 @@ export default function TakeoffJobsTable({
           const response = await resubmitTakeoffJob(jobId);
           if (response.dispatch?.status === "persistence_unconfirmed") {
             setActionNotice(
-              `Nouvelle soumission créée, mais sa reprise automatique n'a pas pu être confirmée. Réessayez depuis cette analyse (suivi ${response.dispatch.correlation_id}).`
+              `Relance créée, mais sa reprise automatique n’est pas confirmée. Réessayez depuis cette analyse (référence ${response.dispatch.correlation_id}).`
             );
           } else if (response.dispatch?.status === "queued_for_recovery") {
             setActionNotice(
-              `Nouvelle soumission enregistrée. Le démarrage immédiat a échoué ; la reprise automatique est activée (suivi ${response.dispatch.correlation_id}).`
+              `Relance enregistrée : elle démarrera automatiquement (référence ${response.dispatch.correlation_id}).`
             );
           }
         } else {

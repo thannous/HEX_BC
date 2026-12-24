@@ -73,7 +73,7 @@ export function BeforeSendReview(props: Props) {
       show={group => { setNotice(""); void read("group", { group }); }}
       choose={dpgfReference => { setNotice(""); void read("refresh", { dpgfReference }); }} />
     {report.total === 0 && <p>Aucun écart repéré sur les points contrôlés.</p>}
-    {report.total > 0 && !result.count && <p>Les prix à vérifier concernent uniquement des quantités nulles. Ouvrez ce groupe pour les examiner.</p>}
+    {report.total > 0 && !result.count && <p>Prix à vérifier sur des quantités nulles uniquement.</p>}
     {result.rows.map(({ index }) => point(index))}
     {result.next != null && <Button type="button" variant="outline" disabled={!!loading} onClick={() => void read("more")}>
       Afficher la suite · {result.rows.length} sur {result.count}
@@ -83,7 +83,7 @@ export function BeforeSendReview(props: Props) {
     <DialogContent size="full" className="gap-2 sm:max-w-6xl" data-agent-hidden="" data-agent-confirm="" finalFocus={() => !leaving.current}>
       <DialogHeader>
         <DialogTitle>Revue de fin d’étude</DialogTitle>
-        <DialogDescription>Vérifiez les ouvrages et leurs justificatifs. Seule une correction dans le devis modifie le chiffrage.</DialogDescription>
+        <DialogDescription>Seule une correction dans le devis modifie le chiffrage.</DialogDescription>
       </DialogHeader>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" disabled={!token || !!loading} onClick={() => {
@@ -93,7 +93,7 @@ export function BeforeSendReview(props: Props) {
         }}><RefreshCw />Actualiser la revue</Button>
         {props.explore && <Button type="button" variant="outline" disabled={!!loading || !!stale || !!error}
           onClick={() => { leave(true); props.explore?.(); }}>Approfondir le chiffrage</Button>}
-        {props.canAskAssistant !== false && (prepareAssistant ? <Button type="button" disabled={!!stale || !!loading || !report || !!error} onClick={() => {
+        {props.canAskAssistant !== false && (prepareAssistant ? <Button type="button" variant="outline" disabled={!!stale || !!loading || !report || !!error} onClick={() => {
           leave(true);
           prepareAssistant(projectId, versionId);
         }}><Sparkles />Préparer la question à l’IA</Button>

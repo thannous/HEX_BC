@@ -91,10 +91,10 @@ armyTest("LEGCAT01 owned prices retain real search, CSV collapse, accented histo
     expect(before.map((item) => item.id)).toEqual([offer.id]);
     await ui.app.open(`/dashboard/prices?product_id=${product.id}`);
     await expect(ui.screen.getByRole("heading", "Prix fournisseurs", { exact: true })).toBeVisible();
-    // Same presentation as Produits: counts under the title, imports and JSON mode in the « … » menu.
+    // Same presentation as Produits: counts under the title, imports and JSON mode in the « Plus » menu.
     await expect(ui.screen.getByText("1 tarif · 1 fournisseur", { exact: true })).toBeVisible();
     await expect(ui.screen.getByText("État du tarif", { exact: true }).first()).toBeVisible();
-    const pageMenu = ui.screen.getByRole("button", "Ouvrir les actions des prix fournisseurs", { exact: true });
+    const pageMenu = ui.screen.getByRole("button", "Plus · Actions des prix fournisseurs", { exact: true });
     const panel = ui.browser.locator("#price-csv-import-panel");
     await expect(panel).toHaveCount(0);
     await pageMenu.click();
@@ -114,7 +114,7 @@ armyTest("LEGCAT01 owned prices retain real search, CSV collapse, accented histo
     await expect(chips).toContainText(/À jour\s*1/);
     await expect(chips).toContainText(/Expirés\s*0/);
     const stats = (await chips.textContent())?.replace(/\s+/g, " ").trim() ?? null;
-    const search = ui.screen.getByRole("searchbox", "Rechercher un fournisseur, un article ou une référence fournisseur…", { exact: true });
+    const search = ui.screen.getByRole("searchbox", "Fournisseur, article ou référence…", { exact: true });
     await search.fill(`${ui.army.runPrefix} aucun article`);
     await expect.poll(async () => new URL(await ui.browser.url()).searchParams.get("q")).toBe(`${ui.army.runPrefix} aucun article`);
     await expect(cards).toContainText("Aucun tarif ne correspond aux filtres");
@@ -124,7 +124,7 @@ armyTest("LEGCAT01 owned prices retain real search, CSV collapse, accented histo
     await expect(cards).toContainText(supplier.name);
 
     await ui.screen.getByRole("button", "Ajouter un tarif", { exact: true }).click();
-    const create = ui.screen.getByRole("dialog", "Ajouter un fournisseur / tarif", { exact: true });
+    const create = ui.screen.getByRole("dialog", "Ajouter un tarif", { exact: true });
     await expect(create.getByLabel("Article *", { exact: true })).toBeVisible();
     await expect(create.getByLabel("Fournisseur *", { exact: true })).toBeVisible();
     await expect(create.getByLabel("Prix unitaire HT *", { exact: true })).toBeVisible();
@@ -132,18 +132,19 @@ armyTest("LEGCAT01 owned prices retain real search, CSV collapse, accented histo
     await expect(create).toBeHidden();
     await cards.getByRole("button", /^Actions pour le tarif /).click();
     await ui.screen.getByRole("menuitem", "Modifier le tarif", { exact: true }).click();
-    const edit = ui.screen.getByRole("dialog", "Modifier l’offre fournisseur", { exact: true });
+    const edit = ui.screen.getByRole("dialog", "Modifier le tarif", { exact: true });
     await expect(edit.getByLabel("Prix unitaire HT *", { exact: true })).toHaveValue("12,34");
-    await expect(edit.getByRole("button", "Enregistrer l’offre", { exact: true })).toBeEnabled();
+    await expect(edit.getByRole("button", "Enregistrer", { exact: true })).toBeEnabled();
     await edit.getByRole("button", "Annuler", { exact: true }).click();
     await expect(edit).toBeHidden();
     // The former « Conditions et historique du tarif »: optional columns.
-    await ui.screen.getByRole("button", "Colonnes", { exact: true }).click();
+    await ui.screen.getByRole("button", "Affichage", { exact: true }).click();
     await ui.screen.getByRole("menuitemcheckbox", "Mise à jour", { exact: true }).click();
     await ui.browser.keyboard.press("Escape");
     await expect(table.getByRole("columnheader", "Mise à jour", { exact: true })).toBeVisible();
     const response = ui.browser.waitForResponse("**/api/prices?**");
-    await ui.screen.getByRole("button", "Actualiser les prix fournisseurs", { exact: true }).click();
+    await ui.screen.getByRole("button", "Affichage", { exact: true }).click();
+    await ui.screen.getByRole("menuitem", "Actualiser les prix fournisseurs", { exact: true }).click();
     expect((await response).status).toBe(200);
     await expect(cards).toHaveCount(1);
     const after = await offers(ui, product.id);
@@ -163,7 +164,7 @@ armyTest("LEGCAT02 the tracked BDC CSV is uploaded, decoded and previewed with e
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     expect(sha256).toBe(corpus.bdc.sha256);
     await ui.app.open("/dashboard/prices");
-    await ui.screen.getByRole("button", "Ouvrir les actions des prix fournisseurs", { exact: true }).click();
+    await ui.screen.getByRole("button", "Plus · Actions des prix fournisseurs", { exact: true }).click();
     await ui.screen.getByRole("menuitem", "Importer un CSV de prix", { exact: true }).click();
     const panel = ui.browser.locator("#price-csv-import-panel");
     await panel.getByLabel("Fichier CSV", { exact: true }).setInputFiles(fixture);
@@ -177,9 +178,7 @@ armyTest("LEGCAT02 the tracked BDC CSV is uploaded, decoded and previewed with e
     expect(canonical.data).toMatchObject({ filename: path.basename(fixture), project_id: null });
     expect(canonical.data.id).toMatch(/^[0-9a-f-]{36}$/i);
     await expect(panel.getByText("Format BDC détecté", { exact: true })).toBeVisible();
-    await expect(panel.getByText("Encodage : windows-1252", { exact: true })).toBeVisible();
-    await expect(panel.getByText("Trace canonique liée", { exact: true })).toBeVisible();
-    await expect(panel.getByRole("heading", "Étape 4 — Importer", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("heading", "Colonnes", { exact: true })).toBeVisible();
     const summary = await ui.browser.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll("#price-csv-import-panel dt"))
       .map((label) => [label.textContent?.trim() ?? "", label.nextElementSibling?.textContent?.trim() ?? null])));
     // Both explicit corpora retain 539 nonempty rows; 127 carry

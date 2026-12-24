@@ -121,7 +121,10 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(ui.screen.getByRole("link", "Ouvrir les métrés", { exact: true })).toBeVisible();
   await ui.app.open(targeted);
   await expect(ui.screen.getByRole("heading", "Revue ciblée", { exact: true })).toBeVisible();
-  await expect(ui.screen.getByText(/Comparaison au devis disponible à l’envoi/).first()).toBeVisible();
+  // The sending's note says it, behind « n autres points » when something else comes first.
+  const otherPoints = ui.screen.getByRole("button", /^\d+ autres? points?$/);
+  if (await otherPoints.count()) await otherPoints.click();
+  await expect(ui.screen.getByText(/: vérifiés à l’envoi\./).first()).toBeVisible();
   await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
   const doubtfulLine = ui.screen.getByRole("option", /ARMY worker valve/);
   await expect(doubtfulLine).toContainText(/3 u/);
@@ -131,26 +134,26 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(decision.getByText("Confiance moyenne", { exact: true })).toBeVisible();
   await expect(decision.getByText(`Valve row, page 1 · ${disagreement}`, { exact: true })).toBeVisible();
   const targetLine = ui.screen.getByRole("option", /ARMY worker pipe/);
-  await expect(targetLine).toContainText(/12[.,]5 m/);
+  await expect(targetLine).toContainText("12,5 m");
   await targetLine.click();
   await expect(decision.getByRole("heading", "ARMY worker pipe", { exact: true })).toBeVisible();
   await expect(decision.getByText(proofText, { exact: true })).toBeVisible();
-  // The page is one of the decision's facts.
-  await expect(decision.getByText("p. 1", { exact: true })).toBeVisible();
+  // The page is one of the decision's facts: « Page », then its number.
+  await expect(decision).toContainText(/Page 1(?!\d)/);
   const targetedScreenshot = await ui.app.screenshot("takeoff-affaire-targeted-review");
   await decision.getByRole("button", /^Inclure/).click();
   await expect(ui.screen.getByText("Ligne incluse", { exact: true })).toBeVisible();
 
   await ui.app.open(full);
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible();
   await expect(ui.screen.getByRole("region", "Lecture vectorielle du plan")).toBeVisible();
-  await expect(ui.screen.getByText(/Comparaison au devis disponible à l’envoi/).first()).toBeVisible();
+  await expect(ui.screen.getByText(/: vérifiés à l’envoi\./).first()).toBeVisible();
   await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
   await expect(ui.screen.getByText("Quantités à vérifier", { exact: true })).toBeVisible();
   await expect(ui.screen.getByText(toCheck, { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Assisté : Revue guidée carte par carte", { exact: true }).click();
   const quantity = ui.screen.getByRole("article", "ARMY worker pipe", { exact: true });
-  await expect(quantity).toContainText("12.5 m");
+  await expect(quantity).toContainText("12,5 m");
   await expect(quantity.getByText("p. 1", { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Validation : Exceptions et couverture", { exact: true }).click();
   await ui.screen.getByRole("button", "Tous les signaux", { exact: true }).click();
@@ -201,10 +204,10 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
 
   await ui.app.open(`/dashboard/estimates/${versionId}/takeoff/${legacyJobId}/review`);
   await expect(ui.browser).toHaveURL(takeoffReviewHref({ projectId: anotherProjectId, jobId: legacyJobId, versionId }));
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible();
   await ui.app.open(takeoffReviewHref({ projectId: anotherProjectId, jobId: legacyJobId, versionId: carryOverVersionId }));
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
-  const missing = ui.screen.getByText("Extractions introuvables ou accès non autorise.", { exact: true });
+  await expect(ui.screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible();
+  const missing = ui.screen.getByText("Métrés introuvables ou accès refusé", { exact: true });
   await ui.app.open(takeoffReviewHref({ projectId: anotherProjectId, jobId: legacyJobId, versionId: unrelatedVersionId }));
   await expect(missing).toBeVisible();
   await ui.app.open(takeoffReviewHref({ projectId: anotherProjectId, jobId }));
@@ -221,7 +224,7 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
     insert into public.tenant_memberships (tenant_id,user_id,role,is_default)
     values ('${tenantId}','${reader.userId}','director',true);`);
   await ui.app.open(full);
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Assisté : Revue guidée carte par carte", { exact: true }).click();
   await expect(ui.screen.getByRole("button", "Tout accepter", { exact: false })).toHaveCount(0);
   await expect(ui.screen.getByRole("region", "Lecture vectorielle du plan")).toBeVisible();
@@ -338,11 +341,11 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   const openSend = async () => {
     await ui.screen.getByRole("button", "Envoyer au tableau de chiffrage", { exact: true }).click();
     const dialog = ui.screen.getByRole("dialog", "Envoyer le métré au devis", { exact: true });
-    await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.getByRole("button", "Créer le devis et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
     return dialog;
   };
   let dialog = await openSend();
-  await expect(dialog.getByText("Section proposée : « Métré — Plans fictifs », créée à la confirmation.", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Métré — Plans fictifs (nouvelle)", { exact: true })).toBeVisible();
   await expect(dialog.getByText(/vérifiés pour ce nouveau devis, qui ne porte encore aucun autre métré/)).toBeVisible();
   await expect(dialog.getByRole("list", "Lignes envoyées", { exact: true })).toContainText("ARMY envoi vanne");
   // What the estimator confirms is what the estimate will hold: the tube measured 12.5 m enters as 13 m (a length is
@@ -389,7 +392,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   // A confirmation refused by the send itself, past every check of the server (its fingerprint matches), writes nothing
   // at all either: not the version nor its lines, nor the defaults. The refusal is forced at the send's last write, its
   // receipt, once.
-  await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("button", "Créer le devis et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
   const refusal = `army_send_refusal_${jobId.replaceAll("-", "")}`;
   await querySql(`create sequence public.${refusal}_seq;
     create function public.${refusal}() returns trigger language plpgsql set search_path = '' as $$
@@ -413,7 +416,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   expect(await defaults()).toEqual(defaultsBefore);
 
   // Confirmed on the new preview: the first draft uses engine 3, with its section and two unpriced lines.
-  await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("button", "Créer le devis et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
   await dialog.getByRole("button", /^Créer le devis et y envoyer \d+ lignes?$/).click();
   await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit/, { timeout: 60_000 });
   expect(await state()).toEqual(["1", "2", "1"]);
@@ -464,7 +467,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   }, { job: jobId, file: planFileId });
   expect(directorPlan).toEqual({ status: 200, sha256: hash });
   await ui.app.open(full);
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible();
   await expect(ui.screen.getByRole("region", "Lecture vectorielle du plan")).toBeVisible();
   expect((await readVectorViewerDrawing(ui)).inked).toBeGreaterThan(0);
   await recordEvidence(ui.army, "TKAW02-affaire-first-draft-send", { projectId, jobId, sent, replay: replay.body.data,

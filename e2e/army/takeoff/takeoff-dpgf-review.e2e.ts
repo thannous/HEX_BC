@@ -29,6 +29,8 @@ type SeededTakeoffItem = {
   evidence?: string | null;
   sourcePage?: number | null;
   sourceFileName: string;
+  /** Left aside at the review with this reason; a line without one is retained. */
+  exclusionReason?: string;
 };
 
 async function getAuthenticatedSupabaseClient() { return (await localClient()).client; }
@@ -158,7 +160,8 @@ async function seedCompletedTakeoffJob(page: Page, input: {
         source_file_name: item.sourceFileName,
         source_page: item.sourcePage ?? null,
         metadata: {},
-        is_excluded: false,
+        is_excluded: item.exclusionReason !== undefined,
+        exclusion_reason: item.exclusionReason ?? null,
         is_verified: false,
       };
     }) as never
@@ -358,10 +361,10 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     );
 
     await expect(
-      page.getByRole("heading", { name: "Revue des exceptions & preuves" })
+      page.getByRole("heading", { name: "Revue du métré" })
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Métrés de l’affaire" })
+      page.getByRole("main").getByRole("link", { name: "Métrés", exact: true })
     ).toHaveAttribute("href", `/dashboard/affaires/${projectId}/takeoff`);
     const reviewAddress = `/dashboard/affaires/${projectId}/takeoff/${seededJob.jobId}/review?versionId=${versionId}`;
     await page.goto(`/dashboard/affaires/${projectId}?view=takeoff`);
@@ -371,9 +374,9 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
       page.getByRole("tab", { name: "Validation : Exceptions et couverture" })
     ).toHaveAttribute("aria-selected", "true");
     await expect(
-      page.getByText("Traitez d'abord les exceptions qui peuvent biaiser le chiffrage")
+      page.getByRole("heading", { name: "Exceptions à traiter" })
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Revue détaillée" }).first()).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^Production/ })).toBeVisible();
     await expect(page.getByText("Cloison BA13")).toBeVisible();
     await expect(
       page.getByRole("button", { name: /Ouvrir les preuves|Ajouter une preuve/i })
@@ -414,6 +417,17 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
           sourcePage: 7,
           sourceFileName: takeoffFileName,
         },
+        // Left aside at the review: the impact counts it, a count at zero is not shown.
+        {
+          designation: "Cloison doublée deux fois",
+          quantity: 3,
+          unit: "m2",
+          confidence: 0.92,
+          evidence: "Zone cloison, seconde lecture",
+          sourcePage: 7,
+          sourceFileName: takeoffFileName,
+          exclusionReason: "Seconde lecture de la même cloison.",
+        },
       ],
     });
 
@@ -435,8 +449,11 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
 
     // Computed without a click, on the same screen: the impact, the provenance and the line sent with its page.
     const impact = dialog.getByRole("region", { name: "Aperçu d’impact" });
-    await expect(impact.getByText(`Source : ${takeoffFileName}`)).toBeVisible();
+    await expect(dialog.getByText(takeoffFileName, { exact: true }).first()).toBeVisible();
     await expect(impact.getByText("Écartées").first()).toBeVisible();
+    await expect(impact).toContainText(/Écartées 1(?!\d)/);
+    const sentLines = dialog.getByRole("list", { name: "Lignes envoyées" }).getByRole("listitem");
+    await expect(sentLines).toHaveCount(1);
     const line = dialog.getByRole("list", { name: "Lignes envoyées" }).getByRole("listitem", { name: "Cloison BA13" });
     await expect(line).toContainText(`${takeoffFileName}, page 7`);
     await expect(line).toContainText(/8 m2$/);
@@ -565,7 +582,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
 
     // Risk cards repeat these labels; assert the persisted proof groups of the selected line.
     const persistedProofs = page.locator("aside > div > div").filter({
-      has: page.getByText("Traçabilité persistée", { exact: true }),
+      has: page.getByText("Traçabilité", { exact: true }),
     });
     await expect(persistedProofs).toHaveCount(1);
     await expect(persistedProofs.getByText("Faits", { exact: true })).toBeVisible();
@@ -872,7 +889,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     await expect(page.getByRole("button", { name: /Cloison BA13/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /Moquette/i })).toHaveCount(0);
     await page.getByRole("button", { name: /Faux plafond acoustique/i }).click();
-    const shownLine = page.locator("aside").filter({ hasText: "Revue détaillée" }).getByRole("heading", "Faux plafond acoustique");
+    const shownLine = page.locator("aside").filter({ hasText: "Arbitrage humain" }).getByRole("heading", "Faux plafond acoustique");
     await expect(shownLine).toBeVisible();
     const reason = page.getByLabel("Justification humaine");
     await page.getByRole("button", { name: "Corriger manuellement" }).click();

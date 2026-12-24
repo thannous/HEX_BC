@@ -26,7 +26,7 @@
   font-weight: 500;
 }
 .plan-zone-tools button:hover { background: var(--surface-subtle); }
-.plan-zone-tools button.plan-zone-save { color: var(--primary-foreground); background: var(--primary); padding-inline: var(--space-2); }
+.plan-zone-tools button.plan-zone-save { color: var(--foreground); padding-inline: var(--space-2); }
 .plan-zone-tools[data-preparation=true], .plan-zone-tools[data-preparation=true] button { font-size: var(--font-size-sm); }
 .plan-zone-tools[data-preparation=true] .plan-zone-save { min-height: 2rem; padding-inline: var(--space-4); }
 .plan-zone-tools input[type=number] { width: 76px; padding: var(--space-1); border-radius: var(--radius-tag); border: 1px solid var(--border); color: var(--foreground); }

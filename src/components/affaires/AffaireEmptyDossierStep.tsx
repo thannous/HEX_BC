@@ -3,14 +3,12 @@
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { HardDriveIcon, MonitorIcon } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Steps } from "@/components/ui/steps";
 import {
   AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL,
   AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL,
 } from "@/lib/affaires/intake";
-import "@/components/journey/journey.css";
 import "./AffaireEmptyDossierStep.css";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +24,6 @@ const WORKFLOW = buildAffaireWorkflowSteps({
   approvalStatus: null,
   isSent: false,
 });
-const STEP_LABEL = `Étape 1 sur ${WORKFLOW.length} · ${WORKFLOW[0].label}`;
 
 export function AffaireEmptyDossierStep({
   projectId,
@@ -45,7 +42,6 @@ export function AffaireEmptyDossierStep({
     <section aria-labelledby="empty-dossier-title" className="journey-panel affaire-empty-dossier" {...sources.dropTarget}>
       <header className="journey-panel-heading">
         <h2 id="empty-dossier-title">Ajoutez le dossier de consultation</h2>
-        <div><Badge variant="info">{STEP_LABEL}</Badge></div>
       </header>
       <div className="journey-panel-body affaire-empty-dossier-body">
         <div className="affaire-empty-dossier-sources">
@@ -70,7 +66,7 @@ export function AffaireEmptyDossierStep({
             <p className="min-w-0 flex-1">
               <span className="affaire-empty-dossier-source">Depuis Google Drive</span>
             </p>
-            {sources.openFolder && <Button type="button" variant="outline" size="lg" onClick={sources.openFolder}>Dossier ou ZIP · 2 Gio</Button>}
+            {sources.openFolder && <Button type="button" variant="outline" size="lg" onClick={sources.openFolder}>Dossier ou ZIP</Button>}
             <Button type="button" variant="outline" size="lg" onClick={sources.openDrive}>
               Choisir dans Drive
             </Button>
@@ -86,7 +82,7 @@ export function AffaireEmptyDossierStep({
         />
       </div>
       <footer className="affaire-empty-dossier-foot">
-        <p>Sans documents ? Ouvrez un devis vierge et complétez-le à votre rythme.</p>
+        <p>Sans documents ?</p>
         <Link href={manualEstimateHref} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "shrink-0")}>
           Continuer en manuel
         </Link>

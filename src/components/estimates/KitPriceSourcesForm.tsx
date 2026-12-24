@@ -21,6 +21,7 @@ import {
 } from "@/lib/estimates/kit-price-sources";
 import { PRECISE_FORMAT } from "@/lib/format/fr";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
+import { displayUnit } from "@/lib/units/display";
 
 type KitPriceSourcesFormProps = {
   options: KitPriceOptions;
@@ -40,7 +41,7 @@ function tariffLabel(tariff: KitTariff, currency: string) {
   const reference = tariff.supplier_reference?.trim();
   const unit = tariff.unit?.trim();
   const until = tariff.validity_state === "watch" ? ` (jusqu’au ${formatKitTariffDay(tariff.validity_end)})` : "";
-  return `${tariff.supplier_name}${reference ? ` · ${reference}` : ""} — ${formatPrice(tariff.line_price_cents, currency)}${unit ? ` / ${unit}` : ""}${until}`;
+  return `${tariff.supplier_name}${reference ? ` · ${reference}` : ""} — ${formatPrice(tariff.line_price_cents, currency)}${unit ? ` / ${displayUnit(unit)}` : ""}${until}`;
 }
 
 function referenceLabel(line: KitPriceLine, currency: string) {
@@ -67,11 +68,9 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
         <h3 className="text-base font-semibold text-foreground">
           {suppliers.length ? "Prix des articles" : "Coefficients du devis"}
         </h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {suppliers.length
-            ? "Chaque article reprend son prix de référence. Vous pouvez choisir un tarif fournisseur valable aujourd’hui."
-            : "Les coefficients suivants diffèrent de l’ouvrage. Les prix de référence sont conservés."}
-        </p>
+        {suppliers.length > 0 ? null : (
+          <p className="mt-1 text-sm text-muted-foreground">Coefficients différents de l’ouvrage ; prix de référence conservés.</p>
+        )}
 
         {suppliers.length > 0 && <div className="mt-4 grid max-w-xl gap-2">
           <FieldLabel htmlFor={`${idPrefix}-supplier`}>Prendre les prix chez</FieldLabel>
@@ -92,13 +91,12 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
             ))}
           </NativeSelect>
           <p className="text-xs text-muted-foreground">
-            Les lignes sans tarif valable chez ce fournisseur gardent le prix de référence. Chaque ligne peut ensuite
-            prendre un autre tarif.
+            Sans tarif valable, la ligne garde le prix de référence.
           </p>
         </div>}
 
         {options.kits.map((kit) => (
-          <section key={kit.assembly_id} className="mt-6" aria-label={`Prix des articles de ${kit.name}`}>
+          <section key={kit.assembly_id} className="mt-4" aria-label={`Prix des articles de ${kit.name}`}>
             <h4 className="text-sm font-semibold text-foreground">{kit.name}</h4>
             {kitKfoChanges(kit, globalSupplierId, overrides).map(change => (
               <p key={change.id} className="mt-2 text-sm text-warning">
@@ -110,13 +108,13 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
             ) : (
               <div className="mt-2 table-scroll rounded-control border border-border" role="region"
                 aria-label={`Lignes d’articles de ${kit.name}`} tabIndex={0}>
-                <table className="data-table">
+                <table className="register-table">
                   <thead>
                     <tr>
-                      <th>Ligne</th>
-                      <th>Unité</th>
-                      <th>Source du prix</th>
-                      <th className="text-right">Prix unitaire</th>
+                      <th scope="col">Ligne</th>
+                      <th scope="col">Unité</th>
+                      <th scope="col">Source du prix</th>
+                      <th scope="col" data-figure>Prix unitaire</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -126,13 +124,13 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
                       const value = source.kind === "supplier" ? source.tariff.supplier_price_id : "reference";
                       return (
                         <tr key={key}>
-                          <td>
+                          <td className="min-w-48 py-1 whitespace-normal">
                             <span className="block font-medium text-foreground">{line.title}</span>
                             <span className="block text-xs text-muted-foreground">
                               {[line.product_reference, line.product_designation].filter(Boolean).join(" · ")}
                             </span>
                           </td>
-                          <td>{line.unit ?? "-"}</td>
+                          <td>{displayUnit(line.unit) || "—"}</td>
                           <td className="min-w-64">
                             {line.tariffs.length === 0 ? (
                               <span className="text-sm text-muted-foreground">{referenceLabel(line, options.currency)}</span>
@@ -153,7 +151,7 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
                               </NativeSelect>
                             )}
                           </td>
-                          <td className="text-right tabular-nums">{formatPrice(source.priceCents, options.currency)}</td>
+                          <td data-figure>{formatPrice(source.priceCents, options.currency)}</td>
                         </tr>
                       );
                     })}

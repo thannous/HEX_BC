@@ -349,7 +349,7 @@ describe("TakeoffReviewPage, the plans of the request", () => {
     });
     vi.mocked(fetchTakeoffReview).mockResolvedValue(JOB);
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
-    const back = await screen.findByRole("link", { name: "Métrés de l’affaire" });
+    const back = await screen.findByRole("link", { name: "Métrés" });
     expect(back).toHaveAttribute("href", expect.stringContaining("?view=takeoff&plansAVerifier=1&"));
     expect(back).toHaveAttribute("href", expect.stringContaining(`planSuivi=${JOB_ID}&copieSuivie=${fileId}#metre`));
   });
@@ -364,7 +364,7 @@ describe("TakeoffReviewPage, the plans of the request", () => {
   });
 });
 
-// Written with the fix: « Valider cet item » on an excluded line signed it and left it excluded, and « Réintégrer »
+// Written with the fix: « Valider cette ligne » on an excluded line signed it and left it excluded, and « Réintégrer »
 // then withdrew the signature. The validation now includes the line, in two saves: the server refuses a validation
 // sent with the inclusion of a line the rules read.
 describe("TakeoffReviewPage, validating an excluded line", () => {
@@ -379,13 +379,14 @@ describe("TakeoffReviewPage, validating an excluded line", () => {
     });
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Valider cet item" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Actions pour / }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Valider cette ligne" }));
     await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledTimes(2));
     const sent = vi.mocked(patchTakeoffItems).mock.calls.map(([, body]) => body.items[0]);
     expect(sent[0]).toMatchObject({ updated_at: "2026-02-25T09:00:00.000Z", fields: { is_excluded: false, exclusion_reason: null } });
     expect(sent[0].fields).not.toHaveProperty("is_verified");
     expect(sent[1]).toEqual({ item_id: stored.id, updated_at: "2026-02-25T09:01:00.000Z", fields: { is_verified: true } });
-    await waitFor(() => expect(screen.getByText("1 / 1")).toBeVisible());
+    await waitFor(() => expect(screen.getByText("Aucune exception à traiter sur les lignes retenues.")).toBeVisible());
     expect(screen.queryByRole("button", { name: "Réintégrer" })).toBeNull();
   });
 });

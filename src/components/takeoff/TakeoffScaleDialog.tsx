@@ -117,10 +117,10 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
         <span className="flex items-center gap-2"><span aria-hidden="true" className="shrink-0 whitespace-nowrap">1 /</span><Input aria-label="Échelle indiquée sur le plan (facultatif)" disabled={awaitPoints} inputMode="decimal" value={declared} onChange={(event) => setDeclared(event.target.value)} /></span>
       </label>
       <div><p className="font-medium">Distance mesurée sur le PDF</p>
-        <p role="status">{measuredSpan === null ? "Pointez deux extrémités" : `${formatDistance.format(measuredSpan * MM_PER_POINT)} mm sur la feuille`}</p>
+        <p role="status">{measuredSpan === null ? "—" : `${formatDistance.format(measuredSpan * MM_PER_POINT)} mm sur la feuille`}</p>
       </div>
       {!reading && <div><p className="font-medium">Longueur réelle à l’échelle</p>
-        <p role="status">{distance ?? (measuredSpan === null ? "—" : "Renseignez l’échelle")}</p>
+        <p role="status">{distance ?? "—"}</p>
       </div>}
       <label className="min-w-0 space-y-1">
         <span className="block font-medium">Longueur réelle de la référence</span>
@@ -172,7 +172,7 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
           {distance ? <>
             <strong className="text-lg tabular-nums">{distance}</strong>
             <span className="text-sm">{result ? "Longueur de la cote saisie."
-              : "Longueur estimée. Vérifiez-la sur une cote connue."}</span>
+              : "Longueur estimée."}</span>
           </> : <>
             <strong className="text-sm text-danger">{proposal?.issue ?? "Aucune vue unique"}</strong>
             <span className="text-sm">{proposal
@@ -183,7 +183,6 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
         <Disclosure label="Contrôler sur une cote" key={reference ? "reference" : "preview"}
           defaultOpen={Boolean(reference)} contentClassName="py-2">
           {fields}
-          <p className="mt-1 text-xs text-muted-foreground">Ce contrôle ne modifie pas l’échelle de la feuille.</p>
         </Disclosure>
       </div> : fields}
       </>}
@@ -230,7 +229,7 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
         Échelle calculée à partir du pointage · 1:{formatDenominator(result.denominator)}.
         {conflict ? " Elle diffère de l’échelle saisie. Vérifiez le pointage, la longueur et le cartouche."
           : result.comparison ? " Elle correspond à l’échelle saisie dans la tolérance de mesure."
-            : !reading && !onApply ? " Saisissez l’échelle indiquée sur le plan pour la retenir pour cette feuille." : ""}
+          : !reading && !onApply ? " Saisissez l’échelle indiquée sur le plan pour la retenir." : ""}
       </p>}
       <ActionBar className={workspace ? "flex shrink-0 flex-wrap justify-end gap-2" : "shrink-0"}>
         {frames && source.view_scales?.sheets.some(s => s.page === target.page) && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { pipeTraceHistorySchema, pipeTraceValidationSchema, type PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
 import { createPagePipeTraceIndex, pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
@@ -107,7 +108,7 @@ export function usePipeTrace(jobId: string, page: Page | null, hidden: ReadonlyS
       setReload(value => value + 1);
       if (retry.current?.intent === intent) retry.current = null;
     } catch (error) {
-      setStored(current => current.key === key && current.draft === draft ? { ...current, pending: false, error: error instanceof Error ? error.message : SAVE_ERROR } : current);
+      setStored(current => current.key === key && current.draft === draft ? { ...current, pending: false, error: userErrorMessage(error, SAVE_ERROR) } : current);
     } finally {
       inFlight.current.delete(key);
     }

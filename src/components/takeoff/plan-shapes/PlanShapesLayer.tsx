@@ -343,7 +343,7 @@ export function PlanShapesLayer({ frame }: { frame: ItemDetailPageFrame }) {
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={dropDrag}
           onLostPointerCapture={dropDrag} onKeyDown={onKeyDown}>
           <p id={helpId} className="sr-only">
-            Glissez d’un coin à l’autre pour poser la forme, ou touchez le plan pour en poser une de taille courante. Au clavier, déplacez la cible avec les flèches et posez la forme avec Entrée. Échap quitte l’outil.
+            Glissez pour poser la forme, ou touchez le plan pour une taille courante. Clavier : flèches puis Entrée ; Échap quitte.
           </p>
           {pointer ? (
             <span data-testid="formes-reticule" aria-hidden="true"

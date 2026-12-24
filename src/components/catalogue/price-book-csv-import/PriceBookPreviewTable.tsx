@@ -6,12 +6,13 @@ import { measurementUnitSymbol } from "@/lib/units/normalize";
 
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { NotFilled } from "@/components/ui/not-filled";
 
-const COLUMN_COUNT = 7;
+const COLUMN_COUNT = 5;
 
 function statusBadge(status: string): { label: string; variant: NonNullable<BadgeProps["variant"]> } {
   if (status === "valid") return { label: "Valide", variant: "success" };
-  if (status === "ignored") return { label: "Ignorée (hors périmètre)", variant: "neutral" };
+  if (status === "ignored") return { label: "Ignorée", variant: "neutral" };
   return { label: "À corriger", variant: "danger" };
 }
 
@@ -30,7 +31,7 @@ function unitNote(metadata: PriceBookPreviewRow["metadata"]): string | null {
  * read, in cents, never the file's text read again: what is shown is what is sent.
  */
 function PriceWithUnit({ row }: Readonly<{ row: PriceBookPreviewRow }>) {
-  if (!row.values.unit_price) return <>-</>;
+  if (!row.values.unit_price) return <NotFilled label="Prix absent" />;
   const cents = row.unitPriceCents;
   if (typeof cents !== "number") return <>{row.values.unit_price}</>;
   const currency = normalizeEstimateCurrency(row.values.currency || "EUR");
@@ -51,11 +52,8 @@ export function PriceBookPreviewTable({
   validation: PriceBookValidationResult;
 }>) {
   return (
-    <section data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card">
-      <div className="border-b border-border px-card py-section-y">
-        <h3 className="text-sm font-semibold text-foreground">Aperçu — 10 premières lignes</h3>
-      </div>
-
+    <div className="min-w-0 border-t border-border-subtle pt-4">
+      <h3 className="mb-2 text-sm font-semibold text-foreground">Aperçu — 10 premières lignes</h3>
       <div className="table-scroll relative overflow-x-auto" role="region" aria-label="Aperçu des lignes du fichier" tabIndex={0}>
         <table className="data-table">
           <thead>
@@ -64,9 +62,7 @@ export function PriceBookPreviewTable({
               <th scope="col">Fournisseur</th>
               <th scope="col">Produit</th>
               <th scope="col">Prix</th>
-              <th scope="col">Devise</th>
               <th scope="col">Statut</th>
-              <th scope="col">Motif</th>
             </tr>
           </thead>
           <tbody>
@@ -87,9 +83,6 @@ export function PriceBookPreviewTable({
                       {supplierResolved ? (
                         <span className="inline-flex flex-wrap items-center gap-1 text-foreground">
                           {supplierResolved}
-                          <Badge variant="success" size="sm">
-                            OK
-                          </Badge>
                           {row.metadata?.autofilledSupplier ? (
                             <Badge variant="warning" size="sm">
                               Auto
@@ -99,31 +92,28 @@ export function PriceBookPreviewTable({
                       ) : supplierCsv ? (
                         <span className="text-danger">{supplierCsv}</span>
                       ) : (
-                        "-"
+                        <NotFilled />
                       )}
                     </td>
                     <td className="text-sm">
                       {productResolved ? (
-                        <span className="inline-flex flex-wrap items-center gap-1 text-foreground">
-                          {productResolved}
-                          <Badge variant="success" size="sm">
-                            OK
-                          </Badge>
-                        </span>
+                        <span className="text-foreground">{productResolved}</span>
                       ) : productCsv ? (
                         <span className="text-danger">{productCsv}</span>
                       ) : (
-                        "-"
+                        <NotFilled />
                       )}
                     </td>
                     <td><PriceWithUnit row={row} /></td>
-                    <td>{row.values.currency || "EUR"}</td>
                     <td>
                       <Badge variant={badge.variant} size="sm">
                         {badge.label}
                       </Badge>
+                      {/* A line to correct has its reason in « Lignes à corriger »; an ignored one has no other place. */}
+                      {row.status === "ignored" && row.reason ? (
+                        <span className="mt-1 block text-xs text-muted-foreground">{row.reason}</span>
+                      ) : null}
                     </td>
-                    <td className="text-sm text-foreground-secondary">{row.reason ?? "-"}</td>
                   </tr>
                 );
               })
@@ -131,6 +121,6 @@ export function PriceBookPreviewTable({
           </tbody>
         </table>
       </div>
-    </section>
+    </div>
   );
 }

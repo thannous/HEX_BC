@@ -5,7 +5,7 @@ import { SendIcon } from "lucide-react";
 
 import { useToast } from "@/components/feedback/toast-provider";
 import { UiText } from "@/components/i18n/ui-copy";
-import { Alert } from "@/components/ui/alert";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,11 +16,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { useDraftLock } from "@/hooks/useDraftLock";
+import type { EstimateDraftLock } from "@/lib/estimates/client-locks";
 import { fetchEstimateEditorData } from "@/lib/estimates/editor-read-client";
 import {
   fetchEstimateSendGating,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/estimates/version-lifecycle-client";
 import { getEstimateDraftLockSessionId } from "@/lib/estimates/draft-lock-session-client";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
+import { sendBlockersTitle } from "@/components/estimates/EstimateSendBlockers";
 import { EstimateEmailSendError, sendEstimateEmailRequest } from "@/lib/email/send-estimate-client";
 import { ESTIMATE_EMAIL_CONFIRMATION_UNAVAILABLE } from "@/lib/email/send-estimate-contract";
 import {
@@ -37,7 +39,9 @@ import {
   readPendingEstimateEmail,
   type PendingEstimateEmail,
 } from "@/lib/email/pending-estimate-email";
+import { readFlagExplanation } from "@/lib/estimates/send-blocker-remedies";
 import type { EstimateStatus } from "@/lib/estimates/status";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type SendEstimateModalProps = {
   open: boolean;
@@ -52,8 +56,17 @@ type SendEstimateModalProps = {
   onPdfPrepared?: () => void;
 };
 
-const DRAFT_REVIEW_REQUIRED = "Le devis a changé. Fermez cette fenêtre, rechargez la page et relisez le devis, puis rouvrez l’envoi. Une tentative déjà en cours peut concerner la version précédente.";
-const DRAFT_REVIEW_READY = "Vérifiez le devis actualisé avant de reprendre l’envoi. Les destinataires et le message restent identiques ; une tentative déjà en cours peut concerner la version précédente.";
+const DRAFT_REVIEW_REQUIRED = "Le devis a changé. Rechargez la page et relisez-le avant d’envoyer. Une tentative en cours peut porter sur la version précédente.";
+const DRAFT_REVIEW_READY = "Relisez le devis actualisé avant de reprendre : mêmes destinataires, même message. Une tentative en cours peut porter sur la version précédente.";
+
+const SOURCE_CHANGED = "Le devis a changé. Fermez cette fenêtre, relisez-le puis rouvrez l’envoi.";
+
+/** Who holds the draft, so that the sender knows what to close or whom to ask. */
+function heldElsewhere(lock: EstimateDraftLock | null) {
+  if (lock?.isOwnedByCurrentUser === true) return "Devis ouvert dans une autre page. Fermez-la avant d’envoyer.";
+  const holder = lock?.holderName ? `par ${lock.holderName}` : "dans une autre page ou par un autre utilisateur";
+  return `Devis ouvert ${holder}. Envoi possible une fois cette édition fermée.`;
+}
 
 function buildDefaultMessage(tenantName: string | null, preliminary: boolean) {
   return `Bonjour,
@@ -75,6 +88,32 @@ function parseCcEmails(raw: string): string[] {
     .filter(Boolean);
 }
 
+type SendFlag = EstimateSendGatingResponse["blockingFlags"][number];
+
+/** What the check found, in one alert: what blocks the send first, then what does not. */
+function SendConditions({ blocking, warnings }: Readonly<{ blocking: readonly SendFlag[]; warnings: readonly SendFlag[] }>) {
+  if (blocking.length + warnings.length === 0) return null;
+  const list = (flags: readonly SendFlag[]) => (
+    <ul className="mt-1 space-y-1">
+      {flags.map((flag) => (
+        <li key={flag.key}><strong><UiText value={flag.label} /></strong>
+          {readFlagExplanation(flag) ? <> — <UiText value={flag.description} /></> : null}</li>
+      ))}
+    </ul>
+  );
+  return (
+    <Alert variant={blocking.length > 0 ? "danger" : "warning"}>
+      {blocking.length > 0 ? <><AlertTitle>{sendBlockersTitle(blocking.length)}</AlertTitle>{list(blocking)}</> : null}
+      {warnings.length > 0 ? (
+        <div className={blocking.length > 0 ? "mt-4 text-foreground-secondary" : undefined}>
+          <AlertTitle>À vérifier, sans bloquer l’envoi</AlertTitle>
+          {list(warnings)}
+        </div>
+      ) : null}
+    </Alert>
+  );
+}
+
 export function SendEstimateModal({
   open,
   onClose,
@@ -88,6 +127,7 @@ export function SendEstimateModal({
   onPdfPrepared,
 }: SendEstimateModalProps) {
   const toast = useToast();
+  const documentName = preliminary ? "préchiffrage" : "devis";
   const [sendSource, setSendSource] = useState(() => ({
     open,
     versionId,
@@ -103,7 +143,6 @@ export function SendEstimateModal({
   const fieldId = useId();
   const toId = `${fieldId}-to`;
   const ccId = `${fieldId}-cc`;
-  const ccHelpId = `${fieldId}-cc-help`;
   const subjectId = `${fieldId}-subject`;
   const messageId = `${fieldId}-message`;
 
@@ -181,7 +220,7 @@ export function SendEstimateModal({
     void fetchEstimateSendGating(versionId)
       .then((result) => { if (active) setGating(result); })
       .catch(() => {
-        if (active) setGatingError("Les contrôles préalables sont indisponibles. Ils seront vérifiés à nouveau lors de la confirmation.");
+        if (active) setGatingError("Contrôles indisponibles. Ils seront refaits à la confirmation.");
       });
     return () => { active = false; };
   }, [open, requiresDraftLock, isCurrentSendSource, versionId, concurrencyToken]);
@@ -200,7 +239,7 @@ export function SendEstimateModal({
     }
     if (current.version.id !== sendSource.versionId ||
         current.version.updated_at !== concurrencyToken || current.version.status !== "draft") {
-      throw new Error("Le devis a changé. Fermez cette fenêtre, vérifiez la version puis rouvrez la préparation du PDF.");
+      throw new Error("Le devis a changé. Fermez cette fenêtre, relisez-le puis préparez de nouveau le PDF.");
     }
     return true;
   }, [canSubmit, concurrencyToken, sendSource.versionId, versionId, isSubmitting, viewGeneration]);
@@ -210,7 +249,7 @@ export function SendEstimateModal({
     setIsPreparingPdf(false);
     toast.info({
       title: "PDF préparé",
-      description: "Vérifiez le document téléchargé, puis rouvrez l’envoi pour confirmer l’email.",
+      description: "Vérifiez le document téléchargé, puis rouvrez l’envoi pour confirmer l’e-mail.",
     });
     onClose();
     onPdfPrepared?.();
@@ -237,9 +276,7 @@ export function SendEstimateModal({
       if (!isCurrent() || isPreparingPdf || submittingGenerationRef.current === generation) return;
       setFormError(null);
       if (!isCurrentSendSource) {
-        setFormError(
-          "Le devis affiché a changé. Fermez cette fenêtre, vérifiez la version puis rouvrez l’envoi."
-        );
+        setFormError(SOURCE_CHANGED);
         return;
       }
       if (!canSubmit) {
@@ -255,11 +292,11 @@ export function SendEstimateModal({
 
       const toTrimmed = to.trim();
       if (!toTrimmed) {
-        setFormError("Adresse email du destinataire obligatoire.");
+        setFormError("Adresse e-mail du destinataire obligatoire.");
         return;
       }
       if (!isValidEmail(toTrimmed)) {
-        setFormError("Adresse email du destinataire invalide.");
+        setFormError("Adresse e-mail du destinataire invalide.");
         return;
       }
 
@@ -272,7 +309,7 @@ export function SendEstimateModal({
 
       const subjectTrimmed = subject.trim();
       if (!subjectTrimmed) {
-        setFormError("L'objet de l'email est obligatoire.");
+        setFormError("L’objet de l’e-mail est obligatoire.");
         return;
       }
 
@@ -335,10 +372,7 @@ export function SendEstimateModal({
         toast.success(receipt.redirected === true ? {
           title: "Envoi de test",
           description: `Le devis est parti vers la boîte de test : ${pending.payload.to} n’a rien reçu.`,
-        } : {
-          title: "Devis envoyé",
-          description: "L'envoi du devis est confirmé.",
-        });
+        } : { title: "Devis envoyé" });
         onSent?.();
         closeModal();
       } catch (err) {
@@ -355,7 +389,7 @@ export function SendEstimateModal({
           persistPendingEstimateEmail(versionId, pending);
         }
         setFormError(err instanceof EstimateEmailSendError && err.requiresDraftReview && requiresDraftLock
-          ? DRAFT_REVIEW_REQUIRED : err instanceof Error ? err.message : ESTIMATE_EMAIL_CONFIRMATION_UNAVAILABLE);
+          ? DRAFT_REVIEW_REQUIRED : userErrorMessage(err, ESTIMATE_EMAIL_CONFIRMATION_UNAVAILABLE));
       } finally {
         if (isCurrent()) {
           submittingGenerationRef.current = null;
@@ -388,30 +422,23 @@ export function SendEstimateModal({
       onOpenChange={handleOpenChange}
       closeOnOutsidePress={false}
     >
-      <DialogContent size="lg">
+      {/* The fields scroll between the title and the buttons, which stay in sight. */}
+      <DialogContent size="lg" className="overflow-hidden">
         <DialogHeader>
-          <DialogTitle>Envoyer le devis par email</DialogTitle>
+          <DialogTitle>{versionStatus === "draft" || versionStatus === "sending" ? "Envoyer" : "Renvoyer"} le {documentName} par e-mail</DialogTitle>
           <DialogDescription>
-            Le client reçoit le PDF et un lien vers le portail pour consulter le devis en ligne.
+            Le client reçoit le PDF et un lien vers le {documentName} en ligne.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-          <DialogBody>
+        <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-col gap-4">
+          <DialogBody className="-mx-1 overflow-y-auto overscroll-contain p-1">
             {requiresDraftLock && isCurrentSendSource ? (
               <div className="mb-4 flex flex-col gap-4">
                 {gatingError ? <Alert variant="warning">{gatingError}</Alert> : !gating ? (
                   <p role="status" className="text-sm text-muted-foreground">Vérification des conditions d’envoi…</p>
                 ) : (
-                  [...gating.blockingFlags, ...gating.warningFlags].map((flag) => (
-                    <Alert key={flag.key} variant={flag.severity === "blocking" ? "danger" : "warning"}>
-                      <strong><UiText value={flag.label} /></strong> — <UiText value={flag.description} />
-                    </Alert>
-                  ))
+                  <SendConditions blocking={gating.blockingFlags} warnings={gating.warningFlags} />
                 )}
-                <p className="text-sm text-muted-foreground">
-                  Choisissez la présentation du devis et vérifiez le PDF avant de confirmer l’email.
-                  La préparation du document ne déclenche aucun envoi.
-                </p>
                 <fieldset disabled={isSubmitting || pendingSubmission !== null} aria-label="Préparation du document PDF" className="min-w-0 border-0 p-0">
                   <EstimatePdfDownloadButton
                     versionId={versionId}
@@ -448,12 +475,9 @@ export function SendEstimateModal({
                 placeholder="cc1@example.com, cc2@example.com"
                 value={ccRaw}
                 onChange={(e) => setCcRaw(e.target.value)}
-                aria-describedby={ccHelpId}
+                aria-label="CC, adresses séparées par des virgules"
                 disabled={isSubmitting || pendingSubmission !== null}
               />
-              <FieldDescription id={ccHelpId}>
-                Séparez les adresses par des virgules.
-              </FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor={subjectId}>Objet *</FieldLabel>
@@ -478,12 +502,12 @@ export function SendEstimateModal({
 
             {!isCurrentSendSource ? (
               <Alert variant="warning" className="text-sm">
-                Le devis affiché a changé. Fermez cette fenêtre, vérifiez la version puis rouvrez l’envoi.
+                {SOURCE_CHANGED}
               </Alert>
             ) : requiresDraftLock && !canSubmit && (!needsReviewedDraft || hasReviewedDraft) ? (
               <Alert variant={draftLock.isLockedByOther || draftLock.error ? "warning" : "info"}>
                 {draftLock.error ?? (draftLock.isLockedByOther
-                  ? "Ce devis est ouvert dans une autre page ou par un autre utilisateur. Fermez cette édition avant de confirmer l’envoi."
+                  ? heldElsewhere(draftLock.lock)
                   : "Vérification de la disponibilité du devis…")}
               </Alert>
             ) : null}
@@ -493,7 +517,7 @@ export function SendEstimateModal({
             <Button
               type="button"
               variant="outline"
-              size="lg"
+              size="md"
               onClick={closeModal}
               disabled={isSubmitting || isPreparingPdf}
             >
@@ -502,7 +526,7 @@ export function SendEstimateModal({
             <Button
               type="submit"
               variant="primary"
-              size="lg"
+              size="md"
               loading={isSubmitting}
               disabled={!canSubmit || isPreparingPdf}
               leftIcon={<SendIcon aria-hidden="true" />}

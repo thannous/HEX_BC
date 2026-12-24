@@ -245,6 +245,21 @@ describe("TakeoffReviewTable state of a line", () => {
     expect(status("Té égal DN 20")).toHaveTextContent(/Vérifié/);
   });
 
+  it("says a line nobody decided yet is to include, with why, and keeps « Exclues » for the lines set aside", () => {
+    const reason = "Comptage à vérifier sur le plan";
+    render(<TakeoffReviewTable items={[
+      reviewLine("Vanne DN 20", { is_excluded: true, exclusion_reason: reason, metadata: { arrival_review: { category: "count", reason } } }),
+      reviewLine("Bouchon DN 20", { is_excluded: true, exclusion_reason: "Doublon" })]}
+      onUpdateItem={vi.fn()} onExcludeItems={vi.fn()} onIncludeItems={vi.fn()} />);
+    const waiting = screen.getByText("À inclure", { selector: "span" }).closest("td")!;
+    expect(waiting).toHaveTextContent(reason);
+    expect(waiting).not.toHaveTextContent("Motif");
+    expect(status("Bouchon DN 20")).toHaveTextContent(/^Exclu.*Motif : Doublon/);
+    fireEvent.change(screen.getByRole("combobox", { name: "Inclusion" }), { target: { value: "excluded" } });
+    expect(screen.queryByRole("checkbox", { name: "Sélectionner Vanne DN 20" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Sélectionner Bouchon DN 20" })).toBeInTheDocument();
+  });
+
   it("says a failed save without hiding whether the line is included", () => {
     render(<TakeoffReviewTable items={[reviewLine("Coude 90° DN 20", { _error: "Erreur inconnue." }),
       reviewLine("Coude 45° DN 20", { is_excluded: true, _error: "Erreur inconnue." })]}

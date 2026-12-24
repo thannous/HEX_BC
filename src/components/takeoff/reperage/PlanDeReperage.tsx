@@ -1,5 +1,7 @@
 "use client";
+import Link from "next/link";
 import { useRef, useState } from "react";
+import { EmptyState } from "@/components/layout/empty-state";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   AlertDialog,
@@ -9,8 +11,10 @@ import {
   AlertDialogFooter,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { loadReperage, writeReperage } from "@/app/dashboard/affaires/_actions/takeoff-reperage";
+import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { calageOf, pageKey, type Reperage, type Reset } from "@/lib/takeoff/reperage/model";
 import type { Json } from "@/types/database";
@@ -40,7 +44,7 @@ export function PlanDeReperage({
     [message, notice] = useState("");
   const [generation, refreshWorkspace] = useState(0),
     working = useRef(false);
-  if (!data) return <p>Le plan de repérage est temporairement indisponible.</p>;
+  if (!data) return <EmptyState headingLevel={2} title="Plan de repérage indisponible" />;
   const buildings = [...new Set([...data.levels.map((l) => l.building), ...data.calages.map((c) => c.building)])];
   const levels = data.levels.filter((l) => l.building === building),
     level = levels.find((l) => l.id === levelId) ?? levels[0];
@@ -67,7 +71,7 @@ export function PlanDeReperage({
           return;
         }
       }
-      notice(e instanceof Error ? e.message : "Impossible d’enregistrer le repérage.");
+      notice(userErrorMessage(e, "Impossible d’enregistrer le repérage."));
     } finally {
       working.current = false;
       setBusy(false);
@@ -107,7 +111,9 @@ export function PlanDeReperage({
       {projectName && levels.length > 0 && <VerticalExportMenu projectId={project} projectName={projectName} buildings={[building]}
         revision={data.register_revision} stackRevision={data.stack_revision} reperage={data} disabled={busy} />}
       {!data.levels.length && (
-        <p>Enregistrez les niveaux du bâtiment dans la préparation du métré pour commencer le repérage.</p>
+        <EmptyState headingLevel={2} title="Aucun niveau du bâtiment"
+          description="Enregistrez d’abord les niveaux du bâtiment dans la préparation du métré."
+          action={<Link className={buttonVariants({ variant: "outline" })} href={affaireTakeoffZoneHref(project, { openOptions: true })}>Ouvrir la préparation du métré</Link>} />
       )}
       <div role="status" aria-live="polite">
         {busy ? "Lecture ou enregistrement en cours…" : message}

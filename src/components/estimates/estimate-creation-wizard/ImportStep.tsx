@@ -10,9 +10,12 @@ import {
   type WizardData,
 } from "@/components/estimates/estimate-creation-wizard/shared";
 import { Alert } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { Chip, ChipRow } from "@/components/ui/chips";
 import { FieldError, FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
+import { formatPercent } from "@/lib/format/fr";
+import { plural } from "@/lib/text/plural";
 
 type ImportStepProps = {
   data: WizardData;
@@ -47,42 +50,30 @@ export function ImportStep({
   } = resources;
 
   return (
-    <div className="grid gap-6">
-      <div
-        role="group"
-        aria-labelledby="wiz-creation-mode-label"
-        className="flex min-w-0 flex-col gap-2"
-      >
-        <span id="wiz-creation-mode-label" className="text-sm font-medium text-foreground">
+    <div className="grid gap-4">
+      <div className="flex min-w-0 flex-col gap-2">
+        <span className="text-sm font-medium text-foreground">
           Mode de création
         </span>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant={data.creationMode === "blank" ? "primary" : "outline"}
-            size="md"
-            aria-pressed={data.creationMode === "blank"}
-            onClick={() => updateField("creationMode", "blank")}
-          >
-            Nouveau (vide)
-          </Button>
-          <Button
-            variant={
-              !templateModeDisabled && data.creationMode === "template"
-                ? "primary"
-                : "outline"
-            }
-            size="md"
-            aria-pressed={!templateModeDisabled && data.creationMode === "template"}
-            onClick={() => {
-              if (!templateModeDisabled) {
-                updateField("creationMode", "template");
-              }
-            }}
-            disabled={templateModeDisabled}
-            aria-describedby={templateModeUnavailable ? "wiz-template-unavailable" : undefined}
-          >
-            Depuis un modèle
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ChipRow label="Mode de création">
+            <Chip
+              variant="filter"
+              aria-pressed={data.creationMode === "blank"}
+              onClick={() => updateField("creationMode", "blank")}
+            >
+              Nouveau (vide)
+            </Chip>
+            <Chip
+              variant="filter"
+              aria-pressed={!templateModeDisabled && data.creationMode === "template"}
+              onClick={() => updateField("creationMode", "template")}
+              disabled={templateModeDisabled}
+              aria-describedby={templateModeUnavailable ? "wiz-template-unavailable" : undefined}
+            >
+              Depuis un modèle
+            </Chip>
+          </ChipRow>
           <Link
             className={buttonVariants({ variant: "ghost", size: "md" })}
             href="/dashboard/estimates/templates"
@@ -92,7 +83,7 @@ export function ImportStep({
         </div>
         {templateModeUnavailable && (
           <p id="wiz-template-unavailable" className="text-xs text-muted-foreground">
-            Aucun modèle disponible actuellement. Création en mode Nouveau (vide).
+            Aucun modèle disponible.
           </p>
         )}
       </div>
@@ -141,66 +132,47 @@ export function ImportStep({
         </div>
       )}
 
-      <section
-        aria-labelledby="wiz-dpgf-import-title"
-        className="rounded-control border border-border bg-surface p-4"
-      >
+      <section aria-labelledby="wiz-dpgf-import-title" className="grid gap-2 border-t border-border-subtle pt-6">
         <h3 id="wiz-dpgf-import-title" className="text-sm font-semibold text-foreground">
-          Import DPGF (optionnel)
+          Import DPGF (facultatif)
         </h3>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {projectId
-            ? "Si une source DPGF est liée à cette affaire, vous pouvez pré-remplir automatiquement la version."
-            : "Le pré-remplissage depuis un DPGF source est disponible depuis une affaire existante liée à un import DPGF."}
-        </p>
-        {projectId && isLoadingLinkedDpgfSource ? (
-          <p role="status" className="mt-2 text-xs text-muted-foreground">
-            Vérification de la source DPGF liée…
+        {!projectId ? (
+          <p className="text-sm text-muted-foreground">Disponible depuis une affaire qui a une DPGF importée.</p>
+        ) : isLoadingLinkedDpgfSource ? (
+          <p role="status" className="text-sm text-muted-foreground">Vérification de la source DPGF liée…</p>
+        ) : linkedDpgfSourceError ? (
+          <Alert variant="danger">{linkedDpgfSourceError}</Alert>
+        ) : hasLinkedDpgfSource && linkedDpgfSource ? (
+          <p className="text-sm text-muted-foreground">
+            Source détectée : {linkedDpgfSource.filename} ({plural(linkedDpgfSource.mappedRowCount, "ligne importable", "lignes importables")}).
           </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">Aucune DPGF importée dans cette affaire.</p>
+        )}
+        {projectId && (hasLinkedDpgfSource || isLoadingLinkedDpgfSource) ? (
+          <ChipRow label="Import DPGF">
+            <Chip
+              variant="filter"
+              aria-pressed={data.dpgfImportMode === "none"}
+              onClick={() => updateField("dpgfImportMode", "none")}
+            >
+              Démarrer sans DPGF
+            </Chip>
+            <Chip
+              variant="filter"
+              aria-pressed={data.dpgfImportMode === "source"}
+              onClick={() => updateField("dpgfImportMode", "source")}
+              disabled={!hasLinkedDpgfSource || isLoadingLinkedDpgfSource}
+            >
+              DPGF source à importer
+            </Chip>
+          </ChipRow>
         ) : null}
-        {projectId && linkedDpgfSourceError ? (
-          <Alert variant="danger" className="mt-4 text-xs">
-            {linkedDpgfSourceError}
-          </Alert>
-        ) : null}
-        {projectId && hasLinkedDpgfSource && linkedDpgfSource ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Source détectée : {linkedDpgfSource.filename} ({linkedDpgfSource.mappedRowCount} ligne(s) importable(s)).
-          </p>
-        ) : null}
-        <div
-          role="group"
-          aria-labelledby="wiz-dpgf-import-title"
-          className="mt-4 grid gap-2 sm:grid-cols-2"
-        >
-          <Button
-            variant={data.dpgfImportMode === "none" ? "primary" : "outline"}
-            size="md"
-            aria-pressed={data.dpgfImportMode === "none"}
-            onClick={() => updateField("dpgfImportMode", "none")}
-          >
-            Démarrer sans DPGF
-          </Button>
-          <Button
-            variant={data.dpgfImportMode === "source" ? "primary" : "outline"}
-            size="md"
-            aria-pressed={data.dpgfImportMode === "source"}
-            onClick={() => updateField("dpgfImportMode", "source")}
-            disabled={!hasLinkedDpgfSource || isLoadingLinkedDpgfSource}
-          >
-            DPGF source à importer
-          </Button>
-        </div>
-        <p className="mt-4 text-xs text-muted-foreground" aria-live="polite">
-          {data.dpgfImportMode === "source"
-            ? "La version sera créée avec les lignes du DPGF source lié."
-            : "Aucun pré-remplissage depuis le DPGF source à la création."}
-        </p>
       </section>
 
       <section
         aria-labelledby="wiz-summary-title"
-        className="rounded-control border border-border-subtle bg-surface-subtle p-4"
+        className="border-t border-border-subtle pt-6"
       >
         <h3 id="wiz-summary-title" className="mb-4 text-sm font-semibold text-foreground">
           Récapitulatif
@@ -223,43 +195,23 @@ export function ImportStep({
             <dd className="font-medium text-foreground">{formatDateLabel(data.dateDevis)}</dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Marge</dt>
+            <dt className="text-muted-foreground">Coefficients de vente</dt>
             <dd className="font-medium text-foreground">
-              {data.marginMode === "tiered"
-                ? "Par tranche"
-                : data.marginBp
-                  ? `${(Number(data.marginBp) / 100).toFixed(1)}%`
-                  : "Non définie"}
+              FO {data.saleCoefficientFo || "—"} · MO {data.saleCoefficientMo || "—"}
             </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">TVA</dt>
             <dd className="font-medium text-foreground">
               {Number(data.taxRateBp) > 0
-                ? `${(Number(data.taxRateBp) / 100).toFixed(1)}%`
+                ? formatPercent(Number(data.taxRateBp) / 100, 2)
                 : "Pas de TVA"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Mode</dt>
-            <dd className="font-medium text-foreground">
-              {data.creationMode === "template"
-                ? "Depuis un modèle"
-                : "Nouveau (vide)"}
             </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Famille de projet</dt>
             <dd className="font-medium text-foreground">
               {resolveProjectFamilyLabel(data.projectFamily)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Import DPGF</dt>
-            <dd className="font-medium text-foreground">
-              {data.dpgfImportMode === "source"
-                ? "Source DPGF à importer après création"
-                : "Aucun import au démarrage"}
             </dd>
           </div>
         </dl>

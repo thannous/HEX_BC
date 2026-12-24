@@ -34,7 +34,21 @@ export function DecisionsCapabilityCard() {
   return (
     <PageSection
       title="Classement et priorités IA"
-      actions={
+      // Nothing to add to the state: the card is its one line.
+      flush={!failed}
+      className={failed ? undefined : "*:border-b-0"}
+      actions={<>
+        {failed ? null : (
+          <Badge variant={status === "available" ? "info" : "neutral"} role="status">
+            {loading
+              ? "Vérification…"
+              : status === "available"
+                ? "Configuré, non vérifié"
+                : status === "not_configured"
+                  ? "À configurer"
+                  : "Désactivé"}
+          </Badge>
+        )}
         <InfoPopover
           label="À propos du classement IA"
           title="Classement et priorités IA"
@@ -48,49 +62,21 @@ export function DecisionsCapabilityCard() {
             le serveur et consomme son propre budget API. Connecter votre
             forfait ne l’active pas.
           </p>
-          <p>
-            {capability?.message ??
-              "La disponibilité reste à vérifier. La préparation manuelle reste disponible."}
-          </p>
+          <p>La préparation manuelle reste disponible.</p>
         </InfoPopover>
-      }
+      </>}
     >
       {failed ? (
-        <Alert variant="warning">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p>Impossible de vérifier la disponibilité.</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => void reload()}
-            >
+        <Alert
+          variant="warning"
+          action={
+            <Button type="button" size="sm" variant="outline" onClick={() => void reload()}>
               Réessayer
             </Button>
-          </div>
+          }
+        >
+          Impossible de vérifier la disponibilité.
         </Alert>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-muted-foreground">Accès API distinct</p>
-          <Badge
-            variant={status === "available" ? "info" : "neutral"}
-            dot
-            role="status"
-          >
-            {loading
-              ? "Vérification…"
-              : status === "available"
-                ? "Configuré"
-                : status === "not_configured"
-                  ? "À configurer"
-                  : "Désactivé"}
-          </Badge>
-        </div>
-      )}
-      {!failed && !loading && status === "available" ? (
-        <p className="mt-4 text-xs text-muted-foreground">
-          L’accès sera vérifié lors de la prochaine demande.
-        </p>
       ) : null}
     </PageSection>
   );

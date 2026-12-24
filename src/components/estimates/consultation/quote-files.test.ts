@@ -28,7 +28,7 @@ it("rattache le PDF par empreinte et vérifie les octets en cas de nouvel essai"
 
 it("refuse les fichiers trop gros, les extensions trompeuses et les classeurs à macros", async () => {
   await expect(describeQuote(new File(["texte"], "test.pdf"))).rejects.toThrow("extension");
-  await expect(describeQuote(new File([new Uint8Array(5 * 1024 ** 2 + 1)], "test.xlsx"))).rejects.toThrow("maximum");
+  await expect(describeQuote(new File([new Uint8Array(5 * 1024 ** 2 + 1)], "test.xlsx"))).rejects.toThrow("5 Mo au plus");
   const excel = (names: string[]) => new File([Uint8Array.from(zipSync(
     Object.fromEntries(names.map(name => [name, new Uint8Array([1])]))))], "test.xlsx");
   const files = ["[Content_Types].xml", "xl/workbook.xml"];

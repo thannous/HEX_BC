@@ -133,7 +133,7 @@ describe("Structure consultable en cours d’analyse", () => {
     answer([{ ...origin, stage: "published", quantity: 2 }], { live: false, interrupted: true });
     const back = render(view());
     expect(await screen.findByText("2 u")).toBeVisible();
-    expect(screen.getByText(/plans interrompus/)).toBeVisible();
+    expect(screen.getByText(/Lecture incomplète/)).toBeVisible();
     const calls = read.mock.calls.length;
     feed.check++;
     back.rerender(view());

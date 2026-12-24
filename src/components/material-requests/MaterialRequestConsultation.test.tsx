@@ -438,7 +438,8 @@ describe("consultation of suppliers", () => {
     // TI-691: the office may retouch the text before copying it.
     expect(message).not.toHaveAttribute("readonly");
     // The line without supplier is said apart, with what to do, and is in no message.
-    expect(screen.getByText("Sans fournisseur : choisissez-le sur la ligne, à l’étape Lignes.")).toBeVisible();
+    expect(screen.getByText("Sans fournisseur :")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Choisir les fournisseurs, à l’étape Lignes" })).toBeVisible();
     expect(screen.getByText("Bride plate DN 50")).toBeVisible();
     expect(screen.getByRole("button", { name: "Préparer une consultation pour Négoce Alpha" })).toHaveTextContent("À consulter");
 
@@ -450,7 +451,7 @@ describe("consultation of suppliers", () => {
 
     await user.click(screen.getByRole("button", { name: "Consultation envoyée à Négoce Alpha" }));
 
-    expect(await screen.findByText("Consultation envoyée le 12/11/2026.")).toBeVisible();
+    expect(await screen.findByText("Envoyée le 12/11")).toBeVisible();
     expect(writes()).toEqual([
       {
         method: "POST",
@@ -461,7 +462,7 @@ describe("consultation of suppliers", () => {
     // Recorded once: the button gives way to the date, and the quote is listed, asked and awaited.
     expect(screen.queryByRole("button", { name: "Consultation envoyée à Négoce Alpha" })).not.toBeInTheDocument();
     const card = quoteCard("Négoce Alpha");
-    expect(within(card).getByText("Demandé")).toBeVisible();
+    expect(within(card).getByText("Demandé le 12/11/2026")).toBeVisible();
     expect(within(card).getByText("avec références")).toBeVisible();
     expect(within(card).getByText("Demandé le 12/11/2026")).toBeVisible();
   });
@@ -487,7 +488,7 @@ describe("consultation of suppliers", () => {
     const original = await screen.findByRole("button", { name: "Consulter le devis Négoce Alpha du 12/11/2026 (Clos)" });
     expect(original).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Consulter le devis Négoce Alpha du 13/11/2026 (Demandé)" })).toHaveAttribute("aria-pressed", "false");
-    expect(within(quoteCard("Négoce Alpha")).getByText("Clos", { exact: true })).toBeVisible();
+    expect(within(quoteCard("Négoce Alpha")).getByText(/ · clos le \d/)).toBeVisible();
   });
 
   it("offers the message only once the references at the supplier are read (1)", async () => {
@@ -611,7 +612,9 @@ describe("consultation of suppliers", () => {
     );
     await addCompetitor(user, "Comptoir Bêta");
     // Said beside the competitor's message, where the line would be named.
-    expect(screen.getByText("« réf NA-4471 x4 » : donnez-lui un type, à l’étape Lignes, avant de la mettre en concurrence.")).toBeVisible();
+    const asked = screen.getByText("Avant la mise en concurrence, donnez un type à l’étape Lignes :");
+    expect(asked).toBeVisible();
+    expect(within(asked.parentElement as HTMLElement).getByRole("listitem")).toHaveTextContent("« réf NA-4471 x4 »");
 
     const message = screen.getByRole("textbox", { name: "Message pour Comptoir Bêta" });
     expect(message).toHaveValue(
@@ -657,7 +660,7 @@ describe("consultation of suppliers", () => {
     );
     await user.click(within(group).getByRole("button", { name: "Consultation envoyée à Négoce Alpha" }));
 
-    expect(await within(group).findByText("Consultation envoyée le 12/11/2026.")).toBeVisible();
+    expect(await within(group).findByText("Envoyée le 12/11")).toBeVisible();
     expect(writes()).toEqual([
       {
         method: "POST",
@@ -703,7 +706,7 @@ describe("consultation of suppliers", () => {
       ),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Consultation envoyée à Comptoir Bêta" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/^Consultation envoyée le/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Envoyée le/)).not.toBeInTheDocument();
     expect(writes()).toEqual([]);
   });
 
@@ -815,7 +818,7 @@ describe("consultation of suppliers", () => {
 
     // Recorded meanwhile, from another tab: once read, the screen shows it instead of offering it again.
     answer({ data: { items: [quote({ lines: [{ line_id: LINE_A, unit_price_ht_cents: null, price_per: 1 }] })] } });
-    expect(await screen.findByText("Consultation envoyée le 12/11/2026.")).toBeVisible();
+    expect(await screen.findByText("Envoyée le 12/11")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Consultation envoyée à Négoce Alpha" })).not.toBeInTheDocument();
   });
 
@@ -973,7 +976,7 @@ describe("consultation of suppliers", () => {
     expect(
       await screen.findByText("Non enregistré : La ligne 2 n’est pas validée : validez-la avant de retenir ce devis."),
     ).toBeVisible();
-    expect(within(quoteCard("Négoce Alpha")).getByText("Reçu")).toBeVisible();
+    expect(within(quoteCard("Négoce Alpha")).getByText(/ · reçu le [^·]+$/)).toBeVisible();
   });
 
   it("sends the price shown with a new lot after a refused save, and holds the retain until it is saved (18)", async () => {
@@ -1363,8 +1366,7 @@ describe("consultation of suppliers", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Marquer reçu le devis Négoce Alpha" }));
-    expect(await within(quoteCard("Négoce Alpha")).findByText("Reçu")).toBeVisible();
-    expect(screen.getByText("Demandé le 12/11/2026 · reçu le 13/11/2026")).toBeVisible();
+    expect(await within(quoteCard("Négoce Alpha")).findByText("Demandé le 12/11/2026 · reçu le 13/11/2026")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Marquer reçu le devis Négoce Alpha" })).not.toBeInTheDocument();
     expect(retain).toHaveAccessibleDescription("Pour retenir ce devis, saisissez le prix de chaque ligne (il en manque 1).");
 
@@ -1427,7 +1429,7 @@ describe("consultation of suppliers", () => {
     expect(within(competitor).getByRole("combobox", { name: "Prix donné pour, ligne 2, Comptoir Bêta" })).toHaveValue("100");
     await user.click(screen.getByRole("button", { name: "Retenir ce devis (Comptoir Bêta)" }));
 
-    expect(await within(quoteCard("Comptoir Bêta")).findByText("Retenu")).toBeVisible();
+    expect(await within(quoteCard("Comptoir Bêta")).findByText(/ · retenu le \d/)).toBeVisible();
     expect(within(quoteCard("Comptoir Bêta")).getByText(`${euros(380)} les 100`)).toBeVisible();
     expect(writes()).toEqual([{ method: "POST", path: `${QUOTES}/${QUOTE_B}/retain`, body: null }]);
     // The lines are bought from the retained quote's supplier, at its prices, and that supplier no longer changes.
@@ -1443,15 +1445,15 @@ describe("consultation of suppliers", () => {
     expect(screen.queryByLabelText("Fournisseur, ligne 1")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Fournisseur, ligne 2")).not.toBeInTheDocument();
     await openStep(user, 2);
-    expect(within(quoteCard("Comptoir Bêta")).getByText("Retenu", { exact: true })).toBeVisible();
+    expect(within(quoteCard("Comptoir Bêta")).getByText(/ · retenu le \d/)).toBeVisible();
     // Bought lines are not asked again.
-    expect(within(screen.getByRole("group", { name: "Comptoir Bêta" })).getByText("Toutes ses lignes ont leur prix retenu.")).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Message pour Comptoir Bêta" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Négoce Alpha" })).not.toBeInTheDocument();
 
     // The competitor is closed, readable and read-only: its prices are shown, nothing writes.
     await selectQuote(user, "Négoce Alpha");
     const closed = quoteCard("Négoce Alpha");
-    expect(within(closed).getByText("Clos")).toBeVisible();
+    expect(within(closed).getByText(/ · clos le \d/)).toBeVisible();
     expect(within(closed).getByText(euros(1250))).toBeVisible();
     expect(within(closed).queryByRole("textbox")).not.toBeInTheDocument();
     expect(within(closed).queryByRole("button", { name: /Retenir|Clore|Marquer|Joindre/ })).not.toBeInTheDocument();
@@ -1518,7 +1520,7 @@ describe("consultation of suppliers", () => {
     await user.tab();
     await waitFor(() => expect(row("Remise :")).toBe(`Remise : −${euros(30000)} HT`));
     expect(within(card).getByRole("button", { name: "Retenir ce devis (Négoce Alpha)" })).toBeDisabled();
-    expect(within(card).getByText("Pour retenir ce devis, ramenez sa remise au montant de ses lignes et de son port, hors taxes et TVA comprise, au plus.")).toBeVisible();
+    expect(within(card).getByText("Pour retenir ce devis, sa remise ne doit pas dépasser ses lignes et son port.")).toBeVisible();
   });
 
   it("holds the retain while a shipping or discount shown is not saved, until it is saved or given up (19c)", async () => {
@@ -1602,7 +1604,7 @@ describe("consultation of suppliers", () => {
     expect(writes()).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Confirmer la clôture du devis Négoce Alpha" }));
 
-    expect(await within(quoteCard("Négoce Alpha")).findByText("Clos")).toBeVisible();
+    expect(await within(quoteCard("Négoce Alpha")).findByText(/ · clos le \d/)).toBeVisible();
     expect(writes()).toEqual([{ method: "POST", path: `${QUOTES}/${QUOTE_A}/close`, body: null }]);
     expect(within(quoteCard("Négoce Alpha")).queryByRole("textbox")).not.toBeInTheDocument();
     // Closed, Alpha may be asked again.
@@ -1633,10 +1635,12 @@ describe("consultation of suppliers", () => {
     expect(within(card).getByRole("link", { name: "devis-alpha.pdf" })).toBeVisible();
     expect(within(section).queryByRole("textbox")).not.toBeInTheDocument();
     expect(within(section).queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(within(card).queryAllByRole("button")).toEqual([]);
+    // The one button of the card unfolds the message that was sent: it reads, it writes nothing.
+    expect(within(card).queryAllByRole("button").map((button) => button.textContent)).toEqual(["Message envoyé"]);
     expect(within(group).queryAllByRole("button")).toEqual([]);
     expect(within(section).queryAllByRole("button").map((button) => button.getAttribute("aria-label") || button.textContent?.trim()).sort()).toEqual([
       "Consulter le devis Négoce Alpha du 12/11/2026 (Reçu)",
+      "Message envoyé",
     ].sort());
     expect(section.querySelector('input[type="file"]')).toBeNull();
     expect(writes()).toEqual([]);
@@ -1685,7 +1689,8 @@ describe("consultation of suppliers", () => {
     await openStep(user, 1);
     await user.click(screen.getByRole("button", { name: "Voir l’original" }));
     const original = await screen.findByRole("dialog", { name: "Original de la demande" });
-    expect(within(original).getByText("Aucune pièce jointe.")).toBeVisible();
+    expect(within(original).getByRole("button", { name: "Joindre des fichiers" })).toBeVisible();
+    expect(within(original).queryByText(/devis-alpha/)).not.toBeInTheDocument();
   });
 });
 
@@ -1744,7 +1749,7 @@ describe("the member's message template and the retouch before copying (TI-691)"
     expect(message).toHaveValue(generated);
     await user.type(message, "\nMerci !");
     await user.click(screen.getByRole("button", { name: "Consultation envoyée à Négoce Alpha" }));
-    await screen.findByText("Consultation envoyée le 12/11/2026.");
+    await screen.findByText("Envoyée le 12/11");
     expect(writes()).toEqual([
       { method: "POST", path: QUOTES, body: { supplier_id: ALPHA, line_ids: [LINE_A, LINE_B], with_references: true, message: `${generated}\nMerci !` } },
     ]);
@@ -1769,7 +1774,7 @@ describe("the member's message template and the retouch before copying (TI-691)"
 
     // A retouch names the technician's reference: said, not blocked; Gamma's text is not touched.
     await user.type(beta, " (comme le 471205 et na-4471)");
-    const warning = screen.getByText(/Ce message en concurrence cite une référence connue : 471205, NA-4471/);
+    const warning = screen.getByText(/Ce message cite une référence connue \(471205, NA-4471\)/);
     expect(warning).toBeVisible();
     expect(gamma).toHaveValue("Bonjour Dépôt Gamma :\n- 20 u Coude 90°, DN 50, Inox 316L");
     expect(screen.getAllByText(/cite une référence connue/)).toHaveLength(1);
@@ -1846,15 +1851,15 @@ describe("the message block of one supplier (TI-691)", () => {
     const { rerender } = render(<ConsultationMessageBlock supplierName="Négoce Alpha" message={"Bonjour\n- 2 u Coude"} consultation={free} onSend={onSend} />);
     const message = screen.getByRole("textbox", { name: "Message pour Négoce Alpha" });
     await user.type(message, " svp");
-    expect(screen.queryByText(/Le texte généré a changé/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ont changé depuis votre retouche/)).not.toBeInTheDocument();
     rerender(<ConsultationMessageBlock supplierName="Négoce Alpha" message={"Bonjour\n- 2 u Coude\n- 4 u Té"} consultation={free} onSend={onSend} />);
     expect(message).toHaveValue("Bonjour\n- 2 u Coude svp");
-    expect(screen.getByText(/Le texte généré a changé depuis votre retouche/)).toBeVisible();
+    expect(screen.getByText(/ont changé depuis votre retouche/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Consultation envoyée à Négoce Alpha" }));
     expect(onSend).toHaveBeenCalledWith("Bonjour\n- 2 u Coude svp");
     await user.click(screen.getByRole("button", { name: "Rétablir le texte généré" }));
     expect(message).toHaveValue("Bonjour\n- 2 u Coude\n- 4 u Té");
-    expect(screen.queryByText(/Le texte généré a changé/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ont changé depuis votre retouche/)).not.toBeInTheDocument();
   });
 
   it("shows a text over the recorded bound whole, says it, and offers neither copy nor record (22)", () => {
@@ -1899,7 +1904,7 @@ describe("review of PR #463 (TI-691)", () => {
     render(<ConsultationMessageBlock supplierName="Comptoir Bêta" message="Bonjour" knownReferences={["NA-4471"]} consultation={{ sent: null, busyElsewhere: false, unread: null }} onSend={vi.fn()} />);
     const message = screen.getByRole("textbox", { name: "Message pour Comptoir Bêta" });
     await user.type(message, " (comme le na 4471)");
-    const warning = screen.getByText(/cite une référence connue : NA-4471/);
+    const warning = screen.getByText(/cite une référence connue \(NA-4471\)/);
     expect(message.getAttribute("aria-describedby")?.split(" ")).toContain(warning.id);
   });
 });
@@ -1956,9 +1961,9 @@ describe("the recipients beside their message, and a supplier created to compete
     expect(list).toHaveAttribute("aria-orientation", "vertical");
     const tabs = within(list).getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual([
-      expect.stringMatching(/^Négoce Alpha.*habituel · 1 ligne.*À envoyer/),
-      expect.stringMatching(/^Comptoir Bêta.*concurrence · 1 ligne.*Envoyée le 12\/11/),
-      expect.stringMatching(/^Dépôt Gamma.*concurrence · 1 ligne.*Devis reçu le 13\/11/),
+      expect.stringMatching(/^Négoce Alpha.*habituel.*À envoyer/),
+      expect.stringMatching(/^Comptoir Bêta.*concurrence.*Envoyée le 12\/11/),
+      expect.stringMatching(/^Dépôt Gamma.*concurrence.*Devis reçu le 13\/11/),
     ]);
     expect(tabs.map((tab) => tab.getAttribute("aria-selected"))).toEqual(["false", "false", "true"]);
     // Each card controls the panel of its message, which it names.
@@ -1966,7 +1971,8 @@ describe("the recipients beside their message, and a supplier created to compete
     expect(panel).toHaveAttribute("role", "tabpanel");
     expect(panel).toHaveAttribute("aria-labelledby", tabs[2].id);
     expect(within(panel as HTMLElement).getByRole("textbox", { name: "Message pour Dépôt Gamma" })).toHaveValue(COMPETITION);
-    expect(within(panel as HTMLElement).getByText("Devis reçu le 13/11/2026.")).toBeVisible();
+    // Its card says its quote came: the consultation is not offered again beside the message.
+    expect(within(panel as HTMLElement).queryByRole("button", { name: "Consultation envoyée à Dépôt Gamma" })).not.toBeInTheDocument();
   });
 
   it("shows the selected recipient's message and keeps each retouch to its own recipient across switches (30, 31)", async () => {
@@ -2113,7 +2119,6 @@ describe("the recipients beside their message, and a supplier created to compete
     const user = await openEditor(routes());
     await screen.findByRole("textbox", { name: "Message pour Négoce Alpha" });
     await openSearch(user);
-    expect(screen.getByRole("button", { name: "Mettre en concurrence les lignes de Négoce Alpha" })).toHaveTextContent("Chercher un fournisseur");
     await user.type(screen.getByRole("combobox", { name: "Ajouter un fournisseur" }), "Quincaillerie Delta");
     expect(await screen.findByText("Aucun fournisseur trouvé.")).toBeVisible();
     expect(screen.queryByRole("option", { name: /^Créer le fournisseur/ })).not.toBeInTheDocument();

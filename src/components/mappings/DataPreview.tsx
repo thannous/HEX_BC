@@ -4,6 +4,8 @@ import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { NativeSelect } from "@/components/ui/native-select";
+import { RegisterCard } from "@/components/ui/register-card";
+import { MAPPING_TARGET_FIELD_OPTIONS } from "@/lib/mappings/target-fields";
 import { plural } from "@/lib/text/plural";
 
 export type MappingValidation = {
@@ -26,6 +28,10 @@ export type DuplicatesSummary = {
   total_rows_impacted: number;
 };
 
+/** The word of a field, as in the list of columns. */
+function targetLabel(field: string) {
+  return MAPPING_TARGET_FIELD_OPTIONS.find(({ value }) => value === field)?.label ?? field;
+}
 
 function normalizeCell(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -58,7 +64,8 @@ export function DataPreview({
   onPreviewLimitChange,
 }: {
   rows: MappingPreviewRow[];
-  validation: MappingValidation | null;
+  /** What still blocks the import, for a step that does not show the columns. */
+  validation?: MappingValidation | null;
   duplicates: DuplicatesSummary | null;
   isLoading: boolean;
   previewLimit?: number;
@@ -68,49 +75,37 @@ export function DataPreview({
   const hasArticle = rows.some((row) => row.mapped_row.hex_code != null);
   const hasFamily = rows.some((row) => row.mapped_row.supply_type != null);
   const hasMarkup = rows.some((row) => readMappedMajoration(row.mapped_row) != null);
-  const columnCount = 6 + [hasNumber, hasArticle, hasFamily, hasMarkup].filter(Boolean).length;
+  // Only a row to complete is marked: without one, the column would repeat the same word on every row.
+  const hasIncomplete = rows.some((row) => row.missing_required_fields.length > 0);
+  const columnCount = 5 + [hasNumber, hasArticle, hasFamily, hasMarkup, hasIncomplete].filter(Boolean).length;
   return (
-    <section
-      aria-labelledby="mapping-preview-title"
-      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
+    <RegisterCard
+      flush
+      title="Aperçu des lignes"
+      actions={previewLimit !== undefined && onPreviewLimitChange ? (
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+          Lignes :
+          <NativeSelect
+            size="sm"
+            wrapperClassName="w-auto"
+            value={previewLimit}
+            onChange={(event) => onPreviewLimitChange(Number(event.target.value))}
+          >
+            <option value={20}>20</option>
+            <option value={50}>50</option>
+            <option value={100}>100</option>
+            <option value={200}>200</option>
+          </NativeSelect>
+        </label>
+      ) : undefined}
     >
-      <div className="border-b border-border px-4 py-2">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h2 id="mapping-preview-title" className="text-sm font-semibold text-foreground">
-              Aperçu des lignes
-            </h2>
-          </div>
-
-          {previewLimit !== undefined && onPreviewLimitChange ? (
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-muted-foreground" htmlFor="preview-limit">
-                Lignes :
-              </label>
-              <NativeSelect
-                id="preview-limit"
-                size="sm"
-                wrapperClassName="w-auto"
-                value={previewLimit}
-                onChange={(event) => onPreviewLimitChange(Number(event.target.value))}
-              >
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-                <option value={200}>200</option>
-              </NativeSelect>
-            </div>
-          ) : null}
-        </div>
-      </div>
-
       {validation && validation.missing_required_fields.length > 0 ? (
-        <div className="px-4 pt-4 sm:px-6">
+        <div className="px-6 pb-4">
           <Alert variant="info">
             <AlertTitle>Champs à associer</AlertTitle>
             <ul className="mt-1 list-inside list-disc text-sm text-foreground-secondary">
               {validation.missing_required_fields.map((field) => (
-                <li key={field}>{field}</li>
+                <li key={field}>{targetLabel(field)}</li>
               ))}
             </ul>
           </Alert>
@@ -118,13 +113,13 @@ export function DataPreview({
       ) : null}
 
       {validation && validation.duplicate_target_assignments.length > 0 ? (
-        <div className="px-4 pt-4 sm:px-6">
+        <div className="px-6 pb-4">
           <Alert variant="warning">
-            <AlertTitle>Cibles dupliquées</AlertTitle>
+            <AlertTitle>Champs en double</AlertTitle>
             <ul className="mt-1 list-inside list-disc text-foreground-secondary">
               {validation.duplicate_target_assignments.map((entry) => (
                 <li key={entry.target}>
-                  <span className="font-medium">{entry.target}</span> assigné à : {entry.sources.join(", ")}
+                  <span className="font-medium">{targetLabel(entry.target)}</span> assigné à : {entry.sources.join(", ")}
                 </li>
               ))}
             </ul>
@@ -145,12 +140,12 @@ export function DataPreview({
               {hasNumber && <th scope="col">N° de poste DPGF</th>}
               {hasArticle && <th scope="col">Référence article</th>}
               <th scope="col">Désignation</th>
-              <th scope="col">Quantité</th>
+              <th scope="col" className="text-right">Quantité</th>
               <th scope="col">Unité</th>
-              <th scope="col">Prix fourniture</th>
+              <th scope="col" className="text-right">Prix fourniture</th>
               {hasFamily && <th scope="col">Famille FO</th>}
               {hasMarkup && <th scope="col">Majoration MO</th>}
-              <th scope="col">État</th>
+              {hasIncomplete && <th scope="col">État</th>}
             </tr>
           </thead>
           <tbody aria-busy={isLoading || undefined}>
@@ -165,7 +160,6 @@ export function DataPreview({
                 colSpan={columnCount}
                 variant="compact"
                 title="Aucun aperçu disponible"
-                description="Sélectionnez un import et associez au moins une colonne."
               />
             ) : (
               rows.map((row) => {
@@ -177,16 +171,14 @@ export function DataPreview({
                     {hasNumber && <td className="font-mono">{normalizeCell(row.mapped_row.dpgf_number)}</td>}
                     {hasArticle && <td>{normalizeCell(row.mapped_row.hex_code)}</td>}
                     <td>{normalizeCell(row.mapped_row.designation)}</td>
-                    <td>{normalizeCell(row.mapped_row.quantity)}</td>
+                    <td className="text-right font-mono tabular-nums">{normalizeCell(row.mapped_row.quantity)}</td>
                     <td>{normalizeCell(row.mapped_row.unit)}</td>
-                    <td>{normalizeCell(row.mapped_row.unit_price_ht)}</td>
+                    <td className="text-right font-mono tabular-nums">{normalizeCell(row.mapped_row.unit_price_ht)}</td>
                     {hasFamily && <td>{normalizeCell(row.mapped_row.supply_type)}</td>}
                     {hasMarkup && <td>{normalizeCell(readMappedMajoration(row.mapped_row))}</td>}
-                    <td>
-                      <Badge variant={hasMissingRequired ? "warning" : "success"} size="sm">
-                        {hasMissingRequired ? "À compléter" : "OK"}
-                      </Badge>
-                    </td>
+                    {hasIncomplete && (
+                      <td>{hasMissingRequired ? <Badge variant="warning" size="sm">À compléter</Badge> : null}</td>
+                    )}
                   </tr>
                 );
               })
@@ -196,10 +188,10 @@ export function DataPreview({
       </div>
 
       {duplicates && duplicates.total_groups > 0 && (
-        <div className="border-t border-border px-4 py-2 text-xs text-warning">
+        <div className="border-t border-border-subtle px-6 py-2 text-xs text-warning">
           {plural(duplicates.total_groups, "groupe de doublons détecté", "groupes de doublons détectés")} · {plural(duplicates.total_rows_impacted, "ligne concernée", "lignes concernées")}
         </div>
       )}
-    </section>
+    </RegisterCard>
   );
 }

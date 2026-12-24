@@ -1,3 +1,4 @@
+import { formatDecimal } from "@/lib/format/fr";
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 export const MAX_FILE_SIZE_LABEL = "10 Mo";
 
@@ -99,7 +100,7 @@ export function formatFileSize(bytes: number) {
   if (!Number.isFinite(bytes)) return "-";
   if (bytes < 1024) return `${bytes} o`;
   const kilobytes = bytes / 1024;
-  if (kilobytes < 1024) return `${kilobytes.toFixed(1)} Ko`;
+  if (kilobytes < 1024) return `${formatDecimal(kilobytes, 1)} Ko`;
   const megabytes = kilobytes / 1024;
-  return `${megabytes.toFixed(1)} Mo`;
+  return `${formatDecimal(megabytes, 1)} Mo`;
 }

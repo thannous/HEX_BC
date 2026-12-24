@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { desktopReadTools } from "@/lib/webmcp/desktop-tools";
 
 type Directory = FileSystemDirectoryHandle;
@@ -170,7 +171,7 @@ export function DesktopAgentConnection({ scope, initialPage }: { scope: string; 
         !lifetime.signal.aborted &&
         !(e instanceof DOMException && e.name === "AbortError")
       )
-        setMessage(e instanceof Error ? e.message : "Liaison impossible.");
+        setMessage(userErrorMessage(e, "Liaison impossible."));
     } finally {
       if (!lifetime?.signal.aborted && session.current === controller) setConnecting(false);
     }

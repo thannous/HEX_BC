@@ -1,106 +1,16 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
-import { Breadcrumbs, type BreadcrumbItem } from "@/components/layout/breadcrumbs";
-import { NavigationLink } from "@/components/navigation/NavigationFeedback";
+import { PageHead, type PageHeadProps, type PageTrailItem } from "@/components/layout/page-head";
+import { Disclosure } from "@/components/ui/disclosure";
 
-import "./journey.css";
+/** A parent page in a head's trail, which always leads back to it. */
+export type JourneyTrailItem = PageTrailItem & { href: string };
 
-/** Stage of the affaire journey a screen belongs to, as named on the hub. */
-export type JourneyStageLabel = "Cadrage" | "Étude" | "Remise" | "Achats";
-
-/** A parent page in a head's trail: its name (a word of the interface, given translated, or a subject's own name) and
- *  its address. */
-export type JourneyTrailItem = { label: ReactNode; href: string };
-
-/**
- * The page frame's head, the same on every page of a subject (an affaire's hub, its sections and its pages), at every
- * width. Line 1: the trail, a « Fil d'Ariane » list whose parents are muted links and whose last item is the page's
- * h1 (always the same font and size, the subject's own page included), then the page's tag, its context muted and its
- * actions at the row's end; the row wraps, nothing is cut. Line 2, only when there is one: one muted line (the
- * subject's facts, or what the page is for). Then what stands directly under the head (`below`: the subject's sections
- * where the shell does not show them), and the small space before the page.
- */
-export function JourneyPageHead({ trail, title, stage, tag, context, actions, facts, below }: Readonly<{
-  /** The parents, first to last; the page itself is the title that ends the trail. */
-  trail: readonly JourneyTrailItem[];
-  title: ReactNode;
-  stage?: JourneyStageLabel;
-  /** A `Badge` beside the title (a status), outside the h1 so the heading keeps its exact name. */
-  tag?: ReactNode;
-  context?: ReactNode;
-  actions?: ReactNode;
-  /** Line 2: one muted line; none when there is nothing to say. */
-  facts?: ReactNode;
-  below?: ReactNode;
-}>) {
-  return (
-    <div className="journey-head-frame">
-      <header className="journey-head">
-        <div className="journey-head-row">
-          <nav aria-label="Fil d'Ariane" className="journey-head-trail">
-            <ol>
-              {trail.map((item, index) => (
-                <li key={`${index}-${item.href}`}>
-                  <NavigationLink href={item.href} prefetch={false} className="journey-head-link">{item.label}</NavigationLink>
-                  <span className="journey-head-separator" aria-hidden="true">/</span>
-                </li>
-              ))}
-              <li><h1 className="journey-head-title" aria-current="page">{title}</h1></li>
-            </ol>
-          </nav>
-          {stage ? <span className="journey-tag">{stage}</span> : null}
-          {tag}
-          {context ? <span className="journey-head-context">{context}</span> : null}
-          {actions ? <div className="journey-head-actions">{actions}</div> : null}
-        </div>
-        {facts ? <p className="journey-head-facts">{facts}</p> : null}
-      </header>
-      {below}
-    </div>
-  );
-}
-
-/**
- * The single page heading of a journey screen outside a subject's frame: trail, the meta line that situates the page,
- * one h1, the journey stage beside it (outside the h1 so the heading keeps its exact name), one line of context and
- * few actions.
- */
-export function JourneyPageHeader({
-  breadcrumbs,
-  meta,
-  title,
-  stage,
-  tag,
-  context,
-  actions,
-}: Readonly<{
-  breadcrumbs?: BreadcrumbItem[];
-  /** Small monospace capitals above the title row: what the page belongs to, never a second title. */
-  meta?: ReactNode;
-  title: ReactNode;
-  stage?: JourneyStageLabel;
-  /** A `Badge` beside the title (a status), outside the h1 so the heading keeps its exact name. */
-  tag?: ReactNode;
-  context?: ReactNode;
-  actions?: ReactNode;
-}>) {
-  return (
-    <header className="journey-page-heading">
-      <div>
-        {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} pageTitle={title} className="mb-2" /> : null}
-        {meta ? <p className="typo-meta journey-page-meta">{meta}</p> : null}
-        <div className="journey-title-row">
-          <h1 className="journey-page-title">{title}</h1>
-          {stage ? <span className="journey-tag">{stage}</span> : null}
-          {tag}
-        </div>
-        {context ? <p className="journey-page-context">{context}</p> : null}
-      </div>
-      {actions ? <div className="journey-page-actions">{actions}</div> : null}
-    </header>
-  );
+/** The head of a journey screen: the shared `PageHead`. */
+export function JourneyPageHead(head: Readonly<Omit<PageHeadProps, "titleTestId" | "className">>) {
+  return <PageHead {...head} />;
 }
 
 /**
@@ -222,15 +132,9 @@ export function JourneyTextLink({ href, children }: Readonly<{ href: string; chi
   );
 }
 
-/** Explanations, history and expert settings: one quiet line until opened. */
+/** Explanations, history and expert settings: one quiet line until opened, the kit's `Disclosure`. */
 export function JourneyHelp({ summary, children }: Readonly<{ summary: ReactNode; children: ReactNode }>) {
   return (
-    <details className="journey-help">
-      <summary>
-        <span>{summary}</span>
-        <ChevronDown size={14} aria-hidden="true" />
-      </summary>
-      <div>{children}</div>
-    </details>
+    <Disclosure label={summary} className="journey-help">{children}</Disclosure>
   );
 }

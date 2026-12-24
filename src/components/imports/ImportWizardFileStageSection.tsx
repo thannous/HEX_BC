@@ -7,17 +7,18 @@ import {
   CircleXIcon,
   Loader2Icon,
   TriangleAlertIcon,
-  UploadIcon,
 } from "lucide-react";
 
 import type { ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import { TabularPdfReviewPanel } from "@/components/imports/TabularPdfReviewPanel";
 import { IMPORT_WIZARD_ACCEPTED_FILE_TYPES } from "@/components/imports/importWizardFileScan";
 import type { FileStage } from "@/components/imports/useImportWizardFileStage";
+import { LoadingState } from "@/components/layout/loading-state";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { FilePicker } from "@/components/ui/file-picker";
 import { Input } from "@/components/ui/input";
 import type { ApprovedPdfTable, TabularPdfReviewPayload } from "@/hooks/useImportFlow";
 import { cn } from "@/lib/utils";
@@ -31,9 +32,6 @@ type ImportWizardFileStageSectionProps = {
   fileInputRef: RefObject<HTMLInputElement | null>;
   fileStage: FileStage;
   formatError: string | null;
-  handleDragLeave: () => void;
-  handleDragOver: (event: React.DragEvent) => void;
-  handleDrop: (event: React.DragEvent) => void;
   handleFileSelection: (file: File | null) => void;
   handleFormSubmit: (event: React.FormEvent<HTMLFormElement>) => Promise<void>;
   handleHeaderRowInputChange: (value: string) => void;
@@ -41,15 +39,11 @@ type ImportWizardFileStageSectionProps = {
   handleTogglePdfTable: (table: ApprovedPdfTable) => void;
   headerRowError: string | null;
   headerRowInput: string;
-  isDragOver: boolean;
   isSubmitting: boolean;
-  lastMode: "worker" | "server" | "unknown" | null;
-  modeMessage: string | null;
   pdfReview: TabularPdfReviewPayload | null;
   pdfReviewError: string | null;
   selectedFile: File | null;
   submitError: string | null;
-  workerError: string | null;
 };
 
 type StageTone = "neutral" | "primary" | "success" | "warning" | "danger";
@@ -79,8 +73,8 @@ function FileStagePanel({
   children?: ReactNode;
 }) {
   return (
-    <div className={cn("animate-fade-in rounded-control border-2 p-4 sm:p-6", STAGE_TONES[tone].panel)}>
-      <div className="flex flex-wrap items-center gap-4 sm:flex-nowrap sm:gap-4">
+    <div className={cn("animate-fade-in rounded-control border p-4 sm:p-6", STAGE_TONES[tone].panel)}>
+      <div className="flex flex-wrap items-center gap-4 sm:flex-nowrap">
         <div
           aria-hidden="true"
           className={cn(
@@ -111,9 +105,6 @@ export function ImportWizardFileStageSection({
   fileInputRef,
   fileStage,
   formatError,
-  handleDragLeave,
-  handleDragOver,
-  handleDrop,
   handleFileSelection,
   handleFormSubmit,
   handleHeaderRowInputChange,
@@ -121,15 +112,11 @@ export function ImportWizardFileStageSection({
   handleTogglePdfTable,
   headerRowError,
   headerRowInput,
-  isDragOver,
   isSubmitting,
-  lastMode,
-  modeMessage,
   pdfReview,
   pdfReviewError,
   selectedFile,
   submitError,
-  workerError,
 }: ImportWizardFileStageSectionProps) {
   const submitButton = (
     <Button type="submit" size="lg" loading={isSubmitting} rightIcon={<ArrowRightIcon aria-hidden="true" />}>
@@ -143,64 +130,25 @@ export function ImportWizardFileStageSection({
         <form onSubmit={(event) => void handleFormSubmit(event)} className="space-y-4">
           {fileStage === "idle" && (
             <>
-              <div
-                onDrop={handleDrop}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                className={cn(
-                  "relative rounded-control border-2 border-dashed p-6 text-center transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/15 sm:p-8",
-                  isDragOver
-                    ? "border-primary bg-primary/5"
-                    : "border-border-strong bg-surface-subtle hover:border-primary/40"
-                )}
+              <FilePicker
+                ref={fileInputRef}
+                id="import-file-input"
+                dropzone
+                accept={IMPORT_WIZARD_ACCEPTED_FILE_TYPES}
+                aria-label="Fichier DPGF à importer"
+                hint="CSV, XLSX, XLS ou PDF avec tableaux, 50 Mo max."
+                file={null}
+                onFile={handleFileSelection}
+                disabled={isSubmitting}
+                required
+              />
+              <a
+                href="/exemple-dpgf.xlsx"
+                download
+                className={buttonVariants({ variant: "link", size: "sm", className: "px-0" })}
               >
-                <div className="flex flex-col items-center gap-4">
-                  <div
-                    aria-hidden="true"
-                    className="flex size-12 items-center justify-center rounded-full bg-surface text-subtle-foreground ring-1 ring-border"
-                  >
-                    <UploadIcon className="size-5" strokeWidth={1.5} />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-foreground-secondary">
-                      Glissez-déposez votre fichier ici
-                    </p>
-                    <p id="import-file-hint" className="mt-1 text-xs text-muted-foreground">
-                      ou cliquez pour parcourir — CSV, XLSX, XLS ou PDF tabulaire
-                    </p>
-                  </div>
-                </div>
-                <input
-                  id="import-file-input"
-                  ref={fileInputRef}
-                  type="file"
-                  accept={IMPORT_WIZARD_ACCEPTED_FILE_TYPES}
-                  aria-label="Fichier DPGF à importer"
-                  aria-describedby="import-file-hint import-file-limit"
-                  className="absolute inset-0 cursor-pointer opacity-0"
-                  onChange={(event) => {
-                    handleFileSelection(event.target.files?.[0] ?? null);
-                  }}
-                  disabled={isSubmitting}
-                  required
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p id="import-file-limit" className="text-xs text-muted-foreground">
-                  Taille maximale : 50 Mo.
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Besoin d’aide ?{" "}
-                  <a
-                    href="/exemple-dpgf.xlsx"
-                    download
-                    className="font-medium text-primary underline underline-offset-2 hover:text-brand-blue-dark"
-                  >
-                    Télécharger un fichier exemple
-                  </a>
-                </p>
-              </div>
+                Télécharger un fichier exemple
+              </a>
             </>
           )}
 
@@ -222,12 +170,7 @@ export function ImportWizardFileStageSection({
             <FileStagePanel
               tone="primary"
               icon={<CheckIcon />}
-              title={
-                <>
-                  {selectedFile.name}
-                  <span className="ml-2 text-xs font-normal text-success">Format valide</span>
-                </>
-              }
+              title={selectedFile.name}
               status={
                 <p className="flex items-center gap-2 text-primary" role="status">
                   <Loader2Icon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
@@ -249,7 +192,7 @@ export function ImportWizardFileStageSection({
               title={selectedFile.name}
               status={
                 <p className="text-primary" role="status">
-                  Détection des tableaux puis validation explicite…
+                  Détection des tableaux…
                 </p>
               }
               actions={
@@ -324,10 +267,7 @@ export function ImportWizardFileStageSection({
             >
               {detectedHeaders.length > 0 ? (
                 <div className="mt-4 border-t border-success-border pt-4">
-                  <p className="mb-2 text-xs font-medium text-foreground-secondary">
-                    Colonnes détectées :
-                  </p>
-                  <div className="flex flex-wrap gap-2">
+                  <div role="group" aria-label="Colonnes détectées" className="flex flex-wrap gap-2">
                     {detectedHeaders.slice(0, 12).map((header) => (
                       <Badge key={header} variant="outline" size="sm" className="max-w-full">
                         <span className="truncate">{header}</span>
@@ -365,9 +305,7 @@ export function ImportWizardFileStageSection({
             >
               <div className="mt-4 border-t border-warning-border pt-4">
                 <p id="header-row-hint" className="mb-2 text-xs text-foreground-secondary">
-                  Indiquez le numéro de la ligne du tableau qui contient les noms de colonnes, compté depuis la
-                  première ligne lue (la première ligne remplie de la feuille), ou laissez vide pour laisser le
-                  serveur détecter.
+                  Comptée depuis la première ligne remplie. Vide : détection automatique.
                 </p>
                 <div className="flex flex-wrap items-end gap-4">
                   <div className="w-32">
@@ -401,32 +339,13 @@ export function ImportWizardFileStageSection({
         </form>
 
         {isSubmitting ? (
-          <div className="mt-4" role="status">
-            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-              <div className="h-full w-1/2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">Envoi et traitement en cours…</p>
-          </div>
+          <LoadingState label="Envoi et traitement en cours…" className="mt-4 justify-start py-0" />
         ) : null}
 
-        <div aria-live="polite" className="sr-only">
-          {modeMessage ?? ""}
-        </div>
-
         <div className="mt-4 space-y-4 empty:hidden">
-          {modeMessage ? (
-            <Alert variant={lastMode === "worker" ? "success" : "info"} role="presentation">
-              {modeMessage}
-            </Alert>
-          ) : null}
-
-          {workerError ? (
-            <Alert variant="info">Échec du traitement navigateur : {workerError}</Alert>
-          ) : null}
-
           {submitError ? <Alert variant="danger">{submitError}</Alert> : null}
 
-          {pdfReviewError ? <Alert variant="danger">{pdfReviewError}</Alert> : null}
+          {pdfReviewError && fileStage !== "invalid" ? <Alert variant="danger">{pdfReviewError}</Alert> : null}
 
           {headerRowError ? <Alert variant="danger">{headerRowError}</Alert> : null}
         </div>

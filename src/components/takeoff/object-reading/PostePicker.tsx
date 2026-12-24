@@ -5,10 +5,10 @@ import { Plus } from "lucide-react";
 import useSWR, { useSWRConfig } from "swr";
 
 import { fetchItemListSnapshot, type ItemListSnapshotItem } from "@/components/takeoff/AddManualPosteDialog";
-import { errorMessageOr } from "@/components/takeoff/error-message";
 import { createTracePickPoste } from "@/components/takeoff/trace-pick/createTracePickPoste";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { readManualPosteAllowed, refreshPosteLists } from "@/lib/takeoff/manual-poste-client";
 import { postesLike } from "@/lib/takeoff/object-reading/screen";
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
@@ -70,7 +70,7 @@ export function PostePicker({ projectId, jobId, kind, value, postes, main = fals
       void refreshPosteLists(mutate, projectId);
       onPick(created.itemId);
     } catch (error) {
-      setFailure(errorMessageOr(error, "Impossible de créer ce poste : réessayez."));
+      setFailure(userErrorMessage(error, "Impossible de créer ce poste : réessayez."));
     } finally {
       setCreating(false);
     }

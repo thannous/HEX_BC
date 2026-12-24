@@ -63,7 +63,7 @@ export function RiskRadarSummary({
               { term: "Écarts forts", value: summary.significant_gaps, tone: attention(summary.significant_gaps, "danger") },
               { term: "Revue manuelle", value: summary.forced_manual, tone: attention(summary.forced_manual, "warning") },
               { term: "Sans preuve", value: summary.lines_without_proof, tone: attention(summary.lines_without_proof, "warning") },
-              { term: "Items orphelins", value: summary.unused_takeoff_items },
+              { term: "Lignes sans poste DPGF", value: summary.unused_takeoff_items },
             ]}
           />
         </div>
@@ -80,7 +80,8 @@ export function RiskRadarSummary({
             <>
               <DefinitionList
                 items={[
-                  { term: "Score projet", value: `${riskRadar.summary.project_score}/100` },
+                  // The card's own badge says the project's score when it has one.
+                  ...(riskRadar.project ? [] : [{ term: "Score de l’affaire", value: `${riskRadar.summary.project_score}/100` }]),
                   { term: "À traiter", value: riskRadar.summary.to_process_count, tone: attention(riskRadar.summary.to_process_count, "warning") },
                   { term: "Assumés", value: riskRadar.summary.assumed_count },
                   { term: "Critiques", value: riskRadar.summary.critical_count, tone: attention(riskRadar.summary.critical_count, "danger") },
@@ -91,11 +92,9 @@ export function RiskRadarSummary({
                   })),
                 ]}
               />
-              <p className="review-note">
-                Causes dominantes :{" "}
-                {riskRadar.summary.top_causes.length > 0 ? riskRadar.summary.top_causes.join(" · ") : "Aucun signal ouvert."}
-                {riskRadar.lots.length === 0 ? " Aucun lot en tension." : ""}
-              </p>
+              {riskRadar.summary.top_causes.length > 0 ? (
+                <p className="review-note">Causes dominantes : {riskRadar.summary.top_causes.join(" · ")}</p>
+              ) : null}
             </>
           ) : null}
         </div>
@@ -104,7 +103,7 @@ export function RiskRadarSummary({
       <div className="grid gap-2 border-t border-border-subtle pt-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h4 className="review-subtitle">Signaux prioritaires</h4>
-          <span className="review-card-fact">{openRiskItems.length} ouverts</span>
+          {openRiskItems.length > 0 ? <span className="review-card-fact">{openRiskItems.length} ouverts</span> : null}
         </div>
         {openRiskItems.length === 0 ? (
           <p className="review-note">Aucun signal ouvert à traiter.</p>

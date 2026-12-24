@@ -47,9 +47,6 @@ export function TakeoffMergeOverwritePanel({ overwrites, sectionLabel }: Readonl
               </li>
             ))}
           </ul>
-          <p className="font-medium text-foreground">
-            Choisissez une autre section de destination : rien n’est envoyé tant que la fusion écraserait ces lignes.
-          </p>
         </div>
       </div>
     </section>

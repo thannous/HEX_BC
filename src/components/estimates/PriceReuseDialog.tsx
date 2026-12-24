@@ -35,8 +35,10 @@ import {
   type PriceReuseProvider,
   type PriceReuseReferenceView,
 } from "@/lib/estimates/price-reuse-contracts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { plural } from "@/lib/text/plural";
+import { displayUnit } from "@/lib/units/display";
 import type { PriceReuseDialogProps } from "@/hooks/estimate-editor-view-props";
 
 // Reprise des prix d'un devis de référence (docs/metier/reprise-des-prix.md) : le rapprochement propose, l'IA
@@ -120,7 +122,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
         setReferenceVersionId((current) => current || items[0]?.id || "");
       })
       .catch((error: unknown) => {
-        if (active) setSourcesError(error instanceof Error ? error.message : "Impossible de charger les devis.");
+        if (active) setSourcesError(userErrorMessage(error, "Impossible de charger les devis."));
       })
       .finally(() => {
         if (active) setIsLoadingSources(false);
@@ -182,7 +184,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
     try {
       if (!(await prepareComparison())) {
         setPreview(null);
-        setCompareError("Les modifications en cours doivent être enregistrées avant la comparaison. Réessayez.");
+        setCompareError("Enregistrez les modifications avant la comparaison.");
         return;
       }
       const result = await previewEstimatePriceReuse(targetVersionId, referenceVersionId);
@@ -191,7 +193,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
       setFilter("all");
     } catch (error) {
       setPreview(null);
-      setCompareError(error instanceof Error ? error.message : "Impossible de comparer avec le devis de référence.");
+      setCompareError(userErrorMessage(error, "Impossible de comparer avec le devis de référence."));
     } finally {
       setIsComparing(false);
     }
@@ -252,7 +254,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
       if (requested.length < lines.length) messages.push(`La demande est limitée aux ${PRICE_REUSE_KEY_MAX_LINES} premières lignes.`);
       setAiStatus(`${label} : ${messages.filter(Boolean).join(" ")}`);
     } catch (error) {
-      setAiStatus(`${label} : ${error instanceof Error ? error.message : "l’arbitrage n’a pas abouti."}`);
+      setAiStatus(`${label} : ${userErrorMessage(error, "l’arbitrage n’a pas abouti.")}`);
     } finally {
       setArbitrating(false);
     }
@@ -270,7 +272,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
       });
       onClose();
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Impossible de reprendre les prix.");
+      setSubmitError(userErrorMessage(error, "Impossible de reprendre les prix."));
     } finally {
       setIsSubmitting(false);
     }
@@ -282,16 +284,15 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
         <DialogHeader>
           <DialogTitle>Reprendre les prix d’un devis de référence</DialogTitle>
           <DialogDescription>
-            Les articles identiques (même désignation technique, mêmes cotes, même unité) reprennent le prix d’achat FO,
-            les heures par unité et les coefficients de la référence. Les quantités et désignations de ce devis ne
-            changent pas ; une ligne déjà chiffrée n’est jamais remplacée d’office.
+            Reprend achat, heures et coefficients des articles identiques. Vos quantités ne changent pas ; une ligne déjà
+            chiffrée n’est pas remplacée d’office.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="max-h-[70vh] overflow-y-auto">
           {isLoadingSources ? <LoadingState label="Chargement des devis…" className="py-6" /> : null}
           {sourcesError ? <Alert variant="danger">{sourcesError}</Alert> : null}
           {!isLoadingSources && !sourcesError && sources.length === 0 ? (
-            <Alert variant="info">Aucun autre devis de cette organisation ne peut servir de référence.</Alert>
+            <Alert variant="info">Aucun autre devis à prendre comme référence.</Alert>
           ) : null}
           {sources.length > 0 ? (
             <div className="flex flex-wrap items-end gap-4">
@@ -313,13 +314,13 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
           {preview ? (
             <>
               <div className="flex items-start gap-2">
-                <input id="price-reuse-sold-pu" type="checkbox" className="mt-1 size-4 accent-primary" checked={reuseSoldPu}
+                <input id="price-reuse-sold-pu" type="checkbox" checked={reuseSoldPu}
                   disabled={isBusy} aria-describedby="price-reuse-sold-pu-help" onChange={(event) => setReuseSoldPu(event.target.checked)} />
                 <div>
                   <label htmlFor="price-reuse-sold-pu" className="text-sm text-foreground">Reprendre les PU vendus à l’identique</label>
                   <p id="price-reuse-sold-pu-help" className="text-xs text-foreground-secondary">
-                    Même client, même prix : quand les saisies reprises donnent un autre PU dans ce devis, le PU vendu de
-                    la référence est imposé sur la ligne. Le PU imposé d’une référence est toujours repris.
+                    Si le calcul donne un autre PU, celui de la référence est imposé. Un PU imposé dans la référence est
+                    toujours repris.
                   </p>
                 </div>
               </div>
@@ -340,7 +341,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                 <section aria-labelledby="price-reuse-ai-title" className="rounded-control border border-border bg-surface-subtle p-4">
                   <h3 id="price-reuse-ai-title" className="text-sm font-medium text-foreground">Départager les lignes à vérifier</h3>
                   <p className="mt-1 text-xs text-foreground-secondary">
-                    L’IA ne reçoit que ces lignes et leurs articles candidats ; sa réponse reste une proposition à retenir.
+                    L’IA ne reçoit que ces lignes et leurs candidats. Vous confirmez son choix.
                   </p>
                   <div className="mt-2 flex flex-wrap items-start gap-4">
                     <AssistantAiFeatureSettings sources={aiSources} defaultSource={preview.default_billing_source}
@@ -351,7 +352,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                         setAiStatus(null);
                       }}
                       keyCeiling={{ nanoUsd: aiCeiling("shortQuestion", aiSources.personal_api_key) }} />
-                    <div className="mt-6 flex flex-wrap gap-2">
+                    <div className="mt-4 flex flex-wrap gap-2">
                       <Button type="button" variant="outline" size="md" onClick={() => void arbitrate()}
                         disabled={!aiSettings.source || isBusy || toArbitrate.length === 0}>
                         {arbitrating ? "Arbitrage en cours…" : canContinueOnKey ? "Poursuivre le départage" : "Départager"}
@@ -385,7 +386,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                       className="rounded-control border border-border p-4">
                       <div className="flex items-start gap-4">
                         {line.candidates.length > 0 ? (
-                          <input type="checkbox" className="mt-1 size-4 accent-primary" checked={row.checked}
+                          <input type="checkbox" checked={row.checked}
                             disabled={!row.referenceId || isBusy} aria-label={`Reprendre le prix pour « ${line.title} »`}
                             onChange={(event) => updateRow(line.line_id, { checked: event.target.checked })} />
                         ) : <span aria-hidden="true" className="mt-1 size-4 shrink-0" />}
@@ -400,7 +401,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                             ) : <Badge size="sm" variant="neutral">Sans correspondance</Badge>}
                           </div>
                           <p className="text-xs text-foreground-secondary">
-                            {line.unit_code ?? "Sans unité"}
+                            {displayUnit(line.unit_code) || "Sans unité"}
                             {line.section_path.length > 0 ? ` · ${line.section_path.join(" › ")}` : ""}
                             {line.current_unit_price_ht_cents || line.current_h_mo_per_unit
                               ? ` · Prix actuel : ${formatEUR(line.current_unit_price_ht_cents ?? 0)} FO, ` +

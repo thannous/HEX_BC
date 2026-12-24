@@ -14,9 +14,8 @@ vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => toast }
 vi.mock("@/app/dashboard/affaires/_actions/cockpit", () => ({
   recordCockpitCommandAction: vi.fn(), updateCockpitCommandPreferenceAction: update,
 }));
-// The hub's own panels are not what this file checks: only its command bar is drawn.
-vi.mock("./AffaireHubHeader", () => ({ AffaireHubHeader: nothing }));
-vi.mock("./AffaireHubActionBar", () => ({ AffaireHubActionBar: nothing, AffaireHubFirstVersionActionBar: nothing }));
+// The hub's own panels are not what this file checks: only the head's actions, whose menu holds the choice, are drawn.
+vi.mock("./AffaireHubHeader", () => ({ AffaireHubHeader: ({ actions }: { actions?: React.ReactNode }) => actions }));
 vi.mock("./AffaireHubSections", () => ({ DpgfSourceCard: nothing, FinancialSummaryCard: nothing, VersionTimelineCard: nothing }));
 vi.mock("./AffaireFlowHierarchyPanel", () => ({ AffaireFlowHierarchyPanel: nothing }));
 vi.mock("./AffaireEmptyDossierStep", () => ({ AffaireEmptyDossierStep: nothing }));
@@ -27,7 +26,6 @@ vi.mock("./BriefDraftCard", () => ({ BriefDraftCard: nothing }));
 vi.mock("./AffaireTakeoffZone", () => ({ AffaireTakeoffZone: nothing }));
 vi.mock("./PlansMetresCard", () => ({ PlansMetresCard: nothing }));
 vi.mock("./MarginAnalysisWidget", () => ({ MarginAnalysisWidget: nothing }));
-vi.mock("@/components/cockpit/CockpitDecisionSuggestionCard", () => ({ CockpitDecisionSuggestionCard: nothing }));
 
 import type { CockpitSuggestion } from "@/lib/cockpit/suggestions";
 import { AffaireHub } from "./AffaireHub";
@@ -48,14 +46,15 @@ it("gives an unsaved cockpit preference back, and says so in the screen's own se
     project: { id: "p", name: "Résidence fictive", reference: null, clientName: null }, currentVersion: version,
     acceptedVersion: null, versionsCount: 1, lineCount: 2, affaireHasLines: true,
   }} />);
-  fireEvent.click(screen.getByRole("button", { name: "Gérer" }));
-  const pinned = await screen.findByRole("checkbox", { name: "Épinglée" });
+  fireEvent.click(screen.getByRole("button", { name: /^Plus/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Gérer les actions proposées" }));
+  const pinned = await screen.findByRole("checkbox", { name: "Épinglée : Préparer la validation" });
   fireEvent.click(pinned);
   await waitFor(() => expect(pinned).toBeChecked());
 
   fail(Object.assign(new Error("Minified React error #441"), { digest: "123" }));
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith({
-    title: "Préférence cockpit non enregistrée", description: "Impossible de sauvegarder la préférence.",
+    title: "Préférence non enregistrée", description: "Impossible de sauvegarder la préférence.",
   }));
-  expect(screen.getByRole("checkbox", { name: "Épinglée" })).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Épinglée : Préparer la validation" })).not.toBeChecked();
 });

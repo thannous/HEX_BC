@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { EmptyState } from "@/components/layout/empty-state";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { formatPercent } from "@/lib/format/fr";
 import {
   fetchTakeoffLineEvidencePanel,
   isTakeoffApiError,
@@ -80,7 +82,7 @@ function formatEvidenceConfidence(value: number | null) {
     return "Confiance non renseignée";
   }
 
-  return `Confiance ${Math.round(value * 100)}%`;
+  return `Confiance ${formatPercent(value * 100, 0)}`;
 }
 
 function formatEvidenceDate(value: string) {
@@ -118,7 +120,7 @@ function EvidenceCard({
   evidence: TakeoffLineEvidence;
 }) {
   return (
-    <article className="rounded-card border border-border bg-surface p-4 shadow-sm">
+    <article className="rounded-card border border-border bg-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -153,14 +155,14 @@ function EvidenceCard({
       {(evidence.supersedes_evidence_id || evidence.replaced_by_evidence_id) ? (
         <div className="mt-4 flex flex-wrap gap-2 text-xs text-muted-foreground">
           {evidence.supersedes_evidence_id ? (
-            <span className="rounded-full bg-muted px-2 py-1">
+            <Badge>
               Remplace {evidence.supersedes_evidence_id.slice(0, 8)}
-            </span>
+            </Badge>
           ) : null}
           {evidence.replaced_by_evidence_id ? (
-            <span className="rounded-full bg-muted px-2 py-1">
+            <Badge>
               Remplacée par {evidence.replaced_by_evidence_id.slice(0, 8)}
-            </span>
+            </Badge>
           ) : null}
         </div>
       ) : null}
@@ -329,7 +331,7 @@ export function TakeoffLineEvidencePanel({
             </div>
             <Button
               size="sm"
-              variant="secondary"
+              variant="outline"
               onClick={() => void loadPanel(true)}
               disabled={isLoading}
             >
@@ -359,7 +361,7 @@ export function TakeoffLineEvidencePanel({
           </dl>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain bg-surface-subtle px-6 py-6 sm:px-6">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-surface-subtle px-6 py-6 sm:px-6">
           {isLoading && panelData === null ? (
             <div
               role="status"
@@ -372,23 +374,18 @@ export function TakeoffLineEvidencePanel({
           {error ? <Alert variant="danger">{error}</Alert> : null}
 
           {hasNoEvidence ? (
-            <div className="rounded-card border border-dashed border-border bg-surface p-6 text-sm text-muted-foreground">
-              Aucune preuve détaillée n&apos;est disponible pour cette ligne.
-            </div>
+            <EmptyState variant="compact" headingLevel={3} title="Aucune preuve détaillée pour cette ligne" />
           ) : null}
 
-          {panelData !== null ? (
+          {panelData !== null && !hasNoEvidence ? (
             <>
               <section className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <h3 className="text-base font-semibold text-foreground">
                     Preuves actives
                   </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Les faits, hypothèses et inférences encore validés pour la ligne.
-                  </p>
                 </div>
-                <div className="space-y-6">
+                <div className="space-y-4">
                   {EVIDENCE_KIND_ORDER.map((kind) =>
                     activeEvidenceByKind[kind].length > 0 ? (
                       <EvidenceKindSection
@@ -399,9 +396,7 @@ export function TakeoffLineEvidencePanel({
                     ) : null
                   )}
                   {panelData.evidences.length === 0 ? (
-                    <div className="rounded-card border border-dashed border-border bg-surface p-6 text-sm text-muted-foreground">
-                      Aucune preuve active.
-                    </div>
+                    <EmptyState variant="compact" headingLevel={4} title="Aucune preuve active" />
                   ) : null}
                 </div>
               </section>
@@ -411,14 +406,9 @@ export function TakeoffLineEvidencePanel({
                   <h3 className="text-base font-semibold text-foreground">
                     Historique
                   </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Preuves remplacées ou invalidées, pour conserver la trace explicable.
-                  </p>
                 </div>
                 {panelData.history.length === 0 ? (
-                  <div className="rounded-card border border-dashed border-border bg-surface p-6 text-sm text-muted-foreground">
-                    Aucun historique sur cette ligne.
-                  </div>
+                  <EmptyState variant="compact" headingLevel={4} title="Aucun historique sur cette ligne" />
                 ) : (
                   <div className="space-y-4">
                     {panelData.history.map((evidence) => (

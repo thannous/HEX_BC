@@ -18,6 +18,6 @@ it("keeps the sample door, its two leaves and six hinges linked when the user co
   fireEvent.change(schedule, { target: { value: schedule.placeholder } });
   fireEvent.change(hardware, { target: { value: hardware.placeholder } });
   fireEvent.click(screen.getByRole("button", { name: "Rapprocher portes et quincaillerie" }));
-  expect(screen.getByText("1 ouverture(s) · 2 vantail(aux) identifiés")).toBeTruthy();
+  expect(screen.getByText("1 ouverture · 2 vantaux")).toBeTruthy();
   expect(screen.getByText(part + " · 6")).toBeTruthy();
 });

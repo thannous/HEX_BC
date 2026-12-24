@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CheckIcon, CopyIcon, DownloadIcon, FileTextIcon, RotateCcwIcon, SlidersHorizontalIcon } from "lucide-react";
 
 import { readClientMailPreparationAction } from "@/app/dashboard/_actions/client-mail";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -69,7 +70,7 @@ function VersionMailSheet({ versionId, open, onOpenChange }: SheetProps) {
         setLoad(result.ok ? { status: "ready", preparation: result.value } : { status: "error", message: result.message });
       },
       () => {
-        if (current) setLoad({ status: "error", message: "Le mail n’a pas pu être préparé. Réessayez." });
+        if (current) setLoad({ status: "error", message: "L’e-mail n’a pas pu être préparé. Réessayez." });
       },
     );
     return () => {
@@ -81,17 +82,18 @@ function VersionMailSheet({ versionId, open, onOpenChange }: SheetProps) {
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl" data-testid="client-mail-panel">
         <SheetHeader className="border-b border-border-subtle pr-12">
-          <SheetTitle>Préparer le mail</SheetTitle>
+          <SheetTitle>Préparer l’e-mail</SheetTitle>
           <SheetDescription>À copier dans votre messagerie. Rien n’est envoyé d’ici.</SheetDescription>
         </SheetHeader>
         {load.status === "loading" ? (
           <p role="status" className="p-4 text-sm text-muted-foreground">Préparation…</p>
         ) : load.status === "error" ? (
-          <div className="flex flex-col items-start gap-4 p-4">
-            <p role="alert" className="text-sm font-medium text-danger">{load.message}</p>
-            <Button type="button" variant="outline" size="sm" onClick={() => { setLoad({ status: "loading" }); setAttempt((value) => value + 1); }}>
-              Réessayer
-            </Button>
+          <div className="p-4">
+            <Alert variant="danger" action={(
+              <Button type="button" variant="outline" size="sm" onClick={() => { setLoad({ status: "loading" }); setAttempt((value) => value + 1); }}>
+                Réessayer
+              </Button>
+            )}>{load.message}</Alert>
           </div>
         ) : (
           <Preparation
@@ -195,7 +197,7 @@ function Preparation({
   );
 
   return (
-    <div className="flex min-w-0 flex-col gap-6 p-4">
+    <div className="flex min-w-0 flex-col gap-4 p-4">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">Version</dt>
         <dd className="font-medium text-foreground" data-testid="client-mail-version">
@@ -279,7 +281,7 @@ function Preparation({
           onChange={(event) => onDraft({ body: event.target.value })} />
         <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
           <p role="status" className={copied?.ok ? "sr-only" : "text-xs text-muted-foreground"}>
-            {!copied ? null : copied.ok ? "Copié." : "Copie refusée par le navigateur : sélectionnez le texte et copiez-le à la main."}
+            {!copied ? null : copied.ok ? "Copié." : "Copie refusée par le navigateur : copiez le texte à la main."}
           </p>
           {edited ? (
             <Button type="button" variant="ghost" size="sm" leftIcon={<RotateCcwIcon aria-hidden="true" />}

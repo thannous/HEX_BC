@@ -334,7 +334,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
         <>
           <div role="group" aria-label={uiText("Mesure tracée")} className="flex items-center gap-1">
             {(["length", "surface"] as const).map((measure) => (
-              <Button key={measure} size="sm" variant={hand.pick.measure === measure ? "secondary" : "ghost"} className={touch}
+              <Button key={measure} size="sm" variant={hand.pick.measure === measure ? "outline" : "ghost"} className={touch}
                 aria-pressed={hand.pick.measure === measure} disabled={busy || Boolean(laid)} onClick={() => hand.pick.setMeasure(measure)}>
                 {uiText(TRACE_PICK_MEASURE_WORDS[measure].name)}
               </Button>

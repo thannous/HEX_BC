@@ -192,7 +192,6 @@ export function ProposedArticlesTable({
             {!findings.length ? (
               <input
                 type="checkbox"
-                className="size-4 accent-primary"
                 checked={!excluded.has(row)}
                 aria-label={`Sélectionner ${article.reference} pour la validation`}
                 disabled={locked}

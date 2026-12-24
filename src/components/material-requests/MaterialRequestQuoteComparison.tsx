@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/ui/disclosure";
 import { aiCeiling } from "@/lib/ai/request-ceilings";
 
 import { useEffect, useId, useRef, useState } from "react";
@@ -10,6 +11,7 @@ import { AssistantAiFeatureSettings } from "@/components/ai/AssistantAiSettings"
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { compareMaterialRequestQuoteFile } from "@/lib/material-requests/client";
 import type { MaterialRequestFile } from "@/lib/material-requests/contracts";
 import {
@@ -67,16 +69,14 @@ function ComparisonResult({ result }: { result: Comparison }) {
         </div>
       ) : <p className="text-sm text-muted-foreground">Aucune ligne n’a pu être rapprochée du message.</p>}
       {result.unmatched_request.length > 0 ? (
-        <details className="rounded-control border border-border px-4 py-2 text-sm">
-          <summary className="cursor-pointer font-medium">Lignes du message à relire ({result.unmatched_request.length})</summary>
+        <Disclosure label="Lignes du message à relire" count={result.unmatched_request.length} contentClassName="text-sm">
           <ul className="mt-1 list-disc space-y-1 pl-6">
             {result.unmatched_request.map((text, index) => <li key={index}>{text}</li>)}
           </ul>
-        </details>
+        </Disclosure>
       ) : null}
       {result.unmatched_offers.length > 0 ? (
-        <details className="rounded-control border border-border px-4 py-2 text-sm">
-          <summary className="cursor-pointer font-medium">Articles du devis sans correspondance ({result.unmatched_offers.length})</summary>
+        <Disclosure label="Articles du devis sans correspondance" count={result.unmatched_offers.length} contentClassName="text-sm">
           <ul className="mt-1 list-disc space-y-1 pl-6">
             {result.unmatched_offers.map((offer, index) => (
               <li key={index}>
@@ -85,7 +85,7 @@ function ComparisonResult({ result }: { result: Comparison }) {
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       ) : null}
       {result.commercial_notes ? <p className="text-sm text-muted-foreground">{result.commercial_notes}</p> : null}
     </div>
@@ -187,7 +187,7 @@ export function MaterialRequestQuoteComparison({
       if (!controller.signal.aborted) setResults((current) => ({ ...current, [file.id]: { result } }));
     } catch (error) {
       if (!controller.signal.aborted) {
-        const message = error instanceof Error ? error.message : "La comparaison n’a pas abouti.";
+        const message = userErrorMessage(error, "La comparaison n’a pas abouti.");
         setResults((current) => ({ ...current, [file.id]: { error: message } }));
       }
     } finally {

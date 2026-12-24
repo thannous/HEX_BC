@@ -137,6 +137,7 @@ import { useFocusItemHighlight } from "@/hooks/useFocusItemHighlight";
 import { formatEstimateEditorAuditTimestamp } from "@/lib/estimates/audit-timestamp";
 import {
   resolveEstimateActionError,
+  resolveEstimateCreationError,
   resolveLatestSavedAt,
 } from "@/lib/estimates/editor-presentation";
 
@@ -966,6 +967,7 @@ export function useEstimateEditorState({
     version,
     settings,
     isLaborSplitEnabled,
+    resolveErrorMessage: resolveEstimateCreationError,
     normalizePatchedItem,
     applyVersionToken: applyItemCreationVersionToken,
     enqueueItemUpdate: enqueueBufferedItemUpdate,
@@ -1007,7 +1009,7 @@ export function useEstimateEditorState({
     reloadItems: reloadItemsForStructuralMutation,
     setTotalsOutOfSync,
     reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
+    resolveErrorMessage: resolveEstimateCreationError,
   });
   const {
     isLoadingLinkedDpgfSource,
@@ -1138,7 +1140,7 @@ export function useEstimateEditorState({
     mutationBlockedMessage,
     ensureMutationCanProceed: ensureGroupedActionCanProceed,
     reportError: setActionError,
-    resolveErrorMessage: resolveEstimateActionError,
+    resolveErrorMessage: resolveEstimateCreationError,
     refreshVersionZeroSummary: refreshAiVersionZeroSummary,
     invalidateAfterMutation: invalidateAfterAiMutation,
   });
@@ -1374,6 +1376,7 @@ export function useEstimateEditorState({
     settings,
     isLaborSplitEnabled,
     supplyTypeIdByLowerName,
+    resolveErrorMessage: resolveEstimateCreationError,
     applyVersionToken: applyItemCreationVersionToken,
     ensureGroupedActionCanProceed,
     handleVersionConflict,
@@ -1396,6 +1399,7 @@ export function useEstimateEditorState({
     routeVersionId: resolvedVersionId,
     isHistoryMutationBlocked: isSyncReadOnly || isConflictLocked,
     highlightItems: highlightAiMutationItems,
+    resolveErrorMessage: resolveEstimateCreationError,
     applyVersionToken: applyItemCreationVersionToken,
     handleVersionConflict,
     ensureGroupedActionCanProceed,
@@ -1975,8 +1979,6 @@ export function useEstimateEditorState({
             v3Settings,
             showMarginTiers: !isV3,
             onSaveBeforeClose: async () => (await handleSaveSettings()) === true,
-            projectName,
-            versionNumber: version.version_number,
             settings,
             totals,
             isSavingSettings,
@@ -2051,7 +2053,6 @@ export function useEstimateEditorState({
       loadAuditLogs,
       loadTimelineEvents,
       marginTiersError,
-      projectName,
       provisionalQuantityMentions,
       reservedLineTitles,
       rulesError,

@@ -15,6 +15,7 @@ import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { readPriceGapReasons, savePriceGapReason } from "@/lib/estimates/price-gap-actions";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { plural } from "@/lib/text/plural";
+import { displayUnit } from "@/lib/units/display";
 import { cn } from "@/lib/utils";
 
 type Review = { fingerprint: string; reason?: string };
@@ -138,7 +139,7 @@ export default function EstimatePriceGapsDialog({ items, versionId, currency, v3
             <p className="text-sm text-muted-foreground">{ESTIMATE_LINE_NATURE_LABELS[group.nature]}</p>
             <ul className="space-y-2">{group.occurrences.map((line) => <li key={line.id} className="flex flex-wrap items-baseline justify-between gap-x-4">
               <span>{line.path.join(" › ") || "Racine du devis"} · {numbers[line.id] && `${numbers[line.id]} `}{line.title}</span>
-              <strong className="tabular-nums">{formatCurrency(line.cents, currency)} / {group.unit}</strong>
+              <strong className="tabular-nums">{formatCurrency(line.cents, currency)} / {displayUnit(group.unit)}</strong>
             </li>)}</ul>
             {review ? <Reason review={review} versionId={versionId} readOnly={readOnly} />
               : !error && <p role="status">Lecture du motif…</p>}

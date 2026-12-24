@@ -361,7 +361,7 @@ test("LAB02 a Decisions choice shows its probabilities and a ChatGPT schema erro
   // Both answers are elements of the campaign: the schema error is judged like any answer.
   await screen.getByRole("link", "Verdicts").click();
   await expect(browser).toHaveURL(/\/dashboard\/admin\/takeoff\/lab\/verdicts$/);
-  const heading = screen.getByRole("heading", "Un résultat. Votre verdict.");
+  const heading = screen.getByRole("heading", "Verdicts", { level: 2, exact: true });
   await expect(heading).toBeVisible();
   await screen.getByRole("combobox", "Campagne", { exact: true }).selectOption({ value: CHOICE_CAMPAIGN });
   // Leave the select: the shortcuts are ignored while a field has the focus.
@@ -501,7 +501,6 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await expect(accessCard.getByRole("heading", "Abonnement ChatGPT", { exact: true })).toBeVisible();
     await expect(accessCard.getByRole("button", "Continue with ChatGPT", { exact: true })).toBeVisible();
     const keyEntry = accessCard.getByRole("region", "Clé API");
-    await expect(keyEntry.getByText("La clé API peut servir à toute demande IA de MergeOne, dès qu’elle est la source choisie.", { exact: true })).toBeVisible();
     const field = keyEntry.getByLabel("Clé API OpenAI", { exact: true });
     // The SDK refuses any locator read of a secure field (value, text, attribute): the page answers for its type.
     expect(await browser.evaluate(() => document.querySelector<HTMLInputElement>("input[name=openai-api-key]")?.type ?? null)).toBe("password");
@@ -534,7 +533,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
       lastTest: { model: "gpt-6.1-terra" }, lastUsedAt: null } });
     for (const [model, price] of [["gpt-6.3-astra", "0,09"], ["gpt-6.2-astra", "0,09"], ["gpt-6.2-sol", "0,03"]]) {
       await testModel.selectOption({ value: model });
-      await expect(keyEntry.getByText(`Le test envoie un petit appel facturable sur votre compte API OpenAI, au plus ${price} $ US, sans aucun document client. Plafond de question courte de 5,00 € (5,41 $ US).`, { exact: true })).toBeVisible();
+      await expect(keyEntry.getByText(`Le test envoie un petit appel facturable sur votre compte API OpenAI, au plus ${price} $ US, sans aucun document client.`, { exact: true })).toBeVisible();
       await keyEntry.getByRole("button", "Tester le modèle", { exact: true }).click();
       await expect(keyEntry.getByText(`: ${model} a répondu.`, { exact: false })).toBeVisible();
     }
@@ -692,7 +691,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await app.open(`${origin}/dashboard/profile`);
     await keyEntry.getByRole("button", "Retirer", { exact: true }).click();
     await keyEntry.getByRole("button", "Retirer la clé", { exact: true }).click();
-    await expect(keyEntry.getByText(/^Clé retirée de MergeOne\. Révoquez-la aussi dans votre compte OpenAI/)).toBeVisible();
+    await expect(keyEntry.getByText(/^Clé retirée de MergeOne\. Un appel déjà envoyé peut encore être facturé/)).toBeVisible();
     await expect(keyEntry.getByRole("link", "Révoquer la clé chez OpenAI", { exact: true })).toHaveAttribute("href", "https://platform.openai.com/api-keys");
     await browser.reload();
     await expect(keyEntry.getByLabel("Clé API OpenAI", { exact: true })).toBeVisible();

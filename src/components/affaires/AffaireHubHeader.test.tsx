@@ -29,7 +29,7 @@ function heading({ section, values = KNOWN, readOnlyReview = false, overview = O
   section: AffaireWorkbenchSection; values?: AffaireProjectDetailsValues; readOnlyReview?: boolean; overview?: AffaireOverviewHead;
   interlocutor?: string | null;
 }) {
-  return render(<AffaireHubHeader projectId="project-1" section={section} values={values} stage="Étude"
+  return render(<AffaireHubHeader projectId="project-1" section={section} values={values}
     currentVersion={{ versionNumber: 1, status: "draft" }} readOnlyReview={readOnlyReview} editing={false}
     onEditingChange={() => undefined} editPortalTarget={null} overview={section === "overview" ? overview : undefined}
     interlocutor={interlocutor} />);
@@ -55,7 +55,7 @@ describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyR
     const portal = document.body.appendChild(document.createElement("div"));
     function Hub() {
       const [editing, setEditing] = useState(false);
-      return <AffaireHubHeader projectId="project-1" section="overview" values={{ ...KNOWN, siteContacts: [] }} stage="Étude"
+      return <AffaireHubHeader projectId="project-1" section="overview" values={{ ...KNOWN, siteContacts: [] }}
         currentVersion={{ versionNumber: 1, status: "draft" }} readOnlyReview={readOnlyReview} editing={editing}
         onEditingChange={setEditing} editPortalTarget={portal} overview={OVERVIEW} interlocutor={null} />;
     }
@@ -92,7 +92,7 @@ describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyR
 
   it("says only the facts it knows on the overview, and no second line without any", () => {
     const { container } = heading({ section: "overview", values: UNKNOWN, readOnlyReview, overview: { ...OVERVIEW, deadline: null } });
-    expect(head(container)).toHaveTextContent(new RegExp(`^Affaires/${NAME}En étude(Modifier la fiche)?Ouvrir le chiffragePlomberie sanitaire · Remise à fixer$`));
+    expect(head(container)).toHaveTextContent(new RegExp(`^Affaires/${NAME}En étudePlomberie sanitaire · Remise à fixer(Modifier la fiche)?Ouvrir le chiffrage$`));
     const { container: bare } = heading({ section: "overview", values: UNKNOWN, readOnlyReview, overview: { ...OVERVIEW, scope: null, deadline: null } });
     expect(head(bare)).toHaveTextContent("Remise à fixer");
   });
@@ -104,7 +104,7 @@ describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyR
     const { links, title } = trail();
     expect(links).toEqual([["Affaires", "/dashboard/affaires"], [NAME, "/dashboard/affaires/project-1?view=overview"]]);
     expect(title).toHaveTextContent(label);
-    expect(head(container)).toHaveTextContent(`Affaires/${NAME}/${label}ÉtudeV1 · Brouillon · À l’attention de Léa Fictive`);
+    expect(head(container)).toHaveTextContent(`Affaires/${NAME}/${label}V1 · Brouillon · À l’attention de Léa Fictive`);
     expect(screen.getAllByText(NAME)).toHaveLength(1);
     // The fiche, its client and its reference are the overview's.
     expect(screen.queryByRole("button", { name: "Modifier la fiche" })).toBeNull();
@@ -125,7 +125,7 @@ it("offers « Modifier la fiche » on the overview to a member who may edit, nev
 it("stands the hub's sections directly under its head", () => {
   const navigation = { label: "Navigation de l'affaire", items: [{ id: "overview", label: "Vue d’ensemble", href: "/dashboard/affaires/project-1",
     current: true }] } as unknown as PageNavigation;
-  const { container } = render(<AffaireHubHeader projectId="project-1" section="estimate" values={KNOWN} stage="Étude"
+  const { container } = render(<AffaireHubHeader projectId="project-1" section="estimate" values={KNOWN}
     currentVersion={null} readOnlyReview editing={false} onEditingChange={() => undefined} editPortalTarget={null} navigation={navigation} />);
   const sections = screen.getByRole("navigation", { name: "Navigation de l'affaire" });
   expect(head(container).nextElementSibling).toContainElement(sections);
@@ -134,7 +134,7 @@ it("stands the hub's sections directly under its head", () => {
 // Every affaire page has the hub's frame: a review goes through « Métrés »; an affaire not read yet is left out.
 it("heads every affaire page with the same trail, through the pages between the affaire and it", () => {
   const { unmount } = render(<AffairePageHead projectId="project-1" projectName={NAME} parents={[{ label: "Métrés", href: "/metres" }]}
-    title="Revue de l’affaire" stage="Étude" sections={false} />);
+    title="Revue de l’affaire" sections={false} />);
   expect(trail().links).toEqual([["Affaires", "/dashboard/affaires"], [NAME, "/dashboard/affaires/project-1?view=overview"], ["Métrés", "/metres"]]);
   expect(trail().title).toHaveTextContent("Revue de l’affaire");
   unmount();

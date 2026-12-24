@@ -192,10 +192,14 @@ describe("CostingWorkbookImport, corrections while the preview is computed", () 
 
     expect(screen.getByText("Mise à jour de l’aperçu…")).toBeVisible();
     expect(screen.getByText("Validez ou annulez la cellule en cours de correction.")).toBeVisible();
-    for (const name of ["Changer de fichier Excel", "Actualiser l’aperçu", "Lire un fichier de corrections"]) {
+    for (const name of ["Changer de fichier Excel", "Actualiser l’aperçu"]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
       expect(screen.getByRole("button", { name })).toHaveAccessibleDescription("L’aperçu se met à jour.");
     }
     expect(screen.getByRole("tab", { name: "Références fournisseur" })).toHaveAccessibleDescription("Mise à jour de l’aperçu…");
+    await user.click(screen.getByRole("button", { name: "Plus · Autres actions sur le classeur" }));
+    const corrections = await screen.findByRole("menuitem", { name: "Lire un fichier de corrections" });
+    expect(corrections).toHaveAttribute("aria-disabled", "true");
+    expect(corrections).toHaveAccessibleDescription("L’aperçu se met à jour.");
   });
 });

@@ -102,6 +102,15 @@ describe("the critical count away from the hub", () => {
   });
 });
 
+describe("the documents' own page", () => {
+  it("stands under « Dossier », whose section it is not", () => {
+    const projectId = "7c4e8d9f-3bc8-4ef5-8a6b-9d8e1f2a3b4c";
+    const read = affaireAddressNavigation({ pathname: `/dashboard/affaires/${projectId}`, search: new URLSearchParams("view=documents") }, [], MEMBER);
+    expect(read?.items.filter(item => item.active).map(item => item.label)).toEqual(["Dossier"]);
+    expect(read?.items.some(item => item.current)).toBe(false);
+  });
+});
+
 describe("an affaire address", () => {
   it("is read with the layout's own rule, so an id the layout turns away gets no affaire navigation", () => {
     expect(AFFAIRE_ID.source).toBe(regexes.uuid().source);

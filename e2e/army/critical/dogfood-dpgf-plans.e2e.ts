@@ -187,7 +187,8 @@ armyTest("DOG01 stored dossier DPGF feeds structured import and uploaded plans r
   await screen.getByRole("button", "Retour à l’affaire", { exact: true }).click();
   await app.open(`/dashboard/affaires/${ids.projectId}/plans`);
   await screen.getByRole("heading", "Plans import", { exact: true }).click();
-  await screen.getByRole("button", "Supprimer sample-plan.pdf", { exact: true }).click();
+  await screen.getByRole("button", "Actions pour sample-plan.pdf", { exact: true }).click();
+  await screen.getByRole("menuitem", "Supprimer", { exact: true }).click();
   await screen.getByRole("alertdialog", /Supprimer le fichier/i).getByRole("button", "Supprimer", { exact: true }).click();
   await expect.poll(activeGaps, { timeout: 30_000 }).toContain("missing_plans");
 
@@ -344,7 +345,7 @@ armyTest("DOG05 study panel offers the import of a classified DPGF and marks it 
   const openStudyTools = async () => {
     await navigation.getByRole("link", /^Vue d’ensemble/).click();
     // The study's tools stay folded under the steps « Du plan au prix », whatever the step.
-    const tools = screen.getByText("Choisir la base du devis et les métrés", { exact: true });
+    const tools = screen.getByText("Base du devis et métrés", { exact: true });
     await tools.click();
     await expect(screen.getByRole("region", "Base du devis", { exact: true })).toBeVisible();
   };

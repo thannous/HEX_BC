@@ -21,7 +21,7 @@ async function openHubZone(ui: Ui, caseId: string, syncedIntake = false) {
   if (syncedIntake) await markOwnedPlansAsIntake(ui.army, estimate, set, file);
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}#plans`);
   const zone = takeoffZone(ui);
-  const plansSection = ui.browser.locator("section").filter({ has: ui.screen.getByRole("heading", "Plans, preuves & exceptions", { exact: true }) });
+  const plansSection = ui.browser.locator("section").filter({ has: ui.screen.getByRole("heading", "Plans et métrés", { exact: true }) });
   await expect(zone).toBeVisible();
   await expect(plansSection).toBeVisible();
   return { estimate, set, file, zone, plansSection };
@@ -50,7 +50,7 @@ armyTest("HUB06 the takeoff's zone stays after a reload: no snooze, no dismissal
 
 armyTest("HUB07 every former launch of the affaire leads to its zone, by keyboard too, and launches nothing", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
-  const { estimate, zone, plansSection } = await openHubZone(ui, "HUB07");
+  const { estimate, zone } = await openHubZone(ui, "HUB07");
   const jobs = ownedTakeoffJobs(ui.browser, estimate);
   await expect(ui.screen.getByRole("button", "Préparer le métré", { exact: true })).toHaveCount(0);
   // The « Plus » menu, by keyboard: its item focuses the zone.
@@ -63,22 +63,21 @@ armyTest("HUB07 every former launch of the affaire leads to its zone, by keyboar
   await item.focus();
   await ui.browser.keyboard.press("Enter");
   await expect(zone).toBeFocused();
-  // The plans card leads there too.
-  await plansSection.getByRole("button", "État du métré", { exact: true }).click();
-  await expect(zone).toBeFocused();
+  // The affaire's plans stand in that same zone, with their own way out.
+  await expect(zone.getByRole("group", "Plans et métrés", { exact: true }).getByRole("link", "Voir les plans", { exact: true })).toBeVisible();
   // The old overview bookmark focuses the zone in « Métrés ».
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=overview#metre`);
   await expect(ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
     .getByRole("link", "Métrés", { exact: true })).toHaveAttribute("aria-current", "page");
   await expect(zone).toBeFocused();
   expect(await jobs.list()).toEqual([]);
-  await recordEvidence(ui.army, "HUB07-zone-entries", { estimate, entries: ["menu", "plans-card", "anchor"], keyboard: true, jobs: 0 });
+  await recordEvidence(ui.army, "HUB07-zone-entries", { estimate, entries: ["menu", "plans-in-zone", "anchor"], keyboard: true, jobs: 0 });
 });
 
 armyTest("HUB09 intake-synced plans retain provenance, and their launch waits for the brief's confirmation", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const { estimate, set, plansSection } = await openHubZone(ui, "HUB09", true);
-  const provenance = /synchronis|depuis le dossier|sans reupload|affaire-intake/i;
+  const provenance = /repris du dossier/i;
   await expect(plansSection.getByText(provenance).first()).toBeVisible();
   const dialog = await openTakeoffPreparation(ui);
   await openPreparationStep(dialog, "Mes documents");

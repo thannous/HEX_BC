@@ -2,15 +2,16 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { ChevronRightIcon } from "lucide-react";
 
+import { PurchaseOrderStatusBadge } from "@/components/purchase-orders/PurchaseOrderStatusBadge";
+import { RegisterTableScroll } from "@/components/ui/register-card";
 import { formatEUR } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
+import { OrderFact } from "./OrderFact";
 import {
   formatOrderDate,
   relatedName,
   orderDestination,
-  statusClass,
-  statusLabel,
   type PurchaseOrderListRow,
 } from "./orders-model";
 
@@ -25,7 +26,7 @@ type OrdersTableProps = {
   empty: React.ReactNode;
 };
 
-/** Desktop layout of the order list: expandable rows with lines and attached quotes. */
+/** The order list from the tablet up: expandable rows with lines and attached quotes. */
 export function OrdersTable({
   orders,
   expandedOrderIds,
@@ -35,88 +36,99 @@ export function OrdersTable({
   empty,
 }: OrdersTableProps) {
   return (
-    <div
-      className="table-scroll relative hidden overflow-x-auto xl:block"
-      role="region"
-      aria-label="Tableau des bons de commande"
-      tabIndex={0}
-    >
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th scope="col" className="w-12">
-              <span className="sr-only">Détails</span>
-            </th>
-            <th scope="col">Référence</th>
-            <th scope="col">Création</th>
-            <th scope="col">Fournisseur</th>
-            <th scope="col">Destination</th>
-            <th scope="col">Livraison prévue</th>
-            <th scope="col">Statut</th>
-            <th scope="col" className="text-right">Total HT</th>
-            <th scope="col" className="text-right">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {orders.length === 0 ? (
+    <div className="register-table-frame hidden md:block">
+      <RegisterTableScroll label="Tableau des bons de commande">
+        <table className="register-table" data-register="synthese">
+          <thead>
             <tr>
-              <td colSpan={COLUMN_COUNT} className="py-6">
-                {empty}
-              </td>
+              <th scope="col" className="w-12">
+                <span className="sr-only">Détails</span>
+              </th>
+              <th scope="col">Référence</th>
+              <th scope="col" data-fold-below="60">Création</th>
+              <th scope="col">Fournisseur</th>
+              <th scope="col" data-fold-below="60">Destination</th>
+              <th scope="col" data-fold-below="48">Livraison prévue</th>
+              <th scope="col">Statut</th>
+              <th scope="col" data-figure>Total HT</th>
+              <th scope="col">
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
-          ) : (
-            orders.map((order) => {
-              const isExpanded = expandedOrderIds.has(order.id);
-              const detailsId = `order-details-${order.id}`;
-              return (
-                <Fragment key={order.id}>
-                  <tr>
-                    <td>
-                      <button
-                        type="button"
-                        className={cn("expand-button", isExpanded && "expanded")}
-                        onClick={() => onToggleExpand(order.id)}
-                        aria-expanded={isExpanded}
-                        aria-controls={isExpanded ? detailsId : undefined}
-                        aria-label={`${isExpanded ? "Replier" : "Afficher"} le détail du bon ${order.reference}`}
-                      >
-                        <ChevronRightIcon aria-hidden="true" size={16} />
-                      </button>
-                    </td>
-                    <td>
-                      <Link
-                        href={`/dashboard/orders/${order.id}`}
-                        className="font-semibold text-primary hover:text-brand-blue-light hover:underline"
-                      >
-                        {order.reference}
-                      </Link>
-                    </td>
-                    <td>{formatOrderDate(order.created_at)}</td>
-                    <td className="font-medium text-foreground">{relatedName(order.suppliers)}</td>
-                    <td>{orderDestination(order)}</td>
-                    <td>{formatOrderDate(order.expected_delivery_date)}</td>
-                    <td>
-                      <span className={statusClass(order.status)}>{statusLabel(order.status, order.internal_validation_revision)}</span>
-                    </td>
-                    <td className="text-right font-mono font-medium tabular-nums text-foreground">
-                      {formatEUR(order.total_ht_cents)}
-                    </td>
-                    <td className="text-right">{renderActions(order)}</td>
-                  </tr>
-
-                  {isExpanded ? (
-                    <tr className="expanded-content-row" id={detailsId}>
-                      <td colSpan={COLUMN_COUNT}>
-                        <div className="expanded-content animate-expand-down">{renderExpanded(order)}</div>
+          </thead>
+          <tbody>
+            {orders.length === 0 ? (
+              <tr>
+                <td colSpan={COLUMN_COUNT} className="whitespace-normal">
+                  {empty}
+                </td>
+              </tr>
+            ) : (
+              orders.map((order) => {
+                const isExpanded = expandedOrderIds.has(order.id);
+                const detailsId = `order-details-${order.id}`;
+                const delivery = formatOrderDate(order.expected_delivery_date);
+                return (
+                  <Fragment key={order.id}>
+                    <tr>
+                      <td>
+                        <button
+                          type="button"
+                          className={cn("expand-button pointer-coarse:size-11", isExpanded && "expanded")}
+                          onClick={() => onToggleExpand(order.id)}
+                          aria-expanded={isExpanded}
+                          aria-controls={isExpanded ? detailsId : undefined}
+                          aria-label={`${isExpanded ? "Replier" : "Afficher"} le détail du bon ${order.reference}`}
+                        >
+                          <ChevronRightIcon aria-hidden="true" size={16} />
+                        </button>
                       </td>
+                      <td>
+                        <Link
+                          href={`/dashboard/orders/${order.id}`}
+                          className="typo-data font-semibold text-foreground underline-offset-4 hover:underline"
+                        >
+                          {order.reference}
+                        </Link>
+                        <p data-unfold-below="60" className="text-xs text-muted-foreground">
+                          {formatOrderDate(order.created_at)}
+                        </p>
+                      </td>
+                      <td data-fold-below="60" className="typo-data">{formatOrderDate(order.created_at)}</td>
+                      <td className="whitespace-normal font-medium text-foreground">
+                        <OrderFact>{relatedName(order.suppliers)}</OrderFact>
+                        <p data-unfold-below="60" className="text-xs font-normal text-muted-foreground">
+                          <OrderFact>{orderDestination(order)}</OrderFact>
+                        </p>
+                        <p data-unfold-below="48" className="text-xs font-normal text-muted-foreground">
+                          Livraison : <OrderFact>{delivery}</OrderFact>
+                        </p>
+                      </td>
+                      <td data-fold-below="60" className="whitespace-normal">
+                        <OrderFact>{orderDestination(order)}</OrderFact>
+                      </td>
+                      <td data-fold-below="48"><OrderFact>{delivery}</OrderFact></td>
+                      <td>
+                        <PurchaseOrderStatusBadge status={order.status} validated={Boolean(order.internal_validation_revision)} size="sm" />
+                      </td>
+                      <td data-figure>{formatEUR(order.total_ht_cents)}</td>
+                      <td className="text-right">{renderActions(order)}</td>
                     </tr>
-                  ) : null}
-                </Fragment>
-              );
-            })
-          )}
-        </tbody>
-      </table>
+
+                    {isExpanded ? (
+                      <tr className="expanded-content-row" id={detailsId}>
+                        <td colSpan={COLUMN_COUNT} className="whitespace-normal">
+                          <div className="expanded-content animate-expand-down">{renderExpanded(order)}</div>
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </RegisterTableScroll>
     </div>
   );
 }

@@ -12,9 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { LucideEye, LucideFileText, LucidePlay, LucideShieldCheck, LucideUpload, SquareMenuIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 function PlayIcon() {
   return (
@@ -76,54 +74,11 @@ function PinnedBadge() {
 type CockpitCommandBarProps = {
   suggestions: CockpitSuggestion[];
   onExecute: (suggestion: CockpitSuggestion) => void;
-  onToggleHidden: (actionId: string, isHidden: boolean) => void;
-  onTogglePinned: (actionId: string, isPinned: boolean) => void;
 };
-
-function ManageRow({
-  suggestion,
-  onToggleHidden,
-  onTogglePinned,
-}: {
-  suggestion: CockpitSuggestion;
-  onToggleHidden: (actionId: string, isHidden: boolean) => void;
-  onTogglePinned: (actionId: string, isPinned: boolean) => void;
-}) {
-  return (
-    <li className="rounded-control px-2 py-2 hover:bg-surface-subtle">
-      <div className="flex items-center gap-2 text-sm text-foreground-secondary">
-        <span className="shrink-0 text-muted-foreground">{INTENT_ICONS[suggestion.intent]}</span>
-        <span className="min-w-0 flex-1 truncate">{suggestion.label}</span>
-      </div>
-      <div className="mt-2 flex items-center gap-4 text-xs text-muted-foreground">
-        <label className="flex min-h-8 cursor-pointer items-center gap-2">
-          <input
-            type="checkbox"
-            className="accent-primary"
-            checked={!suggestion.isHidden}
-            onChange={(event) => onToggleHidden(suggestion.actionId, !event.target.checked)}
-          />
-          Visible
-        </label>
-        <label className="flex min-h-8 cursor-pointer items-center gap-2">
-          <input
-            type="checkbox"
-            className="accent-primary"
-            checked={suggestion.isPinned}
-            onChange={(event) => onTogglePinned(suggestion.actionId, event.target.checked)}
-          />
-          Épinglée
-        </label>
-      </div>
-    </li>
-  );
-}
 
 export function CockpitCommandBar({
   suggestions,
   onExecute,
-  onToggleHidden,
-  onTogglePinned,
 }: Readonly<CockpitCommandBarProps>) {
   const {
     filteredSuggestions,
@@ -133,7 +88,6 @@ export function CockpitCommandBar({
   } = useCockpitCommandBar(suggestions);
   const pillRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const totalPills = filteredSuggestions.length + (overflowSuggestions.length > 0 ? 1 : 0);
-  const hasVisibleSuggestions = filteredSuggestions.length > 0 || overflowSuggestions.length > 0;
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
@@ -166,11 +120,11 @@ export function CockpitCommandBar({
     [activeIndex, totalPills, setActiveIndex],
   );
 
-  if (suggestions.length === 0) {
+  if (totalPills === 0) {
     return null;
   }
 
-  const pillClass = cn(buttonVariants({ variant: "outline", size: "md" }));
+  const pillClass = buttonVariants({ variant: "outline", size: "md" });
 
   return (
     <div
@@ -221,32 +175,6 @@ export function CockpitCommandBar({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-      ) : null}
-
-      <Popover>
-        <PopoverTrigger
-          className={cn(buttonVariants({ variant: "link", size: "xs" }), "text-xs font-medium text-muted-foreground hover:text-foreground-secondary")}
-        >
-          Gérer
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)]" aria-label="Gérer les actions contextuelles">
-          <ul className="flex flex-col">
-            {suggestions.map((suggestion) => (
-              <ManageRow
-                key={suggestion.actionId}
-                suggestion={suggestion}
-                onToggleHidden={onToggleHidden}
-                onTogglePinned={onTogglePinned}
-              />
-            ))}
-          </ul>
-        </PopoverContent>
-      </Popover>
-
-      {!hasVisibleSuggestions ? (
-        <span className="text-xs text-muted-foreground">
-          Toutes les actions sont masquées.
-        </span>
       ) : null}
 
       <span className="sr-only" aria-live="polite">

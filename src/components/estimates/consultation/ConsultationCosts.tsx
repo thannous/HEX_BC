@@ -9,6 +9,8 @@ import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import type { Batch } from "@/lib/estimates/consultation/drafts";
 import { consultationCosts, costPatches, costTotals } from "@/lib/estimates/consultation/costs";
 import type { Item, Need } from "@/lib/estimates/consultation/needs";
+import { displayUnit } from "@/lib/units/display";
+import { plural } from "@/lib/text/plural";
 
 export type ApplyCosts = (entries: NonNullable<ReturnType<typeof costPatches>>) => Promise<boolean | void>;
 type Props = {
@@ -83,7 +85,7 @@ function CostReview({ batch, numbers, supplier, needs, items, versionId, maxOper
       {errors.map((message, i) => <p key={i}>{message}</p>)}
     </div>}
     {!!rows.length && <>
-      <p>Achats HT avant coefficients, hors transport et main-d’œuvre. Les prix manuels ou sans origine confirmée sont conservés par défaut.</p>
+      <p>Achats HT avant coefficients, hors transport et pose. Les prix manuels ou sans origine confirmée sont conservés par défaut.</p>
       {[...byKit].map(([id, group]) => {
         const kit = group[0].target.kit;
         const total = costTotals(group, selected);
@@ -94,15 +96,15 @@ function CostReview({ batch, numbers, supplier, needs, items, versionId, maxOper
           </div>
           {group.map(({ target, marker, price, old, identical, protected: manual, proof }) =>
             <label className="mt-2 flex flex-wrap items-start gap-2 border-t border-border pt-2" key={target.id}>
-              {!inline && <input type="checkbox" className="mt-1" disabled={confirming || identical || !editable}
+              {!inline && <input type="checkbox" disabled={confirming || identical || !editable}
                 checked={selected.has(target.id)} onChange={e => change(new Map(choices).set(target.identity, e.target.checked))} />}
               <span className="min-w-36 flex-1 break-words">
                 <small className="block text-muted-foreground">{[numbers[target.id], ...target.path].filter(Boolean).join(" › ")}</small>
-                {target.title} · {formatDecimalInput(target.quantity)} {target.unit}
+                {target.title} · {formatDecimalInput(target.quantity)} {displayUnit(target.unit)}
                 <small className="block text-muted-foreground">{proof || marker}{kit && " · " + formatDecimalInput(target.coefficient) + " par kit"}</small>
                 {identical ? "Même fournisseur, date et prix" : manual && (selected.has(target.id) ? "Remplacement du prix manuel" : "Prix manuel conservé")}
               </span>
-              <span className="tabular-nums">{money(old)} → {money(price)} / {target.unit}</span>
+              <span className="tabular-nums">{money(old)} → {money(price)} / {displayUnit(target.unit)}</span>
             </label>)}
         </div>;
       })}
@@ -114,8 +116,8 @@ function CostReview({ batch, numbers, supplier, needs, items, versionId, maxOper
           </NativeSelect>
         </label>
         {confirming ? <div className="space-y-2 rounded-card border border-border p-4">
-          <p>Remplacer les coûts de {selected.size} ligne(s) de cette version avec les prix de {r.supplier} ?
-            Vérifiez le conditionnement, les remises et le volume. Aucune modification du catalogue.</p>
+          <p>Remplacer les coûts de {plural(selected.size, "ligne")} par les prix de {r.supplier} ?
+            Vérifiez conditionnement, remises et volume. Le catalogue ne change pas.</p>
           <Button type="button" variant="outline" onClick={() => setConfirmation("")}>Annuler</Button>
           <Button type="button" onClick={() => void confirm()}>Confirmer la reprise</Button>
         </div> : <Button type="button" disabled={!editable || !apply || !selected.size || overLimit}
@@ -124,7 +126,7 @@ function CostReview({ batch, numbers, supplier, needs, items, versionId, maxOper
     </>}
     {inline && errors.length > 0 && <Button type="button" variant="outline" disabled={!editable}
       onClick={() => void confirm(true)}>Examiner les écarts dans le chiffrage</Button>}
-    {!inline && overLimit && <p role="alert">Maximum de {maxOperations} lignes par reprise. Décochez au moins {selected.size - maxOperations} ligne(s).</p>}
+    {!inline && overLimit && <p role="alert">{maxOperations} lignes au plus par reprise : décochez-en {selected.size - maxOperations}.</p>}
     {error && <p role="alert">{error}</p>}
   </fieldset>;
 }

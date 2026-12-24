@@ -10,6 +10,7 @@ import type {
   UiGeneratedOuvrageCandidate,
 } from "./generated-ouvrage-types";
 import type { ExistingSection } from "@/lib/estimates/editor-item-tree";
+import { plural } from "@/lib/text/plural";
 
 type DraftSummary = {
   totalCandidates: number;
@@ -44,7 +45,7 @@ type GeneratedOuvrageDraftReviewProps = {
 
 const STATUS_MESSAGES: Record<string, string> = {
   partially_applied:
-    "Certains ouvrages ont déjà été insérés. Les ouvrages restants peuvent encore être revus.",
+    "Des ouvrages sont déjà insérés ; les autres restent à revoir.",
   discarded:
     "Toutes les propositions ont été rejetées ou écartées.",
 };
@@ -91,12 +92,12 @@ export function GeneratedOuvrageDraftReview({
         )}
         {summary.insertedCount > 0 && (
           <Badge variant="success" size="sm">
-            {summary.insertedCount} Inséré(s)
+            {plural(summary.insertedCount, "Inséré")}
           </Badge>
         )}
         {summary.rejectedCount > 0 && (
           <Badge variant="danger" size="sm">
-            {summary.rejectedCount} Rejeté(s)
+            {plural(summary.rejectedCount, "Rejeté")}
           </Badge>
         )}
       </div>

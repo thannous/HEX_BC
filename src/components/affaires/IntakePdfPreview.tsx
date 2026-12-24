@@ -325,7 +325,7 @@ function PdfReader({ url, name, preferDrawing, target, onQuoteCover, scales, ini
         <div>
           <Button type="button" size="icon-xs" variant="ghost" aria-label="Déplacer le PDF"
             title="Déplacer le PDF · Espace + glisser" aria-pressed={navigation.hand}
-            className="aria-pressed:bg-primary aria-pressed:text-primary-foreground" disabled={!ready}
+            disabled={!ready}
             onClick={() => navigation.setHand(!navigation.hand)}><Hand /></Button>
           <button
             className="document-desk-icon"

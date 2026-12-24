@@ -219,7 +219,7 @@ describe("AddManualPosteButton & AddManualPosteDialog", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Ajouter un poste manuel" }));
     expect(await screen.findByLabelText("Désignation du poste")).toBeVisible();
-    expect(screen.getByText(/Ce poste démarre la liste/)).toBeVisible();
+    expect(screen.getByText(/Premier poste de la liste/)).toBeVisible();
     fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Robinet de puisage" } });
     fireEvent.submit(screen.getByRole("dialog").querySelector("form")!);
     expect(await screen.findByRole("alert")).toHaveTextContent("Vérification du premier poste");

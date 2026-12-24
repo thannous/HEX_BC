@@ -1,10 +1,17 @@
 import { Badge } from "@/components/ui/badge";
+import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
 import type { EstimateApprovalChangesSinceLastCycle } from "@/lib/estimates/approval-types";
+import { plural } from "@/lib/text/plural";
 
-import { formatCurrencyDelta, formatDateTime } from "./shared";
+import { formatCurrencyDelta } from "./shared";
 
-function formatDiffCounts(added: number, updated: number, removed: number) {
-  return `${added} ajouté(s) · ${updated} modifié(s) · ${removed} retiré(s)`;
+/** « 2 ajoutés · 1 retiré »: only what changed, null when nothing did. */
+function diffCounts(added: number, updated: number, removed: number, feminine = "") {
+  return [
+    added ? plural(added, `ajouté${feminine}`) : null,
+    updated ? plural(updated, `modifié${feminine}`) : null,
+    removed ? plural(removed, `retiré${feminine}`) : null,
+  ].filter(Boolean).join(" · ") || null;
 }
 
 export function ChangesSummarySection({
@@ -16,75 +23,29 @@ export function ChangesSummarySection({
     return null;
   }
 
+  const facts: Array<[string, string | null]> = [
+    ["Lots", diffCounts(changes.addedLotsCount, changes.updatedLotsCount, changes.removedLotsCount)],
+    ["Lignes", diffCounts(changes.addedLinesCount, changes.updatedLinesCount, changes.removedLinesCount, "e")],
+    ["Corrections", [
+      changes.treatedItemsCount ? plural(changes.treatedItemsCount, "traitée") : null,
+      changes.toDiscussCount ? `${changes.toDiscussCount} à discuter` : null,
+    ].filter(Boolean).join(" · ") || null],
+    ["Périmètres touchés", changes.touchedLabels.join(", ") || null],
+    ...changes.settingsChanges.map((change): [string, string] => [change.label, `${change.before} → ${change.after}`]),
+  ];
+  const items = facts.flatMap(([term, value]): DefinitionItem[] => value ? [{ term, value, mono: false }] : []);
+
   return (
-    <section className="@container mt-4 rounded-control border border-border bg-surface p-4">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-foreground">
-            Ce qui a changé depuis le cycle {changes.sourceCycleNumber}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Écarts synthétiques depuis le {formatDateTime(changes.decidedAt)}.
-          </p>
-        </div>
+    <section className="mt-4 border-t border-border-subtle pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="min-w-0 text-sm font-semibold text-foreground">
+          Ce qui a changé depuis le cycle {changes.sourceCycleNumber}
+        </p>
         <Badge variant="neutral" size="sm">
           Écart HT {formatCurrencyDelta(changes.totalHtDeltaCents)}
         </Badge>
       </div>
-      <div className="mt-4 grid gap-4 @md:grid-cols-2 @3xl:grid-cols-4">
-        <article className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Lots</p>
-          <p className="mt-1 text-sm text-foreground-secondary">
-            {formatDiffCounts(
-              changes.addedLotsCount,
-              changes.updatedLotsCount,
-              changes.removedLotsCount
-            )}
-          </p>
-        </article>
-        <article className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Lignes</p>
-          <p className="mt-1 text-sm text-foreground-secondary">
-            {formatDiffCounts(
-              changes.addedLinesCount,
-              changes.updatedLinesCount,
-              changes.removedLinesCount
-            )}
-          </p>
-        </article>
-        <article className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Checklist
-          </p>
-          <p className="mt-1 text-sm text-foreground-secondary">
-            {changes.treatedItemsCount} traité(s), {changes.toDiscussCount} à discuter
-          </p>
-        </article>
-        <article className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Périmètres touchés
-          </p>
-          <p className="mt-1 break-words text-sm text-foreground-secondary">
-            {changes.touchedLabels.length > 0
-              ? changes.touchedLabels.join(", ")
-              : "Aucun libellé remonté"}
-          </p>
-        </article>
-      </div>
-      {changes.settingsChanges.length > 0 ? (
-        <ul className="mt-4 space-y-2">
-          {changes.settingsChanges.map((change) => (
-            <li
-              key={change.field}
-              className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4 text-sm text-foreground-secondary"
-            >
-              <span className="font-medium text-foreground">{change.label}</span>
-              {" : "}
-              {change.before} → {change.after}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {items.length > 0 ? <DefinitionList className="mt-2" items={items} /> : null}
     </section>
   );
 }

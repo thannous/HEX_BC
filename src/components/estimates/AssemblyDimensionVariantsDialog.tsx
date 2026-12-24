@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { foProvisionsBySupplyType } from "@/lib/estimates/fo-provision";
 import { assemblyKfo } from "@/lib/estimates/assembly-kfo";
@@ -25,6 +26,7 @@ import {
 } from "@/lib/estimates/assembly-dimension-variants-client";
 import type { DimensionVariantsCreation } from "@/lib/estimates/assembly-dimension-variants-contract";
 import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
@@ -118,7 +120,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setLoadError(error instanceof Error ? error.message : "Impossible de préparer la déclinaison du kit.");
+        setLoadError(userErrorMessage(error, "Impossible de préparer la déclinaison du kit."));
       });
     return () => controller.abort();
   }, [assembly.id]);
@@ -212,7 +214,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
     try {
       onCreated(await createDimensionVariants(proposal.model.id, { kits }));
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Impossible de créer les kits déclinés.");
+      setSubmitError(userErrorMessage(error, "Impossible de créer les kits déclinés.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsSubmitting(false);
     }
@@ -256,7 +258,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
           <DialogTitle>Décliner sur d’autres dimensions</DialogTitle>
           <DialogDescription>
             {proposal?.model.dimension
-              ? `« ${assembly.name} » est en ${proposal.model.dimension.label}. Chaque dimension cochée crée un kit indépendant, où chaque article est remplacé par le même article dans cette dimension.`
+              ? `« ${assembly.name} » est en ${proposal.model.dimension.label}. Chaque dimension cochée crée un kit indépendant.`
               : `Créer les kits de « ${assembly.name} » dans d’autres dimensions.`}
           </DialogDescription>
         </DialogHeader>
@@ -272,17 +274,22 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
 
           {available ? (
             <>
-              <p className="text-sm text-muted-foreground">
-                Une case « À choisir » n’a pas d’article sûr : choisissez-le, ou laissez-la, le kit aura alors une ligne
-                libre à 0 € signalée « sans prix de référence ». Une case « Article du modèle, autre dimension » garde
-                l’article du modèle, qui n’est pas dans sa dimension (réduction, robinet d’une autre dimension) :
-                vérifiez-la. Une quantité modifiée est surlignée.
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="text-sm text-muted-foreground">« À choisir » : sans choix, la ligne reste à 0 €.</p>
+                <InfoPopover label="Légende" title="Légende">
+                  <p>Chaque article est remplacé par le même article dans la dimension cochée.</p>
+                  <p>
+                    « Article du modèle, autre dimension » : l’article du modèle est gardé, il n’est pas dans cette dimension
+                    (réduction, robinet d’une autre dimension). Vérifiez la case.
+                  </p>
+                  <p>Une quantité modifiée est surlignée.</p>
+                </InfoPopover>
+              </div>
               {members.length > 0 ? (
                 <Alert variant="info">
-                  {`Sous-ouvrages repris tels quels dans chaque kit : ${members
+                  {`Sous-ouvrages repris tels quels, hors déboursé affiché : ${members
                     .map((member) => `${member.name} (× ${formatQuantity(member.quantity)})`)
-                    .join(", ")}. Le déboursé affiché ne les compte pas.`}
+                    .join(", ")}.`}
                 </Alert>
               ) : null}
               <div className="max-w-full overflow-x-auto rounded-control border border-border" role="region" aria-label="Grille de déclinaison" tabIndex={0}>
@@ -302,7 +309,6 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
                             <label className="flex items-center gap-2 font-semibold text-foreground">
                               <input
                                 type="checkbox"
-                                className="size-4 accent-primary"
                                 aria-label={`Créer le kit ${dimension.label}`}
                                 checked={included.has(dimension.key)}
                                 disabled={isSubmitting}
@@ -445,7 +451,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
                   </h3>
                   {choosingCell?.status === "other_dimension" ? (
                     <p className="text-xs text-muted-foreground">
-                      {`L’article du modèle est en ${(modelArticle ? articleDimension(modelArticle)?.label : null) ?? "une autre dimension"}, pas en ${proposal?.model.dimension?.label ?? ""} : gardez-le, ou choisissez l’article que ce kit demande.`}
+                      {`Article du modèle en ${(modelArticle ? articleDimension(modelArticle)?.label : null) ?? "une autre dimension"}, pas en ${proposal?.model.dimension?.label ?? ""}.`}
                     </p>
                   ) : null}
                   {choosingCell && choosingCell.candidate_ids.length > 0 ? (
@@ -465,8 +471,8 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, supplyTy
                   ) : (
                     <p className="text-xs text-muted-foreground">
                       {choosingCell?.status === "other_dimension"
-                        ? "Aucun autre article de même code ou de même désignation dans la même unité."
-                        : "Aucun article de même code ou de même désignation dans cette dimension."}
+                        ? "Aucun autre article comparable dans cette unité."
+                        : "Aucun article comparable dans cette dimension."}
                     </p>
                   )}
                   <div className="flex flex-wrap gap-2">

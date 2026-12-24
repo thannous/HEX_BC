@@ -1,9 +1,9 @@
 "use client";
 
-import { BanIcon, CheckIcon, Undo2Icon } from "lucide-react";
+import { BanIcon, CheckIcon, FileSearchIcon } from "lucide-react";
 
+import { RowActionsMenu, type RowAction } from "@/components/data-table/RowActionsMenu";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
@@ -71,9 +71,11 @@ function ProofLine({ item }: { item: ReviewItem }) {
   return (
     <span className="review-proof-line">
       {item.source_file_name ? (
-        <OneLine className="typo-data">
-          {item.source_page !== null ? `${item.source_file_name} · p. ${item.source_page}` : item.source_file_name}
-        </OneLine>
+        // The page stays readable whatever the length of the file's name.
+        <span className="typo-data flex max-w-[60%] shrink-0">
+          <OneLine>{item.source_file_name}</OneLine>
+          {item.source_page !== null ? <span className="shrink-0 whitespace-pre">{` · p. ${item.source_page}`}</span> : null}
+        </span>
       ) : (
         <span className="typo-data shrink-0">{item.source_page !== null ? `p. ${item.source_page}` : "—"}</span>
       )}
@@ -86,8 +88,8 @@ function ProofLine({ item }: { item: ReviewItem }) {
 
 /**
  * The lines of the validation review as a register table: one row each, the designation as the row's name, its
- * quantity as a figure, its confidence and issues as signs and words, and three quiet actions
- * kept in view at the end. Its source and proof are the designation's second line, so the table fits its card: its
+ * quantity as a figure, its confidence and issues as signs and words, and the action it waits for (its proof, « Inclure »,
+ * « Réintégrer ») kept in view at the end with the others in its menu. Its source and proof are the designation's second line, so the table fits its card: its
  * texts end in an ellipsis (their whole text in their title) rather than run under the actions.
  */
 export function ValidationItemsTable({
@@ -128,7 +130,17 @@ export function ValidationItemsTable({
             const check = pending && currentItemCheck(item);
             if (pending) signals.unshift(check ? ITEM_CHECK_LABEL[check.state] : "Contrôle à reprendre");
             else if (arrival) signals.unshift(arrival.reason);
-            else if (item.is_excluded) signals.unshift(item.exclusion_reason ? `Exclu : ${item.exclusion_reason}` : "Exclu");
+            else if (item.is_excluded) signals.unshift(item.exclusion_reason ? `Exclue : ${item.exclusion_reason}` : "Exclue");
+            const excluded = !pending && !arrival && item.is_excluded;
+            const include = onIncludeItem && (arrival || excluded) ? () => onIncludeItem(item.id) : null;
+            const proof = pending ? "Voir la preuve" : proofActionLabel(item, requiresLocalizedProof);
+            const menu: Array<RowAction | false> = [
+              include && onOpenEvidencePanel ? { label: proof, icon: <FileSearchIcon />, onSelect: () => onOpenEvidencePanel(item.id) } : false,
+              !pending && !item.is_verified && onVerifyItem && !requiresLocalizedProof
+                ? { label: "Valider cette ligne", icon: <CheckIcon />, onSelect: () => onVerifyItem(item.id) } : false,
+              !pending && !excluded && onExcludeItem
+                ? { label: arrival ? "Écarter" : "Exclure", icon: <BanIcon />, onSelect: () => onExcludeItem(item.id) } : false,
+            ];
             const blocking = issues.some((issue) => PRIORITY_ISSUES.has(issue) && !CONFIDENCE_ISSUES.has(issue));
             return (
               <tr key={item.id} aria-labelledby={designationId}>
@@ -154,29 +166,20 @@ export function ValidationItemsTable({
                   {/* A refused save and what to do about it are read whole, wrapping in the cell at every width. */}
                   {item._saving || item._error ? (
                     <span role="status" className={`block text-xs whitespace-normal wrap-anywhere ${item._error ? "text-danger" : "text-muted-foreground"}`}>
-                      {item._error ? item._error : "Sauvegarde en cours…"}
+                      {item._error ? item._error : "Enregistrement en cours…"}
                     </span>
                   ) : null}
                 </td>
                 <td data-sticky="end">
                   <span className="review-row-actions">
-                    <Button variant="outline" size="sm" onClick={() => onOpenEvidencePanel?.(item.id)} disabled={!onOpenEvidencePanel}>
-                      {pending ? "Voir la preuve" : proofActionLabel(item, requiresLocalizedProof)}
-                    </Button>
-                    {/* Icons with their names (and tooltips): the row keeps its figures in view at 1280 px. */}
-                    {!pending && !item.is_verified && onVerifyItem && !requiresLocalizedProof ? (
-                      <IconButton label="Valider cet item" icon={<CheckIcon aria-hidden="true" />} onClick={() => onVerifyItem(item.id)} />
-                    ) : null}
-                    {pending ? null : arrival ? <>
-                      <Button variant="outline" size="sm" onClick={() => onIncludeItem?.(item.id)} disabled={!onIncludeItem}>Inclure</Button>
-                      <IconButton label="Écarter" icon={<BanIcon aria-hidden="true" />} onClick={() => onExcludeItem?.(item.id)} disabled={!onExcludeItem} />
-                    </> : item.is_excluded ? (
-                      <IconButton label="Réintégrer" icon={<Undo2Icon aria-hidden="true" />}
-                        onClick={() => onIncludeItem?.(item.id)} disabled={!onIncludeItem} />
+                    {include ? (
+                      <Button variant="outline" size="sm" onClick={include}>{arrival ? "Inclure" : "Réintégrer"}</Button>
                     ) : (
-                      <IconButton label="Exclure" icon={<BanIcon aria-hidden="true" />}
-                        onClick={() => onExcludeItem?.(item.id)} disabled={!onExcludeItem} />
+                      <Button variant="outline" size="sm" onClick={() => onOpenEvidencePanel?.(item.id)} disabled={!onOpenEvidencePanel}>
+                        {proof}
+                      </Button>
                     )}
+                    <RowActionsMenu name={item.designation || "la ligne sans désignation"} actions={menu} />
                   </span>
                 </td>
               </tr>

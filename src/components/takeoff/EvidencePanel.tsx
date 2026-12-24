@@ -170,7 +170,6 @@ export function EvidencePanel({
   const [pageError, setPageError] = useState<string | null>(null);
   const evidenceInputId = useId();
   const sourcePageInputId = useId();
-  const sourcePageHelpId = useId();
   const sourcePageErrorId = useId();
   const verificationStatusId = useId();
   const quantityHeadingId = useId();
@@ -298,24 +297,24 @@ export function EvidencePanel({
         <div className="flex items-start justify-between gap-2 border-b border-border px-6 py-4">
           <div className="grid min-w-0 gap-1">
             <div className="review-card-heading justify-start">
-              <SheetTitle className="text-lg font-semibold tracking-section">Preuve de l’item</SheetTitle>
+              <SheetTitle className="text-lg font-semibold tracking-section">Preuve de la ligne</SheetTitle>
               <span className="typo-data text-muted-foreground">
                 {itemIndex + 1}/{totalItems}
               </span>
             </div>
-            <SheetDescription className="truncate text-xs">
-              {item.designation || "Item sans désignation"}
+            <SheetDescription className="text-sm wrap-anywhere">
+              {item.designation || "Ligne sans désignation"}
             </SheetDescription>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <IconButton
-              label="Item précédent (flèche gauche)"
+              label="Ligne précédente (flèche gauche)"
               icon={<ChevronLeftIcon aria-hidden="true" />}
               onClick={() => onNavigate("prev")}
               disabled={itemIndex === 0}
             />
             <IconButton
-              label="Item suivant (flèche droite)"
+              label="Ligne suivante (flèche droite)"
               icon={<ChevronRightIcon aria-hidden="true" />}
               onClick={() => onNavigate("next")}
               disabled={itemIndex === totalItems - 1}
@@ -329,14 +328,7 @@ export function EvidencePanel({
         </div>
 
         <div className="review-sections flex-1 content-start overflow-y-auto px-6 py-6">
-          <section>
-            <h3 className="review-subtitle">Désignation</h3>
-            <p className="break-words text-sm text-foreground">
-              {item.designation || <span className="italic text-muted-foreground">Vide</span>}
-            </p>
-          </section>
-
-          {/* The figure the proof stands for, what « Valider cet item » signs: read as the item table reads it (3 decimals). */}
+          {/* The figure the proof stands for, what « Valider cette ligne » signs: read as the item table reads it (3 decimals). */}
           <section aria-labelledby={quantityHeadingId}>
             <h3 id={quantityHeadingId} className="review-subtitle">Quantité</h3>
             <p className="typo-data text-sm text-foreground">{formatItemQuantity(item.quantity, item.unit)}</p>
@@ -449,21 +441,11 @@ export function EvidencePanel({
                         setPageError(getSourcePageError(nextValue));
                       }}
                       aria-invalid={pageError ? "true" : undefined}
-                      aria-describedby={
-                        pageError
-                          ? `${sourcePageHelpId} ${sourcePageErrorId}`
-                          : sourcePageHelpId
-                      }
+                      aria-describedby={pageError ? sourcePageErrorId : undefined}
                       className="mt-1 w-28"
                       placeholder="Ex. 3"
                       autoComplete="off"
                     />
-                    <p
-                      id={sourcePageHelpId}
-                      className="mt-1 text-xs text-muted-foreground"
-                    >
-                      Numéro de la page où cette quantité peut être contrôlée.
-                    </p>
                     {pageError ? (
                       <p
                         id={sourcePageErrorId}
@@ -489,7 +471,7 @@ export function EvidencePanel({
                       disabled={hasInvalidSourcePage}
                       onClick={handleSaveEvidence}
                     >
-                      Sauvegarder
+                      Enregistrer
                     </Button>
                   </div>
                 </div>
@@ -518,17 +500,11 @@ export function EvidencePanel({
                 {item.is_verified ? "Validation à reprendre : " : "Validation impossible : "}
               </span>
               {verificationReadiness.message}
-              {" "}
-              Utilisez « Modifier la preuve et la page » pour compléter la source.
             </span>
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-6 py-4">
-          <span className="typo-meta">
-            ← → naviguer · Échap fermer
-          </span>
-
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-4 empty:hidden">
           {item.is_verified ? (
             <span className="review-state text-sm">
               <StateSign kind={hasInvalidRecordedVerification ? "proposed" : "validated"} />
@@ -544,7 +520,7 @@ export function EvidencePanel({
               disabled={!canVerify}
               aria-describedby={!canVerify ? verificationStatusId : undefined}
             >
-              Valider cet item
+              Valider cette ligne
             </Button>
           )}
         </div>

@@ -2,6 +2,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { EstimateVersionEvent } from "@/lib/estimates/schemas";
+import { estimateStatusLabel } from "@/lib/estimates/status";
 import type { EstimateVersionEventType } from "@/lib/estimates/version-events-client";
 import { formatEstimateEditorAuditTimestamp } from "@/lib/estimates/audit-timestamp";
 
@@ -13,10 +14,10 @@ type EstimateEventsTimelineProps = {
 };
 
 const EVENT_LABELS: Record<string, string> = {
-  sent: "Envoyé",
-  accepted: "Accepté",
-  archived: "Archivé",
-  rejected: "Rejeté",
+  sent: estimateStatusLabel("sent"),
+  accepted: estimateStatusLabel("accepted"),
+  archived: estimateStatusLabel("archived"),
+  rejected: estimateStatusLabel("rejected"),
   seal_verified: "Sceau vérifié",
   approval_submitted: "Soumission d’approbation",
   approval_rules_evaluated: "Règles d’approbation évaluées",
@@ -100,13 +101,13 @@ export function EstimateEventsTimeline({
       </div>
 
       {error ? (
-        <Alert variant="danger" className="mt-6">
+        <Alert variant="danger" className="mt-4">
           {error}
         </Alert>
       ) : null}
 
       <div
-        className="table-scroll mt-6"
+        className="table-scroll mt-4"
         role="region"
         aria-label="Historique des statuts de la version"
         tabIndex={0}

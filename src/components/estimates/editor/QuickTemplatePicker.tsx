@@ -7,6 +7,7 @@ import {
   fetchEstimateTemplates,
   type EstimateTemplateSummary,
 } from "@/lib/estimates/templates-client";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 
 import {
   QuickInsertPicker,
@@ -79,11 +80,7 @@ export function QuickTemplatePicker({
         await onInsert(templateId);
         onClose();
       } catch (error) {
-        setActionError(
-          error instanceof Error
-            ? error.message
-            : "Impossible d’insérer le modèle."
-        );
+        setActionError(userErrorMessage(error, "Impossible d’insérer le modèle.", OUTCOME_UNKNOWN_MESSAGE));
       } finally {
         setIsInserting(false);
       }

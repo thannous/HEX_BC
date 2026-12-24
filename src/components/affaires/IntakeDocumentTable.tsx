@@ -1,11 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRightIcon, FileTextIcon, HardDriveIcon, SearchIcon, ShieldCheckIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
+import { EmptyState } from "@/components/layout/empty-state";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { ChoiceChips } from "@/components/ui/chips";
+import { Input } from "@/components/ui/input";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL, isAffaireIntakeDocumentAwaitingLaunch } from "@/lib/affaires/intake";
 import { dossierLabels, savedCategory } from "@/lib/affaires/document-triage";
+import { formatFileSize } from "@/lib/file-validation";
+import { plural } from "@/lib/text/plural";
 import { IntakeDocumentCard, type IntakeDocumentData } from "./IntakeDocumentCard";
 
 export function IntakeDocumentTable({ documents, projectId, onRefresh, canManage, focusDocumentId }: {
@@ -19,11 +26,40 @@ export function IntakeDocumentTable({ documents, projectId, onRefresh, canManage
   const hasDriveLinks = documents.some((document) => document.driveSource);
   const counts = new Map<string, number>();
   documents.forEach((document) => counts.set(savedCategory(document), (counts.get(savedCategory(document)) ?? 0) + 1));
-  return <div className="overflow-hidden rounded-card border border-border bg-surface">
-    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border p-4"><h3 className="text-sm font-semibold">Dossier documentaire <span className="ml-2 font-normal text-muted-foreground">{documents.length} pièces</span></h3><Badge variant="neutral">{!hasDriveLinks ? "Copies dans l’affaire" : documents.every((document) => document.driveSource) ? "Liens Google Drive" : "Copies et liens Drive"}</Badge></div>
-    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border p-4"><div className="flex flex-wrap gap-1" aria-label="Catégories documentaires">{["all", ...counts.keys()].map((category) => <button type="button" key={category} aria-pressed={filter === category} onClick={() => setFilter(category)} className={`rounded-control px-4 py-2 text-xs ${filter === category ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted"}`}>{category === "all" ? "Tous" : dossierLabels[category as keyof typeof dossierLabels]} <span className="ml-1">{category === "all" ? documents.length : counts.get(category)}</span></button>)}</div><label className="flex items-center gap-2 rounded-control border border-border px-4 py-2"><SearchIcon size={14} aria-hidden="true" className="text-muted-foreground" /><input className="w-40 bg-transparent text-xs outline-none" aria-label="Rechercher une pièce" placeholder="Rechercher une pièce" value={search} onChange={(event) => setSearch(event.target.value)} /></label></div>
-    <div className="overflow-x-auto"><table className="sheet-table w-full text-left text-xs"><thead className="bg-surface-subtle text-micro text-muted-foreground"><tr><th className="px-cell-x py-cell-y font-medium">Document</th><th className="px-cell-x py-cell-y font-medium">Catégorie</th><th className="px-cell-x py-cell-y font-medium">Source</th><th className="px-cell-x py-cell-y font-medium">État</th><th className="px-cell-x py-cell-y"><span className="sr-only">Détails</span></th></tr></thead><tbody>{filtered.map((document) => <tr key={document.documentId} data-document-id={document.documentId} data-highlighted={focusDocumentId === document.documentId ? "true" : undefined} className={`border-t border-border-subtle ${focusDocumentId === document.documentId ? "bg-primary/5" : ""}`}><td className="px-cell-x py-cell-y"><button type="button" className="flex min-w-44 items-center gap-4 text-left text-primary hover:underline" onClick={() => setOpened(document.documentId)}><FileTextIcon size={19} aria-hidden="true" className="shrink-0" /><span className="break-all font-medium">{document.fileName}</span></button>{document.sizeBytes !== undefined && <p className="mt-1 pl-8 text-micro text-muted-foreground">{(document.sizeBytes / 1024 / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Mo</p>}</td><td className="whitespace-nowrap px-cell-x py-cell-y">{dossierLabels[savedCategory(document)]}</td><td className="px-cell-x py-cell-y"><span className="flex items-center gap-2 whitespace-nowrap text-muted-foreground">{document.driveSource && <HardDriveIcon size={13} aria-hidden="true" />}{document.driveSource ? "Lien Google Drive" : "Dépôt local"}</span>{document.driveSource?.folderName && <p className="mt-1 text-micro text-muted-foreground">{document.driveSource.folderName}</p>}</td><td className="px-cell-x py-cell-y"><Badge variant={isAffaireIntakeDocumentAwaitingLaunch(document) ? "neutral" : document.detectedCategory === "a_classer" || document.confidence < .65 ? "warning" : "success"}>{isAffaireIntakeDocumentAwaitingLaunch(document) ? AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL : document.confidence === 0 && !document.issues.length ? "En cours" : document.detectedCategory === "a_classer" || document.confidence < .65 ? "À confirmer" : "Classé"}</Badge></td><td className="px-cell-x py-cell-y"><button type="button" aria-label={`Détails de ${document.fileName}`} className="text-muted-foreground" onClick={() => setOpened(document.documentId)}><ChevronRightIcon size={16} aria-hidden="true" /></button></td></tr>)}</tbody></table>{filtered.length === 0 && <p className="p-8 text-center text-sm text-muted-foreground">Aucune pièce ne correspond à cette sélection.</p>}</div>
-    <p className="flex items-center gap-2 border-t border-border bg-surface-subtle px-4 py-4 text-micro text-muted-foreground"><ShieldCheckIcon size={13} aria-hidden="true" />{hasDriveLinks ? "Pièces Google Drive : l’affaire garde un lien, le fichier reste dans Drive." : "Les fichiers déposés sont conservés dans l’affaire."}</p>
-    <Dialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setOpened(null); }}><DialogContent size="lg"><DialogHeader><DialogTitle>Document et provenance</DialogTitle><DialogDescription>Consultez la source, le classement et les actions de cette pièce.</DialogDescription></DialogHeader>{selected && <IntakeDocumentCard document={selected} projectId={projectId} canManage={canManage} onReclassified={onRefresh} />}</DialogContent></Dialog>
-  </div>;
+  const fact = `${plural(documents.length, "pièce")} · ${!hasDriveLinks ? "Copies dans l’affaire" : documents.every((document) => document.driveSource) ? "Liens Google Drive" : "Copies et liens Drive"}`;
+  return <RegisterCard flush title="Dossier documentaire" headingLevel={3} fact={fact}
+    footer={<p className="text-xs text-muted-foreground">{hasDriveLinks ? "Pièces Google Drive : l’affaire garde un lien, le fichier reste dans Drive." : "Les fichiers déposés sont conservés dans l’affaire."}</p>}>
+    <div className="flex flex-wrap items-center justify-between gap-4 px-6 pb-4">
+      <ChoiceChips variant="filter" label="Catégories documentaires" value={filter} onValueChange={setFilter}
+        options={[{ value: "all", label: "Tous", count: documents.length },
+          ...[...counts].map(([category, count]) => ({ value: category, label: dossierLabels[category as keyof typeof dossierLabels], count }))]} />
+      <Input type="search" className="w-full sm:w-64" aria-label="Rechercher une pièce" placeholder="Nom du fichier…" value={search} onChange={(event) => setSearch(event.target.value)} />
+    </div>
+    <RegisterTableScroll label="Pièces du dossier">
+      <table className="register-table" data-register="atelier">
+        <thead><tr>
+          <th scope="col">Document</th><th scope="col">Catégorie</th><th scope="col">Source</th><th scope="col">État</th>
+          <th scope="col" data-figure>Taille</th><th scope="col"><span className="sr-only">Détails</span></th>
+        </tr></thead>
+        <tbody>{filtered.map((document) => {
+          const waiting = isAffaireIntakeDocumentAwaitingLaunch(document);
+          const toConfirm = document.detectedCategory === "a_classer" || document.confidence < .65;
+          const focused = focusDocumentId === document.documentId;
+          return <tr key={document.documentId} data-document-id={document.documentId} data-highlighted={focused ? "true" : undefined} data-selected={focused ? "" : undefined}>
+            <th scope="row"><Button type="button" variant="link" className="h-auto min-w-44 justify-start text-left whitespace-normal wrap-anywhere" onClick={() => setOpened(document.documentId)}>{document.fileName}</Button></th>
+            <td className="whitespace-nowrap">{dossierLabels[savedCategory(document)]}</td>
+            <td>
+              <span className="whitespace-nowrap text-muted-foreground">{document.driveSource ? "Lien Google Drive" : "Dépôt local"}</span>
+              {document.driveSource?.folderName && <span className="block text-xs text-muted-foreground">{document.driveSource.folderName}</span>}
+            </td>
+            <td><Badge size="sm" variant={waiting ? "neutral" : toConfirm ? "warning" : "success"}>{waiting ? AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL : document.confidence === 0 && !document.issues.length ? "En cours" : toConfirm ? "À confirmer" : "Classé"}</Badge></td>
+            <td data-figure>{document.sizeBytes === undefined ? "—" : formatFileSize(document.sizeBytes)}</td>
+            <td><Button type="button" variant="ghost" size="icon-sm" aria-label={`Détails de ${document.fileName}`} onClick={() => setOpened(document.documentId)}><ChevronRightIcon aria-hidden="true" /></Button></td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </RegisterTableScroll>
+    {filtered.length === 0 && <EmptyState variant="plain" title="Aucune pièce ne correspond à cette sélection" />}
+    <Dialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setOpened(null); }}><DialogContent size="lg"><DialogHeader><DialogTitle>Document et provenance</DialogTitle></DialogHeader>{selected && <IntakeDocumentCard document={selected} projectId={projectId} canManage={canManage} onReclassified={onRefresh} />}</DialogContent></Dialog>
+  </RegisterCard>;
 }

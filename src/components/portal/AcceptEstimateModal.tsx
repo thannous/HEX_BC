@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type AcceptEstimateModalProps = {
   open: boolean;
@@ -83,9 +84,7 @@ export function AcceptEstimateModal({
 
         onAccepted();
       } catch (err) {
-        setFormError(
-          err instanceof Error ? err.message : "Erreur inconnue."
-        );
+        setFormError(userErrorMessage(err, "Erreur inconnue."));
       } finally {
         setIsSubmitting(false);
       }

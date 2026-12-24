@@ -4,7 +4,7 @@ import type { Extract } from "@/lib/estimates/review/documents";
 // The original stays in this tab. The review never sends these pages to a server, a tool or the assistant.
 export async function extractOffer(file: File, signal: AbortSignal): Promise<Extract> {
   const name = file.name;
-  if (file.size > 20 * 1024 * 1024) throw new Error("Fichier de plus de 20 Mio.");
+  if (file.size > 20 * 1024 * 1024) throw new Error("Fichier de plus de 20 Mo.");
   const pages: string[] = [];
   const rows: NonNullable<Extract["rows"]> = [];
   let remaining = 600000, limited = false;

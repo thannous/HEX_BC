@@ -10,12 +10,15 @@ import TakeoffReviewTable, {
   type AnomalyContext,
 } from "@/components/takeoff/TakeoffReviewTable";
 import { TakeoffTableView } from "@/components/takeoff/TakeoffTableView";
+import { getStatusLabel } from "@/components/takeoff/takeoff-job-list-shared";
 import TakeoffDiffView from "@/components/takeoff/TakeoffDiffView";
 import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { StateSign } from "@/components/ui/state-sign";
+import { PARIS_DATE_TIME_FORMAT } from "@/lib/format/fr";
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import type {
   TakeoffDpgfComparisonResponse,
   TakeoffDpgfComparisonView,
@@ -101,6 +104,8 @@ function SummaryFacts({
 }) {
   const total = items.length;
   const included = items.filter((i) => !i.is_excluded).length;
+  // A line whose inclusion nobody decided yet was set aside by no one: counted apart.
+  const awaiting = items.filter((i) => takeoffArrivalReview(i)).length;
   const verified = items.filter((i) => i.is_verified).length;
   // The same count as the table's « Avec anomalies » filter.
   const withAnomalies = items.filter((i) => detectAnomalies(i, anomalyContext).length > 0).length;
@@ -115,11 +120,14 @@ function SummaryFacts({
 
   const facts: Array<{ label: string; value: string | number }> = [
     ...(tablesCount > 0 ? [{ label: "Tables", value: tablesCount }] : []),
-    { label: "Total", value: total },
-    { label: "Inclus", value: included },
-    { label: "Exclus", value: total - included },
-    { label: "Vérifiés", value: verified },
-    { label: "Anomalies", value: withAnomalies },
+    // The « Lignes » tab counts them all; a count at zero says nothing.
+    ...[
+      { label: "Inclus", value: included },
+      { label: "À inclure", value: awaiting },
+      { label: "Exclus", value: total - included - awaiting },
+      { label: "Vérifiés", value: verified },
+      { label: "Anomalies", value: withAnomalies },
+    ].filter(({ value }) => value > 0),
     ...(isLevelC ? [{ label: "Couverture preuve", value: `${evidencePct} %` }] : []),
     ...(lowConfidenceCount > 0 ? [{ label: "Confiance faible", value: lowConfidenceCount }] : []),
   ];
@@ -208,7 +216,7 @@ export function TakeoffReviewExpert({
               aria-selected={activeTab === view}
               onClick={() => onSetActiveTab(view)}
             >
-              {view === "items" ? `Items (${items.length})` : VIEW_LABELS[view]}
+              {view === "items" ? `Lignes (${items.length})` : VIEW_LABELS[view]}
             </button>
           ))}
         </div>
@@ -240,15 +248,14 @@ export function TakeoffReviewExpert({
         ) : (
           <EmptyState
             variant="compact"
-            title="Rien à comparer"
-            description="Aucune ligne DPGF ou aucun item de métré disponible."
+            title="Aucune ligne à comparer"
           />
         )
       ) : activeTab === "compare" ? (
         <>
           <div className="review-field-row">
             <div className="flex min-w-0 flex-col gap-1">
-              <FieldLabel htmlFor="takeoff-compare-job-select">Extraction à comparer</FieldLabel>
+              <FieldLabel htmlFor="takeoff-compare-job-select">Métré à comparer</FieldLabel>
               <NativeSelect
                 id="takeoff-compare-job-select"
                 size="sm"
@@ -258,15 +265,15 @@ export function TakeoffReviewExpert({
                   onSetCompareWithJobId(nextValue.length > 0 ? nextValue : null);
                 }}
               >
-                <option value="">Sélectionner une extraction</option>
+                <option value="">Choisir un métré</option>
                 {selectedCompareCandidate === null && compareWithJobId ? (
-                  <option value={compareWithJobId}>Extraction {compareWithJobId}</option>
+                  <option value={compareWithJobId}>Métré choisi (hors de la liste)</option>
                 ) : null}
                 {compareCandidates.map((candidate) => (
                   <option key={candidate.id} value={candidate.id}>
                     {candidate.source_file_name ?? "Fichier inconnu"} ·{" "}
-                    {new Date(candidate.created_at).toLocaleString("fr-FR")} ·{" "}
-                    {candidate.status}
+                    {PARIS_DATE_TIME_FORMAT.format(new Date(candidate.created_at))} ·{" "}
+                    {getStatusLabel(candidate.status)}
                   </option>
                 ))}
               </NativeSelect>
@@ -284,11 +291,11 @@ export function TakeoffReviewExpert({
                   onSetCompareThreshold(nextValue);
                 }}
               >
-                <option value="0.7">0.70</option>
-                <option value="0.75">0.75</option>
-                <option value="0.8">0.80</option>
-                <option value="0.85">0.85</option>
-                <option value="0.9">0.90</option>
+                <option value="0.7">0,70</option>
+                <option value="0.75">0,75</option>
+                <option value="0.8">0,80</option>
+                <option value="0.85">0,85</option>
+                <option value="0.9">0,90</option>
               </NativeSelect>
             </div>
           </div>
@@ -310,7 +317,7 @@ export function TakeoffReviewExpert({
             <EmptyState
               variant="compact"
               title="Aucune comparaison"
-              description="Sélectionnez une autre extraction pour afficher les différences."
+              description="Choisissez un autre métré à comparer."
             />
           )}
         </>

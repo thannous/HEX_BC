@@ -13,9 +13,9 @@ vi.mock("swr", () => ({ useSWRConfig: () => ({ mutate: vi.fn(() => Promise.resol
 import WorkbookImportWorkspace from "./WorkbookImportWorkspace";
 
 /**
- * The import screen does not move under the office's click (#738). Written before the code.
- *  1. The recent imports, read after the screen is drawn, appear above the tabs and the file picker and push them
- *     down: a click on « Références fournisseur » as the list arrives is lost, and the file is read as articles.
+ * The import screen does not move under the office's click (#738).
+ *  1. The recent imports, read after the screen is drawn, push the tabs or the file picker down: a click on
+ *     « Références fournisseur » as the list arrives is lost, and the file is read as articles.
  *  2. A list that cannot be read, or that takes long, keeps the screen from being used.
  */
 
@@ -47,42 +47,27 @@ describe("WorkbookImportWorkspace, before any file", () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  it("draws the tabs and the file picker once the recent imports above them are read, and a tab then takes effect (1)", async () => {
+  it("offers the tabs and the file picker before the recent imports are read, and lists these under them (1, 2)", async () => {
     const user = userEvent.setup();
     render(<WorkbookImportWorkspace />);
-    expect(importPage().getByText("Chargement des imports récents…").closest("[role=status]")).not.toBeNull();
-    expect(referencesTab()).not.toBeInTheDocument();
-    expect(importPage().queryByRole("button", { name: "Choisir un fichier Excel" })).not.toBeInTheDocument();
+    expect(importPage().getByRole("button", { name: "Choisir un fichier Excel" })).toBeEnabled();
+    const tab = referencesTab()!;
 
     await act(async () => answerList(respond({ items: [BATCH], next_cursor: null })));
-    const tab = await importPage().findByRole("tab", { name: "Références fournisseur" });
-    const list = importPage().getByRole("list", { name: "Imports récents" });
-    expect(list.compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(importPage().queryByText("Chargement des imports récents…")).not.toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "Imports récents" });
+    expect(tab.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     await user.click(tab);
     expect(tab).toHaveAttribute("aria-selected", "true");
   });
 
-  it("draws them with the failure when the list cannot be read (2)", async () => {
+  it("stays usable with the failure when the list cannot be read (2)", async () => {
     render(<WorkbookImportWorkspace />);
     await act(async () => answerList(new Error("offline")));
-    expect(await importPage().findByRole("tab", { name: "Références fournisseur" })).toBeVisible();
-    expect(importPage().getByRole("button", { name: "Réessayer" })).toBeVisible();
-  });
-
-  it("draws them without the list when it takes long (2)", async () => {
-    vi.useFakeTimers();
-    render(<WorkbookImportWorkspace />);
-    expect(referencesTab()).not.toBeInTheDocument();
-    act(() => { vi.advanceTimersByTime(1_499); });
-    expect(referencesTab()).not.toBeInTheDocument();
-    act(() => { vi.advanceTimersByTime(1); });
-    expect(referencesTab()).toBeInTheDocument();
-    expect(importPage().queryByText("Chargement des imports récents…")).not.toBeInTheDocument();
+    expect(referencesTab()).toBeVisible();
+    expect(screen.getByRole("button", { name: "Réessayer" })).toBeVisible();
   });
 });
