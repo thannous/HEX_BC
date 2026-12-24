@@ -5,9 +5,9 @@ import { SegmentIndex, distanceToSegment, orientation, orientationGap } from "@/
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { darkLeaderIndex, traceLeaderTips, type LeaderTrace } from "@/lib/takeoff/vectors/label-leaders";
 import { inkOf } from "@/lib/takeoff/vectors/label-pens";
-import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, pointsAtHeldInlineStroke } from "@/lib/takeoff/vectors/label-review";
+import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, heldNetworkFits, pointsAtHeldInlineStroke } from "@/lib/takeoff/vectors/label-review";
 import { labelledLines } from "@/lib/takeoff/vectors/labelled-lines";
-import { isTintOrShade } from "@/lib/takeoff/vectors/legend";
+import { commonNetwork, isTintOrShade } from "@/lib/takeoff/vectors/legend";
 import { BAND_GAP_PT, LEADER_REACH_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { besideName } from "@/lib/takeoff/vectors/pipe-names";
@@ -167,6 +167,18 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   // Of them, those held only because their leader's tip touches a detached tint, with that tip (TI-788).
   const tintHeld = new Map<LabelBlock, LeaderHit["tip"]>();
   const heldGroups = heldLegendGroups(model, classes, correspondences), building = buildingPens(model);
+  // The strokes of the networks read, by network, where a layer is marked (« EU existant »): its label may be theirs.
+  let measured: SegmentIndex | undefined;
+  const measuredWithin = (tip: LeaderHit["tip"], network: NetworkCode, reach: number) => {
+    measured ??= new SegmentIndex(model.segments, width, undefined, (id) => isMeasuredNetwork(classes[model.segmentGroup[id]]) && !model.segmentNearWhite[id]);
+    return measured.near(tip, reach).some((id) => {
+      const read = classes[model.segmentGroup[id]].class as NetworkCode;
+      return commonNetwork([read, network]) === read && distanceToSegment(tip, model.segments[id]) < reach;
+    });
+  };
+  /** A mark takes the label that ends on it. A layer's, drawn among the networks to lay, only that of its own network, where none of these is nearer. */
+  const markTakes = (group: number, { tip, distance }: LeaderHit, network: NetworkCode | null) => model.groups[group].layer === null || network === null
+    || (heldNetworkFits(classes[group], network) && !measuredWithin(tip, network, distance));
   const bandOf = (block: LabelBlock) => (at: LeaderHit) => (at.distance <= BAND_GAP_PT && !block.superposed ? pipeBandAtTip(model, candidates, at) : null);
   const landings = new Map(labels.map((block) => {
     const neutralTraces = block.label.unlistedFluid && neutralLeaders ? traceLeaderTips(block, neutralLeaders, "group") : [];
@@ -201,7 +213,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
     }
     const group = model.segmentGroup[best.id];
     const held = heldGroups.get(group);
-    if (held === "non_project") {
+    if (held === "non_project" && markTakes(group, best, network)) {
       heldLabels.add(block);
       return;
     }

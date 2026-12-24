@@ -39325,7 +39325,7 @@
           "Takeoff"
         ],
         "summary": "Répondre à une question sur les tracés",
-        "description": "Associe des tracés à un réseau, ou dit que ce n’est pas du tuyau, sur toutes les feuilles nommées ou sur aucune. Sans réponse (null), rouvre la question. La réponse sert à la prochaine analyse et ne change aucune quantité.",
+        "description": "Associe des tracés à un réseau, ou dit de ne pas les compter, sur toutes les feuilles nommées ou sur aucune. Sans réponse (null), rouvre la question. La réponse sert à la prochaine analyse et ne change aucune quantité.",
         "parameters": [
           {
             "name": "jobId",
@@ -172125,6 +172125,43 @@
                         ]
                       }
                     },
+                    "named": {
+                      "type": "string",
+                      "enum": [
+                        "EF",
+                        "EFA",
+                        "ECS",
+                        "RECS",
+                        "EU",
+                        "EV",
+                        "EUV",
+                        "EUG",
+                        "EUH",
+                        "EUR",
+                        "EP",
+                        "CS",
+                        "COND",
+                        "VP",
+                        "GAZ",
+                        "RIA",
+                        "SPK",
+                        "CHW",
+                        "CHW-S",
+                        "CHW-R",
+                        "HW",
+                        "HW-S",
+                        "HW-R",
+                        "GLY",
+                        "GLY-S",
+                        "GLY-R",
+                        "HRC",
+                        "HRC-S",
+                        "HRC-R",
+                        "CW",
+                        "CW-S",
+                        "CW-R"
+                      ]
+                    },
                     "shared": {
                       "type": "boolean"
                     }
@@ -172379,6 +172416,47 @@
                           "CW-R"
                         ]
                       }
+                    },
+                    "named": {
+                      "type": "string",
+                      "enum": [
+                        "EF",
+                        "EFA",
+                        "ECS",
+                        "RECS",
+                        "EU",
+                        "EV",
+                        "EUV",
+                        "EUG",
+                        "EUH",
+                        "EUR",
+                        "EP",
+                        "CS",
+                        "COND",
+                        "VP",
+                        "GAZ",
+                        "RIA",
+                        "SPK",
+                        "CHW",
+                        "CHW-S",
+                        "CHW-R",
+                        "HW",
+                        "HW-S",
+                        "HW-R",
+                        "GLY",
+                        "GLY-S",
+                        "GLY-R",
+                        "HRC",
+                        "HRC-S",
+                        "HRC-R",
+                        "CW",
+                        "CW-S",
+                        "CW-R"
+                      ]
+                    },
+                    "existing": {
+                      "type": "boolean",
+                      "const": true
                     }
                   },
                   "required": [
@@ -182465,6 +182543,9 @@
                     "type": "number"
                   },
                   "added_m": {
+                    "type": "number"
+                  },
+                  "background_m": {
                     "type": "number"
                   },
                   "scale_denominator": {

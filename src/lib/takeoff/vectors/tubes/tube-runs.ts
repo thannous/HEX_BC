@@ -378,6 +378,7 @@ export function runsBesideTubes(strokes: ReadonlyArray<{ run: NetworkRun; styles
       dropped += 1;
       return [];
     }
+    if (run.reviewExtent) return [run];
     if (run.attached === "label") return [{ ...run, reviewExtent: true as const }];
     return [{ ...run, reviewExtent: true as const, dn: null, notation: null, material: null, insulated: false, label: null, attached: null }];
   });

@@ -1,5 +1,5 @@
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
-import { isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
+import { isMarked, isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isPen } from "@/lib/takeoff/vectors/colors";
 import { distanceToSegment, orientation, orientationGap, segmentLength, type Point, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
 import { darkLeaderIndex, traceLeaderTips, type LeaderIndex } from "@/lib/takeoff/vectors/label-leaders";
@@ -122,7 +122,7 @@ export type LabelledLines = { strokes: ReadonlyMap<number, NetworkCode>; labels:
 
 /** `labels`: those of the drawing, without its legend's. */
 export function labelledLines(model: PageModel, classes: readonly GroupClass[], labels: readonly LabelBlock[], allStrokes = pageStrokes(model)): LabelledLines {
-  const open = classes.map((entry, group) => entry.class === null && entry.candidates.length === 0 && entry.legendReview !== "non_project"
+  const open = classes.map((entry, group) => entry.class === null && entry.candidates.length === 0 && !isMarked(entry)
     && !model.groups[group].hidden && !model.groups[group].nearWhite);
   const { groups: styles } = model.extraction, inks = new Set(styles.flatMap(({ color }, style) => (open[model.groupOf[style]] ? [color] : [])));
   const speaking = labels.filter((block) => block.label.network !== null && !isAirNetwork(block.label.network) && !block.superposed && !block.label.unlistedFluid && inks.has(inkOf(block) ?? ""));

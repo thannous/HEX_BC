@@ -4,7 +4,7 @@ import type { PipeTraceSheet } from "@/lib/takeoff/pipe-trace-contracts";
 import { pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { PIPE_TRACE_SCOPE_READING_VERSION } from "@/lib/takeoff/vectors/pipe-trace";
-import { UNRESOLVED_EXTENT } from "@/lib/takeoff/vectors/items";
+import { EXTENTS_TO_CHECK } from "@/lib/takeoff/vectors/items";
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -17,7 +17,7 @@ export function pipeTraceExcluded(designation: string | null, exclusionReason: s
       value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[_-]/g, " "),
     );
   return Boolean(
-    designation?.includes(UNRESOLVED_EXTENT) ||
+    EXTENTS_TO_CHECK.some((words) => designation?.includes(words)) ||
     namedOutside(designation ?? "") ||
     namedOutside(exclusionReason ?? "") ||
     (stored.groups?.length && stored.groups.every(namedOutside)),

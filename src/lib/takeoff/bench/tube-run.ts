@@ -54,7 +54,7 @@ async function readTubes(pdf: Uint8Array, page: number, denominator: number): Pr
   try {
     const extraction = await extractVectorPage(pdf, page, { timeoutMs: EXTRACTION_TIMEOUT_MS });
     const { mode, networks } = readVectorPage(extraction, { calibration: { page, denominator, source: "user" } });
-    return { tubes: (networks?.runs ?? []).map((run) => ({ ...run, review: run.network === null || run.reviewExtent === true })), mode, failure: null };
+    return { tubes: (networks?.runs ?? []).map((run) => ({ ...run, review: run.network === null || Boolean(run.reviewExtent) })), mode, failure: null };
   } catch (error) {
     if (!(error instanceof VectorExtractionError)) throw error;
     return { tubes: [], mode: null, failure: error.message };

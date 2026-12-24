@@ -1,3 +1,4 @@
+import { isMarked, isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isGrey, isMidGrey } from "@/lib/takeoff/vectors/colors";
 import { distanceToSegment, segmentLength, SegmentIndex, type Point } from "@/lib/takeoff/vectors/geometry";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
@@ -43,12 +44,13 @@ function marksOf(model: PageModel, ids: readonly number[]): number[] {
 /**
  * The mid-grey styles of the layers drawn in colour: in its own layer, a sheet greys the networks of another lot, or those
  * that are there already, behind the ones it draws. Never pipe, as its near-white strokes. A grey network with coloured
- * symbols or labels is no such layer.
+ * symbols or labels is no such layer: where another layer of the sheet proves that grey, its length is held, to be checked
+ * by a person, never dropped (an office may draw a new network in that grey).
  */
-export function fadedStyles(model: PageModel): Set<number> {
-  const { groups } = model.extraction, faded = new Set<number>();
+export function fadedStyles(model: PageModel, classes: readonly GroupClass[]): { faded: Set<number>; held: Set<number> } {
+  const { groups } = model.extraction, faded = new Set<number>(), held = new Set<number>();
   groups.forEach(({ layer, color }, style) => { if (layer !== null && isMidGrey(color)) faded.add(style); });
-  if (faded.size === 0) return faded;
+  if (faded.size === 0) return { faded, held };
   const at = readStrokes(model), ink = new Map([...faded].map((style) => [model.groupOf[style], { all: 0, coloured: [] as number[] }]));
   model.segmentStyle.forEach((style, id) => {
     const layer = ink.get(model.groupOf[style]);
@@ -57,10 +59,19 @@ export function fadedStyles(model: PageModel): Set<number> {
     if (!isGrey(groups[style].color)) layer.coloured.push(id);
   });
   const lengthOf = (ids: readonly number[]) => ids.reduce((sum, id) => sum + segmentLength(at(id)), 0);
-  const inColour = new Map([...ink].map(([group, { all, coloured }]) => {
-    const least = COLOURED_LAYER * all, drawn = lengthOf(coloured);
-    return [group, drawn > 0 && drawn >= least && drawn - lengthOf(marksOf(model, coloured)) >= Math.max(least, 1)];
+  // Of a layer: whether a tenth of it is in colour, and whether that tenth is more than its symbols.
+  const drawnIn = new Map([...ink].map(([group, { all, coloured }]) => {
+    const least = COLOURED_LAYER * all, drawn = lengthOf(coloured), colour = drawn > 0 && drawn >= least;
+    return [group, { colour, lines: colour && drawn - lengthOf(marksOf(model, coloured)) >= Math.max(least, 1) }];
   }));
-  for (const style of faded) if (!inColour.get(model.groupOf[style])) faded.delete(style);
-  return faded;
+  const of = (style: number) => drawnIn.get(model.groupOf[style])!;
+  // The proof is a network's layer, to lay or not: the grey of the furniture, the dimensions or the electricity says nothing of the pipes.
+  const ofNetwork = (style: number) => { const entry = classes[model.groupOf[style]]; return isMeasuredNetwork(entry) || isMarked(entry); };
+  const proven = new Set([...faded].filter((style) => of(style).lines && ofNetwork(style)).map((style) => groups[style].color));
+  for (const style of faded) {
+    if (of(style).lines) continue;
+    faded.delete(style);
+    if (of(style).colour && proven.has(groups[style].color)) held.add(style);
+  }
+  return { faded, held };
 }

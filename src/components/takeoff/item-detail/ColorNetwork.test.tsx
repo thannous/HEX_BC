@@ -192,15 +192,27 @@ describe("useColorNetwork", () => {
     expect(calls.find((call) => call.body?.action === "remove")!.body).toEqual({ action: "remove", id: ROW });
   });
 
-  it("says that a member answered « pas du tuyau », and keeps the pen only as one who saw it", async () => {
+  it("says that a member answered « Ne pas compter », and keeps the pen only as one who saw it", async () => {
     render(<Harness onRetain={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
     answers.push({ status: 200, body: { data: { ...PREVIEW, previous: "pas du tuyau" } } }, { status: 200, body: { data: SAVED } });
     await act(async () => tapPlan(119, 168.4));
-    expect(await screen.findByRole("note")).toHaveTextContent("Un membre a répondu que ce n’est pas du tuyau : retenir cette longueur remplace sa réponse.");
+    expect(await screen.findByRole("note")).toHaveTextContent("Un membre a choisi de ne pas compter ces traits : retenir cette longueur remplace sa réponse.");
     fireEvent.click(screen.getByTestId("couleur-reseau-retenir"));
     await waitFor(() => expect(calls.find((call) => call.body?.action === "save")?.body).toEqual({ action: "save", network: "EF",
       group_id: "c:#0000ff|w:0.7|d:", expected_length_m: 42.1, dismissed: true }));
+  });
+
+  it("says in one line what the length leaves out: the network's strokes in the grey of the background", async () => {
+    render(<Harness onRetain={vi.fn()} />);
+    for (const [answer, said] of [[{ ...PREVIEW, background_m: 10 }, ["10,00 m en gris, comme l’existant, non comptés."]], [PREVIEW, []]] as const) {
+      fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
+      answers.push({ status: 200, body: { data: answer } });
+      await act(async () => tapPlan(119, 168.4));
+      const shown = await screen.findByTestId("couleur-reseau-apercu");
+      expect([...shown.querySelectorAll("p")].map((line) => line.textContent).filter((line) => /en gris/.test(line ?? ""))).toEqual(said);
+      expect(screen.getByTestId("couleur-reseau-retenir")).toHaveTextContent("Retenir 42,10 ml pour ce poste");
+    }
   });
 
   it("lists only the network's own kept pens, a layer without a width", async () => {

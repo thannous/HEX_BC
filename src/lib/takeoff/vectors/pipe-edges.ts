@@ -359,7 +359,7 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
 }
 
 /** Two strokes this close are one line on paper: how far beyond the wider of two bands the other may reach. */
-const ON_LINE_PT = 0.5;
+export const ON_LINE_PT = 0.5;
 
 /**
  * The runs of a page, each length of a network drawn once: where a run lies along a longer one of its network (in another

@@ -1,3 +1,4 @@
+import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isNetworkClass, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import type { SegmentIndex } from "@/lib/takeoff/vectors/geometry";
 import { inlineLabelStrokes, type LabelBlock } from "@/lib/takeoff/vectors/labels";
@@ -13,6 +14,14 @@ export function heldLegendGroups(model: PageModel, classes: readonly GroupClass[
     && !isNetworkClass(correspondences?.get(model.groups[group].id) ?? null) ? [[group, entry.legendReview] as const] : []));
 }
 
+/** Whether a held group may be the pipe a label of this network names: a mark that names another network, or none, is not. */
+export function heldNetworkFits(entry: GroupClass, network: NetworkCode) {
+  return (entry.legendReviewNetworks ?? []).some((candidate) => {
+    const common = commonNetwork([candidate, network]);
+    return common === candidate || common === network;
+  });
+}
+
 /** A legend exclusion competes with measured ink for an inline label's position. A tie leaves its size for review. */
 export function pointsAtHeldInlineStroke(block: LabelBlock, index: SegmentIndex, model: PageModel, classes: readonly GroupClass[],
   heldGroups: ReadonlyMap<number, LegendReviewReason>, correspondences?: ReadonlyMap<string, VectorClass>) {
@@ -24,11 +33,7 @@ export function pointsAtHeldInlineStroke(block: LabelBlock, index: SegmentIndex,
     const entry = classes[group];
     const held = heldGroups.get(group);
     if (held) {
-      const compatible = entry.legendReviewNetworks?.some((candidate) => {
-        const common = commonNetwork([candidate, network]);
-        return common === candidate || common === network;
-      });
-      if (compatible && (held === "non_project" || distance <= DIRECT_TINT_LABEL_DISTANCE_PT)) {
+      if (heldNetworkFits(entry, network) && (held === "non_project" || distance <= DIRECT_TINT_LABEL_DISTANCE_PT)) {
         nearestHeld = Math.min(nearestHeld, distance);
       }
       continue;

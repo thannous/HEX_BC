@@ -16,7 +16,7 @@ import { takeoffScopeFreeLevels } from "@/lib/takeoff/page-triage";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
 import { sha256Hex } from "@/lib/takeoff/sha256";
-import { isClassified } from "@/lib/takeoff/vectors/classify";
+import { isClassified, isMarked } from "@/lib/takeoff/vectors/classify";
 import { createVectorDocumentReader, extractVectorPage, VectorExtractionError, type VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { GROUP_DECISIONS_PROMPT_VERSION, GROUP_DECISIONS_VERSION } from "@/lib/takeoff/vectors/group-decisions";
 import {
@@ -208,6 +208,8 @@ export type VectorPageOutcome = {
   /** What a member alone settled of the page (memberWord): its lengths still wait for a person. */
   dismissed?: number;
   settled?: NetworkCode[];
+  /** The networks the legend or a layer says nobody has to lay (classify.ts isMarked): their lines alone wait for a person. */
+  marked?: NetworkCode[];
 };
 
 /**
@@ -215,8 +217,12 @@ export type VectorPageOutcome = {
  * shared colour's unnamed strokes were hesitating between. From the groups as measured, whatever else the page is asked.
  */
 function memberWord({ groups, networks }: VectorPageReading): Pick<VectorPageOutcome, "dismissed" | "settled"> {
-  const dismissed = groups.filter((group) => group.source === "user" && group.class === "autre").length;
+  const dismissed = groups.filter((group) => group.source === "user" && group.class === "autre" && !isMarked(group)).length;
   return { ...(dismissed > 0 && { dismissed }), ...(networks?.settledNetworks && { settled: networks.settledNetworks }) };
+}
+function markedNetworks({ groups }: VectorPageReading): Pick<VectorPageOutcome, "marked"> {
+  const marked = new Set(groups.filter(isMarked).flatMap((group) => group.legendReviewNetworks ?? []));
+  return marked.size > 0 ? { marked: [...marked].sort() } : {};
 }
 
 /**
@@ -574,7 +580,7 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
               dropped_images: render.dropped_images, ...(render.annotations_omitted && { annotations_omitted: true as const }),
             } } : {}),
             items: vectorItemRecords(reading, location), error: null, anchors, ...(paperAnchors ? { paperAnchors } : {}),
-            ...(questions && { questions }), ...memberWord(reading) });
+            ...(questions && { questions }), ...memberWord(reading), ...markedNetworks(reading) });
         } catch (error) {
           if (run?.jobError) throw run.jobError.error;
           const reason = error instanceof VectorExtractionError ? error.reason : "reading_failed";

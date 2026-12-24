@@ -54,7 +54,7 @@ const SENTENCES = {
   unreadable: "Les traits de cette page ne se lisent pas : tracez la longueur à la main.",
   changed: "La longueur a changé depuis l’aperçu : vérifiez-la de nouveau avant de la retenir.",
   taken: "Cette couleur est déjà associée à un autre réseau sur cette page : retirez d’abord cette association.",
-  dismissed: "Un membre a répondu que cette couleur n’est pas du tuyau : vérifiez-la de nouveau avant de la retenir.",
+  dismissed: "Un membre a choisi de ne pas compter cette couleur : vérifiez-la de nouveau avant de la retenir.",
   limit: `Cette page porte déjà ${USER_CORRESPONDENCE_LIMITS.perPage.toLocaleString("fr-FR")} couleurs associées : retirez-en une avant d’en ajouter.`,
   refused: "Seul un ingénieur de l’affaire ou un administrateur associe une couleur, sur une page à l’échelle vérifiée d’un métré terminé.",
   withdrawn: "Cette association n’est plus sur la page. Rechargez le plan.",
@@ -179,6 +179,7 @@ function measured(jobId: string, loaded: LoadedPage, network: NetworkCode,
     ...preview,
     length_m: correspondenceMetres(preview.network_pt, loaded.denominator),
     added_m: correspondenceMetres(preview.added_pt, loaded.denominator),
+    background_m: correspondenceMetres(preview.background_pt, loaded.denominator),
   };
 }
 
@@ -223,7 +224,7 @@ export async function runUserCorrespondenceCommand(rawJobId: string, rawPageId: 
     const keptRow = loaded.kept.find((row) => row.group_id === result.pen.group_id && row.network === command.network);
     return {
       action: "preview", pen: result.pen, network: command.network, previous: isDismissed(result.pen.group_id) ? DISMISSED_PEN : result.previous, length_m: result.length_m,
-      added_m: result.added_m, scale_denominator: loaded.denominator, segments: result.segments, segments_cut: result.segments_cut,
+      added_m: result.added_m, ...(result.background_m > 0 && { background_m: result.background_m }), scale_denominator: loaded.denominator, segments: result.segments, segments_cut: result.segments_cut,
       page_size_pt: result.page_size_pt,
       kept: keptRow ? rowView(keptRow, context.userId) : null,
     };

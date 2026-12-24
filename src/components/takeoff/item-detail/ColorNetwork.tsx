@@ -403,10 +403,12 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
             {shown.result.added_m < shown.result.length_m ? `, dont ${formatHandQuantity(shown.result.added_m, "m")} de cette couleur` : ""}
             {` · échelle 1/${Math.round(shown.result.scale_denominator)}`}
           </p>
+          {shown.result.background_m ? <p className="text-foreground-secondary">
+            {formatHandQuantity(shown.result.background_m, "m")} en gris, comme l’existant, non comptés.</p> : null}
           {shown.result.kept ? <p className="text-foreground-secondary">
             Couleur déjà associée à {NETWORKS[shown.result.network].label.toLowerCase()} par {shown.result.kept.mine ? "vous" : "un membre"}.</p> : null}
           {shown.result.previous ? <p role="note" className="text-warning">{shown.result.previous === DISMISSED_PEN
-            ? "Un membre a répondu que ce n’est pas du tuyau : retenir cette longueur remplace sa réponse."
+            ? "Un membre a choisi de ne pas compter ces traits\u00a0: retenir cette longueur remplace sa réponse."
             : `Lue jusqu’ici comme ${shown.result.previous} : cette couleur la quitte sur cette page.`}</p> : null}
           {band ? <p className="text-foreground-secondary" data-testid="couleur-reseau-bande">{band.sentence}.</p> : null}
           {shown.result.segments_cut ? <p className="text-foreground-secondary">Une partie des traits n’est pas dessinée ; la longueur les compte tous.</p> : null}

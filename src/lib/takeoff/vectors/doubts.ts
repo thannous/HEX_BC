@@ -55,8 +55,11 @@ const TWIN_SINE = Math.sin((TWIN_ANGLE_DEG * Math.PI) / 180);
 export function totalRuns(runs: readonly NetworkRun[],
   total: Pick<MeasuredNetwork, "network" | "material" | "dn" | "notation" | "reviewExtent" | "scale_zone" | "subNetwork">) {
   const subNetwork = total.subNetwork === undefined ? null : foldSubNetwork(total.subNetwork);
-  return runs.filter((run) => run.network === total.network && run.material === total.material && run.dn === total.dn
-    && run.reviewExtent === total.reviewExtent && run.scale_zone === total.scale_zone && (run.notation ?? null) === (total.notation ?? null)
+  // The background's grey makes one total for each network, whatever its sizes (measure.ts rule 31).
+  const sameSize = (run: NetworkRun) => total.reviewExtent === "background" || (run.material === total.material && run.dn === total.dn
+    && (run.notation ?? null) === (total.notation ?? null));
+  return runs.filter((run) => run.network === total.network && sameSize(run)
+    && run.reviewExtent === total.reviewExtent && run.scale_zone === total.scale_zone
     && sameSubNetwork(subNetworkOfLabel(run.label, run.network), subNetwork));
 }
 

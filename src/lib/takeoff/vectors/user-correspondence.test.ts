@@ -12,6 +12,7 @@ import {
   correspondenceMetres, penAtPoint, previewUserCorrespondence, USER_CORRESPONDENCE_NETWORKS, USER_CORRESPONDENCE_SENTENCES,
 } from "@/lib/takeoff/vectors/user-correspondence";
 import { userCorrespondenceCommandSchema } from "@/lib/takeoff/vectors/user-correspondence-contracts";
+import { sheet, type Drawn, type Line } from "@/lib/takeoff/vectors/review-questions.test-utils";
 
 // A fictional A3 page without legend nor labels: two pipes in blue, one in red, walls in black. Lengths read at 1/50,
 // where 283.46 pt of sheet are 5 m on site. Nothing here comes from a real plan.
@@ -226,6 +227,21 @@ describe("previewUserCorrespondence", () => {
     const tap = (point: { x: number; y: number }) => previewUserCorrespondence(extraction, { kept: new Map(), network: "EF", target: { point, tolerancePt: 1 } });
     expect(tap({ x: 300, y: 300 })).toMatchObject({ kind: "preview", network: "EF", pen: { group_id: BLUE_ID }, added_pt: 425.19 });
     expect(tap({ x: 206.5, y: 150.5 })).toEqual({ kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.background });
+  });
+
+  it("counts none of the network's length in the grey of the background, draws none of it, and says how long it is", () => {
+    // One layer proves the grey to be the background; another draws its pipe in that grey, and its drains in colour.
+    const across = (layer: string, color: string, y: number, x1 = 667): Drawn => ({ layer, color, lines: [[100, y, x1, y]] });
+    const drains: Drawn = { color: BLUE, layer: "EF", lines: [210, 270, 330, 390, 450].flatMap((x): Line[] =>
+      [[x, 500, x + 12, 500], [x + 12, 500, x + 12, 512], [x + 12, 512, x, 512], [x, 512, x, 500]]) };
+    const extraction = sheet([across("EU", "#ff8000", 100), across("EU", "#a0a0a0", 140), across("EF", "#a0a0a0", 300), drains, across("DIVERS", RED, 650, 383.46)]);
+    const result = previewUserCorrespondence(extraction, { kept: new Map(), network: "EF", target: { point: { x: 300, y: 651 }, tolerancePt: 4 } });
+    if (result.kind !== "preview") throw new Error(result.message);
+    expect(correspondenceMetres(result.added_pt, 50)).toBeCloseTo(5, 1);
+    expect(correspondenceMetres(result.network_pt, 50)).toBeCloseTo(9.2, 1);
+    expect(correspondenceMetres(result.background_pt, 50)).toBeCloseTo(10, 1);
+    expect(result.runs_pt.filter(([, y0, , y1]) => y0 === 300 && y1 === 300)).toEqual([]);
+    expect(result.segments.some(([, y0, , y1]) => y0 === y1 && Math.abs(y0 - 300 / 841.89) < 1e-3)).toBe(false);
   });
 
   it("picks the coloured pen over the wall it runs along", () => {

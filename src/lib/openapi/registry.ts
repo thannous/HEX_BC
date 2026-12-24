@@ -3427,7 +3427,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     method: "post",
     path: "/api/takeoff/jobs/{jobId}/questions",
     summary: "Répondre à une question sur les tracés",
-    description: "Associe des tracés à un réseau, ou dit que ce n’est pas du tuyau, sur toutes les feuilles nommées ou sur aucune. Sans réponse (null), rouvre la question. La réponse sert à la prochaine analyse et ne change aucune quantité.",
+    description: "Associe des tracés à un réseau, ou dit de ne pas les compter, sur toutes les feuilles nommées ou sur aucune. Sans réponse (null), rouvre la question. La réponse sert à la prochaine analyse et ne change aucune quantité.",
     tags: ["Takeoff"],
     parameters: [takeoffJobIdPathParameter],
     requestBody: jsonBody({ name: "TakeoffQuestionAnswer", description: "Réponse, réponse vue avant, feuilles et tracés.", schema: reviewAnswerCommandSchema }),

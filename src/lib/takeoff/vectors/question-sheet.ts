@@ -43,7 +43,8 @@ export const questionListSchema = z.strictObject({
     ids: z.array(id).min(1), convention: z.string().max(400), length_pt: length, probable_pt: length, proposal: questionProposalSchema.nullable(),
     print: z.string().nullable(), shared: z.boolean(),
   })),
-  aside: z.array(z.strictObject({ id, convention: z.string().max(400), reason: z.string().max(300), length_pt: length, answerable: z.boolean() })),
+  aside: z.array(z.strictObject({ id, convention: z.string().max(400), reason: z.string().max(300), length_pt: length, answerable: z.boolean(),
+    existing: z.array(network).max(SIGNS).optional() })),
   counted: z.record(id, reviewAnswerSchema),
   /** The networks the sheet reads by itself, and the length of their pens: the document's are offered with a question. */
   read: z.partialRecord(network, length),
@@ -137,7 +138,8 @@ function sheetWithin(model: PageModel, { questions, aside, strokes: runs }: Revi
       return ids.length === 0 ? [] : [{ ...question, ids, convention: cut(question.convention, 400), length_pt: round(question.length_pt), probable_pt: round(question.probable_pt),
         proposal: proposal && { network: pipes([proposal.network])[0] ?? null, evidence: proposal.evidence.slice(0, SIGNS), choices: pipes(proposal.choices) } }];
     }),
-    aside: aside.flatMap((pen) => (kept.has(pen.id) ? [{ ...pen, convention: cut(pen.convention, 400), reason: cut(pen.reason, 300), length_pt: round(pen.length_pt) }] : [])),
+    aside: aside.flatMap((pen) => (kept.has(pen.id) ? [{ ...pen, convention: cut(pen.convention, 400), reason: cut(pen.reason, 300), length_pt: round(pen.length_pt),
+      ...(pen.existing && { existing: pen.existing.slice(0, SIGNS) }) }] : [])),
     counted: Object.fromEntries(Object.entries(countedAnswers(groups, said)).filter(([pen]) => kept.has(pen))),
     read,
     left_out: ranked.length - kept.size,

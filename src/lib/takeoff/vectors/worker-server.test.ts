@@ -532,6 +532,19 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     expect(decided.questions!.list.questions.flatMap(({ ids }) => ids)).toEqual([pen]);
   });
 
+  it.each(["EU EXISTANT", "EU BATIMENT EXISTANT"])("names the network of the layer %s, for its lines alone to wait: the rest of the sheet does not", async (existing) => {
+    const y = [300, 400, 500], drawn: VectorPageExtraction = { ...page(1, 0, { scale: true }), layers: ["EF", "EU", existing].map((name, at) => ({ id: `L${at}`, name, visible: true })),
+      groups: ["#0000ff", "#a05000", "#a05000"].map((color, at) => ({ layer: `L${at}`, color, width: 0.5, dash: null })),
+      points: Float32Array.from(y.flatMap((at) => [100, at, 700, at])), paths: y.map((_, group) => ({ group, start: 2 * group, count: 2, closed: false })) };
+    const { source, extract } = job([[drawn]]);
+    const read = async (answer?: "EU" | "autre") => {
+      const [{ marked, dismissed, record, items }] = await readTakeoffVectorPages(source, { extract, ...(answer && { correspondences: new Map([["plan-fixture-1", new Map([[1, new Map([["oc:L2", answer]])]])]]) }) });
+      return { marked, dismissed, left: record!.to_review, lines: items.map(({ item }) => [item.designation, Math.round(item.quantity!)]) };
+    };
+    for (const answer of [undefined, "autre"] as const) expect(await read(answer)).toEqual({ marked: ["EU"], dismissed: undefined, left: 0, lines: [["EF", 11], ["EU", 11]] });
+    expect(await read("EU")).toEqual({ marked: undefined, dismissed: undefined, left: 0, lines: [["EU", 21], ["EF", 11]] });
+  });
+
   // A colour the legend gives to two networks: 500 pt labelled ECS, 200 pt no label names, on a sheet at one scale or beyond
   // the only frame that has one. A member's word on these strokes moves no length towards the estimate: the ECS line was held
   // back before the answer, and still is.
