@@ -30,13 +30,15 @@ export async function openPreparationStep(page: Container, title: PreparationSte
   if (title !== "Mes documents" && title !== "Vérifier et lancer") {
     // The page folds this step away while the automatic method is ready, and offers « Détailler les postes et mesures »
     // instead. Resolving a plan's index switches from one to the other, sometimes between two reads: take whichever way
-    // is open until the step is the current one (TI734, #1601).
+    // is open until the step is the current one (TI734, #1601). `getAttribute` would wait for a step folded away since
+    // the line before, and use up the whole poll (AUTO01).
     const detail = page.getByRole("button", "Détailler les postes et mesures", { exact: true });
+    const isCurrent = () => expect(step).toHaveAttribute("aria-current", "step", { timeout: 500 }).then(() => true, () => false);
     const reach = async () => {
       if (await detail.isVisible()) await detail.click({ timeout: 2_000 });
       else if (!(await step.isVisible())) await openPreparationStep(page, "Mes documents");
-      else if ((await step.getAttribute("aria-current")) !== "step") await step.click({ timeout: 2_000 });
-      return await step.isVisible() && (await step.getAttribute("aria-current")) === "step";
+      else if (!(await isCurrent())) await step.click({ timeout: 2_000 });
+      return isCurrent();
     };
     await expect.poll(() => reach().catch((cause: unknown) => String(cause)), { timeout: 30_000, message: `« ${title} » opens` }).toBe(true);
     return;
