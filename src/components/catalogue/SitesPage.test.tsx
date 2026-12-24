@@ -15,11 +15,11 @@ const OTHER_TENANT_ID = "55555555-5555-4555-8555-555555555555";
 const { filters, context } = vi.hoisted(() => ({
   /** The filters the sites read sent. */
   filters: [] as Array<Array<[string, unknown]>>,
-  context: { tenantId: null as string | null },
+  context: { tenantId: null as string | null, role: "admin" },
 }));
 
 vi.mock("@/lib/auth/user-context", () => ({
-  useUserContext: () => ({ tenantId: context.tenantId }),
+  useUserContext: () => ({ tenantId: context.tenantId, profile: { tenant_role: context.role } }),
   useOptionalUserContext: () => null,
 }));
 vi.mock("@/lib/supabase/client", () => ({
@@ -86,9 +86,7 @@ describe("delivery sites directory", () => {
     expect(await screen.findByText(notice)).toBeInTheDocument();
     expect((await screen.findAllByRole("status")).some((alert) => alert.textContent?.includes(notice))).toBe(true);
     expect(screen.queryByText("Aucun chantier")).not.toBeInTheDocument();
-    for (const button of screen.getAllByRole("button", { name: "Ajouter un chantier" })) {
-      expect(button).toBeDisabled();
-    }
+    expect(screen.queryByRole("button", { name: "Ajouter un chantier" })).not.toBeInTheDocument();
     expect(filters).toEqual([]);
   });
 

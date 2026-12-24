@@ -2,10 +2,12 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
-import { MapPinIcon, PencilIcon, PlusIcon, RotateCwIcon, SearchIcon, TrashIcon } from "lucide-react";
+import { MapPinIcon, PencilIcon, PlusIcon, RotateCcwIcon, RotateCwIcon, SearchIcon, TrashIcon } from "lucide-react";
 
-import { EMPTY_DELIVERY_SITE_FORM, deliverySiteFormPayload, type DeliverySiteFormState } from "@/components/delivery-site-form";
+import { EMPTY_DELIVERY_SITE_FORM, deliverySiteFormPayload, deliverySiteSaveError, type DeliverySiteFormState } from "@/components/delivery-site-form";
+import { fetchApi } from "@/components/catalogue/api";
 import { ReferentielFormField } from "@/components/catalogue/ReferentielFormField";
+import { QuickFilterChips } from "@/components/data-table/QuickFilterChips";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { EmptyState, EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
@@ -36,6 +38,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUserContext } from "@/lib/auth/user-context";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
+import { siteDeletionOutcome, siteDeletionPrompt, type SiteDeletionMode } from "./site-deletion";
+
 type DeliverySite = {
   id: string;
   created_at: string;
@@ -55,20 +59,31 @@ const SITES_SORT_OPTIONS: SortOption[] = [
   { key: "created_at", label: "Date d'ajout", defaultDirection: "desc" },
 ];
 
-
 const NO_ACTIVE_COMPANY_MESSAGE = "Aucune entreprise active : les chantiers ne peuvent pas être chargés.";
+
+function writeSite<Mode extends string>(action: "delete" | "archive" | "restore", id: string) {
+  return fetchApi<{ id: string; mode: Mode }>("/api/delivery-sites", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, id }),
+  });
+}
 
 export default function SitesPage() {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const confirm = useConfirm();
   // The directory of the active company. Row policies show a member of several companies the sites of all of them (#620).
-  const { tenantId } = useUserContext();
+  const { tenantId, profile } = useUserContext();
+  // Row policies let only an admin write a site: another member reads the directory.
+  const canWrite = Boolean(tenantId) && profile?.tenant_role === "admin";
 
   const [formState, setFormState] = useState<DeliverySiteFormState>(EMPTY_DELIVERY_SITE_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [pageNotice, setPageNotice] = useState<string | null>(null);
+  const [archivedAsked, setArchivedAsked] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const nameFieldRef = useRef<HTMLInputElement | null>(null);
 
@@ -99,6 +114,11 @@ export default function SitesPage() {
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
   });
+
+  const archivedCount = sites.filter((site) => !site.is_active).length;
+  // Restoring the last archived site leads back to the active ones.
+  const showArchived = archivedAsked && archivedCount > 0;
+  const listedSites = useMemo(() => sites.filter((site) => site.is_active !== showArchived), [sites, showArchived]);
 
   const closeForm = useCallback(() => {
     setIsFormOpen(false);
@@ -146,17 +166,22 @@ export default function SitesPage() {
 
     const payload = deliverySiteFormPayload(formState);
 
-    const { error } = editingId
+    const { data: written, error } = editingId
       ? await supabase
           .from("delivery_sites")
           .update(payload)
           .eq("id", editingId)
-      : await supabase.from("delivery_sites").insert(payload);
+          .select("id")
+      : await supabase.from("delivery_sites").insert(payload).select("id");
 
     setIsSubmitting(false);
 
     if (error) {
-      setFormError(userErrorMessage(error, "Le chantier n’a pas pu être enregistré. Réessayez."));
+      setFormError(deliverySiteSaveError(error, payload.project_code, sites));
+      return;
+    }
+    if (!written?.length) {
+      setFormError("Rien n’a été enregistré : ce chantier n’existe plus ou vous ne pouvez pas le modifier.");
       return;
     }
 
@@ -166,6 +191,7 @@ export default function SitesPage() {
 
   async function onDelete(site: DeliverySite) {
     setPageError(null);
+    setPageNotice(null);
     const { count, error: countError } = await supabase
       .from("purchase_orders")
       .select("id", { count: "exact", head: true })
@@ -177,58 +203,48 @@ export default function SitesPage() {
     }
 
     const linkedOrdersCount = count ?? 0;
-    const isPlural = linkedOrdersCount > 1;
-    const confirmed = await confirm({
-      title: `Supprimer le chantier « ${site.name} » ?`,
-      description:
-        linkedOrdersCount > 0
-          ? `Attention : ${linkedOrdersCount} bon${isPlural ? "s" : ""} de commande lié${isPlural ? "s" : ""} ser${isPlural ? "ont" : "a"} également supprimé${isPlural ? "s" : ""}. Cette suppression est définitive.`
-          : "Ce chantier n’est lié à aucun bon de commande. Cette suppression est définitive.",
-      confirmLabel: linkedOrdersCount > 0 ? "Supprimer le chantier et ses bons" : "Supprimer",
-      tone: "danger",
-    });
-    if (!confirmed) return;
+    // The request is the one the question asked: the orders may change while it is open.
+    const asked = linkedOrdersCount > 0 ? "archive" : "delete";
+    if (!(await confirm(siteDeletionPrompt(site.name, linkedOrdersCount)))) return;
 
-    if (linkedOrdersCount > 0) {
-      const { error: linkedOrdersError } = await supabase
-        .from("purchase_orders")
-        .delete()
-        .eq("delivery_site_id", site.id);
-
-      if (linkedOrdersError) {
-        setPageError(userErrorMessage(linkedOrdersError, "Les bons de commande de ce chantier n’ont pas pu être supprimés. Réessayez."));
-        return;
-      }
+    try {
+      const { mode } = await writeSite<SiteDeletionMode>(asked, site.id);
+      setPageNotice(siteDeletionOutcome(site.name, mode, asked));
+      await mutate();
+    } catch (error) {
+      setPageError(userErrorMessage(error, "Le chantier n’a pas pu être supprimé."));
     }
+  }
 
-    const { error } = await supabase
-      .from("delivery_sites")
-      .delete()
-      .eq("id", site.id);
-
-    if (error) {
-      setPageError(userErrorMessage(error, "Le chantier n’a pas pu être supprimé. Réessayez."));
-      return;
+  async function onRestore(site: DeliverySite) {
+    setPageError(null);
+    setPageNotice(null);
+    try {
+      await writeSite("restore", site.id);
+      setPageNotice(`Chantier « ${site.name} » restauré.`);
+      await mutate();
+    } catch (error) {
+      setPageError(userErrorMessage(error, "Le chantier n’a pas pu être restauré."));
     }
-
-    await mutate();
   }
 
   // Without an active company nothing is read and nothing could be saved: say so instead of an empty directory.
   const noActiveCompany = !tenantId;
-  const emptyTitle = sites.length === 0 ? "Aucun chantier" : "Aucun résultat";
-  const emptyIcon = sites.length === 0 ? <MapPinIcon /> : <SearchIcon />;
+  const emptyTitle = listedSites.length === 0 ? "Aucun chantier" : "Aucun résultat";
+  const emptyDescription = listedSites.length === 0 && !canWrite ? "Un administrateur peut en ajouter." : undefined;
+  const emptyIcon = listedSites.length === 0 ? <MapPinIcon /> : <SearchIcon />;
 
   // A column nobody filled says nothing: read over the whole list, never over a search.
   const shows = {
-    code: registerColumnTells(sites.map((site) => site.project_code)),
-    city: registerColumnTells(sites.map((site) => site.city)),
-    contact: registerColumnTells(sites.map((site) => site.contact_name)),
-    phone: registerColumnTells(sites.map((site) => site.contact_phone)),
+    code: registerColumnTells(listedSites.map((site) => site.project_code)),
+    city: registerColumnTells(listedSites.map((site) => site.city)),
+    contact: registerColumnTells(listedSites.map((site) => site.contact_name)),
+    phone: registerColumnTells(listedSites.map((site) => site.contact_phone)),
   };
   const columnCount = 2 + Object.values(shows).filter(Boolean).length;
 
-  const siteName = (site: DeliverySite) => (
+  // Only an admin writes a site: another member reads its name.
+  const siteName = (site: DeliverySite) => canWrite ? (
     <Button
       type="button"
       variant="link"
@@ -238,22 +254,24 @@ export default function SitesPage() {
     >
       {site.name}
     </Button>
-  );
+  ) : <span className="font-semibold text-foreground">{site.name}</span>;
 
-  const siteActions = (site: DeliverySite) => (
+  const siteActions = (site: DeliverySite) => canWrite ? (
     <RowActionsMenu
       name={site.name}
       actions={[
         { label: "Modifier", icon: <PencilIcon />, onSelect: () => openEditForm(site) },
-        { label: "Supprimer", icon: <TrashIcon />, destructive: true, onSelect: () => void onDelete(site) },
+        site.is_active
+          ? { label: "Supprimer", icon: <TrashIcon />, destructive: true, onSelect: () => void onDelete(site) }
+          : { label: "Restaurer", icon: <RotateCcwIcon />, onSelect: () => void onRestore(site) },
       ]}
     />
-  );
+  ) : null;
 
   const header = (
     <PageHeader
       title="Chantiers"
-      context={sites.length ? plural(sites.length, "chantier") : undefined}
+      context={listedSites.length ? plural(listedSites.length, showArchived ? "chantier archivé" : "chantier", showArchived ? "chantiers archivés" : undefined) : undefined}
       actions={
         <>
           <IconButton
@@ -264,13 +282,11 @@ export default function SitesPage() {
             onClick={() => void mutate()}
             icon={<RotateCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined} />}
           />
-          <Button
-            leftIcon={<PlusIcon aria-hidden="true" />}
-            onClick={openCreateForm}
-            disabled={noActiveCompany}
-          >
-            Ajouter un chantier
-          </Button>
+          {canWrite ? (
+            <Button leftIcon={<PlusIcon aria-hidden="true" />} onClick={openCreateForm}>
+              Ajouter un chantier
+            </Button>
+          ) : null}
         </>
       }
     />
@@ -290,6 +306,11 @@ export default function SitesPage() {
       {pageError ? (
         <Alert variant="danger" className="mb-4">
           {pageError}
+        </Alert>
+      ) : null}
+      {pageNotice ? (
+        <Alert variant="success" className="mb-4">
+          {pageNotice}
         </Alert>
       ) : null}
 
@@ -399,7 +420,7 @@ export default function SitesPage() {
 
       <RegisterCard flush data-rows="airy" aria-label="Chantiers">
         <TableFilterBar
-          data={sites}
+          data={listedSites}
           onDataChange={setDisplayedSites}
           search={{
             placeholder: "Rechercher par nom, code projet ou ville…",
@@ -407,9 +428,15 @@ export default function SitesPage() {
           }}
           sortOptions={SITES_SORT_OPTIONS}
           resultCountLabel="chantiers"
-          showResultCount={displayedSites.length !== sites.length}
+          showResultCount={displayedSites.length !== listedSites.length}
         />
         <h2 className="sr-only" id="section-liste-des-chantiers">Liste des chantiers</h2>
+        {archivedCount > 0 ? (
+          <QuickFilterChips
+            chips={[{ id: "archived", label: "Archivés", count: archivedCount, active: showArchived }]}
+            onToggle={(_id, active) => setArchivedAsked(!active)}
+          />
+        ) : null}
         {loadError ? (
           <div className="p-4">
             <Alert variant="danger">{userErrorMessage(loadError, "Impossible de charger les chantiers.")}</Alert>
@@ -420,7 +447,7 @@ export default function SitesPage() {
           {isLoading ? (
             <LoadingState label="Chargement des chantiers…" />
           ) : displayedSites.length === 0 ? (
-            <EmptyState variant="plain" icon={emptyIcon} title={emptyTitle} />
+            <EmptyState variant="plain" icon={emptyIcon} title={emptyTitle} description={emptyDescription} />
           ) : (
             <ul className="divide-y divide-border-subtle">
               {displayedSites.map((site) => (
@@ -466,7 +493,7 @@ export default function SitesPage() {
                     </td>
                   </tr>
                 ) : displayedSites.length === 0 ? (
-                  <EmptyTableRow colSpan={columnCount} icon={emptyIcon} title={emptyTitle} />
+                  <EmptyTableRow colSpan={columnCount} icon={emptyIcon} title={emptyTitle} description={emptyDescription} />
                 ) : (
                   displayedSites.map((site) => (
                     <tr key={site.id}>

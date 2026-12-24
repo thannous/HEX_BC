@@ -20,7 +20,8 @@ const euros = (cents: number) => formatEUR(cents).replace(/\s/g, " ");
  *  4. a save drops what the request line carries (its id is not sent back, its price changes), or sends a shipping
  *     line as an article, or without the unit every stored line has (one lump sum, « forfait »);
  *  5. an existing order (from an estimate, with a site) offers port and remise, or saves another payload than before;
- *  6. (#620) a member of two companies is offered the other company's suppliers or sites for this order.
+ *  6. (#620) a member of two companies is offered the other company's suppliers or sites for this order;
+ *  7. a draft whose site was archived since opens without its site, or loses it when saved.
  */
 
 const ORDER_ID = "0b0b0b0b-0b0b-40b0-80b0-0b0b0b0b0b0b";
@@ -376,6 +377,26 @@ describe("purchase order editor", () => {
         ],
       },
     ]);
+  });
+
+  it("shows and keeps the order's own site once archived (7)", async () => {
+    const archivedId = "c0c0c0c0-c0c0-4c0c-8c0c-c0c0c0c0c0c0";
+    const user = await openEditor(order({
+      delivery_site_id: archivedId,
+      delivery_sites: {
+        id: archivedId, name: "Chantier Les Bleuets", project_code: "BL-03", address: "3 rue des Bleuets",
+        postal_code: "38000", city: "Grenoble", contact_name: null, contact_phone: null, is_active: false,
+      },
+    }));
+
+    const sites = screen.getByRole("combobox", { name: "Chantier de livraison" });
+    expect(sites).toHaveValue(archivedId);
+    expect(within(sites).getByRole("option", { name: "BL-03 - Chantier Les Bleuets (archivé)" })).toBeInTheDocument();
+    expect(screen.getByText("3 rue des Bleuets")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/dashboard/orders/${ORDER_ID}`));
+    expect(saved).toEqual([expect.objectContaining({ deliverySiteId: archivedId })]);
   });
 
   it("offers the suppliers and sites of the order's company only (6)", async () => {

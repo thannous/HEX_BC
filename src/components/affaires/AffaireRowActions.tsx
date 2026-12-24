@@ -105,7 +105,6 @@ export function AffaireRowActions({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto min-w-52">
           <DropdownMenuItem
-
             render={<Link href={`/dashboard/affaires/${item.projectId}`} prefetch={false} />}
           >
             <HouseIcon aria-hidden="true" />
@@ -122,7 +121,6 @@ export function AffaireRowActions({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-
                 onSelect={onRequestDelete}
               >
                 <TrashIcon aria-hidden="true" />

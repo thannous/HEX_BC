@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { SaveIcon } from "lucide-react";
 
+import type { DeliverySiteCreateResult } from "@/components/DeliverySiteCreateModal";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
 import {
@@ -59,6 +60,7 @@ type ExistingOrder = {
   edit_revision: number;
   project_id: string | null;
   delivery_mode: string | null;
+  delivery_sites: (DeliverySiteCreateResult & { is_active: boolean }) | null;
   estimate_projects: { name: string; site_address: string | null } | null;
   purchase_order_items: ExistingItem[];
 };
@@ -151,7 +153,7 @@ export default function EditOrderPage() {
     const { data, error } = await supabase
       .from("purchase_orders")
       // Kept in step with the critical campaign's read guard (e2e/army/critical/owned-purchase-reads.ts).
-      .select("id, tenant_id, document_template, reference, order_date, expected_delivery_date, notes, supplier_id, delivery_site_id, manual_delivery, status, source_estimate_version_id, edit_revision, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey(name, site_address), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, product_id, reference, source_estimate_item_id, source_selected_supplier_price_id, is_source_linked, designation, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey(position, request_id, material_requests(project_id, requested_on)))")
+      .select("id, tenant_id, document_template, reference, order_date, expected_delivery_date, notes, supplier_id, delivery_site_id, manual_delivery, status, source_estimate_version_id, edit_revision, project_id, delivery_mode, delivery_sites!purchase_orders_delivery_site_id_fkey(id, name, project_code, address, postal_code, city, contact_name, contact_phone, is_active), estimate_projects!purchase_orders_project_id_fkey(name, site_address), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, product_id, reference, source_estimate_item_id, source_selected_supplier_price_id, is_source_linked, designation, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey(position, request_id, material_requests(project_id, requested_on)))")
       .eq("id", id)
       .single();
 
@@ -209,10 +211,19 @@ export default function EditOrderPage() {
     order?.source_estimate_version_id || order?.purchase_order_items.some((item) => item.is_source_linked) || fromRequestOrder
   );
 
-  const { suppliers, sites, error: pickersError, isLoading: isPickersLoading } = useOrderPickers(supabase, order?.tenant_id);
+  const { suppliers, sites: activeSites, error: pickersError, isLoading: isPickersLoading } = useOrderPickers(supabase, order?.tenant_id);
 
   const loadError = orderError ?? pickersError;
   const isLoading = isPickersLoading || isOrderLoading || isOrderValidating;
+
+  // The pickers offer active sites only. The order's own site, archived since, stays shown and kept.
+  const storedSite = order?.delivery_sites;
+  const sites = useMemo(
+    () => storedSite && !activeSites.some((site) => site.id === storedSite.id)
+      ? [{ ...storedSite, name: storedSite.is_active ? storedSite.name : `${storedSite.name} (archivé)` }, ...activeSites]
+      : activeSites,
+    [activeSites, storedSite],
+  );
 
   const selectedSupplier = suppliers.find(s => s.id === supplierId) ?? null;
 

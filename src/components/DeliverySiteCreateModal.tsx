@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { EMPTY_DELIVERY_SITE_FORM, deliverySiteFormPayload, type DeliverySiteFormState } from "@/components/delivery-site-form";
+import { EMPTY_DELIVERY_SITE_FORM, deliverySiteFormPayload, deliverySiteSaveError, type DeliverySiteFormState } from "@/components/delivery-site-form";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +16,6 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export type DeliverySiteCreateResult = {
@@ -87,7 +86,7 @@ export function DeliverySiteCreateModal({
     setIsSubmitting(false);
 
     if (error || !data) {
-      setFormError(userErrorMessage(error, "Impossible de créer le chantier.", OUTCOME_UNKNOWN_MESSAGE));
+      setFormError(error ? deliverySiteSaveError(error, payload.project_code) : "Impossible de créer le chantier.");
       return;
     }
 
