@@ -324,7 +324,7 @@ async function renderEstimateV3Detail(input: {
             ) : null}
             <NativePdfActions versionId={versionId} revision={version.content_revision} />
             {input.canPrepareClientMail ? <PrepareClientMailButton versionId={versionId} /> : null}
-            <EstimateDetailActionsMenu versionId={versionId} versionStatus={version.status} canEditVersion={input.canEditVersion} />
+            <EstimateDetailActionsMenu versionId={versionId} versionStatus={version.status} canEditVersion={input.canEditVersion} canOpenReference={input.canPrepareClientMail} />
             {input.canEditVersion ? (
               <NavigationLink className={buttonVariants({ variant: "primary", size: "md" })} href={`/dashboard/estimates/${versionId}/edit`}>
                 <PencilIcon aria-hidden="true" />
@@ -484,6 +484,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
     resourceUserId: project.user_id,
   }));
   // TI-859: whoever reaches the PDF of this version may prepare the mail that goes with it.
+  // The CCTP reference opens to the same readers (private.source_review_context).
   const canPrepareClientMail = Boolean(profile && tenantRole && project && canAccessApprovalResource({
     context: { userId: profile.id, tenantRole },
     resourceUserId: project.user_id,
@@ -563,13 +564,6 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
         meta={<SealIntegrityBadge state={seal.state} hashPrefix={seal.hashPrefix} />}
         actions={
           <>
-            <Link
-              className={buttonVariants({ variant: "outline", size: "md" })}
-              href={`/dashboard/estimates/${versionId}/source-review`}
-              prefetch={false}
-            >
-              Référence CCTP
-            </Link>
             {canCompareVersions && versionTimeline.pagination.total_count > 1 ? (
               <Link
                 className={buttonVariants({ variant: "outline", size: "md" })}
@@ -581,7 +575,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
             ) : null}
             <NativePdfActions versionId={versionId} revision={version.content_revision} />
             {canPrepareClientMail ? <PrepareClientMailButton versionId={versionId} /> : null}
-            <EstimateDetailActionsMenu versionId={versionId} versionStatus={version.status} canEditVersion={canEditVersion} />
+            <EstimateDetailActionsMenu versionId={versionId} versionStatus={version.status} canEditVersion={canEditVersion} canOpenReference={canPrepareClientMail} />
             {canEditVersion ? (
               <NavigationLink
                 className={buttonVariants({ variant: "primary", size: "md" })}

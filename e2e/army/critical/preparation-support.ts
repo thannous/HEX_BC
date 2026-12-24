@@ -130,6 +130,28 @@ export async function openAdvancedSettings(page: Container, step: PreparationSte
   await expect(mark).toBeVisible();
 }
 
+/** The launch names none of the affaire's versions: the one that receives the quantities is chosen when they are sent. */
+export async function expectLaunchWithoutVersion(page: Container) {
+  await openAdvancedSettings(page);
+  await expect(openStepContent(page, "Vérifier et lancer").getByRole("button", /^Devis /))
+    .toContainText("Aucun lié · destinataire choisi à l’envoi");
+  await expect(page.getByLabel("Version cible", { exact: true })).toHaveCount(0);
+}
+
+/** The options give way to the launch's tracking once the server admitted the command. */
+export async function expectLaunchSent(ui: Pick<Ui, "screen">) {
+  await expect(ui.screen.getByRole("region", "Suivi du métré", { exact: true })
+    .getByRole("heading", "Analyse transmise au traitement", { exact: true })).toBeVisible({ timeout: 45_000 });
+}
+
+/** A first launch retains no plan by itself, and a reload forgets the choice: the member says which plans to read. */
+export async function retainPlan(page: Container, fileName: string, value: "whole" | "zone" = "whole") {
+  await openPreparationStep(page, "Mes documents");
+  const reading = page.getByRole("combobox", `Lecture de ${fileName}`, { exact: true });
+  if (await reading.inputValue() === "excluded") await reading.selectOption({ value });
+  await expect(reading).toHaveValue(value);
+}
+
 export async function openScopeFilters(page: Container) {
   await openPreparationStep(page, "Mes documents");
   const lots = page.getByLabel("Lots", { exact: true });

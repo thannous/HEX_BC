@@ -17,7 +17,7 @@ create temp table failure_race_connection as select format('host=%s port=%s dbna
 select is(extensions.dblink_connect(session.name, (select connection from failure_race_connection)), 'OK', format('%s connected', session.name))
 from (values ('failure_setup'), ('failure_hold'), ('failure_worker')) as session(name);
 
--- One member, one draft, two claimed local jobs that each keep a previous result.
+-- One member, one draft, two claimed local jobs, each on its own Mac, that each keep a previous result.
 select is(extensions.dblink_exec('failure_setup', $setup$
 begin;
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
@@ -32,15 +32,16 @@ select 'c4f00000-0000-4000-8000-000000000011', m.tenant_id, 'c4f00000-0000-4000-
 from public.tenant_memberships m where m.user_id = 'c4f00000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, created_by, execution_provider, execution_host_id)
 select job.id, m.tenant_id, 'c4f00000-0000-4000-8000-000000000011', 'A', m.user_id, 'chatgpt_local',
-  'urn:uuid:c4f00000-0000-4000-8000-000000000099'
-from public.tenant_memberships m cross join (values ('c4f00000-0000-4000-8000-000000000021'::uuid),
-  ('c4f00000-0000-4000-8000-000000000022'::uuid)) as job(id)
+  'urn:uuid:c4f00000-0000-4000-8000-' || job.host
+from public.tenant_memberships m cross join (values ('c4f00000-0000-4000-8000-000000000021'::uuid, '000000000099'),
+  ('c4f00000-0000-4000-8000-000000000022'::uuid, '000000000098')) as job(id, host)
 where m.user_id = 'c4f00000-0000-4000-8000-000000000001' and m.is_default;
-select count(*) from (values ('c4f00000-0000-4000-8000-000000000021'::uuid, 'c4f00000-0000-4000-8000-000000000031'::uuid),
-  ('c4f00000-0000-4000-8000-000000000022'::uuid, 'c4f00000-0000-4000-8000-000000000032'::uuid)) as job(id, token)
+select count(*) from (values
+  ('c4f00000-0000-4000-8000-000000000021'::uuid, 'c4f00000-0000-4000-8000-000000000031'::uuid, '000000000099'),
+  ('c4f00000-0000-4000-8000-000000000022'::uuid, 'c4f00000-0000-4000-8000-000000000032'::uuid, '000000000098')) as job(id, token, host)
 cross join public.tenant_memberships m
 cross join lateral public.claim_observed_local_takeoff_job(job.id, m.tenant_id,
-  'urn:uuid:c4f00000-0000-4000-8000-000000000099', now(), job.token, now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0)
+  'urn:uuid:c4f00000-0000-4000-8000-' || job.host, now(), job.token, now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0)
 where m.user_id = 'c4f00000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.takeoff_results (tenant_id, job_id, extracted_json, warnings, tables, provider_meta, token_count, cost_cents, duration_ms)
 select m.tenant_id, job.id, '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, '{"fixture": "previous"}'::jsonb, 0, 0, 1

@@ -159,16 +159,17 @@ export async function prepareEstimate(c: Case) {
   await saveEditor(c, [40000, 8000, 48000]);
   const l1 = (await readEstimate(browser, s.versionId)).items.filter((item) => item.item_type === "line");
   expect(l1).toHaveLength(1);
-  expect([l1[0].parent_id, l1[0].description, l1[0].quantity, l1[0].h_mo, l1[0].k_fo, l1[0].k_mo, l1[0].labor_role_id]).toEqual([s.sectionA, "m", 10, 5, 0.5, 1, c.fixture.owner.laborRoleId]);
+  // « m » is an alias of the length unit, stored under its code « ml » (src/lib/units/units.json).
+  expect([l1[0].parent_id, l1[0].unit_code, l1[0].quantity, l1[0].h_mo, l1[0].k_fo, l1[0].k_mo, l1[0].labor_role_id]).toEqual([s.sectionA, "ml", 10, 5, 0.5, 1, c.fixture.owner.laborRoleId]);
   const applications = await client.from("estimate_generated_ouvrage_applications").select("*").eq("tenant_id", c.fixture.owner.tenantId).eq("target_version_id", s.versionId);
   const snapshots = await client.from("estimate_generated_ouvrage_work_snapshots").select("*").eq("tenant_id", c.fixture.owner.tenantId).eq("target_version_id", s.versionId);
   if (applications.error || snapshots.error) throw new Error("Applied work proof is unreadable.");
   expect(applications.data).toHaveLength(1); expect(snapshots.data).toHaveLength(1);
   await recordEvidence(c.army, "applied-work", { line: l1[0], applications: applications.data, snapshots: snapshots.data });
   const specs = [
-    { title: "ARMY Protection parties droites CH-A", parent_id: s.sectionA, quantity: 4, description: "m", unit_price_ht_cents: 1000, h_mo: 1, position: 2 },
-    { title: "ARMY Protection démontable des raccords CH-A", parent_id: s.sectionA, quantity: 2, description: "u", unit_price_ht_cents: 1500, h_mo: 0.5, position: 3 },
-    { title: "ARMY Canalisation ECS-B sans calorifuge", parent_id: s.sectionB, quantity: 6, description: "m", unit_price_ht_cents: 2000, h_mo: 1.5, position: 1 },
+    { title: "ARMY Protection parties droites CH-A", parent_id: s.sectionA, quantity: 4, unit_code: "ml", unit_price_ht_cents: 1000, h_mo_per_unit: 0.25, position: 2 },
+    { title: "ARMY Protection démontable des raccords CH-A", parent_id: s.sectionA, quantity: 2, unit_code: "u", unit_price_ht_cents: 1500, h_mo_per_unit: 0.25, position: 3 },
+    { title: "ARMY Canalisation ECS-B sans calorifuge", parent_id: s.sectionB, quantity: 6, unit_code: "ml", unit_price_ht_cents: 2000, h_mo_per_unit: 0.25, position: 1 },
   ];
   const immediate: Array<{ observedAt: string; status: number; itemId: string; expectedTotals: number[]; actualTotals: number[]; updatedAt: string }> = [];
   const expectedSteps = [[48000, 9600, 57600], [53000, 10600, 63600], [71000, 14200, 85200]];
@@ -178,7 +179,7 @@ export async function prepareEstimate(c: Case) {
       if (!session) throw new Error("Real editor session required.");
       const response = await fetch(`/api/estimates/${input.versionId}/items`, { method: "POST", headers: { "content-type": "application/json", "x-estimate-draft-lock-session-id": session }, body: JSON.stringify(input.item) });
       return { status: response.status, body: await response.json() };
-    }, { versionId: s.versionId, item: { ...spec, item_type: "line", line_nature: "supply_and_labor", labor_role_id: c.fixture.owner.laborRoleId, tax_rate_bp: 2000, k_fo: 1, k_mo: 1, h_mo_majoration: 1 } });
+    }, { versionId: s.versionId, item: { ...spec, item_type: "line", line_nature: "supply_and_labor", pricing_status: "priced", labor_role_id: c.fixture.owner.laborRoleId, tax_rate_bp: 2000, k_fo: 1, k_fo_manual: true, k_mo: 1, h_mo_majoration: 1 } });
     expect(result.status).toBe(201); expect(result.body.ok).toBe(true);
     const { version } = await readEstimate(browser, s.versionId);
     immediate.push({ observedAt: new Date().toISOString(), status: result.status, itemId: result.body.data.item.id,
@@ -492,25 +493,25 @@ export async function exportsAt(c: Case, label: string) {
     for (const forbidden of [...clauses, "ARMY hypothèse :", "ARMY pièce manquante :", "Recette synthétique E", "Détail et accès à confirmer"]) expect(allText.includes(forbidden)).toBe(false);
     if (mode === "standard") {
       const expected = [
-        [c.scenario.designation, "m", 10, 40, 400, 80, 480],
-        ["ARMY Protection parties droites CH-A", "m", 4, 20, 80, 16, 96],
-        ["ARMY Protection démontable des raccords CH-A", "u", 2, 25, 50, 10, 60],
-        ["ARMY Canalisation ECS-B sans calorifuge", "m", 6, 30, 180, 36, 216],
+        [c.scenario.designation, "ml", 10, "Chiffrée", 20, 40, 400],
+        ["ARMY Protection parties droites CH-A", "ml", 4, "Chiffrée", 20, 20, 80],
+        ["ARMY Protection démontable des raccords CH-A", "u", 2, "Chiffrée", 20, 25, 50],
+        ["ARMY Canalisation ECS-B sans calorifuge", "ml", 6, "Chiffrée", 20, 30, 180],
       ];
       for (const row of expected) {
         const found = sheets.Devis.filter((candidate) => typeof candidate[1] === "string" && candidate[1].trim() === row[0]);
         expect(found).toHaveLength(1); expect([String(found[0][1]).trim(), ...found[0].slice(2, 8)]).toEqual(row);
       }
-      for (const [name, value] of [["Total HT", 710], ["Total TVA", 142], ["Total TTC", 852]]) expect(sheets.Resume.filter((row) => row[0] === name).map((row) => row[1])).toEqual([value]);
+      for (const [name, value] of [[/^Total HT net$/, 710], [/^TVA 20 % sur /, 142], [/^Total TTC$/, 852]] as const) expect(sheets.Resume.filter((row) => name.test(String(row[0]))).map((row) => row[1])).toEqual([value]);
     } else {
       const estimate = await readEstimate(c.browser, c.scenario.versionId);
       const rows = sheets.Données.filter((row) => estimate.items.some((item) => item.id === row[1]));
       expect(rows).toHaveLength(6);
       // Last column: « Majoration MO (%) », 100 = neutral (P-11, sub-lot 2.3).
-      const expected = [[c.scenario.designation, 10, "m", 40, 0.5, 5, 1, 100], ["ARMY Protection parties droites CH-A", 4, "m", 10, 1, 1, 1, 100], ["ARMY Protection démontable des raccords CH-A", 2, "u", 15, 1, 0.5, 1, 100], ["ARMY Canalisation ECS-B sans calorifuge", 6, "m", 20, 1, 1.5, 1, 100]];
+      const expected = [[c.scenario.designation, 10, "ml", 40, 0.5, 0.5, 1, 100], ["ARMY Protection parties droites CH-A", 4, "ml", 10, 1, 0.25, 1, 100], ["ARMY Protection démontable des raccords CH-A", 2, "u", 15, 1, 0.25, 1, 100], ["ARMY Canalisation ECS-B sans calorifuge", 6, "ml", 20, 1, 0.25, 1, 100]];
       for (const expectedRow of expected) {
         const row = rows.find((candidate) => String(candidate[2]).trim() === expectedRow[0]);
-        expect(row).toBeDefined(); expect([String(row![2]).trim(), ...row!.slice(3, 6), ...row!.slice(7, 11)]).toEqual(expectedRow);
+        expect(row).toBeDefined(); expect([String(row![2]).trim(), row![3], row![4], row![7], ...row!.slice(9, 13)]).toEqual(expectedRow);
       }
     }
     evidence.push({ mode, path: file, sha256: createHash("sha256").update(bytes).digest("hex"), sheets });

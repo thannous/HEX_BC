@@ -25,9 +25,6 @@ update public.plan_files set metadata=jsonb_build_object('original_file_name',
   case id when pg_temp.f(40) then 'Plan R+1.pdf' else 'Plan R-1.pdf' end)
 where plan_set_id=pg_temp.f(30);
 update public.feature_flags set enabled=true where tenant_id=pg_temp.f(10) and flag_key='TAKEOFF_MODULE_ENABLED';
-insert into private.takeoff_launch_activation(active_from) values(now());
-insert into private.takeoff_completion_activation(active_from) values(now());
-insert into private.takeoff_plan_dispatch_activation(active_from) values(now());
 
 create function pg_temp.scope(project int, variadic ids int[]) returns jsonb language sql as $$
   select jsonb_object_agg(f.plan_file_id,jsonb_build_object('version',f.plan_version,'sha256',repeat('c',64))) from public.takeoff_brief_plan_options(pg_temp.f(10),pg_temp.f(project)) f

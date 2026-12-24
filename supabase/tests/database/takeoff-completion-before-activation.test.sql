@@ -1,8 +1,7 @@
 -- Lot 2, follow-up of the end-of-analysis notice (migration 20261121020321_takeoff_completion_before_activation.sql),
--- to merge before the owner sets the activation cutoff. Isolation justified: the cutoff, the time a job waited and
+-- merged before the owner set the activation cutoff. Isolation justified: the cutoff, the time a job waited and
 -- the order of two senders are states no journey can set or interleave deterministically; time is injected through
 -- the recovery's p_now and stored timestamps, never waited for.
--- Section 0 replays the previous application's statements with the cutoff unset: each answers as before M3.
 -- All values are fictional.
 begin;
 
@@ -46,14 +45,16 @@ create function pg_temp.add_job(p_id uuid, p_creator uuid, p_host text) returns 
   insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, created_by, execution_provider, execution_host_id)
   select p_id, tenant_id, '8f600000-0000-4000-8000-000000000011', 'A', p_creator, 'chatgpt_local', p_host from fixture;
 $$;
-create function pg_temp.claim_old(p_id uuid, p_started timestamptz, p_expires timestamptz) returns bigint language sql as $$
-  select count(*) from fixture f cross join lateral public.claim_local_takeoff_job(p_id, f.tenant_id,
-    (select execution_host_id from public.takeoff_jobs where id = p_id), p_started, gen_random_uuid(), p_expires, 'fixture', 'fixture');
-$$;
 create function pg_temp.claim_new(p_id uuid, p_token uuid, p_status text, p_retry integer) returns bigint language sql as $$
   select count(*) from fixture f cross join lateral public.claim_observed_local_takeoff_job(p_id, f.tenant_id,
     (select execution_host_id from public.takeoff_jobs where id = p_id), now(), p_token, now() + interval '1 hour',
     'fixture', 'fixture', p_status, p_retry);
+$$;
+-- The same claim, at an instant the test chooses.
+create function pg_temp.claim_at(p_id uuid, p_started timestamptz, p_expires timestamptz) returns bigint language sql as $$
+  select count(*) from public.takeoff_jobs j cross join lateral public.claim_observed_local_takeoff_job(j.id, j.tenant_id,
+    j.execution_host_id, p_started, gen_random_uuid(), p_expires, 'fixture', 'fixture', j.status::text, j.retry_count)
+  where j.id = p_id;
 $$;
 -- The previous application's manual relaunch, as its authenticated session sends it.
 create function pg_temp.old_resubmit(p_id uuid) returns void language sql as $$
@@ -65,135 +66,27 @@ $$;
 grant select on fixture to authenticated, service_role;
 grant execute on function pg_temp.old_resubmit(uuid) to authenticated;
 
--- 0. The previous application against this migration, the cutoff unset.
-select pg_temp.add_job(x.id, '8f600000-0000-4000-8000-000000000001', 'urn:uuid:8f600000-0000-4000-8000-0000000000a0')
-from (values ('8f600000-0000-4000-8000-000000000031'::uuid), ('8f600000-0000-4000-8000-000000000032'::uuid),
-  ('8f600000-0000-4000-8000-000000000033'::uuid), ('8f600000-0000-4000-8000-000000000034'::uuid),
-  ('8f600000-0000-4000-8000-000000000035'::uuid), ('8f600000-0000-4000-8000-000000000036'::uuid)) as x(id);
-select pg_temp.add_job(x.id, '8f600000-0000-4000-8000-000000000006', 'urn:uuid:8f600000-0000-4000-8000-0000000000a1')
-from (values ('8f600000-0000-4000-8000-000000000037'::uuid), ('8f600000-0000-4000-8000-000000000038'::uuid)) as x(id);
-
--- 6. The one deliberate change: only the member who launched a job sends it back to pending. The previous
--- application's administrator, relaunching an engineer's job, is refused; the launcher's own relaunch is not.
-update public.takeoff_jobs set status = 'failed', next_retry_at = now() - interval '1 minute'
-where id = '8f600000-0000-4000-8000-000000000031';
-select set_config('request.jwt.claim.sub', '8f600000-0000-4000-8000-000000000002', true);
-set local role authenticated;
-select throws_ok($$select pg_temp.old_resubmit('8f600000-0000-4000-8000-000000000031')$$, '42501',
-  'TAKEOFF_RELAUNCH_LAUNCHER_ONLY', 'before activation an administrator cannot relaunch an engineer''s job');
-reset role;
-select results_eq($$select status::text, retry_count from public.takeoff_jobs where id = '8f600000-0000-4000-8000-000000000031'$$,
-  $$values ('failed'::text, 0)$$, 'the refused relaunch leaves the job as it was');
-select set_config('request.jwt.claim.sub', '8f600000-0000-4000-8000-000000000001', true);
-set local role authenticated;
-select lives_ok($$select pg_temp.old_resubmit('8f600000-0000-4000-8000-000000000031')$$,
-  'before activation the launcher''s relaunch of an elapsed retry is accepted');
-reset role;
-select results_eq($$select status::text, retry_count, next_retry_at, error_code, analysis_outcome, analysis_finished_at,
-    analysis_completion_event_id from public.takeoff_jobs where id = '8f600000-0000-4000-8000-000000000031'$$,
-  $$values ('pending'::text, 1, null::timestamptz, null::text, null::text, null::timestamptz, null::uuid)$$,
-  'the reset leaves every column the previous application reads as before');
-select is((select analysis_requested_by from public.takeoff_jobs where id = '8f600000-0000-4000-8000-000000000031'),
-  '8f600000-0000-4000-8000-000000000001'::uuid, 'the reset records its requester in a column no previous writer reads');
-
-update public.takeoff_jobs set status = 'failed', retry_count = 0, next_retry_at = now() + interval '1 hour'
-where id = '8f600000-0000-4000-8000-000000000032';
-select is(pg_temp.claim_old('8f600000-0000-4000-8000-000000000032', now(), now() + interval '1 hour'), 1::bigint,
-  'before activation the deployed claim keeps its early-retry answer');
-update public.takeoff_jobs set status = 'failed', retry_count = 3, next_retry_at = now() - interval '1 second',
-  processing_lease_token = null, processing_lease_expires_at = null
-where id = '8f600000-0000-4000-8000-000000000032';
-select is(pg_temp.claim_old('8f600000-0000-4000-8000-000000000032', now(), now() + interval '1 hour'), 1::bigint,
-  'before activation the deployed claim keeps its exhausted-retry answer');
-
-update public.takeoff_jobs set status = 'canceled', completed_at = now() where id = '8f600000-0000-4000-8000-000000000033';
-set local role authenticated;
-select lives_ok($$select pg_temp.old_resubmit('8f600000-0000-4000-8000-000000000033')$$,
-  'before activation the launcher resubmits a canceled job');
-reset role;
-select results_eq($$select status::text, retry_count, analysis_outcome from public.takeoff_jobs
-    where id = '8f600000-0000-4000-8000-000000000033'$$, $$values ('pending'::text, 1, null::text)$$,
-  'the canceled job is pending again, without an end');
-
-select pg_temp.claim_old('8f600000-0000-4000-8000-000000000034', now() - interval '2 hours', now() - interval '90 minutes');
-set local role service_role;
-select results_eq($$select job_id, error_code from public.recover_stale_local_takeoff_jobs(now() - interval '75 minutes')$$,
-  $$values ('8f600000-0000-4000-8000-000000000034'::uuid, 'TAKEOFF_WORKER_OUTCOME_UNKNOWN'::text)$$,
-  'before activation the recovery returns the lost worker as before');
-reset role;
-select is((select error_message from public.takeoff_jobs where id = '8f600000-0000-4000-8000-000000000034'),
-  'Le worker a expire pendant un appel dont le resultat fournisseur est inconnu. Une reprise manuelle est requise.',
-  'before activation the recovery keeps its diagnostic');
-set local role authenticated;
-select lives_ok($$select pg_temp.old_resubmit('8f600000-0000-4000-8000-000000000034')$$,
-  'before activation the launcher resubmits a recovered job');
-reset role;
-select results_eq($$select status::text, retry_count, error_code, analysis_outcome from public.takeoff_jobs
-    where id = '8f600000-0000-4000-8000-000000000034'$$, $$values ('pending'::text, 1, null::text, null::text)$$,
-  'the recovered job is pending again, without an end');
-
-select pg_temp.claim_old('8f600000-0000-4000-8000-000000000035', now() - interval '40 minutes', now() - interval '30 minutes');
-select lives_ok($$update public.takeoff_jobs set status = 'completed' where id = '8f600000-0000-4000-8000-000000000035'$$,
-  'before activation the previous worker completes after its lease expired');
-select results_eq($$select status::text, analysis_outcome from public.takeoff_jobs where id = '8f600000-0000-4000-8000-000000000035'$$,
-  $$values ('completed'::text, null::text)$$, 'the late completion is recorded, without an end');
-
-select pg_temp.claim_old('8f600000-0000-4000-8000-000000000036', now(), now() + interval '1 hour');
-update public.takeoff_jobs set status = 'failed', error_code = 'AI_PROVIDER', processing_lease_token = null,
-  processing_lease_expires_at = null where id = '8f600000-0000-4000-8000-000000000036';
-select lives_ok($$update public.takeoff_jobs set last_error_at = now(), next_retry_at = null
-  where id = '8f600000-0000-4000-8000-000000000036'$$, 'before activation the previous scheduler writes after a failure');
-select results_eq($$select status::text, last_error_at is not null, next_retry_at, analysis_outcome from public.takeoff_jobs
-    where id = '8f600000-0000-4000-8000-000000000036'$$, $$values ('failed'::text, true, null::timestamptz, null::text)$$,
-  'the scheduler''s write is recorded, without an end');
-set local role service_role;
-select lives_ok($$select pg_temp.old_resubmit('8f600000-0000-4000-8000-000000000036')$$,
-  'the service role still sends a job back to pending');
-reset role;
-select is((select status::text from public.takeoff_jobs where id = '8f600000-0000-4000-8000-000000000036'), 'pending',
-  'the service role''s reset is applied');
-select is((select analysis_requested_by from public.takeoff_jobs where id = '8f600000-0000-4000-8000-000000000036'), null,
-  'a reset without a session names no requester: the launcher is the recipient');
-update public.takeoff_jobs set status = 'canceled' where id = '8f600000-0000-4000-8000-000000000036';
-
--- A live, idle Mac and jobs that waited for days: before activation the recovery closes none of them.
-update public.takeoff_jobs set created_at = now() - interval '3 days' where id = '8f600000-0000-4000-8000-000000000037';
-update public.takeoff_jobs set status = 'failed', retry_count = 1, next_retry_at = now() - interval '2 days'
-where id = '8f600000-0000-4000-8000-000000000038';
-select public.record_local_takeoff_host_activity('urn:uuid:8f600000-0000-4000-8000-0000000000a1');
-update private.takeoff_local_host_activity set live_since = now() - interval '4 days'
-where host_id = 'urn:uuid:8f600000-0000-4000-8000-0000000000a1';
-set local role service_role;
-select is((select count(*) from public.recover_stale_local_takeoff_jobs(now())), 0::bigint,
-  'before activation the recovery closes no job that waits for its Mac');
-reset role;
-select results_eq($$select status::text, error_code from public.takeoff_jobs
-    where id in ('8f600000-0000-4000-8000-000000000037', '8f600000-0000-4000-8000-000000000038') order by id$$,
-  $$values ('pending'::text, null::text), ('failed'::text, null::text)$$, 'both waiting jobs are left as they were');
-update public.takeoff_jobs set status = 'canceled' where id in ('8f600000-0000-4000-8000-000000000037', '8f600000-0000-4000-8000-000000000038');
-
-select is((select count(*) from public.takeoff_jobs where analysis_outcome is not null), 0::bigint,
-  'before activation no writer stamps a terminal outcome');
-select is((select count(*) from public.takeoff_completion_notifications), 0::bigint, 'before activation nothing is published');
-
 -- 1. A relaunch accepted before the cutoff and ended after it notifies the member who relaunched, whichever side of
 -- the cutoff the relaunch fell on. With point 6 that member is the job's launcher: the engineer relaunches their
--- job and the administrator theirs, both before activation; both jobs end after it.
+-- job and the administrator theirs, both before the cutoff; both jobs end after it.
+update private.takeoff_completion_activation set active_from = clock_timestamp() + interval '1 hour';
+select pg_temp.add_job('8f600000-0000-4000-8000-000000000036', '8f600000-0000-4000-8000-000000000001',
+  'urn:uuid:8f600000-0000-4000-8000-0000000000a0');
 select pg_temp.add_job('8f600000-0000-4000-8000-000000000041', '8f600000-0000-4000-8000-000000000001',
   'urn:uuid:8f600000-0000-4000-8000-0000000000a0');
 select pg_temp.add_job('8f600000-0000-4000-8000-000000000042', '8f600000-0000-4000-8000-000000000002',
   'urn:uuid:8f600000-0000-4000-8000-0000000000a0');
-select pg_temp.claim_old(x.id, now(), now() + interval '1 hour')
-from (values ('8f600000-0000-4000-8000-000000000041'::uuid), ('8f600000-0000-4000-8000-000000000042'::uuid)) as x(id);
 update public.takeoff_jobs set status = 'failed', error_code = 'AI_PROVIDER', next_retry_at = null,
   processing_lease_token = null, processing_lease_expires_at = null
-where id in ('8f600000-0000-4000-8000-000000000041', '8f600000-0000-4000-8000-000000000042');
+where id in ('8f600000-0000-4000-8000-000000000036', '8f600000-0000-4000-8000-000000000041', '8f600000-0000-4000-8000-000000000042');
 select set_config('request.jwt.claim.sub', '8f600000-0000-4000-8000-000000000001', true);
 set local role authenticated;
 select pg_temp.old_resubmit('8f600000-0000-4000-8000-000000000041');
 reset role;
 select set_config('request.jwt.claim.sub', '8f600000-0000-4000-8000-000000000002', true);
 set local role authenticated;
+select throws_ok($$select pg_temp.old_resubmit('8f600000-0000-4000-8000-000000000036')$$, '42501',
+  'TAKEOFF_RELAUNCH_LAUNCHER_ONLY', 'an administrator cannot relaunch an engineer''s job');
 select pg_temp.old_resubmit('8f600000-0000-4000-8000-000000000042');
 reset role;
 select results_eq($$select id, analysis_requested_by from public.takeoff_jobs
@@ -209,10 +102,10 @@ select tenant_id, x.member, 'takeoff_jobs', x.id, 'takeoff.job.retried', clock_t
 from fixture cross join (values ('8f600000-0000-4000-8000-000000000041'::uuid, '8f600000-0000-4000-8000-000000000002'::uuid),
   ('8f600000-0000-4000-8000-000000000042'::uuid, '8f600000-0000-4000-8000-000000000001'::uuid)) as x(id, member);
 
-insert into private.takeoff_completion_activation (active_from) values (clock_timestamp());
+update private.takeoff_completion_activation set active_from = clock_timestamp();
 
 select is(pg_temp.claim_new('8f600000-0000-4000-8000-000000000041', 'aaaaaaaa-0000-4000-8000-000000000041', 'pending', 1),
-  1::bigint, 'after activation the relaunched job is claimed');
+  1::bigint, 'after the cutoff the relaunched job is claimed');
 select isnt(public.finalize_local_takeoff_result('8f600000-0000-4000-8000-000000000041', (select tenant_id from fixture),
   'aaaaaaaa-0000-4000-8000-000000000041', clock_timestamp(), 'fixture', 'fixture',
   '{"extracted_json": {}, "warnings": [], "tables": [], "provider_meta": {}}',
@@ -232,11 +125,6 @@ select results_eq($$select n.job_id, n.recipient_user_id, n.recipient_email, n.d
     ('8f600000-0000-4000-8000-000000000042'::uuid, '8f600000-0000-4000-8000-000000000002'::uuid,
       'followup-admin@example.test'::text, 'pending'::text)$$,
   'each end goes to the member who relaunched before the cutoff');
-select set_config('request.jwt.claim.sub', '8f600000-0000-4000-8000-000000000002', true);
-set local role authenticated;
-select throws_ok($$select pg_temp.old_resubmit('8f600000-0000-4000-8000-000000000036')$$, '42501',
-  'TAKEOFF_RELAUNCH_LAUNCHER_ONLY', 'after activation too, an administrator cannot relaunch an engineer''s job');
-reset role;
 
 -- 2. A job that waits for its Mac. Time is injected: T is three days ago, the cutoff an hour before it, and each
 -- recovery runs at an instant after T with the Macs' signs of life placed just before that instant.
@@ -280,15 +168,15 @@ where id in ('8f600000-0000-4000-8000-000000000052', '8f600000-0000-4000-8000-00
 update public.tenants set is_active = false
 where id = (select tenant_id from public.tenant_memberships where user_id = '8f600000-0000-4000-8000-000000000005');
 
-select pg_temp.claim_old('8f600000-0000-4000-8000-000000000051', (select t from clock), (select t from clock) + interval '25 hours');
-select pg_temp.claim_old(x.id, (select t from clock) - interval '2 hours', now() + interval '1 hour')
+select pg_temp.claim_at('8f600000-0000-4000-8000-000000000051', (select t from clock), (select t from clock) + interval '25 hours');
+select pg_temp.claim_at(x.id, (select t from clock) - interval '2 hours', now() + interval '1 hour')
 from (values ('8f600000-0000-4000-8000-000000000054'::uuid), ('8f600000-0000-4000-8000-000000000057'::uuid)) as x(id);
 update public.takeoff_jobs set status = 'completed'
 where id in ('8f600000-0000-4000-8000-000000000054', '8f600000-0000-4000-8000-000000000057');
 update public.takeoff_jobs set completed_at = (select t from clock) - interval '1 hour'
 where id = '8f600000-0000-4000-8000-000000000054';
 -- A due retry on the silent Mac, scheduled for T + 1 h by a worker that then disappeared.
-select pg_temp.claim_old('8f600000-0000-4000-8000-000000000059', (select t from clock), now() + interval '1 hour');
+select pg_temp.claim_at('8f600000-0000-4000-8000-000000000059', (select t from clock), now() + interval '1 hour');
 update public.takeoff_jobs set status = 'failed', error_code = 'AI_TIMEOUT', last_error_at = (select t from clock),
   next_retry_at = (select t from clock) + interval '1 hour', processing_lease_token = null, processing_lease_expires_at = null
 where id = '8f600000-0000-4000-8000-000000000059';
@@ -342,14 +230,12 @@ select results_eq($$select outcome, reason_code, recipient_user_id from public.t
 select is(pg_temp.state('8f600000-0000-4000-8000-00000000005c'), 'pending',
   'a job of a suspended tenant is not counted as untaken by the Mac that skips it');
 
--- Closed by this rule, the job cannot be claimed afterwards: a callback stopped between its read and its claim,
--- the deployed claim, and a relaunch all find it closed.
+-- Closed by this rule, the job cannot be claimed afterwards: a callback stopped between its read and its claim
+-- and a relaunch both find it closed.
 select is(pg_temp.claim_new('8f600000-0000-4000-8000-000000000053', gen_random_uuid(), 'pending', 0), 0::bigint,
   'a callback that read it pending cannot claim the closed job');
 select is(pg_temp.claim_new('8f600000-0000-4000-8000-000000000053', gen_random_uuid(), 'failed', 0), 0::bigint,
   'a callback that reads it failed cannot claim it either');
-select is(pg_temp.claim_old('8f600000-0000-4000-8000-000000000053', now(), now() + interval '1 hour'), 0::bigint,
-  'the deployed claim cannot start it');
 set local role service_role;
 select throws_ok($$select pg_temp.old_resubmit('8f600000-0000-4000-8000-000000000053')$$, '23514', null,
   'even a reset without a session cannot reopen it');
@@ -387,12 +273,12 @@ update private.takeoff_completion_activation set wait_ceiling = interval '3 hour
 select pg_temp.add_job(x.id, '8f600000-0000-4000-8000-000000000009', 'urn:uuid:8f600000-0000-4000-8000-0000000000b6')
 from (values ('8f600000-0000-4000-8000-00000000005a'::uuid), ('8f600000-0000-4000-8000-00000000005b'::uuid),
   ('8f600000-0000-4000-8000-00000000005d'::uuid)) as x(id);
-select pg_temp.claim_old('8f600000-0000-4000-8000-00000000005a', (select t from clock) + interval '26 hours',
+select pg_temp.claim_at('8f600000-0000-4000-8000-00000000005a', (select t from clock) + interval '26 hours',
   (select t from clock) + interval '50 hours');
 update public.takeoff_jobs set created_at = (select t from clock) + interval '30 hours'
 where id = '8f600000-0000-4000-8000-00000000005b';
 -- A due retry behind the same busy Mac, scheduled for T + 30 h.
-select pg_temp.claim_old('8f600000-0000-4000-8000-00000000005d', (select t from clock) + interval '29 hours', now() + interval '1 hour');
+select pg_temp.claim_at('8f600000-0000-4000-8000-00000000005d', (select t from clock) + interval '29 hours', now() + interval '1 hour');
 update public.takeoff_jobs set status = 'failed', error_code = 'AI_TIMEOUT', last_error_at = (select t from clock) + interval '29 hours',
   next_retry_at = (select t from clock) + interval '30 hours', processing_lease_token = null, processing_lease_expires_at = null
 where id = '8f600000-0000-4000-8000-00000000005d';
@@ -411,7 +297,7 @@ select results_eq($$select pg_temp.state(id) from (values ('8f600000-0000-4000-8
 -- time, not from the moment the recovery closed the retry.
 select pg_temp.add_job(x.id, '8f600000-0000-4000-8000-000000000009', 'urn:uuid:8f600000-0000-4000-8000-0000000000b7')
 from (values ('8f600000-0000-4000-8000-00000000005e'::uuid), ('8f600000-0000-4000-8000-00000000005f'::uuid)) as x(id);
-select pg_temp.claim_old('8f600000-0000-4000-8000-00000000005e', (select t from clock) + interval '40 hours', now() + interval '1 hour');
+select pg_temp.claim_at('8f600000-0000-4000-8000-00000000005e', (select t from clock) + interval '40 hours', now() + interval '1 hour');
 update public.takeoff_jobs set status = 'failed', error_code = 'AI_TIMEOUT', last_error_at = (select t from clock) + interval '40 hours',
   next_retry_at = (select t from clock) + interval '40 hours 1 minute', processing_lease_token = null, processing_lease_expires_at = null
 where id = '8f600000-0000-4000-8000-00000000005e';

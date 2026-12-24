@@ -12,8 +12,8 @@ import type { DedicatedOwner } from "../local/dedicated-owner";
 // The table of items (lot 4) on the owned stack: an affaire of a dedicated member whose plan was read against its sealed
 // list and published, as the worker publishes (public.publish_takeoff_item_answers, migration
 // 20261122080845_takeoff_item_answers.sql). The reading of a plan against a list is not wired to the worker yet, so the
-// request, its claim and its publication are run here by the database's own functions, in one transaction that sets
-// the activations they need and removes them before its commit: nothing stays activated. Fictional values only.
+// request, its claim and its publication are run here by the database's own functions, in one transaction. Fictional
+// values only.
 
 export type SeededAnswer = "measured" | "hypothesis" | "uncertain" | "not_found";
 export type SeededItemTable = { projectId: string; jobId: string; itemIds: string[]; rowIds: Array<string | null>; planId: string; publicationMs?: number };
@@ -114,8 +114,11 @@ insert into public.feature_flags (tenant_id, flag_key, enabled) values ('${owner
 on conflict (tenant_id, flag_key) do update set enabled = true;
 insert into public.estimate_projects (id, tenant_id, user_id, name) values ('${ids.project}', '${owner.tenantId}', '${owner.userId}', ${text(input.name)});
 insert into public.affaire_intake_uploads (id, project_id, created_by, status) values ('${ids.upload}', '${ids.project}', '${owner.userId}', 'ready');
-insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
-values ('${ids.brief}', '${ids.project}', '${ids.upload}', 'confirme', 'Résumé fictif', 'Objet fictif', now(), '${owner.userId}');
+-- A brief already handled: its confirmation reserves no automatic launch beside the one seeded below.
+set local session_replication_role = replica;
+insert into public.affaire_briefs (id, tenant_id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
+values ('${ids.brief}', '${owner.tenantId}', '${ids.project}', '${ids.upload}', 'confirme', 'Résumé fictif', 'Objet fictif', now(), '${owner.userId}');
+set local session_replication_role = origin;
 insert into public.plan_sets (id, tenant_id, project_id, name) values ('${ids.planSet}', '${owner.tenantId}', '${ids.project}', 'Plans du dossier');
 insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
 values ('${ids.plan}', '${owner.tenantId}', '${ids.planSet}', 'plan-1.pdf', ${text(filePath)}, 'application/pdf', ${planSize}, 9);
@@ -145,12 +148,6 @@ from (select jsonb_build_object('schema_version', 1, 'preparation_revision', 1, 
   'preparation', jsonb_set(${literal(preparation)}, '{sources,0,source_updated_at}',
     to_jsonb((select updated_at from public.plan_files where id = '${ids.plan}')))) as snapshot) s;
 set local session_replication_role = origin;
-
--- What the second measuring order needs, for this transaction only.
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute') on conflict do nothing;
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute') on conflict do nothing;
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute') on conflict do nothing;
-insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute') on conflict do nothing;
 
 ${frames ? `select public.attest_takeoff_count_mark_pages('${owner.tenantId}','${ids.project}','${ids.plan}','${ids.plan}',
   '${planDigest}',${literal(frames)});` : ""}
@@ -192,9 +189,6 @@ where job_id = '${ids.job}' and id::text in (select jsonb_array_elements_text(${
 -- The server evaluated the rules of the rows: none fails.
 update public.takeoff_items set rules_stale = false, rules_evaluated_at = now(), rule_results = '[]'::jsonb where job_id = '${ids.job}';
 
-delete from private.takeoff_item_list_order_activation;
-delete from private.takeoff_plan_dispatch_activation;
-delete from private.takeoff_launch_activation;
 commit;
 select 'ITEM_TABLE_SEEDED';
 `;

@@ -1,6 +1,5 @@
 import { reviewBriefSections, reviewedSections } from "../critical/brief-review-support";
-import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, FICTIONAL_CCTP_PRESCRIPTION, fictionalCctpPdf } from "../takeoff/plan-dispatch-support";
-import { activateOwnedItemListOrder, deactivateOwnedItemListOrder } from "../takeoff/poste-reading-support";
+import { FICTIONAL_CCTP_PRESCRIPTION, fictionalCctpPdf } from "../takeoff/plan-dispatch-support";
 import { rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -41,7 +40,7 @@ async function showTakeoffPreparation(ui: Parameters<typeof takeoffZone>[0]) {
 
 // The automatic start of the takeoff (lot 2, migration 20261121170448_takeoff_launch_requests.sql). Each journey has
 // owners of its own (createLocalChatGptOwner): their analyses count against no other journey's admission budget, and the
-// file's owner keeps no profile for them. The automatic start is activated for the journey only.
+// file's owner keeps no profile for them.
 const server = chatGptLocalServer();
 let serverState: ChatGptLocalServer;
 const { signInAs, uploadDossierPlan, waitForDossierAnalysis, openBriefConfirmation, planReads, forbiddenRequests } = createIntakePlanActions(() => serverState);
@@ -61,7 +60,6 @@ if (!existsSync(liveProbePath)) test("AUTO05 a running dossier analysis refuses 
   const owner = await createLocalChatGptOwner();
   const profileId = randomUUID();
   let store = await writePlanFixture(owner.email, null, false, { profileId, authorizationId: randomUUID() });
-  await activateOwnedPlanDispatch();
   try {
     await signInAs({ app, screen, browser }, owner.email);
     const prefix = `ARMY-auto-reconnected-${Date.now()}`;
@@ -72,7 +70,7 @@ if (!existsSync(liveProbePath)) test("AUTO05 a running dossier analysis refuses 
     await expect.poll(async () => (await readOwnedBrief(ids.projectId))?.status ?? null, DEV_SERVER_WORK).toBe("a_confirmer");
     await waitForDossierAnalysis(ui, ids.projectId);
     // Review the current brief and retain the revision that a tab opened before the next upload could submit.
-    const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId, true, "closed", false);
+    const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId, "closed", false);
     const expectedUpdatedAt = (await readOwnedBrief(ids.projectId))!.updated_at;
     await confirm.click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
@@ -119,7 +117,6 @@ if (!existsSync(liveProbePath)) test("AUTO05 a running dossier analysis refuses 
   } finally {
     await setDecisionsControl({});
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }
 });
@@ -131,7 +128,6 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
   const director = await createLocalChatGptOwner();
   await makeOwnedDirector(owner.userId, director.userId);
   const stores = [await writePlanFixture(owner.email, null, false), await writePlanFixture(director.email, null, false)];
-  await activateOwnedPlanDispatch();
   try {
     await signInAs({ app, screen, browser }, owner.email);
     const prefix = `ARMY-auto-zone-${Date.now()}`;
@@ -228,7 +224,6 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
   } finally {
     await browser.setViewport({ width: 1440, height: 900 });
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     for (const store of stores) await rm(store, { force: true });
   }
 });
@@ -241,7 +236,6 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
 }, async ({ app, screen, browser }) => {
   const owner = await createLocalChatGptOwner();
   const store = await writePlanFixture(owner.email, null, false);
-  await activateOwnedPlanDispatch();
   try {
     await signInAs({ app, screen, browser }, owner.email);
     const prefix = `ARMY-cctp-zone-${Date.now()}`;
@@ -339,7 +333,6 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
       boundary: "Fictional dossier and CCTP, ChatGPT transport fixture on an owned local backend." });
   } finally {
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }
 });
@@ -349,7 +342,6 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
 }, async ({ app, screen, browser }) => {
   const owner = await createLocalChatGptOwner();
   const store = await writePlanFixture(owner.email, null, false);
-  await activateOwnedPlanDispatch();
   try {
     await signInAs({ app, screen, browser }, owner.email);
     const prefix = `ARMY-auto-stay-${Date.now()}`;
@@ -400,7 +392,6 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
       boundary: "Fictional dossier and ChatGPT transport fixture on an owned local backend; no API key or other provider." });
   } finally {
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }
 });
@@ -410,8 +401,6 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
 }, async ({ app, screen, browser }) => {
   const owner = await createLocalChatGptOwner();
   const store = await writePlanFixture(owner.email, null, false);
-  await activateOwnedPlanDispatch();
-  await activateOwnedItemListOrder();
   try {
     await signInAs({ app, screen, browser }, owner.email);
     const prefix = "ARMY-TI734-" + Date.now();
@@ -430,7 +419,7 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     await waitForDossierAnalysis(ui, projectId);
     page.node.set(PDFName.of("ArmyPlanChoice"), PDFName.of("TI734-version-ecartee"));
     await uploadDossierPlan(ui, projectId, prefix + "-plan-CVC-indice-B.pdf", owner.email, "opened", "classified", undefined, await pdf.save());
-    await (await openBriefConfirmation(ui, projectId, owner.userId, true, "closed", false)).click();
+    await (await openBriefConfirmation(ui, projectId, owner.userId, "closed", false)).click();
     const reviewedBrief = (await readOwnedBrief(projectId))?.updated_at;
     const incomplete = screen.getByRole("region", "Préparer le métré", { exact: true });
     // The page, not a dialog: its three steps, the plans' step first.
@@ -536,8 +525,6 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     await recordEvidence(army, "TI734-validation-proposition", { projectId, jobId: job.id, revision: recorded.revision,
       itemCount: recorded.item_count, cctp: 0, transport: "fixture ChatGPT locale" });
   } finally {
-    await deactivateOwnedItemListOrder();
-    await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }
 });

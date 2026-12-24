@@ -578,7 +578,7 @@ if (!existsSync(liveProbePath)) test("ASSIST02 takeoff review reads its job and 
     const detail = (await read()).body.data;
     expect(detail.items.data).toEqual(expect.arrayContaining([expect.objectContaining({ designation: "Tuyauterie cuivre DN20", quantity: 12.5, unit: "m" })]));
     const other = await createEstimateViaWizard(ui, { projectName: `${prefix}-other`, title: "Autre affaire" }, army);
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review`);
     const panel = await openProjectAssistant(screen);
     await panel.getByTestId("assistant-input").fill(`ASSIST02 ${jobId}`);
     await panel.getByTestId("assistant-send").click();

@@ -5,6 +5,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { register } from "tsx/cjs/api";
 import { createClient } from "@supabase/supabase-js";
 
+import { controlAnswer, isControlPrompt } from "./takeoff-worker-control-answer.mjs";
+
 // Test-only worker of the owned takeoff journeys (lot 3, one analysis per plan): one pass of this Mac's dispatcher
 // (runLocalTakeoffDispatcherPass), the real claim, slot, ledger, processor, persistence and end of each unit, with a
 // controlled local provider in place of the creator's ChatGPT plan. The provider keeps its contract with the worker: it
@@ -13,7 +15,8 @@ import { createClient } from "@supabase/supabase-js";
 // the journey observes, until its job is no longer processing, then settled), or release (its call is held until the
 // journey creates ARMY_TAKEOFF_HOLD_RELEASE_FILE, then answered as a success); each call lasts
 // ARMY_TAKEOFF_PROVIDER_DELAY_MS. ARMY_TAKEOFF_PLAN_ITEMS may give a job the lines its reading returns (designation,
-// quantity, unit, page local to the copied PDF). A job that reads its plan against its request's sealed list (lot 4, the
+// quantity, unit, page local to the copied PDF). The automatic method counts each plan again in a second call, answered
+// with the same figures and reported apart from the readings (`controls`). A job that reads its plan against its request's sealed list (lot 4, the
 // second measuring order) is answered item by item from the manifest of each call, as the model would
 // (poste-reading.test-fixtures.ts): « not found » on every page the call owns unless ARMY_TAKEOFF_ITEM_ANSWERS gives the
 // job, by item label, a measure, an uncertain answer or « omit » (no answer for the item). Pages are local to the copied PDF;
@@ -84,6 +87,8 @@ const { POSTE_EXCHANGE_PROMPT_VERSION } = load("../../src/lib/takeoff/poste-exch
 const { posteMeasured, posteNotFound, readPosteManifest } = load("../../src/lib/takeoff/poste-reading.test-fixtures.ts");
 const emit = (event) => process.stdout.write("ARMY_DISPATCH " + JSON.stringify(event) + "\n");
 const calls = [];
+const controls = [];
+const readItems = new Map();
 let inFlight = 0;
 let maxInFlight = 0;
 
@@ -115,6 +120,17 @@ const resolveProvider = async (_supabase, job, hooks) => {
   assert.equal(job.execution_provider, "chatgpt_local");
   assert(hooks?.ledger, "The execution scope gives every attempt its ledger.");
   const selection = { profileId: "army-worker-profile", model: "army-worker-model", reasoningEffort: null };
+  // The second count of the automatic method: it agrees with the reading, on its own paid call.
+  const control = async (options) => {
+    const startedAt = Date.now();
+    const paid = await hooks.ledger.beforePaidCall("pdf");
+    controls.push(job.id);
+    await hooks.ledger.recordPaidUsage(paid, { totalTokens: 1_000, costCents: 0 });
+    const items = readItems.get(job.id);
+    const data = options.schema.parse(await controlAnswer(options.files.at(-1).data, options.prompt, (_, index) => items[index].quantity));
+    return { data, tokenCount: 1_000, tokenUsage: { inputTokens: 900, reasoningTokens: 0, outputTokens: 100, totalTokens: 1_000 },
+      costCents: 0, durationMs: Math.max(1, Date.now() - startedAt), model: options.context.model, promptVersion: options.context.promptVersion };
+  };
   const call = async (options) => {
     assert.equal(options.context.jobId, job.id);
     const { data: current, error } = await worker.from("takeoff_jobs").select("status, processing_lease_token, preparation_snapshot")
@@ -122,6 +138,7 @@ const resolveProvider = async (_supabase, job, hooks) => {
     assert.equal(error, null);
     assert.equal(current.status, "processing");
     assert(current.processing_lease_token, "Real processing lease required before provider.");
+    if (isControlPrompt(options.prompt)) return control(options);
     const paid = await hooks.ledger.beforePaidCall("pdf");
     inFlight += 1;
     maxInFlight = Math.max(maxInFlight, inFlight);
@@ -211,6 +228,7 @@ const resolveProvider = async (_supabase, job, hooks) => {
       metadata: { level: "C", prompt_version: options.context.promptVersion, file_type: "pdf", schema_version: "v1" },
       confidence: 0.95,
     });
+    readItems.set(job.id, data.items);
     return { data, tokenCount: 1_000, tokenUsage: { inputTokens: 900, reasoningTokens: 0, outputTokens: 100, totalTokens: 1_000 },
       costCents: 0, durationMs: Math.max(1, Date.now() - startedAt), model: options.context.model, promptVersion: options.context.promptVersion };
   };
@@ -229,7 +247,7 @@ try {
     const { drainTakeoffCompletionEmails } = load("../../src/lib/takeoff/completion-email.ts");
     for (const notice of notices) assert.equal((await drainTakeoffCompletionEmails({ id: notice.id })).failed, false);
   }
-  emit({ event: "result", pass, calls, maxInFlight });
+  emit({ event: "result", pass, calls, controls, maxInFlight });
 } finally {
   runtime.unregister();
 }

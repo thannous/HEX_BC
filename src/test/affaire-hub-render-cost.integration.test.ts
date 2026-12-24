@@ -255,7 +255,8 @@ it.runIf(enabled)("renders a typical and an empty affaire within their PostgREST
   // The rounds are logged, not bounded: which of two requests that run together ends first is timing, so the same tree
   // measured 10 and 11 (CI, run 46649681476) with the same 60 requests. Before #812, at 317a377fe: 14. The request
   // counts are the bounds; the order assertions below compare a read with the end of a read the code waits on.
-  expect(empty.calls).toBeLessThanOrEqual(25);
+  // 26, not 25: with the launch by request active, as in production, the page also asks whether plans are dispatched one by one.
+  expect(empty.calls).toBeLessThanOrEqual(26);
   expect(emptyWithoutTakeoff.calls).toBeLessThanOrEqual(15);
   // The first render projects the draft's approval (a write that keeps updated_at) and reads the current version again
   // only once that write is done: the finish line and the hub start from the written row.

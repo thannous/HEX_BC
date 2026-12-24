@@ -49,8 +49,6 @@ select pg_temp.f(60 + n), case when n = 9 then pg_temp.f(11) else pg_temp.f(10) 
   concat_ws('/', case when n = 9 then pg_temp.f(11) else pg_temp.f(10) end, pg_temp.f(50 + n), pg_temp.f(60 + n), 'plan-' || n || '.pdf'),
   'application/pdf', 8, 1
 from generate_series(0, 9) as n;
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
 
 create function pg_temp.brief_at(project integer) returns timestamptz language sql as $$
   select updated_at from public.affaire_briefs where project_id = pg_temp.f(project)
@@ -99,8 +97,7 @@ select is(public.takeoff_payer_may_launch(pg_temp.f(10), pg_temp.f(24), pg_temp.
 select is(public.takeoff_payer_may_launch(pg_temp.f(10), pg_temp.f(20), pg_temp.f(5)), true, 'and accepts an administrator');
 -- The payer notice names both cut-offs: replacing the notices' cut-off alone invalidates an old notice.
 create temp table old_notice as select pg_temp.notice(25, 1) as digest;
-delete from private.takeoff_completion_activation;
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '30 seconds');
+update private.takeoff_completion_activation set active_from = now() - interval '30 seconds';
 select isnt(pg_temp.notice(25, 1), (select digest from old_notice), 'a new notices cut-off makes another notice');
 select results_eq($$select c.outcome, c.state, c.reason_code from public.confirm_affaire_brief_takeoff(pg_temp.f(10), pg_temp.f(25),
   pg_temp.f(1), pg_temp.brief_at(25), (select digest from old_notice), pg_temp.host(), pg_temp.selection(), null, false,
@@ -227,6 +224,8 @@ select results_eq($$select r.state, r.reason_code from public.takeoff_launch_req
   where j.id = pg_temp.f(87)$$, $$values ('closed'::text, 'BUDGET_EXHAUSTED'::text)$$, 'its request closes with the budget''s reason');
 
 -- 7. A write of the dossier that changes nothing marks nothing, and one transaction marks an affaire once.
+-- This file is one transaction, whose fixtures already marked the affaire: what it has marked is forgotten.
+select set_config('mergeone.takeoff_launch_marked', '', true);
 create temp table marks_before as select count(*) as n from private.takeoff_launch_marks where project_id = pg_temp.f(28);
 update public.affaire_briefs set status = status where project_id = pg_temp.f(28);
 select is((select count(*) from private.takeoff_launch_marks where project_id = pg_temp.f(28)), (select n from marks_before),
