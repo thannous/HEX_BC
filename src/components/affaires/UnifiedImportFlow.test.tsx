@@ -6,6 +6,7 @@ const {
   confirmMock,
   confirmUnifiedImportFlowMock,
   getUnifiedImportFlowTakeoffCarryOverPreviewMock,
+  previewUnifiedImportFlowLinesMock,
   mockPush,
   mockRefresh,
   useImportFlowMock,
@@ -14,6 +15,7 @@ const {
   confirmMock: vi.fn(),
   confirmUnifiedImportFlowMock: vi.fn(),
   getUnifiedImportFlowTakeoffCarryOverPreviewMock: vi.fn(),
+  previewUnifiedImportFlowLinesMock: vi.fn(),
   mockPush: vi.fn(),
   mockRefresh: vi.fn(),
   useImportFlowMock: vi.fn(),
@@ -71,6 +73,7 @@ vi.mock("@/hooks/useUiMode", () => ({
 
 vi.mock("@/app/dashboard/affaires/_actions/import-flow", () => ({
   confirmUnifiedImportFlow: confirmUnifiedImportFlowMock,
+  previewUnifiedImportFlowLines: previewUnifiedImportFlowLinesMock,
   getUnifiedImportFlowTakeoffCarryOverPreview:
     getUnifiedImportFlowTakeoffCarryOverPreviewMock,
 }));
@@ -137,6 +140,7 @@ async function advanceToConfirmation(user: ReturnType<typeof userEvent.setup>) {
 describe("UnifiedImportFlow", () => {
   let currentLastImportId: string | null;
   let structurePreviewResponse: Record<string, unknown>;
+  let hoursTarget: string | null;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -150,6 +154,7 @@ describe("UnifiedImportFlow", () => {
       actionRequiredJobs: 0,
     });
     currentLastImportId = "11111111-1111-4111-8111-111111111111";
+    hoursTarget = null;
     structurePreviewResponse = {
       rows_digest: "d".repeat(64),
       rows_mapping_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
@@ -255,6 +260,7 @@ describe("UnifiedImportFlow", () => {
             suggestions: {
               reference: "hex_code",
               designation: "designation",
+              ...(hoursTarget ? { heures: hoursTarget } : {}),
             },
             confidence_by_source: {
               reference: "high",
@@ -392,6 +398,38 @@ describe("UnifiedImportFlow", () => {
       reviewedMappingId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" }));
     expect(screen.queryByText("Devis créé")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Créer le chiffrage/i })).toBeEnabled();
+  });
+
+  const masked = () => Object.assign(new Error("Minified React error #441"), { digest: "123" });
+  const refusal = "Cet import est déjà lié à une autre affaire.";
+
+  it.each([
+    ["the reason of a refusal", () => confirmUnifiedImportFlowMock.mockResolvedValue({ ok: false, message: refusal }), refusal],
+    ["its own sentence for a failure", () => confirmUnifiedImportFlowMock.mockRejectedValue(masked()), "Erreur lors de la confirmation."],
+  ])("shows %s when the confirmation does not go through", async (_name, answer, text) => {
+    const user = userEvent.setup();
+    answer();
+    render(<UnifiedImportFlow projectId="22222222-2222-4222-8222-222222222222" />);
+    await screen.findByRole("button", { name: /Suivant : Aperçu/i });
+    await advanceToConfirmation(user);
+    await user.click(await screen.findByRole("button", { name: /Créer le chiffrage/i }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/Minified React/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Devis créé")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the reason of a refusal", () => previewUnifiedImportFlowLinesMock.mockResolvedValue({ ok: false, message: refusal }), refusal],
+    ["its own sentence for a failure", () => previewUnifiedImportFlowLinesMock.mockRejectedValue(masked()),
+      "Impossible de calculer l'aperçu des lignes."],
+  ])("shows %s when the lines cannot be previewed", async (_name, answer, text) => {
+    const user = userEvent.setup();
+    answer();
+    hoursTarget = "labor_hours";
+    render(<UnifiedImportFlow projectId="22222222-2222-4222-8222-222222222222" />);
+    await user.click(await screen.findByRole("button", { name: /Suivant : Aperçu/i }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/Minified React/)).not.toBeInTheDocument();
   });
 
   it("names the worksheet's row where the member classifies a line", async () => {

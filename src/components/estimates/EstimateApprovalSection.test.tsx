@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { approveEstimateDirectlyAction, submitEstimateForReviewAction } from "@/app/dashboard/_actions/estimate-approval";
+import {
+  approveEstimateDirectlyAction, decideEstimateApprovalAction, submitEstimateForReviewAction,
+  updateEstimateReviewCorrectionItemStatusAction,
+} from "@/app/dashboard/_actions/estimate-approval";
 import { buildAffaireRegisterSubmissionSignalMessage } from "@/lib/affaires/register-gate-server";
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
 import { EstimateApprovalActions } from "./EstimateApprovalActions";
@@ -9,7 +12,8 @@ import { EstimateApprovalSection } from "./EstimateApprovalSection";
 import { EstimateApprovalSummaryCard } from "./EstimateApprovalSummaryCard";
 import { EstimateSendBlockerList } from "./EstimateSendBlockers";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const toast = { success: vi.fn(), error: vi.fn() };
 vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => toast }));
 vi.mock("@/app/dashboard/_actions/estimate-approval", () => ({
@@ -257,4 +261,50 @@ describe("Accès à la validation depuis un blocage", () => {
     expect(screen.getByRole("button", { name: "Soumettre à validation" })).toBeDisabled();
     expect(screen.queryByRole("combobox")).toBeNull();
   });
+});
+
+describe("Une décision ou une correction refusée par le serveur", () => {
+  const masked = () => Object.assign(new Error("Minified React error #441"), { digest: "123" });
+  const correction: EstimateApprovalSummary["correctionChecklist"] = {
+    sourceCycleId: "cycle", sourceCycleNumber: 1, decisionAt: "2026-06-01T09:00:00Z", totalCount: 1, pendingCount: 1,
+    correctedCount: 0, toDiscussCount: 0, allTreated: false, canResubmit: false,
+    items: [{ id: "item", sourceCommentId: "comment", scopeType: "project", scopeId: null, scopeLabel: "Affaire",
+      comment: "Reprendre le total", status: "pending", href: null, lastTreatedAt: null, lastTreatedBy: null,
+      lastTreatedByName: null, lastTreatmentNote: null, history: [] }],
+  };
+  const cycle = { id: "cycle", cycleNumber: 1, requestedAt: "2026-06-01T09:00:00Z", comments: [] };
+  const cases = [
+    { gesture: "Approuver", action: decideEstimateApprovalAction, title: "Décision impossible",
+      fallback: "Impossible d'enregistrer cette décision.",
+      overrides: { permissions: { canPrepareRequest: false, canRequest: false, canDecide: true },
+        activeCycle: cycle as unknown as EstimateApprovalSummary["activeCycle"] } },
+    { gesture: "Marquer corrigé", action: updateEstimateReviewCorrectionItemStatusAction, title: "Mise à jour impossible",
+      fallback: "Correction non enregistrée. Réessayez.", overrides: { correctionChecklist: correction } },
+  ];
+
+  it.each(cases)("$gesture : montre le motif et relit la page", async ({ gesture, action, title, overrides }) => {
+    open(overrides);
+    vi.mocked(action).mockResolvedValueOnce({ refusal: "Action réservée au propriétaire du chiffrage." });
+    fireEvent.click(screen.getByRole("button", { name: gesture }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith({ title, description: "Action réservée au propriétaire du chiffrage." }));
+    expect(router.refresh).toHaveBeenCalledOnce();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it.each(cases)("$gesture : ne montre jamais le texte que React masque", async ({ gesture, action, title, fallback, overrides }) => {
+    open(overrides);
+    vi.mocked(action).mockRejectedValueOnce(masked());
+    fireEvent.click(screen.getByRole("button", { name: gesture }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith({ title, description: fallback }));
+  });
+});
+
+it("ne montre pas non plus le texte masqué d’une demande de revue", async () => {
+  open();
+  vi.mocked(submitEstimateForReviewAction).mockRejectedValueOnce(Object.assign(new Error("Minified React error #441"), { digest: "123" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmer la soumission" }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith({
+    title: "Action impossible", description: "Impossible de soumettre la version à validation.",
+  }));
+  vi.mocked(submitEstimateForReviewAction).mockClear();
 });

@@ -6,6 +6,7 @@ import { Download, Ellipsis, ShieldCheck } from "lucide-react";
 import { fetchAffaireRegisterReviewExportAction } from "@/app/dashboard/affaires/_actions/register";
 import { useToast } from "@/components/feedback/toast-provider";
 import { buttonVariants } from "@/components/ui/button";
+import { accepted } from "@/lib/http/action-refusal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 
@@ -47,10 +48,10 @@ export function RegisterExportActions({
 
     void (async () => {
       try {
-        const result = await fetchAffaireRegisterReviewExportAction({
+        const result = accepted(await fetchAffaireRegisterReviewExportAction({
           projectId,
           versionId,
-        });
+        }));
 
         downloadBlob(
           result.csvContent,

@@ -6,6 +6,7 @@ import {
   confirmUnifiedImportFlow,
   getUnifiedImportFlowTakeoffCarryOverPreview,
 } from "@/app/dashboard/affaires/_actions/import-flow";
+import { accepted } from "@/lib/http/action-refusal";
 import type { ConfirmUnifiedImportFlowResult } from "@/lib/affaires/import-flow-results";
 import type { ColumnMapping } from "@/components/mappings/ColumnMapper";
 
@@ -125,7 +126,7 @@ export function ConfirmationStep({
       setConfirmError(null);
 
       try {
-        const result = await confirmUnifiedImportFlow({
+        const result = accepted(await confirmUnifiedImportFlow({
           importId,
           projectId,
           mapping,
@@ -136,7 +137,7 @@ export function ConfirmationStep({
           reviewedMappingId: structurePreview?.rows_mapping_id ?? null,
           ...(laborRoleId === undefined ? {} : { laborRoleId }),
           ...(saleCoefficients === undefined ? {} : { saleCoefficients }),
-        });
+        }));
 
         // A refusal the member can act on: its French reason and way forward, the confirmation stays open.
         if (result.mode === "refused") {

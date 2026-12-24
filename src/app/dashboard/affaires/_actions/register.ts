@@ -204,8 +204,8 @@ export async function fetchAffaireRegisterReviewExportAction(
 ) {
   const parsed = fetchAffaireRegisterReviewExportActionInputSchema.parse(input);
 
-  return fetchAffaireRegisterReviewExport({
+  return answerRefusal(() => fetchAffaireRegisterReviewExport({
     projectId: parsed.projectId,
     versionId: parsed.versionId ?? null,
-  });
+  }));
 }

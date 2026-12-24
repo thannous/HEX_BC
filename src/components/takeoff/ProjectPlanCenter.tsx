@@ -20,9 +20,9 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { RegisterCard } from "@/components/ui/register-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDelayedLoadingIndicator } from "@/hooks/useDelayedLoadingIndicator";
+import { accepted } from "@/lib/http/action-refusal";
 import {
   fetchPlanSetsForProject,
-  isTakeoffApiError,
 } from "@/lib/takeoff/client";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { plural } from "@/lib/text/plural";
@@ -107,19 +107,16 @@ export function ProjectPlanCenter({ projectId, projectName, initialPlanSets, has
       setCreating(true);
       setCreateError(null);
       try {
-        await createPlanSetAction({
+        accepted(await createPlanSetAction({
           project_id: projectId,
           name: input.name,
           description: input.description,
-        });
+        }));
         await mutate();
         setModalOpen(false);
         setAnnouncement(`Jeu de plans "${input.name}" créé.`);
       } catch (err) {
-        const msg = isTakeoffApiError(err)
-          ? err.message
-          : "Impossible de créer le jeu de plans.";
-        setCreateError(msg);
+        setCreateError(userErrorMessage(err, "Impossible de créer le jeu de plans."));
       } finally {
         setCreating(false);
       }

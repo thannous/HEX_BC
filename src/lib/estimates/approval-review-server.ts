@@ -467,7 +467,7 @@ export async function updateEstimateReviewCorrectionItemStatus(input: {
   );
 
   if (access.project.user_id !== context.userId) {
-    throw forbidden("Action réservée au proprietaire du chiffrage.");
+    throw forbidden("Action réservée au propriétaire du chiffrage.");
   }
 
   const { data, error } = await context.supabase.rpc(
@@ -481,7 +481,7 @@ export async function updateEstimateReviewCorrectionItemStatus(input: {
 
   if (error) {
     if (error.message.includes("ESTIMATE_REVIEW_CORRECTION_OWNER_REQUIRED")) {
-      throw forbidden("Action réservée au proprietaire du chiffrage.");
+      throw forbidden("Action réservée au propriétaire du chiffrage.");
     }
 
     if (error.message.includes("ESTIMATE_REVIEW_CORRECTION_STATUS_UNCHANGED")) {

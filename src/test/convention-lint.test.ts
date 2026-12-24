@@ -44,6 +44,42 @@ describe("convention lint rules", () => {
     expect(serialized.plugins).toContain(`mergeone:mergeone@${digest}`);
   });
 
+  describe("the text of an error thrown by a server action", () => {
+    const rule = "no-server-action-error-text";
+    const ACTION = 'import { confirm } from "@/app/dashboard/affaires/_actions/import-flow";';
+    const HELPER = 'import { accepted } from "@/lib/http/action-refusal"; import { userErrorMessage } from "@/lib/http/user-error-message";';
+    const lint = (...lines: string[]) => reported(lines.join("\n"), "src/components/probe/Probe.tsx", rule);
+    const shown = 'error instanceof Error ? error.message : "Erreur."';
+
+    it.each([
+      ["a catch around the call", [ACTION, `export async function run() { try { await confirm({}); } catch (error) { show(${shown}); } }`]],
+      ["the catch of the call's promise", [ACTION, `export const run = () => confirm({}).then(show).catch((error) => show(${shown}));`]],
+      ["the second function of then", [ACTION, `export const run = () => confirm({}).then(show, (error) => show(${shown}));`]],
+      ["a cast", [ACTION, "export async function run() { try { await confirm({}); } catch (error) { show((error as Error).message); } }"]],
+      ["a call nested in the try", [ACTION, `export async function run() { try { start(async () => show(await confirm({}))); } catch (error) { show(${shown}); } }`]],
+      ["an action outside an _actions folder", ['import { readPriceGapBatchAction } from "@/lib/estimates/price-gap-actions";',
+        `export async function run() { try { await readPriceGapBatchAction({}); } catch (error) { show(${shown}); } }`]],
+    ])("is refused in %s", async (_name, lines) => {
+      expect(await lint(...lines)).toEqual([expect.stringContaining("userErrorMessage")]);
+    });
+
+    it.each([
+      ["userErrorMessage", [ACTION, HELPER,
+        'export async function run() { try { accepted(await confirm({})); } catch (error) { show(userErrorMessage(error, "Erreur.")); } }']],
+      ["a fetch, in a file that also calls an action", [ACTION,
+        `export async function run() { await confirm({}); try { await fetch("/api/probe"); } catch (error) { show(${shown}); } }`]],
+      ["a fetch, in a file without any action", [`export async function run() { try { await fetch("/api/probe"); } catch (error) { show(${shown}); } }`]],
+      ["an action whose own catch comes first", [ACTION,
+        `export async function run() { try { try { await confirm({}); } catch { retry(); } await fetch("/api/probe"); } catch (error) { show(${shown}); } }`]],
+      ["the text of a class of ours", [ACTION, 'import { TakeoffActionError } from "@/lib/takeoff/action-result";',
+        'export async function run() { try { await confirm({}); } catch (error) { show(error instanceof TakeoffActionError ? error.message : "Erreur."); } }']],
+      ["a type imported from an action module", ['import type { confirm } from "@/app/dashboard/affaires/_actions/import-flow";',
+        `export async function run(confirm: () => Promise<void>) { try { await confirm(); } catch (error) { show(${shown}); } }`]],
+    ])("is left alone for %s", async (_name, lines) => {
+      expect(await lint(...lines)).toEqual([]);
+    });
+  });
+
   it("refuses a snapshot assertion in a test", async () => {
     const code = 'import { expect, it } from "vitest";\nit("x", () => { expect({ a: 1 }).toMatchInlineSnapshot(); });\n';
     expect(await reported(code, "src/lib/probe.test.ts", "no-snapshot-assertion")).toHaveLength(1);

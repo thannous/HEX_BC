@@ -20,6 +20,7 @@ import { ProjectIconPicker, type ProjectIconKey } from "@/components/affaires/Pr
 import { JourneyPageHead } from "@/components/journey/JourneyPage";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { accepted } from "@/lib/http/action-refusal";
 
 const INITIAL_METADATA: AffaireProjectDetailsValues = {
   projectName: "",
@@ -62,7 +63,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
     setSaveBusy(true);
 
     try {
-      const result = await initializeAffaireDraft({
+      const result = accepted(await initializeAffaireDraft({
         projectName: metadata.projectName.trim(),
         clientName: metadata.clientName || null,
         reference: metadata.reference || null,
@@ -70,7 +71,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
         ...(metadata.lotName ? { lotName: metadata.lotName } : {}),
         ...(submissionDeadlineAt ? { submissionDeadlineAt } : {}),
         ...(metadata.customerId ? { customerId: metadata.customerId, customerContactId: metadata.customerContactId } : {}),
-      });
+      }));
 
       const destination = new URL(result.redirectUrl, window.location.origin);
       destination.searchParams.set("view", "dossier");

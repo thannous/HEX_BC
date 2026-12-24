@@ -30,6 +30,7 @@ import { ArrowRightIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
+import { accepted } from "@/lib/http/action-refusal";
 
 const LazyDataPreview = dynamic(
   () =>
@@ -202,7 +203,7 @@ export function PreviewStep({
     })
       .then((data) => {
         if (cancelled || linesRequestIdRef.current !== requestId) return;
-        setLinesPreview(data);
+        setLinesPreview(accepted(data));
       })
       .catch((err) => {
         if (cancelled || linesRequestIdRef.current !== requestId) return;

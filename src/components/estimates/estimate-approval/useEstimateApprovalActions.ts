@@ -211,12 +211,17 @@ export function useEstimateApprovalActions({
     startTransition(() => {
       void (async () => {
         try {
-          await updateEstimateReviewCorrectionItemStatusAction({
+          const result = await updateEstimateReviewCorrectionItemStatusAction({
             versionId,
             projectId,
             itemId,
             status,
           });
+          if (result && "refusal" in result) {
+            toast.error({ title: "Mise à jour impossible", description: result.refusal });
+            router.refresh();
+            return;
+          }
 
           toast.success({
             title:
@@ -319,7 +324,7 @@ export function useEstimateApprovalActions({
     startTransition(() => {
       void (async () => {
         try {
-          await decideEstimateApprovalAction({
+          const result = await decideEstimateApprovalAction({
             versionId,
             projectId,
             decision,
@@ -329,6 +334,11 @@ export function useEstimateApprovalActions({
               comment,
             })),
           });
+          if (result && "refusal" in result) {
+            toast.error({ title: "Décision impossible", description: result.refusal });
+            router.refresh();
+            return;
+          }
 
           toast.success({
             title: DECISION_META[decision].successTitle,
