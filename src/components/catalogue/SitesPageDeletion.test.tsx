@@ -6,14 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * Failure modes: the browser deletes the draft orders of a chantier itself; the question or the message says something
  * else than what the server does; an archived chantier looks like the others, cannot be restored, or comes back by
- * being corrected; a member who may not write a chantier is offered the buttons.
+ * being corrected; a member who may not write a chantier is offered the buttons; a code projet already taken is
+ * reported in the database's English, or without saying that an archived chantier holds it.
  */
 
-type Site = { id: string; name: string; is_active: boolean };
+type Site = { id: string; name: string; project_code: string; is_active: boolean };
 
 const { confirm, database, context } = vi.hoisted(() => ({
   confirm: vi.fn(),
-  database: { sites: [] as Site[], linkedOrders: 0, updates: [] as unknown[], updatedRows: 1 },
+  database: { sites: [] as Site[], linkedOrders: 0, updates: [] as unknown[], updatedRows: 1, codeTaken: false },
   context: { role: "admin" },
 }));
 vi.mock("@/components/feedback/confirm-provider", () => ({ useConfirm: () => confirm }));
@@ -30,16 +31,24 @@ vi.mock("@/lib/supabase/client", () => ({
         select: () => ({ eq: () => ({ order: async () => ({ data: database.sites, error: null }) }) }),
         update: (values: unknown) => ({ eq: () => ({ select: async () => {
           database.updates.push(values);
+          if (database.codeTaken) return { data: null, error: CODE_TAKEN };
           return { data: Array.from({ length: database.updatedRows }, () => ({ id: "x" })), error: null };
         } }) }),
+        insert: () => ({ select: async () => ({ data: null, error: CODE_TAKEN }) }),
       },
   }),
 }));
 
+/** The database's answer to a code already taken in the company. */
+const CODE_TAKEN = {
+  code: "23505",
+  message: 'duplicate key value violates unique constraint "delivery_sites_tenant_project_code_key"',
+};
+
 import SitesPage from "@/app/dashboard/sites/page";
 
-const ACTIVE: Site = { id: "a1", name: "Résidence des Tilleuls", is_active: true };
-const ARCHIVED: Site = { id: "a2", name: "École des Lilas", is_active: false };
+const ACTIVE: Site = { id: "a1", name: "Résidence des Tilleuls", project_code: "RT-01", is_active: true };
+const ARCHIVED: Site = { id: "a2", name: "École des Lilas", project_code: "EL-02", is_active: false };
 
 /** The server: it answers `mode`, and the directory read afterwards shows it. */
 function serve(mode: "deleted" | "archived" | "restored" | "refused") {
@@ -75,7 +84,7 @@ const press = async (user: ReturnType<typeof userEvent.setup>, name: string) =>
 describe("chantier deletion", () => {
   beforeEach(() => {
     confirm.mockReset().mockResolvedValue(true);
-    Object.assign(database, { sites: [ACTIVE, ARCHIVED], linkedOrders: 0, updates: [], updatedRows: 1 });
+    Object.assign(database, { sites: [ACTIVE, ARCHIVED], linkedOrders: 0, updates: [], updatedRows: 1, codeTaken: false });
     context.role = "admin";
   });
   afterEach(() => {
@@ -95,13 +104,14 @@ describe("chantier deletion", () => {
       description: "3 bons de commande y sont liés : ils sont conservés, brouillons compris. Le chantier ne sera plus proposé dans les nouveaux bons. Vous pourrez le restaurer.",
       confirmLabel: "Archiver",
     });
-    expect(sent).toEqual([{ action: "delete", id: ACTIVE.id }]);
+    // The question said « Vous pourrez le restaurer »: nothing sent may delete.
+    expect(sent).toEqual([{ action: "archive", id: ACTIVE.id }]);
     await waitFor(() => expect(screen.queryByRole("button", { name: `Supprimer ${ACTIVE.name}` })).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Archivés 2" })).toBeInTheDocument();
   });
 
   it("says it deleted an unused chantier, and says why it archived one it found used", async () => {
-    serve("deleted");
+    const sent = serve("deleted");
     let user = await openPage();
     await press(user, `Supprimer ${ACTIVE.name}`);
     expect(await screen.findByText(`Chantier « ${ACTIVE.name} » supprimé.`)).toBeInTheDocument();
@@ -109,6 +119,7 @@ describe("chantier deletion", () => {
       title: `Supprimer le chantier « ${ACTIVE.name} » ?`,
       description: "Aucun bon de commande trouvé pour ce chantier. Il sera supprimé définitivement, ou archivé s’il est encore utilisé.",
     }));
+    expect(sent).toEqual([{ action: "delete", id: ACTIVE.id }]);
 
     cleanup();
     database.sites = [ACTIVE];
@@ -164,6 +175,32 @@ describe("chantier deletion", () => {
     expect(await screen.findByText("Rien n’a été enregistré : ce chantier n’existe plus ou vous ne pouvez pas le modifier.")).toBeInTheDocument();
     expect(database.updates).toEqual([expect.objectContaining({ city: "Grenoble" })]);
     expect(database.updates[0]).not.toHaveProperty("is_active");
+  });
+
+  it.each([
+    [ACTIVE, "Le code projet « RT-01 » est déjà utilisé par le chantier « Résidence des Tilleuls »."],
+    [ARCHIVED, "Le code projet « EL-02 » est celui du chantier archivé « École des Lilas ». Restaurez ce chantier ou choisissez un autre code."],
+  ])("names the chantier that holds the code projet ($name)", async (holder, message) => {
+    const user = await openPage();
+    await press(user, "Ajouter un chantier");
+    await user.type(await screen.findByLabelText("Nom du chantier *"), "Nouveau chantier");
+    await user.type(screen.getByLabelText("Code projet"), ` ${holder.project_code} `);
+    await user.click(screen.getByRole("button", { name: "Ajouter" }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(/duplicate key/)).not.toBeInTheDocument();
+  });
+
+  it("says so too when a chantier is corrected with a code already taken", async () => {
+    database.codeTaken = true;
+    const user = await openPage();
+    await press(user, `Modifier ${ACTIVE.name}`);
+    const code = await screen.findByLabelText("Code projet");
+    await user.clear(code);
+    await user.type(code, ARCHIVED.project_code);
+    await user.click(screen.getByRole("button", { name: "Mettre à jour" }));
+
+    expect(await screen.findByText(/est celui du chantier archivé « École des Lilas »/)).toBeInTheDocument();
   });
 
   it.each(["engineer", "director", "viewer"])("offers no write to a member who is %s", async (role) => {

@@ -17279,8 +17279,8 @@
         "tags": [
           "Catalogue"
         ],
-        "summary": "Supprimer ou restaurer un chantier",
-        "description": "Reserve aux administrateurs (403 sinon). delete supprime un chantier de l'entreprise active qu'aucun bon de commande ne cite, sinon l'archive ; aucun bon n'est modifie ni supprime. restore rend un chantier archive. mode indique ce qui a ete fait. 404 pour un chantier inconnu ou d'une autre entreprise.",
+        "summary": "Supprimer, archiver ou restaurer un chantier",
+        "description": "Reserve aux administrateurs (403 sinon). delete supprime un chantier de l'entreprise active qu'aucun bon de commande ne cite, sinon l'archive. archive l'archive seulement, meme sans bon de commande. Aucun bon n'est modifie ni supprime. restore rend un chantier archive. mode indique ce qui a ete fait. 404 pour un chantier inconnu ou d'une autre entreprise.",
         "requestBody": {
           "description": "Action chantier.",
           "required": true,
@@ -94699,6 +94699,7 @@
             "type": "string",
             "enum": [
               "delete",
+              "archive",
               "restore"
             ]
           },

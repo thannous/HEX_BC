@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { MapPinIcon, PencilIcon, PlusIcon, RotateCcwIcon, RotateCwIcon, SearchIcon, TrashIcon } from "lucide-react";
 
-import { EMPTY_DELIVERY_SITE_FORM, deliverySiteFormPayload, type DeliverySiteFormState } from "@/components/delivery-site-form";
+import { EMPTY_DELIVERY_SITE_FORM, deliverySiteFormPayload, deliverySiteSaveError, type DeliverySiteFormState } from "@/components/delivery-site-form";
 import { fetchApi } from "@/components/catalogue/api";
 import { ReferentielFormField } from "@/components/catalogue/ReferentielFormField";
 import { QuickFilterChips } from "@/components/data-table/QuickFilterChips";
@@ -60,7 +60,7 @@ const TABLE_COLUMNS = 6;
 
 const NO_ACTIVE_COMPANY_MESSAGE = "Aucune entreprise active : les chantiers ne peuvent pas être chargés.";
 
-function writeSite<Mode extends string>(action: "delete" | "restore", id: string) {
+function writeSite<Mode extends string>(action: "delete" | "archive" | "restore", id: string) {
   return fetchApi<{ id: string; mode: Mode }>("/api/delivery-sites", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -176,7 +176,7 @@ export default function SitesPage() {
     setIsSubmitting(false);
 
     if (error) {
-      setFormError(error.message);
+      setFormError(deliverySiteSaveError(error, payload.project_code, sites));
       return;
     }
     if (!written?.length) {
@@ -202,11 +202,13 @@ export default function SitesPage() {
     }
 
     const linkedOrdersCount = count ?? 0;
+    // The request is the one the question asked: the orders may change while it is open.
+    const asked = linkedOrdersCount > 0 ? "archive" : "delete";
     if (!(await confirm(siteDeletionPrompt(site.name, linkedOrdersCount)))) return;
 
     try {
-      const { mode } = await writeSite<SiteDeletionMode>("delete", site.id);
-      setPageNotice(siteDeletionOutcome(site.name, mode, linkedOrdersCount > 0 ? "archive" : "delete"));
+      const { mode } = await writeSite<SiteDeletionMode>(asked, site.id);
+      setPageNotice(siteDeletionOutcome(site.name, mode, asked));
       await mutate();
     } catch (error) {
       setPageError(error instanceof Error ? error.message : "Suppression impossible.");

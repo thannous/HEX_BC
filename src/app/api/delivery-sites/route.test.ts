@@ -85,6 +85,18 @@ describe("/api/delivery-sites", () => {
     expect(tables.delivery_sites.map((site) => site.id)).toEqual([USED, ELSEWHERE, ARCHIVED]);
   });
 
+  // UNUSED: its last order went away while the member was answering « Archiver ? ».
+  it.each([USED, UNUSED])("only archives when asked to archive, whatever the orders (%s)", async (id) => {
+    const { tables, writes } = openCompany("admin");
+
+    const response = await post("archive", id);
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toEqual({ id, mode: "archived" });
+    expect(tables.delivery_sites.find((site) => site.id === id)).toMatchObject({ is_active: false });
+    expect(writes).toEqual([{ table: "delivery_sites", operation: "update", values: { is_active: false }, ids: [id] }]);
+  });
+
   it("restores an archived chantier", async () => {
     const { tables } = openCompany("admin");
 
@@ -98,14 +110,14 @@ describe("/api/delivery-sites", () => {
   it.each(["engineer", "viewer"] as const)("refuses a member who is %s and changes nothing", async (role) => {
     const { writes } = openCompany(role);
 
-    for (const response of [await post("delete", USED), await post("delete", UNUSED), await post("restore", ARCHIVED)]) {
+    for (const response of [await post("delete", USED), await post("delete", UNUSED), await post("archive", USED), await post("restore", ARCHIVED)]) {
       expect(response.status).toBe(403);
       expect((await response.json()).error.message).toBe("Seul un administrateur peut supprimer, archiver ou restaurer un chantier.");
     }
     expect(writes).toEqual([]);
   });
 
-  it.each(["delete", "restore"])("does not report success when %s reaches no row", async (action) => {
+  it.each(["delete", "archive", "restore"])("does not report success when %s reaches no row", async (action) => {
     const { tables } = openCompany("admin");
     const before = structuredClone(tables.delivery_sites);
 

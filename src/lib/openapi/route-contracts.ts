@@ -1194,9 +1194,9 @@ const directoryAndOrdersContracts: RouteContract[] = [
     id: "mutate-delivery-sites",
     method: "post",
     path: "/api/delivery-sites",
-    summary: "Supprimer ou restaurer un chantier",
+    summary: "Supprimer, archiver ou restaurer un chantier",
     description:
-      "Reserve aux administrateurs (403 sinon). delete supprime un chantier de l'entreprise active qu'aucun bon de commande ne cite, sinon l'archive ; aucun bon n'est modifie ni supprime. restore rend un chantier archive. mode indique ce qui a ete fait. 404 pour un chantier inconnu ou d'une autre entreprise.",
+      "Reserve aux administrateurs (403 sinon). delete supprime un chantier de l'entreprise active qu'aucun bon de commande ne cite, sinon l'archive. archive l'archive seulement, meme sans bon de commande. Aucun bon n'est modifie ni supprime. restore rend un chantier archive. mode indique ce qui a ete fait. 404 pour un chantier inconnu ou d'une autre entreprise.",
     tags: ["Catalogue"],
     body: { schema: deliverySiteActionSchema, description: "Action chantier." },
     success: [{ status: "200", description: "Chantier supprime, archive ou restaure.", schema: successResponseSchemaDefinition(

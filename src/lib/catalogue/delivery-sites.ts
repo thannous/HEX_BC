@@ -54,6 +54,12 @@ export async function deleteDeliverySite(siteId: string) {
   return { id: siteId, mode: "deleted" as const };
 }
 
+/** Only archives, whatever the orders: the member agreed to something they can undo. */
+export async function archiveDeliverySite(siteId: string) {
+  await setSiteActive(await getSiteWriterClient(), siteId, false);
+  return { id: siteId, mode: "archived" as const };
+}
+
 export async function restoreDeliverySite(siteId: string) {
   await setSiteActive(await getSiteWriterClient(), siteId, true);
   return { id: siteId, mode: "restored" as const };
