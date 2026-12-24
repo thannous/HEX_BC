@@ -1,4 +1,4 @@
-import { nativeTest as test, describe, expect, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, seedHistoricalEstimate, ensureEstimatePdfReady, type NativeUi as Page } from "./native-ui";
+import { nativeTest as test, describe, expect, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, seedEstimate, ensureEstimatePdfReady, type NativeUi as Page } from "./native-ui";
 import type { Locator } from "e2e";
 import { randomUUID } from "node:crypto";
 import { waitForHydration } from "../critical/hydration-support";
@@ -371,111 +371,6 @@ async function fetchSupplyTypeId(page: Page, versionId: string) {
   return seedOwnedSupplyType(page.army, versionId);
 }
 
-async function seedFinishLineLine(input: {
-  tenantId: string;
-  versionId: string;
-  supplyTypeId: string;
-  unitPriceHtCents?: number;
-  puHtCents?: number;
-  title?: string;
-  quantity?: number;
-}) {
-  const sb = await getAuthenticatedSupabaseClient();
-  const sectionId = randomUUID();
-  const lineId = randomUUID();
-  const quantity = input.quantity ?? 12;
-  const puHtCents = input.puHtCents ?? 0;
-  const { data: latestRootItems, error: latestRootItemsError } = await sb
-    .from("estimate_items")
-    .select("position")
-    .eq("version_id", input.versionId)
-    .is("parent_id", null)
-    .order("position", { ascending: false })
-    .limit(1);
-
-  if (latestRootItemsError) {
-    throw new Error(
-      `Load finish line root position failed: ${latestRootItemsError.message}`
-    );
-  }
-
-  const nextRootPosition = (latestRootItems?.[0]?.position ?? -1) + 1;
-
-  const { error } = await sb.from("estimate_items").insert(
-    [
-      {
-        id: sectionId,
-        tenant_id: input.tenantId,
-        version_id: input.versionId,
-        item_type: "section",
-        position: nextRootPosition,
-        title: "Section finish line",
-        description: null,
-        quantity: null,
-        unit_price_ht_cents: null,
-        tax_rate_bp: null,
-        k_fo: null,
-        h_mo: null,
-        h_mo_majoration: 1,
-        k_mo: null,
-        h_mo_atelier: null,
-        k_mo_atelier: 1,
-        labor_role_atelier_id: null,
-        h_mo_chantier: null,
-        k_mo_chantier: 1,
-        labor_role_chantier_id: null,
-        pu_ht_cents: null,
-        labor_role_id: null,
-        category_id: null,
-        supply_type_id: null,
-        selected_supplier_price_id: null,
-        line_total_ht_cents: null,
-        line_tax_cents: null,
-        line_total_ttc_cents: null,
-      },
-      {
-        id: lineId,
-        tenant_id: input.tenantId,
-        version_id: input.versionId,
-        parent_id: sectionId,
-        item_type: "line",
-        position: 1,
-        title: input.title ?? "Tube cuivre 18",
-        description: "ml",
-        quantity,
-        unit_price_ht_cents: input.unitPriceHtCents ?? 0,
-        tax_rate_bp: 2000,
-        k_fo: 1,
-        h_mo: 0,
-        h_mo_majoration: 1,
-        k_mo: 1,
-        h_mo_atelier: null,
-        k_mo_atelier: 1,
-        labor_role_atelier_id: null,
-        h_mo_chantier: null,
-        k_mo_chantier: 1,
-        labor_role_chantier_id: null,
-        pu_ht_cents: input.puHtCents ?? 0,
-        labor_role_id: null,
-        category_id: null,
-        supply_type_id: input.supplyTypeId,
-        selected_supplier_price_id: null,
-        line_total_ht_cents: puHtCents * quantity,
-        line_tax_cents: Math.round((puHtCents * quantity * 2000) / 10000),
-        line_total_ttc_cents:
-          puHtCents * quantity +
-          Math.round((puHtCents * quantity * 2000) / 10000),
-      },
-    ] as never
-  );
-
-  if (error) {
-    throw new Error(`Seed finish line estimate items failed: ${error.message}`);
-  }
-
-  return { lineId };
-}
-
 async function seedDeliverySite(input: {
   tenantId: string;
   name: string;
@@ -505,9 +400,8 @@ async function seedDeliverySite(input: {
   return { siteId };
 }
 
-async function seedSelectedSupplierPrice(input: {
+async function seedSupplierPrice(input: {
   tenantId: string;
-  lineId: string;
   supplierName: string;
   productDesignation: string;
   supplierReference: string;
@@ -572,19 +466,6 @@ async function seedSelectedSupplierPrice(input: {
     throw new Error(
       `Seed supplier price failed: ${priceError?.message ?? "missing id"}`
     );
-  }
-
-  const { error: lineError } = await sb
-    .from("estimate_items")
-    .update({
-      selected_supplier_price_id: supplierPriceId,
-      unit_price_ht_cents: input.unitPriceCents,
-      pu_ht_cents: input.unitPriceCents,
-    })
-    .eq("id", input.lineId);
-
-  if (lineError) {
-    throw new Error(`Seed estimate line supplier selection failed: ${lineError.message}`);
   }
 
   return { supplierId, productId, supplierPriceId };
@@ -732,17 +613,14 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
   });
 
   test("regroupe la remise et masque les achats prématurés", async ({ ui: page }) => {
-    const { versionId, projectId } = await seedHistoricalEstimate(page, {
+    const { versionId, projectId } = await seedEstimate(page, {
       projectName: buildEstimateName("US51-FINISH"),
       title: "US-5.1 Finish line",
     });
-    const tenantId = await getTenantIdForVersion(versionId);
     const supplyTypeId = await fetchSupplyTypeId(page, versionId);
 
-    await seedFinishLineLine({
-      tenantId,
-      versionId,
-      supplyTypeId,
+    await createLineViaApi(page.browser, versionId, "Tube cuivre 18", {
+      supply_type_id: supplyTypeId, unit_code: "ml", quantity: 12, unit_price_ht_cents: 0,
     });
 
     const overview = await openAffaireHub(page, projectId);
@@ -801,38 +679,26 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
   });
 
   test("prepare des brouillons commandes par fournisseur sans cacher les lignes bloquees", async ({ ui: page }) => {
-    const { versionId, projectId } = await seedHistoricalEstimate(page, {
+    const { versionId, projectId } = await seedEstimate(page, {
       projectName: buildEstimateName("US53-COMMANDES"),
       title: "US-5.3 Brouillons commandes",
     });
     const tenantId = await getTenantIdForVersion(versionId);
     const supplyTypeId = await fetchSupplyTypeId(page, versionId);
 
-    const { lineId: selectedLineId } = await seedFinishLineLine({
+    const { productId, supplierPriceId } = await seedSupplierPrice({
       tenantId,
-      versionId,
-      supplyTypeId,
-      title: "Tube cuivre 18",
-      quantity: 12,
-      unitPriceHtCents: 2_100,
-      puHtCents: 2_100,
-    });
-    await seedFinishLineLine({
-      tenantId,
-      versionId,
-      supplyTypeId,
-      title: "Ligne sans prix fournisseur",
-      quantity: 4,
-      unitPriceHtCents: 1_000,
-      puHtCents: 1_000,
-    });
-    await seedSelectedSupplierPrice({
-      tenantId,
-      lineId: selectedLineId,
       supplierName: "Best Supplier",
       productDesignation: "Tube cuivre 18",
       supplierReference: "TC18-LIVE",
       unitPriceCents: 2_100,
+    });
+    await createLineViaApi(page.browser, versionId, "Tube cuivre 18", {
+      supply_type_id: supplyTypeId, unit_code: "ml", quantity: 12, unit_price_ht_cents: 2_100,
+      product_id: productId, selected_supplier_price_id: supplierPriceId,
+    });
+    await createLineViaApi(page.browser, versionId, "Ligne sans prix fournisseur", {
+      supply_type_id: supplyTypeId, unit_code: "ml", quantity: 4, unit_price_ht_cents: 1_000,
     });
     const { siteId } = await seedDeliverySite({
       tenantId,

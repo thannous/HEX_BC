@@ -7,7 +7,7 @@ import {
 } from "../takeoff/fixtures";
 import { ruleInputsFromVector } from "@/lib/takeoff/rules/inputs";
 import type { TakeoffDpgfComparisonResponse, TakeoffJobDetailResponse } from "@/lib/takeoff/types";
-import { seedLegacyAffaire } from "../local/engine-v3-creators-support";
+import { seedAffaire, seedDpgfLines, type DpgfLine } from "../local/engine-v3-creators-support";
 import { nativeEstimateOwner } from "../takeoff/native-ui";
 import { querySql } from "../local/calculation-gate-support";
 
@@ -19,23 +19,23 @@ const cases: Array<{ name: string; reference: number | null; measured: number[];
 
 type QuantityUi = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 
+const dpgfLine = (title: string, unit: string, reference: number | null, position = 1): DpgfLine => ({
+  id: randomUUID(), title, unit_code: unit, quantity: reference ?? 0, position, unit_price_ht_cents: 1000,
+  source_file_name: "dpgf-fictif.xlsx", source_page: 7, source_metadata: { dpgf_source_quantity: reference, dpgf_source_unit: unit },
+});
+// A supply bought 10,00 € and sold with the coefficient 1,5: 15,00 € a unit.
+const SALE_COEFFICIENT_FO = 1.5;
+const UNIT_SALE_CENTS = 1500;
+
 async function prepareQuantityQuote(ui: QuantityUi, reference: number | null, measured: readonly number[],
-  line = { title: "EF cuivre DN 22", unit: "ml", reading: "EF cuivre DN 22" }) {
+  line = { title: "EF cuivre DN 22", unit: "ml", reading: "EF cuivre DN 22" }, others: readonly DpgfLine[] = []) {
   const { army } = ui;
-  const ids = await seedLegacyAffaire(army, await nativeEstimateOwner(), `${army.runPrefix}-TI680`, { title: "Quantités fictives" });
+  const ids = await seedAffaire(army, await nativeEstimateOwner(), `${army.runPrefix}-TI680`,
+    { title: "Quantités fictives", sale_coefficient_fo: SALE_COEFFICIENT_FO });
   const owned = await localTakeoffFixture(army, ids);
-  const sectionId = randomUUID();
-  const lineId = randomUUID();
-  const section = await owned.client.from("estimate_items").insert({ id: sectionId, tenant_id: owned.tenantId,
-    version_id: ids.versionId, item_type: "section", position: 1, title: "Réseaux fictifs" });
-  expect(section.error).toBeNull();
-  const inserted = await owned.client.from("estimate_items").insert({ id: lineId, tenant_id: owned.tenantId,
-    version_id: ids.versionId, parent_id: sectionId, item_type: "line", position: 1, title: line.title,
-    description: line.unit, quantity: reference ?? 0, unit_price_ht_cents: 1000, tax_rate_bp: 2000,
-    k_fo: 1, h_mo: 0, k_mo: 1, pu_ht_cents: 1000, line_total_ht_cents: (reference ?? 0) * 1000, line_tax_cents: (reference ?? 0) * 200, line_total_ttc_cents: (reference ?? 0) * 1200,
-    source_provider: "dpgf", source_file_name: "dpgf-fictif.xlsx", source_page: 7,
-    source_metadata: { dpgf_source_quantity: reference, dpgf_source_unit: line.unit } });
-  expect(inserted.error).toBeNull();
+  const target = dpgfLine(line.title, line.unit, reference);
+  const lineId = target.id;
+  const sectionId = await seedDpgfLines(ids.versionId, "Réseaux fictifs", [target, ...others]);
   const job = await owned.seed("A", measured.map(quantity => ({ designation: line.reading, quantity,
     unit: line.unit, confidence: 0.99 })), "plan-fictif-ind-B.csv");
   const route = `/dashboard/affaires/${ids.projectId}/takeoff/${job.jobId}/review?versionId=${ids.versionId}&reviewMode=production&view=dpgf`;
@@ -186,16 +186,10 @@ armyTest("TI705 applies the justified equipped area to the DPGF without adding t
 }, async ({ app, screen, browser, army }) => {
   const title = "Plancher chauffant fictif";
   const designation = "Atelier fictif";
+  const netFloor = dpgfLine("Chape sol net fictive", "m2", 10, 2);
+  const netFloorId = netFloor.id;
   const { ids, owned, sectionId, lineId, job } = await prepareQuantityQuote({ app, screen, browser, army }, null, [18],
-    { title, unit: "m2", reading: designation });
-  const netFloorId = randomUUID();
-  const netFloor = await owned.client.from("estimate_items").insert({ id: netFloorId, tenant_id: owned.tenantId,
-    version_id: ids.versionId, parent_id: sectionId, item_type: "line", position: 2, title: "Chape sol net fictive",
-    description: "m2", quantity: 10, unit_price_ht_cents: 1000, tax_rate_bp: 2000, k_fo: 1, h_mo: 0, k_mo: 1,
-    pu_ht_cents: 1000, line_total_ht_cents: 10000, line_tax_cents: 2000, line_total_ttc_cents: 12000,
-    source_provider: "dpgf", source_file_name: "dpgf-fictif.xlsx", source_page: 7,
-    source_metadata: { dpgf_source_quantity: 10, dpgf_source_unit: "m2" } });
-  expect(netFloor.error).toBeNull();
+    { title, unit: "m2", reading: designation }, [netFloor]);
   const id = job.items[0].id;
   const { client: worker } = await localTakeoffWorkerClient(army, ids.versionId);
   const rule_inputs = ruleInputsFromVector({ kind: "surface", network: null, material: null, dn: null,
@@ -255,11 +249,11 @@ armyTest("TI705 applies the justified equipped area to the DPGF without adding t
   expect(final.error).toBeNull();
   const equipped = final.data?.find(row => row.id === lineId);
   const floor = final.data?.find(row => row.id === netFloorId);
-  expect(equipped).toMatchObject({ quantity: 11, line_total_ht_cents: 11000, source_metadata: {
+  expect(equipped).toMatchObject({ quantity: 11, line_total_ht_cents: 11 * UNIT_SALE_CENTS, source_metadata: {
     dpgf_source_quantity: null, takeoff_quantity_policy: { measured_quantity: 11, priced_quantity: 11,
       contributions: [{ quantity: 11, protective: 0, printed_gap: 0 }] },
   } });
-  expect(floor).toMatchObject({ quantity: 10, line_total_ht_cents: 10000, source_metadata: { dpgf_source_quantity: 10 } });
+  expect(floor).toMatchObject({ quantity: 10, line_total_ht_cents: 10 * UNIT_SALE_CENTS, source_metadata: { dpgf_source_quantity: 10 } });
   await recordEvidence(army, "TI-705-surface-equipee-DPGF", {
     designation, input: { equipped: 11, measured: 18, printed: 19 }, netFloorDecisionStatus: rejected.status, equipped, floor,
   });
@@ -309,7 +303,8 @@ for (const fixture of cases) {
       .eq("version_id", ids.versionId).eq("item_type", "line");
     expect(final.error).toBeNull();
     expect(final.data).toHaveLength(1);
-    expect(final.data![0]).toMatchObject({ id: lineId, quantity: fixture.priced, source_provider: "dpgf",
+    expect(final.data![0]).toMatchObject({ id: lineId, quantity: fixture.priced,
+      line_total_ht_cents: fixture.priced * UNIT_SALE_CENTS, source_provider: "dpgf",
       source_file_name: "dpgf-fictif.xlsx", source_page: 7,
       source_metadata: { dpgf_source_quantity: fixture.reference, takeoff_quantity_policy: {
         measured_quantity: fixture.measured.reduce((sum, value) => sum + value, 0), priced_quantity: fixture.priced } } });
