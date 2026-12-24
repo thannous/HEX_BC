@@ -7,7 +7,7 @@
 -- - a page whose scale is not verified, a job not completed, or a page of another job takes one;
 -- - a retry writes a second row, or a pen takes two networks at once;
 -- - withdrawing deletes the row (its author and time are lost), or another company's row can be withdrawn;
--- - a page takes more than 40 pens;
+-- - a page takes more than 1,000 pens;
 -- - a page whose plan file was deleted takes one (a foreign key error instead of a refusal);
 -- - a later reading of the plan page does not see it, or another page of the file does; a save from the later reading
 --   ignores it; clearing the reading it was said on loses it.
@@ -161,11 +161,13 @@ select is(pg_temp.rows(), 2::bigint, 'the history keeps both rows');
 select is(pg_temp.say(1, 'c:#ff8080|w:0.7|d:', 'EUH') ->> 'network', 'EUH', 'a pen can be said EUH');
 select is(pg_temp.say(1, 'c:#80ff80|w:0.7|d:', 'EUR') ->> 'network', 'EUR', 'a pen can be said EUR');
 
--- A page takes at most 40 pens at a time.
-select ok((select bool_and(pg_temp.say(1, 'c:#00' || lpad(to_hex(n), 4, '0') || '|w:1|d:', 'EU') is not null) from generate_series(1, 37) n),
-  'a page takes 40 pens');
+-- A page takes at most 1,000 pens at a time (20261224041620), beyond the forty of before.
+insert into takeoff_internal.vector_correspondences(tenant_id, plan_file_id, source_page, vector_page_id, group_id, network, created_by)
+select tenant_id, plan_file_id, source_page, vector_page_id, 'c:#00' || lpad(to_hex(n), 4, '0') || '|w:1|d:', 'EU', created_by
+from generate_series(1, 996) n, (select * from takeoff_internal.vector_correspondences where vector_page_id = pg_temp.id(805) and removed_at is null limit 1) said;
+select ok(pg_temp.say(1, 'c:#0003e5|w:1|d:', 'EU') is not null, 'a page takes 1,000 pens');
 select throws_ok($$ select pg_temp.say(1, 'c:#abcdef|w:1|d:', 'EU') $$, '54000', 'TAKEOFF_VECTOR_CORRESPONDENCE_LIMIT',
-  'a 41st pen on the page is refused');
+  'one more pen on the page is refused');
 
 -- An administrator of the company says a pen on any affaire's page.
 insert into public.tenant_memberships(tenant_id, user_id, role, is_default, created_at) values

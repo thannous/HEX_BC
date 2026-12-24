@@ -18,6 +18,7 @@ import { PLAN_POINTER_SLOP, planPointer, sheetPointIn } from "@/lib/takeoff/plan
 import { isAirNetwork, NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { networkChoiceLabel, USER_CORRESPONDENCE_LIMITS, USER_CORRESPONDENCE_NETWORKS } from "@/lib/takeoff/vectors/user-correspondence";
 import {
+  DISMISSED_PEN,
   userCorrespondenceAnswerSchema,
   userCorrespondenceListSchema,
   userCorrespondenceNote,
@@ -42,7 +43,8 @@ import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
  *    opens the poste's entry prefilled (« Calcul documenté », this plan, a note that says a member made the
  *    correspondence), which the member confirms, changes or cancels: the length reaches the estimate only through it;
  *    « Annuler » keeps nothing.
- * The plan page's kept correspondences are listed with who said them (« vous » or « un membre ») and « Retirer ». A
+ * The plan page's kept correspondences of the network chosen (the poste's own to start with) are listed with who said them
+ * (« vous » or « un membre ») and « Retirer »: the page's other answers are the « Questions » of its review. A
  * correspondence touches its plan page only: the job's stored reading and other pages are left as they are. On a sheet
  * that does not count a shared band the runs cross, the entry opens at the length less their share inside it, its note
  * saying what was left out (as « Retenir cette longueur »).
@@ -214,7 +216,7 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
     const mine = ++turn.current, asked = key;
     set({ kind: "preview", preview: shown, saving: true });
     const answer = await post(target.jobId, shown.pageId, { action: "save", network: shown.result.network, group_id: shown.result.pen.group_id,
-      expected_length_m: shown.result.length_m });
+      expected_length_m: shown.result.length_m, ...(shown.result.previous === DISMISSED_PEN && { dismissed: true as const }) });
     if (turn.current !== mine || latest.current.key !== asked) return;
     if (answer.action !== "saved") {
       set({ kind: "refused", message: answer.action === "refused" ? answer.message : COLOR_NETWORK_SENTENCES.failed, armed: false });
@@ -290,8 +292,9 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
   }, [current, preview]);
 
   if (!target) return { panel: null, layer: () => null };
-  // A poste the reading measured shows the panel only to withdraw what the plan page keeps (or what it is showing).
-  const visible = !target.keptOnly || Boolean(keptNow?.rows.length) || current.kind !== "idle";
+  // A poste the reading measured shows the panel only to withdraw what the plan page keeps of its network (or what it is showing).
+  const own = defaultNetwork(target.designation);
+  const visible = !target.keptOnly || Boolean(keptNow?.rows.some((row) => row.network === own || row.network === chosen)) || current.kind !== "idle";
   return {
     panel: visible ? <ColorNetworkPanel state={current} network={chosen} kept={keptNow} unit={target.unit} band={band} onShown={setPanelShown}
       onNetwork={pickNetwork} onArm={arm} onRetain={() => void retain()} onCancel={cancel} onRemove={(row) => void remove(row)} onShow={show} />
@@ -365,6 +368,7 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
   const measured = shown ? quantityInUnit(shown.result.length_m, unit) : null;
   const quantity = measured === null || band?.quantity === null ? null : band?.quantity ?? measured;
   const saving = state.kind === "preview" && state.saving === true;
+  const rows = kept?.rows.filter((row) => row.network === network) ?? [];
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid="couleur-reseau">
       <h3 id={headingId} className="typo-meta">Couleur du réseau</h3>
@@ -403,8 +407,9 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
           <p className="text-foreground-secondary">Traits surlignés sur le plan. {shown.result.kept
             ? `Couleur déjà associée à ${NETWORKS[shown.result.network].label.toLowerCase()} par ${shown.result.kept.mine ? "vous" : "un membre"}.`
             : COLOR_NETWORK_SENTENCES.nothingKept}</p>
-          {shown.result.previous ? <p role="note" className="text-warning">
-            Lue jusqu’ici comme {shown.result.previous} : cette couleur la quitte sur cette page.</p> : null}
+          {shown.result.previous ? <p role="note" className="text-warning">{shown.result.previous === DISMISSED_PEN
+            ? "Un membre a répondu que ce n’est pas du tuyau : retenir cette longueur remplace sa réponse."
+            : `Lue jusqu’ici comme ${shown.result.previous} : cette couleur la quitte sur cette page.`}</p> : null}
           {band ? <p className="text-foreground-secondary" data-testid="couleur-reseau-bande">{band.sentence}.</p> : null}
           {shown.result.segments_cut ? <p className="text-foreground-secondary">Une partie des traits n’est pas dessinée ; la longueur les compte tous.</p> : null}
           <div className="flex gap-2 pt-1">
@@ -418,14 +423,14 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
           </div>
         </div>
       ) : null}
-      {kept && kept.rows.length ? (
+      {kept && rows.length ? (
         <div className="flex flex-col gap-1" data-testid="couleur-reseau-associees">
           <h4 className="typo-meta">Couleurs associées · page {kept.page}</h4>
-          <ul className="flex flex-col gap-1">
-            {kept.rows.map((row) => (
+          <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">
+            {rows.map((row) => (
               <li key={row.id} className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="min-w-0 flex-1">
-                  <PenSwatch colors={penColors(row.group_id)} width={penWidth(row.group_id)} /> = {row.network}
+                  {isLayer(row.group_id) ? <span className="text-foreground-secondary">calque</span> : <PenSwatch colors={penColors(row.group_id)} width={penWidth(row.group_id)} />} = {row.network}
                   <span className="text-foreground-secondary"> · saisi par {row.mine ? "vous" : "un membre"} le {formatDay(row.created_at)}</span>
                 </span>
                 <Button size="xs" variant="ghost" disabled={saving} onClick={() => onShow(row)}>Voir</Button>
@@ -440,6 +445,7 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
 }
 
 /** The colour and width a colour group's id names (page-model.ts groupId); a layer names neither. */
+const isLayer = (groupId: string) => groupId.startsWith("oc:");
 function penColors(groupId: string) {
   const colour = /^c:(#[0-9a-f]{3,8})\|/i.exec(groupId)?.[1];
   return colour ? [colour] : [];

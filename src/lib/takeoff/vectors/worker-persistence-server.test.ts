@@ -116,8 +116,8 @@ describe("source selection with an hypothesis that arrived excluded", () => {
 describe("arrival of a line whose network a rule or a model classed", () => {
   const record = { location: null, mode: "layers", to_review: 0, scale: { status: "verified" },
     labels: { incomplete: 0 } } as unknown as VectorPageRecord;
-  const arrival = (doubts: string[]) => buildTakeoffVectorPersistence([{
-    document: { kind: "job_upload", job_id: JOB.id }, fileName: "plan-fictif.pdf", page: 1, record, error: null,
+  const arrival = (doubts: string[], dismissed?: number) => buildTakeoffVectorPersistence([{
+    document: { kind: "job_upload", job_id: JOB.id }, fileName: "plan-fictif.pdf", page: 1, record, error: null, dismissed,
     items: [{
       doubts,
       item: { designation: "ECS cuivre DN 16", quantity: 17, unit: "ml", confidence: 0.9, evidence: "Lecture vectorielle",
@@ -135,6 +135,10 @@ describe("arrival of a line whose network a rule or a model classed", () => {
       expect(arrival([doubt])).toMatchObject({ arrival_evidence: false, quantity_source: { exploitable: true },
         confidence: { doubts: [doubt] } });
     }
+  });
+
+  it("does not take a sheet as read whole when a member's « pas du tuyau » alone left nothing undecided", () => {
+    expect(arrival([], 1)).toMatchObject({ arrival_evidence: false, quantity_source: { exploitable: false } });
   });
 });
 

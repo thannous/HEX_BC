@@ -141,7 +141,7 @@ export function vectorTotalDoubts(reading: Pick<VectorPageReading, "networks" | 
     LABEL_CROSSING_AMBIGUOUS: mine.some((run) => run.reviewDiameterCrossing),
     CLASS_FROM_MODEL: measured.some((group) => isModelSource(group.source)),
     CLASS_FROM_RULE: measured.some((group) => group.source === "rule"),
-    CLASS_FROM_MEMBER: measured.some((group) => group.source === "user"),
+    CLASS_FROM_MEMBER: measured.some((group) => group.source === "user") || reading.groups.some((group) => group.rest === network),
     AIR_DUCT_EVIDENCE: isAirNetwork(network),
     AIR_DUCT_WIDTH_MISMATCH: isAirNetwork(network) && total.dn !== null && ductWidthMismatch(mine, total.dn,
       total.scale_zone === undefined ? reading.scale.denominator : reading.scale.zones?.[total.scale_zone]?.denominator ?? null),

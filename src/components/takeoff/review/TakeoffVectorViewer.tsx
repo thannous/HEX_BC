@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import Link from "next/link";
 import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
 import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
@@ -9,6 +10,7 @@ import { PipeTraceHighlight, PipeTracePanel } from "@/components/takeoff/review/
 import { MetreDxfDownload } from "./MetreDxfDownload";
 import { MeasuredPlanTools } from "./MeasuredPlanTools";
 import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
+import { planReadingHref } from "@/lib/affaires/hub-panels";
 import { planWheelPan, planWheelStep } from "@/lib/takeoff/plan-pointer-arbitration";
 import { usePlanPan } from "@/components/takeoff/usePlanPan";
 import { networkDisplayLabel, networkLabel, networkSources, percent, planMessage, subNetworkLengths, SURFACES, toggleOf } from "@/components/takeoff/review/vectorViewerLabels";
@@ -27,7 +29,7 @@ import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { sameWorkspaceArea, Workspace, workspaceContent, WorkspaceFreeArea, workspaceFreeArea, WorkspaceNote, WorkspacePanel,
-  watchWorkspaceFreeArea, type WorkspaceArea, type WorkspaceEndResize } from "@/components/workspace";
+  watchWorkspaceFreeArea, type WorkspaceArea, type WorkspaceEndResize, type WorkspacePanelControl } from "@/components/workspace";
 import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 import { focusOffset, planFrame as readPlanFrame } from "@/lib/takeoff/plan-framing";
 import { ATELIER_NO_LOCATION } from "@/lib/takeoff/atelier-proof";
@@ -42,6 +44,7 @@ import { activeCalibrationChecks, calibrationZone, saveCalibrationCheckResultSch
 import { pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 import { COUNT_FORMAT } from "@/lib/format/fr";
+import { pluralCount } from "@/lib/text/plural";
 import { buildEditableRoomFromVectorItem, isExcludedVectorSurface } from "./room-outline-viewer-helpers";
 import styles from "../AtelierTypography.module.css";
 import { ATELIER_PANEL_NAMES, type AtelierPanelName, type AtelierPanels } from "../atelier/atelier-layout";
@@ -53,6 +56,8 @@ import { fitScale, fittedOrigin, FITTED, type TakeoffVectorViews, type View, vie
 import { PlanBroughtOutline } from "../item-detail/PlanBroughtOutline";
 import { useWorkshopBring, type WorkshopAim } from "./useWorkshopBring";
 import { usePlanSearch } from "./plan-search/usePlanSearch";
+import { useQuestionList } from "./questions/useQuestionList";
+import { useReviewQuestions } from "./questions/useReviewQuestions";
 import { vectorPagePdfUrl } from "./vector-page-pdf";
 
 export type { TakeoffVectorViews } from "./AtelierVectorViews";
@@ -117,9 +122,15 @@ type Workshop = {
   startPanels?: readonly WorkshopPanel[];
   noLocation?: string | null;
   endResize?: WorkspaceEndResize;
+  /** The targeted review's « Réseaux à nommer » (questions/useReviewQuestions.tsx), above its decision: open, they are alone beside
+   *  the plan. */
+  questions?: { open: boolean; control: WorkspacePanelControl;
+    /** The items of a plan read against the affaire's list, where a named network's length is taken. */
+    postsHref: string | null };
 };
 type PlanDrag = { x: number; y: number; pointerId: number; moved: boolean; itemId?: string };
 
+const NO_PAGES: readonly VectorPage[] = [];
 const NO_SURFACE_LABELS: readonly { id: string; designation: string; is_excluded?: boolean }[] = [];
 type SurfaceSelection = { pageId: string; itemId: string | null; zoneId: string | null };
 type SurfaceLocation = { pageId: string; outline: SurfacePoint[] };
@@ -147,7 +158,7 @@ function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | u
  */
 export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds, focusRevision = 0, sourcePage, sourceName, sourcePlanFileId, renderSourcePdf, proofSelection, workshop, fill = false, attestedPlan: attestedByScreen = false,
   editDeductions = false, readOnly: readOnlyProp = false, initialSurfaceId = null, surfaceReportTarget, roomReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
-  onCalibrationSaved, onRoomOutlineSaved, calibrationDisabled = false, roomAsked = false, onRoomAskSettled }: {
+  onCalibrationSaved, onRoomOutlineSaved, calibrationDisabled = false, roomAsked = false, onRoomAskSettled, questionsHref }: {
   /** The affaire, for the way to its dossier from a page that another file of the plan would get read. */
   projectId?: string;
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
@@ -170,6 +181,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
    *  the sheet cannot take a room or another task holds the plan; `onRoomAskSettled` then ends the ask, either way. */
   roomAsked?: boolean;
   onRoomAskSettled?: () => void;
+  /** Where this takeoff's questions are asked, for a screen that does not ask them itself. */
+  questionsHref?: string;
 }) {
   const { text: uiText } = useUiLanguage();
   const [reading, setReading] = useState<TakeoffVectorReadingResponse | null>(null);
@@ -367,6 +380,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   // « Rechercher dans les plans » reads every sheet of the takeoff; a sheet it opens beside the post's is read-only.
   // A pipe trace and a surface deduction are drawn on the sheet they started on: changing sheet would drop them, so the
   // search keeps them as a room in progress.
+  const { data: questionList } = useQuestionList(jobId, Boolean(workshop?.questions || (questionsHref && page?.reading.to_review)));
   const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
   const search = usePlanSearch({ enabled: Boolean(workshop), jobId, planSetId, attested: attestedPlan, reading, sheets, pageId, setPageId, setReading, setAimed,
     navigationBlocked: roomBusy ? "room" : trace.active ? "trace" : editor.draft || editor.pending ? "surface" : null });
@@ -514,7 +528,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   // Another gesture holds the plan: `planBusy` counts the room outline too, which its own tools leave out.
   const otherToolBusy = trace.active || capture !== null || editor.draft !== null || editor.pending;
   const planBusy = otherToolBusy || roomBusy;
-  const selectionMode = contextual && !panMode && !planBusy;
+  const movedSince = useCallback((at: number) => userMovedAt.current > at, []);
+  const questions = useReviewQuestions({ jobId, rereadHref: projectId ? planReadingHref(projectId, jobId) : null, host: workshop?.questions, pages: reading?.pages ?? NO_PAGES, pageId, setPageId, views, setViews, setAimed, focusKey,
+    blocked: roomBusy ? "room" : trace.active ? "trace" : editor.draft || editor.pending ? "surface" : capture ? "scale" : null, movedSince });
+  // Every other part of the screen waits behind them, mounted: a search asked meanwhile (Ctrl+F) shows again.
+  const questionsAlone = questions.active && !search.panels.some(({ control }) => control.choice && !control.frameFolded);
+  const selectionMode = contextual && !panMode && !planBusy && !questions.active;
   const blocksNavigation = workshop?.blocksNavigation;
   useLayoutEffect(() => {
     if (!blocksNavigation) return;
@@ -540,7 +559,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const visibleProof = confirmedPath && selectedReceipt && !hidden.has(selectedReceipt.network) ? selectedReceipt : null;
 
   // What is brought into view moves there in one short motion, and is outlined for a moment (plan-bring.ts).
-  const movedSince = useCallback((at: number) => userMovedAt.current > at, []);
   const { sheet, outlined, chooseReceipt } = useWorkshopBring({ workshop: Boolean(workshop), page, base, fit, fitArea, pageOffset,
     scale, setViews, focus, aimed, setAimed, moving, movedSince, visibleProof, confirmedPath });
   const metres = (length: number) => length.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " m";
@@ -624,7 +642,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const pixelsPerMetre = geometryDenominator ? scale / pointsToMetres(1, geometryDenominator) : 0;
   const toScreen = (metres: number) => metres * pixelsPerMetre;
   // Said of the host's subject (the post of the atelier, the line chosen in the review) when it has nothing to draw here.
-  const missingLocation = workshop && page && workshop.noLocation !== null && !search.consulting && !page.items.some(({ takeoff_item_id, geometry }) => {
+  const missingLocation = workshop && page && workshop.noLocation !== null && !search.consulting && !questions.active && !page.items.some(({ takeoff_item_id, geometry }) => {
     if (!focus.has(takeoff_item_id)) return false;
     if (geometry.kind === "surface") return pixelsPerMetre > 0 && (geometry.polygon_m?.length ?? 0) >= 6;
     const zone = geometry.scale_zone === undefined ? undefined : pageScale?.zones?.[geometry.scale_zone];
@@ -811,6 +829,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     releaseDrag();
     if (start.moved) return;
     if (!tracing && !pointing) {
+      if (questions.active && !panMode) {
+        const touched = eventPagePoint(event);
+        if (touched) questions.tap(touched, (event.pointerType === "touch" ? 12 : 6) / scale);
+      }
       if (!selectionMode) return;
       const control = targetGeometry(document.elementFromPoint(event.clientX, event.clientY));
       if (control && start.itemId && control.dataset.workshopGeometry === start.itemId) selectGeometry(start.itemId, control);
@@ -852,6 +874,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const decisions = page?.reading.decisions ?? null;
   const decisionCalls = decisions ? decisions.calls.batch + decisions.calls.dedicated : 0;
   const reviewCount = page?.reading.to_review ?? 0;
+  // What a sheet leaves to say is asked once its strokes were sorted (« Réseaux à nommer »); a sheet read before keeps its count.
+  const pageQuestions = questionList?.sheets.some((entry) => entry.id === pageId && entry.sorted)
+    ? questionList.questions.filter(({ targets }) => targets.some((target) => target.page === pageId)).length : null;
+  const pageAside = questionList?.aside.filter(({ targets }) => targets.some((target) => target.page === pageId)).length ?? 0;
+  const questionsWords = pageQuestions ? pluralCount(pageQuestions, "réseau à nommer", "réseaux à nommer")
+    : pageAside > 0 ? pluralCount(pageAside, "tracé écarté", "tracés écartés") : null;
 
   const canStartTrace = Boolean(trace.sheet?.retained && trace.sheet.scale_usable && trace.sheet.can_validate);
   const shownItems = (page?.items ?? []).filter((item) => !hidden.has(toggleOf(item))).length;
@@ -986,7 +1014,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       </p>
     ) : null}
     {decisions?.stop ? <p role="status" className="text-xs text-warning">{decisions.stop.message}</p> : null}
-    {reviewCount > 0 ? <p className="text-xs text-muted-foreground">{plural(reviewCount, "groupe")} de tracés à revoir</p> : null}
+    {pageQuestions === null ? reviewCount > 0 && <p className="text-xs text-muted-foreground">{plural(reviewCount, "groupe")} de tracés à revoir</p>
+      : questionsHref && questionsWords && <p className="text-xs text-muted-foreground">{planBusy ? questionsWords
+        : <Link href={questionsHref} className="inline-flex min-h-11 items-center underline underline-offset-4">{questionsWords}</Link>}</p>}
   </>;
   const report = measured.length > 0 && <SurfaceDeductionsReport surfaces={measured} zoneHref={zoneHref} container={workshop?.root} locate={(surface, zone) => {
     editor.clear();
@@ -1043,7 +1073,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
         <canvas ref={canvas} aria-hidden className="block" />
         <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
         {base ? (
-          <svg aria-label="Géométrie mesurée" role={workshop ? "group" : "img"} className="absolute left-0 top-0" width={base.width * scale} height={base.height * scale}>
+          <svg aria-label="Géométrie mesurée" role={workshop ? "group" : "img"} className={`absolute left-0 top-0 ${questions.active ? "invisible" : ""}`} width={base.width * scale} height={base.height * scale}>
             {pageScale?.zones?.map((part, i) => part.bounds_pt && <rect key={i} x={part.bounds_pt.x0 * scale} y={part.bounds_pt.y0 * scale}
               width={(part.bounds_pt.x1 - part.bounds_pt.x0) * scale} height={(part.bounds_pt.y1 - part.bounds_pt.y0) * scale}
               fill="none" stroke="var(--color-info)" strokeDasharray="6 3"><title>{part.title} · 1/{part.denominator}</title></rect>)}
@@ -1127,6 +1157,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
               fill="none" stroke="var(--color-info)" strokeWidth={2} />}
           </svg>
         ) : null}
+        {base && questions.layer({ width: base.width * scale, height: base.height * scale })}
         {selectedSurface && <SurfaceDeductionHandles key={selectedSurface.itemId} editor={editor}
           toScreen={toScreen} pointAt={pointAt} clampToPage={clampToPage} />}
         {page && <RoomOutlineHandles key={"room-handles-" + page.id} editor={roomEditor}
@@ -1219,10 +1250,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       const section = target?.closest<HTMLElement>("[data-workspace-panel]");
       const panelKey = section?.dataset.workspacePanel;
       const name = ATELIER_PANEL_NAMES.find((key) => key === panelKey);
-      const hostPanel = hostPanels.find((entry) => entry.panelKey === panelKey);
+      const hostPanel = [...hostPanels, questions.panel].find((entry) => entry && entry.panelKey === panelKey);
       if (cancelGesture()) {
         event.stopPropagation();
-      } else if (section && ((name && panels.open[name]) || (hostPanel && section.querySelector("h2 [aria-expanded=true]")))) {
+      } else if (section && ((name && panels.open[name]) || (hostPanel?.control.choice && !hostPanel.control.frameFolded))) {
         event.stopPropagation();
         if (name) panels.set(name, false);
         else hostPanel?.control.set(false);
@@ -1233,6 +1264,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       }
     }}>
       <Workspace canvasLabel="Plan" top={workshop.top} topEnd={workshop.topEnd} endResize={workshop.endResize}
+        onlySide={questionsAlone ? "end" : undefined}
         notice={<>
           {workshop.notice}
           {readingStatus && !sourcePdf && <WorkspaceNote tone={error && !reading ? "danger" : "neutral"}>{readingStatus}</WorkspaceNote>}
@@ -1262,11 +1294,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
           </WorkspacePanel>}
         </>}
         end={<>
-          {workshop.poste && <WorkspacePanel title={titles.poste} count={names?.poste?.count} landmark={names?.poste?.landmark}
+          {questions.panel && <WorkspacePanel {...questions.panel} />}
+          {workshop.poste && <div hidden={questionsAlone} className={questionsAlone ? undefined : "contents"}><WorkspacePanel title={titles.poste} count={names?.poste?.count} landmark={names?.poste?.landmark}
             footer={workshop.posteFooter} {...panelProps("poste")}>
             {workshop.poste}
-          </WorkspacePanel>}
-          {planShown && inspectorOpen && pickedItem && <AtelierInspector key={pickedItem.takeoff_item_id} item={pickedItem} closeRef={inspectorClose} onClose={closeInspector}
+          </WorkspacePanel></div>}
+          {planShown && !questionsAlone && inspectorOpen && pickedItem && <AtelierInspector key={pickedItem.takeoff_item_id} item={pickedItem} closeRef={inspectorClose} onClose={closeInspector}
             title={pickedItem.geometry.kind === "surface" ? "Surface mesurée" : `Réseau ${networkDisplayLabel(pickedItem)}`}
             color={pickedItem.geometry.kind === "surface" ? null : colorOf.get(networkLabel(pickedItem)) ?? PALETTE[0]}
             postLabel={focus.has(pickedItem.takeoff_item_id) ? workshop.postLabel : null}

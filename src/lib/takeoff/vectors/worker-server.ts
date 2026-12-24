@@ -44,13 +44,15 @@ import {
   type VectorPageDecisions,
   type VectorPageRecord,
 } from "@/lib/takeoff/vectors/persistence";
-import { isScannedPage, prepareVectorPage, readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
+import { isScannedPage, prepareVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
+import { readQuestions, type QuestionSheet } from "@/lib/takeoff/vectors/question-sheet";
 import { TAKEOFF_VECTOR_READ_LIMITS } from "@/lib/takeoff/vectors/read-contracts";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { calibrationDenominator, toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
 import type { PlanCorrespondences } from "@/lib/takeoff/vectors/user-correspondence-plan-server";
 import { pageAnchors, type PageAnchors } from "@/lib/takeoff/rules/registration";
 import { isTakeoffRulesEnabled } from "@/lib/takeoff/rules/recompute-server";
+import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 
 // The vector reading in the takeoff worker (TI-662), opt-in with
 // Enabled by default for level C: each retained page of each
@@ -201,7 +203,21 @@ export type VectorPageOutcome = {
   anchors?: PageAnchors | null;
   /** PDF-point evidence for an unscaled detail (TI-757). */
   paperAnchors?: PageAnchors;
+  /** What the page asks its members (question-sheet.ts), on a plan file's drawing; absent elsewhere, or when it could not be sorted. */
+  questions?: QuestionSheet;
+  /** What a member alone settled of the page (memberWord): its lengths still wait for a person. */
+  dismissed?: number;
+  settled?: NetworkCode[];
 };
+
+/**
+ * What the reading leaves nothing undecided of by a member's word alone: the pens said to be no pipe, and the networks a
+ * shared colour's unnamed strokes were hesitating between. From the groups as measured, whatever else the page is asked.
+ */
+function memberWord({ groups, networks }: VectorPageReading): Pick<VectorPageOutcome, "dismissed" | "settled"> {
+  const dismissed = groups.filter((group) => group.source === "user" && group.class === "autre").length;
+  return { ...(dismissed > 0 && { dismissed }), ...(networks?.settledNetworks && { settled: networks.settledNetworks }) };
+}
 
 /**
  * The preparation's identity of an original PDF: its plan file, or for a direct upload `upload:` and the SHA-256 of
@@ -349,7 +365,7 @@ async function decidePage(run: DecisionsRun, input: {
   fingerprint: () => string;
   take: () => GroupEvidenceSession | null;
   log: { jobId: string | null; tenantId: string | null; document: TakeoffSourceDocumentRef; page: number };
-}): Promise<{ reading: VectorPageReading; decisions: VectorPageDecisions; render?: GroupRenderOmissions }> {
+}): Promise<{ reading: VectorPageReading; decisions: VectorPageDecisions; render?: GroupRenderOmissions; answers?: ReturnType<typeof decisionsOfOutcome> }> {
   const { model, reading: initial } = input.prepared;
   const page = { bytes: input.bytes, extraction: model.extraction, model, reading: initial };
   const promptVersion = run.hook.local ? GROUP_LOCAL_MODEL_PROMPT_VERSION : GROUP_DECISIONS_PROMPT_VERSION;
@@ -365,7 +381,7 @@ async function decidePage(run: DecisionsRun, input: {
           budget: run.budget, decide: run.hook.decide, render: run.hook.render, limits: { maxBatchCalls: 0 } });
       const answers = decisionsOfOutcome(ruled);
       const reading = answers.size > 0 ? input.prepared.withDecisions(answers) : initial;
-      return { reading, decisions: { ...pageDecisionsSummary(ruled, null, promptVersion), stop: { reason: stop.reason, message: stop.message, from_earlier_page: true } } };
+      return { reading, answers, decisions: { ...pageDecisionsSummary(ruled, null, promptVersion), stop: { reason: stop.reason, message: stop.message, from_earlier_page: true } } };
     } catch {
       return { reading: initial, decisions: stoppedSummary(stop, promptVersion) };
     }
@@ -408,7 +424,7 @@ async function decidePage(run: DecisionsRun, input: {
     if (outcome.stop && (isDecisionsRunStop(outcome.stop.reason) || outcome.stop.reason === "canvas_unavailable")) run.stop = stop;
     const answers = decisionsOfOutcome(outcome);
     const reading = answers.size > 0 ? input.prepared.withDecisions(answers) : initial;
-    return { reading, decisions: pageDecisionsSummary(outcome, stop, promptVersion), render: outcome.render };
+    return { reading, answers, decisions: pageDecisionsSummary(outcome, stop, promptVersion), render: outcome.render };
   } catch (error) {
     if (run.jobError) throw run.jobError.error;
     // The job's own refusal of a plan request (its right to pay, a usage its ledger could not record) ends the job.
@@ -516,18 +532,27 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
             ? options.correspondences?.get(original.document.plan_file_id)?.get(page) : undefined;
           const readOptions = { sheet, calibration: preparationCalibration(source.preparationSnapshot, documentId, page),
             ...(said?.size ? { correspondences: said, correspondenceSource: "user" as const } : {}) };
-          const prepared = (run || options.onDrawing) && !isScannedPage(extraction) ? prepareVectorPage(extraction, readOptions) : null;
-          let reading = prepared?.reading ?? readVectorPage(extraction, readOptions);
+          const scanned = isScannedPage(extraction), prepared = prepareVectorPage(extraction, readOptions);
+          let { reading } = prepared;
+          let answers: Parameters<typeof prepared.withoutMember>[0];
           let decisions: VectorPageDecisions | undefined;
           let render: GroupRenderOmissions | undefined;
-          if (run && prepared) {
-            ({ reading, decisions, render } = await decidePage(run, {
+          if (run && !scanned) {
+            ({ reading, decisions, render, answers } = await decidePage(run, {
               bytes, prepared, allowance, take,
               fingerprint: () => (fingerprint ??= sha256Hex(`${run.hook.local ? GROUP_LOCAL_MODEL_PROMPT_VERSION : GROUP_DECISIONS_PROMPT_VERSION}:${sha256Hex(bytes)}`)),
               log: { jobId: options.context?.jobId ?? null, tenantId: options.context?.tenantId ?? null, document: original.document, page },
             }));
           }
-          if (prepared && options.onDrawing) {
+          // What the plan's members are asked of this sheet. Their questions are an aid: their failure never drops the reading.
+          let questions: QuestionSheet | null = null;
+          if (original.document.kind === "plan_file" && !scanned) {
+            try { questions = readQuestions(prepared.withoutMember(answers), reading.groups, said); } catch (error) {
+              console.error("takeoff.vector.questions_failed", { job_id: options.context?.jobId ?? null, tenant_id: options.context?.tenantId ?? null,
+                document: original.document, page, message: (error instanceof Error ? error.message : String(error)).slice(0, 500) });
+            }
+          }
+          if (!scanned && options.onDrawing) {
             // The optional locator will read this sheet again itself on a miss.
             // Its failure must never drop the paid answer or the vector reading.
             try { options.onDrawing(bytes, page, prepared.model); } catch { /* use the independent extraction */ }
@@ -548,7 +573,8 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
             ...(render && (render.dropped_images || render.annotations_omitted) ? { renderOmissions: {
               dropped_images: render.dropped_images, ...(render.annotations_omitted && { annotations_omitted: true as const }),
             } } : {}),
-            items: vectorItemRecords(reading, location), error: null, anchors, ...(paperAnchors ? { paperAnchors } : {}) });
+            items: vectorItemRecords(reading, location), error: null, anchors, ...(paperAnchors ? { paperAnchors } : {}),
+            ...(questions && { questions }), ...memberWord(reading) });
         } catch (error) {
           if (run?.jobError) throw run.jobError.error;
           const reason = error instanceof VectorExtractionError ? error.reason : "reading_failed";

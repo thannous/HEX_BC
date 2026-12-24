@@ -21,6 +21,8 @@ import * as pageScale from "@/lib/takeoff/vectors/scale";
 import { prepareVectorPage, readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import * as vectorExtraction from "@/lib/takeoff/vectors/extraction";
 import { VectorExtractionError, type VectorGroupKey, type VectorPageExtraction, type VectorPath, type VectorText } from "@/lib/takeoff/vectors/extraction";
+import * as questionSheets from "@/lib/takeoff/vectors/question-sheet";
+import { buildTakeoffVectorPersistence } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { GROUP_DECISIONS_CALL_ESTIMATE_TOKENS, type GroupDecisionsDecide, type GroupDecisionsRender } from "@/lib/takeoff/vectors/group-decisions-server";
 import type { EvidenceImagePlan } from "@/lib/takeoff/vectors/group-evidence-images";
 import type { GroupEvidenceImages, GroupImage } from "@/lib/takeoff/vectors/group-evidence-render-server";
@@ -510,6 +512,74 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
       expect(outcome.items.some((item) => item.doubts.includes("CLASS_FROM_MEMBER"))).toBe(false);
     }
     expect(seen.length).toBeGreaterThan(0);
+  });
+
+  it("keeps what a sheet asks as if nobody had answered, with the answers it was read with", async () => {
+    const { source, extract } = job([[page(1, 3, { scale: true })]]);
+    const [first] = await readTakeoffVectorPages(source, { extract });
+    const asked = first.questions!.list.questions.map(({ ids }) => ids), pen = asked[0][0];
+    expect(first.questions!.list.counted).toEqual({});
+    expect(first.dismissed).toBeUndefined();
+    const read = async (answer: "EF" | "autre", decisions?: TakeoffVectorDecisionsHook) => (await readTakeoffVectorPages(source, { extract, decisions,
+      correspondences: new Map([["plan-fixture-1", new Map([[1, new Map([[pen, answer]])]])]]) }))[0];
+    const [network, none] = [await read("EF"), await read("autre")];
+    for (const outcome of [network, none]) expect(outcome.questions!.list.questions.map(({ ids }) => ids)).toEqual(asked);
+    expect([network, none].map((outcome) => [outcome.questions!.list.counted, outcome.dismissed])).toEqual([[{ [pen]: "EF" }, undefined], [{ [pen]: "autre" }, 1]]);
+    expect(none.record!.to_review).toBe(first.record!.to_review! - 1);
+    // What the classification answers is no question any more, whatever the member said of another pen.
+    const { decide } = fakeDecide(() => ({ value: "EU", margin: 0.9 }));
+    const decided = await read("autre", hook(decide));
+    expect(decided.questions!.list.questions.flatMap(({ ids }) => ids)).toEqual([pen]);
+  });
+
+  // A colour the legend gives to two networks: 500 pt labelled ECS, 200 pt no label names, on a sheet at one scale or beyond
+  // the only frame that has one. A member's word on these strokes moves no length towards the estimate: the ECS line was held
+  // back before the answer, and still is.
+  it.each([["a sheet at one scale", { at: 560, exploitable: true }], ["a frame that leaves them out", { at: 760, exploitable: false }]] as const)(
+    "holds back the line of a network whose shared colour a member alone settled, on %s", async (_, { at, exploitable }) => {
+      const red = [[70, 56, 110, 56], [70, 80, 110, 80], [100, 300, 600, 300], [100, at, 300, at]], blue = [[70, 104, 110, 104], ...Array.from({ length: 20 }, (_, row) => [100, 340 + 10 * row, 1100, 340 + 10 * row])];
+      const extraction: VectorPageExtraction = { ...page(1, 0, { scale: true }), groups: [{ layer: null, color: "#ff0000", width: 0.5, dash: null }, { layer: null, color: "#0000ff", width: 0.5, dash: null }],
+        points: Float32Array.from([...red, ...blue].flat()), paths: [...red, ...blue].map((_, path) => ({ group: path < red.length ? 0 : 1, start: 2 * path, count: 2, closed: false })),
+        texts: [...cartouche(), text("ECS", 40, 60), text("CS", 40, 84), text("EF", 40, 108), text("ECS - PER DN 16", 300, 296)] };
+      const { source, extract } = job([[extraction]]), pen = "c:#ff0000|w:0.5|d:", hash = sha256Hex(new Uint8Array(source.originalPdfSources![0].bytes));
+      const preparation = createEmptyTakeoffPreparation();
+      preparation.conventions.measurement_basis = "dimensioned";
+      preparation.sources = [takeoffPreparationSourceSchema.parse({ kind: "plan", document_id: "plan-fixture-1", document_name: "Plan fictif R+1.pdf", revision: null, source_version: "v1",
+        pages: [1], active: true, confirmed: true, content_hash: hash, drawing_view: { kind: "implantation" }, ...(exploitable ? { sheet_scales: { sha256: hash, pages: [{ page: 1, denominator: 50, basis: "confirmed" }] } }
+          : { view_scales: { sha256: hash, sheets: [{ page: 1, ...A3, zones: [{ ratio: 50, include: true, bounds: { x0: 0, x1: 1190, y0: 200, y1: 600 },
+            reference: { from: { x: 100, y: 300 }, to: { x: 600, y: 300 }, metres: 500 * 25.4 / 72 / 1000 * 50 } }] }] } }) })];
+      source.preparationSnapshot = { schema_version: 1, preparation_revision: 1, confirmed_at: new Date().toISOString(), confirmed_by: crypto.randomUUID(), preparation, readiness: evaluateTakeoffPreparation(preparation) };
+      const line = async (answer?: "ECS" | "CS" | "EF" | "autre") => {
+        const outcomes = await readTakeoffVectorPages(source, { extract, ...(answer && { correspondences: new Map([["plan-fixture-1", new Map([[1, new Map([[pen, answer]])]])]]) }) });
+        const { items, geometries } = buildTakeoffVectorPersistence(outcomes, [], { arrivalPolicy: true });
+        const held = (network: string, dn: number | null) => {
+          const at = geometries.findIndex(({ geometry }) => geometry.kind === "network" && geometry.network === network && geometry.dn === dn);
+          const { quantity_source, arrival_evidence } = items[at].metadata as { quantity_source: { exploitable: boolean }; arrival_evidence: boolean };
+          return { exploitable: quantity_source.exploitable, arrival: arrival_evidence };
+        };
+        // The other networks of the sheet are read whole.
+        if (answer !== "EF") expect(held("EF", null).exploitable).toBe(true);
+        return held("ECS", 16);
+      };
+      expect(await line()).toEqual({ exploitable, arrival: false });
+      for (const answer of ["ECS", "CS", "EF", "autre"] as const) expect([answer, await line(answer)]).toEqual([answer, { exploitable, arrival: false }]);
+    });
+
+  it("keeps the reading of a page whose questions could not be sorted, and asks nothing of an upload or a scan", async () => {
+    const { source, extract } = job([[page(1, 3, { scale: true })]]), errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failing = vi.spyOn(questionSheets, "readQuestions").mockImplementation(() => { throw new Error("unsorted"); });
+    const [outcome] = await readTakeoffVectorPages(source, { extract, correspondences: new Map([["plan-fixture-1", new Map([[1, new Map([["c:#1e00ff|w:0.01|d:", "autre"]])]])]]) });
+    expect(outcome.record).not.toBeNull();
+    expect(outcome.questions).toBeUndefined();
+    // What a member alone closed is still told: the lengths of the page wait for a person whatever became of its questions.
+    expect(outcome.dismissed).toBe(1);
+    expect(errors).toHaveBeenCalledWith("takeoff.vector.questions_failed", expect.objectContaining({ page: 1, message: "unsorted" }));
+    failing.mockRestore();
+    errors.mockRestore();
+    const uploaded = { ...source, originalPdfSources: source.originalPdfSources!.map((original) => ({ ...original, document: { kind: "job_upload" as const, job_id: "job-fixture" } })) };
+    expect((await readTakeoffVectorPages(uploaded, { extract }))[0].questions).toBeUndefined();
+    const scan = job([[page(1, 5, { raster: true })]]);
+    expect((await readTakeoffVectorPages(scan.source, { extract: scan.extract }))[0].questions).toBeUndefined();
   });
 
   it("asks nothing for a raster page", async () => {

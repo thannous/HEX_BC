@@ -19,11 +19,16 @@ export const userCorrespondenceCommandSchema = z.discriminatedUnion("action", [
     tolerance_pt: z.number().finite().min(0.5).max(24).optional(),
     group_id: groupId.optional(),
   }),
-  // Keeps it, once the server reads the same length as the one the member saw.
-  z.strictObject({ action: z.literal("save"), network, group_id: groupId, expected_length_m: z.number().finite().nonnegative().max(1_000_000) }),
+  // Keeps it, once the server reads the same length as the one the member saw. `dismissed`: the preview told them that a
+  // member said this pen is no pipe, a word this one replaces.
+  z.strictObject({ action: z.literal("save"), network, group_id: groupId, expected_length_m: z.number().finite().nonnegative().max(1_000_000),
+    dismissed: z.literal(true).optional() }),
   z.strictObject({ action: z.literal("remove"), id: z.uuid() }),
 ]);
 export type UserCorrespondenceCommand = z.infer<typeof userCorrespondenceCommandSchema>;
+
+/** What a preview says the pen was read as when a member said « Ce n'est pas du tuyau » of it. */
+export const DISMISSED_PEN = "pas du tuyau";
 
 const finite = z.number().finite();
 export const userCorrespondencePenSchema = z.strictObject({
