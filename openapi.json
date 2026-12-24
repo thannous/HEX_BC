@@ -36191,7 +36191,7 @@
           {
             "name": "requestId",
             "in": "query",
-            "description": "Demande à afficher (vue request), par exemple depuis le courriel de fin.",
+            "description": "Demande à afficher (vue request), par exemple depuis l'avis de fin.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/GetTakeoffActivityCenterRequestsRequestIdParameter"

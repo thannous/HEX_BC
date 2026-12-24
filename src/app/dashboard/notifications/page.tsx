@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { RegisterCard } from "@/components/ui/register-card";
+import { areNoticeEmailsEnabled } from "@/lib/email/notice-email";
 import { ASSEMBLIES_AWAITING_REVIEW_HREF, assemblyReviewWords } from "@/lib/estimates/assembly-review";
 import { countAssembliesAwaitingReview } from "@/lib/estimates/assembly-review-server";
 import { listTakeoffCompletionNotifications } from "@/lib/takeoff/completion-notifications";
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { markTakeoffCompletionRead } from "./actions";
 import styles from "./notifications.module.css";
 
+// What became of the notice's e-mail. Said only while the notices leave by e-mail: otherwise nobody waits for one.
 const deliveryLabels: Partial<Record<string, string>> = {
   unavailable: "Livraison indisponible",
   unknown: "Livraison à vérifier",
@@ -47,6 +49,7 @@ export default async function NotificationsPage({
     listTakeoffCompletionNotifications(page), countAssembliesAwaitingReview(),
   ]);
   const linkClassName = buttonVariants({ variant: "outline", size: "sm" });
+  const emailsEnabled = areNoticeEmailsEnabled(process.env);
   const awaitingWords = assemblyReviewWords(awaitingReview);
 
   return (
@@ -85,7 +88,7 @@ export default async function NotificationsPage({
               ? takeoffRequestNoticeHref(notice.project_id, notice.request_id, notice.readsList) : null;
             // A cached activity page may still show the job as pending.
             const NoticeLink = !reviewHref && activityHref ? "a" : Link;
-            const deliveryLabel = deliveryLabels[notice.delivery_state];
+            const deliveryLabel = emailsEnabled ? deliveryLabels[notice.delivery_state] : undefined;
             const pending = notice.pendingControls ?? 0;
             const { Icon, color } = noticeIcons[pending > 0 ? "partial" : notice.outcome === "success" && deliveryLabel ? "delivery" : notice.outcome];
             return (
