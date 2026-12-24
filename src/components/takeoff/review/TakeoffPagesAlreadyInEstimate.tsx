@@ -5,8 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { userErrorMessage } from "@/lib/http/user-error-message";
-import { launchDocumentsOf, type PageDocumentSource } from "@/lib/takeoff/page-contributions";
-import { fetchLaunchPageContributions, fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
+import { fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
 import type { TakeoffPageContributionsResponse } from "@/lib/takeoff/page-contributions-contracts";
 import { TAKEOFF_PAGE_KEEP_BOTH_REASON_LABELS } from "@/lib/takeoff/page-replacement-contracts";
 import { cn } from "@/lib/utils";
@@ -181,34 +180,6 @@ export function TakeoffPagesAlreadyInEstimateBanner({ read, items, applied, jobH
         </p>
       ) : null}
       <NotCompared count={shown.unidentified} />
-    </Frame>
-  );
-}
-
-/** The launch: the plans and pages about to be read that the target version already holds. */
-export function TakeoffLaunchPagesNotice({ versionId, sources }: Readonly<{
-  versionId: string | null;
-  sources: ReadonlyArray<PageDocumentSource & { document_name: string; pages: readonly number[] }>;
-}>) {
-  const documents = useMemo(() => launchDocumentsOf(sources), [sources]);
-  const key = versionId && documents.length ? JSON.stringify([versionId, documents]) : null;
-  const [read, setRead] = useState<Read & { key: string | null }>({ key: null, data: null, error: null });
-  useEffect(() => {
-    if (!key) return;
-    const [estimateVersionId, launchDocuments] = JSON.parse(key) as [string, typeof documents];
-    const controller = new AbortController();
-    void fetchLaunchPageContributions({ estimate_version_id: estimateVersionId, documents: launchDocuments }, { signal: controller.signal }).then(
-      (data) => setRead({ key, data, error: null }),
-      (error: unknown) => { if (!controller.signal.aborted) setRead({ key, data: null, error: userErrorMessage(error, "Vérification indisponible.") }); });
-    return () => controller.abort();
-  }, [key]);
-  if (!key || read.key !== key) return null;
-  if (read.error) return <p className="text-xs text-muted-foreground">Vérification des pages déjà au devis indisponible.</p>;
-  if (!read.data || read.data.pages.length === 0) return null;
-  return (
-    <Frame>
-      <PageRows data={read.data} pages={read.data.pages} />
-      <p className="text-foreground-secondary">Vous pouvez lancer ce métré. Sans votre choix à l’envoi, une page n’entre qu’une fois au devis.</p>
     </Frame>
   );
 }

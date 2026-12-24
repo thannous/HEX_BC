@@ -21,7 +21,9 @@ import type { QuestionsBlocker } from "./useReviewQuestions";
 // answered and what the sorting set aside. No answer is ever preselected, set apart or focused: the member alone knows the plan.
 // How many sheets an entry is drawn on is said once, where they are turned (« Page 3 · 2 sur 6 »).
 
-const NOT_PIPE = "Ce n’est pas du tuyau";
+const NOT_COUNTED = "Ne pas compter";
+/** What the plan says nobody has to lay, first of what is set aside. */
+const EXISTING = "Existant ou hors lot";
 const BLOCKED: Record<QuestionsBlocker, string> = {
   room: "Terminez ou annulez la pièce en cours pour voir ces traits.",
   trace: "Terminez ou annulez le tracé en cours pour voir ces traits.",
@@ -42,7 +44,7 @@ const ROWS = 200;
 const ANSWER = "hover:border-border hover:bg-surface hover:text-foreground-secondary";
 
 const sheets = (count: number) => pluralCount(count, "feuille");
-const answerWord = (answer: ReviewAnswerCommand["answer"]) => answer === null ? "réponse annulée" : answer === "autre" ? "pas du tuyau" : answer;
+const answerWord = (answer: ReviewAnswerCommand["answer"]) => answer === null ? "réponse annulée" : answer === "autre" ? "non compté" : answer;
 const capital = (words: string) => words.charAt(0).toLocaleUpperCase("fr") + words.slice(1);
 
 /** How the pen draws: its colours, its width and its dashes. */
@@ -184,9 +186,13 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
   const here = at >= 0 ? pages[at] : null, out = pages.filter((page) => spared.has(page));
   const step = (by: 1 | -1) => turnTo?.(pages[at < 0 ? (by === 1 ? 0 : pages.length - 1) : (at + by + pages.length) % pages.length]);
   const numberOf = (page: string) => view.sheets.find(({ id }) => id === page)?.page;
-  const choices = entry && entry.kind !== "answered" ? entry.choices : [];
-  const offered: readonly string[] = entry?.kind === "answered" ? [entry.answer] : choices;
-  const elsewhere = sending?.answer != null && sending.answer !== "autre" && !choices.some((code) => code === sending.answer);
+  // Where the plan names the network of strokes it does not say to lay, the member only says whether they count.
+  const count = entry && entry.kind !== "answered" ? entry.named : undefined;
+  const choices = entry && entry.kind !== "answered" && !count ? entry.choices : [];
+  // A question that only asks whether the strokes count is as tall as the others.
+  const full = can && (choices.length > 0 || (count !== undefined && entry?.kind === "question"));
+  const offered: readonly string[] = entry?.kind === "answered" ? [entry.answer] : count ? [count] : choices;
+  const elsewhere = sending?.answer != null && sending.answer !== "autre" && sending.answer !== count && !choices.some((code) => code === sending.answer);
   const entries = questionEntries(view), tabbed = (tab: QuestionEntry["kind"]) => entries.filter(({ kind }) => kind === tab);
   const wanted = (turnedTo && turnedTo.entry === entry?.id ? turnedTo.tab : null) ?? entry?.kind;
   const tab = TABS.find(([kind]) => kind === wanted && tabbed(kind).length > 0)?.[0] ?? TABS.find(([kind]) => tabbed(kind).length > 0)?.[0] ?? "question";
@@ -195,17 +201,17 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
     <ul className="flex flex-col">
       {list.map((candidate) => {
         const current = candidate.id === entry?.id, name = nameOf(candidate.pen), lost = failed(candidate);
-        const says = candidate.kind === "answered" ? answerWord(candidate.answer) : null;
+        const says = candidate.kind === "answered" ? answerWord(candidate.answer) : null, why = candidate.kind === "aside" && candidate.existing ? capital(candidate.reason) : null;
         return (
           <li key={candidate.id}>
             <Button variant="ghost" size="lg" aria-current={current || undefined} title={candidate.pen.layer ?? undefined}
-              aria-label={[name, says, lost ? "réponse non enregistrée" : null].filter(Boolean).join(", ")} onClick={() => choose(candidate)} disabled={busy}
+              aria-label={[name, says, why, lost ? "réponse non enregistrée" : null].filter(Boolean).join(", ")} onClick={() => choose(candidate)} disabled={busy}
               className={cn("relative h-auto min-h-9 w-full justify-start gap-2 rounded-none border-0 px-4 text-sm font-normal text-foreground pointer-coarse:min-h-11 hover:bg-muted/50",
                 current && "bg-muted font-semibold before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-foreground hover:bg-muted")}>
               <PenSample pen={candidate.pen} className="h-5! w-10!" />
               <span className="min-w-0 flex-1 truncate text-start">{name}</span>
               {lost ? <StateSign kind="blocking" /> : null}
-              {says ? <span className="shrink-0 font-semibold">{says}</span> : null}
+              {says ? <span className="shrink-0 font-semibold">{says}</span> : why ? <span className="shrink-0 text-xs text-muted-foreground">{why}</span> : null}
             </Button>
           </li>
         );
@@ -237,12 +243,18 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
           ))}
         </div>
       ) : null}
+      {count ? <div className="flex gap-2">
+        <Button variant="outline" size="xl" className={cn("h-14 min-w-0 flex-1 px-2", ANSWER)} disabled={busy || !ready} loading={sending?.answer === count}
+          title={NETWORKS[count].label} onClick={() => answer(count)}>Compter en {count}</Button>
+        {entry.kind === "question" ? <Button variant="outline" size="xl" className={cn("h-14 min-w-0 flex-1 px-2", ANSWER)} disabled={busy || !ready}
+          loading={sending?.answer === "autre"} onClick={() => answer("autre")}>{NOT_COUNTED}</Button> : null}
+      </div> : null}
       <div className="flex flex-wrap gap-2">
-        <Button ref={others} variant="outline" size="lg" className={cn("h-11 flex-1 px-2 text-sm", ANSWER)} disabled={busy || !ready} loading={elsewhere}
+        <Button ref={others} variant="outline" size="lg" className={cn("h-11 min-w-fit flex-1 px-2 pointer-coarse:min-w-fit text-sm", ANSWER)} disabled={busy || !ready} loading={elsewhere}
           onClick={() => setPicking(entry.id)}>{offered.some((code) => code !== "autre") ? "Autre réseau" : "Choisir un réseau"}</Button>
-        {entry.kind === "question" || (entry.kind === "answered" && entry.answer !== "autre") ? <Button variant="outline" size="lg" className={cn("h-11 flex-1 px-2 text-sm", ANSWER)}
-          disabled={busy || !ready} loading={sending?.answer === "autre"} onClick={() => answer("autre")}>{NOT_PIPE}</Button> : null}
-        {entry.kind === "answered" ? <Button variant="outline" size="lg" className="h-11 flex-1 px-2 text-sm" disabled={busy || !ready} loading={sending?.answer === null}
+        {(entry.kind === "question" && !count) || (entry.kind === "answered" && entry.answer !== "autre") ? <Button variant="outline" size="lg" className={cn("h-11 min-w-fit flex-1 px-2 pointer-coarse:min-w-fit text-sm", ANSWER)}
+          disabled={busy || !ready} loading={sending?.answer === "autre"} onClick={() => answer("autre")}>{NOT_COUNTED}</Button> : null}
+        {entry.kind === "answered" ? <Button variant="outline" size="lg" className="h-11 min-w-fit flex-1 px-2 pointer-coarse:min-w-fit text-sm" disabled={busy || !ready} loading={sending?.answer === null}
           onClick={() => answer(null)}>Annuler la réponse</Button> : null}
       </div>
     </div>
@@ -251,9 +263,9 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
   return (
     // The height of a full question is kept from one to the next, so that neither the plan nor the list jumps. An answer given
     // is shorter: no hole is left in it.
-    <div data-review-questions="" className={cn("flex min-h-0 flex-auto flex-col @max-xl:overflow-y-auto @xl:grid", picks ? null : "@xl:grid-cols-[minmax(0,1fr)_18rem]", entry && view.can_answer && "@3xl:min-h-45", can && choices.length > 0 && "@xl:min-h-81")}>
+    <div data-review-questions="" className={cn("flex min-h-0 flex-auto flex-col @max-xl:overflow-y-auto @xl:grid", picks ? null : "@xl:grid-cols-[minmax(0,1fr)_18rem]", entry && view.can_answer && "@3xl:min-h-45", full && "@xl:min-h-81")}>
       <p role="status" className="sr-only">{kept ? `${capital(answerWord(kept.answer))}, enregistré pour ${sheets(kept.targets.length)}.` : answered > 0 ? "Réponse annulée." : ""}</p>
-      <section aria-labelledby={named} className={cn("flex min-w-0 shrink-0 flex-col p-4 @xl:relative @xl:min-h-0 @xl:overflow-y-auto", can && choices.length > 0 && "@max-xl:min-h-81", picks && "@max-xl:shrink")}
+      <section aria-labelledby={named} className={cn("flex min-w-0 shrink-0 flex-col p-4 @xl:relative @xl:min-h-0 @xl:overflow-y-auto", full && "@max-xl:min-h-81", picks && "@max-xl:shrink")}
         onKeyDown={picks ? (event) => {
           if (event.key !== "Escape" || event.defaultPrevented) return;
           event.preventDefault();
@@ -268,8 +280,8 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex items-start gap-2">
               <h3 id={named} ref={heading} tabIndex={-1} className="m-0 flex min-w-0 flex-1 scroll-mt-4 flex-col gap-1 text-md font-semibold outline-none">
-                <span>{picks ? "Autre réseau" : entry.kind === "question" ? "Quel est ce réseau ?" : entry.kind === "aside" ? "Tracé écarté"
-                  : entry.answer === "autre" ? NOT_PIPE : `${entry.answer} — ${NETWORKS[entry.answer].label}`}</span>{" "}
+                <span>{picks ? "Autre réseau" : entry.kind === "question" ? count ? "Ce réseau est-il à compter ?" : "Quel est ce réseau ?"
+                  : entry.kind === "aside" ? entry.existing ? EXISTING : "Tracé écarté" : entry.answer === "autre" ? "Non compté" : `${entry.answer} — ${NETWORKS[entry.answer].label}`}</span>{" "}
                 <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 text-sm font-normal text-foreground">
                   <PenSample pen={entry.pen} className="h-6! w-14!" />{nameOf(entry.pen)}{" "}
                   {picks ? <span className="text-muted-foreground">{scopeWords}</span> : entry.pen.layer ? <span className="min-w-0 truncate text-xs text-muted-foreground" title={entry.pen.layer}>calque {entry.pen.layer}</span> : null}
@@ -286,10 +298,9 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
                   <span className="min-w-24 text-center text-sm tabular-nums" aria-live="polite">{here ? `Page ${numberOf(here)} · ${at + 1} sur ${pages.length}` : "Autre feuille"}</span>
                   <Button variant="ghost" size="icon-lg" className="size-11" aria-label="Feuille suivante" disabled={!turnTo} onClick={() => step(1)}><ChevronRight /></Button>
                   {can && entry.kind !== "answered" ? <Button variant="outline" size="lg" aria-pressed={here !== null && spared.has(here)}
-                    aria-label={here && spared.has(here) ? "Feuille exclue" : "Exclure cette feuille"} title={here && spared.has(here) ? "Feuille exclue" : "Exclure cette feuille"}
-                    className="ml-auto h-11 px-4 text-sm aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
+                    className="ml-auto h-11 px-2 text-sm aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
                     disabled={busy || !here || (!spared.has(here) && out.length === pages.length - 1)} onClick={() => here && spare(here)}>
-                    {here && spared.has(here) ? "Exclue" : "Exclure"}</Button> : null}
+                    {here && spared.has(here) ? "Feuille exclue" : "Exclure cette feuille"}</Button> : null}
                 </div>
               ) : null}
               <div className="flex flex-col gap-1 text-sm text-foreground-secondary empty:hidden">
@@ -297,7 +308,7 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
                   : strokes.state === "loading" && !ready ? <p className="m-0 flex items-center gap-2 text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />Chargement des traits…</p>
                     : <>
                       {signs.map((sentence) => <p key={sentence} className="m-0">{sentence}</p>)}
-                      {entry.kind === "aside" ? <p className="m-0">{capital(entry.reason)}</p> : null}
+                      {entry.kind === "aside" && !entry.existing ? <p className="m-0">{capital(entry.reason)}</p> : null}
                       {strokes.state === "missing" ? <p className="m-0 flex items-center gap-2">{STROKES_MISSING[strokes.what]}
                         {strokes.what === "unread" ? <Button variant="outline" className="h-11" onClick={strokes.retry}>Réessayer</Button> : null}</p> : null}
                     </>}
@@ -319,8 +330,8 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
             {tab === "answered" && left && entry ? <div className="flex items-center gap-2 border-b border-border-subtle px-4 py-2">
               <p className="m-0 min-w-0 flex-1 text-xs text-foreground-secondary">{left.words}</p><Go to={left} />
             </div> : null}
-            {tab === "aside" ? [...new Set(view.aside.map(({ reason }) => reason))].map((reason) => {
-              const group = tabbed("aside").filter((candidate) => candidate.kind === "aside" && candidate.reason === reason && (!listed || listed.has(candidate.id)));
+            {tab === "aside" ? [...new Set([...(view.aside.some(({ existing }) => existing) ? [EXISTING] : []), ...view.aside.flatMap(({ existing, reason }) => existing ? [] : reason)])].map((reason) => {
+              const group = tabbed("aside").filter((candidate) => candidate.kind === "aside" && (candidate.existing ? EXISTING : candidate.reason) === reason && (!listed || listed.has(candidate.id)));
               return group.length > 0 ? <section key={reason} aria-label={capital(reason)}>
                 <h4 className="m-0 px-4 pt-2 pb-1 text-xs font-medium text-muted-foreground">{capital(reason)}</h4>
                 {rows(group)}

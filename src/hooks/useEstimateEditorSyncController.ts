@@ -10,6 +10,7 @@ import {
 import { useAutoSaveNavigationGuard } from "@/hooks/useAutoSaveNavigationGuard";
 import { useDraftLock } from "@/hooks/useDraftLock";
 import { useEstimateBatchRecovery } from "@/hooks/useEstimateBatchRecovery";
+import { takeHistoryPlace } from "@/hooks/useEstimateEditorHistoryController";
 import { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
 import { EstimateEditorSaveSession } from "@/lib/estimates/editor-save-session";
 import { saveEstimateEditorLines, type EstimateLineSaveReceipt } from "@/lib/estimates/editor-line-save";
@@ -707,6 +708,7 @@ export function useEstimateEditorSyncController({
     }
 
     const capture = document.captureSave();
+    const savePlace = takeHistoryPlace();
     pendingBufferedUpdateCountRef.current = 0;
 
     const saveSession = saveSessionRef.current;
@@ -755,7 +757,7 @@ export function useEstimateEditorSyncController({
         setRestorableDraft(null);
         reportNotice(null);
       }
-      if (receipt.linesCommitted) clearHistory();
+      if (receipt.linesCommitted) clearHistory(savePlace);
       return "saved";
     } catch (error) {
       if (!isCurrentFlush()) {
@@ -786,7 +788,7 @@ export function useEstimateEditorSyncController({
             ...(confirmedReceipt.version.content_revision === undefined ? {} : { contentRevision: confirmedReceipt.version.content_revision }) });
         });
         updateHasPendingTotalsSave(Boolean(versionTotalsPatch));
-        clearHistory();
+        clearHistory(savePlace);
       } else {
         document.rejectSave(capture);
         pendingBufferedUpdateCountRef.current += bufferedEntries.length;

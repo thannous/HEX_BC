@@ -322,7 +322,7 @@ describe("legend stroke patterns and project scope (TI-754, TI-756)", () => {
 });
 
 describe("legend evidence from text fragments and parallel ink", () => {
-  it.each(["À déposer", "Eau froide à conserver", "Eau froide existante"])("holds a code-first style declared %s", (status) => {
+  it.each(["À déposer", "Eau froide à conserver", "Eau froide existante", "À démolir", "Eau froide abandonnée", "Eau froide hors projet", "Hors lot"])("holds a code-first style declared %s", (status) => {
     const tint = "#8080ff";
     const row = codeFirst("EF", status, 1, tint);
     if (status.endsWith("existante")) {

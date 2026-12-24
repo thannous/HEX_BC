@@ -858,7 +858,7 @@ describe("readDossierChangeSinceAnalysis", () => {
 
 // The gestures: the brief's confirmation records who pays, on this Mac, or why nobody does; a take-over and a relaunch.
 const NOTICE = "a".repeat(64);
-function gesture(input: { launchActive?: boolean; reply?: Record<string, unknown>; outcome?: string; replayed?: Record<string, unknown>;
+function gesture(input: { reply?: Record<string, unknown>; outcome?: string; replayed?: Record<string, unknown>;
   mayPay?: boolean; action?: string; perPlan?: boolean; staleBrief?: { foundPlans: unknown[]; hint?: string };
   crossed?: { code: string; times: number } } = {}) {
   const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
@@ -870,7 +870,6 @@ function gesture(input: { launchActive?: boolean; reply?: Record<string, unknown
   };
   const row = { request_id: REQUEST, state: "evaluating", reason_code: null, payer_id: PAYER, ...input.reply };
   const fake = createSupabaseFake({ rpc: {
-    takeoff_launch_is_active: () => ({ data: input.launchActive !== false, error: null }),
     takeoff_item_list_order_is_active: () => ({ data: false, error: null }),
     // The one payer rule (the database's): the member of `member()` may pay unless a reader.
     takeoff_payer_may_launch: (args) => ({ data: (args as { p_user_id: string }).p_user_id === PAYER && input.mayPay !== false, error: null }),

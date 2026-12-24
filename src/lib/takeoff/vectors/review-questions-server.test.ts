@@ -168,6 +168,20 @@ describe("readReviewQuestions", () => {
     expect(JSON.stringify(questions[0])).not.toMatch(/proposal|"network"/);
   });
 
+  it("says which network the plan names for what it says is there already, set aside or asked, and takes the answer", async () => {
+    const layer = (name: string, y: number): Drawn => ({ color: "#a05000", layer: name, lines: [[100, y, 700, y]] });
+    pages = [page(1, sorted([{ ...layer("EF", 100), color: "#0060c0" }, layer("EU HORS PROJET", 200), layer("EU BATIMENT EXISTANT", 300), layer("EXISTANT", 400)]))];
+    const view = await readReviewQuestions(JOB), pen = (name: string) => expect.objectContaining({ layer: name });
+    expect(view.questions).toMatchObject([{ pen: pen("EU BATIMENT EXISTANT"), named: "EU", evidence: [{ text: "Le nom du calque ne dit pas clairement si ce réseau est à poser" }] }]);
+    expect(view.aside).toHaveLength(2);
+    expect(view.aside).toEqual(expect.arrayContaining([expect.objectContaining({ pen: pen("EU HORS PROJET"), reason: "dit par le calque", existing: true, named: "EU", answerable: true }),
+      expect.objectContaining({ pen: pen("EXISTANT"), reason: "dit par le calque", existing: true })]));
+    expect(view.aside.find((one) => one.pen.layer === "EXISTANT")).not.toHaveProperty("named");
+    const rpc = command();
+    await answerReviewQuestion(JOB, { answer: "EU", seen: null, targets: on([1], "oc:L1") });
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
   it("completes to three with what the same document reads, on any of its sheets, then with the most common networks", async () => {
     const named = (code: string, y: number): Drawn => ({ color: "#2060a0", layer: `LOT_${code}`, lines: [[100, y, 700, y]] });
     pages = [page(1, pipeSheet(1)), page(2, sorted([named("EP", 500), named("GAZ", 480), PIPE])),

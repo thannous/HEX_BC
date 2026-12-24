@@ -4,7 +4,7 @@ import { aiCeiling, usdCentsForEuros, type CeilingSource } from "@/lib/ai/reques
 import { createHash } from "node:crypto";
 
 import type { AiBillingSource } from "@/lib/ai/access/contracts";
-import { getChatGptHostId, type ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
+import { getChatGptHostId } from "@/lib/ai/chatgpt-local-store";
 import { readAiRequestDefaultSource, readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { getTakeoffLevelCProcessingConfigForTenant } from "@/lib/takeoff/feature-flags";
@@ -124,14 +124,4 @@ export async function sealTakeoffApiMandate(scope: TakeoffPaymentScope, { id, ma
     p_id: id, p_tenant_id: scope.tenantId, p_project_id: scope.projectId, p_payer_id: scope.userId, p_settings: mandate,
   });
   if (error) throw takeoffPaymentError("Impossible d’enregistrer le mandat de paiement du métré.");
-}
-
-export async function assertTakeoffPaymentMatches(owner: ChatGptOwner, projectId: string,
-  snapshot: unknown, choice?: TakeoffPaymentChoice) {
-  if (!choice) return;
-  const { selection } = await resolveTakeoffPayment({ ...owner, projectId }, choice, createServiceRoleClient());
-  const pinned = (snapshot as { execution_selection?: TakeoffExecutionSelection } | null)?.execution_selection;
-  if (!pinned || takeoffSelectionFingerprint(pinned) !== takeoffSelectionFingerprint(selection)) {
-    throw takeoffPaymentSettingsChanged("Confirmez de nouveau la préparation avec les réglages de paiement que vous avez choisis.");
-  }
 }

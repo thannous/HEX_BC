@@ -39325,7 +39325,7 @@
           "Takeoff"
         ],
         "summary": "Répondre à une question sur les tracés",
-        "description": "Associe des tracés à un réseau, ou dit que ce n’est pas du tuyau, sur toutes les feuilles nommées ou sur aucune. Sans réponse (null), rouvre la question. La réponse sert à la prochaine analyse et ne change aucune quantité.",
+        "description": "Associe des tracés à un réseau, ou dit de ne pas les compter, sur toutes les feuilles nommées ou sur aucune. Sans réponse (null), rouvre la question. La réponse sert à la prochaine analyse et ne change aucune quantité.",
         "parameters": [
           {
             "name": "jobId",
@@ -42156,108 +42156,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiFailureResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/takeoff/page-contributions": {
-      "post": {
-        "tags": [
-          "Takeoff"
-        ],
-        "summary": "Pages des plans d'un lancement deja au devis",
-        "description": "Lecture seule (TI-682), avant un lancement : les pages des plans choisis que la version cible porte deja par un metre, avec ce metre et son nombre de lignes. N'ecrit rien.",
-        "requestBody": {
-          "description": "Version cible et plans actifs du lancement (identifiant de fichier, empreinte, reference du plan, nom, pages choisies).",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TakeoffLaunchPageContributionsRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Pages deja au devis.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiTakeoffPageContributionsResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Requete invalide ou payload non conforme.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentification requise.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Acces interdit.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Job takeoff introuvable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflit metier ou de concurrence.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation metier echouee.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Erreur interne serveur.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
                 }
               }
             }
@@ -172125,6 +172023,43 @@
                         ]
                       }
                     },
+                    "named": {
+                      "type": "string",
+                      "enum": [
+                        "EF",
+                        "EFA",
+                        "ECS",
+                        "RECS",
+                        "EU",
+                        "EV",
+                        "EUV",
+                        "EUG",
+                        "EUH",
+                        "EUR",
+                        "EP",
+                        "CS",
+                        "COND",
+                        "VP",
+                        "GAZ",
+                        "RIA",
+                        "SPK",
+                        "CHW",
+                        "CHW-S",
+                        "CHW-R",
+                        "HW",
+                        "HW-S",
+                        "HW-R",
+                        "GLY",
+                        "GLY-S",
+                        "GLY-R",
+                        "HRC",
+                        "HRC-S",
+                        "HRC-R",
+                        "CW",
+                        "CW-S",
+                        "CW-R"
+                      ]
+                    },
                     "shared": {
                       "type": "boolean"
                     }
@@ -172379,6 +172314,47 @@
                           "CW-R"
                         ]
                       }
+                    },
+                    "named": {
+                      "type": "string",
+                      "enum": [
+                        "EF",
+                        "EFA",
+                        "ECS",
+                        "RECS",
+                        "EU",
+                        "EV",
+                        "EUV",
+                        "EUG",
+                        "EUH",
+                        "EUR",
+                        "EP",
+                        "CS",
+                        "COND",
+                        "VP",
+                        "GAZ",
+                        "RIA",
+                        "SPK",
+                        "CHW",
+                        "CHW-S",
+                        "CHW-R",
+                        "HW",
+                        "HW-S",
+                        "HW-R",
+                        "GLY",
+                        "GLY-S",
+                        "GLY-R",
+                        "HRC",
+                        "HRC-S",
+                        "HRC-R",
+                        "CW",
+                        "CW-S",
+                        "CW-R"
+                      ]
+                    },
+                    "existing": {
+                      "type": "boolean",
+                      "const": true
                     }
                   },
                   "required": [
@@ -182467,6 +182443,9 @@
                   "added_m": {
                     "type": "number"
                   },
+                  "background_m": {
+                    "type": "number"
+                  },
                   "scale_denominator": {
                     "type": "number"
                   },
@@ -185133,87 +185112,6 @@
         "required": [
           "ok",
           "data"
-        ],
-        "additionalProperties": false
-      },
-      "TakeoffLaunchPageContributionsRequest": {
-        "type": "object",
-        "properties": {
-          "estimate_version_id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "documents": {
-            "minItems": 1,
-            "maxItems": 500,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "plan_file_id": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "content_hash": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "logical_document_id": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "maxLength": 4000
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "file_name": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 4000
-                },
-                "pages": {
-                  "maxItems": 2000,
-                  "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
-                  }
-                }
-              },
-              "required": [
-                "plan_file_id",
-                "content_hash",
-                "logical_document_id",
-                "file_name",
-                "pages"
-              ],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": [
-          "estimate_version_id",
-          "documents"
         ],
         "additionalProperties": false
       },

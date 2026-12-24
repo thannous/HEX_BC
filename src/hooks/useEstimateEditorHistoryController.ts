@@ -9,8 +9,17 @@ const HISTORY_STACK_LIMIT = 50;
 /** Nothing can be edited meanwhile: past this, the page is given back rather than kept waiting. */
 const GESTURE_WAIT_MS = 10_000;
 
+let lastPlace = 0;
+/**
+ * The place in the history of a gesture that takes what it will remember now: the server answers later, and a cell typed
+ * meanwhile gives its command first. Undone in this order, each command finds the rows as it left them.
+ */
+export const takeHistoryPlace = () => (lastPlace += 1);
+
 export type EstimateEditorHistoryCommand = {
   label?: string;
+  /** From `takeHistoryPlace`; without one, the command comes last. */
+  place?: number;
   undo: (context?: EstimateEditorHistoryCommandContext) => Promise<void | boolean | "obsolete">;
   redo: (context?: EstimateEditorHistoryCommandContext) => Promise<void | boolean>;
 };
@@ -59,7 +68,7 @@ export function useEstimateEditorHistoryController({
   const hasPendingScopeClearRef = useRef(false);
   const hasReportedCommandErrorRef = useRef(false);
   /** From the request to its end, the wait included; the history itself is only held while it executes. */
-  const isRequestedRef = useRef(false);
+  const requestRef = useRef<object | null>(null);
   /** Each gesture still running, with the number of commands there were when it began. */
   const gesturesRef = useRef(new Map<Promise<unknown>, number>());
   const commandCountRef = useRef(0);
@@ -78,6 +87,8 @@ export function useEstimateEditorHistoryController({
       activeScopeTokenRef.current = scopeToken;
       hasPendingScopeClearRef.current = true;
       gesturesRef.current.clear();
+      // A request still waiting for a gesture of the previous scope will undo nothing: it holds nothing here.
+      if (!isExecutingRef.current) requestRef.current = null;
       recoveryRef.current = null;
       setRecovery(null);
       setOperation(null);
@@ -126,7 +137,7 @@ export function useEstimateEditorHistoryController({
       };
       setNotice(null);
       commandCountRef.current += 1;
-      push({ ...command, undo: () => run("undo"), redo: async () => (await run("redo")) !== false });
+      push({ ...command, place: command.place ?? takeHistoryPlace(), undo: () => run("undo"), redo: async () => (await run("redo")) !== false });
     },
     [push, reportError, restoredIds, scopeToken]
   );
@@ -146,7 +157,7 @@ export function useEstimateEditorHistoryController({
    * A gesture gives its command once the server has answered: only then is the last one known. False when there is
    * nothing to undo or redo: the gesture was refused, gives no command, or is still unanswered.
    */
-  const waitForGestures = useCallback(async () => {
+  const waitForGestures = useCallback(async (direction: "undo" | "redo") => {
     if (gesturesRef.current.size === 0) return true;
     const commandCount = Math.min(...gesturesRef.current.values());
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -162,17 +173,22 @@ export function useEstimateEditorHistoryController({
     } finally {
       clearTimeout(timer);
     }
-    return commandCountRef.current !== commandCount;
+    if (commandCountRef.current !== commandCount) return true;
+    if (activeScopeTokenRef.current === scopeToken) {
+      setNotice(`Rien n'a été ${direction === "undo" ? "annulé" : "rétabli"} : la dernière modification a été refusée ou ne s'annule pas.`);
+    }
+    return false;
   }, [reportError, scopeToken]);
 
   const runHistory = useCallback(async (direction: "undo" | "redo") => {
-    if (activeScopeTokenRef.current !== scopeToken || isRequestedRef.current) return;
-    isRequestedRef.current = true;
+    if (activeScopeTokenRef.current !== scopeToken || requestRef.current) return;
+    const request = {};
+    requestRef.current = request;
     hasReportedCommandErrorRef.current = false;
     setOperation(direction);
     setNotice(null);
     try {
-      if (!(await waitForGestures()) || activeScopeTokenRef.current !== scopeToken) return;
+      if (!(await waitForGestures(direction)) || activeScopeTokenRef.current !== scopeToken) return;
       isExecutingRef.current = true;
       const applied = await (direction === "undo" ? executeUndo() : executeRedo());
       if (!applied && activeScopeTokenRef.current === scopeToken && !hasReportedCommandErrorRef.current) {
@@ -180,8 +196,10 @@ export function useEstimateEditorHistoryController({
           ? "Impossible d'annuler la dernière action." : "Impossible de retablir la dernière action.");
       }
     } finally {
-      isRequestedRef.current = false;
-      isExecutingRef.current = false;
+      if (requestRef.current === request) {
+        requestRef.current = null;
+        isExecutingRef.current = false;
+      }
       if (activeScopeTokenRef.current === scopeToken) setOperation(null);
     }
   }, [executeRedo, executeUndo, reportError, scopeToken, waitForGestures]);
@@ -196,11 +214,12 @@ export function useEstimateEditorHistoryController({
     await runHistory("redo");
   }, [canRedo, runHistory]);
 
-  const clearHistory = useCallback(() => {
+  /** All of it, or only what came before a save was sent: a cell typed since is not in it. */
+  const clearHistory = useCallback((upToPlace?: number) => {
     // A save acknowledgement confirms its values, not the remaining order.
     // Keep the recovery command and its acknowledged UUIDs until undo completes.
     if (isExecutingRef.current || recoveryRef.current) return;
-    clear();
+    clear(upToPlace);
     recoveryRef.current = null;
     setRecovery(null);
     setNotice(null);

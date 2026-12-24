@@ -22,7 +22,7 @@ import { surfaceDeductionCommandSchema, surfaceDeductionResponseSchema } from "@
 import { saveCalibrationCheckInputSchema, saveCalibrationCheckResultSchema } from "@/lib/takeoff/vectors/calibration-check";
 import { pageSurfaceBasisResultSchema, savePageSurfaceBasisSchema } from "@/lib/takeoff/page-surface-basis";
 import { takeoffVectorReadingResponseSchema } from "@/lib/takeoff/vectors/read-contracts";
-import { takeoffLaunchPageContributionsRequestSchema, takeoffPageContributionsResponseSchema } from "@/lib/takeoff/page-contributions-contracts";
+import { takeoffPageContributionsResponseSchema } from "@/lib/takeoff/page-contributions-contracts";
 import { takeoffPageReplacementRequestSchema, takeoffPageReplacementResponseSchema } from "@/lib/takeoff/page-replacement-contracts";
 import { takeoffSendDuplicatesRequestSchema, takeoffSendDuplicatesResponseSchema, takeoffSendPreviewRequestSchema, takeoffSendPreviewResponseSchema, takeoffSendRequestSchema, takeoffSendResponseSchema } from "@/lib/takeoff/send-contracts";
 import {
@@ -1922,11 +1922,6 @@ const takeoffPageReplacementBody = jsonBody({
   description: "Strategie, section cible et ajustements de mapping de l'assistant d'application.",
   schema: takeoffPageReplacementRequestSchema,
 });
-const takeoffLaunchPageContributionsBody = jsonBody({
-  name: "TakeoffLaunchPageContributionsRequest",
-  description: "Version cible et plans actifs du lancement (identifiant de fichier, empreinte, reference du plan, nom, pages choisies).",
-  schema: takeoffLaunchPageContributionsRequestSchema,
-});
 const apiTakeoffPlanFileLocationSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffPlanFileLocationResponse",
   takeoffPlanFileLocationSchema
@@ -3306,19 +3301,6 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     },
   },
   {
-    method: "post",
-    path: "/api/takeoff/page-contributions",
-    summary: "Pages des plans d'un lancement deja au devis",
-    description:
-      "Lecture seule (TI-682), avant un lancement : les pages des plans choisis que la version cible porte deja par un metre, avec ce metre et son nombre de lignes. N'ecrit rien.",
-    tags: ["Takeoff"],
-    requestBody: takeoffLaunchPageContributionsBody,
-    responses: {
-      "200": jsonResponse("Pages deja au devis.", apiTakeoffPageContributionsSchemaDefinition),
-      ...takeoffJobsErrorResponses,
-    },
-  },
-  {
     method: "get",
     path: "/api/takeoff/jobs/{jobId}/vector-pages",
     summary: "Recuperer la lecture vectorielle d'un job Takeoff",
@@ -3427,7 +3409,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     method: "post",
     path: "/api/takeoff/jobs/{jobId}/questions",
     summary: "Répondre à une question sur les tracés",
-    description: "Associe des tracés à un réseau, ou dit que ce n’est pas du tuyau, sur toutes les feuilles nommées ou sur aucune. Sans réponse (null), rouvre la question. La réponse sert à la prochaine analyse et ne change aucune quantité.",
+    description: "Associe des tracés à un réseau, ou dit de ne pas les compter, sur toutes les feuilles nommées ou sur aucune. Sans réponse (null), rouvre la question. La réponse sert à la prochaine analyse et ne change aucune quantité.",
     tags: ["Takeoff"],
     parameters: [takeoffJobIdPathParameter],
     requestBody: jsonBody({ name: "TakeoffQuestionAnswer", description: "Réponse, réponse vue avant, feuilles et tracés.", schema: reviewAnswerCommandSchema }),

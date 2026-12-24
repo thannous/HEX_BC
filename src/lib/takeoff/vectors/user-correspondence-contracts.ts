@@ -27,7 +27,7 @@ export const userCorrespondenceCommandSchema = z.discriminatedUnion("action", [
 ]);
 export type UserCorrespondenceCommand = z.infer<typeof userCorrespondenceCommandSchema>;
 
-/** What a preview says the pen was read as when a member said « Ce n'est pas du tuyau » of it. */
+/** What a preview says the pen was read as when a member said « Ne pas compter » of it. */
 export const DISMISSED_PEN = "pas du tuyau";
 
 const finite = z.number().finite();
@@ -51,6 +51,8 @@ export const userCorrespondencePreviewSchema = z.strictObject({
   /** The network's length on the page with the correspondence, and the part this pen adds, in metres to the centimetre. */
   length_m: finite,
   added_m: finite,
+  /** The network's length in the grey of the background, which the length leaves out; absent when there is none. */
+  background_m: finite.optional(),
   scale_denominator: finite,
   segments: z.array(z.tuple([finite, finite, finite, finite])),
   segments_cut: z.boolean(),

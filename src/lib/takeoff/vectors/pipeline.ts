@@ -1,5 +1,5 @@
 import {
-  applyCorrespondences, applyDecisions, classifyByKeywords, detectionShare, groupsToReview, type DecisionsAnswer, type GroupClass,
+  applyCorrespondences, applyDecisions, classifyByKeywords, detectionShare, groupsToReview, isMarked, type DecisionsAnswer, type GroupClass,
 } from "@/lib/takeoff/vectors/classify";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { type SegmentGrid, boxContains } from "@/lib/takeoff/vectors/geometry";
@@ -82,7 +82,11 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // name on a slope or a curve (pipe-names.ts). A wide line printed as two triangles is one pipe on its axis (pipe-outlines.ts).
 // Radiators drawn as repeated boxes (repeated-boxes.ts), the cross of a trap, an arrow head in two halves (riser-arrows.ts)
 // and the filled-in forms of manholes (label-frames.ts) are no pipe. Two pipes side by side stay two (side-by-side.ts).
-export const VECTOR_READING_VERSION = 41;
+// 42: what is there already is no longer counted as new. The grey another layer proves to be the background waits for review
+// (measure rule 31). A layer or a legend row that says « existant », « à déposer », « hors lot »… (legend rule 10,
+// pipe-status.ts) is set aside whatever its labels or a model say of it, and only a member counts it; where the words may
+// speak of the place (« EU bâtiment existant »), the member is asked.
+export const VECTOR_READING_VERSION = 42;
 export { isRasterExtraction, isScannedPage, RASTER_COVERAGE } from "@/lib/takeoff/vectors/page-images";
 
 export type VectorGroupReading = Pick<GroupStats, "id" | "layer" | "layerName" | "colors" | "width" | "dash" | "paths" | "segments" | "closed" | "nearWhite" | "grey"> & {
@@ -201,6 +205,9 @@ function classifyPage(context: ReturnType<typeof pageContext>, options: ReadOpti
   let tintHeldLabels: LabelBlock[] = [];
   if (mode === "colours" || labels.some((block) => block.label.unlistedFluid)) {
     ({ classes, labels, tintHeldLabels } = classifyByLabels(model, classes, labels, options.correspondences));
+  } else if (classes.some(isMarked)) {
+    // The size printed on a pipe its layer sets aside is not its neighbour's. The layers keep their classes.
+    ({ labels } = classifyByLabels(model, classes, labels, options.correspondences));
   }
   return { ...context, labels, tintHeldLabels, classes };
 }

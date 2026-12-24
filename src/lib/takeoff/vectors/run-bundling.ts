@@ -46,6 +46,8 @@ export type Run = {
   drawnSize?: PrintedSize | null;
   /** The second of two lines a printed size apart: a pipe, or the other edge of the first one, nothing says (side-by-side.ts). */
   second?: true;
+  /** Drawn by nothing but the grey of the sheet's background (background-runs.ts). */
+  background?: true;
   /** Exact ink styles (including layer, width and dash) of the strokes forming the band. */
   styles: number[];
   /** Printed strokes supporting this band, before its label or bore cuts. */

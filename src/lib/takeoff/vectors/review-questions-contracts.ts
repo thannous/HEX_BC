@@ -15,7 +15,7 @@ export const ASIDE_PENS = 10_000;
 export const STROKE_UNITS = 100_000;
 
 const network = z.enum(PIPE_NETWORK_CODES);
-/** A pipe's network, or « Ce n'est pas du tuyau ». */
+/** A pipe's network, or « Ne pas compter » (« autre »). */
 export const reviewAnswerSchema = z.enum([...PIPE_NETWORK_CODES, "autre"]);
 export const penIdSchema = z.string().min(3).max(300).regex(/^(oc|c):/);
 /** Straight strokes, four numbers each: x0, y0, x1, y1. `cut`: the sheet draws more of this pen than is kept. */
@@ -25,6 +25,8 @@ export const questionStrokesSchema = z.record(penIdSchema, z.strictObject({ cut:
 const targetsSchema = z.array(z.strictObject({ page: z.uuid(), groups: z.array(penIdSchema).min(1) })).min(1);
 /** The networks offered before the whole list (offeredNetworks). */
 const choices = z.array(network).length(3);
+/** The network the plan names of strokes it says, or may say, that nobody has to lay: the one to count them in. */
+const named = network.optional();
 /** What the office draws the same way on these sheets: one answer is for all of them. */
 const drawn = {
   /** Stable while the first pen of its first sheet stays in it. */
@@ -41,11 +43,12 @@ export const reviewQuestionsSchema = z.strictObject({
   sheets: z.array(z.strictObject({ id: z.uuid(), file: z.string().nullable(), page: z.int().positive(), sorted: z.boolean() })),
   /** The most useful first. `evidence`: what the plan says of these strokes, in a few sentences, each with the sheets it is read
    * on. `shared`: the strokes a label names keep its network, whatever the answer. */
-  questions: z.array(z.strictObject({ ...drawn, evidence: z.array(z.strictObject({ text: z.string(), pages: z.array(z.uuid()).min(1) })), choices, shared: z.boolean() })),
+  questions: z.array(z.strictObject({ ...drawn, evidence: z.array(z.strictObject({ text: z.string(), pages: z.array(z.uuid()).min(1) })), choices, named, shared: z.boolean() })),
   /** The last one first. `counted`: this reading was measured with it on all its sheets; else the next one will be. */
   answered: z.array(z.strictObject({ ...drawn, answer: reviewAnswerSchema, counted: z.boolean() })),
-  /** The longest first. Not `answerable`: labels already say its strokes, one by one. */
-  aside: z.array(z.strictObject({ ...drawn, reason: z.string(), answerable: z.boolean(), choices })),
+  /** The longest first. Not `answerable`: labels already say its strokes, one by one. `existing`: the plan says nobody has to lay
+   * them, there already or another's work. */
+  aside: z.array(z.strictObject({ ...drawn, reason: z.string(), answerable: z.boolean(), choices, named, existing: z.literal(true).optional() })),
   /** Pens past what a sheet or a job lists, in none of the above. */
   left_out: z.int().nonnegative(),
   /** Conventions answered, changed or taken back since this reading: only the next one will measure with them. */

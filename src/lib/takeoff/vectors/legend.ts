@@ -4,7 +4,8 @@ import type { VectorGroupKey, VectorText } from "@/lib/takeoff/vectors/extractio
 import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, segmentEntersBox, segmentLength, SegmentIndex, textFrame, type Box, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { GroupStats, PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
-import { airDuctOfLegendCode, legendPipeSpecification, networkOfLegendCode, networkOfLegendText, normalizeToken } from "@/lib/takeoff/vectors/vocabulary";
+import { mayStartStatus, saysStatus, saysToLay, withoutStatus, withoutToLay } from "@/lib/takeoff/vectors/pipe-status";
+import { airDuctOfLegendCode, legendPipeSpecification, networkOfLegendCode, networkOfLegendText, normalizeToken, statusOfText } from "@/lib/takeoff/vectors/vocabulary";
 
 // Legend of a page without layers (TI-662 step 3, keywords): an entry is a
 // text that is a network code alone (« ECS », « EU/EV », « EG VC »),
@@ -54,10 +55,13 @@ import { airDuctOfLegendCode, legendPipeSpecification, networkOfLegendCode, netw
 // - Version 9: a legend may show what is there with its sample before the text, and what is to lay in the column beside with
 //   its sample after (besideLegend). « À créer », « à poser » or « projeté » no longer hide the network, and the width of the
 //   line tells an existing pipe from a new one of the same colour (networksOfWidth).
+// - Version 10: every way to say that nobody lays a network counts (pipe-status.ts: « à démolir », « abandonné », « hors lot »,
+//   « hors projet »…), not « existant », « conservé » and « à déposer » alone. A row that also speaks of a new work, of a
+//   connection or of a place around the pipe (« bâtiment existant ») is no row.
 // - The legend box (entries and samples, plus 2 text heights) is excluded from
 //   the measure.
 
-export const LEGEND_RULE_VERSION = 9;
+export const LEGEND_RULE_VERSION = 10;
 /** Longest legend sample, in text heights: a longer run after a code is a pipe tagged inline, not a sample. */
 export const LEGEND_SAMPLE_MAX_HEIGHTS = 25;
 
@@ -195,8 +199,7 @@ function splitStatusLabels<T>(placed: readonly PlacedLegendText[], codeOf: (text
   for (const marker of placed) {
     if (candidates && !candidates.has(marker.text)) continue;
     const token = normalizeToken(marker.text.str).trim();
-    const hasStatus = token.search(NON_PROJECT_STATUS) >= 0 || /^(?:DEPOSER|CONSERVER)\.?$/.test(token);
-    if (!hasStatus || nonProjectOf(marker.text.str)?.network) continue;
+    if (!mayStartStatus(token) || nonProjectOf(marker.text.str)?.network) continue;
     const row = placed.filter((entry) => entry.sign === marker.sign && Math.abs(entry.start - marker.start) <= 40 * marker.h
       && Math.abs(entry.cu - marker.cu) <= 0.6 * marker.h).sort((left, right) => left.start - right.start);
     const at = row.indexOf(marker);
@@ -519,26 +522,22 @@ export function labelLegendBoxes(model: PageModel): Box[] {
     legendBoxes(columnRows(model, legendRowsAlong(model, axis, legendValue, side), false).rows, axis)));
 }
 
-const NON_PROJECT_STATUS = /\b(?:EXIST(?:ANT(?:E)?S?)?|CONSERVE(?:E)?S?|A\s+(?:DEPOSER|CONSERVER))\b\.?/g;
+/** What is left of a row's text once its status is out of it. */
+const nameLeft = (text: string) => text.replace(/\(\s*\)/g, "").replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, "");
 
-/** A non-project status alone, or with a network. Unrelated or ambiguous text gives no status. */
+/** A non-project status alone, or with a network (pipe-status.ts). Unrelated or ambiguous text gives no status. */
 function nonProjectOf(text: string): { network: NetworkCode | null } | null {
-  const normalized = normalizeToken(text).trim();
-  const stripped = normalized.replace(NON_PROJECT_STATUS, "");
-  if (stripped === normalized) return null;
-  const name = stripped.replace(/\(\s*\)/g, "").replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, "");
+  if (statusOfText(text) !== "out") return null;
+  const name = nameLeft(withoutStatus(normalizeToken(text)));
   if (name.length === 0) return { network: null };
   const network = networkOfLegendText(name);
   return network === null ? null : { network };
 }
 
-/** What a legend says of the pipes to lay, after their network (« Réseau EU à créer »): the plan's own work. */
-const TO_LAY_STATUS = /\b(?:A\s+(?:CREER|POSER|REALISER|CONSTRUIRE|INSTALLER)|PROJETE?E?S?|NEU(?:F|FS|VE|VES)|NOUVEAUX?|NOUVELLES?|FUTURE?S?|PREVUE?S?)\b\.?/g;
-
+/** The network of the pipes to lay (« Réseau EU à créer »): the plan's own work. */
 function networkToLay(text: string) {
-  const normalized = normalizeToken(text).trim();
-  if (normalized.search(NON_PROJECT_STATUS) >= 0 || normalized.search(TO_LAY_STATUS) < 0) return null;
-  return networkOfLegendText(normalized.replace(TO_LAY_STATUS, "").replace(/\(\s*\)/g, "").replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, ""));
+  const normalized = normalizeToken(text);
+  return saysStatus(normalized) || !saysToLay(normalized) ? null : networkOfLegendText(nameLeft(withoutToLay(normalized)));
 }
 
 function legendValue(text: string): { network: NetworkCode; nonProject: boolean } | null {

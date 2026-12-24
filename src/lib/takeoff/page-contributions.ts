@@ -178,7 +178,7 @@ export type PageAlreadyInEstimate = {
   file_name: string | null;
   /** Null only when the page is known on neither side. */
   page: number | null;
-  /** The new takeoff's lines on that page (none for a launch). */
+  /** The new takeoff's lines on that page. */
   item_ids: string[];
   /**
    * Each other takeoff that brought this page, with the estimate lines it brought there and its own frozen lines on
@@ -202,6 +202,7 @@ export type PagesAlreadyInEstimate = {
  * is not reported.
  */
 export function findPagesAlreadyInEstimate(input: {
+  /** Null in the vectors shared with the SQL twin: lines of no takeoff yet. */
   jobId: string | null;
   newLines: readonly NewTakeoffLine[];
   estimateLines: readonly EstimateLineProvenance[];
@@ -282,34 +283,4 @@ export function findPagesAlreadyInEstimate(input: {
     unidentified_item_ids: unidentified,
     other_takeoff_line_count: otherLines.size,
   };
-}
-
-export type LaunchPageDocument = {
-  plan_file_id: string | null;
-  content_hash: string | null;
-  logical_document_id: string | null;
-  file_name: string;
-  /** The pages selected; none means the whole document. */
-  pages: number[];
-};
-
-/** The plan documents a launch is about to read: the active plan sources of its preparation. */
-export function launchDocumentsOf(sources: ReadonlyArray<PageDocumentSource & { document_name: string; pages: readonly number[] }>): LaunchPageDocument[] {
-  return sources.filter((source) => source.active !== false && (source.kind ?? "plan") === "plan").map((source) => ({
-    plan_file_id: uuid(source.document_id),
-    content_hash: text(source.content_hash) && SHA256.test(source.content_hash!.trim()) ? source.content_hash!.trim().toLowerCase() : uploadHash(source.document_id),
-    logical_document_id: text(source.logical_document_id),
-    file_name: source.document_name,
-    pages: [...source.pages],
-  }));
-}
-
-/** A launch's documents as lines of the takeoff to come: one per selected page, or one without page for the whole document. */
-export function launchLinesOf(documents: readonly LaunchPageDocument[]): NewTakeoffLine[] {
-  return documents.flatMap((document, index) => {
-    const identity = (sourcePage: number | null): TakeoffPageIdentity => ({ document: { plan_file_id: document.plan_file_id,
-      content_hash: document.content_hash, logical_document_id: text(document.logical_document_id), file_name: text(document.file_name) }, page: sourcePage });
-    const pages = document.pages.length ? [...new Set(document.pages)] : [null];
-    return pages.map((sourcePage) => ({ id: `${index}:${sourcePage ?? "all"}`, identity: identity(sourcePage) }));
-  });
 }

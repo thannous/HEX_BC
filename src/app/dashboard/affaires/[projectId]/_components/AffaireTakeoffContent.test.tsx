@@ -2,10 +2,9 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/affaires/server", () => ({
-  fetchAffaireProjectBasic: vi.fn(), fetchProjectVersionList: vi.fn(), fetchAffaireHubSummary: vi.fn(),
+  fetchAffaireProjectBasic: vi.fn(), fetchProjectVersionList: vi.fn(),
   fetchAffaireHubPlansSummary: vi.fn(),
 }));
-vi.mock("@/lib/takeoff/launch-request-server", () => ({ isTakeoffLaunchActive: vi.fn() }));
 vi.mock("@/lib/takeoff/local-dispatcher", () => ({ isTakeoffPlanDispatchActive: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("@/lib/takeoff/plans", () => ({ fetchPlanSetsForProject: vi.fn() }));
@@ -19,7 +18,6 @@ vi.mock("@/components/navigation/NavigationFeedback", () => ({ NavigationLink: f
 import {
   fetchAffaireHubPlansSummary, fetchAffaireProjectBasic, fetchProjectVersionList,
 } from "@/lib/affaires/server";
-import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { fetchPlanSetsForProject } from "@/lib/takeoff/plans";
 
@@ -45,7 +43,7 @@ async function content(query: Record<string, string>, versions: unknown[] = [{ i
   canAddPoste?: boolean) {
   vi.mocked(fetchProjectVersionList).mockResolvedValue(versions as never);
   const element = await AffaireTakeoffContent({ projectId, tenantId: "tenant", profileId: "profile", viewerRole,
-    query, launchRequestsActive: true, canAddPoste });
+    query, canAddPoste });
   return (element as ReactElement<Props>).props;
 }
 
@@ -53,7 +51,6 @@ beforeEach(() => {
   vi.mocked(fetchAffaireProjectBasic).mockResolvedValue({ id: projectId, name: "Affaire fictive", reference: null } as never);
   vi.mocked(fetchAffaireHubPlansSummary).mockResolvedValue(null as never);
   vi.mocked(fetchPlanSetsForProject).mockResolvedValue([]);
-  vi.mocked(isTakeoffLaunchActive).mockResolvedValue(true);
   vi.mocked(isTakeoffPlanDispatchActive).mockReturnValue(false as never);
 });
 afterEach(() => vi.resetAllMocks());
@@ -107,7 +104,7 @@ describe("an old link that filtered on a level", () => {
   const shown = async (query: Record<string, string>) => {
     vi.mocked(fetchProjectVersionList).mockResolvedValue([{ id: "version-1" }] as never);
     const element = await AffaireTakeoffContent({ projectId, tenantId: "tenant", profileId: "profile", viewerRole: "admin",
-      query, launchRequestsActive: true });
+      query });
     return (element as ReactElement).type;
   };
 
