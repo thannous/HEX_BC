@@ -4,7 +4,8 @@ import { getAuthenticatedTakeoffContext, type AuthenticatedTakeoffContext } from
 import { assertTakeoffOperatorActionRole, parseWithSchema } from "@/lib/takeoff/server-helpers";
 import { z } from "zod";
 import { suggestEstimateCataloguePrices } from "@/lib/estimates/supplier-comparison-server";
-import { updateEstimateItem } from "@/lib/estimates/item-update-server";
+import { updateItemThroughBatch } from "@/lib/estimates/item-update-server";
+import { fetchEstimateVersionToken } from "@/lib/estimates/item-write-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import {
   TakeoffError,
@@ -460,6 +461,8 @@ export async function reviewTakeoffPriceSuggestion(
     jobId: normalizedJobId,
   });
 
+  // Read before the suggestion and the line: a write that lands after them is then refused as a changed estimate.
+  const versionToken = await fetchEstimateVersionToken({ supabase, tenantId, versionId: payload.version_id });
   const { data, error } = await readTakeoffPriceSuggestionForReview({
     supabase, tenantId, suggestionId: normalizedSuggestionId,
     versionId: payload.version_id, jobId: normalizedJobId,
@@ -521,6 +524,23 @@ export async function reviewTakeoffPriceSuggestion(
     action: payload.action,
     suggestion: suggestionRow,
   });
+  const appliesPrice = payload.action === "apply_low" || payload.action === "apply_target" || payload.action === "apply_high";
+  if (appliesPrice) {
+    // A suggestion can wait for days: the price typed since then is not replaced by one that was compared with another.
+    const line = await getTakeoffPriceSuggestionLineOrThrow({
+      supabase, tenantId, versionId: payload.version_id, estimateItemId: suggestionRow.estimate_item_id,
+    });
+    if ((line.unit_price_ht_cents ?? null) !== suggestionRow.current_price_cents) {
+      throw new TakeoffError({
+        status: 409,
+        code: TakeoffErrorCode.CONFLICT,
+        message: "Le prix de cette ligne a changé depuis cette suggestion. Recalculez-la avant de l’appliquer.",
+        details: { suggestion_id: normalizedSuggestionId },
+        retryable: false,
+        jobId: normalizedJobId,
+      });
+    }
+  }
   const nextStatus = buildPriceSuggestionStatus(payload.action);
   const reviewTimestamp = new Date().toISOString();
   const reviewUpdateResult = await reviewPendingTakeoffPriceSuggestion({
@@ -567,15 +587,11 @@ export async function reviewTakeoffPriceSuggestion(
     normalizeTakeoffPriceSuggestionRow(updatedSuggestionData);
   let appliedItem: ReviewTakeoffPriceSuggestionResponse["applied_item"] = null;
 
-  if (
-    payload.action === "apply_low" ||
-    payload.action === "apply_target" ||
-    payload.action === "apply_high"
-  ) {
+  if (appliesPrice) {
     try {
-      const updateResult = await updateEstimateItem(payload.version_id, {
-        id: suggestionRow.estimate_item_id,
-        unit_price_ht_cents: selectedPriceCents ?? 0,
+      const updateResult = await updateItemThroughBatch({
+        supabase, tenantId, versionId: payload.version_id, expectedUpdatedAt: versionToken.updated_at,
+        id: suggestionRow.estimate_item_id, data: { unit_price_ht_cents: selectedPriceCents ?? 0 },
       });
 
       appliedItem = {

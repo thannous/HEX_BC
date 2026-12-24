@@ -122,7 +122,7 @@ export async function updateEstimateItem(
   // one transaction, and a refused write leaves nothing behind. Other edits keep their direct write.
   const { id: _itemId, ...batchPatch } = input;
   void _itemId;
-  const batchWrite = () => writeThroughBatch({ supabase, tenantId, versionId, expectedUpdatedAt: version.updated_at,
+  const batchWrite = () => updateItemThroughBatch({ supabase, tenantId, versionId, expectedUpdatedAt: version.updated_at,
     id: currentItem.id, data: batchPatch });
 
   let hierarchyIndexForStructureChecks:
@@ -317,10 +317,10 @@ async function fetchItemRow(supabase: Awaited<ReturnType<typeof getAuthenticated
 }
 
 /**
- * Write one item of an engine 1 draft through the batch writer: the item, the lines whose amounts change and the
- * footer in one transaction. An outcome lost in transport is settled by the receipt of its operation key.
+ * Write one item of a draft through the batch writer, the only one engine 3 has: the item, the lines whose amounts
+ * change and the footer in one transaction. An outcome lost in transport is settled by the receipt of its operation key.
  */
-async function writeThroughBatch({ supabase, tenantId, versionId, expectedUpdatedAt, id, data }: {
+export async function updateItemThroughBatch({ supabase, tenantId, versionId, expectedUpdatedAt, id, data }: {
   supabase: Awaited<ReturnType<typeof getAuthenticatedContext>>["supabase"];
   tenantId: string;
   versionId: string;

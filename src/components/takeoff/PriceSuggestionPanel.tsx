@@ -20,6 +20,8 @@ import {
   reviewTakeoffPriceSuggestion,
   isTakeoffApiError,
 } from "@/lib/takeoff/client";
+import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
+import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import type {
   TakeoffPriceSuggestionAction,
   TakeoffPriceSuggestionConfidenceLabel,
@@ -420,8 +422,20 @@ function PriceSuggestionPanelContent({
     const isCurrent = () => generationRef.current === generation && operationRef.current === operation;
     setState({ kind: "submitting", suggestion, action: selectedAction });
     setSubmitError(null);
+    let releaseLock = false;
 
     try {
+      if (selectedAction.startsWith("apply_")) {
+        // The price goes into the draft, which only the page that holds it may write.
+        const lock = await ensureTakeoffApplyDraftLock(versionId);
+        releaseLock = lock.shouldRelease || (lock.acquireAttempted === true && !lock.lockedByOther);
+        if (!lock.acquired) {
+          if (!isCurrent()) return;
+          setState({ kind: "ready", suggestion });
+          setSubmitError(lock.errorMessage ?? "Le brouillon ne vous est pas réservé.");
+          return;
+        }
+      }
       const response = await reviewTakeoffPriceSuggestion(jobId, suggestion.suggestion_id, {
         version_id: versionId, action: selectedAction, review_note: reviewNote.trim(),
       }, estimateItemId);
@@ -439,6 +453,7 @@ function PriceSuggestionPanelContent({
         setSubmitError(message);
       }
     } finally {
+      if (releaseLock) await releaseEstimateDraftLock(versionId).catch(() => false);
       if (operationRef.current === operation) operationRef.current = null;
     }
   }, [selectedAction, reviewNote, state, jobId, versionId, estimateItemId]);

@@ -1,7 +1,8 @@
 import { nativeTest as test, describe, expect, extractProjectId, getTenantIdForVersion, buildEstimateName, createEstimateViaWizard, duplicateEstimateViaApi, loginWithUi, localClient, nativeEstimateOwner, seedEstimate, type NativeUi as Page } from "./native-ui";
 import { querySql } from "../local/calculation-gate-support";
-import { seedDpgfLines, seedLegacyVersionInAffaire } from "../local/engine-v3-creators-support";
-import { createLineViaApi, resolveDownload, recordEvidence } from "../critical/fixtures";
+import { seedDpgfLines, seedVersionInAffaire } from "../local/engine-v3-creators-support";
+import { waitForDraftLease } from "../local/engine-v3-editor-support";
+import { createLineViaApi, readEstimate, recordEvidence, resolveDownload, saveLineEditsWithShortcut } from "../critical/fixtures";
 import { localTakeoffWorkerClient } from "./fixtures";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -246,27 +247,6 @@ async function seedVersionLink(input: {
   }
 }
 
-async function readEstimateItemUnitPrice(input: {
-  tenantId: string;
-  versionId: string;
-  estimateItemId: string;
-}) {
-  const sb = await getAuthenticatedSupabaseClient();
-  const { data, error } = await sb
-    .from("estimate_items")
-    .select("unit_price_ht_cents")
-    .eq("tenant_id", input.tenantId)
-    .eq("version_id", input.versionId)
-    .eq("id", input.estimateItemId)
-    .single();
-
-  if (error) {
-    throw new Error(`Cannot read estimate item unit price: ${error.message}`);
-  }
-
-  return (data as { unit_price_ht_cents?: number | null }).unit_price_ht_cents ?? null;
-}
-
 async function readLatestAppliedPriceSuggestion(input: {
   tenantId: string;
   versionId: string;
@@ -297,41 +277,6 @@ async function readLatestAppliedPriceSuggestion(input: {
     review_note: string | null;
     target_cents: number;
   };
-}
-
-async function acquireDraftLockViaApi(page: Page, versionId: string, jobId: string) {
-  const acquired = await page.browser.evaluate(async (id) => {
-    const scope = globalThis as typeof globalThis & { __miaouffrageEstimateDraftLockSessions?: Map<string, string> };
-    const sessions = scope.__miaouffrageEstimateDraftLockSessions ??= new Map<string, string>();
-    const session = sessions.get(id) ?? sessionStorage.getItem(`__miaouffrageEstimateDraftLockSession:${id}`) ?? crypto.randomUUID();
-    sessions.set(id, session);
-    sessionStorage.setItem(`__miaouffrageEstimateDraftLockSession:${id}`, session);
-    const response = await fetch(`/api/estimates/${id}/lock`, { method: "POST", credentials: "same-origin",
-      headers: { "content-type": "application/json", "x-estimate-draft-lock-session-id": session }, body: "{}" });
-    const result = await response.json();
-    return { status: response.status, current: result.data?.lock?.is_current_session === true };
-  }, versionId);
-  expect(acquired).toEqual({ status: 201, current: true });
-  // Preserve the historical explicit lease fixture for takeoff/client requests.
-  // The header stays inside the page and the central network guard still sees it.
-  await page.browser.evaluate(({ versionId, jobId }) => {
-    const originalFetch = window.fetch.bind(window);
-    window.fetch = (resource, init) => {
-      const request = resource instanceof Request ? resource : null;
-      const url = new URL(request?.url ?? String(resource), location.href);
-      const method = init?.method ?? request?.method ?? "GET";
-      if (url.origin === location.origin && method === "PATCH" &&
-        url.pathname.startsWith(`/api/takeoff/jobs/${jobId}/price-suggestions/`)) {
-        const session = sessionStorage.getItem(`__miaouffrageEstimateDraftLockSession:${versionId}`);
-        if (!session) throw new Error("The owned price-review lease is absent.");
-        const headers = new Headers(init?.headers ?? request?.headers);
-        headers.set("x-estimate-draft-lock-session-id", session);
-        return originalFetch(resource, { ...init, headers });
-      }
-      return originalFetch(resource, init);
-    };
-    return true;
-  }, { versionId, jobId });
 }
 
 function normalizeTakeoffCompareText(value: string) {
@@ -1009,6 +954,8 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
   });
 
   test("calculates a seeded price suggestion and requires explicit human validation before apply", async ({ ui: page }) => {
+    // Its own article: the history also reads the lines that the tests above leave in the company.
+    const article = "Résille inox perforée";
     const dpgfFileName = `dpgf-est392-${Date.now()}.xlsx`;
     const takeoffFileName = `plans-est392-${Date.now()}.pdf`;
     const { versionId: sourceVersionId } = await seedEstimate(page, {
@@ -1018,13 +965,34 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     const projectId = await extractProjectId(page, sourceVersionId);
     const tenantId = await getTenantIdForVersion(sourceVersionId);
     const userId = await getAuthenticatedUserId();
-    // Engine 1 until its defect is fixed: on engine 3, applying a suggested price is refused (409 ESTIMATE_ENGINE_UNAVAILABLE).
-    const targetVersionId = await seedLegacyVersionInAffaire(page.army, await nativeEstimateOwner(), projectId, "EST-392 current version");
+    const targetVersionId = await seedVersionInAffaire(page.army, await nativeEstimateOwner(), projectId, "EST-392 current version",
+      { sale_coefficient_fo: 1.3 });
 
-    const targetLine = await createLineViaApi(page.browser, targetVersionId, "Faux plafond acoustique", {
-      quantity: 100, description: "m2", unit_price_ht_cents: 0,
-      source_provider: "dpgf", source_file_name: dpgfFileName, source_page: 21,
+    // Two lines priced from a site offer, with a K FO chosen by hand: one takes the suggested price, the other the same
+    // price typed in the editor.
+    const siteOffer = () => {
+      const id = randomUUID();
+      return { selection_id: id, source_id: id, kind: "site", transport_mode: null,
+        site: { supplier: "Négoce Fictif", offer_reference: "PLAF-392", offer_date: "2026-11-03", document: null } };
+    };
+    const pricedLine = { quantity: 100, unit_code: "m2", unit_price_ht_cents: 2500, k_fo: 1.2 };
+    const targetLine = await createLineViaApi(page.browser, targetVersionId, article, {
+      ...pricedLine, fo_price_origin: siteOffer(), source_provider: "dpgf", source_file_name: dpgfFileName, source_page: 21,
     });
+    const typedLine = await createLineViaApi(page.browser, targetVersionId, "Cloison vitrée témoin", {
+      ...pricedLine, fo_price_origin: siteOffer(),
+    });
+    const lineAsPriced = async (lineId: string) => {
+      const line = (await readEstimate(page.browser, targetVersionId)).items.find((item) => item.id === lineId)!;
+      return { unit_price_ht_cents: line.unit_price_ht_cents, k_fo: line.k_fo, k_fo_manual: line.k_fo_manual,
+        fo_price_origin: line.fo_price_origin, selected_supplier_price_id: line.selected_supplier_price_id,
+        product_id: line.product_id, pricing_status: line.pricing_status, pu_ht_cents: line.pu_ht_cents,
+        line_total_ht_cents: line.line_total_ht_cents };
+    };
+    // 25,00 × 1,2 × 1,3 = 39,00 ; × 100 = 3 900,00.
+    expect(await lineAsPriced(targetLine.id)).toMatchObject({ pu_ht_cents: 3900, line_total_ht_cents: 390000,
+      fo_price_origin: { kind: "site" } });
+    expect((await page.request.delete(`/api/estimates/${targetVersionId}/lock`)).status()).toBe(200);
     const zeroHistoryId = randomUUID();
 
     await seedDpgfImport({
@@ -1049,7 +1017,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
         },
         {
           id: randomUUID(),
-          title: "Faux plafond acoustique",
+          title: article,
           quantity: 90,
           position: 1,
           sourcePage: 11,
@@ -1058,7 +1026,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
         },
         {
           id: randomUUID(),
-          title: "Faux plafond acoustique bureaux",
+          title: `${article} bureaux`,
           quantity: 95,
           position: 2,
           sourcePage: 12,
@@ -1067,7 +1035,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
         },
         {
           id: randomUUID(),
-          title: "Faux plafond acoustique couloir",
+          title: `${article} couloir`,
           quantity: 105,
           position: 3,
           sourcePage: 13,
@@ -1091,7 +1059,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
       sourceFileName: takeoffFileName,
       items: [
         {
-          designation: "Faux plafond acoustique",
+          designation: article,
           quantity: 72,
           unit: "m2",
           confidence: 0.93,
@@ -1114,7 +1082,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     );
     await waitForDpgfComparison(page);
 
-    const lineRow = page.getByRole("button", { name: /Faux plafond acoustique/i });
+    const lineRow = page.getByRole("button", { name: new RegExp(article) });
     await expect(lineRow).toBeVisible();
     await lineRow.click();
 
@@ -1139,7 +1107,6 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     const reviewNote =
       "Validation humaine: application du prix cible retenu apres comparaison des trois historiques du meme projet.";
     await panel.getByLabel("Note de revue (obligatoire)").fill(reviewNote);
-    await acquireDraftLockViaApi(page, targetVersionId, seededJob.jobId);
     const reviewResponsePromise = page.browser.waitForResponse(
       `**/api/takeoff/jobs/${seededJob.jobId}/price-suggestions/*`, { timeout: 30_000 }
     );
@@ -1153,6 +1120,8 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
 
     await expect(panel).toBeVisible();
     await expect(panel.getByText("Décision enregistrée : Appliquer prix cible")).toBeVisible();
+    // The middle of the three histories: 28,00, 29,50 and 31,00.
+    await expect(panel.getByText(/^Prix appliqué : 29,50\s€$/)).toBeVisible();
     await expect(panel.getByText(`Note : ${reviewNote}`)).toBeVisible();
     await expect(panel.getByRole("button", { name: "Recalculer" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Fermer", exact: true })).toBeVisible();
@@ -1180,11 +1149,22 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     expect(activeSuggestion.review_note).toBe(reviewNote);
     expect(activeSuggestion.selected_price_cents).toBe(activeSuggestion.target_cents);
 
-    const appliedUnitPrice = await readEstimateItemUnitPrice({
-      tenantId,
-      versionId: targetVersionId,
-      estimateItemId: targetLine.id,
-    });
-    expect(appliedUnitPrice).toBe(activeSuggestion.target_cents);
+    // 29,50 × 1,2 × 1,3 = 46,02 ; × 100 = 4 602,00. The site offer goes with the price it gave, the K FO chosen by hand stays.
+    const applied = await lineAsPriced(targetLine.id);
+    expect(applied).toEqual({ unit_price_ht_cents: 2950, k_fo: 1.2, k_fo_manual: true, fo_price_origin: null,
+      selected_supplier_price_id: null, product_id: null, pricing_status: "priced", pu_ht_cents: 4602, line_total_ht_cents: 460200 });
+    // With the other line still at 3 900,00: 8 502,00 HT, 1 700,40 of VAT.
+    expect((await readEstimate(page.browser, targetVersionId)).version).toMatchObject({
+      total_ht_cents: 850200, total_tax_cents: 170040, total_ttc_cents: 1020240 });
+
+    // The review gave the draft back: the editor holds it, shows the applied price, and the same price typed there does the same.
+    await page.goto(`/dashboard/estimates/${targetVersionId}/edit`);
+    await waitForDraftLease(page);
+    await expect(page.getByLabel(`Prix d’achat unitaire HT pour ${targetLine.title}`, { exact: true })).toHaveValue("29,5");
+    const typedPrice = page.getByLabel(`Prix d’achat unitaire HT pour ${typedLine.title}`, { exact: true });
+    await typedPrice.fill("29,50");
+    await typedPrice.press("Tab");
+    await saveLineEditsWithShortcut(page, targetVersionId, typedLine.title, page.army);
+    await expect.poll(() => lineAsPriced(typedLine.id)).toEqual(applied);
   });
 });

@@ -5,7 +5,7 @@ vi.mock("@/lib/estimates/supplier-comparison-server", () => ({
 }));
 
 vi.mock("@/lib/estimates/item-update-server", () => ({
-  updateEstimateItem: vi.fn(),
+  updateItemThroughBatch: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/tenant-context", () => ({
@@ -22,7 +22,7 @@ vi.mock("@/lib/takeoff/version-links", () => ({
 }));
 
 import { suggestEstimateCataloguePrices } from "@/lib/estimates/supplier-comparison-server";
-import { updateEstimateItem } from "@/lib/estimates/item-update-server";
+import { updateItemThroughBatch } from "@/lib/estimates/item-update-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { assertTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { requestTakeoffPriceSuggestion, reviewTakeoffPriceSuggestion } from "@/lib/takeoff/server";
@@ -33,6 +33,7 @@ const USER_ID = "22222222-2222-4222-8222-222222222222";
 const VERSION_ID = "33333333-3333-4333-8333-333333333333";
 const JOB_ID = "44444444-4444-4444-8444-444444444444";
 const LINE_ID = "55555555-5555-4555-8555-555555555555";
+const VERSION_UPDATED_AT = "2026-03-06T09:00:00.000Z";
 const PROJECT_ID = "66666666-6666-4666-8666-666666666666";
 const HISTORY_LINE_ID = "77777777-7777-4777-8777-777777777777";
 const OTHER_VERSION_ID = "88888888-8888-4888-8888-888888888888";
@@ -138,6 +139,7 @@ function buildThenableSelectBuilder<T>(getRows: () => T[]) {
       limitValue = value;
       return builder;
     }),
+    single: vi.fn(() => builder.maybeSingle()),
     maybeSingle: vi.fn(async () => {
       let rows = getRows().filter((row) => {
         const record = row as Record<string, unknown>;
@@ -278,6 +280,7 @@ function createSupabaseMock(input: { failSuggestionInsertAt?: number } = {}) {
                 project_id: PROJECT_ID,
                 version_number: 3,
                 tenant_id: TENANT_ID,
+                updated_at: VERSION_UPDATED_AT,
               },
               {
                 id: OTHER_VERSION_ID,
@@ -586,7 +589,7 @@ describe("takeoff price suggestion server helpers", () => {
       version_id: VERSION_ID,
       estimate_item_id: LINE_ID,
     });
-    vi.mocked(updateEstimateItem).mockResolvedValue({
+    vi.mocked(updateItemThroughBatch).mockResolvedValue({
       item: {
         id: LINE_ID,
         unit_price_ht_cents: created.suggestion.target_cents,
@@ -610,7 +613,7 @@ describe("takeoff price suggestion server helpers", () => {
       status: 409,
     });
 
-    expect(updateEstimateItem).toHaveBeenCalledTimes(1);
+    expect(updateItemThroughBatch).toHaveBeenCalledTimes(1);
     expect(mock.state.suggestions[0]).toMatchObject({
       status: "applied",
       selected_action: "apply_target",
@@ -626,7 +629,7 @@ describe("takeoff price suggestion server helpers", () => {
     const created = await requestTakeoffPriceSuggestion(JOB_ID, {
       version_id: VERSION_ID, estimate_item_id: LINE_ID,
     });
-    vi.mocked(updateEstimateItem).mockResolvedValue({
+    vi.mocked(updateItemThroughBatch).mockResolvedValue({
       item: {
         id: LINE_ID,
         unit_price_ht_cents: created.suggestion.target_cents + 1,
@@ -641,7 +644,7 @@ describe("takeoff price suggestion server helpers", () => {
       details: { reason: "INVALID_PRICE_SUGGESTION_RESPONSE" },
     });
 
-    expect(updateEstimateItem).toHaveBeenCalledTimes(1);
+    expect(updateItemThroughBatch).toHaveBeenCalledTimes(1);
     expect(mock.state.suggestions[0]).toMatchObject({
       status: "applied", selected_action: "apply_target",
       selected_price_cents: created.suggestion.target_cents,
@@ -700,7 +703,7 @@ describe("takeoff price suggestion server helpers", () => {
     const previousItems = structuredClone(mock.state.estimateItems);
     const previousSources = structuredClone(mock.state.suggestionSources);
     const refusal = new Error("Estimate version became read-only");
-    vi.mocked(updateEstimateItem).mockImplementationOnce(async () => {
+    vi.mocked(updateItemThroughBatch).mockImplementationOnce(async () => {
       expect(mock.state.suggestions[0]).toMatchObject({
         status: "applied",
         selected_action: "apply_target",
@@ -717,9 +720,13 @@ describe("takeoff price suggestion server helpers", () => {
       review_note: "Valider le prix cible.",
     })).rejects.toBe(refusal);
 
-    expect(updateEstimateItem).toHaveBeenCalledExactlyOnceWith(VERSION_ID, {
+    expect(updateItemThroughBatch).toHaveBeenCalledExactlyOnceWith({
+      supabase: mock.supabase,
+      tenantId: TENANT_ID,
+      versionId: VERSION_ID,
+      expectedUpdatedAt: VERSION_UPDATED_AT,
       id: LINE_ID,
-      unit_price_ht_cents: created.suggestion.target_cents,
+      data: { unit_price_ht_cents: created.suggestion.target_cents },
     });
     // Compensation is a new write; only its technical update timestamp may change.
     expect(mock.state.suggestions).toEqual([{
@@ -741,6 +748,24 @@ describe("takeoff price suggestion server helpers", () => {
       reviewed_at: null,
       reviewed_by: null,
     });
+  });
+
+  it("refuses to replace a price typed since the suggestion, and leaves the suggestion pending", async () => {
+    const mock = createSupabaseMock();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      supabase: mock.supabase, tenantId: TENANT_ID, userId: USER_ID, tenantRole: "admin",
+    } as never);
+    const created = await requestTakeoffPriceSuggestion(JOB_ID, { version_id: VERSION_ID, estimate_item_id: LINE_ID });
+    mock.state.estimateItems[0].unit_price_ht_cents = 1900;
+
+    await expect(reviewTakeoffPriceSuggestion(JOB_ID, created.suggestion.suggestion_id, {
+      version_id: VERSION_ID, action: "apply_low", review_note: "Borne basse retenue.",
+    })).rejects.toMatchObject({
+      status: 409, message: "Le prix de cette ligne a changé depuis cette suggestion. Recalculez-la avant de l’appliquer.",
+    });
+
+    expect(updateItemThroughBatch).not.toHaveBeenCalled();
+    expect(mock.state.suggestions[0]).toMatchObject({ status: "pending", selected_action: null });
   });
 
   it("reactivates the previous snapshot when its replacement cannot be inserted", async () => {
@@ -777,7 +802,7 @@ describe("takeoff price suggestion server helpers", () => {
     expect(recovered.suggestion.suggestion_id).toBe(created.suggestion.suggestion_id);
     expect(recovered.suggestion.sources).toEqual(created.suggestion.sources);
     expect(mock.state.suggestions).toHaveLength(1);
-    expect(updateEstimateItem).not.toHaveBeenCalled();
+    expect(updateItemThroughBatch).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -818,6 +843,6 @@ describe("takeoff price suggestion server helpers", () => {
       selected_price_cents: selectedPriceCents,
     });
     expect(mock.state.estimateItems).toEqual(previousItems);
-    expect(updateEstimateItem).not.toHaveBeenCalled();
+    expect(updateItemThroughBatch).not.toHaveBeenCalled();
   });
 });

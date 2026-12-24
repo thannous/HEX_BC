@@ -3622,9 +3622,12 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     path: "/api/takeoff/jobs/{jobId}/price-suggestions/{suggestionId}",
     summary: "Enregistrer la revue humaine d'une suggestion de prix",
     description:
-      "Applique explicitement une borne, conserve le prix courant ou rejette la suggestion. Une note humaine explicite est obligatoire et aucune application n'est silencieuse.",
+      "Applique explicitement une borne, conserve le prix courant ou rejette la suggestion. Une note humaine explicite est obligatoire et aucune application n'est silencieuse. Appliquer une borne ecrit le prix d'achat de la ligne comme une saisie dans le devis, quel que soit le moteur de calcul : la page doit posseder le verrou du brouillon et transmettre son identifiant de session, et un prix change depuis la suggestion la refuse (409).",
     tags: ["Takeoff"],
-    parameters: [takeoffJobIdPathParameter, takeoffPriceSuggestionIdPathParameter],
+    parameters: [
+      takeoffJobIdPathParameter, takeoffPriceSuggestionIdPathParameter,
+      { ...estimateDraftLockSessionHeaderParameter, required: false },
+    ],
     requestBody: patchTakeoffPriceSuggestionReviewBody,
     responses: {
       "200": jsonResponse(
