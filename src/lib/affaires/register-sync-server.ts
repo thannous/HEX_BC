@@ -129,7 +129,7 @@ async function listExistingRegisterEntriesBySyncKey(input: {
   const { data, error } = await readAllRowsInChunks(input.syncKeys, (pageIds) => input.supabase
     .from("affaire_register_entries")
     .select(
-      "id, tenant_id, project_id, version_id, source_document_id, kind, code, text, severity, status, origin_kind, scope_type, scope_id, scope_ref, scope_label, source_file_name, sync_key, is_active, metadata, created_by, updated_by, created_at, updated_at" as never,
+      "id, tenant_id, project_id, version_id, source_document_id, kind, code, text, severity, status, origin_kind, scope_type, scope_id, scope_ref, scope_label, source_file_name, sync_key, is_active, metadata, created_by, updated_by, created_at, updated_at",
       { count: "exact" }
     )
     .eq("project_id", input.projectId)
@@ -200,7 +200,7 @@ async function deactivateMissingSyncEntries(input: {
   const { data, error } = await readAllRows(() => input.supabase
     .from("affaire_register_entries")
     .select(
-      "id, tenant_id, project_id, version_id, source_document_id, kind, code, text, severity, status, origin_kind, scope_type, scope_id, scope_ref, scope_label, source_file_name, sync_key, is_active, metadata, created_by, updated_by, created_at, updated_at" as never,
+      "id, tenant_id, project_id, version_id, source_document_id, kind, code, text, severity, status, origin_kind, scope_type, scope_id, scope_ref, scope_label, source_file_name, sync_key, is_active, metadata, created_by, updated_by, created_at, updated_at",
       { count: "exact" }
     )
     .eq("project_id", input.projectId)
@@ -356,9 +356,9 @@ async function upsertSyncedEntries(input: {
     if (newPayload.length > 0) {
       const { data, error } = await input.supabase
         .from("affaire_register_entries")
-        .insert(newPayload as never)
+        .insert(newPayload)
         .select(
-          "id, tenant_id, project_id, version_id, source_document_id, kind, code, text, severity, status, origin_kind, scope_type, scope_id, scope_ref, scope_label, source_file_name, sync_key, is_active, metadata, created_by, updated_by, created_at, updated_at" as never
+          "id, tenant_id, project_id, version_id, source_document_id, kind, code, text, severity, status, origin_kind, scope_type, scope_id, scope_ref, scope_label, source_file_name, sync_key, is_active, metadata, created_by, updated_by, created_at, updated_at"
         );
 
       if (error) {
@@ -509,9 +509,9 @@ export async function syncAffaireRegisterMissingPieces(input: {
 
 /** Plan state is reread and written in one database transaction, never from a stale UI snapshot. */
 export async function syncAffairePlanGap(input: { projectId: string; actorUserId?: string | null }) {
-  const { data, error } = await createServiceRoleClient().rpc("reconcile_affaire_plan_gap" as never, {
+  const { data, error } = await createServiceRoleClient().rpc("reconcile_affaire_plan_gap", {
     p_project_id: input.projectId, p_actor_user_id: input.actorUserId ?? null,
-  } as never);
+  });
   if (error) throw mapSupabaseError(error, "Impossible de synchroniser les plans du dossier.");
   return data === true;
 }

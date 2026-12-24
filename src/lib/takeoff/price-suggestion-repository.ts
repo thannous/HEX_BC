@@ -23,8 +23,10 @@ import {
 } from "@/lib/takeoff/price-suggestion-preparation";
 import { takeoffPriceSuggestionSnapshotSchema } from "@/lib/takeoff/price-suggestion-contracts";
 import { isRecord } from "@/lib/value-guards";
+import { selectColumns } from "@/lib/supabase/select-columns";
+import type { Database } from "@/types/database";
 
-const TAKEOFF_PRICE_SUGGESTIONS_SELECT = [
+const TAKEOFF_PRICE_SUGGESTIONS_SELECT = selectColumns(
   "id",
   "created_at",
   "updated_at",
@@ -52,9 +54,9 @@ const TAKEOFF_PRICE_SUGGESTIONS_SELECT = [
   "reviewed_at",
   "reviewed_by",
   "superseded_at",
-].join(", ");
+);
 
-const TAKEOFF_PRICE_SUGGESTION_SOURCES_SELECT = [
+const TAKEOFF_PRICE_SUGGESTION_SOURCES_SELECT = selectColumns(
   "id",
   "created_at",
   "tenant_id",
@@ -75,7 +77,9 @@ const TAKEOFF_PRICE_SUGGESTION_SOURCES_SELECT = [
   "source_record_table",
   "source_record_id",
   "metadata_json",
-].join(", ");
+);
+
+type SuggestionStoredRow = Database["public"]["Tables"]["takeoff_price_suggestions"]["Row"];
 
 export type TakeoffPriceSuggestionRow = {
   id: string;
@@ -87,7 +91,7 @@ export type TakeoffPriceSuggestionRow = {
   takeoff_job_id: string;
   estimate_item_id: string;
   snapshot_fingerprint: string;
-  status: string;
+  status: SuggestionStoredRow["status"];
   current_price_cents: number | null;
   low_cents: number;
   target_cents: number;
@@ -99,7 +103,7 @@ export type TakeoffPriceSuggestionRow = {
   justification: string;
   factors_json: unknown;
   summary_json: unknown;
-  selected_action: string | null;
+  selected_action: SuggestionStoredRow["selected_action"];
   selected_price_cents: number | null;
   review_note: string | null;
   reviewed_at: string | null;
@@ -130,53 +134,44 @@ export type TakeoffPriceSuggestionSourceRow = {
   metadata_json: unknown;
 };
 
+type Tables = Database["public"]["Tables"];
+type PriceSuggestionSourceInsert = Tables["takeoff_price_suggestion_sources"]["Insert"];
+
 type PriceSuggestionDatabaseContext = {
   supabase: AuthenticatedTakeoffContext["supabase"];
   tenantId: string;
 };
 
-type PriceSuggestionPatch = Partial<TakeoffPriceSuggestionRow> & {
-  superseded_by_suggestion_id?: string | null;
-};
+type PriceSuggestionPatch = Tables["takeoff_price_suggestions"]["Update"];
 
-export type TakeoffPriceSuggestionInsert = Omit<
-  TakeoffPriceSuggestionRow,
-  "id" | "created_at" | "updated_at"
-> & {
-  requested_by: string | null;
-  superseded_by_suggestion_id: string | null;
-};
+export type TakeoffPriceSuggestionInsert = Tables["takeoff_price_suggestions"]["Insert"];
 
 export async function updateTakeoffPriceSuggestionRecord(input: PriceSuggestionDatabaseContext & {
   suggestionId: string;
   patch: PriceSuggestionPatch;
 }) {
-  return input.supabase.from("takeoff_price_suggestions" as never)
-    .update(input.patch as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("id" as never, input.suggestionId as never);
+  return input.supabase.from("takeoff_price_suggestions")
+    .update(input.patch)
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.suggestionId);
 }
 
 export async function insertTakeoffPriceSuggestion(input: {
   supabase: AuthenticatedTakeoffContext["supabase"];
   row: TakeoffPriceSuggestionInsert;
 }) {
-  return input.supabase.from("takeoff_price_suggestions" as never)
-    .insert(input.row as never)
-    .select(TAKEOFF_PRICE_SUGGESTIONS_SELECT as never)
+  return input.supabase.from("takeoff_price_suggestions")
+    .insert(input.row)
+    .select(TAKEOFF_PRICE_SUGGESTIONS_SELECT)
     .single();
 }
 
 export async function insertTakeoffPriceSuggestionSources(input: {
   supabase: AuthenticatedTakeoffContext["supabase"];
-  rows: Array<Pick<TakeoffPriceSuggestionSourceRow,
-    "suggestion_id" | "source_kind" | "kind" | "label" | "source_ref" |
-    "price_cents" | "freshness_label" | "confidence_score" | "rank" |
-    "is_outlier" | "source_record_table" | "source_record_id" | "metadata_json"
-  >>;
+  rows: PriceSuggestionSourceInsert[];
 }) {
-  return input.supabase.from("takeoff_price_suggestion_sources" as never)
-    .insert(input.rows as never);
+  return input.supabase.from("takeoff_price_suggestion_sources")
+    .insert(input.rows);
 }
 
 export async function readTakeoffPriceSuggestionForReview(input: PriceSuggestionDatabaseContext & {
@@ -184,12 +179,12 @@ export async function readTakeoffPriceSuggestionForReview(input: PriceSuggestion
   versionId: string;
   jobId: string;
 }) {
-  return input.supabase.from("takeoff_price_suggestions" as never)
-    .select(TAKEOFF_PRICE_SUGGESTIONS_SELECT as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("id" as never, input.suggestionId as never)
-    .eq("version_id" as never, input.versionId as never)
-    .eq("takeoff_job_id" as never, input.jobId as never)
+  return input.supabase.from("takeoff_price_suggestions")
+    .select(TAKEOFF_PRICE_SUGGESTIONS_SELECT)
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.suggestionId)
+    .eq("version_id", input.versionId)
+    .eq("takeoff_job_id", input.jobId)
     .maybeSingle();
 }
 
@@ -197,12 +192,12 @@ export async function reviewPendingTakeoffPriceSuggestion(input: PriceSuggestion
   suggestionId: string;
   patch: PriceSuggestionPatch;
 }) {
-  return input.supabase.from("takeoff_price_suggestions" as never)
-    .update(input.patch as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("id" as never, input.suggestionId as never)
-    .eq("status" as never, "pending" as never)
-    .select(TAKEOFF_PRICE_SUGGESTIONS_SELECT as never)
+  return input.supabase.from("takeoff_price_suggestions")
+    .update(input.patch)
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.suggestionId)
+    .eq("status", "pending")
+    .select(TAKEOFF_PRICE_SUGGESTIONS_SELECT)
     .single();
 }
 
@@ -243,7 +238,7 @@ export function normalizeTakeoffPriceSuggestionRow(row: unknown): TakeoffPriceSu
       row.snapshot_fingerprint,
       "Suggestion invalide."
     ),
-    status: parsePriceSuggestionServerResponse(z.string().min(1), row.status, "Suggestion invalide."),
+    status: parsePriceSuggestionServerResponse(z.string().min(1), row.status, "Suggestion invalide.") as SuggestionStoredRow["status"],
     current_price_cents:
       typeof row.current_price_cents === "number" ? row.current_price_cents : null,
     low_cents: parsePriceSuggestionServerResponse(
@@ -285,7 +280,8 @@ export function normalizeTakeoffPriceSuggestionRow(row: unknown): TakeoffPriceSu
     ),
     factors_json: row.factors_json,
     summary_json: row.summary_json,
-    selected_action: typeof row.selected_action === "string" ? row.selected_action : null,
+    selected_action: typeof row.selected_action === "string"
+      ? row.selected_action as SuggestionStoredRow["selected_action"] : null,
     selected_price_cents:
       typeof row.selected_price_cents === "number" ? row.selected_price_cents : null,
     review_note: typeof row.review_note === "string" ? row.review_note : null,
@@ -463,9 +459,9 @@ export async function listTakeoffPriceCandidateEstimateItems(input: {
   tenantId: string;
 }) {
   const { data, error } = await input.supabase
-    .from("estimate_items" as never)
+    .from("estimate_items")
     .select(
-      [
+      selectColumns(
         "id",
         "tenant_id",
         "version_id",
@@ -481,11 +477,11 @@ export async function listTakeoffPriceCandidateEstimateItems(input: {
         "category_id",
         "unit_price_ht_cents",
         "updated_at",
-      ].join(", ") as never
+      )
     )
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("item_type" as never, "line" as never)
-    .order("updated_at" as never, { ascending: false })
+    .eq("tenant_id", input.tenantId)
+    .eq("item_type", "line")
+    .order("updated_at", { ascending: false })
     .limit(250);
 
   if (error) {
@@ -510,11 +506,11 @@ export async function getTakeoffPriceSuggestionLineOrThrow(input: {
   estimateItemId: string;
 }) {
   const { data, error } = await input.supabase
-    .from("estimate_items" as never)
-    .select(ESTIMATE_DPGF_COMPARE_SELECT as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("id" as never, input.estimateItemId as never)
-    .eq("version_id" as never, input.versionId as never)
+    .from("estimate_items")
+    .select(ESTIMATE_DPGF_COMPARE_SELECT)
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.estimateItemId)
+    .eq("version_id", input.versionId)
     .maybeSingle();
 
   if (error) {
@@ -569,10 +565,10 @@ export async function getEstimateVersionsForPriceSuggestion(input: {
   }
 
   const { data, error } = await input.supabase
-    .from("estimate_versions" as never)
-    .select("id, project_id, version_number" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .in("id" as never, uniqueVersionIds as never);
+    .from("estimate_versions")
+    .select("id, project_id, version_number")
+    .eq("tenant_id", input.tenantId)
+    .in("id", uniqueVersionIds);
 
   if (error) {
     throw toTakeoffError(
@@ -607,14 +603,14 @@ export async function getActiveTakeoffPriceSuggestionRow(input: {
   estimateItemId: string;
 }) {
   const { data, error } = await input.supabase
-    .from("takeoff_price_suggestions" as never)
-    .select(TAKEOFF_PRICE_SUGGESTIONS_SELECT as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("version_id" as never, input.versionId as never)
-    .eq("takeoff_job_id" as never, input.jobId as never)
-    .eq("estimate_item_id" as never, input.estimateItemId as never)
-    .is("superseded_at" as never, null)
-    .order("created_at" as never, { ascending: false })
+    .from("takeoff_price_suggestions")
+    .select(TAKEOFF_PRICE_SUGGESTIONS_SELECT)
+    .eq("tenant_id", input.tenantId)
+    .eq("version_id", input.versionId)
+    .eq("takeoff_job_id", input.jobId)
+    .eq("estimate_item_id", input.estimateItemId)
+    .is("superseded_at", null)
+    .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
 
@@ -638,11 +634,11 @@ export async function listTakeoffPriceSuggestionSourceRows(input: {
   suggestionId: string;
 }) {
   const { data, error } = await input.supabase
-    .from("takeoff_price_suggestion_sources" as never)
-    .select(TAKEOFF_PRICE_SUGGESTION_SOURCES_SELECT as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("suggestion_id" as never, input.suggestionId as never)
-    .order("rank" as never, { ascending: true });
+    .from("takeoff_price_suggestion_sources")
+    .select(TAKEOFF_PRICE_SUGGESTION_SOURCES_SELECT)
+    .eq("tenant_id", input.tenantId)
+    .eq("suggestion_id", input.suggestionId)
+    .order("rank", { ascending: true });
 
   if (error) {
     throw toTakeoffError(

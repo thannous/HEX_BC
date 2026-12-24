@@ -1,14 +1,12 @@
 import "server-only";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { mapSupabaseError } from "@/lib/http/api-response";
-import type { Database } from "@/types/database";
 import { collisionEntrySchema, entryScopeResultSchema, type EntryScopeCommand } from "./entry-scope-contracts";
 import { requireReviewer, reviewFailure } from "./item-review-commands-server";
 
 export async function changeEntryScope(projectId: string, itemId: string, command: EntryScopeCommand) {
   const { context } = await requireReviewer(projectId);
-  const client = context.supabase as unknown as SupabaseClient<Database>;
+  const client = context.supabase;
   const { data, error } = await client.rpc("change_takeoff_entry_scope", {
     p_tenant_id: context.tenantId, p_project_id: projectId, p_item_id: itemId,
     p_intent_key: command.intent_key, p_action: command.action, p_entry_revision: command.entry_revision,

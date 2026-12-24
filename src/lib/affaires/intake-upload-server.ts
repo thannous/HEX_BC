@@ -150,8 +150,8 @@ export async function createAffaireIntakeUpload(
       project_id: project.id,
       created_by: context.userId,
       status: "deposited",
-    } as never)
-    .select(UPLOAD_SELECT as never)
+    })
+    .select(UPLOAD_SELECT)
     .single();
 
   if (uploadError) {
@@ -237,7 +237,7 @@ export async function createAffaireIntakeUpload(
           ...(bimSurvey && validation.valid && { classification_source: "manual" }),
           issues: validation.valid ? [] : [validation.error],
           extracted_metadata: metadata,
-        } as never)
+        })
     );
 
     if (insertError) {
@@ -295,7 +295,7 @@ export async function createAffaireIntakeUpload(
             rejection_reason: "Impossible de téléverser le fichier dans le storage.",
             classification_status: "failed",
             issues: ["Impossible de téléverser le fichier dans le storage."],
-          } as never)
+          })
           .eq("id", documentId)
       );
 
@@ -334,7 +334,7 @@ export async function createAffaireIntakeUpload(
         .update({
           upload_status: "uploaded",
           ...(pdfDeposit && { extracted_metadata: { ...metadata, ...pdfDeposit } }),
-        } as never)
+        })
         .eq("id", documentId)
         .eq("upload_status", "pending")
         .select("id")

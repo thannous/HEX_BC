@@ -2,6 +2,7 @@ import type { AuthError, SupabaseClient, User } from "@supabase/supabase-js";
 import { headers } from "next/headers";
 
 import { READ_ONLY_REQUEST_HEADER } from "@/lib/auth/read-only-request";
+import type { Database } from "@/types/database";
 
 /**
  * How long a request that only reads may reuse Auth's positive answer about a
@@ -15,7 +16,7 @@ export type SessionCheck = "fresh" | "reuse-on-read";
 
 type AuthAnswer = { user: User | null; error: AuthError | null };
 type RequestAnswer = AuthAnswer & { fromAuth: boolean };
-type AuthClient = Pick<SupabaseClient, "auth">;
+type AuthClient = Pick<SupabaseClient<Database>, "auth">;
 
 // Positive answers of this server instance, keyed by user and session. Never a
 // tenant, a membership or a role: those are read per request under RLS.

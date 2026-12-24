@@ -20,8 +20,8 @@ import { readDetailScaleWarnings } from "@/lib/takeoff/detail-scale-review-serve
  */
 async function readSendContextDrift(tenantId: string, projectId: string | null | undefined, jobId: string) {
   if (!projectId) return null;
-  const { data, error } = await createServiceRoleClient().rpc("read_takeoff_send_drift" as never,
-    { p_tenant_id: tenantId, p_project_id: projectId, p_job_id: jobId } as never);
+  const { data, error } = await createServiceRoleClient().rpc("read_takeoff_send_drift",
+    { p_tenant_id: tenantId, p_project_id: projectId, p_job_id: jobId });
   if (error) throw mapSupabaseError(error, "Impossible de lire ce qui a changé depuis l’envoi du plan.");
   return (data ?? null) as unknown;
 }

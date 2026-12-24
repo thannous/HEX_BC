@@ -8,8 +8,6 @@ import { measureReviewSchema, measureReasonSchema, measureRefusals, retainedMeas
 import { requireReviewer, reviewFailure } from "./item-review-commands-server";
 import { AREA_PRINTED_REASONS, SCALE_DIMENSION_REASONS, VERIFICATION_REASONS, RETAINED_SURFACE_BASES,
   verificationJustificationReadSchema } from "./rules/verification";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database";
 
 const uuid = z.string().uuid();
 const rowSchema = z.object({ id: uuid.nullable(), observation_id: uuid, updated_at: z.string().nullable(), anomalies: z.array(z.string()),
@@ -41,7 +39,7 @@ function justificationText(value: z.infer<typeof verificationJustificationReadSc
 
 export async function readMeasureReview(projectId: string, answerId: string) {
   const { context } = await requireAffaireAccess(projectId, "read");
-  const client = context.supabase as unknown as SupabaseClient<Database>;
+  const client = context.supabase;
   const { data, error } = await client.rpc("read_takeoff_measure_review", {
     p_tenant_id: context.tenantId, p_project_id: projectId, p_answer_id: answerId,
   });
@@ -102,7 +100,7 @@ export async function readMeasureReview(projectId: string, answerId: string) {
 
 export async function retainMeasure(projectId: string, answerId: string, command: z.infer<typeof retainCommandSchema>) {
   const { context } = await requireReviewer(projectId);
-  const { data, error } = await (context.supabase as unknown as SupabaseClient<Database>).rpc("retain_takeoff_measure", {
+  const { data, error } = await context.supabase.rpc("retain_takeoff_measure", {
     p_tenant_id: context.tenantId, p_project_id: projectId, p_answer_id: answerId, p_intent_key: command.intent_key,
     p_acknowledgement: command.acknowledgement,
   });

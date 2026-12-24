@@ -26,11 +26,11 @@ export async function settleReviewDecisionAction(input: z.infer<typeof settlemen
     const pending = reviewDecisions(outline, job).find(q => q.key === key && !q.reviewed);
     const changed = () => conflict("Le métré a changé. Actualisez la revue.");
     if (!outline.canEdit || !outline.targetId || outline.revision !== revision || !pending) throw changed();
-    const { data, error } = await createServiceRoleClient().rpc("review_takeoff_outline_answer" as never, {
+    const { data, error } = await createServiceRoleClient().rpc("review_takeoff_outline_answer", {
       p_tenant: tenantId, p_project: project, p_job: job, p_actor: userId, p_target: outline.targetId,
       p_revision: revision, p_question: key, p_title: pending.title, p_source: pending.source,
       p_section: pending.section, p_quantity: measure?.quantity ?? null, p_unit: measure?.unit ?? null,
-    } as never);
+    });
     if (error) throw error;
     if (!data) throw changed();
     return true;

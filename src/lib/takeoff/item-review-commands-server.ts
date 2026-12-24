@@ -2,8 +2,6 @@ import "server-only";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 
 import { createHash } from "node:crypto";
-
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
 
 import { readMeasureCatalogue } from "./item-measure-catalogue-server";
@@ -18,7 +16,6 @@ import { asRecord } from "@/lib/value-guards";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { TAKEOFF_NANO_USD_PER_CENT, type TakeoffPaymentChoice } from "./payment-choice";
 import { assertImplicitTakeoffPlan, resolveTakeoffPayment, sealTakeoffPayment } from "./payment-server";
-import type { Database } from "@/types/database";
 import { quantityEntryError } from "./quantity-entry";
 import { bimSurveyDocumentId } from "./bim-survey";
 import { ITEM_INELIGIBILITIES, planItemReviewCommand, type ItemIneligibility, type ItemTableScope } from "./item-table";
@@ -61,8 +58,6 @@ import type { TakeoffExecutionSelection } from "./preparation";
  * only: its preview plans it (calls, budget) without writing, its confirmation plans it again, compares, and admits it
  * through public.launch_takeoff_item_remeasure, which compares the selection's readings again under its locks.
  */
-
-type Client = SupabaseClient<Database>;
 
 export const ITEM_REVIEW_STALE = "TAKEOFF_ITEM_REVIEW_STALE";
 export const ITEM_REVIEW_TRACES_CHANGED = "TAKEOFF_ITEM_REVIEW_TRACES_CHANGED";
@@ -194,9 +189,12 @@ const isIneligibility = (value: unknown): value is ItemIneligibility => (ITEM_IN
  */
 async function refreshRulesOfJobs(access: AffaireAccess, jobIds: readonly string[]) {
   if (!jobIds.length) return;
-  const { data, error } = await (access.context.supabase as unknown as Client).from("takeoff_jobs")
+  const { data, error } = await access.context.supabase.from("takeoff_jobs")
     .select("id, estimate_version_id, project_id").eq("tenant_id", access.context.tenantId).in("id", [...jobIds]);
-  if (error) return;
+  if (error) {
+    console.error("takeoff.item_review.rules_refresh_failed", { job_ids: jobIds, code: error.code ?? null });
+    return;
+  }
   const tenantId = access.context.tenantId;
   const versions = [...new Set((data ?? []).flatMap(({ estimate_version_id }) => estimate_version_id ? [estimate_version_id] : []))];
   for (const estimateVersionId of versions.sort()) {
@@ -236,7 +234,7 @@ export async function runItemReviewCommand(projectId: string, received: ItemRevi
   // planner's), or applies the whole selection it finds current and eligible under its lock.
   const apply = plan.kind === "planned" ? plan.apply.map(({ itemId }) => itemId) : itemIds;
   const skipped = plan.kind === "planned" ? plan.skipped.map(({ itemId, label, reason }) => ({ item_id: itemId, label, reason })) : [];
-  const { data, error } = await (access.context.supabase as unknown as Client).rpc("review_takeoff_items", {
+  const { data, error } = await access.context.supabase.rpc("review_takeoff_items", {
     p_tenant_id: access.context.tenantId, p_project_id: access.project.id,
     p_command: {
       command_version: command.command_version,
@@ -315,7 +313,7 @@ function measureHostProof(access: AffaireAccess, host: string) {
 }
 
 async function payerName(access: AffaireAccess) {
-  const { data, error } = await (access.context.supabase as unknown as Client).from("profiles").select("full_name")
+  const { data, error } = await access.context.supabase.from("profiles").select("full_name")
     .eq("id", access.context.userId).maybeSingle();
   if (error) throw mapSupabaseError(error, "Impossible de lire le membre qui confirme.");
   return data?.full_name?.trim() || null;

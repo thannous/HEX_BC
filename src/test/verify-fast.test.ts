@@ -152,6 +152,7 @@ describe("verify:fast and check-quality CLI contracts", () => {
       expect(npmCalls).toEqual([
         "run check:architecture",
         "run check:conventions",
+        "run check:database-queries",
         "run check:database-types",
         "run check:repository-hygiene",
         "run supabase:migrations:git-guard",

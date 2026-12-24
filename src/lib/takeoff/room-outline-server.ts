@@ -104,15 +104,15 @@ async function readPageSurfaceGeometries(
   const rows: GeometryWithItemRow[] = [];
   for (let start = 0; start < TAKEOFF_VECTOR_READ_LIMITS.geometries; start += SURFACE_GEOMETRY_PAGE_ROWS) {
     const { data, error } = await supabase
-      .from("takeoff_item_geometries" as never)
-      .select("takeoff_item_id,geometry,surface_deductions,item:takeoff_items(designation,is_excluded)" as never)
-      .eq("tenant_id" as never, tenantId as never)
-      .eq("job_id" as never, jobId as never)
-      .eq("vector_page_id" as never, pageId as never)
-      .order("takeoff_item_id" as never)
+      .from("takeoff_item_geometries")
+      .select("takeoff_item_id,geometry,surface_deductions,item:takeoff_items(designation,is_excluded)")
+      .eq("tenant_id", tenantId)
+      .eq("job_id", jobId)
+      .eq("vector_page_id", pageId)
+      .order("takeoff_item_id")
       .range(start, start + SURFACE_GEOMETRY_PAGE_ROWS - 1);
     if (error) throw mapSupabaseError(error, "Impossible de relire les surfaces de la feuille.");
-    const batch = (data ?? []) as unknown as GeometryWithItemRow[];
+    const batch = data ?? [];
     rows.push(...batch);
     if (batch.length < SURFACE_GEOMETRY_PAGE_ROWS) break;
   }
@@ -382,7 +382,7 @@ export async function runRoomOutlineCommand(
   if (error?.message === "TAKEOFF_ROOM_OUTLINE_INVALID" || error?.message === "TAKEOFF_ROOM_OUTLINE_AREA_INVALID") {
     throw invalid("Le contour de pièce ou sa surface est invalide.");
   }
-  if (error) throw mapSupabaseError(error as never, "Impossible d’enregistrer le contour de pièce.");
+  if (error) throw mapSupabaseError(error, "Impossible d’enregistrer le contour de pièce.");
   const saved = writeRoomOutlineResultSchema.safeParse(data);
   if (!saved.success) {
     throw conflict("La feuille, son échelle ou sa révision a changé. Rechargez le plan.");

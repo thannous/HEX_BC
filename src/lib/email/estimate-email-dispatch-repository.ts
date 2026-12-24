@@ -13,23 +13,11 @@ import {
   assertEstimateEmailRpcConfirmation,
   type EstimateEmailDispatch,
 } from "@/lib/email/estimate-email-dispatch-contracts";
+import type { Database } from "@/types/database";
 
 type DueEmailBatch = { dispatches: EstimateEmailDispatch[]; blocked: number };
 
-type RpcResult = {
-  data: unknown;
-  error: SupabaseErrorLike | null;
-};
-
-type RpcCaller = (
-  functionName: string,
-  args: Record<string, unknown>
-) => PromiseLike<RpcResult>;
-
-function getRpcCaller(): RpcCaller {
-  const client = createServiceRoleClient() as unknown as { rpc: RpcCaller };
-  return client.rpc.bind(client);
-}
+type Functions = Database["public"]["Functions"];
 
 function throwDispatchRpcError(
   error: SupabaseErrorLike,
@@ -112,12 +100,12 @@ function throwDispatchRpcError(
   throw mapSupabaseError(error, fallbackMessage);
 }
 
-async function callDispatchRpc(
-  functionName: string,
-  args: Record<string, unknown>,
+async function callDispatchRpc<Name extends keyof Functions>(
+  functionName: Name,
+  args: Functions[Name]["Args"],
   fallbackMessage: string
 ) {
-  const { data, error } = await getRpcCaller()(functionName, args);
+  const { data, error } = await createServiceRoleClient().rpc(functionName, args);
   if (error) {
     throwDispatchRpcError(error, fallbackMessage);
   }

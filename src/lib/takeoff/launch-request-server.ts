@@ -234,7 +234,7 @@ export async function stopTakeoffLaunchRequest(input: { context: Context; projec
   await assertPreparationProjectAccess(context, input.projectId, true);
   const { data, error } = await createServiceRoleClient().rpc("stop_takeoff_launch_request", {
     p_tenant_id: context.tenantId, p_project_id: input.projectId, p_actor: context.userId, p_request_id: input.requestId,
-  } as never);
+  });
   if (error) launchError(error, "Impossible d’arrêter le métré.");
   const row = (data as Array<{ outcome: string; request_state: string; canceled_units: number }> | null)?.[0];
   if (!row) throw new TakeoffError({ status: 500, code: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, message: "Impossible d’arrêter le métré." });

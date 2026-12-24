@@ -26,6 +26,7 @@ import { ApiError, mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { pluralCount } from "@/lib/text/plural";
 import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
+import type { Database } from "@/types/database";
 
 /**
  * What the « Exporter vers Excel » and « Télécharger le modèle vide » entries of the Produits, Prix fournisseurs and
@@ -34,8 +35,7 @@ import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
  * reads of the active company only. Any member who can read the page can export it, as the page itself.
  */
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type RuntimeSupabase = SupabaseClient<any>;
+type RuntimeSupabase = SupabaseClient<Database>;
 type Context = { supabase: RuntimeSupabase; tenantId: string; userId: string };
 
 const PAGE_SIZE = 100;
@@ -53,7 +53,7 @@ function tooLarge(): ApiError {
 
 async function context(): Promise<Context> {
   const { supabase, tenantId, userId } = await getAuthenticatedTenantContext();
-  return { supabase: supabase as unknown as RuntimeSupabase, tenantId, userId };
+  return { supabase, tenantId, userId };
 }
 
 /** The values « Listes » offers: the company's families and active suppliers, the member's active labour roles. */
@@ -209,7 +209,7 @@ async function exportTariffs({ supabase }: Context, query: PricesPageQueryInput)
     p_missing_supplier_reference: query.missing_supplier_reference,
     p_units: query.unit,
   }));
-  return (rows as unknown as TariffPageRow[]).map(tariffExportRow);
+  return (rows as TariffPageRow[]).map(tariffExportRow);
 }
 
 export type KitRow = {

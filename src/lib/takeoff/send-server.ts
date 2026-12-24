@@ -73,7 +73,7 @@ import {
   type TakeoffSendVersion,
 } from "@/lib/takeoff/send-plan";
 import { parseWithSchema, TAKEOFF_TENANT_ADMIN_ROLE } from "@/lib/takeoff/server-helpers";
-import type { TakeoffMappingPreviewItem, TakeoffPreviewConversionResponse } from "@/lib/takeoff/types";
+import type { TakeoffLevel, TakeoffMappingPreviewItem, TakeoffPreviewConversionResponse } from "@/lib/takeoff/types";
 import type { Json } from "@/types/database";
 
 // Lot 2, M2: « Envoyer au tableau de chiffrage » for a takeoff of an affaire (one admitted without a version, M1). The
@@ -145,21 +145,21 @@ export function withoutPriceEffects(preview: TakeoffPreviewConversionResponse): 
   } };
 }
 
-type SendJob = { id: string; project_id: string; estimate_version_id: string | null; status: string; level: string;
+type SendJob = { id: string; project_id: string; estimate_version_id: string | null; status: string; level: TakeoffLevel;
   plan_set_id: string | null; execution_provider: string | null; preparation_revision: string | null;
   /** The launch request of the analysis (lot 2 M4), null for one launched without a request. */
   launch_request_id: string | null };
 
 async function readSendJob(ctx: Context, jobId: string): Promise<SendJob> {
-  const { data, error } = await ctx.supabase.from("takeoff_jobs" as never)
-    .select("id, project_id, estimate_version_id, status, level, plan_set_id, execution_provider, launch_request_id, preparation_revision:preparation_snapshot->>preparation_revision" as never)
-    .eq("tenant_id" as never, ctx.tenantId as never).eq("id" as never, jobId as never).maybeSingle();
+  const { data, error } = await ctx.supabase.from("takeoff_jobs")
+    .select("id, project_id, estimate_version_id, status, level, plan_set_id, execution_provider, launch_request_id, preparation_revision:preparation_snapshot->>preparation_revision")
+    .eq("tenant_id", ctx.tenantId).eq("id", jobId).maybeSingle();
   if (error) failed(error, "Impossible de charger le métré.", jobId);
   if (!data) {
     throw new TakeoffError({ status: 404, code: TakeoffErrorCode.TAKEOFF_JOB_NOT_FOUND, message: "Job takeoff introuvable.",
       details: { job_id: jobId }, retryable: false, jobId });
   }
-  return data as unknown as SendJob;
+  return data;
 }
 
 /**
@@ -169,9 +169,9 @@ async function readSendJob(ctx: Context, jobId: string): Promise<SendJob> {
  */
 async function isPlanUnit(service: Service, tenantId: string, job: SendJob): Promise<boolean> {
   if (job.launch_request_id === null) return false;
-  const { data, error } = await service.from("takeoff_launch_requests" as never)
-    .select("format_version:manifest->>format_version" as never)
-    .eq("tenant_id" as never, tenantId as never).eq("id" as never, job.launch_request_id as never).maybeSingle();
+  const { data, error } = await service.from("takeoff_launch_requests")
+    .select("format_version:manifest->>format_version")
+    .eq("tenant_id", tenantId).eq("id", job.launch_request_id).maybeSingle();
   if (error) failed(error as { message?: string }, "Impossible de lire la demande d’analyse du métré.", job.id);
   return (data as { format_version?: string | null } | null)?.format_version === "2";
 }
@@ -184,8 +184,8 @@ async function isPlanUnit(service: Service, tenantId: string, job: SendJob): Pro
  */
 async function readsAgainstItemList(service: Service, tenantId: string, job: SendJob): Promise<boolean> {
   if (job.launch_request_id === null) return false;
-  const { data, error } = await service.from("takeoff_launch_requests" as never).select("item_list_revision_id" as never)
-    .eq("tenant_id" as never, tenantId as never).eq("id" as never, job.launch_request_id as never).maybeSingle();
+  const { data, error } = await service.from("takeoff_launch_requests").select("item_list_revision_id")
+    .eq("tenant_id", tenantId).eq("id", job.launch_request_id).maybeSingle();
   if (error) failed(error as { message?: string }, "Impossible de lire la demande d’analyse du métré.", job.id);
   return typeof (data as { item_list_revision_id?: unknown } | null)?.item_list_revision_id === "string";
 }
@@ -221,7 +221,7 @@ async function readSendItems(ctx: Context, jobId: string): Promise<SendItem[]> {
   const { data, error } = await readAllRows(() => readTakeoffApplyItems({ supabase: ctx.supabase, tenantId: ctx.tenantId, jobId })
     .select("id, designation, quantity, unit, is_excluded, exclusion_reason, source_file_name, source_page, quantity_entry_category, metadata, confidence, is_verified, updated_at, quantity_reductions"));
   if (error) failed(error as { message?: string }, "Impossible de lire les lignes du métré.", jobId);
-  return ((data ?? []) as unknown as SendItem[]).map((item) => ({ ...item, quantity: Number(item.quantity) }));
+  return (data ?? []).map((item) => ({ ...item, quantity: Number(item.quantity) }));
 }
 
 type DraftItem = { id: string; parent_id: string | null; item_type: string; position: number | null; title: string | null;
@@ -229,12 +229,12 @@ type DraftItem = { id: string; parent_id: string | null; item_type: string; posi
   source_provider: string | null; source_job_id: string | null; source_metadata: unknown };
 
 async function readDraftItems(ctx: Context, versionId: string): Promise<DraftItem[]> {
-  const { data, error } = await readAllRows(() => ctx.supabase.from("estimate_items" as never)
-    .select("id, parent_id, item_type, position, title, unit_code, pricing_status, description, quantity, updated_at, source_provider, source_job_id, source_metadata" as never,
+  const { data, error } = await readAllRows(() => ctx.supabase.from("estimate_items")
+    .select("id, parent_id, item_type, position, title, unit_code, pricing_status, description, quantity, updated_at, source_provider, source_job_id, source_metadata",
       { count: "exact" })
-    .eq("tenant_id" as never, ctx.tenantId as never).eq("version_id" as never, versionId as never), { pageSize: 1000 });
+    .eq("tenant_id", ctx.tenantId).eq("version_id", versionId), { pageSize: 1000 });
   if (error) failed(error as { message?: string }, "Impossible de lire le brouillon de devis.");
-  return (data ?? []) as unknown as DraftItem[];
+  return data ?? [];
 }
 
 /** The send as the database writes it, from the state the preview read; what the dry run and the confirmation stage. */
@@ -280,11 +280,11 @@ async function dryRunSend(ctx: Context, jobId: string, parts: StagedParts, overr
   const requestId = randomUUID();
   const staged = { format_version: SEND_COMMAND_FORMAT, mode: "dry_run", request_id: requestId, job_id: jobId, fingerprint: sha256({ dry_run: requestId }),
     client: {}, ...parts, override, expected_outcome: null };
-  const { error: stageError } = await createServiceRoleClient().rpc("stage_takeoff_send" as never,
-    { p_actor_id: ctx.userId, p_command: staged as unknown as Json } as never);
+  const { error: stageError } = await createServiceRoleClient().rpc("stage_takeoff_send",
+    { p_actor_id: ctx.userId, p_command: staged as unknown as Json });
   if (stageError) throw mapSendTakeoffRpcError(stageError, jobId);
-  const { data, error } = await ctx.supabase.rpc("send_takeoff_job" as never, {
-    p_request: { request_id: requestId, job_id: jobId, fingerprint: staged.fingerprint } as unknown as Json } as never);
+  const { data, error } = await ctx.supabase.rpc("send_takeoff_job", {
+    p_request: { request_id: requestId, job_id: jobId, fingerprint: staged.fingerprint } as unknown as Json });
   // Raised: none of the send's named refusals (a check of the database, a fault). Its text stays in the server's log.
   if (error) {
     console.error("takeoff.send.preview_failed", { job_id: jobId, code: (error as { code?: string }).code ?? null });
@@ -341,8 +341,8 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   if (await readsAgainstItemList(service, ctx.tenantId, job)) throw itemListJobError(job.id);
 
   // The mapping rules' state, read before the rules themselves: a rule changed after it refuses the send.
-  const { data: mappingStamp, error: mappingStampError } = await service.rpc("takeoff_mapping_rules_stamp" as never,
-    { p_tenant_id: ctx.tenantId } as never);
+  const { data: mappingStamp, error: mappingStampError } = await service.rpc("takeoff_mapping_rules_stamp",
+    { p_tenant_id: ctx.tenantId });
   if (mappingStampError || typeof mappingStamp !== "string") failed(mappingStampError, "Impossible de lire les règles de correspondance.", job.id);
 
   const versions = await readVersions(service, ctx.tenantId, job.project_id);
@@ -375,9 +375,10 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   const ordered = orderTakeoffSendSections(draftItems.filter((item) => item.item_type === "section"));
   let lastSentSectionId: string | null = null;
   if (targetVersionId && !request.section) {
-    const { data: last } = await service.from("takeoff_send_receipts" as never).select("write_plan" as never)
-      .eq("tenant_id" as never, ctx.tenantId as never).eq("target_version_id" as never, targetVersionId as never)
-      .order("created_at" as never, { ascending: false }).limit(1).maybeSingle();
+    const { data: last, error: lastError } = await service.from("takeoff_send_receipts").select("write_plan")
+      .eq("tenant_id", ctx.tenantId).eq("target_version_id", targetVersionId)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (lastError) console.error("takeoff.send.last_section_failed", { job_id: job.id, code: lastError.code ?? null });
     const sections = (last as { write_plan?: { sections?: Array<{ id?: string }> } } | null)?.write_plan?.sections;
     lastSentSectionId = sections?.[0]?.id ?? null;
   }
@@ -526,11 +527,11 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
   // (20261121193413): two analyses of one request (two plans, or a plan read again) may both go to one draft.
   const sameLaunch = destination?.kind === "existing_draft" && job.plan_set_id && job.launch_request_id === null ? await (async () => {
     const twins = service.from("takeoff_jobs").select("id").eq("tenant_id", ctx.tenantId)
-      .eq("estimate_version_id", destination.version_id).eq("plan_set_id", job.plan_set_id!).eq("level", job.level as never)
-      .is("launch_request_id" as never, null)
-      .eq("preparation_snapshot->>preparation_revision" as never, (job.preparation_revision ?? "") as never).neq("id", job.id);
+      .eq("estimate_version_id", destination.version_id).eq("plan_set_id", job.plan_set_id!).eq("level", job.level)
+      .is("launch_request_id", null)
+      .eq("preparation_snapshot->>preparation_revision", job.preparation_revision ?? "").neq("id", job.id);
     const { data, error } = await (job.execution_provider === null ? twins.is("execution_provider", null)
-      : twins.eq("execution_provider", job.execution_provider as never)).limit(1);
+      : twins.eq("execution_provider", job.execution_provider)).limit(1);
     if (error) failed(error, "Impossible de lire les métrés du brouillon.", job.id);
     return (data ?? []).length > 0;
   })() : false;
@@ -953,7 +954,7 @@ async function afterCommit(ctx: Context, receipt: ReceiptRow) {
   if (!maySend) return;
 
   const complete = async (step: "defaults" | "all") => {
-    const { error } = await service.rpc("complete_takeoff_send_effects" as never, { p_receipt_id: receipt.id, p_step: step } as never);
+    const { error } = await service.rpc("complete_takeoff_send_effects", { p_receipt_id: receipt.id, p_step: step });
     if (error) {
       console.error("takeoff.send.effects_completion_failed", { job_id: receipt.job_id, step,
         code: (error as { code?: string }).code ?? null });
@@ -1000,16 +1001,16 @@ export async function sendTakeoffJob(jobId: string, body: unknown): Promise<Take
     forced_justifications: payload.forced_justifications ?? null, forced_items: payload.forced_items ?? null };
   const request = { request_id: payload.request_id, job_id: normalizedJobId, fingerprint: payload.fingerprint };
   const send = async (command: Record<string, unknown>) => {
-    const { error: stageError } = await createServiceRoleClient().rpc("stage_takeoff_send" as never,
-      { p_actor_id: ctx.userId, p_command: { ...request, ...command, client } as unknown as Json } as never);
+    const { error: stageError } = await createServiceRoleClient().rpc("stage_takeoff_send",
+      { p_actor_id: ctx.userId, p_command: { ...request, ...command, client } as unknown as Json });
     if (stageError) throw mapSendTakeoffRpcError(stageError, normalizedJobId);
-    return ctx.supabase.rpc("send_takeoff_job" as never, { p_request: request as unknown as Json } as never);
+    return ctx.supabase.rpc("send_takeoff_job", { p_request: request as unknown as Json });
   };
 
   const committed = async () => {
-    const { data: existing, error: existingError } = await ctx.supabase.from("takeoff_send_receipts" as never)
-      .select("id" as never).eq("tenant_id" as never, ctx.tenantId as never)
-      .eq("request_id" as never, payload.request_id as never).maybeSingle();
+    const { data: existing, error: existingError } = await ctx.supabase.from("takeoff_send_receipts")
+      .select("id").eq("tenant_id", ctx.tenantId)
+      .eq("request_id", payload.request_id).maybeSingle();
     if (existingError) failed(existingError, "Impossible de vérifier l’envoi déjà confirmé.", normalizedJobId);
     return existing !== null;
   };
@@ -1018,7 +1019,7 @@ export async function sendTakeoffJob(jobId: string, body: unknown): Promise<Take
   const replay = async () => {
     const { data, error } = await send({});
     if (error) throw mapSendTakeoffRpcError(error, normalizedJobId);
-    const receipt = data as unknown as ReceiptRow;
+    const receipt = data as ReceiptRow;
     await afterCommit(ctx, receipt);
     return responseOf(receipt, true);
   };
@@ -1064,7 +1065,7 @@ export async function sendTakeoffJob(jobId: string, body: unknown): Promise<Take
     rule_results: command.rule_results, rule_transforms: command.rule_transforms, accumulations: command.accumulations,
     override, price_rules_ignored: command.price_rules_ignored, expected_outcome: command.outcome });
   if (error) throw mapSendTakeoffRpcError(error, normalizedJobId);
-  const receipt = data as unknown as ReceiptRow;
+  const receipt = data as ReceiptRow;
   // After commit, never before (a refused confirmation leaves no default category nor role), and again by a replay: the
   // same request committed by an attempt in flight, or stopped after its commit, is answered with its receipt.
   await afterCommit(ctx, receipt);

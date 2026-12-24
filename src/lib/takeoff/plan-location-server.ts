@@ -79,10 +79,7 @@ type PlanFileRow = { id: string; plan_set_id: string; file_name: string; file_pa
 type LoadedPlanFile = { projectId: string; file: PlanFileRow; source: SourceRow; documentName: string; originalName: string | null };
 type Carry = { row: AnnotationRow; same_source: boolean } | null;
 
-const ANNOTATION_SELECT = ["id", "source_kind", "source_id", "content_hash", "revision", "carried_from_id", "carried_from_revision",
-  "document_name", "updated_by", "updated_at", "created_at",
-  ...(["building", "level"] as const).flatMap((field) => [`${field}_choice`, field, `${field}_carried`, `${field}_set_by`, `${field}_set_at`,
-    `${field}_set_revision`])].join(",");
+const ANNOTATION_SELECT = "id,source_kind,source_id,content_hash,revision,carried_from_id,carried_from_revision,document_name,updated_by,updated_at,created_at,building_choice,building,building_carried,building_set_by,building_set_at,building_set_revision,level_choice,level,level_carried,level_set_by,level_set_at,level_set_revision";
 
 function notFound(message: string): never {
   throw new TakeoffError({ status: 404, code: TakeoffErrorCode.NOT_FOUND, message, retryable: false });
@@ -180,7 +177,7 @@ async function listAnnotations(supabase: Supabase, tenantId: string, projectId: 
     .eq("tenant_id", tenantId).eq("project_id", projectId)
     .order("updated_at", { ascending: false }).order("id"));
   if (error) readFailure(error, "Impossible de charger les localisations des plans.");
-  return (data ?? []) as unknown as AnnotationRow[];
+  return (data ?? []) as AnnotationRow[];
 }
 
 /** The annotations as shown: each field with the member who made its current choice, in the same row. */

@@ -14,6 +14,7 @@ import type { Database } from "@/types/database";
 
 import { conflict, forbidden, internalError, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
+import type { SelectList } from "@/lib/supabase/select-columns";
 
 type Supabase = SupabaseClient<Database>;
 type EstimateProjectRow = Database["public"]["Tables"]["estimate_projects"]["Row"];
@@ -156,18 +157,18 @@ export type VersionAccessQuery = {
   /** A request that just updated this version cannot reuse an earlier HTTP GET. */
   afterWrite?: boolean;
   /** Colonnes de estimate_versions, sans l'affaire embarquée. */
-  versionColumns: string;
+  versionColumns: SelectList<"estimate_versions">;
   /** Colonnes de estimate_projects en plus de celles que la règle lit (id, tenant_id, user_id, is_archived). */
-  projectColumns?: string;
+  projectColumns?: SelectList<"estimate_projects">;
   /** Relations embarquées dans l'affaire (`alias:table!fkey(colonnes)`), ajoutées telles quelles après ses colonnes. */
-  projectEmbeds?: string;
+  projectEmbeds?: SelectList<"estimate_projects">;
   /** Report a failed read as a server error. The legacy callers keep their 404 contract. */
   reportReadFailure?: boolean;
 };
 
 type ProjectAccessColumns = Pick<EstimateProjectRow, "id" | "tenant_id" | "user_id" | "is_archived">;
 
-const PROJECT_ACCESS_COLUMNS = ["id", "tenant_id", "user_id", "is_archived"];
+const PROJECT_ACCESS_COLUMNS: (keyof ProjectAccessColumns)[] = ["id", "tenant_id", "user_id", "is_archived"];
 
 const EDITOR_VERSION_ACCESS: VersionAccessQuery = {
   mode: "owner_or_admin",
@@ -208,7 +209,7 @@ export async function getVersionAccessOrThrow(
   context: Pick<AuthenticatedContext, "tenantId" | "tenantRole" | "userId">,
   query: VersionAccessQuery = EDITOR_VERSION_ACCESS
 ) {
-  const projectColumns = [...new Set([
+  const projectColumns: SelectList<"estimate_projects"> = [...new Set([
     ...PROJECT_ACCESS_COLUMNS,
     ...(query.projectColumns ?? "").split(",").map((column) => column.trim()).filter(Boolean),
   ]), ...(query.projectEmbeds ? [query.projectEmbeds] : [])].join(", ");

@@ -34,8 +34,8 @@ export async function readPlanRevisionSelection(context: Parameters<typeof readP
 }
 
 export async function readRulePlanRevisionSnapshot(supabase: SupabaseClient<Database>, tenantId: string, projectId: string) {
-  const { data, error } = await supabase.rpc("read_takeoff_rule_revision_inputs" as never,
-    { p_tenant_id: tenantId, p_project_id: projectId } as never);
+  const { data, error } = await supabase.rpc("read_takeoff_rule_revision_inputs",
+    { p_tenant_id: tenantId, p_project_id: projectId });
   const snapshot = data as { stamp: string; draft: unknown; files: PreparationPlanFile[] } | null;
   if (error || !snapshot || !/^[0-9a-f]{64}$/.test(snapshot.stamp) || !Array.isArray(snapshot.files)) {
     throw new Error("Impossible de lire les révisions des plans pour les règles.", { cause: error });

@@ -94,7 +94,7 @@ async function loadActiveTenantMembership(
   userId: string
 ): Promise<ActiveTenantMembershipLookup> {
   const fields = "id, tenant_id, user_id, role, is_default, created_at, updated_at, tenants!inner(is_active, name)";
-  const read = (columns: string) => supabase
+  const read = <Columns extends typeof fields | `${typeof fields}, affaire_role_policy`>(columns: Columns) => supabase
     .from("tenant_memberships")
     .select(columns)
     .eq("user_id", userId)
@@ -102,15 +102,13 @@ async function loadActiveTenantMembership(
     .order("is_default", { ascending: false })
     .order("created_at", { ascending: true })
     .limit(1);
-  const result = await read(fields + ", affaire_role_policy");
+  const result = await read(`${fields}, affaire_role_policy`);
   // During a rolling upgrade the computed field can still be absent. Only
   // that precise error permits the older query and separate policy RPC.
   const missingField = ["42703", "PGRST204"].includes(result.error?.code ?? "") &&
     result.error?.message.includes("affaire_role_policy");
   const { data, error } = missingField ? await read(fields) : result;
-  const row = data?.[0] as unknown as
-    | (ActiveTenantMembership & { tenants?: { name?: string | null } | null })
-    | undefined;
+  const row = data?.[0];
 
   return {
     membership: row ?? null,

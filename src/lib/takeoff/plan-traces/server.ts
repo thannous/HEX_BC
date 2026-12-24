@@ -1,6 +1,4 @@
 import "server-only";
-
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
@@ -29,8 +27,7 @@ import { planTraceValue, sumPlanTraceValues, type PlanTraceValue } from "@/lib/t
 import { sha256Hex } from "@/lib/takeoff/sha256";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
-import type { Database, Json } from "@/types/database";
-
+import type { Json } from "@/types/database";
 /**
  * The tracés laid by hand on a plan for a poste, with the member's session: the database checks the affaire's
  * read rule, or its operator rule, the copy, the revision and the limits under its locks (public.read_takeoff_plan_traces,
@@ -40,14 +37,13 @@ import type { Database, Json } from "@/types/database";
  * This data is the estimator's own measure: it never reaches the plan reader nor any model prompt.
  */
 
-type Client = SupabaseClient<Database>;
 type PageScale = VectorPageRecord["scale"];
 
 const READ_FAILURE = "Impossible de lire les tracés du plan.";
 const EDIT_FAILURE = "Impossible d’enregistrer les tracés du plan.";
 const NOT_READABLE = "Les tracés de ce plan ne sont pas lisibles dans cette affaire.";
 
-const clientOf = (access: AffaireAccess) => access.context.supabase as unknown as Client;
+const clientOf = (access: AffaireAccess) => access.context.supabase;
 
 /**
  * The operator rule of the database's command (private.can_access_takeoff_scope with write: an administrator of the
@@ -82,9 +78,6 @@ const storedSchema = z.object({
   pages: z.array(storedPageSchema),
 });
 type StoredPage = z.infer<typeof storedPageSchema>;
-
-type VectorPageRow = { id: string; job_id: string; plan_file_id: string | null; source_page: number;
-  calibration_check_head: string | null; rotate: unknown; size: unknown; scale: unknown };
 type JobRow = { id: string; plan_set_id: string | null; status: string; created_at: string; sources: unknown };
 
 /**
@@ -103,21 +96,21 @@ export async function readPageScales(access: AffaireAccess, digest: string, page
   if (!files.length) return fingerprints();
   const client = clientOf(access);
   const { context, project } = access;
-  const rows = await readAllRowsInChunks(files, (ids) => client.from("takeoff_vector_pages" as never)
-    .select("id, job_id, plan_file_id, source_page, calibration_check_head, rotate:reading->rotate, size:reading->size_pt, scale:reading->scale" as never,
+  const rows = await readAllRowsInChunks(files, (ids) => client.from("takeoff_vector_pages")
+    .select("id, job_id, plan_file_id, source_page, calibration_check_head, rotate:reading->rotate, size:reading->size_pt, scale:reading->scale",
       { count: "exact" })
-    .eq("tenant_id" as never, context.tenantId as never).in("plan_file_id" as never, ids as never)
-    .in("source_page" as never, pages.map((entry) => entry.page) as never));
-  if (rows.error) throw mapSupabaseError(rows.error as never, READ_FAILURE);
-  const vectorPages = (rows.data ?? []) as unknown as VectorPageRow[];
+    .eq("tenant_id", context.tenantId).in("plan_file_id", ids)
+    .in("source_page", pages.map((entry) => entry.page)));
+  if (rows.error) throw mapSupabaseError(rows.error, READ_FAILURE);
+  const vectorPages = rows.data ?? [];
   if (!vectorPages.length) return fingerprints();
   const jobs = await readAllRowsInChunks([...new Set(vectorPages.map((row) => row.job_id))], (ids) => client.from("takeoff_jobs")
     // Only the sources of the confirmed preparation: the snapshot's other parts are not read.
     .select("id, plan_set_id, status, created_at, sources:preparation_snapshot->preparation->sources", { count: "exact" })
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).in("status", ["completed", "applied"]).in("id", ids));
-  if (jobs.error) throw mapSupabaseError(jobs.error as never, READ_FAILURE);
+  if (jobs.error) throw mapSupabaseError(jobs.error, READ_FAILURE);
   const sealing = new Map<string, JobRow>();
-  for (const job of (jobs.data ?? []) as unknown as JobRow[]) sealing.set(job.id.toLowerCase(), job);
+  for (const job of jobs.data ?? []) sealing.set(job.id.toLowerCase(), job);
   const latest = new Map<number, { at: string; id: string; scale: PageScale }>();
   for (const row of vectorPages) {
     const entry = pages.find((candidate) => candidate.page === row.source_page
@@ -181,7 +174,7 @@ export async function posteLabels(access: AffaireAccess, itemIds: Iterable<strin
   const entries = await readAllRowsInChunks(ids, (chunk) => client.from("takeoff_list_revision_entries")
     .select("item_id, label", { count: "exact" }).eq("tenant_id", context.tenantId).eq("project_id", project.id)
     .eq("revision_id", latest.id).in("item_id", chunk), { primaryKey: "item_id" });
-  if (entries.error) throw mapSupabaseError(entries.error as never, READ_FAILURE);
+  if (entries.error) throw mapSupabaseError(entries.error, READ_FAILURE);
   for (const entry of (entries.data ?? []) as Array<{ item_id: string; label: string }>) {
     if (entry.label?.trim()) labels[entry.item_id.toLowerCase()] = entry.label.trim();
   }

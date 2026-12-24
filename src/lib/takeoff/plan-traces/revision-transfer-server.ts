@@ -1,6 +1,4 @@
 import "server-only";
-
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
@@ -30,7 +28,6 @@ import { closeSize, sealsCopy } from "@/lib/takeoff/plan-traces/sealed-plans";
 import { editPlanTraces, readPlanTraces } from "@/lib/takeoff/plan-traces/server";
 import { sha256Uuid } from "@/lib/takeoff/sha256";
 import { VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
-import type { Database } from "@/types/database";
 
 /**
  * Server read & idempotent write operations for transferring manual plan traces
@@ -40,12 +37,10 @@ import type { Database } from "@/types/database";
  * delegates exclusively to `editPlanTraces` (`public.edit_takeoff_plan_traces` RPC).
  */
 
-type Client = SupabaseClient<Database>;
-
 const READ_FAILURE = "Impossible de préparer le report des tracés à la main.";
 const DEFAULT_ITEM_LABEL = "Poste sans libellé";
 
-const clientOf = (access: AffaireAccess) => access.context.supabase as unknown as Client;
+const clientOf = (access: AffaireAccess) => access.context.supabase;
 
 type CountPageRow = {
   id: string;
@@ -103,18 +98,18 @@ async function readSealedTargetCopy(
   const { context, project } = access;
 
   let query = client
-    .from("takeoff_item_answers" as never)
-    .select("id, plan_logical_id, plan_file_id, plan_generation, plan_content_sha256, published_at" as never)
-    .eq("tenant_id" as never, context.tenantId as never)
-    .eq("project_id" as never, project.id as never);
-  if (targetDocumentId) query = query.eq("plan_logical_id" as never, targetDocumentId.toLowerCase() as never);
+    .from("takeoff_item_answers")
+    .select("id, plan_logical_id, plan_file_id, plan_generation, plan_content_sha256, published_at")
+    .eq("tenant_id", context.tenantId)
+    .eq("project_id", project.id);
+  if (targetDocumentId) query = query.eq("plan_logical_id", targetDocumentId.toLowerCase());
   const { data, error } = await query
-    .eq("plan_content_sha256" as never, targetSha256 as never)
-    .order("published_at" as never, { ascending: false })
-    .order("id" as never, { ascending: true })
+    .eq("plan_content_sha256", targetSha256)
+    .order("published_at", { ascending: false })
+    .order("id", { ascending: true })
     .limit(1);
-  if (error) throw mapSupabaseError(error as never, READ_FAILURE);
-  return ((data ?? []) as unknown as SealedAnswerRow[])[0] ?? null;
+  if (error) throw mapSupabaseError(error, READ_FAILURE);
+  return (data ?? [])[0] ?? null;
 }
 
 /**
@@ -130,38 +125,24 @@ async function readSealedTargetVectorScale(
 ): Promise<VectorPageRecord["scale"] | null> {
   const client = clientOf(access);
   const { context, project } = access;
-  const rows = await readAllRows<
-    {
-      id: string;
-      job_id: string;
-      plan_file_id: string | null;
-      source_page: number;
-      rotate: unknown;
-      size: unknown;
-      scale: unknown;
-    },
-    unknown
-  >(
+  const rows = await readAllRows(
     () =>
       client
-        .from("takeoff_vector_pages" as never)
+        .from("takeoff_vector_pages")
         .select(
-          "id, job_id, plan_file_id, source_page, rotate:reading->rotate, size:reading->size_pt, scale:reading->scale" as never,
+          "id, job_id, plan_file_id, source_page, rotate:reading->rotate, size:reading->size_pt, scale:reading->scale",
           { count: "exact" },
         )
-        .eq("tenant_id" as never, context.tenantId as never)
-        .eq("plan_file_id" as never, planFileId as never)
-        .eq("source_page" as never, page as never) as never,
+        .eq("tenant_id", context.tenantId)
+        .eq("plan_file_id", planFileId)
+        .eq("source_page", page),
   );
-  if (rows.error) throw mapSupabaseError(rows.error as never, READ_FAILURE);
+  if (rows.error) throw mapSupabaseError(rows.error, READ_FAILURE);
   const vectorPages = rows.data ?? [];
   if (!vectorPages.length) return null;
 
   const jobIds = [...new Set(vectorPages.map((row) => row.job_id))];
-  const jobs = await readAllRowsInChunks<
-    { id: string; plan_set_id: string | null; status: string; created_at: string; sources: unknown },
-    unknown
-  >(
+  const jobs = await readAllRowsInChunks(
     jobIds,
     (ids) =>
       client
@@ -172,9 +153,9 @@ async function readSealedTargetVectorScale(
         .eq("tenant_id", context.tenantId)
         .eq("project_id", project.id)
         .in("status", ["completed", "applied"])
-        .in("id", ids) as never,
+        .in("id", ids),
   );
-  if (jobs.error) throw mapSupabaseError(jobs.error as never, READ_FAILURE);
+  if (jobs.error) throw mapSupabaseError(jobs.error, READ_FAILURE);
 
   const sealing = new Map<string, { plan_set_id: string | null; created_at: string; sources: unknown }>();
   for (const job of jobs.data ?? []) {
@@ -222,19 +203,19 @@ async function readTargetSentItemIds(
   const client = clientOf(access);
   const { context, project } = access;
 
-  const liveParts = await readAllRowsInChunks<{ id: string; item_id: string }, unknown>(
+  const liveParts = await readAllRowsInChunks(
     unchecked,
     (ids) =>
       client
-        .from("takeoff_item_send_parts" as never)
-        .select("id, item_id" as never, { count: "exact" })
-        .eq("tenant_id" as never, context.tenantId as never)
-        .eq("project_id" as never, project.id as never)
-        .eq("plan_logical_id" as never, planLogicalId as never)
-        .eq("state" as never, "live" as never)
-        .in("item_id" as never, ids as never) as never,
+        .from("takeoff_item_send_parts")
+        .select("id, item_id", { count: "exact" })
+        .eq("tenant_id", context.tenantId)
+        .eq("project_id", project.id)
+        .eq("plan_logical_id", planLogicalId)
+        .eq("state", "live")
+        .in("item_id", ids),
   );
-  if (liveParts.error) throw mapSupabaseError(liveParts.error as never, READ_FAILURE);
+  if (liveParts.error) throw mapSupabaseError(liveParts.error, READ_FAILURE);
   for (const part of liveParts.data ?? []) {
     sent.add(part.item_id.toLowerCase());
   }
@@ -242,22 +223,19 @@ async function readTargetSentItemIds(
   const remaining = unchecked.filter((id) => !sent.has(id));
   if (!remaining.length) return [...sent].sort();
 
-  const answers = await readAllRowsInChunks<
-    { id: string; item_id: string; job_id: string; reading_revision: number },
-    unknown
-  >(
+  const answers = await readAllRowsInChunks(
     remaining,
     (ids) =>
       client
-        .from("takeoff_item_answers" as never)
-        .select("id, item_id, job_id, reading_revision" as never, { count: "exact" })
-        .eq("tenant_id" as never, context.tenantId as never)
-        .eq("project_id" as never, project.id as never)
-        .eq("plan_logical_id" as never, planLogicalId as never)
-        .eq("comparison_only" as never, false as never)
-        .in("item_id" as never, ids as never) as never,
+        .from("takeoff_item_answers")
+        .select("id, item_id, job_id, reading_revision", { count: "exact" })
+        .eq("tenant_id", context.tenantId)
+        .eq("project_id", project.id)
+        .eq("plan_logical_id", planLogicalId)
+        .eq("comparison_only", false)
+        .in("item_id", ids),
   );
-  if (answers.error) throw mapSupabaseError(answers.error as never, READ_FAILURE);
+  if (answers.error) throw mapSupabaseError(answers.error, READ_FAILURE);
 
   const latestByItem = new Map<string, { jobId: string; readingRevision: number }>();
   for (const row of answers.data ?? []) {
@@ -271,7 +249,7 @@ async function readTargetSentItemIds(
   const latestJobIds = [...new Set([...latestByItem.values()].map((entry) => entry.jobId))];
   if (!latestJobIds.length) return [...sent].sort();
 
-  const jobs = await readAllRowsInChunks<{ id: string; status: string }, unknown>(
+  const jobs = await readAllRowsInChunks(
     latestJobIds,
     (ids) =>
       client
@@ -280,9 +258,9 @@ async function readTargetSentItemIds(
         .eq("tenant_id", context.tenantId)
         .eq("project_id", project.id)
         .eq("status", "applied")
-        .in("id", ids) as never,
+        .in("id", ids),
   );
-  if (jobs.error) throw mapSupabaseError(jobs.error as never, READ_FAILURE);
+  if (jobs.error) throw mapSupabaseError(jobs.error, READ_FAILURE);
 
   const appliedJobs = new Set((jobs.data ?? []).map((job) => job.id.toLowerCase()));
   for (const [itemId, { jobId }] of latestByItem) {
@@ -312,24 +290,24 @@ export async function readPlanTracesRevisionTransfer(
   const targetSha256 = parsed.data.targetSha256.toLowerCase();
   const { sourcePage, targetPage, sourceDocumentId, targetDocumentId } = parsed.data;
 
-  const sourcePagesResult = await readAllRows<CountPageRow, unknown>(
+  const sourcePagesResult = await readAllRows(
     () => {
       let query = client
-        .from("takeoff_count_pages" as never)
-        .select("id, plan_logical_id, plan_file_id, plan_generation, plan_content_sha256, page" as never, {
+        .from("takeoff_count_pages")
+        .select("id, plan_logical_id, plan_file_id, plan_generation, plan_content_sha256, page", {
           count: "exact",
         })
-        .eq("tenant_id" as never, context.tenantId as never)
-        .eq("project_id" as never, project.id as never)
-        .eq("plan_content_sha256" as never, sourceSha256 as never)
-        .eq("page" as never, sourcePage as never);
+        .eq("tenant_id", context.tenantId)
+        .eq("project_id", project.id)
+        .eq("plan_content_sha256", sourceSha256)
+        .eq("page", sourcePage);
       if (sourceDocumentId) {
-        query = query.eq("plan_logical_id" as never, sourceDocumentId.toLowerCase() as never);
+        query = query.eq("plan_logical_id", sourceDocumentId.toLowerCase());
       }
-      return query as never;
+      return query;
     },
   );
-  if (sourcePagesResult.error) throw mapSupabaseError(sourcePagesResult.error as never, READ_FAILURE);
+  if (sourcePagesResult.error) throw mapSupabaseError(sourcePagesResult.error, READ_FAILURE);
 
   const sourceLogicalIds = [
     ...new Set((sourcePagesResult.data ?? []).map((row) => row.plan_logical_id.toLowerCase())),
@@ -403,18 +381,18 @@ export async function readPlanTracesRevisionTransfer(
   let registeredGeometry = targetPageView?.geometry ?? null;
   if (!registeredGeometry) {
     const { data: countPageRows, error: countPageError } = await client
-      .from("takeoff_count_pages" as never)
+      .from("takeoff_count_pages")
       .select(
-        "id, plan_logical_id, plan_file_id, plan_generation, plan_content_sha256, page, geometry_version, view_box, rotation, user_unit, width, height" as never,
+        "id, plan_logical_id, plan_file_id, plan_generation, plan_content_sha256, page, geometry_version, view_box, rotation, user_unit, width, height",
       )
-      .eq("tenant_id" as never, context.tenantId as never)
-      .eq("project_id" as never, project.id as never)
-      .eq("plan_logical_id" as never, targetPlanLogicalId as never)
-      .eq("plan_content_sha256" as never, targetSha256 as never)
-      .eq("page" as never, targetPage as never)
+      .eq("tenant_id", context.tenantId)
+      .eq("project_id", project.id)
+      .eq("plan_logical_id", targetPlanLogicalId)
+      .eq("plan_content_sha256", targetSha256)
+      .eq("page", targetPage)
       .limit(1);
-    if (countPageError) throw mapSupabaseError(countPageError as never, READ_FAILURE);
-    const existingCountPage = ((countPageRows ?? []) as unknown as CountPageRow[])[0] ?? null;
+    if (countPageError) throw mapSupabaseError(countPageError, READ_FAILURE);
+    const existingCountPage = (countPageRows ?? [])[0] ?? null;
     registeredGeometry = parseRegisteredGeometry(existingCountPage);
   }
 

@@ -21,7 +21,7 @@ export async function recoverTakeoffRules(jobId: string) {
     : { estimateVersionId: job.estimate_version_id };
   const result = await recomputeTakeoffRulesQuietly({ tenantId, ...scope, context: "manual" });
   // Read persisted pending state, not just the number of attempted writes (an unbounded/skipped line stays blocked).
-  const { count, error } = await supabase.from("takeoff_items" as never).select("id" as never, { count: "exact", head: true })
-    .eq("tenant_id" as never, tenantId as never).eq("job_id" as never, id as never).eq("rules_stale" as never, true as never);
+  const { count, error } = await supabase.from("takeoff_items").select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId).eq("job_id", id).eq("rules_stale", true);
   return { pending: result === null || error !== null || count === null || count > 0 };
 }

@@ -4,6 +4,7 @@ import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { badRequest, forbidden, notFound } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import type { Json } from "@/types/database";
 
 import { COUNT_MARK_LABEL_METHOD, COUNT_MARK_LABEL_OCR_METHOD, locatableObservations } from "./count-mark-labels";
 import { LABEL_LOCATE_ROUTE_BUDGET_MS, labelLocateTrace, locateLabelGeneration } from "./count-mark-labels-server";
@@ -91,7 +92,7 @@ export async function locateAnswerCountMarks(projectId: string, input: CountMark
   // replaced answer, which is history.
   const { data, error: locateError } = await createServiceRoleClient().rpc("locate_takeoff_answer_count_marks", {
     p_tenant_id: context.tenantId, p_project_id: project.id, p_actor_id: context.userId, p_answer_id: answerId,
-    p_pages: generation.pages as never, p_marks: generation.marks as never,
+    p_pages: generation.pages as unknown as Json, p_marks: generation.marks as unknown as Json,
   });
   if (locateError) throwMarkEditRefusal(locateError);
   const written = data as { already?: unknown; marks?: unknown; located?: unknown } | null;

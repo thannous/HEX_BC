@@ -1068,7 +1068,7 @@ async function fetchAffaireHubSummaryWithContext(
     Promise.resolve(fetchAffaireIntakeWorkspace(project.id)).catch(() => null),
     Promise.resolve(
       fetchAffaireRegisterGateSummary({
-        supabase: context.supabase as never,
+        supabase: context.supabase,
         projectId: project.id,
         versionId: currentVersion?.id ?? null,
       })
@@ -1234,10 +1234,10 @@ async function resolveTakeoffReviewVersionId(input: {
 
   const { data: linkData, error: linkError } = await input.context.supabase
     .from("takeoff_version_links")
-    .select("target_version_id" as never)
-    .eq("tenant_id" as never, input.context.tenantId as never)
-    .eq("takeoff_job_id" as never, input.jobId as never)
-    .eq("target_version_id" as never, currentVersionId as never)
+    .select("target_version_id")
+    .eq("tenant_id", input.context.tenantId)
+    .eq("takeoff_job_id", input.jobId)
+    .eq("target_version_id", currentVersionId)
     .limit(1)
     .maybeSingle();
 
@@ -1257,22 +1257,22 @@ async function fetchAffaireHubPlansSummaryWithContext(
 ): Promise<AffaireHubPlansSummaryResult> {
   const [planSetsResult, latestJobResult, currentVersionResult] = await Promise.all([
     context.supabase
-      .from("plan_sets" as never)
-      .select("id, name, metadata, estimate_version_id, created_at" as never, { count: "exact" })
-      .eq("tenant_id" as never, context.tenantId as never)
-      .eq("project_id" as never, project.id as never),
+      .from("plan_sets")
+      .select("id, name, metadata, estimate_version_id, created_at", { count: "exact" })
+      .eq("tenant_id", context.tenantId)
+      .eq("project_id", project.id),
     context.supabase
       .from("takeoff_jobs")
       .select(
-        "id, status, level, processing_strategy, provider_batch_state, source_file_name, created_at, error_code, error_message, estimate_version_id, plan_set_id" as never
+        "id, status, level, processing_strategy, provider_batch_state, source_file_name, created_at, error_code, error_message, estimate_version_id, plan_set_id"
       )
-      .eq("tenant_id" as never, context.tenantId as never)
+      .eq("tenant_id", context.tenantId)
       // The affaire's own column: an analysis read outside any estimate version (the brief's automatic takeoff) is the
       // affaire's latest as much as one bound to a version.
-      .eq("project_id" as never, project.id as never)
+      .eq("project_id", project.id)
       // A plan opened by hand (« Mesurer ce plan à la main ») read nothing: it is never the affaire's latest analysis.
-      .neq("execution_provider" as never, "hand" as never)
-      .order("created_at" as never, { ascending: false })
+      .neq("execution_provider", "hand")
+      .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
     // The same current version as the hub's, read once per request. Its id cannot change during a render: the approval
@@ -1355,9 +1355,9 @@ async function fetchAffaireHubPlansSummaryWithContext(
   if (planSetCount > 0) {
     const { count: planFilesCount, error: planFilesCountError } = await context.supabase
       .from("plan_files")
-      .select("id, plan_sets!inner(project_id)" as never, { count: "exact", head: true })
-      .eq("tenant_id" as never, context.tenantId as never)
-      .eq("plan_sets.project_id" as never, project.id as never)
+      .select("id, plan_sets!inner(project_id)", { count: "exact", head: true })
+      .eq("tenant_id", context.tenantId)
+      .eq("plan_sets.project_id", project.id)
       .limit(1);
 
     if (planFilesCountError) {
@@ -1373,11 +1373,11 @@ async function fetchAffaireHubPlansSummaryWithContext(
     while (offset < planFileCount) {
       const end = offset + PLAN_FILE_SUM_BATCH_SIZE - 1;
       const { data: planFilesData, error: planFilesError } = await context.supabase
-        .from("plan_files" as never)
-        .select("file_size_bytes, plan_sets!inner(project_id)" as never)
-        .eq("tenant_id" as never, context.tenantId as never)
-        .eq("plan_sets.project_id" as never, project.id as never)
-        .order("id" as never, { ascending: true })
+        .from("plan_files")
+        .select("file_size_bytes, plan_sets!inner(project_id)")
+        .eq("tenant_id", context.tenantId)
+        .eq("plan_sets.project_id", project.id)
+        .order("id", { ascending: true })
         .range(offset, end);
 
       if (planFilesError) {
@@ -1429,18 +1429,18 @@ async function fetchAffaireHubPlansSummaryWithContext(
       await Promise.all([
         context.supabase
           .from("plan_files")
-          .select("file_name, file_type, page_count, created_at" as never)
-          .eq("tenant_id" as never, context.tenantId as never)
-          .eq("plan_set_id" as never, defaultPlanSetId as never)
-          .order("created_at" as never, { ascending: true }),
+          .select("file_name, file_type, page_count, created_at")
+          .eq("tenant_id", context.tenantId)
+          .eq("plan_set_id", defaultPlanSetId)
+          .order("created_at", { ascending: true }),
         context.supabase
           .from("takeoff_jobs")
           .select(
-            "status, created_at, estimate_version_id, plan_set_id" as never,
+            "status, created_at, estimate_version_id, plan_set_id",
           )
-          .eq("tenant_id" as never, context.tenantId as never)
-          .eq("plan_set_id" as never, defaultPlanSetId as never)
-          .order("created_at" as never, { ascending: false })
+          .eq("tenant_id", context.tenantId)
+          .eq("plan_set_id", defaultPlanSetId)
+          .order("created_at", { ascending: false })
           .limit(1)
           .maybeSingle(),
       ]);
@@ -1576,7 +1576,7 @@ async function fetchAffaireHubPlansSummaryWithContext(
   }
 
   const registerSummary = await fetchAffaireRegisterGateSummary({
-    supabase: context.supabase as never,
+    supabase: context.supabase,
     projectId: project.id,
     versionId: currentVersionId,
   });
@@ -1641,7 +1641,7 @@ async function fetchAffaireListRowsWithContext<TPageSize extends number>(
       p_cursor_project_id: pageCursor?.projectId ?? null,
       p_sort_by: query.sort,
       p_sort_dir: query.dir,
-    } as never);
+    });
 
     if (error) {
       throw mapSupabaseError(error, "Impossible de charger la liste des affaires.");
@@ -1818,12 +1818,12 @@ async function classifyAffaireManagerQueueWithContext(
 
   const signals = await Promise.all([
     fetchAffaireIntakeManagerSignals({
-      context: context as never,
+      context: context,
       projectIds: items.map((item) => item.projectId),
       deadlineAt,
     }),
     fetchAffaireRegisterGateSummaries({
-      supabase: context.supabase as never,
+      supabase: context.supabase,
       scopes: items.map((item) => ({ projectId: item.projectId, versionId: item.currentVersionId })),
     }),
     fetchVersionIdsWithLines(
@@ -1920,7 +1920,7 @@ async function fetchAffaireCountersWithContext(
     p_search: query.q,
     p_statuses: query.status,
     p_favorites_only: query.favoritesOnly,
-  } as never);
+  });
 
   if (error) {
     throw mapSupabaseError(error, "Impossible de charger les compteurs affaires.");
