@@ -157,6 +157,14 @@ it("reuses a verified typecheck through a documentation edit and rejects changed
     const tsc = join(dirname(manifest), "lib", "tsc.js");
     const helper = pathToFileURL(resolve("scripts/typecheck-cache.mjs")).href;
     const command = [
+      // Simulate another app updating an ancestor outside the project between compiler passes.
+      "import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';",
+      "const lstat = fs.lstatSync; let tick = 0n;",
+      `fs.lstatSync = (path, options) => {
+        const stat = lstat(path, options);
+        if (path === ${JSON.stringify(dirname(root))} && options?.bigint) stat.ctimeNs += ++tick;
+        return stat;
+      }; syncBuiltinESMExports();`,
       `import { typecheckWithCache } from ${JSON.stringify(helper)};`,
       `const result = await typecheckWithCache({ ...${JSON.stringify({ manifest, tsc })}, env: process.env });`,
       "process.exit(result ?? 2);",
