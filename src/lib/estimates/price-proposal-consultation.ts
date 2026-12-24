@@ -2,6 +2,7 @@
  * Proposer les prix d'un brouillon (TI-808) : les lignes restées sans prix, regroupées par article (désignation, DN,
  * matériau, unité) pour une consultation fournisseur, avec leur quantité cumulée. Pur : sert l'export CSV et la copie.
  */
+import { clipboardCell, csvCell } from "@/lib/csv-security";
 import { DIMENSION_PATTERNS, normalizeDimensionText } from "@/lib/estimates/price-reuse-matching";
 import { foldText } from "@/lib/text/fold";
 import { measurementUnitToken, normalizeMeasurementUnit } from "@/lib/units/normalize";
@@ -105,16 +106,10 @@ function rows(articles: readonly ConsultationArticle[]) {
 
 /** CSV pour un tableur français : séparateur « ; », champs entre guillemets au besoin, BOM UTF-8 ajouté par l'appelant. */
 export function consultationCsv(articles: readonly ConsultationArticle[]): string {
-  const cell = (value: string) => {
-    // A cell starting with a formula sign is read as text by the spreadsheet.
-    const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-    return /[";\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-  };
-  return [HEADERS, ...rows(articles)].map((row) => row.map(cell).join(";")).join("\r\n") + "\r\n";
+  return [HEADERS, ...rows(articles)].map((row) => row.map(csvCell).join(";")).join("\r\n") + "\r\n";
 }
 
 /** Texte tabulé à coller dans un tableur ou un courriel de consultation. */
 export function consultationTsv(articles: readonly ConsultationArticle[]): string {
-  const cell = (value: string) => value.replace(/[\t\r\n]+/g, " ");
-  return [HEADERS, ...rows(articles)].map((row) => row.map(cell).join("\t")).join("\n");
+  return [HEADERS, ...rows(articles)].map((row) => row.map(clipboardCell).join("\t")).join("\n");
 }

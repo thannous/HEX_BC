@@ -90,7 +90,7 @@ function row(jobId: string, technicalStatusRaw: string): TakeoffActivityCenterJo
     canCancel: false, canResubmit: false,
     resume: { action: "none", reason: "not_stopped", availableAt: null }, errorCode: null, nextRetryAt: null, itemCount: 0,
     coveragePercent: null, exceptionCount: 0, confidenceLabel: "Faible", appliedCount: 0, createdAt: "2026-11-21T09:00:00.000Z",
-    carriedOverFrom: null, neverApplied: false, retryCount: 0,
+    neverApplied: false, retryCount: 0,
   };
 }
 /** A page read under the marker the server holds now. */

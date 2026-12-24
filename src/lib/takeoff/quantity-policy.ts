@@ -1,4 +1,4 @@
-import { isTakeoffAreaUnit, toUnitToken } from "@/lib/takeoff/units";
+import { isTakeoffAreaToken, toUnitToken } from "@/lib/takeoff/units";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 /** TI-680: percentage of the reference of this estimate line, never the whole project. */
@@ -71,8 +71,13 @@ export type EquippedSurfaceSource = {
   rule_results?: readonly ({ rule: string; details?: { expected_basis?: SurfaceBasis } } | null)[] | null;
 };
 
+/** The areas an equipped surface is asked in: the units takeoff_internal.requires_equipped_surface reads in the database. */
+export function isEquippedSurfaceUnit(unit: string) {
+  return isTakeoffAreaToken(unit) || isSquareMetres(unit);
+}
+
 export function requiresEquippedSurface(item: EquippedSurfaceSource) {
-  return (isTakeoffAreaUnit(item.unit) || isSquareMetres(item.unit)) && (item.equipped_surface === true
+  return isEquippedSurfaceUnit(item.unit) && (item.equipped_surface === true
     || surfaceLineBasis(item.designation) === "equipped"
     || item.rule_results?.some(entry => entry?.rule === "area_printed" && entry.details?.expected_basis === "equipped") === true);
 }

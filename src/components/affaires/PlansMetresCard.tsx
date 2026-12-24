@@ -221,7 +221,6 @@ export function PlansMetresCard({
               <li key={entry.jobId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
                 <span className="typo-data">{entry.versionLabel}</span>
                 <span>{entry.statusLabel}</span>
-                {entry.carriedOverFrom ? <span className="text-muted-foreground">Repris de {entry.carriedOverFrom}</span> : null}
               </li>
             ))}
           </ol>

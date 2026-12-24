@@ -3,6 +3,7 @@ import { drawingPageKind } from "./drawing-view";
 import { fragmentViews, guardDrawingQuantities, hasLocatedDrawingCheck, viewInstructions } from "./drawing-reading";
 import { compareItemViews } from "./drawing-comparison";
 import { confirmedPreparationFixture } from "./preparation.test-utils";
+import { normalizeTakeoffExchange } from "./exchange-normalization";
 import type { TakeoffExchange } from "./types";
 
 describe("méthodes de lecture", () => {
@@ -55,6 +56,35 @@ describe("méthodes de lecture", () => {
     expect(result.warnings[0].message).toContain("échelle non vérifiée");
     expect(hasLocatedDrawingCheck(result, ["combined"], { index: 0, startPage: 1, endPage: 1 })).toBe(true);
   });
+
+  // The reader's unit is free text: whatever the conversion after the guard stores as a length or an area, the guard holds.
+  it.each([
+    "ml", "m", "mètre", "mètres", "mètre linéaire", "mètres linéaires", "m linéaire", "meter", "linear meter", "linear meters", "centimètres",
+    "ft", "in", "mm", "cm", "m²", "mètre carré", "mètres carrés", "sqm", "sq m", "square meters", "ha",
+  ])("envoie au contrôle « %s » mesuré à une échelle non vérifiée et garde sa cote écrite", (unit) => {
+    const measured = { designation: "Tube fictif", unit, quantity: 12, source_page: 1, confidence: 0.9, evidence: "Mesuré à 1/50 sur le plan" };
+    const written = { ...measured, evidence: "Cote écrite 12, coupe A" };
+    const result = guardDrawingQuantities({ items: [measured, written], warnings: [], confidence: 0.9,
+      metadata: { level: "C", file_type: "application/pdf", prompt_version: "v1", schema_version: "v1" } }, ["combined"]);
+    expect(result.items).toEqual([written]);
+    expect(result.warnings).toEqual([expect.objectContaining({ code: "QUANTITE_A_VERIFIER", message: expect.stringContaining("échelle non vérifiée") })]);
+  });
+
+  it.each(["u", "pièces", "ens", "forfait", "kg", "heures"])("garde « %s », qui ne se mesure pas à l'échelle", (unit) => {
+    const exchange: TakeoffExchange = { items: [{ designation: "Pompe fictive", unit, quantity: 2, source_page: 1, confidence: 0.9,
+      evidence: "P01 sur le plan au 1/50" }], warnings: [], confidence: 0.9,
+    metadata: { level: "C", file_type: "application/pdf", prompt_version: "v1", schema_version: "v1" } };
+    expect(guardDrawingQuantities(exchange, ["combined"]).items).toEqual(exchange.items);
+  });
+
+  it.each([["linear meters", "ml"], ["m linéaires", "ml"], ["square meters", "m2"], ["centimètres", "cm"], ["mm", "mm"], ["mètres", "m"], ["ft", "ft"]])(
+    "enregistre « %s » en « %s »", (unit, stored) => {
+      const exchange: TakeoffExchange = { items: [{ designation: "Tube fictif", unit, quantity: 12, source_page: 1, confidence: 0.9,
+        evidence: "Cote écrite 12" }], warnings: [], confidence: 0.9,
+      metadata: { level: "C", file_type: "application/pdf", prompt_version: "v1", schema_version: "v1" } };
+      const { itemsForInsert } = normalizeTakeoffExchange({ exchange, fileName: "plan-fictif.pdf", parseWarnings: [], sourceFileName: "plan-fictif.pdf" } as never);
+      expect(itemsForInsert.map((item) => [item.quantity, item.unit])).toEqual([[12, stored]]);
+    });
 
   it("signale deux lectures incompatibles du poste, sans comparer des longueurs à des comptages", () => {
     const plan = { planName: "Plan RDC.pdf", answer: { outcome: "measured" as const, candidate: null, reasonCode: null,

@@ -240,6 +240,7 @@ export function EstimateEditorTableChrome({
   // Lot 2, sous-lot 2.6 : en v3, les heures se saisissent par unité (D4).
   const v3 = useEstimateV3Grid();
   const isV3 = v3 !== null;
+  const amount = (cents: number) => v3?.amountsUnavailable ? "-" : formatCurrency(cents, currency);
   const hoursSuffix = isV3 ? " / u" : "";
   const columnResizeHandlers = {
     onColumnResizeStart,
@@ -618,7 +619,7 @@ export function EstimateEditorTableChrome({
                 <div data-estimate-column="quantity" />
                 <div data-estimate-column="unit" />
                 <div data-estimate-column="supply_price" className="text-right font-medium" title="Total Fournitures">
-                  {formatCurrency(grandTotals.foTotal, currency)}
+                  {amount(grandTotals.foTotal)}
                 </div>
                 {(isLaborSplitEnabled || visibleColumns.has("supply_type")) ? <div data-estimate-column="supply_type" /> : null}
                 {(isLaborSplitEnabled ? !hideK : visibleColumns.has("k_fo")) ? <div data-estimate-column="k_fo" /> : null}
@@ -637,7 +638,7 @@ export function EstimateEditorTableChrome({
                 ) : (
                   <>
                     <div data-estimate-column="labor_hours" className="text-right font-medium" title="Total Main d'œuvre">
-                      {formatCurrency(grandTotals.moTotal, currency)}
+                      {amount(grandTotals.moTotal)}
                     </div>
                     {visibleColumns.has("labor_role") ? <div data-estimate-column="labor_role" /> : null}
                     {visibleColumns.has("k_mo") ? <div data-estimate-column="k_mo" /> : null}
@@ -648,7 +649,7 @@ export function EstimateEditorTableChrome({
                 {visibleColumns.has("marque") ? <div data-estimate-column="marque" /> : null}
                 <div data-estimate-column="unit_price" className="estimate-col--sale" />
                 <div data-estimate-column="total_price" className="estimate-col--sale text-right font-semibold" title="Total HT">
-                  {formatCurrency(grandTotals.htTotal, currency)}
+                  {amount(grandTotals.htTotal)}
                 </div>
                 <div />
                 </EstimateOrderedCells>
@@ -672,11 +673,11 @@ export function EstimateEditorTableChrome({
             <dl className="estimate-totals-footer__split" aria-label="Répartition du total HT">
               <div>
                 <dt>Fournitures</dt>
-                <dd>{formatCurrency(versionSaleSplit.foTotal, currency)}</dd>
+                <dd>{amount(versionSaleSplit.foTotal)}</dd>
               </div>
               <div>
                 <dt>Main d’œuvre</dt>
-                <dd>{formatCurrency(versionSaleSplit.moTotal, currency)}</dd>
+                <dd>{amount(versionSaleSplit.moTotal)}</dd>
               </div>
             </dl>
             {totalsFooterNode}

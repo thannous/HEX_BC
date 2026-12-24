@@ -1,4 +1,5 @@
 import { isImportReservedKey } from "./payload";
+import { restoreNeutralizedText } from "@/lib/catalogue/mergeone-workbook-format";
 import { stripAccents } from "@/lib/text/fold";
 
 export type SimpleJsonValue = string | number | boolean | null;
@@ -120,7 +121,7 @@ function normalizeJsonValue(value: unknown): ImportJsonValue {
 export function normalizeCellValue(value: unknown): SimpleJsonValue {
   if (value === null || value === undefined) return null;
   if (typeof value === "string") {
-    const trimmed = value.trim();
+    const trimmed = restoreNeutralizedText(value.trim()).trim();
     return trimmed.length > 0 ? trimmed : null;
   }
   if (typeof value === "number") {

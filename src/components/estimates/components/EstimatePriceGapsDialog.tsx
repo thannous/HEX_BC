@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { getEstimateDraftLockSessionId } from "@/lib/estimates/draft-lock-session-client";
 import { ESTIMATE_LINE_NATURE_LABELS } from "@/lib/estimates/line-nature";
+import { useEstimateV3AmountsUnavailable } from "@/components/estimates/v3/V3LineCells";
 import { comparePrices, priceComparisonShortfalls, priceGapFingerprint, priceGapSnapshot, type PriceGapItem } from "@/lib/estimates/price-gaps";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { readPriceGapReasons, savePriceGapReason } from "@/lib/estimates/price-gap-actions";
@@ -84,7 +85,9 @@ export default function EstimatePriceGapsDialog({ items, versionId, currency, v3
   v3: boolean; readOnly: boolean; numbers: Readonly<Record<string, string>>; onClose: () => void;
 }) {
   const comparison = useMemo(() => comparePrices(items, versionId, v3), [items, versionId, v3]);
-  const shortfalls = priceComparisonShortfalls(comparison);
+  // Sale prices that could not be read are not missing from the estimate.
+  const amountsUnavailable = useEstimateV3AmountsUnavailable();
+  const shortfalls = priceComparisonShortfalls(comparison).filter(({ key }) => !amountsUnavailable || key !== "salePrice");
   const entries = useMemo(() => comparison.gaps
     .map((group) => ({ group, snapshot: priceGapSnapshot(group, currency) })), [comparison, currency]);
   // Identical displayed prices keep their reason and unsaved form across unrelated editor refreshes.

@@ -139,6 +139,8 @@ describe("roomOutlineSummaryCsv", () => {
     expect(roomOutlineCsvCell("-1")).toBe("'-1");
     expect(roomOutlineCsvCell("@cmd")).toBe("'@cmd");
     expect(roomOutlineCsvCell("  =cmd")).toBe("'  =cmd");
+    expect(roomOutlineCsvCell("\u200b-Local")).toBe("'\u200b-Local");
+    expect(roomOutlineCsvCell("Local\u0007 A")).toBe("Local A");
   });
 });
 

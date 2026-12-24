@@ -350,6 +350,11 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         if (filters.marge_sous !== undefined && !read().gridColumns.current.has("marque")) {
           return { erreur: "La colonne Marque % est masquée." };
         }
+        const { v3Grid } = meta;
+        const v3Margin = (item: { id: string }) => v3Grid && readEstimateV3LineMargin(v3Grid.lines.get(item.id) ?? null, v3Grid.isFrozen);
+        if (filters.marge_sous !== undefined && v3Grid && lines().some(item => !v3Margin(item))) {
+          return { erreur: "La marge des lignes de ce devis émis est indisponible." };
+        }
         const checked = filters.cochees ? new Set(read().gridSelection.current?.checked) : null;
         const matches = lines().filter(item => {
           if (isPendingCreateEstimateItem(item)) return false;
@@ -359,7 +364,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
           if (filters.sans_prix && !table.qualityFlagsByItemId[item.id]?.includes("missing_price")) return false;
           if (filters.quantite_zero && item.quantity !== 0) return false;
           if (filters.marge_sous === undefined) return true;
-          const { markupRatio } = meta.v3Grid ? readEstimateV3LineMargin(meta.v3Grid.lines.get(item.id) ?? null) : computeEstimateLineMargin({ item, laborRoles: table.laborRoles, isLaborSplitEnabled: Boolean(table.isLaborSplitEnabled) });
+          const { markupRatio } = v3Margin(item) ?? computeEstimateLineMargin({ item, laborRoles: table.laborRoles, isLaborSplitEnabled: Boolean(table.isLaborSplitEnabled) });
           return markupRatio !== null && markupRatio * 100 < filters.marge_sous;
         });
         return list(matches.map(item => ({ ligne: item.id, libelle: item.title.slice(0, 80), quantite: item.quantity })));

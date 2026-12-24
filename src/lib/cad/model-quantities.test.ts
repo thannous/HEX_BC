@@ -75,8 +75,8 @@ describe("cadModelCsv", () => {
   });
 
   it("writes no cell a spreadsheet would run, and quotes one that holds a separator", () => {
-    const csv = cadModelCsv(model([object("=HYPERLINK(\"http://exemple.invalid\")", "@Wall;x", [length(1, "+Length")], "-Part")]));
-    expect(csv.split("\r\n")[1]).toBe("\"'=HYPERLINK(\"\"http://exemple.invalid\"\")\";\"'@Wall;x\";'-Part;'+Length;1;mm");
+    const csv = cadModelCsv(model([object("=HYPERLINK(\"http://exemple.invalid\")", "@Wall;x", [length(1, "+Length")], " -Part")]));
+    expect(csv.split("\r\n")[1]).toBe("\"'=HYPERLINK(\"\"http://exemple.invalid\"\")\";\"'@Wall;x\";' -Part;'+Length;1;mm");
   });
 });
 

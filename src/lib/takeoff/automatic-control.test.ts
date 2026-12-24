@@ -28,6 +28,14 @@ describe("Métré sans liste", () => {
     expect(check("Cote 37 m sur tube 1/2 pouce").readings[0].quantity).toBe(37);
   });
 
+  it.each(["mètre linéaire", "meter", "sqm"])("n'accepte pas un contrôle en « %s » à une échelle non vérifiée", (unit) => {
+    const first = { ...exchange, items: [{ ...item, designation: "Tube", unit, evidence: "Cote 37" }] };
+    const check = (evidence: string) => controlForm(first, 1, ["combined"]).decode({ p1: { marks: [], issues: [] },
+      p1_i1: { measure: { quantity: 37, unit }, evidence } }).readings[0];
+    expect(check("Mesuré sur le plan à 1/50")).toMatchObject({ quantity: null, unit: null });
+    expect(check("Cote 37 écrite")).toMatchObject({ quantity: 37, unit });
+  });
+
   it("préserve une demande antérieure et ne contourne pas une DPGF en attente", () => {
     const empty = { dpgf: { state: "none" as const }, ready: false, revision: 0, canWrite: true, current: null,
       canProposeFromPlans: false, planSets: [] };

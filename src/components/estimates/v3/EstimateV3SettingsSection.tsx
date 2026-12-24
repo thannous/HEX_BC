@@ -18,7 +18,7 @@ import {
   type EstimateV3SettingsController,
   type EstimateV3SettingsTextField,
 } from "@/hooks/useEstimateV3Settings";
-import type { EstimateV3Breakdown } from "@/lib/estimates/engine-v3";
+import type { EstimateV3ShownBreakdown } from "@/lib/estimates/v3-frozen-amounts";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { cn } from "@/lib/utils";
@@ -181,7 +181,7 @@ function SummaryRow({ label, value, className }: Readonly<{ label: string; value
 }
 
 function V3Summary({ breakdown, currency, missingSupplyCostCount }: Readonly<{
-  breakdown: EstimateV3Breakdown;
+  breakdown: EstimateV3ShownBreakdown;
   currency: SupportedEstimateCurrency;
   missingSupplyCostCount: number;
 }>) {
@@ -377,13 +377,14 @@ export function EstimateV3SettingsSection({
         <div className="estimate-summary">
           <div className="estimate-summary__header">
             <h3>Résumé</h3>
-            <p>Aperçu avant enregistrement</p>
+            <p>{controller.isFrozen ? "Montants figés à l’émission" : "Aperçu avant enregistrement"}</p>
           </div>
           {breakdown ? (
             <V3Summary breakdown={breakdown} currency={currency} missingSupplyCostCount={missingSupplyCostCount} />
           ) : (
             <p role="status" className="estimate-summary__placeholder">
-              {controller.preview?.error ? "Aperçu indisponible : vérifiez les lignes." : "Chargement…"}
+              {!controller.preview?.error ? "Chargement…"
+                : controller.isFrozen ? "Montants figés indisponibles." : "Aperçu indisponible : vérifiez les lignes."}
             </p>
           )}
           {missingRates > 0 ? (

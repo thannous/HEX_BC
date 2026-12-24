@@ -1,6 +1,7 @@
 import Drawing, { type Point2D } from "dxf-writer";
 import { difference } from "polyclip-ts";
 
+import { csvTextCell } from "@/lib/csv-security";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { safeName } from "@/lib/takeoff/metre-dxf";
 import { QUANTITY_ENTRY_NOTE_MAX } from "@/lib/takeoff/quantity-entry";
@@ -241,13 +242,11 @@ export function formatRoomOutlineProof(
 }
 
 /**
- * Neutralizes spreadsheet formula triggers (even after leading whitespace) and
- * quotes RFC4180 cells containing `;`, `"`, or line breaks.
+ * A text cell without its control characters, tabs and line breaks aside.
  */
 export function roomOutlineCsvCell(value: string): string {
   const cleaned = value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
-  const safe = /^[\s]*[=+\-@\t\r]/.test(cleaned) ? `'${cleaned}` : cleaned;
-  return /[";\r\n]/.test(safe) ? `"${safe.replaceAll("\"", "\"\"")}"` : safe;
+  return csvTextCell(cleaned);
 }
 
 function formatCsvArea(value: number): string {

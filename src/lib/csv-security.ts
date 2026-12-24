@@ -3,12 +3,32 @@ export function neutralizeCsvFormulaCell(value: string): string {
   return /^[\p{Cc}\p{Cf}\s]*[=+\-@]/u.test(value) ? `'${value}` : value;
 }
 
+/** One text cell of a semicolon-separated CSV. */
+export function csvTextCell(value: string): string {
+  const safeValue = neutralizeCsvFormulaCell(value);
+  return /[;"\n\r]/.test(safeValue) ? `"${safeValue.replace(/"/g, "\"\"")}"` : safeValue;
+}
+
 /** One semicolon-separated line of text cells. */
 export function toSemicolonCsvLine(values: string[]): string {
-  return values.map((value) => {
-    const safeValue = neutralizeCsvFormulaCell(value);
-    return /[;"\n\r]/.test(safeValue) ? `"${safeValue.replace(/"/g, "\"\"")}"` : safeValue;
-  }).join(";");
+  return values.map(csvTextCell).join(";");
+}
+
+/** A number as the French exports write it (« -1 », « -0,50 »): it stays a number. */
+const FRENCH_NUMBER = /^-?\d+(?:,\d+)?$/;
+
+/** One cell of a semicolon-separated CSV whose columns hold texts and written numbers. */
+export function csvCell(value: string): string {
+  return FRENCH_NUMBER.test(value) ? value : csvTextCell(value);
+}
+
+/** One cell of a table copied to the clipboard, tab-separated: one line, texts and written numbers. */
+export function clipboardCell(value: string | number): string {
+  const text = String(value).replace(/[\t\r\n]+/g, " ").trim();
+  if (FRENCH_NUMBER.test(text)) return text;
+  const safeText = neutralizeCsvFormulaCell(text);
+  // A spreadsheet reads a cell that starts with a quote as a quoted one.
+  return safeText.startsWith("\"") ? `"${safeText.replace(/"/g, "\"\"")}"` : safeText;
 }
 
 export function serializeSpreadsheetCsv(

@@ -102,6 +102,16 @@ describe("TI-705 declarations on a sheet", () => {
     expect(printedAreaToReach(corrected.get("i"), justification)).toBe(50);
   });
 
+  it.each(["ml", "mètre linéaire", "linear meter"])("tells a length in « %s » that a second dimension contradicts its calibration", (unit) => {
+    const pipe: RuleLine = { ...roomLine("Tube fictif", 12, 12), unit, inputs: null, geometry: null };
+    const check: CalibrationCheck = { id: "a".repeat(64), calibration_line: [{ x: 10, y: 10 }, { x: 110, y: 10 }],
+      check_line: [{ x: 10, y: 20 }, { x: 110, y: 20 }], zone: null, expected: "3.5", unit: "m",
+      comparison: { text: "3.5 m", value_m: 3.5, measured_m: 1.76, consistent: false, tolerance: 0.02, tolerance_rate: 0.01 } };
+    const { results } = evaluateTakeoffRules({ lines: [pipe], pages: [
+      { ...page, scale: { status: "calibrated", reason: null, calibration: { denominator: 50, checks: [check] } } }] });
+    expect(results.get("i")).toContainEqual(expect.objectContaining({ code: "SCALE_DIMENSION_MISMATCH" }));
+  });
+
   it("asks for an attested, justified equipped area even when the page declares one and the room has a contour", () => {
     const heating = { ...roomLine("Atelier, surface équipée", 18, 19), designation: "Plancher chauffant électrique" };
     const result = (line: RuleLine) => evaluate([line], declaration("equipped")).get("i")?.find(rule => rule.rule === "area_printed");

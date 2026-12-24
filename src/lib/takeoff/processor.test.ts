@@ -2847,6 +2847,27 @@ describe("processLevelC", () => {
     }
   });
 
+  it("saves the pages left unread with the regular result, and no vector reading when none was read", async () => {
+    vi.stubEnv("MERGEONE_TAKEOFF_VECTORS", "1");
+    try {
+      const fileName = "Plan fictif.pdf";
+      const mock = createTakeoffProcessorSupabaseMock({ job: { level: "C", source_file_name: fileName,
+        source_file_path: DEFAULT_SOURCE_PATH_C, source_file_type: "application/pdf" },
+        downloadFile: { bytes: await createPdfArrayBuffer(1), mimeType: "application/pdf" } });
+      vi.mocked(readTakeoffVectorPages).mockResolvedValueOnce([{ document: { kind: "job_upload", job_id: JOB_ID },
+        fileName, page: 1, error: null, record: null, items: [], unreadPages: [1] }]);
+      const call = vi.fn().mockResolvedValue(buildProviderResult(buildTakeoffExchange([{ designation: "Conduite", quantity: 12, unit: "m" }])));
+      await processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID,
+        now: () => FIXED_NOW, resolveProvider: localProvider(call) });
+      expect(mock.state.takeoffResults[0].warnings).toContainEqual({ code: "PAGE_VECTEUR_NON_LUE", severity: "warning",
+        message: "Plan fictif.pdf — Les tracés ne sont pas mesurés sur la page 1 : une analyse en mesure 60 pages au plus. Relancez l’analyse sur cette page ou mesurez à la main." });
+      const finalized = vi.mocked(mock.supabase.rpc).mock.calls.find(([name]) => name === "finalize_local_takeoff_result")!;
+      expect(finalized[1]).not.toHaveProperty("p_vector");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   // TI-704 option B: with Decisions configured too, a job's vector groups are read by its creator's plan, never by
   // Decisions (a server key and its spending).
   it("reads a job's vector groups with its creator's plan, never Decisions", async () => {

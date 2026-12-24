@@ -186,7 +186,7 @@ export async function planTakeoffItemRemeasure(context: Context, input: {
     omitted.set(plan.id, { ...plan, reason: "not_requested" });
   }
   const split = splitTakeoffLaunchManifest({ ...grouped, coverage: { ...grouped.coverage, plans_omitted: [...omitted.values()] } },
-    countedPages);
+    snapshot.preparation.sources, countedPages);
   const sized = sizePosteReadingManifest(split, config, TAKEOFF_PAID_CALL_ESTIMATE_TOKENS, askedItems, takeoffVectorGroupCallsBound);
   if (!sized.bounds) return { refusal: "La lecture de ces postes n’a pas pu être bornée : rouvrez l’aperçu." };
   const tooLarge = posteReadingRefusal(sized.bounds);

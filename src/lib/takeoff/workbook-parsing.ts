@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 
+import { withReadableCsvEncoding } from "@/lib/imports/csv-encoding";
 import { resolveHeaderRowIndex } from "@/lib/imports/header-row";
 import { dedupeHeaders } from "@/lib/imports/tabular-normalization";
 import {
@@ -82,7 +83,7 @@ export function parseTakeoffWorkbook(input: {
   let workbook: XLSX.WorkBook;
 
   try {
-    workbook = XLSX.read(input.bytes, {
+    workbook = XLSX.read(withReadableCsvEncoding(input.bytes), {
       type: "array",
       raw: false,
       cellDates: false,

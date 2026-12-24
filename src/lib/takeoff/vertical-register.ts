@@ -1,3 +1,4 @@
+import { clipboardCell } from "@/lib/csv-security";
 import type { LevelAltitudeNature } from "@/lib/takeoff/level-altitudes";
 import { cleanLevelText, levelHeight } from "@/lib/takeoff/level-stack";
 
@@ -580,15 +581,6 @@ export function runCalculation(run: EditableRun, levels: ReadonlyMap<string, Ver
   return `${text} + ${frenchMetres(run.extra_length_m)}${note ? ` (${note})` : ""} = ${frenchMetres(quantities.length)} m`;
 }
 
-/**
- * A cell of the copied table: one line, no tab, and never read as a formula by the spreadsheet. A text that starts like
- * a formula (« = », « + », « - », « @ ») is quoted, unless it is a plain number (« -1 », « -0,50 »): « -1+2 » is a text.
- */
-function cell(value: string | number) {
-  const text = String(value).replace(/[\t\r\n]+/gu, " ").trim();
-  return /^[=+\-@]/u.test(text) && !/^-?\d+(?:,\d+)?$/u.test(text) ? `'${text}` : text;
-}
-
 const LINE_COLUMNS = ["Nature", "Matériau", "Diamètre", "Liaisons", "Longueur (m)", "Dalles traversées", "Tronçons hors longueur", "Tronçons hors dalles"];
 
 function lineCells(line: QuantityLine) {
@@ -625,7 +617,7 @@ export function registerTableText(register: EditableRegister, levelList: readonl
         counted.length !== null && !quantities.route ? frenchMetres(counted.length) : "", counted.slabs ?? "", missing]);
     });
   }
-  return rows.map((row) => row.map(cell).join("\t")).join("\n");
+  return rows.map((row) => row.map(clipboardCell).join("\t")).join("\n");
 }
 
 /** The buildings of the stack, in the order the screen offers them. */

@@ -11,7 +11,7 @@ function job(patch: Partial<TakeoffActivityCenterJobRow>): TakeoffActivityCenter
     statusLabel: "Analyse terminée", statusRaw: "completed", technicalStatusRaw: "completed", canCancel: false, canResubmit: false,
     resume: { action: "none", reason: "not_stopped", availableAt: null }, errorCode: null, nextRetryAt: null, itemCount: 2,
     coveragePercent: null, exceptionCount: 0, confidenceLabel: "Élevée", appliedCount: 0, createdAt: "2026-11-20T07:00:00.000Z",
-    carriedOverFrom: null, neverApplied: true, retryCount: 0, ...patch,
+    neverApplied: true, retryCount: 0, ...patch,
   };
 }
 

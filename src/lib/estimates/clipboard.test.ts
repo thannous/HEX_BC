@@ -28,6 +28,34 @@ describe("clipboard tsv parsing", () => {
     expect(matrix.headers).toEqual(["Designation", "Unité"]);
     expect(matrix.rows).toEqual([["Porte\tBois", "ml"]]);
   });
+
+  it.each([
+    ["an inch mark", "Coude 1/2\" laiton\tu\t2", ["Coude 1/2\" laiton", "u", "2"]],
+    ["inch marks in two cells", "Té 1/2\"\tu\t2\"", ["Té 1/2\"", "u", "2\""]],
+    ["a quoted word inside the cell", "Vanne \"quart\" de tour\tu\t1", ["Vanne \"quart\" de tour", "u", "1"]],
+    ["a quoted word at the start of the cell", "\"Té\" DN 20\tu\t3", ["\"Té\" DN 20", "u", "3"]],
+    ["a quote that opens the cell and never closes", "\"Té DN 20\tu\t4", ["\"Té DN 20", "u", "4"]],
+    ["doubled quotes in a quoted cell", "\"Coude 1/2\"\"\tlaiton\"\tu\t5", ["Coude 1/2\"\tlaiton", "u", "5"]],
+  ])("reads %s without mixing the columns", (_label, line, cells) => {
+    const matrix = parseTsvMatrix(`Désignation\tUnité\tQuantité\n${line}\nTube\tml\t6`);
+
+    expect(matrix.columnCount).toBe(3);
+    expect(matrix.rows).toEqual([cells, ["Tube", "ml", "6"]]);
+  });
+
+  it("opens no quoted cell on a quote its cell goes on after", () => {
+    const matrix = parseTsvMatrix("Désignation\tUnité\n\"Té DN 20\tu\n\"Coude\" DN 20\tu\n\"Tube\ncuivre\"\tml");
+
+    expect(matrix.rows).toEqual([["\"Té DN 20", "u"], ["\"Coude\" DN 20", "u"], ["Tube\ncuivre", "ml"]]);
+  });
+
+  it.each([1, 2])("keeps a header on two lines, and every price, beside %i quotes that never close", (count) => {
+    const lines = ["Tube", "\"Té DN 20", "Coude", count === 2 ? "\"Té DN 25" : "Té DN 25", "Vanne"];
+    const matrix = parseTsvMatrix(["\nDésignation\tUnité\t\"Prix unitaire\nHT\"", ...lines.map((line) => `${line}\tu\t12,50`)].join("\n"));
+
+    expect(matrix.headers).toEqual(["Désignation", "Unité", "Prix unitaire\nHT"]);
+    expect(matrix.rows).toEqual(lines.map((line) => [line, "u", "12,50"]));
+  });
 });
 
 describe("clipboard mapping suggestions", () => {
@@ -91,6 +119,20 @@ describe("clipboard number parsing", () => {
 });
 
 describe("clipboard preview rows", () => {
+  it("keeps the quantity, price and hours of a designation in inches", () => {
+    const matrix = parseTsvMatrix([
+      "Désignation\tUnité\tQuantité\tPrix unitaire HT\th MO",
+      "Coude 1/2\" laiton\tu\t2\t12,50\t0,25",
+      "\"Té\" DN 20\tu\t3\t8,40\t0,5",
+    ].join("\r\n"));
+    const { rows } = buildClipboardPreviewRows(matrix, suggestClipboardColumnMapping(matrix.headers));
+
+    expect(rows).toMatchObject([
+      { status: "valid", values: { designation: "Coude 1/2\" laiton", unit: "u", quantity: 2, unit_price_ht: 12.5, h_mo: 0.25 } },
+      { status: "valid", values: { designation: "\"Té\" DN 20", unit: "u", quantity: 3, unit_price_ht: 8.4, h_mo: 0.5 } },
+    ]);
+  });
+
   it("builds preview rows with valid and invalid reasons", () => {
     const matrix = parseTsvMatrix(
       [

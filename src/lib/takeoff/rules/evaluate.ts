@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { scoredUnit } from "@/lib/takeoff/bench/item-keys";
 import { MATERIALS, NETWORKS } from "@/lib/takeoff/trade-keys";
-import { isSquareMetres } from "@/lib/takeoff/quantity-policy";
+import { isEquippedSurfaceUnit, isSquareMetres } from "@/lib/takeoff/quantity-policy";
 import { areaQuantityContexts, comparableFloor, comparableSurfaceScale, expectedSurfaceBasis, printedSurfaceBasis, type AreaQuantityContext } from "@/lib/takeoff/rules/area-context";
 import { validNote } from "@/lib/takeoff/rules/acceptance-note";
 import { DIAMETER_FAMILIES } from "@/lib/takeoff/diameters";
@@ -361,7 +361,7 @@ export function evaluateTakeoffRules(input: { lines: readonly RuleLine[]; pages:
   const areaContexts = areaQuantityContexts(input.lines, pages, scaleChecks);
   const results = new Map<string, TakeoffRuleResult[]>();
   for (const line of input.lines) {
-    if (expectedSurfaceBasis(line) === "equipped" && (isTakeoffAreaUnit(line.unit) || isSquareMetres(line.unit))) {
+    if (expectedSurfaceBasis(line) === "equipped" && isEquippedSurfaceUnit(line.unit)) {
       push(results, line.id, equippedSurface(line));
       continue;
     }
