@@ -4,12 +4,10 @@ import { PDFDocument } from "pdf-lib";
 import type { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
-import {
-  getTakeoffChunkingConfigForTenant,
-  getTakeoffLevelCProcessingConfigForTenant,
-} from "@/lib/takeoff/feature-flags";
+import { getTakeoffLevelCProcessingConfigForTenant } from "@/lib/takeoff/feature-flags";
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
-import { resolveTakeoffPdfMimeType } from "@/lib/takeoff/pdf-validation";
+import { TAKEOFF_LEVEL_C } from "@/lib/takeoff/processing-context";
+import { isPdfFileName, resolveTakeoffPdfMimeType } from "@/lib/takeoff/pdf-validation";
 import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
 import { assertPreparedUploadBytes, loadPreparedPlanSource, parsePreparationSnapshot } from "@/lib/takeoff/preparation-source-loader";
@@ -26,8 +24,6 @@ import {
 import { toNonEmptyString } from "@/lib/value-guards";
 
 type Supabase = Awaited<ReturnType<typeof getAuthenticatedContext>>["supabase"];
-
-export type TakeoffSourceLevel = "A" | "B" | "C";
 
 /**
  * Référence durable d'un document source (M1b) : le fichier du jeu de plans, ou le fichier
@@ -76,17 +72,6 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return arrayBuffer;
 }
 
-function inferMimeTypeFromFilename(fileName: string) {
-  const lower = fileName.toLowerCase();
-  if (lower.endsWith(".csv")) return "text/csv";
-  if (lower.endsWith(".xlsx")) {
-    return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-  }
-  if (lower.endsWith(".xls")) return "application/vnd.ms-excel";
-  if (lower.endsWith(".pdf")) return "application/pdf";
-  return "application/octet-stream";
-}
-
 type PlanFileSourceRow = {
   id?: string | null;
   file_path?: string | null;
@@ -125,7 +110,6 @@ function getFileNameFromStoragePath(path: string, fallback: string) {
 function throwPlanSetResourceBudgetError(input: {
   budget: PlanSetResourceBudget;
   job: TakeoffJobProcessingRow;
-  level: TakeoffSourceLevel;
   maxPages: number;
   phase: "metadata" | "download" | "pdf";
 }): never {
@@ -146,24 +130,16 @@ function throwPlanSetResourceBudgetError(input: {
     },
     retryable: false,
     jobId: input.job.id,
-    level: input.level,
+    level: TAKEOFF_LEVEL_C,
   });
 }
 
-/** The most pages the worker reads from the plans of one job at this level (the plan budget's bound). */
+/** The most pages the worker reads from the plans of one job (the plan budget's bound). */
 export async function getPlanSetMaxPdfPages(input: {
   supabase: Supabase;
   tenantId: string;
-  level: TakeoffSourceLevel;
 }) {
-  const config =
-    input.level === "C"
-      ? await getTakeoffLevelCProcessingConfigForTenant(input.tenantId, {
-          supabase: input.supabase,
-        })
-      : await getTakeoffChunkingConfigForTenant(input.tenantId, {
-          supabase: input.supabase,
-        });
+  const config = await getTakeoffLevelCProcessingConfigForTenant(input.tenantId, { supabase: input.supabase });
   return config.maxPdfPages;
 }
 
@@ -177,14 +153,13 @@ export async function getPlanSetMaxPdfPages(input: {
 export async function loadTakeoffSource(input: {
   supabase: Supabase;
   job: TakeoffJobProcessingRow;
-  level: TakeoffSourceLevel;
 }): Promise<DownloadedTakeoffFile> {
   const preparationSnapshot = parsePreparationSnapshot(input.job.preparation_snapshot);
   const planSetId = toNonEmptyString(input.job.plan_set_id);
   if (planSetId && preparationSnapshot) {
     const source = await loadPreparedPlanSource({
       supabase: input.supabase, job: input.job, snapshot: preparationSnapshot,
-      maxPages: await getPlanSetMaxPdfPages({ supabase: input.supabase, tenantId: input.job.tenant_id, level: input.level }),
+      maxPages: await getPlanSetMaxPdfPages({ supabase: input.supabase, tenantId: input.job.tenant_id }),
     });
     return { ...source, readingReferences: await loadPlanReadingReferences({ supabase: input.supabase, job: input.job, snapshot: preparationSnapshot }) };
   }
@@ -209,7 +184,7 @@ export async function loadTakeoffSource(input: {
           fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
           retryable: false,
           jobId: input.job.id,
-          level: input.level,
+          level: TAKEOFF_LEVEL_C,
         }
       );
     }
@@ -222,14 +197,13 @@ export async function loadTakeoffSource(input: {
         message: "Le jeu de plans du job ne contient aucun fichier source.",
         retryable: false,
         jobId: input.job.id,
-        level: input.level,
+        level: TAKEOFF_LEVEL_C,
       });
     }
 
     const maxPdfPages = await getPlanSetMaxPdfPages({
       supabase: input.supabase,
       tenantId: input.job.tenant_id,
-      level: input.level,
     });
     const metadataBudget = inspectPlanSetResourceBudget(planFiles, {
       maxPages: maxPdfPages,
@@ -238,7 +212,6 @@ export async function loadTakeoffSource(input: {
       throwPlanSetResourceBudgetError({
         budget: metadataBudget,
         job: input.job,
-        level: input.level,
         maxPages: maxPdfPages,
         phase: "metadata",
       });
@@ -253,7 +226,7 @@ export async function loadTakeoffSource(input: {
           message: "Le jeu de plans du job ne référence aucun chemin source.",
           retryable: false,
           jobId: input.job.id,
-          level: input.level,
+          level: TAKEOFF_LEVEL_C,
         });
       }
 
@@ -268,7 +241,7 @@ export async function loadTakeoffSource(input: {
           details: error ?? { message: "Fichier source introuvable." },
           retryable: false,
           jobId: input.job.id,
-          level: input.level,
+          level: TAKEOFF_LEVEL_C,
         });
       }
 
@@ -285,7 +258,6 @@ export async function loadTakeoffSource(input: {
         throwPlanSetResourceBudgetError({
           budget: downloadedBudget,
           job: input.job,
-          level: input.level,
           maxPages: maxPdfPages,
           phase: "download",
         });
@@ -304,7 +276,6 @@ export async function loadTakeoffSource(input: {
         throwPlanSetResourceBudgetError({
           budget: actualByteBudget,
           job: input.job,
-          level: input.level,
           maxPages: maxPdfPages,
           phase: "download",
         });
@@ -347,7 +318,7 @@ export async function loadTakeoffSource(input: {
           message: "Un fichier du jeu de plans ne référence aucun chemin source.",
           retryable: false,
           jobId: input.job.id,
-          level: input.level,
+          level: TAKEOFF_LEVEL_C,
         });
       }
 
@@ -362,7 +333,7 @@ export async function loadTakeoffSource(input: {
           details: error ?? { message: "Fichier source introuvable." },
           retryable: false,
           jobId: input.job.id,
-          level: input.level,
+          level: TAKEOFF_LEVEL_C,
         });
       }
 
@@ -378,7 +349,6 @@ export async function loadTakeoffSource(input: {
         throwPlanSetResourceBudgetError({
           budget: actualBudget,
           job: input.job,
-          level: input.level,
           maxPages: maxPdfPages,
           phase: "download",
         });
@@ -393,7 +363,6 @@ export async function loadTakeoffSource(input: {
         throwPlanSetResourceBudgetError({
           budget: actualBudget,
           job: input.job,
-          level: input.level,
           maxPages: maxPdfPages,
           phase: "download",
         });
@@ -410,7 +379,7 @@ export async function loadTakeoffSource(input: {
           details: pdfError,
           retryable: false,
           jobId: input.job.id,
-          level: input.level,
+          level: TAKEOFF_LEVEL_C,
         });
       }
 
@@ -422,7 +391,6 @@ export async function loadTakeoffSource(input: {
         throwPlanSetResourceBudgetError({
           budget: actualBudget,
           job: input.job,
-          level: input.level,
           maxPages: maxPdfPages,
           phase: "pdf",
         });
@@ -484,7 +452,7 @@ export async function loadTakeoffSource(input: {
       message: "Le job takeoff ne référence aucun fichier source.",
       retryable: false,
       jobId: input.job.id,
-      level: input.level,
+      level: TAKEOFF_LEVEL_C,
     });
   }
 
@@ -503,7 +471,7 @@ export async function loadTakeoffSource(input: {
       details: error ?? { message: "Fichier source introuvable." },
       retryable: false,
       jobId: input.job.id,
-      level: input.level,
+      level: TAKEOFF_LEVEL_C,
     });
   }
 
@@ -514,7 +482,7 @@ export async function loadTakeoffSource(input: {
       message: "Le fichier source takeoff est vide.",
       retryable: false,
       jobId: input.job.id,
-      level: input.level,
+      level: TAKEOFF_LEVEL_C,
     });
   }
 
@@ -528,7 +496,7 @@ export async function loadTakeoffSource(input: {
       mimeType:
         toNonEmptyString(data.type) ??
         toNonEmptyString(input.job.source_file_type),
-    }) ?? inferMimeTypeFromFilename(storageFileName);
+    }) ?? (isPdfFileName(storageFileName) ? "application/pdf" : "application/octet-stream");
 
   let sourcePageNumbersByPage: number[] | undefined;
   const originalBytes = bytes;

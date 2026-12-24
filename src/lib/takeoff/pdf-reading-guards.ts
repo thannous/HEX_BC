@@ -3,8 +3,9 @@ import {
   TakeoffErrorCode,
 } from "@/lib/takeoff/errors";
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
-import { buildTakeoffPdfNotInterpretableMessage } from "@/lib/takeoff/pdf-validation";
+import { TAKEOFF_PDF_NOT_INTERPRETABLE_MESSAGE } from "@/lib/takeoff/pdf-validation";
 import { TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES } from "@/lib/takeoff/preparation";
+import { TAKEOFF_LEVEL_C } from "@/lib/takeoff/processing-context";
 import type { DownloadedTakeoffFile } from "@/lib/takeoff/source-loader";
 
 export function isPdfMimeType(mimeType: string) {
@@ -20,7 +21,6 @@ export function canReviewUnmeasuredPlanQuantities({ preparationSnapshot }: Downl
 
 export function assertPdfResultIsInterpretable(input: {
   job: TakeoffJobProcessingRow;
-  level: "B" | "C";
   sourceFile: DownloadedTakeoffFile;
   tablesCount: number;
   itemsCount: number;
@@ -29,9 +29,7 @@ export function assertPdfResultIsInterpretable(input: {
   providerMeta?: Record<string, unknown>;
 }) {
   const isInterpretable =
-    input.level === "C"
-      ? input.itemsCount > 0 || (canReviewUnmeasuredPlanQuantities(input.sourceFile) && input.hasUnmeasuredQuantities === true)
-      : input.tablesCount > 0 && input.itemsCount > 0;
+    input.itemsCount > 0 || (canReviewUnmeasuredPlanQuantities(input.sourceFile) && input.hasUnmeasuredQuantities === true);
 
   // A supporting view can produce only located checks, deliberately no billable rows.
   if (isInterpretable || input.hasDrawingChecks) {
@@ -40,10 +38,10 @@ export function assertPdfResultIsInterpretable(input: {
 
   throw new TakeoffError({
     code: TakeoffErrorCode.TAKEOFF_PDF_NOT_INTERPRETABLE,
-    message: buildTakeoffPdfNotInterpretableMessage(input.level),
+    message: TAKEOFF_PDF_NOT_INTERPRETABLE_MESSAGE,
     retryable: false,
     jobId: input.job.id,
-    level: input.level,
+    level: TAKEOFF_LEVEL_C,
     details: {
       source_file_name: input.sourceFile.fileName,
       tables_count: input.tablesCount,

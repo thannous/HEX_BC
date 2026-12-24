@@ -19,7 +19,7 @@ type Service = SupabaseClient<Database>;
 /** The job a request admits: its unit's plan set and source, on the Mac of the mandate. */
 export function launchJobPayload(jobId: string, planSetId: string, sourceFile: Awaited<ReturnType<typeof resolvePlanSetSourceFile>>, hostId: string) {
   return { id: jobId, plan_set_id: planSetId, source_file_name: sourceFile.sourceFileName, source_file_type: sourceFile.sourceFileType,
-    source_file_size_bytes: sourceFile.sourceFileSizeBytes, prompt_version: getTakeoffPromptVersion("C"), execution_host_id: hostId } as unknown as Json;
+    source_file_size_bytes: sourceFile.sourceFileSizeBytes, prompt_version: getTakeoffPromptVersion(), execution_host_id: hostId } as unknown as Json;
 }
 
 /**

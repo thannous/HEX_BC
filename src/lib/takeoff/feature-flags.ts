@@ -140,25 +140,6 @@ export async function isTakeoffHandAnalysisEnabled(
   return isFeatureEnabled(tenantId, TAKEOFF_HAND_ANALYSIS_ENABLED_FLAG_KEY, input);
 }
 
-export async function getTakeoffChunkingConfigForTenant(
-  tenantId: string,
-  input?: { supabase?: Supabase }
-): Promise<TakeoffChunkingConfig> {
-  const [thresholdRaw, chunkSizeRaw, overlapRaw, maxPagesRaw] = await Promise.all([
-    getFeatureFlagValueForTenant(tenantId, TAKEOFF_C_CHUNK_THRESHOLD_PAGES_FLAG_KEY, input),
-    getFeatureFlagValueForTenant(tenantId, TAKEOFF_C_CHUNK_SIZE_PAGES_FLAG_KEY, input),
-    getFeatureFlagValueForTenant(tenantId, TAKEOFF_C_CHUNK_OVERLAP_PAGES_FLAG_KEY, input),
-    getFeatureFlagValueForTenant(tenantId, TAKEOFF_C_MAX_PDF_PAGES_FLAG_KEY, input),
-  ]);
-
-  return parseChunkingConfig({
-    thresholdRaw,
-    chunkSizeRaw,
-    overlapRaw,
-    maxPagesRaw,
-  });
-}
-
 export async function getTakeoffLevelCProcessingConfigForTenant(
   tenantId: string,
   input?: { supabase?: Supabase }

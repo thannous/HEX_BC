@@ -18,7 +18,6 @@ vi.mock("@/lib/supabase/service-role", () => ({
 
 vi.mock("@/lib/takeoff/feature-flags", () => ({
   assertTakeoffEnabled: vi.fn(),
-  getTakeoffChunkingConfigForTenant: vi.fn(),
   getTakeoffLevelCProcessingConfigForTenant: vi.fn(),
 }));
 
@@ -32,7 +31,6 @@ import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import {
   assertTakeoffEnabled,
-  getTakeoffChunkingConfigForTenant,
   getTakeoffLevelCProcessingConfigForTenant,
 } from "@/lib/takeoff/feature-flags";
 import {
@@ -95,7 +93,6 @@ beforeEach(() => {
   vi.mocked(assertConfirmedTakeoffPreparation).mockReset().mockResolvedValue(confirmedPreparationFixture());
   vi.mocked(assertTakeoffEnabled).mockResolvedValue(undefined);
   vi.mocked(getConfirmedTakeoffExecutionOwner).mockResolvedValue({ execution_provider: "chatgpt_local", execution_host_id: "urn:uuid:55555555-5555-4555-8555-555555555555" });
-  vi.mocked(getTakeoffChunkingConfigForTenant).mockResolvedValue({ maxPdfPages: 50 } as never);
   vi.mocked(getTakeoffLevelCProcessingConfigForTenant).mockResolvedValue({ maxPdfPages: 50 } as never);
 });
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TakeoffExchangeSchema, TakeoffItemSchema } from "./schemas";
+import { requireLevelCProofs, TakeoffExchangeSchema, TakeoffItemSchema } from "./schemas";
 import type { TakeoffExchange } from "./types";
 
 // Private field of a measurement made with the estimator's classification context. Do not overload
@@ -12,6 +12,9 @@ export const classifiedExchange = TakeoffExchangeSchema.safeExtend({
   })).nullable().optional(),
   items: z.array(TakeoffItemSchema.extend({ outline_section: z.string().nullable().optional(),
     outline_question: z.string().nullable().optional(), outline_zone: z.string().nullable().optional() })),
+}).superRefine((payload, ctx) => {
+  // A detailed reading owes its proofs whatever level its answer declares; the exchange already checks a declared C.
+  if (payload.metadata.level !== "C") requireLevelCProofs(payload, ctx);
 });
 
 export type UnmeasuredQuestion = NonNullable<z.infer<typeof classifiedExchange>["outline_questions"]>[number];

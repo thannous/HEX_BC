@@ -827,11 +827,10 @@ export async function confirmTakeoffPreparation(input: {
     }
   }
   assertExplicitConfirmation(draft);
-  // The plans the analysis reads, as the worker reads them at this level. Past the page limit only together, they are read
+  // The plans the analysis reads, as the worker reads them. Past the page limit only together, they are read
   // each alone once one analysis per plan is active (a grouped launch checks them together again): the activation is read
   // then only, and a read that fails keeps the rule of a grouped analysis.
-  const maxPages = await getPlanSetMaxPdfPages({ supabase: context.supabase, tenantId: context.tenantId,
-    level: draft.processing.level ?? DETAILED_TAKEOFF_PROCESSING.level });
+  const maxPages = await getPlanSetMaxPdfPages({ supabase: context.supabase, tenantId: context.tenantId });
   try {
     sealed.assertReadPlans(draft, { maxPages });
   } catch (error) {

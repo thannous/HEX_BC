@@ -25,7 +25,6 @@ import type { TakeoffLaunchContext } from "@/lib/takeoff/launch-context";
 import { readTakeoffLinkNotice, TAKEOFF_LINK_NOTICE_PARAMS } from "@/lib/takeoff/review-link";
 import {
   BUSINESS_STATUS_FILTER_OPTIONS,
-  BUSINESS_LEVEL_FILTER_OPTIONS,
   JobsTableSkeleton,
   PAGE_SIZE_OPTIONS,
   PERIOD_FILTER_OPTIONS,
@@ -152,7 +151,6 @@ type ActivityKey = readonly [
   lot: string,
   planSet: string,
   status: string,
-  level: string,
   period: string,
   job: string,
   offset: number,
@@ -160,7 +158,7 @@ type ActivityKey = readonly [
   limit: number,
 ];
 
-function fetchActivityPage([, , projectId, version, lot, planSet, status, level, period, job, offset, completionsOffset, limit]: ActivityKey) {
+function fetchActivityPage([, , projectId, version, lot, planSet, status, period, job, offset, completionsOffset, limit]: ActivityKey) {
   const filter = (value: string) => (value !== "all" ? value : null);
   return fetchTakeoffActivityCenter(projectId, {
     view: "tracking",
@@ -168,7 +166,6 @@ function fetchActivityPage([, , projectId, version, lot, planSet, status, level,
     lot: filter(lot),
     planSetId: filter(planSet),
     status: filter(status),
-    level: filter(level),
     period: filter(period),
     jobId: filter(job),
     limit,
@@ -213,7 +210,6 @@ function TakeoffActivityCenterView({
   const selectedLot = searchParams.get("lot") ?? "all";
   const selectedPlanSet = searchParams.get("planSet") ?? "all";
   const selectedStatus = searchParams.get("status") ?? "all";
-  const selectedLevel = searchParams.get("level") ?? "all";
   const selectedPeriod = searchParams.get("period") ?? "all";
   const requestedPlanSetId = searchParams.get("launchPlanSet");
   // A failure link names its job: the list shows that job alone, or its shared end to a reader it is hidden from.
@@ -289,7 +285,7 @@ function TakeoffActivityCenterView({
 
   // The next step and the « Repères » read the affaire's newest analyses on every view,
   // whatever the filters; the unfiltered first page of the list is this same request.
-  const summaryKey: ActivityKey = ["activity-center", viewerKey, projectId, "all", "all", "all", "all", "all", "all", "all", 0, 0, PAGE_SIZE_OPTIONS[0]];
+  const summaryKey: ActivityKey = ["activity-center", viewerKey, projectId, "all", "all", "all", "all", "all", "all", 0, 0, PAGE_SIZE_OPTIONS[0]];
   const {
     data: summaryAnswer,
     error: summaryError,
@@ -311,7 +307,6 @@ function TakeoffActivityCenterView({
         selectedLot,
         selectedPlanSet,
         selectedStatus,
-        selectedLevel,
         selectedPeriod,
         selectedJob ?? "all",
         selectedJob ? 0 : pageOffset,
@@ -438,7 +433,6 @@ function TakeoffActivityCenterView({
     selectedLot,
     selectedPlanSet,
     selectedStatus,
-    selectedLevel,
     selectedPeriod,
   ].filter((value) => value !== "all").length;
   const hasActiveJobFilters = activeJobFilterCount > 0;
@@ -465,7 +459,6 @@ function TakeoffActivityCenterView({
       lot: null,
       planSet: null,
       status: null,
-      level: null,
       period: null,
       offset: null,
     });
@@ -839,29 +832,6 @@ function TakeoffActivityCenterView({
                   }
                 >
                   {statusOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-1">
-                <label
-                  htmlFor="filter-level"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  Niveau
-                </label>
-                <NativeSelect
-                  id="filter-level"
-                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
-                  value={selectedLevel}
-                  onChange={(e) =>
-                    updateParams({ level: e.target.value, offset: null })
-                  }
-                >
-                  {BUSINESS_LEVEL_FILTER_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>

@@ -77,16 +77,6 @@ export function resolveErrorTitle(status: number | null) {
   return "Erreur de chargement";
 }
 
-export const BUSINESS_LEVEL_FILTER_OPTIONS: Array<{
-  value: "all" | string;
-  label: string;
-}> = [
-  { value: "all", label: "Tous niveaux" },
-  { value: "A", label: "Rapide" },
-  { value: "B", label: "Standard" },
-  { value: "C", label: "Détaillé" },
-];
-
 export const BUSINESS_STATUS_FILTER_OPTIONS = [
   { value: "all", label: "Tous les statuts" },
   ...TAKEOFF_VISIBLE_JOB_STATUSES.map((status) => ({

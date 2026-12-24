@@ -40,7 +40,7 @@ import { AFFAIRE_INTAKE_BUCKET } from "@/lib/affaires/intake";
 import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { sealedMeasuringOrder } from "@/lib/takeoff/item-list-seal-server";
 import {
-  ANNEX_NAME_FIGURE, CCTP_PRESCRIPTION, CCTP_RESERVATION, DPGF_FIGURES, DPGF_NAME_FIGURE, DPGF_RESERVATION_FIGURE, fictionalAnnex,
+  CCTP_PRESCRIPTION, CCTP_RESERVATION, fictionalAnnex,
   fictionalCctp, fictionalDossier, fictionalDpgf, fictionalPlan, fictionalPreparationSnapshot, forbiddenFigures, NUMBERED_CCTP_NAME, OTHER_CCTP_FIGURES, MEMBER_RESERVATION,
   PLAN_PRINT, readerRequestText, type CctpFigures, type DocumentaryFigures,
 } from "@/lib/takeoff/plan-reading.test-fixtures";
@@ -51,11 +51,7 @@ import {
   PLAN_SET_MAX_FILES,
   PLAN_SET_MAX_TOTAL_SIZE_BYTES,
 } from "@/lib/takeoff/plans";
-import {
-  processLevelA,
-  processLevelB,
-  processLevelC,
-} from "@/lib/takeoff/processor";
+import { processLevelC } from "@/lib/takeoff/processor";
 import type { TakeoffExchange } from "@/lib/takeoff/types";
 import { processTakeoffJobAttempt } from "@/lib/takeoff/async-worker";
 import { normalizeTakeoffWorkerJobRow } from "@/lib/takeoff/job-lifecycle";
@@ -64,7 +60,7 @@ import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-util
 import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS } from "@/lib/takeoff/hypothesis";
 
 beforeEach(() => {
-  for (const [name, value] of Object.entries({ MERGEONE_CHATGPT_LOCAL: "1", CI: "", VERCEL: "" })) vi.stubEnv(name, value);
+  for (const [name, value] of Object.entries({ MERGEONE_CHATGPT_LOCAL: "1", MERGEONE_TAKEOFF_VECTORS: "0", CI: "", VERCEL: "" })) vi.stubEnv(name, value);
   vi.mocked(getChatGptHostId).mockResolvedValue(HOST_ID);
   vi.mocked(resolveLocalTakeoffProvider).mockRejectedValue(new Error("Each test gives its provider."));
 });
@@ -74,10 +70,7 @@ const TENANT_ID = "22222222-2222-4222-8222-222222222222";
 const ESTIMATE_VERSION_ID = "33333333-3333-4333-8333-333333333333";
 const JOB_ID = "44444444-4444-4444-8444-444444444444";
 const FIXED_NOW = new Date("2026-02-25T10:00:00.000Z");
-const DEFAULT_SOURCE_PATH =
-  `${TENANT_ID}/${JOB_ID}/${"a".repeat(64)}-niveau-a.csv`;
-const DEFAULT_SOURCE_PATH_B =
-  `${TENANT_ID}/${JOB_ID}/${"b".repeat(64)}-niveau-b.pdf`;
+const SOURCE_NAME = "plan-fictif.pdf";
 const DEFAULT_SOURCE_PATH_C =
   `${TENANT_ID}/${JOB_ID}/${"c".repeat(64)}-niveau-c.pdf`;
 
@@ -306,13 +299,16 @@ async function createPdfArrayBuffer(pageCount: number): Promise<ArrayBuffer> {
   return viewToArrayBuffer(bytes);
 }
 
+const ONE_PAGE_PDF = await createPdfArrayBuffer(1);
+
+/** A detailed reading's answer: each line gives its page, its confidence and its evidence, unless a test says otherwise. */
 function buildTakeoffExchange(
   items: TakeoffExchange["items"],
   warnings: TakeoffExchange["warnings"] = [],
   metadataOverrides: Partial<TakeoffExchange["metadata"]> = {}
 ): TakeoffExchange {
   return {
-    items,
+    items: items.map((item) => ({ source_page: 1, confidence: 0.9, evidence: "Plan fictif", ...item })),
     warnings,
     tables: [
       {
@@ -328,9 +324,9 @@ function buildTakeoffExchange(
       },
     ],
     metadata: {
-      level: "A",
-      prompt_version: "takeoff-a-v2",
-      file_type: "text/csv",
+      level: "C",
+      prompt_version: "takeoff-c-v3",
+      file_type: "application/pdf",
       schema_version: "v1",
       ...metadataOverrides,
     },
@@ -355,7 +351,7 @@ function buildProviderResult(
     costCents: overrides.costCents ?? 0,
     durationMs: overrides.durationMs ?? 1_800,
     model: overrides.model ?? PROVIDER_MODEL,
-    promptVersion: overrides.promptVersion ?? "takeoff-a-v2",
+    promptVersion: overrides.promptVersion ?? "takeoff-c-v3",
   };
 }
 
@@ -419,7 +415,7 @@ function createTakeoffProcessorSupabaseMock(
     id: JOB_ID,
     tenant_id: TENANT_ID,
     estimate_version_id: ESTIMATE_VERSION_ID,
-    level: "A",
+    level: "C",
     status: "pending",
     execution_provider: "chatgpt_local",
     execution_host_id: HOST_ID,
@@ -432,9 +428,9 @@ function createTakeoffProcessorSupabaseMock(
     provider_reconcile_attempt_count: 0,
     provider_reconcile_lease_token: null,
     provider_reconcile_lease_expires_at: null,
-    source_file_name: "niveau-a.csv",
-    source_file_path: DEFAULT_SOURCE_PATH,
-    source_file_type: "text/csv",
+    source_file_name: SOURCE_NAME,
+    source_file_path: DEFAULT_SOURCE_PATH_C,
+    source_file_type: "application/pdf",
     prompt_version: null,
     schema_version: "v1",
     model: null,
@@ -527,8 +523,8 @@ function createTakeoffProcessorSupabaseMock(
   const downloadFile =
     options.downloadFile ??
     ({
-      bytes: toArrayBuffer("designation,quantity,unit\nTube PVC,12,ml\nCable U1000,8,m"),
-      mimeType: "text/csv",
+      bytes: ONE_PAGE_PDF,
+      mimeType: "application/pdf",
     } satisfies { bytes: ArrayBuffer; mimeType: string });
   const planFileDownloads = options.planFileDownloads ?? {};
   const cancelBeforeResultCommit = options.cancelBeforeResultCommit ?? false;
@@ -1360,20 +1356,46 @@ function createTakeoffProcessorSupabaseMock(
   return { supabase, state };
 }
 
-describe("processLevelA", () => {
-  it("keeps the job's private ChatGPT selection out of the snapshot it stores in the result", async () => {
-    const bytes = toArrayBuffer("designation,quantity,unit\nTube fictif,3,u");
+// What any attempt of a job guarantees, whatever it reads: its payer, its lease, its source, its end.
+describe("processLevelC, one attempt of a job", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  type Mock = ReturnType<typeof createTakeoffProcessorSupabaseMock>;
+  const attempt = (mock: Mock, call: unknown, options: Partial<Parameters<typeof processLevelC>[1]> = {}) => processLevelC(JOB_ID, {
+    supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(call), ...options });
+  const answering = (...items: TakeoffExchange["items"]) => vi.fn().mockResolvedValue(buildProviderResult(buildTakeoffExchange(items)));
+  const pipe = { designation: "Tube fictif", quantity: 3, unit: "u" } as const;
+
+  /** An uploaded plan and its confirmed preparation, which keeps `pages` of it. */
+  async function preparedUpload(pageCount = 1, pages = [1]) {
+    const bytes = await createPdfArrayBuffer(pageCount);
     const hash = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
     const snapshot = confirmedPreparationFixture();
-    snapshot.preparation.sources[0] = {
-      ...snapshot.preparation.sources[0], document_id: `upload:${hash}`, source_version: hash, content_hash: hash, document_name: "niveau-a.csv",
-    };
-    const pinned = { ...snapshot, execution_selection: { profileId: "profil-opaque", model: "modele-fictif", reasoningEffort: null, hostId: "urn:uuid:55555555-5555-4555-8555-555555555555" } };
-    const mock = createTakeoffProcessorSupabaseMock({ job: { preparation_snapshot: pinned }, downloadFile: { bytes, mimeType: "text/csv" } });
-    const callProvider = vi.fn().mockResolvedValue(buildProviderResult(buildTakeoffExchange([
-      { designation: "Tube fictif", quantity: 3, unit: "u", source_page: 1, confidence: 0.9, evidence: "Ligne 2" },
-    ])));
-    await processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(callProvider) });
+    snapshot.preparation.sources[0] = { ...snapshot.preparation.sources[0], document_id: `upload:${hash}`, source_version: hash,
+      content_hash: hash, kind: "plan", pages, page_count: pageCount, document_name: SOURCE_NAME };
+    return { snapshot, downloadFile: { bytes, mimeType: "application/pdf" } };
+  }
+
+  /** A plan set of PDF files, each with the page count recorded on its row and the pages it really holds. */
+  async function planSet(files: Array<{ name: string; label?: string; recorded?: number; pages?: number; size?: number }>, flags = {}) {
+    const planSetId = "55555555-5555-4555-8555-555555555555";
+    const planFiles = files.map((file, index) => ({ id: `88888888-8888-4888-8888-${String(index + 1).padStart(12, "0")}`, plan_set_id: planSetId,
+      file_path: `${TENANT_ID}/${planSetId}/f${index + 1}/${file.name}`, file_name: file.name, file_type: "application/pdf",
+      file_size_bytes: file.size ?? 1024, page_count: file.recorded ?? file.pages ?? 1,
+      metadata: file.label ? { original_file_name: file.label } : {} }));
+    const planFileDownloads = Object.fromEntries(await Promise.all(files.map(async (file, index) =>
+      [planFiles[index].file_path, { bytes: await createPdfArrayBuffer(file.pages ?? 1), mimeType: "application/pdf" }] as const)));
+    return { planSetId, planFiles, planFileDownloads, mock: createTakeoffProcessorSupabaseMock({ planFiles, planFileDownloads, featureFlags: flags,
+      job: { plan_set_id: planSetId, source_file_name: files[0].label ?? files[0].name, source_file_path: null } }) };
+  }
+
+  it("keeps the job's private ChatGPT selection out of the snapshot it stores in the result", async () => {
+    const { snapshot, downloadFile } = await preparedUpload();
+    const pinned = { ...snapshot, execution_selection: { profileId: "profil-opaque", model: "modele-fictif", reasoningEffort: null, hostId: HOST_ID } };
+    const mock = createTakeoffProcessorSupabaseMock({ job: { preparation_snapshot: pinned }, downloadFile });
+    await attempt(mock, answering(pipe));
     expect(mock.state.takeoffResults[0].provider_meta.preparation_snapshot).toEqual(snapshot);
     expect(mock.state.takeoffResults[0].provider_meta.preparation_snapshot).not.toHaveProperty("execution_selection");
   });
@@ -1381,100 +1403,39 @@ describe("processLevelA", () => {
   // The provider is resolved before the claim: a launch request's job records each paid call's usage under the lease the
   // claim then took, never the one of the row it was read from (a stale lease stops the job after its first call).
   it("gives the provider the lease the claim took, read at each paid call", async () => {
-    const bytes = toArrayBuffer("designation,quantity,unit\nTube fictif,3,u");
-    const hash = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
-    const snapshot = confirmedPreparationFixture();
-    snapshot.preparation.sources[0] = {
-      ...snapshot.preparation.sources[0], document_id: `upload:${hash}`, source_version: hash, content_hash: hash, document_name: "niveau-a.csv",
-    };
-    const mock = createTakeoffProcessorSupabaseMock({ job: { preparation_snapshot: snapshot, processing_lease_token: null },
-      downloadFile: { bytes, mimeType: "text/csv" } });
+    const mock = createTakeoffProcessorSupabaseMock({ job: { processing_lease_token: null } });
     const leasesSeen: Array<string | null | undefined> = [];
-    const callProvider = vi.fn().mockResolvedValue(buildProviderResult(buildTakeoffExchange([
-      { designation: "Tube fictif", quantity: 3, unit: "u", source_page: 1, confidence: 0.9, evidence: "Ligne 2" },
-    ])));
+    const answer = answering(pipe);
     const resolveProvider = async (_supabase: unknown, _job: unknown, hooks?: { lease?: () => string | null }) => ({
       model: PROVIDER_MODEL, assertOwnerActive: vi.fn(), selection: { profileId: "profile", model: PROVIDER_MODEL, reasoningEffort: null },
-      call: (async (options: unknown) => { leasesSeen.push(hooks?.lease?.()); return callProvider(options); }) as StructuredCall,
+      call: (async (options: unknown) => { leasesSeen.push(hooks?.lease?.()); return answer(options); }) as StructuredCall,
     });
-    const result = await processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
-      resolveProvider: resolveProvider as never });
-    expect(result.status).toBe("completed");
+    await expect(attempt(mock, null, { resolveProvider: resolveProvider as never })).resolves.toMatchObject({ status: "completed" });
     const claim = vi.mocked(mock.supabase.rpc).mock.calls.find(([fn]) => fn === "claim_observed_local_takeoff_job");
     expect(claim?.[1].p_lease_token).toEqual(expect.any(String));
     expect(leasesSeen).toEqual([claim?.[1].p_lease_token]);
   });
 
   it("passes confirmed exclusions and conventions to the provider and retains the snapshot in the result", async () => {
-    const bytes = toArrayBuffer("designation,quantity,unit\nTube fictif,3,u");
-    const hash = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
-    const snapshot = confirmedPreparationFixture();
+    const { snapshot, downloadFile } = await preparedUpload();
     snapshot.preparation.scope.levels = ["R+1"];
     snapshot.preparation.scope.exclusions = ["RDC", "Zone 2"];
-    snapshot.preparation.sources[0] = {
-      ...snapshot.preparation.sources[0], document_id: `upload:${hash}`, source_version: hash, content_hash: hash,
-      document_name: "niveau-a.csv",
-    };
-    const mock = createTakeoffProcessorSupabaseMock({ job: { preparation_snapshot: snapshot }, downloadFile: { bytes, mimeType: "text/csv" } });
-    const callProvider = vi.fn().mockResolvedValue(buildProviderResult(buildTakeoffExchange([
-      { designation: "Tube fictif R+1", quantity: 3, unit: "u", source_page: 1, confidence: 0.9, evidence: "Ligne 2" },
-    ])));
-    const result = await processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(callProvider) });
-    expect(result.status).toBe("completed");
-    const sent = callProvider.mock.calls[0][0];
-    expect(sent.prompt).toContain('"exclusions":["RDC","Zone 2"]');
-    expect(sent.prompt).toContain('"levels":["R+1"]');
-    expect(sent.prompt).toContain('"unit":"u"');
+    const mock = createTakeoffProcessorSupabaseMock({ job: { preparation_snapshot: snapshot }, downloadFile });
+    const call = answering({ ...pipe, designation: "Tube fictif R+1" });
+    await expect(attempt(mock, call)).resolves.toMatchObject({ status: "completed" });
+    const { prompt } = call.mock.calls[0][0];
+    expect(prompt).toContain('"exclusions":["RDC","Zone 2"]');
+    expect(prompt).toContain('"levels":["R+1"]');
+    expect(prompt).toContain('"unit":"u"');
     expect(mock.state.takeoffResults[0].provider_meta.preparation_snapshot).toEqual(snapshot);
     expect(mock.state.takeoffItems[0].metadata).toMatchObject({ preparation_revision: 1, quantity_nature: "proposed" });
   });
 
-  // M1b : le fichier téléversé nomme la source ; une feuille citée par le fournisseur dans
-  // source_file n'est pas un fichier et reste une preuve brute.
-  it("keeps the uploaded file over a sheet name given as source_file", async () => {
-    const mock = createTakeoffProcessorSupabaseMock();
-    const callProvider = vi.fn().mockResolvedValue(
-      buildProviderResult(
-        buildTakeoffExchange([
-          { designation: "Tableau secours", quantity: 3, unit: "u", source_page: 1,
-            source_file: "Feuil1", confidence: 0.93, evidence: "Ligne 2" },
-        ]),
-        { model: PROVIDER_MODEL, promptVersion: "takeoff-a-v2" }
-      )
-    );
-
-    const result = await processLevelA(JOB_ID, {
-      supabase: mock.supabase as never,
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      now: () => FIXED_NOW,
-      resolveProvider: localProvider(callProvider),
-    });
-
-    expect(result.status).toBe("completed");
-    expect(mock.state.takeoffItems).toEqual([
-      expect.objectContaining({
-        source_file_name: "niveau-a.csv",
-        metadata: expect.objectContaining({
-          source_document: { kind: "job_upload", job_id: JOB_ID },
-          provider_source_file: "Feuil1",
-        }),
-      }),
-    ]);
-  });
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("runs a local job with its creator's plan and records the plan's model on the job and its result", async () => {
     const mock = createTakeoffProcessorSupabaseMock();
-    const call = vi.fn().mockResolvedValue(buildProviderResult(buildTakeoffExchange([
-      { designation: "Tube cuivre", quantity: 12, unit: "m" },
-    ])));
+    const call = answering({ designation: "Tube cuivre", quantity: 12, unit: "m" });
     vi.mocked(resolveLocalTakeoffProvider).mockImplementationOnce(localProvider(call));
-    const result = await processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, now: () => FIXED_NOW });
-    expect(result.status).toBe("completed");
+    await expect(attempt(mock, call, { resolveProvider: undefined })).resolves.toMatchObject({ status: "completed" });
     expect(resolveLocalTakeoffProvider).toHaveBeenCalledWith(mock.supabase, expect.objectContaining({ id: JOB_ID, execution_provider: "chatgpt_local" }),
       { lease: expect.any(Function), ledger: expect.objectContaining({ beforePaidCall: expect.any(Function) }) });
     expect(call).toHaveBeenCalledTimes(1);
@@ -1486,20 +1447,42 @@ describe("processLevelA", () => {
   it("refuses a job of a former provider before claiming it or reading any provider", async () => {
     const mock = createTakeoffProcessorSupabaseMock({ job: { execution_provider: "gemini", execution_host_id: null } });
     const call = vi.fn();
-    await expect(processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, now: () => FIXED_NOW, resolveProvider: localProvider(call) }))
+    await expect(attempt(mock, call))
       .rejects.toMatchObject({ code: TakeoffErrorCode.AI_PROVIDER, status: 422, retryable: false, message: expect.stringContaining("Cet ancien métré") });
     expect(mock.supabase.rpc).not.toHaveBeenCalled();
     expect(call).not.toHaveBeenCalled();
-    expect(mock.state.statusTransitions).toEqual([]);
     expect(mock.state.job).toMatchObject({ status: "pending", error_code: null, model: null });
     expect(mock.state.takeoffResults).toEqual([]);
+  });
+
+  it.each(["A", "B"] as const)("refuses a stored job of the former level %s before claiming it", async (level) => {
+    const mock = createTakeoffProcessorSupabaseMock({ job: { level } });
+    const call = vi.fn();
+    await expect(attempt(mock, call)).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED, retryable: false });
+    expect(mock.supabase.rpc).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalled();
+    expect(mock.state.job.status).toBe("pending");
+  });
+
+  it.each(["A", "B"] as const)("holds an answer that declares level %s to the proofs of a detailed reading", async (level) => {
+    const declared = (item: object): TakeoffExchange => ({ ...buildTakeoffExchange([], [], { level }), tables: undefined,
+      items: [{ ...pipe, ...item }] });
+    const refused = createTakeoffProcessorSupabaseMock();
+    await expect(attempt(refused, vi.fn().mockResolvedValue(buildProviderResult(declared({})))))
+      .rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA });
+    expect(refused.state.job.status).toBe("failed");
+    expect(refused.state.takeoffItems).toEqual([]);
+
+    // The paid answer that gives them is kept, its wrong label aside.
+    const kept = createTakeoffProcessorSupabaseMock();
+    await expect(attempt(kept, vi.fn().mockResolvedValue(buildProviderResult(declared({ source_page: 1, confidence: 0.9, evidence: "Plan fictif" })))))
+      .resolves.toMatchObject({ status: "completed", itemsCount: 1 });
   });
 
   it("fails the job once, without another provider call, when the plan rejects the extraction", async () => {
     const mock = createTakeoffProcessorSupabaseMock();
     const call = vi.fn().mockRejectedValue(new TakeoffError({ code: TakeoffErrorCode.AI_SCHEMA, message: "Plan rejected", retryable: false }));
-    await expect(processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, now: () => FIXED_NOW, resolveProvider: localProvider(call) }))
-      .rejects.toMatchObject({ code: "AI_SCHEMA", retryable: false });
+    await expect(attempt(mock, call)).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA, retryable: false });
     expect(call).toHaveBeenCalledTimes(1);
     expect(mock.state.job.status).toBe("failed");
   });
@@ -1507,314 +1490,83 @@ describe("processLevelA", () => {
   it("persists a terminal failure when local plan preflight rejects the job", async () => {
     const mock = createTakeoffProcessorSupabaseMock();
     vi.mocked(resolveLocalTakeoffProvider).mockRejectedValueOnce(new TakeoffError({ code: TakeoffErrorCode.AI_PROVIDER, message: "Choose a model", retryable: false }));
-    await expect(processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, now: () => FIXED_NOW })).rejects.toMatchObject({ code: "AI_PROVIDER", retryable: false });
+    await expect(attempt(mock, null, { resolveProvider: undefined })).rejects.toMatchObject({ code: "AI_PROVIDER", retryable: false });
     // The plan could not be read: the claim records only the provider.
     expect(mock.state.job).toMatchObject({ status: "failed", error_code: "AI_PROVIDER", error_message: "Choose a model", model: "chatgpt" });
+    expect(mock.state.downloadRequests).toEqual([]);
   });
 
   it("does not call the provider or persist when the synchronous lease is lost", async () => {
     const mock = createTakeoffProcessorSupabaseMock();
-    const call = vi.fn();
-
-    await expect(processLevelA(JOB_ID, {
-      supabase: mock.supabase as never,
-      tenantId: TENANT_ID,
-      now: () => FIXED_NOW,
-      resolveProvider: localProvider(call),
+    const call = answering(pipe);
+    await expect(attempt(mock, call, {
       renewLease: vi.fn().mockRejectedValue(new TakeoffError({ code: TakeoffErrorCode.CONFLICT, message: "lease lost", retryable: false })),
     })).rejects.toMatchObject({ code: TakeoffErrorCode.CONFLICT });
-
     expect(call).not.toHaveBeenCalled();
-    expect(mock.state.takeoffResults).toHaveLength(0);
+    expect(mock.state.takeoffResults).toEqual([]);
+    expect(mock.state.takeoffItems).toEqual([]);
     expect(mock.state.job.status).toBe("processing");
   });
 
-  it("marks the job as failed when source parsing fails", async () => {
-    const mock = createTakeoffProcessorSupabaseMock({
-      downloadFile: {
-        bytes: toArrayBuffer("   "),
-        mimeType: "text/csv",
-      },
-    });
-    const callProvider = vi.fn();
-
-    await expect(
-      processLevelA(JOB_ID, {
-        supabase: mock.supabase as never,
-        tenantId: TENANT_ID,
-        userId: USER_ID,
-        now: () => FIXED_NOW,
-        resolveProvider: localProvider(callProvider),
-      })
-    ).rejects.toMatchObject({
-      code: TakeoffErrorCode.TAKEOFF_FILE_TYPE_INVALID,
-      message: "Le fichier ne contient aucune feuille exploitable.",
-      retryable: false,
-    });
-
-    expect(callProvider).not.toHaveBeenCalled();
-    expect([mock.state.initialStatus, ...mock.state.statusTransitions]).toEqual([
-      "pending",
-      "processing",
-      "failed",
-    ]);
-    expect(mock.state.job.status).toBe("failed");
-    expect(mock.state.job.error_code).toBe(TakeoffErrorCode.TAKEOFF_FILE_TYPE_INVALID);
-    expect(mock.state.job.error_message).toBe(
-      "Le fichier ne contient aucune feuille exploitable."
-    );
-
-    expect(getAuditMetadata(mock.state.auditLogs, "takeoff.job.failed")).toMatchObject({
-      status: "failed",
-      error_code: TakeoffErrorCode.TAKEOFF_FILE_TYPE_INVALID,
-      retryable: false,
-    });
-
-    expect(mock.state.takeoffResults).toHaveLength(1);
-    const snapshotWarnings = mock.state.takeoffResults[0]?.warnings;
-    expect(Array.isArray(snapshotWarnings)).toBe(true);
-    expect(snapshotWarnings).toContainEqual(
-      expect.objectContaining({
-        code: "PROCESSING_FAILED",
-        severity: "error",
-      })
-    );
+  it("fails before the provider is called, with its audit and diagnostic, when the source PDF is corrupted", async () => {
+    const mock = createTakeoffProcessorSupabaseMock({ downloadFile: { bytes: toArrayBuffer("not-a-valid-pdf"), mimeType: "application/pdf" } });
+    const call = vi.fn();
+    await expect(attempt(mock, call)).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_PDF_CORRUPTED, retryable: false });
+    expect(call).not.toHaveBeenCalled();
+    expect([mock.state.initialStatus, ...mock.state.statusTransitions]).toEqual(["pending", "processing", "failed"]);
+    expect(mock.state.job).toMatchObject({ status: "failed", error_code: TakeoffErrorCode.TAKEOFF_PDF_CORRUPTED, error_message: expect.any(String) });
+    expect(getAuditMetadata(mock.state.auditLogs, "takeoff.job.failed")).toMatchObject({ status: "failed",
+      error_code: TakeoffErrorCode.TAKEOFF_PDF_CORRUPTED, retryable: false });
+    expect(mock.state.takeoffResults).toMatchObject([{ warnings: [{ code: "PROCESSING_FAILED", severity: "error" }] }]);
   });
 
-  it("keeps the previous Level A result when the atomic completion transaction fails", async () => {
-    const previousResultId = "66666666-6666-4666-8666-666666666666";
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        status: "failed",
-        retry_count: 1,
-        error_code: TakeoffErrorCode.AI_TIMEOUT,
-        error_message: "Previous timeout",
-      },
-      existingResults: [
-        {
-          id: previousResultId,
-          tenant_id: TENANT_ID,
-          job_id: JOB_ID,
-          extracted_json: {
-            legacy: true,
-          },
-          warnings: [],
-          tables: [],
-          provider_meta: {
-            status: "failed",
-          },
-          raw_response: {
-            previous: true,
-          },
-          confidence: null,
-          token_count: 0,
-          cost_cents: 0,
-          duration_ms: 10,
-        },
-      ],
-      existingItems: [
-        {
-          tenant_id: TENANT_ID,
-          job_id: JOB_ID,
-          result_id: previousResultId,
-          designation: "Ancien poste",
-          quantity: 1,
-          unit: "u",
-          confidence: null,
-          evidence: null,
-          source_file_name: "old.csv",
-          source_page: 1,
-          metadata: {
-            legacy: true,
-          },
-        },
-      ],
-      failTakeoffItemsInsertOnce: true,
-    });
-    const callProvider = vi.fn().mockResolvedValue(
-      buildProviderResult(
-        buildTakeoffExchange([
-          {
-            designation: "Nouveau poste",
-            quantity: 4,
-            unit: "m",
-            source_page: 1,
-            source_file: "niveau-a.csv",
-            confidence: 0.95,
-            evidence: "Relance",
-          },
-        ])
-      )
-    );
-
-    await expect(
-      processLevelA(JOB_ID, {
-        supabase: mock.supabase as never,
-        tenantId: TENANT_ID,
-        userId: USER_ID,
-        now: () => FIXED_NOW,
-        resolveProvider: localProvider(callProvider),
-      })
-    ).rejects.toBeInstanceOf(TakeoffError);
-
+  // The completion writes the result, its lines and the job's end in one transaction, or nothing: the job then fails with
+  // its diagnostic, and none of the lines it read is shown as measured.
+  it("writes none of the lines it read when the atomic completion fails, and ends the job failed with its diagnostic", async () => {
+    const mock = createTakeoffProcessorSupabaseMock({ job: { status: "failed", retry_count: 1, error_code: TakeoffErrorCode.AI_TIMEOUT },
+      failTakeoffItemsInsertOnce: true });
+    await expect(attempt(mock, answering({ ...pipe, designation: "Nouveau poste" }))).rejects.toBeInstanceOf(TakeoffError);
     expect(mock.state.job.status).toBe("failed");
-    expect(mock.state.takeoffResults).toHaveLength(1);
-    expect(mock.state.takeoffResults[0]?.id).toBe(previousResultId);
-    expect(mock.state.takeoffResults[0]?.warnings).toEqual([]);
-    expect(mock.state.takeoffItems).toHaveLength(1);
-    expect(mock.state.takeoffItems[0]).toMatchObject({
-      designation: "Ancien poste",
-      result_id: previousResultId,
-    });
+    expect(mock.state.statusTransitions).toEqual(["processing", "failed"]);
+    expect(mock.state.takeoffItems).toEqual([]);
+    expect(mock.state.takeoffResults).toMatchObject([{ extracted_json: {}, warnings: [{ code: "PROCESSING_FAILED", severity: "error" }] }]);
+    expect(mock.state.auditLogs.map(({ action }) => action)).toContain("takeoff.job.failed");
+    expect(mock.state.auditLogs.map(({ action }) => action)).not.toContain("takeoff.job.completed");
   });
 
   it("stops persistence and preserves canceled status when cancellation happens mid-processing", async () => {
-    const mock = createTakeoffProcessorSupabaseMock({
-      cancelBeforeResultCommit: true,
+    const mock = createTakeoffProcessorSupabaseMock({ cancelBeforeResultCommit: true });
+    await expect(attempt(mock, answering(pipe))).rejects.toMatchObject({
+      status: 409, code: TakeoffErrorCode.CONFLICT, message: "Le job a été annulé pendant le traitement.",
+      details: expect.objectContaining({ current_status: "canceled", expected_status: "processing" }),
     });
-    const callProvider = vi.fn().mockResolvedValue(
-      buildProviderResult(
-        buildTakeoffExchange([
-          {
-            designation: "Tube PVC",
-            quantity: 12,
-            unit: "ml",
-            source_page: 1,
-            source_file: "niveau-a.csv",
-            confidence: 0.91,
-            evidence: "Tableau principal",
-          },
-        ])
-      )
-    );
-
-    await expect(
-      processLevelA(JOB_ID, {
-        supabase: mock.supabase as never,
-        tenantId: TENANT_ID,
-        userId: USER_ID,
-        now: () => FIXED_NOW,
-        resolveProvider: localProvider(callProvider),
-      })
-    ).rejects.toMatchObject({
-      status: 409,
-      code: TakeoffErrorCode.CONFLICT,
-      message: "Le job a été annulé pendant le traitement.",
-      details: expect.objectContaining({
-        current_status: "canceled",
-        expected_status: "processing",
-      }),
-    });
-
-    expect([mock.state.initialStatus, ...mock.state.statusTransitions]).toEqual([
-      "pending",
-      "processing",
-      "canceled",
-    ]);
+    expect([mock.state.initialStatus, ...mock.state.statusTransitions]).toEqual(["pending", "processing", "canceled"]);
     expect(mock.state.job.status).toBe("canceled");
-    expect(mock.state.takeoffResults).toHaveLength(0);
-    expect(mock.state.takeoffItems).toHaveLength(0);
-    expect(
-      mock.state.auditLogs.some((entry) => entry.action === "takeoff.job.failed")
-    ).toBe(false);
-    expect(
-      mock.state.auditLogs.some((entry) => entry.action === "takeoff.job.completed")
-    ).toBe(false);
+    expect(mock.state.takeoffResults).toEqual([]);
+    expect(mock.state.takeoffItems).toEqual([]);
+    expect(mock.state.auditLogs.filter(({ action }) => /^takeoff\.job\.(failed|completed)$/.test(action))).toEqual([]);
   });
-});
 
-describe("processLevelB", () => {
   it("sends only selected PDF pages, restores their original page and does not rewrite confirmed plan metadata", async () => {
-    const bytes = await createPdfArrayBuffer(3);
-    const hash = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
-    const snapshot = confirmedPreparationFixture();
+    const { snapshot, downloadFile } = await preparedUpload(3, [2]);
     snapshot.preparation.objective = "count";
-    snapshot.preparation.sources[0] = {
-      ...snapshot.preparation.sources[0], document_id: `upload:${hash}`, source_version: hash, content_hash: hash,
-      kind: "plan", pages: [2], page_count: 3, document_name: "selection.pdf",
-    };
-    const mock = createTakeoffProcessorSupabaseMock({ job: {
-      level: "B", preparation_snapshot: snapshot, source_file_name: "selection.pdf",
-      source_file_path: DEFAULT_SOURCE_PATH_B, source_file_type: "application/pdf",
-    }, downloadFile: { bytes, mimeType: "application/pdf" } });
-    const exchange = buildTakeoffExchange([
-      { designation: "Symbole R+1", quantity: 3, unit: "u", source_page: 1, confidence: 0.9, evidence: "Plan retenu" },
-    ], [], { level: "B", prompt_version: "takeoff-b-v2", file_type: "application/pdf" });
-    const callProvider = vi.fn().mockImplementation(async (input) => {
-      const sentPdf = await PDFDocument.load(Buffer.from(input.files[0].data, "base64"));
-      expect(sentPdf.getPageCount()).toBe(1);
-      return buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v2" });
-    });
-    const result = await processLevelB(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(callProvider) });
-    expect(result.status).toBe("completed");
+    const mock = createTakeoffProcessorSupabaseMock({ job: { preparation_snapshot: snapshot }, downloadFile });
+    const call = answering({ ...pipe, designation: "Symbole R+1" });
+    await expect(attempt(mock, call)).resolves.toMatchObject({ status: "completed" });
+    const sent = await PDFDocument.load(Buffer.from(call.mock.calls[0][0].files[0].data, "base64"));
+    expect(sent.getPageCount()).toBe(1);
     expect(mock.state.takeoffItems[0].source_page).toBe(2);
     expect(vi.mocked(mock.supabase.from).mock.calls.filter(([table]) => table === "plan_files")).toEqual([]);
   });
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it("accepts PDF MIME types with parameters in level B input", async () => {
-    const pdfBytes = await createPdfArrayBuffer(1);
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        source_file_name: "mime-params.pdf",
-        source_file_path: `${TENANT_ID}/${JOB_ID}/${"b".repeat(64)}-mime-params.pdf`,
-        source_file_type: "application/pdf; charset=utf-8",
-      },
-      downloadFile: {
-        bytes: pdfBytes,
-        mimeType: "application/pdf; charset=utf-8",
-      },
-    });
-
-    const exchange = buildTakeoffExchange(
-      [
-        {
-          designation: "Goulotte",
-          quantity: 12,
-          unit: "m",
-          source_page: 1,
-          source_file: "mime-params.pdf",
-          confidence: 0.9,
-          evidence: "Plan principal",
-        },
-      ],
-      [],
-      {
-        level: "B",
-        prompt_version: "takeoff-b-v2",
-        file_type: "application/pdf",
-      }
-    );
-    const callProvider = vi.fn().mockResolvedValue(
-      buildProviderResult(exchange, {
-        model: PROVIDER_MODEL,
-        promptVersion: "takeoff-b-v2",
-      })
-    );
-
-    const result = await processLevelB(JOB_ID, {
-      supabase: mock.supabase as never,
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      now: () => FIXED_NOW,
-      resolveProvider: localProvider(callProvider),
-    });
-
-    expect(result.status).toBe("completed");
-    expect(callProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
-        files: [expect.objectContaining({ mimeType: "application/pdf" })],
-      })
-    );
-    expect(mock.state.takeoffResults[0]?.provider_meta).toMatchObject({
-      file_type: "application/pdf",
-      source_file_name: "mime-params.pdf",
-      processing_mode: "pdf_vision",
-    });
+  it("accepts PDF MIME types with parameters", async () => {
+    const mimeType = "application/pdf; charset=utf-8";
+    const mock = createTakeoffProcessorSupabaseMock({ job: { source_file_type: mimeType },
+      downloadFile: { bytes: await createPdfArrayBuffer(1), mimeType } });
+    const call = answering(pipe);
+    await expect(attempt(mock, call)).resolves.toMatchObject({ status: "completed" });
+    expect(call.mock.calls[0][0].files).toEqual([expect.objectContaining({ mimeType: "application/pdf" })]);
+    expect(mock.state.takeoffResults[0]?.provider_meta).toMatchObject({ file_type: "application/pdf", source_file_name: SOURCE_NAME });
   });
 
   // M1b : le libellé d'origine du job (et non le reste du chemin <empreinte>-<uuid>-<nom nettoyé>)
@@ -1822,956 +1574,76 @@ describe("processLevelB", () => {
   // fichier téléversé du job, et le source_file du fournisseur reste une preuve brute.
   it("carries the original label and the upload reference to the prompt, the items and the result", async () => {
     const uploadUuid = "0f0e0d0c-0b0a-4908-8706-050403020100";
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        source_file_name: "Plan R+1.pdf",
-        source_file_path: `${TENANT_ID}/${JOB_ID}/${"c".repeat(64)}-${uploadUuid}-Plan-R-1.pdf`,
-        source_file_type: "application/pdf",
-      },
-      downloadFile: {
-        bytes: await createPdfArrayBuffer(1),
-        mimeType: "application/pdf",
-      },
-    });
-    const exchange = buildTakeoffExchange(
-      [
-        {
-          designation: "Tube cuivre 22",
-          quantity: 12.5,
-          unit: "m",
-          source_page: 1,
-          source_file: `${uploadUuid}-Plan-R-1.pdf`,
-          confidence: 0.9,
-          evidence: "Plan R+1",
-        },
-        {
-          designation: "Coude cuivre",
-          quantity: 4,
-          unit: "u",
-          source_page: 1,
-          confidence: 0.9,
-          evidence: "Plan R+1",
-        },
-      ],
-      [],
-      { level: "B", prompt_version: "takeoff-b-v2", file_type: "application/pdf" }
-    );
-    const callProvider = vi.fn().mockResolvedValue(
-      buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v2" })
-    );
-
-    const result = await processLevelB(JOB_ID, {
-      supabase: mock.supabase as never,
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      now: () => FIXED_NOW,
-      resolveProvider: localProvider(callProvider),
-    });
-
-    expect(result.status).toBe("completed");
-    const prompt = String(callProvider.mock.calls[0]?.[0]?.prompt);
+    const mock = createTakeoffProcessorSupabaseMock({ job: { source_file_name: "Plan R+1.pdf",
+      source_file_path: `${TENANT_ID}/${JOB_ID}/${"c".repeat(64)}-${uploadUuid}-Plan-R-1.pdf` } });
+    const call = answering({ ...pipe, designation: "Tube cuivre 22", source_file: `${uploadUuid}-Plan-R-1.pdf` },
+      { ...pipe, designation: "Coude cuivre" });
+    await expect(attempt(mock, call)).resolves.toMatchObject({ status: "completed" });
+    const prompt = String(call.mock.calls[0]?.[0]?.prompt);
     expect(prompt).toContain("- source: Plan R+1.pdf");
     expect(prompt).not.toContain(uploadUuid);
-    expect(mock.state.takeoffItems).toEqual([
-      expect.objectContaining({
-        designation: "Tube cuivre 22",
-        source_file_name: "Plan R+1.pdf",
-        metadata: expect.objectContaining({
-          source_file: "Plan R+1.pdf",
-          source_document: { kind: "job_upload", job_id: JOB_ID },
-          provider_source_file: `${uploadUuid}-Plan-R-1.pdf`,
-        }),
-      }),
-      expect.objectContaining({
-        designation: "Coude cuivre",
-        source_file_name: "Plan R+1.pdf",
-        metadata: expect.objectContaining({
-          source_document: { kind: "job_upload", job_id: JOB_ID },
-        }),
-      }),
+    const source_document = { kind: "job_upload", job_id: JOB_ID };
+    expect(mock.state.takeoffItems).toMatchObject([
+      { designation: "Tube cuivre 22", source_file_name: "Plan R+1.pdf",
+        metadata: { source_file: "Plan R+1.pdf", source_document, provider_source_file: `${uploadUuid}-Plan-R-1.pdf` } },
+      { designation: "Coude cuivre", source_file_name: "Plan R+1.pdf", metadata: { source_document } },
     ]);
     expect(mock.state.takeoffItems[1]?.metadata).not.toHaveProperty("provider_source_file");
-    expect(mock.state.takeoffResults[0]?.provider_meta).toMatchObject({
-      source_file_name: "Plan R+1.pdf",
-    });
+    expect(mock.state.takeoffResults[0]?.provider_meta).toMatchObject({ source_file_name: "Plan R+1.pdf" });
   });
 
-  it("fails explicitly when the source PDF is corrupted before the provider is called", async () => {
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        source_file_name: "corrompu.pdf",
-        source_file_path: DEFAULT_SOURCE_PATH_B,
-        source_file_type: "application/pdf",
-      },
-      downloadFile: {
-        bytes: toArrayBuffer("not-a-valid-pdf"),
-        mimeType: "application/pdf",
-      },
-    });
-    const callProvider = vi.fn();
-
-    await expect(
-      processLevelB(JOB_ID, {
-        supabase: mock.supabase as never,
-        tenantId: TENANT_ID,
-        userId: USER_ID,
-        now: () => FIXED_NOW,
-        resolveProvider: localProvider(callProvider),
-      })
-    ).rejects.toMatchObject({
-      code: TakeoffErrorCode.TAKEOFF_PDF_CORRUPTED,
-      retryable: false,
-    });
-
-    expect(callProvider).not.toHaveBeenCalled();
-    expect(mock.state.job.status).toBe("failed");
-    expect(mock.state.job.error_code).toBe(TakeoffErrorCode.TAKEOFF_PDF_CORRUPTED);
-  });
-
-  it("rejects an over-cardinality plan set before any Storage download", async () => {
-    const planSetId = "55555555-5555-4555-8555-555555555555";
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        plan_set_id: planSetId,
-        source_file_name: "plan-1.pdf",
-        source_file_path: null,
-        source_file_type: "application/pdf",
-      },
-      planFiles: Array.from({ length: PLAN_SET_MAX_FILES + 1 }, (_, index) => ({
-        id: `88888888-8888-4888-8888-${String(index + 1).padStart(12, "0")}`,
-        plan_set_id: planSetId,
-        file_path: `${TENANT_ID}/${planSetId}/plan-${index + 1}.pdf`,
-        file_name: `plan-${index + 1}.pdf`,
-        file_type: "application/pdf",
-        file_size_bytes: 1024,
-        page_count: 1,
-        metadata: {},
-      })),
-    });
-    const callProvider = vi.fn();
-
-    await expect(
-      processLevelB(JOB_ID, {
-        supabase: mock.supabase as never,
-        tenantId: TENANT_ID,
-        userId: USER_ID,
-        now: () => FIXED_NOW,
-        resolveProvider: localProvider(callProvider),
-      })
-    ).rejects.toMatchObject({
-      code: TakeoffErrorCode.TAKEOFF_FILE_TOO_LARGE,
-      details: expect.objectContaining({
-        phase: "metadata",
-        violation: "file_count",
-      }),
-    });
-
+  it.each([
+    ["an over-cardinality plan set", Array.from({ length: PLAN_SET_MAX_FILES + 1 }, () => ({ name: "plan.pdf" })), "file_count"],
+    ["a plan set whose declared sizes exceed the limit", Array.from({ length: 3 }, () => ({ name: "volume.pdf",
+      size: Math.floor(PLAN_SET_MAX_TOTAL_SIZE_BYTES / 3) + 1 })), "total_size"],
+  ])("rejects %s before any Storage download", async (_case, files, violation) => {
+    const { mock } = await planSet(files);
+    const call = vi.fn();
+    await expect(attempt(mock, call)).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_FILE_TOO_LARGE,
+      details: expect.objectContaining({ phase: "metadata", violation }) });
     expect(mock.state.downloadRequests).toEqual([]);
-    expect(callProvider).not.toHaveBeenCalled();
-  });
-
-  it("rejects aggregate declared bytes before any Storage download", async () => {
-    const planSetId = "55555555-5555-4555-8555-555555555555";
-    const perFileSize = Math.floor(PLAN_SET_MAX_TOTAL_SIZE_BYTES / 3) + 1;
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        plan_set_id: planSetId,
-        source_file_name: "plan-1.pdf",
-        source_file_path: null,
-        source_file_type: "application/pdf",
-      },
-      planFiles: Array.from({ length: 3 }, (_, index) => ({
-        id: `77777777-7777-4777-8777-${String(index + 1).padStart(12, "0")}`,
-        plan_set_id: planSetId,
-        file_path: `${TENANT_ID}/${planSetId}/volume-${index + 1}.pdf`,
-        file_name: `volume-${index + 1}.pdf`,
-        file_type: "application/pdf",
-        file_size_bytes: perFileSize,
-        page_count: 1,
-        metadata: {},
-      })),
-    });
-    const callProvider = vi.fn();
-
-    await expect(
-      processLevelB(JOB_ID, {
-        supabase: mock.supabase as never,
-        tenantId: TENANT_ID,
-        userId: USER_ID,
-        now: () => FIXED_NOW,
-        resolveProvider: localProvider(callProvider),
-      })
-    ).rejects.toMatchObject({
-      code: TakeoffErrorCode.TAKEOFF_FILE_TOO_LARGE,
-      details: expect.objectContaining({
-        phase: "metadata",
-        violation: "total_size",
-      }),
-    });
-
-    expect(mock.state.downloadRequests).toEqual([]);
-    expect(callProvider).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalled();
   });
 
   it("rechecks real aggregate PDF pages before copying the merged document", async () => {
-    const planSetId = "55555555-5555-4555-8555-555555555555";
-    const firstPlanPath = `${TENANT_ID}/${planSetId}/mutated-a.pdf`;
-    const secondPlanPath = `${TENANT_ID}/${planSetId}/mutated-b.pdf`;
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        plan_set_id: planSetId,
-        source_file_name: "mutated-a.pdf",
-        source_file_path: null,
-        source_file_type: "application/pdf",
-      },
-      featureFlags: {
-        TAKEOFF_C_MAX_PDF_PAGES: "3",
-      },
-      planFiles: [
-        {
-          id: "66666666-6666-4666-8666-666666666661",
-          plan_set_id: planSetId,
-          file_path: firstPlanPath,
-          file_name: "mutated-a.pdf",
-          file_type: "application/pdf",
-          file_size_bytes: 1024,
-          page_count: 1,
-          metadata: {},
-        },
-        {
-          id: "66666666-6666-4666-8666-666666666662",
-          plan_set_id: planSetId,
-          file_path: secondPlanPath,
-          file_name: "mutated-b.pdf",
-          file_type: "application/pdf",
-          file_size_bytes: 1024,
-          page_count: 1,
-          metadata: {},
-        },
-      ],
-      planFileDownloads: {
-        [firstPlanPath]: {
-          bytes: await createPdfArrayBuffer(2),
-          mimeType: "application/pdf",
-        },
-        [secondPlanPath]: {
-          bytes: await createPdfArrayBuffer(2),
-          mimeType: "application/pdf",
-        },
-      },
-    });
-    const callProvider = vi.fn();
-
-    await expect(
-      processLevelB(JOB_ID, {
-        supabase: mock.supabase as never,
-        tenantId: TENANT_ID,
-        userId: USER_ID,
-        now: () => FIXED_NOW,
-        resolveProvider: localProvider(callProvider),
-      })
-    ).rejects.toMatchObject({
-      code: TakeoffErrorCode.TAKEOFF_FILE_TOO_LARGE,
-      details: expect.objectContaining({
-        phase: "pdf",
-        violation: "total_pages",
-        known_page_count: 4,
-      }),
-    });
-
-    expect(mock.state.downloadRequests).toEqual([
-      firstPlanPath,
-      secondPlanPath,
-    ]);
-    expect(callProvider).not.toHaveBeenCalled();
+    const { mock, planFiles } = await planSet([{ name: "mutated-a.pdf", recorded: 1, pages: 2 }, { name: "mutated-b.pdf", recorded: 1, pages: 2 }],
+      { TAKEOFF_C_MAX_PDF_PAGES: "3" });
+    const call = vi.fn();
+    await expect(attempt(mock, call)).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_FILE_TOO_LARGE,
+      details: expect.objectContaining({ phase: "pdf", violation: "total_pages", known_page_count: 4 }) });
+    expect(mock.state.downloadRequests).toEqual(planFiles.map(({ file_path }) => file_path));
+    expect(call).not.toHaveBeenCalled();
   });
 
   // M1b : dans un jeu multi-fichiers, le fichier de chaque page (libellé d'origine et référence)
   // l'emporte sur le source_file du fournisseur, qui ne voit que le PDF fusionné.
-  it("keeps the page's plan file over the provider's source_file in a multi-PDF plan set", async () => {
-    const planSetId = "55555555-5555-4555-8555-555555555555";
-    const upperPath = `${TENANT_ID}/${planSetId}/f1/Plan-R-1.pdf`;
-    const lowerPath = `${TENANT_ID}/${planSetId}/f2/Plan-R-1.pdf`;
-    const upperId = "88888888-8888-4888-8888-888888888881";
-    const lowerId = "88888888-8888-4888-8888-888888888882";
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        plan_set_id: planSetId,
-        source_file_name: "Plan R+1.pdf",
-        source_file_path: null,
-        source_file_type: "application/pdf",
-      },
-      featureFlags: { TAKEOFF_C_MAX_PDF_PAGES: "3" },
-      planFiles: [
-        { id: upperId, plan_set_id: planSetId, file_path: upperPath, file_name: "Plan-R-1.pdf",
-          file_type: "application/pdf", page_count: 1, metadata: { original_file_name: "Plan R+1.pdf" } },
-        { id: lowerId, plan_set_id: planSetId, file_path: lowerPath, file_name: "Plan-R-1.pdf",
-          file_type: "application/pdf", page_count: 1, metadata: { original_file_name: "Plan R-1.pdf" } },
-      ],
-      planFileDownloads: {
-        [upperPath]: { bytes: await createPdfArrayBuffer(1), mimeType: "application/pdf" },
-        [lowerPath]: { bytes: await createPdfArrayBuffer(1), mimeType: "application/pdf" },
-      },
-    });
-    const exchange = buildTakeoffExchange(
-      [
-        { designation: "Réseau R+1", quantity: 10, unit: "m", source_page: 1,
-          source_file: `plan-set-${planSetId}.pdf`, confidence: 0.9, evidence: "Page 1" },
-        { designation: "Réseau R-1", quantity: 8, unit: "m", source_page: 2,
-          source_file: `plan-set-${planSetId}.pdf`, confidence: 0.9, evidence: "Page 2" },
-        { designation: "Nourrice", quantity: 1, unit: "u",
-          source_file: `plan-set-${planSetId}.pdf`, confidence: 0.9, evidence: "Sans page" },
-        { designation: "Vanne", quantity: 2, unit: "u", source_page: 3,
-          source_file: `plan-set-${planSetId}.pdf`, confidence: 0.9, evidence: "Page 3" },
-      ],
-      [],
-      { level: "B", prompt_version: "takeoff-b-v2", file_type: "application/pdf" }
-    );
-    const callProvider = vi.fn().mockResolvedValue(
-      buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v2" })
-    );
-
-    await processLevelB(JOB_ID, {
-      supabase: mock.supabase as never,
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      now: () => FIXED_NOW,
-      resolveProvider: localProvider(callProvider),
-    });
-
-    expect(mock.state.takeoffItems).toEqual([
-      expect.objectContaining({
-        designation: "Réseau R+1",
-        source_file_name: "Plan R+1.pdf",
-        metadata: expect.objectContaining({
-          source_document: { kind: "plan_file", plan_file_id: upperId },
-          provider_source_file: `plan-set-${planSetId}.pdf`,
-        }),
-      }),
-      expect.objectContaining({
-        designation: "Réseau R-1",
-        source_file_name: "Plan R-1.pdf",
-        metadata: expect.objectContaining({
-          source_document: { kind: "plan_file", plan_file_id: lowerId },
-          provider_source_file: `plan-set-${planSetId}.pdf`,
-        }),
-      }),
-      // Sans page, aucun fichier du jeu n'est désigné : ni le premier, ni le PDF fusionné.
-      expect.objectContaining({
-        designation: "Nourrice",
-        source_file_name: null,
-        metadata: expect.objectContaining({ provider_source_file: `plan-set-${planSetId}.pdf` }),
-      }),
+  it("keeps the page's plan file over the provider's source_file in a multi-PDF plan set, at each run", async () => {
+    const { mock, planSetId, planFiles, planFileDownloads } = await planSet([{ name: "Plan-R-1.pdf", label: "Plan R+1.pdf" },
+      { name: "Plan-R-1.pdf", label: "Plan R-1.pdf", pages: 2 }], { TAKEOFF_C_MAX_PDF_PAGES: "3" });
+    const source_file = `plan-set-${planSetId}.pdf`;
+    const call = answering({ ...pipe, designation: "Réseau R+1", source_page: 1, source_file },
+      { ...pipe, designation: "Réseau R-1", source_page: 3, source_file },
+      { ...pipe, designation: "Vanne", source_page: 9, source_file });
+    const lines = [
+      { designation: "Réseau R+1", source_file_name: "Plan R+1.pdf", source_page: 1,
+        metadata: { source_document: { kind: "plan_file", plan_file_id: planFiles[0].id }, provider_source_file: source_file } },
+      { designation: "Réseau R-1", source_file_name: "Plan R-1.pdf", source_page: 3,
+        metadata: { source_document: { kind: "plan_file", plan_file_id: planFiles[1].id }, provider_source_file: source_file } },
       // Une page hors du PDF fusionné ne désigne aucun fichier, et le dit.
-      expect.objectContaining({ designation: "Vanne", source_file_name: null, source_page: 3 }),
-    ]);
-    expect(mock.state.takeoffItems[2]?.metadata).not.toHaveProperty("source_document");
-    expect(mock.state.takeoffItems[3]?.metadata).not.toHaveProperty("source_document");
-    expect(mock.state.takeoffResults[0]?.warnings).toEqual(
-      expect.arrayContaining([expect.objectContaining({ code: "SOURCE_PAGE_OUT_OF_RANGE", item_index: 3 })])
-    );
-  });
-
-  it("preserves per-file source names and page counts across a multi-PDF rerun", async () => {
-    const planSetId = "55555555-5555-4555-8555-555555555555";
-    const firstPlanPath = `${TENANT_ID}/${planSetId}/plan-a.pdf`;
-    const secondPlanPath = `${TENANT_ID}/${planSetId}/plan-b.pdf`;
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        plan_set_id: planSetId,
-        source_file_name: "plan-a.pdf",
-        source_file_path: null,
-        source_file_type: "application/pdf",
-      },
-      featureFlags: {
-        TAKEOFF_C_MAX_PDF_PAGES: "3",
-      },
-      planFiles: [
-        {
-          id: "88888888-8888-4888-8888-888888888881",
-          plan_set_id: planSetId,
-          file_path: firstPlanPath,
-          file_name: "plan-a.pdf",
-          file_type: "application/pdf",
-          page_count: 1,
-          metadata: {},
-        },
-        {
-          id: "88888888-8888-4888-8888-888888888882",
-          plan_set_id: planSetId,
-          file_path: secondPlanPath,
-          file_name: "plan-b.pdf",
-          file_type: "application/pdf",
-          page_count: 2,
-          metadata: {},
-        },
-      ],
-      planFileDownloads: {
-        [firstPlanPath]: {
-          bytes: await createPdfArrayBuffer(1),
-          mimeType: "application/pdf",
-        },
-        [secondPlanPath]: {
-          bytes: await createPdfArrayBuffer(2),
-          mimeType: "application/pdf",
-        },
-      },
-    });
-
-    const exchange = buildTakeoffExchange(
-      [
-        {
-          designation: "Cheminement principal",
-          quantity: 10,
-          unit: "m",
-          source_page: 1,
-          confidence: 0.87,
-          evidence: "Plan A",
-        },
-        {
-          designation: "Support mural",
-          quantity: 24,
-          unit: "u",
-          source_page: 3,
-          confidence: 0.84,
-          evidence: "Plan B",
-        },
-      ],
-      [],
-      {
-        level: "B",
-        prompt_version: "takeoff-b-v2",
-        file_type: "application/pdf",
-      }
-    );
-    exchange.tables = [
-      {
-        page: 1,
-        title: "Plan A",
-        headers: ["designation", "quantity", "unit"],
-        rows: [{ row_index: 0, cells: ["Cheminement principal", "10", "m"] }],
-      },
-      {
-        page: 3,
-        title: "Plan B",
-        headers: ["designation", "quantity", "unit"],
-        rows: [{ row_index: 0, cells: ["Support mural", "24", "u"] }],
-      },
+      { designation: "Vanne", source_file_name: null, source_page: 9 },
     ];
-
-    const callProvider = vi.fn().mockResolvedValue(
-      buildProviderResult(exchange, {
-        model: PROVIDER_MODEL,
-        promptVersion: "takeoff-b-v2",
-      })
-    );
-
-    await processLevelB(JOB_ID, {
-      supabase: mock.supabase as never,
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      now: () => FIXED_NOW,
-      resolveProvider: localProvider(callProvider),
-    });
-
-    expect(mock.state.takeoffItems).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          designation: "Cheminement principal",
-          source_page: 1,
-          source_file_name: "plan-a.pdf",
-          metadata: expect.objectContaining({
-            source_file: "plan-a.pdf",
-          }),
-        }),
-        expect.objectContaining({
-          designation: "Support mural",
-          source_page: 3,
-          source_file_name: "plan-b.pdf",
-          metadata: expect.objectContaining({
-            source_file: "plan-b.pdf",
-          }),
-        }),
-      ])
-    );
-    expect(
-      mock.state.planFiles.map((planFile) => planFile.page_count)
-    ).toEqual([1, 2]);
-
-    const retryMock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        plan_set_id: planSetId,
-        source_file_name: "plan-a.pdf",
-        source_file_path: null,
-        source_file_type: "application/pdf",
-      },
-      featureFlags: {
-        TAKEOFF_C_MAX_PDF_PAGES: "3",
-      },
-      planFiles: mock.state.planFiles.map((planFile) => ({
-        ...planFile,
-        metadata: deepClone(planFile.metadata),
-      })),
-      planFileDownloads: {
-        [firstPlanPath]: {
-          bytes: await createPdfArrayBuffer(1),
-          mimeType: "application/pdf",
-        },
-        [secondPlanPath]: {
-          bytes: await createPdfArrayBuffer(2),
-          mimeType: "application/pdf",
-        },
-      },
-    });
-    const retryCallProvider = vi.fn().mockResolvedValue(
-      buildProviderResult(exchange, {
-        model: PROVIDER_MODEL,
-        promptVersion: "takeoff-b-v2",
-      })
-    );
-
-    await processLevelB(JOB_ID, {
-      supabase: retryMock.supabase as never,
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      now: () => FIXED_NOW,
-      resolveProvider: localProvider(retryCallProvider),
-    });
-
-    expect(retryMock.state.job.status).toBe("completed");
-    expect(
-      retryMock.state.planFiles.map((planFile) => planFile.page_count)
-    ).toEqual([1, 2]);
+    await attempt(mock, call);
+    expect(mock.state.takeoffItems).toMatchObject(lines);
+    expect(mock.state.takeoffItems[2].metadata).not.toHaveProperty("source_document");
+    expect(mock.state.takeoffResults[0].warnings).toMatchObject([{ code: "SOURCE_PAGE_OUT_OF_RANGE", item_index: 2 }]);
+    // A later job reads the set with the page counts the first one recorded.
+    expect(mock.state.planFiles.map(({ page_count }) => page_count)).toEqual([1, 2]);
+    const later = createTakeoffProcessorSupabaseMock({ planFiles: mock.state.planFiles, planFileDownloads,
+      job: { plan_set_id: planSetId, source_file_name: "Plan R+1.pdf", source_file_path: null } });
+    await attempt(later, call);
+    expect(later.state.takeoffItems).toMatchObject(lines);
+    expect(later.state.planFiles.map(({ page_count }) => page_count)).toEqual([1, 2]);
   });
-
-  it("chunks Level B PDF extraction using tenant page/chunk configuration", async () => {
-    const pdfBytes = await createPdfArrayBuffer(6);
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        source_file_name: "niveau-b-chunked.pdf",
-        source_file_path: DEFAULT_SOURCE_PATH_B,
-        source_file_type: "application/pdf",
-      },
-      featureFlags: {
-        TAKEOFF_C_CHUNK_THRESHOLD_PAGES: "1",
-        TAKEOFF_C_CHUNK_SIZE_PAGES: "2",
-        TAKEOFF_C_CHUNK_OVERLAP_PAGES: "0",
-        TAKEOFF_C_MAX_PDF_PAGES: "50",
-      },
-      downloadFile: {
-        bytes: pdfBytes,
-        mimeType: "application/pdf",
-      },
-    });
-
-    const chunk1 = buildTakeoffExchange(
-      [
-        {
-          designation: "Cheminement principal",
-          quantity: 10,
-          unit: "m",
-          source_page: 1,
-          source_file: "niveau-b-chunked.pdf",
-          confidence: 0.87,
-          evidence: "Chunk 1",
-        },
-      ],
-      [],
-      {
-        level: "B",
-        prompt_version: "takeoff-b-v2",
-        file_type: "application/pdf",
-      }
-    );
-    const chunk2 = buildTakeoffExchange(
-      [
-        {
-          designation: "Support mural",
-          quantity: 8,
-          unit: "u",
-          source_page: 1,
-          source_file: "niveau-b-chunked.pdf",
-          confidence: 0.84,
-          evidence: "Chunk 2",
-        },
-      ],
-      [],
-      {
-        level: "B",
-        prompt_version: "takeoff-b-v2",
-        file_type: "application/pdf",
-      }
-    );
-    const chunk3 = buildTakeoffExchange(
-      [
-        {
-          designation: "Ancrage",
-          quantity: 4,
-          unit: "u",
-          source_page: 2,
-          source_file: "niveau-b-chunked.pdf",
-          confidence: 0.83,
-          evidence: "Chunk 3",
-        },
-      ],
-      [],
-      {
-        level: "B",
-        prompt_version: "takeoff-b-v2",
-        file_type: "application/pdf",
-      }
-    );
-
-    const callProvider = vi
-      .fn()
-      .mockResolvedValueOnce(
-        buildProviderResult(chunk1, {
-          tokenCount: 400,
-          costCents: 20,
-          durationMs: 900,
-          model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v2",
-        })
-      )
-      .mockResolvedValueOnce(
-        buildProviderResult(chunk2, {
-          tokenCount: 450,
-          costCents: 23,
-          durationMs: 1_000,
-          model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v2",
-        })
-      )
-      .mockResolvedValueOnce(
-        buildProviderResult(chunk3, {
-          tokenCount: 500,
-          costCents: 26,
-          durationMs: 1_100,
-          model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v2",
-        })
-      );
-
-    const result = await processLevelB(JOB_ID, {
-      supabase: mock.supabase as never,
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      now: () => FIXED_NOW,
-      resolveProvider: localProvider(callProvider),
-    });
-
-    expect(result.status).toBe("completed");
-    expect(result.tablesCount).toBe(3);
-    expect(result.tokenCount).toBe(1_350);
-    expect(result.costCents).toBe(69);
-    expect(result.durationMs).toBe(3_000);
-    expect(callProvider).toHaveBeenCalledTimes(3);
-    expect(mock.state.takeoffResults[0]?.provider_meta).toMatchObject({
-      processing_mode: "pdf_vision_chunked",
-      page_count: 6,
-      chunks_count: 3,
-      chunking_config: {
-        threshold_pages: 1,
-        chunk_size_pages: 2,
-        chunk_overlap_pages: 0,
-        max_pdf_pages: 50,
-      },
-    });
-    expect(mock.state.takeoffItems).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ designation: "Cheminement principal", source_page: 1 }),
-        expect.objectContaining({ designation: "Support mural", source_page: 3 }),
-        expect.objectContaining({ designation: "Ancrage", source_page: 6 }),
-      ])
-    );
-  });
-
-  it("accepts table-less intermediate Level B chunks and validates merged output", async () => {
-    const pdfBytes = await createPdfArrayBuffer(3);
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        source_file_name: "niveau-b-intermediate-empty.pdf",
-        source_file_path: DEFAULT_SOURCE_PATH_B,
-        source_file_type: "application/pdf",
-      },
-      featureFlags: {
-        TAKEOFF_C_CHUNK_THRESHOLD_PAGES: "1",
-        TAKEOFF_C_CHUNK_SIZE_PAGES: "2",
-        TAKEOFF_C_CHUNK_OVERLAP_PAGES: "0",
-        TAKEOFF_C_MAX_PDF_PAGES: "50",
-      },
-      downloadFile: {
-        bytes: pdfBytes,
-        mimeType: "application/pdf",
-      },
-    });
-
-    const chunkWithoutTables: TakeoffExchange = {
-      items: [],
-      warnings: [],
-      metadata: {
-        level: "B",
-        prompt_version: "takeoff-b-v2",
-        file_type: "application/pdf",
-        schema_version: "v1",
-      },
-      confidence: 0.7,
-    };
-    const chunkWithTables = buildTakeoffExchange(
-      [
-        {
-          designation: "Support mural",
-          quantity: 8,
-          unit: "u",
-          source_page: 1,
-          source_file: "niveau-b-intermediate-empty.pdf",
-          confidence: 0.84,
-          evidence: "Chunk with tables",
-        },
-      ],
-      [],
-      {
-        level: "B",
-        prompt_version: "takeoff-b-v2",
-        file_type: "application/pdf",
-      }
-    );
-
-    const callProvider = vi
-      .fn()
-      .mockResolvedValueOnce(
-        buildProviderResult(chunkWithoutTables, {
-          tokenCount: 300,
-          costCents: 15,
-          durationMs: 700,
-          model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v2",
-        })
-      )
-      .mockResolvedValueOnce(
-        buildProviderResult(chunkWithTables, {
-          tokenCount: 420,
-          costCents: 20,
-          durationMs: 850,
-          model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v2",
-        })
-      );
-
-    const result = await processLevelB(JOB_ID, {
-      supabase: mock.supabase as never,
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      now: () => FIXED_NOW,
-      resolveProvider: localProvider(callProvider),
-    });
-
-    expect(result.status).toBe("completed");
-    expect(result.tablesCount).toBe(1);
-    expect(callProvider).toHaveBeenCalledTimes(2);
-    expect(mock.state.takeoffResults[0]?.tables).toHaveLength(1);
-    expect(mock.state.takeoffItems).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ designation: "Support mural", source_page: 3 }),
-      ])
-    );
-  });
-
-  it("deduplicates overlapping Level B tables before normalization", async () => {
-    const pdfBytes = await createPdfArrayBuffer(6);
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        source_file_name: "niveau-b-overlap.pdf",
-        source_file_path: DEFAULT_SOURCE_PATH_B,
-        source_file_type: "application/pdf",
-      },
-      featureFlags: {
-        TAKEOFF_C_CHUNK_THRESHOLD_PAGES: "1",
-        TAKEOFF_C_CHUNK_SIZE_PAGES: "4",
-        TAKEOFF_C_CHUNK_OVERLAP_PAGES: "2",
-        TAKEOFF_C_MAX_PDF_PAGES: "50",
-      },
-      downloadFile: {
-        bytes: pdfBytes,
-        mimeType: "application/pdf",
-      },
-    });
-
-    const chunk1 = buildTakeoffExchange(
-      [
-        {
-          designation: "Cheminement principal",
-          quantity: 10,
-          unit: "m",
-          source_page: 4,
-          source_file: "niveau-b-overlap.pdf",
-          confidence: 0.9,
-          evidence: "Chunk 1",
-        },
-      ],
-      [],
-      {
-        level: "B",
-        prompt_version: "takeoff-b-v2",
-        file_type: "application/pdf",
-      }
-    );
-    chunk1.tables = [
-      {
-        page: 4,
-        title: "Zone de recouvrement",
-        headers: ["designation", "quantity", "unit"],
-        rows: [{ row_index: 0, cells: ["Cheminement principal", "10", "m"] }],
-      },
-    ];
-
-    const chunk2 = buildTakeoffExchange(
-      [
-        {
-          designation: "Cheminement principal",
-          quantity: 10,
-          unit: "m",
-          source_page: 2,
-          source_file: "niveau-b-overlap.pdf",
-          confidence: 0.88,
-          evidence: "Chunk 2",
-        },
-      ],
-      [],
-      {
-        level: "B",
-        prompt_version: "takeoff-b-v2",
-        file_type: "application/pdf",
-      }
-    );
-    chunk2.tables = [
-      {
-        page: 2,
-        title: "Zone de recouvrement",
-        headers: ["designation", "quantity", "unit"],
-        rows: [{ row_index: 0, cells: ["Cheminement principal", "10", "m"] }],
-      },
-    ];
-
-    const callProvider = vi
-      .fn()
-      .mockResolvedValueOnce(
-        buildProviderResult(chunk1, {
-          tokenCount: 500,
-          costCents: 25,
-          durationMs: 900,
-          model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v2",
-        })
-      )
-      .mockResolvedValueOnce(
-        buildProviderResult(chunk2, {
-          tokenCount: 520,
-          costCents: 26,
-          durationMs: 950,
-          model: PROVIDER_MODEL,
-          promptVersion: "takeoff-b-v2",
-        })
-      );
-
-    const result = await processLevelB(JOB_ID, {
-      supabase: mock.supabase as never,
-      tenantId: TENANT_ID,
-      userId: USER_ID,
-      now: () => FIXED_NOW,
-      resolveProvider: localProvider(callProvider),
-    });
-
-    expect(result.status).toBe("completed");
-    expect(result.tablesCount).toBe(1);
-    expect(mock.state.takeoffResults[0]?.tables).toHaveLength(1);
-    expect(mock.state.takeoffResults[0]?.tables).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          page: 4,
-          title: "Zone de recouvrement",
-        }),
-      ])
-    );
-  });
-
-  it("fails explicitly when the PDF is readable but no exploitable table is detected", async () => {
-    const pdfBytes = await createPdfArrayBuffer(1);
-    const mock = createTakeoffProcessorSupabaseMock({
-      job: {
-        level: "B",
-        source_file_name: "scan-image-only.pdf",
-        source_file_path: DEFAULT_SOURCE_PATH_B,
-        source_file_type: "application/pdf",
-      },
-      downloadFile: {
-        bytes: pdfBytes,
-        mimeType: "application/pdf",
-      },
-    });
-
-    const emptyExchange: TakeoffExchange = {
-      items: [],
-      warnings: [],
-      tables: [
-        {
-          page: 1,
-          title: "Scan sans lignes exploitables",
-          headers: ["designation", "quantite", "unite"],
-          rows: [
-            {
-              row_index: 0,
-              cells: ["-", "-", "-"],
-            },
-          ],
-        },
-      ],
-      metadata: {
-        level: "B",
-        prompt_version: "takeoff-b-v2",
-        file_type: "application/pdf",
-        schema_version: "v1",
-      },
-      confidence: 0.52,
-    };
-
-    const callProvider = vi.fn().mockResolvedValue(
-      buildProviderResult(emptyExchange, {
-        model: PROVIDER_MODEL,
-        promptVersion: "takeoff-b-v2",
-      })
-    );
-
-    await expect(
-      processLevelB(JOB_ID, {
-        supabase: mock.supabase as never,
-        tenantId: TENANT_ID,
-        userId: USER_ID,
-        now: () => FIXED_NOW,
-        resolveProvider: localProvider(callProvider),
-      })
-    ).rejects.toMatchObject({
-      code: TakeoffErrorCode.TAKEOFF_PDF_NOT_INTERPRETABLE,
-      retryable: false,
-    });
-
-    expect(mock.state.job.status).toBe("failed");
-    expect(mock.state.job.error_code).toBe(
-      TakeoffErrorCode.TAKEOFF_PDF_NOT_INTERPRETABLE
-    );
-  });
-
 });
 
 describe("processLevelC", () => {
@@ -2991,6 +1863,21 @@ describe("processLevelC", () => {
         },
       });
     }
+  });
+
+  it("keeps the tables read in each fragment, on their page of the document", async () => {
+    const mock = createTakeoffProcessorSupabaseMock({ downloadFile: { bytes: await createPdfArrayBuffer(24), mimeType: "application/pdf" } });
+    const table = (title: string, page: number) => ({ title, page, headers: ["Repère"], rows: [{ row_index: 0, cells: [title] }] });
+    const call = vi.fn();
+    // Fragments of 10 pages, 2 of them shared: they start on pages 1, 9 and 17.
+    for (const [title, page] of [["Repères A", 4], ["Repères B", 5], ["Repères C", 7]] as const) {
+      call.mockResolvedValueOnce(buildProviderResult({ ...buildTakeoffExchange([{ designation: title, quantity: 1, unit: "u" }]), tables: [table(title, page)] }));
+    }
+    const result = await processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID,
+      now: () => FIXED_NOW, resolveProvider: localProvider(call) });
+    expect(result).toMatchObject({ chunksCount: 3, tablesCount: 3 });
+    expect((mock.state.takeoffResults[0].extracted_json as TakeoffExchange).tables)
+      .toEqual([table("Repères A", 4), table("Repères B", 13), table("Repères C", 23)]);
   });
 
   it("chunks large PDFs, merges duplicates, and persists chunk metrics", async () => {
@@ -3389,19 +2276,18 @@ describe("hypothesis preselection", () => {
   });
 
   it("writes every line of a takeoff asked for an estimate excluded, as an hypothesis to include", async () => {
-    const bytes = toArrayBuffer("designation,quantity,unit\nTube fictif,3,u");
-    const hash = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
+    const hash = createHash("sha256").update(Buffer.from(ONE_PAGE_PDF)).digest("hex");
     const snapshot = confirmedPreparationFixture();
     snapshot.preparation.objective = "estimate";
     snapshot.preparation.sources[0] = {
       ...snapshot.preparation.sources[0], document_id: `upload:${hash}`, source_version: hash, content_hash: hash,
-      document_name: "niveau-a.csv",
+      document_name: SOURCE_NAME,
     };
-    const mock = createTakeoffProcessorSupabaseMock({ job: { preparation_snapshot: snapshot }, downloadFile: { bytes, mimeType: "text/csv" } });
+    const mock = createTakeoffProcessorSupabaseMock({ job: { preparation_snapshot: snapshot } });
     const callProvider = vi.fn().mockResolvedValue(buildProviderResult(buildTakeoffExchange([
       { designation: "Tube fictif R+1", quantity: 3, unit: "u", source_page: 1, confidence: 0.9, evidence: "Ligne 2" },
     ])));
-    const result = await processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(callProvider) });
+    const result = await processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(callProvider) });
     expect(result.status).toBe("completed");
     expect(mock.state.takeoffItems).toHaveLength(1);
     expect(mock.state.takeoffItems[0]).toMatchObject({
@@ -3412,16 +2298,13 @@ describe("hypothesis preselection", () => {
 
   it("writes a quantity a plan cannot show excluded, and leaves the count beside it preselected", async () => {
     vi.stubEnv("MERGEONE_TAKEOFF_RULES", "1");
-    const bytes = await createPdfArrayBuffer(1);
-    const mock = createTakeoffProcessorSupabaseMock({ job: {
-      level: "B", source_file_name: "plan.pdf", source_file_path: DEFAULT_SOURCE_PATH_B, source_file_type: "application/pdf",
-    }, downloadFile: { bytes, mimeType: "application/pdf" } });
+    const mock = createTakeoffProcessorSupabaseMock();
     const exchange = buildTakeoffExchange([
       { designation: "Soudures inox", quantity: 48, unit: "u", source_page: 1, confidence: 0.95, evidence: "Supposées" },
       { designation: "Vanne DN 20", quantity: 4, unit: "u", source_page: 1, confidence: 0.95, evidence: "Repères V1 à V4" },
-    ], [], { level: "B", prompt_version: "takeoff-b-v2", file_type: "application/pdf" });
-    const callProvider = vi.fn().mockResolvedValue(buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v2" }));
-    const result = await processLevelB(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(callProvider) });
+    ]);
+    const callProvider = vi.fn().mockResolvedValue(buildProviderResult(exchange));
+    const result = await processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(callProvider) });
     expect(result.status).toBe("completed");
     const [weld, valve] = mock.state.takeoffItems;
     expect(weld).toMatchObject({ designation: "Soudures inox", metadata: { rule_inputs: { non_observable: "weld" } },
@@ -3434,15 +2317,12 @@ describe("hypothesis preselection", () => {
 
   it("reads no quantity as non observable when the fixed rules are off: the line stays preselected", async () => {
     vi.stubEnv("MERGEONE_TAKEOFF_RULES", "0");
-    const bytes = await createPdfArrayBuffer(1);
-    const mock = createTakeoffProcessorSupabaseMock({ job: {
-      level: "B", source_file_name: "plan.pdf", source_file_path: DEFAULT_SOURCE_PATH_B, source_file_type: "application/pdf",
-    }, downloadFile: { bytes, mimeType: "application/pdf" } });
+    const mock = createTakeoffProcessorSupabaseMock();
     const exchange = buildTakeoffExchange([
       { designation: "Soudures inox", quantity: 48, unit: "u", source_page: 1, confidence: 0.95, evidence: "Supposées" },
-    ], [], { level: "B", prompt_version: "takeoff-b-v2", file_type: "application/pdf" });
-    const callProvider = vi.fn().mockResolvedValue(buildProviderResult(exchange, { model: PROVIDER_MODEL, promptVersion: "takeoff-b-v2" }));
-    await processLevelB(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(callProvider) });
+    ]);
+    const callProvider = vi.fn().mockResolvedValue(buildProviderResult(exchange));
+    await processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(callProvider) });
     expect(mock.state.takeoffItems[0]).toMatchObject({ designation: "Soudures inox", is_excluded: false, exclusion_reason: null });
     expect(mock.state.takeoffItems[0].metadata.rule_inputs).toBeUndefined();
   });
@@ -3472,12 +2352,12 @@ describe("concurrent local workers", () => {
     const late = stop();
     const lateCall = success("Appel non demandé");
     const lateProvider = localProvider(lateCall);
-    const lateWorker = processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, now: () => FIXED_NOW,
+    const lateWorker = processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, now: () => FIXED_NOW,
       resolveProvider: async () => { await late.wait(); return lateProvider(); } });
     void lateWorker.catch(() => undefined);
     await late.atStop;
     const firstCall = failure(false);
-    await expect(processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, now: () => FIXED_NOW,
+    await expect(processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, now: () => FIXED_NOW,
       resolveProvider: localProvider(firstCall) })).rejects.toMatchObject({ code: TakeoffErrorCode.AI_PROVIDER });
     expect(mock.state.job).toMatchObject({ status: "failed", retry_count: 0 });
     late.release();
@@ -3501,9 +2381,9 @@ describe("concurrent local workers", () => {
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     const attempt = (call: ReturnType<typeof vi.fn>, before?: () => Promise<void>) => processTakeoffJobAttempt(JOB_ID, {
       trigger: "retry", correlationId: JOB_ID, now: () => FIXED_NOW, repository, logger,
-      processLevelAFn: async (id, options) => {
+      processLevelCFn: async (id, options) => {
         await before?.();
-        return processLevelA(id, { ...options, resolveProvider: localProvider(call) });
+        return processLevelC(id, { ...options, resolveProvider: localProvider(call) });
       },
     });
     const late = stop();
@@ -3531,7 +2411,7 @@ describe("concurrent local workers", () => {
       throw new TakeoffError({ code: TakeoffErrorCode.AI_PROVIDER, message: "fixture provider failure", retryable: false,
         details: { cause: { provider: "fixture answer" } } });
     });
-    const stale = processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, now: () => FIXED_NOW,
+    const stale = processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, now: () => FIXED_NOW,
       resolveProvider: localProvider(firstCall),
       // The provider wrapper renews once more as the call ends; the failure path then renews before it writes.
       renewLease: async () => { if (failed && ++renewalsAfterFailure === 2) await paused.wait(); },
@@ -3544,7 +2424,7 @@ describe("concurrent local workers", () => {
     mock.state.job = { ...mock.state.job, status: "pending", retry_count: mock.state.job.retry_count + 1,
       error_code: null, error_message: null, completed_at: null };
     const laterCall = success("Ligne de la relance");
-    expect(await processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, now: () => FIXED_NOW,
+    expect(await processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, now: () => FIXED_NOW,
       resolveProvider: localProvider(laterCall) })).toMatchObject({ status: "completed" });
     const completed = deepClone({ job: mock.state.job, results: mock.state.takeoffResults, items: mock.state.takeoffItems });
     paused.release();
@@ -3562,8 +2442,8 @@ describe("a failure after a paid call of unknown outcome", () => {
   it("audits the end the database recorded, not the retry the worker asked", async () => {
     const mock = createTakeoffProcessorSupabaseMock({ heldUnknownCall: true });
     const call = vi.fn().mockRejectedValue(new TakeoffError({ code: TakeoffErrorCode.AI_TIMEOUT, message: "fixture timeout", retryable: true }));
-    await expect(processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
-      resolveProvider: localProvider(call) })).rejects.toMatchObject({ code: TakeoffErrorCode.AI_TIMEOUT });
+    await expect(processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
+      resolveProvider: localProvider(call) })).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_TIMEOUT });
     expect(mock.state.job).toMatchObject({ status: "failed", next_retry_at: null, error_code: "TAKEOFF_USAGE_UNRECORDED" });
     expect(getAuditMetadata(mock.state.auditLogs, "takeoff.job.failed")).toMatchObject({
       error_code: "TAKEOFF_USAGE_UNRECORDED", error_message: "Consommation inconnue (fixture).", retryable: false });
@@ -3572,10 +2452,10 @@ describe("a failure after a paid call of unknown outcome", () => {
   it("audits the worker's own failure when the database kept its retry", async () => {
     const mock = createTakeoffProcessorSupabaseMock();
     const call = vi.fn().mockRejectedValue(new TakeoffError({ code: TakeoffErrorCode.AI_TIMEOUT, message: "fixture timeout", retryable: true }));
-    await expect(processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
-      resolveProvider: localProvider(call) })).rejects.toMatchObject({ code: TakeoffErrorCode.AI_TIMEOUT });
+    await expect(processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
+      resolveProvider: localProvider(call) })).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_TIMEOUT });
     expect(getAuditMetadata(mock.state.auditLogs, "takeoff.job.failed")).toMatchObject({
-      error_code: TakeoffErrorCode.AI_TIMEOUT, retryable: true });
+      error_code: TakeoffErrorCode.TAKEOFF_LEVEL_C_TIMEOUT, retryable: true });
   });
 });
 
@@ -3590,7 +2470,7 @@ describe("an attempt of a plan of one analysis per plan", () => {
   it("gives the Mac back when it ends, whatever ended the job, with the lease it claimed", async () => {
     const mock = createTakeoffProcessorSupabaseMock();
     const call = vi.fn().mockRejectedValue(new TakeoffError({ code: TakeoffErrorCode.AI_PROVIDER, message: "fixture failure", retryable: false }));
-    await expect(processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
+    await expect(processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
       resolveProvider: localProvider(call) })).rejects.toMatchObject({ code: TakeoffErrorCode.AI_PROVIDER });
     expect(mock.state.releasedSlots).toEqual([{ p_host_id: expect.stringMatching(/^urn:uuid:/), p_lease_token: claimedLease(mock) }]);
   });
@@ -3601,7 +2481,7 @@ describe("an attempt of a plan of one analysis per plan", () => {
       throw new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT, retryable: false,
         message: "Le contenu du plan « Plan RDC » ne correspond plus au fichier confirmé.", details: { reason: "PREPARATION_SOURCE_CHANGED" } });
     };
-    await expect(processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
+    await expect(processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
       resolveProvider: changed })).rejects.toMatchObject({ code: "TAKEOFF_PREPARATION_SOURCE_CHANGED", retryable: false });
     expect(mock.state.job).toMatchObject({ status: "failed", error_code: "TAKEOFF_PREPARATION_SOURCE_CHANGED", next_retry_at: null,
       analysis_outcome: "failure" });
@@ -3614,7 +2494,7 @@ describe("an attempt of a plan of one analysis per plan", () => {
       throw new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT, retryable: false, message: "Source changée (fixture).",
         details: { reason: "PREPARATION_SOURCE_CHANGED" } });
     };
-    await expect(processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
+    await expect(processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
       resolveProvider: changed })).rejects.toMatchObject({ code: TakeoffErrorCode.CONFLICT });
     expect(mock.state.job).toMatchObject({ status: "processing" });
   });
@@ -3738,8 +2618,8 @@ describe("what the free extraction hands its reader", () => {
    * reading rule did): the plan, a DPGF, an unclassified annex and the CCTP. The dossier's rows and files are served
    * beside the processor's own tables, by the filters of each query.
    */
-  async function dossierJob(input: { level: "B" | "C"; automatic?: "complete" | "incomplete" | "reference"; dpgf?: "csv" | "workbook" | "pdf"; figures?: DocumentaryFigures; planPages?: number;
-    cctp?: "pdf" | "text" | "scan"; cctpFigures?: CctpFigures; cctpName?: string; featureFlags?: Record<string, string>; job?: Partial<TakeoffJobRow>; manifest?: unknown }) {
+  async function dossierJob(input: { automatic?: "complete" | "incomplete" | "reference"; dpgf?: "csv" | "workbook" | "pdf"; figures?: DocumentaryFigures; planPages?: number;
+    cctp?: "pdf" | "text" | "scan"; cctpFigures?: CctpFigures; cctpName?: string; featureFlags?: Record<string, string>; job?: Partial<TakeoffJobRow>; manifest?: unknown } = {}) {
     const plan = await fictionalPlan(input.planPages ?? 1);
     const dossier = fictionalDossier({ tenantId: TENANT_ID, projectId: PROJECT_ID, planSetId: DOSSIER_PLAN_SET },
       { plan, pieces: [await fictionalDpgf(input.dpgf ?? "csv", input.figures), fictionalAnnex(),
@@ -3754,7 +2634,7 @@ describe("what the free extraction hands its reader", () => {
           }
         },
       }) : fictionalPreparationSnapshot(dossier.sources);
-    const mock = createTakeoffProcessorSupabaseMock({ featureFlags: input.featureFlags, job: { level: input.level,
+    const mock = createTakeoffProcessorSupabaseMock({ featureFlags: input.featureFlags, job: {
       plan_set_id: DOSSIER_PLAN_SET, preparation_snapshot: snapshot, source_file_name: null, source_file_path: null,
       source_file_type: null, ...input.job } });
     const one = (rows: Array<Record<string, unknown>>, query: FakeQuery) => {
@@ -3802,10 +2682,9 @@ describe("what the free extraction hands its reader", () => {
         } };
       }
       return buildProviderResult(buildTakeoffExchange([{ designation: "Tube PVC", quantity: 12, unit: "ml", source_page: 1,
-        confidence: 0.9, evidence: "Tracé lu sur le plan" }], [], { level: input.level, file_type: "application/pdf",
-        prompt_version: `takeoff-${input.level.toLowerCase()}-v1` }));
+        confidence: 0.9, evidence: "Tracé lu sur le plan" }]));
     });
-    const read = () => (input.level === "B" ? processLevelB : processLevelC)(JOB_ID, { supabase: mock.supabase as never,
+    const read = () => processLevelC(JOB_ID, { supabase: mock.supabase as never,
       tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(call) });
     return { dossier, mock, fake, received, call, read };
   }
@@ -3821,9 +2700,9 @@ describe("what the free extraction hands its reader", () => {
     return text;
   }
 
-  it.each([["C", "csv"], ["C", "workbook"], ["C", "pdf"], ["B", "csv"]] as const)("level %s sends the plan, the CCTP and the member's "
-    + "own words, and nothing of a DPGF in %s or of an annex its preparation retained", async (level, dpgf) => {
-    const { read, received, fake, dossier } = await dossierJob({ level, dpgf });
+  it.each(["csv", "workbook", "pdf"] as const)("sends the plan, the CCTP and the member's "
+    + "own words, and nothing of a DPGF in %s or of an annex its preparation retained", async (dpgf) => {
+    const { read, received, fake, dossier } = await dossierJob({ dpgf });
     await expect(read()).resolves.toMatchObject({ status: "completed" });
     expect(received).toHaveLength(1);
     const text = await expectNothingDocumentary(received[0]);
@@ -3844,7 +2723,7 @@ describe("what the free extraction hands its reader", () => {
   });
 
   it("sépare le classement du chiffreur du contrôle indépendant et de la catégorie technique", async () => {
-    const { read, received, call, mock } = await dossierJob({ level: "C", automatic: "complete" });
+    const { read, received, call, mock } = await dossierJob({ automatic: "complete" });
     Object.assign(mock.state.job, { project_id: PROJECT_ID });
     const key = "a".repeat(24);
     const rpc = mock.supabase.rpc;
@@ -3880,7 +2759,7 @@ describe("what the free extraction hands its reader", () => {
   });
 
   it("mesure et contrôle en deux lectures distinctes des mêmes pages sans révéler le relevé initial", async () => {
-    const { read, received, mock } = await dossierJob({ level: "C", automatic: "complete" });
+    const { read, received, mock } = await dossierJob({ automatic: "complete" });
     await expect(read()).resolves.toMatchObject({ status: "completed" });
     expect(received).toHaveLength(2);
     expect(received[0].prompt).toContain("MÉTRÉ AUTOMATIQUE");
@@ -3897,7 +2776,7 @@ describe("what the free extraction hands its reader", () => {
   });
 
   it("conserve les repères d’un synoptique sans créer de quantité ni exiger une anomalie", async () => {
-    const { read, mock } = await dossierJob({ level: "C", automatic: "reference" });
+    const { read, mock } = await dossierJob({ automatic: "reference" });
     await expect(read()).resolves.toMatchObject({ status: "completed", itemsCount: 0 });
     expect(mock.state.takeoffResults[0].provider_meta).toMatchObject({
       automatic_marks: [{ page: 1, reference: true, marks: [{ tag: "V1", dn: 32 }] }],
@@ -3905,7 +2784,7 @@ describe("what the free extraction hands its reader", () => {
   });
 
   it("ne publie pas un relevé dont le contrôle a oublié la page entière", async () => {
-    const { read, mock } = await dossierJob({ level: "C", automatic: "incomplete" });
+    const { read, mock } = await dossierJob({ automatic: "incomplete" });
     await expect(read()).rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA });
     expect(mock.state.job.status).toBe("failed");
     expect(mock.state.job.error_message).toBe("Contrôle indépendant incomplet. Aucune quantité validée.");
@@ -3921,7 +2800,7 @@ describe("what the free extraction hands its reader", () => {
     const current = vi.spyOn(sources, "automaticSourcesCurrent").mockResolvedValue(true);
     const checkpoints = new Map<number, { fingerprint: unknown; answer: unknown }>();
     async function attempt(resume: boolean) {
-      const fixture = await dossierJob({ level: "C", automatic: resume ? "complete" : "incomplete", manifest: {} });
+      const fixture = await dossierJob({ automatic: resume ? "complete" : "incomplete", manifest: {} });
       const { mock, dossier } = fixture;
       const file = dossier.sources.find(source => source.kind === "plan")!.document_id;
       Object.assign(mock.state.job, { project_id: PROJECT_ID, launch_request_id: REQUEST });
@@ -3971,7 +2850,7 @@ describe("what the free extraction hands its reader", () => {
   });
 
   it("remonte le doute sur un ouvrage non mesuré, sans le compter ni l’envoyer au contrôle", async () => {
-    const { read, received, call, mock } = await dossierJob({ level: "C", automatic: "complete" });
+    const { read, received, call, mock } = await dossierJob({ automatic: "complete" });
     Object.assign(mock.state.job, { project_id: PROJECT_ID });
     const rpc = mock.supabase.rpc;
     const snapshots: unknown[] = [];
@@ -4003,7 +2882,7 @@ describe("what the free extraction hands its reader", () => {
   // A member's confirmation keeps a CCTP of which nothing is attached (a scan): the reading is told nothing of it,
   // neither among its references nor among the pieces of its preparation.
   it("neither attaches nor names a scanned CCTP that a member's confirmation retained, and reads the plan", async () => {
-    const { read, received, dossier } = await dossierJob({ level: "C", cctp: "scan", cctpName: "Cahier des clauses fictif" });
+    const { read, received, dossier } = await dossierJob({ cctp: "scan", cctpName: "Cahier des clauses fictif" });
     expect(dossier.sources.find((source) => source.kind === "cctp")).toMatchObject({ active: true, confirmed: true });
     await expect(read()).resolves.toMatchObject({ status: "completed" });
     expect(received).toHaveLength(1);
@@ -4015,7 +2894,7 @@ describe("what the free extraction hands its reader", () => {
 
   // The file name of a CCTP is written by the people who wrote the piece: a number in it is told to no reading.
   it("names a CCTP whose file name carries a number by its rank among the references, wherever its prompt names it", async () => {
-    const { read, received } = await dossierJob({ level: "C", cctpName: NUMBERED_CCTP_NAME });
+    const { read, received } = await dossierJob({ cctpName: NUMBERED_CCTP_NAME });
     await expect(read()).resolves.toMatchObject({ status: "completed" });
     const text = await expectNothingDocumentary(received[0]);
     expect(text).toContain(CCTP_PRESCRIPTION);
@@ -4024,7 +2903,7 @@ describe("what the free extraction hands its reader", () => {
   });
 
   it("sends every fragment of a plan read in fragments the same pieces, and its own pages", async () => {
-    const { read, received } = await dossierJob({ level: "C", planPages: 5, featureFlags: { TAKEOFF_C_CHUNK_THRESHOLD_PAGES: "2",
+    const { read, received } = await dossierJob({ planPages: 5, featureFlags: { TAKEOFF_C_CHUNK_THRESHOLD_PAGES: "2",
       TAKEOFF_C_CHUNK_SIZE_PAGES: "2", TAKEOFF_C_CHUNK_OVERLAP_PAGES: "1" } });
     await expect(read()).resolves.toMatchObject({ status: "completed" });
     expect(received.length).toBeGreaterThan(2);
@@ -4039,7 +2918,7 @@ describe("what the free extraction hands its reader", () => {
 
   // A new attempt of the same job loads its pieces again, by the same rule.
   it("sends a new attempt, after a call that failed, the same request as the first", async () => {
-    const { read, call } = await dossierJob({ level: "C" });
+    const { read, call } = await dossierJob();
     call.mockRejectedValueOnce(new TakeoffError({ code: TakeoffErrorCode.AI_PROVIDER, retryable: true, message: "Panne fictive du fournisseur." }));
     await expect(read()).rejects.toMatchObject({ code: TakeoffErrorCode.AI_PROVIDER });
     await expect(read()).resolves.toMatchObject({ status: "completed" });
@@ -4051,8 +2930,8 @@ describe("what the free extraction hands its reader", () => {
 
   // The decisive test: the DPGF's quantity and amount change, and nothing a reader receives does.
   it("sends identical requests for two dossiers that differ only by the DPGF's quantity and amount", async () => {
-    const first = await dossierJob({ level: "C" });
-    const second = await dossierJob({ level: "C", figures: { quantity: "1954", decimal: "3,33", price: "127,90" } });
+    const first = await dossierJob();
+    const second = await dossierJob({ figures: { quantity: "1954", decimal: "3,33", price: "127,90" } });
     expect(second.dossier.sources.find((source) => source.kind === "dpgf")!.content_hash)
       .not.toBe(first.dossier.sources.find((source) => source.kind === "dpgf")!.content_hash);
     await first.read();
@@ -4064,8 +2943,8 @@ describe("what the free extraction hands its reader", () => {
   // The same for the CCTP: its planned quantity and its price change, and nothing a reader receives does.
   it.each(["pdf", "text"] as const)("sends identical requests for two dossiers whose CCTP in %s differs only by its planned quantity and its price", async (cctp) => {
     const other = OTHER_CCTP_FIGURES;
-    const first = await dossierJob({ level: "C", cctp });
-    const second = await dossierJob({ level: "C", cctp, cctpFigures: other });
+    const first = await dossierJob({ cctp });
+    const second = await dossierJob({ cctp, cctpFigures: other });
     expect(second.dossier.sources.find((source) => source.kind === "cctp")!.content_hash)
       .not.toBe(first.dossier.sources.find((source) => source.kind === "cctp")!.content_hash);
     await first.read();
@@ -4099,41 +2978,11 @@ describe("what the free extraction hands its reader", () => {
         perPlan: admission.perPlan, plans: [] });
       manifest = { order: (sealed as { order: unknown }).order };
     }
-    const { read, received } = await dossierJob({ level: "C", manifest, job: admission ? { launch_request_id: REQUEST } as never : {} });
+    const { read, received } = await dossierJob({ manifest, job: admission ? { launch_request_id: REQUEST } as never : {} });
     await expect(read()).resolves.toMatchObject({ status: "completed" });
     expect(processItemListLevelC).not.toHaveBeenCalled();
     expect(received).toHaveLength(1);
     const text = await expectNothingDocumentary(received[0]);
     expect(text).toContain(`${PLAN_PRINT} feuille 1`);
-  });
-
-  // The former level A reads the one file its analysis was started on (no screen starts it any more; a preparation that
-  // retains another piece beside it is refused before any call, `assertPreparedUploadBytes`). Its file is its subject. Of
-  // a DPGF and an annex its preparation knows, set aside, it is told nothing: not the reservation raised from the DPGF.
-  it("level A sends the file its analysis was started on, and nothing raised from a DPGF its preparation knows", async () => {
-    const bytes = toArrayBuffer("designation,quantity,unit\nTube PVC,12,ml\n");
-    const hash = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
-    const { sources } = fictionalDossier({ tenantId: TENANT_ID, projectId: PROJECT_ID, planSetId: DOSSIER_PLAN_SET },
-      { plan: await fictionalPlan(), pieces: [await fictionalDpgf("csv"), fictionalAnnex()] });
-    const snapshot = fictionalPreparationSnapshot([
-      { ...confirmedPreparationFixture().preparation.sources[0], document_id: `upload:${hash}`, source_version: hash, content_hash: hash,
-        document_name: "Relevé fictif.csv" },
-      ...sources.filter((source) => source.kind !== "plan").map((source) => ({ ...source, active: false }))],
-    { objective: "extract_quantities" });
-    const mock = createTakeoffProcessorSupabaseMock({ job: { preparation_snapshot: snapshot, source_file_name: "Relevé fictif.csv" },
-      downloadFile: { bytes, mimeType: "text/csv" } });
-    const received: Received[] = [];
-    const call = vi.fn(async (options: Received) => {
-      received.push({ prompt: options.prompt, files: options.files });
-      return buildProviderResult(buildTakeoffExchange([{ designation: "Tube PVC", quantity: 12, unit: "ml" }]));
-    });
-    await expect(processLevelA(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
-      resolveProvider: localProvider(call) })).resolves.toMatchObject({ status: "completed" });
-    expect(received).toHaveLength(1);
-    const text = await readerRequestText(received[0]);
-    for (const figure of [DPGF_NAME_FIGURE, ANNEX_NAME_FIGURE, DPGF_RESERVATION_FIGURE, DPGF_FIGURES.quantity]) expect(text).not.toContain(figure);
-    expect(text).not.toMatch(/dpgf|bordereau|Camille Fictive|aaaaaaaa-0000-4000-8000-0000000000d[12]/iu);
-    expect(text).toContain("Tube PVC,12,ml");
-    expect(text).toContain(MEMBER_RESERVATION.answer);
   });
 });

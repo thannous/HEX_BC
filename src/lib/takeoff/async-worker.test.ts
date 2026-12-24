@@ -13,6 +13,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { processTakeoffJobAttempt } from "@/lib/takeoff/async-worker";
 import { takeoffAnalysisFailureFields } from "@/lib/takeoff/completion-outcome";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
+import { createSupabaseFake } from "@/lib/takeoff/metre-m3.test-utils";
 
 type WorkerJobRow = {
   id: string;
@@ -59,7 +60,7 @@ function createWorkerRepository(initialJob: WorkerJobRow) {
           ...state.job,
           status: "failed",
           error_code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED,
-          error_message: "Le niveau takeoff n'est pas encore supporte par le worker async.",
+          error_message: "Cet ancien métré ne peut plus être relancé. Préparez une nouvelle analyse.",
           last_error_at: input.nowIso,
           next_retry_at: null,
         };
@@ -94,7 +95,7 @@ describe("processTakeoffJobAttempt", () => {
     const { repository } = createWorkerRepository({
       id: JOB_ID,
       tenant_id: TENANT_ID,
-      level: "A",
+      level: "C",
       status: "pending",
       execution_provider: "chatgpt_local",
       retry_count: 0,
@@ -105,27 +106,27 @@ describe("processTakeoffJobAttempt", () => {
       last_error_at: null,
     });
     repository.isTenantActive.mockResolvedValue(false);
-    const processLevelAFn = vi.fn();
+    const processLevelCFn = vi.fn();
 
     const outcome = await processTakeoffJobAttempt(JOB_ID, {
       correlationId: CORRELATION_ID,
       trigger: "create",
       repository,
-      processLevelAFn: processLevelAFn as never,
+      processLevelCFn: processLevelCFn as never,
       now: () => FIXED_NOW,
       logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
 
     expect(outcome.status).toBe("noop_terminal");
     expect(outcome.error_code).toBe(TakeoffErrorCode.TAKEOFF_TENANT_INACTIVE);
-    expect(processLevelAFn).not.toHaveBeenCalled();
+    expect(processLevelCFn).not.toHaveBeenCalled();
   });
 
   it("returns the retry that the processor committed", async () => {
     const { state, repository } = createWorkerRepository({
       id: JOB_ID,
       tenant_id: TENANT_ID,
-      level: "A",
+      level: "C",
       status: "pending",
       execution_provider: "chatgpt_local",
       retry_count: 0,
@@ -136,7 +137,7 @@ describe("processTakeoffJobAttempt", () => {
       last_error_at: null,
     });
 
-    const processLevelAFn = vi.fn(async () => {
+    const processLevelCFn = vi.fn(async () => {
       state.job = {
         ...state.job,
         status: "failed",
@@ -151,7 +152,7 @@ describe("processTakeoffJobAttempt", () => {
         message: "Timed out",
         retryable: true,
         jobId: JOB_ID,
-        level: "A",
+        level: "C",
       });
     });
 
@@ -161,7 +162,7 @@ describe("processTakeoffJobAttempt", () => {
       correlationId: CORRELATION_ID,
       trigger: "retry",
       repository,
-      processLevelAFn,
+      processLevelCFn,
       now: () => FIXED_NOW,
       logger,
     });
@@ -178,7 +179,7 @@ describe("processTakeoffJobAttempt", () => {
     const { state, repository } = createWorkerRepository({
       id: JOB_ID,
       tenant_id: TENANT_ID,
-      level: "A",
+      level: "C",
       status: "failed",
       analysis_outcome: "failure",
       execution_provider: "chatgpt_local",
@@ -190,7 +191,7 @@ describe("processTakeoffJobAttempt", () => {
       last_error_at: FIXED_NOW.toISOString(),
     });
 
-    const processLevelAFn = vi.fn(async () => {
+    const processLevelCFn = vi.fn(async () => {
       state.job = {
         ...state.job,
         status: "failed",
@@ -204,7 +205,7 @@ describe("processTakeoffJobAttempt", () => {
         message: "Timed out",
         retryable: true,
         jobId: JOB_ID,
-        level: "A",
+        level: "C",
       });
     });
 
@@ -212,7 +213,7 @@ describe("processTakeoffJobAttempt", () => {
       correlationId: CORRELATION_ID,
       trigger: "retry",
       repository,
-      processLevelAFn,
+      processLevelCFn,
       now: () => FIXED_NOW,
       logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
@@ -220,14 +221,14 @@ describe("processTakeoffJobAttempt", () => {
     expect(outcome.status).toBe("failed_terminal");
     expect(outcome.should_requeue).toBe(false);
     expect(repository.clearRetrySchedule).not.toHaveBeenCalled();
-    expect(processLevelAFn).not.toHaveBeenCalled();
+    expect(processLevelCFn).not.toHaveBeenCalled();
   });
 
   it("does not process a failed job before its scheduled retry time", async () => {
     const { repository } = createWorkerRepository({
       id: JOB_ID,
       tenant_id: TENANT_ID,
-      level: "A",
+      level: "C",
       status: "failed",
       execution_provider: "chatgpt_local",
       retry_count: 1,
@@ -237,13 +238,13 @@ describe("processTakeoffJobAttempt", () => {
       next_retry_at: "2026-02-25T11:00:30.000Z",
       last_error_at: FIXED_NOW.toISOString(),
     });
-    const processLevelAFn = vi.fn();
+    const processLevelCFn = vi.fn();
 
     const outcome = await processTakeoffJobAttempt(JOB_ID, {
       correlationId: CORRELATION_ID,
       trigger: "retry",
       repository,
-      processLevelAFn: processLevelAFn as never,
+      processLevelCFn: processLevelCFn as never,
       now: () => FIXED_NOW,
       logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
@@ -251,14 +252,14 @@ describe("processTakeoffJobAttempt", () => {
     expect(outcome.status).toBe("failed_retryable");
     expect(outcome.should_requeue).toBe(true);
     expect(outcome.next_run_in_seconds).toBe(30);
-    expect(processLevelAFn).not.toHaveBeenCalled();
+    expect(processLevelCFn).not.toHaveBeenCalled();
   });
 
   it("processes a legitimate scheduled retry once its backoff is due", async () => {
     const { state, repository } = createWorkerRepository({
       id: JOB_ID,
       tenant_id: TENANT_ID,
-      level: "A",
+      level: "C",
       status: "failed",
       execution_provider: "chatgpt_local",
       retry_count: 1,
@@ -268,7 +269,7 @@ describe("processTakeoffJobAttempt", () => {
       next_retry_at: FIXED_NOW.toISOString(),
       last_error_at: FIXED_NOW.toISOString(),
     });
-    const processLevelAFn = vi.fn(async () => {
+    const processLevelCFn = vi.fn(async () => {
       state.job = { ...state.job, status: "completed" };
       return {
         jobId: JOB_ID,
@@ -279,6 +280,9 @@ describe("processTakeoffJobAttempt", () => {
         tokenCount: 100,
         costCents: 12,
         durationMs: 250,
+        tablesCount: 0,
+        chunksCount: 1,
+        pageCount: 1,
       };
     });
 
@@ -286,20 +290,20 @@ describe("processTakeoffJobAttempt", () => {
       correlationId: CORRELATION_ID,
       trigger: "retry",
       repository,
-      processLevelAFn,
+      processLevelCFn,
       now: () => FIXED_NOW,
       logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
 
     expect(outcome.status).toBe("completed");
-    expect(processLevelAFn).toHaveBeenCalledTimes(1);
+    expect(processLevelCFn).toHaveBeenCalledTimes(1);
   });
 
   it("does not schedule retry from stale persisted retryable error codes", async () => {
     const { repository } = createWorkerRepository({
       id: JOB_ID,
       tenant_id: TENANT_ID,
-      level: "A",
+      level: "C",
       status: "failed",
       execution_provider: "chatgpt_local",
       retry_count: 1,
@@ -310,13 +314,13 @@ describe("processTakeoffJobAttempt", () => {
       last_error_at: FIXED_NOW.toISOString(),
     });
 
-    const processLevelAFn = vi.fn(async () => {
+    const processLevelCFn = vi.fn(async () => {
       throw new TakeoffError({
         code: TakeoffErrorCode.INTERNAL_ERROR,
         message: "Unable to bootstrap processor dependencies.",
         retryable: false,
         jobId: JOB_ID,
-        level: "A",
+        level: "C",
       });
     });
 
@@ -326,7 +330,7 @@ describe("processTakeoffJobAttempt", () => {
       correlationId: CORRELATION_ID,
       trigger: "retry",
       repository,
-      processLevelAFn,
+      processLevelCFn,
       now: () => FIXED_NOW,
       logger,
     });
@@ -336,14 +340,14 @@ describe("processTakeoffJobAttempt", () => {
     expect(repository.clearRetrySchedule).not.toHaveBeenCalled();
     expect(logger.warn).not.toHaveBeenCalled();
     expect(logger.error).not.toHaveBeenCalled();
-    expect(processLevelAFn).not.toHaveBeenCalled();
+    expect(processLevelCFn).not.toHaveBeenCalled();
   });
 
   it("returns in_progress when concurrent trigger sees processing status", async () => {
     const { repository } = createWorkerRepository({
       id: JOB_ID,
       tenant_id: TENANT_ID,
-      level: "A",
+      level: "C",
       status: "processing",
       execution_provider: "chatgpt_local",
       retry_count: 1,
@@ -354,19 +358,19 @@ describe("processTakeoffJobAttempt", () => {
       last_error_at: null,
     });
 
-    const processLevelAFn = vi.fn();
+    const processLevelCFn = vi.fn();
 
     const outcome = await processTakeoffJobAttempt(JOB_ID, {
       correlationId: CORRELATION_ID,
       trigger: "manual",
       repository,
-      processLevelAFn: processLevelAFn as never,
+      processLevelCFn: processLevelCFn as never,
       now: () => FIXED_NOW,
       logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     });
 
     expect(outcome.status).toBe("in_progress");
-    expect(processLevelAFn).not.toHaveBeenCalled();
+    expect(processLevelCFn).not.toHaveBeenCalled();
   });
 
 });
@@ -398,7 +402,7 @@ function workerJob(overrides: Partial<WorkerJobRow> = {}): WorkerJobRow {
   return {
     id: JOB_ID,
     tenant_id: TENANT_ID,
-    level: "A",
+    level: "C",
     status: "pending",
     execution_provider: "chatgpt_local",
     retry_count: 0,
@@ -461,7 +465,7 @@ function expectedOutcome(input: {
   return {
     job_id: JOB_ID,
     tenant_id: TENANT_ID,
-    level: input.level ?? "A",
+    level: input.level ?? "C",
     status: input.status,
     trigger: input.trigger,
     retry_count: retryCount,
@@ -482,8 +486,6 @@ function createAttemptHarness(initialJob: WorkerJobRow) {
   const { state, repository } = createWorkerRepository(initialJob);
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const now = createTickingClock();
-  const processLevelAFn = vi.fn<AttemptProcessor>();
-  const processLevelBFn = vi.fn<AttemptProcessor>();
   const processLevelCFn = vi.fn<AttemptProcessor>();
 
   const run = (trigger: "create" | "retry" | "manual", jobId = JOB_ID) =>
@@ -491,8 +493,6 @@ function createAttemptHarness(initialJob: WorkerJobRow) {
       correlationId: CORRELATION_ID,
       trigger,
       repository,
-      processLevelAFn: processLevelAFn as never,
-      processLevelBFn: processLevelBFn as never,
       processLevelCFn: processLevelCFn as never,
       now,
       logger,
@@ -501,8 +501,6 @@ function createAttemptHarness(initialJob: WorkerJobRow) {
   const sequence = () =>
     callSequence({
       ...(repository as unknown as Record<string, RecordedMock>),
-      processLevelA: processLevelAFn as unknown as RecordedMock,
-      processLevelB: processLevelBFn as unknown as RecordedMock,
       processLevelC: processLevelCFn as unknown as RecordedMock,
       "logger.info": logger.info as unknown as RecordedMock,
       "logger.warn": logger.warn as unknown as RecordedMock,
@@ -515,8 +513,6 @@ function createAttemptHarness(initialJob: WorkerJobRow) {
     repository,
     logger,
     now,
-    processLevelAFn,
-    processLevelBFn,
     processLevelCFn,
     run,
     sequence,
@@ -686,7 +682,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
         ["getJobById", JOB_ID],
         ["isTenantActive", TENANT_ID],
       ]);
-      expect(harness.processLevelAFn).not.toHaveBeenCalled();
+      expect(harness.processLevelCFn).not.toHaveBeenCalled();
     });
 
     it("waits for a scheduled retry that is not due yet", async () => {
@@ -727,7 +723,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
       const harness = createAttemptHarness(
         workerJob({ status: "failed", retry_count: 1, next_retry_at: at(-1) })
       );
-      harness.processLevelAFn.mockImplementationOnce(async () => {
+      harness.processLevelCFn.mockImplementationOnce(async () => {
         harness.state.job = { ...harness.state.job, status: "completed" };
         return completedResult();
       });
@@ -740,7 +736,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
       expect(harness.sequence()).toEqual([
         ["getJobById", JOB_ID],
         ["isTenantActive", TENANT_ID],
-        ["processLevelA", JOB_ID, expect.anything()],
+        ["processLevelC", JOB_ID, expect.anything()],
         ["getJobById", JOB_ID],
       ]);
     });
@@ -761,37 +757,57 @@ describe("processTakeoffJobAttempt attempt endings", () => {
       ]);
     });
 
-    it("fails a job whose level the worker does not support", async () => {
-      const harness = createAttemptHarness(workerJob({ level: "D" }));
+    it.each([
+      ["A", { status: "pending" }],
+      ["B", { status: "failed", retry_count: 1, next_retry_at: at(-60), last_error_at: at(-120) }],
+    ])("ends a stored analysis of the former level %s, waiting or due for a retry", async (level, stored) => {
+      const harness = createAttemptHarness(workerJob({ level, ...stored }));
 
-      const outcome = await harness.run("create");
+      const outcome = await harness.run("retry");
 
-      expect(outcome).toEqual(
-        expectedOutcome({
-          status: "failed_terminal",
-          trigger: "create",
-          level: "D",
-          durationMs: 3000,
-          errorCode: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED,
-          errorMessage: "Le niveau takeoff n'est pas encore supporte par le worker async.",
-        })
-      );
-      expect(harness.sequence()).toEqual([
-        ["getJobById", JOB_ID],
-        ["isTenantActive", TENANT_ID],
-        ["markUnsupportedLevelAsFailed", { jobId: JOB_ID, tenantId: TENANT_ID, nowIso: at(2) }],
-      ]);
+      expect(outcome).toMatchObject({
+        status: "failed_terminal",
+        level,
+        should_requeue: false,
+        error_code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED,
+        error_message: "Cet ancien métré ne peut plus être relancé. Préparez une nouvelle analyse.",
+      });
+      expect(harness.repository.markUnsupportedLevelAsFailed).toHaveBeenCalledWith(
+        expect.objectContaining({ jobId: JOB_ID, tenantId: TENANT_ID, status: stored.status }));
+      expect(harness.processLevelCFn).not.toHaveBeenCalled();
     });
 
-    it.each(["A", "B", "C"] as const)(
-      "runs level %s through its processor and reports the refreshed job",
-      async (level) => {
-        const harness = createAttemptHarness(workerJob({ level, created_by: null }));
-        const processor = {
-          A: harness.processLevelAFn,
-          B: harness.processLevelBFn,
-          C: harness.processLevelCFn,
-        }[level];
+    it.each([
+      ["A", { status: "pending" }, "failure"],
+      ["B", { status: "failed", retry_count: 1, next_retry_at: at(-60), last_error_at: at(-120) }, null],
+    ])("stores the end of a former level %s analysis with no retry left to take, as the database lets it", async (level, stored, outcomeStored) => {
+      const row: Record<string, unknown> = workerJob({ level, ...stored, analysis_outcome: null });
+      const fake = createSupabaseFake({ tables: {
+        tenants: () => ({ data: { id: TENANT_ID, is_active: true }, error: null }),
+        takeoff_jobs: (query) => {
+          if (query.filters.some((filter) => row[filter.column] !== filter.value)) return { data: null, error: null };
+          const change = query.payload as Record<string, unknown> | undefined;
+          if (query.operation === "update" && row.status === "failed" && change && "analysis_outcome" in change) {
+            return { data: null, error: { code: "42501", message: "TAKEOFF_ANALYSIS_FIELDS_RESERVED" } };
+          }
+          if (query.operation === "update") Object.assign(row, change);
+          return { data: { ...row }, error: null };
+        },
+      } });
+      vi.mocked(createServiceRoleClient).mockReturnValueOnce(fake.client as never);
+
+      const outcome = await processTakeoffJobAttempt(JOB_ID, { correlationId: CORRELATION_ID, trigger: "retry", now: () => FIXED_NOW });
+
+      expect(outcome.status).toBe("failed_terminal");
+      expect(row).toMatchObject({ status: "failed", error_code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED, next_retry_at: null,
+        analysis_outcome: outcomeStored });
+    });
+
+    it(
+      "runs the analysis through its processor and reports the refreshed job",
+      async () => {
+        const harness = createAttemptHarness(workerJob({ created_by: null }));
+        const processor = harness.processLevelCFn;
         processor.mockImplementationOnce(async () => {
           harness.state.job = {
             ...harness.state.job,
@@ -808,7 +824,6 @@ describe("processTakeoffJobAttempt attempt endings", () => {
           expectedOutcome({
             status: "completed",
             trigger: "create",
-            level,
             retryCount: 1,
             durationMs: 2000,
             errorCode: "PARTIAL",
@@ -817,7 +832,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
         expect(harness.sequence()).toEqual([
           ["getJobById", JOB_ID],
           ["isTenantActive", TENANT_ID],
-          [`processLevel${level}`, JOB_ID, expect.anything()],
+          ["processLevelC", JOB_ID, expect.anything()],
           ["getJobById", JOB_ID],
         ]);
         expect(processor.mock.calls[0]![1]).toEqual({
@@ -835,7 +850,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
 
     it("reports the loaded retry count when the job cannot be read again after processing", async () => {
       const harness = createAttemptHarness(workerJob({ retry_count: 2 }));
-      harness.processLevelAFn.mockResolvedValueOnce(completedResult());
+      harness.processLevelCFn.mockResolvedValueOnce(completedResult());
       harness.repository.getJobById
         .mockImplementationOnce(async () => ({ ...harness.state.job }))
         .mockResolvedValueOnce(null as never);
@@ -849,7 +864,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
 
     it("renews the thirty-minute processing lease on the processor's request", async () => {
       const harness = createAttemptHarness(workerJob());
-      harness.processLevelAFn.mockImplementationOnce(async (jobId, options) => {
+      harness.processLevelCFn.mockImplementationOnce(async (jobId, options) => {
         await options.renewLease({ jobId, tenantId: TENANT_ID, leaseToken: LEASE_TOKEN });
         harness.state.job = { ...harness.state.job, status: "completed" };
         return completedResult();
@@ -880,7 +895,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
           jobId: JOB_ID,
         })
       );
-      harness.processLevelAFn.mockImplementationOnce(async (jobId, options) => {
+      harness.processLevelCFn.mockImplementationOnce(async (jobId, options) => {
         harness.state.job = { ...harness.state.job, status: "processing" };
         await options.renewLease({ jobId, tenantId: TENANT_ID, leaseToken: LEASE_TOKEN });
         return completedResult();
@@ -894,23 +909,23 @@ describe("processTakeoffJobAttempt attempt endings", () => {
       expect(harness.sequence()).toEqual([
         ["getJobById", JOB_ID],
         ["isTenantActive", TENANT_ID],
-        ["processLevelA", JOB_ID, expect.anything()],
+        ["processLevelC", JOB_ID, expect.anything()],
         ["renewLease", expect.objectContaining({ jobId: JOB_ID, leaseToken: LEASE_TOKEN })],
         ["getJobById", JOB_ID],
       ]);
     });
 
     it("stops before the provider call when the tenant is suspended during processing", async () => {
-      const harness = createAttemptHarness(workerJob({ level: "B" }));
+      const harness = createAttemptHarness(workerJob({ level: "C" }));
       harness.repository.isTenantActive.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-      harness.processLevelBFn.mockImplementationOnce(async (_jobId, options) => {
+      harness.processLevelCFn.mockImplementationOnce(async (_jobId, options) => {
         const suspended = options.assertTenantActive(TENANT_ID);
         await expect(suspended).rejects.toMatchObject({
           code: TakeoffErrorCode.TAKEOFF_TENANT_INACTIVE,
           message: "Le tenant a été suspendu avant l'appel fournisseur.",
           retryable: true,
           jobId: JOB_ID,
-          level: "B",
+          level: "C",
         });
         return suspended;
       });
@@ -921,7 +936,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
         expectedOutcome({
           status: "failed_terminal",
           trigger: "create",
-          level: "B",
+          level: "C",
           durationMs: 3000,
           errorCode: TakeoffErrorCode.TAKEOFF_TENANT_INACTIVE,
           errorMessage: "Le tenant a été suspendu avant l'appel fournisseur.",
@@ -930,7 +945,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
       expect(harness.sequence()).toEqual([
         ["getJobById", JOB_ID],
         ["isTenantActive", TENANT_ID],
-        ["processLevelB", JOB_ID, expect.anything()],
+        ["processLevelC", JOB_ID, expect.anything()],
         ["isTenantActive", TENANT_ID],
         ["getJobById", JOB_ID],
         ["logger.error", "Takeoff async worker reached terminal failure", expect.objectContaining({
@@ -942,7 +957,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
 
     it("settles a job canceled during processing", async () => {
       const harness = createAttemptHarness(workerJob({ retry_count: 1 }));
-      harness.processLevelAFn.mockImplementationOnce(async () => {
+      harness.processLevelCFn.mockImplementationOnce(async () => {
         harness.state.job = { ...harness.state.job, status: "canceled", error_code: "CANCELED" };
         throw new TakeoffError({ code: TakeoffErrorCode.AI_PROVIDER, retryable: true });
       });
@@ -961,7 +976,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
       expect(harness.sequence()).toEqual([
         ["getJobById", JOB_ID],
         ["isTenantActive", TENANT_ID],
-        ["processLevelA", JOB_ID, expect.anything()],
+        ["processLevelC", JOB_ID, expect.anything()],
         ["getJobById", JOB_ID],
         ["clearRetrySchedule", { jobId: JOB_ID, tenantId: TENANT_ID }],
       ]);
@@ -971,7 +986,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
       "reports no-op when the job became %s before the processing error",
       async (status) => {
         const harness = createAttemptHarness(workerJob());
-        harness.processLevelAFn.mockImplementationOnce(async () => {
+        harness.processLevelCFn.mockImplementationOnce(async () => {
           harness.state.job = { ...harness.state.job, status, error_message: "Déjà traité" };
           throw new TakeoffError({ code: TakeoffErrorCode.AI_PROVIDER, retryable: true });
         });
@@ -989,7 +1004,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
         expect(harness.sequence()).toEqual([
           ["getJobById", JOB_ID],
           ["isTenantActive", TENANT_ID],
-          ["processLevelA", JOB_ID, expect.anything()],
+          ["processLevelC", JOB_ID, expect.anything()],
           ["getJobById", JOB_ID],
         ]);
       }
@@ -1003,7 +1018,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
       "returns the committed retry %i with a %i second delay",
       async (retryCount, backoffSeconds) => {
         const harness = createAttemptHarness(workerJob({ retry_count: retryCount }));
-        harness.processLevelAFn.mockImplementationOnce(async () => {
+        harness.processLevelCFn.mockImplementationOnce(async () => {
           harness.state.job = {
             ...harness.state.job, status: "failed", error_code: "AI_TIMEOUT", error_message: "Trop de requêtes",
             ...takeoffAnalysisFailureFields({ retryable: true, retryCount, completedAtIso: at(2) }),
@@ -1031,7 +1046,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
         expect(harness.sequence()).toEqual([
           ["getJobById", JOB_ID],
           ["isTenantActive", TENANT_ID],
-          ["processLevelA", JOB_ID, expect.anything()],
+          ["processLevelC", JOB_ID, expect.anything()],
           ["getJobById", JOB_ID],
         ]);
       }
@@ -1039,7 +1054,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
 
     it("ends a retryable failure that exhausted its retry budget", async () => {
       const harness = createAttemptHarness(workerJob({ retry_count: 3 }));
-      harness.processLevelAFn.mockImplementationOnce(async () => {
+      harness.processLevelCFn.mockImplementationOnce(async () => {
         harness.state.job = { ...harness.state.job, status: "failed", analysis_outcome: "failure" };
         throw new TakeoffError({ code: TakeoffErrorCode.AI_TIMEOUT, message: "Timed out", retryable: true });
       });
@@ -1059,7 +1074,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
       expect(harness.sequence()).toEqual([
         ["getJobById", JOB_ID],
         ["isTenantActive", TENANT_ID],
-        ["processLevelA", JOB_ID, expect.anything()],
+        ["processLevelC", JOB_ID, expect.anything()],
         ["getJobById", JOB_ID],
         [
           "logger.error",
@@ -1067,7 +1082,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
           {
             job_id: JOB_ID,
             tenant_id: TENANT_ID,
-            level: "A",
+            level: "C",
             attempt: 4,
             duration_ms: 2000,
             status: "failed_terminal",
@@ -1094,7 +1109,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
 
     it("leaves an unclaimed job available after a retryable failure", async () => {
       const harness = createAttemptHarness(workerJob());
-      harness.processLevelAFn.mockRejectedValueOnce(
+      harness.processLevelCFn.mockRejectedValueOnce(
         new TakeoffError({ code: TakeoffErrorCode.AI_TIMEOUT, message: "Timed out", retryable: true })
       );
 
@@ -1110,7 +1125,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
 
     it("maps an unexpected processor exception to the async processing failure", async () => {
       const harness = createAttemptHarness(workerJob());
-      harness.processLevelAFn.mockRejectedValueOnce(new Error("socket hang up"));
+      harness.processLevelCFn.mockRejectedValueOnce(new Error("socket hang up"));
       const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
       try {
@@ -1137,7 +1152,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
 
     it("handles a failed refresh after a completed processing as a processing failure", async () => {
       const harness = createAttemptHarness(workerJob());
-      harness.processLevelAFn.mockImplementationOnce(async () => {
+      harness.processLevelCFn.mockImplementationOnce(async () => {
         harness.state.job = { ...harness.state.job, status: "completed" };
         return completedResult();
       });
@@ -1166,7 +1181,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
       },
     ])("propagates a failure of $stage without logging the settlement", async ({ arrange, status }) => {
       const harness = createAttemptHarness(workerJob());
-      harness.processLevelAFn.mockImplementationOnce(async () => {
+      harness.processLevelCFn.mockImplementationOnce(async () => {
         harness.state.job = { ...harness.state.job, status };
         throw new TakeoffError({ code: TakeoffErrorCode.AI_TIMEOUT, retryable: true });
       });
@@ -1210,7 +1225,7 @@ describe("processTakeoffJobAttempt attempt endings", () => {
 
       await expect(harness.run("retry")).rejects.toBe(failure);
       expect(harness.logger.error).not.toHaveBeenCalled();
-      expect(harness.processLevelAFn).not.toHaveBeenCalled();
+      expect(harness.processLevelCFn).not.toHaveBeenCalled();
     });
   });
 });

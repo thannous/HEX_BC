@@ -16,7 +16,6 @@ vi.mock("@/lib/takeoff/preparation-server", () => ({ assertConfirmedTakeoffPrepa
 vi.mock("@/lib/takeoff/feature-flags", () => ({
   assertTakeoffEnabled: vi.fn(),
   getTakeoffLevelCProcessingConfigForTenant: vi.fn().mockResolvedValue({ maxPdfPages: 50 }),
-  getTakeoffChunkingConfigForTenant: vi.fn(),
 }));
 vi.mock("@/lib/ai/chatgpt-takeoff", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/ai/chatgpt-takeoff")>(),
