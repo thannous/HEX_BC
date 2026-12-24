@@ -11,7 +11,7 @@ Métrés sans quota de volume, budgets conservés.
 
 Enregistrer la migration avec `npm run supabase:manifest:add`, puis lancer `npm run supabase:types`. Cette commande migre une base locale complète : elle seule donne les types d'un nouveau schéma.
 
-Deux branches qui ajoutent chacune une migration entrent toujours en conflit sur `migrations.manifest.json` et `database.generated.ts`. Après `git merge origin/main`, lancer `npm run supabase:migrations:sync` : la commande réunit les deux fichiers sans base et les indexe. Elle refuse et renvoie à `supabase:types` si les deux côtés changent les mêmes types ou si une migration n'a pas encore les siens.
+Deux branches qui ajoutent chacune une migration entrent toujours en conflit sur `migrations.manifest.json` et `database.generated.ts`. Après `git merge origin/main`, lancer `npm run supabase:migrations:sync` : la commande réunit les deux fichiers sans base et les indexe. Elle refuse et renvoie à `supabase:types` si les deux côtés changent les mêmes types, si une migration n'a pas encore les siens ou si un côté a modifié ou supprimé une migration que les deux avaient, même rétablie depuis.
 Valider la fusion. Si `main` a dépassé la migration de la branche, la commande le dit : la redater avec `npm run supabase:migrations:restamp`, qui garde les types valides.
 
 ## Appliquer sur une base partagée

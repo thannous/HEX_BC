@@ -8,7 +8,7 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
-import { planVitest, repositoryTestsFor } from "../../scripts/ci-vitest-plan.mjs";
+import { NODE_ROOT_INPUTS, planVitest, repositoryTestsFor } from "../../scripts/ci-vitest-plan.mjs";
 import { changedScenarioPilots } from "../../scripts/tester-army/scenario-shards";
 
 const root = process.cwd();
@@ -1551,6 +1551,14 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
     const sqlReader = "src/lib/takeoff/item-send-contract.test.ts";
     expect(repositoryTestsFor(["src/lib/foo.ts"])).not.toContain(sqlReader);
     expect(repositoryTestsFor(["supabase/tests/database/takeoff-item-send.test.sql"])).toContain(sqlReader);
+    // These start a program that loads the repository, which src/test/vitest.repository-reads.ts cannot see.
+    expect(repositoryTestsFor(["src/lib/foo.ts"])).toEqual(expect.arrayContaining([
+      "src/lib/auth/react-server-command.test.ts", "src/lib/takeoff/bench/count-pins/cli.test.ts",
+      "src/test/takeoff-bench-check-command.test.ts", "src/test/takeoff-bench-command.test.ts",
+    ]));
+    expect(repositoryTestsFor(["e2e/army/local/foo.e2e.ts"])).toEqual(expect.arrayContaining([
+      "src/test/army-calc-runner.test.ts", "src/test/army-profile-takeoff-isolation.test.ts", "src/test/chatgpt-live-probe.test.ts",
+    ]));
     for (const changedFiles of [["src/lib/foo.ts"], ["supabase/migrations/20260101000000_foo.sql"], ["docs/foo.md"]]) {
       expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles })).toEqual({ status: 0, calls: leanNodeCalls(changedFiles) });
     }
@@ -1564,6 +1572,7 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
 
     // Workflow, script, fixture, hook, config, and tool PRs must run the full Node test suite
     // (subprocess-tested scripts and filesystem-loaded fixtures are invisible to static import graphs).
+    expect(NODE_ROOT_INPUTS).toEqual([".gitignore", "e2e.config.ts", "eslint.config.mjs", "vercel.json"]);
     for (const fullFallbackPath of [
       ".github/workflows/e2e-rls-matrix.yml",
       "scripts/pre-push.mjs",
@@ -1572,6 +1581,7 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
       "config/dependency-audit-policy.json",
       "tools/minimatch-v3-api/index.js",
       "src/lib/takeoff/vectors/extraction-child/walk.mjs",
+      ...NODE_ROOT_INPUTS,
     ]) {
       expect(runVitestStep(nodeScript, { event: "pull_request", shard: "2", changedFiles: [fullFallbackPath] }), fullFallbackPath)
         .toEqual({ status: 0, calls: ["run test:ci:node -- --shard=2/2"] });

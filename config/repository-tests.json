@@ -3,6 +3,7 @@
     "src/test/army-calc-selection.test.ts",
     "src/test/army-carry-over.test.ts",
     "src/test/army-decision-filter.test.ts",
+    "src/test/army-evidence-source-paths.test.ts",
     "src/test/army-impact-map.test.ts",
     "src/test/army-journey-preflight.test.ts",
     "src/test/army-main-campaign.test.ts",
@@ -17,17 +18,26 @@
   ],
   "whenChanged": {
     "src/": [
+      "src/app/layout.test.tsx",
+      "src/lib/auth/react-server-command.test.ts",
       "src/lib/design-tokens.test.ts",
+      "src/lib/takeoff/bench/count-pins/cli.test.ts",
       "src/lib/takeoff/bench/fictional-plans/dataset.test.ts",
       "src/lib/takeoff/page-contributions-vectors.test.ts",
       "src/test/dependency-audit-alert.test.ts",
+      "src/test/dependency-audit-scope.test.ts",
       "src/test/dev-ai-local.test.ts",
       "src/test/native-stack-guard.test.ts",
+      "src/test/takeoff-bench-check-command.test.ts",
+      "src/test/takeoff-bench-command.test.ts",
       "src/test/xlsx-client-import.test.ts"
     ],
     "e2e/": [
+      "src/test/army-calc-runner.test.ts",
       "src/test/army-local-runtime-build.test.ts",
+      "src/test/army-profile-takeoff-isolation.test.ts",
       "src/test/army-shard-aggregate.test.ts",
+      "src/test/chatgpt-live-probe.test.ts",
       "src/test/metre-gestes.test.ts"
     ],
     "supabase/": [
@@ -58,6 +68,8 @@
       "src/lib/catalogue/product-price-template.test.ts",
       "src/lib/estimates/offer-company-server.test.ts",
       "src/lib/imports/pdf-zone-reader-ocr.test.ts",
+      "src/lib/purchase-orders/send-document.test.tsx",
+      "src/lib/takeoff/count-mark-label-ocr-server.test.ts",
       "src/lib/takeoff/launch-reason-copy.test.ts"
     ],
     "openapi.json": [
@@ -65,8 +77,7 @@
     ]
   },
   "unaffected": {
-    "src/test/army-calc-runner.test.ts": "hashes the sources to name a run; what they contain does not change the result",
-    "src/test/army-evidence-source-paths.test.ts": "hashes the sources to name a run; what they contain does not change the result",
+    "src/test/army-calc-runner.test.ts": "hashes src and public to name a run, and lists supabase; what they contain does not change the result (e2e/ does, see above)",
     "src/test/local-supabase-ci.test.ts": "hashes the sources to name a run; what they contain does not change the result (supabase/ does, see above)",
     "src/test/convention-lint.test.ts": "ESLint resolves its configuration against the folders of src/app; the linted sources are in the test",
     "src/test/engine-version-lint.test.ts": "ESLint resolves its configuration against the folders of src/app; the linted sources are in the test"

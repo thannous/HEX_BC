@@ -415,6 +415,8 @@ export const SCOPES = {
       for (const f of collectImportClosure([...jsdomTests, ...criticalEntries], root)) {
         files.add(f);
       }
+      // src/lib/auth/session-check.test.ts lists these to refuse a route outside the sign-in proxy: a new one must run it.
+      for (const f of walkFiles(root, "src/app", (rel) => /\/(?:route\.ts|page\.tsx)$/u.test(rel))) files.add(f);
       return [...files];
     },
   },
@@ -440,6 +442,8 @@ export const SCOPES = {
         "postcss.config.mjs",
         "eslint.config.mjs",
         "e2e.config.ts",
+        "vercel.json",
+        ".gitignore",
         "openapi.json",
         "docs/testing/shared-supabase-applications.json",
       ]);

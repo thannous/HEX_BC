@@ -2,7 +2,8 @@
 // 1. the merge of two sound branches is refused (another conflict of the merge included), or leaves the files invalid,
 //    unstaged or without one of the sides;
 // 2. it accepts types that no text merge can give: both sides change the same lines, a side added a migration without
-//    regenerating its types, a migration changed since either side generated them;
+//    regenerating its types, a migration changed since either side generated them, a side changed or deleted a
+//    migration both had when it generated them, even if it is restored since;
 // 3. a refusal leaves something written, or a rename afterwards asks for a database again.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -17,6 +18,7 @@ import { runSupabaseMigrationGitGuard } from "@/test/supabase-migration-git-guar
 import { runSupabaseMigrationRestamp } from "@/test/supabase-migration-restamp";
 import { computeSupabaseMigrationHashes, MANIFEST_PATH, serializeMigrationManifest } from "@/test/supabase-migrations";
 
+const EXISTING = "20260808204122_existing.sql";
 const TOMBSTONE = "20260718014058_protect_takeoff_replace_with_recovery.sql";
 const OURS = "20260809100000_ours.sql";
 const THEIRS = "20260809090000_theirs.sql";
@@ -63,18 +65,33 @@ function migrate(root: string, name: string, body: string | null) {
   commit(root, name);
 }
 
+/** Edits (or deletes, with `null`) a migration both branches have; the next `migrate` generates its types from that. */
+function tamper(root: string, contents: string | null) {
+  const file = path.join(root, "supabase/migrations", EXISTING);
+  if (contents === null) fs.rmSync(file);
+  else fs.writeFileSync(file, contents);
+}
+
+/** The merge as main guarantees it: the shared migration is back as deployed, the types are not generated again. */
+function restored(root: string) {
+  git(root, "checkout", "main~1", "--", `supabase/migrations/${EXISTING}`);
+  return root;
+}
+
 /** `feature` and `main` each add a migration, then `feature` merges `main` and stops on the conflict. */
-function mergedBranches({ ours = types("alpha", "beta", "gamma", "omega"), theirs = types("aardvark", "alpha", "beta", "omega"), theirName = THEIRS }:
-  { ours?: string | null; theirs?: string; theirName?: string } = {}) {
+function mergedBranches({ ours = types("alpha", "beta", "gamma", "omega"), theirs = types("aardvark", "alpha", "beta", "omega"), theirName = THEIRS, onFeature, onMain }:
+  { ours?: string | null; theirs?: string; theirName?: string; onFeature?: (root: string) => void; onMain?: (root: string) => void } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "supabase-sync-"));
   directories.push(root);
   git(root, "init", "-q", "--initial-branch=main");
   write(root, "supabase/config.toml", "[db.seed]\nenabled = false\n");
   write(root, `supabase/migrations/${TOMBSTONE}`, "");
-  migrate(root, "20260808204122_existing.sql", types("alpha", "beta", "omega"));
+  migrate(root, EXISTING, types("alpha", "beta", "omega"));
   git(root, "checkout", "-q", "-b", "feature");
+  onFeature?.(root);
   migrate(root, OURS, ours);
   git(root, "checkout", "-q", "main");
+  onMain?.(root);
   migrate(root, theirName, theirs);
   git(root, "checkout", "-q", "feature");
   runGit(root, "merge", "-q", "--no-ff", "main");
@@ -131,9 +148,33 @@ describe("supabase:migrations:sync", () => {
       .toMatchObject({ ok: true, checks: { types: [] } });
     expect(fs.existsSync(path.join(root, "supabase/migrations/20260809120000_ours.sql"))).toBe(true);
     expectBothSides(root);
+
+    // The renamed file is of this branch alone: main can move on and be merged again.
+    commit(root, "restamp");
+    git(root, "checkout", "-q", "main");
+    migrate(root, "20260809115000_later.sql", types("aardvark", "abacus", "alpha", "beta", "omega"));
+    git(root, "checkout", "-q", "feature");
+    runGit(root, "merge", "-q", "--no-ff", "main");
+    expect(sync(root)).toEqual({ status: 0, output: expect.stringContaining("newer than those merged") });
+    expect(verifiedDatabaseTypesBody(root)).toBe(types("aardvark", "abacus", "alpha", "beta", "gamma", "omega"));
   });
 
   it.each<{ name: string; root: () => string; expected: string }>([
+    {
+      name: "the branch edited a shared migration, generated its types from it, then restored it",
+      root: () => restored(mergedBranches({ onFeature: (root) => tamper(root, "create table public.edited ();\n") })),
+      expected: `this branch changed or deleted migrations both sides had: ${EXISTING}`,
+    },
+    {
+      name: "the branch deleted a shared migration, generated its types without it, then restored it",
+      root: () => restored(mergedBranches({ onFeature: (root) => tamper(root, null) })),
+      expected: `this branch changed or deleted migrations both sides had: ${EXISTING}`,
+    },
+    {
+      name: "the merged branch edited a shared migration",
+      root: () => mergedBranches({ onMain: (root) => tamper(root, "create table public.edited ();\n") }),
+      expected: `the merged branch changed or deleted migrations both sides had: ${EXISTING}`,
+    },
     {
       name: "both sides change the same types",
       root: () => mergedBranches({ ours: types("alpha", "beta", "gamma", "omega"), theirs: types("alpha", "beta", "delta", "omega") }),

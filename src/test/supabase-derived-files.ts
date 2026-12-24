@@ -74,10 +74,27 @@ function verifiedSide(directory: string, label: string) {
   }
 }
 
-function mergeTypesBodies(root: string, directory: string, sides: { ours: string; theirs: string }, ours: string, theirs: string) {
+function commonAncestor(root: string, sides: { ours: string; theirs: string }) {
   const bases = git(root, ["merge-base", "--all", sides.ours, sides.theirs], "Cannot find the common ancestor").trim().split("\n");
   if (bases.length !== 1) throw new Error(`the two sides have ${bases.length} common ancestors; ${REGENERATE}`);
-  const base = databaseTypesBody(git(root, ["show", `${bases[0]}:${TYPE_FILE}`], "Cannot read the types of the common ancestor"));
+  return bases[0];
+}
+
+/**
+ * Types generated while a shared migration was edited or deleted keep that change once the migration is restored, and
+ * nothing in the merge shows it. A restamp only renames files of its own branch, which the common ancestor does not have.
+ */
+function assertSharedMigrationsKept(root: string, base: string, commit: string, label: string) {
+  const changed = git(root, ["diff", "--no-renames", "--name-only", "--diff-filter=MD", "-z", base, commit, "--", MIGRATIONS],
+    `Cannot compare the migrations of ${label}`).split("\0").filter(Boolean).map((file) => path.basename(file));
+  if (changed.length > 0) {
+    throw new Error(`${label} changed or deleted migrations both sides had: ${changed.slice(0, 5).join(", ")}` +
+      `${changed.length > 5 ? ` and ${changed.length - 5} more` : ""}; restore them if they are deployed, then ${REGENERATE}`);
+  }
+}
+
+function mergeTypesBodies(root: string, directory: string, ancestor: string, ours: string, theirs: string) {
+  const base = databaseTypesBody(git(root, ["show", `${ancestor}:${TYPE_FILE}`], "Cannot read the types of the common ancestor"));
   const files = Object.entries({ ours, base, theirs }).map(([name, body]) => {
     const file = path.join(directory, `${name}.ts`);
     fs.writeFileSync(file, body);
@@ -127,11 +144,14 @@ export function planSupabaseDerivedFiles(root = process.cwd()): SupabaseDerivedF
   if (!sides) throw new Error(`the generated types are not those of the migrations and no merge explains it; ${REGENERATE}`);
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "supabase-derived-files-"));
   try {
+    const ancestor = commonAncestor(root, sides);
+    assertSharedMigrationsKept(root, ancestor, sides.ours, "this branch");
+    assertSharedMigrationsKept(root, ancestor, sides.theirs, "the merged branch");
     const [ours, theirs, result] = ["ours", "theirs", "result"].map((name) => path.join(temporary, name));
     extractCommit(root, sides.ours, ours);
     extractCommit(root, sides.theirs, theirs);
     assertOnlyMergedInputs(root, ours, theirs);
-    const typesBody = mergeTypesBodies(root, temporary, sides, verifiedSide(ours, "this branch"), verifiedSide(theirs, "the merged branch"));
+    const typesBody = mergeTypesBodies(root, temporary, ancestor, verifiedSide(ours, "this branch"), verifiedSide(theirs, "the merged branch"));
 
     // The receipt is computed on a copy, so that a refusal leaves the working tree as it was.
     const manifest = serializeMigrationManifest({ ...readMigrationManifest(ours), ...readMigrationManifest(theirs) });

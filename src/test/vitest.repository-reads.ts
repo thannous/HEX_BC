@@ -11,7 +11,8 @@ import criticalCoverageTests from "../../config/critical-coverage-tests.json";
 // A pull request runs the Node tests that import what it changes. A test that opens a file of the repository instead
 // is not among them: the pull request is green, then main is red. This setup notes what each test file opens or lists
 // and fails it unless config/repository-tests.json says when to run it. A new test always runs on the pull request
-// that adds it, so it is refused there. Reads made by a process the test starts are not seen.
+// that adds it, so it is refused there. What a process or a worker started by the test loads is not seen:
+// list such a test by hand.
 const root = process.cwd();
 // Read, not imported: the journey selection would take a new entry of this list for a change of what CI runs.
 const repositoryTests = JSON.parse(fs.readFileSync(path.join(root, "config/repository-tests.json"), "utf8")) as {
@@ -29,7 +30,7 @@ function note(target: unknown) {
   const name = target instanceof URL ? fileURLToPath(target) : String(target);
   const file = path.relative(root, path.resolve(name)).split(path.sep).join("/");
   // A fixture changes with the test that owns it; a .mjs of src runs every Node test (scripts/ci-vitest-plan.mjs).
-  if (!GUARDED.test(file) || /(?:^|\/)fixtures(?:\/|$)|\.mjs$/u.test(file)) return;
+  if (!GUARDED.test(file) || /(?:^|\/)fixtures(?:\/|$)|^src\/.+\.mjs$/u.test(file)) return;
   const listed = Object.entries(repositoryTests.whenChanged)
     .some(([prefix, tests]) => `${file}/`.startsWith(prefix) && tests.includes(testFile));
   if (!listed) missed.add(file);

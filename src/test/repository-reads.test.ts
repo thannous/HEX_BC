@@ -23,6 +23,8 @@ function runProbes(probes: Record<string, string>) {
   fs.copyFileSync(path.join(root, "vitest.config.ts"), path.join(project, "vitest.config.ts"));
   fs.writeFileSync(path.join(project, "src/imported.ts"), "export const value = 1;\n");
   fs.writeFileSync(path.join(project, "src/test/fixtures/data.json"), "{}");
+  fs.mkdirSync(path.join(project, "e2e"));
+  for (const file of ["src/command.mjs", "e2e/journey.mjs"]) fs.writeFileSync(path.join(project, file), "export {};\n");
   for (const [name, body] of Object.entries(probes)) {
     fs.writeFileSync(path.join(project, `src/test/${name}.test.ts`), `import { expect, it } from "vitest";\n${body}\n`);
   }
@@ -41,6 +43,9 @@ it("refuses a test that opens or lists the sources without being listed for them
   const results = runProbes({
     imports: `import { value } from "../imported";\nit("reads what it imports", () => { expect(value).toBe(1); });`,
     fixture: `import { readFileSync } from "node:fs";\nit("reads a fixture", () => { expect(readFileSync("src/test/fixtures/data.json", "utf8")).toBe("{}"); });`,
+    // Only the .mjs of src run every Node test when they change.
+    command: `import { readFileSync } from "node:fs";\nreadFileSync("src/command.mjs", "utf8");\n${passes}`,
+    journey: `import { readFileSync } from "node:fs";\nreadFileSync("e2e/journey.mjs", "utf8");\n${passes}`,
     // Read while the module loads, by a named import: the watch is in place before the test file is evaluated.
     sync: `import { readFileSync } from "node:fs";\nreadFileSync("src/imported.ts", "utf8");\n${passes}`,
     promise: `import { readdir } from "node:fs/promises";\nit("lists", async () => { expect(await readdir("src")).toContain("imported.ts"); });`,
@@ -49,7 +54,7 @@ it("refuses a test that opens or lists the sources without being listed for them
     "ci-main-proof": `import { readdirSync } from "node:fs";\nreaddirSync("src");\n${passes}`,
   });
   expect(Object.fromEntries(Object.entries(results).map(([name, { status }]) => [name, status]))).toEqual({
-    imports: "passed", fixture: "passed", "ci-main-proof": "passed", sync: "failed", promise: "failed", git: "failed",
+    imports: "passed", fixture: "passed", command: "passed", "ci-main-proof": "passed", journey: "failed", sync: "failed", promise: "failed", git: "failed",
   });
   expect(results.sync.message).toContain("src/test/sync.test.ts reads src/imported.ts from disk");
   expect(results.sync.message).toContain("config/repository-tests.json");
