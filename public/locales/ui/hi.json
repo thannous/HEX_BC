@@ -3310,6 +3310,7 @@
   "La lecture vectorielle de ce métré n’a pas pu être chargée.": "इस रिपोर्ट के आंकड़ों का वर्णन नहीं किया जा सकता है।",
   "La lecture vectorielle n’a pas pu être chargée.": "वेक्टर पढ़ने के लिए नहीं किया जा सकता है।",
   "La ligne contient des fournitures ou de la main-d’œuvre exclues par la nature sélectionnée. Corrigez la nature ou les valeurs avant publication.": "पंक्ति में ऐसी सामग्री या श्रम है जिसे चुना गया पंक्ति प्रकार बाहर रखता है। प्रकाशन से पहले प्रकार या मान ठीक करें।",
+  "La ligne continue après la dernière colonne titrée : donnez un titre à la colonne en plus, ou vérifiez les guillemets et les séparateurs de la ligne.": "पंक्ति शीर्षक वाले अंतिम कॉलम के बाद भी जारी है: अतिरिक्त कॉलम को शीर्षक दें, या पंक्ति के उद्धरण चिह्न और विभाजक जाँचें।",
   "La ligne de destination diffère du rapprochement initial.": "लक्ष्य लाइन प्रारंभिक निकटता से अलग है।",
   "La ligne somme les métrés qu’elle garde : l’écart se lit sur ce total.": "कुल लाइन उन मात्राओं को उठाती है जिन्हें वह रखता है: अंतर इस कुल पर पढ़ा जाता है।",
   "La liste a changé. Actualisez-la pour reprendre un brouillon.": "सूची बदल गई है. इसे फिर से एक गड़बड़ी के लिए अपडेट करें.",

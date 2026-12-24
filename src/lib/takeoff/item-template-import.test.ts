@@ -13,6 +13,7 @@ import { readItemTemplateDefinition, readItemTemplateRows, splitItemTemplateSyno
 import { mergeItemTemplateImport, type ItemTemplateMergeOptions } from "./item-template-merge";
 import { COUNT_BASIS, PIPE_BASIS, SURFACE_BASIS } from "./measurement-basis";
 import { PLUMBING_TEMPLATE } from "./plumbing-template";
+import { rowsPastHeadings } from "@/lib/text/delimited";
 
 // Fictional lines only: no client, project or price.
 const sample: ItemTemplateDefinition = { contract: 1, title: "Réseaux d’essai", families: [
@@ -274,6 +275,23 @@ describe("reading item template rows", () => {
     ]);
     // A row without a family takes the family of the row above it (merged cells).
     expect(reading.families[0]!.lines.map(({ label }) => label)).toEqual(["Tube cuivre", "Tube PEHD"]);
+  });
+
+  it.each([
+    ["names its family on the first row", [["Famille", "Désignation", "Unité"],
+      ["A", "Tube", "u"], ["B", "Vanne", "u", "EXTRA"], ["", "Coude", "u"], ["C", "Té", "u"]], 3],
+    ["repeats the family above", [["Famille", "Désignation", "Unité"],
+      ["A", "Tube", "u"], ["A", "Vanne", "u", "EXTRA"], ["", "Coude", "u"], ["C", "Té", "u"]], null],
+    ["is a heading row", [["Désignation", "Unité"],
+      ["A", ""], ["Tube", "u"], ["B", "", "EXTRA"], ["Coude", "u"], ["C", ""], ["Té", "u"]], 4],
+    ["is a line under a heading row", [["Désignation", "Unité"],
+      ["A", ""], ["Tube", "u"], ["Vanne", "u", "EXTRA"], ["Coude", "u"], ["C", ""], ["Té", "u"]], null],
+  ])("files the rows under a refused one in the right family when it %s", (_name, matrix, opens) => {
+    const reading = readItemTemplateRows(matrix, guessItemTemplateColumns(matrix[0]!), 0, undefined, undefined, rowsPastHeadings(matrix, 0));
+    expect(reading.families.map(({ title, lines }) => [title, lines.map(({ label }) => label)]))
+      .toEqual([["A", opens ? ["Tube"] : ["Tube", "Coude"]], ["C", ["Té"]]]);
+    expect(reading.errors.slice(1)).toEqual(opens
+      ? [{ row: opens + 1, message: `Non repris : famille de la ligne ${opens} en erreur.` }] : []);
   });
 
   it("keeps the ID poste of a later row collapsed into an earlier identical one", () => {

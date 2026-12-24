@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ModelCsvError, readModelCsv, readModelNumber, splitDelimited } from "./model-csv";
+import { ModelCsvError, readModelCsv, readModelNumber } from "./model-csv";
 
 // Fictional exports of a model, in the two layouts a design office gives.
 const NETWORK_HEADINGS = "niveau;perimetre;categorie_ou_reseau;diametre_ou_epaisseur_mm;nombre;longueur_etage_m";
@@ -72,11 +72,5 @@ describe("readModelNumber", () => {
     expect(readModelNumber("1.234,5")).toBe("invalid");
     expect(readModelNumber("-3")).toBe("invalid");
     expect(readModelNumber("12 m")).toBe("invalid");
-  });
-});
-
-describe("splitDelimited", () => {
-  it("keeps a doubled quote and a line break inside a quoted cell", () => {
-    expect(splitDelimited("a;\"b \"\"c\"\"\nd\";e\r\nf;g", ";")).toEqual([["a", "b \"c\"\nd", "e"], ["f", "g"]]);
   });
 });
