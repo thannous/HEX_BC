@@ -3637,7 +3637,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       ...takeoffJobsErrorResponses,
       "503": jsonResponse(
         "Resultat de l'ecriture du prix inconnu (BATCH_OUTCOME_UNKNOWN) ou lecture prealable indisponible : relire la suggestion avant toute nouvelle decision.",
-        apiTakeoffFailureResponseSchemaDefinition
+        openApiSharedSchemaDefinitions.apiFailureResponse
       ),
     },
   },

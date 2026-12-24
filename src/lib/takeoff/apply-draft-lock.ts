@@ -1,5 +1,5 @@
 import { releaseOrphanedTabDraftLock } from "@/lib/estimates/release-orphaned-draft-lock";
-import { acquireEstimateDraftLock, renewEstimateDraftLock, type EstimateDraftLock } from "@/lib/estimates/client-locks";
+import { acquireEstimateDraftLock, latestDraftLockAcquisition, renewEstimateDraftLock, type EstimateDraftLock } from "@/lib/estimates/client-locks";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 
 export type EnsureTakeoffApplyDraftLockResult = {
@@ -11,6 +11,8 @@ export type EnsureTakeoffApplyDraftLockResult = {
    * caller's to release (the lease send by item tracks it). False when the lease was renewed or refused before that.
    */
   acquireAttempted?: boolean;
+  /** The acquisition to give back (`releaseEstimateDraftLock`): not the one an editor of this page may have sent since. */
+  acquisition?: number;
   /** An active lease blocked this operation, including one held in another tab of the same member. */
   lockedByOther?: boolean;
 };
@@ -24,9 +26,38 @@ function resolveLockedByOtherMessage(lock: EstimateDraftLock | null) {
   return `La version cible est verrouillée par ${holder}.`;
 }
 
-/** Only the API writes its messages for a person: a lost connection carries the browser's own text, in English. */
+const LOCK_TIMEOUT_MS = 15_000;
+type DraftLockStep = { acquisition?: number; abandoned: boolean };
+
+/** The dialogs stay open while they hold the draft: a lock request that never answers must not close the person in. */
 export async function ensureTakeoffApplyDraftLock(
   versionId: string
+): Promise<EnsureTakeoffApplyDraftLockResult> {
+  const step: DraftLockStep = { abandoned: false };
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<EnsureTakeoffApplyDraftLockResult>((resolve) => {
+    timeoutId = setTimeout(() => {
+      step.abandoned = true;
+      resolve({
+        acquired: false,
+        shouldRelease: false,
+        errorMessage: "Le serveur n’a pas répondu à temps, rien n’a été envoyé. Vérifiez la connexion, puis réessayez.",
+        acquireAttempted: step.acquisition !== undefined,
+      });
+    }, LOCK_TIMEOUT_MS);
+  });
+  try {
+    const result = await Promise.race([takeDraftLock(versionId, step), timeout]);
+    return step.acquisition === undefined ? result : { ...result, acquisition: step.acquisition };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/** Only the API writes its messages for a person: a lost connection carries the browser's own text, in English. */
+async function takeDraftLock(
+  versionId: string,
+  step: DraftLockStep
 ): Promise<EnsureTakeoffApplyDraftLockResult> {
   try {
     const renewResult = await renewEstimateDraftLock(versionId);
@@ -61,11 +92,18 @@ export async function ensureTakeoffApplyDraftLock(
     }
   }
 
+  // The caller has already been answered and would not release what is taken now.
+  if (step.abandoned) return { acquired: false, shouldRelease: false, errorMessage: null };
+  const acquire = () => {
+    const request = acquireEstimateDraftLock(versionId);
+    step.acquisition = latestDraftLockAcquisition(versionId);
+    return request;
+  };
   try {
-    let acquireResult = await acquireEstimateDraftLock(versionId);
+    let acquireResult = await acquire();
     // A departing editor's POST can also land after our renewal returned 404.
-    if (!acquireResult.acquired && await releaseOrphanedTabDraftLock(versionId, acquireResult.lock)) {
-      acquireResult = await acquireEstimateDraftLock(versionId);
+    if (!acquireResult.acquired && !step.abandoned && await releaseOrphanedTabDraftLock(versionId, acquireResult.lock)) {
+      acquireResult = await acquire();
     }
     const isOwnedByCurrentUser = acquireResult.lock?.isOwnedByCurrentUser !== false;
 

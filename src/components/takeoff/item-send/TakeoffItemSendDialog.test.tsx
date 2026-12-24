@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: network.push }),
   usePathname: () => "/dashboard/affaires/fiction/takeoff", useSearchParams: () => searchParams }));
 vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ success: network.toast, error: network.toastError }) }));
 vi.mock("@/lib/estimates/client-locks", () => ({
-  releaseEstimateDraftLock: network.release, renewEstimateDraftLock: network.renew, acquireEstimateDraftLock: network.acquire,
+  latestDraftLockAcquisition: () => 1, releaseEstimateDraftLock: network.release, renewEstimateDraftLock: network.renew, acquireEstimateDraftLock: network.acquire,
 }));
 vi.mock("@/lib/takeoff/client", async () => ({
   requestItemRedistribution: async () => ({ action: "list", options: [] }),

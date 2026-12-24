@@ -128,8 +128,6 @@ function isNoSourceAvailableError(error: unknown): boolean {
   );
 }
 
-const LOCK_RELEASE_WAIT_MS = 5_000;
-
 function isUncertainPriceWrite(error: unknown): boolean {
   return !isTakeoffApiError(error) || error.status >= 500 || error.status === 408;
 }
@@ -265,7 +263,6 @@ function PriceSuggestionPanelContent({
   const generationRef = useRef(0);
   const operationRef = useRef<symbol | null>(null);
   const readAbortRef = useRef<AbortController | null>(null);
-  const lockReleaseRef = useRef<Promise<unknown> | null>(null);
   const [state, setState] = useState<PanelState>({ kind: "loading" });
   const [selectedAction, setSelectedAction] = useState<TakeoffPriceSuggestionAction | null>(null);
   const [reviewNote, setReviewNote] = useState("");
@@ -429,13 +426,13 @@ function PriceSuggestionPanelContent({
     setState({ kind: "submitting", suggestion, action: selectedAction });
     setSubmitError(null);
     let releaseLock = false;
+    let acquisition: number | undefined;
 
     try {
       if (selectedAction.startsWith("apply_")) {
-        // The price goes into the draft, which only the page that holds it may write. A lock still being given back
-        // could be found again, then lost during the write.
-        await lockReleaseRef.current;
+        // The price goes into the draft, which only the page that holds it may write.
         const lock = await ensureTakeoffApplyDraftLock(versionId);
+        acquisition = lock.acquisition;
         releaseLock = lock.shouldRelease || (lock.acquireAttempted === true && !lock.lockedByOther);
         if (!lock.acquired) {
           if (!isCurrent()) return;
@@ -461,13 +458,8 @@ function PriceSuggestionPanelContent({
         setSubmitError(message);
       }
     } finally {
-      // The panel does not wait for the release, nor a next price more than a few seconds.
-      if (releaseLock) {
-        lockReleaseRef.current = Promise.race([
-          releaseEstimateDraftLock(versionId).catch(() => false),
-          new Promise((resolve) => setTimeout(resolve, LOCK_RELEASE_WAIT_MS)),
-        ]);
-      }
+      // The panel does not wait for the release. An editor opened meanwhile (Back) has taken the lock over, and keeps it.
+      if (releaseLock) void releaseEstimateDraftLock(versionId, { acquisition }).catch(() => false);
       if (operationRef.current === operation) operationRef.current = null;
     }
   }, [selectedAction, reviewNote, state, jobId, versionId, estimateItemId]);

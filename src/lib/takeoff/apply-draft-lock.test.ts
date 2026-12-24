@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const acquireEstimateDraftLockMock = vi.hoisted(() => vi.fn());
 const isOrphanedSession = vi.hoisted(() => vi.fn());
@@ -9,7 +9,9 @@ vi.mock("@/lib/estimates/draft-lock-session-client", () => ({
 const isEstimateApiErrorMock = vi.hoisted(() => vi.fn());
 const renewEstimateDraftLockMock = vi.hoisted(() => vi.fn());
 
+const latestAcquisition = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/estimates/client-locks", () => ({
+  latestDraftLockAcquisition: latestAcquisition,
   acquireEstimateDraftLock: acquireEstimateDraftLockMock,
   releaseEstimateDraftLock: releaseDraftLock,
   renewEstimateDraftLock: renewEstimateDraftLockMock,
@@ -26,6 +28,7 @@ const VERSION_ID = "77777777-7777-4777-8777-777777777777";
 describe("ensureTakeoffApplyDraftLock", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    latestAcquisition.mockReturnValue(3);
   });
 
   it("reuses a lock already owned by the current user", async () => {
@@ -56,6 +59,7 @@ describe("ensureTakeoffApplyDraftLock", () => {
       shouldRelease: true,
       errorMessage: null,
       acquireAttempted: true,
+      acquisition: 3,
     });
     expect(acquireEstimateDraftLockMock).toHaveBeenCalledWith(VERSION_ID);
   });
@@ -74,7 +78,7 @@ describe("ensureTakeoffApplyDraftLock", () => {
     // A live competitor wins the gap after the scoped release. Report that holder and stop.
     await expect(ensureTakeoffApplyDraftLock(VERSION_ID)).resolves.toEqual({
       acquired: false, shouldRelease: false, errorMessage: "La version cible est verrouillée par Membre B.",
-      acquireAttempted: true, lockedByOther: true,
+      acquireAttempted: true, acquisition: 3, lockedByOther: true,
     });
     expect(releaseDraftLock.mock.calls).toEqual([[VERSION_ID, { sessionId }]]);
     expect(acquireEstimateDraftLockMock).toHaveBeenCalledTimes(2);
@@ -101,12 +105,44 @@ describe("ensureTakeoffApplyDraftLock", () => {
     isEstimateApiErrorMock.mockImplementation((error) => error === notFoundError);
     acquireEstimateDraftLockMock.mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(ensureTakeoffApplyDraftLock(VERSION_ID)).resolves.toEqual({
-      acquired: false, shouldRelease: false, errorMessage: "Impossible d'acquérir le verrou de brouillon.", acquireAttempted: true,
+      acquired: false, shouldRelease: false, errorMessage: "Impossible d'acquérir le verrou de brouillon.",
+      acquireAttempted: true, acquisition: 3,
     });
     acquireEstimateDraftLockMock.mockResolvedValue({ acquired: false, lock: { isOwnedByCurrentUser: false, holderName: "Membre B" } });
     await expect(ensureTakeoffApplyDraftLock(VERSION_ID)).resolves.toEqual({
-      acquired: false, shouldRelease: false, errorMessage: "La version cible est verrouillée par Membre B.", acquireAttempted: true,
-      lockedByOther: true,
+      acquired: false, shouldRelease: false, errorMessage: "La version cible est verrouillée par Membre B.",
+      acquireAttempted: true, acquisition: 3, lockedByOther: true,
+    });
+  });
+
+  describe("when the server never answers", () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("gives up on the acquisition and names it, since it may have taken the lock", async () => {
+      const missing = Object.assign(new Error("Lock absent"), { status: 404 });
+      renewEstimateDraftLockMock.mockRejectedValue(missing);
+      isEstimateApiErrorMock.mockImplementation((error) => error === missing);
+      acquireEstimateDraftLockMock.mockReturnValue(new Promise(() => {}));
+      const taking = ensureTakeoffApplyDraftLock(VERSION_ID);
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(taking).resolves.toMatchObject({
+        acquired: false, errorMessage: expect.stringContaining("Le serveur n’a pas répondu à temps"),
+        acquireAttempted: true, acquisition: 3,
+      });
+    });
+
+    it("takes nothing any more when the renewal answers after the limit", async () => {
+      const missing = Object.assign(new Error("Lock absent"), { status: 404 });
+      isEstimateApiErrorMock.mockImplementation((error) => error === missing);
+      let refuse!: (error: Error) => void;
+      renewEstimateDraftLockMock.mockReturnValue(new Promise((_resolve, reject) => { refuse = reject; }));
+      const taking = ensureTakeoffApplyDraftLock(VERSION_ID);
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(taking).resolves.toMatchObject({ acquired: false, acquireAttempted: false });
+      refuse(missing);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(acquireEstimateDraftLockMock).not.toHaveBeenCalled();
     });
   });
 });

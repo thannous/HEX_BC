@@ -39211,7 +39211,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                  "$ref": "#/components/schemas/ApiFailureResponse"
                 }
               }
             }

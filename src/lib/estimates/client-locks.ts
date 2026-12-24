@@ -35,6 +35,11 @@ export type ReleaseEstimateDraftLockOptions = {
    * réservé au bail laissé par un document mort de cet onglet (TI-665).
    */
   sessionId?: string;
+  /**
+   * L'acquisition que cette libération referme (`latestDraftLockAcquisition`). Si un autre écran de la page a repris le
+   * bail depuis, il est à lui : rien n'est envoyé.
+   */
+  acquisition?: number;
 };
 
 export type ReleaseEstimateDraftLockResult = {
@@ -213,16 +218,48 @@ async function requestDraftLease<T extends { acquired: boolean }>(
   }
 }
 
+const RELEASE_WAIT_MS = 5_000;
+const pendingReleases = new Map<string, Promise<unknown>>();
+const acquisitions = new Map<string, number>();
+
+/** Every screen of the page shares one identity: a release still travelling would remove the lease asked for after it. */
+function afterPendingRelease<T>(versionId: string, request: () => Promise<T>): Promise<T> {
+  const pending = pendingReleases.get(versionId);
+  return pending ? pending.then(request) : request();
+}
+
+function trackPendingRelease(versionId: string, release: Promise<unknown>) {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const pending = Promise.race([
+    Promise.allSettled([release, pendingReleases.get(versionId)]),
+    new Promise((resolve) => { timeoutId = setTimeout(resolve, RELEASE_WAIT_MS); }),
+  ]).then(() => {
+    clearTimeout(timeoutId);
+    if (pendingReleases.get(versionId) === pending) pendingReleases.delete(versionId);
+  });
+  pendingReleases.set(versionId, pending);
+}
+
+/** The rank of the latest acquisition this page asked for, to release that one and no later one. */
+export function latestDraftLockAcquisition(versionId: string) {
+  return acquisitions.get(versionId) ?? 0;
+}
+
+function requestNewDraftLease(versionId: string, request: () => Promise<AcquireEstimateDraftLockResult>) {
+  acquisitions.set(versionId, latestDraftLockAcquisition(versionId) + 1);
+  return afterPendingRelease(versionId, () => requestDraftLease(versionId, request));
+}
+
 export function acquireEstimateDraftLock(
   versionId: string
 ): Promise<AcquireEstimateDraftLockResult> {
-  return requestDraftLease(versionId, () => requestEstimateDraftLockAcquisition(versionId));
+  return requestNewDraftLease(versionId, () => requestEstimateDraftLockAcquisition(versionId));
 }
 
 export function takeoverEstimateDraftLock(
   versionId: string
 ): Promise<AcquireEstimateDraftLockResult> {
-  return requestDraftLease(versionId, () => requestEstimateDraftLockTakeover(versionId));
+  return requestNewDraftLease(versionId, () => requestEstimateDraftLockTakeover(versionId));
 }
 
 export function renewEstimateDraftLock(
@@ -230,17 +267,20 @@ export function renewEstimateDraftLock(
   options: { signal?: AbortSignal } = {}
 ): Promise<RenewEstimateDraftLockResult> {
   holdEstimateDraftLockSessionLiveness(getEstimateDraftLockSessionId(versionId));
-  return requestEstimateDraftLockRenewal(versionId, options);
+  return afterPendingRelease(versionId, () => requestEstimateDraftLockRenewal(versionId, options));
 }
 
 export async function releaseEstimateDraftLock(
   versionId: string,
   options: ReleaseEstimateDraftLockOptions = {}
 ): Promise<ReleaseEstimateDraftLockResult> {
+  if (options.acquisition !== undefined && options.acquisition !== latestDraftLockAcquisition(versionId)) {
+    return { released: false };
+  }
   // A plain DELETE can precede a POST whose reply was lost. Keep the unknown outcome until pagehide.
   if (!options.sessionId && unreleasedDraftLeases.get(versionId) !== "unknown") unreleasedDraftLeases.delete(versionId);
   try {
-    const payload = await requestJson<unknown>(
+    const request = requestJson<unknown>(
       buildEstimateDraftLockPath(versionId, { force: options.force }),
       {
         method: "DELETE",
@@ -253,6 +293,8 @@ export async function releaseEstimateDraftLock(
         ? "Impossible de forcer le déverrouillage."
         : "Impossible de libérer le verrou de brouillon."
     );
+    if (!options.sessionId) trackPendingRelease(versionId, request);
+    const payload = await request;
 
     const released =
       extractBoolean(payload, ["released", "ok", "success"]) ?? true;

@@ -64,7 +64,7 @@ describe("PriceSuggestionPanel write recovery and scope", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(fetchTakeoffPriceSuggestion).mockResolvedValue({ suggestion: suggestion() });
-    vi.mocked(ensureTakeoffApplyDraftLock).mockResolvedValue({ acquired: true, shouldRelease: true, errorMessage: null });
+    vi.mocked(ensureTakeoffApplyDraftLock).mockResolvedValue({ acquired: true, shouldRelease: true, errorMessage: null, acquisition: 1 });
     vi.mocked(releaseEstimateDraftLock).mockResolvedValue({ released: true });
   });
   afterEach(() => cleanup());
@@ -104,7 +104,7 @@ describe("PriceSuggestionPanel write recovery and scope", () => {
     render(<PriceSuggestionPanel {...props()} />);
     await selectTarget(user);
     await screen.findByText("Le devis a changé.");
-    expect(releaseEstimateDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION);
+    expect(releaseEstimateDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION, { acquisition: 1 });
   });
 
   it("stays open while the price is written, so that the lock is given back before any editor takes it", async () => {
@@ -121,16 +121,15 @@ describe("PriceSuggestionPanel write recovery and scope", () => {
 
     await act(async () => pending.resolve(reviewed()));
     await screen.findByText("Décision enregistrée : Appliquer prix cible");
-    expect(releaseEstimateDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION);
+    expect(releaseEstimateDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION, { acquisition: 1 });
     await user.keyboard("{Escape}");
     expect(input.onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
     expect(input.onReviewComplete).toHaveBeenCalledTimes(1);
   });
 
-  it("recalculates at once after a refusal, but applies again only when the lock has been given back", async () => {
+  it("recalculates at once after a refusal, without waiting for the lock to be given back", async () => {
     const user = userEvent.setup();
-    const release = deferred<{ released: boolean }>();
-    vi.mocked(releaseEstimateDraftLock).mockReturnValueOnce(release.promise);
+    vi.mocked(releaseEstimateDraftLock).mockReturnValueOnce(new Promise(() => {}));
     vi.mocked(reviewTakeoffPriceSuggestion).mockRejectedValueOnce({ status: 409, code: "CONFLICT", message: "Le prix a changé." });
     vi.mocked(requestTakeoffPriceSuggestion).mockResolvedValue({ suggestion: suggestion({ justification: "Suggestion recalculée" }) });
     render(<PriceSuggestionPanel {...props()} />);
@@ -138,15 +137,21 @@ describe("PriceSuggestionPanel write recovery and scope", () => {
     await screen.findByText("Le prix a changé.");
     await user.click(screen.getByRole("button", { name: "Recalculer" }));
     await screen.findByText("Suggestion recalculée");
+  });
 
-    vi.mocked(reviewTakeoffPriceSuggestion).mockResolvedValueOnce(reviewed());
-    await user.click(screen.getByRole("button", { name: /Prix cible/ }));
-    await user.type(screen.getByLabelText("Note de revue (obligatoire)"), "Prix vérifié");
-    await user.click(screen.getByRole("button", { name: "Appliquer prix cible" }));
-    expect(ensureTakeoffApplyDraftLock).toHaveBeenCalledTimes(1);
-    await act(async () => release.resolve({ released: true }));
-    await screen.findByText("Décision enregistrée : Appliquer prix cible");
-    expect(ensureTakeoffApplyDraftLock).toHaveBeenCalledTimes(2);
+  it("gives the panel back when the lock step timed out, and releases what that step may have taken", async () => {
+    const user = userEvent.setup();
+    const input = props();
+    vi.mocked(ensureTakeoffApplyDraftLock).mockResolvedValueOnce({
+      acquired: false, shouldRelease: false, errorMessage: "Le serveur n’a pas répondu à temps.", acquireAttempted: true, acquisition: 4,
+    });
+    render(<PriceSuggestionPanel {...input} />);
+    await selectTarget(user);
+    await screen.findByText("Le serveur n’a pas répondu à temps.");
+    expect(reviewTakeoffPriceSuggestion).not.toHaveBeenCalled();
+    expect(releaseEstimateDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION, { acquisition: 4 });
+    await user.click(screen.getByRole("button", { name: "Fermer" }));
+    expect(input.onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   it("names who holds the draft instead of sending the price, and leaves their lock alone", async () => {
