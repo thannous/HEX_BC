@@ -415,6 +415,8 @@ export const SCOPES = {
       for (const f of collectImportClosure([...jsdomTests, ...criticalEntries], root)) {
         files.add(f);
       }
+      // src/lib/auth/session-check.test.ts lists these to refuse a route outside the sign-in proxy: a new one must run it.
+      for (const f of walkFiles(root, "src/app", (rel) => /\/(?:route\.ts|page\.tsx)$/u.test(rel))) files.add(f);
       return [...files];
     },
   },
@@ -440,7 +442,17 @@ export const SCOPES = {
         "postcss.config.mjs",
         "eslint.config.mjs",
         "e2e.config.ts",
+        "vercel.json",
+        ".gitignore",
         "openapi.json",
+        // Named by army-impact-map.json, which army-impact-map.test.ts checks: deleting one must run it.
+        ".env.example",
+        ".release-please-manifest.json",
+        "components.json",
+        "e2e.calc-v3.config.ts",
+        "e2e.offer.config.ts",
+        "release-please-config.json",
+        "skills-lock.json",
         "docs/testing/shared-supabase-applications.json",
       ]);
       for (const dir of [...COMMON_DIRECTORIES, ".github", ".githooks", "config", "e2e", "public", "scripts", "src", "supabase"]) {

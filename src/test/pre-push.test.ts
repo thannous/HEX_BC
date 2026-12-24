@@ -366,6 +366,7 @@ it("refuses a value outside the design tokens before publishing the branch", () 
       copyFileSync(join(root, file), join(repo, file));
     }
     writeFileSync(join(repo, "config/lint-baselines.json"), '{"conventions/structural-pgtap":{}}\n');
+    writeFileSync(join(repo, "config/repository-tests.json"), '{"always":[],"whenChanged":{},"unaffected":{}}\n');
     git(repo, "add", ".");
     git(repo, "commit", "-m", "Add the conventions check");
     git(repo, "push", "--no-verify", "origin", "main");

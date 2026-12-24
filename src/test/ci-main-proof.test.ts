@@ -15,8 +15,14 @@ import {
   scanModuleSpecifiers,
   SCOPES,
 } from "../../scripts/ci-main-proof.mjs";
+import { NODE_ROOT_INPUTS } from "../../scripts/ci-vitest-plan.mjs";
 
 const tempDirs: string[] = [];
+
+// What the tests-node scope requires beside the files of createRlsFixtureRepo.
+const NODE_PROOF_FILES = ["vitest.critical.config.ts", "next.config.ts", "postcss.config.mjs", "openapi.json",
+  "docs/testing/shared-supabase-applications.json", ".env.example", ".release-please-manifest.json", "components.json",
+  "e2e.calc-v3.config.ts", "e2e.offer.config.ts", "release-please-config.json", "skills-lock.json", ...NODE_ROOT_INPUTS];
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -356,8 +362,7 @@ describe("ci-main-proof cryptographic reuse", () => {
 
   it("reuses a lean Node result only when one protected main run proves both full shards", async () => {
     const { root, base, prHead, merge } = createRlsFixtureRepo();
-    for (const file of ["vitest.critical.config.ts", "next.config.ts", "postcss.config.mjs", "eslint.config.mjs", "e2e.config.ts",
-      "openapi.json", "docs/testing/shared-supabase-applications.json"]) writeFixtureFile(root, file, "{}");
+    for (const file of NODE_PROOF_FILES) writeFixtureFile(root, file, "{}");
     const workflow = ".github/workflows/quality-gate.yml";
     const env = { PATH: process.env.PATH, GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", GITHUB_REPOSITORY: REPOSITORY,
       ImageOS: "ubuntu24", ImageVersion: "1", GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/99/merge", SHARD: "1/1",
@@ -380,8 +385,7 @@ describe("ci-main-proof cryptographic reuse", () => {
 
   it("reuses only the receipt-independent shard of the exact green base and runner image", async () => {
     const { root, base, prHead, merge } = createRlsFixtureRepo();
-    for (const file of ["vitest.critical.config.ts", "next.config.ts", "postcss.config.mjs", "eslint.config.mjs", "e2e.config.ts",
-      "openapi.json", "docs/testing/shared-supabase-applications.json"]) writeFixtureFile(root, file, "{}");
+    for (const file of NODE_PROOF_FILES) writeFixtureFile(root, file, "{}");
     const scope = "tests-node-code";
     const workflow = ".github/workflows/quality-gate.yml";
     const env = { PATH: process.env.PATH, GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", GITHUB_REPOSITORY: REPOSITORY,
@@ -434,6 +438,7 @@ describe("ci-main-proof cryptographic reuse", () => {
       ["postcss.config.mjs", "export default {};\n"],
       ["eslint.config.mjs", "export default [];\n"],
       ["e2e.config.ts", "export default {};\n"],
+      [".gitignore", "node_modules\n"],
       ["openapi.json", "{}\n"],
       ["scripts/ci-main-proof.mjs", "// proof\n"],
       ["scripts/verify-production-build.ts", "export {};\n"],
@@ -461,6 +466,7 @@ describe("ci-main-proof cryptographic reuse", () => {
     ] as const) {
       writeFixtureFile(root, rel, content);
     }
+    for (const rel of NODE_PROOF_FILES) if (!fs.existsSync(path.join(root, rel))) writeFixtureFile(root, rel, "{}\n");
     expect(fs.existsSync(path.join(root, "next-env.d.ts"))).toBe(false);
 
     const buildDigest = computeScopeDigest("build", { root, runnerImage: ["ubuntu24", "20261201.1"] });
@@ -486,6 +492,40 @@ describe("ci-main-proof cryptographic reuse", () => {
       root, runnerImage: ["ubuntu24", "20261201.1"], env: { SHARD: "1/2" },
     }).digest;
     expect(nodeAfter).not.toBe(nodeBefore);
+  });
+
+  it("runs the critical tests again for a new route or page, and the Node tests for a root file only a test reads", () => {
+    const { root } = createRlsFixtureRepo();
+    writeFixtureFile(root, "config/critical-coverage-tests.json", '["src/lib/access.test.ts"]');
+    for (const file of ["src/lib/access.test.ts", "src/lib/auth/tenant-context.ts", "src/lib/auth/session-check.ts",
+      "src/lib/supabase/service-role.ts", "src/test/vitest.setup.ts", "src/test/required-environment.ts",
+      ".github/workflows/quality-gate.yml", ...NODE_PROOF_FILES]) writeFixtureFile(root, file, "{}\n");
+    const digest = (scope: string) => computeScopeDigest(scope, { root, runnerImage: ["ubuntu24", "20261201.1"], env: { SHARD: "1/2" } }).digest;
+
+    let before = digest("tests-jsdom");
+    // Any other file of src/app counts only when a test imports it.
+    writeFixtureFile(root, "src/app/api/imports/helper.ts", "export {};\n");
+    expect(digest("tests-jsdom")).toBe(before);
+    for (const file of ["src/app/api/imports/new/route.ts", "src/app/page.tsx"]) {
+      writeFixtureFile(root, file, "export {};\n");
+      expect(digest("tests-jsdom"), file).not.toBe(before);
+      before = digest("tests-jsdom");
+    }
+
+    for (const file of NODE_ROOT_INPUTS) {
+      before = digest("tests-node");
+      writeFixtureFile(root, file, "{ }\n");
+      expect(digest("tests-node"), file).not.toBe(before);
+    }
+  });
+
+  it("holds every root file the impact map names, whose deletion army-impact-map.test.ts refuses", () => {
+    const map = fs.readFileSync("scripts/tester-army/army-impact-map.json", "utf8");
+    const named = fs.readdirSync(".", { withFileTypes: true }).filter((entry) => entry.isFile() && map.includes(`"${entry.name}"`))
+      .map((entry) => entry.name);
+    expect(named).toContain("components.json");
+    const scope = SCOPES["tests-node"].collectFiles(process.cwd());
+    expect(named.filter((file) => !scope.includes(file))).toEqual([]);
   });
 
   it.each(Object.keys(SCOPES))("reads the %s proof from steps its workflow really names", (scopeName) => {

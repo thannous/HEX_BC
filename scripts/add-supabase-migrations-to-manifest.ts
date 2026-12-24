@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { computeSupabaseMigrationHashes } from "../src/test/supabase-migrations";
+import { computeSupabaseMigrationHashes, serializeMigrationManifest } from "../src/test/supabase-migrations";
 
 const rootDirectory = process.cwd();
 const manifestPath = path.join(
@@ -30,16 +30,8 @@ for (const [fileName, hash] of Object.entries(existing.migrations)) {
   }
 }
 
-const migrations = Object.fromEntries(
-  Object.entries({ ...existing.migrations, ...currentHashes }).sort(([left], [right]) =>
-    left.localeCompare(right)
-  )
-);
-fs.writeFileSync(
-  manifestPath,
-  `${JSON.stringify({ algorithm: "sha256", migrations }, null, 2)}\n`,
-  "utf8"
-);
+const migrations = { ...existing.migrations, ...currentHashes };
+fs.writeFileSync(manifestPath, serializeMigrationManifest(migrations), "utf8");
 console.log(
   `Supabase migration manifest contains ${Object.keys(migrations).length} immutable entries.`
 );

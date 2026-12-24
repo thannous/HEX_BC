@@ -1,0 +1,90 @@
+{
+  "always": [
+    "src/test/army-calc-selection.test.ts",
+    "src/test/army-carry-over.test.ts",
+    "src/test/army-decision-filter.test.ts",
+    "src/test/army-evidence-source-paths.test.ts",
+    "src/test/army-impact-map.test.ts",
+    "src/test/army-journey-preflight.test.ts",
+    "src/test/army-main-campaign.test.ts",
+    "src/test/army-pr-first-shard.test.ts",
+    "src/test/army-proportionate-selection.test.ts",
+    "src/test/army-reach.test.ts",
+    "src/test/army-retry-quarantine.test.ts",
+    "src/test/army-scenario-shards.test.ts",
+    "src/test/army-stack-selection.test.ts",
+    "src/test/ci-guardrails.test.ts",
+    "src/test/ci-main-proof.test.ts"
+  ],
+  "whenChanged": {
+    "src/": [
+      "src/app/api/affaires/[projectId]/takeoff/count-marks/vercel-cancellation.test.ts",
+      "src/app/layout.test.tsx",
+      "src/lib/auth/react-server-command.test.ts",
+      "src/lib/design-tokens.test.ts",
+      "src/lib/takeoff/bench/count-pins/cli.test.ts",
+      "src/lib/takeoff/bench/fictional-plans/dataset.test.ts",
+      "src/lib/takeoff/page-contributions-vectors.test.ts",
+      "src/test/dependency-audit-alert.test.ts",
+      "src/test/dependency-audit-scope.test.ts",
+      "src/test/dev-ai-local.test.ts",
+      "src/test/minimatch-compat.test.ts",
+      "src/test/native-stack-guard.test.ts",
+      "src/test/pre-push.test.ts",
+      "src/test/takeoff-bench-check-command.test.ts",
+      "src/test/takeoff-bench-command.test.ts",
+      "src/test/tenant-scoped-reads.test.ts",
+      "src/test/xlsx-client-import.test.ts"
+    ],
+    "e2e/": [
+      "src/test/army-calc-runner.test.ts",
+      "src/test/army-local-runtime-build.test.ts",
+      "src/test/army-profile-takeoff-isolation.test.ts",
+      "src/test/army-shard-aggregate.test.ts",
+      "src/test/chatgpt-live-probe.test.ts",
+      "src/test/metre-gestes.test.ts"
+    ],
+    "supabase/": [
+      "src/app/api/affaires/analysis-progress/route.test.ts",
+      "src/lib/supabase-migration-history-regressions.test.ts",
+      "src/lib/takeoff/hypothesis.test.ts",
+      "src/lib/takeoff/item-answer-aggregation.test.ts",
+      "src/lib/takeoff/item-send-contract.test.ts",
+      "src/lib/takeoff/item-send-plan.test.ts",
+      "src/lib/takeoff/item-send-twin.test.ts",
+      "src/lib/takeoff/item-table-acceptance.test.ts",
+      "src/lib/takeoff/item-table-vertical-part.test.ts",
+      "src/lib/takeoff/item-table.test.ts",
+      "src/lib/takeoff/launch-request-reasons.test.ts",
+      "src/lib/takeoff/object-reading/contracts.test.ts",
+      "src/lib/takeoff/page-contributions-vectors.test.ts",
+      "src/lib/takeoff/plan-selection-limit.test.ts",
+      "src/lib/takeoff/poste-reading-bounds.test.ts",
+      "src/lib/takeoff/unit-state-parity.test.ts",
+      "src/lib/takeoff/vertical-send-prices.test.ts",
+      "src/lib/units/normalize.test.ts",
+      "src/test/local-supabase-ci.test.ts",
+      "src/test/pre-push.test.ts",
+      "src/test/takeoff-vertical-migration-locks.test.ts",
+      "src/test/upgrade-check.test.ts"
+    ],
+    "public/": [
+      "src/lib/catalogue/product-price-template-files.test.ts",
+      "src/lib/catalogue/product-price-template.test.ts",
+      "src/lib/estimates/offer-company-server.test.ts",
+      "src/lib/imports/pdf-zone-reader-ocr.test.ts",
+      "src/lib/purchase-orders/send-document.test.tsx",
+      "src/lib/takeoff/count-mark-label-ocr-server.test.ts",
+      "src/lib/takeoff/launch-reason-copy.test.ts"
+    ],
+    "openapi.json": [
+      "src/app/api/catalogue/import-batches/route.test.ts"
+    ]
+  },
+  "unaffected": {
+    "src/test/army-calc-runner.test.ts": "hashes src and public to name a run, and lists supabase; what they contain does not change the result (e2e/ does, see above)",
+    "src/test/local-supabase-ci.test.ts": "hashes the sources to name a run; what they contain does not change the result (supabase/ does, see above)",
+    "src/test/convention-lint.test.ts": "ESLint resolves its configuration against the folders of src/app; the linted sources are in the test",
+    "src/test/engine-version-lint.test.ts": "ESLint resolves its configuration against the folders of src/app; the linted sources are in the test"
+  }
+}
