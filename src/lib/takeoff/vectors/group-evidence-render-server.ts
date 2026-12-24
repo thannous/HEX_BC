@@ -4,6 +4,7 @@ import { availableParallelism, totalmem } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { PDF_DRAWING_WARNINGS } from "@/lib/pdf/page-render-server";
 import { GROUP_EVIDENCE_IMAGES, type EvidenceImagePlan, type GroupImagePlan } from "@/lib/takeoff/vectors/group-evidence-images";
 
@@ -254,6 +255,17 @@ async function run() {
     const failed = seen.failed;
     seen = null;
     if (failed) throw new Error("content error");
+    // Past the edges of the page nothing is printed, whatever the file draws there (a title block cropped off the sheet):
+    // white, as in the page reader's crops. A side the window does not cross fills nothing.
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalAlpha = 1;
+    context.globalCompositeOperation = "source-over";
+    context.fillStyle = ${JSON.stringify(DESIGN_TOKENS.paper)};
+    const right = Math.ceil((size.width - window.x0) * scale), bottom = Math.ceil((size.height - window.y0) * scale);
+    context.fillRect(0, 0, canvas.width, Math.floor(-window.y0 * scale));
+    context.fillRect(0, 0, Math.floor(-window.x0 * scale), canvas.height);
+    context.fillRect(0, bottom, canvas.width, canvas.height - bottom);
+    context.fillRect(right, 0, canvas.width - right, canvas.height);
     return canvas;
   };
   // A window two groups share (the same focus) is drawn once and kept: the same canvas, pixel for pixel.
