@@ -137,6 +137,65 @@ describe("durable recovery workflow command (local HTTP boundary)", () => {
       await expectBody({ ...healthyResult(), assemblyReviewEmail }, 1, "invalid-response");
     });
 
+  // Five notices and five e-mails were given up in production by sweeps that printed « Recovery healthy ».
+  it("fails with the kind of e-mail and the code of what was given up, each reason on its own line", async () => {
+    const body = { ...healthyResult(),
+      takeoffCompletionEmail: { claimed: 5, failed: false, configurationMissing: false, givenUp: { DELIVERY_CONFIGURATION_UNAVAILABLE: 5 } },
+      assemblyReviewEmail: { queued: 0, claimed: 5, failed: true, configurationMissing: true,
+        givenUp: { RECIPIENT_UNAVAILABLE: 1, IDEMPOTENCY_WINDOW_EXPIRED: 4 } } };
+    Object.assign(body.emailOutbox, { claimed: 1, failed: 1, skipped: false, configurationMissing: true, givenUp: { ESTIMATE_EMAIL_DELIVERY_UNKNOWN: 1 } });
+    await withFixture((_request, response) => response.end(JSON.stringify(body)), async (origin) => {
+      const { code, output } = await runGate(origin);
+      expect(code).toBe(1);
+      expect(output.split("\n").filter((line) => line.startsWith("::error::"))).toEqual([
+        "email-configuration-missing estimate",
+        "email-given-up estimate ESTIMATE_EMAIL_DELIVERY_UNKNOWN",
+        "email-given-up takeoff-completion DELIVERY_CONFIGURATION_UNAVAILABLE",
+        "email-configuration-missing assembly-review",
+        "email-given-up assembly-review IDEMPOTENCY_WINDOW_EXPIRED, RECIPIENT_UNAVAILABLE",
+        "assembly-review-email-drain-unavailable",
+      ].map((reason) => `::error::Recovery failed: ${reason}`));
+      expect(output).toContain('"assemblyReviewEmailGivenUp":5');
+      expect(output).not.toContain("Recovery healthy");
+      expectSafeOutput(output);
+    });
+  });
+
+  it("names each failed step beside what the drains gave up", async () => {
+    const body = { ...healthyResult(), failedSteps: ["stale-takeoff-jobs", "intake-analyses-over-time"] };
+    Object.assign(body.emailOutbox, { claimed: 1, failed: 1, skipped: false, givenUp: { ESTIMATE_EMAIL_PROVIDER_REJECTED: 1 } });
+    await withFixture((_request, response) => response.end(JSON.stringify(body)), async (origin) => {
+      const { code, output } = await runGate(origin);
+      expect(code).toBe(1);
+      expect(output.split("\n").filter((line) => line.startsWith("::error::"))).toEqual([
+        "email-given-up estimate ESTIMATE_EMAIL_PROVIDER_REJECTED",
+        "recovery-step-failed stale-takeoff-jobs",
+        "recovery-step-failed intake-analyses-over-time",
+      ].map((reason) => `::error::Recovery failed: ${reason}`));
+    });
+  });
+
+  it("accepts the answer of a deployment that names no step, and one where none failed", async () => {
+    await expectBody(healthyResult(), 0, "Recovery healthy");
+    await expectBody({ ...healthyResult(), failedSteps: [] }, 0, "Recovery healthy");
+  });
+
+  it.each([[privatePayload], ["Nom Client"], [1], "intake-due-list", null].map((failedSteps) => ({ failedSteps })))(
+    "refuses a malformed list of steps without echoing it (%#)", async (steps) => {
+      await expectBody({ ...healthyResult(), ...steps }, 1, "::error::Recovery failed: invalid-response");
+    });
+
+  it.each([
+    { givenUp: { [privatePayload]: 1 } }, { givenUp: { PROVIDER_REJECTED: 0 } }, { givenUp: { PROVIDER_REJECTED: "1" } },
+    { givenUp: ["PROVIDER_REJECTED"] }, { givenUp: null }, { configurationMissing: "true" },
+  ])("refuses a malformed account of a drain without echoing it (%#)", async (account) => {
+    for (const body of [
+      { ...healthyResult(), emailOutbox: { ...healthyResult().emailOutbox, ...account } },
+      { ...healthyResult(), takeoffCompletionEmail: { claimed: 0, failed: false, ...account } },
+      { ...healthyResult(), assemblyReviewEmail: { queued: 0, claimed: 0, failed: false, ...account } },
+    ]) await expectBody(body, 1, "::error::Recovery failed: invalid-response");
+  });
+
   it.each<[(body: RecoveryBody) => void]>([
     [(body) => { body.emailOutbox.errors = [privatePayload]; }],
     [(body) => { body.procurementStorageCleanup.skipped = true; }],

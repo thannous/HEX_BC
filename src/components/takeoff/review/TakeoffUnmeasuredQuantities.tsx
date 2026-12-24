@@ -52,7 +52,7 @@ export function TakeoffUnmeasuredQuantities({ messages, items }: { messages: str
   </Alert>;
 }
 
-const SHOWN_CODES: readonly unknown[] = ["QUANTITE_A_VERIFIER", "RENDU_CLASSEMENT_PARTIEL", "PAGE_VECTEUR_REFUSEE"];
+const SHOWN_CODES: readonly unknown[] = ["QUANTITE_A_VERIFIER", "RENDU_CLASSEMENT_PARTIEL", "PAGE_VECTEUR_REFUSEE", "PAGE_VECTEUR_NON_LUE"];
 
 export function takeoffUnmeasuredQuantityMessages(warnings: unknown[] | null | undefined) {
   const messages = new Set<string>();

@@ -284,7 +284,7 @@ async function evaluateClaimedRequest(service: Service, claim: ClaimedRequest, t
       .map((document) => ({ id: document.id, name: document.file_name })) });
   if ("reason" in sealed) return refuse(sealed);
   // Once the owner activated one analysis per plan, the same seal is admitted as one unit per plan, each with its job.
-  const split = perPlan ? splitTakeoffLaunchManifest(sealed.manifest, sealed.pageCounts) : null;
+  const split = perPlan ? splitTakeoffLaunchManifest(sealed.manifest, sealed.snapshot.preparation.sources, sealed.pageCounts) : null;
   // Lot 4: a reading against the list of items within its bounds only (never sampled), its budget sized from its calls.
   const chunking = () => getTakeoffLevelCProcessingConfigForTenant(claim.tenant_id, { supabase: service });
   const ofUnits = split ? await sealItemListReading(split, chunking, sealed.items) : null;

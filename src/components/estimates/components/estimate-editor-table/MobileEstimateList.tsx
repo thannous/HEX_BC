@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3AmountsUnavailable, useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import { mobileSale } from "../estimate-editor-row/mobile-sale";
 import { LineSalesButton } from "@/components/estimates/sale-references/LineSales";
 import { Button } from "@/components/ui/button";
@@ -128,6 +128,8 @@ export function MobileEstimateList({
   onScrollToItemHandled,
 }: Readonly<MobileEstimateListProps>) {
   const isV3 = useEstimateV3IsActive();
+  const amountsUnavailable = useEstimateV3AmountsUnavailable();
+  const amount = (cents: number) => amountsUnavailable ? "-" : formatCurrency(cents, currency);
   const [quickAddTarget, setQuickAddTarget] = useState<QuickAddTarget | null>(
     null,
   );
@@ -209,7 +211,7 @@ export function MobileEstimateList({
               </span>
               {row.sectionTotalCents !== null ? (
                 <span className="tabular-nums text-xs font-semibold text-muted-foreground">
-                  {formatCurrency(row.sectionTotalCents, currency)}
+                  {amount(row.sectionTotalCents)}
                 </span>
               ) : null}
             </button>
@@ -240,7 +242,7 @@ export function MobileEstimateList({
 
     const anomalyCount = row.qualityFlags.length;
     const quantity = item.quantity ?? 0;
-    const sale = mobileSale(item, isV3, currency);
+    const sale = mobileSale(item, isV3, currency, amountsUnavailable);
     return (
       <div key={item.id} className="flex min-w-0 items-center">
         <button
@@ -341,7 +343,7 @@ export function MobileEstimateList({
             ).map(([label, cents]) => (
               <div key={label}>
                 <span>{label}</span>
-                <strong className="tabular-nums">{formatCurrency(cents, currency)}</strong>
+                <strong className="tabular-nums">{amount(cents)}</strong>
               </div>
             ))}
           </div>

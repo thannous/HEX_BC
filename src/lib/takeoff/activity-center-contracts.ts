@@ -42,7 +42,6 @@ export const takeoffActivityCenterJobRowSchema = z.object({
   confidenceLabel: z.string(),
   appliedCount: count,
   createdAt: timestamp,
-  carriedOverFrom: z.string().nullable(),
   neverApplied: z.boolean(),
   retryCount: count,
   dispatchStatus: z.enum(["started", "queued", "trigger_failed"]).nullable().optional(),

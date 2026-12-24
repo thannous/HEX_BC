@@ -453,9 +453,46 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
   // Lot 3: a plan's unit reads its share of the dossier's sixty vector pages, never more than a grouped analysis would.
   it("reads no more pages than the job's share of the dossier's vector pages", async () => {
     const { source, extract } = job([[page(1, 3), page(2, 3), page(3, 3)]]);
-    expect(await readTakeoffVectorPages(source, { extract, maxPages: 2 })).toHaveLength(2);
-    expect(await readTakeoffVectorPages(source, { extract, maxPages: 0 })).toHaveLength(0);
-    expect(await readTakeoffVectorPages(source, { extract, maxPages: 500 })).toHaveLength(3);
+    const pagesRead = async (maxPages: number) => (await readTakeoffVectorPages(source, { extract, maxPages })).filter(({ record }) => record).length;
+    expect([await pagesRead(2), await pagesRead(0), await pagesRead(500)]).toEqual([2, 0, 3]);
+  });
+
+  it("tells once per file the pages left unread past the job's share, and reads the first ones as before", async () => {
+    const pages = (count: number) => Array.from({ length: count }, (_, index) => page(index + 1, 1));
+    const { source, extract } = job([pages(62), pages(1), pages(3)]);
+    ["Plan A.pdf", "Plan B.pdf", "Coupe A-A.pdf"].forEach((name, index) => { source.originalPdfSources![index].fileName = name; });
+    const spy = vi.fn(extract);
+    const outcomes = await readTakeoffVectorPages(source, { extract: spy });
+    expect(spy.mock.calls.map(([bytes, number]) => [bytes[4], number])).toEqual(Array.from({ length: 60 }, (_, index) => [0, index + 1]));
+    expect(outcomes.filter(({ record }) => record)).toHaveLength(60);
+    // The section is a supporting view: no share would have read it, so nothing is said of it.
+    expect(vectorPageWarnings(outcomes)).toEqual([
+      { code: "PAGE_VECTEUR_NON_LUE", severity: "warning", message: "Plan A.pdf — Les tracés ne sont pas mesurés sur les pages 61 et 62 : "
+        + "une analyse en mesure 60 pages au plus. Relancez l’analyse sur ces pages ou mesurez à la main." },
+      { code: "PAGE_VECTEUR_NON_LUE", severity: "warning", message: "Plan B.pdf — Les tracés ne sont pas mesurés sur la page 1 : "
+        + "une analyse en mesure 60 pages au plus. Relancez l’analyse sur cette page ou mesurez à la main." },
+    ]);
+    expect(vectorPageWarnings(await readTakeoffVectorPages(source, { extract, maxPages: 0 })).map(({ message }) => message.split(" : ")[0])).toEqual([
+      "Plan A.pdf — Les tracés ne sont pas mesurés sur les pages 1 à 62", "Plan B.pdf — Les tracés ne sont pas mesurés sur la page 1"]);
+  });
+
+  it("says nothing of a reference plan's pages, nor of a file read whole", async () => {
+    const { source, extract } = job([[page(1, 1), page(2, 1)], [page(1, 1)]]);
+    const preparation = createEmptyTakeoffPreparation();
+    preparation.sources = [takeoffPreparationSourceSchema.parse({ kind: "plan", document_id: "plan-fixture-1", document_name: "Référence.pdf",
+      revision: null, source_version: "v1", pages: [], active: true, confirmed: true, content_hash: "a".repeat(64), plan_scope: "reference" })];
+    source.preparationSnapshot = { schema_version: 1, preparation_revision: 1, confirmed_at: new Date().toISOString(),
+      confirmed_by: crypto.randomUUID(), preparation, readiness: evaluateTakeoffPreparation(preparation) };
+    expect(vectorPageWarnings(await readTakeoffVectorPages(source, { extract, maxPages: 1 }))).toEqual([]);
+  });
+
+  it("keeps the warning of unread pages short, however they are scattered and whatever the file's name", () => {
+    const said = (unreadPages: number[], fileName = "Plan fictif.pdf") => vectorPageWarnings([{ document: { kind: "plan_file", plan_file_id: "plan-fixture-1" },
+      fileName, page: unreadPages[0], record: null, items: [], error: null, unreadPages }])[0].message;
+    expect(said([3, 61, 62, 63])).toContain("sur les pages 3 et 61 à 63 :");
+    expect(said([2, 4, 6, 8, 10, 12, 14])).toContain("sur 7 pages :");
+    const runs = Array.from({ length: 6 }, (_, run) => [101, 102, 103].map((number) => number + run * 10)).flat();
+    expect(said(runs, "x".repeat(400)).length).toBeLessThanOrEqual(500);
   });
 
   it("reads a plan file's page with the pens members said of that plan page, as theirs, and no other page with them", async () => {

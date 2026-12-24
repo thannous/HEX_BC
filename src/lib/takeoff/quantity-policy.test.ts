@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compareQuantityPairs, surfaceBasis, surfaceLineBasis } from "@/lib/takeoff/quantity-policy";
+import { compareQuantityPairs, requiresEquippedSurface, surfaceBasis, surfaceLineBasis } from "@/lib/takeoff/quantity-policy";
 
 describe("TI-680 protective quantities", () => {
   it.each([[3000, 3020, 3020], [3000, 2980, 3000], [20, 19.85, 20]])(
@@ -28,6 +28,14 @@ describe("TI-680 protective quantities", () => {
     expect(compareQuantityPairs([])).toBeNull();
     expect(compareQuantityPairs([{ reference: 0, measured: 1 }])).toMatchObject({ percentGap: null, requiresReview: true });
     expect(compareQuantityPairs([{ reference: 0, measured: 0 }])).toMatchObject({ requiresReview: false });
+  });
+
+  // takeoff_internal.requires_equipped_surface (migration 20261203165514) reads the same units: a spelling added to the
+  // reading's own table must not make the review ask for a surface the database does not.
+  it("asks an equipped surface in the units the database reads, no other", () => {
+    const asked = (unit: string) => requiresEquippedSurface({ designation: "Plancher chauffant fictif", unit });
+    expect(["m2", "m²", "sqm", "sq m", "mm2", "cm2", "km2", "ft2", "ha", "mètre carré", "mètres carrés"].filter((unit) => !asked(unit))).toEqual([]);
+    expect(["ml", "u", "square meters"].filter(asked)).toEqual([]);
   });
 
   it("distinguishes the default basis of floor work from the unknown basis of a plan label", () => {

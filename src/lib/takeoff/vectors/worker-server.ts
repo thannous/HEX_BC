@@ -190,6 +190,11 @@ export type VectorPageOutcome = {
   error: string | null;
   /** Why the file does not let the page be read whole: told in the job result, as its lengths are then missing (issue #1675). */
   refusal?: string;
+  /**
+   * The pages of this file left unread once the job had read its vector pages: one entry per file, without a reading, for
+   * the job result to say it. Its `page` is the first of them.
+   */
+  unreadPages?: number[];
   /** Incomplete drawing reported in the job result alongside the original vector record. */
   renderOmissions?: GroupRenderOmissions;
   /** Metre anchors for registration and quantity rules. */
@@ -449,9 +454,10 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
     budget: createDecisionsTokenBudget(options.decisions.maxTokens ?? TAKEOFF_VECTOR_DECISIONS_MAX_TOKENS, GROUP_DECISIONS_CALL_ESTIMATE_TOKENS),
   } : null;
   const outcomes: VectorPageOutcome[] = [];
+  let pagesLeft = maxPages;
   // Free printed levels the confirmed preparation declares (L00, GANTRY: TI-687), read in a file name as written.
   const freeLevels = takeoffScopeFreeLevels(source.preparationSnapshot?.preparation.scope ?? { levels: [] });
-  read: for (const original of source.originalPdfSources ?? []) {
+  for (const original of source.originalPdfSources ?? []) {
     const bytes = new Uint8Array(original.bytes);
     // Hashed once per file, and only when a preparation may name it.
     const documentId = source.preparationSnapshot ? preparationDocumentId(original.document, original.bytes) : null;
@@ -464,12 +470,12 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
     // This document's Decisions calls (or, in a local job, the plan's requests) left for the run, over its pages.
     const allowance = { batch: run?.hook.local ? TAKEOFF_VECTOR_LOCAL_LIMITS.requestsPerDocument : TAKEOFF_VECTOR_DECISIONS_LIMITS.batchCalls };
     let fingerprint: string | null = null;
+    const unreadPages: number[] = [];
     const reader = createVectorDocumentReader(bytes);
     // On the server the drawing child needs the extractor's memory back before it starts.
     const extract = options.extract ?? (run && !run.drawing.withExtraction ? extractVectorPage : (_bytes: Uint8Array, page: number) => reader.read(page));
     try {
       for (const page of pages) {
-        if (outcomes.length >= maxPages) break read;
         // The vector reader consumes the original, unmasked page. It cannot contribute
         // measurements or classifier inputs outside the confirmed contour.
         const preparation = source.preparationSnapshot?.preparation;
@@ -481,6 +487,12 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
         // The layout can contain several projections of one run, even inside one frame.
         if (sheet && (!matchesPdf || sheet.reading === "combined")) continue;
         if (isSupportingView(kind) && !(kind === "mixte" && sheet)) continue;
+        // Past the job's share, the pages it would have read are kept to be told, never those it leaves out anyway.
+        if (pagesLeft <= 0) {
+          unreadPages.push(page);
+          continue;
+        }
+        pagesLeft -= 1;
         // The lease renewal is the job's own: its failure stops the job, as everywhere else.
         await options.onPage?.();
         // The page's drawing, until the classification takes it: ended here on any other way out.
@@ -552,6 +564,8 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
     } finally {
       await reader.close();
     }
+    if (unreadPages.length) outcomes.push({ document: original.document, fileName: original.fileName, page: unreadPages[0], record: null,
+      items: [], error: null, unreadPages });
   }
   if (run) {
     // A local job spends its creator's plan, never the Decisions budget: no ceiling to log.

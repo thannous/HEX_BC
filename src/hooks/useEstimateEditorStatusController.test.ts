@@ -277,6 +277,25 @@ describe("useEstimateEditorStatusController send workflow", () => {
     expect(harness.result.current.state.isUpdatingStatus).toBe(false);
   });
 
+  it("stays busy until the issued version is shown, then releases the draft lock and refreshes the timeline", async () => {
+    const shown = createDeferred<void>();
+    const dependencies = createDependencies();
+    dependencies.applyUpdatedVersion.mockReturnValueOnce(shown.promise);
+    const harness = renderController(defaultProps(), dependencies);
+    await act(async () => { await harness.result.current.actions.requestSend(); });
+    let confirmation!: Promise<void>;
+    act(() => { confirmation = harness.result.current.actions.confirmSend(); });
+    await waitFor(() => expect(dependencies.applyUpdatedVersion).toHaveBeenCalledOnce());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(dependencies.releaseDraftLock).not.toHaveBeenCalled();
+    expect(dependencies.refreshTimeline).not.toHaveBeenCalled();
+    expect(harness.result.current.state.isUpdatingStatus).toBe(true);
+    await act(async () => { shown.resolve(); await confirmation; });
+    expect(dependencies.releaseDraftLock).toHaveBeenCalledOnce();
+    expect(dependencies.refreshTimeline).toHaveBeenCalledOnce();
+    expect(harness.result.current.state.isUpdatingStatus).toBe(false);
+  });
+
   it("rechecks restored settings after an in-flight line flush", async () => {
     const flush = createDeferred<"saved">();
     const dependencies = createDependencies();

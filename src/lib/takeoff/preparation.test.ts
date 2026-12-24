@@ -588,6 +588,10 @@ describe("takeoff preparation business admission", () => {
     expect(blockerCodes(preparation)).toContain("unit_incompatible");
     preparation.conventions.unit = "m²";
     expect(evaluateTakeoffPreparation(preparation).can_launch).toBe(true);
+    preparation.conventions.unit = "mètres carrés";
+    expect(evaluateTakeoffPreparation(preparation).can_launch).toBe(true);
+    preparation.conventions.unit = "mètre linéaire";
+    expect(blockerCodes(preparation)).toContain("unit_incompatible");
   });
 
   it("ties calibration to a retained page and refuses to reuse its scale on another page", () => {

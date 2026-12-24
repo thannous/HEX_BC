@@ -19,7 +19,7 @@ export const EMPTY_DELIVERY_SITE_FORM: DeliverySiteFormState = {
   contact_phone: "",
 };
 
-/** The columns written: trimmed, null when left empty. */
+/** The columns written: trimmed, null when left empty. Not is_active: correcting an archived site must not restore it. */
 export function deliverySiteFormPayload(form: DeliverySiteFormState) {
   return {
     name: form.name.trim(),
@@ -29,6 +29,24 @@ export function deliverySiteFormPayload(form: DeliverySiteFormState) {
     postal_code: form.postal_code.trim() || null,
     contact_name: form.contact_name.trim() || null,
     contact_phone: form.contact_phone.trim() || null,
-    is_active: true,
   };
+}
+
+type KnownSite = { name: string; project_code: string | null; is_active: boolean };
+
+/**
+ * Why a site was not saved. The code projet is its only unique value (23505), archived sites included: `knownSites`,
+ * when the screen has read them, names the one that holds it.
+ */
+export function deliverySiteSaveError(
+  error: { code?: string; message: string },
+  projectCode: string | null,
+  knownSites: readonly KnownSite[] = [],
+) {
+  if (error.code !== "23505") return error.message;
+  const holder = knownSites.find((site) => site.project_code === projectCode);
+  if (!holder) return `Le code projet « ${projectCode} » est déjà utilisé par un autre chantier, actif ou archivé.`;
+  return holder.is_active
+    ? `Le code projet « ${projectCode} » est déjà utilisé par le chantier « ${holder.name} ».`
+    : `Le code projet « ${projectCode} » est celui du chantier archivé « ${holder.name} ». Restaurez ce chantier ou choisissez un autre code.`;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { LineSalesButton } from "@/components/estimates/sale-references/LineSales";
+import { useEstimateV3AmountsUnavailable } from "@/components/estimates/v3/V3LineCells";
 
 import { useGridView } from "@/components/estimates/context/EstimateGridView";
 
@@ -260,6 +261,8 @@ export function SectionRow({
   const isOuvrage = isKitSection(item);
   const defaultSectionTitle = getDefaultSectionTitleForLevel(sectionLevel ?? 1);
   const shouldSelectTitleOnInteraction = titleValue === defaultSectionTitle;
+  const amountsUnavailable = useEstimateV3AmountsUnavailable();
+  const amount = (cents: number | undefined) => amountsUnavailable ? "-" : formatCurrency(cents ?? 0, estimateCurrency);
   const supplyTypeTotals = sectionTotals?.supplyTypeFoTotalsCents ?? {};
   const supplyTypeEntries = Object.entries(supplyTypeTotals).sort(
     ([, leftValue], [, rightValue]) => rightValue - leftValue
@@ -463,14 +466,14 @@ export function SectionRow({
                   const label = isUnassigned
                     ? "Sans catégorie FO"
                     : (supplyTypeById.get(id)?.name ?? "Type inconnu");
-                  return `${label} : ${formatCurrency(cents, estimateCurrency)}`;
+                  return `${label} : ${amount(cents)}`;
                 })
                 .join("\n")
             : undefined
         }
       >
         <span>
-          FO {formatCurrency(sectionTotals?.foTotalCents ?? 0, estimateCurrency)}
+          FO {amount(sectionTotals?.foTotalCents)}
         </span>
         <Popover
           hover
@@ -494,15 +497,13 @@ export function SectionRow({
           {!hideK && <div />}
           {!hideWorkshop && <>
             <div className="estimate-section-total-cell estimate-section-total-cell--mo">
-              MO at. {formatCurrency(sectionTotals?.moAtelierTotalCents ?? 0, estimateCurrency)}
+              MO at. {amount(sectionTotals?.moAtelierTotalCents)}
             </div>
             <div />
             <div />
           </>}
           <div className="estimate-section-total-cell estimate-section-total-cell--mo">
-            {hideWorkshop ? "MO" : "MO ch."} {formatCurrency(
-              (hideWorkshop ? sectionTotals?.moTotalCents : sectionTotals?.moChantierTotalCents) ?? 0, estimateCurrency
-            )}
+            {hideWorkshop ? "MO" : "MO ch."} {amount(hideWorkshop ? sectionTotals?.moTotalCents : sectionTotals?.moChantierTotalCents)}
           </div>
           <div />
           {!hideK && <div />}
@@ -512,7 +513,7 @@ export function SectionRow({
           {(!visibleColumns || visibleColumns.has("supply_type")) ? <div /> : null}
           {(!visibleColumns || visibleColumns.has("k_fo")) ? <div /> : null}
           <div className="estimate-section-total-cell estimate-section-total-cell--mo">
-            MO {formatCurrency(sectionTotals?.moTotalCents ?? 0, estimateCurrency)}
+            MO {amount(sectionTotals?.moTotalCents)}
           </div>
           {(!visibleColumns || visibleColumns.has("labor_role")) ? <div /> : null}
           {(!visibleColumns || visibleColumns.has("k_mo")) ? <div /> : null}
@@ -528,14 +529,14 @@ export function SectionRow({
       {visibleColumns?.has("marge") ? <div /> : null}
       {visibleColumns?.has("marque") ? <div /> : null}
       {isOuvrage ? <div className="estimate-cell estimate-cell--number" data-estimate-column="unit_price">
-        {ouvrageQuantity(item) > 0 ? formatCurrency(Math.round((sectionTotals?.totalHtCents ?? 0) / ouvrageQuantity(item)), estimateCurrency) : "—"}
+        {ouvrageQuantity(item) > 0 ? amount(Math.round((sectionTotals?.totalHtCents ?? 0) / ouvrageQuantity(item))) : "—"}
       </div> : <div />}
       <div
         data-estimate-column="total_price"
         className="estimate-section-total-cell estimate-section-total-cell--ht"
-        title={`TTC ${formatCurrency(sectionTotals?.totalTtcCents ?? 0, estimateCurrency)}`}
+        title={`TTC ${amount(sectionTotals?.totalTtcCents)}`}
       >
-        HT {formatCurrency(sectionTotals?.totalHtCents ?? 0, estimateCurrency)}
+        HT {amount(sectionTotals?.totalHtCents)}
       </div>
       <div className="estimate-cell estimate-cell--actions">
         <button
