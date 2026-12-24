@@ -4,6 +4,7 @@ import {
   drainEstimateEmailOutbox,
   type EmailOutboxDrainResult,
 } from "@/lib/email/estimate-email-outbox";
+import { emptyNoticeEmailDrain, type NoticeEmailDrain } from "@/lib/email/notice-email";
 import {
   drainProcurementStorageCleanupOutbox,
   type ProcurementStorageCleanupDrainResult,
@@ -34,7 +35,7 @@ export type DurableRecoveryResult = {
   failures: Array<{ workId: string; message: string }>;
   procurementStorageCleanup: ProcurementStorageCleanupDrainResult;
   emailOutbox: EmailOutboxDrainResult;
-  takeoffCompletionEmail: { claimed: number; failed: boolean };
+  takeoffCompletionEmail: NoticeEmailDrain;
   assemblyReviewEmail: AssemblyReviewEmailDrain;
 };
 
@@ -278,6 +279,8 @@ export async function recoverDurableWorkflows(
       dead: 0,
       blocked: 0,
       skipped: true,
+      configurationMissing: false,
+      givenUp: {},
       errors: [
         error instanceof Error
           ? error.message
@@ -310,24 +313,24 @@ export async function recoverDurableWorkflows(
   const { error: reconcileError } = await client.rpc("reconcile_takeoff_launch_requests", { p_limit: 20 });
   if (reconcileError) console.error("takeoff.launch_request.reconcile_failed");
 
-  const takeoffCompletionEmail = { claimed: 0, failed: false };
+  let takeoffCompletionEmail = emptyNoticeEmailDrain();
   try {
     const drainCompletionEmails = dependencies.drainCompletionEmails
       ?? (serviceRoleClient ? drainTakeoffCompletionEmails : null);
-    takeoffCompletionEmail.claimed = (await drainCompletionEmails?.()) ?? 0;
+    takeoffCompletionEmail = (await drainCompletionEmails?.()) ?? takeoffCompletionEmail;
   } catch {
-    takeoffCompletionEmail.failed = true;
+    takeoffCompletionEmail = { ...emptyNoticeEmailDrain(), failed: true };
     console.error("takeoff.completion_email.recovery_failed");
   }
 
   // The ouvrages that wait for a validation are told to those who may validate them. Best effort, as above.
-  let assemblyReviewEmail: AssemblyReviewEmailDrain = { queued: 0, claimed: 0, failed: false };
+  let assemblyReviewEmail: AssemblyReviewEmailDrain = { queued: 0, ...emptyNoticeEmailDrain() };
   try {
     const drainReviewEmails = dependencies.drainReviewEmails
       ?? (serviceRoleClient ? drainAssemblyReviewEmails : null);
     assemblyReviewEmail = (await drainReviewEmails?.()) ?? assemblyReviewEmail;
   } catch {
-    assemblyReviewEmail = { queued: 0, claimed: 0, failed: true };
+    assemblyReviewEmail = { queued: 0, ...emptyNoticeEmailDrain(), failed: true };
     console.error("assembly_review.email.recovery_failed");
   }
 

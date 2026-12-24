@@ -7,7 +7,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ALERT_EVENTS, ALERT_WORKFLOWS, alertIssues, alertTitle, alertTitles, alertVerdict, planAlert, supersededBy, type AlertInput } from "../../scripts/tester-army/nightly-alert";
+import { ALERT_EVENTS, ALERT_WORKFLOWS, alertIssues, alertTitle, alertTitles, alertVerdict, failureReasons, planAlert, supersededBy, type AlertInput } from "../../scripts/tester-army/nightly-alert";
 
 const root = process.cwd();
 const RUN = "https://github.com/example/repository/actions/runs/42";
@@ -128,7 +128,7 @@ describe("alert of a red TesterArmy campaign of main", () => {
   // pgTAP and the RLS matrix of a push to main run only in `rls-matrix` (the Army jobs delegate them), and its
   // schedule is the only run that measures the CI statement ceilings on main: a red one reaches the issue too.
   it("raises a red rls-matrix run of main, which names no journey, without claiming its evidence was lost", () => {
-    expect(ALERT_WORKFLOWS["E2E RLS Matrix"]).toEqual({ file: ".github/workflows/e2e-rls-matrix.yml", artifact: null });
+    expect(ALERT_WORKFLOWS["E2E RLS Matrix"]).toMatchObject({ file: ".github/workflows/e2e-rls-matrix.yml", artifact: null });
     const plan = planAlert(red({ workflow: "E2E RLS Matrix", event: "push", failedJobs: ["rls-matrix"], notPassed: null, journeys: false }));
     expect(plan).toMatchObject({ action: "create", title: "CI rouge sur main : E2E RLS Matrix" });
     if (plan.action !== "create") throw new Error("unreachable");
@@ -171,6 +171,59 @@ describe("alert of a red TesterArmy campaign of main", () => {
     expect(alertVerdict("TesterArmy Full", "schedule", "timed_out")).toBe("red");
   });
 
+  // The sweep runs several times a day and main can take many pushes while it is red: one issue per ongoing failure,
+  // and a comment only when something else fails.
+  it("tells a red sweep once, with its reasons, until another reason appears", () => {
+    const missing = "email-configuration-missing assembly-review";
+    const sweep = (reasons: string[] | null, overrides: Partial<AlertInput> = {}) => planAlert(red({ workflow: "Recover Durable Fallback",
+      event: "schedule", failedJobs: ["recover"], notPassed: [], journeys: false, reasons, ...overrides }));
+    const opened = sweep([missing]);
+    expect(opened).toMatchObject({ action: "create", title: "CI rouge sur main : Recover Durable Fallback" });
+    if (opened.action !== "create") throw new Error("unreachable");
+    expect(opened.body).toContain(`- \`${missing}\``);
+    expect(opened.body).toContain("`EMAIL_FROM`");
+    expect(opened.body).not.toContain("pgTAP");
+    expect(opened.body).not.toContain("à chaque run rouge");
+
+    const open = { openIssue: 412, told: opened.body };
+    expect(sweep([missing], open)).toEqual({ action: "none" });
+    const givenUp = sweep([missing, "email-given-up assembly-review IDEMPOTENCY_WINDOW_EXPIRED"], open);
+    expect(givenUp).toMatchObject({ action: "comment", issue: 412 });
+    if (givenUp.action !== "comment") throw new Error("unreachable");
+    expect(givenUp.body).toContain("IDEMPOTENCY_WINDOW_EXPIRED");
+    // A reason that cannot be read is told once as well, never taken for a known one.
+    const unread = sweep(null, open);
+    expect(unread).toMatchObject({ action: "comment", issue: 412 });
+    if (unread.action !== "comment") throw new Error("unreachable");
+    expect(sweep(null, { ...open, told: unread.body })).toEqual({ action: "none" });
+    expect(sweep(null, { conclusion: "success", openIssue: 412, failedJobs: [] })).toMatchObject({ action: "close", issue: 412 });
+  });
+
+  it("raises a red Quality Gate of a push once per failed job", () => {
+    const gate = (failedJobs: string[], overrides: Partial<AlertInput> = {}) => planAlert(red({ workflow: "Quality Gate", event: "push",
+      failedJobs, notPassed: [], journeys: false, ...overrides }));
+    const opened = gate(["Tests Node"]);
+    expect(opened).toMatchObject({ action: "create", title: "CI rouge sur main : Quality Gate" });
+    if (opened.action !== "create") throw new Error("unreachable");
+    expect(opened.body).not.toContain("pgTAP");
+    expect(opened.body).not.toContain("Motifs");
+    const open = { openIssue: 413, told: opened.body };
+    expect(gate(["Tests Node"], open)).toEqual({ action: "none" });
+    expect(gate(["Tests Node", "Statique"], open)).toMatchObject({ action: "comment", issue: 413 });
+    expect(gate(["Tests Node"], { conclusion: "cancelled" })).toEqual({ action: "none" });
+  });
+
+  it("copies only the fixed labels of a sweep into the public issue", () => {
+    const prefix = ALERT_WORKFLOWS["Recover Durable Fallback"].reasonPrefix!;
+    // The prefix is the one the check prints.
+    expect(fs.readFileSync(path.join(root, "scripts/check-durable-recovery.mjs"), "utf8")).toContain(`::error::${prefix}\${reason}`);
+    expect(failureReasons(["Process completed with exit code 1.", `${prefix}http-error`, `${prefix}http-error`,
+      `${prefix}email-given-up estimate ESTIMATE_EMAIL_RETRY_CAP, ESTIMATE_EMAIL_DELIVERY_UNKNOWN`,
+      `${prefix}someone@example.test`, `${prefix}http-error 8f400000-0000-4000-8000-000000000001`], prefix))
+      .toEqual(["email-given-up estimate ESTIMATE_EMAIL_RETRY_CAP, ESTIMATE_EMAIL_DELIVERY_UNKNOWN", "http-error"]);
+    expect(failureReasons(["Process completed with exit code 1."], prefix)).toBeNull();
+  });
+
   // Every rls-matrix push run completes on its own, in parallel with the others. Were their alerts queued in one
   // concurrency group, a newer pending alert would cancel an older pending one: a red could be lost.
   it("gives each rls-matrix alert its own concurrency group, and keeps one queue per Army campaign workflow", () => {
@@ -190,6 +243,9 @@ describe("alert of a red TesterArmy campaign of main", () => {
       expect(group(name, "pull_request", 3), name).toBe("ci-night-alert-3");
     }
     expect(group("E2E RLS Matrix", "pull_request", 5)).toBe("ci-night-alert-5");
+    // Quality Gate runs once per push too, in parallel; the sweeps run one at a time, so their alerts queue.
+    expect(group("Quality Gate", "push", 6)).not.toBe(group("Quality Gate", "push", 7));
+    expect(group("Recover Durable Fallback", "schedule", 8)).toBe(group("Recover Durable Fallback", "schedule", 9));
 
     // The review's scenario. A's alert runs, B (red, newest revision) completes, then C (green, older revision).
     // B's alert is never cancelled; C's alert, run in parallel, writes nothing, and B's red reaches the issue.
@@ -208,20 +264,22 @@ describe("alert of a red TesterArmy campaign of main", () => {
     const watched = /^ {4}workflows: \[(.+)\]$/mu.exec(workflow)?.[1].split(",").map((name) => name.trim().replace(/^"|"$/gu, ""));
     expect(watched?.sort()).toEqual(Object.keys(ALERT_WORKFLOWS).sort());
     expect(watched).toContain("E2E RLS Matrix");
-    for (const [name, { file, artifact }] of Object.entries(ALERT_WORKFLOWS)) {
+    for (const [name, { file, artifact, events }] of Object.entries(ALERT_WORKFLOWS)) {
       const watchedWorkflow = fs.readFileSync(path.join(root, file), "utf8");
       expect(watchedWorkflow, file).toMatch(new RegExp(`^name: ${name}$`, "mu"));
       if (artifact !== null) expect(watchedWorkflow, file).toContain(artifact);
       // Each event that writes is one the watched workflow runs its whole campaign for, and a push only on main.
-      for (const event of ALERT_EVENTS) expect(watchedWorkflow, `${file} ${event}`).toMatch(new RegExp(`^ {2}${event}:$`, "mu"));
-      expect(watchedWorkflow, file).toMatch(/^ {2}push:\n {4}branches: \[main\]\n/mu);
+      for (const event of ALERT_EVENTS) {
+        expect(new RegExp(`^ {2}${event}:$`, "mu").test(watchedWorkflow), `${file} ${event}`).toBe((events as string[]).includes(event));
+      }
+      if (events.includes("push")) expect(watchedWorkflow, file).toMatch(/^ {2}push:\n {4}branches: \["?main"?\]\n/mu);
     }
     // Only a campaign of main, or a replay someone asks for, reaches the issue tracker.
     expect(workflow).toContain(`if: github.event_name == 'workflow_dispatch' || ${
       ALERT_EVENTS.map((event) => `github.event.workflow_run.event == '${event}'`).join(" || ")}\n`);
     // The token that writes issues belongs to the one job that needs it.
     expect(workflow).toMatch(/^permissions:\n {2}contents: read\n/mu);
-    expect(workflow).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}actions: read\n {6}issues: write\n/mu);
+    expect(workflow).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}actions: read\n(?: {6}#.*\n)* {6}checks: read\n {6}issues: write\n/mu);
   });
 
   describe("main(), against a stand-in gh", () => {
@@ -269,7 +327,7 @@ process.stdout.write(outs[Math.min(seen, outs.length - 1)]);
     }
     const listed = (file: string, runs: ReturnType<typeof runOf>[]): Response =>
       ({ match: `api repos/${REPOSITORY}/actions/workflows/${file}/runs?branch=main&status=completed`, out: JSON.stringify({ workflow_runs: runs }) });
-    const jobs = (id: number, names: string[]): Response => ({ match: `api --paginate repos/${REPOSITORY}/actions/runs/${id}/jobs`, out: names.map((name) => `${name}\n`).join("") });
+    const jobs = (id: number, names: string[]): Response => ({ match: `api --paginate repos/${REPOSITORY}/actions/runs/${id}/jobs`, out: names.map((name, index) => `${id}${index} ${name}\n`).join("") });
     const issues = (open: { number: number; title: string }[]): Response =>
       ({ match: "issue list", out: JSON.stringify(open.map((issue) => ({ ...issue, author: bot }))) });
 
@@ -304,6 +362,27 @@ process.stdout.write(outs[Math.min(seen, outs.length - 1)]);
         issues([{ number: 301, title: alertTitle("E2E RLS Matrix") }])]);
       expect(stdout).toContain("résultat dépassé");
       expect(lines.some((line) => /^issue (comment|close) /u.test(line))).toBe(false);
+    });
+
+    it("reads the reasons of a red sweep, and stays silent once its open issue tells them", () => {
+      const sweep = runOf(55, "Recover Durable Fallback", "schedule", "failure", "b".repeat(40));
+      const reason = "email-given-up takeoff-completion DELIVERY_CONFIGURATION_UNAVAILABLE";
+      const responses = (open: { number: number; title: string }[], comments: { author: { login: string }; body: string }[] = []): Response[] => [
+        listed("recover-durable-fallback.yml", [sweep]), jobs(55, ["recover"]), issues(open),
+        { match: `api repos/${REPOSITORY}/check-runs/550/annotations`, out: JSON.stringify([
+          { annotation_level: "failure", message: "Process completed with exit code 1." },
+          { annotation_level: "failure", message: `Recovery failed: ${reason}` }]) },
+        { match: "issue view 412", out: JSON.stringify({ body: "Ouvert pour `http-error`.", comments }) }];
+      const created = alert(sweep, responses([])).calls.find((call) => call.line.startsWith("issue create"));
+      expect(created?.line).toContain("--title CI rouge sur main : Recover Durable Fallback");
+      expect(created?.body).toContain(`- \`${reason}\``);
+      expect(created?.body).toContain("Jobs en échec : `recover`");
+
+      const open = [{ number: 412, title: alertTitle("Recover Durable Fallback") }];
+      const wrote = (lines: string[]) => lines.filter((line) => /^issue (create|comment|close) /u.test(line));
+      expect(wrote(alert(sweep, responses(open, [{ author: { login: "github-actions" }, body: `- \`${reason}\`` }])).lines)).toEqual([]);
+      // Someone else's comment does not silence the alert.
+      expect(wrote(alert(sweep, responses(open, [{ author: { login: "someone" }, body: `- \`${reason}\`` }])).lines)).toHaveLength(1);
     });
 
     it("closes every open alert of the workflow on a green run, duplicates included", () => {

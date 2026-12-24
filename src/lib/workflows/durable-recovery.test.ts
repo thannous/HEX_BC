@@ -21,6 +21,8 @@ const EMAIL_OUTBOX_RESULT = {
   dead: 0,
   blocked: 0,
   skipped: false,
+  configurationMissing: false,
+  givenUp: {},
   errors: [],
 };
 
@@ -63,19 +65,23 @@ describe("durable workflow recovery", () => {
     expect(processLaunch).toHaveBeenCalledTimes(2);
   });
 
-  it("reports the e-mails of the ouvrages to validate, and keeps recovering the rest when their drain fails", async () => {
+  it("carries what each notice drain gave up, and keeps recovering the rest when one fails", async () => {
     const dependencies = { client: createClient([]), drainStorageCleanup: async () => STORAGE_CLEANUP_RESULT,
       drainEmailOutbox: async () => EMAIL_OUTBOX_RESULT };
-    expect((await recoverDurableWorkflows({
-      ...dependencies, drainReviewEmails: async () => ({ queued: 3, claimed: 2, failed: false }),
-    })).assemblyReviewEmail).toEqual({ queued: 3, claimed: 2, failed: false });
+    const takeoff = { claimed: 5, failed: false, configurationMissing: false, givenUp: { DELIVERY_CONFIGURATION_UNAVAILABLE: 5 } };
+    const review = { queued: 3, claimed: 2, failed: false, configurationMissing: true, givenUp: { IDEMPOTENCY_WINDOW_EXPIRED: 2 } };
+    expect(await recoverDurableWorkflows({
+      ...dependencies, drainCompletionEmails: async () => takeoff, drainReviewEmails: async () => review,
+    })).toMatchObject({ takeoffCompletionEmail: takeoff, assemblyReviewEmail: review });
 
-    const failed = await recoverDurableWorkflows({
-      ...dependencies, drainReviewEmails: async () => { throw new Error("unavailable"); },
-    });
-    expect(failed.assemblyReviewEmail).toEqual({ queued: 0, claimed: 0, failed: true });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const unavailable = async () => { throw new Error("unavailable"); };
+    const failed = await recoverDurableWorkflows({ ...dependencies, drainCompletionEmails: unavailable, drainReviewEmails: unavailable });
+    expect(failed.takeoffCompletionEmail).toEqual({ claimed: 0, failed: true, configurationMissing: false, givenUp: {} });
+    expect(failed.assemblyReviewEmail).toEqual({ queued: 0, claimed: 0, failed: true, configurationMissing: false, givenUp: {} });
     expect(failed.recoveredUnknownTakeoffJobs).toBe(1);
     expect(dependencies.client.rpc).toHaveBeenCalledWith("list_due_affaire_intake_workflows", expect.anything());
+    vi.mocked(console.error).mockRestore();
   });
 
   it("skips historic takeoff work and caps expensive intake work per run", async () => {

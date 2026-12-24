@@ -1,11 +1,12 @@
-// Tells someone when a TesterArmy campaign of main, or the rls-matrix run of main that carries its pgTAP and
-// RLS checks (scheduled, or following a push), is red, and when it is green again. Runs with plain Node (type stripping, no npm install): node builtins,
-// the runner's `gh` and erasable TypeScript syntax. Contract: docs/testing/tester-army-ci.md,
-// section "Alerte des campagnes de main".
+// Tells someone when a TesterArmy campaign of main, the rls-matrix run of main that carries its pgTAP and
+// RLS checks, the Quality Gate of a push or the production recovery sweep is red, and when it is green again.
+// Runs with plain Node (type stripping, no npm install): node builtins,
+// the runner's `gh` and erasable TypeScript syntax. Contract: src/test/army-nightly-alert.test.ts.
 //
 // One issue per watched workflow, found by its exact title among the open issues this alert
 // opened: a red campaign opens it, or adds a comment when it is already open; the first green
-// campaign closes it. A campaign that did not conclude (cancelled, skipped) changes nothing, nor
+// campaign closes it. Quality Gate and the sweep run often: while their issue is open, only a failure it does not
+// tell yet adds a comment. A campaign that did not conclude (cancelled, skipped) changes nothing, nor
 // does one that finishes after another gave its verdict on a later revision of main. A cancelled
 // rls-matrix push run is red: the database checks its Army jobs delegated to it never ran.
 // The issue names the run, its failed jobs and every journey that did not pass, read from the
@@ -17,19 +18,45 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+type WatchedWorkflow = {
+  file: string;
+  /** The artifact of its aggregate job; null for a workflow that runs no journey. */
+  artifact: string | null;
+  /** The events that run it on main, among ALERT_EVENTS. */
+  events: ("schedule" | "push")[];
+  /** What a red run means, for a workflow that names no journey. */
+  meaning?: string;
+  /** While its issue is open, a red run comments only on a failure the issue does not tell yet. */
+  tellsOnce?: boolean;
+  /** Its job prints why it fails, as error annotations that start with this text (scripts/check-durable-recovery.mjs). */
+  reasonPrefix?: string;
+};
+
 /**
- * The runs watched, by workflow name: their file and the artifact of their aggregate job, null for a workflow that
- * runs no journey. E2E RLS Matrix runs pgTAP and the RLS matrix that the Army jobs of a push to main delegate to it
+ * The runs watched, by workflow name. E2E RLS Matrix runs pgTAP and the RLS matrix that the Army jobs of a push to main delegate to it
  * (scripts/tester-army/database-checks.ts), and its schedule alone measures the CI statement ceilings on main.
+ * Quality Gate runs on a push the whole Vitest suite a pull request only samples. The recovery sweep is the only
+ * scheduler of the production's e-mails and interrupted tasks: what it gives up is told nowhere else.
  */
-export const ALERT_WORKFLOWS: Record<string, { file: string; artifact: string | null }> = {
-  "TesterArmy Full": { file: ".github/workflows/e2e-army-full.yml", artifact: "army-full-evidence" },
-  "TesterArmy calc-v3": { file: ".github/workflows/e2e-army-calc-v3.yml", artifact: "army-calc-v3-evidence" },
-  "E2E RLS Matrix": { file: ".github/workflows/e2e-rls-matrix.yml", artifact: null },
+export const ALERT_WORKFLOWS: Record<string, WatchedWorkflow> = {
+  "TesterArmy Full": { file: ".github/workflows/e2e-army-full.yml", artifact: "army-full-evidence", events: ["schedule", "push"] },
+  "TesterArmy calc-v3": { file: ".github/workflows/e2e-army-calc-v3.yml", artifact: "army-calc-v3-evidence", events: ["schedule", "push"] },
+  "E2E RLS Matrix": { file: ".github/workflows/e2e-rls-matrix.yml", artifact: null, events: ["schedule", "push"],
+    meaning: "Ce workflow ne lance aucun parcours : il exécute pgTAP, les plafonds de requêtes et la matrice RLS de cette révision. L'étape en échec et son rapport sont dans le journal du run." },
+  "Quality Gate": { file: ".github/workflows/quality-gate.yml", artifact: null, events: ["push"], tellsOnce: true,
+    meaning: "Ce workflow exécute sur main les contrôles statiques, TypeScript, tous les tests unitaires et le build ; une PR n'en lance qu'une partie. Tant qu'il est rouge, une autre PR peut échouer pour une raison qui n'est pas la sienne." },
+  "Recover Durable Fallback": { file: ".github/workflows/recover-durable-fallback.yml", artifact: null, events: ["schedule"], tellsOnce: true,
+    reasonPrefix: "Recovery failed: ",
+    meaning: [
+      "Ce passage envoie les e-mails en attente de la production et reprend les tâches interrompues.",
+      "",
+      "- `email-configuration-missing` : des e-mails de ce type attendent et le déploiement ne peut pas les écrire. Vérifier `EMAIL_FROM`, `RESEND_API_KEY`, `MERGEONE_TAKEOFF_EMAIL_ORIGIN`, et `EMAIL_REDIRECT_TO` ou `EMAIL_DELIVERY_MODE`.",
+      "- `email-given-up` : des e-mails de ce type sont abandonnés, avec le code de la cause. Ils ne seront pas renvoyés, même quand ce ticket se ferme.",
+    ].join("\n") },
 };
 /**
- * The events whose run of a watched workflow is a campaign of main: the schedule, and a push,
- * which those workflows only accept on main. Each runs the whole unfiltered campaign.
+ * The events whose run of a watched workflow speaks for main: the schedule, and a push,
+ * which those workflows only accept on main. Each runs the whole unfiltered workflow.
  */
 export const ALERT_EVENTS = ["schedule", "push"];
 
@@ -48,8 +75,12 @@ export type AlertInput = {
   notPassed: string[] | null;
   /** False for a workflow that runs no journey (E2E RLS Matrix): its failed jobs say everything. */
   journeys?: boolean;
+  /** Why the run failed, as its job says it; null when it could not be read. For a workflow that gives reasons only. */
+  reasons?: string[] | null;
   /** The open issue of this workflow, if any. */
   openIssue: number | null;
+  /** What that issue already tells: its text and the comments of this alert. */
+  told?: string;
 };
 export type AlertPlan =
   | { action: "none" }
@@ -59,6 +90,10 @@ export type AlertPlan =
 
 const RED = new Set(["failure", "timed_out", "startup_failure"]);
 const LISTED = 100;
+const REASON_UNREAD = "Le motif n'a pas pu être lu : voir le run.";
+const NO_FAILED_JOB = "Aucun job en échec n'a pu être listé : voir le run.";
+/** A code span: what it holds can neither mention a user nor format the issue. */
+const code = (text: string) => `\`${text.replaceAll("`", "'")}\``;
 /** The workflow that runs pgTAP and the RLS matrix the Army jobs of a push to main delegate (scripts/tester-army/database-checks.ts). */
 const DELEGATED_CHECKS = "E2E RLS Matrix";
 const delegationCancelled = (workflow: string, event: string, conclusion: string) =>
@@ -93,13 +128,20 @@ export function planAlert(input: AlertInput): AlertPlan {
   }
   if (verdict !== "red") return { action: "none" };
   const cancelled = delegationCancelled(input.workflow, input.event ?? "", input.conclusion);
+  const watched = ALERT_WORKFLOWS[input.workflow];
+  const jobs = input.failedJobs.map(code);
+  const reasons = input.reasons === undefined ? [] : input.reasons?.length ? input.reasons.map(code) : [REASON_UNREAD];
+  // What fails: the reasons when the workflow gives them, else its failed jobs. An issue that tells it all is enough.
+  const facts = reasons.length ? reasons : jobs.length ? jobs : [NO_FAILED_JOB];
+  if (watched?.tellsOnce && input.openIssue !== null && facts.every((fact) => input.told?.includes(fact))) return { action: "none" };
   const lines = [`**${input.workflow}** est rouge sur ${revision} (${day}).`, "", `Run : ${input.runUrl}`, "",
     ...(cancelled ? ["Ce run de push a été annulé : pgTAP, les plafonds de requêtes et la matrice RLS de cette révision n'ont pas tous été exécutés, alors que les jobs Army de ce push les lui ont délégués. Relancer le run, ou attendre le run d'un push plus récent.", ""] : []),
     input.failedJobs.length
-      ? `Jobs ${cancelled ? "annulés ou en échec" : "en échec"} : ${input.failedJobs.map((job) => `\`${job.replaceAll("`", "'")}\``).join(", ")}`
-      : "Aucun job en échec n'a pu être listé : voir le run."];
+      ? `Jobs ${cancelled ? "annulés ou en échec" : "en échec"} : ${jobs.join(", ")}`
+      : NO_FAILED_JOB,
+    ...(reasons.length ? ["", "Motifs :", "", ...reasons.map((reason) => `- ${reason}`)] : [])];
   if (input.journeys === false) {
-    lines.push("", "Ce workflow ne lance aucun parcours : il exécute pgTAP, les plafonds de requêtes et la matrice RLS de cette révision. L'étape en échec et son rapport sont dans le journal du run.");
+    if (watched?.meaning) lines.push("", watched.meaning);
   } else if (input.notPassed === null) {
     lines.push("", "Les parcours non passés n'ont pas pu être lus (preuves agrégées absentes ou illisibles) : voir le résumé du run.");
   } else if (input.notPassed.length === 0) {
@@ -110,7 +152,8 @@ export function planAlert(input: AlertInput): AlertPlan {
       ...input.notPassed.slice(0, LISTED).map((journey) => `- \`${journey.replaceAll("`", "'").replace(/\s+/gu, " ").slice(0, 300)}\``));
     if (input.notPassed.length > LISTED) lines.push("", `… et ${input.notPassed.length - LISTED} autres, dans le résumé du run.`);
   }
-  lines.push("", `Ce ticket reçoit un commentaire à chaque ${runs} de main (${input.journeys === false ? "planifié" : "planifiée"} ou après un push) et se ferme seul ${green}.`, "");
+  if (watched?.tellsOnce) lines.push("", "Ce ticket ne reçoit un commentaire que si un autre échec s'ajoute, et se ferme seul au premier run vert.", "");
+  else lines.push("", `Ce ticket reçoit un commentaire à chaque ${runs} de main (${input.journeys === false ? "planifié" : "planifiée"} ou après un push) et se ferme seul ${green}.`, "");
   const body = lines.join("\n");
   return input.openIssue === null ? { action: "create", title: alertTitle(input.workflow), body } : { action: "comment", issue: input.openIssue, body };
 }
@@ -148,6 +191,33 @@ function readNotPassed(repository: string, runId: string, artifact: string): str
   }
 }
 
+/** The reasons a run's failed jobs printed as error annotations; null when none can be read. */
+function readReasons(repository: string, jobIds: string[], prefix: string): string[] | null {
+  try {
+    const messages = jobIds.flatMap((id) => (JSON.parse(gh(["api", `repos/${repository}/check-runs/${id}/annotations`])) as
+      { annotation_level: string; message: string }[]).filter((entry) => entry.annotation_level === "failure").map((entry) => entry.message));
+    return failureReasons(messages, prefix);
+  } catch {
+    return null;
+  }
+}
+
+/** Only the fixed labels the job prints: this goes to a public issue, so anything else is left in the run. */
+export function failureReasons(messages: string[], prefix: string): string[] | null {
+  const reasons = messages.filter((message) => message.startsWith(prefix)).map((message) => message.slice(prefix.length))
+    .filter((reason) => /^[a-z-]+(?: [a-z-]+(?: [A-Z_]+(?:, [A-Z_]+)*)?)?$/u.test(reason));
+  return reasons.length ? [...new Set(reasons)].sort() : null;
+}
+
+const ALERT_AUTHORS = ["app/github-actions", "github-actions", "github-actions[bot]"];
+
+/** What the open issue tells: its text and this alert's own comments, since anyone may comment on a public repository. */
+function readTold(repository: string, issue: number): string {
+  const { body, comments } = JSON.parse(gh(["issue", "view", String(issue), "--repo", repository, "--json", "body,comments"])) as
+    { body: string; comments: { author?: { login?: string }; body: string }[] };
+  return [body, ...comments.filter((comment) => ALERT_AUTHORS.includes(comment.author?.login ?? "")).map((comment) => comment.body)].join("\n");
+}
+
 export type Campaign = { id: number; head_sha: string; html_url: string };
 
 /**
@@ -170,7 +240,7 @@ export function supersededBy(run: { id: number; head_sha: string }, concluded: C
 /** The open alert issues of a workflow: one of its exact titles, opened by this workflow's token and by nobody else. */
 export function alertIssues(issues: { number: number; title: string; author?: { login?: string; is_bot?: boolean } }[], titles: string[]): number[] {
   return issues.filter((issue) => titles.includes(issue.title) && issue.author?.is_bot === true &&
-    ["app/github-actions", "github-actions", "github-actions[bot]"].includes(issue.author.login ?? ""))
+    ALERT_AUTHORS.includes(issue.author.login ?? ""))
     .map((issue) => issue.number).sort((a, b) => a - b);
 }
 
@@ -209,16 +279,19 @@ function main() {
   const simulated = process.env.ALERT_WRITE !== "true" ? "simulation, rien n'est écrit"
     : !ALERT_EVENTS.includes(run.event) ? `simulation : run « ${run.event} », seule une campagne de main (planifiée ou après un push) écrit` : null;
   // A job stopped by its time limit concludes "cancelled": in a red run it is named too.
-  const failedJobs = verdict === "red"
+  const failed = verdict === "red"
     ? gh(["api", "--paginate", `repos/${repository}/actions/runs/${runId}/jobs?per_page=100`, "--jq",
-      '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | .name']).split("\n").filter(Boolean)
+      '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | "\\(.id) \\(.name)"']).split("\n").filter(Boolean)
+      .map((line) => ({ id: line.slice(0, line.indexOf(" ")), name: line.slice(line.indexOf(" ") + 1) }))
     : [];
   // One search on the workflow's name, which every title of its alert ends with; the exact titles decide.
   const open = alertIssues(JSON.parse(gh(["issue", "list", "--repo", repository, "--state", "open", "--search", `in:title "${run.name}"`,
     "--json", "number,title,author", "--limit", "50"])), alertTitles(run.name));
   const plan = planAlert({ workflow: run.name, event: run.event, conclusion, runUrl: run.html_url, revision: run.head_sha, date: run.run_started_at,
-    failedJobs, notPassed: verdict === "red" && watched.artifact !== null ? readNotPassed(repository, runId, watched.artifact) : [],
-    journeys: watched.artifact !== null, openIssue: open[0] ?? null });
+    failedJobs: failed.map((job) => job.name), notPassed: verdict === "red" && watched.artifact !== null ? readNotPassed(repository, runId, watched.artifact) : [],
+    journeys: watched.artifact !== null,
+    ...(verdict === "red" && watched.reasonPrefix ? { reasons: readReasons(repository, failed.map((job) => job.id), watched.reasonPrefix) } : {}),
+    openIssue: open[0] ?? null, ...(verdict === "red" && watched.tellsOnce && open.length ? { told: readTold(repository, open[0]) } : {}) });
 
   const report = [`### Alerte ${run.name}`, "", `Run ${run.html_url} : ${conclusion || "sans conclusion"}. Décision : ${plan.action}${simulated ? ` (${simulated})` : ""}.`, "",
     ...("body" in plan ? ["title" in plan ? `Titre : ${plan.title}` : `Ticket : #${plan.issue}`, "", plan.body] : [])].join("\n");

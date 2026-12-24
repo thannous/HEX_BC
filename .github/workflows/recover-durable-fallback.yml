@@ -1,4 +1,8 @@
 # Planificateur unique de la reprise durable : GET /api/internal/workflows/recover.
+# Le cron demande un passage toutes les 5 minutes, mais GitHub en saute la plupart :
+# sur 30 jours (decembre 2026), 86 passages pour 8 640 demandes, un toutes les 7,6 h
+# en mediane, 26 h au plus. Un e-mail ou une tache a reprendre attend donc des heures.
+# Un passage rouge ouvre le ticket « CI rouge sur main » (ci-night-alert.yml).
 # Le cron a ete retire de vercel.json car le plan Vercel de l'equipe est Hobby,
 # qui n'autorise qu'une execution quotidienne : Vercel refusait alors de creer
 # le moindre deploiement (production figee du 09/08 au 19/08/2026).
@@ -35,7 +39,8 @@ jobs:
           node-version-file: .nvmrc
 
       # HTTP 200 alone is insufficient. Emit counters only, never the response body.
-      # Individual failures warn; unavailable drains and exhausted retries fail.
+      # Individual failures warn; unavailable drains, exhausted retries, an e-mail given up
+      # and a missing e-mail configuration fail, one reason per line.
       # Contract: supabase/README.md, section "Reprise des tâches et emails".
       - name: Recover and check durable workflows
         env:
