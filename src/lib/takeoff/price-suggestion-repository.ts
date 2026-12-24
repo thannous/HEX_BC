@@ -198,7 +198,8 @@ export async function reviewPendingTakeoffPriceSuggestion(input: PriceSuggestion
     .eq("id", input.suggestionId)
     .eq("status", "pending")
     .select(TAKEOFF_PRICE_SUGGESTIONS_SELECT)
-    .single();
+    // No row when someone else has just decided: the caller answers that as a conflict.
+    .maybeSingle();
 }
 
 export function parsePriceSuggestionServerResponse<T>(

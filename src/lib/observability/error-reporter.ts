@@ -1,40 +1,26 @@
+import {
+  collectorRequest,
+  ERROR_REPORTER_LOG_PREFIX,
+  publicErrorReportingDsn,
+  type ReportedErrorEvent,
+} from "@/lib/observability/collector";
+import { deliveredEvent, type ReportContext } from "@/lib/observability/delivered-event";
 import { safeCause } from "@/lib/observability/error-details";
 import { redactText, redactValue } from "@/lib/observability/redaction";
 
-export const ERROR_REPORTER_LOG_PREFIX = "[error-reporter]";
-const ERROR_REPORT_TIMEOUT_MS = 2_000;
+export { ERROR_REPORTER_LOG_PREFIX };
 
-export type ReportedErrorEvent = {
-  source: string;
-  name: string;
-  message: string;
-  stack?: string;
-  digest?: string;
-  /** The codes or names of the error and its causes: « TypeError > ENOTFOUND ». */
-  cause?: string;
-  context?: Record<string, unknown>;
-  timestamp: string;
-};
+const ERROR_REPORT_TIMEOUT_MS = 2_000;
 
 export type ReportErrorInput = {
   error: unknown;
   source: string;
-  context?: Record<string, unknown>;
+  context?: ReportContext;
 };
 
-function readEnv(name: string): string | undefined {
-  if (typeof process === "undefined") return undefined;
-  return process.env[name];
-}
-
+/** Read when the server runs. The public one also counts here, so that the server reports whenever the browser does. */
 export function getErrorReportingDsn(): string | null {
-  const value =
-    readEnv("ERROR_REPORTING_DSN")?.trim() ||
-    readEnv("SENTRY_DSN")?.trim() ||
-    readEnv("NEXT_PUBLIC_ERROR_REPORTING_DSN")?.trim() ||
-    readEnv("NEXT_PUBLIC_SENTRY_DSN")?.trim() ||
-    "";
-  return value || null;
+  return process.env.ERROR_REPORTING_DSN?.trim() || process.env.SENTRY_DSN?.trim() || publicErrorReportingDsn() || null;
 }
 
 /** A PostgREST error, as supabase-js gives it to the caller. */
@@ -65,13 +51,22 @@ function framesOf({ message, stack }: Error): string[] {
   return stack.slice(start < 0 ? 0 : start + message.length).split("\n").filter((line) => /^\s*at |^\S*@/.test(line));
 }
 
+/** A page that throws a database error as it came reaches us as an Error whose message is that object, in JSON (Next). */
+function thrownObject(error: unknown): unknown {
+  if (!(error instanceof Error) || !/^\{"/.test(error.message)) return null;
+  try { return JSON.parse(error.message); } catch { return null; }
+}
+
+/** The message of an error that may quote a row or a request, rewritten here; null for any other. */
+const rewrittenMessage = (error: unknown) => databaseErrorMessage(error) ?? databaseErrorMessage(thrownObject(error)) ?? (isJsonSyntaxError(error) ? "Invalid JSON" : null);
+
 export function normalizeReportedError(error: unknown): {
   name: string;
   message: string;
   stack?: string;
   digest?: string;
 } {
-  const safeMessage = databaseErrorMessage(error) ?? (isJsonSyntaxError(error) ? "Invalid JSON" : null);
+  const safeMessage = rewrittenMessage(error);
   if (error instanceof Error) {
     const stack = safeMessage === null ? error.stack : framesOf(error).join("\n");
     const digest =
@@ -106,7 +101,8 @@ function sanitizedForLog(error: unknown) {
 
 /**
  * A provider error, a stack or a context may quote a key, an Authorization header (personal API keys, « Accès IA ») or
- * the address of a page. Every event is redacted before it is logged or delivered.
+ * the address of a page. This is the event the server's log may hold; what a collector receives says less
+ * (delivered-event.ts).
  */
 function buildEvent(input: ReportErrorInput): ReportedErrorEvent {
   const cause = safeCause(input.error);
@@ -119,51 +115,19 @@ function buildEvent(input: ReportErrorInput): ReportedErrorEvent {
   };
 }
 
-function parseSentryDsn(dsn: string) {
-  try {
-    const url = new URL(dsn);
-    const publicKey = url.username;
-    const projectId = url.pathname.replace(/^\/+/, "").split("/")[0];
-    if (!publicKey || !projectId || !/^\d+$/.test(projectId)) return null;
-    return {
-      storeUrl: `${url.protocol}//${url.host}/api/${projectId}/store/`,
-      publicKey,
-    };
-  } catch {
-    return null;
-  }
-}
-
 async function deliverErrorEvent(dsn: string, event: ReportedErrorEvent) {
-  const sentry = parseSentryDsn(dsn);
+  const { url, body, sentryAuth } = collectorRequest(dsn, event);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (sentry) {
-    headers["X-Sentry-Auth"] = `Sentry sentry_version=7, sentry_client=hex-bc-error-reporter/1.0, sentry_key=${sentry.publicKey}`;
+  if (sentryAuth) {
+    headers["X-Sentry-Auth"] = `Sentry ${Object.entries(sentryAuth).map(([name, value]) => `${name}=${value}`).join(", ")}`;
   }
-  const body = sentry ? {
-    message: event.message,
-    level: "error",
-    logger: event.source,
-    timestamp: event.timestamp,
-    extra: { ...event.context, ...(event.cause ? { error_cause: event.cause } : {}) },
-    exception: {
-      values: [{
-        type: event.name,
-        value: event.message,
-        stacktrace: event.stack
-          ? { frames: [{ filename: event.source, context_line: event.stack }] }
-          : undefined,
-      }],
-    },
-    tags: event.digest ? { digest: event.digest } : undefined,
-  } : event;
   let response: Response | undefined;
   try {
-    response = await fetch(sentry?.storeUrl ?? dsn, {
-      method: "POST", headers, body: JSON.stringify(body), referrerPolicy: "no-referrer", signal: AbortSignal.timeout(ERROR_REPORT_TIMEOUT_MS),
+    response = await fetch(url, {
+      method: "POST", headers, body, referrerPolicy: "no-referrer", signal: AbortSignal.timeout(ERROR_REPORT_TIMEOUT_MS),
     });
     if (!response.ok) {
-      throw new Error(`${sentry ? "Sentry store" : "Error reporting endpoint"} rejected the event (${response.status}).`);
+      throw new Error(`${sentryAuth ? "Sentry store" : "Error reporting endpoint"} rejected the event (${response.status}).`);
     }
   } finally {
     // The collector response is unused. Releasing its body also closes an
@@ -181,7 +145,10 @@ export async function reportErrorAndWait(input: ReportErrorInput): Promise<void>
   }
 
   try {
-    await deliverErrorEvent(dsn, event);
+    const delivered = deliveredEvent(event, input.error, input.error instanceof Error ? framesOf(input.error) : [], rewrittenMessage(input.error));
+    // The message is only whole here. The time is the same in both.
+    if (delivered.message !== event.message) console.error(ERROR_REPORTER_LOG_PREFIX, "message withheld from the report", event);
+    await deliverErrorEvent(dsn, delivered);
   } catch (deliveryError) {
     console.error(ERROR_REPORTER_LOG_PREFIX, "delivery failed", deliveryError, event);
   }
@@ -189,7 +156,7 @@ export async function reportErrorAndWait(input: ReportErrorInput): Promise<void>
 
 /** Lets a report finish after the answer: a hosted function may otherwise stop as soon as it has answered. */
 export function keepAlive(task: Promise<unknown>): void {
-  // What `after` relies on (next/server); this module is also in the browser, where `after` cannot be imported.
+  // What `after` relies on (next/server); this module also runs outside Next (the local workers).
   const platform = (globalThis as { [key: symbol]: { get?: () => { waitUntil?: (task: Promise<unknown>) => void } | undefined } | undefined })[
     Symbol.for("@next/request-context")];
   platform?.get?.()?.waitUntil?.(task);

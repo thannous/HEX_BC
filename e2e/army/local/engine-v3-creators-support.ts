@@ -270,6 +270,12 @@ export function seedLegacyAffaire(army: ArmyState, owner: V3Owner, projectName: 
   return seedVersion(1, army, owner, randomUUID(), projectName, `${army.runPrefix} ancre historique`, version);
 }
 
+/** An empty engine 3 version in an affaire already seeded. */
+export async function seedVersionInAffaire(army: ArmyState, owner: V3Owner, projectId: string, title: string,
+  version: Record<string, unknown> = {}) {
+  return (await seedVersion(3, army, owner, projectId, null, title, version)).versionId;
+}
+
 export async function seedLegacyVersionInAffaire(army: ArmyState, owner: V3Owner, projectId: string, title: string,
   version: Record<string, unknown> = {}) {
   return (await seedVersion(1, army, owner, projectId, null, title, version)).versionId;
