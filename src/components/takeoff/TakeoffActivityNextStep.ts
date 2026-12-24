@@ -14,6 +14,10 @@ export type TakeoffNextStepAction =
   | { kind: "launch"; label: string }
   | { kind: "href"; label: string; href: string };
 
+function preparationLink(href?: string): TakeoffNextStepAction | null {
+  return href ? { kind: "href", label: "Paramètres du métré", href } : null;
+}
+
 /** The one thing the métreur should do now on the affaire's métrés page. */
 export type TakeoffNextStep = {
   title: string;
@@ -45,6 +49,7 @@ export function resolveTakeoffNextStep({
   latestJob,
   latestJobContext,
   canLaunch,
+  optionsHref,
   firstUsablePlanSetName,
   planSetCount,
 }: {
@@ -53,20 +58,21 @@ export function resolveTakeoffNextStep({
   latestJobContext: TakeoffLatestJobContext | null;
   /** The preparation dialog is available on this page. */
   canLaunch: boolean;
+  optionsHref?: string;
   firstUsablePlanSetName: string | null;
   planSetCount: number;
 }): TakeoffNextStep {
   const plansHref = `/dashboard/affaires/${projectId}/plans`;
   const launchAgain: TakeoffNextStepAction | null = canLaunch
     ? { kind: "launch", label: "Préparer un nouveau métré" }
-    : null;
+    : preparationLink(optionsHref);
 
   if (!latestJob) {
     if (firstUsablePlanSetName) {
       return {
         title: "Préparer le premier métré",
         description: `Confirmez le périmètre : l’IA lit ensuite « ${firstUsablePlanSetName} » et propose les quantités.`,
-        action: canLaunch ? { kind: "launch", label: "Préparer le métré" } : null,
+        action: canLaunch ? { kind: "launch", label: "Préparer le métré" } : preparationLink(optionsHref),
       };
     }
     if (planSetCount > 0) {
@@ -149,13 +155,15 @@ export function resolveTakeoffRequestStep({
   projectId,
   request,
   canLaunch,
+  optionsHref,
 }: {
   projectId: string;
   request: TakeoffRequestActivity | null;
   canLaunch: boolean;
+  optionsHref?: string;
 }): TakeoffNextStep | null {
   if (!request) return null;
-  const launchAgain: TakeoffNextStepAction | null = canLaunch ? { kind: "launch", label: "Préparer un nouveau métré" } : null;
+  const launchAgain: TakeoffNextStepAction | null = canLaunch ? { kind: "launch", label: "Préparer un nouveau métré" } : preparationLink(optionsHref);
   // A launch canceled before it started: the takeoff's options launch again. One set aside by a relaunch has no step.
   if (request.state === "superseded") {
     return isTakeoffLaunchRequestCanceled(request.state, request.reason?.code)

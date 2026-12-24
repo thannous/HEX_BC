@@ -628,6 +628,9 @@ export function TakeoffPreparationPage({
             Gérer les plans du dossier <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
+        {planChoice && !planChoice.relaunch && <p className="text-sm text-muted-foreground">
+          Ce choix vaut pour ce lancement. Après un rechargement, sélectionnez à nouveau les plans à lire.
+        </p>}
         {plansNotices}
         {/* While a launch saves and seals the preparation, nothing here may change the sources it confirms. */}
         {edits(<PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />)}

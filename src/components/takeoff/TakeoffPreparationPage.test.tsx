@@ -1616,6 +1616,15 @@ describe("TakeoffPreparationPanel as a page, for a relaunch", () => {
     readThrough: {}, stops: {}, unavailable: {}, withoutCopy: [],
   };
 
+  it("explains the temporary choice of plans for a first launch", async () => {
+    availableSources = [SOURCE, SECOND_PLAN];
+    stored = buildDeducedTakeoffPreparation({ sources: availableSources, planSetId: PLAN_SET_ID });
+    render(<TakeoffPreparationPanel {...props} planChoice="required" onLaunch={vi.fn()} />);
+    await steps();
+    await userEvent.setup().click(step("Plans et périmètre"));
+    expect(screen.getByText(/Après un rechargement, sélectionnez à nouveau les plans à lire/)).toBeVisible();
+  });
+
   it("remembers a temporary choice only in the same open affaire, revision and reading", async () => {
     availableSources = [SOURCE, SECOND_PLAN];
     stored = buildDeducedTakeoffPreparation({ sources: availableSources, planSetId: PLAN_SET_ID });

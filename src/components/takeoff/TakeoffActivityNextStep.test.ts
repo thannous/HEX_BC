@@ -168,3 +168,14 @@ describe("resolveTakeoffRequestStep", () => {
     expect(requestStep(null)).toBeNull();
   });
 });
+
+it("links to the permitted options page when the launch dialog is absent", () => {
+  const base = { projectId: "project-1", latestJob: null, latestJobContext: null, firstUsablePlanSetName: "Plans", planSetCount: 1, canLaunch: false };
+  expect(resolveTakeoffNextStep(base).action).toBeNull();
+  const options = { ...base, optionsHref: "/settings" };
+  const action = { kind: "href", label: "Paramètres du métré", href: "/settings" };
+  expect(resolveTakeoffNextStep(options).action).toEqual(action);
+  const stopped = job({ resume: { action: "new_analysis", reason: "analysis_closed", availableAt: null } });
+  expect(resolveTakeoffNextStep({ ...options, latestJob: stopped }).action).toEqual(action);
+  expect(resolveTakeoffNextStep({ ...options, latestJob: job({}) }).action).toBeNull();
+});
