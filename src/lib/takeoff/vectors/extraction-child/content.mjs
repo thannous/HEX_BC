@@ -30,6 +30,8 @@ for (const char of "0123456789") NUMERAL[char.charCodeAt(0)] = 0;
 for (const [char, mark] of [[".", 1], ["+", SIGN], ["-", SIGN]]) NUMERAL[char.charCodeAt(0)] = mark;
 /** The operators that change nothing the scan follows: d0 d1 i j M ri sh MP DP. */
 const NEUTRAL = new Set([0x3064, 0x3164, 0x69, 0x6a, 0x4d, 0x6972, 0x6873, 0x504d, 0x5044]);
+/** The colour of a text whose own is in a form kept as it is, without its marks. */
+const UNKNOWN_INK = { hex: undefined };
 const FLUSH = Buffer.from("/M BMC EMC\n"), NEWLINE = Buffer.from("\n");
 /** The empty mark written in the text kept where its colour changes: pdf.js returns it among the texts, but never their colour. */
 export const INK_MARK = "Ink";
@@ -163,7 +165,9 @@ export class ContentScanner {
       form.group = { isolated: transparency && this.file.get(group, "I") === true, knockout: transparency && this.file.get(group, "K") === true,
         needsIsolation: level.isolates, hasSoftMask: level.masks, isGray: transparency && this.components(group.get("CS"), resources) === 1 };
     }
-    // A form without resources of its own takes those of where it is drawn: its content is left as it is.
+    // A form without resources of its own takes those of where it is drawn: its content is left as it is, and the colours it
+    // sets for its texts are not marked there.
+    form.unmarked = level.inked && !(own instanceof Map);
     if (level.showsText && own instanceof Map && !known.length) this.textForms.push({ number: stream.num, dict: stream.dict, content: level.text });
     known.push(form);
     return form;
@@ -253,7 +257,7 @@ export class ContentScanner {
     let points = 0, moved = false, closedMove = false, clipping = false, currentIsStart = false;
     const saved = [], opened = [];
     // Text kept: the shows seen, and where the kept bytes stood at each q.
-    let shows = 0, flush = false, ink = null;
+    let shows = 0, flush = false, ink = null, inked = false;
     const savedText = [];
 
     const paint = (kind, item) => {
@@ -273,10 +277,10 @@ export class ContentScanner {
     const set = (values) => { state = { ...state, ...values, index: -1 }; };
     const keep = (from) => { kept.add(bytes, from, pos); };
     /** The colour of the text shown next. In a form, null is the colour it is drawn under, marked where it is drawn. */
-    const markInk = () => {
-      const next = state.fillColor;
+    const markInk = (next) => {
       if (next === ink || (next?.hex && next.hex === ink?.hex)) return;
       ink = next;
+      inked = true;
       let at = this.inks.indexOf(ink);
       if (at < 0) {
         at = this.inks.push(ink) - 1;
@@ -285,8 +289,8 @@ export class ContentScanner {
       const mark = Buffer.from(`/${INK_MARK}${at} BMC EMC\n`);
       kept.add(mark, 0, mark.length - 1);
     };
-    const show = (from) => {
-      markInk();
+    const show = (from, own = state.fillColor) => {
+      markInk(own);
       if (flush) { kept.add(FLUSH, 0, FLUSH.length - 1); flush = false; }
       keep(from);
       shows++;
@@ -494,7 +498,7 @@ export class ContentScanner {
             masks ||= object.form.masks;
             inherits ||= object.form.inherits;
             for (const key of Object.keys(counts)) counts[key] += object.form.counts[key];
-            if (object.form.showsText) { flush = false; show(start); ink = undefined; }
+            if (object.form.showsText) { flush = false; show(start, object.form.unmarked ? UNKNOWN_INK : undefined); ink = undefined; }
             if (object.item < 0) object.item = items.push(object.form) - 1;
             paint(FORM, object.item);
           } else {
@@ -523,7 +527,7 @@ export class ContentScanner {
       }
       operands = 0; others = 0;
     }
-    return { runs, states, marks, items, counts, isolates, masks, inherits, showsText, text: showsText ? kept.bytes.subarray(0, kept.length) : null };
+    return { runs, states, marks, items, counts, isolates, masks, inherits, showsText, inked, text: showsText ? kept.bytes.subarray(0, kept.length) : null };
   }
 
   /** What a name draws: a form or an image, with the layer it carries; null for what paints nothing. */

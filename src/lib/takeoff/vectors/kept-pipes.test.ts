@@ -108,6 +108,15 @@ describe("a circle", () => {
     expect(lengths([ring(100), line("EF", 200, 400, 500, 400)]).EF).toBeCloseTo(300 + 2 * Math.PI * 100, -1);
     expect(lengths([ring(12), line("EF", 200, 400, 588, 400)])).toEqual({ EF: 388 });
   });
+
+  it("is that pipe too when a printer fills its line in triangles, not the disc of a tank", () => {
+    const corner = (radius: number, k: number) => [600 + radius * Math.cos((k * Math.PI) / 24), 400 + radius * Math.sin((k * Math.PI) / 24)];
+    const fill = (...points: number[][]): Stroke => ({ pen: "EF", width: 0, closed: true, filled: true, points: [...points, points[0]].flat() });
+    const band = (inner: number, outer: number) => Array.from({ length: 48 }, (_, k) => [fill(corner(inner, k), corner(outer, k), corner(outer, k + 1)), fill(corner(inner, k), corner(outer, k + 1), corner(inner, k + 1))]).flat();
+    expect(lengths(band(100, 102)).EF).toBeGreaterThan(600);
+    expect(lengths(band(11, 12))).toEqual({});
+    expect(lengths(Array.from({ length: 48 }, (_, k) => fill([600, 400], corner(100, k), corner(100, k + 1))))).toEqual({});
+  });
 });
 
 describe("a pipe that prints its size", () => {
@@ -132,7 +141,10 @@ describe("a pipe that prints its size", () => {
   it("is no sample of a legend, three networks one under the other and named at their ends", () => {
     const drawn = (from: number) => (["EF", "ECS", "HW"] as const).map((pen, k) => line(pen, from, 400 + 14 * k, 580, 400 + 14 * k)), names = (...texts: string[]) => texts.map((name, k) => text(name, 590, 402 + 14 * k));
     expect(Object.values(lengths(drawn(500), names("EF Ø32", "ECS Ø25", "Chauffage DN 20")))).toEqual([80, 80, 80]);
+    // The same sizes in another writing.
+    expect(Object.values(lengths(drawn(500), names("EF 14/16", "ECS 20x2,0", "Chauffage 16x2")))).toEqual([80, 80, 80]);
     expect(lengths(drawn(500), names("Alimentation", "Production", "Radiateurs"))).toEqual({});
+    expect(lengths(drawn(500), names("Tubulação pluvial Ø100mm", "Tubulação esgoto Ø100mm", "Tubulação esgoto Ø50mm"))).toEqual({});
     // Longer than any sample, they are pipes without their sizes too.
     expect(Object.values(lengths(drawn(400), names("Alimentation", "Production", "Radiateurs")))).toEqual([180, 180, 180]);
   });

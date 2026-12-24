@@ -1,4 +1,5 @@
 import { segmentLength, textCentre, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { usualWriting } from "@/lib/takeoff/vectors/label-writings";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import { parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -26,11 +27,18 @@ const LEAVES_PT = 1;
 type Stroke = Segment & { style: number };
 type Row = { x0: number; x1: number; y: number; start: number; height: number; pens: string; dashes: number; sized: boolean };
 
+/** Whether a text prints a size; in the writings of label-writings.ts, a network with it too: « Tubulação pluvial Ø100mm » describes a sample. */
+function printsSize(text: string) {
+  if (parsePipeLabel(text).dn !== null) return true;
+  const { network, dn } = parsePipeLabel(usualWriting(text));
+  return network !== null && dn !== null;
+}
+
 /** The columns of samples of the page's legends. `isTitle` tells the heading of a legend. */
 export function sampleColumns(model: PageModel, isTitle: (text: string) => boolean): Box[] {
   const at = readStrokes(model), level: Stroke[] = [], rows: Row[] = [];
   const texts = model.extraction.texts.filter(({ str, angle }) => Math.abs(angle) < 0.01 && /\p{L}{2,}/u.test(str))
-    .map((text) => ({ str: text.str, sized: parsePipeLabel(text.str).dn !== null, start: text.x, height: text.height, y: textCentre(text).y }));
+    .map((text) => ({ str: text.str, sized: printsSize(text.str), start: text.x, height: text.height, y: textCentre(text).y }));
   if (texts.length < 2) return [];
   model.segmentGroup.forEach((group, id) => {
     if (model.groups[group].hidden || model.segmentNearWhite[id]) return;

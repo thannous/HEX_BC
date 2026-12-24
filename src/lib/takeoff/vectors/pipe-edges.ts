@@ -297,7 +297,7 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
     return drawn.some(({ facing }) => endsApart(facing)) && !drawn.some(held);
   };
 
-  const taken = new Set<number>(), unproven: Pair[] = [], axes: Run[] = [], axisOf = new Map<number, Run>();
+  const taken = new Set<number>(), unproven: Pair[] = [], axes: Array<{ axis: Run; made: number[] }> = [], axisOf = new Map<number, Run>();
   for (const pair of pairs) {
     if (pair.edges.some((id, at) => taken.has(id) || (at > 0 && page.apart(pair.edges[0], id)))) continue;
     const middle = middles.get(pair) as ReturnType<typeof middleOf>, dn = sized.get(pair) ?? null;
@@ -322,7 +322,8 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
     axis.printed.push(...printed);
     axis.labelRails?.push(...printed);
     own.forEach((id) => axisOf.set(id, axis));
-    if (!joined) axes.push(axis);
+    if (joined) axes.find((one) => one.axis === joined)?.made.push(...pair.edges, ...own);
+    else axes.push({ axis, made: [...pair.edges, ...own] });
   }
   /** The side of a pair the sizes printed along it stand on, 0 or 1. */
   const labelledSide = ({ edges: [first], span, middle, gap, facing: { offsets } }: Pair) => {
@@ -343,10 +344,10 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
   }
   const lines = second.size ? read.map((run, id) => (second.has(id) ? { ...run, second: true as const } : run)) : read;
   if (!axes.length) return [...lines];
-  // What lies between the two edges, joints and closings, is the pipe's.
-  const inside = (id: number) => axes.some((axis) => networkOf(runs[id]) === networkOf(axis) && [{ x: segments[id].x0, y: segments[id].y0 }, { x: segments[id].x1, y: segments[id].y1 }]
+  // What lies between the two edges, joints and closings, is the pipe's, but a line that prints another pipe than theirs.
+  const inside = (id: number) => axes.some(({ axis, made }) => networkOf(runs[id]) === networkOf(axis) && !made.some((one) => page.apart(one, id)) && [{ x: segments[id].x0, y: segments[id].y0 }, { x: segments[id].x1, y: segments[id].y1 }]
     .every((end) => Math.abs(acrossOf(axis, end) - axis.offset) <= axis.width / 2 + PLACE_PT && alongOf(axis, end) >= axis.a - axis.width / 2 - PLACE_PT && alongOf(axis, end) <= axis.b + axis.width / 2 + PLACE_PT));
-  return [...lines.filter((_, id) => !taken.has(id) && !inside(id)), ...axes];
+  return [...lines.filter((_, id) => !taken.has(id) && !inside(id)), ...axes.map(({ axis }) => axis)];
 }
 
 /** Two strokes this close are one line on paper: how far beyond the wider of two bands the other may reach. */

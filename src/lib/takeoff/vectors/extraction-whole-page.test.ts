@@ -359,6 +359,13 @@ describe("texts read without the drawing around them", () => {
       ["du bloc", "#ff0000"], ["vert", "#00ff00"], ["encre", expect.stringMatching(/^#[0-9a-f]{6}$/)], ["motif", undefined], ["EF DN 20", "#0000ff"], ["EC DN 25", "#0000ff"]]);
   });
 
+  it("gives no colour to the text of a form without resources that sets its own, rather than the one it is drawn under", SPAWN, async () => {
+    const font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", at = (y: number, text: string) => `BT /F1 9 Tf 10 ${y} Td (${text}) Tj ET`, form = "/Type /XObject /Subtype /Form /BBox [0 0 200 200]";
+    const bytes = pdfOf(["1 0 0 rg", at(170, "rouge"), "/Fm1 Do", at(130, "rouge encore"), "/Fm2 Do"].join("\n"),
+      [font, stream(`0 0 1 rg ${at(150, "bleu")}`, form), stream(at(110, "du bloc"), form)], { resources: "/Font << /F1 5 0 R >> /XObject << /Fm1 6 0 R /Fm2 7 0 R >>" });
+    expect((await extractVectorPage(bytes, 1)).texts.map(({ str, color }) => [str, color])).toEqual([["rouge", "#ff0000"], ["bleu", undefined], ["rouge encore", "#ff0000"], ["du bloc", "#ff0000"]]);
+  });
+
   it("reads the texts of a page that names a content stream more than once", SPAWN, async () => {
     const font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", label = (text: string, y: number) => `BT /F1 9 Tf 10 ${y} Td (${text}) Tj ET 0 ${y} m 100 ${y} l S`;
     const own = { resources: "/Font << /F1 5 0 R >>" };

@@ -15,8 +15,8 @@ import type { sizePrintedAlong } from "@/lib/takeoff/vectors/sized-strokes";
 
 /** Round: how far its corners lie from its radius, how many they are and how far apart around its centre. */
 const ROUND = 0.08, ROUND_CORNERS = 6, ROUND_STEP = (75 * Math.PI) / 180;
-/** The diameter of a circle that is a symbol, on paper: 20 mm. A wider one is a pipe laid in a ring, around a roundabout or a tank. */
-const ROUND_MAX_PT = 57;
+/** The diameter of a circle that is a symbol, on paper: 20 mm. A wider one is a pipe laid in a ring, around a roundabout or a tank, unless its paint covers this share of it: a disc. */
+const ROUND_MAX_PT = 57, DISC = 0.5;
 /** An arrow's head, on paper, how much its two base angles differ, and how far both are from square: the half of a wide line has a right angle. */
 const HEAD_MAX_PT = 40, HEAD_SKEW = (6 * Math.PI) / 180, HEAD_BASE_MAX = (84 * Math.PI) / 180;
 /** The sides of a notched head over the halves of its base, at least, and how much its two halves differ. */
@@ -98,7 +98,7 @@ export function symbolStrokes(model: PageModel, read: readonly number[], sized: 
       return;
     }
     if (isRound(corners)) {
-      if (Math.max(...corners.map((corner) => distance(corner, corners[0]))) <= ROUND_MAX_PT) take(id);
+      if (acrossOf(corners) <= ROUND_MAX_PT) take(id);
       return;
     }
     if (around > 4 * DOT_PT && around <= 4 * SMALL_PT && Math.abs(ringArea(points, path.start, path.count)) >= COMPACT * (around / 4) ** 2) {
@@ -134,10 +134,17 @@ export function symbolStrokes(model: PageModel, read: readonly number[], sized: 
   for (const group of joined([...triangleEdges(model).values()].filter(({ triangles }) => triangles.size > 1).map(({ triangles }) => [...triangles.values()].map(({ triangle }) => triangle.segment)))) {
     if (3 * group.length > MOST_CORNERS) continue;
     const corners = group.flatMap((first) => [0, 1, 2].map((side) => ({ x: at(first + side).x0, y: at(first + side).y0 })));
-    if (group.some((first) => drawn(first, 3)) && isRound(corners)) group.forEach((first) => [0, 1, 2].forEach((side) => symbols.add(first + side)));
+    if (!group.some((first) => drawn(first, 3)) || !isRound(corners)) continue;
+    // A pipe laid in a ring is painted along its line only.
+    const across = acrossOf(corners), paint = group.reduce((sum, _, k) => sum + areaOf(corners[3 * k], corners[3 * k + 1], corners[3 * k + 2]), 0);
+    if (across <= ROUND_MAX_PT || paint >= (DISC * Math.PI * across ** 2) / 4) group.forEach((first) => [0, 1, 2].forEach((side) => symbols.add(first + side)));
   }
   return symbols;
 }
+
+/** How far the corners of a round shape go from the first: near its diameter. */
+const acrossOf = (corners: readonly Point[]) => Math.max(...corners.map((corner) => distance(corner, corners[0])));
+const areaOf = (a: Point, b: Point, c: Point) => Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
 
 /** Whether these corners lie on a circle, all around it. That of a fan of triangles may have one at its centre. */
 function isRound(corners: readonly Point[]) {

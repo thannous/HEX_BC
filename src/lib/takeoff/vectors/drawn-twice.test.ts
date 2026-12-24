@@ -76,6 +76,9 @@ describe("a pipe drawn by its two edges", () => {
     const three = [line(100, 290, 700, 290), line(100, 300, 700, 300, { color: MAGENTA }), line(100, 310, 700, 310), leader(300, 262, 289.5), leader(520, 340, 300.5)];
     const runs = read(three, [text("EF DN25", 302, 262), text("EF DN15", 522, 346)], { [MAGENTA]: "EF" });
     expect(runs.map(({ dn, length_pt, segment }) => [dn, Math.round(length_pt), Math.round(segment.y0)]).sort((one, other) => Number(one[2]) - Number(other[2]))).toEqual([[25, 600, 290], [15, 600, 300], [null, 600, 310]]);
+    // Beside the axis of the two, it is no piece of theirs either.
+    const inside = [line(100, 290, 700, 290), line(100, 300, 700, 300, { color: MAGENTA }), line(100, 310, 700, 310), line(120, 304, 680, 304), leader(300, 262, 289.5), leader(520, 340, 304.5)];
+    expect(read(inside, [text("EF DN25", 302, 262), text("EF DN15", 522, 346)], { [MAGENTA]: "EF" }).filter(({ segment }) => Math.abs(segment.y0 - 304) < 1).map(({ dn, length_pt }) => [dn, Math.round(length_pt)])).toEqual([[15, 560]]);
   });
 
   it("is one pipe where the page prints its width beside two such pipes", () => {
