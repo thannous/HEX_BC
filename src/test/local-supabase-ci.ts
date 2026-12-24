@@ -29,9 +29,14 @@ import {
   validateAppliedMigrationRows,
 } from "@/test/supabase-migrations";
 import { verifyLocalDatabaseTypes } from "@/test/database-types";
+import { type LocalSupabaseStatus, parseLocalSupabaseStatus } from "@/test/local-supabase-status";
+import { SafeDiagnosticError } from "@/test/safe-diagnostic-error";
 
 import databaseIntegrationTests from "../../config/database-integration-tests.json";
 import { leasedAppPorts } from "../../scripts/tester-army/app-port";
+
+export { assertLoopbackSupabaseUrl, type LocalSupabaseStatus, parseLocalSupabaseStatus } from "@/test/local-supabase-status";
+export { SafeDiagnosticError } from "@/test/safe-diagnostic-error";
 
 type RoleKey = "admin" | "engineer" | "viewer";
 
@@ -120,13 +125,6 @@ export function enableNativeStack(config: string) {
     (_header, carriageReturn: string) =>
       `[experimental]${carriageReturn}\nstack = true${carriageReturn}`
   );
-}
-
-export interface LocalSupabaseStatus {
-  url: string;
-  anonKey: string;
-  serviceRoleKey: string;
-  databaseUrl?: string;
 }
 
 interface ProvisionedUsers {
@@ -414,88 +412,8 @@ function removeIsolatedProject(project: IsolatedSupabaseProject) {
   fs.rmSync(resolvedRoot, { force: true, recursive: true });
 }
 
-function unquoteEnvironmentValue(value: string) {
-  const trimmed = value.trim();
-  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return JSON.parse(trimmed) as string;
-  }
-  if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
-    return trimmed.slice(1, -1);
-  }
-  return trimmed;
-}
-
-export function parseLocalSupabaseStatus(output: string): LocalSupabaseStatus {
-  const values = new Map<string, string>();
-  for (const line of output.split(/\r?\n/)) {
-    const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (match) {
-      values.set(match[1], unquoteEnvironmentValue(match[2]));
-    }
-  }
-
-  // `supabase status --env` names of the native runtime stack.
-  const url = values.get("API_URL")?.trim();
-  const anonKey = values.get("ANON_KEY")?.trim();
-  const serviceRoleKey = values.get("SERVICE_ROLE_KEY")?.trim();
-  if (!url || !anonKey || !serviceRoleKey) {
-    throw new Error("Local Supabase status did not return all required values");
-  }
-
-  assertLoopbackSupabaseUrl(url);
-  assertLocalApiKeyRole(anonKey, "anon", "sb_publishable_");
-  assertLocalApiKeyRole(serviceRoleKey, "service_role", "sb_secret_");
-  const databaseUrl = values.get("DB_URL")?.trim();
-  if (databaseUrl) {
-    try {
-      const database = new URL(databaseUrl);
-      if (!["postgres:", "postgresql:"].includes(database.protocol) ||
-        database.hostname !== new URL(url).hostname || !database.port ||
-        database.username !== "postgres" || !database.password ||
-        database.pathname !== "/postgres" || database.search || database.hash) {
-        throw new Error("invalid database route");
-      }
-    } catch {
-      throw new Error("Local PostgreSQL status must target the owned loopback backend without routing parameters");
-    }
-  }
-  return { url, anonKey, serviceRoleKey, ...(databaseUrl ? { databaseUrl } : {}) };
-}
-
 function resolveNativePsql() {
   return resolveNativePostgresTools().psql;
-}
-
-function assertLocalApiKeyRole(
-  apiKey: string,
-  expectedRole: "anon" | "service_role",
-  opaquePrefix: string
-) {
-  if (apiKey.startsWith(opaquePrefix)) {
-    return;
-  }
-
-  const parts = apiKey.split(".");
-  if (parts.length !== 3) {
-    throw new Error(`Local Supabase ${expectedRole} key has an unknown format`);
-  }
-  try {
-    const payload = JSON.parse(
-      Buffer.from(parts[1], "base64url").toString("utf8")
-    ) as { role?: string };
-    if (payload.role !== expectedRole) {
-      throw new Error("role mismatch");
-    }
-  } catch {
-    throw new Error(`Local Supabase key does not carry role ${expectedRole}`);
-  }
-}
-
-export function assertLoopbackSupabaseUrl(value: string) {
-  const url = new URL(value);
-  if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
-    throw new Error("Local RLS tests refuse a non-loopback Supabase URL");
-  }
 }
 
 function createAdminClient(status: LocalSupabaseStatus) {
@@ -879,15 +797,6 @@ const SAFE_DIAGNOSTIC_PHASES = new Set([
 
 function elapsedSeconds(startedAt: number) {
   return ((Date.now() - startedAt) / 1000).toFixed(1);
-}
-
-/**
- * An error whose author guarantees a message free of credentials, account
- * identities and URLs. It is the only message a phase outside
- * SAFE_DIAGNOSTIC_PHASES surfaces; any other cause stays hidden.
- */
-export class SafeDiagnosticError extends Error {
-  override name = "SafeDiagnosticError";
 }
 
 // Error class names; machine codes in one case (Auth `email_exists`, undici

@@ -4,7 +4,8 @@
 // 2. it accepts types that no text merge can give: both sides change the same lines, a side added a migration without
 //    regenerating its types, a migration changed since either side generated them, a side changed or deleted a
 //    migration both had when it generated them, even if it is restored since, both sides added a migration of the same
-//    name with different contents, one side changes an entry the generator copies into one of the other side;
+//    name with different contents, one side changes an entry the generator copies into one of the other side, both
+//    sides change one function (even lines Git merges alone), or an overload renames the files of the other side;
 // 3. a refusal leaves something written, or a rename afterwards asks for a database again.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -13,6 +14,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { FUNCTIONS_DIRECTORY, readFunctionFiles, writeFunctionFiles } from "@/test/database-functions";
 import { renderDatabaseTypes, TYPE_FILE, verifiedDatabaseTypesBody } from "@/test/database-types";
 import { runSupabaseMigrationSyncCli } from "@/test/supabase-derived-files";
 import { runSupabaseMigrationGitGuard } from "@/test/supabase-migration-git-guard";
@@ -84,13 +86,21 @@ const readLines = (...columns: string[]) => `
       "read_lines": { Args: never; Returns: {${columns.map((name) => ` "${name}": string`).join(",")} }[]
         SetofOptions: { from: "*"; to: "lines"; isOneToOne: false; isSetofReturn: true } }`;
 
-/** One migration as a pull request delivers it; `body: null` forgets to regenerate the types. */
-function migrate(root: string, name: string, body: string | null) {
+/** What a migration does to the function files: their new text, or `null` for a dropped function. */
+type FunctionChanges = Record<string, string | null>;
+const TOTAL = Array.from({ length: 12 }, (_, line) => `line ${line}\n`).join("");
+
+/** One migration as a pull request delivers it; `body: null` forgets to regenerate the types and the function files. */
+function migrate(root: string, name: string, body: string | null, functions: FunctionChanges = {}) {
   write(root, `supabase/migrations/${name}`, `-- ${name}\nselect 1;\n`);
   write(root, MANIFEST_PATH, serializeMigrationManifest(computeSupabaseMigrationHashes(root)));
   // An ordinary conflict of the merge, which is not the business of the command.
   write(root, SHARED, `-- ${name}\n`);
-  if (body !== null) write(root, TYPE_FILE, renderDatabaseTypes(body, root));
+  if (body !== null) {
+    const files = Object.entries({ ...Object.fromEntries(readFunctionFiles(root)), ...functions }).filter((entry): entry is [string, string] => entry[1] !== null);
+    writeFunctionFiles(new Map(files), root);
+    write(root, TYPE_FILE, renderDatabaseTypes(body, root));
+  }
   commit(root, name);
 }
 
@@ -108,20 +118,22 @@ function restored(root: string) {
 }
 
 /** `feature` and `main` each add a migration, then `feature` merges `main` and stops on the conflict. */
-function mergedBranches({ base = types("alpha", "beta", "omega"), ours = types("alpha", "beta", "gamma", "omega"), theirs = types("aardvark", "alpha", "beta", "omega"), theirName = THEIRS, onFeature, onMain }:
-  { base?: string; ours?: string | null; theirs?: string; theirName?: string; onFeature?: (root: string) => void; onMain?: (root: string) => void } = {}) {
+function mergedBranches({ base = types("alpha", "beta", "omega"), ours = types("alpha", "beta", "gamma", "omega"), theirs = types("aardvark", "alpha", "beta", "omega"), theirName = THEIRS,
+  baseFunctions = {}, ourFunctions = {}, theirFunctions = {}, onFeature, onMain }:
+  { base?: string; ours?: string | null; theirs?: string; theirName?: string;
+    baseFunctions?: FunctionChanges; ourFunctions?: FunctionChanges; theirFunctions?: FunctionChanges; onFeature?: (root: string) => void; onMain?: (root: string) => void } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "supabase-sync-"));
   directories.push(root);
   git(root, "init", "-q", "--initial-branch=main");
   write(root, "supabase/config.toml", "[db.seed]\nenabled = false\n");
   write(root, `supabase/migrations/${TOMBSTONE}`, "");
-  migrate(root, EXISTING, base);
+  migrate(root, EXISTING, base, { "private/total.sql": TOTAL, "private/margin.sql": "margin\n", "public/old.sql": "old\n", ...baseFunctions });
   git(root, "checkout", "-q", "-b", "feature");
   onFeature?.(root);
-  migrate(root, OURS, ours);
+  migrate(root, OURS, ours, ourFunctions);
   git(root, "checkout", "-q", "main");
   onMain?.(root);
-  migrate(root, theirName, theirs);
+  migrate(root, theirName, theirs, theirFunctions);
   git(root, "checkout", "-q", "feature");
   runGit(root, "merge", "-q", "--no-ff", "main");
   return root;
@@ -141,7 +153,7 @@ function expectBothSides(root: string) {
 }
 
 describe("supabase:migrations:sync", () => {
-  it("puts both files back after two branches each added a migration", () => {
+  it("puts the derived files back after two branches each added a migration", () => {
     const root = mergedBranches();
     // The conflict on the manifest is wanted: it is what stops a branch overtaken by main.
     expect(conflicts(root)).toEqual([TYPE_FILE, MANIFEST_PATH, SHARED]);
@@ -157,11 +169,26 @@ describe("supabase:migrations:sync", () => {
     expect(sync(root)).toEqual({ status: 0, output: expect.stringContaining("already match") });
   });
 
+  it("takes each function file from the side that changed, added or dropped it", () => {
+    const root = mergedBranches({
+      ourFunctions: { "private/total.sql": "ours\r\n", "private/added.sql": "added\n" },
+      theirFunctions: { "private/margin.sql": "theirs \n", "public/old.sql": null, "public/new.sql": "new\n" },
+    });
+    expect(sync(root)).toEqual({ status: 0, output: expect.stringContaining("newer than those merged") });
+    expect(Object.fromEntries(readFunctionFiles(root))).toEqual({
+      "private/added.sql": "added\n", "private/margin.sql": "theirs \n", "private/total.sql": "ours\r\n", "public/new.sql": "new\n",
+    });
+    expectBothSides(root);
+    expect(git(root, "status", "--porcelain", "--", FUNCTIONS_DIRECTORY).split("\n").filter((line) => line[1] !== " ")).toEqual([]);
+  });
+
   it("repairs a merge committed with the files of one side", () => {
     const root = mergedBranches();
     git(root, "checkout", "--theirs", "--", MANIFEST_PATH, TYPE_FILE);
+    write(root, `${FUNCTIONS_DIRECTORY}/private/total.sql`, "edited while merging\n");
     commit(root, "merge, one side kept");
     expect(sync(root).status).toBe(0);
+    expect(readFunctionFiles(root).get("private/total.sql")).toBe(TOTAL);
     expectBothSides(root);
   });
 
@@ -240,6 +267,27 @@ describe("supabase:migrations:sync", () => {
       expected: "both sides change the same generated types",
     },
     {
+      name: "both sides change one function, in lines Git merges alone",
+      root: () => mergedBranches({
+        ourFunctions: { "private/total.sql": TOTAL.replace("line 0", "ours") }, theirFunctions: { "private/total.sql": TOTAL.replace("line 11", "theirs") },
+      }),
+      expected: "both sides change the same functions: private/total.sql",
+    },
+    {
+      name: "one side drops a function that the other changes",
+      root: () => mergedBranches({ ourFunctions: { "private/total.sql": null }, theirFunctions: { "private/total.sql": "theirs\n" } }),
+      expected: "both sides change the same functions: private/total.sql",
+    },
+    {
+      name: "one side drops an overload, which renames the file of the other, and the other side adds one",
+      root: () => mergedBranches({
+        baseFunctions: { "private/copy.uuid.sql": "one\n", "private/copy.uuid-text.sql": "two\n" },
+        ourFunctions: { "private/copy.uuid.sql": null, "private/copy.uuid-text.sql": null, "private/copy.sql": "one\n" },
+        theirFunctions: { "private/copy.uuid-int4.sql": "three\n" },
+      }),
+      expected: "both sides change the same functions: private/copy.sql, private/copy.uuid-int4.sql",
+    },
+    {
       name: "a stacked branch carries a first version of a migration amended before it was merged",
       root: () => {
         const root = mergedBranches({
@@ -283,10 +331,12 @@ describe("supabase:migrations:sync", () => {
   ])("refuses and asks for a real generation when $name", ({ root: prepare, expected }) => {
     const root = prepare();
     const before = [MANIFEST_PATH, TYPE_FILE].map((file) => read(root, file));
+    const functions = readFunctionFiles(root);
     const { status, output } = sync(root);
     expect(output).toContain(expected);
     expect(output).toContain("run npm run supabase:types");
     expect(status).toBe(1);
     expect([MANIFEST_PATH, TYPE_FILE].map((file) => read(root, file))).toEqual(before);
+    expect(readFunctionFiles(root)).toEqual(functions);
   });
 });

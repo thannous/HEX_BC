@@ -8,3 +8,5 @@ docs/audit-independant-2026-10-14/lot1/*.patch binary
 # Preserve the Windows-1252/CRLF import fixture and its byte-level oracle.
 e2e/fixtures/business/bdc-fictif.csv -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 src/test/fixtures/cad/*.dwg binary
+# The text of each SQL function exactly as the database holds it, some with CRLF or trailing spaces.
+supabase/current/** -text -whitespace

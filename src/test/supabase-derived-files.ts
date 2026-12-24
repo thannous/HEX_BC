@@ -5,7 +5,8 @@ import { spawnSync } from "node:child_process";
 
 import ts from "typescript";
 
-import { databaseTypesBody, renderDatabaseTypes, TYPE_FILE, verifiedDatabaseTypesBody, writeDatabaseTypes } from "./database-types";
+import { type FunctionFiles, FUNCTIONS_DIRECTORY, mergeFunctionFiles, readFunctionFiles } from "./database-functions";
+import { databaseTypesBody, renderDatabaseTypes, TYPE_FILE, verifiedDatabaseTypesBody, writeDatabaseFiles } from "./database-types";
 import { requireGitSuccess, runSupabaseMigrationGitGuard } from "./supabase-migration-git-guard";
 import {
   computeSupabaseMigrationHashes,
@@ -14,12 +15,14 @@ import {
   serializeMigrationManifest,
 } from "./supabase-migrations";
 
-// Two files are derived from the migrations: the manifest and the generated types, whose receipt is a digest of every
-// migration. Two branches that each add a migration therefore always conflict on both. The schema of the merge is the
-// two schemas put together, so the types can be merged as text, without a database, when each side carries the types
-// of its own migrations and nothing copied from an entry the other side changed. Whenever that is not established, this
-// module refuses and names `npm run supabase:types`.
-// The rls-matrix check still compares the merged file with a migrated database.
+// The manifest, the generated types and one file per SQL function are derived from the migrations. The receipt of the
+// types is a digest of every migration and function file: two branches that each add a migration therefore always
+// conflict on it and on the manifest. The schema of the merge is the two schemas put together, so the types can be
+// merged as text, without a database, when each side carries the types of its own migrations and nothing copied from an
+// entry the other side changed. A function file comes from the side that changed it: Git alone would also put together
+// two changes of one function, a text no migration may give. Whenever the merged schema is not established, this module
+// refuses and names `npm run supabase:types`.
+// The rls-matrix check still compares the merged files with a migrated database.
 
 const MIGRATIONS = "supabase/migrations";
 const CONFIG = "supabase/config.toml";
@@ -31,6 +34,7 @@ export interface SupabaseDerivedFiles {
   manifest: string;
   typesBody: string;
   types: string;
+  functions: FunctionFiles;
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -181,7 +185,7 @@ function assertOnlyMergedInputs(root: string, ours: string, theirs: string) {
   }
 }
 
-/** Computes both files without writing anything; throws when only a database can tell the types. */
+/** Computes the derived files without writing anything; throws when only a database can tell the types. */
 export function planSupabaseDerivedFiles(root = process.cwd()): SupabaseDerivedFiles {
   const unmerged = git(root, ["diff", "--name-only", "--diff-filter=U", "-z", "--", MIGRATIONS, CONFIG], "Cannot read the conflicts")
     .split("\0").filter(Boolean);
@@ -194,6 +198,7 @@ export function planSupabaseDerivedFiles(root = process.cwd()): SupabaseDerivedF
       manifest: fs.readFileSync(path.join(root, MANIFEST_PATH), "utf8"),
       typesBody,
       types: fs.readFileSync(path.join(root, TYPE_FILE), "utf8"),
+      functions: readFunctionFiles(root),
     };
   } catch {
     // Conflict markers, or a receipt that is not the one of these migrations: the merge below settles it or refuses.
@@ -206,11 +211,17 @@ export function planSupabaseDerivedFiles(root = process.cwd()): SupabaseDerivedF
     const ancestor = commonAncestor(root, sides);
     assertSharedMigrationsKept(root, ancestor, sides.ours, "this branch");
     assertSharedMigrationsKept(root, ancestor, sides.theirs, "the merged branch");
-    const [ours, theirs, result] = ["ours", "theirs", "result"].map((name) => path.join(temporary, name));
+    const [base, ours, theirs, result] = ["base", "ours", "theirs", "result"].map((name) => path.join(temporary, name));
+    extractCommit(root, ancestor, base);
     extractCommit(root, sides.ours, ours);
     extractCommit(root, sides.theirs, theirs);
     assertOnlyMergedInputs(root, ours, theirs);
     const typesBody = mergeTypesBodies(root, temporary, ancestor, verifiedSide(ours, "this branch"), verifiedSide(theirs, "the merged branch"));
+    const { files: functions, conflicts } = mergeFunctionFiles(readFunctionFiles(base), readFunctionFiles(ours), readFunctionFiles(theirs));
+    if (conflicts.length > 0) {
+      throw new Error(`both sides change the same functions: ${conflicts.slice(0, 5).join(", ")}` +
+        `${conflicts.length > 5 ? ` and ${conflicts.length - 5} more` : ""}; ${REGENERATE}`);
+    }
 
     // The receipt is computed on a copy, so that a refusal leaves the working tree as it was.
     const manifest = serializeMigrationManifest({ ...readMigrationManifest(ours), ...readMigrationManifest(theirs) });
@@ -220,7 +231,7 @@ export function planSupabaseDerivedFiles(root = process.cwd()): SupabaseDerivedF
       if (fs.existsSync(path.join(root, file))) fs.copyFileSync(path.join(root, file), path.join(result, file));
     }
     fs.writeFileSync(path.join(result, MANIFEST_PATH), manifest);
-    return { merged: { ours: sides.ours, theirs: sides.theirs }, manifest, typesBody, types: renderDatabaseTypes(typesBody, result) };
+    return { merged: { ours: sides.ours, theirs: sides.theirs }, manifest, typesBody, types: renderDatabaseTypes(typesBody, result, functions), functions };
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
@@ -229,7 +240,7 @@ export function planSupabaseDerivedFiles(root = process.cwd()): SupabaseDerivedF
 export function writeSupabaseDerivedFiles(files: SupabaseDerivedFiles, root = process.cwd()) {
   if (!files.merged) return;
   fs.writeFileSync(path.join(root, MANIFEST_PATH), files.manifest, "utf8");
-  writeDatabaseTypes(files.types, root);
+  writeDatabaseFiles(files, root);
 }
 
 /** `npm run supabase:migrations:sync`. */
@@ -245,15 +256,15 @@ export function runSupabaseMigrationSyncCli(
     return 1;
   }
   if (!files.merged) {
-    log("The migration manifest and the generated types already match the migrations.");
+    log("The migration manifest, the generated types and the function files already match the migrations.");
     return 0;
   }
   writeSupabaseDerivedFiles(files, root);
-  // A merge in progress keeps both files marked as conflicts until they are staged.
+  // A merge in progress keeps these files marked as conflicts until they are staged.
   if (runGit(root, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]).status === 0) {
-    git(root, ["add", "--", MANIFEST_PATH, TYPE_FILE], "Cannot stage the two files");
+    git(root, ["add", "--all", "--", MANIFEST_PATH, TYPE_FILE, FUNCTIONS_DIRECTORY], "Cannot stage the derived files");
   }
-  log(`${MANIFEST_PATH} and ${TYPE_FILE} hold both sides of the merge.`);
+  log(`${MANIFEST_PATH}, ${TYPE_FILE} and ${FUNCTIONS_DIRECTORY} hold both sides of the merge.`);
   try {
     // "push": the additions of this branch compared with the merged one, before or after the merge commit.
     runSupabaseMigrationGitGuard(["--base", files.merged.theirs, "--mode", "push"], { environment: {}, rootDirectory: root });

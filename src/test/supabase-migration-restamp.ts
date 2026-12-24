@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
-import { renderDatabaseTypes, TYPE_FILE, writeDatabaseTypes } from "@/test/database-types";
+import { type FunctionFiles, FUNCTIONS_DIRECTORY } from "@/test/database-functions";
+import { renderDatabaseTypes, TYPE_FILE, writeDatabaseFiles } from "@/test/database-types";
 import { planSupabaseDerivedFiles, type SupabaseDerivedFiles } from "@/test/supabase-derived-files";
 import {
   requireGitSuccess,
@@ -433,6 +434,7 @@ export function runSupabaseMigrationRestamp(
   const rewrites: Array<{ contents: Buffer; path: string }> = [];
   const rehashed: MigrationRestampResult["rehashed"] = [];
   let typesBody = derived?.typesBody ?? "";
+  let functions: FunctionFiles = derived?.functions ?? new Map();
   if (timestamps.size > 0) {
     const grep = executeGit([
       "grep",
@@ -449,8 +451,9 @@ export function runSupabaseMigrationRestamp(
     const pattern = new RegExp(`(?<![0-9])(?:${[...timestamps.keys()].join("|")})(?![0-9])`, "g");
     const restamped = (text: string) => text.replace(pattern, (timestamp) => timestamps.get(timestamp) ?? timestamp);
     typesBody = restamped(typesBody);
+    functions = new Map([...functions].map(([file, contents]) => [file, restamped(contents)]));
     for (const filePath of grep.stdout.split("\0").filter(Boolean).sort()) {
-      if (filePath === MANIFEST_PATH || (derived && filePath === TYPE_FILE)) {
+      if (filePath === MANIFEST_PATH || (derived && (filePath === TYPE_FILE || filePath.startsWith(`${FUNCTIONS_DIRECTORY}/`)))) {
         continue;
       }
       const absolutePath = path.join(rootDirectory, ...filePath.split("/"));
@@ -548,7 +551,7 @@ export function runSupabaseMigrationRestamp(
   }
   if (derived) {
     try {
-      writeDatabaseTypes(renderDatabaseTypes(typesBody, rootDirectory), rootDirectory);
+      writeDatabaseFiles({ types: renderDatabaseTypes(typesBody, rootDirectory, functions), functions }, rootDirectory);
     } catch (error) {
       typesErrors.push(...listErrors(error));
     }
