@@ -250,14 +250,13 @@ async function resolveSealIntegrity(
 }
 
 /** The head of the page, the same for every engine: the version's state, its client, how long it holds, its actions. */
-function EstimateHead({ version, versionId, seal, canEditVersion, canCompare, canPrepareMail, hasSourceReference }: Readonly<{
+function EstimateHead({ version, versionId, seal, canEditVersion, canCompare, canPrepareMail }: Readonly<{
   version: EstimateVersion;
   versionId: string;
   seal: { state: SealIntegrityState; hashPrefix: string | null };
   canEditVersion: boolean;
   canCompare: boolean;
   canPrepareMail: boolean;
-  hasSourceReference?: boolean;
 }>) {
   const project = resolveEmbeddedOne(version.estimate_projects);
   const { preliminary } = preliminaryOffer(version.exclusions);
@@ -299,7 +298,7 @@ function EstimateHead({ version, versionId, seal, canEditVersion, canCompare, ca
           {draft ? null : edit}
           <NativePdfActions versionId={versionId} revision={version.content_revision} emphasis={draft ? "outline" : "primary"}>
             <EstimateDetailActions versionId={versionId} versionStatus={version.status} canEditVersion={canEditVersion}
-              canCompare={canCompare} canPrepareMail={canPrepareMail} hasSourceReference={hasSourceReference} />
+              canCompare={canCompare} canPrepareMail={canPrepareMail} canOpenReference={canPrepareMail} />
           </NativePdfActions>
           {draft ? edit : null}
         </>
@@ -477,6 +476,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
     resourceUserId: project.user_id,
   }));
   // TI-859: whoever reaches the PDF of this version may prepare the mail that goes with it.
+  // The CCTP reference opens to the same readers (private.source_review_context).
   const canPrepareClientMail = Boolean(profile && tenantRole && project && canAccessApprovalResource({
     context: { userId: profile.id, tenantRole },
     resourceUserId: project.user_id,
@@ -540,7 +540,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
   return (
     <div className={reading.page}>
       <EstimateHead version={version} versionId={versionId} seal={seal} canEditVersion={canEditVersion}
-        canCompare={canCompareVersions && versionTimeline.pagination.total_count > 1} canPrepareMail={canPrepareClientMail} hasSourceReference />
+        canCompare={canCompareVersions && versionTimeline.pagination.total_count > 1} canPrepareMail={canPrepareClientMail} />
       <div className={reading.detail}><div className={reading.detailColumns}>
         <div className={reading.actions}>
           <EstimateDeliveryPanel version={version} approvalSummary={approvalSummary} initialBlockers={initialBlockers} projectName={project?.name} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />

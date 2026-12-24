@@ -141,11 +141,14 @@ armyTest("SC05 register validation and reopening invalidate only linked provisio
   await financial(c, "register-final-finances"); await recordEvidence(c.army, "register-final", final);
 });
 
+// From 710,00 €. Hours follow the quantity: L2 sells at 10 + 0,25 h × 40 = 20,00 € a metre, L1 at 20 + 0,5 h × 40 = 40,00 €
+// and L4 at 20 + 0,25 h × 40 = 30,00 €. So L2 + 1 m = 730,00 €, L1 + 2 m = 790,00 €, L4 + 1 m = 740,00 €, and L2 bought
+// 2,00 € dearer adds 4 × 2 = 8,00 €.
 for (const mutation of [
-  { name: "l2_quantity", line: "L2", label: "Quantité", value: "5", totals: [72000, 14400, 86400], stale: ["E3"] },
-  { name: "l1_quantity", line: "L1", label: "Quantité", value: "12", totals: [75000, 15000, 90000], stale: ["E1"] },
-  { name: "l4_quantity", line: "L4", label: "Quantité", value: "7", totals: [73000, 14600, 87600], stale: [] },
-  { name: "l2_price", line: "L2", label: "Prix d’achat unitaire HT", value: "12", totals: [71800, 14360, 86160], stale: [] },
+  { name: "l2_quantity", line: "L2", label: "Quantité", value: "5", totals: [73000, 14600, 87600], hours: 8.25, stale: ["E3"] },
+  { name: "l1_quantity", line: "L1", label: "Quantité", value: "12", totals: [79000, 15800, 94800], hours: 9, stale: ["E1"] },
+  { name: "l4_quantity", line: "L4", label: "Quantité", value: "7", totals: [74000, 14800, 88800], hours: 8.25, stale: [] },
+  { name: "l2_price", line: "L2", label: "Prix d’achat unitaire HT", value: "12", totals: [71800, 14360, 86160], hours: 8, stale: [] },
 ] as const) {
   armyTest(`SC06 ${mutation.name} preserves unrelated decisions and exact stored amounts`, options, async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
@@ -156,7 +159,7 @@ for (const mutation of [
     await input.fill(mutation.value); await input.press("Tab");
     await saveEditor(c, [...mutation.totals]); await c.browser.reload();
     await editorReady(c, [...mutation.totals]);
-    await financial(c, "mutation-finances", [...mutation.totals]);
+    await financial(c, "mutation-finances", [...mutation.totals], mutation.hours);
     await openCoverage(c); const final = await workspace(c);
     exactInvalidations(final, prepared.ids, [...mutation.stale]);
     await recordEvidence(c.army, "targeted-invalidation", { mutation, final });
@@ -307,7 +310,7 @@ armyTest("SC07 rejects a stale decision without changing its current history", o
   await c.app.open(`/dashboard/estimates/${c.scenario.versionId}/edit`);
   await c.screen.getByLabel(`Quantité pour ${prepared.lines.L2.title}`, { exact: true }).fill("5");
   await c.screen.getByLabel(`Quantité pour ${prepared.lines.L2.title}`, { exact: true }).press("Tab");
-  await saveEditor(c, [72000, 14400, 86400]); await openCoverage(c);
+  await saveEditor(c, [73000, 14600, 87600]); await openCoverage(c);
   const stale: CoverageDecisionMutation = { requirementId: id, expectedRequirementRevision: preview.body.data.requirementRevision, expectedReferenceRevision: preview.body.data.referenceRevision, expectedContentRevision: preview.body.data.contentRevision, reviewedFingerprint: preview.body.data.reviewedFingerprint, operationKey: randomUUID(), decision: { treatment: "priced", reason: "Ancien aperçu volontairement rejoué.", otherLot: null, uncertainty: null, completeness: "complete" } };
   const response = await apiRequest<{ error: { code: string } }>(c.browser, "POST", `${base(c.scenario)}/${id}/decisions`, stale);
   expect(response.status).toBe(409); expect(response.body.error.code).toBe("SOURCE_COVERAGE_STALE");

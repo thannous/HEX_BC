@@ -27,20 +27,20 @@ const LINK_ITEM = buttonVariants({ variant: "ghost", size: "md", className: ITEM
  * their own dialogs, which must stay mounted while they are in use. The mail panel (TI-859) stands outside it and stays
  * mounted once opened, so a text retouched by hand is still there if it is closed by mistake.
  */
-export function EstimateDetailActions({ versionId, versionStatus, canEditVersion, canCompare, canPrepareMail, hasSourceReference = false }: Readonly<{
+export function EstimateDetailActions({ versionId, versionStatus, canEditVersion, canCompare, canPrepareMail, canOpenReference }: Readonly<{
   versionId: string;
   versionStatus: EstimateStatus;
   canEditVersion: boolean;
   /** Another version of the affaire exists and the member may read it. */
   canCompare: boolean;
   canPrepareMail: boolean;
-  hasSourceReference?: boolean;
+  canOpenReference: boolean;
 }>) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mail, setMail] = useState({ open: false, opened: false });
   const base = `/dashboard/estimates/${versionId}`;
-  if (!canEditVersion && versionStatus !== "draft" && !canCompare && !canPrepareMail && !hasSourceReference) return null;
+  if (!canEditVersion && versionStatus !== "draft" && !canCompare && !canPrepareMail && !canOpenReference) return null;
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
@@ -56,11 +56,11 @@ export function EstimateDetailActions({ versionId, versionStatus, canEditVersion
         >
           Plus d&apos;actions
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-64 gap-1 p-2" aria-label="Autres actions sur la version">
+        <PopoverContent align="end" className="w-64 gap-1 p-2 pointer-coarse:[&_:is(a,button)]:min-h-11" aria-label="Autres actions sur la version">
           {canCompare ? (
             <Link className={LINK_ITEM} href={`${base}/diff`}><GitCompareArrowsIcon aria-hidden="true" />Comparer</Link>
           ) : null}
-          {hasSourceReference ? (
+          {canOpenReference ? (
             <Link className={LINK_ITEM} href={`${base}/source-review`} prefetch={false}>
               <BookOpenCheckIcon aria-hidden="true" />Référence CCTP
             </Link>

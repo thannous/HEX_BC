@@ -1,5 +1,17 @@
 import type { CoverageRequirement, CoverageTargetFact } from "@/lib/estimates/source-coverage-contracts";
 import { displayUnit } from "@/lib/units/display";
+import { ESTIMATE_LINE_PRICING_STATUS_LABELS, normalizeMeasurementUnit } from "@/lib/units/normalize";
+
+/** A line set aside carries its status in place of its unit: « Hors lot · quantité 4 », never « 4 hors lot ». */
+function amount({ quantity, unit, hours }: { quantity: number | null; unit: string | null; hours?: number | null }) {
+  const status = normalizeMeasurementUnit(unit).pricingStatus;
+  const count = quantity?.toLocaleString("fr-FR");
+  return [
+    status ? ESTIMATE_LINE_PRICING_STATUS_LABELS[status] : `${count ?? "Quantité non précisée"} ${displayUnit(unit) || "Unité non précisée"}`,
+    status && quantity ? `quantité ${count}` : null,
+    typeof hours === "number" && (hours || !status) ? `${hours.toLocaleString("fr-FR")} h` : null,
+  ].filter(Boolean).join(" · ");
+}
 
 export function CoverageFact({ fact }: { fact: CoverageTargetFact }) {
   if (fact.kind === "register") return <div className="space-y-1 text-sm"><p className="font-medium">{fact.text}</p>
@@ -8,9 +20,8 @@ export function CoverageFact({ fact }: { fact: CoverageTargetFact }) {
     {fact.scopeType === "exception" && fact.scopeRef ? <p>Référence : {fact.scopeRef}.</p> : null}
   </div>;
   return <div className="space-y-1 text-sm"><p className="font-medium">{fact.title}</p>
-    <p>{fact.quantity === null ? "Quantité non précisée" : fact.quantity.toLocaleString("fr-FR")} {displayUnit(fact.unit) || "Unité non précisée"}
-      {fact.kind === "line" && fact.hours !== null ? ` · ${fact.hours.toLocaleString("fr-FR")} h` : ""}</p>
-    {fact.kind === "component" ? <p className="text-muted-foreground">Composant appliqué dans {fact.parent.title} · parent : {fact.parent.quantity?.toLocaleString("fr-FR") ?? "quantité non précisée"} {displayUnit(fact.parent.unit)}</p> : null}
+    <p>{amount(fact)}</p>
+    {fact.kind === "component" ? <p className="text-muted-foreground">Composant appliqué dans {fact.parent.title} · parent : {amount({ quantity: fact.parent.quantity, unit: fact.parent.unit })}</p> : null}
   </div>;
 }
 

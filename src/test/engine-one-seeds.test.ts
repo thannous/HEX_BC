@@ -28,11 +28,6 @@ const TO_MOVE: Record<string, number> = {
   "e2e/army/takeoff/native-ui.ts": 1,
   "e2e/army/takeoff/takeoff-dpgf-review.e2e.ts": 6,
   "e2e/army/takeoff/team-b-user-stories.e2e.ts": 1,
-  // The source coverage refuses to link an engine 3 line that has no `description`: to move with that correction.
-  "scripts/tester-army/cctp-seed-plan.mjs": 1,
-  "scripts/tester-army/seed-source-coverage.mjs": 1,
-  // The sheet of an engine 3 estimate has no « Référence CCTP » link: to move once it is back.
-  "scripts/tester-army/business-journey-fixtures.ts": 1,
   // What they prove is engine 1 itself: its totals, its limits, its guards.
   "e2e/army/extended/connected-support.ts": 1,
   "e2e/army/extended/settings-connected.e2e.ts": 3,
