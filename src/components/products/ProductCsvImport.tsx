@@ -15,8 +15,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { controlSurface } from "@/components/ui/input";
+import { productInsertRefusal } from "@/lib/catalogue/product-validation";
 import { fetchSupplyTypesWithPreferredSupplier } from "@/lib/catalogue/supplier-items-client";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { decodeTextFile } from "@/lib/text/delimited";
 import { cn } from "@/lib/utils";
 
 import { parseProductCsv } from "./product-csv";
@@ -89,7 +91,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
 
     setIsReading(true);
     try {
-      setResult(parseProductCsv(await file.text(), supplyTypes ?? []));
+      setResult(parseProductCsv(decodeTextFile(await file.arrayBuffer()).text, supplyTypes ?? []));
     } catch (readError) {
       setError(readError instanceof Error ? readError.message : "Impossible de lire le fichier CSV.");
     } finally {
@@ -115,7 +117,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
       }) as never);
 
     if (insertError) {
-      setError(insertError.message);
+      setError(productInsertRefusal(insertError, "Impossible d’importer les produits. Réessayez."));
       setIsImporting(false);
       return;
     }

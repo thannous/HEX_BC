@@ -1,0 +1,179 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { parseProductCsv } from "@/components/products/product-csv";
+import { readItemTemplateFile } from "@/lib/takeoff/item-template-file-read";
+import { readModelCsv } from "@/lib/takeoff/model-check/model-csv";
+import { PlanReadingReference } from "@/lib/takeoff/plan-reading-inputs";
+import {
+  createPreparationReferenceBudget, PreparationReferenceRefusal, readPreparationReference,
+} from "@/lib/takeoff/preparation-reference-loader";
+
+import { countSeparators, decodeTextFile, splitDelimited } from "./delimited";
+
+type Bytes = Uint8Array<ArrayBuffer>;
+/** A line as every reader gives it: its designation, its price. */
+type Line = [string, string];
+
+const utf8 = (text: string): Bytes => new TextEncoder().encode(text);
+const windows1252 = (text: string): Bytes => Uint8Array.from(text, (character) =>
+  ({ "€": 0x80, "’": 0x92 })[character] ?? character.charCodeAt(0));
+
+/** The same table for every reader, its first column under the heading that reader gives a designation. */
+const headings = (text: string) => `${text};Niveau;Diamètre;Nombre;Prix HT`;
+const HEADINGS = headings("Désignation");
+const table = (rows: Array<[written: string, price: string]>, lineEnd = "\n", blanks = "") => (heading: string) =>
+  [headings(heading), ...rows.map(([written, price]) => `${blanks}${written};RDC;;${price};${price}`)].join(lineEnd) + lineEnd;
+
+const workerResponses: Array<{ rows?: Record<string, string>[]; rowLineNumbers?: number[]; detectedEncoding?: string; error?: string; openQuoteRow?: number }> = [];
+beforeAll(async () => {
+  vi.stubGlobal("self", { postMessage: (response: never) => workerResponses.push(response) });
+  await import("@/workers/csv-parser.worker");
+});
+afterEach(() => vi.restoreAllMocks());
+
+function readWithWorker(bytes: Bytes) {
+  self.onmessage!({ data: { requestId: "1", buffer: bytes.buffer } } as MessageEvent);
+  return workerResponses.pop()!;
+}
+
+async function referencePassages(bytes: Bytes, mime = "text/csv") {
+  const admit = vi.spyOn(PlanReadingReference, "admit");
+  await readPreparationReference({ piece: { kind: "cctp", documentId: "piece-fictive", name: "CCTP.csv", revision: null },
+    bytes: Buffer.from(bytes), format: "csv", document: { file_name: "CCTP.csv", mime_type: mime }, pages: [] },
+  createPreparationReferenceBudget());
+  return admit.mock.lastCall![1].passages as string[];
+}
+const passageCells = (passage: string) => [...passage.matchAll(/(?:"((?:[^"]|"")*)"|([^;]*))(?:;|$)/g)]
+  .map(([, quoted, plain]) => quoted?.replaceAll('""', '"') ?? plain!.trim());
+
+const READERS: Record<string, (bytes: Bytes) => Promise<Line[]>> = {
+  "products import": async (bytes) => {
+    const { acceptedRows, rejectedRows } = parseProductCsv(decodeTextFile(bytes).text);
+    expect(rejectedRows).toEqual([]);
+    return acceptedRows.map((row) => [row.designation, String(row.unit_price_cents / 100)]);
+  },
+  "DPGF and supplier prices worker": async (bytes) => {
+    const { rows, error } = readWithWorker(bytes);
+    if (!rows) throw new Error(error);
+    return rows.map((row) => [row["Désignation"]!, row["Prix HT"]!]);
+  },
+  "reading references": async (bytes) => (await referencePassages(bytes)).slice(1).map(passageCells)
+    .map((cells): Line => [cells[0]!, cells[4]!]),
+  "model comparison": async (bytes) => readModelCsv(decodeTextFile(bytes).text).rows.map((row) => [row.label, String(row.count)]),
+  "item templates": async (bytes) => {
+    const content = await readItemTemplateFile({ name: "liste.csv", size: bytes.length, arrayBuffer: async () => bytes.buffer });
+    if ("refusal" in content) throw new Error(content.refusal);
+    return content.kind === "sheets" ? content.sheet.matrix.slice(1).map((cells): Line => [cells[0]!.trim(), cells[4]!]) : [];
+  },
+};
+
+const ACCENTS: Array<[string, string]> = [["Tube coudé", "2"], ["Robinet d’arrêt à visser", "3"]];
+const FILES: Array<[name: string, encode: (text: string) => Bytes, file: (heading: string) => string, lines: Line[]]> = [
+  ["UTF-8 without a mark", utf8, table(ACCENTS), ACCENTS],
+  ["UTF-8 with its mark", (text) => utf8(`\uFEFF${text}`), table(ACCENTS), ACCENTS],
+  ["Windows-1252, as a French Excel saves it", windows1252, table(ACCENTS, "\r\n"), ACCENTS],
+  ["doubled quotes", windows1252, table([['"Coude 1/2"" laiton"', "2"], ['"Vanne 1/2"""', "3"]]),
+    [['Coude 1/2" laiton', "2"], ['Vanne 1/2"', "3"]]],
+  ["one raw inch mark", utf8, table([['Coude 1/2" laiton', "2"], ["Tube", "3"]]), [['Coude 1/2" laiton', "2"], ["Tube", "3"]]],
+  ["raw inch marks on two rows", utf8, table([['Coude 1/2"', "2"], ['Vanne 3/4" à passage', "3"], ["Tube", "4"]]),
+    [['Coude 1/2"', "2"], ['Vanne 3/4" à passage', "3"], ["Tube", "4"]]],
+  ["raw inch marks in quoted cells", utf8,
+    table([['"Coude 1/2" laiton"', '"2"'], ['"Vanne 1/2""', '"3"'], ['"Réduction 1/2" x 3/4""', '"4"']]),
+    [['Coude 1/2" laiton', "2"], ['Vanne 1/2"', "3"], ['Réduction 1/2" x 3/4"', "4"]]],
+  ["a quoted word that opens a cell", utf8, table([['"Press" coude', "2"], ["Tube", "3"]]), [['"Press" coude', "2"], ["Tube", "3"]]],
+  ["a line break inside a quoted cell", utf8, table([['"Tube\ncuivre; écroui"', "2"], ["Coude", "3"]], "\r\n"),
+    [["Tube\ncuivre; écroui", "2"], ["Coude", "3"]]],
+  ["CRLF", utf8, table([["Tube", "2"], ["Coude", "3"]], "\r\n"), [["Tube", "2"], ["Coude", "3"]]],
+  ["carriage returns alone", utf8, table([["Tube", "2"], ["Coude", "3"]], "\r"), [["Tube", "2"], ["Coude", "3"]]],
+  ["a quoted cell after blanks", utf8, table([['"Tube; écroui" ', "2"], ["Coude", "3"]], "\n", " "), [["Tube; écroui", "2"], ["Coude", "3"]]],
+];
+
+describe.each(Object.entries(READERS))("%s", (reader, read) => {
+  const heading = reader === "model comparison" ? "Catégorie ou réseau" : "Désignation";
+  // A reference's row is one line of text: a line break inside a cell reads as a space there.
+  const flat = (lines: Line[]) => lines.map(([text, price]) => [text.replaceAll("\n", " "), price]);
+
+  it.each(FILES)("reads the rows of a file with %s", async (_name, encode, file, lines) => {
+    expect(flat(await read(encode(file(heading))))).toEqual(flat(lines));
+  });
+
+  it.each([
+    ["a quote never closed", table([["Tube", "2"], ['"Vanne', "3"], ["Coude", "4"]])],
+    ["a quote closed on a later row", table([["Tube", "2"], ['"Vanne', "3"], ['"Coude"', "4"]])],
+    ["a separator beside a raw inch mark in a quoted cell", table([["Tube", "2"], ['"Vanne 1/2" laiton; tournante"', "3"], ["Coude", "4"]])],
+  ])("refuses %s, with its row, rather than merge rows or shift columns", async (_name, file) => {
+    const refusal: unknown = await read(utf8(file(heading))).catch((error: unknown) => error);
+    if (refusal instanceof PreparationReferenceRefusal) expect(refusal.openQuoteRow).toBe(3);
+    else {
+      expect((refusal as Error).message)
+        .toBe("Le fichier CSV contient un guillemet non refermé (à partir de la ligne 3) : corrigez-le puis réessayez.");
+    }
+  });
+});
+
+describe("what each reader keeps of its own", () => {
+  it("numbers the rows as the file has them, blank ones and quoted line breaks included", () => {
+    const file = `${HEADINGS};Catégorie ou réseau\r\n\r\n"Tube\ncuivre";RDC;;2;2;Tube\r\n;RDC;;deux;1;Vanne 1/2"\r\n`;
+    expect(parseProductCsv(file).rejectedRows).toEqual([{ line: 4, designation: "", reasons: ["Désignation obligatoire"] }]);
+    expect(readWithWorker(utf8(file)).rowLineNumbers).toEqual([3, 4]);
+    expect(readModelCsv(file)).toMatchObject({ rows: [{ line: 3 }], issues: [{ line: 4, message: "Valeur illisible : nombre." }] });
+  });
+
+  it("detects the separator each reader accepts, whatever stands between quotes", async () => {
+    expect(parseProductCsv('designation,"prix; ht; net",unite\nTube,2,m').delimiter).toBe(",");
+    for (const separator of [",", ";", "\t", "|"]) {
+      expect(readWithWorker(utf8(`\r\n"Tube; a, b | c\t"${separator}Prix\nCoude${separator}2`)).rows)
+        .toEqual([{ "Tube; a, b | c": "Coude", Prix: "2" }]);
+      expect(await referencePassages(utf8(`Matériau${separator}Pose\nlaiton 1/2"${separator}vissé`)))
+        .toEqual(["Matériau;Pose", '"laiton 1/2""";vissé']);
+    }
+    // More commas in its sentences than semicolons between its cells: the quotes tell which separates.
+    expect(await referencePassages(utf8('Matériau;Pose\nCuivre écroui, recuit, gainé, collé, repéré;brasé\n"Laiton\nDZR";vissé')))
+      .toEqual(["Matériau;Pose", "Cuivre écroui, recuit, gainé, collé, repéré;brasé", '"Laiton DZR";vissé']);
+    // The separator a file states on its first line wins over what the text holds.
+    expect(await referencePassages(utf8("sep=;\r\na, b, c;d"))).toEqual(["a, b, c;d"]);
+  });
+
+  it("says which encoding the worker read", () => {
+    expect(readWithWorker(utf8(HEADINGS)).detectedEncoding).toBe("utf-8");
+    expect(readWithWorker(windows1252(HEADINGS)).detectedEncoding).toBe("windows-1252");
+  });
+
+  it("holds a reference to its UTF-16 mark, then to the charset its type states", async () => {
+    const text = "\uFEFFMatériau;Pose\ncuivre écroui;brasé";
+    const utf16 = new Uint8Array(Buffer.from(text, "utf16le"));
+    expect(await referencePassages(utf16, "text/csv; charset=utf-8")).toEqual(["Matériau;Pose", "cuivre écroui;brasé"]);
+    expect(await referencePassages(windows1252("Matériau;Pose"), "text/csv; charset=windows-1252")).toEqual(["Matériau;Pose"]);
+    await expect(referencePassages(windows1252("Matériau;Pose"), "text/csv; charset=utf-8")).rejects.toThrow("invalid_content");
+  });
+});
+
+it.each([
+  ["utf-8", utf8("\uFEFFÉté")], ["windows-1252", windows1252("Été")],
+  ["utf-16le", new Uint8Array([0xff, 0xfe, 0xc9, 0, 0x74, 0, 0xe9, 0])], ["utf-16be", new Uint8Array([0xfe, 0xff, 0, 0xc9, 0, 0x74, 0, 0xe9])],
+])("decodes %s without its mark", (encoding, bytes) => {
+  expect(decodeTextFile(bytes)).toEqual({ text: "Été", encoding });
+  expect(decodeTextFile(bytes.buffer)).toEqual({ text: "Été", encoding });
+});
+
+describe("splitDelimited", () => {
+  it("keeps a plain cell as written, a last empty cell and blank rows, and says where a bound stopped it", () => {
+    expect(splitDelimited(' a ;"" ;\r\n\n"b"', ";")).toEqual({ rows: [[" a ", "", ""], [""], ["b"]], end: 14 });
+    expect(splitDelimited("", ";")).toEqual({ rows: [], end: 0 });
+    expect(splitDelimited("a\r\nb\r\nc", ";", 2)).toEqual({ rows: [["a"], ["b"]], end: 6 });
+    // A tab is a separator before it is a blank.
+    expect(splitDelimited('\t"a"', "\t").rows).toEqual([["", "a"]]);
+  });
+
+  it("reads a long line of badly quoted cells in a time that grows with its length", () => {
+    const cells = 200_000;
+    const started = performance.now();
+    expect(splitDelimited('"a"b;'.repeat(cells), ";").rows[0]).toHaveLength(cells + 1);
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+});
+
+it("counts separators in the first records with content, never between quotes", () => {
+  expect(countSeparators('\n  \nVanne 1/2";a,b\n "x;y",;\n;', [";", ","])).toEqual([[1, 1], [1, 1], [1, 0]]);
+  expect(countSeparators("a;b\nc;d", [";"], 1)).toEqual([[1]]);
+});

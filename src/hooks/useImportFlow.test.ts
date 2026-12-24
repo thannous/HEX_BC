@@ -11,6 +11,7 @@ vi.mock("@/hooks/useFileParser", () => ({
 
 import { useImportFlow } from "@/hooks/useImportFlow";
 import { EMPTY_IMPORT_MESSAGE } from "@/lib/imports/empty-import";
+import { OpenQuoteError } from "@/lib/text/delimited";
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -111,6 +112,25 @@ describe("useImportFlow", () => {
     expect(result.current.submitError).toBe(EMPTY_IMPORT_MESSAGE);
     expect(result.current.workerError).toBeNull();
     expect(result.current.lastImportId).toBeNull();
+  });
+
+  // The server's reader would take every row after the quote for one cell, and import the rest without a word.
+  it("refuses a CSV whose quote is never closed without handing it to the server", async () => {
+    parseFileMock.mockRejectedValue(new OpenQuoteError(3));
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ ok: true, data: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("XMLHttpRequest", undefined);
+    const { result } = renderHook(() => useImportFlow());
+    await waitFor(() => expect(result.current.isLoadingImports).toBe(false));
+
+    let success = true;
+    await act(async () => { success = await result.current.importFile(new File(["x"], "ouvert.csv")); });
+
+    expect(success).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.current.submitError)
+      .toBe("Le fichier CSV contient un guillemet non refermé (à partir de la ligne 3) : corrigez-le puis réessayez.");
+    expect(result.current.workerError).toBeNull();
   });
 
   it("shows once a reason the browser and the server both give", async () => {

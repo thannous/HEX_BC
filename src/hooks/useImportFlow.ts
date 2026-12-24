@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFileParser, type ParsedImportRow } from "@/hooks/useFileParser";
 import { MAX_PDF_ZONE_REVIEW_BYTES, type ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import type { TabularPdfImportReview } from "@/lib/imports/tabular-pdf";
+import { OpenQuoteError } from "@/lib/text/delimited";
 
 type RefreshOptions = {
   silent?: boolean;
@@ -568,6 +569,8 @@ export function useImportFlow(options?: UseImportFlowOptions) {
             );
             setLastMode("worker");
           } catch (workerFailure) {
+            // The server's reader would merge the rows that follow the quote into one cell, without a word.
+            if (workerFailure instanceof OpenQuoteError) throw workerFailure;
             const workerFailureMessage = workerFailure instanceof NoRowReadInBrowserError
               ? null
               : workerFailure instanceof Error

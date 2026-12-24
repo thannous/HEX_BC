@@ -27,6 +27,7 @@ import {
   type ModelCheckStatus,
 } from "@/lib/takeoff/model-check/model-comparison";
 import { loadRetainedQuantities, type RetainedRead } from "@/lib/takeoff/model-check/retained-by-level";
+import { decodeTextFile } from "@/lib/text/delimited";
 
 import { isFlaggedModelRow } from "./model-check-format";
 import { ModelCheckLinks } from "./ModelCheckLinks";
@@ -102,7 +103,7 @@ export function ModelCheckButton({ projectId, loadComparisonAreas }: { projectId
       return;
     }
     try {
-      const text = await file.text();
+      const { text } = decodeTextFile(await file.arrayBuffer());
       if (request !== fileRead.current) return;
       const axes = readRegisteredAxes(text);
       const csv = axes ? { rows: registeredAxisLengths(axes, []), layout: "tranche" as const, issues: [], skipped: 0 } : readModelCsv(text);

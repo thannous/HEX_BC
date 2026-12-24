@@ -1,5 +1,6 @@
 import { restoreNeutralizedText } from "@/lib/catalogue/mergeone-workbook-format";
 import { matchSupplyTypeByName } from "@/lib/catalogue/supply-types";
+import { countSeparators, splitDelimited } from "@/lib/text/delimited";
 import { stripAccents } from "@/lib/text/fold";
 
 export type ProductCsvRow = {
@@ -86,79 +87,9 @@ function normalizeHeader(value: string): string {
     .replace(/^_+|_+$/g, "");
 }
 
-function countDelimiter(line: string, delimiter: "," | ";"): number {
-  let count = 0;
-  let quoted = false;
-
-  for (let index = 0; index < line.length; index += 1) {
-    if (line[index] === '"') {
-      if (quoted && line[index + 1] === '"') {
-        index += 1;
-      } else {
-        quoted = !quoted;
-      }
-    } else if (!quoted && line[index] === delimiter) {
-      count += 1;
-    }
-  }
-
-  return count;
-}
-
 function detectDelimiter(text: string): "," | ";" {
-  const firstLine = text.split(/\r?\n/, 1)[0] ?? "";
-  return countDelimiter(firstLine, ";") > countDelimiter(firstLine, ",") ? ";" : ",";
-}
-
-function parseRecords(text: string, delimiter: "," | ";"): string[][] {
-  const records: string[][] = [];
-  let record: string[] = [];
-  let value = "";
-  let quoted = false;
-
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index];
-
-    if (character === '"') {
-      if (quoted && text[index + 1] === '"') {
-        value += '"';
-        index += 1;
-      } else {
-        quoted = !quoted;
-      }
-      continue;
-    }
-
-    if (!quoted && character === delimiter) {
-      record.push(value);
-      value = "";
-      continue;
-    }
-
-    if (!quoted && (character === "\n" || character === "\r")) {
-      if (character === "\r" && text[index + 1] === "\n") {
-        index += 1;
-      }
-      record.push(value);
-      records.push(record);
-      record = [];
-      value = "";
-      continue;
-    }
-
-    value += character;
-  }
-
-  if (quoted) {
-    throw new Error("Le fichier contient une valeur entre guillemets non terminée.");
-  }
-
-  if (value.length > 0 || record.length > 0) {
-    record.push(value);
-    records.push(record);
-  }
-
-  return records;
+  const [semicolons = 0, commas = 0] = countSeparators(text.split(/\r?\n/, 1)[0] ?? "", [";", ","], 1)[0] ?? [];
+  return semicolons > commas ? ";" : ",";
 }
 
 function parseLocalizedNumber(value: string): number | null {
@@ -194,8 +125,7 @@ export function parseProductCsv(
   }
 
   const delimiter = detectDelimiter(text);
-  const records = parseRecords(text, delimiter);
-  const headers = records[0] ?? [];
+  const headers = splitDelimited(text, delimiter, 1).rows[0] ?? [];
   const mappedHeaders = new Map<ProductField, number>();
   const ignoredColumns: string[] = [];
 
@@ -211,6 +141,8 @@ export function parseProductCsv(
   if (!mappedHeaders.has("designation")) {
     throw new Error("La colonne obligatoire désignation (ou designation/description/nom) est absente.");
   }
+  // Split once the headings are known: a file separated otherwise is told of its columns, not of its quotes.
+  const records = splitDelimited(text, delimiter).rows;
 
   const acceptedRows: ProductCsvRow[] = [];
   const rejectedRows: RejectedProductCsvRow[] = [];

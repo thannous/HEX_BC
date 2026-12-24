@@ -9,6 +9,8 @@
  * - by tranche: `niveau;tranche;categorie;reseau;diametre_mm;nombre;longueur_etage_m`.
  */
 
+import { OpenQuoteError, splitDelimited } from "@/lib/text/delimited";
+
 export const MODEL_CSV_MAX_BYTES = 5 * 1024 * 1024;
 export const MODEL_CSV_MAX_ROWS = 50_000;
 const MAX_ISSUES = 50;
@@ -55,41 +57,13 @@ const HEADINGS = {
   length: ["longueur_etage_m", "longueur_m", "longueur"],
 } as const;
 
-/** The cells of each line of a delimited text: quoted cells may hold the delimiter, a doubled quote or a line break. */
-export function splitDelimited(text: string, delimiter: string): string[][] {
-  const lines: string[][] = [];
-  let cells: string[] = [];
-  let cell = "";
-  let quoted = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    if (quoted) {
-      if (char === "\"" && text[index + 1] === "\"") {
-        cell += "\"";
-        index += 1;
-      } else if (char === "\"") quoted = false;
-      else cell += char;
-      continue;
-    }
-    if (char === "\"" && cell.trim() === "") {
-      cell = "";
-      quoted = true;
-    } else if (char === delimiter) {
-      cells.push(cell);
-      cell = "";
-    } else if (char === "\r" || char === "\n") {
-      if (char === "\r" && text[index + 1] === "\n") index += 1;
-      cells.push(cell);
-      lines.push(cells);
-      cells = [];
-      cell = "";
-    } else cell += char;
+/** The cells of each line of an export; a quote never closed is refused with its line. */
+export function splitModelCsv(text: string, delimiter: string): string[][] {
+  try {
+    return splitDelimited(text, delimiter).rows;
+  } catch (error) {
+    throw error instanceof OpenQuoteError ? new ModelCsvError(error.message) : error;
   }
-  if (cell !== "" || cells.length) {
-    cells.push(cell);
-    lines.push(cells);
-  }
-  return lines;
 }
 
 /**
@@ -122,7 +96,7 @@ export function readModelCsv(input: string): ModelCsv {
   if (!text.trim()) throw new ModelCsvError("Le fichier est vide.");
   const firstLine = text.slice(0, text.search(/\r|\n|$/));
   const delimiter = firstLine.includes(";") ? ";" : firstLine.includes("\t") ? "\t" : ",";
-  const lines = splitDelimited(text, delimiter);
+  const lines = splitModelCsv(text, delimiter);
   const headingIndex = lines.findIndex((cells) => cells.some((cell) => cell.trim()));
   const headings = lines[headingIndex].map((cell) => fold(cell));
   const column = Object.fromEntries(Object.entries(HEADINGS).map(([key, names]) => [key, columnOf(headings, names)])) as

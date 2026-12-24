@@ -651,6 +651,22 @@ describe("confirmed preparation reference contents", () => {
     await expect(loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) })).rejects.toMatchObject({ code, retryable: false });
   });
 
+  it("names the row of a CSV whose quote is never closed", async () => {
+    const bytes = Buffer.from('Matiere;Pose\n"laiton;visser\ncuivre;braser');
+    const { document, source } = fixture(bytes, { file_name: "Nomenclature CCTP.csv", mime_type: "text/csv" });
+    await expect(loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) })).rejects.toMatchObject({
+      code: TakeoffErrorCode.TAKEOFF_FILE_TYPE_INVALID, retryable: false,
+      message: "La pièce confirmée « Nomenclature CCTP.csv » contient un guillemet non refermé (à partir de la ligne 2)." });
+  });
+
+  it("reads a text saved in Windows-1252 whose type names no charset", async () => {
+    const text = "Calorifuge des réseaux encastrés.";
+    const bytes = Buffer.from(text, "latin1");
+    const { document, source } = fixture(bytes, { file_name: "CCTP.txt", mime_type: "text/plain" });
+    const result = await loadPlanReadingReferences({ ...database([document], bytes), job, snapshot: snapshot([source]) });
+    expect(attachedText(result[0])).toBe(text);
+  });
+
   it("rejects an original PDF page that is outside the confirmed file", async () => {
     const bytes = await pdfBytes();
     const { document, source } = fixture(bytes);

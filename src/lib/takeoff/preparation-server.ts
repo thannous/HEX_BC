@@ -327,7 +327,7 @@ export class PreparationPlanBudgetError extends TakeoffError {
 
 /** Why the worker would not attach a reference, in French for the member who confirms, and as the coverage names it. */
 function referenceIssue(source: TakeoffPreparationSource, issue: PreparationReferenceRefusal["reason"] | "unsupported_format" | "unreadable"
-  | "outside_affaire" | "file_limit" | "size_limit" | "kept_file_limit" | "kept_size_limit", past: readonly TakeoffPreparationSource[] = [source]): { reason: PreparationSealOmission["reason"]; error: TakeoffError } {
+  | "outside_affaire" | { openQuoteRow: number } | "file_limit" | "size_limit" | "kept_file_limit" | "kept_size_limit", past: readonly TakeoffPreparationSource[] = [source]): { reason: PreparationSealOmission["reason"]; error: TakeoffError } {
   const name = `« ${source.document_name} »`;
   const limits = PREPARATION_REFERENCE_LIMITS;
   const megabytes = (bytes: number) => Math.round(bytes / (1024 * 1024));
@@ -337,6 +337,10 @@ function referenceIssue(source: TakeoffPreparationSource, issue: PreparationRefe
     code: classifyPreparationReferenceFormat({ file_name: source.document_name, mime_type: source.mime_type }) === "pdf"
       ? TakeoffErrorCode.TAKEOFF_PDF_CORRUPTED : TakeoffErrorCode.TAKEOFF_FILE_TYPE_INVALID,
     message: `La pièce ${name} est invalide, protégée ou dépasse les limites de lecture : l’analyse ne pourrait pas la lire. Retirez-la des pièces retenues.` }) });
+  if (typeof issue === "object") {
+    return { reason: "invalid", error: new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_FILE_TYPE_INVALID, retryable: false,
+      message: `La pièce ${name} contient un guillemet non refermé (à partir de la ligne ${issue.openQuoteRow}). Corrigez-la et déposez-la de nouveau, ou retirez-la des pièces retenues.` }) };
+  }
   switch (issue) {
     case "unsupported_format":
       return { reason: "unsupported_format", error: new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_FILE_TYPE_INVALID, retryable: false,
@@ -541,7 +545,7 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
         if (admission.reference) options.onReferenceRead?.(source, admission.reference);
       } catch (refusal) {
         if (!(refusal instanceof PreparationReferenceRefusal)) throw refusal;
-        leaveOut(source, refusal.reason);
+        leaveOut(source, refusal.openQuoteRow ? { openQuoteRow: refusal.openQuoteRow } : refusal.reason);
         continue;
       }
       if (admission.reference) {

@@ -28,6 +28,20 @@ const FIELD_LABELS: Record<ProductValidationField, string> = {
 
 export const PRODUCT_VALIDATION_INCOMPLETE = "PRODUCT_VALIDATION_INCOMPLETE";
 export const PRODUCT_SUPPLY_TYPE_INVALID = "PRODUCT_SUPPLY_TYPE_INVALID";
+export const PRODUCT_SUPPLY_TYPE_INVALID_MESSAGE = "Cette famille n’existe pas dans votre référentiel.";
+
+export const PRODUCT_WRITE_REFUSAL =
+  "L'ajout et la modification d'articles sont réservés aux administrateurs et aux ingénieurs.";
+/** A reference already held by another item of the tenant (unique index, case-insensitive). */
+export const PRODUCT_REFERENCE_TAKEN =
+  "Cette référence interne existe déjà. Choisissez une autre référence ou laissez le champ vide.";
+
+/** The database's refusal of articles a screen adds itself, as a sentence; `fallback` for any other failure. */
+export function productInsertRefusal(error: { code: string; message: string }, fallback: string) {
+  if (error.message.includes(PRODUCT_SUPPLY_TYPE_INVALID)) return PRODUCT_SUPPLY_TYPE_INVALID_MESSAGE;
+  if (error.code === "23505") return PRODUCT_REFERENCE_TAKEN;
+  return error.code === "42501" ? PRODUCT_WRITE_REFUSAL : fallback;
+}
 
 type ValidationCandidate = Partial<Record<ProductValidationField, string | null | undefined>>;
 

@@ -1065,6 +1065,14 @@ describe("the sealing of a member's confirmation", () => {
     expect(f.getRecord()?.confirmed_snapshot).toBeNull();
   });
 
+  it("tells the member which row of a CSV reference opens a quote it never closes, and confirms nothing", async () => {
+    const f = fixture();
+    addReference(f, { name: "Nomenclature CCTP.csv", mime: "text/csv", bytes: Buffer.from('Matiere;Pose\n"laiton;visser\ncuivre;braser') });
+    await expect(confirmPlanSet(M3_PLAN_SET_ID)).rejects.toMatchObject({ status: 422, code: "TAKEOFF_FILE_TYPE_INVALID",
+      message: "La pièce « Nomenclature CCTP.csv » contient un guillemet non refermé (à partir de la ligne 2). Corrigez-la et déposez-la de nouveau, ou retirez-la des pièces retenues." });
+    expect(f.getRecord()?.confirmed_snapshot).toBeNull();
+  });
+
   // M653-02: no reading receives the DPGF, so a member's confirmation does not hold it to what a reading attaches. A
   // DPGF of 201 pages, and one in a format no reading reads, are confirmed beside a CCTP that fills the 200 pages: they
   // stay sources of the preparation, their bytes digested.

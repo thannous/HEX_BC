@@ -7,6 +7,7 @@
 import { restoreNeutralizedText } from "@/lib/catalogue/mergeone-workbook-format";
 import { resolveSheetMatrixOrigin } from "@/lib/imports/sheet-matrix-origin";
 import { selectDpgfSheetIndex } from "@/lib/imports/sheet-selection";
+import { countSeparators, decodeTextFile, OpenQuoteError, splitDelimited } from "@/lib/text/delimited";
 
 import { ITEM_TEMPLATE_FILE_MAX_BYTES, ITEM_TEMPLATE_SHEET_ROWS } from "./item-template-ids";
 import { frenchText, say, type Translate } from "./item-template-messages";
@@ -77,100 +78,31 @@ const CANDIDATE_SEPARATORS = [";", ",", "\t"] as const;
  * on several lines, commas in it, stays one record and its commas never count.
  */
 export function itemTemplateCsvSeparator(text: string) {
-  const score = new Map(CANDIDATE_SEPARATORS.map((separator) => [separator, { lines: 0, total: 0 }]));
-  let counts = new Map<string, number>();
-  let quoted = false;
-  let filled = false;
-  let records = 0;
-  const endRecord = () => {
-    if (filled) {
-      records += 1;
-      for (const [separator, count] of counts) {
-        const entry = score.get(separator as (typeof CANDIDATE_SEPARATORS)[number])!;
-        entry.lines += 1;
-        entry.total += count;
-      }
-    }
-    counts = new Map();
-    filled = false;
-  };
-  for (const character of text) {
-    if (records >= 30) break;
-    if (character === "\"") {
-      quoted = !quoted;
-      filled = true;
-    } else if (!quoted && (character === "\n" || character === "\r")) {
-      endRecord();
-    } else {
-      if (!quoted && score.has(character as never)) counts.set(character, (counts.get(character) ?? 0) + 1);
-      if (!/\s/.test(character)) filled = true;
-    }
-  }
-  endRecord();
-  const [best] = [...score].sort(([, a], [, b]) => b.lines - a.lines || b.total - a.total);
-  return best && best[1].lines > 0 ? best[0] : ";";
+  const records = countSeparators(text, CANDIDATE_SEPARATORS, 30);
+  const [best] = CANDIDATE_SEPARATORS.map((separator, index) => {
+    const counts = records.map((record) => record[index]!).filter((count) => count > 0);
+    return { separator, lines: counts.length, total: counts.reduce((sum, count) => sum + count, 0) };
+  }).sort((a, b) => b.lines - a.lines || b.total - a.total);
+  return best && best.lines > 0 ? best.separator : ";";
 }
 
 /**
- * The rows of a CSV as text cells, quotes and doubled quotes read, every cell kept as written (« 1/2 » is not a date,
- * « 0012 » keeps its zeros, « <tr> » is text): at most `maxRows` rows of `maxColumns` cells.
+ * The rows of a CSV as text cells, every cell kept as written (« 1/2 » is not a date, « 0012 » keeps its zeros, « <tr> »
+ * is text): at most `maxRows` rows of `maxColumns` cells, or the row whose quote is never closed.
  */
 export function parseItemTemplateCsv(text: string, separator: string, maxRows = ITEM_TEMPLATE_SHEET_ROWS,
-  maxColumns = ITEM_TEMPLATE_SHEET_COLUMNS) {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let quoted = false;
-  let quotedFrom = 0;
-  let truncatedColumns = false;
-  const endCell = () => {
-    if (row.length < maxColumns) row.push(cell);
-    else if (cell) truncatedColumns = true;
-    cell = "";
-  };
-  const endRow = () => {
-    endCell();
-    rows.push(row);
-    row = [];
-  };
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index]!;
-    if (quoted) {
-      if (character === "\"" && text[index + 1] === "\"") {
-        cell += "\"";
-        index += 1;
-      } else if (character === "\"") {
-        quoted = false;
-      } else {
-        cell += character;
-      }
-      continue;
-    }
-    if (character === "\"" && cell === "") {
-      quoted = true;
-      quotedFrom = rows.length + 1;
-    } else if (character === separator) endCell();
-    else if (character === "\n" || character === "\r") {
-      if (character === "\r" && text[index + 1] === "\n") index += 1;
-      endRow();
-      if (rows.length >= maxRows) {
-        // Anything written after the bound may be a line: the read is then said incomplete.
-        return { rows, truncatedRows: /[^\s;,\t"]/.test(text.slice(index + 1)), truncatedColumns };
-      }
-    } else cell += character;
-  }
-  // A quote left open runs to the end of the file: every record after it was swallowed into one cell.
-  if (quoted) return { rows, truncatedRows: false, truncatedColumns, unclosedQuoteRow: quotedFrom };
-  if (cell || row.length) endRow();
-  return { rows, truncatedRows: false, truncatedColumns };
-}
-
-/** A CSV's text: UTF-8 (its BOM dropped), else Windows-1252, as a French Excel writes it. */
-function decodedText(bytes: ArrayBuffer) {
+  maxColumns = ITEM_TEMPLATE_SHEET_COLUMNS): { rows: string[][]; truncatedRows: boolean; truncatedColumns: boolean; unclosedQuoteRow?: number } {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^﻿/, "");
-  } catch {
-    return new TextDecoder("windows-1252").decode(bytes);
+    const { rows, end } = splitDelimited(text, separator, maxRows);
+    return {
+      rows: rows.map((row) => row.slice(0, maxColumns)),
+      // Anything written after the bound may be a line: the read is then said incomplete.
+      truncatedRows: /[^\s;,\t"]/.test(text.slice(end)),
+      truncatedColumns: rows.some((row) => row.slice(maxColumns).some(Boolean)),
+    };
+  } catch (error) {
+    if (!(error instanceof OpenQuoteError)) throw error;
+    return { rows: [], truncatedRows: false, truncatedColumns: false, unclosedQuoteRow: error.row };
   }
 }
 
@@ -223,13 +155,13 @@ export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "a
   if (bytes.byteLength > ITEM_TEMPLATE_FILE_MAX_BYTES) return { refusal: say(t, "fileTooHeavy") };
   if (kind === "json") {
     try {
-      return { kind: "definition", value: JSON.parse(decodedText(bytes)) };
+      return { kind: "definition", value: JSON.parse(decodeTextFile(bytes).text) };
     } catch {
       return { refusal: say(t, "jsonUnreadable") };
     }
   }
   if (kind === "csv") {
-    const text = decodedText(bytes);
+    const { text } = decodeTextFile(bytes);
     const { rows, truncatedRows, truncatedColumns, unclosedQuoteRow } = parseItemTemplateCsv(text, itemTemplateCsvSeparator(text));
     if (unclosedQuoteRow) {
       return { unclosedQuoteRow,

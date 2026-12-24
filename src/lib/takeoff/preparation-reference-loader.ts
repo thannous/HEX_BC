@@ -9,6 +9,7 @@ import { CHATGPT_TEXT_BASE64_MAX_LENGTH } from "@/lib/ai/structured-call";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { PDF_TEXT_ITEM_MAX_CHARS, renderPdfPages } from "@/lib/pdf/page-render-server";
 import { readAllRows } from "@/lib/supabase/read-all";
+import { countSeparators, decodeTextFile, OpenQuoteError, splitDelimited } from "@/lib/text/delimited";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
 import {
@@ -101,10 +102,10 @@ function validateWorkbookArchive(bytes: Buffer) {
 }
 
 function decodeText(bytes: Buffer, mimeType: string | null): string {
-  const charset = mimeType?.match(/charset\s*=\s*["']?([^;\s"']+)/i)?.[1];
-  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le"
-    : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : charset ?? "utf-8";
-  const text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+  const read = decodeTextFile(bytes);
+  // A charset the file states, by its mark or its type, is held to: bytes that are not in it are refused.
+  const stated = read.encoding.startsWith("utf-16") ? read.encoding : mimeType?.match(/charset\s*=\s*["']?([^;\s"']+)/i)?.[1];
+  const text = stated ? new TextDecoder(stated, { fatal: true }).decode(bytes) : read.text;
   if (text.includes("\0") || !text.trim()) throw new Error("Contenu texte invalide ou vide.");
   return text;
 }
@@ -114,19 +115,39 @@ function textLines(text: string) {
   return text.split(/\r\n|\r|\n/);
 }
 
-/** The records of a CSV text, in order: a line break inside a quoted cell does not end its row. */
-function csvRecords(csv: string) {
-  const records: string[] = [];
-  let record = "";
-  let quoted = false;
-  for (const character of csv) {
-    if (character === '"') quoted = !quoted;
-    if (character === "\n" && !quoted) {
-      records.push(record);
-      record = "";
-    } else record += character === "\n" || character === "\r" ? " " : character;
+/** The separators of a reference's CSV; between two found as often, the first. */
+const CSV_SEPARATORS = [",", "\t", ";", "|"];
+const CSV_SEPARATOR_SAMPLE_CHARS = 1024;
+
+/**
+ * The rows of a CSV: separated as its `sep=` line says, else by what separates the most cells at its start. Prescriptions
+ * may hold more commas than their semicolons: when the quotes, all paired, do not open and close cells so separated, the
+ * next separator is tried.
+ */
+function csvRows(text: string) {
+  const stated = /^sep=([^\r\n])(?:\r\n|\r|\n)/.exec(text);
+  if (stated) return splitDelimited(text.slice(stated[0].length), stated[1]!).rows;
+  const records = countSeparators(text.slice(0, CSV_SEPARATOR_SAMPLE_CHARS), CSV_SEPARATORS);
+  const [first, ...others] = CSV_SEPARATORS.map((separator, index) =>
+    ({ separator, total: records.reduce((sum, record) => sum + record[index]!, 0) })).sort((a, b) => b.total - a.total);
+  try {
+    return splitDelimited(text, first!.separator).rows;
+  } catch (refusal) {
+    const paired = text.split('"').length % 2 === 1;
+    for (const { separator, total } of paired ? others : []) {
+      try {
+        if (total) return splitDelimited(text, separator).rows;
+      } catch {
+        // Said below, as the likeliest separator reads it.
+      }
+    }
+    throw refusal;
   }
-  return [...records, record];
+}
+
+/** A row as one passage: its cells separated by a semicolon, a line break inside one read as a space. */
+function rowPassage(cells: readonly string[]) {
+  return cells.map((cell) => /[;"\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell).join(";").replaceAll("\n", " ");
 }
 
 /** The passages of a workbook or of a CSV: for each sheet of a workbook its name, then each row, its cells separated by a semicolon. */
@@ -139,9 +160,9 @@ function spreadsheetPassages(bytes: Buffer, document: Pick<PreparationIntakeDocu
       throw new Error("Classeur Excel invalide.");
     }
   }
-  const workbook = XLSX.read(csv ? decodeText(bytes, document.mime_type) : bytes, {
-    type: csv ? "string" : "buffer", dense: true, raw: true, cellHTML: false,
-  });
+  const workbook = csv
+    ? { SheetNames: ["CSV"], Sheets: { CSV: XLSX.utils.aoa_to_sheet(csvRows(decodeText(bytes, document.mime_type)), { dense: true }) } }
+    : XLSX.read(bytes, { type: "buffer", dense: true, raw: true, cellHTML: false });
   if (!workbook.SheetNames.length || workbook.SheetNames.length > 32) throw new Error("Nombre de feuilles hors limites.");
   const passages: string[] = [];
   let size = 0;
@@ -159,7 +180,7 @@ function spreadsheetPassages(bytes: Buffer, document: Pick<PreparationIntakeDocu
     size += Buffer.byteLength(rows, "utf8");
     if (size > PREPARATION_REFERENCE_LIMITS.contextBytes) throw new Error("Contenu du classeur hors limites.");
     // A CSV has no sheet of its own: the name the parser gives it is not a passage.
-    passages.push(...(csv ? [] : [`Feuille ${JSON.stringify(name)}`]), ...csvRecords(rows));
+    passages.push(...(csv ? [] : [`Feuille ${JSON.stringify(name)}`]), ...splitDelimited(rows.replaceAll("\r", " "), ";").rows.map(rowPassage));
   }
   return passages;
 }
@@ -292,7 +313,9 @@ function runningLines(pageCount: number, lines: (number: number) => readonly (st
  * protected PDF, an invalid workbook, undecodable or empty text).
  */
 export class PreparationReferenceRefusal extends Error {
-  constructor(readonly reason: "invalid_pages" | "pages_need_pdf" | "page_limit" | "context_limit" | "invalid_content") {
+  /** `openQuoteRow`: the row of a CSV whose quote is never closed, when that is what makes its content invalid. */
+  constructor(readonly reason: "invalid_pages" | "pages_need_pdf" | "page_limit" | "context_limit" | "invalid_content",
+    readonly openQuoteRow?: number) {
     super(reason);
     this.name = "PreparationReferenceRefusal";
   }
@@ -361,7 +384,7 @@ export async function readPreparationReference(input: {
     }
   } catch (error) {
     if (error instanceof PreparationReferenceRefusal) throw error;
-    throw new PreparationReferenceRefusal("invalid_content");
+    throw new PreparationReferenceRefusal("invalid_content", error instanceof OpenQuoteError ? error.row : undefined);
   }
   const admission = PlanReadingReference.admit(input.piece, content);
   if (!admission) throw new Error("A piece that no reading receives is not read as a reference.");
@@ -471,7 +494,9 @@ export async function loadPlanReadingReferences(input: Input): Promise<PlanReadi
       if (error.reason === "page_limit" || error.reason === "context_limit") rejectSize(input.job);
       throw new TakeoffError({
         code: format === "pdf" ? TakeoffErrorCode.TAKEOFF_PDF_CORRUPTED : TakeoffErrorCode.TAKEOFF_FILE_TYPE_INVALID,
-        message: `La pièce confirmée « ${source.document_name} » est invalide, protégée ou dépasse les limites de lecture.`,
+        message: error.openQuoteRow
+          ? `La pièce confirmée « ${source.document_name} » contient un guillemet non refermé (à partir de la ligne ${error.openQuoteRow}).`
+          : `La pièce confirmée « ${source.document_name} » est invalide, protégée ou dépasse les limites de lecture.`,
         retryable: false, jobId: input.job.id,
       });
     }
