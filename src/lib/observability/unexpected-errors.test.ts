@@ -56,7 +56,8 @@ it("names the cause of an error, and keeps its full detail in the server's log, 
   vi.stubGlobal("fetch", collector);
   vi.stubEnv("ERROR_REPORTING_DSN", "http://collector.test/events");
   toErrorResponse(unreachable());
-  expect(JSON.parse(String(collector.mock.calls[0][1]?.body))).toMatchObject({ cause: "TypeError > ENOTFOUND" });
+  await vi.waitFor(() => expect(collector).toHaveBeenCalledOnce());
+  expect(JSON.parse(String(collector.mock.calls[0][1]?.body))).toMatchObject({ name: "StorageUnknownError", message: "Message withheld", cause: "TypeError > ENOTFOUND" });
   expect(JSON.stringify(log.mock.calls)).toContain('"hostname":"files.invalid"');
   expect(JSON.stringify(log.mock.calls)).not.toContain("secret");
 });

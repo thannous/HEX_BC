@@ -12,14 +12,19 @@ export function errorChain(error: unknown): unknown[] {
   return chain;
 }
 
-const safeLabel = (value: unknown) =>
-  typeof value === "string" && /^(?:[A-Za-z_]\w{0,63}|[0-9A-Z]{5})$/.test(value) ? value : null;
+/** ENOTFOUND, 57014, rate_limit_exceeded: the form of a code. A word alone may be anything. */
+const safeCode = (value: unknown) =>
+  typeof value === "string" && /^(?:[A-Z][A-Z0-9_]{2,63}|[0-9A-Z]{5}|[a-z]+(?:_[a-z]+){1,6})$/.test(value) ? value : null;
+
+/** The name of a class of errors, which ends as such; another one could be a person's. */
+export const safeErrorName = (value: unknown) =>
+  typeof value === "string" && /^[A-Za-z]\w{0,56}(?:Error|Exception|Failure|Refusal|Aborted)$|^Error$/.test(value) ? value : null;
 
 /** « TypeError > ENOTFOUND »: a code, or else a name, never a sentence. The error's own name is already in the event. */
 export function safeCause(error: unknown): string | undefined {
   const labels = errorChain(error).map((link, depth) => {
     const { code, name } = link as { code?: unknown; name?: unknown };
-    return safeLabel(code) ?? (depth > 0 ? safeLabel(name) : null);
+    return safeCode(code) ?? (depth > 0 ? safeErrorName(name) : null);
   }).filter((label) => label !== null);
   return labels.length > 0 ? labels.join(" > ") : undefined;
 }
