@@ -272,7 +272,7 @@ export function measureNetworks(input: {
   const at = readStrokes(model);
   const faded = active ? fadedStyles(model) : new Set<number>();
   /** The strokes of a network's pen that draw no pipe: seams of wide lines, framed labels, leaders of levels. */
-  const framed = active ? labelFrameStrokes(model, eligible, allStrokes) : null, drawn = framed ? [triangleSeams(model), framed.strokes, levelLeaderStrokes(model, eligible)] : [];
+  const framed = active ? labelFrameStrokes(model, eligible, allStrokes) : null, drawn = framed ? [triangleSeams(model), framed.strokes, levelLeaderStrokes(model, eligible, allStrokes)] : [];
   if (active) model.segmentGroup.forEach((group, id) => {
     if (!eligible[group] && !written.has(id)) return;
     // A near-white stroke of a network layer is background drawn in that layer, never pipe.
@@ -386,8 +386,10 @@ export function measureNetworks(input: {
   // And a line whose pen repeats one blank all over the page (pipe-own-blank.ts).
   const named = joinOwnBlanks(worded, model, allStrokes, RUN_GAP_PT, closed, nearbyLabels);
   // The two edges of a pipe drawn at its width are one pipe, on its axis (pipe-edges.ts).
+  let onRuns: Attachment[][] | undefined;
   const joined = joinPipeEdges(named, { model, allStrokes, labels: input.labels, denominator: input.denominator, width,
-    networks: classes.map((entry) => (isMeasuredNetwork(entry) ? entry.class : null)), apart: labelledApart(named) });
+    networks: classes.map((entry) => (isMeasuredNetwork(entry) ? entry.class : null)), apart: labelledApart(named),
+    labelsOf: (id) => (onRuns ??= attachLabels(named, leaders, input.labels, width, model.groupOf).labels)[id].map(({ block }) => block) });
   const single = dropCoveredRuns(joined, width, labelledApart(joined));
   // The radiators and the air inlets a pen repeats as closed boxes are no pipe (repeated-boxes.ts).
   const distinct = dropRepeatedBoxes(single, model, allStrokes, wide.ends, sized);

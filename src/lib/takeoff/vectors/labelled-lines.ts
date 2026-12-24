@@ -1,6 +1,6 @@
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
-import { isDarkColor, isPen } from "@/lib/takeoff/vectors/colors";
+import { isPen } from "@/lib/takeoff/vectors/colors";
 import { distanceToSegment, orientation, orientationGap, segmentLength, type Point, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
 import { darkLeaderIndex, traceLeaderTips, type LeaderIndex } from "@/lib/takeoff/vectors/label-leaders";
 import { beside, inkOf, labelWidth } from "@/lib/takeoff/vectors/label-pens";
@@ -17,13 +17,15 @@ import { saysNotToLay } from "@/lib/takeoff/vectors/vocabulary";
 // pen replaces all of this.
 //
 // A label only speaks of the line it is written on when it is written in that line's own ink. Without it, the nearest line
-// is as often the wall behind the label. Black and greys write and draw everything: there the label also has to fill a gap of
-// its line, or the line has to be drawn much heavier than the building. A leader proves nothing here: in an undecided pen,
-// what it ends on is nearly always a riser, a wall or its own arrow.
+// is as often the wall behind the label. A leader proves nothing here: in an undecided pen, what it ends on is nearly always
+// a riser, a wall or its own arrow.
 //
 // A label may also say that its pipe is there already, or goes away (« EU Ø200 existant », « à déposer »): its line is no pipe
-// to lay, whatever else is written on it. It stays a question with its pen. So does every grey line of a sheet whose note says
-// that the existing networks are drawn in grey, and every black one where it says black.
+// to lay, whatever else is written on it. It stays a question with its pen.
+//
+// Black and greys draw the networks that are there already as well as the new ones, and what tells them apart is a row of the
+// legend, a note, or nothing: a labelled line of theirs is never counted, and its pen is asked about. The label still speaks of
+// that line, not of the coloured one beside it (label-votes.ts), when it fills a gap of it or it is much heavier than the building.
 
 /** How far from its line a label is written, what other line is as near, and what line crosses the text or goes on under it, in label heights. */
 const REACH = 2.5, RIVAL = 0.4, STRUCK = 0.5, UNDER = 1;
@@ -42,9 +44,6 @@ const MOST_TURNS = 200;
 
 /** `toLay`: false where its label says it is there already, or goes away. `rivals`: the styles of the other lines that run as near its label. */
 type Line = { block: LabelBlock; toLay: boolean; network: NetworkCode; style: number; strokes: Set<number>; length: number; rivals: ReadonlySet<number> };
-
-/** A note of the sheet on the ink of the existing networks (« Les réseaux existants sont représentés en gris »). */
-const EXISTING_INK = /\bexistants?\b.*\b(?:gris|noir)|\b(?:gris|noir).*\bexistants?\b/i;
 
 const foldedAngle = (angle: number) => ((angle % Math.PI) + Math.PI) % Math.PI;
 
@@ -118,7 +117,7 @@ function follow(model: PageModel, page: SegmentGrid, first: readonly number[], n
   return closed ? null : { strokes, length };
 }
 
-/** The strokes of undecided pens that a complete label names, each with its network, and the labels that name them. */
+/** The coloured strokes of undecided pens that a complete label names, each with its network, and the labels that name a line, black ones too. */
 export type LabelledLines = { strokes: ReadonlyMap<number, NetworkCode>; labels: ReadonlySet<LabelBlock> };
 
 /** `labels`: those of the drawing, without its legend's. */
@@ -127,12 +126,7 @@ export function labelledLines(model: PageModel, classes: readonly GroupClass[], 
     && !model.groups[group].hidden && !model.groups[group].nearWhite);
   const { groups: styles } = model.extraction, inks = new Set(styles.flatMap(({ color }, style) => (open[model.groupOf[style]] ? [color] : [])));
   const speaking = labels.filter((block) => block.label.network !== null && !isAirNetwork(block.label.network) && !block.superposed && !block.label.unlistedFluid && inks.has(inkOf(block) ?? ""));
-  const notes = model.extraction.texts.filter(({ str }) => EXISTING_INK.test(str)), noted = (tone: RegExp) => notes.some(({ str }) => tone.test(str));
-  const greyStays = noted(/\bgris/i), blackStays = noted(/\bnoire?s?\b/i);
-  const staying = new Set(speaking.filter((block) => {
-    const ink = inkOf(block) ?? "";
-    return saysNotToLay(block.text) || (!isPen(ink) && (isDarkColor(ink) ? blackStays : greyStays));
-  }));
+  const staying = new Set(speaking.filter((block) => saysNotToLay(block.text)));
   // A label that keeps a pipe out needs no size.
   const complete = speaking.filter((block) => block.label.dn !== null || staying.has(block));
   if (staying.size === complete.length) return { strokes: new Map(), labels: new Set() };
@@ -181,5 +175,6 @@ export function labelledLines(model: PageModel, classes: readonly GroupClass[], 
   // A line two labels name differently is left to a person, whole; so is one that a single label keeps out.
   const against = (line: Line, other: Line) => !other.toLay || (other.network !== line.network && proven.includes(other));
   const sure = proven.filter((line) => line.toLay && !lines.some((other) => against(line, other) && [...line.strokes].some((id) => other.strokes.has(id))));
-  return { strokes: new Map(sure.flatMap(({ strokes, network }) => [...strokes].map((id) => [id, network] as const))), labels: new Set(sure.map(({ block }) => block)) };
+  const counted = sure.filter(({ block }) => isPen(inkOf(block)));
+  return { strokes: new Map(counted.flatMap(({ strokes, network }) => [...strokes].map((id) => [id, network] as const))), labels: new Set(sure.map(({ block }) => block)) };
 }

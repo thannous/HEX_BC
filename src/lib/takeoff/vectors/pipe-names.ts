@@ -55,7 +55,7 @@ export function besideName(block: Pick<LabelBlock, "glyphs" | "height" | "centre
 }
 
 type Written = Pick<LabelBlock, "glyphs" | "height" | "centre">;
-const writtenBlock = (text: VectorText): Written => ({ glyphs: [text], height: text.height, centre: textCentre(text) });
+export const writtenBlock = (text: VectorText): Written => ({ glyphs: [text], height: text.height, centre: textCentre(text) });
 
 /** A word a linetype may repeat: letters first, figures and points after (« CD », « CHf-R5 »). A size or a level is none. */
 const OWN = /^\p{L}[\p{L}\p{N}.\-+/ ]*$/u;

@@ -11,9 +11,11 @@ import type { Run } from "@/lib/takeoff/vectors/run-bundling";
 import type { Attachment } from "@/lib/takeoff/vectors/run-labels";
 
 // A size printed alone beside a pipe may be the hole's it goes through: « Ø125 » in a wall, for a « EU Ø100 ». The pipe
-// would be cut there, and ordered in two sizes. Two things tell it, whatever the words left out:
+// would be cut there, and ordered in two sizes. So may it be a branch's, printed at its foot over the main. Three things tell
+// it, whatever the words left out:
 // - the complete labels of the pipe: a pipe changes size at a joint, never between two labels that agree;
-// - the hole itself, drawn at the printed size on the pipe's axis, in a wall, in another pen than the pipe's.
+// - the hole itself, drawn at the printed size on the pipe's axis, in a wall, in another pen than the pipe's;
+// - the branch, within reach of the text, where the rest of the main prints another size (isByBranch).
 
 const PT_PER_MM = 72 / 25.4;
 /** How far a hole's drawn width may be from its printed size, how much longer than wide, and how far its centre lies off the pipe. */
@@ -29,14 +31,20 @@ const MOST_CORNERS = 200;
 
 const isDrain = (network: NetworkCode | null) => network !== null && DRAINAGE_NETWORKS.includes(network);
 
-/** The stations of a run where another pipe of its network ends on it, or any drain on a drain: a sewer grows where the toilets reach it. */
-function junctions(id: number, runs: readonly Run[], axes: SegmentIndex): number[] {
+/** Where another pipe of its network ends on a run, or any drain on a drain: a sewer grows where the toilets reach it. `at`: the station; `other`: the pipe that ends there. */
+function junctions(id: number, runs: readonly Run[], axes: SegmentIndex): Array<{ at: number; other: number }> {
   const run = runs[id], segment = axes.segments[id], middle = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
   return axes.near(middle, (run.b - run.a) / 2 + JOIN_PT).flatMap((other) => {
     if (other === id || !(networksJoin(runs[other].network, run.network) || (isDrain(run.network) && isDrain(runs[other].network)))) return [];
     const { x0, y0, x1, y1 } = axes.segments[other];
-    return [{ x: x0, y: y0 }, { x: x1, y: y1 }].filter((end) => distanceToSegment(end, segment) <= JOIN_PT + run.width / 2).map((end) => end.x * run.u.x + end.y * run.u.y);
+    return [{ x: x0, y: y0 }, { x: x1, y: y1 }].filter((end) => distanceToSegment(end, segment) <= JOIN_PT + run.width / 2).map((end) => ({ at: end.x * run.u.x + end.y * run.u.y, other }));
   });
+}
+
+/** Whether a branch of a run passes this near a size printed alone, past the end of its text: at the foot of a branch, over its main, a size may be either's. */
+export function isByBranch(id: number, block: LabelBlock, reach: number, runs: readonly Run[], axes: SegmentIndex): boolean {
+  return junctions(id, runs, axes).some(({ other }) => orientationGap(orientation(axes.segments[other]), orientation(axes.segments[id])) > Math.PI / 6
+    && distanceToSegment(block.centre, axes.segments[other]) <= labelWidth(block) / 2 + reach * block.height);
 }
 
 /**
@@ -51,7 +59,7 @@ export function isContradicted(id: number, t: number, dn: number | null, complet
   const against = [before, after].filter((entry) => entry !== undefined && sizeOf(entry) !== null && sizeOf(entry) !== dn) as Attachment[];
   if (!against.length) return false;
   const inDash = (at: number) => run.dashGaps?.some(({ lo, hi }) => at >= lo - 1e-6 && at <= hi + 1e-6) === true;
-  const places = [...run.breaks.filter((at) => !inDash(at)), ...junctions(id, runs, axes)];
+  const places = [...run.breaks.filter((at) => !inDash(at)), ...junctions(id, runs, axes).map(({ at }) => at)];
   return against.some((entry) => !places.some((at) => at > Math.min(t, entry.t) && at < Math.max(t, entry.t)));
 }
 

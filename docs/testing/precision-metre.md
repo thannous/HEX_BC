@@ -102,17 +102,17 @@ autres ne sont notées que sur quelques couloirs, pas sur la feuille.
 | Bon réseau, sans aide | 78 → 80 | 43 → 42 |
 | Bon réseau et bon diamètre, sans aide | 75 → 80 | 38 → 38 |
 | Faux ou comptés deux fois, sans aide | 15 → 11 | 18 → 13 |
-| Bon réseau, après 10 réponses | 89 → 94 | 71 → 71 |
+| Bon réseau, après 10 réponses | 89 → 93 | 71 → 71 |
 | Bon réseau et bon diamètre, après 10 réponses | 84 → 91 | 65 → 67 |
-| Faux ou comptés deux fois, après 10 réponses | 19 → 12 | 32 → 30 |
-| Perdus sans être dits, après 10 réponses | 8 → 4 | 19 → 19 |
+| Faux ou comptés deux fois, après 10 réponses | 19 → 12 | 32 → 29 |
+| Perdus sans être dits, après 10 réponses | 9 → 5 | 19 → 19 |
 | Questions par feuille | 5,5 → 5,4 | 6,4 → 6,6 |
 
 - **Retenir la colonne « Choix ».** Un plan neuf n’y gagne pas de mètres
   justes : il en compte moins à tort. Ce gain vient du premier groupe de
   règles ; le second gagne au réglage, rien au choix.
-- « Bon réseau et diamètre, moins faux », après 10 réponses : +13,9 points au
-  réglage (+11,6 sans le meilleur bureau, 16 aidés sur 22, aucun gêné) ; +4,2 au
+- « Bon réseau et diamètre, moins faux », après 10 réponses : +14,0 points au
+  réglage (+11,7 sans le meilleur bureau, 16 aidés sur 22, aucun gêné) ; +4,7 au
   choix (9 aidés sur 18 et 4 gênés, comptés avant les dernières corrections).
 - Au choix, un tiers des mètres reste à revoir sans aide, et près d’un sur cinq
   est perdu sans être dit : c’est là qu’il faut chercher.
@@ -120,7 +120,7 @@ autres ne sont notées que sur quelques couloirs, pas sur la feuille.
 
 Ce que chaque règle apporte, coupée seule : points de « juste avec son diamètre,
 moins faux » sur le total du réglage, moyenne sans aide et après 10 réponses.
-Mesuré avant le dernier contrôle, qui n’a presque rien changé à ces pages.
+Mesuré avant les deux derniers contrôles, qui ont peu changé ces pages.
 Bureaux aidés : au réglage ou sur 24 autres feuilles.
 
 | Premier groupe | Gain |
@@ -138,18 +138,16 @@ Bureaux aidés : au réglage ou sur 24 autres feuilles.
 | Radiateurs : boîtes minces, fermées, toutes pareilles (`repeated-boxes.ts`) | 0,4 | 2 |
 | Lettres tracées dans le blanc d’un tuyau (`pipe-own-blank.ts`) | 0,4 | 5 |
 | Un tuyau passe sous son nom, même en biais (`pipe-names.ts`) | 0,2 | 3 |
-| Une étiquette complète, de l’encre de sa ligne, la nomme (`labelled-lines.ts`) | 0,2 | 2 |
 | Croix de siphon, flèche en deux moitiés, cadre jugé sur les textes de sa couleur | 0,4 à trois | 3 chacune |
 | Le blanc qu’un stylo répète est du tuyau (`pipe-own-blank.ts`) | 0, mais 1,3 % de moins perdus sans être dits | 6 |
 | Fiches de regard (`label-frames.ts`) | hors des références : 28 à 41 % des mètres lus de trois feuilles étaient faux | 3 |
 | « 225Ø », « Ø = 600 mm » (`label-writings.ts`) | 0 ici ; deux feuilles étrangères passent de 0 et 2 % à 74 et 37 % de bons diamètres | 2 |
 | Gris étiqueté, petits stylos : demandés ou dits, plus jetés (`review-questions.ts`) | 0,4 | 2 |
 
-Le dernier contrôle a relu des feuilles entières et des plans pièges inventés. Il
-a trouvé des fautes que les notes ne montraient pas : pas d’un plancher chauffant
-et cartouche comptés, étiquette « existant » qui faisait accepter sa ligne, tuyaux
-parallèles ou encadrés effacés, feuille dense lue 70 fois plus lentement. Chacune a
-son test (`kept-pipes.test.ts`, `misleading-drawings.test.ts`).
+Deux contrôles ont relu des feuilles entières et des plans pièges inventés. Ils
+ont trouvé des fautes que les notes ne montraient pas : existant accepté,
+tuyaux parallèles ou encadrés effacés, feuille dense lue 70 fois plus lentement.
+Chacune a son test (`kept-pipes.test.ts`, `misleading-drawings.test.ts`).
 
 Écarté :
 
@@ -159,6 +157,7 @@ son test (`kept-pipes.test.ts`, `misleading-drawings.test.ts`).
 | Pointe évasée d’un trait large, prise pour une flèche | +1,1, un seul bureau | De même |
 | Coude rempli en tranches fines, pris pour une gaine | +0,6, un seul bureau. Retirerait un vrai coude large | De même |
 | « PER 16x1,5 », tube et paroi | Une feuille étrangère, 0 → 69 % de bons diamètres. Écriture courante en France | De même |
+| Compter une ligne grise ou noire qui porte une étiquette complète (`labelled-lines.ts` ne le fait qu’en couleur) | L’existant est tracé et étiqueté pareil. Retiré : 0,5 point de moins au réglage sans aide, rien après réponses, rien au choix | Écarté, la question reste |
 | Suivre le trait de rappel dans un stylo sans réseau | Bon tuyau 2 fois, ailleurs 104 fois | Écarté |
 | Dire tous les traits de réseau non mesurés | Trois mètres signalés pour un mètre de tuyau | Écarté |
 | Reconnaître une flèche à son nom, sans vérifier que rien ne repart de ce bout | « — EF — EF — » perd plus de la moitié de ses mètres | Écarté |
@@ -177,7 +176,8 @@ Pièges de mesure :
 - mètres perdus sans être dits, surtout sur des plans jamais vus ;
 - deux tuyaux, deux bords ou un axe, quand rien ne tranche : poser la question ;
 - planchers chauffants en deux bords, gaines d’air en couleur de réseau ;
-- une page tournée de quelques degrés, qui se lit encore autrement ;
+- une page tournée, qui se lit encore autrement ;
+- blancs réguliers entre des pièces identiques, comptés comme du tuyau ;
 - diamètres écrits seulement dans la légende ou les notes ;
 - traits larges en deux triangles remplis, sans contour : non lus, sans question ;
 - trois attentes alignées, chacune avec un nom de pièce : encore prises pour une

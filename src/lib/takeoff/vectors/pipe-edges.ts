@@ -12,13 +12,16 @@ import { isTubeSize, sizeSystems } from "@/lib/takeoff/vectors/tubes/outer-diame
 // its length is its axis's. Two parallel strokes of one pen are not enough, two pipes side by side are drawn so. One of
 // these says that the two are the edges of one pipe:
 // - a line drawn along the exact middle of the two, in another pen than theirs: its axis. That pen must draw axes: in the
-//   layer of the edges, between most of what their pen draws, or, once named (a member's answer), as a pipe of their
-//   network. The measure reads that last one already: it is the pipe, its edges add nothing;
+//   layer of the edges, or, once named (a member's answer), as a pipe of their network. The measure reads that last one
+//   already: it is the pipe, its edges add nothing. A pen nobody has named, out of their layer, that draws little else than
+//   such middles, draws axes as well as the third pipe of a bundle: with their width printed on the three, they are one
+//   pipe; without it both edges stay, the second one to be checked;
 // - the sizes the page prints beside such pairs: two pairs of a pen at least as wide as the size printed on them, more
 //   than the pairs that are not. Every pair of that pen as wide as one of those sizes is then a pipe;
-// - a third stroke of their pen along their middle, strokes of it closing the three at each end, and their width among the
-//   sizes the page prints: three pipes of any pitch between two manifolds are drawn so. Two edges closed at both ends alone
-//   are a loop of pipe, or a frame.
+// - a third stroke of their pen along their middle, strokes of it closing the three at each end, and their width printed on
+//   them, or on others of that pen and that width: three pipes of any pitch between two manifolds are drawn so, on a page
+//   that prints that size elsewhere.
+//   Two edges closed at both ends alone are a loop of pipe, or a frame.
 
 /** Two edges are parallel to the plotting precision. */
 const ANGLE = Math.PI / 180;
@@ -143,10 +146,10 @@ function facingPairs(runs: readonly Run[], index: SegmentIndex, inks: readonly s
 /**
  * The runs of the pipes drawn by their two edges, each on its axis. `families`: the network each group of the page draws,
  * null for none: a middle line of another network is that network's pipe. `apart`: two runs whose own labels print two
- * different pipes.
+ * different pipes. `labelsOf`: the labels of a run, those at the end of a leader too.
  */
 export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; allStrokes: PageStrokes; labels: readonly LabelBlock[]; denominator: number | null; width: number;
-  networks: ReadonlyArray<NetworkCode | null>; apart: (one: number, other: number) => boolean }): Run[] {
+  networks: ReadonlyArray<NetworkCode | null>; apart: (one: number, other: number) => boolean; labelsOf: (id: number) => readonly LabelBlock[] }): Run[] {
   const { model, denominator, width } = page;
   if (read.length < 2) return [...read];
   const runs = read.map(onItsStrokes);
@@ -215,8 +218,9 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
     }
     return [...onAxes.get(style)?.values() ?? []].reduce((sum, length) => sum + length, 0) >= BETWEEN_SHARE * inkOfPen[style];
   };
+  const inLayerOf = (style: number, { edges: [first] }: Pair) => groups[style].layer !== null && runs[first].styles.every((edge) => groups[edge].layer === groups[style].layer);
   const drawsAxes = ({ style, dashed }: { style: number; dashed: boolean }, pair: Pair) => {
-    const { edges: [first], ink } = pair, { layer } = groups[style], sameLayer = layer !== null && runs[first].styles.every((edge) => groups[edge].layer === layer);
+    const { ink } = pair, sameLayer = inLayerOf(style, pair);
     // A solid line is as well the axis of the partition between two pipes, or a third pipe whose network nobody has named
     // yet, between a supply and its return; a dash-dot one the grid of the structure.
     if (endsApart(pair.facing) || !(dashed || held(pair)) || !(sameLayer || drawsLittleElse(style))) return false;
@@ -268,9 +272,16 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
     return best?.[1] ?? null;
   };
 
-  /** Whether the page prints, anywhere, a pipe of that network as wide as the pair: three pipes between two manifolds are drawn as an axis and its edges. */
-  const asWideAsPrinted = ({ edges: [first], gap, slack }: Pair) => sizesPrinted.some(({ network, outers }) => (network === null || network === runs[first].network)
-    && outers.some((outer) => Math.abs(outer - gap * scale) <= tolerance(outer) + slack * scale));
+  /** Whether the width of a pair is printed on it: beside it, or at the end of a leader that lands on one of its lines. */
+  const printedOn = (pair: Pair, { own }: ReturnType<typeof middleOf>) => {
+    const { edges: [first], span, middle, gap, slack } = pair, blocks = [...pair.edges, ...own].flatMap((id) => page.labelsOf(id).map(({ centre }) => centre));
+    return sizesPrinted.some(({ at: place, height, network, outers }) => (network === null || network === runs[first].network) && outers.some((outer) => Math.abs(outer - gap * scale) <= tolerance(outer) + slack * scale)
+      && (blocks.includes(place) || (alongOf(runs[first], place) >= span[0] && alongOf(runs[first], place) <= span[1] && Math.abs(acrossOf(runs[first], place) - middle) <= gap / 2 + LABEL_REACH * height)));
+  };
+
+  // Three lines closed at both ends, their width printed on them: the others of that pen and that width are pipes too.
+  const threes = pairs.filter((pair) => middles.get(pair)!.read && closed(pair)), proof = threes.filter((pair) => printedOn(pair, middles.get(pair)!));
+  const inThree = new Set(threes.filter(({ ink, gap }) => proof.some((other) => other.ink === ink && Math.abs(other.gap - gap) <= PLACE_PT)));
 
   // The width of a pipe is as well the gap of two (side-by-side.ts): the pairs as wide as a printed size are one pipe where
   // their ends say so, or those of nearly every such pair of their pen.
@@ -286,12 +297,15 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
     return drawn.some(({ facing }) => endsApart(facing)) && !drawn.some(held);
   };
 
-  const taken = new Set<number>(), axes: Run[] = [], axisOf = new Map<number, Run>();
+  const taken = new Set<number>(), unproven: Pair[] = [], axes: Run[] = [], axisOf = new Map<number, Run>();
   for (const pair of pairs) {
     if (pair.edges.some((id, at) => taken.has(id) || (at > 0 && page.apart(pair.edges[0], id)))) continue;
     const middle = middles.get(pair) as ReturnType<typeof middleOf>, dn = sized.get(pair) ?? null;
     const read = middle.read && middle.pens.some(({ style }) => named.has(`${model.groupOf[style]}|${runs[pair.edges[0]].network}`));
-    if (!(read || bySize(pair) || (middle.read && asWideAsPrinted(pair) && closed(pair)) || middle.pens.some((pen) => drawsAxes(pen, pair)))) continue;
+    if (!(read || bySize(pair) || middle.pens.some((pen) => inLayerOf(pen.style, pair) && drawsAxes(pen, pair)) || inThree.has(pair))) {
+      if (!middle.pens.some((pen) => drawsAxes(pen, pair))) continue;
+      if (!printedOn(pair, middle)) { unproven.push(pair); continue; }
+    }
     // The measure may read the axis already, from one fitting to the next or all along: the pairs along it are one pipe.
     const joined = middle.own.map((id) => axisOf.get(id)).find((axis) => axis !== undefined);
     const own = middle.own.filter((id) => !taken.has(id)), all = [...pair.edges, ...own].map((id) => runs[id]), printed = all.flatMap((entry) => entry.printed);
@@ -316,10 +330,10 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
     }).sort((one, two) => Math.abs(one) - Math.abs(two));
     return beside.length && beside[0] * (offsets[1] - middle) > 0 ? 1 : 0;
   };
-  // As wide as a printed size, and nothing says whether it is one pipe or two: both lines stay, the one no size is printed
-  // on to be checked.
+  // As wide as a printed size, or with a line nobody has named along their middle, and nothing says whether it is one pipe or
+  // two: both lines stay, the one no size is printed on to be checked.
   const second = new Set<number>(), seen = new Set(taken);
-  for (const pair of sized.keys()) {
+  for (const pair of [...sized.keys(), ...unproven]) {
     const { edges: [first, ...others], ink, facing } = pair;
     if (pair.edges.some((id) => seen.has(id)) || endsApart(facing) || others.some((id) => page.apart(first, id)) || drawnSingle(ink)) continue;
     pair.edges.forEach((id) => seen.add(id));

@@ -60,7 +60,15 @@ describe("a pipe drawn by its two edges", () => {
 
   it("is one pipe on the axis drawn in another pen", () => {
     const axis = [0, 1, 2, 3, 4, 5].map((k) => line(100 + 50 * k, 300, 135 + 50 * k, 300, { color: MAGENTA, width: 0.1 }));
-    expect(pipes(read([...edges(100, 400, 300, { color: ORANGE }), ...axis]))).toEqual([["EU", 300, 300]]);
+    const drawn = [...edges(100, 400, 300, { color: ORANGE }), ...axis], both = (runs: ReturnType<typeof read>) => runs.map(({ length_pt, reviewExtent = false }) => [Math.round(length_pt), reviewExtent]).sort();
+    expect(pipes(read(drawn, [text("Ø125", 200, 293)]))).toEqual([["EU", 300, 300]]);
+    // At the end of a leader too.
+    expect(pipes(read([...drawn, line(290, 270, 280, 296, { color: "#000000" })], [text("EU Ø125", 292, 270)]))).toEqual([["EU", 300, 300]]);
+    // Without its size, or with one printed elsewhere, the pen nobody has named may be a third pipe: both edges stay, the second to be checked.
+    for (const texts of [[], [text("Ø125", 700, 600)]]) expect(both(read(drawn, texts))).toEqual([[300, false], [300, true]]);
+    // So may a solid line of that pen, a tie across the three at each end.
+    const ties = [98, 402].map((x) => line(x, 294, x, 306, { color: "#000000" }));
+    expect(both(read([...edges(100, 400, 300, { color: ORANGE }), line(100, 300, 400, 300, { color: MAGENTA }), ...ties]))).toEqual([[300, false], [300, true]]);
   });
 
   it("is one pipe where the page prints its width beside two such pipes", () => {
@@ -73,10 +81,16 @@ describe("a pipe drawn by its two edges", () => {
 
   it("is one pipe where a third stroke runs along its middle and its ends are closed", () => {
     const closed = [...edges(100, 400, 300), line(100, 300 - GAP / 2, 100, 300 + GAP / 2), line(400, 300 - GAP / 2, 400, 300 + GAP / 2)];
-    // Its width is one the sheet prints, wherever that is.
-    expect(pipes(read([...closed, line(100, 300, 400, 300)], [text("Ø125", 700, 600)]))).toEqual([["EF", 300, 300]]);
-    // Without it, three pipes between two manifolds; without the third stroke, a loop of pipe.
-    expect(read([...closed, line(100, 300, 400, 300)]).filter(({ length_pt }) => length_pt === 300)).toHaveLength(3);
+    const three = [...closed, line(100, 300, 400, 300)], below = three.map(({ points: [x0, y0, x1, y1] }) => line(x0, y0 + 200, x1, y1 + 200));
+    // Its width is printed on it, or on another pipe drawn so.
+    expect(pipes(read(three, [text("Ø125", 200, 293)]))).toEqual([["EF", 300, 300]]);
+    expect(pipes(read([...three, ...below], [text("Ø125", 200, 293)]))).toEqual([["EF", 300, 300], ["EF", 300, 500]]);
+    // Printed on a pipe drawn in one line, it says nothing of three pipes between two manifolds.
+    for (const [name, color] of [["EF Ø125", BLUE], ["EU Ø125", ORANGE], ["Ø125", ORANGE]]) {
+      expect(lengths(read([...three, line(600, 600, 1000, 600, { color })], [text(name, 700, 596)])).filter((length) => length === 300)).toHaveLength(3);
+    }
+    // Nor is one printed nowhere; without the third stroke, they are a loop of pipe.
+    expect(read(three).filter(({ length_pt }) => length_pt === 300)).toHaveLength(3);
     expect(lengths(read(closed))).toEqual([7.1, 7.1, 300, 300]);
   });
 
@@ -238,6 +252,18 @@ describe("what the pen of a network draws that is no pipe", () => {
     expect(read([PIPE, ...branches]).reduce((sum, { length_pt }) => sum + length_pt, 0)).toBeGreaterThan(300 + 3 * (40 + 76));
   });
 
+  it("is a row of grilles, not the wide dashes of a line that writes its name between them", () => {
+    const row = (y: number) => Array.from({ length: 8 }, (_, k) => box(100 + 60 * k, y - 2, 140 + 60 * k, y + 2, { filled: true, width: 0 }));
+    const names = (count: number, y: number, str = "EF") => Array.from({ length: count }, (_, k) => text(str, 150 + 60 * k - 1.65 * str.length, y, 6));
+    const sum = (strokes: Stroke[], texts: VectorText[] = []) => Math.round(read([PIPE, ...strokes], texts).reduce((all, { length_pt }) => all + length_pt, 0));
+    expect(sum(row(500), names(7, 502))).toBe(300 + 8 * 40);
+    // The other rows of those boxes stay out, and so does a row without names, named once or beside it.
+    expect(sum([...row(500), ...row(600)], names(7, 502))).toBe(300 + 8 * 40);
+    for (const texts of [[], names(1, 502), names(7, 515)]) expect(sum(row(500), texts)).toBe(300);
+    // The size may follow the name.
+    expect(sum(row(500), names(7, 502, "EF Ø9"))).toBe(300 + 8 * 40);
+  });
+
   it("is a surface filled piece by piece, not a loop of pipe", () => {
     const pieces = [0, 1, 2, 3].map((k) => box(500 + 30 * k, 400, 530 + 30 * k, 440, { filled: true, width: 0 }));
     expect(lengths(read([PIPE, ...pieces]))).toEqual([300]);
@@ -258,6 +284,13 @@ describe("what the pen of a network draws that is no pipe", () => {
     expect(lengths(read([PIPE, ...samples.slice(0, 2)], [text("LEGENDA:", 620, 385, 8), ...names.slice(0, 2)]))).toEqual([300]);
     expect(lengths(read([PIPE, ...samples.slice(0, 2)], names.slice(0, 2)))).toEqual([60, 60, 300]);
     expect(lengths(read([PIPE, ...samples, line(620, 390, 620, 450)], names))).toEqual([60, 60, 60, 60, 300]);
+  });
+
+  it("is not three pipes side by side, each named at its end and longer than a sample", () => {
+    const pens = [BLUE, ORANGE, BROWN], named = (names: readonly string[]) => names.map((name, k) => text(name, 690, 402 + 14 * k));
+    const pipes = (long: number) => pens.map((color, k) => line(680 - long, 400 + 14 * k, 680, 400 + 14 * k, { color }));
+    for (const names of [["Eau froide", "Eaux usées", "Eau chaude"], ["EF Ø32", "Vers EU", "Vers ECS"]]) expect(lengths(read(pipes(180), named(names), { [BROWN]: "ECS" }))).toEqual([180, 180, 180]);
+    expect(lengths(read([PIPE, ...pipes(80)], named(["Eau froide", "Eaux usées", "Eau chaude"]), { [BROWN]: "ECS" }))).toEqual([300]);
   });
 
   it("is not the stubs of a storey, one under the other and named by their rooms", () => {

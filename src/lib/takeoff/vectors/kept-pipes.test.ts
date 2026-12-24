@@ -6,7 +6,7 @@ import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
 // What a rule of the reading may not do to a pipe: each drawing below looks like a symbol, a frame, a legend, a gap or the
 // second edge of something, and is a pipe a member would miss, or the reverse, a blank he would find counted. Every page,
-// colour and label is fictional; lengths are in points of the sheet, read at 1/50.
+// colour and label is fictional; lengths are in points of the sheet, read at 1/50 unless said.
 
 const COLORS = { EF: "#0000ff", EU: "#ff8000", EP: "#00a000", HW: "#d01020", ECS: "#ff00ff", BLACK: "#000000", UNKNOWN: "#8000c0" } as const;
 type Pen = keyof typeof COLORS;
@@ -30,11 +30,11 @@ function page(strokes: readonly Stroke[], texts: readonly VectorText[], width = 
     counts: { operators: 0, strokePaths: paths.length, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
     timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 } };
 }
-const readPage = (extraction: VectorPageExtraction) => readVectorPage(extraction, { calibration: { page: 1, denominator: 50, source: "test" }, clock: () => 0 }).networks;
+const readPage = (extraction: VectorPageExtraction, denominator = 50) => readVectorPage(extraction, { calibration: { page: 1, denominator, source: "test" }, clock: () => 0 }).networks;
 /** The lengths of a page, by network and size; « ? » those left to be checked. */
-function lengths(strokes: readonly Stroke[], texts: readonly VectorText[] = []) {
+function lengths(strokes: readonly Stroke[], texts: readonly VectorText[] = [], denominator = 50) {
   const found: Record<string, number> = {};
-  for (const { network, dn, length_pt, reviewExtent } of readPage(page(strokes, texts))?.runs ?? []) {
+  for (const { network, dn, length_pt, reviewExtent } of readPage(page(strokes, texts), denominator)?.runs ?? []) {
     const key = `${network ?? "?"}${dn === null ? "" : ` ${dn}`}${reviewExtent ? " ?" : ""}`;
     found[key] = (found[key] ?? 0) + length_pt;
   }
@@ -66,6 +66,22 @@ describe("a blank a sheet repeats", () => {
   it("is the pitch of a heated floor, whose loops both turn there", () => {
     const loop = Array.from({ length: 33 }, (_, k) => (k % 2 ? [583, 200 + 8.504 * k, 300, 200 + 8.504 * k] : [300, 200 + 8.504 * k, 583, 200 + 8.504 * k])).flat();
     expect(lengths([line("HW", ...loop)])).toEqual({ HW: Math.round(33 * 283 + 32 * 8.504) });
+  });
+
+  it("is the room between several loops, whatever their pitch and the scale of the sheet", () => {
+    // Pitch, length of a loop and room between two, in points: 15 cm, 3 m and 40 cm at 1/100, then 10 cm, 3 m and 30 cm at 1/50.
+    for (const [denominator, pitch, long, apart, rows] of [[100, 4.252, 85.04, 11.339, 21], [50, 5.669, 170.08, 17.008, 31]]) {
+      const loops = [0, 1, 2, 3].flatMap((column) => [0, 1].map((band) => ({ x: 200 + column * (long + apart), y: 200 + band * (rows * pitch + 30) }))).map(({ x, y }) =>
+        line("HW", ...Array.from({ length: rows }, (_, k) => (k % 2 ? [x + long, y + pitch * k, x, y + pitch * k] : [x, y + pitch * k, x + long, y + pitch * k])).flat()));
+      expect(Object.values(lengths(loops, [], denominator)).reduce((sum, length) => sum + length, 0)).toBeCloseTo(8 * (rows * long + (rows - 1) * pitch), -1);
+    }
+  });
+
+  it("is no chord of a curve, a ring or a soft pipe in waves", () => {
+    const along = (corners: readonly number[]) => corners.reduce((sum, value, k) => (k < 2 || k % 2 ? sum : sum + Math.hypot(value - corners[k - 2], corners[k + 1] - corners[k - 1])), 0);
+    const rings = [30, 45, 60].map((radius) => Array.from({ length: 33 }, (_, k) => [600 + radius * Math.cos((k * Math.PI) / 16), 400 + radius * Math.sin((k * Math.PI) / 16)]).flat());
+    const waves = Array.from({ length: 126 }, (_, k) => [200 + 4 * k, 400 + 25 * Math.sin(k / 10)]).flat();
+    for (const curve of [...rings, waves]) expect(lengths([line("EF", ...curve)]).EF).toBeCloseTo(along(curve), -1);
   });
 
   it("is the wall between the rooms of a hotel, each with its own pipe", () => {
@@ -114,9 +130,11 @@ describe("a pipe that prints its size", () => {
   });
 
   it("is no sample of a legend, three networks one under the other and named at their ends", () => {
-    const pipes = (["EF", "ECS", "HW"] as const).map((pen, k) => line(pen, 400, 400 + 14 * k, 580, 400 + 14 * k)), names = (...texts: string[]) => texts.map((name, k) => text(name, 590, 402 + 14 * k));
-    expect(Object.values(lengths(pipes, names("EF Ø32", "ECS Ø25", "Chauffage DN 20")))).toEqual([180, 180, 180]);
-    expect(lengths(pipes, names("Alimentation", "Production", "Radiateurs"))).toEqual({});
+    const drawn = (from: number) => (["EF", "ECS", "HW"] as const).map((pen, k) => line(pen, from, 400 + 14 * k, 580, 400 + 14 * k)), names = (...texts: string[]) => texts.map((name, k) => text(name, 590, 402 + 14 * k));
+    expect(Object.values(lengths(drawn(500), names("EF Ø32", "ECS Ø25", "Chauffage DN 20")))).toEqual([80, 80, 80]);
+    expect(lengths(drawn(500), names("Alimentation", "Production", "Radiateurs"))).toEqual({});
+    // Longer than any sample, they are pipes without their sizes too.
+    expect(Object.values(lengths(drawn(400), names("Alimentation", "Production", "Radiateurs")))).toEqual([180, 180, 180]);
   });
 });
 
@@ -140,5 +158,17 @@ describe("what a road plan draws in the pen of its drains", () => {
     for (const written of ["1,5 %", "DN 40", "EP 1"]) expect(Object.values(lengths([PIPE, ...leaders(6)], over(6, written))).reduce((sum, length) => sum + length, 0)).toBeCloseTo(600 + 6 * branch, -1);
     // Two of them may be two pipes under a figure.
     expect(lengths([PIPE, ...leaders(2)], over(2, "51,50")).EP).toBeCloseTo(600 + 2 * branch, -1);
+  });
+
+  it("is not the branches of a row of flats, whatever figure is printed on their first step", () => {
+    const main = line("EF", 200, 260, 1000, 260), risers = Array.from({ length: 6 }, (_, k) => line("EF", 230 + 120 * k, 260, 230 + 120 * k, 300));
+    const branches = (down: number) => Array.from({ length: 6 }, (_, k) => line("EF", 230 + 120 * k, 300, 244 + 120 * k, 300, 244 + 120 * k, 300 + down));
+    for (const down of [24, 160]) for (const written of [(k: number) => `${101 + k}`, () => "0,20", () => "2,50 m", (k: number) => `P ${k + 1}`, () => "51,50", () => ""]) {
+      const over = Array.from({ length: 6 }, (_, k) => text(written(k), 232 + 120 * k, 299)).filter(({ str }) => str);
+      expect(lengths([main, ...risers, ...branches(down)], over)).toEqual({ EF: 800 + 6 * (40 + 14 + down) });
+    }
+    // Nor are long pipes that start from an appliance under its number.
+    const starts = Array.from({ length: 6 }, (_, k) => line("EF", 230 + 120 * k, 400, 252 + 120 * k, 400, 252 + 120 * k, 260)), rooms = Array.from({ length: 6 }, (_, k) => text(`${11 + k},50`, 232 + 120 * k, 399));
+    expect(lengths([main, ...starts], rooms)).toEqual({ EF: 800 + 6 * (22 + 140) });
   });
 });

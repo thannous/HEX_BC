@@ -95,6 +95,9 @@ describe("the blank a pen repeats", () => {
     // Nor is one short branch in each of them.
     const branches = Array.from({ length: 9 }, (_, k) => 100 + DASH + k * (DASH + BLANK) + BLANK / 2).map((x) => line(x, 300, x, 307));
     expect(read([...row(10, 300), ...branches]).EF).toBe(spanOf(10) + 9 * 7);
+    // Nor are two of them side by side.
+    const pairs = branches.flatMap(({ points: [x, y0, , y1] }) => [line(x - 3, y0, x - 3, y1), line(x + 3, y0, x + 3, y1)]);
+    expect(read([...row(10, 300), ...pairs]).EF).toBe(spanOf(10) + 18 * 7);
     // A branch that leaves the dash next to the blank is no letter.
     expect(read([...row(10, 300), line(158, 300, 158, 360)]).EF).toBe(spanOf(10) + 60);
   });

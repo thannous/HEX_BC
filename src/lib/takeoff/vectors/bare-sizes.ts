@@ -2,7 +2,7 @@ import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isAirDuct } from "@/lib/takeoff/vectors/air-ducts";
 import { isPen } from "@/lib/takeoff/vectors/colors";
 import { distanceToSegment, orientation, orientationGap, SegmentIndex, textFrame, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
-import { holeSizes, isContradicted } from "@/lib/takeoff/vectors/hole-sizes";
+import { holeSizes, isByBranch, isContradicted } from "@/lib/takeoff/vectors/hole-sizes";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { traceLeaderTips, type LeaderIndex } from "@/lib/takeoff/vectors/label-leaders";
 import { beside, inkOf, labelWidth, PARALLEL, pensOfRun, provenPens, strokesBeside } from "@/lib/takeoff/vectors/label-pens";
@@ -25,7 +25,8 @@ import { isDuctSizeAlone, type PipeLabel } from "@/lib/takeoff/vectors/vocabular
 // - written in another ink, it goes to the pipe its leader ends on, or to the nearest one along it, clearly nearer than any
 //   other pipe or coloured line, with no wall nor dimension line between them;
 // - it is a size such a pipe is made in, and no other than its drawn width where the page draws its pipes at their width.
-// - it is not the size of a hole the pipe goes through, nor one the complete labels of the pipe rule out (hole-sizes.ts).
+// - it is not the size of a hole the pipe goes through, nor one the complete labels of the pipe rule out, nor that of a branch
+//   printed at its foot (hole-sizes.ts).
 // Lines closer than the size printed beside them are one pipe's, its edges or its axis: each takes it. Where any of these
 // does not hold, the pipe keeps no diameter: a missing one is asked, a wrong one is ordered.
 
@@ -222,6 +223,10 @@ export function attachBareSizes({ model, allStrokes, runs, labels, leaders, size
     if (printed.some((entry) => entry.block.label.dn !== label.dn && Math.abs(entry.t - t) <= (labelWidth(block) + labelWidth(entry.block)) / 2 + 2 * block.height)) continue;
     if (ofHole(block, pipe.at, run, segments[pipe.id])) continue;
     if (isContradicted(pipe.id, t, label.dn, printed, runs, axes)) continue;
+    // At the foot of a branch, a size smaller than its main's is the branch's as likely: neither takes it. The main of a drain
+    // never shrinks where one joins it; that of a pressure pipe does, and only a complete label says that this one did not.
+    const main = [...printed.map((entry) => entry.block), ...(DRAINED.has(run.network ?? "") ? laid.flatMap((other) => (other.id === pipe.id ? [other.block] : [])) : [])];
+    if (main.some((other) => (other.label.dn ?? 0) > (label.dn as number)) && isByBranch(pipe.id, block, BESIDE, runs, axes)) continue;
     blocks.add(block);
     const entries = byRun.get(pipe.id);
     if (entries) entries.push({ block, t, ambiguousLeader: false });

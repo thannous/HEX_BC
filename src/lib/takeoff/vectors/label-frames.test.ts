@@ -118,6 +118,8 @@ describe("the framed labels of a network", () => {
     const sides = [0, 1, 2, 3].map((k) => tight.slice(2 * k, 2 * k + 4));
     expect(metres([PIPE, tight, [400, 505, 340, 599]], sentence)).toBe(5);
     expect(metres([PIPE, ...sides], sentence)).toBe(5);
+    // A leader that points at nothing the page draws is as well a pipe that ends there: it is counted, 1.5 m here.
+    expect(metres([PIPE, tight, [522, 505, 560, 580]], sentence)).toBe(6.5);
     // A size in a pipe drawn at its width.
     expect(metres([PIPE, box(400, 498, 440, 510)], [text("PVC Ø200", 403, 508, 7)])).toBeGreaterThan(5.5);
   });
@@ -135,12 +137,16 @@ describe("the framed labels of a network", () => {
     expect(read([522, 505, 642, 345])).toBeCloseTo(3.5, 1);
   });
 
-  it("keeps the pipes of a manifold framed with round corners, which prints no level", () => {
+  it("keeps the pipes of a manifold framed with round corners, whatever figure it prints", () => {
     const [x, y, w, h, r, q] = [400, 500, 40, 26, 4, 1.2];
     const frame = [x + r, y, x + w - r, y, x + w - q, y + q, x + w, y + r, x + w, y + h - r, x + w - q, y + h - q, x + w - r, y + h, x + r, y + h, x + q, y + h - q, x, y + h - r, x, y + r, x + q, y + q, x + r, y];
     const read = (texts: string[], ...pipes: number[][]) => metres([PIPE, frame, ...pipes], texts.map((str, k) => text(str, 404, 508 + 7.5 * k))) - 5;
     expect(read(["Nourrice", "EF", "5 départs"], ...[408, 414, 420, 426, 432].map((at) => [at, 526, at, 580]))).toBeCloseTo((5 * 54 * 5) / FIVE_M, 1);
     expect(read(["Nourrice", "EF", "1 départ"], [440, 513, 690, 513])).toBeCloseTo((250 * 5) / FIVE_M, 1);
+    for (const figure of ["0,35 m3/h", "12,50 kW", "1,25 l/s", "2,50 bar", "NF 51,50"]) {
+      expect(read(["Nourrice", "EF", figure], ...[408, 414, 420, 426, 432].map((at) => [at, 526, at, 686]))).toBeCloseTo((5 * 160 * 5) / FIVE_M, 1);
+    }
+    expect(read(["Module", "1 départ", "35,50 kW"], [440, 513, 690, 513])).toBeCloseTo((250 * 5) / FIVE_M, 1);
     // The card of a manhole prints its levels: the line that leaves it, as straight and as long, is its leader.
     expect(read(["EU 8", "T 51,50", "Fe 50,12"], [440, 513, 690, 513])).toBe(0);
   });

@@ -549,7 +549,7 @@ export function officeQuestions(sheets: ReadonlyArray<{ page: number; questions:
       choices: [...new Set([...(network ? [network] : []), ...before.choices, ...proposal.choices])].slice(0, CHOICES) };
   }
   for (const { page, aside: own } of sheets) for (const { id, ...pen } of own) {
-    const asked = pen.reason === ASIDE_REASONS.tail ? questions.filter(({ convention }) => convention === pen.convention) : [];
+    const asked = pen.reason === ASIDE_REASONS.tail || (pen.reason === ASIDE_REASONS.small && pen.answerable) ? questions.filter(({ convention }) => convention === pen.convention) : [];
     if (asked.length !== 1) {
       setAside(page, [id], pen);
       continue;

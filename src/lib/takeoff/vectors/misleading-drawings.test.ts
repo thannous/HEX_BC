@@ -101,6 +101,23 @@ describe("the size of a pipe, or of something else", () => {
     expect(await lengths({ strokes: [...level("EU", 200, 900, 300), line("EP", 550, 300, 550, 150)], texts: [["EU Ø100", 350, 296], ["Ø125", 750, 296]] })).toMatchObject({ "EU 100": 350, "EU 125": 350 });
     expect(await lengths({ strokes: [...level("EF", 200, 900, 300), line("HW", 550, 300, 550, 150)], texts: [["EF Ø20", 350, 296], ["Ø32", 750, 296]] })).toMatchObject({ "EF 20": 700 });
   });
+  it("is not that of a branch, printed at its foot over the main", SPAWN, async () => {
+    const main = level("EU", 200, 900, 300), branches = (pen: "EP" | "EU") => [400, 550, 700].map((x) => line(pen, x, 300, x, 150));
+    for (const up of [292, 298]) {
+      expect(await lengths({ strokes: [...main, line("EP", 550, 300, 550, 150)], texts: [["EU Ø200", 300, 296], ["Ø100", 566, up]] })).toEqual({ "EP -": 150, "EU 200": 700 });
+      expect(await lengths({ strokes: [...main, ...branches("EP")], texts: [["EU Ø200", 250, 296], ...[416, 566, 716].map((x) => ["Ø100", x, up] as [string, number, number])] })).toEqual({ "EP -": 450, "EU 200": 700 });
+      const same = await lengths({ strokes: [...main, ...branches("EU")], texts: [["EU Ø200", 250, 296], ...[416, 566, 716].map((x) => ["Ø100", x, up] as [string, number, number])] });
+      expect(same["EU 200"]).toBeGreaterThanOrEqual(700);
+      expect(same["EU 100"] ?? 0).toBeLessThanOrEqual(450);
+      // The main may print its size alone too; it grows after the branch, and a pressure pipe shrinks there.
+      expect(await lengths({ strokes: [...main, line("EP", 550, 300, 550, 150)], texts: [["Ø200", 300, 296], ["Ø100", 566, up]] })).toEqual({ "EP -": 150, "EU 200": 700 });
+      expect((await lengths({ strokes: [...main, line("EP", 550, 300, 550, 150)], texts: [["EU Ø100", 300, 296], ["Ø125", 566, up]] }))["EU 125"]).toBeGreaterThanOrEqual(350);
+    }
+    const pressure = await lengths({ strokes: [...level("EF", 200, 900, 300), line("EF", 550, 300, 550, 150)], texts: [["Ø32", 300, 296], ["Ø20", 566, 296]] });
+    // Both sizes are the main's; the cut lies between the two texts.
+    expect(pressure["EF 32"]).toBeGreaterThanOrEqual(230);
+    expect(pressure["EF 20"]).toBeGreaterThanOrEqual(330);
+  });
   it("is not that of the pipe it crosses, nor of the one its leader leaves behind", SPAWN, async () => {
     expect(await lengths({ strokes: [...level("EU", 200, 900, 300), line("EF", 500, 150, 500, 600)], texts: [["Ø50", 512, 296]] })).toEqual({ "EF -": 450, "EU 50": 700 });
     const led = await lengths({ strokes: [...level("EU", 200, 900, 300, 340), line("BLACK", 512, 293, 520, 293), line("BLACK", 520, 293, 530, 340)], texts: [["Ø40", 500, 295]] });

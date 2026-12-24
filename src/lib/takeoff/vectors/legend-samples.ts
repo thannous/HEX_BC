@@ -12,6 +12,8 @@ import { parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 const ROWS = 3;
 /** The length of a sample on the sheet (pt), and how far the ends of two samples, or the starts of their texts, may differ. */
 const SAMPLE_MIN_PT = 12, SAMPLE_MAX_PT = 200, ALIGNED_PT = 3;
+/** The longest sample of a legend without a title (pt), where the longest one read so far makes 79: longer lines, each named at its end, are pipes. */
+const UNTITLED_MAX_PT = 100;
 /** A text starts this near its sample, and two rows follow one another this near, in heights of the text. */
 const TEXT_GAP = 10, ROW_GAP = 8;
 /** Two dashes of a sample lie this near, in heights of the text. */
@@ -68,7 +70,7 @@ export function sampleColumns(model: PageModel, isTitle: (text: string) => boole
     const [first] = column, last = column[column.length - 1];
     const titled = texts.some(({ str, start, y }) => isTitle(str) && y < first.y && first.y - y <= ROW_GAP * first.height && start < first.start && start > first.x0 - ROW_GAP * first.height);
     if (column.length < (titled ? 2 : ROWS)) return [];
-    const isLegend = titled || (column.filter(({ sized }) => sized).length <= column.length / 2 && new Set(column.map(({ pens, dashes }) => `${pens}/${dashes}`)).size >= OWN_LOOK * column.length && !leaveTheirColumn(model, column));
+    const isLegend = titled || (first.x1 - first.x0 <= UNTITLED_MAX_PT && column.filter(({ sized }) => sized).length <= column.length / 2 && new Set(column.map(({ pens, dashes }) => `${pens}/${dashes}`)).size >= OWN_LOOK * column.length && !leaveTheirColumn(model, column));
     return isLegend ? [{ x0: first.x0 - ALIGNED_PT, y0: first.y - first.height, x1: first.x1 + ALIGNED_PT, y1: last.y + last.height }] : [];
   });
   // A line that runs down a column, longer than its samples are apart, is the riser its branches leave.

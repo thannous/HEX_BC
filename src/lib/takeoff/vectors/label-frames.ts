@@ -14,8 +14,8 @@ import { pageStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 // or short, and lands on something: the pipe of a framed boiler (« Ballon eau chaude sanitaire ») runs square to the frame,
 // for long or with an elbow. So is the card of a manhole, three texts at least (« EU n°8, T 51,50, Fe 50,12 »): a sewer plan
 // draws hundreds, longer together than its pipes. A card with round corners, in one path or in several, along the sheet or
-// along its street, that prints a level is no appliance: every line of its pen that ends on it is its leader. Without a
-// level, it is as well a manifold (« Nourrice, EF, 5 départs »), and its lines are its pipes.
+// along its street, that prints a level and has one leader is no appliance: the leader may be of any shape. Without a level,
+// or with several lines, it is as well a manifold (« Nourrice, EF, 5 départs »), and its lines are its pipes.
 
 /** Texts cover this share of a framed label at least. */
 const TEXT_SHARE = 0.15;
@@ -23,8 +23,8 @@ const TEXT_SHARE = 0.15;
 const TIGHT_SHARE = 0.3, WORDS = /\p{L}{3,}.*[^\p{L}]\p{L}{3,}/u;
 /** Texts that cover that share are a card from this many on. */
 const CARD_TEXTS = 3;
-/** The level of a manhole's lid or invert, in metres to the centimetre: « 51,50 ». */
-const LEVEL = /\d[.,]\d{2}(?!\d)/;
+/** The level of a manhole's lid or invert, in metres to the centimetre: « 51,50 », no flow, power nor pressure (« 0,35 m3/h », « 12,50 kW »). */
+const LEVEL = /\d[.,]\d{2}(?!\d|\s*(?:m\s*[²³23/]|[cdhkm]?[lg]\b|[km]?W|k?Pa|m?bars?|[cm]m\b|m?CE|kcal|[°%AV]))/i;
 /** A text may cross its frame by this, and a leader stop short of it (pt). */
 const EDGE_PT = 0.5;
 /** A leader is a line of three legs at most, and this long at most on the sheet (pt): 100 mm, more than any read so far. */
@@ -190,6 +190,8 @@ export function labelFrameStrokes(model: PageModel, eligible: readonly boolean[]
     const inkOf = (id: number) => paths[id].group === pen || (card && layerOf(id) !== null && layerOf(id) === layerOf(sides[0])), roundCard = card && levels && round !== undefined;
     const led = first && (roundCard ? ended : others.length === 0 ? ended : []).filter(({ id, own, line }) => inkOf(id) && own.slice(1).every((point) => beyond(point, box)) && isLeader(own, tight, roundCard)
       && (roundCard || line.length > 2 || lands(id, line[1])));
+    // The same leader drawn twice is one; several are the pipes of an appliance.
+    if (led && led.some(({ line }) => distance(line[line.length - 1], led[0].line[led[0].line.length - 1]) > TIP_PT)) led.length = 0;
     if (tight || led?.length) for (const side of sides) take(side, strokes);
     // The lines of its table, and the paint under it.
     const within = (id: number) => lineOf(id).every((point) => !beyond(turnedBack(point, turn), box));
