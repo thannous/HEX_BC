@@ -124,7 +124,7 @@ describe("ensureTakeoffApplyDraftLock", () => {
       renewEstimateDraftLockMock.mockRejectedValue(missing);
       isEstimateApiErrorMock.mockImplementation((error) => error === missing);
       acquireEstimateDraftLockMock.mockReturnValue(new Promise(() => {}));
-      const taking = ensureTakeoffApplyDraftLock(VERSION_ID);
+      const taking = ensureTakeoffApplyDraftLock(VERSION_ID, { timeoutMs: 15_000 });
       await vi.advanceTimersByTimeAsync(15_000);
       await expect(taking).resolves.toMatchObject({
         acquired: false, errorMessage: expect.stringContaining("Le serveur n’a pas répondu à temps"),
@@ -137,12 +137,38 @@ describe("ensureTakeoffApplyDraftLock", () => {
       isEstimateApiErrorMock.mockImplementation((error) => error === missing);
       let refuse!: (error: Error) => void;
       renewEstimateDraftLockMock.mockReturnValue(new Promise((_resolve, reject) => { refuse = reject; }));
-      const taking = ensureTakeoffApplyDraftLock(VERSION_ID);
+      const taking = ensureTakeoffApplyDraftLock(VERSION_ID, { timeoutMs: 15_000 });
       await vi.advanceTimersByTimeAsync(15_000);
       await expect(taking).resolves.toMatchObject({ acquired: false, acquireAttempted: false });
       refuse(missing);
       await vi.advanceTimersByTimeAsync(0);
       expect(acquireEstimateDraftLockMock).not.toHaveBeenCalled();
+    });
+
+    it("does not ask a second time when the limit passes while a departed editor's lock is given back", async () => {
+      const missing = Object.assign(new Error("Lock absent"), { status: 404 });
+      renewEstimateDraftLockMock.mockRejectedValue(missing);
+      isEstimateApiErrorMock.mockImplementation((error) => error === missing);
+      acquireEstimateDraftLockMock.mockResolvedValue({
+        acquired: false, lock: { isOwnedByCurrentUser: true, isOwnedByCurrentSession: false, sessionId: "11111111-1111-4111-8111-111111111111" },
+      });
+      isOrphanedSession.mockResolvedValue(true);
+      let released!: (result: { released: boolean }) => void;
+      releaseDraftLock.mockReturnValue(new Promise((resolve) => { released = resolve; }));
+      const taking = ensureTakeoffApplyDraftLock(VERSION_ID, { timeoutMs: 15_000 });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(taking).resolves.toMatchObject({ acquired: false, acquisition: 3 });
+      released({ released: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(acquireEstimateDraftLockMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits as long as the server for a dialog that sets no limit, and would release another screen's lock", async () => {
+      renewEstimateDraftLockMock.mockReturnValue(new Promise(() => {}));
+      const settled = vi.fn();
+      void ensureTakeoffApplyDraftLock(VERSION_ID).then(settled);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(settled).not.toHaveBeenCalled();
     });
   });
 });

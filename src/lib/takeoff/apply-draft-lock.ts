@@ -26,14 +26,20 @@ function resolveLockedByOtherMessage(lock: EstimateDraftLock | null) {
   return `La version cible est verrouillée par ${holder}.`;
 }
 
-const LOCK_TIMEOUT_MS = 15_000;
 type DraftLockStep = { acquisition?: number; abandoned: boolean };
 
-/** The dialogs stay open while they hold the draft: a lock request that never answers must not close the person in. */
+/**
+ * `timeoutMs` gives up on a server that never answers, for a dialog that cannot be closed meanwhile. The lock may still
+ * be granted later: only a caller that then releases `acquisition` may ask for it, or it would take an editor's lock.
+ */
 export async function ensureTakeoffApplyDraftLock(
-  versionId: string
+  versionId: string,
+  options: { timeoutMs?: number } = {}
 ): Promise<EnsureTakeoffApplyDraftLockResult> {
   const step: DraftLockStep = { abandoned: false };
+  const taking = takeDraftLock(versionId, step).then((result) =>
+    step.acquisition === undefined ? result : { ...result, acquisition: step.acquisition });
+  if (options.timeoutMs === undefined) return taking;
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<EnsureTakeoffApplyDraftLockResult>((resolve) => {
     timeoutId = setTimeout(() => {
@@ -43,12 +49,12 @@ export async function ensureTakeoffApplyDraftLock(
         shouldRelease: false,
         errorMessage: "Le serveur n’a pas répondu à temps, rien n’a été envoyé. Vérifiez la connexion, puis réessayez.",
         acquireAttempted: step.acquisition !== undefined,
+        ...(step.acquisition !== undefined && { acquisition: step.acquisition }),
       });
-    }, LOCK_TIMEOUT_MS);
+    }, options.timeoutMs);
   });
   try {
-    const result = await Promise.race([takeDraftLock(versionId, step), timeout]);
-    return step.acquisition === undefined ? result : { ...result, acquisition: step.acquisition };
+    return await Promise.race([taking, timeout]);
   } finally {
     clearTimeout(timeoutId);
   }
@@ -93,7 +99,8 @@ async function takeDraftLock(
   }
 
   // The caller has already been answered and would not release what is taken now.
-  if (step.abandoned) return { acquired: false, shouldRelease: false, errorMessage: null };
+  const abandoned = { acquired: false, shouldRelease: false, errorMessage: null };
+  if (step.abandoned) return abandoned;
   const acquire = () => {
     const request = acquireEstimateDraftLock(versionId);
     step.acquisition = latestDraftLockAcquisition(versionId);
@@ -102,7 +109,8 @@ async function takeDraftLock(
   try {
     let acquireResult = await acquire();
     // A departing editor's POST can also land after our renewal returned 404.
-    if (!acquireResult.acquired && !step.abandoned && await releaseOrphanedTabDraftLock(versionId, acquireResult.lock)) {
+    if (!acquireResult.acquired && await releaseOrphanedTabDraftLock(versionId, acquireResult.lock)) {
+      if (step.abandoned) return abandoned;
       acquireResult = await acquire();
     }
     const isOwnedByCurrentUser = acquireResult.lock?.isOwnedByCurrentUser !== false;

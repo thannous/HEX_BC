@@ -97,7 +97,7 @@ describe("PriceSuggestionPanel write recovery and scope", () => {
   it("holds the draft while the price is written and gives it back, even after a refusal", async () => {
     const user = userEvent.setup();
     vi.mocked(reviewTakeoffPriceSuggestion).mockImplementationOnce(async () => {
-      expect(ensureTakeoffApplyDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION);
+      expect(ensureTakeoffApplyDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION, { timeoutMs: 15_000 });
       expect(releaseEstimateDraftLock).not.toHaveBeenCalled();
       throw { status: 409, code: "CONFLICT", message: "Le devis a changé." };
     });

@@ -130,6 +130,9 @@ function isNoSourceAvailableError(error: unknown): boolean {
   );
 }
 
+// The panel cannot be closed while it holds the draft: a lock request that never answers must not close the person in.
+const LOCK_TIMEOUT_MS = 15_000;
+
 function isUncertainPriceWrite(error: unknown): boolean {
   return !isTakeoffApiError(error) || error.status >= 500 || error.status === 408;
 }
@@ -433,7 +436,7 @@ function PriceSuggestionPanelContent({
     try {
       if (selectedAction.startsWith("apply_")) {
         // The price goes into the draft, which only the page that holds it may write.
-        const lock = await ensureTakeoffApplyDraftLock(versionId);
+        const lock = await ensureTakeoffApplyDraftLock(versionId, { timeoutMs: LOCK_TIMEOUT_MS });
         acquisition = lock.acquisition;
         releaseLock = lock.shouldRelease || (lock.acquireAttempted === true && !lock.lockedByOther);
         if (!lock.acquired) {
