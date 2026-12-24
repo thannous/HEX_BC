@@ -1,3 +1,4 @@
+import type { ReportContext } from "@/lib/observability/delivered-event";
 import { errorChain, safeCause } from "@/lib/observability/error-details";
 import { keepAlive } from "@/lib/observability/error-reporter";
 import { reportRepeatedError } from "@/lib/observability/repeated-reports";
@@ -94,7 +95,7 @@ async function reportAnswer(call: string, response: Response) {
   });
 }
 
-function report(call: string, context: Record<string, unknown>) {
+function report(call: string, context: ReportContext) {
   const failure = new Error(`Database failure: ${call}`);
   failure.name = "DatabaseFailure";
   const key = `${call} ${context.sqlstate ?? context.cause ?? context.status} ${context.missing ?? ""}`;
