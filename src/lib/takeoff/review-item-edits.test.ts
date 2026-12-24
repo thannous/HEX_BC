@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { afterReviewSave, editReviewItem, reviewPatch, sourcePageSaved, validateReviewItem, VALIDATION_AFTER_INCLUSION_HELD,
   type ReviewItem } from "@/lib/takeoff/review-item-edits";
+import { PROPOSED_EXTENT } from "@/lib/takeoff/vectors/alternatives";
 
 const signed = { id: "weld", designation: "Soudure", unit: "u", quantity: 2, source_page: 1,
   is_verified: true, verified_by: "A", verified_at: "signed-at", is_excluded: false, exclusion_reason: null,
@@ -94,6 +95,13 @@ describe("a line validated while it is excluded", () => {
     acceptable: true, version: 1, details: { partners: ["other"], partner_count: 1 } };
   const area = (key: string, status = "pass") => ({ rule: "area_printed", status, code: "AREA_PRINTED", reason: "Surface",
     acceptable: true, version: 4, details: { quantity_context_key: key } });
+
+  it("is validated under its plain name when a card proposes it: the server writes the same one with the inclusion", () => {
+    const validated = validateReviewItem({ ...excluded, designation: `EU PVC Ø 100 · ${PROPOSED_EXTENT}` });
+    expect(reviewPatch(validated)).toEqual({ designation: "EU PVC Ø 100", is_excluded: false, exclusion_reason: null });
+    const result = afterReviewSave({ ...included, designation: "EU PVC Ø 100" }, validated, { ...validated, _saving: true });
+    expect([result._error, reviewPatch(result)]).toEqual([null, { is_verified: true }]);
+  });
 
   it("stays to validate, and says so, when the saved inclusion leaves its rules stale or shows a failure the member had not seen", () => {
     const validated = validateReviewItem(excluded);

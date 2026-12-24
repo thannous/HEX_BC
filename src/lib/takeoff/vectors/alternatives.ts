@@ -14,6 +14,15 @@ export const AIR_DUCT_CATEGORY = "gaine d’air (lecture vectorielle, en preuve)
 export const AIR_DUCT_EVIDENCE_PATCH_ERROR =
   "Cette gaine d’air est mesurée en preuve seulement : elle ne peut encore être ni incluse au métré ni acceptée.";
 
+/** What the name of a length a card alone proposes says last (vectors/items.ts), until a person includes it. */
+export const PROPOSED_EXTENT = "Proposé par l’IA, à vérifier";
+
+/** The name of a line a person includes: what a card proposed is decided, and the DPGF and the estimate look for its plain name. */
+export function includedDesignation(designation: string) {
+  const said = ` · ${PROPOSED_EXTENT}`;
+  return designation.endsWith(said) ? designation.slice(0, -said.length) : designation;
+}
+
 /** Whether a line is an air duct's evidence, by the category written with it (never by its reason, which an edit may change). */
 export function isAirDuctEvidence(item: { metadata?: unknown }) {
   const metadata = item.metadata as { category?: unknown; vector?: unknown } | null | undefined;

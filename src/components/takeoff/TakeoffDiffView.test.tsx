@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import TakeoffDiffView from "@/components/takeoff/TakeoffDiffView";
 import { buildTakeoffDiff } from "@/lib/takeoff/diff";
@@ -42,6 +42,16 @@ describe("TakeoffDiffView", () => {
     expect(terms).toEqual(["Page source", "Preuve", "Page source", "Preuve"]);
     expect(current.map((value) => value.textContent)).toEqual(["3", "Cote 12,50 m sur le plan"]);
     expect(compared.map((value) => value.textContent)).toEqual(["4", other.evidence]);
+  });
+
+  it("starts from what the takeoff counts: applying the selection as it arrives includes no excluded line", () => {
+    const left = takeoffItemRow({ id: "33333333-3333-4333-8333-333333333333", designation: "EU PVC Ø 100 · Proposé par l’IA, à vérifier", is_excluded: true, exclusion_reason: "À comparer." }) as TakeoffJobItem;
+    const apply = vi.fn();
+    render(<TakeoffDiffView compare={{ ...compare(), ...buildTakeoffDiff({ baseItems: [base, left], otherItems: [other], threshold: 0.8 }) }} onApplySelection={apply} />);
+    fireEvent.click(screen.getByRole("button", { name: "Appliquer la sélection" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Proposé par l’IA/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Appliquer la sélection" }));
+    expect(apply.mock.calls).toEqual([[[base.id]], [[base.id, left.id]]]);
   });
 
   it("keeps nothing that matters in a title alone", () => {

@@ -10,7 +10,7 @@ import { hasDrawnLetters } from "@/lib/takeoff/vectors/page-images";
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
 import type { ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
 import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
-import { AIR_DUCT_CATEGORY, bridgeEvidence, extentToCheck, heldSizesEvidence, inheritedBranchEvidence, insulationDesignation, materialLegendEvidence, pricedSurfaceQuantity, runsEvidence, surfaceWording, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, VECTOR_NETWORK_CATEGORY, vectorLineConfidence, vectorNetworkName } from "@/lib/takeoff/vectors/items";
+import { AIR_DUCT_CATEGORY, bridgeEvidence, extentToCheck, heldSizesEvidence, inheritedBranchEvidence, insulationDesignation, materialLegendEvidence, pricedSurfaceQuantity, proposalEvidence, runsEvidence, surfaceWording, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, VECTOR_NETWORK_CATEGORY, vectorLineConfidence, vectorNetworkName } from "@/lib/takeoff/vectors/items";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { OTHER_CLASSES, printedSize, SUB_NETWORK_MAX_LENGTH, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
@@ -158,6 +158,8 @@ export const VectorItemGeometrySchema = z.object({
   groups: z.array(text(120)).max(64),
   /** For a zoned sheet, metres are from the same paper origin at this zone’s own denominator. */
   scale_zone: count.max(SCALE_ZONE_LIMIT - 1).optional(),
+  /** A length a card alone proposes (measure.ts ReviewExtent « proposed »): in no poste nor choice, and read by the rules once a person includes it; absent otherwise. */
+  proposed: z.literal(true).optional(),
   /** Centreline segments x0, y0, x1, y1 in metres from the page's top-left corner. */
   segments_m: z.array(z.tuple([finite, finite, finite, finite])).max(VECTOR_GEOMETRY_LIMITS.segments),
   /** Room polygon, x, y pairs in metres. */
@@ -310,6 +312,7 @@ function partOf(index: number, count: number) {
  * material and DN (and its insulation when labelled), one per room polygon.
  * The same keys as vectorItems (items.ts), with the centrelines kept: a key
  * over VECTOR_GEOMETRY_LIMITS.segments centrelines is several items (lengthParts).
+ * What a card proposes comes last, as in vectorItems.
  */
 export function vectorItemRecords(reading: VectorPageReading, location: VectorPageRecord["location"]): VectorItemRecord[] {
   const pageDenominator = reading.scale.zones || reading.scale.reason === "ambiguous_scale" ? null : reading.scale.denominator ?? reading.scale.calibration?.denominator ?? null;
@@ -342,7 +345,8 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
     const code = vectorNetworkName(total.network, total.subNetwork);
     const base = { ...(zone && { scale_zone: total.scale_zone }), network: total.network,
       ...(total.subNetwork !== undefined && { sub_network: total.subNetwork }), material: total.material, dn: total.dn, zone: location.zone, level: location.level,
-      groups: groupsOf(total.network), polygon_m: null, area_m2: null, transform: null };
+      ...(total.reviewExtent === "proposed" && { proposed: true as const }),
+      groups: total.proposedGroups?.map((id) => cutToCodeUnits(id, 120)).slice(0, 64) ?? groupsOf(total.network), polygon_m: null, area_m2: null, transform: null };
     const pipes = lengthParts(runs, total.length_m, denominator);
     pipes.forEach((part, index) => {
       const count = pipes.length > 1 ? part.runs.length : total.runs;
@@ -351,7 +355,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
         item: {
           designation: extentToCheck(total) ?? [code, material, size].filter(Boolean).join(" "),
           quantity: part.quantity, unit: "ml", category: isAirNetwork(total.network) ? AIR_DUCT_CATEGORY : VECTOR_NETWORK_CATEGORY, confidence,
-          evidence: `Lecture vectorielle : ${runsEvidence(count, total.reviewExtent, `${partOf(index, pipes.length)}, échelle ${scale}.`)}${materialLegendEvidence(part.runs.find(run => run.materialLegend)?.materialLegend)}${heldSizesEvidence(part.runs, denominator)}${inheritedBranchEvidence(part.runs, denominator)}${bridgeEvidence(part.runs)}`,
+          evidence: `Lecture vectorielle : ${runsEvidence(count, total.reviewExtent, `${partOf(index, pipes.length)}, échelle ${scale}.`)}${materialLegendEvidence(part.runs.find(run => run.materialLegend)?.materialLegend)}${heldSizesEvidence(part.runs, denominator)}${inheritedBranchEvidence(part.runs, denominator)}${bridgeEvidence(part.runs)}${proposalEvidence(total.reviewExtent)}`,
         },
         doubts: [...doubts],
         geometry: VectorItemGeometrySchema.parse({ schema_version: 1, kind: "network", ...base, segments_m: part.runs.map(segmentOf), length_m: part.length_m }),
@@ -365,7 +369,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
         ...(total.reviewExtent && { reviewExtent: true as const }),
         item: {
           designation: insulation, quantity: part.quantity, unit: "ml", category: VECTOR_INSULATION_CATEGORY, confidence,
-          evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge${partOf(index, insulated.length)}, échelle ${scale}.${heldSizesEvidence(part.runs, denominator)}${inheritedBranchEvidence(part.runs, denominator)}${bridgeEvidence(part.runs)}`,
+          evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge${partOf(index, insulated.length)}, échelle ${scale}.${heldSizesEvidence(part.runs, denominator)}${inheritedBranchEvidence(part.runs, denominator)}${bridgeEvidence(part.runs)}${proposalEvidence(total.reviewExtent)}`,
         },
         doubts: [...doubts],
         geometry: VectorItemGeometrySchema.parse({ schema_version: 1, kind: "insulation", ...base, material: "calorifuge",
@@ -417,7 +421,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
       room: { label: cutToCodeUnits(surface.room, 120), printed_m2: surface.printed_m2 },
     });
   }
-  return records;
+  return [...records.filter(({ geometry }) => !geometry.proposed), ...records.filter(({ geometry }) => geometry.proposed)];
 }
 
 /** What a geometry weighs against the review's segment budget (read-contracts.ts): its centrelines, one edge per point of its room polygon. */
@@ -431,21 +435,25 @@ export function geometryWeight(geometry: { segments_m: readonly unknown[]; polyg
  * A job's vector items within what its review reads (geometries and segments, read-contracts.ts), in page order:
  * a page whose items would pass a limit keeps its record without its items, with the reason; the next pages may
  * still fit. The review never refuses a job (413) for the items its worker wrote.
+ * What a card proposes takes what every page leaves, and is dropped alone, without an error: it costs no page its lines.
  */
 export function budgetVectorItems<T extends { items: VectorItemRecord[]; error: string | null }>(pages: readonly T[],
   limits: { geometries: number; segments: number }): T[] {
   let geometries = 0, segments = 0;
   let calibrationPointsLeft = limits.segments;
-  return pages.map((page) => {
-    if (page.items.length === 0) return page;
-    const weight = page.items.reduce((sum, record) => sum + geometryWeight(record.geometry), 0);
-    if (geometries + page.items.length > limits.geometries || segments + weight > limits.segments) {
-      return { ...page, items: [], error: `item_budget: ${page.items.length} geometries and ${weight} segments over the ${limits.geometries} `
+  const weightOf = (records: readonly VectorItemRecord[]) => records.reduce((sum, record) => sum + geometryWeight(record.geometry), 0);
+  const fits = (records: readonly VectorItemRecord[], weight: number) => geometries + records.length <= limits.geometries && segments + weight <= limits.segments;
+  const measured = pages.map((page) => {
+    const own = page.items.filter(({ geometry }) => !geometry.proposed);
+    if (own.length === 0) return { ...page, items: own };
+    const weight = weightOf(own);
+    if (!fits(own, weight)) {
+      return { ...page, items: [], error: `item_budget: ${own.length} geometries and ${weight} segments over the ${limits.geometries} `
         + `geometries and ${limits.segments} segments the review reads` };
     }
-    geometries += page.items.length;
+    geometries += own.length;
     segments += weight;
-    const items = page.items.map(record => {
+    const items = own.map(record => {
       const { calibration_outline_m, ...geometry } = record.geometry;
       if (!calibration_outline_m) return record;
       const points = calibration_outline_m.length / 2;
@@ -454,5 +462,12 @@ export function budgetVectorItems<T extends { items: VectorItemRecord[]; error: 
       return record;
     });
     return { ...page, items };
+  });
+  return measured.map((page, index) => {
+    const proposed = pages[index].items.filter(({ geometry }) => geometry.proposed), weight = weightOf(proposed);
+    if (page.error !== null || !fits(proposed, weight)) return page;
+    geometries += proposed.length;
+    segments += weight;
+    return { ...page, items: [...page.items, ...proposed] };
   });
 }

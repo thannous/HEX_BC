@@ -1,7 +1,7 @@
 import { hasRetainedDoubt, type ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
 import { isAirNetwork, NETWORKS } from "@/lib/takeoff/trade-keys";
-import { AIR_DUCT_CATEGORY } from "@/lib/takeoff/vectors/alternatives";
-import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
+import { AIR_DUCT_CATEGORY, PROPOSED_EXTENT } from "@/lib/takeoff/vectors/alternatives";
+import { isHeldWhole, totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
 import { bridgeSummary } from "./pipe-gaps";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import type { MeasuredNetwork, NetworkRun, ReviewExtent } from "@/lib/takeoff/vectors/measure";
@@ -64,21 +64,25 @@ export const BACKGROUND_EXTENT = "En gris, comme l’existant, à vérifier";
 export const HELD_EXTENTS: Readonly<Record<Exclude<ReviewExtent, true>, string>> = {
   background: BACKGROUND_EXTENT, surface: "Bords d’une surface pleine, peut-être une gaine, à vérifier",
   return: "Autre couleur, peut-être le bouclage, à vérifier", loose: "Petits tracés isolés, à vérifier",
+  proposed: PROPOSED_EXTENT,
 };
-/** What a line whose length is only to be checked says instead of a size: no hand measure starts from one (pipe-trace-sheet-server.ts). */
+/** What a line whose length is only to be checked says instead of a size, or after it for what a card proposes: no hand measure starts from one (pipe-trace-sheet-server.ts). */
 export const EXTENTS_TO_CHECK: readonly string[] = [UNRESOLVED_EXTENT, ...Object.values(HELD_EXTENTS)];
-export function extentToCheck({ network, subNetwork, reviewExtent }: Pick<MeasuredNetwork, "network" | "subNetwork" | "reviewExtent">) {
-  return reviewExtent ? `${vectorNetworkName(network, subNetwork)} · ${reviewExtent === true ? UNRESOLVED_EXTENT : HELD_EXTENTS[reviewExtent]}` : null;
+export function extentToCheck({ network, subNetwork, reviewExtent, material, dn, notation }: Pick<MeasuredNetwork, "network" | "subNetwork" | "reviewExtent" | "material" | "dn" | "notation">) {
+  if (!reviewExtent) return null;
+  const name = reviewExtent === "proposed" ? vectorNetworkDesignation(network, material, dn === null ? null : printedSize(dn, notation), subNetwork) : vectorNetworkName(network, subNetwork);
+  return `${name} · ${reviewExtent === true ? UNRESOLVED_EXTENT : HELD_EXTENTS[reviewExtent]}`;
 }
 /**
  * The insulation line of a total, null where it has none: a duct's is priced by area. Held for a reason, it says it as its
- * pipe's line does, instead of a size that would offer it to a poste (poste-exchange-merge.ts): its sizes are in its evidence.
+ * pipe's line does, instead of a size that would offer it to a poste (poste-exchange-merge.ts): its sizes are in its evidence. What
+ * a card proposes keeps its size, and is offered to no poste (poste-reading.ts).
  */
 export function insulationDesignation(total: Pick<MeasuredNetwork, "network" | "subNetwork" | "reviewExtent" | "dn" | "notation" | "insulated_m">) {
   const { network, subNetwork, reviewExtent, dn, notation, insulated_m } = total;
   if (insulated_m === null || insulated_m < 0.01 || isAirNetwork(network)) return null;
-  const said = typeof reviewExtent === "string" ? `· ${HELD_EXTENTS[reviewExtent]}` : dn === null ? null : printedSize(dn, notation);
-  return said && `${vectorNetworkName(network, subNetwork)} calorifuge ${said}`;
+  const size = dn === null || isHeldWhole(reviewExtent) ? null : printedSize(dn, notation), held = typeof reviewExtent === "string" ? `· ${HELD_EXTENTS[reviewExtent]}` : null;
+  return size || held ? [vectorNetworkName(network, subNetwork), "calorifuge", size, held].filter(Boolean).join(" ") : null;
 }
 /** What a line counts: the axes of its pipes, or the edges of a surface, twice the length of a pipe that would be drawn so. */
 export function runsEvidence(count: number, reviewExtent: ReviewExtent | undefined, rest: string) {
@@ -86,11 +90,14 @@ export function runsEvidence(count: number, reviewExtent: ReviewExtent | undefin
   return reviewExtent === "surface" ? `${count} bord${plural}${rest} Un tuyau a deux bords : n’en retenir qu’un.` : `${count} tronçon${plural} d’axe${rest}`;
 }
 const UNSIZED = "sans taille";
+/** What a line proposed by a card asks of the person who reads it. */
+export const proposalEvidence = (reviewExtent: ReviewExtent | undefined) =>
+  (reviewExtent === "proposed" ? " Réseau proposé par l’IA : vérifiez le réseau et que cette conduite est à poser." : "");
 /** What is read along a length held for a reason, material, size and insulation, each with its length: its line prints none of them. */
 export function heldSizesEvidence(runs: readonly NetworkRun[], denominator: number | null) {
   const sizes = new Map<string, { metres: number; insulated: number }>();
   for (const { reviewExtent, material, dn, notation, insulated, length_pt } of runs) {
-    if (typeof reviewExtent !== "string" || denominator === null) continue;
+    if (!isHeldWhole(reviewExtent) || denominator === null) continue;
     const size = [material && (MATERIAL_LABELS[material] ?? material), dn === null ? null : printedSize(dn, notation)].filter(Boolean).join(" ") || UNSIZED;
     const known = sizes.get(size) ?? { metres: 0, insulated: 0 }, metres = pointsToMetres(length_pt, denominator);
     sizes.set(size, { metres: known.metres + metres, insulated: known.insulated + (insulated ? metres : 0) });
@@ -153,8 +160,9 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
   const items: TakeoffItem[] = [];
   const doubts: ConfidenceDoubtCode[][] = [];
   const pageScale = reading.scale.denominator === null ? null : `1/${round(reading.scale.denominator, 2)} (${reading.scale.status})`;
-  for (const total of reading.networks?.totals ?? []) {
-    if (total.length_m === null || total.length_m < 0.01) continue;
+  const totals = reading.networks?.totals ?? [];
+  const addTotal = (total: MeasuredNetwork) => {
+    if (total.length_m === null || total.length_m < 0.01) return;
     const zone = total.scale_zone === undefined ? undefined : reading.scale.zones?.[total.scale_zone];
     const scale = zone ? `1/${zone.denominator} · ${zone.title}` : pageScale;
     const size = total.dn === null ? null : printedSize(total.dn, total.notation);
@@ -168,7 +176,7 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
     items.push({
       designation, quantity: round(total.length_m, 2), unit: "ml", category: isAirNetwork(total.network) ? AIR_DUCT_CATEGORY : VECTOR_NETWORK_CATEGORY, source_page: reading.page,
       source_file: sourceFile, confidence,
-      evidence: `Lecture vectorielle : ${runsEvidence(total.runs, total.reviewExtent, `, échelle ${scale}.`)}${materialLegendEvidence(total.materialLegend)}${heldSizesEvidence(runs, denominator)}${inheritedBranchEvidence(runs, denominator)}${bridgeEvidence(runs)}`,
+      evidence: `Lecture vectorielle : ${runsEvidence(total.runs, total.reviewExtent, `, échelle ${scale}.`)}${materialLegendEvidence(total.materialLegend)}${heldSizesEvidence(runs, denominator)}${inheritedBranchEvidence(runs, denominator)}${bridgeEvidence(runs)}${proposalEvidence(total.reviewExtent)}`,
     });
     const insulation = insulationDesignation(total), insulated = runs.filter((run) => run.insulated);
     if (insulation) {
@@ -176,10 +184,12 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
       items.push({
         designation: insulation, quantity: round(total.insulated_m!, 2), unit: "ml", category: VECTOR_INSULATION_CATEGORY,
         source_page: reading.page, source_file: sourceFile, confidence,
-        evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge, échelle ${scale}.${heldSizesEvidence(insulated, denominator)}${inheritedBranchEvidence(insulated, denominator)}${bridgeEvidence(insulated)}`,
+        evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge, échelle ${scale}.${heldSizesEvidence(insulated, denominator)}${inheritedBranchEvidence(insulated, denominator)}${bridgeEvidence(insulated)}${proposalEvidence(total.reviewExtent)}`,
       });
     }
-  }
+  };
+  // What a card proposes comes after the rooms: a line's place is its key (poste-reading.ts posteVectorKey), and no other may move.
+  totals.filter(({ reviewExtent }) => reviewExtent !== "proposed").forEach(addTotal);
   for (const surface of reading.surfaces) {
     if (surface.polygon_m2 === null || surface.polygon_m2 <= 0) continue;
     const zone = surface.scale_zone === undefined ? undefined : reading.scale.zones?.[surface.scale_zone];
@@ -190,6 +200,7 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
       source_page: reading.page, source_file: sourceFile, confidence: VECTOR_ITEM_CONFIDENCE.labelled,
     });
   }
+  totals.filter(({ reviewExtent }) => reviewExtent === "proposed").forEach(addTotal);
   return { items, doubts };
 }
 

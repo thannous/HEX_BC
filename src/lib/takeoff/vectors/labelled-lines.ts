@@ -3,7 +3,7 @@ import { isMarked, isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vect
 import { isPen } from "@/lib/takeoff/vectors/colors";
 import { distanceToSegment, orientation, orientationGap, segmentLength, type Point, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
 import { darkLeaderIndex, traceLeaderTips, type LeaderIndex } from "@/lib/takeoff/vectors/label-leaders";
-import { beside, inkOf, labelWidth } from "@/lib/takeoff/vectors/label-pens";
+import { beside, inkOf, labelWidth, strokesBeside } from "@/lib/takeoff/vectors/label-pens";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { networksJoin } from "@/lib/takeoff/vectors/legend";
 import { ANGLE_SPAN, LEADER_REACH_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
@@ -117,6 +117,36 @@ function follow(model: PageModel, page: SegmentGrid, first: readonly number[], n
   return closed ? null : { strokes, length };
 }
 
+/** The strokes the leaders of a label end on. */
+function strokesLedTo(model: PageModel, classes: readonly GroupClass[], page: SegmentGrid) {
+  const at = readStrokes(model);
+  let leaders: LeaderIndex | undefined;
+  return (block: LabelBlock) => traceLeaderTips(block, leaders ??= darkLeaderIndex(model, classes, Math.max(model.extraction.width, 1)), "size")
+    .flatMap(({ tip }) => page.near(tip, LEADER_REACH_PT).filter((id) => distanceToSegment(tip, at(id)) <= LEADER_REACH_PT));
+}
+
+/** The groups, by index, whose strokes a label may speak of: beside it, on either side of it in a gap, or at the end of its leader. */
+export function groupsNearLabels(model: PageModel, classes: readonly GroupClass[], labels: readonly LabelBlock[], page: SegmentGrid): Set<number> {
+  const along = strokesBeside(model, page), ledTo = strokesLedTo(model, classes, page);
+  return new Set(labels.flatMap((block) => [...along(block).map(({ style }) => model.groupOf[style]),
+    ...[...Object.values(besideName(block, page)).flat(), ...ledTo(block)].map((id) => model.segmentGroup[id])]));
+}
+
+/**
+ * The groups, by index, of the pipe a label of any ink is written on: one of its own ink or, failing that, of its network, where
+ * one runs near; else the nearest colour beside it or in line with it, and what its leaders end on.
+ */
+export function groupsUnderLabel(model: PageModel, classes: readonly GroupClass[], page: SegmentGrid) {
+  const along = strokesBeside(model, page), ledTo = strokesLedTo(model, classes, page);
+  return (block: LabelBlock) => {
+    const beside = along(block, NAME_ROOM).filter(({ style }) => !model.groups[model.groupOf[style]].grey).sort((one, other) => one.distance - other.distance).map(({ style }) => style);
+    const led = ledTo(block).map((id) => model.segmentStyle[id]), near = [...beside, ...led];
+    const its = near.find((style) => model.extraction.groups[style].color === inkOf(block))
+      ?? near.find((style) => { const entry = classes[model.groupOf[style]]; return isMeasuredNetwork(entry) && networksJoin(entry.class, block.label.network); });
+    return (its === undefined ? [...beside.slice(0, 1), ...led] : [its]).map((style) => model.groupOf[style]);
+  };
+}
+
 /** The coloured strokes of undecided pens that a complete label names, each with its network, and the labels that name a line, black ones too. */
 export type LabelledLines = { strokes: ReadonlyMap<number, NetworkCode>; labels: ReadonlySet<LabelBlock> };
 
@@ -132,12 +162,7 @@ export function labelledLines(model: PageModel, classes: readonly GroupClass[], 
   if (staying.size === complete.length) return { strokes: new Map(), labels: new Set() };
   const page = allStrokes(), at = readStrokes(model), heavy = HEAVIER * usualGreyWidth(model);
   const lines: Line[] = [];
-  let leaders: LeaderIndex | undefined;
-  /** Whether a leader of the label ends on a stroke. */
-  const leadsTo = (block: LabelBlock, accepts: (id: number) => boolean) => {
-    leaders ??= darkLeaderIndex(model, classes, Math.max(model.extraction.width, 1));
-    return traceLeaderTips(block, leaders, "size").some(({ tip }) => page.near(tip, LEADER_REACH_PT).some((id) => accepts(id) && distanceToSegment(tip, at(id)) <= LEADER_REACH_PT));
-  };
+  const ledTo = strokesLedTo(model, classes, page);
   for (const block of complete) {
     const network = block.label.network!, toLay = !staying.has(block), ink = inkOf(block), names = complete.filter((other) => other.label.network === network && inkOf(other) === ink);
     const own = (id: number) => styles[model.segmentStyle[id]].color === ink && open[model.segmentGroup[id]] && !model.segmentNearWhite[id];
@@ -157,7 +182,7 @@ export function labelledLines(model: PageModel, classes: readonly GroupClass[], 
     const nearest = along.find(({ id, written }) => written && own(id) && (isPen(ink) || styles[model.segmentStyle[id]].width >= heavy));
     // The label of a pipe the page has decided, beside it or led to it, says nothing of the line next to them.
     const decided = (id: number) => { const entry = classes[model.segmentGroup[id]]; return isMeasuredNetwork(entry) && networksJoin(entry.class, network); };
-    if (!nearest || along.some(({ id }) => decided(id)) || leadsTo(block, decided)) continue;
+    if (!nearest || along.some(({ id }) => decided(id)) || ledTo(block).some(decided)) continue;
     const line = follow(model, page, [nearest.id], names);
     if (!line || line.length < LONGER * labelWidth(block)) continue;
     // The dashes of its own ink are a line too, however short.

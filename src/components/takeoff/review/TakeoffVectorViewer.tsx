@@ -13,7 +13,7 @@ import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
 import { planReadingHref } from "@/lib/affaires/hub-panels";
 import { planWheelPan, planWheelStep } from "@/lib/takeoff/plan-pointer-arbitration";
 import { usePlanPan } from "@/components/takeoff/usePlanPan";
-import { networkDisplayLabel, networkLabel, networkSources, percent, planMessage, subNetworkLengths, SURFACES, toggleOf } from "@/components/takeoff/review/vectorViewerLabels";
+import { byNetworkLabel, networkDisplayLabel, networkLabel, networkSources, percent, planMessage, subNetworkLengths, SURFACES, toggleOf } from "@/components/takeoff/review/vectorViewerLabels";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
 import { SurfaceDeductionPanel, SurfaceDeductionsReport, type MeasuredSurface } from "@/components/takeoff/review/SurfaceDeductionPanel";
 import { useSurfaceProposalTools } from "@/components/takeoff/review/useSurfaceProposalTools";
@@ -281,7 +281,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       if (item.geometry.kind !== "network") continue;
       totals.set(networkLabel(item), (totals.get(networkLabel(item)) ?? 0) + (item.geometry.length_m ?? 0));
     }
-    return [...totals.entries()].sort(([left], [right]) => (left < right ? -1 : 1)).map(([name, length], index) => ({
+    return [...totals.entries()].sort(([left], [right]) => byNetworkLabel(left, right)).map(([name, length], index) => ({
       name, length, color: PALETTE[index % PALETTE.length], subNetworks: subNetworkLengths(pageItems, name),
     }));
   }, [pageItems]);
