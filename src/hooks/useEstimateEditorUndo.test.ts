@@ -7,6 +7,7 @@ import { useEstimateEditorBulkController } from "@/hooks/useEstimateEditorBulkCo
 import { useEstimateEditorHistoryController, useTrackedGestures } from "@/hooks/useEstimateEditorHistoryController";
 import { useEstimateEditorItemsController } from "@/hooks/useEstimateEditorItemsController";
 import { useEstimateEditorOrderingController } from "@/hooks/useEstimateEditorOrderingController";
+import { useEstimateEditorPasteController } from "@/hooks/useEstimateEditorPasteController";
 import { useEstimateEditorStructureController } from "@/hooks/useEstimateEditorStructureController";
 import { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
 import { registerEstimateEditorMutations, waitForEstimateEditorMutations } from "@/lib/estimates/editor-mutations";
@@ -25,6 +26,10 @@ const ACTOR_ID = "55555555-5555-4555-8555-555555555555";
 const uid = (n: number) => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
 const [A, L, Z] = [1, 2, 3].map(uid);
 const NOT_UNDONE = "Insertion non annulée : ses lignes ont été déplacées ou d'autres y ont été ajoutées.";
+type Editor = Awaited<ReturnType<typeof openEditor>>;
+type Gesture = Parameters<Editor["run"]>[0];
+/** Long enough for a gesture to have sent its request. */
+const sent = async () => { for (let turn = 0; turn < 50; turn += 1) await Promise.resolve(); };
 
 /** A server that holds the rows, refuses a stale list as the database does, and can keep one answer waiting. */
 const db = { rows: [] as Row[], tick: 0, next: 100, writes: 0, gate: null as Promise<void> | null };
@@ -170,11 +175,11 @@ async function openEditor(engine: 1 | 3) {
   const v3Writer = engine === 3 ? ESTIMATE_V3_EDITOR_WRITER : undefined;
   const ensureGroupedActionCanProceed = async () => { await waitForEstimateEditorMutations(VERSION_ID); return true; };
   const reloadItems = async () => { read(); };
-  const { result } = renderHook(() => {
+  const { result, rerender } = renderHook(({ isReadOnly }) => {
     const history = useEstimateEditorHistoryController({ scopeKey: VERSION_ID, reportError });
     const { trackGesture, push: pushHistoryCommand } = history.actions;
     const common = {
-      document, isMutationBlocked: history.state.isExecuting, isHistoryMutationBlocked: false, mutationBlockedMessage: "bloqué",
+      document, isMutationBlocked: isReadOnly || history.state.isExecuting, isHistoryMutationBlocked: isReadOnly, mutationBlockedMessage: "bloqué",
       getItemsSnapshot: () => document.getSnapshot().items, getVersionSnapshot: () => document.getSnapshot().version,
       setItems: document.setDraftItems, setTotalsOutOfSync: () => {}, reportError, resolveErrorMessage: (message: string) => message,
       pushHistoryCommand, applyVersionToken: () => {}, handleVersionConflict: () => false, triggerVersionReload: () => {},
@@ -182,7 +187,7 @@ async function openEditor(engine: 1 | 3) {
     };
     const items = useEstimateEditorItemsController({
       ...common, version: document.getSnapshot().version, settings: document.getSnapshot().settings,
-      normalizePatchedItem: (item) => item, enqueueItemUpdate: () => {},
+      normalizePatchedItem: (item) => item, enqueueItemUpdate: document.enqueueItem,
     });
     const bulk = useEstimateEditorBulkController({
       ...common, normalizeLine: (item) => item, markItemsSynced: () => {},
@@ -192,21 +197,30 @@ async function openEditor(engine: 1 | 3) {
     const structure = useEstimateEditorStructureController({
       ...common, routeVersionId: VERSION_ID, undoV3Insertion: engine === 3 ? undoEstimateV3Insertion : undefined,
     });
+    const paste = useEstimateEditorPasteController({
+      ...common, settings: document.getSnapshot().settings, supplyTypeIdByLowerName: new Map(),
+      recreateItemsFromSnapshots: items.actions.recreateItemsFromSnapshots,
+    });
     return {
       history,
       items: useTrackedGestures(items.actions, trackGesture),
       bulk: useTrackedGestures(bulk.actions, trackGesture),
       ordering: useTrackedGestures(useEstimateEditorOrderingController(common).actions, trackGesture),
+      paste: useTrackedGestures(paste.actions, trackGesture),
       structure: useTrackedGestures(structure.actions, trackGesture),
     };
-  });
+  }, { initialProps: { isReadOnly: false } });
   const run = (gesture: (editor: typeof result.current) => Promise<unknown>) => act(async () => { await gesture(result.current); });
   return {
     read, run,
+    lock: () => rerender({ isReadOnly: true }),
     drag: (titles: string) => run((editor) => editor.ordering.reorder(null, idsOf(titles))),
     insert: () => run((editor) => editor.structure.insertTemplate(uid(999), A)),
     undo: () => run((editor) => editor.history.actions.undo()),
     redo: () => run((editor) => editor.history.actions.redo()),
+    /** Types a quantity in the cell of a line; it is not saved. */
+    type: (id: string, quantity: number) => { void result.current.items.patchItem(id, { quantity }, { persist: true }); },
+    displayed: (id: string) => document.getSnapshot().items.find((item) => item.id === id)?.quantity,
     /** « Annuler » or « Rétablir » pressed while the server has not answered the gesture yet. */
     during: async (gesture: (editor: typeof result.current) => Promise<unknown>, direction: "undo" | "redo") => {
       let answer!: () => void;
@@ -370,5 +384,189 @@ describe.each([3, 1] as const)("undo of an insertion, engine %s", (engine) => {
     await editor.undo();
     expect(outline()).toBe("A L Z");
     expect(editor.errors()).toEqual([]);
+  });
+});
+
+describe.each([3, 1] as const)("undo of added rows, engine %s", (engine) => {
+  const gestures: Array<[string, Gesture]> = [
+    ["a section added", (page) => page.items.addSection(null)],
+    ["a section added below a line", (page) => page.paste.insertSectionBelow(A)],
+    ["pasted sections", (page) => page.paste.appendSections(null, ["S1", "S2"], () => {}, () => {})],
+  ];
+
+  it.each(gestures)("keeps a line that was already there and now stands in %s", async (_name, gesture) => {
+    const editor = await openEditor(engine);
+    await editor.drag("A Z L");
+    await editor.run(gesture);
+    const added = db.rows.find((row) => row.item_type === "section")!;
+    Object.assign(db.rows.find((row) => row.id === L)!, { parent_id: added.id, position: 1 });
+    db.tick += 1;
+    act(() => editor.read());
+    const [before, writes] = [outline(), db.writes];
+
+    await editor.undo();
+    expect([outline(), db.writes]).toEqual([before, writes]);
+    expect(editor.errors()).toEqual([NOT_UNDONE]);
+    expect(editor.can()).toEqual([true, false]);
+  });
+
+  it.each(gestures)("undoes the move of a line into %s, then the addition without that line, and puts it back", async (_name, gesture) => {
+    const editor = await openEditor(engine);
+    await editor.run(gesture);
+    const added = db.rows.find((row) => row.item_type === "section")!;
+    const [start, rest] = [outline(), childrenOf(db.rows, null).map((row) => row.id).filter((id) => id !== L)];
+    await editor.run((page) => page.ordering.move(L, null, added.id, rest, [L]));
+    await editor.undo();
+    expect(outline()).toBe(start);
+    await editor.undo();
+    expect(outline()).toBe("A L Z");
+    await editor.redo();
+    expect(outline()).toBe(start);
+    expect(editor.errors()).toEqual([]);
+  });
+
+  it("removes pasted sections after one of them, then an older line, were deleted and restored under a new identifier", async () => {
+    const editor = await openEditor(engine);
+    await editor.run(gestures[2][1]);
+    for (const title of ["S1", "L"]) {
+      const deletedId = idOf(title);
+      await editor.run((page) => page.items.deleteItem(deletedId));
+      await editor.undo();
+      expect(idOf(title)).not.toBe(deletedId);
+    }
+    await editor.undo();
+    expect(outline()).toBe("A L Z");
+    expect(editor.errors()).toEqual([]);
+  });
+});
+
+const additions: Array<[string, Gesture]> = [
+  ["template", (page) => page.structure.insertTemplate(uid(999), A)],
+  ["line below another", (page) => page.paste.insertLineBelow(A)],
+  ["line", (page) => page.items.addLine(null)],
+];
+
+describe.each([3, 1] as const)("a gesture made while another is in flight, engine %s", (engine) => {
+  const start = data.items[0].quantity;
+  const quantities = (editor: Editor) => [editor.displayed(A), editor.displayed(L)];
+
+  it.each(["before", "after"])("undoes the cell typed, then the drag, when « Annuler » comes %s the answer", async (when) => {
+    const editor = await openEditor(engine);
+    const gesture: Gesture = (page) => {
+      const answer = page.ordering.reorder(null, idsOf("Z A L"));
+      editor.type(L, 50);
+      return answer;
+    };
+    if (when === "before") await editor.during(gesture, "undo");
+    else { await editor.run(gesture); await editor.undo(); }
+    expect([outline(), editor.displayed(L)]).toEqual(["Z A L", start]);
+    await editor.undo();
+    expect([outline(), editor.displayed(L)]).toEqual(["A L Z", start]);
+    await editor.redo();
+    await editor.redo();
+    expect([outline(), editor.displayed(L)]).toEqual(["Z A L", 50]);
+    expect(editor.errors()).toEqual([]);
+  });
+
+  it.each([["another line", L], ["the same line", A]])("undoes the cell typed on %s, then the grouped change", async (_line, typedId) => {
+    const editor = await openEditor(engine);
+    await editor.during(async (page) => {
+      const answer = page.bulk.applyBulkCellPatches([{ itemId: A, patch: { quantity: 9 } }]);
+      await sent();
+      editor.type(typedId, 50);
+      await answer;
+    }, "undo");
+    expect(quantities(editor)).toEqual([9, start]);
+    await editor.undo();
+    expect(quantities(editor)).toEqual([start, start]);
+    expect(db.rows.find((row) => row.id === A)!.quantity).toBe(start);
+  });
+
+  it("undoes a grouped change that was still waiting for a save before the cell typed on its line meanwhile", async () => {
+    const editor = await openEditor(engine);
+    await editor.during(async (page) => {
+      const drag = page.ordering.reorder(null, idsOf("Z A L"));
+      const grouped = page.bulk.applyBulkCellPatches([{ itemId: A, patch: { quantity: 9 } }]);
+      await sent();
+      editor.type(A, 50);
+      await Promise.all([drag, grouped]);
+    }, "undo");
+    expect([outline(), ...quantities(editor)]).toEqual(["Z A L", 50, start]);
+    await editor.undo();
+    expect([outline(), ...quantities(editor)]).toEqual(["Z A L", start, start]);
+    await editor.undo();
+    expect([outline(), ...quantities(editor)]).toEqual(["A L Z", start, start]);
+  });
+
+  it.each(additions)("undoes the cell typed, then the %s being added", async (_what, gesture) => {
+    const editor = await openEditor(engine);
+    await editor.during(async (page) => {
+      const answer = gesture(page);
+      await sent();
+      editor.type(L, 50);
+      await answer;
+    }, "undo");
+    expect(outline()).not.toBe("A L Z");
+    expect(editor.displayed(L)).toBe(start);
+    await editor.undo();
+    expect(outline()).toBe("A L Z");
+    expect(editor.errors()).toEqual([]);
+  });
+
+  it.each(additions)("restores a line deleted meanwhile, then removes the %s being added", async (_what, gesture) => {
+    const editor = await openEditor(engine);
+    await editor.drag("A Z L");
+    await editor.during(async (page) => {
+      const answer = gesture(page);
+      await sent();
+      await Promise.all([answer, page.items.deleteItem(L)]);
+    }, "undo");
+    expect(childrenOf(db.rows, null).map((row) => row.title)).toContain("L");
+    expect(outline()).not.toBe("A Z L");
+    await editor.undo();
+    expect(outline()).toBe("A Z L");
+    expect(editor.errors()).toEqual([]);
+  });
+
+  it.each([
+    ...additions.slice(0, 2),
+    ["grouped change", (page) => page.bulk.applyBulkCellPatches([{ itemId: A, patch: { title: "A bis" } }])],
+  ] satisfies typeof additions)("undoes a %s that was still waiting for a save, puts it back, and lets nothing new begin meanwhile", async (_what, gesture) => {
+    const editor = await openEditor(engine);
+    await editor.drag("A Z L");
+    let answer!: () => void;
+    db.gate = new Promise((resolve) => { answer = resolve; });
+    let pending!: Promise<unknown>;
+    // The drag stands for the save the gesture waits for.
+    await editor.run(async (page) => { pending = Promise.all([page.ordering.reorder(null, idsOf("Z A L")), gesture(page)]); await sent(); });
+    await editor.run(async (page) => { pending = Promise.all([pending, page.history.actions.undo()]); });
+    await editor.run((page) => page.structure.insertTemplate(uid(998), A));
+    await editor.run(gesture);
+    expect(editor.errors()).toEqual(["bloqué", "bloqué"]);
+    await act(async () => { db.gate = null; answer(); await pending; });
+
+    expect(outline()).toBe("Z A L");
+    expect(editor.errors()).toEqual([]);
+    expect(editor.can()).toEqual([true, true]);
+    await editor.redo();
+    expect(outline()).not.toBe("Z A L");
+    await editor.undo();
+    await editor.undo();
+    expect(outline()).toBe("A Z L");
+  });
+
+  it("refuses an insertion that was waiting for a save once the page itself has become read-only", async () => {
+    const editor = await openEditor(engine);
+    let answer!: () => void;
+    db.gate = new Promise((resolve) => { answer = resolve; });
+    let pending!: Promise<unknown>;
+    await editor.run(async (page) => {
+      pending = Promise.all([page.ordering.reorder(null, idsOf("Z A L")), page.structure.insertTemplate(uid(999), A)]);
+      await sent();
+    });
+    editor.lock();
+    await act(async () => { db.gate = null; answer(); await pending; });
+    expect(outline()).toBe("Z A L");
+    expect(editor.errors()).toEqual(["bloqué"]);
   });
 });
