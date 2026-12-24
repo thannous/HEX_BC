@@ -17,10 +17,9 @@ import type { DedicatedOwner } from "../local/dedicated-owner";
 
 // Lot 4, the send of one plan by item (« Envoyer ce plan au devis »), on the owned stack: an affaire whose list of items
 // was read on several plans in one request, each plan published as the worker publishes its answers
-// (public.publish_takeoff_item_answers), as item-table-support.ts seeds one plan. The reading against a list is not
-// activated: the request, its dispatch, its claims and its publications run here through the database's own functions,
-// in one transaction that adds the activations they need and removes those it added before its commit, leaving the ones
-// it found. Fictional values only.
+// (public.publish_takeoff_item_answers), as item-table-support.ts seeds one plan. The request, its
+// dispatch, its claims and its publications run here through the database's own functions, in one transaction. Fictional
+// values only.
 
 export type SendSeedPlan = {
   /** Its file name; the plans are read in this order (the dispatcher's display-name order). */
@@ -230,8 +229,11 @@ select (p->>'id')::uuid, '${ids.upload}', '${owner.userId}', p->>'name', 'applic
 from jsonb_array_elements(${literal(plans.filter((plan) => plan.documentId).map((plan) => ({
   id: plan.documentId, name: plan.name, size: plan.size, path: plan.intakePath, hash: plan.digest,
 })))}) as x(p);
-insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
-values ('${ids.brief}', '${ids.project}', '${ids.upload}', 'confirme', 'Résumé fictif', 'Objet fictif', now(), '${owner.userId}');
+-- A brief already handled: its confirmation reserves no automatic launch beside the one seeded below.
+set local session_replication_role = replica;
+insert into public.affaire_briefs (id, tenant_id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
+values ('${ids.brief}', '${owner.tenantId}', '${ids.project}', '${ids.upload}', 'confirme', 'Résumé fictif', 'Objet fictif', now(), '${owner.userId}');
+set local session_replication_role = origin;
 insert into public.plan_sets (id, tenant_id, project_id, name) values ('${ids.planSet}', '${owner.tenantId}', '${ids.project}', 'Plans du dossier');
 insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count, file_hash, metadata)
 select (p->>'id')::uuid, '${owner.tenantId}', '${ids.planSet}', p->>'name', p->>'path', 'application/pdf', (p->>'size')::integer,
@@ -283,18 +285,6 @@ select tenant_id, project_id, source_key, item_id, 'origin', 1, '${owner.userId}
 from public.takeoff_list_revision_entries
 where revision_id = '${ids.revision}' and origin_kind = 'template';` : ""}
 
--- What the second measuring order needs, for this transaction only: the activations it adds are removed before its
--- commit, and those it found stay as they were.
-create temporary table seed_activations_added (name text not null) on commit drop;
-with added as (insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute') on conflict do nothing
-  returning 1) insert into seed_activations_added select 'launch' from added;
-with added as (insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute') on conflict do nothing
-  returning 1) insert into seed_activations_added select 'completion' from added;
-with added as (insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute') on conflict do nothing
-  returning 1) insert into seed_activations_added select 'dispatch' from added;
-with added as (insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute') on conflict do nothing
-  returning 1) insert into seed_activations_added select 'item_list' from added;
-
 select outcome from public.launch_manual_takeoff_plan_request('${owner.tenantId}', '${ids.project}', '${owner.userId}', '${ids.intent}',
   'initial', null, ${text(host)}, ${literal(selection)}, jsonb_set(${literal(manifest)},'{plans}',(
     select jsonb_agg(case when d.id is null then p else p || jsonb_build_object('generation',d.plan_copy_generation) end order by n)
@@ -305,10 +295,6 @@ select outcome from public.launch_manual_takeoff_plan_request('${owner.tenantId}
   '${ids.planSet}', 1, array[${plans.map((plan) => `'${plan.fileId}'::uuid`).join(", ")}]);
 ${publications.join("\n")}
 
-delete from private.takeoff_item_list_order_activation where exists (select 1 from seed_activations_added where name = 'item_list');
-delete from private.takeoff_plan_dispatch_activation where exists (select 1 from seed_activations_added where name = 'dispatch');
-delete from private.takeoff_completion_activation where exists (select 1 from seed_activations_added where name = 'completion');
-delete from private.takeoff_launch_activation where exists (select 1 from seed_activations_added where name = 'launch');
 commit;
 select 'ITEM_SEND_SEEDED';
 `;

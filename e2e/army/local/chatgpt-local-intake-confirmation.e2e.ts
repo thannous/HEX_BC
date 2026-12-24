@@ -1,5 +1,4 @@
 import { reviewedSections, reviewBriefSections } from "../critical/brief-review-support";
-import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch } from "../takeoff/plan-dispatch-support";
 import { readFile, rm } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -28,7 +27,7 @@ import { createIntakePlanActions, DEFAULT_BRIEF_FRAMING, DEV_SERVER_WORK, PAYER_
 
 // The automatic start of the takeoff (lot 2, migration 20261121170448_takeoff_launch_requests.sql). Each journey has
 // owners of its own (createLocalChatGptOwner): their analyses count against no other journey's admission budget, and the
-// file's owner keeps no profile for them. The automatic start is activated for the journey only.
+// file's owner keeps no profile for them.
 const server = chatGptLocalServer();
 let serverState: ChatGptLocalServer;
 const { signInAs, uploadDossierPlan, waitForDossierAnalysis, openBriefConfirmation, planReads, forbiddenRequests } = createIntakePlanActions(() => serverState);
@@ -45,7 +44,6 @@ if (!existsSync(liveProbePath)) test("AUTO01 choosing one of two plans reads it 
 }, async ({ app, screen, browser }) => {
   const owner = await createLocalChatGptOwner();
   const store = await writePlanFixture(owner.email, null, false);
-  await activateOwnedPlanDispatch();
   try {
     await signInAs({ app, screen, browser }, owner.email);
     const prefix = `ARMY-auto-start-${Date.now()}`;
@@ -64,7 +62,7 @@ if (!existsSync(liveProbePath)) test("AUTO01 choosing one of two plans reads it 
     const readsBefore = await planReads();
 
     // The member who confirms is told who pays, at the gesture.
-    const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId, true);
+    const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId);
     await confirm.click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await openPreparationStep(dialog, "Mes documents");
@@ -177,7 +175,6 @@ if (!existsSync(liveProbePath)) test("AUTO01 choosing one of two plans reads it 
   } finally {
     // The next journey signs its own account in: leave no session of these owners.
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }
 });
@@ -190,7 +187,6 @@ if (!existsSync(liveProbePath)) test("AUTO02 a director can confirm without anal
   await makeOwnedDirector(owner.userId, director.userId);
   // Both have a connected subscription on this Mac: the director's is never used.
   const stores = [await writePlanFixture(owner.email, null, false), await writePlanFixture(director.email, null, false)];
-  await activateOwnedPlanDispatch();
   try {
     await signInAs({ app, screen, browser }, owner.email);
     const prefix = `ARMY-auto-director-${Date.now()}`;
@@ -234,7 +230,6 @@ if (!existsSync(liveProbePath)) test("AUTO02 a director can confirm without anal
   } finally {
     // The next journey signs its own account in: leave no session of these owners.
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     for (const store of stores) await rm(store, { force: true });
   }
 });
@@ -245,7 +240,6 @@ if (!existsSync(liveProbePath)) test("AUTO03 a lost ChatGPT connection requires 
   const owner = await createLocalChatGptOwner();
   // The dossier's classification runs on a connected subscription; the connection is gone at the confirmation.
   const store = await writePlanFixture(owner.email, null, false);
-  await activateOwnedPlanDispatch();
   try {
     await signInAs({ app, screen, browser }, owner.email);
     const prefix = `ARMY-auto-offline-${Date.now()}`;
@@ -257,7 +251,7 @@ if (!existsSync(liveProbePath)) test("AUTO03 a lost ChatGPT connection requires 
     const readsBefore = await planReads();
     // The dialog tells the member who pays, for the subscription connected now; the connection goes while it is open
     // (the dossier was classified and its brief written while it existed): the notice shown no longer holds.
-    const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId, true);
+    const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId);
     await confirm.click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await openPreparationStep(dialog, "Mes documents");
@@ -289,7 +283,6 @@ if (!existsSync(liveProbePath)) test("AUTO03 a lost ChatGPT connection requires 
   } finally {
     // The next journey signs its own account in: leave no session of these owners.
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
-    await deactivateOwnedPlanDispatch();
     await rm(store, { force: true });
   }
 });

@@ -13,7 +13,8 @@ import { apiRequest, armyTest, recordEvidence, saveLineEditsWithShortcut, setLin
 import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import { querySql } from "../local/calculation-gate-support";
 import { setTenantCalcPolicy } from "../local/engine-v3-persistence-support";
-import { startOwnedTakeoffAdmission } from "./affaire-admission-support";
+import { launchOwnedPlans } from "./affaire-admission-support";
+import { readOwnedPlanJobs } from "./plan-dispatch-support";
 import { ownedWorkerSelection, signUpWorkerOwner, startOwnedWorker, type WorkerOwner, type WorkerUi } from "./worker-support";
 import { ZONE_PLANS, buildZonePlanPdf } from "./zone-plans-fixture";
 
@@ -83,6 +84,8 @@ async function launch(ui: WorkerUi, seed: Affaire, source: Plan, revision: numbe
   providerItems?: Array<{ designation: string; quantity: number; unit: string; source_page: number; confidence: number; evidence: string }> }) {
   const { owner, projectId, setup } = seed;
   const preparation = createEmptyTakeoffPreparation({ estimateVersionId: null });
+  // No list of items: the automatic method, as the options seal it.
+  preparation.measurement_method = { kind: "automatic", list_revision: 0 };
   preparation.objective = "measure_length";
   preparation.objective_confirmed = true;
   preparation.scope = { ...preparation.scope, lots: ["Plomberie"], networks: ["EF"], confirmed: true };
@@ -100,9 +103,10 @@ async function launch(ui: WorkerUi, seed: Affaire, source: Plan, revision: numbe
   expect((await setup.from("takeoff_preparations").upsert({ tenant_id: owner.tenantId, project_id: projectId, revision, draft: preparation,
     confirmed_snapshot: snapshot, confirmed_at: confirmedAt, confirmed_by: owner.userId, updated_by: owner.userId },
     { onConflict: "tenant_id,project_id" })).error).toBeNull();
-  const launched = await startOwnedTakeoffAdmission(owner, ui.army.runPrefix, projectId, source.planSetId, randomUUID(), revision).done;
-  if (!launched.receipt) throw new Error(`The admission of revision ${revision} was refused: ${launched.rejected}`);
-  const jobId = launched.receipt.id;
+  // After the first, a launch names its plan and the analysis it extends.
+  const earlier = (await readOwnedPlanJobs(projectId)).at(-1);
+  const { jobs: [{ id: jobId }] } = await launchOwnedPlans(owner, { projectId, planSetId: source.planSetId, revision,
+    ...(earlier && { after: { jobId: earlier.id, planFileIds: [source.planFileId] } }) });
   const completed = await startOwnedWorker(ui, { projectId, versionId: null }, jobId, "success", { owner, ...worker }).done;
   return { jobId, items: completed.items };
 }

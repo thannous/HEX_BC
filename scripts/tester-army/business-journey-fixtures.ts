@@ -36,7 +36,7 @@ function projectPlan(context: CalcV3FixtureContext, name: string, projectId = ra
   return { projectId, versionId, records: [
     record("estimate_projects", { ...common(context), id: projectId, user_id: context.owner.userId, name }),
     record("estimate_versions", { ...common(context), ...versionDefaults, id: versionId, project_id: projectId,
-      title: name, calc_engine_version: 1 }),
+      title: name }),
   ] };
 }
 
@@ -45,7 +45,7 @@ async function purchaseBase(context: CalcV3FixtureContext, name: string,
   const project = projectPlan(context, name);
   const deliverySiteId = randomUUID(), supplierId = randomUUID(), sectionId = randomUUID();
   const totals = values.reduce((sum, line) => [sum[0] + line.ht, sum[1] + line.tax, sum[2] + line.ttc], [0, 0, 0]);
-  Object.assign(project.records[1].row, { total_ht_cents: totals[0], total_tax_cents: totals[1], total_ttc_cents: totals[2] });
+  Object.assign(project.records[1].row, { gross_ht_cents: totals[0], total_ht_cents: totals[0], total_tax_cents: totals[1], total_ttc_cents: totals[2] });
   const records = [...project.records, record("delivery_sites", { ...common(context), id: deliverySiteId,
     name: `${name} chantier`, address: "1 rue du Test", city: "Paris", postal_code: "75001", is_active: true })];
   records.push(record("estimate_items", { ...common(context), id: sectionId, version_id: project.versionId,
@@ -57,20 +57,21 @@ async function purchaseBase(context: CalcV3FixtureContext, name: string,
     const selectedSupplier = separateSuppliers ? supplierIds[index] : supplierId;
     const reference = `${name}-${value.label}`;
     records.push(record("products", { ...common(context), id: productId, reference,
-      designation: `${name} ${value.label}`, unit: "m", unit_price_cents: value.price, is_active: true }));
+      designation: `${name} ${value.label}`, unit: "ml", unit_price_cents: value.price, is_active: true }));
     records.push(record("supplier_catalog_items", { ...common(context), id: catalogId, supplier_id: selectedSupplier,
       product_id: productId, supplier_sku: reference, is_active: true }));
     records.push(record("supplier_pricebook", { ...common(context), id: priceId, supplier_id: selectedSupplier,
       product_id: productId, supplier_catalog_item_id: catalogId, supplier_sku: reference,
-      unit: "m", min_quantity: value.label === "half" ? 1 : Math.min(1, value.quantity),
+      unit: "ml", min_quantity: value.label === "half" ? 1 : Math.min(1, value.quantity),
       unit_price_cents: separateSuppliers ? (index === 0 ? 1800 : 999) : value.price,
       currency: "EUR", is_active: true, valid_from: new Date().toISOString().slice(0, 10),
       valid_to: new Date(Date.now() + 180 * 86400_000).toISOString().slice(0, 10), created_by: context.owner.userId }));
     records.push(record("estimate_items", { ...common(context), id: lineId, version_id: project.versionId,
       parent_id: sectionId, item_type: "line", position: index + 1,
       title: separateSuppliers ? `${name} ligne ${value.label}` : `${name} ${value.label}`,
-      description: "m", quantity: value.quantity, unit_price_ht_cents: value.price, tax_rate_bp: 2000,
-      product_id: productId, selected_supplier_price_id: priceId, k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1,
+      unit_code: "ml", pricing_status: "priced", quantity: value.quantity, unit_price_ht_cents: value.price, tax_rate_bp: 2000,
+      product_id: productId, selected_supplier_price_id: priceId, k_fo: 1, k_fo_manual: true, fo_provision: 1,
+      h_mo: 0, h_mo_per_unit: 0, h_mo_majoration: 1, k_mo: 1,
       line_nature: "supply_only", pu_ht_cents: value.price, line_total_ht_cents: value.ht, line_tax_cents: value.tax, line_total_ttc_cents: value.ttc }));
     return { ...value, lineId, productId, priceId, reference, supplierId: selectedSupplier };
   });
@@ -92,7 +93,7 @@ async function seedOrder(context: CalcV3FixtureContext, base: PurchaseBase, labe
       designation: options.status ? `${base.prefix} ligne ${line.label}` :
         label === "note" ? `${base.prefix} note witness` : `${reference} ligne ${index + 1}`,
       reference: options.count ? `${reference}-${index + 1}` : line.reference,
-      quantity: line.quantity, unit_price_ht_cents: line.price, tax_rate_bp: 2000, unit: "m", price_unit: "m",
+      quantity: line.quantity, unit_price_ht_cents: line.price, tax_rate_bp: 2000, unit: "ml", price_unit: "ml",
       product_id: line.productId, ...(options.linked ? { source_estimate_item_id: line.lineId,
         source_selected_supplier_price_id: line.priceId } : {}) };
   });

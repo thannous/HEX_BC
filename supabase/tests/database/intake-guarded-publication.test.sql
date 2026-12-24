@@ -147,8 +147,6 @@ create function pg_temp.confirm(n integer) returns text language sql as $$
     (select updated_at from public.affaire_briefs where project_id=pg_temp.f(n)),null,p_blocked_reason=>'CHATGPT_NOT_CONNECTED',
     p_actor_claims=>jsonb_build_object('sub',pg_temp.f(1),'role','authenticated'))
 $$;
-insert into private.takeoff_launch_activation(active_from) values (now()-interval '1 minute');
-insert into private.takeoff_completion_activation(active_from) values (now()-interval '1 minute');
 update public.feature_flags set enabled=true where tenant_id=pg_temp.f(10) and flag_key='TAKEOFF_MODULE_ENABLED';
 select throws_ok('select pg_temp.confirm(80)','P0001','INTAKE_ANALYSIS_REQUIRED','loss of payer does not make the earlier brief confirmable');
 select throws_ok('select pg_temp.confirm(81)','P0001','INTAKE_ANALYSIS_REQUIRED','exhaustion does not make the earlier brief confirmable');

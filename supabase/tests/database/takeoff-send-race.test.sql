@@ -114,17 +114,17 @@ begin
     from public.tenant_memberships m where m.user_id = 'd2a00000-0000-4000-8000-000000000001' and m.is_default
     on conflict (tenant_id, project_id) do update set revision = excluded.revision, draft = excluded.draft,
       confirmed_snapshot = excluded.confirmed_snapshot$prep$, pg_temp.fx(p_project), p_revision, draft));
-  perform extensions.dblink_exec('send_setup', 'set role authenticated');
-  perform 1 from extensions.dblink('send_setup', format($admit$
-    select null::text from public.admit_prepared_takeoff_job(jsonb_build_object('id', %1$L, 'tenant_id',
-      (select tenant_id from public.estimate_projects where id = %2$L), 'project_id', %2$L, 'plan_set_id', %3$L, 'level', 'C',
-      'created_by', 'd2a00000-0000-4000-8000-000000000001', 'execution_provider', 'chatgpt_local',
-      'execution_host_id', 'urn:uuid:d2a00000-0000-4000-8000-000000000090', 'processing_strategy', 'sync',
-      'preparation_snapshot', (select confirmed_snapshot from public.takeoff_preparations where project_id = %2$L)))$admit$,
-    pg_temp.fx(p_job), pg_temp.fx(p_project), pg_temp.fx(100 + p_set))) as admitted(nothing text);
-  perform extensions.dblink_exec('send_setup', 'reset role');
+  -- Launched before the automatic start was activated, outside any request: no writer creates such an analysis any more, so
+  -- it is seeded without its triggers.
+  perform extensions.dblink_exec('send_setup', format($admit$begin;
+    set local session_replication_role = replica;
+    insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, level, status, created_by, execution_provider,
+      execution_host_id, processing_strategy, preparation_snapshot)
+    select %1$L, tenant_id, project_id, %3$L, 'C', 'completed', 'd2a00000-0000-4000-8000-000000000001', 'chatgpt_local',
+      'urn:uuid:d2a00000-0000-4000-8000-000000000090', 'sync', confirmed_snapshot
+    from public.takeoff_preparations where project_id = %2$L;
+    commit$admit$, pg_temp.fx(p_job), pg_temp.fx(p_project), pg_temp.fx(100 + p_set)));
   perform extensions.dblink_exec('send_setup', format($done$
-    update public.takeoff_jobs set status = 'completed' where id = %1$L;
     insert into public.takeoff_results (id, tenant_id, job_id) select %2$L, tenant_id, id from public.takeoff_jobs where id = %1$L;
     insert into public.takeoff_items (id, tenant_id, job_id, result_id, designation, quantity, unit, evidence, source_file_name,
       source_page, confidence, metadata)

@@ -14,7 +14,14 @@ begin
   if d is not null then
     validity:='current';
     if (d->>'requirementRevision')::bigint<>q.revision then reasons:=reasons||'"Exigence modifiée depuis la décision"'::jsonb; end if;
-    if (d->>'technicalRevision')::bigint<>q.technical_revision then reasons:=reasons||'"Dépendance technique modifiée depuis la décision"'::jsonb; end if;
+    if (d->>'technicalRevision')::bigint<>q.technical_revision
+      -- Before this migration, an engine 3 decision recorded the description as the unit, and a change of the unit or of
+      -- the status raised no technical revision. It stays valid only if what it recorded names what the line shows now.
+      or exists(select 1 from jsonb_array_elements(d->'facts'->'targets')reviewed join jsonb_array_elements(f->'targets')present on present->'linkId'=reviewed->'linkId'
+        cross join lateral(select coalesce(reviewed->'fact'->'parent',reviewed->'fact')->>'unit' as was,coalesce(present->'fact'->'parent',present->'fact')->>'unit' as is_now)unit
+        where jsonb_typeof(reviewed->'fact')='object' and jsonb_typeof(present->'fact')='object'
+          and unit.was is distinct from unit.is_now and private.normalize_unit(unit.was) is distinct from private.normalize_unit(unit.is_now))
+    then reasons:=reasons||'"Dépendance technique modifiée depuis la décision"'::jsonb; end if;
     if (d->>'referenceRevision')::bigint<>r.revision or (d->>'copyId')::uuid is distinct from r.active_copy_id then reasons:=reasons||'"Référence de revue remplacée"'::jsonb; end if;
     if exists(select 1 from jsonb_array_elements(f->'targets')x where x->>'state'<>'available') then reasons:=reasons||'"Prestation liée indisponible ou incompatible"'::jsonb; end if;
     if not private.source_coverage_scope_available(q,r) then reasons:=reasons||'"Périmètre archivé ou indisponible"'::jsonb; end if;

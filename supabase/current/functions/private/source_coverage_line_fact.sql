@@ -2,10 +2,15 @@
 CREATE OR REPLACE FUNCTION private.source_coverage_line_fact(i public.estimate_items)
  RETURNS jsonb
  LANGUAGE sql
- IMMUTABLE
+ STABLE
  SET search_path TO ''
 AS $function$
-select jsonb_build_object('itemId',i.id,'title',i.title,'unit',nullif(btrim(i.description),''),'quantity',case when i.quantity::text not in('NaN','Infinity','-Infinity') then i.quantity end,'hours',case when i.h_mo::text not in('NaN','Infinity','-Infinity') then i.h_mo end,
+select jsonb_build_object('itemId',i.id,'title',i.title,'unit',coalesce(
+    case i.pricing_status when 'included' then 'inclus' when 'for_memory' then 'pour mémoire' when 'not_priced' then 'non chiffré'
+      when 'out_of_scope' then 'hors lot' when 'not_applicable' then 'sans objet' end,
+    (select symbol from public.measurement_units where code=i.unit_code),
+    (select nullif(btrim(private.estimate_supplier_line_unit(calc_engine_version,i.unit_code,i.description)),'') from public.estimate_versions where id=i.version_id)),
+  'quantity',case when i.quantity::text not in('NaN','Infinity','-Infinity') then i.quantity end,'hours',case when i.h_mo::text not in('NaN','Infinity','-Infinity') then i.h_mo end,
   'nature',i.line_nature,'productId',i.product_id,'parentId',i.parent_id)
 $function$;
 

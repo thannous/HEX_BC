@@ -6,7 +6,7 @@ import * as XLSX from "xlsx";
 
 import { recordEvidence } from "../critical/fixtures";
 import { signIn, waitForHydration } from "../critical/hydration-support";
-import { querySql } from "../local/calculation-gate-support";
+import { EMPTY_V3, querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readCountAnswers } from "./count-marks-support";
 import { openTemplateSelection, selectNamedTemplate, showTemplatePreview } from "./item-template-application-support";
@@ -41,10 +41,14 @@ describe("Gabarit de postes de l’entreprise", () => {
     const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "GABARIT" });
     const existing = await affaire(owner.tenantId, owner.userId, `${army.runPrefix} affaire existante`);
 
-    // The existing affaire records its list from the shipped template.
+    // The existing affaire keeps the list it recorded when the shipped template was still proposed to every affaire: only
+    // such a list follows the template's corrections, one applied by a member stays put.
+    const listUrl = `/api/affaires/${existing}/takeoff/item-list`;
+    const { data: proposed } = await (await ui.request.get(listUrl)).json() as { data: { proposal: { digest: string } } };
+    expect((await ui.request.post(`${listUrl}/revisions`, { data: { expected_revision: 0, proposal_digest: proposed.proposal.digest,
+      intent_key: randomUUID(), continuities: [] } })).status()).toBe(200);
     let table = await openList(ui, existing);
     await expect(screen.getByText("Gabarit Plomberie · version 1 livrée avec l’application", { exact: true })).toBeVisible();
-    await screen.getByRole("button", "Enregistrer la liste proposée", { exact: true }).click();
     await expect(screen.getByText("23 postes · révision 1", { exact: false })).toBeVisible();
     const lavabo = table.getByRole("row", /^Lavabo Plomberie/);
     const lavaboId = await lavabo.getAttribute("id");
@@ -82,12 +86,15 @@ describe("Gabarit de postes de l’entreprise", () => {
     expect(await rows(`select version, based_on_version, line_count from public.takeoff_item_template_versions
       where tenant_id = '${owner.tenantId}'`)).toEqual([{ version: 2, based_on_version: 1, line_count: 23 }]);
 
-    // The next affaire reads version 2.
+    // The next affaire is offered version 2.
     const next = await affaire(owner.tenantId, owner.userId, `${army.runPrefix} prochaine affaire`);
-    table = await openList(ui, next);
+    await openList(ui, next);
     await expect(screen.getByText("Gabarit Plomberie · version 2 publiée le", { exact: false })).toBeVisible();
-    await expect(table.getByRole("rowheader", "Lavabo sur colonne", { exact: true })).toBeVisible();
-    await expect(table.getByRole("rowheader", "Lavabo", { exact: true })).toHaveCount(0);
+    await waitForHydration(browser);
+    await selectNamedTemplate(await openTemplateSelection(screen), "Entreprise", "Plomberie");
+    const preview = await showTemplatePreview(screen);
+    await expect(preview.getByText("Lavabo sur colonne", { exact: true })).toBeVisible();
+    await expect(preview.getByText("Lavabo", { exact: true })).toHaveCount(0);
 
     // The existing affaire keeps revision 1 until its operator accepts the proposed one; the item keeps its identity.
     table = await openList(ui, existing);
@@ -236,7 +243,7 @@ describe("Gabarit de postes de l’entreprise", () => {
     // During an analysis: a job of the affaire's estimate is running (fixture rows, no worker, no model).
     const versionId = randomUUID();
     const jobId = randomUUID();
-    await querySql(`insert into public.estimate_versions (id, project_id, version_number, calc_engine_version) values ('${versionId}', '${projectId}', 1, 1);
+    await querySql(`insert into public.estimate_versions (id, project_id, version_number, ${EMPTY_V3.columns}) values ('${versionId}', '${projectId}', 1, ${EMPTY_V3.values});
       insert into public.takeoff_jobs (id, estimate_version_id, tenant_id, created_by, level, status, source_file_name)
       values ('${jobId}', '${versionId}', '${owner.tenantId}', '${owner.userId}', 'B', 'processing', 'plan-fictif-AJOUT.pdf');`);
     await add("Clapet anti-retour", "25 postes · révision 3");
@@ -264,12 +271,11 @@ describe("Gabarit de postes de l’entreprise", () => {
       where r.project_id = '${projectId}' and r.revision = 5 and e.origin ->> 'kind' = 'manual' order by e.position`)).toEqual(
       ["Robinet de puisage", "Clapet anti-retour", "Purgeur automatique", "Disconnecteur"].map((label) =>
         ({ label, reference_quantity: null, added_by: owner.userId, section: "Postes ajoutés" })));
-    // The job and its receipt are as they were; no launch request, and the second measuring order stays inactive.
+    // The job and its receipt are as they were, and no launch was requested.
     expect(await rows(`select j.status, (select count(*)::int from public.takeoff_send_receipts r where r.job_id = j.id) as receipts
       from public.takeoff_jobs j where j.id = '${jobId}'`)).toEqual([{ status: "completed", receipts: 1 }]);
-    expect(await rows(`select (select count(*)::int from public.takeoff_launch_requests where project_id = '${projectId}') as launches,
-      (select count(*)::int from private.takeoff_item_list_order_activation) as activations`))
-      .toEqual([{ launches: 0, activations: 0 }]);
+    expect(await rows(`select count(*)::int as launches from public.takeoff_launch_requests where project_id = '${projectId}'`))
+      .toEqual([{ launches: 0 }]);
     await recordEvidence(army, "AJOUT", { tenantId: owner.tenantId, projectId, jobId, versionId });
   });
 });

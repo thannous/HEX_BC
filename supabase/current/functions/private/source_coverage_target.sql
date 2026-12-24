@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION private.source_coverage_target(l private.estimate_sou
 AS $function$
 declare i public.estimate_items%rowtype; s public.estimate_generated_ouvrage_work_snapshots%rowtype;
  a public.estimate_generated_ouvrage_applications%rowtype; e public.affaire_register_entries%rowtype; comp jsonb;
- state text:='available'; why text; fact jsonb; lot uuid:=(scope->>'dpgfLotId')::uuid; found_parent boolean; mapping jsonb; expected_nature public.estimate_line_nature;
+ state text:='available'; why text; fact jsonb; lot uuid:=(scope->>'dpgfLotId')::uuid; found_parent boolean; mapping jsonb; expected_nature public.estimate_line_nature; engine smallint;
 begin
   if l.kind='register' then
     select * into e from public.affaire_register_entries where id=l.register_entry_id;
@@ -27,7 +27,9 @@ begin
     elsif i.item_type<>'line' then state:='incompatible'; why:='Une section ne traite pas une prestation';
     else
       fact:=private.source_coverage_line_fact(i)||jsonb_build_object('kind','line');
-      if i.quantity is null or i.quantity<=0 or i.quantity::text in('NaN','Infinity','-Infinity') or nullif(btrim(i.description),'') is null or nullif(btrim(i.title),'') is null then state:='incompatible'; why:='Données techniques de ligne incomplètes'; end if;
+      -- A priced line needs its quantity and its unit. A line set aside has its status in place of a unit, and the DPGF
+      -- import stores it with a quantity of 0 when the cell is blank (« Essais — compris »).
+      if(i.pricing_status='priced' and(i.quantity is null or i.quantity<=0)) or i.quantity::text in('NaN','Infinity','-Infinity') or fact->>'unit' is null or nullif(btrim(i.title),'') is null then state:='incompatible'; why:='Données techniques de ligne incomplètes'; end if;
       if lot is not null then
         with recursive parents as(select id,parent_id from public.estimate_items where id=i.parent_id and version_id=version union all select x.id,x.parent_id from public.estimate_items x join parents p on x.id=p.parent_id where x.version_id=version)
           select exists(select 1 from parents where id=lot) into found_parent;
@@ -45,6 +47,7 @@ begin
             or not exists(select 1 from public.estimate_generated_ouvrage_drafts where id=a.draft_id and target_version_id=version and project_id=project and tenant_id=tenant and status in('applied','partially_applied'))
           then state:='incompatible'; why:='Application et instantané ne désignent pas ce parent'; fact:=null;
           else
+            select calc_engine_version into engine from public.estimate_versions where id=i.version_id;
             mapping:=coalesce(s.metadata->'estimate_item_mapping',a.applied_payload->'estimate_item_mapping','{}');
             expected_nature:=case when coalesce((mapping->>'hMo')::numeric,0)>0 or mapping->>'laborRoleId' is not null
               then case when coalesce((mapping->>'unitPriceHtCents')::numeric,1)>0 then 'supply_and_labor' else 'labor_only' end else 'supply_only' end;
@@ -54,9 +57,14 @@ begin
             elsif jsonb_typeof(comp->'quantity') is distinct from 'number' or (comp->>'quantity')::numeric not between 0 and 1.7976931348623157e308 or nullif(btrim(comp->>'unit'),'') is null or nullif(btrim(comp->>'designation'),'') is null or nullif(comp->>'costType','') is null then state:='incompatible'; why:='Composition technique incomplète'; fact:=null;
             else
               fact:=jsonb_build_object('kind','component','itemId',i.id,'applicationId',a.id,'snapshotId',s.id,'componentId',l.component_id,'title',comp->>'designation','unit',comp->>'unit','quantity',comp->'quantity','componentType',comp->>'costType','parent',private.source_coverage_line_fact(i));
-              if a.applied_payload->>'designation' is distinct from i.title or a.applied_payload->>'unit' is distinct from i.description
+              if a.applied_payload->>'designation' is distinct from i.title
+                -- Engine 3 holds what applying the composition wrote: the applied unit resolved to a code or a status,
+                -- and its hours per unit, 0 without a quantity (estimate_v3_complete_entry_for_writer, commit_generated_ouvrages).
+                or(engine is distinct from 3 and a.applied_payload->>'unit' is distinct from i.description)
+                or(engine=3 and(select(n.unit_code,coalesce(n.pricing_status,'priced'))is distinct from(i.unit_code,i.pricing_status) from private.normalize_unit(a.applied_payload->>'unit')n))
                 or a.applied_payload->'quantity' is distinct from to_jsonb(i.quantity)
-                or coalesce(s.metadata->'estimate_item_mapping'->'hMo',a.applied_payload->'estimate_item_mapping'->'hMo') is distinct from to_jsonb(i.h_mo)
+                or(engine is distinct from 3 and coalesce(s.metadata->'estimate_item_mapping'->'hMo',a.applied_payload->'estimate_item_mapping'->'hMo') is distinct from to_jsonb(i.h_mo))
+                or(engine=3 and case when i.quantity=0 then 0 else round((coalesce(s.metadata->'estimate_item_mapping'->>'hMo',a.applied_payload->'estimate_item_mapping'->>'hMo'))::numeric/i.quantity,4) end is distinct from i.h_mo_per_unit)
                 or i.line_nature is distinct from expected_nature or i.product_id is not null or i.supply_type_id is not null
                 or i.labor_role_id is distinct from (mapping->>'laborRoleId')::uuid
                 or coalesce(i.h_mo_atelier,0)<>0 or coalesce(i.h_mo_chantier,0)<>0

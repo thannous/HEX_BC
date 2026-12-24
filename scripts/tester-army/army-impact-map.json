@@ -1136,6 +1136,7 @@
         "src/lib/takeoff/rules/recompute-server.ts",
         "src/components/takeoff/takeoff-send/**",
         "scripts/tester-army/takeoff-plan-dispatch.mjs",
+        "scripts/tester-army/takeoff-worker-control-answer.mjs",
         "e2e/army/takeoff/plan-dispatch-support.ts",
         "supabase/migrations/*_takeoff_plan_dispatcher.sql",
         "supabase/migrations/*_takeoff_partial_send.sql"
@@ -1303,6 +1304,7 @@
         "src/lib/takeoff/item-remeasure-server.ts",
         "scripts/tester-army/takeoff-request-command.mjs",
         "scripts/tester-army/takeoff-plan-dispatch.mjs",
+        "scripts/tester-army/takeoff-worker-control-answer.mjs",
         "e2e/army/takeoff/plan-dispatch-support.ts",
         "e2e/army/takeoff/poste-reading-support.ts"
       ],
@@ -1747,6 +1749,7 @@
         "src/app/api/ai-access/**",
         "e2e/army/local/chatgpt-provider-fixture.mjs",
         "e2e/army/local/api-key-provider-fixture.mjs",
+        "scripts/tester-army/takeoff-worker-control-answer.mjs",
         "e2e/army/local/profile-provider-fixture.mjs",
         "scripts/dev-chatgpt-local.mjs",
         "scripts/dev-local.mjs",
@@ -1778,6 +1781,7 @@
         "src/components/takeoff/useTakeoffPaymentSettings.ts",
         "e2e/fixtures/sample-plan.pdf",
         "e2e/army/local/api-key-provider-fixture.mjs",
+        "scripts/tester-army/takeoff-worker-control-answer.mjs",
         "e2e/army/local/chatgpt-local-journey-support.ts",
         "e2e/army/takeoff/takeoff-payment-settings.e2e.ts"
       ],
@@ -1791,6 +1795,7 @@
       "paths": [
         "src/lib/takeoff/lab/**",
         "e2e/army/local/api-key-provider-fixture.mjs",
+        "scripts/tester-army/takeoff-worker-control-answer.mjs",
         "src/components/takeoff/lab/**",
         "src/app/dashboard/admin/takeoff/lab/**",
         "src/app/api/admin/takeoff/lab/**",

@@ -10,9 +10,9 @@ import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 import { apiRequest, createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { hydratedUi } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, uploadSamplePlan } from "../critical/plans-support";
-import { isPreparationPage, openPreparationStep, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
-import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, fictionalPlanPdf, releaseOwnedHost } from "./plan-dispatch-support";
-import { acceptOwnedTemplate, activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate } from "./poste-reading-support";
+import { isPreparationPage, openPreparationStep, retainPlan, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
+import { fictionalPlanPdf, releaseOwnedHost } from "./plan-dispatch-support";
+import { acceptOwnedTemplate, publishOwnedItemTemplate } from "./poste-reading-support";
 import { type WorkerOwner } from "./worker-support";
 import { ownedPlanChoices, readOwnedAffaireJobs, readOwnedBrief, readOwnedLaunchRequests } from "../local/automatic-start-support";
 import { querySql } from "../local/calculation-gate-support";
@@ -133,6 +133,7 @@ describe("Paid takeoff request settings", () => {
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate`);
     await takeoffZone(ui).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
+    await retainPlan(dialog, "sample-plan.pdf");
     await openPreparationStep(dialog, "Vérifier et lancer");
     await showOverride(dialog);
     await validateTakeoffPreparation(dialog);
@@ -156,74 +157,63 @@ describe("Paid takeoff request settings", () => {
   });
 
   test("PAIDMETRE02 the brief confirms the payer notice for the specifically selected key settings", options, async ({ app, screen, browser }) => {
-    await activateOwnedPlanDispatch();
-    try {
-      const { ui, army, ids, owner } = await prepareAffaire({ app, screen, browser }, "brief");
-      await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
-      await dossier.waitForDossierAnalysis(ui, ids.projectId);
-      await saveProfileKey(ui);
-      await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
-      const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
-      // The page's plans are chosen in its first step, « Mes documents »; who pays is said in its last, beside the launch.
-      await openPreparationStep(dialog, "Mes documents");
-      await dialog.getByRole("combobox", /^Lecture de .*Plan plomberie fictif/).selectOption({ value: "whole" });
-      await showOverride(dialog);
-      await openPreparationStep(dialog, "Vérifier et lancer");
-      await expect(dialog.getByRole("button", /^Réglages IA /)).toContainText("Plafond de " + defaultLimit.label);
-      const screenshot = await app.screenshot("paidmetre02-brief");
+    const { ui, army, ids, owner } = await prepareAffaire({ app, screen, browser }, "brief");
+    await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
+    await dossier.waitForDossierAnalysis(ui, ids.projectId);
+    await saveProfileKey(ui);
+    await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId)).click();
+    const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
+    // The page's plans are chosen in its first step, « Mes documents »; who pays is said in its last, beside the launch.
+    await openPreparationStep(dialog, "Mes documents");
+    await dialog.getByRole("combobox", /^Lecture de .*Plan plomberie fictif/).selectOption({ value: "whole" });
+    await showOverride(dialog);
+    await openPreparationStep(dialog, "Vérifier et lancer");
+    await expect(dialog.getByRole("button", /^Réglages IA /)).toContainText("Plafond de " + defaultLimit.label);
+    const screenshot = await app.screenshot("paidmetre02-brief");
 
-      await validateTakeoffPreparation(dialog);
-      await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
+    await validateTakeoffPreparation(dialog);
+    await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
 
-      await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.payer_id, request.mandate_kind, request.outcome]),
-        { timeout: 120_000 }).toEqual([["closed", owner.userId, "confirmation", "success"]]);
-      await assertSealedPayingChoice(ids.projectId);
-      expect((await readOwnedBrief(ids.projectId))?.status).toBe("confirme");
-      await recordEvidence(army, "paidmetre02-brief", { screenshot, observed: { ceilingUsd: defaultLimit.usd, plans: 1 } });
-    } finally {
-      await deactivateOwnedPlanDispatch();
-    }
+    await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.payer_id, request.mandate_kind, request.outcome]),
+      { timeout: 120_000 }).toEqual([["closed", owner.userId, "confirmation", "success"]]);
+    await assertSealedPayingChoice(ids.projectId);
+    expect((await readOwnedBrief(ids.projectId))?.status).toBe("confirme");
+    await recordEvidence(army, "paidmetre02-brief", { screenshot, observed: { ceilingUsd: defaultLimit.usd, plans: 1 } });
   });
 
   test("PAIDMETRE03 the member takes the waiting plan on with their key and reads it within the shown cap", options, async ({ app, screen, browser }) => {
-    await activateOwnedPlanDispatch();
-    try {
-      const { ui, army, ids, owner } = await prepareAffaire({ app, screen, browser }, "prise-en-charge");
-      await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
-      await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true);
-      const brief = (await readOwnedBrief(ids.projectId))!;
-      const preparationRevision = await saveDossierTakeoffFraming(ui);
-      const reserved = await callServerAction(ui.browser, await serverActionId("confirmAffaireBrief", LOCAL_RUNTIME_ACTIONS),
-        { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: brief.updated_at, plans: await ownedPlanChoices(ids.projectId),
-          framing: { choice: { objective: "measure_all", useSavedPreparation: true }, preparationRevision }, payerNotice: null });
-      expect(reserved.ok).toBe(true);
-      await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => request.reason_code),
-        DEV_SERVER_WORK).toEqual(["MANDATE_REQUIRED"]);
-      await saveProfileKey(ui);
-      await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
-      const zone = takeoffZone(ui);
-      await showOverride(zone, "les lectures que vous prenez en charge");
-      const screenshot = await app.screenshot("paidmetre03-prise-en-charge");
+    const { ui, army, ids, owner } = await prepareAffaire({ app, screen, browser }, "prise-en-charge");
+    await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
+    await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId);
+    const brief = (await readOwnedBrief(ids.projectId))!;
+    const preparationRevision = await saveDossierTakeoffFraming(ui);
+    const reserved = await callServerAction(ui.browser, await serverActionId("confirmAffaireBrief", LOCAL_RUNTIME_ACTIONS),
+      { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: brief.updated_at, plans: await ownedPlanChoices(ids.projectId),
+        framing: { choice: { objective: "measure_all", useSavedPreparation: true }, preparationRevision }, payerNotice: null });
+    expect(reserved.ok).toBe(true);
+    await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => request.reason_code),
+      DEV_SERVER_WORK).toEqual(["MANDATE_REQUIRED"]);
+    await saveProfileKey(ui);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
+    const zone = takeoffZone(ui);
+    await showOverride(zone, "les lectures que vous prenez en charge");
+    const screenshot = await app.screenshot("paidmetre03-prise-en-charge");
 
-      await zone.getByRole("button", "Prendre en charge avec ma clé API", { exact: true }).click();
+    await zone.getByRole("button", "Prendre en charge avec ma clé API", { exact: true }).click();
 
-      await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.payer_id, request.outcome]),
-        { timeout: 120_000 }).toEqual([["closed", owner.userId, "success"]]);
-      await assertSealedPayingChoice(ids.projectId);
-      await recordEvidence(army, "paidmetre03-prise-en-charge", { screenshot, observed: { ceilingUsd: defaultLimit.usd, plans: 1 } });
-    } finally {
-      await deactivateOwnedPlanDispatch();
-    }
+    await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.payer_id, request.outcome]),
+      { timeout: 120_000 }).toEqual([["closed", owner.userId, "success"]]);
+    await assertSealedPayingChoice(ids.projectId);
+    await recordEvidence(army, "paidmetre03-prise-en-charge", { screenshot, observed: { ceilingUsd: defaultLimit.usd, plans: 1 } });
   });
 
   test("PAIDMETRE04 relaunching a failed plan opens a fresh key choice scoped to that plan", options, async ({ app, screen, browser }) => {
-    await activateOwnedPlanDispatch();
     let subscription: string | undefined;
     try {
       const { ui, army, ids, owner } = await prepareAffaire({ app, screen, browser }, "relance");
       subscription = await writePlanFixture(owner.email, null, false);
       await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
-      await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
+      await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId)).click();
       const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       // The page's plans are chosen in its first step; the launch is its last.
       await openPreparationStep(brief, "Mes documents");
@@ -260,7 +250,6 @@ describe("Paid takeoff request settings", () => {
     } finally {
       await writeDecisionsControl(local.decisionsControl, {});
       if (subscription) await rm(subscription, { force: true });
-      await deactivateOwnedPlanDispatch();
     }
   });
 
@@ -271,8 +260,6 @@ describe("Paid takeoff request settings", () => {
   // Its request is sealed for that item alone. The table shows its new measure once the member retains the proposal.
   // The plan is a page of text: nothing of it goes to the vector classifier, whose calls the fixture does not answer.
   test("PAIDMETRE05 a new measure of one item is previewed, sealed and read with the member's key", options, async ({ app, screen, browser }) => {
-    await activateOwnedPlanDispatch();
-    await activateOwnedItemListOrder();
     let subscription: string | undefined;
     try {
       const { ui, army, ids, owner } = await prepareAffaire({ app, screen, browser }, "remesure");
@@ -281,7 +268,7 @@ describe("Paid takeoff request settings", () => {
       await acceptOwnedTemplate(ui.browser, ids.projectId);
       await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email, "empty", "classified", undefined,
         await fictionalPlanPdf("Plan plomberie fictif", 1));
-      await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
+      await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId)).click();
       const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
       // The page's plans are chosen in its first step; the launch is its last.
       await openPreparationStep(brief, "Mes documents");
@@ -384,8 +371,6 @@ describe("Paid takeoff request settings", () => {
     } finally {
       await writeDecisionsControl(local.decisionsControl, {});
       if (subscription) await rm(subscription, { force: true });
-      await deactivateOwnedItemListOrder();
-      await deactivateOwnedPlanDispatch();
     }
   });
 
@@ -393,61 +378,56 @@ describe("Paid takeoff request settings", () => {
   // theirs, and blocked. They resume it with their key instead, at 375 px: the gesture names the key, shows its cap and
   // keeps the full width of the zone's actions; the request is then read with the settings chosen.
   test("PAIDMETRE06 the payer resumes their blocked request with their key within the cap shown at 375 px", options, async ({ app, screen, browser }) => {
-    await activateOwnedPlanDispatch();
-    try {
-      const { ui, army, ids, owner } = await prepareAffaire({ app, screen, browser }, "reprise");
-      // The transport log is the file's: this journey's reads are those after the ones already there.
-      const before = (await providerReads()).length;
-      await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
-      await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
-      const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
-      // The page's plans are chosen in its first step; the launch is its last.
-      await openPreparationStep(brief, "Mes documents");
-      await brief.getByRole("combobox", /^Lecture de .*Plan plomberie fictif/).selectOption({ value: "whole" });
-      await openPreparationStep(brief, "Vérifier et lancer");
-      await validateTakeoffPreparation(brief);
-      await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
-      const requests = async () => (await readOwnedLaunchRequests(ids.projectId))
-        .map((request) => [request.state, request.reason_code, request.payer_id, request.outcome]);
-      await expect.poll(requests, DEV_SERVER_WORK).toEqual([["blocked", "CHATGPT_NOT_CONNECTED", owner.userId, null]]);
-      expect((await providerReads()).slice(before)).toEqual([]);
-      await saveProfileKey(ui);
-      await ui.browser.setViewport({ width: 375, height: 812 });
-      // The Métrés section, opened from its tab (no zone): the reading that did not start holds the gesture itself.
-      const gestures = ui.screen.getByRole("button", "Reprendre avec ma clé API", { exact: true });
-      await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff`);
-      await expect(gestures).toHaveCount(1, DEV_SERVER_WORK);
-      await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
-      const zone = takeoffZone(ui);
-      await showOverride(zone, "les lectures reprises");
-      const resume = zone.getByRole("button", "Reprendre avec ma clé API", { exact: true });
-      await resume.scrollIntoView();
-      // With the zone on the page the gesture is the zone's alone: never offered twice.
-      await expect(gestures).toHaveCount(1);
-      // The current key is ready. The previous attempt’s disconnected plan no longer describes this gesture.
-      await expect(zone.getByText("Réglages IA disponibles. Reprenez le métré pour démarrer la lecture.", { exact: true })).toBeVisible();
-      await expect(zone.getByText(/Forfait ChatGPT non connecté/)).toHaveCount(0);
-      expect((await providerReads()).slice(before)).toEqual([]);
-      // The button, its wrapper and the row of the zone's actions share one width, and the page does not scroll sideways.
-      const widths = await ui.browser.evaluate(() => {
-        const button = [...document.querySelectorAll("button")].find((entry) => entry.textContent?.trim() === "Reprendre avec ma clé API");
-        const actions = button?.parentElement?.parentElement;
-        return button && actions ? { button: Math.round(button.getBoundingClientRect().width), actions: Math.round(actions.clientWidth),
-          fits: document.documentElement.scrollWidth <= document.documentElement.clientWidth } : null;
-      });
-      expect(widths).toMatchObject({ fits: true });
-      expect(widths!.button).toBe(widths!.actions);
-      expect(widths!.button).toBeGreaterThan(280);
-      const screenshot = await app.screenshot("paidmetre06-reprise-375");
+    const { ui, army, ids, owner } = await prepareAffaire({ app, screen, browser }, "reprise");
+    // The transport log is the file's: this journey's reads are those after the ones already there.
+    const before = (await providerReads()).length;
+    await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
+    await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId)).click();
+    const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
+    // The page's plans are chosen in its first step; the launch is its last.
+    await openPreparationStep(brief, "Mes documents");
+    await brief.getByRole("combobox", /^Lecture de .*Plan plomberie fictif/).selectOption({ value: "whole" });
+    await openPreparationStep(brief, "Vérifier et lancer");
+    await validateTakeoffPreparation(brief);
+    await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
+    const requests = async () => (await readOwnedLaunchRequests(ids.projectId))
+      .map((request) => [request.state, request.reason_code, request.payer_id, request.outcome]);
+    await expect.poll(requests, DEV_SERVER_WORK).toEqual([["blocked", "CHATGPT_NOT_CONNECTED", owner.userId, null]]);
+    expect((await providerReads()).slice(before)).toEqual([]);
+    await saveProfileKey(ui);
+    await ui.browser.setViewport({ width: 375, height: 812 });
+    // The Métrés section, opened from its tab (no zone): the reading that did not start holds the gesture itself.
+    const gestures = ui.screen.getByRole("button", "Reprendre avec ma clé API", { exact: true });
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff`);
+    await expect(gestures).toHaveCount(1, DEV_SERVER_WORK);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
+    const zone = takeoffZone(ui);
+    await showOverride(zone, "les lectures reprises");
+    const resume = zone.getByRole("button", "Reprendre avec ma clé API", { exact: true });
+    await resume.scrollIntoView();
+    // With the zone on the page the gesture is the zone's alone: never offered twice.
+    await expect(gestures).toHaveCount(1);
+    // The current key is ready. The previous attempt’s disconnected plan no longer describes this gesture.
+    await expect(zone.getByText("Réglages IA disponibles. Reprenez le métré pour démarrer la lecture.", { exact: true })).toBeVisible();
+    await expect(zone.getByText(/Forfait ChatGPT non connecté/)).toHaveCount(0);
+    expect((await providerReads()).slice(before)).toEqual([]);
+    // The button, its wrapper and the row of the zone's actions share one width, and the page does not scroll sideways.
+    const widths = await ui.browser.evaluate(() => {
+      const button = [...document.querySelectorAll("button")].find((entry) => entry.textContent?.trim() === "Reprendre avec ma clé API");
+      const actions = button?.parentElement?.parentElement;
+      return button && actions ? { button: Math.round(button.getBoundingClientRect().width), actions: Math.round(actions.clientWidth),
+        fits: document.documentElement.scrollWidth <= document.documentElement.clientWidth } : null;
+    });
+    expect(widths).toMatchObject({ fits: true });
+    expect(widths!.button).toBe(widths!.actions);
+    expect(widths!.button).toBeGreaterThan(280);
+    const screenshot = await app.screenshot("paidmetre06-reprise-375");
 
-      await resume.click();
+    await resume.click();
 
-      await expect.poll(requests, { timeout: 120_000 }).toEqual([["closed", null, owner.userId, "success"]]);
-      expect((await providerReads()).slice(before)).toMatchObject([{ model: "gpt-6.2-sol", reasoningEffort: "high" }]);
-      await assertSealedPayingChoice(ids.projectId);
-      await recordEvidence(army, "paidmetre06-reprise", { screenshot, observed: { width: 375, buttonWidth: widths!.button, ceilingUsd: defaultLimit.usd, plans: 1 } });
-    } finally {
-      await deactivateOwnedPlanDispatch();
-    }
+    await expect.poll(requests, { timeout: 120_000 }).toEqual([["closed", null, owner.userId, "success"]]);
+    expect((await providerReads()).slice(before)).toMatchObject([{ model: "gpt-6.2-sol", reasoningEffort: "high" }]);
+    await assertSealedPayingChoice(ids.projectId);
+    await recordEvidence(army, "paidmetre06-reprise", { screenshot, observed: { width: 375, buttonWidth: widths!.button, ceilingUsd: defaultLimit.usd, plans: 1 } });
   });
 });

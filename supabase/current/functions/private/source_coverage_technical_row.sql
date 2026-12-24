@@ -9,7 +9,7 @@ declare keys text[]; result jsonb; mapping jsonb;
 begin
   if row_value is null then return null; end if;
   case table_name
-  when 'estimate_items' then keys:=array['id','tenant_id','version_id','item_type','parent_id','title','description','quantity','h_mo','h_mo_atelier','h_mo_chantier','labor_role_id','labor_role_atelier_id','labor_role_chantier_id','product_id','supply_type_id','line_nature'];
+  when 'estimate_items' then keys:=array['id','tenant_id','version_id','item_type','parent_id','title','description','quantity','h_mo','h_mo_atelier','h_mo_chantier','labor_role_id','labor_role_atelier_id','labor_role_chantier_id','product_id','supply_type_id','line_nature','unit_code','pricing_status'];
   when 'affaire_register_entries' then keys:=array['id','tenant_id','project_id','version_id','kind','text','status','scope_type','scope_id','is_active'];
   when 'estimate_source_coverage_dimensions' then keys:=array['id','tenant_id','project_id','kind','extent_note','extent_revision','archived'];
   when 'estimate_generated_ouvrage_candidates' then keys:=array['id','tenant_id','project_id','target_version_id','draft_id','resolution_status'];

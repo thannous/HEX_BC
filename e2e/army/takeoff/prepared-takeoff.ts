@@ -7,7 +7,7 @@ import { z } from "zod";
 import { createEmptyTakeoffPreparation } from "@/lib/takeoff/preparation";
 import { type ArmyState, type createEstimateViaWizard, type OwnedEstimate } from "../critical/fixtures";
 import { createPlanSet, ownedTakeoffJobs, uploadSamplePlan } from "../critical/plans-support";
-import { fillTakeoffPreparation } from "../critical/preparation-support";
+import { expectLaunchSent, fillTakeoffPreparation } from "../critical/preparation-support";
 import { querySql } from "../local/calculation-gate-support";
 import { callServerAction, confirmTakeoffPreparationViaAction, serverActionId } from "../local/engine-v3-creators-support";
 
@@ -51,7 +51,7 @@ export async function confirmPreparedCsv(
 
 /**
  * Launches a detailed takeoff of a fictional plan as the application does: a plan set and its sample PDF on an
- * owned affaire, its preparation filled and confirmed in the dialog, then « Confirmer et lancer le métré ».
+ * owned affaire, its preparation filled and confirmed in the affaire's options, then « Lancer le métré ».
  */
 export async function launchPreparedPlanSet(
   ui: Parameters<typeof createEstimateViaWizard>[0],
@@ -61,9 +61,9 @@ export async function launchPreparedPlanSet(
   const planSet = await createPlanSet(ui, army, ids, `${army.runPrefix} plans`);
   const file = await uploadSamplePlan(ui, army, planSet);
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?launch=1&launchPlanSet=${planSet.id}`);
-  const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [file.file_name] });
-  await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
-  await expect(dialog.getByRole("link", /Centre d'activit/i)).toBeVisible();
+  const options = await fillTakeoffPreparation({ ...ui, army }, { sources: [file.file_name] });
+  await options.getByRole("button", "Lancer le métré", { exact: true }).click();
+  await expectLaunchSent(ui);
   const jobs = ownedTakeoffJobs(ui.browser, ids);
   await expect.poll(async () => (await jobs.list()).length, { timeout: 45_000 }).toBe(1);
   const [job] = await jobs.list();

@@ -1,4 +1,4 @@
-import { seedLegacyAffaire } from "./engine-v3-creators-support";
+import { seedAffaire } from "./engine-v3-creators-support";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -109,18 +109,18 @@ async function setupLease(browser: Browser, versionId: string, release = false) 
 export async function prepareLeaseCase(ui: LeaseUi, label: "NAV01" | "NAV01b" | "NAV01c" | "NAV01d" | "NAV05"): Promise<LeasePrepared> {
   const fixture = await loadOwner();
   await ui.app.open("/dashboard/estimates");
-  const { projectId, versionId } = await seedLegacyAffaire(ui.army, fixture.owner,
+  const { projectId, versionId } = await seedAffaire(ui.army, fixture.owner,
     `${fixture.prefix}-${ui.army.runPrefix}-${label}`, { title: `${label} navigation du bail` });
   const project = { id: projectId };
   const version = { id: versionId };
-  await recordEvidence(ui.army, `${label}-historical-version`, { projectId, versionId });
+  await recordEvidence(ui.army, `${label}-seeded-version`, { projectId, versionId });
   const acquired = await setupLease(ui.browser, version.id);
   await recordEvidence(ui.army, `${label}-fixture-acquisition`, acquired);
   expect([acquired.status, acquired.ok, acquired.current, acquired.versionMatches, acquired.sessionMatches]).toEqual([201, true, true, true, true]);
   const initial = await apiRequest<Envelope<{ version: ArmyVersion; items: ArmyItem[] }>>(ui.browser, "GET", `/api/estimates/${version.id}`);
   await recordEvidence(ui.army, `${label}-empty-fixture`, initial);
   expect(initial.status).toBe(200); expect(initial.body.ok).toBe(true);
-  expect(initial.body.data.items).toHaveLength(0); expect(initial.body.data.version.calc_engine_version).toBe(1);
+  expect(initial.body.data.items).toHaveLength(0); expect(initial.body.data.version.calc_engine_version).toBe(3);
   const section = await apiRequest<Envelope<{ item: ArmyItem; version: ArmyVersion }>>(ui.browser, "POST", `/api/estimates/${version.id}/items`, {
     item_type: "section", title: `${label} lot`, position: 1,
   }, { "if-match": initial.body.data.version.updated_at });
@@ -131,8 +131,8 @@ export async function prepareLeaseCase(ui: LeaseUi, label: "NAV01" | "NAV01b" | 
   expect(state.status).toBe(200); expect(state.body.ok).toBe(true);
   const title = `${label} ligne du bail`;
   const line = await apiRequest<Envelope<{ item: ArmyItem }>>(ui.browser, "POST", `/api/estimates/${version.id}/items`, {
-    item_type: "line", parent_id: section.body.data.item.id, title, position: 1, description: "u", line_nature: "supply_only",
-    quantity: 2, unit_price_ht_cents: 1000, tax_rate_bp: 2000, k_fo: 1, h_mo: 0, h_mo_majoration: 1, k_mo: 1,
+    item_type: "line", parent_id: section.body.data.item.id, title, position: 1, unit_code: "u", pricing_status: "priced", line_nature: "supply_only",
+    quantity: 2, unit_price_ht_cents: 1000, tax_rate_bp: 2000, k_fo: 1, k_fo_manual: true, h_mo_per_unit: 0, h_mo_majoration: 1, k_mo: 1,
     labor_role_id: null, source_provider: "manual",
   }, { "if-match": state.body.data.version.updated_at });
   await recordEvidence(ui.army, `${label}-fixture-line`, line);

@@ -111,9 +111,6 @@ set local session_replication_role = replica;
 select pg_temp.confirm(20), pg_temp.confirm(21), pg_temp.confirm(22), pg_temp.confirm(23), pg_temp.confirm(24),
   pg_temp.confirm(25), pg_temp.confirm(26);
 set local session_replication_role = origin;
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
 
 select throws_ok($$select public.seal_takeoff_api_mandate(pg_temp.f(200),pg_temp.f(10),pg_temp.f(20),pg_temp.f(2),pg_temp.settings())$$,
   '42501', 'TAKEOFF_LAUNCH_PAYER_NOT_ELIGIBLE', 'a director cannot seal payment');

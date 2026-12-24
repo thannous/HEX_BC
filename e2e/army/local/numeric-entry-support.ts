@@ -4,7 +4,7 @@ import path from "node:path";
 import ExcelJS from "exceljs";
 import { expect, type Locator } from "e2e";
 import { ownEstimate, readEstimate, recordEvidence } from "../critical/fixtures";
-import { amounts, applyComponents, componentArticle, componentDecision, componentSection, majorationPercent, openComponents,
+import { amounts, applyComponents, componentArticle, componentDecision, componentSection, devisFooter, expectDevisRow, expectDpgfRow, openComponents,
   saveComponents, type PreparedComponents, type Ui } from "./generated-ouvrage-components-support";
 import type { Json } from "./generated-ouvrage-recovery-support";
 import { sdkResultsRoot } from "./sdk-results";
@@ -121,7 +121,7 @@ export function assertNumericApplied(c: NumericContext, state: State) {
   expect([line.quantity, line.pu_ht_cents, line.h_mo, line.line_total_ht_cents, line.line_tax_cents, line.line_total_ttc_cents])
     .toEqual([c.oracle.parent.quantity, c.oracle.parent.effectiveUnitPriceHtCents, c.oracle.parent.totalHours, ...c.oracle.totals]);
   const fo = Math.round(Number(line.quantity) * Number(line.unit_price_ht_cents) * Number(line.k_fo ?? 1));
-  const mo = Math.round(Number(line.h_mo ?? 0) * 4000 * Number(line.k_mo ?? 1));
+  const mo = Math.round(Number(line.quantity) * Number(line.h_mo_per_unit ?? 0) * 4000 * Number(line.k_mo ?? 1));
   expect([fo, mo]).toEqual([c.oracle.parent.dsCents, 0]);
   const snapshot = state.objects.snapshots[0], components = snapshot.components as Json[], summary = snapshot.summary as Json;
   expect(components.map((component) => component.componentId)).toEqual(c.oracle.retainedIndices.map((index) => c.p.s.components[index].componentId));
@@ -177,7 +177,7 @@ function assertNumericProvenance(lines: Json[], library: Json[], assemblyId: unk
     const item = library.find((row) => row.id === origin?.assembly_item_id); expect(item).toBeDefined();
     expect(item!.assembly_id).toBe(assemblyId); expect(seen.has(item!.id)).toBe(false); seen.add(item!.id);
     expect(line.source_metadata).toEqual({ kind: "assembly_library", library_origin: { assembly_id: assemblyId, assembly_item_id: item!.id, source_metadata: item!.source_metadata } });
-    expect([line.title, line.description, line.quantity, line.unit_price_ht_cents, line.h_mo, line.k_fo, line.k_mo, line.labor_role_id])
+    expect([line.title, line.unit_code, line.quantity, line.unit_price_ht_cents, line.h_mo, line.k_fo, line.k_mo, line.labor_role_id])
       .toEqual([item!.title, item!.unit, item!.default_quantity, item!.cost_type === "labor" ? 0 : item!.unit_cost_ht_cents, item!.h_mo, item!.k_fo, item!.k_mo, item!.labor_role_id]);
   }
 }
@@ -295,15 +295,13 @@ async function numericExports(c: NumericContext, versionId: string, target: "pri
     if (mode === "standard") {
       for (const line of lines) {
         const rows = sheets.Devis.filter((row) => String(row[1]).trim() === line.title); expect(rows).toHaveLength(1);
-        expect(rows[0].slice(2, 8)).toEqual([line.description, line.quantity, Number(line.pu_ht_cents) / 100, Number(line.line_total_ht_cents) / 100,
-          Number(line.line_tax_cents) / 100, Number(line.line_total_ttc_cents) / 100]);
+        expectDevisRow(rows[0], line, api.version);
       }
-      for (const [index, label] of ["Total HT", "Total TVA", "Total TTC"].entries()) expect(sheets.Resume.filter((row) => row[0] === label).map((row) => row[1])).toEqual([c.oracle.totals[index] / 100]);
+      for (const [index, label] of devisFooter.entries()) expect(sheets.Resume.filter((row) => label.test(String(row[0]))).map((row) => row[1])).toEqual([c.oracle.totals[index] / 100]);
     } else {
       for (const line of lines) {
         const rows = sheets.Données.filter((row) => row[1] === line.id); expect(rows).toHaveLength(1);
-        expect([rows[0][3], rows[0][4], rows[0][5], rows[0][7], rows[0][8], rows[0][9], rows[0][10]])
-          .toEqual([line.quantity, line.description, Number(line.unit_price_ht_cents) / 100, line.k_fo ?? 1, line.h_mo ?? 0, line.k_mo ?? 1, majorationPercent(Number(line.h_mo_majoration ?? 1))]);
+        expectDpgfRow(rows[0], line);
       }
     }
   }

@@ -11,7 +11,7 @@ import { engine1VersionsSql } from "@/test/engine1-version-fixtures";
 
 import { apiRequest, armyTest, recordEvidence } from "../critical/fixtures";
 import { querySql } from "../local/calculation-gate-support";
-import { assertOwnedAdmissionRecovery, startOwnedTakeoffAdmission } from "./affaire-admission-support";
+import { assertOwnedAdmissionRecovery, launchOwnedPlans } from "./affaire-admission-support";
 import { buildVectorPlanPdf } from "./vector-plan-fixture";
 import { ownedWorkerJobOwner, ownedWorkerSelection, readVectorViewerDrawing, signUpWorkerOwner, startOwnedWorker } from "./worker-support";
 
@@ -72,6 +72,8 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   (ui.army.ownedTakeoffAffaires ??= []).push(projectId);
 
   const preparation = createEmptyTakeoffPreparation({ estimateVersionId: null });
+  // No list of items: the automatic method, as the options seal it.
+  preparation.measurement_method = { kind: "automatic", list_revision: 0 };
   preparation.objective = "measure_length";
   preparation.objective_confirmed = true;
   preparation.scope = { ...preparation.scope, lots: ["Plomberie"], networks: ["EF"], confirmed: true };
@@ -89,24 +91,30 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   expect((await setup.from("takeoff_preparations").insert({ tenant_id: tenantId, project_id: projectId, revision: 1, draft: preparation,
     confirmed_snapshot: snapshot, confirmed_at: confirmedAt, confirmed_by: userId, updated_by: userId })).error).toBeNull();
 
-  const admit = (operationId: string) => startOwnedTakeoffAdmission(owner, ui.army.runPrefix, projectId, planSetId, operationId);
-  const operationId = randomUUID();
-  const launched = await admit(operationId).done;
-  expect(launched).toMatchObject({ receipt: { project_id: projectId, estimate_version_id: null, status: "pending" } });
-  const jobId = launched.receipt!.id;
-  expect(await admit(operationId).done).toEqual(launched);
+  const intentKey = randomUUID();
+  const launched = await launchOwnedPlans(owner, { projectId, planSetId, intentKey });
+  expect(launched.jobs).toMatchObject([{ plans: [planFileId], status: "pending" }]);
+  const jobId = launched.jobs[0].id;
+  // The same command sent again answers with the same request and the same analysis.
+  expect(await launchOwnedPlans(owner, { projectId, planSetId, intentKey })).toEqual(launched);
   const direct = await user.from("takeoff_jobs").insert({ id: randomUUID(), tenant_id: tenantId, project_id: projectId,
     plan_set_id: planSetId, created_by: userId, level: "C", preparation_snapshot: snapshot, ...await ownedWorkerJobOwner() });
-  expect(direct.error).toMatchObject({ code: "42501", message: "TAKEOFF_JOB_ADMISSION_RPC_REQUIRED" });
+  expect(direct.error).toMatchObject({ code: "55000", message: "TAKEOFF_JOB_REQUEST_REQUIRED" });
   const deleteReferenced = await apiRequest<{ error: { code: string } }>(ui.browser, "DELETE", `/api/takeoff/plan-sets/${planSetId}`);
   expect([deleteReferenced.status, deleteReferenced.body.error.code]).toEqual([400, "BAD_REQUEST"]);
   const completed = await startOwnedWorker(ui, { projectId, versionId: null }, jobId, "success", {
     owner, vectors: true, rules: true, affaireWithoutVersion: true, providerItems: [
       { designation: "ARMY worker pipe", quantity: 12.5, unit: "m", source_page: 1, confidence: 0.72, evidence: "Pipe row, page 1" },
-      { designation: "ARMY worker valve", quantity: 3, unit: "u", source_page: 1, confidence: 0.99, evidence: "Valve row, page 1" },
+      { designation: "ARMY worker valve", quantity: 3, unit: "u", source_page: 1, confidence: 0.99, evidence: "Valve row, page 1",
+        control_quantity: 4 },
     ],
   }).done;
 
+  // The automatic method counts the plan a second time and joins that count to the proof of the first.
+  const proofText = "Pipe row, page 1 · Contrôle indépendant 12.5 m · Recomptage fictif";
+  // The two counts of the valve disagree: the first is kept, marked and shown to check.
+  const disagreement = "Contrôle indépendant 4 u · Recomptage fictif";
+  const toCheck = `${name} · page 1 — ARMY worker valve · Relevé 3 u · ${disagreement}`;
   const full = takeoffReviewHref({ projectId, jobId });
   const targeted = takeoffReviewHref({ projectId, jobId, targeted: true });
   await ui.app.open(`/dashboard/affaires/${projectId}/plans`);
@@ -115,12 +123,18 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(ui.screen.getByRole("heading", "Revue ciblée", { exact: true })).toBeVisible();
   await expect(ui.screen.getByText(/Comparaison au devis disponible à l’envoi/).first()).toBeVisible();
   await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
+  const doubtfulLine = ui.screen.getByRole("option", /ARMY worker valve/);
+  await expect(doubtfulLine).toContainText(/3 u/);
+  await doubtfulLine.click();
+  const decision = ui.screen.getByRole("region", "Décision sur la ligne");
+  await expect(decision.getByRole("heading", "ARMY worker valve", { exact: true })).toBeVisible();
+  await expect(decision.getByText("Confiance moyenne", { exact: true })).toBeVisible();
+  await expect(decision.getByText(`Valve row, page 1 · ${disagreement}`, { exact: true })).toBeVisible();
   const targetLine = ui.screen.getByRole("option", /ARMY worker pipe/);
   await expect(targetLine).toContainText(/12[.,]5 m/);
   await targetLine.click();
-  const decision = ui.screen.getByRole("region", "Décision sur la ligne");
   await expect(decision.getByRole("heading", "ARMY worker pipe", { exact: true })).toBeVisible();
-  await expect(decision.getByText("Pipe row, page 1", { exact: true })).toBeVisible();
+  await expect(decision.getByText(proofText, { exact: true })).toBeVisible();
   // The page is one of the decision's facts.
   await expect(decision.getByText("p. 1", { exact: true })).toBeVisible();
   const targetedScreenshot = await ui.app.screenshot("takeoff-affaire-targeted-review");
@@ -132,6 +146,8 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(ui.screen.getByRole("region", "Lecture vectorielle du plan")).toBeVisible();
   await expect(ui.screen.getByText(/Comparaison au devis disponible à l’envoi/).first()).toBeVisible();
   await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByText("Quantités à vérifier", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByText(toCheck, { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Assisté : Revue guidée carte par carte", { exact: true }).click();
   const quantity = ui.screen.getByRole("article", "ARMY worker pipe", { exact: true });
   await expect(quantity).toContainText("12.5 m");
@@ -140,7 +156,7 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await ui.screen.getByRole("button", "Tous les signaux", { exact: true }).click();
   // The validation review lists its lines as table rows named by their designation; the source reads « file · p. n ».
   const proof = ui.screen.getByRole("row", "ARMY worker pipe", { exact: true });
-  await expect(proof.getByText("Pipe row, page 1", { exact: true })).toBeVisible();
+  await expect(proof.getByText(proofText, { exact: true })).toBeVisible();
   await expect(proof.getByText(`${name} · p. 1`, { exact: true })).toBeVisible();
   const fullScreenshot = await ui.app.screenshot("takeoff-affaire-complete-review");
 
@@ -167,12 +183,14 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   expect([detail.status, list.status, filtered.status, sameAffaire.status]).toEqual([200, 200, 200, 200]);
   expect(detail.body.data.job).toMatchObject({ id: jobId, project_id: projectId, estimate_version_id: null, status: "completed" });
   expect(detail.body.data.items.data.find(item => item.designation === "ARMY worker pipe")).toMatchObject({
-    quantity: 12.5, unit: "m", evidence: "Pipe row, page 1", source_page: 1, is_excluded: false,
+    quantity: 12.5, unit: "m", evidence: proofText, source_page: 1, is_excluded: false,
     rules_stale: false, rules_evaluated_at: expect.any(String),
   });
   expect(detail.body.data.items.data.find(item => item.id === reading.id)).toMatchObject({
-    quantity: 3, is_excluded: true, exclusion_reason: "Contrôle sur le plan fictif.",
+    quantity: 3, confidence: 0.79, is_excluded: true, exclusion_reason: "Contrôle sur le plan fictif.",
   });
+  expect(detail.body.data.result?.warnings.filter(warning => (warning as { code?: string }).code === "QUANTITE_A_VERIFIER"))
+    .toEqual([{ code: "QUANTITE_A_VERIFIER", severity: "warning", message: toCheck }]);
   expect(list.body.data.jobs.map(job => job.id)).toEqual([jobId]);
   expect(filtered.body.data.jobs).toEqual([]);
   expect(sameAffaire.body.data.jobs.map(job => job.id)).toEqual([legacyJobId]);
@@ -228,7 +246,7 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   expect(await readPlan()).toMatchObject({ status: 200, sha256: hash });
   const rejected = await apiRequest<{ ok: boolean }>(ui.browser, "PATCH", `/api/takeoff/jobs/${jobId}/items`, { items: [] });
   expect(rejected.status).toEqual(403);
-  await assertOwnedAdmissionRecovery(owner, admit);
+  await assertOwnedAdmissionRecovery(owner, { projectId, planSetId, after: { jobId, planFileIds: [planFileId] } });
   expect((await user.storage.from("plan-files").update(filePath, await buildVectorPlanPdf({ printedScale: false }),
     { contentType: "application/pdf" })).error).toBeNull();
   // The object replaced under the same sealed digest: the copy the browser holds vouches for nothing any more, whether
@@ -276,6 +294,8 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   (ui.army.ownedPlanSets ??= []).push({ projectId, planSetId, tenantId });
   (ui.army.ownedTakeoffAffaires ??= []).push(projectId);
   const preparation = createEmptyTakeoffPreparation({ estimateVersionId: null });
+  // No list of items: the automatic method, as the options seal it.
+  preparation.measurement_method = { kind: "automatic", list_revision: 0 };
   preparation.objective = "measure_length";
   preparation.objective_confirmed = true;
   preparation.scope = { ...preparation.scope, lots: ["Plomberie"], networks: ["EF"], confirmed: true };
@@ -291,8 +311,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
     execution_selection: await ownedWorkerSelection() };
   expect((await setup.from("takeoff_preparations").insert({ tenant_id: tenantId, project_id: projectId, revision: 1, draft: preparation,
     confirmed_snapshot: snapshot, confirmed_at: confirmedAt, confirmed_by: userId, updated_by: userId })).error).toBeNull();
-  const launched = await startOwnedTakeoffAdmission(owner, ui.army.runPrefix, projectId, planSetId, randomUUID()).done;
-  const jobId = launched.receipt!.id;
+  const { jobs: [{ id: jobId }] } = await launchOwnedPlans(owner, { projectId, planSetId });
   const completed = await startOwnedWorker(ui, { projectId, versionId: null }, jobId, "success", {
     owner, vectors: true, rules: true, affaireWithoutVersion: true, providerItems: [
       { designation: "ARMY envoi tube", quantity: 12.5, unit: "m", source_page: 1, confidence: 0.99, evidence: "Tube row, page 1" },

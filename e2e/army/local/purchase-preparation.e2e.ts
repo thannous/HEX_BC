@@ -153,9 +153,9 @@ for (const mutation of [
     }
     const request = requestFor(fixture, preview);
     expect((await apiRequest(browser, "POST", `/api/estimates/${fixture.versionId}/lock`)).status).toBe(201);
-    const mutationResponse = await apiRequest(browser, "PATCH", `/api/estimates/${fixture.versionId}/items`, {
-      id: fixture.lines[0].lineId, ...mutation.patch,
-    });
+    const mutationResponse = await apiRequest(browser, "POST", `/api/estimates/${fixture.versionId}/batch`, {
+      operation_key: randomUUID(), operations: [{ op: "update", id: fixture.lines[0].lineId, data: mutation.patch }],
+    }, { "if-match": before.version.updated_at });
     expect(mutationResponse.status).toBe(200);
     const updated = await readEstimate(browser, fixture.versionId);
     expect(updated.items.find((item) => item.id === fixture.lines[0].lineId)).toMatchObject({
@@ -473,21 +473,24 @@ purchaseTest("local purchase preparation ranks forecast overruns on remaining qu
   session: "army", tags: ["critical", "local", "business-corpus"], trace: "off", timeout: 180_000,
 }, async ({ app, screen, campaign, army }) => {
   const fixture = scenario(campaign, "forecast", army);
-  // Restore an already accepted historical version with the same articles.
+  // Restore an already accepted version with the same articles.
   // Its lines have new ids: the draft on the preceding version covers 1 m by product.
   const owner = await ownedEstimateContext(fixture.projectId);
   expect(owner.tenantId).toBe(campaign.tenantId);
   expect(fixture.versionId).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
   const acceptedId = randomUUID();
   await querySql(`BEGIN;
-    INSERT INTO public.estimate_versions(id,tenant_id,project_id,version_number,status,calc_engine_version,seal_hash,title)
-    SELECT '${acceptedId}', tenant_id, project_id, version_number + 1, 'accepted', 1, repeat('f',64), 'Budget accepté'
+    INSERT INTO public.estimate_versions(id,tenant_id,project_id,version_number,status,calc_engine_version,sale_coefficient_fo,sale_coefficient_mo,
+      gross_ht_cents,discount_applied_cents,commercial_rounding_cents,total_ht_cents,total_tax_cents,total_ttc_cents,seal_hash,title)
+    SELECT '${acceptedId}', tenant_id, project_id, version_number + 1, 'accepted', calc_engine_version, sale_coefficient_fo, sale_coefficient_mo,
+      gross_ht_cents, discount_applied_cents, commercial_rounding_cents, total_ht_cents, total_tax_cents, total_ttc_cents, repeat('f',64), 'Budget accepté'
     FROM public.estimate_versions WHERE project_id = '${fixture.projectId}' AND id = '${fixture.versionId}' AND tenant_id = '${owner.tenantId}';
     SELECT set_config('miaouffrage.estimate_creation_atomic', '${acceptedId}', true);
-    INSERT INTO public.estimate_items(tenant_id,version_id,item_type,position,title,description,product_id,quantity,
-      unit_price_ht_cents,tax_rate_bp,k_fo,h_mo,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents)
-    SELECT tenant_id,'${acceptedId}',item_type,position,title,description,product_id,quantity,
-      unit_price_ht_cents,tax_rate_bp,k_fo,h_mo,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents
+    SELECT set_config('miaouffrage.estimate_v3_writer', '${acceptedId}', true);
+    INSERT INTO public.estimate_items(tenant_id,version_id,item_type,position,title,unit_code,pricing_status,product_id,quantity,
+      unit_price_ht_cents,tax_rate_bp,k_fo,k_fo_manual,fo_provision,h_mo,h_mo_per_unit,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents)
+    SELECT tenant_id,'${acceptedId}',item_type,position,title,unit_code,pricing_status,product_id,quantity,
+      unit_price_ht_cents,tax_rate_bp,k_fo,k_fo_manual,fo_provision,h_mo,h_mo_per_unit,k_mo,pu_ht_cents,line_total_ht_cents,line_tax_cents,line_total_ttc_cents
     FROM public.estimate_items WHERE version_id = '${fixture.versionId}' AND tenant_id = '${owner.tenantId}' AND item_type = 'line';
     COMMIT;`);
   await app.open(`/dashboard/affaires/${fixture.projectId}/demandes-materiel`);
@@ -500,7 +503,7 @@ purchaseTest("local purchase preparation ranks forecast overruns on remaining qu
   await expect(rows.nth(1).getByRole("rowheader")).toHaveText(fixture.prefix + " ligne B");
   await expect(rows.nth(1).getByRole("cell").last()).toHaveText(/6,66\s€/);
   await expect(rows.nth(2).getByRole("rowheader")).toHaveText(fixture.prefix + " ligne A");
-  await expect(rows.nth(2).getByRole("cell").first()).toHaveText("1 m");
+  await expect(rows.nth(2).getByRole("cell").first()).toHaveText("1 ml");
   await expect(rows.nth(2).getByRole("cell").last()).toHaveText(/6,00\s€/);
   await recordEvidence(army, "supply-price-forecast", { projectId: fixture.projectId, versionId: acceptedId,
     rows: [await rows.nth(1).textContent(), await rows.nth(2).textContent()] });

@@ -9,7 +9,6 @@ insert into auth.users(id,email,email_confirmed_at) values(pg_temp.f(1),'current
 create temp table fixture as select tenant_id from public.tenant_memberships where user_id=pg_temp.f(1) and is_default;
 insert into public.estimate_projects(id,tenant_id,user_id,name)
   select pg_temp.f(n),tenant_id,pg_temp.f(1),'Dossier fictif' from fixture,generate_series(20,30) n;
-insert into private.takeoff_launch_activation(active_from) values(now()-interval '1 min');
 update public.feature_flags set enabled=true where tenant_id=(select tenant_id from fixture) and flag_key='TAKEOFF_MODULE_ENABLED';
 
 create function pg_temp.confirm(n integer,choice boolean default false) returns text language plpgsql as $$
@@ -147,8 +146,6 @@ select is((select generation_metadata->'resolved_plan_gap_indexes' from public.a
 
 -- The previously selected plan disappears while the confirmation dialog is open.
 -- With a pending brief publication, both confirmation APIs must give the same remedy.
-insert into private.takeoff_completion_activation(active_from) values(now()-interval '1 min');
-insert into private.takeoff_plan_dispatch_activation(active_from) values(now()-interval '1 min');
 create temp table chosen as select jsonb_object_agg(plan_file_id,jsonb_build_object('version',plan_version,'sha256',repeat('c',64))) plans
   from public.takeoff_brief_plan_options((select tenant_id from fixture),pg_temp.f(25)) where plan_file_id=pg_temp.f(25001);
 select ok((select plans ? pg_temp.f(25001)::text from chosen),'a real standalone plan is selectable before it disappears');

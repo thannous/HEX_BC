@@ -9,6 +9,7 @@ import { recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
+import { openTemplateSelection, selectNamedTemplate, showTemplatePreview } from "./item-template-application-support";
 import { describe, expect, fixtureFile, localClient, nativeTest as test, type NativeUi } from "./native-ui";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "import-formats"], timeout: 180_000 };
@@ -142,7 +143,7 @@ async function recordConfirmedEstimate(ui: NativeUi, format: Format, file: strin
 }
 
 describe("Aperçu des postes à mesurer", () => {
-  test("POSTE affiche le gabarit de plomberie avant tout devis", options, async ({ ui }) => {
+  test("POSTE applique le gabarit de plomberie avant tout devis", options, async ({ ui }) => {
     const { app, screen, army } = ui;
     const { client, projectId } = await bareAffaire(`${army.runPrefix}-POSTE-gabarit`);
     await app.open(`/dashboard/affaires/${projectId}`);
@@ -163,23 +164,24 @@ describe("Aperçu des postes à mesurer", () => {
     await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/affaires/${projectId}\\?view=takeoff&postes=liste#postes-a-mesurer$`));
     await expect(takeoff).toHaveAttribute("aria-current", "page");
 
-
-    await expect(screen.getByText("Gabarit indicatif de plomberie · 23 postes, non enregistrée", { exact: true })).toBeVisible();
     await expect(screen.getByText("Gabarit Plomberie · version 1 livrée avec l’application", { exact: true })).toBeVisible();
+    // Reading the page stores nothing, and the template is one choice among others: the operator applies it.
+    const revisions = () => client.from("takeoff_list_revisions").select("revision, cause, item_count")
+      .eq("project_id", projectId).order("revision");
+    await expect(table).toHaveCount(0);
+    expect((await revisions()).data).toEqual([]);
+    await waitForHydration(ui.browser);
+    await selectNamedTemplate(await openTemplateSelection(screen), "Entreprise", "Plomberie");
+    const preview = await showTemplatePreview(screen);
+    await expect(preview).toContainText("23 postes à ajouter");
+    await preview.getByRole("button", "Confirmer l’application", { exact: true }).click();
+    await expect(screen.getByText("23 postes · révision 1", { exact: false })).toBeVisible();
     for (const family of ["Réseaux", "Appareils sanitaires", "Robinetterie", "Calorifuge"]) {
       await expect(table.getByRole("cell", `Plomberie / ${family}`, { exact: true }).first()).toBeVisible();
     }
-    // Reading the page stores nothing: the operator records the proposed list.
-    const revisions = () => client.from("takeoff_list_revisions").select("revision, cause, item_count")
-      .eq("project_id", projectId).order("revision");
-    expect((await revisions()).data).toEqual([]);
     // A row is named by its cells: the designation first (« Mitigeur de lavabo » is another row).
     const lavabo = table.getByRole("row", /^Lavabo Plomberie/);
-    const proposedId = await lavabo.getAttribute("id");
-    await waitForHydration(ui.browser);
-    await screen.getByRole("button", "Enregistrer la liste proposée", { exact: true }).click();
-    await expect(screen.getByText("23 postes · révision 1", { exact: false })).toBeVisible();
-    expect(await lavabo.getAttribute("id")).toBe(proposedId);
+    const lavaboId = await lavabo.getAttribute("id");
 
     // An item added by hand, without quantity or price, filed under « Postes ajoutés ».
     await screen.getByText("Ajouter un poste", { exact: true }).click();
@@ -199,7 +201,7 @@ describe("Aperçu des postes à mesurer", () => {
     expect(other.status()).toBe(409);
     // The same definition in another section is another gesture too: its key never returns the first one's receipt.
     const elsewhere = await ui.request.post(`/api/affaires/${projectId}/takeoff/item-list/items`,
-      { data: { ...gesture, section_of_item_id: proposedId!.replace(/^poste-/, "") }, failOnStatusCode: false });
+      { data: { ...gesture, section_of_item_id: lavaboId!.replace(/^poste-/, "") }, failOnStatusCode: false });
     expect(elsewhere.status()).toBe(409);
     expect((await elsewhere.json() as { error: { code: string } }).error.code).toBe("TAKEOFF_ITEM_LIST_INTENT_CONFLICT");
     await ui.browser.reload();
@@ -210,14 +212,14 @@ describe("Aperçu des postes à mesurer", () => {
     const addedId = await added.getAttribute("id");
     await ui.browser.reload();
     await expect(added).toHaveCount(1);
-    expect([await lavabo.getAttribute("id"), await added.getAttribute("id")]).toEqual([proposedId, addedId]);
+    expect([await lavabo.getAttribute("id"), await added.getAttribute("id")]).toEqual([lavaboId, addedId]);
     expect((await revisions()).data).toEqual([
       { revision: 1, cause: "initial", item_count: 23 }, { revision: 2, cause: "item_added", item_count: 24 },
       { revision: 3, cause: "item_added", item_count: 25 },
     ]);
     const versions = await client.from("estimate_versions").select("id").eq("project_id", projectId);
     expect(versions.data).toEqual([]);
-    await recordEvidence(army, "POSTE-gabarit", { projectId, versions: versions.data, posts: 25, ids: [proposedId, addedId] });
+    await recordEvidence(army, "POSTE-gabarit", { projectId, versions: versions.data, posts: 25, ids: [lavaboId, addedId] });
   });
 
   test("POSTE ne révèle à un directeur aucune note d’un import qu’il ne lit pas", options, async ({ ui }) => {

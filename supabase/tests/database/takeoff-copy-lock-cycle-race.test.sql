@@ -1,5 +1,5 @@
--- Lot 2, M4 (20261121170448_takeoff_launch_requests.sql): « Dupliquer » against the end of an analysis, with the
--- end-of-analysis notices activated. The copy holds the affaire and then locks each job it carries; the worker ending one
+-- Lot 2, M4 (20261121170448_takeoff_launch_requests.sql): « Dupliquer » against the end of an analysis, which
+-- publishes its notice. The copy holds the affaire and then locks each job it carries; the worker ending one
 -- of those jobs holds its row and inserts its notice, whose foreign key needs a key-share lock on the affaire. Here the
 -- worker holds the job (as its ending functions lock it first), the copy waits for it, and the worker ends the job: the
 -- worker's notice does not wait for the copy, the worker commits, and the copy then completes and carries the job (red
@@ -49,14 +49,13 @@ insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, crea
 select 'd4800000-0000-4000-8000-000000000021', m.tenant_id, 'd4800000-0000-4000-8000-000000000011', 'A', m.user_id, 'chatgpt_local',
   'urn:uuid:d4800000-0000-4000-8000-000000000099'
 from public.tenant_memberships m where m.user_id = 'd4800000-0000-4000-8000-000000000001' and m.is_default;
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 hour');
 select count(*) from public.tenant_memberships m
 cross join lateral public.claim_observed_local_takeoff_job('d4800000-0000-4000-8000-000000000021', m.tenant_id,
   'urn:uuid:d4800000-0000-4000-8000-000000000099', now(), 'eeeeeeee-0000-4000-8000-000000000021', now() + interval '1 hour',
   'fixture', 'fixture', 'pending', 0)
 where m.user_id = 'd4800000-0000-4000-8000-000000000001' and m.is_default;
 commit;
-$setup$), 'COMMIT', 'a draft with an analysis under way on the Mac, the notices activated');
+$setup$), 'COMMIT', 'a draft with an analysis under way on the Mac');
 select is((select status::text from public.takeoff_jobs where id = pg_temp.fx(21)), 'processing', 'the analysis is under way');
 
 create temp table cycle_pids(label text primary key, pid integer);
@@ -127,7 +126,7 @@ select is((select count(*)::integer from public.takeoff_completion_notifications
 select is((select count(*)::integer from public.takeoff_version_links where takeoff_job_id = pg_temp.fx(21)
   and target_version_id = (select version_id from copied)), 1, 'the copy carries the job, as before');
 
--- Clean the committed synthetic fixtures and the cut-off, as takeoff-completion-stamp-and-admission-race.test.sql does.
+-- Clean the committed synthetic fixtures, as takeoff-completion-stamp-and-admission-race.test.sql does.
 select is(extensions.dblink_exec('cycle_setup', $cleanup$
 begin;
 set local session_replication_role = replica;
@@ -153,12 +152,10 @@ begin
   delete from public.tenants where id = target;
 end
 $clean$;
-delete from private.takeoff_completion_activation;
 delete from public.profiles where id = 'd4800000-0000-4000-8000-000000000001';
 delete from auth.users where id = 'd4800000-0000-4000-8000-000000000001';
 commit;
-$cleanup$), 'COMMIT', 'synthetic fixtures and the cut-off cleaned');
-select is((select count(*)::integer from private.takeoff_completion_activation), 0, 'the database is left without a cut-off');
+$cleanup$), 'COMMIT', 'synthetic fixtures cleaned');
 select is(extensions.dblink_disconnect(session.name), 'OK', format('%s disconnected', session.name))
 from (values ('cycle_setup'), ('cycle_worker'), ('cycle_copy')) as session(name);
 select * from finish();

@@ -56,10 +56,15 @@ select pg_temp.save_processing(1,'{"level":"B","provider":"chatgpt"}');
 select set_config('request.jwt.claim.sub','7e000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"7e000000-0000-4000-8000-000000000001"}',true);
 set local role authenticated;
+select throws_ok($$select pg_temp.processing_insert(601,'B','chatgpt_local')$$,
+ '55000','TAKEOFF_JOB_REQUEST_REQUIRED','a member registers no job outside a launch request, even the one they confirmed');
+reset role;
+-- What a job must attest, whoever writes it: the server's role from here on, members having no direct insert left.
+set local role service_role;
 select throws_ok($$select pg_temp.processing_insert(601,'C','chatgpt_local')$$,
- '42501','TAKEOFF_PREPARATION_LEVEL_MISMATCH','a direct client cannot change the confirmed processing level');
+ '42501','TAKEOFF_PREPARATION_LEVEL_MISMATCH','a writer cannot change the confirmed processing level');
 select throws_ok($$select pg_temp.processing_insert(601,'B','gemini')$$,
- '42501','TAKEOFF_PREPARATION_PROVIDER_MISMATCH','a direct client cannot replace explicit ChatGPT with Gemini');
+ '42501','TAKEOFF_PREPARATION_PROVIDER_MISMATCH','a writer cannot replace explicit ChatGPT with Gemini');
 select throws_ok($$select pg_temp.processing_insert(601,'C','gemini',pg_temp.processing_snapshot(1,'{"level":"C","provider":"gemini"}'))$$,
  '42501','TAKEOFF_PREPARATION_REQUIRED','a forged snapshot cannot replace the exact persisted confirmation');
 select lives_ok($$select pg_temp.processing_insert(601,'B','chatgpt_local')$$,
@@ -70,15 +75,15 @@ select is((select preparation_snapshot from public.takeoff_jobs where id='7e0000
 update public.takeoff_jobs set status='failed',completed_at=now() where id='7e000000-0000-4000-8000-000000000601';
 
 select pg_temp.save_processing(2,'{"level":"B","provider":"gemini"}');
-set local role authenticated;
+set local role service_role;
 select throws_ok($$select pg_temp.processing_insert(602,'B','chatgpt_local')$$,
- '42501','TAKEOFF_PREPARATION_PROVIDER_MISMATCH','a direct client cannot replace explicit Gemini with ChatGPT');
+ '42501','TAKEOFF_PREPARATION_PROVIDER_MISMATCH','a writer cannot replace explicit Gemini with ChatGPT');
 select lives_ok($$select pg_temp.processing_insert(602,'B','gemini')$$,'the confirmed Gemini choice admits Gemini execution');
 reset role;
 update public.takeoff_jobs set status='failed',completed_at=now() where id='7e000000-0000-4000-8000-000000000602';
 
 select pg_temp.save_processing(3,'{"level":"B","provider":"auto"}');
-set local role authenticated;
+set local role service_role;
 select lives_ok($$select pg_temp.processing_insert(603,'B','gemini')$$,'automatic provider choice permits a resolved Gemini owner');
 select lives_ok($$select pg_temp.processing_insert(604,'B','chatgpt_local')$$,'automatic provider choice permits a resolved local ChatGPT owner');
 reset role;
@@ -86,16 +91,16 @@ update public.takeoff_jobs set status='failed',completed_at=now()
 where id in('7e000000-0000-4000-8000-000000000603','7e000000-0000-4000-8000-000000000604');
 
 select pg_temp.save_processing(4,'{"level":null,"provider":"auto"}');
-set local role authenticated;
+set local role service_role;
 select lives_ok($$select pg_temp.processing_insert(605,'C')$$,'a legacy unset level remains compatible with historical admission');
 reset role;
 update public.takeoff_jobs set status='failed',completed_at=now() where id='7e000000-0000-4000-8000-000000000605';
 select pg_temp.save_processing(5,null);
-set local role authenticated;
+set local role service_role;
 select lives_ok($$select pg_temp.processing_insert(606,'A')$$,'a legacy snapshot without processing choices can retain its queued job');
 reset role;
 select pg_temp.save_processing(6,'null'::jsonb);
-set local role authenticated;
+set local role service_role;
 select lives_ok($$select pg_temp.processing_insert(607,'C')$$,'an explicit JSON null processing value remains compatible');
 reset role;
 

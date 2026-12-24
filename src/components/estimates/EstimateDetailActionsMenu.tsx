@@ -1,12 +1,13 @@
 "use client";
 
-import { ChevronDownIcon } from "lucide-react";
+import { BookOpenIcon, ChevronDownIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { DuplicateEstimateButton } from "@/components/estimates/DuplicateEstimateButton";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
 import { SaveAsTemplateButton } from "@/components/estimates/SaveAsTemplateButton";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { EstimateStatus } from "@/lib/estimates/status";
 
@@ -14,6 +15,7 @@ type EstimateDetailActionsMenuProps = {
   versionId: string;
   versionStatus: EstimateStatus;
   canEditVersion: boolean;
+  canOpenReference: boolean;
 };
 
 /**
@@ -24,9 +26,10 @@ export function EstimateDetailActionsMenu({
   versionId,
   versionStatus,
   canEditVersion,
+  canOpenReference,
 }: Readonly<EstimateDetailActionsMenuProps>) {
   const router = useRouter();
-  if (!canEditVersion && versionStatus !== "draft") return null;
+  if (!canEditVersion && !canOpenReference && versionStatus !== "draft") return null;
   return (
     <Popover>
       <PopoverTrigger
@@ -43,9 +46,16 @@ export function EstimateDetailActionsMenu({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-64 gap-1 p-2"
+        className="w-64 gap-1 p-2 pointer-coarse:[&_:is(a,button)]:min-h-11"
         aria-label="Autres actions sur la version"
       >
+        {canOpenReference ? (
+          <Link className={buttonVariants({ variant: "ghost", size: "md", className: "w-full justify-start" })}
+            href={`/dashboard/estimates/${versionId}/source-review`} prefetch={false}>
+            <BookOpenIcon aria-hidden="true" />
+            Référence CCTP
+          </Link>
+        ) : null}
         {/* A PDF prepared here lifts « PDF absent »: the page is read again, its send blockers with it (TI-691). */}
         {versionStatus === "draft" && <EstimatePdfDownloadButton versionId={versionId} versionStatus={versionStatus}
           label="Préparer le PDF pour l'envoi" onSuccess={() => router.refresh()} />}

@@ -48,8 +48,6 @@ insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path,
 select pg_temp.f(60 + n), pg_temp.f(10), pg_temp.f(50 + n), 'plan-' || n || '.pdf',
   concat_ws('/', pg_temp.f(10), pg_temp.f(50 + n), pg_temp.f(60 + n), 'plan-' || n || '.pdf'), 'application/pdf', 8, 1
 from generate_series(0, 5) as n;
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
 
 create function pg_temp.brief_at(project integer) returns timestamptz language sql as $$
   select updated_at from public.affaire_briefs where project_id = pg_temp.f(project)
