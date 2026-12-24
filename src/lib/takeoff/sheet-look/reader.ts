@@ -15,7 +15,7 @@ export const SHEET_CARD = {
   /** What a card should write, thinking included: a guess, no card has been billed yet. */
   expectedOutput: 10_000,
   /** Changes with any word of the brief, any fact and any picture: a look records the version it was made with. */
-  promptVersion: "card-1",
+  promptVersion: "card-2",
   /** The pens asked of a sheet, the longest first. */
   maxPens: 40,
   /** From how sure an answer counts. The trials of the card were made with this value. */

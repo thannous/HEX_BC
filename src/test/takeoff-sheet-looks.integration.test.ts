@@ -338,7 +338,7 @@ describe.runIf(enabled)("The card of a sheet", () => {
     const row = rowOf(id);
     expect(row).toMatchObject({ state: "done", failure: null, plan_content_sha256: plan.sha256, ceiling_nano_usd: usdCentsForEuros(shown.ceilingEuroCents) * 10_000_000, cost_nano_usd: BILL,
       tokens: USAGE.input + USAGE.output, created_by: ids.user, reader: { provider: "anthropic", model: CLAUDE_PRICES.model, effort: SHEET_CARD.effort, promptVersion: SHEET_CARD.promptVersion },
-      result: { pens: [{ id: OPEN, network: "EF" }], counts: { asked: 2, named: 1, held: 1, unsure: 0 } } });
+      result: { pens: [{ id: OPEN, network: "EF" }], nothing_to_count: [], counts: { asked: 2, named: 1, held: 1, nothing_to_count: 0, unsure: 0 } } });
     expect(row.answer).toEqual({ text: expect.stringContaining(CONVENTION), model: CLAUDE_PRICES.model });
     expect(row.bound_nano_usd).toBeLessThanOrEqual(row.ceiling_nano_usd);
     // In euros and never below the bill: 0.17 $ is 0.157 €.
