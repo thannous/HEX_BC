@@ -396,6 +396,28 @@ describe("LaunchMetreDialog", () => {
       expect(launchTakeoffFromPlanSetMock).toHaveBeenCalledWith(expect.objectContaining({ planSetId: otherSetId, versionId: draftId }));
     });
 
+    it("keeps the plan set picked in the select and sends its request on the page, launch by request on", async () => {
+      const user = userEvent.setup();
+      relaunchTakeoffMock.mockResolvedValue({ ok: true, data: { outcome: "admitted", requestId: "r1", jobId: "j1" } });
+      const page = (overrides: Parameters<typeof props>[0] = {}) =>
+        <LaunchMetreDialog {...props({ asPage: true, launchMode: { kind: "request", predecessorJobId: null }, ...overrides })} />;
+      const { rerender } = render(page());
+      expect(await planSetSelect()).toHaveValue(linkSetId);
+
+      await user.selectOptions(await planSetSelect(), otherSetId);
+      expect(await planSetSelect()).toHaveValue(otherSetId);
+
+      rerender(page());
+      expect(await planSetSelect()).toHaveValue(otherSetId);
+      rerender(page({ availablePlanSets: planSets({ link: 6, third: 2 }) }));
+      expect(await planSetSelect()).toHaveValue(otherSetId);
+
+      await user.click(screen.getByRole("button", { name: "Confirmer et lancer le métré" }));
+      expect(relaunchTakeoffMock).toHaveBeenCalledTimes(1);
+      expect(relaunchTakeoffMock).toHaveBeenCalledWith(expect.objectContaining({ planSetId: otherSetId }));
+      expect(launchTakeoffFromPlanSetMock).not.toHaveBeenCalled();
+    });
+
     it("keeps the target version picked in the select and launches on it", async () => {
       const user = userEvent.setup();
       launchTakeoffFromSourceVersionPlanSetMock.mockResolvedValue({ ok: true, data: {

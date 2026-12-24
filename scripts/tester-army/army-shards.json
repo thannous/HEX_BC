@@ -62,12 +62,9 @@
     ]
   ],
   "aloneInShard": [
-    "e2e/army/local/chatgpt-local-assistant.e2e.ts",
-    "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
-    "e2e/army/local/chatgpt-local-intake-refusals.e2e.ts",
-    "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
+    "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
     "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
-    "e2e/army/local/chatgpt-local-intake-reread.e2e.ts"
+    "e2e/army/local/chatgpt-local-intake-refusals.e2e.ts"
   ],
   "defaultSeconds": 20,
   "suites": {

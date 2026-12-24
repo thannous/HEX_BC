@@ -59,8 +59,6 @@ insert into public.plan_sets (id, tenant_id, project_id, name) values (pg_temp.f
 insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count) values
   (pg_temp.f(50), pg_temp.f(10), pg_temp.f(40), 'plan-rdc.pdf',
     concat_ws('/', pg_temp.f(10), pg_temp.f(40), pg_temp.f(50), 'plan-rdc.pdf'), 'application/pdf', 8, 1);
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute') on conflict do nothing;
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute') on conflict do nothing;
 
 -- The owner confirms the brief: the automatic start is mandated on their Mac, and that Mac holds its evaluation lease.
 select results_eq($$select state, payer_id from pg_temp.confirm(20, 1)$$, $$values ('evaluating'::text, pg_temp.f(1))$$,

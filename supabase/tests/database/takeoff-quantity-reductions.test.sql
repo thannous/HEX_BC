@@ -51,19 +51,17 @@ select pg_temp.f(10), pg_temp.f(20), 1, draft,
     'confirmed_at', '2026-11-29T00:00:00Z', 'readiness', '{"can_launch":true}'::jsonb, 'preparation', draft),
   '2026-11-29T00:00:00Z', pg_temp.f(1), pg_temp.f(1)
 from preparation;
+-- Launched before the automatic start was activated, outside any request: no writer creates such an analysis any more, so it
+-- is seeded without its triggers.
+set local session_replication_role = replica;
+insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, level, status, created_by, execution_provider, execution_host_id,
+  processing_strategy, preparation_snapshot)
+select pg_temp.f(43), tenant_id, project_id, pg_temp.f(51), 'C', 'completed', pg_temp.f(1), 'chatgpt_local',
+  'urn:uuid:9f590000-0000-4000-8000-000000000090', 'sync', confirmed_snapshot
+from public.takeoff_preparations where tenant_id = pg_temp.f(10) and project_id = pg_temp.f(20);
+set local session_replication_role = origin;
 select set_config('request.jwt.claim.sub', pg_temp.f(1)::text, true);
 select set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.f(1), 'role', 'authenticated')::text, true);
-set local role authenticated;
-select job.id from public.takeoff_preparations prep
-cross join lateral public.admit_prepared_takeoff_job(jsonb_build_object(
-  'id', pg_temp.f(43), 'tenant_id', prep.tenant_id, 'project_id', prep.project_id, 'plan_set_id', pg_temp.f(51),
-  'level', 'C', 'created_by', pg_temp.f(1), 'execution_provider', 'chatgpt_local',
-  'execution_host_id', 'urn:uuid:9f590000-0000-4000-8000-000000000090', 'processing_strategy', 'sync',
-  'preparation_snapshot', prep.confirmed_snapshot, 'classification', '{"recommended_level":"A"}'::jsonb,
-  'selection', '{"selected_level":"A"}'::jsonb)) as job
-where prep.tenant_id = pg_temp.f(10) and prep.project_id = pg_temp.f(20);
-reset role;
-update public.takeoff_jobs set status = 'completed' where id = pg_temp.f(43);
 insert into public.takeoff_results(id, tenant_id, job_id) values
   (pg_temp.f(50), pg_temp.f(10), pg_temp.f(41)), (pg_temp.f(54), pg_temp.f(10), pg_temp.f(43));
 insert into public.takeoff_vector_pages(id, tenant_id, job_id, result_id, source_page, reading, schema_version, plan_file_id)

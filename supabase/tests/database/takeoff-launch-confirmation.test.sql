@@ -1,7 +1,7 @@
 -- Lot 2, M4 (20261121170448_takeoff_launch_requests.sql), its first review round: the automatic request is reserved in
 -- the brief's own transaction (the server's confirmation, or any other confirmation through a trigger that never
 -- mandates); a payable mandate only with the payer notice that was shown; a replay or a stale gesture never replaces a
--- newer mandate; nothing new is written with one cut-off only; the usage of a failed attempt and the request's budget;
+-- newer mandate; the usage of a failed attempt and the request's budget;
 -- a refused command is recorded and replayed as such. All values are fictional.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -33,8 +33,6 @@ insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at)
 select pg_temp.f(n), 'launch-confirmation-' || n || '@example.test', '{}'::jsonb, now() from unnest(array[1, 2, 3, 5]) as n;
 update public.tenant_memberships set is_default = false where user_id::text like 'd4a00000-%';
 insert into public.tenants (id, name, slug) values (pg_temp.f(10), 'Confirmations de dossier (fictif)', 'launch-confirmation-test');
--- The takeoff module is on for this tenant (its flag).
-update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default, created_at) values
   (pg_temp.f(10), pg_temp.f(1), 'engineer', true, '2020-01-01'),
   (pg_temp.f(10), pg_temp.f(2), 'engineer', true, '2020-01-01'),
@@ -44,11 +42,13 @@ insert into public.estimate_projects (id, tenant_id, user_id, name)
 select pg_temp.f(20 + n), pg_temp.f(10), pg_temp.f(1), 'Affaire de confirmation ' || n || ' (fictive)' from generate_series(0, 9) as n;
 insert into public.affaire_intake_uploads (id, project_id, created_by, status)
 select pg_temp.f(30 + n), pg_temp.f(20 + n), pg_temp.f(1), 'ready' from generate_series(0, 9) as n;
--- The briefs of affaires 3 and 4 were confirmed by the server before this file's activation; the others wait.
+-- The briefs of affaires 3 and 4 were confirmed while the module was off, which reserved nothing; the others wait.
 insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
 select pg_temp.f(40 + n), pg_temp.f(20 + n), pg_temp.f(30 + n), case when n in (3, 4) then 'confirme' else 'a_confirmer' end,
   'Résumé fictif', 'Objet fictif', case when n in (3, 4) then now() end, case when n in (3, 4) then pg_temp.f(1) end
 from generate_series(0, 9) as n;
+-- The takeoff module is on for this tenant (its flag).
+update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.plan_sets (id, tenant_id, project_id, name)
 select pg_temp.f(50 + n), pg_temp.f(10), pg_temp.f(20 + n), 'Plans du dossier ' || n from generate_series(0, 9) as n;
 insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
@@ -74,16 +74,7 @@ begin
 end;
 $$;
 
--- 1. One cut-off only: the automatic start's set, the notices' not. A request could never close: nothing new is written.
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-select pg_temp.confirm_in_session(1, 20, 1);
-select is((select count(*)::integer from private.takeoff_launch_marks where project_id = pg_temp.f(20)), 0,
-  'with the automatic start''s cut-off alone, a confirmation records no mark');
-select is((select count(*)::integer from public.takeoff_launch_requests where project_id = pg_temp.f(20)), 0,
-  'and reserves no request');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
-
--- 2. Any confirmation of the brief reserves the automatic request in its own transaction, never with a mandate: here a
+-- 1. Any confirmation of the brief reserves the automatic request in its own transaction, never with a mandate: here a
 -- released client confirms through its own update and writes another member as the confirmer.
 select pg_temp.confirm_in_session(1, 21, 2);
 select results_eq($$select origin, state, reason_code, confirmed_by, payer_id, mandate_kind
@@ -97,7 +88,7 @@ select results_eq($$select state, reason_code, confirmed_by, payer_id from publi
 select is((select count(*)::integer from public.claim_takeoff_launch_evaluations(pg_temp.host(), gen_random_uuid())), 0,
   'an unmandated request is never claimed');
 
--- 3. The usage of every attempt, a failed one included, is counted on its request; the request's budget is sealed at its
+-- 2. The usage of every attempt, a failed one included, is counted on its request; the request's budget is sealed at its
 -- admission and a job stopped by it closes the request with that reason.
 insert into public.takeoff_launch_requests (id, tenant_id, project_id, origin, intent, intent_key, state, confirmed_by, payer_id,
   mandate_kind, mandated_at, execution_host_id, mandate_selection)
@@ -178,7 +169,7 @@ select isnt(public.record_local_takeoff_failure(pg_temp.f(84), pg_temp.f(10), pg
 select results_eq($$select state, outcome, reason_code from public.takeoff_launch_requests where id = pg_temp.f(71)$$,
   $$values ('closed'::text, 'failure'::text, 'BUDGET_EXHAUSTED'::text)$$, 'its request closes with that reason');
 
--- 4. A command that finds another analysis running is recorded with its key: its replay after that analysis ended is
+-- 3. A command that finds another analysis running is recorded with its key: its replay after that analysis ended is
 -- still the same answer, never a paid job. A relaunch names the analysis it replaces.
 select throws_ok($$select * from public.launch_manual_takeoff_request(pg_temp.f(10), pg_temp.f(23), pg_temp.f(1), pg_temp.f(95),
   'reread_plans', null, pg_temp.host(), pg_temp.selection(), pg_temp.manifest(3), pg_temp.snapshot(3), pg_temp.job(5), pg_temp.f(53), 1)$$,
@@ -199,7 +190,7 @@ select is((select count(*)::integer from public.takeoff_jobs where project_id = 
 select results_eq($$select outcome from public.replay_manual_takeoff_request(pg_temp.f(10), pg_temp.f(23), pg_temp.f(1), pg_temp.f(96),
   'reread_plans', pg_temp.f(83), pg_temp.f(53), 1)$$, $$values ('already_running'::text)$$, 'the replay is answered before any other check');
 
--- 5. The server's confirmation: one transaction for the brief's compare-and-set, its event, the reservation and the
+-- 4. The server's confirmation: one transaction for the brief's compare-and-set, its event, the reservation and the
 -- mandate, which is payable only with the payer notice that was shown for it.
 select is(public.takeoff_payer_notice(pg_temp.f(10), pg_temp.f(25), pg_temp.f(3), pg_temp.selection()), null,
   'a reader is shown no payer notice');
@@ -229,7 +220,7 @@ select results_eq($$select outcome from public.confirm_affaire_brief_takeoff(pg_
   'a form older than the brief is refused, and nothing is written');
 select is((select count(*)::integer from public.takeoff_launch_requests where project_id = pg_temp.f(28)), 0, 'no request is reserved');
 
--- 6. A replay of a confirmation returns the request as it is; a gesture names the revision of the mandate it saw and
+-- 5. A replay of a confirmation returns the request as it is; a gesture names the revision of the mandate it saw and
 -- the action it was offered, and is refused when either moved.
 select results_eq($$select payer_id, mandate_revision from public.take_on_takeoff_launch_request(pg_temp.f(10), pg_temp.f(26),
   pg_temp.f(5), pg_temp.request(26), 0, 'take_on', pg_temp.host(), pg_temp.selection(), null)$$,

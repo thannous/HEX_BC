@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { expect } from "e2e";
 
-import { querySql } from "../local/calculation-gate-support";
+import { EMPTY_V3, querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { assertOwnedLocalBackend } from "../local/legacy-v1-draft-support";
 import { apiRequest, armyTest, createLineViaApi, ownEstimate, recordEvidence } from "./fixtures";
@@ -50,8 +50,8 @@ armyTest("MGRQ01 the affaires list qualifies a thirty-affaire portfolio and filt
     await querySql(
       "INSERT INTO public.estimate_projects(id, name, tenant_id, user_id) " +
       `SELECT r."projectId", r.name, '${owner.tenantId}', '${owner.userId}' FROM jsonb_to_recordset(${literal}) AS r("projectId" uuid, name text); ` +
-      "INSERT INTO public.estimate_versions(id, project_id, tenant_id, version_number, status, calc_engine_version) " +
-      `SELECT r."versionId", r."projectId", '${owner.tenantId}', 1, 'draft', 1 FROM jsonb_to_recordset(${literal}) AS r("projectId" uuid, "versionId" uuid);`,
+      `INSERT INTO public.estimate_versions(id, project_id, tenant_id, version_number, status, ${EMPTY_V3.columns}) ` +
+      `SELECT r."versionId", r."projectId", '${owner.tenantId}', 1, 'draft', ${EMPTY_V3.values} FROM jsonb_to_recordset(${literal}) AS r("projectId" uuid, "versionId" uuid);`,
     );
     for (const affaire of bare) ownEstimate(army, { projectId: affaire.projectId, versionId: affaire.versionId });
 

@@ -134,21 +134,17 @@ select public.recover_takeoff_payment_jobs(clock_timestamp(), pg_temp.payment(16
 select is((select error_code from public.takeoff_jobs where id = pg_temp.f(109)), 'TAKEOFF_WORKER_QUEUE_EXPIRED',
   'the payment recovery closes it');
 
--- 3. Launch requests before both cut-offs: nothing is claimed, the flag stays down.
+-- 3. The launch requests' cut-offs are read a minute ahead too.
 select pg_temp.request(200, 20, pg_temp.host(7), 'evaluating');
-select ok(pg_temp.claim(pg_temp.host(7)) = 0 and pg_temp.pulse(7) = '(f,f,f)', 'before the activation nothing is claimed');
-
--- The cut-offs are read a minute ahead too.
-insert into private.takeoff_launch_activation (active_from) values (clock_timestamp() + interval '70 seconds');
-insert into private.takeoff_completion_activation (active_from) values (clock_timestamp() + interval '70 seconds');
-select is(pg_temp.pulse(7), '(f,f,f)', 'an activation more than a minute ahead leaves the flag down');
+update private.takeoff_launch_activation set active_from = clock_timestamp() + interval '70 seconds';
+update private.takeoff_completion_activation set active_from = clock_timestamp() + interval '70 seconds';
+select is(pg_temp.pulse(7), '(f,f,f)', 'a cut-off more than a minute ahead leaves the flag down');
 update private.takeoff_launch_activation set active_from = clock_timestamp() + interval '50 seconds';
 update private.takeoff_completion_activation set active_from = clock_timestamp() + interval '50 seconds';
 select ok(pg_temp.pulse(7) = '(f,t,f)' and pg_temp.claim(pg_temp.host(7)) = 0,
-  'an activation within the minute raises the flag before the claim hands anything');
+  'a cut-off within the minute raises the flag before the claim hands anything');
 update private.takeoff_launch_activation set active_from = now() - interval '1 minute';
 update private.takeoff_completion_activation set active_from = now() - interval '1 minute';
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
 
 -- 4. A retry due later: the dispatcher reports its time, so the flag is up.
 select pg_temp.job(107, pg_temp.host(8), 'failed', clock_timestamp() + interval '20 minutes');

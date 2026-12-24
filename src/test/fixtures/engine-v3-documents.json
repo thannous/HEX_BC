@@ -1,0 +1,1102 @@
+{
+  "v3-discount-amount": {
+    "contract": {
+      "rows": {
+        "Chauffage": { "foSaleHtCents": 0, "moSaleHtCents": 39468, "saleHtCents": 39468 },
+        "Chaufferie": { "foSaleHtCents": 0, "moSaleHtCents": 39468, "saleHtCents": 39468 },
+        "Mise en service": { "foSaleHtCents": 0, "moSaleHtCents": 39468, "pricingStatus": "priced", "quantity": 1, "saleHtCents": 39468, "taxRateBp": 2000, "unitSaleHtCents": 39468 },
+        "Plomberie sanitaire": { "foSaleHtCents": 56342, "moSaleHtCents": 15602, "saleHtCents": 71944 },
+        "Tube cuivre 22 mm": { "foSaleHtCents": 22061, "moSaleHtCents": 15602, "pricingStatus": "priced", "quantity": 12.5, "saleHtCents": 37663, "taxRateBp": 2000, "unitSaleHtCents": 3013 },
+        "WC suspendu": { "foSaleHtCents": 34281, "moSaleHtCents": 0, "pricingStatus": "priced", "quantity": 3, "saleHtCents": 34281, "taxRateBp": 2000, "unitSaleHtCents": 11427 }
+      },
+      "totals": {
+        "commercialDiscountCents": 15000,
+        "commercialRoundingCents": 0,
+        "discountIntent": { "kind": "amount" },
+        "grossHtCents": 111412,
+        "netHtCents": 96412,
+        "payableTtcCents": 115694,
+        "reverseCharge": false,
+        "taxByRate": [
+          { "baseHtCents": 96412, "rateBp": 2000, "taxCents": 19282 }
+        ],
+        "taxCents": 19282
+      }
+    },
+    "exports": {
+      "csv": {
+        "01 Tube cuivre 22 mm": { "Chemin chapitre": "Plomberie sanitaire", "K FO": 1.1, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 30.13, "Poste": "01.1", "Prix unitaire HT (EUR)": 12.34, "Quantité": 12.5, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 376.63, "Unité": "ml", "h MO / unité": 0.26 },
+        "02 WC suspendu": { "Chemin chapitre": "Plomberie sanitaire", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 114.27, "Poste": "01.2", "Prix unitaire HT (EUR)": 87.9, "Quantité": 3, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 342.81, "Unité": "u" },
+        "03 Mise en service": { "Chemin chapitre": "Chauffage > Chaufferie", "K FO": 1, "K MO": 1.1, "Majoration MO (%)": 115, "PU HT (EUR)": 394.68, "Poste": "02.1.1", "Prix unitaire HT (EUR)": 0, "Quantité": 1, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 394.68, "Unité": "ens", "h MO / unité": 6.5 },
+        "05 Moteur de calcul": { "Total HT (EUR)": 3 },
+        "06 Montants": { "Total HT (EUR)": "Gel du devis" },
+        "07 Total HT brut": { "Total HT (EUR)": 1114.12 },
+        "08 Remise commerciale": { "Total HT (EUR)": -150 },
+        "09 Total HT net": { "Total HT (EUR)": 964.12 },
+        "10 TVA 20 % sur 964,12 €": { "Total HT (EUR)": 192.82 },
+        "11 Total TTC": { "Total HT (EUR)": 1156.94 }
+      },
+      "devis": {
+        "01 Plomberie sanitaire": { "Poste": "01", "Total HT": 719.44 },
+        "02 Tube cuivre 22 mm": { "PU HT": 30.13, "Poste": "01.1", "Quantité": 12.5, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 376.63, "Unité": "ml" },
+        "03 WC suspendu": { "PU HT": 114.27, "Poste": "01.2", "Quantité": 3, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 342.81, "Unité": "u" },
+        "04 Chauffage": { "Poste": "02", "Total HT": 394.68 },
+        "05 Chaufferie": { "Poste": "02.1", "Total HT": 394.68 },
+        "06 Mise en service": { "PU HT": 394.68, "Poste": "02.1.1", "Quantité": 1, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 394.68, "Unité": "ens" },
+        "08 Total HT brut": { "Total HT": 1114.12 },
+        "09 Remise commerciale": { "Total HT": -150 },
+        "10 Total HT net": { "Total HT": 964.12 },
+        "11 TVA 20 % sur 964,12 €": { "Total HT": 192.82 },
+        "12 Total TTC": { "Total HT": 1156.94 }
+      },
+      "dpgf": {
+        "01 Plomberie sanitaire": { "AID": "d0cf1000-0000-4000-8000-000000050101", "Type": "section" },
+        "02 Tube cuivre 22 mm": { "AID": "d0cf1000-0000-4000-8000-000000050102", "K FO": 1.1, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 30.13, "Prix unitaire HT EUR": 12.34, "Quantité": 12.5, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 376.63, "Type": "line", "Unité": "ml", "h MO / unité": 0.26 },
+        "03 WC suspendu": { "AID": "d0cf1000-0000-4000-8000-000000050103", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 114.27, "Prix unitaire HT EUR": 87.9, "Quantité": 3, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 342.81, "Type": "line", "Unité": "u" },
+        "04 Chauffage": { "AID": "d0cf1000-0000-4000-8000-000000050104", "Type": "section" },
+        "05 Chaufferie": { "AID": "d0cf1000-0000-4000-8000-000000050105", "Type": "section" },
+        "06 Mise en service": { "AID": "d0cf1000-0000-4000-8000-000000050106", "K FO": 1, "K MO": 1.1, "Majoration MO (%)": 115, "PU vente HT EUR": 394.68, "Prix unitaire HT EUR": 0, "Quantité": 1, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 394.68, "Type": "line", "Unité": "ens", "h MO / unité": 6.5 }
+      },
+      "dpgfClient": {
+        "01 Plomberie sanitaire": { "N°": "01" },
+        "02 Tube cuivre 22 mm": { "Montant HT": 376.63, "N°": "01.1", "PU HT": 30.13, "Quantité": 12.5, "Unité": "ml" },
+        "03 WC suspendu": { "Montant HT": 342.81, "N°": "01.2", "PU HT": 114.27, "Quantité": 3, "Unité": "u" },
+        "04 Sous-total HT Plomberie sanitaire (avant remise)": { "Montant HT": 719.44 },
+        "05 Chauffage": { "N°": "02" },
+        "06 Chaufferie": { "N°": "02.1" },
+        "07 Mise en service": { "Montant HT": 394.68, "N°": "02.1.1", "PU HT": 394.68, "Quantité": 1, "Unité": "ens" },
+        "08 Sous-total HT Chaufferie (avant remise)": { "Montant HT": 394.68 },
+        "09 Sous-total HT Chauffage (avant remise)": { "Montant HT": 394.68 },
+        "11 Total HT brut": { "Montant HT": 1114.12 },
+        "12 Remise commerciale": { "Montant HT": -150 },
+        "13 Total HT net": { "Montant HT": 964.12 },
+        "15 Précisions et limites de prestation": {},
+        "16 Hors raccordement électrique.": {}
+      },
+      "dpgfMetadata": {
+        "01 Référence": { "Valeur": "EFP-AFF" },
+        "02 Client": { "Valeur": "Client empreinte" },
+        "03 Date": { "Valeur": "2026-10-01" },
+        "04 Version": { "Valeur": "v1 - V3 remise de 150 €" },
+        "05 Auteur": { "Valeur": "Empreinte Émetteur" },
+        "06 Moteur de calcul": { "Valeur": 3 },
+        "07 Coefficient de vente FO": { "Valeur": 1.3 },
+        "08 Coefficient de vente MO": { "Valeur": 1.2 },
+        "09 Total HT brut": { "Valeur": 1114.12 },
+        "10 Remise commerciale": { "Valeur": -150 },
+        "11 Total HT net": { "Valeur": 964.12 },
+        "12 TVA 20 % sur 964,12 €": { "Valeur": 192.82 },
+        "13 Total TTC": { "Valeur": 1156.94 }
+      },
+      "resume": {
+        "01 Version ID": { "Valeur": "d0cf1000-0000-4000-8000-000000000401" },
+        "02 Projet": { "Valeur": "ENGINE FP affaire" },
+        "03 Référence": { "Valeur": "EFP-AFF" },
+        "04 Version": { "Valeur": 1 },
+        "05 Titre": { "Valeur": "V3 remise de 150 €" },
+        "06 Statut": { "Valeur": "draft" },
+        "07 Moteur de calcul": { "Valeur": 3 },
+        "08 Montants": { "Valeur": "Gel du devis" },
+        "09 Coefficient de vente FO": { "Valeur": 1.3 },
+        "10 Coefficient de vente MO": { "Valeur": 1.2 },
+        "11 Total HT brut": { "Valeur": 1114.12 },
+        "12 Remise commerciale": { "Valeur": -150 },
+        "13 Total HT net": { "Valeur": 964.12 },
+        "14 TVA 20 % sur 964,12 €": { "Valeur": 192.82 },
+        "15 Total TTC": { "Valeur": 1156.94 }
+      }
+    },
+    "lines": {
+      "Mise en service": { "gross": 39468, "grossFo": 0, "net": 34154, "netFo": 0, "netMo": 34154, "netMoAtelier": 0, "netMoChantier": 34154, "pu": 39468, "tax": 6831, "ttc": 40985 },
+      "Tube cuivre 22 mm": { "gross": 37663, "grossFo": 22061, "net": 32592, "netFo": 19091, "netMo": 13501, "netMoAtelier": 0, "netMoChantier": 13501, "pu": 3013, "tax": 6518, "ttc": 39110 },
+      "WC suspendu": { "gross": 34281, "grossFo": 34281, "net": 29666, "netFo": 29666, "netMo": 0, "netMoAtelier": 0, "netMoChantier": 0, "pu": 11427, "tax": 5933, "ttc": 35599 }
+    },
+    "printed": {
+      "foMo": {
+        "cover": "964,12 €",
+        "html": {
+          "01 01 Plomberie sanitaire": { "FO HT": "563,42 €", "MO HT": "156,02 €", "Total HT": "719,44 €" },
+          "02 Tube cuivre 22 mm": { "FO HT": "220,61 €", "MO HT": "156,02 €", "Qté": "12,5", "Total HT": "376,63 €", "Unité": "ml" },
+          "03 WC suspendu": { "FO HT": "342,81 €", "MO HT": "0,00 €", "Qté": "3", "Total HT": "342,81 €", "Unité": "u" },
+          "04 02 Chauffage": { "FO HT": "0,00 €", "MO HT": "394,68 €", "Total HT": "394,68 €" },
+          "05 02.1 Chaufferie": { "FO HT": "0,00 €", "MO HT": "394,68 €", "Total HT": "394,68 €" },
+          "06 Mise en service": { "FO HT": "0,00 €", "MO HT": "394,68 €", "Qté": "1", "Total HT": "394,68 €", "Unité": "ens" }
+        },
+        "pdf": {
+          "01 01 Plomberie sanitaire": { "FO HT": "563,42 €", "MO HT": "156,02 €", "Total HT": "719,44 €" },
+          "02 Tube cuivre 22 mm": { "FO HT": "220,61 €", "MO HT": "156,02 €", "Qté": "12,5", "Total HT": "376,63 €", "Unité": "ml" },
+          "03 WC suspendu": { "FO HT": "342,81 €", "MO HT": "0,00 €", "Qté": "3", "Total HT": "342,81 €", "Unité": "u" },
+          "04 02 Chauffage": { "FO HT": "0,00 €", "MO HT": "394,68 €", "Total HT": "394,68 €" },
+          "05 02.1 Chaufferie": { "FO HT": "0,00 €", "MO HT": "394,68 €", "Total HT": "394,68 €" },
+          "06 Mise en service": { "FO HT": "0,00 €", "MO HT": "394,68 €", "Qté": "1", "Total HT": "394,68 €", "Unité": "ens" }
+        }
+      },
+      "unitPrices": {
+        "cover": "964,12 €",
+        "html": {
+          "01 01 Plomberie sanitaire": { "PU HT": "-", "Total HT": "719,44 €" },
+          "02 Tube cuivre 22 mm": { "PU HT": "30,13 €", "Qté": "12,5", "Total HT": "376,63 €", "Unité": "ml" },
+          "03 WC suspendu": { "PU HT": "114,27 €", "Qté": "3", "Total HT": "342,81 €", "Unité": "u" },
+          "04 02 Chauffage": { "PU HT": "-", "Total HT": "394,68 €" },
+          "05 02.1 Chaufferie": { "PU HT": "-", "Total HT": "394,68 €" },
+          "06 Mise en service": { "PU HT": "394,68 €", "Qté": "1", "Total HT": "394,68 €", "Unité": "ens" }
+        },
+        "pdf": {
+          "01 01 Plomberie sanitaire": { "Total HT": "719,44 €" },
+          "02 Tube cuivre 22 mm": { "PU HT": "30,13 €", "Qté": "12,5", "Total HT": "376,63 €", "Unité": "ml" },
+          "03 WC suspendu": { "PU HT": "114,27 €", "Qté": "3", "Total HT": "342,81 €", "Unité": "u" },
+          "04 02 Chauffage": { "Total HT": "394,68 €" },
+          "05 02.1 Chaufferie": { "Total HT": "394,68 €" },
+          "06 Mise en service": { "PU HT": "394,68 €", "Qté": "1", "Total HT": "394,68 €", "Unité": "ens" }
+        }
+      }
+    },
+    "sha256": { "contract": "a2c4a5e9c3248bc920196b2843bf6de7d75cd84c4a1cca6c40bf73b94274745c", "seal": "eeab5e2983f3d9aef6c59ea5d083611895153deb1b878c62f6d8f8dfba75c744" },
+    "totals": {
+      "commercialRoundingCents": 0,
+      "discount": { "appliedCents": 15000, "kind": "amount", "rateBp": null },
+      "grossHtCents": 111412,
+      "netHtCents": 96412,
+      "payableTtcCents": 115694,
+      "reverseCharge": false,
+      "taxByRate": [
+        { "baseHtCents": 96412, "rateBp": 2000, "taxCents": 19282 }
+      ],
+      "taxCents": 19282
+    }
+  },
+  "v3-discount-rate-rounded-down": {
+    "contract": {
+      "rows": {
+        "Béton de propreté": { "foSaleHtCents": 18731, "moSaleHtCents": 5515, "pricingStatus": "priced", "quantity": 0.333, "saleHtCents": 24246, "taxRateBp": 2000, "unitSaleHtCents": 72810 },
+        "Gros œuvre": { "foSaleHtCents": 583729, "moSaleHtCents": 88315, "saleHtCents": 672044 },
+        "Isolant sous dalle": { "foSaleHtCents": 315000, "moSaleHtCents": 82800, "pricingStatus": "priced", "quantity": 120, "saleHtCents": 397800, "taxRateBp": 2000, "unitSaleHtCents": 3315 },
+        "Pompe de relevage": { "foSaleHtCents": 249998, "moSaleHtCents": 0, "pricingStatus": "priced", "quantity": 2, "saleHtCents": 249998, "taxRateBp": 2000, "unitSaleHtCents": 124999 }
+      },
+      "totals": {
+        "commercialDiscountCents": 50403,
+        "commercialRoundingCents": 641,
+        "discountIntent": { "kind": "rate", "rateBp": 750 },
+        "grossHtCents": 672044,
+        "netHtCents": 621000,
+        "payableTtcCents": 745200,
+        "reverseCharge": false,
+        "taxByRate": [
+          { "baseHtCents": 621000, "rateBp": 2000, "taxCents": 124200 }
+        ],
+        "taxCents": 124200
+      }
+    },
+    "exports": {
+      "csv": {
+        "01 Béton de propreté": { "Chemin chapitre": "Gros œuvre", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 728.1, "Poste": "01.1", "Prix unitaire HT (EUR)": 450, "Quantité": 0.333, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 242.46, "Unité": "m3", "h MO / unité": 3.6 },
+        "02 Isolant sous dalle": { "Chemin chapitre": "Gros œuvre", "K FO": 1.12, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 33.15, "Poste": "01.2", "Prix unitaire HT (EUR)": 18.75, "Quantité": 120, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 3978, "Unité": "m2", "h MO / unité": 0.15 },
+        "03 Pompe de relevage": { "Chemin chapitre": "Gros œuvre", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 1249.99, "Poste": "01.3", "Prix unitaire HT (EUR)": 999.99, "Quantité": 2, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 2499.98, "Unité": "u" },
+        "05 Moteur de calcul": { "Total HT (EUR)": 3 },
+        "06 Montants": { "Total HT (EUR)": "Gel du devis" },
+        "07 Total HT brut": { "Total HT (EUR)": 6720.44 },
+        "08 Remise commerciale (7,5 %)": { "Total HT (EUR)": -504.03 },
+        "09 Arrondi commercial": { "Total HT (EUR)": -6.41 },
+        "10 Total HT net": { "Total HT (EUR)": 6210 },
+        "11 TVA 20 % sur 6 210,00 €": { "Total HT (EUR)": 1242 },
+        "12 Total TTC": { "Total HT (EUR)": 7452 }
+      },
+      "devis": {
+        "01 Gros œuvre": { "Poste": "01", "Total HT": 6720.44 },
+        "02 Béton de propreté": { "PU HT": 728.1, "Poste": "01.1", "Quantité": 0.333, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 242.46, "Unité": "m³" },
+        "03 Isolant sous dalle": { "PU HT": 33.15, "Poste": "01.2", "Quantité": 120, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 3978, "Unité": "m²" },
+        "04 Pompe de relevage": { "PU HT": 1249.99, "Poste": "01.3", "Quantité": 2, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 2499.98, "Unité": "u" },
+        "06 Total HT brut": { "Total HT": 6720.44 },
+        "07 Remise commerciale (7,5 %)": { "Total HT": -504.03 },
+        "08 Arrondi commercial": { "Total HT": -6.41 },
+        "09 Total HT net": { "Total HT": 6210 },
+        "10 TVA 20 % sur 6 210,00 €": { "Total HT": 1242 },
+        "11 Total TTC": { "Total HT": 7452 }
+      },
+      "dpgf": {
+        "01 Gros œuvre": { "AID": "d0cf1000-0000-4000-8000-000000050201", "Type": "section" },
+        "02 Béton de propreté": { "AID": "d0cf1000-0000-4000-8000-000000050202", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 728.1, "Prix unitaire HT EUR": 450, "Quantité": 0.333, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 242.46, "Type": "line", "Unité": "m3", "h MO / unité": 3.6 },
+        "03 Isolant sous dalle": { "AID": "d0cf1000-0000-4000-8000-000000050203", "K FO": 1.12, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 33.15, "Prix unitaire HT EUR": 18.75, "Quantité": 120, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 3978, "Type": "line", "Unité": "m2", "h MO / unité": 0.15 },
+        "04 Pompe de relevage": { "AID": "d0cf1000-0000-4000-8000-000000050204", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 1249.99, "Prix unitaire HT EUR": 999.99, "Quantité": 2, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 2499.98, "Type": "line", "Unité": "u" }
+      },
+      "dpgfClient": {
+        "01 Gros œuvre": { "N°": "01" },
+        "02 Béton de propreté": { "Montant HT": 242.46, "N°": "01.1", "PU HT": 728.1, "Quantité": 0.333, "Unité": "m³" },
+        "03 Isolant sous dalle": { "Montant HT": 3978, "N°": "01.2", "PU HT": 33.15, "Quantité": 120, "Unité": "m²" },
+        "04 Pompe de relevage": { "Montant HT": 2499.98, "N°": "01.3", "PU HT": 1249.99, "Quantité": 2, "Unité": "u" },
+        "05 Sous-total HT Gros œuvre (avant remise)": { "Montant HT": 6720.44 },
+        "07 Total HT brut": { "Montant HT": 6720.44 },
+        "08 Remise commerciale (7,5 %)": { "Montant HT": -504.03 },
+        "09 Arrondi commercial": { "Montant HT": -6.41 },
+        "10 Total HT net": { "Montant HT": 6210 }
+      },
+      "dpgfMetadata": {
+        "01 Référence": { "Valeur": "EFP-AFF" },
+        "02 Client": { "Valeur": "Client empreinte" },
+        "03 Date": { "Valeur": "2026-10-01" },
+        "04 Version": { "Valeur": "v2 - V3 remise de 7,5 % arrondie à la dizaine" },
+        "05 Auteur": { "Valeur": "Empreinte Émetteur" },
+        "06 Moteur de calcul": { "Valeur": 3 },
+        "07 Coefficient de vente FO": { "Valeur": 1.25 },
+        "08 Coefficient de vente MO": { "Valeur": 1.15 },
+        "09 Total HT brut": { "Valeur": 6720.44 },
+        "10 Remise commerciale (7,5 %)": { "Valeur": -504.03 },
+        "11 Arrondi commercial": { "Valeur": -6.41 },
+        "12 Total HT net": { "Valeur": 6210 },
+        "13 TVA 20 % sur 6 210,00 €": { "Valeur": 1242 },
+        "14 Total TTC": { "Valeur": 7452 }
+      },
+      "resume": {
+        "01 Version ID": { "Valeur": "d0cf1000-0000-4000-8000-000000000402" },
+        "02 Projet": { "Valeur": "ENGINE FP affaire" },
+        "03 Référence": { "Valeur": "EFP-AFF" },
+        "04 Version": { "Valeur": 2 },
+        "05 Titre": { "Valeur": "V3 remise de 7,5 % arrondie à la dizaine" },
+        "06 Statut": { "Valeur": "draft" },
+        "07 Moteur de calcul": { "Valeur": 3 },
+        "08 Montants": { "Valeur": "Gel du devis" },
+        "09 Coefficient de vente FO": { "Valeur": 1.25 },
+        "10 Coefficient de vente MO": { "Valeur": 1.15 },
+        "11 Total HT brut": { "Valeur": 6720.44 },
+        "12 Remise commerciale (7,5 %)": { "Valeur": -504.03 },
+        "13 Arrondi commercial": { "Valeur": -6.41 },
+        "14 Total HT net": { "Valeur": 6210 },
+        "15 TVA 20 % sur 6 210,00 €": { "Valeur": 1242 },
+        "16 Total TTC": { "Valeur": 7452 }
+      }
+    },
+    "lines": {
+      "Béton de propreté": { "gross": 24246, "grossFo": 18731, "net": 22404, "netFo": 17308, "netMo": 5096, "netMoAtelier": 0, "netMoChantier": 5096, "pu": 72810, "tax": 4481, "ttc": 26885 },
+      "Isolant sous dalle": { "gross": 397800, "grossFo": 315000, "net": 367586, "netFo": 291075, "netMo": 76511, "netMoAtelier": 0, "netMoChantier": 76511, "pu": 3315, "tax": 73517, "ttc": 441103 },
+      "Pompe de relevage": { "gross": 249998, "grossFo": 249998, "net": 231010, "netFo": 231010, "netMo": 0, "netMoAtelier": 0, "netMoChantier": 0, "pu": 124999, "tax": 46202, "ttc": 277212 }
+    },
+    "printed": {
+      "foMo": {
+        "cover": "6 210,00 €",
+        "html": {
+          "01 01 Gros œuvre": { "FO HT": "5 837,29 €", "MO HT": "883,15 €", "Total HT": "6 720,44 €" },
+          "02 Béton de propreté": { "FO HT": "187,31 €", "MO HT": "55,15 €", "Qté": "0,333", "Total HT": "242,46 €", "Unité": "m³" },
+          "03 Isolant sous dalle": { "FO HT": "3 150,00 €", "MO HT": "828,00 €", "Qté": "120", "Total HT": "3 978,00 €", "Unité": "m²" },
+          "04 Pompe de relevage": { "FO HT": "2 499,98 €", "MO HT": "0,00 €", "Qté": "2", "Total HT": "2 499,98 €", "Unité": "u" }
+        },
+        "pdf": {
+          "01 01 Gros œuvre": { "FO HT": "5 837,29 €", "MO HT": "883,15 €", "Total HT": "6 720,44 €" },
+          "02 Béton de propreté": { "FO HT": "187,31 €", "MO HT": "55,15 €", "Qté": "0,333", "Total HT": "242,46 €", "Unité": "m³" },
+          "03 Isolant sous dalle": { "FO HT": "3 150,00 €", "MO HT": "828,00 €", "Qté": "120", "Total HT": "3 978,00 €", "Unité": "m²" },
+          "04 Pompe de relevage": { "FO HT": "2 499,98 €", "MO HT": "0,00 €", "Qté": "2", "Total HT": "2 499,98 €", "Unité": "u" }
+        }
+      },
+      "unitPrices": {
+        "cover": "6 210,00 €",
+        "html": {
+          "01 01 Gros œuvre": { "PU HT": "-", "Total HT": "6 720,44 €" },
+          "02 Béton de propreté": { "PU HT": "728,10 €", "Qté": "0,333", "Total HT": "242,46 €", "Unité": "m³" },
+          "03 Isolant sous dalle": { "PU HT": "33,15 €", "Qté": "120", "Total HT": "3 978,00 €", "Unité": "m²" },
+          "04 Pompe de relevage": { "PU HT": "1 249,99 €", "Qté": "2", "Total HT": "2 499,98 €", "Unité": "u" }
+        },
+        "pdf": {
+          "01 01 Gros œuvre": { "Total HT": "6 720,44 €" },
+          "02 Béton de propreté": { "PU HT": "728,10 €", "Qté": "0,333", "Total HT": "242,46 €", "Unité": "m³" },
+          "03 Isolant sous dalle": { "PU HT": "33,15 €", "Qté": "120", "Total HT": "3 978,00 €", "Unité": "m²" },
+          "04 Pompe de relevage": { "PU HT": "1 249,99 €", "Qté": "2", "Total HT": "2 499,98 €", "Unité": "u" }
+        }
+      }
+    },
+    "sha256": { "contract": "4e9fbc5605636a5d4088b47a6d95951b52e3aa0719149c269dab149e09915d09", "seal": "6a1bdb0fa66dde11fbe2292657b991fdaa1b3a9ab5e3c16e011bebfc4ceee34b" },
+    "totals": {
+      "commercialRoundingCents": 641,
+      "discount": { "appliedCents": 50403, "kind": "rate", "rateBp": 750 },
+      "grossHtCents": 672044,
+      "netHtCents": 621000,
+      "payableTtcCents": 745200,
+      "reverseCharge": false,
+      "taxByRate": [
+        { "baseHtCents": 621000, "rateBp": 2000, "taxCents": 124200 }
+      ],
+      "taxCents": 124200
+    }
+  },
+  "v3-several-vat-rates": {
+    "contract": {
+      "rows": {
+        "Local professionnel": { "foSaleHtCents": 77220, "moSaleHtCents": 0, "saleHtCents": 77220 },
+        "Nourrice": { "foSaleHtCents": 77220, "moSaleHtCents": 0, "pricingStatus": "priced", "quantity": 2.5, "saleHtCents": 77220, "taxRateBp": 2000, "unitSaleHtCents": 30888 },
+        "Pompe à chaleur": { "foSaleHtCents": 838565, "moSaleHtCents": 68400, "pricingStatus": "priced", "quantity": 1, "saleHtCents": 906965, "taxRateBp": 550, "unitSaleHtCents": 906965 },
+        "Radiateur acier": { "foSaleHtCents": 85396, "moSaleHtCents": 38400, "pricingStatus": "priced", "quantity": 4, "saleHtCents": 123796, "taxRateBp": 1000, "unitSaleHtCents": 30949 },
+        "Robinet thermostatique": { "foSaleHtCents": 30331, "moSaleHtCents": 11760, "pricingStatus": "priced", "quantity": 7, "saleHtCents": 42091, "taxRateBp": 1000, "unitSaleHtCents": 6013 },
+        "Rénovation": { "foSaleHtCents": 954292, "moSaleHtCents": 118560, "saleHtCents": 1072852 }
+      },
+      "totals": {
+        "commercialDiscountCents": 34502,
+        "commercialRoundingCents": 0,
+        "discountIntent": { "kind": "rate", "rateBp": 300 },
+        "grossHtCents": 1150072,
+        "netHtCents": 1115570,
+        "payableTtcCents": 1195029,
+        "reverseCharge": false,
+        "taxByRate": [
+          { "baseHtCents": 879756, "rateBp": 550, "taxCents": 48387 },
+          { "baseHtCents": 160910, "rateBp": 1000, "taxCents": 16091 },
+          { "baseHtCents": 74904, "rateBp": 2000, "taxCents": 14981 }
+        ],
+        "taxCents": 79459
+      }
+    },
+    "exports": {
+      "csv": {
+        "01 Radiateur acier": { "Chemin chapitre": "Rénovation", "K FO": 1.05, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 309.49, "Poste": "01.1", "Prix unitaire HT (EUR)": 156.4, "Quantité": 4, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 10, "Total HT (EUR)": 1237.96, "Unité": "u", "h MO / unité": 2 },
+        "02 Pompe à chaleur": { "Chemin chapitre": "Rénovation", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 9069.65, "Poste": "01.2", "Prix unitaire HT (EUR)": 6450.5, "Quantité": 1, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 5.5, "Total HT (EUR)": 9069.65, "Unité": "ens", "h MO / unité": 14.25 },
+        "03 Robinet thermostatique": { "Chemin chapitre": "Rénovation", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 60.13, "Poste": "01.3", "Prix unitaire HT (EUR)": 33.33, "Quantité": 7, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 10, "Total HT (EUR)": 420.91, "Unité": "u", "h MO / unité": 0.35 },
+        "04 Nourrice": { "Chemin chapitre": "Local professionnel", "K FO": 1.08, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 308.88, "Poste": "02.1", "Prix unitaire HT (EUR)": 220, "Quantité": 2.5, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 772.2, "Unité": "u" },
+        "06 Moteur de calcul": { "Total HT (EUR)": 3 },
+        "07 Montants": { "Total HT (EUR)": "Gel du devis" },
+        "08 Total HT brut": { "Total HT (EUR)": 11500.72 },
+        "09 Remise commerciale (3 %)": { "Total HT (EUR)": -345.02 },
+        "10 Total HT net": { "Total HT (EUR)": 11155.7 },
+        "11 TVA 5,5 % sur 8 797,56 €": { "Total HT (EUR)": 483.87 },
+        "12 TVA 10 % sur 1 609,10 €": { "Total HT (EUR)": 160.91 },
+        "13 TVA 20 % sur 749,04 €": { "Total HT (EUR)": 149.81 },
+        "14 Total TVA": { "Total HT (EUR)": 794.59 },
+        "15 Total TTC": { "Total HT (EUR)": 11950.29 }
+      },
+      "devis": {
+        "01 Rénovation": { "Poste": "01", "Total HT": 10728.52 },
+        "02 Radiateur acier": { "PU HT": 309.49, "Poste": "01.1", "Quantité": 4, "Statut": "Chiffrée", "TVA (%)": 10, "Total HT": 1237.96, "Unité": "u" },
+        "03 Pompe à chaleur": { "PU HT": 9069.65, "Poste": "01.2", "Quantité": 1, "Statut": "Chiffrée", "TVA (%)": 5.5, "Total HT": 9069.65, "Unité": "ens" },
+        "04 Robinet thermostatique": { "PU HT": 60.13, "Poste": "01.3", "Quantité": 7, "Statut": "Chiffrée", "TVA (%)": 10, "Total HT": 420.91, "Unité": "u" },
+        "05 Local professionnel": { "Poste": "02", "Total HT": 772.2 },
+        "06 Nourrice": { "PU HT": 308.88, "Poste": "02.1", "Quantité": 2.5, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 772.2, "Unité": "u" },
+        "08 Total HT brut": { "Total HT": 11500.72 },
+        "09 Remise commerciale (3 %)": { "Total HT": -345.02 },
+        "10 Total HT net": { "Total HT": 11155.7 },
+        "11 TVA 5,5 % sur 8 797,56 €": { "Total HT": 483.87 },
+        "12 TVA 10 % sur 1 609,10 €": { "Total HT": 160.91 },
+        "13 TVA 20 % sur 749,04 €": { "Total HT": 149.81 },
+        "14 Total TVA": { "Total HT": 794.59 },
+        "15 Total TTC": { "Total HT": 11950.29 }
+      },
+      "dpgf": {
+        "01 Rénovation": { "AID": "d0cf1000-0000-4000-8000-000000050301", "Type": "section" },
+        "02 Radiateur acier": { "AID": "d0cf1000-0000-4000-8000-000000050302", "K FO": 1.05, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 309.49, "Prix unitaire HT EUR": 156.4, "Quantité": 4, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 10, "Total HT brut EUR": 1237.96, "Type": "line", "Unité": "u", "h MO / unité": 2 },
+        "03 Pompe à chaleur": { "AID": "d0cf1000-0000-4000-8000-000000050303", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 9069.65, "Prix unitaire HT EUR": 6450.5, "Quantité": 1, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 5.5, "Total HT brut EUR": 9069.65, "Type": "line", "Unité": "ens", "h MO / unité": 14.25 },
+        "04 Robinet thermostatique": { "AID": "d0cf1000-0000-4000-8000-000000050304", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 60.13, "Prix unitaire HT EUR": 33.33, "Quantité": 7, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 10, "Total HT brut EUR": 420.91, "Type": "line", "Unité": "u", "h MO / unité": 0.35 },
+        "05 Local professionnel": { "AID": "d0cf1000-0000-4000-8000-000000050305", "Type": "section" },
+        "06 Nourrice": { "AID": "d0cf1000-0000-4000-8000-000000050306", "K FO": 1.08, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 308.88, "Prix unitaire HT EUR": 220, "Quantité": 2.5, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 772.2, "Type": "line", "Unité": "u" }
+      },
+      "dpgfClient": {
+        "01 Rénovation": { "N°": "01" },
+        "02 Radiateur acier": { "Montant HT": 1237.96, "N°": "01.1", "PU HT": 309.49, "Quantité": 4, "Unité": "u" },
+        "03 Pompe à chaleur": { "Montant HT": 9069.65, "N°": "01.2", "PU HT": 9069.65, "Quantité": 1, "Unité": "ens" },
+        "04 Robinet thermostatique": { "Montant HT": 420.91, "N°": "01.3", "PU HT": 60.13, "Quantité": 7, "Unité": "u" },
+        "05 Sous-total HT Rénovation (avant remise)": { "Montant HT": 10728.52 },
+        "06 Local professionnel": { "N°": "02" },
+        "07 Nourrice": { "Montant HT": 772.2, "N°": "02.1", "PU HT": 308.88, "Quantité": 2.5, "Unité": "u" },
+        "08 Sous-total HT Local professionnel (avant remise)": { "Montant HT": 772.2 },
+        "10 Total HT brut": { "Montant HT": 11500.72 },
+        "11 Remise commerciale (3 %)": { "Montant HT": -345.02 },
+        "12 Total HT net": { "Montant HT": 11155.7 },
+        "14 Précisions et limites de prestation": {},
+        "15 Validité sous réserve des prix fournisseurs.": {}
+      },
+      "dpgfMetadata": {
+        "01 Référence": { "Valeur": "EFP-AFF" },
+        "02 Client": { "Valeur": "Client empreinte" },
+        "03 Date": { "Valeur": "2026-10-01" },
+        "04 Version": { "Valeur": "v3 - V3 trois taux de TVA, remise de 3 %" },
+        "05 Auteur": { "Valeur": "Empreinte Émetteur" },
+        "06 Moteur de calcul": { "Valeur": 3 },
+        "07 Coefficient de vente FO": { "Valeur": 1.3 },
+        "08 Coefficient de vente MO": { "Valeur": 1.2 },
+        "09 Total HT brut": { "Valeur": 11500.72 },
+        "10 Remise commerciale (3 %)": { "Valeur": -345.02 },
+        "11 Total HT net": { "Valeur": 11155.7 },
+        "12 TVA 5,5 % sur 8 797,56 €": { "Valeur": 483.87 },
+        "13 TVA 10 % sur 1 609,10 €": { "Valeur": 160.91 },
+        "14 TVA 20 % sur 749,04 €": { "Valeur": 149.81 },
+        "15 Total TVA": { "Valeur": 794.59 },
+        "16 Total TTC": { "Valeur": 11950.29 }
+      },
+      "resume": {
+        "01 Version ID": { "Valeur": "d0cf1000-0000-4000-8000-000000000403" },
+        "02 Projet": { "Valeur": "ENGINE FP affaire" },
+        "03 Référence": { "Valeur": "EFP-AFF" },
+        "04 Version": { "Valeur": 3 },
+        "05 Titre": { "Valeur": "V3 trois taux de TVA, remise de 3 %" },
+        "06 Statut": { "Valeur": "draft" },
+        "07 Moteur de calcul": { "Valeur": 3 },
+        "08 Montants": { "Valeur": "Gel du devis" },
+        "09 Coefficient de vente FO": { "Valeur": 1.3 },
+        "10 Coefficient de vente MO": { "Valeur": 1.2 },
+        "11 Total HT brut": { "Valeur": 11500.72 },
+        "12 Remise commerciale (3 %)": { "Valeur": -345.02 },
+        "13 Total HT net": { "Valeur": 11155.7 },
+        "14 TVA 5,5 % sur 8 797,56 €": { "Valeur": 483.87 },
+        "15 TVA 10 % sur 1 609,10 €": { "Valeur": 160.91 },
+        "16 TVA 20 % sur 749,04 €": { "Valeur": 149.81 },
+        "17 Total TVA": { "Valeur": 794.59 },
+        "18 Total TTC": { "Valeur": 11950.29 }
+      }
+    },
+    "lines": {
+      "Nourrice": { "gross": 77220, "grossFo": 77220, "net": 74904, "netFo": 74904, "netMo": 0, "netMoAtelier": 0, "netMoChantier": 0, "pu": 30888, "tax": 14981, "ttc": 89885 },
+      "Pompe à chaleur": { "gross": 906965, "grossFo": 838565, "net": 879756, "netFo": 813408, "netMo": 66348, "netMoAtelier": 0, "netMoChantier": 66348, "pu": 906965, "tax": 48387, "ttc": 928143 },
+      "Radiateur acier": { "gross": 123796, "grossFo": 85396, "net": 120082, "netFo": 82834, "netMo": 37248, "netMoAtelier": 0, "netMoChantier": 37248, "pu": 30949, "tax": 12008, "ttc": 132090 },
+      "Robinet thermostatique": { "gross": 42091, "grossFo": 30331, "net": 40828, "netFo": 29421, "netMo": 11407, "netMoAtelier": 0, "netMoChantier": 11407, "pu": 6013, "tax": 4083, "ttc": 44911 }
+    },
+    "printed": {
+      "foMo": {
+        "cover": "11 155,70 €",
+        "html": {
+          "01 01 Rénovation": { "FO HT": "9 542,92 €", "MO HT": "1 185,60 €", "Total HT": "10 728,52 €" },
+          "02 Radiateur acier": { "FO HT": "853,96 €", "MO HT": "384,00 €", "Qté": "4", "Total HT": "1 237,96 €", "Unité": "u" },
+          "03 Pompe à chaleur": { "FO HT": "8 385,65 €", "MO HT": "684,00 €", "Qté": "1", "Total HT": "9 069,65 €", "Unité": "ens" },
+          "04 Robinet thermostatique": { "FO HT": "303,31 €", "MO HT": "117,60 €", "Qté": "7", "Total HT": "420,91 €", "Unité": "u" },
+          "05 02 Local professionnel": { "FO HT": "772,20 €", "MO HT": "0,00 €", "Total HT": "772,20 €" },
+          "06 Nourrice": { "FO HT": "772,20 €", "MO HT": "0,00 €", "Qté": "2,5", "Total HT": "772,20 €", "Unité": "u" }
+        },
+        "pdf": {
+          "01 01 Rénovation": { "FO HT": "9 542,92 €", "MO HT": "1 185,60 €", "Total HT": "10 728,52 €" },
+          "02 Radiateur acier": { "FO HT": "853,96 €", "MO HT": "384,00 €", "Qté": "4", "Total HT": "1 237,96 €", "Unité": "u" },
+          "03 Pompe à chaleur": { "FO HT": "8 385,65 €", "MO HT": "684,00 €", "Qté": "1", "Total HT": "9 069,65 €", "Unité": "ens" },
+          "04 Robinet thermostatique": { "FO HT": "303,31 €", "MO HT": "117,60 €", "Qté": "7", "Total HT": "420,91 €", "Unité": "u" },
+          "05 02 Local professionnel": { "FO HT": "772,20 €", "MO HT": "0,00 €", "Total HT": "772,20 €" },
+          "06 Nourrice": { "FO HT": "772,20 €", "MO HT": "0,00 €", "Qté": "2,5", "Total HT": "772,20 €", "Unité": "u" }
+        }
+      },
+      "unitPrices": {
+        "cover": "11 155,70 €",
+        "html": {
+          "01 01 Rénovation": { "PU HT": "-", "Total HT": "10 728,52 €" },
+          "02 Radiateur acier": { "PU HT": "309,49 €", "Qté": "4", "Total HT": "1 237,96 €", "Unité": "u" },
+          "03 Pompe à chaleur": { "PU HT": "9 069,65 €", "Qté": "1", "Total HT": "9 069,65 €", "Unité": "ens" },
+          "04 Robinet thermostatique": { "PU HT": "60,13 €", "Qté": "7", "Total HT": "420,91 €", "Unité": "u" },
+          "05 02 Local professionnel": { "PU HT": "-", "Total HT": "772,20 €" },
+          "06 Nourrice": { "PU HT": "308,88 €", "Qté": "2,5", "Total HT": "772,20 €", "Unité": "u" }
+        },
+        "pdf": {
+          "01 01 Rénovation": { "Total HT": "10 728,52 €" },
+          "02 Radiateur acier": { "PU HT": "309,49 €", "Qté": "4", "Total HT": "1 237,96 €", "Unité": "u" },
+          "03 Pompe à chaleur": { "PU HT": "9 069,65 €", "Qté": "1", "Total HT": "9 069,65 €", "Unité": "ens" },
+          "04 Robinet thermostatique": { "PU HT": "60,13 €", "Qté": "7", "Total HT": "420,91 €", "Unité": "u" },
+          "05 02 Local professionnel": { "Total HT": "772,20 €" },
+          "06 Nourrice": { "PU HT": "308,88 €", "Qté": "2,5", "Total HT": "772,20 €", "Unité": "u" }
+        }
+      }
+    },
+    "sha256": { "contract": "4b0e523c9f8fcfc83213c506218016f85e935d8359fa5d784c8c55691c1df706", "seal": "cea0d5bca3743d7941dc34484d0bbe7295b4bfb2eba9317950e871036e282f40" },
+    "totals": {
+      "commercialRoundingCents": 0,
+      "discount": { "appliedCents": 34502, "kind": "rate", "rateBp": 300 },
+      "grossHtCents": 1150072,
+      "netHtCents": 1115570,
+      "payableTtcCents": 1195029,
+      "reverseCharge": false,
+      "taxByRate": [
+        { "baseHtCents": 879756, "rateBp": 550, "taxCents": 48387 },
+        { "baseHtCents": 160910, "rateBp": 1000, "taxCents": 16091 },
+        { "baseHtCents": 74904, "rateBp": 2000, "taxCents": 14981 }
+      ],
+      "taxCents": 79459
+    }
+  },
+  "v3-reverse-charge": {
+    "contract": {
+      "rows": {
+        "Calorifuge": { "foSaleHtCents": 29400, "moSaleHtCents": 8400, "pricingStatus": "priced", "quantity": 10, "saleHtCents": 37800, "taxRateBp": 2000, "unitSaleHtCents": 3780 },
+        "Collecteur préfabriqué": { "foSaleHtCents": 70000, "moSaleHtCents": 39200, "pricingStatus": "priced", "quantity": 4, "saleHtCents": 109200, "taxRateBp": 2000, "unitSaleHtCents": 27300 },
+        "Sous-traitance": { "foSaleHtCents": 99400, "moSaleHtCents": 47600, "saleHtCents": 147000 }
+      },
+      "totals": {
+        "commercialDiscountCents": 2500,
+        "commercialRoundingCents": 0,
+        "discountIntent": { "kind": "amount" },
+        "grossHtCents": 147000,
+        "netHtCents": 144500,
+        "payableTtcCents": 144500,
+        "reverseCharge": true,
+        "taxByRate": [
+          { "baseHtCents": 144500, "rateBp": 2000, "taxCents": 0 }
+        ],
+        "taxCents": 0
+      }
+    },
+    "exports": {
+      "csv": {
+        "01 Collecteur préfabriqué": { "Chemin chapitre": "Sous-traitance", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 273, "Poste": "01.1", "Prix unitaire HT (EUR)": 125, "Quantité": 4, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 1092, "Unité": "u", "h MO / unité": 1.75 },
+        "02 Calorifuge": { "Chemin chapitre": "Sous-traitance", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 37.8, "Poste": "01.2", "Prix unitaire HT (EUR)": 21, "Quantité": 10, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 378, "Unité": "ml", "h MO / unité": 0.15 },
+        "04 Moteur de calcul": { "Total HT (EUR)": 3 },
+        "05 Montants": { "Total HT (EUR)": "Gel du devis" },
+        "06 Total HT brut": { "Total HT (EUR)": 1470 },
+        "07 Remise commerciale": { "Total HT (EUR)": -25 },
+        "08 Total HT net": { "Total HT (EUR)": 1445 },
+        "09 Régime de TVA": { "Total HT (EUR)": "Autoliquidation - TVA due par le preneur (article 283, 2 nonies du CGI)" }
+      },
+      "devis": {
+        "01 Sous-traitance": { "Poste": "01", "Total HT": 1470 },
+        "02 Collecteur préfabriqué": { "PU HT": 273, "Poste": "01.1", "Quantité": 4, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 1092, "Unité": "u" },
+        "03 Calorifuge": { "PU HT": 37.8, "Poste": "01.2", "Quantité": 10, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 378, "Unité": "ml" },
+        "05 Total HT brut": { "Total HT": 1470 },
+        "06 Remise commerciale": { "Total HT": -25 },
+        "07 Total HT net": { "Total HT": 1445 }
+      },
+      "dpgf": {
+        "01 Sous-traitance": { "AID": "d0cf1000-0000-4000-8000-000000050401", "Type": "section" },
+        "02 Collecteur préfabriqué": { "AID": "d0cf1000-0000-4000-8000-000000050402", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 273, "Prix unitaire HT EUR": 125, "Quantité": 4, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 1092, "Type": "line", "Unité": "u", "h MO / unité": 1.75 },
+        "03 Calorifuge": { "AID": "d0cf1000-0000-4000-8000-000000050403", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 37.8, "Prix unitaire HT EUR": 21, "Quantité": 10, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 378, "Type": "line", "Unité": "ml", "h MO / unité": 0.15 }
+      },
+      "dpgfClient": {
+        "01 Sous-traitance": { "N°": "01" },
+        "02 Collecteur préfabriqué": { "Montant HT": 1092, "N°": "01.1", "PU HT": 273, "Quantité": 4, "Unité": "u" },
+        "03 Calorifuge": { "Montant HT": 378, "N°": "01.2", "PU HT": 37.8, "Quantité": 10, "Unité": "ml" },
+        "04 Sous-total HT Sous-traitance (avant remise)": { "Montant HT": 1470 },
+        "06 Total HT brut": { "Montant HT": 1470 },
+        "07 Remise commerciale": { "Montant HT": -25 },
+        "08 Total HT net": { "Montant HT": 1445 }
+      },
+      "dpgfMetadata": {
+        "01 Référence": { "Valeur": "EFP-AFF" },
+        "02 Client": { "Valeur": "Client empreinte" },
+        "03 Date": { "Valeur": "2026-10-01" },
+        "04 Version": { "Valeur": "v4 - V3 sous-traitance, autoliquidation" },
+        "05 Auteur": { "Valeur": "Empreinte Émetteur" },
+        "06 Moteur de calcul": { "Valeur": 3 },
+        "07 Coefficient de vente FO": { "Valeur": 1.4 },
+        "08 Coefficient de vente MO": { "Valeur": 1.4 },
+        "09 Total HT brut": { "Valeur": 1470 },
+        "10 Remise commerciale": { "Valeur": -25 },
+        "11 Total HT net": { "Valeur": 1445 },
+        "12 Régime de TVA": { "Valeur": "Autoliquidation - TVA due par le preneur (article 283, 2 nonies du CGI)" }
+      },
+      "resume": {
+        "01 Version ID": { "Valeur": "d0cf1000-0000-4000-8000-000000000404" },
+        "02 Projet": { "Valeur": "ENGINE FP affaire" },
+        "03 Référence": { "Valeur": "EFP-AFF" },
+        "04 Version": { "Valeur": 4 },
+        "05 Titre": { "Valeur": "V3 sous-traitance, autoliquidation" },
+        "06 Statut": { "Valeur": "draft" },
+        "07 Moteur de calcul": { "Valeur": 3 },
+        "08 Montants": { "Valeur": "Gel du devis" },
+        "09 Coefficient de vente FO": { "Valeur": 1.4 },
+        "10 Coefficient de vente MO": { "Valeur": 1.4 },
+        "11 Total HT brut": { "Valeur": 1470 },
+        "12 Remise commerciale": { "Valeur": -25 },
+        "13 Total HT net": { "Valeur": 1445 },
+        "14 Régime de TVA": { "Valeur": "Autoliquidation - TVA due par le preneur (article 283, 2 nonies du CGI)" }
+      }
+    },
+    "lines": {
+      "Calorifuge": { "gross": 37800, "grossFo": 29400, "net": 37157, "netFo": 28900, "netMo": 8257, "netMoAtelier": 0, "netMoChantier": 8257, "pu": 3780, "tax": 0, "ttc": 37157 },
+      "Collecteur préfabriqué": { "gross": 109200, "grossFo": 70000, "net": 107343, "netFo": 68810, "netMo": 38533, "netMoAtelier": 0, "netMoChantier": 38533, "pu": 27300, "tax": 0, "ttc": 107343 }
+    },
+    "printed": {
+      "foMo": {
+        "cover": "1 445,00 €",
+        "html": {
+          "01 01 Sous-traitance": { "FO HT": "994,00 €", "MO HT": "476,00 €", "Total HT": "1 470,00 €" },
+          "02 Collecteur préfabriqué": { "FO HT": "700,00 €", "MO HT": "392,00 €", "Qté": "4", "Total HT": "1 092,00 €", "Unité": "u" },
+          "03 Calorifuge": { "FO HT": "294,00 €", "MO HT": "84,00 €", "Qté": "10", "Total HT": "378,00 €", "Unité": "ml" }
+        },
+        "pdf": {
+          "01 01 Sous-traitance": { "FO HT": "994,00 €", "MO HT": "476,00 €", "Total HT": "1 470,00 €" },
+          "02 Collecteur préfabriqué": { "FO HT": "700,00 €", "MO HT": "392,00 €", "Qté": "4", "Total HT": "1 092,00 €", "Unité": "u" },
+          "03 Calorifuge": { "FO HT": "294,00 €", "MO HT": "84,00 €", "Qté": "10", "Total HT": "378,00 €", "Unité": "ml" }
+        }
+      },
+      "unitPrices": {
+        "cover": "1 445,00 €",
+        "html": {
+          "01 01 Sous-traitance": { "PU HT": "-", "Total HT": "1 470,00 €" },
+          "02 Collecteur préfabriqué": { "PU HT": "273,00 €", "Qté": "4", "Total HT": "1 092,00 €", "Unité": "u" },
+          "03 Calorifuge": { "PU HT": "37,80 €", "Qté": "10", "Total HT": "378,00 €", "Unité": "ml" }
+        },
+        "pdf": {
+          "01 01 Sous-traitance": { "Total HT": "1 470,00 €" },
+          "02 Collecteur préfabriqué": { "PU HT": "273,00 €", "Qté": "4", "Total HT": "1 092,00 €", "Unité": "u" },
+          "03 Calorifuge": { "PU HT": "37,80 €", "Qté": "10", "Total HT": "378,00 €", "Unité": "ml" }
+        }
+      }
+    },
+    "sha256": { "contract": "9792ee12439cde7db03978f87c598b554c5b3630cc9204b2a96f354d7084de0b", "seal": "e83145e6c957f594955c0b287f2bc5c102f689cc36ff172a32b7b11ccc3580f9" },
+    "totals": {
+      "commercialRoundingCents": 0,
+      "discount": { "appliedCents": 2500, "kind": "amount", "rateBp": null },
+      "grossHtCents": 147000,
+      "netHtCents": 144500,
+      "payableTtcCents": 144500,
+      "reverseCharge": true,
+      "taxByRate": [
+        { "baseHtCents": 144500, "rateBp": 2000, "taxCents": 0 }
+      ],
+      "taxCents": 0
+    }
+  },
+  "v3-labour-split": {
+    "contract": {
+      "rows": {
+        "Calorifuge": { "foSaleHtCents": 27300, "moSaleHtCents": 7200, "pricingStatus": "priced", "quantity": 10, "saleHtCents": 34500, "taxRateBp": 2000, "unitSaleHtCents": 3450 },
+        "Collecteur préfabriqué": { "foSaleHtCents": 65000, "moSaleHtCents": 34260, "pricingStatus": "priced", "quantity": 4, "saleHtCents": 99260, "taxRateBp": 2000, "unitSaleHtCents": 24815 },
+        "Pose de vannes fournies": { "foSaleHtCents": 0, "moSaleHtCents": 24639, "pricingStatus": "priced", "quantity": 3, "saleHtCents": 24639, "taxRateBp": 2000, "unitSaleHtCents": 8213 },
+        "Réseaux": { "foSaleHtCents": 92300, "moSaleHtCents": 66099, "saleHtCents": 158399 }
+      },
+      "totals": {
+        "commercialDiscountCents": 7920,
+        "commercialRoundingCents": 0,
+        "discountIntent": { "kind": "rate", "rateBp": 500 },
+        "grossHtCents": 158399,
+        "netHtCents": 150479,
+        "payableTtcCents": 180575,
+        "reverseCharge": false,
+        "taxByRate": [
+          { "baseHtCents": 150479, "rateBp": 2000, "taxCents": 30096 }
+        ],
+        "taxCents": 30096
+      }
+    },
+    "exports": {
+      "csv": {
+        "01 Collecteur préfabriqué": { "Chemin chapitre": "Réseaux", "K FO": 1, "K MO atelier": 1, "K MO chantier": 1.1, "Majoration MO (%)": 100, "PU HT (EUR)": 248.15, "Poste": "01.1", "Prix unitaire HT (EUR)": 125, "Quantité": 4, "Rôle MO atelier": "ENGINE FP atelier", "Rôle MO chantier": "ENGINE FP chantier", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 992.6, "Unité": "u", "h MO atelier / unité": 0.625, "h MO chantier / unité": 1 },
+        "02 Calorifuge": { "Chemin chapitre": "Réseaux", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 34.5, "Poste": "01.2", "Prix unitaire HT (EUR)": 21, "Quantité": 10, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 345, "Unité": "ml", "h MO / unité": 0.15 },
+        "03 Pose de vannes fournies": { "Chemin chapitre": "Réseaux", "K FO": 1, "K MO atelier": 1.2, "K MO chantier": 1, "Majoration MO (%)": 125, "PU HT (EUR)": 82.13, "Poste": "01.3", "Prix unitaire HT (EUR)": 0, "Quantité": 3, "Rôle MO atelier": "ENGINE FP atelier", "Rôle MO chantier": "ENGINE FP chantier", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 246.39, "Unité": "u", "h MO atelier / unité": 0.5, "h MO chantier / unité": 0.75 },
+        "05 Moteur de calcul": { "Total HT (EUR)": 3 },
+        "06 Montants": { "Total HT (EUR)": "Gel du devis" },
+        "07 Total HT brut": { "Total HT (EUR)": 1583.99 },
+        "08 Remise commerciale (5 %)": { "Total HT (EUR)": -79.2 },
+        "09 Total HT net": { "Total HT (EUR)": 1504.79 },
+        "10 TVA 20 % sur 1 504,79 €": { "Total HT (EUR)": 300.96 },
+        "11 Total TTC": { "Total HT (EUR)": 1805.75 }
+      },
+      "devis": {
+        "01 Réseaux": { "Poste": "01", "Total HT": 1583.99 },
+        "02 Collecteur préfabriqué": { "PU HT": 248.15, "Poste": "01.1", "Quantité": 4, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 992.6, "Unité": "u" },
+        "03 Calorifuge": { "PU HT": 34.5, "Poste": "01.2", "Quantité": 10, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 345, "Unité": "ml" },
+        "04 Pose de vannes fournies": { "PU HT": 82.13, "Poste": "01.3", "Quantité": 3, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 246.39, "Unité": "u" },
+        "06 Total HT brut": { "Total HT": 1583.99 },
+        "07 Remise commerciale (5 %)": { "Total HT": -79.2 },
+        "08 Total HT net": { "Total HT": 1504.79 },
+        "09 TVA 20 % sur 1 504,79 €": { "Total HT": 300.96 },
+        "10 Total TTC": { "Total HT": 1805.75 }
+      },
+      "dpgf": {
+        "01 Réseaux": { "AID": "d0cf1000-0000-4000-8000-000000050501", "Type": "section" },
+        "02 Collecteur préfabriqué": { "AID": "d0cf1000-0000-4000-8000-000000050502", "K FO": 1, "K MO": 1, "K MO Atelier": 1, "K MO Chantier": 1.1, "Majoration MO (%)": 100, "PU vente HT EUR": 248.15, "Prix unitaire HT EUR": 125, "Quantité": 4, "Rôle MO Atelier": "ENGINE FP atelier", "Rôle MO Chantier": "ENGINE FP chantier", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 992.6, "Type": "line", "Unité": "u", "h MO Atelier / unité": 0.625, "h MO Chantier / unité": 1 },
+        "03 Calorifuge": { "AID": "d0cf1000-0000-4000-8000-000000050503", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 34.5, "Prix unitaire HT EUR": 21, "Quantité": 10, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 345, "Type": "line", "Unité": "ml", "h MO / unité": 0.15 },
+        "04 Pose de vannes fournies": { "AID": "d0cf1000-0000-4000-8000-000000050504", "K FO": 1, "K MO": 1.3, "K MO Atelier": 1.2, "K MO Chantier": 1, "Majoration MO (%)": 125, "PU vente HT EUR": 82.13, "Prix unitaire HT EUR": 0, "Quantité": 3, "Rôle MO Atelier": "ENGINE FP atelier", "Rôle MO Chantier": "ENGINE FP chantier", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 246.39, "Type": "line", "Unité": "u", "h MO Atelier / unité": 0.5, "h MO Chantier / unité": 0.75 }
+      },
+      "dpgfClient": {
+        "01 Réseaux": { "N°": "01" },
+        "02 Collecteur préfabriqué": { "Montant HT": 992.6, "N°": "01.1", "PU HT": 248.15, "Quantité": 4, "Unité": "u" },
+        "03 Calorifuge": { "Montant HT": 345, "N°": "01.2", "PU HT": 34.5, "Quantité": 10, "Unité": "ml" },
+        "04 Pose de vannes fournies": { "Montant HT": 246.39, "N°": "01.3", "PU HT": 82.13, "Quantité": 3, "Unité": "u" },
+        "05 Sous-total HT Réseaux (avant remise)": { "Montant HT": 1583.99 },
+        "07 Total HT brut": { "Montant HT": 1583.99 },
+        "08 Remise commerciale (5 %)": { "Montant HT": -79.2 },
+        "09 Total HT net": { "Montant HT": 1504.79 }
+      },
+      "dpgfMetadata": {
+        "01 Référence": { "Valeur": "EFP-AFF" },
+        "02 Client": { "Valeur": "Client empreinte" },
+        "03 Date": { "Valeur": "2026-10-01" },
+        "04 Version": { "Valeur": "v5 - V3 main-d'œuvre atelier et chantier" },
+        "05 Auteur": { "Valeur": "Empreinte Émetteur" },
+        "06 Moteur de calcul": { "Valeur": 3 },
+        "07 Coefficient de vente FO": { "Valeur": 1.3 },
+        "08 Coefficient de vente MO": { "Valeur": 1.2 },
+        "09 Total HT brut": { "Valeur": 1583.99 },
+        "10 Remise commerciale (5 %)": { "Valeur": -79.2 },
+        "11 Total HT net": { "Valeur": 1504.79 },
+        "12 TVA 20 % sur 1 504,79 €": { "Valeur": 300.96 },
+        "13 Total TTC": { "Valeur": 1805.75 }
+      },
+      "resume": {
+        "01 Version ID": { "Valeur": "d0cf1000-0000-4000-8000-000000000405" },
+        "02 Projet": { "Valeur": "ENGINE FP affaire" },
+        "03 Référence": { "Valeur": "EFP-AFF" },
+        "04 Version": { "Valeur": 5 },
+        "05 Titre": { "Valeur": "V3 main-d'œuvre atelier et chantier" },
+        "06 Statut": { "Valeur": "draft" },
+        "07 Moteur de calcul": { "Valeur": 3 },
+        "08 Montants": { "Valeur": "Gel du devis" },
+        "09 Coefficient de vente FO": { "Valeur": 1.3 },
+        "10 Coefficient de vente MO": { "Valeur": 1.2 },
+        "11 Total HT brut": { "Valeur": 1583.99 },
+        "12 Remise commerciale (5 %)": { "Valeur": -79.2 },
+        "13 Total HT net": { "Valeur": 1504.79 },
+        "14 TVA 20 % sur 1 504,79 €": { "Valeur": 300.96 },
+        "15 Total TTC": { "Valeur": 1805.75 }
+      }
+    },
+    "lines": {
+      "Calorifuge": { "gross": 34500, "grossFo": 27300, "net": 32775, "netFo": 25935, "netMo": 6840, "netMoAtelier": 0, "netMoChantier": 6840, "pu": 3450, "tax": 6555, "ttc": 39330 },
+      "Collecteur préfabriqué": { "gross": 99260, "grossFo": 65000, "net": 94297, "netFo": 61750, "netMo": 32547, "netMoAtelier": 9975, "netMoChantier": 22572, "pu": 24815, "tax": 18860, "ttc": 113157 },
+      "Pose de vannes fournies": { "gross": 24639, "grossFo": 0, "net": 23407, "netFo": 0, "netMo": 23407, "netMoAtelier": 8978, "netMoChantier": 14429, "pu": 8213, "tax": 4681, "ttc": 28088 }
+    },
+    "printed": {
+      "foMo": {
+        "cover": "1 504,79 €",
+        "html": {
+          "01 01 Réseaux": { "FO HT": "923,00 €", "MO HT": "660,99 €", "Total HT": "1 583,99 €" },
+          "02 Collecteur préfabriqué": { "FO HT": "650,00 €", "MO HT": "342,60 €", "Qté": "4", "Total HT": "992,60 €", "Unité": "u" },
+          "03 Calorifuge": { "FO HT": "273,00 €", "MO HT": "72,00 €", "Qté": "10", "Total HT": "345,00 €", "Unité": "ml" },
+          "04 Pose de vannes fournies": { "FO HT": "0,00 €", "MO HT": "246,39 €", "Qté": "3", "Total HT": "246,39 €", "Unité": "u" }
+        },
+        "pdf": {
+          "01 01 Réseaux": { "FO HT": "923,00 €", "MO HT": "660,99 €", "Total HT": "1 583,99 €" },
+          "02 Collecteur préfabriqué": { "FO HT": "650,00 €", "MO HT": "342,60 €", "Qté": "4", "Total HT": "992,60 €", "Unité": "u" },
+          "03 Calorifuge": { "FO HT": "273,00 €", "MO HT": "72,00 €", "Qté": "10", "Total HT": "345,00 €", "Unité": "ml" },
+          "04 Pose de vannes fournies": { "FO HT": "0,00 €", "MO HT": "246,39 €", "Qté": "3", "Total HT": "246,39 €", "Unité": "u" }
+        }
+      },
+      "unitPrices": {
+        "cover": "1 504,79 €",
+        "html": {
+          "01 01 Réseaux": { "PU HT": "-", "Total HT": "1 583,99 €" },
+          "02 Collecteur préfabriqué": { "PU HT": "248,15 €", "Qté": "4", "Total HT": "992,60 €", "Unité": "u" },
+          "03 Calorifuge": { "PU HT": "34,50 €", "Qté": "10", "Total HT": "345,00 €", "Unité": "ml" },
+          "04 Pose de vannes fournies": { "PU HT": "82,13 €", "Qté": "3", "Total HT": "246,39 €", "Unité": "u" }
+        },
+        "pdf": {
+          "01 01 Réseaux": { "Total HT": "1 583,99 €" },
+          "02 Collecteur préfabriqué": { "PU HT": "248,15 €", "Qté": "4", "Total HT": "992,60 €", "Unité": "u" },
+          "03 Calorifuge": { "PU HT": "34,50 €", "Qté": "10", "Total HT": "345,00 €", "Unité": "ml" },
+          "04 Pose de vannes fournies": { "PU HT": "82,13 €", "Qté": "3", "Total HT": "246,39 €", "Unité": "u" }
+        }
+      }
+    },
+    "sha256": { "contract": "414020fc8526d7d491c46e2d6866eb18e2b319050e11fee880b4ef1937a376e5", "seal": "ed78abf01e8b1ba1d4a0e9f5d9a3f031b911ec24e3d35da8a534cfdc96859026" },
+    "totals": {
+      "commercialRoundingCents": 0,
+      "discount": { "appliedCents": 7920, "kind": "rate", "rateBp": 500 },
+      "grossHtCents": 158399,
+      "netHtCents": 150479,
+      "payableTtcCents": 180575,
+      "reverseCharge": false,
+      "taxByRate": [
+        { "baseHtCents": 150479, "rateBp": 2000, "taxCents": 30096 }
+      ],
+      "taxCents": 30096
+    }
+  },
+  "v3-imposed-price": {
+    "contract": {
+      "rows": {
+        "Forfait désembouage": { "foSaleHtCents": 125050, "moSaleHtCents": 0, "pricingStatus": "priced", "quantity": 1, "saleHtCents": 125050, "taxRateBp": 2000, "unitSaleHtCents": 125050 },
+        "PVC Ø100": { "foSaleHtCents": 53232, "moSaleHtCents": 17593, "pricingStatus": "priced", "quantity": 12.5, "saleHtCents": 70825, "taxRateBp": 2000, "unitSaleHtCents": 5666 },
+        "WC suspendu": { "foSaleHtCents": 22854, "moSaleHtCents": 14400, "pricingStatus": "priced", "quantity": 2, "saleHtCents": 37254, "taxRateBp": 2000, "unitSaleHtCents": 18627 },
+        "Évacuations": { "foSaleHtCents": 201136, "moSaleHtCents": 31993, "saleHtCents": 233129 }
+      },
+      "totals": {
+        "commercialDiscountCents": 1001,
+        "commercialRoundingCents": 0,
+        "discountIntent": { "kind": "amount" },
+        "grossHtCents": 233129,
+        "netHtCents": 232128,
+        "payableTtcCents": 278554,
+        "reverseCharge": false,
+        "taxByRate": [
+          { "baseHtCents": 232128, "rateBp": 2000, "taxCents": 46426 }
+        ],
+        "taxCents": 46426
+      }
+    },
+    "exports": {
+      "csv": {
+        "01 PVC Ø100": { "Chemin chapitre": "Évacuations", "K FO": 1.25, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 56.66, "Poste": "01.1", "Prix unitaire HT (EUR)": 28.6, "Quantité": 12.5, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 708.25, "Unité": "ml", "h MO / unité": 0.32 },
+        "02 Forfait désembouage": { "Chemin chapitre": "Évacuations", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 1250.5, "Poste": "01.2", "Prix unitaire HT (EUR)": 0, "Quantité": 1, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 1250.5, "Unité": "fft" },
+        "03 WC suspendu": { "Chemin chapitre": "Évacuations", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 186.27, "Poste": "01.3", "Prix unitaire HT (EUR)": 87.9, "Quantité": 2, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 372.54, "Unité": "u", "h MO / unité": 1.5 },
+        "05 Moteur de calcul": { "Total HT (EUR)": 3 },
+        "06 Montants": { "Total HT (EUR)": "Gel du devis" },
+        "07 Total HT brut": { "Total HT (EUR)": 2331.29 },
+        "08 Remise commerciale": { "Total HT (EUR)": -10.01 },
+        "09 Total HT net": { "Total HT (EUR)": 2321.28 },
+        "10 TVA 20 % sur 2 321,28 €": { "Total HT (EUR)": 464.26 },
+        "11 Total TTC": { "Total HT (EUR)": 2785.54 }
+      },
+      "devis": {
+        "01 Évacuations": { "Poste": "01", "Total HT": 2331.29 },
+        "02 PVC Ø100": { "PU HT": 56.66, "Poste": "01.1", "Quantité": 12.5, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 708.25, "Unité": "ml" },
+        "03 Forfait désembouage": { "PU HT": 1250.5, "Poste": "01.2", "Quantité": 1, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 1250.5, "Unité": "fft" },
+        "04 WC suspendu": { "PU HT": 186.27, "Poste": "01.3", "Quantité": 2, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 372.54, "Unité": "u" },
+        "06 Total HT brut": { "Total HT": 2331.29 },
+        "07 Remise commerciale": { "Total HT": -10.01 },
+        "08 Total HT net": { "Total HT": 2321.28 },
+        "09 TVA 20 % sur 2 321,28 €": { "Total HT": 464.26 },
+        "10 Total TTC": { "Total HT": 2785.54 }
+      },
+      "dpgf": {
+        "01 Évacuations": { "AID": "d0cf1000-0000-4000-8000-000000050601", "Type": "section" },
+        "02 PVC Ø100": { "AID": "d0cf1000-0000-4000-8000-000000050602", "K FO": 1.25, "K MO": 1, "Majoration MO (%)": 100, "PU imposé HT EUR": 56.66, "PU vente HT EUR": 56.66, "Prix unitaire HT EUR": 28.6, "Quantité": 12.5, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 708.25, "Type": "line", "Unité": "ml", "h MO / unité": 0.32 },
+        "03 Forfait désembouage": { "AID": "d0cf1000-0000-4000-8000-000000050603", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU imposé HT EUR": 1250.5, "PU vente HT EUR": 1250.5, "Prix unitaire HT EUR": 0, "Quantité": 1, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 1250.5, "Type": "line", "Unité": "fft" },
+        "04 WC suspendu": { "AID": "d0cf1000-0000-4000-8000-000000050604", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 186.27, "Prix unitaire HT EUR": 87.9, "Quantité": 2, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 372.54, "Type": "line", "Unité": "u", "h MO / unité": 1.5 }
+      },
+      "dpgfClient": {
+        "01 Évacuations": { "N°": "01" },
+        "02 PVC Ø100": { "Montant HT": 708.25, "N°": "01.1", "PU HT": 56.66, "Quantité": 12.5, "Unité": "ml" },
+        "03 Forfait désembouage": { "Montant HT": 1250.5, "N°": "01.2", "PU HT": 1250.5, "Quantité": 1, "Unité": "fft" },
+        "04 WC suspendu": { "Montant HT": 372.54, "N°": "01.3", "PU HT": 186.27, "Quantité": 2, "Unité": "u" },
+        "05 Sous-total HT Évacuations (avant remise)": { "Montant HT": 2331.29 },
+        "07 Total HT brut": { "Montant HT": 2331.29 },
+        "08 Remise commerciale": { "Montant HT": -10.01 },
+        "09 Total HT net": { "Montant HT": 2321.28 }
+      },
+      "dpgfMetadata": {
+        "01 Référence": { "Valeur": "EFP-AFF" },
+        "02 Client": { "Valeur": "Client empreinte" },
+        "03 Date": { "Valeur": "2026-10-01" },
+        "04 Version": { "Valeur": "v6 - V3 prix de vente imposé" },
+        "05 Auteur": { "Valeur": "Empreinte Émetteur" },
+        "06 Moteur de calcul": { "Valeur": 3 },
+        "07 Coefficient de vente FO": { "Valeur": 1.3 },
+        "08 Coefficient de vente MO": { "Valeur": 1.2 },
+        "09 Total HT brut": { "Valeur": 2331.29 },
+        "10 Remise commerciale": { "Valeur": -10.01 },
+        "11 Total HT net": { "Valeur": 2321.28 },
+        "12 TVA 20 % sur 2 321,28 €": { "Valeur": 464.26 },
+        "13 Total TTC": { "Valeur": 2785.54 }
+      },
+      "resume": {
+        "01 Version ID": { "Valeur": "d0cf1000-0000-4000-8000-000000000406" },
+        "02 Projet": { "Valeur": "ENGINE FP affaire" },
+        "03 Référence": { "Valeur": "EFP-AFF" },
+        "04 Version": { "Valeur": 6 },
+        "05 Titre": { "Valeur": "V3 prix de vente imposé" },
+        "06 Statut": { "Valeur": "draft" },
+        "07 Moteur de calcul": { "Valeur": 3 },
+        "08 Montants": { "Valeur": "Gel du devis" },
+        "09 Coefficient de vente FO": { "Valeur": 1.3 },
+        "10 Coefficient de vente MO": { "Valeur": 1.2 },
+        "11 Total HT brut": { "Valeur": 2331.29 },
+        "12 Remise commerciale": { "Valeur": -10.01 },
+        "13 Total HT net": { "Valeur": 2321.28 },
+        "14 TVA 20 % sur 2 321,28 €": { "Valeur": 464.26 },
+        "15 Total TTC": { "Valeur": 2785.54 }
+      }
+    },
+    "lines": {
+      "Forfait désembouage": { "gross": 125050, "grossFo": 125050, "net": 124513, "netFo": 124513, "netMo": 0, "netMoAtelier": 0, "netMoChantier": 0, "pu": 125050, "tax": 24903, "ttc": 149416 },
+      "PVC Ø100": { "gross": 70825, "grossFo": 53232, "net": 70521, "netFo": 53004, "netMo": 17517, "netMoAtelier": 0, "netMoChantier": 17517, "pu": 5666, "tax": 14104, "ttc": 84625 },
+      "WC suspendu": { "gross": 37254, "grossFo": 22854, "net": 37094, "netFo": 22756, "netMo": 14338, "netMoAtelier": 0, "netMoChantier": 14338, "pu": 18627, "tax": 7419, "ttc": 44513 }
+    },
+    "printed": {
+      "foMo": {
+        "cover": "2 321,28 €",
+        "html": {
+          "01 01 Évacuations": { "FO HT": "2 011,36 €", "MO HT": "319,93 €", "Total HT": "2 331,29 €" },
+          "02 PVC Ø100": { "FO HT": "532,32 €", "MO HT": "175,93 €", "Qté": "12,5", "Total HT": "708,25 €", "Unité": "ml" },
+          "03 Forfait désembouage": { "FO HT": "1 250,50 €", "MO HT": "0,00 €", "Qté": "1", "Total HT": "1 250,50 €", "Unité": "fft" },
+          "04 WC suspendu": { "FO HT": "228,54 €", "MO HT": "144,00 €", "Qté": "2", "Total HT": "372,54 €", "Unité": "u" }
+        },
+        "pdf": {
+          "01 01 Évacuations": { "FO HT": "2 011,36 €", "MO HT": "319,93 €", "Total HT": "2 331,29 €" },
+          "02 PVC Ø100": { "FO HT": "532,32 €", "MO HT": "175,93 €", "Qté": "12,5", "Total HT": "708,25 €", "Unité": "ml" },
+          "03 Forfait désembouage": { "FO HT": "1 250,50 €", "MO HT": "0,00 €", "Qté": "1", "Total HT": "1 250,50 €", "Unité": "fft" },
+          "04 WC suspendu": { "FO HT": "228,54 €", "MO HT": "144,00 €", "Qté": "2", "Total HT": "372,54 €", "Unité": "u" }
+        }
+      },
+      "unitPrices": {
+        "cover": "2 321,28 €",
+        "html": {
+          "01 01 Évacuations": { "PU HT": "-", "Total HT": "2 331,29 €" },
+          "02 PVC Ø100": { "PU HT": "56,66 €", "Qté": "12,5", "Total HT": "708,25 €", "Unité": "ml" },
+          "03 Forfait désembouage": { "PU HT": "1 250,50 €", "Qté": "1", "Total HT": "1 250,50 €", "Unité": "fft" },
+          "04 WC suspendu": { "PU HT": "186,27 €", "Qté": "2", "Total HT": "372,54 €", "Unité": "u" }
+        },
+        "pdf": {
+          "01 01 Évacuations": { "Total HT": "2 331,29 €" },
+          "02 PVC Ø100": { "PU HT": "56,66 €", "Qté": "12,5", "Total HT": "708,25 €", "Unité": "ml" },
+          "03 Forfait désembouage": { "PU HT": "1 250,50 €", "Qté": "1", "Total HT": "1 250,50 €", "Unité": "fft" },
+          "04 WC suspendu": { "PU HT": "186,27 €", "Qté": "2", "Total HT": "372,54 €", "Unité": "u" }
+        }
+      }
+    },
+    "sha256": { "contract": "2c3e792444080bf001e7576947690d339a82a9f073db0149a9ee3f6b2cae3c2d", "seal": "16d4bb226f9044f348dcdc2f27e1fc5b3cb8c0b75456c24850a2b70385c61669" },
+    "totals": {
+      "commercialRoundingCents": 0,
+      "discount": { "appliedCents": 1001, "kind": "amount", "rateBp": null },
+      "grossHtCents": 233129,
+      "netHtCents": 232128,
+      "payableTtcCents": 278554,
+      "reverseCharge": false,
+      "taxByRate": [
+        { "baseHtCents": 232128, "rateBp": 2000, "taxCents": 46426 }
+      ],
+      "taxCents": 46426
+    }
+  },
+  "v3-unpriced-lines": {
+    "contract": {
+      "rows": {
+        "Ballon thermodynamique": { "foSaleHtCents": 167700, "moSaleHtCents": 33600, "pricingStatus": "priced", "quantity": 2, "saleHtCents": 201300, "taxRateBp": 2000, "unitSaleHtCents": 100650 },
+        "Coffret électrique": { "foSaleHtCents": 0, "moSaleHtCents": 0, "pricingStatus": "out_of_scope", "quantity": 1, "saleHtCents": 0, "taxRateBp": 2000, "unitSaleHtCents": null },
+        "Nourrice": { "foSaleHtCents": 46796, "moSaleHtCents": 0, "pricingStatus": "priced", "quantity": 1.5, "saleHtCents": 46796, "taxRateBp": 2000, "unitSaleHtCents": 31197 },
+        "Raccordement existant": { "foSaleHtCents": 0, "moSaleHtCents": 0, "pricingStatus": "not_priced", "quantity": 1, "saleHtCents": 0, "taxRateBp": 2000, "unitSaleHtCents": null },
+        "Vanne d'isolement": { "foSaleHtCents": 0, "moSaleHtCents": 0, "pricingStatus": "for_memory", "quantity": 1, "saleHtCents": 0, "taxRateBp": 1000, "unitSaleHtCents": null },
+        "Équipements": { "foSaleHtCents": 214496, "moSaleHtCents": 33600, "saleHtCents": 248096 },
+        "Évacuation des gravats": { "foSaleHtCents": 0, "moSaleHtCents": 0, "pricingStatus": "included", "quantity": 3, "saleHtCents": 0, "taxRateBp": 2000, "unitSaleHtCents": null }
+      },
+      "totals": {
+        "commercialDiscountCents": 6202,
+        "commercialRoundingCents": 0,
+        "discountIntent": { "kind": "rate", "rateBp": 250 },
+        "grossHtCents": 248096,
+        "netHtCents": 241894,
+        "payableTtcCents": 290273,
+        "reverseCharge": false,
+        "taxByRate": [
+          { "baseHtCents": 241894, "rateBp": 2000, "taxCents": 48379 }
+        ],
+        "taxCents": 48379
+      }
+    },
+    "exports": {
+      "csv": {
+        "01 Ballon thermodynamique": { "Chemin chapitre": "Équipements", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 1006.5, "Poste": "01.1", "Prix unitaire HT (EUR)": 645, "Quantité": 2, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 2013, "Unité": "u", "h MO / unité": 3.5 },
+        "02 Raccordement existant": { "Chemin chapitre": "Équipements", "K FO": 1, "K MO": 1, "Poste": "01.2", "Prix unitaire HT (EUR)": "Non chiffrée", "Quantité": 1, "Statut": "Non chiffrée", "TVA (%)": 20, "Total HT (EUR)": "Non chiffrée", "Unité": "ens" },
+        "03 Évacuation des gravats": { "Chemin chapitre": "Équipements", "K FO": 1, "K MO": 1, "Poste": "01.3", "Prix unitaire HT (EUR)": "Inclus", "Quantité": 3, "Statut": "Inclus", "TVA (%)": 20, "Total HT (EUR)": "Inclus", "Unité": "m3" },
+        "04 Vanne d'isolement": { "Chemin chapitre": "Équipements", "K FO": 1, "K MO": 1, "Poste": "01.4", "Prix unitaire HT (EUR)": "Pour mémoire", "Quantité": 1, "Statut": "Pour mémoire", "TVA (%)": 10, "Total HT (EUR)": "Pour mémoire", "Unité": "u" },
+        "05 Coffret électrique": { "Chemin chapitre": "Équipements", "K FO": 1, "K MO": 1, "Poste": "01.5", "Prix unitaire HT (EUR)": "Hors lot", "Quantité": 1, "Rôle MO": "ENGINE FP pose", "Statut": "Hors lot", "TVA (%)": 20, "Total HT (EUR)": "Hors lot", "Unité": "u" },
+        "06 Nourrice": { "Chemin chapitre": "Équipements", "K FO": 1.0908, "K MO": 1, "Majoration MO (%)": 100, "PU HT (EUR)": 311.97, "Poste": "01.6", "Prix unitaire HT (EUR)": 220, "Quantité": 1.5, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT (EUR)": 467.96, "Unité": "u" },
+        "08 Moteur de calcul": { "Total HT (EUR)": 3 },
+        "09 Montants": { "Total HT (EUR)": "Gel du devis" },
+        "10 Total HT brut": { "Total HT (EUR)": 2480.96 },
+        "11 Remise commerciale (2,5 %)": { "Total HT (EUR)": -62.02 },
+        "12 Total HT net": { "Total HT (EUR)": 2418.94 },
+        "13 TVA 20 % sur 2 418,94 €": { "Total HT (EUR)": 483.79 },
+        "14 Total TTC": { "Total HT (EUR)": 2902.73 }
+      },
+      "devis": {
+        "01 Équipements": { "Poste": "01", "Total HT": 2480.96 },
+        "02 Ballon thermodynamique": { "PU HT": 1006.5, "Poste": "01.1", "Quantité": 2, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 2013, "Unité": "u" },
+        "03 Raccordement existant": { "Poste": "01.2", "Quantité": 1, "Statut": "Non chiffrée", "TVA (%)": 20, "Total HT": "Non chiffrée", "Unité": "ens" },
+        "04 Évacuation des gravats": { "Poste": "01.3", "Quantité": 3, "Statut": "Inclus", "TVA (%)": 20, "Total HT": "Inclus", "Unité": "m³" },
+        "05 Vanne d'isolement": { "Poste": "01.4", "Quantité": 1, "Statut": "Pour mémoire", "TVA (%)": 10, "Total HT": "Pour mémoire", "Unité": "u" },
+        "06 Coffret électrique": { "Poste": "01.5", "Quantité": 1, "Statut": "Hors lot", "TVA (%)": 20, "Total HT": "Hors lot", "Unité": "u" },
+        "07 Nourrice": { "PU HT": 311.97, "Poste": "01.6", "Quantité": 1.5, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT": 467.96, "Unité": "u" },
+        "09 Total HT brut": { "Total HT": 2480.96 },
+        "10 Remise commerciale (2,5 %)": { "Total HT": -62.02 },
+        "11 Total HT net": { "Total HT": 2418.94 },
+        "12 TVA 20 % sur 2 418,94 €": { "Total HT": 483.79 },
+        "13 Total TTC": { "Total HT": 2902.73 }
+      },
+      "dpgf": {
+        "01 Équipements": { "AID": "d0cf1000-0000-4000-8000-000000050701", "Type": "section" },
+        "02 Ballon thermodynamique": { "AID": "d0cf1000-0000-4000-8000-000000050702", "K FO": 1, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 1006.5, "Prix unitaire HT EUR": 645, "Quantité": 2, "Rôle MO": "ENGINE FP pose", "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 2013, "Type": "line", "Unité": "u", "h MO / unité": 3.5 },
+        "03 Raccordement existant": { "AID": "d0cf1000-0000-4000-8000-000000050703", "K FO": 1, "K MO": 1, "Prix unitaire HT EUR": "Non chiffrée", "Quantité": 1, "Statut": "Non chiffrée", "TVA (%)": 20, "Total HT brut EUR": "Non chiffrée", "Type": "line", "Unité": "ens" },
+        "04 Évacuation des gravats": { "AID": "d0cf1000-0000-4000-8000-000000050704", "K FO": 1, "K MO": 1, "Prix unitaire HT EUR": "Inclus", "Quantité": 3, "Statut": "Inclus", "TVA (%)": 20, "Total HT brut EUR": "Inclus", "Type": "line", "Unité": "m3" },
+        "05 Vanne d'isolement": { "AID": "d0cf1000-0000-4000-8000-000000050705", "K FO": 1, "K MO": 1, "Prix unitaire HT EUR": "Pour mémoire", "Quantité": 1, "Statut": "Pour mémoire", "TVA (%)": 10, "Total HT brut EUR": "Pour mémoire", "Type": "line", "Unité": "u" },
+        "06 Coffret électrique": { "AID": "d0cf1000-0000-4000-8000-000000050706", "K FO": 1, "K MO": 1, "Prix unitaire HT EUR": "Hors lot", "Quantité": 1, "Rôle MO": "ENGINE FP pose", "Statut": "Hors lot", "TVA (%)": 20, "Total HT brut EUR": "Hors lot", "Type": "line", "Unité": "u" },
+        "07 Nourrice": { "AID": "d0cf1000-0000-4000-8000-000000050707", "K FO": 1.0908, "K MO": 1, "Majoration MO (%)": 100, "PU vente HT EUR": 311.97, "Prix unitaire HT EUR": 220, "Quantité": 1.5, "Statut": "Chiffrée", "TVA (%)": 20, "Total HT brut EUR": 467.96, "Type": "line", "Unité": "u" }
+      },
+      "dpgfClient": {
+        "01 Équipements": { "N°": "01" },
+        "02 Ballon thermodynamique": { "Montant HT": 2013, "N°": "01.1", "PU HT": 1006.5, "Quantité": 2, "Unité": "u" },
+        "03 Raccordement existant": { "N°": "01.2", "PU HT": "À préciser", "Quantité": 1, "Unité": "ens" },
+        "04 Évacuation des gravats": { "N°": "01.3", "PU HT": "Inclus", "Quantité": 3, "Unité": "m³" },
+        "05 Vanne d'isolement": { "N°": "01.4", "PU HT": "Pour mémoire", "Quantité": 1, "Unité": "u" },
+        "06 Coffret électrique": { "N°": "01.5", "PU HT": "Hors lot", "Quantité": 1, "Unité": "u" },
+        "07 Nourrice": { "Montant HT": 467.96, "N°": "01.6", "PU HT": 311.97, "Quantité": 1.5, "Unité": "u" },
+        "08 Sous-total HT Équipements (avant remise) — Total partiel : 1 poste à préciser": { "Montant HT": 2480.96 },
+        "10 Total HT brut": { "Montant HT": 2480.96 },
+        "11 Remise commerciale (2,5 %)": { "Montant HT": -62.02 },
+        "12 Total HT net — Total partiel : 1 poste à préciser": { "Montant HT": 2418.94 },
+        "13 Total partiel : 1 poste à préciser, non compris dans le montant ci-dessus.": {}
+      },
+      "dpgfMetadata": {
+        "01 Référence": { "Valeur": "EFP-AFF" },
+        "02 Client": { "Valeur": "Client empreinte" },
+        "03 Date": { "Valeur": "2026-10-01" },
+        "04 Version": { "Valeur": "v7 - V3 lignes non chiffrées" },
+        "05 Auteur": { "Valeur": "Empreinte Émetteur" },
+        "06 Moteur de calcul": { "Valeur": 3 },
+        "07 Coefficient de vente FO": { "Valeur": 1.3 },
+        "08 Coefficient de vente MO": { "Valeur": 1.2 },
+        "09 Total HT brut": { "Valeur": 2480.96 },
+        "10 Remise commerciale (2,5 %)": { "Valeur": -62.02 },
+        "11 Total HT net": { "Valeur": 2418.94 },
+        "12 TVA 20 % sur 2 418,94 €": { "Valeur": 483.79 },
+        "13 Total TTC": { "Valeur": 2902.73 }
+      },
+      "resume": {
+        "01 Version ID": { "Valeur": "d0cf1000-0000-4000-8000-000000000407" },
+        "02 Projet": { "Valeur": "ENGINE FP affaire" },
+        "03 Référence": { "Valeur": "EFP-AFF" },
+        "04 Version": { "Valeur": 7 },
+        "05 Titre": { "Valeur": "V3 lignes non chiffrées" },
+        "06 Statut": { "Valeur": "draft" },
+        "07 Moteur de calcul": { "Valeur": 3 },
+        "08 Montants": { "Valeur": "Gel du devis" },
+        "09 Coefficient de vente FO": { "Valeur": 1.3 },
+        "10 Coefficient de vente MO": { "Valeur": 1.2 },
+        "11 Total HT brut": { "Valeur": 2480.96 },
+        "12 Remise commerciale (2,5 %)": { "Valeur": -62.02 },
+        "13 Total HT net": { "Valeur": 2418.94 },
+        "14 TVA 20 % sur 2 418,94 €": { "Valeur": 483.79 },
+        "15 Total TTC": { "Valeur": 2902.73 }
+      }
+    },
+    "lines": {
+      "Ballon thermodynamique": { "gross": 201300, "grossFo": 167700, "net": 196268, "netFo": 163508, "netMo": 32760, "netMoAtelier": 0, "netMoChantier": 32760, "pu": 100650, "tax": 39254, "ttc": 235522 },
+      "Coffret électrique": { "gross": 0, "grossFo": 0, "net": 0, "netFo": 0, "netMo": 0, "netMoAtelier": 0, "netMoChantier": 0, "pu": null, "tax": 0, "ttc": 0 },
+      "Nourrice": { "gross": 46796, "grossFo": 46796, "net": 45626, "netFo": 45626, "netMo": 0, "netMoAtelier": 0, "netMoChantier": 0, "pu": 31197, "tax": 9125, "ttc": 54751 },
+      "Raccordement existant": { "gross": 0, "grossFo": 0, "net": 0, "netFo": 0, "netMo": 0, "netMoAtelier": 0, "netMoChantier": 0, "pu": null, "tax": 0, "ttc": 0 },
+      "Vanne d'isolement": { "gross": 0, "grossFo": 0, "net": 0, "netFo": 0, "netMo": 0, "netMoAtelier": 0, "netMoChantier": 0, "pu": null, "tax": 0, "ttc": 0 },
+      "Évacuation des gravats": { "gross": 0, "grossFo": 0, "net": 0, "netFo": 0, "netMo": 0, "netMoAtelier": 0, "netMoChantier": 0, "pu": null, "tax": 0, "ttc": 0 }
+    },
+    "printed": {
+      "foMo": {
+        "cover": "2 418,94 €",
+        "html": {
+          "01 01 Équipements": { "FO HT": "2 144,96 €", "MO HT": "336,00 €", "Total HT": "2 480,96 €" },
+          "02 Ballon thermodynamique": { "FO HT": "1 677,00 €", "MO HT": "336,00 €", "Qté": "2", "Total HT": "2 013,00 €", "Unité": "u" },
+          "03 Raccordement existant": { "FO HT": "-", "MO HT": "-", "Qté": "1", "Total HT": "Non chiffrée", "Unité": "ens" },
+          "04 Évacuation des gravats": { "FO HT": "-", "MO HT": "-", "Qté": "3", "Total HT": "Inclus", "Unité": "m³" },
+          "05 Vanne d'isolement": { "FO HT": "-", "MO HT": "-", "Qté": "1", "Total HT": "Pour mémoire", "Unité": "u" },
+          "06 Coffret électrique": { "FO HT": "-", "MO HT": "-", "Qté": "1", "Total HT": "Hors lot", "Unité": "u" },
+          "07 Nourrice": { "FO HT": "467,96 €", "MO HT": "0,00 €", "Qté": "1,5", "Total HT": "467,96 €", "Unité": "u" }
+        },
+        "pdf": {
+          "01 01 Équipements": { "FO HT": "2 144,96 €", "MO HT": "336,00 €", "Total HT": "2 480,96 €" },
+          "02 Ballon thermodynamique": { "FO HT": "1 677,00 €", "MO HT": "336,00 €", "Qté": "2", "Total HT": "2 013,00 €", "Unité": "u" },
+          "03 Raccordement existant": { "FO HT": "-", "MO HT": "-", "Qté": "1", "Total HT": "Non chiffrée", "Unité": "ens" },
+          "04 Évacuation des gravats": { "FO HT": "-", "MO HT": "-", "Qté": "3", "Total HT": "Inclus", "Unité": "m³" },
+          "05 Vanne d'isolement": { "FO HT": "-", "MO HT": "-", "Qté": "1", "Total HT": "Pour mémoire", "Unité": "u" },
+          "06 Coffret électrique": { "FO HT": "-", "MO HT": "-", "Qté": "1", "Total HT": "Hors lot", "Unité": "u" },
+          "07 Nourrice": { "FO HT": "467,96 €", "MO HT": "0,00 €", "Qté": "1,5", "Total HT": "467,96 €", "Unité": "u" }
+        }
+      },
+      "unitPrices": {
+        "cover": "2 418,94 €",
+        "html": {
+          "01 01 Équipements": { "PU HT": "-", "Total HT": "2 480,96 €" },
+          "02 Ballon thermodynamique": { "PU HT": "1 006,50 €", "Qté": "2", "Total HT": "2 013,00 €", "Unité": "u" },
+          "03 Raccordement existant": { "PU HT": "-", "Qté": "1", "Total HT": "Non chiffrée", "Unité": "ens" },
+          "04 Évacuation des gravats": { "PU HT": "-", "Qté": "3", "Total HT": "Inclus", "Unité": "m³" },
+          "05 Vanne d'isolement": { "PU HT": "-", "Qté": "1", "Total HT": "Pour mémoire", "Unité": "u" },
+          "06 Coffret électrique": { "PU HT": "-", "Qté": "1", "Total HT": "Hors lot", "Unité": "u" },
+          "07 Nourrice": { "PU HT": "311,97 €", "Qté": "1,5", "Total HT": "467,96 €", "Unité": "u" }
+        },
+        "pdf": {
+          "01 01 Équipements": { "Total HT": "2 480,96 €" },
+          "02 Ballon thermodynamique": { "PU HT": "1 006,50 €", "Qté": "2", "Total HT": "2 013,00 €", "Unité": "u" },
+          "03 Raccordement existant": { "PU HT": "-", "Qté": "1", "Total HT": "Non chiffrée", "Unité": "ens" },
+          "04 Évacuation des gravats": { "PU HT": "-", "Qté": "3", "Total HT": "Inclus", "Unité": "m³" },
+          "05 Vanne d'isolement": { "PU HT": "-", "Qté": "1", "Total HT": "Pour mémoire", "Unité": "u" },
+          "06 Coffret électrique": { "PU HT": "-", "Qté": "1", "Total HT": "Hors lot", "Unité": "u" },
+          "07 Nourrice": { "PU HT": "311,97 €", "Qté": "1,5", "Total HT": "467,96 €", "Unité": "u" }
+        }
+      }
+    },
+    "sha256": { "contract": "0db8c8ec6756849c549792045c20835722e33dd0b004dc44f63438654f63f8da", "seal": "e47d36c7018a5d6b00209a13b953567bad5331ce01bb19718a4e98c21d18f699" },
+    "totals": {
+      "commercialRoundingCents": 0,
+      "discount": { "appliedCents": 6202, "kind": "rate", "rateBp": 250 },
+      "grossHtCents": 248096,
+      "netHtCents": 241894,
+      "payableTtcCents": 290273,
+      "reverseCharge": false,
+      "taxByRate": [
+        { "baseHtCents": 241894, "rateBp": 2000, "taxCents": 48379 }
+      ],
+      "taxCents": 48379
+    }
+  }
+}

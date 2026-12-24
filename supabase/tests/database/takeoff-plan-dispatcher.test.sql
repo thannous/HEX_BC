@@ -1,5 +1,5 @@
--- Lot 3, migration A (20261121231238_takeoff_plan_dispatcher.sql): one analysis per plan. Nothing of format 2 before the
--- owner's activation; a request seals one unit per plan and inserts their jobs in one commit, each attesting the
+-- Lot 3, migration A (20261121231238_takeoff_plan_dispatcher.sql): one analysis per plan. A
+-- request seals one unit per plan and inserts their jobs in one commit, each attesting the
 -- projection of its unit; one plan at a time on the Mac (its slot); every paid call reserved before it is sent and settled
 -- once; a plan that fails does not stop the others; the request ends on its last unit with one notice, partial when some
 -- plans were read; a member's stop cancels the rest and keeps what was read; a unit never started when the budget is spent
@@ -24,7 +24,6 @@ insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at)
 select pg_temp.f(n), 'plan-dispatcher-' || n || '@example.test', '{}'::jsonb, now() from generate_series(1, 3) as n;
 update public.tenant_memberships set is_default = false where user_id::text like 'd5100000-%';
 insert into public.tenants (id, name, slug) values (pg_temp.f(10), 'Analyses par plan (fictif)', 'plan-dispatcher-test');
-update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default, created_at) values
   (pg_temp.f(10), pg_temp.f(1), 'engineer', true, '2020-01-01'),
   (pg_temp.f(10), pg_temp.f(3), 'director', true, '2020-01-01');
@@ -36,6 +35,8 @@ select pg_temp.f(30 + n), pg_temp.f(20 + n), pg_temp.f(1), 'ready' from generate
 insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
 select pg_temp.f(60 + n), pg_temp.f(20 + n), pg_temp.f(30 + n), 'confirme', 'Résumé fictif', 'Objet fictif', now(), pg_temp.f(1)
 from generate_series(0, 9) as n;
+-- The module last: a brief confirmed while it is on reserves the affaire's automatic start, which refuses a command.
+update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.plan_sets (id, tenant_id, project_id, name)
 select pg_temp.f(40 + n), pg_temp.f(10), pg_temp.f(20 + n), 'Plans du dossier' from generate_series(0, 9) as n;
 -- Plan files 100 + 10 n + k (k = 1..3; affaires 26 and 29 hold 7 plans, 161 to 167 and 191 to 197, the latter named
@@ -157,33 +158,7 @@ set local session_replication_role = replica;
 select pg_temp.confirm(20 + n) from generate_series(0, 9) as n;
 set local session_replication_role = origin;
 
--- 1. Before the owner's activation of one analysis per plan (the automatic start and the notices are active).
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
-select is(public.takeoff_plan_dispatch_is_active(), false, 'one analysis per plan is not active before its activation');
-select throws_ok($$select * from pg_temp.launch(20)$$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID',
-  'before its activation no request of format 2 is sealed');
-select is((select count(*)::integer from public.dispatch_next_takeoff_host_job(pg_temp.host())), 0,
-  'before its activation the dispatcher answers nothing (the Mac keeps its former order)');
--- A job claimed before the activation renews its lease every minute: its heartbeat writes nothing to any Mac's slot (the
--- closing review's point 1; the probe for a plan at work is an index lookup, measured in the pull request).
-set local session_replication_role = replica;
-insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, level, status, created_by, execution_provider,
-  execution_host_id, processing_lease_token, processing_lease_expires_at, started_at)
-values (pg_temp.f(3990), pg_temp.f(10), pg_temp.f(28), pg_temp.f(48), 'C', 'processing', pg_temp.f(1), 'chatgpt_local',
-  'urn:uuid:d5100000-0000-4000-8000-000000000097', pg_temp.f(3991), clock_timestamp() + interval '30 minutes', clock_timestamp());
-set local session_replication_role = origin;
-select is(public.renew_takeoff_processing_lease(pg_temp.f(3990), pg_temp.f(10), pg_temp.f(3991), clock_timestamp(),
-  clock_timestamp() + interval '40 minutes'), true, 'a job claimed before the activation renews its lease as before');
-select is((select count(*)::integer from pg_locks where pid = pg_backend_pid() and relation = 'private.takeoff_host_slots'::regclass
-  and mode = 'RowExclusiveLock'), 0, 'without writing to any Mac''s slot');
-set local session_replication_role = replica;
-update public.takeoff_jobs set status = 'canceled', analysis_outcome = 'canceled', analysis_finished_at = now(),
-  processing_lease_token = null, processing_lease_expires_at = null where id = pg_temp.f(3990);
-set local session_replication_role = origin;
-
--- 2. Activation; a request of three plans gives one request and three jobs, in one commit.
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
+-- 1. A request of three plans gives one request and three jobs, in one commit.
 -- Two local servers and an old untagged server share one physical Mac.
 -- Exercise the regular RPCs, including retry and durable reuse, with synthetic answers.
 savepoint local_instances;
@@ -354,7 +329,7 @@ select throws_ok($$insert into public.takeoff_jobs (id, tenant_id, project_id, p
     pg_temp.snapshot(20), pg_temp.request(20), 'plan:' || pg_temp.f(101))$$, '42501', 'TAKEOFF_JOB_REQUEST_ADMISSION_REQUIRED',
   'a fourth job cannot join the request');
 
--- 3. The dispatcher serves the units in their recorded order, one at a time on the Mac.
+-- 2. The dispatcher serves the units in their recorded order, one at a time on the Mac.
 select is(pg_temp.dispatch(), pg_temp.unit(20, 1), 'the dispatcher hands the first unit of the oldest request');
 select is(pg_temp.claim(pg_temp.unit(20, 1), 901), 1, 'its claim takes the Mac''s slot');
 select results_eq($$select job_id, holder_token, generation from private.takeoff_host_slots where host_id = pg_temp.host()$$,
@@ -363,7 +338,7 @@ select is(pg_temp.claim(pg_temp.unit(20, 2), 902), 0, 'a second plan is not star
 select is((select status::text from public.takeoff_jobs where id = pg_temp.unit(20, 2)), 'pending', 'it waits for its turn');
 select is(pg_temp.dispatch(), null::uuid, 'the dispatcher hands nothing while the Mac is busy');
 
--- 4. The ledger: a call reserved before it is sent, settled once after its answer.
+-- 3. The ledger: a call reserved before it is sent, settled once after its answer.
 select results_eq($$select outcome, reason, reserved_tokens from pg_temp.reserve(pg_temp.unit(20, 1), 901, 'call:1')$$,
   $$values ('reserved'::text, null::text, 30000::bigint)$$, 'a call is reserved with its bound before it is sent');
 select results_eq($$select outcome, reserved_tokens from pg_temp.reserve(pg_temp.unit(20, 1), 901, 'call:1')$$,
@@ -395,7 +370,7 @@ select throws_ok($$select count(*) from private.takeoff_launch_usage$$, '42501',
 select throws_ok($$select * from public.dispatch_next_takeoff_host_job(pg_temp.host())$$, '42501', null, 'nor dispatch');
 reset role;
 
--- 5. The first plan's end gives the Mac back; the second plan fails definitively and does not stop the third.
+-- 4. The first plan's end gives the Mac back; the second plan fails definitively and does not stop the third.
 select pg_temp.complete(pg_temp.unit(20, 1));
 select results_eq($$select job_id, holder_token from private.takeoff_host_slots where host_id = pg_temp.host()$$,
   $$values (null::uuid, null::uuid)$$, 'the end of the first plan gives the slot back with its token');
@@ -422,7 +397,7 @@ select pg_temp.complete(pg_temp.unit(20, 3));
 select results_eq($$select call_key, state from private.takeoff_launch_usage where job_id = pg_temp.unit(20, 3) order by call_key$$,
   $$values ('call:1'::text, 'unknown'::text)$$, 'the call stays held as unknown');
 
--- 6. The end of the last unit closes the request with one notice: two plans read of three.
+-- 5. The end of the last unit closes the request with one notice: two plans read of three.
 select results_eq($$select state, outcome, units_succeeded, units_failed, units_not_started, units_canceled, reason_code
     from public.takeoff_launch_requests where id = pg_temp.request(20)$$,
   $$values ('closed'::text, 'partial'::text, 2, 1, 0, 0, null::text)$$, 'the request is partial: two read, one failed');
@@ -444,7 +419,7 @@ select is((public.read_takeoff_launch_request_units(pg_temp.f(10), pg_temp.f(20)
 select is(public.read_takeoff_launch_request_units(pg_temp.f(10), pg_temp.f(21), pg_temp.request(20)), null::jsonb,
   'a request is read only with its own affaire');
 
--- 7. A member stops the rest of a request after its first plan: the others are cancelled, the first stays read.
+-- 6. A member stops the rest of a request after its first plan: the others are cancelled, the first stays read.
 select results_eq($$select outcome from pg_temp.launch(22)$$, $$values ('admitted'::text)$$, 'a second request of three plans');
 select is(pg_temp.claim(pg_temp.unit(22, 1), 911), 1, 'its first plan is read');
 select pg_temp.complete(pg_temp.unit(22, 1));
@@ -484,7 +459,7 @@ select results_eq($$select r.outcome, n.delivery_state from public.takeoff_launc
     join public.takeoff_completion_notifications n on n.request_id = r.id where r.id = pg_temp.request(23)$$,
   $$values ('canceled'::text, 'suppressed'::text)$$, 'a full cancellation sends no e-mail');
 
--- 8. The request's budget spent before a unit's turn: the unit is closed, never started, with that reason.
+-- 7. The request's budget spent before a unit's turn: the unit is closed, never started, with that reason.
 select results_eq($$select outcome from pg_temp.launch(24, false, 300)$$, $$values ('admitted'::text)$$,
   'a request of three plans with a small envelope (100 tokens each)');
 select is(pg_temp.claim(pg_temp.unit(24, 1), 921), 1, 'its first plan is read');
@@ -500,7 +475,7 @@ select results_eq($$select outcome, units_succeeded, units_not_started, reason_c
 select results_eq($$select plans_read_count, plans_not_started_count from public.takeoff_completion_notifications
     where request_id = pg_temp.request(24)$$, $$values (1, 2)$$, 'its notice counts them');
 
--- 9. A unit whose attempt died with a call reserved: that call may have spent what is left, so its request makes no
+-- 8. A unit whose attempt died with a call reserved: that call may have spent what is left, so its request makes no
 -- further paid call even before any recovery (its plans not started are closed, none is handed); the hosted recovery
 -- then closes the attempt and holds its call as unknown. The lease expires after the transaction begins, so recovery
 -- needs the current time, as it receives from the application.
@@ -519,13 +494,13 @@ select results_eq($$select state from private.takeoff_launch_usage where job_id 
 select is((select error_code from public.takeoff_jobs where id = pg_temp.unit(25, 1)), 'TAKEOFF_WORKER_OUTCOME_UNKNOWN',
   'with the unknown outcome named');
 
--- 10. A per-plan analysis is linked to a draft only by its send, which checks the context it compares (the plans read
+-- 9. A per-plan analysis is linked to a draft only by its send, which checks the context it compares (the plans read
 -- beside it, their locations) in the same transaction (20261122030312): a link written directly, without that check,
--- is refused (a reconciliation of a request whose ends were not settled: the end of section 14).
+-- is refused (a reconciliation of a request whose ends were not settled: the end of section 13).
 select throws_ok($$update public.takeoff_jobs set estimate_version_id = pg_temp.f(80) where id = pg_temp.unit(20, 1)$$,
   '40001', 'TAKEOFF_SEND_JOB_NOT_READY', 'a per-plan analysis is never linked to a draft without its send''s checked context');
 
--- 11. Affaire 29's seven plans: the dispatcher counts the admission limits as the claim's triggers do, an attempt that
+-- 10. Affaire 29's seven plans: the dispatcher counts the admission limits as the claim's triggers do, an attempt that
 -- holds a call of unknown outcome is never retried on its own, a job read without the slot still holds the Mac, the
 -- answers name the first unit by its place, and a stopped reading's late end is refused.
 select results_eq($$select outcome, job_id from pg_temp.launch(29)$$, $$values ('admitted'::text, pg_temp.unit(29, 1))$$,
@@ -575,7 +550,7 @@ select results_eq($$select status::text, analysis_outcome::text from public.take
 -- Its worker gives the Mac back when it ends: the slot is free again for what follows.
 select is(public.release_takeoff_host_slot(pg_temp.host(), pg_temp.f(954)), true, 'the stopped worker gives the Mac back');
 
--- 12. One plan at a time against a renewal, a stop and a withdrawal; an unknown outcome freezes the request.
+-- 11. One plan at a time against a renewal, a stop and a withdrawal; an unknown outcome freezes the request.
 -- A request's jobs of a later round: their own identifiers and keys, the same manifest and snapshot.
 create function pg_temp.round_unit(project integer, round integer, ordinal integer) returns uuid language sql immutable as $$
   select pg_temp.f(3000 + 100 * round + 10 * (project - 20) + ordinal)
@@ -599,7 +574,7 @@ language sql as $$
   select * from pg_temp.plan_command(project, round, case when pg_temp.latest_job(project) is null then 'initial' else 'reread_plans' end,
     pg_temp.latest_job(project))
 $$;
--- A new day for the member: the admission ledgers of the cases above are set aside (their limits are section 2's and 11's).
+-- A new day for the member: the admission ledgers of the cases above are set aside (their limits are section 1's and 10's).
 delete from public.takeoff_job_admissions where tenant_id = pg_temp.f(10);
 delete from public.takeoff_processing_admissions where tenant_id = pg_temp.f(10);
 -- A renewal that lost the Mac: the first worker's clock is behind; after its lease lapsed, another process took the Mac.
@@ -664,7 +639,7 @@ select results_eq($$select outcome from pg_temp.reserve(pg_temp.round_unit(21, 1
   'the reading in progress still reserves its calls');
 
 
--- 13. The launch rules of lot 2 PR 6 (20261121193413_takeoff_launch_exclusion_and_send_requests.sql) hold for a command of
+-- 12. The launch rules of lot 2 PR 6 (20261121193413_takeoff_launch_exclusion_and_send_requests.sql) hold for a command of
 -- plans too, through the command both manual entry points share; the dispatcher never hands a retry past the wait ceiling,
 -- which only its recovery closes. Written before migration A was rebuilt on that migration's bodies: red then (the command
 -- of plans admitted each case, and the expired retry was handed first).
@@ -719,7 +694,7 @@ select is(public.takeoff_local_retry_floor() > (select next_retry_at from public
   'the older retry is past the wait ceiling');
 select is(pg_temp.dispatch(), pg_temp.f(3904), 'the dispatcher hands the retry within the ceiling, never the expired one');
 
--- 14. The closing review round, written before its fixes (red then). Once one analysis per plan is active, and after its
+-- 13. The closing review round, written before its fixes (red then). Once one analysis per plan is active, and after its
 -- withdrawal while its plans are still at work on a Mac: a dead attempt's call freezes its request before any recovery,
 -- an expired retry of a plan never starts, no other job runs or pays beside a plan on its Mac, and the seal refuses what
 -- the worker would refuse, the worker reading a plan's pages in the manifest's order.
@@ -871,7 +846,7 @@ select throws_ok($$select * from public.replay_manual_takeoff_plan_request(pg_te
     pg_temp.f(2032), 'reread_plans', pg_temp.unit(2030, 1), pg_temp.f(2050), 1, null)$$, '23505', 'TAKEOFF_LAUNCH_INTENT_CONFLICT',
   'the same key naming no plan is another command');
 
--- 15. The last SQL round, written before its fixes (red then). After a withdrawal, a cancelled plan whose stopped reading
+-- 14. The last SQL round, written before its fixes (red then). After a withdrawal, a cancelled plan whose stopped reading
 -- still holds the Mac keeps every other job of that Mac to the slot; a first analysis reads exactly the plans of the
 -- confirmed preparation it names.
 delete from private.takeoff_plan_dispatch_activation;
@@ -1142,12 +1117,12 @@ select results_eq($$select jsonb_object_keys(selected_plans) from public.takeoff
   where project_id=pg_temp.f(2060) and origin='automatic' order by 1$$,$$values (pg_temp.f(2081)::text),(pg_temp.f(2082)::text)$$,
   'the old successful manual reading does not suppress a different PDF under the same UUID');
 
--- 16. The measuring order of #447 (20261121230719_takeoff_item_lists.sql) with both formats of manifest: the free
+-- 15. The measuring order of #447 (20261121230719_takeoff_item_lists.sql) with both formats of manifest: the free
 -- extraction, or a list of items of the request's own affaire named by its latest revision. Written before migration A's
 -- seal was rebuilt on #447's (red then: A's own seal refused every list and answered a stale one as invalid).
 -- Affaires 2110, 2140 and 2190 hold one plan each (format 2); 2170, 2180, 2200 and 2230 none (format 1). 2140 and 2180
 -- have a list of two revisions, the second the latest. Each affaire has a request waiting for its seal: an admitted one
--- is never sealed again below (2190 and 2200 are admitted before the activation, 2230 is the grouped manifest of two
+-- is never sealed again below (2190 and 2200 are admitted while that order is withdrawn, 2230 is the grouped manifest of two
 -- units, refused only by its count of units).
 insert into public.estimate_projects (id, tenant_id, user_id, name)
 select pg_temp.f(n), pg_temp.f(10), pg_temp.f(1), 'Affaire au poste ' || n || ' (fictive)'
@@ -1194,29 +1169,30 @@ $$;
 create function pg_temp.free_order() returns jsonb language sql immutable as $$
   select '{"kind":"free_extraction","version":1,"list":null}'::jsonb
 $$;
--- Before the second order's activation, the free extraction is admitted and a list is refused in either format, as
--- before #447, whatever its revision: the latest, a stale one, or another affaire's (the activation decides first).
+-- The owner withdraws the second order: the free extraction is admitted and a list is refused in either format, whatever
+-- its revision: the latest, a stale one, or another affaire's (the activation decides first).
+delete from private.takeoff_item_list_order_activation;
 select throws_ok($$select private.seal_takeoff_launch_request(pg_temp.waiting(2140), pg_temp.per_plan(2140, pg_temp.item_order(pg_temp.f(2143))),
-    pg_temp.snapshot(2140), 0)$$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'format 2: a list before its order is activated is refused');
+    pg_temp.snapshot(2140), 0)$$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'format 2: a list whose order is withdrawn is refused');
 select throws_ok($$select private.seal_takeoff_launch_request(pg_temp.waiting(2140), pg_temp.per_plan(2140, pg_temp.item_order(pg_temp.f(2141))),
-    pg_temp.snapshot(2140), 0)$$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'format 2, before the activation: a stale revision is refused');
+    pg_temp.snapshot(2140), 0)$$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'format 2, withdrawn: a stale revision is refused');
 select throws_ok($$select private.seal_takeoff_launch_request(pg_temp.waiting(2140), pg_temp.per_plan(2140, pg_temp.item_order(pg_temp.f(2183))),
-    pg_temp.snapshot(2140), 0)$$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'format 2, before the activation: another affaire''s revision is refused');
+    pg_temp.snapshot(2140), 0)$$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'format 2, withdrawn: another affaire''s revision is refused');
 select results_eq($$select r.state, r.item_list_revision_id from private.seal_takeoff_launch_request(pg_temp.waiting(2190),
     pg_temp.per_plan(2190, pg_temp.free_order()), pg_temp.snapshot(2190), 0) r$$, $$values ('admitted'::text, null::uuid)$$,
-  'format 2, before the activation: the free extraction is admitted, no list recorded');
+  'format 2, withdrawn: the free extraction is admitted, no list recorded');
 select throws_ok($$select private.seal_takeoff_launch_request(pg_temp.waiting(2180), pg_temp.grouped(pg_temp.item_order(pg_temp.f(2183))),
     pg_temp.snapshot(2180), 0)$$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'format 1: so is it');
 select throws_ok($$select private.seal_takeoff_launch_request(pg_temp.waiting(2180), pg_temp.grouped(pg_temp.item_order(pg_temp.f(2181))),
-    pg_temp.snapshot(2180), 0)$$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'format 1, before the activation: a stale revision is refused');
+    pg_temp.snapshot(2180), 0)$$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'format 1, withdrawn: a stale revision is refused');
 select throws_ok($$select private.seal_takeoff_launch_request(pg_temp.waiting(2180), pg_temp.grouped(pg_temp.item_order(pg_temp.f(2143))),
-    pg_temp.snapshot(2180), 0)$$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'format 1, before the activation: another affaire''s revision is refused');
+    pg_temp.snapshot(2180), 0)$$, '22023', 'TAKEOFF_LAUNCH_SEAL_INVALID', 'format 1, withdrawn: another affaire''s revision is refused');
 select results_eq($$select r.state, r.item_list_revision_id from private.seal_takeoff_launch_request(pg_temp.waiting(2200),
     pg_temp.grouped(pg_temp.free_order()), pg_temp.snapshot(2200), 0) r$$, $$values ('admitted'::text, null::uuid)$$,
-  'format 1, before the activation: the free extraction is admitted, no list recorded');
+  'format 1, withdrawn: the free extraction is admitted, no list recorded');
 select results_eq($$select r.state, r.manifest from public.takeoff_launch_requests r where r.id in (pg_temp.f(2149), pg_temp.f(2189))
     order by r.id$$, $$values ('evaluating'::text, null::jsonb), ('evaluating'::text, null::jsonb)$$,
-  'the refusals before the activation sealed nothing');
+  'the refusals while it is withdrawn sealed nothing');
 insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute');
 -- Format 2 (one unit per plan).
 select results_eq($$select r.state, r.item_list_revision_id from private.seal_takeoff_launch_request(pg_temp.waiting(2110),

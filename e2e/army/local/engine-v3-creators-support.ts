@@ -30,6 +30,10 @@ export const NEUTRAL_VERSION = {
   global_coefficient: 1, tax_rate_bp: 2000, rounding_mode: "none", rounding_step_cents: 1, max_section_depth: 1,
   currency: "EUR", contractor_role: "principal",
 } as const;
+/** An empty engine 3 version whose coefficients leave a line's PU at its cost. */
+const SELLING_AT_COST = {
+  sale_coefficient_fo: 1, sale_coefficient_mo: 1, gross_ht_cents: 0, discount_applied_cents: 0, commercial_rounding_cents: 0,
+} as const;
 export const ENGINE_UNAVAILABLE = "Ce devis utilise le moteur de calcul 3, pas encore disponible pour cette action.";
 // Motif du refus du métré sur une v3, retiré par M2 v0.1 : V3C08 vérifie qu'il n'est plus affiché.
 export const TAKEOFF_V3_REASON = "Le métré ne s'applique pas à un devis en moteur de calcul 3.";
@@ -189,14 +193,14 @@ export async function takeLease(browser: Browser, versionId: string) {
   expect([200, 201]).toContain(lease.status);
 }
 
-/** Seed a pre-existing engine-1 version in a disposable owner's local database. */
-async function seedLegacyVersion(army: ArmyState, owner: V3Owner, projectId: string,
+/** Seed a pre-existing version in a disposable owner's local database, as its native owner. */
+async function seedVersion(engine: 1 | 3, army: ArmyState, owner: V3Owner, projectId: string,
   projectName: string | null, title: string, version: Record<string, unknown> = {}) {
   if (![projectId, owner.tenantId, owner.userId].every((id) => UUID.test(id))) {
-    throw new Error("Invalid legacy estimate fixture identity.");
+    throw new Error("Invalid estimate fixture identity.");
   }
   const versionId = randomUUID();
-  const data = Buffer.from(JSON.stringify({ ...NEUTRAL_VERSION, title, ...version })).toString("hex");
+  const data = Buffer.from(JSON.stringify({ ...NEUTRAL_VERSION, ...(engine === 3 ? SELLING_AT_COST : {}), title, ...version })).toString("hex");
   const encodedName = Buffer.from(projectName ?? "").toString("hex");
   const [created] = await querySql(`WITH fixture_project AS (
   ${projectName === null ? `SELECT p.id, p.tenant_id FROM public.estimate_projects p
@@ -210,31 +214,38 @@ async function seedLegacyVersion(army: ArmyState, owner: V3Owner, projectId: str
 INSERT INTO public.estimate_versions (
   id, tenant_id, project_id, version_number, title, calc_engine_version, currency, max_section_depth,
   margin_mode, margin_multiplier, margin_bp, discount_bp, discount_mode, discount_steps,
-  global_coefficient, tax_rate_bp, rounding_mode, rounding_step_cents, contractor_role
+  global_coefficient, tax_rate_bp, rounding_mode, rounding_step_cents, contractor_role,
+  sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents, commercial_rounding_cents
 )
 SELECT '${versionId}', p.tenant_id, p.id, COALESCE((
   SELECT max(v.version_number) FROM public.estimate_versions v WHERE v.project_id = p.id AND v.tenant_id = p.tenant_id
-), 0) + 1, data.title, 1, data.currency, data.max_section_depth,
+), 0) + 1, data.title, ${engine}, data.currency, data.max_section_depth,
   data.margin_mode, data.margin_multiplier, data.margin_bp, data.discount_bp, data.discount_mode,
   data.discount_steps, data.global_coefficient, data.tax_rate_bp, data.rounding_mode,
-  data.rounding_step_cents, data.contractor_role
+  data.rounding_step_cents, data.contractor_role,
+  data.sale_coefficient_fo, data.sale_coefficient_mo, data.gross_ht_cents, data.discount_applied_cents, data.commercial_rounding_cents
 FROM fixture_project p
 CROSS JOIN jsonb_populate_record(null::public.estimate_versions, convert_from(decode('${data}', 'hex'), 'UTF8')::jsonb) data
 RETURNING id;
 `);
-  if (created !== versionId) throw new Error("The owned legacy estimate was not seeded.");
+  if (created !== versionId) throw new Error("The owned estimate was not seeded.");
   const ids = { projectId, versionId };
   ownEstimate(army, ids);
   return ids;
 }
 
+/** An affaire with an empty draft that sells at cost, for the journeys that only need one to exist. */
+export function seedAffaire(army: ArmyState, owner: V3Owner, projectName: string, version: Record<string, unknown> = {}) {
+  return seedVersion(3, army, owner, randomUUID(), projectName, `${army.runPrefix} ancre`, version);
+}
+
 export function seedLegacyAffaire(army: ArmyState, owner: V3Owner, projectName: string, version: Record<string, unknown> = {}) {
-  return seedLegacyVersion(army, owner, randomUUID(), projectName, `${army.runPrefix} ancre historique`, version);
+  return seedVersion(1, army, owner, randomUUID(), projectName, `${army.runPrefix} ancre historique`, version);
 }
 
 export async function seedLegacyVersionInAffaire(army: ArmyState, owner: V3Owner, projectId: string, title: string,
   version: Record<string, unknown> = {}) {
-  return (await seedLegacyVersion(army, owner, projectId, null, title, version)).versionId;
+  return (await seedVersion(1, army, owner, projectId, null, title, version)).versionId;
 }
 
 /** A v3 created by the API with the expectation 3 (the policy is open). */
@@ -276,7 +287,7 @@ export async function seedLegacyTemplateLines(ui: Ui, army: ArmyState, versionId
   ]);
 }
 
-/** One section « Modèle lot » and these lines in a historical estimate, by the items API. */
+/** One section « Modèle lot » and these lines in an estimate, by the items API: each line carries the fields of its engine. */
 export async function seedLegacyLines(ui: Ui, versionId: string, lines: ReadonlyArray<Record<string, unknown>>) {
   await takeLease(ui.browser, versionId);
   const empty = await readEstimate(ui.browser, versionId);

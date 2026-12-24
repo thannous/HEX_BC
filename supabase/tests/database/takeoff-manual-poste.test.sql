@@ -63,7 +63,6 @@ select pg_temp.f(n), 'manual-poste-' || n || '@example.test', '{}'::jsonb, now()
 update public.tenant_memberships set is_default = false where user_id::text like 'd5f00000-%';
 insert into public.tenants (id, name, slug) values (pg_temp.f(10), 'Postes à la main (fictif)', 'manual-poste-test'),
   (pg_temp.f(11), 'Autre entreprise (fictive)', 'manual-poste-other-test');
-update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default, created_at) values
   (pg_temp.f(10), pg_temp.f(1), 'engineer', true, '2020-01-01'),
   (pg_temp.f(10), pg_temp.f(2), 'engineer', true, '2020-01-01'),
@@ -76,6 +75,8 @@ insert into public.affaire_intake_uploads (id, project_id, created_by, status)
 values (pg_temp.f(30), pg_temp.f(20), pg_temp.f(1), 'ready');
 insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
 values (pg_temp.f(60), pg_temp.f(20), pg_temp.f(30), 'confirme', 'Résumé fictif', 'Objet fictif', now(), pg_temp.f(1));
+-- The module last: a brief confirmed while it is on reserves the affaire's automatic start, which refuses a command.
+update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.plan_sets (id, tenant_id, project_id, name) values (pg_temp.f(40), pg_temp.f(10), pg_temp.f(20), 'Plans du dossier');
 -- Two plans (100: plan-a, 101: plan-b), each read on its pages 2 and 7: two units of one request.
 insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
@@ -180,11 +181,6 @@ begin
   set constraints all deferred;
 end;
 $$;
-
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute');
 
 select results_eq($$select outcome from pg_temp.launch()$$, $$values ('admitted'::text)$$, 'a reading of two plans is admitted');
 select is((select job_id from public.dispatch_next_takeoff_host_job(pg_temp.host())), pg_temp.f(1001), 'plan-a is handed first');
@@ -363,7 +359,6 @@ $$;
 -- affaire of its own (21), its list (revision 1, 320: a tap, 302), read by an analysis of its own plan (102, job 1011).
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default, created_at)
 values (pg_temp.f(11), pg_temp.f(1), 'admin', false, '2020-01-01');
-update public.feature_flags set enabled = true where tenant_id = pg_temp.f(11) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 select pg_temp.sign_in(5);
 insert into public.estimate_projects (id, tenant_id, user_id, name)
 values (pg_temp.f(21), pg_temp.f(11), pg_temp.f(5), 'Affaire de l''autre entreprise (fictive)');
@@ -372,6 +367,8 @@ set local session_replication_role = replica;
 insert into public.affaire_intake_uploads (id, project_id, created_by, status) values (pg_temp.f(31), pg_temp.f(21), pg_temp.f(5), 'ready');
 insert into public.affaire_briefs (id, project_id, upload_id, status, summary, project_object, confirmed_at, confirmed_by)
 values (pg_temp.f(61), pg_temp.f(21), pg_temp.f(31), 'confirme', 'Résumé fictif', 'Objet fictif', now(), pg_temp.f(5));
+-- The module last: a brief confirmed while it is on reserves the affaire's automatic start, which refuses a command.
+update public.feature_flags set enabled = true where tenant_id = pg_temp.f(11) and flag_key = 'TAKEOFF_MODULE_ENABLED';
 insert into public.plan_sets (id, tenant_id, project_id, name) values (pg_temp.f(41), pg_temp.f(11), pg_temp.f(21), 'Plans de l''autre');
 insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
 values (pg_temp.f(102), pg_temp.f(11), pg_temp.f(41), 'plan-c.pdf', concat_ws('/', pg_temp.f(11), pg_temp.f(41), pg_temp.f(102),

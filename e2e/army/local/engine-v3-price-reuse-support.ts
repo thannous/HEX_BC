@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Locator } from "e2e";
 
 import { apiRequest, readEstimate, recordEvidence, type ArmyItem, type ArmyState } from "../critical/fixtures";
-import { createLaborRole, seedLegacyAffaire, createV3Version, openPolicy3, type Ui } from "./engine-v3-creators-support";
+import { createLaborRole, seedAffaire, createV3Version, openPolicy3, type Ui } from "./engine-v3-creators-support";
 import {
   checkpoint, eur, lineView, lockVersion, normalized, openV3Editor, readConsistent, releaseVersion, switchToExpertMode,
   waitForDraftLease, type Envelope, type LineView, type V3Draft,
@@ -61,8 +61,8 @@ export async function seedSection(ui: Ui, army: ArmyState, versionId: string, ti
 
 /** Both affaires, the « Tuyauteur » role at 4 000 c/h, two v3 created under policy 3 (1,30 / 1,20). */
 export async function preparePriceReuseFixture(ui: Ui, army: ArmyState, owner: V3Owner, label: string): Promise<PriceReuseFixture> {
-  const target = await seedLegacyAffaire(army, owner, `ARMY-PRX-${label}-plomberie-${army.runPrefix}`);
-  const reference = await seedLegacyAffaire(army, owner, `ARMY-PRX-${label}-hydraulique-${army.runPrefix}`);
+  const target = await seedAffaire(army, owner, `ARMY-PRX-${label}-plomberie-${army.runPrefix}`);
+  const reference = await seedAffaire(army, owner, `ARMY-PRX-${label}-hydraulique-${army.runPrefix}`);
   const tuyauteurId = await createLaborRole(ui, army, target.versionId, "Tuyauteur", 4000, `${label.toLowerCase()}-labor-role`);
   await openPolicy3(owner, army, label);
   const targetVersionId = await createV3Version(ui, army, target.projectId, `${army.runPrefix} ${label} consultation plomberie`);

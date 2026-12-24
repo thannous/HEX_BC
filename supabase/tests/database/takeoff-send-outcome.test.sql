@@ -81,20 +81,18 @@ begin
     confirmed_snapshot = excluded.confirmed_snapshot;
 end;
 $$;
+-- An analysis launched before the automatic start was activated, outside any request: no writer creates one any more, so it is
+-- seeded without its triggers.
 create function pg_temp.admit(p_job integer, p_project integer, p_set integer, p_tenant integer, p_owner integer) returns void
 language plpgsql as $$
 begin
-  perform pg_temp.sign_in(p_owner);
-  set local role authenticated;
-  perform public.admit_prepared_takeoff_job(jsonb_build_object(
-    'id', pg_temp.fx(p_job), 'tenant_id', pg_temp.fx(p_tenant), 'project_id', pg_temp.fx(p_project),
-    'plan_set_id', pg_temp.fx(p_set), 'level', 'C', 'created_by', pg_temp.fx(p_owner),
-    'execution_provider', 'chatgpt_local', 'execution_host_id', 'urn:uuid:ab240000-0000-4000-8000-000000000090',
-    'processing_strategy', 'sync',
-    'preparation_snapshot', (select confirmed_snapshot from public.takeoff_preparations where project_id = pg_temp.fx(p_project))));
-  reset role;
-  perform pg_temp.sign_out();
-  update public.takeoff_jobs set status = 'completed' where id = pg_temp.fx(p_job);
+  set local session_replication_role = replica;
+  insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, level, status, created_by, execution_provider, execution_host_id,
+    processing_strategy, preparation_snapshot)
+  select pg_temp.fx(p_job), pg_temp.fx(p_tenant), pg_temp.fx(p_project), pg_temp.fx(p_set), 'C', 'completed', pg_temp.fx(p_owner),
+    'chatgpt_local', 'urn:uuid:ab240000-0000-4000-8000-000000000090', 'sync', confirmed_snapshot
+  from public.takeoff_preparations where project_id = pg_temp.fx(p_project);
+  set local session_replication_role = origin;
   insert into public.takeoff_results(id, tenant_id, job_id) values (pg_temp.fx(p_job + 100), pg_temp.fx(p_tenant), pg_temp.fx(p_job));
 end;
 $$;

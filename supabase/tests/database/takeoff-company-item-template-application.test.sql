@@ -168,10 +168,6 @@ $$;
 create function pg_temp.request(project integer) returns public.takeoff_launch_requests language sql stable as $$
   select * from public.takeoff_launch_requests where id = pg_temp.fx(800 + project)
 $$;
-insert into private.takeoff_launch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_completion_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_plan_dispatch_activation (active_from) values (now() - interval '1 minute');
-insert into private.takeoff_item_list_order_activation (active_from) values (now() - interval '1 minute');
 set local session_replication_role = replica;
 insert into public.takeoff_launch_requests (id, tenant_id, project_id, origin, intent, intent_key, state, payer_id,
   mandate_kind, mandated_at, execution_host_id, mandate_selection)

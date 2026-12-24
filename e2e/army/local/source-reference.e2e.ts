@@ -154,6 +154,7 @@ test("source reference UI prepares and confirms A then B with exact PDF bytes an
   }
   await restrictCriticalBrowser(browser, app);
   await app.open(`/dashboard/estimates/${fixture.versionId}`);
+  await screen.getByTestId("estimate-detail-more-actions").tap();
   const link = screen.getByRole("link", "Référence CCTP", { exact: true });
   await expect(link).toHaveAttribute("href", `/dashboard/estimates/${fixture.versionId}/source-review`);
   await link.tap();
