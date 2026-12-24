@@ -9,6 +9,7 @@ import type {
 } from "@/lib/catalogue/costing-workbook-contract";
 
 import { CostingWorkbookImport } from "./CostingWorkbookImport";
+import { previewAnswered } from "./costing-workbook/preview-answered.test-utils";
 
 /**
  * Failure modes of the proposals of the import screen (TI-711), written before the code. A proposal comes from
@@ -131,8 +132,15 @@ async function openImport(user: ReturnType<typeof userEvent.setup>, file = workb
 
 async function chooseDecisions(user: ReturnType<typeof userEvent.setup>) {
   await toggleAiSettings(user);
-  await user.selectOptions(await screen.findByLabelText("Propositions"), "API Decisions");
+  await user.selectOptions(await unlockedSource(), "API Decisions");
   await toggleAiSettings(user);
+}
+
+/** The source of the proposals, once no request holds it: it is locked while one runs. */
+async function unlockedSource() {
+  const source = await screen.findByLabelText("Propositions");
+  await waitFor(() => expect(source).toBeEnabled());
+  return source;
 }
 
 async function toggleAiSettings(user: ReturnType<typeof userEvent.setup>) {
@@ -142,6 +150,7 @@ async function toggleAiSettings(user: ReturnType<typeof userEvent.setup>) {
 async function openSupplierReferences(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("tab", { name: "Références fournisseur" }));
   await waitFor(() => expect(supplierPreviews()).toHaveLength(1));
+  await previewAnswered();
 }
 
 describe("CostingWorkbookImport, proposals", () => {
@@ -247,7 +256,7 @@ describe("CostingWorkbookImport, proposals", () => {
     })]));
     expect(sent.filter((call) => /profile|profil|ai-access/.test(call.url))).toEqual([]);
     await toggleAiSettings(user);
-    await user.selectOptions(screen.getByLabelText("Propositions"), "");
+    await user.selectOptions(await unlockedSource(), "");
     expect(screen.queryByLabelText("Modèle")).not.toBeInTheDocument();
   });
 
@@ -450,13 +459,12 @@ describe("CostingWorkbookImport, proposals", () => {
       expect(requests[0].signal?.aborted).toBe(true);
     }
     await act(async () => finish(await ok(answers.suggest(requests[0].body))));
-    expect(requests.map(({ body }) => (body.lines as unknown[]).length)).toEqual(outcome === "stop" ? [100] : [100, 1]);
+    await waitFor(() => expect(requests.map(({ body }) => (body.lines as unknown[]).length)).toEqual(outcome === "stop" ? [100] : [100, 1]));
     for (const { body } of requests) {
       expect(body).toMatchObject({ provider: "personal_api_key", model: "key-a", reasoning_effort: "low" });
     }
     await toggleAiSettings(user);
-    const refreshedSource = screen.getByLabelText("Propositions");
-    expect(refreshedSource).toBeEnabled();
+    const refreshedSource = await unlockedSource();
     await user.selectOptions(refreshedSource, "");
     expect(refreshedSource).toHaveValue("");
   });
@@ -483,6 +491,7 @@ describe("CostingWorkbookImport, proposals", () => {
     ], "Corrections");
     await user.upload(screen.getByLabelText("Fichier de corrections"), correction);
     await waitFor(() => expect(supplierPreviews()[1].body?.rows?.[1][7]).toBe("Autre référence"));
+    await previewAnswered();
     expect(screen.getByRole("button", { name: "Vérifier ces codes avec l’IA" })).toBeEnabled();
     expect(screen.queryByText(conclusion)).not.toBeInTheDocument();
   });
@@ -557,6 +566,7 @@ describe("CostingWorkbookImport, proposals", () => {
     answers.articles = () => ok({ ...articleReport(), new_articles: 1, already_in_catalogue: 1, proposed_articles: [{ row: 3, without_supply_type: true }] });
     await user.click(duplicates.getByRole("button", { name: "Ne pas créer TUBE-20 : c’est CAT-2" }));
     await waitFor(() => expect(previews()).toHaveLength(2));
+    await previewAnswered();
     expect(await screen.findByText("Des doublons signalés restent à examiner. Relancez la recherche après les corrections.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Doublons possibles" })).toHaveTextContent("Doublons possibles1 signalé");
 

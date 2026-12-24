@@ -153,6 +153,8 @@ it("launches the whole-tab analysis once confirmed, and sends ten requests or fe
   expect(screen.getByText("Jusqu’à 10 demandes successives.")).toBeVisible();
   await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" }), "Les tubes{Enter}");
   await waitFor(() => expect(requests).toHaveLength(10));
+  // The field takes no input until the last request is answered.
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" })).toBeEnabled());
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 
   requests.length = 0;

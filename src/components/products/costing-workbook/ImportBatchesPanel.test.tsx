@@ -246,8 +246,8 @@ describe("ImportBatchesPanel", () => {
     await user.click(more);
 
     const list = within(screen.getByRole("list", { name: "Imports récents" }));
+    await waitFor(() => expect(list.getAllByRole("listitem")).toHaveLength(4));
     const rows = list.getAllByRole("listitem");
-    expect(rows).toHaveLength(4);
     expect(rows[0]).toHaveTextContent("bible-chiffrage.xlsm");
     expect(rows[3]).toHaveTextContent("classeur-ancien.xlsx");
     expect(more).not.toBeInTheDocument();
