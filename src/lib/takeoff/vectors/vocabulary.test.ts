@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { classOfLayerName, mentionsNetwork, networkOfHead, networkOfLegendText, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
+import { classOfLayerName, layerHoldsNoPipe, mentionsNetwork, networkOfHead, networkOfLegendText, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // A pipe's label naming its network in full (vocabulary.ts networkOfLabelName). What could go wrong, written before the tests:
 // - only the start of the label is read: a second network, a sleeve, a core drilling or a pipe to remove becomes a pipe of
@@ -126,5 +126,25 @@ describe("the class of a layer, by the words left in its name (relecture 1699)",
     const names = ["EAUX USEES ET PLUVIALES", "EAU FROIDE ET CHAUDE", "EAU CHAUDE SANITAIRE BOUCLAGE", "EAU CHAUDE RETOUR", "EAUX USEES REFOULEMENT", "EAUX USEES GRAISSES",
       "CARTOUCHE EAU FROIDE", "CADRE EAU FROIDE", "EAU FROIDE TXT", "EAUX USEES A DEMOLIR"];
     expect(names.filter((name) => classOfLayerName(name) !== null)).toEqual([]);
+  });
+});
+
+// A layer whose name alone says it holds no pipe is not asked of a paid reader. What could go wrong: a pipe's layer is taken
+// for a wall's or a duct's because of one word, and its pipe is never proposed. When in doubt, the layer is asked.
+describe("the layers that hold no pipe by their name alone", () => {
+  const none = (names: readonly string[]) => names.filter((name) => !layerHoldsNoPipe(name));
+  it("are the title, the building, the structure, the electricity and the air ducts, in French and in English", () => {
+    expect(none(["BET_CARTOUCHE", "Logo client", "A-ANNO-TTLB", "TITRE", "A-DOOR", "plan-archi$0$A-GLAZ", "Portes et fenêtres", "MEUBLES", "A-FURN", "A-WALL", "fond|VOILES BA",
+      "Retouches archi", "COTES", "S-PORTEES", "Escalier", "A-FLOR-HRAL", "S-BEAM", "ELEC_CFO", "Luminaires", "E-LITE", "CLIM-Soufflage", "CLIM_REPRISE", "Gaines", "M-DUCT",
+      "CVC-CTA", "CVC_CAISSON VMC", "CVC-GAINE"])).toEqual([]);
+  });
+  it("are never one that can hold a pipe", () => {
+    expect(["0", "Calque1", "PLB-EM", "RESEAUX", "PLOMBERIE", "CVC", "CHAUFFAGE", "DEPART", "RETOUR", "L5", "REPRISE", "PLANCHER", "TOITURE", "Appareils", "AXES", "XREF", "FOND",
+      "EP - Gaine technique", "Gaine technique", "EU sous escalier", "ELEC-GAZ", "PLB_PORTE_TUYAUX", "CTA-DEPART", "CIRCUIT CTA", "CLIM_RETOUR_REPRISE", "Canalisations portées", "ECS$0$CONDENSATS CLIM",
+      // New work, or a plumber's « reprise », « rejet » and « gaine », are no air duct.
+      "PLB_NEUF", "PLB_PROJET_NEUF", "VRD_NEUF", "CLIM_NEUF", "PLB_REPRISE", "VRD_REJET", "PLB-GAINE", "Gaine palière", "Gaine montante", "Fourreaux gaines",
+      // A post, a wall or a grid beside a word of pipes, in French and in English.
+      "Poteau incendie", "SSI SPRINKLAGE", "EVAC_VOILE", "VIDANGE_MEUBLE", "Mur chauffant", "Plancher chauffant trame", "UNDERFLOOR HEATING GRID", "PIPEWORK_GRID", "DRAINAGE_FRAME", "COLD WATER WALL", "SVP_DUCT"]
+      .filter(layerHoldsNoPipe)).toEqual([]);
   });
 });

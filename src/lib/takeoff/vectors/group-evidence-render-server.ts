@@ -9,8 +9,8 @@ import { PDF_DRAWING_WARNINGS } from "@/lib/pdf/page-render-server";
 import { GROUP_EVIDENCE_IMAGES, type EvidenceImagePlan, type GroupImagePlan } from "@/lib/takeoff/vectors/group-evidence-images";
 
 // The images of the v2 group questions (TI-704), drawn once per page: one
-// Node child process opens the PDF and analyses the page once (its operator
-// list and the box of each operator, PDF.js `recordOperations`, while it
+// Node child process opens the PDF and analyses the page once (indexOperators:
+// its operator list, kept light, and the box of what each draws, while it
 // draws the whole page for panel D), then draws only the windows asked
 // (`operationsFilter`: the operators outside a window are skipped) and the
 // panels of group-evidence-images.ts, one JPEG per group and per legend
@@ -23,6 +23,11 @@ import { GROUP_EVIDENCE_IMAGES, type EvidenceImagePlan, type GroupImagePlan } fr
 //   the PDF, so that it analyses the page while the caller computes the
 //   evidence; `draw` then sends the plan; `cancel` ends a session whose plan
 //   never comes.
+// - PDF.js can place the operators itself (`recordOperations`), but copies its
+//   whole table for every thousand of them that arrive: a very heavy sheet took
+//   eight times longer with it, and more memory than the process has.
+// - A group's own boxes say how large its windows A and C are (160 and 800 pt
+//   for the questions asked pen by pen, less on a small sheet's card).
 // - Every panel is drawn as measured: A and C are windows at their own scale
 //   and origin, D the page's one drawing. The model is sensitive to them: C cut
 //   from a page drawing (shifted under a pixel) changed Decisions' margins on
@@ -183,43 +188,131 @@ async function run() {
   let page = await pdf.getPage(header.page);
   const size = page.getViewport({ scale: 1 });
   const P = LAYOUT.panelPx, C = LAYOUT.captionPx, inner = P - C;
-  const detailScale = inner / LAYOUT.detailPt, contextScale = inner / LAYOUT.contextPt;
   const pageScale = Math.min(P / size.width, inner / size.height);
-  // The page drawn whole for panel D, recording each operator's box: the page's one analysis.
+  // The operators of the page, read once each as it is drawn whole: kept lighter, and what each draws placed on the page. PDF.js
+  // can place them (recordOperations), but copies its whole table for every thousand operators that arrive, and a file may have millions.
+  const indexOperators = () => {
+    const OPS = pdfjs.OPS;
+    const named = (...names) => new Set(names.map((name) => OPS[name]));
+    // They set what a restore gives back, and draw nothing.
+    const settings = named("setLineWidth", "setLineCap", "setLineJoin", "setMiterLimit", "setDash", "setRenderingIntent", "setFlatness", "setStrokeColorSpace", "setFillColorSpace",
+      "setStrokeColor", "setStrokeColorN", "setFillColor", "setFillColorN", "setStrokeGray", "setFillGray", "setStrokeRGBColor", "setFillRGBColor", "setStrokeCMYKColor", "setFillCMYKColor",
+      "setStrokeTransparent", "setFillTransparent", "dependency", "beginCompat", "endCompat", "markPoint", "markPointProps");
+    const unitImages = named("paintImageXObject", "paintImageMaskXObject", "paintInlineImageXObject", "paintSolidColorImageMask");
+    // What is drawn, in the order of the operators: a stroke, or all that stands between a save and its restore.
+    let count = 0, first = new Uint32Array(4096), end = new Uint32Array(4096), boxes = new Float32Array(4 * 4096);
+    const larger = (old) => { const next = new old.constructor(2 * old.length); next.set(old); return next; };
+    const place = (operator) => {
+      if (count === first.length) { first = larger(first); end = larger(end); boxes = larger(boxes); }
+      first[count] = operator;
+      return count++;
+    };
+    const everywhere = () => ({ x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity }), nowhere = () => ({ x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+    // A box that is no number stays one, and is never outside of anything.
+    const widen = (into, box) => { into.x0 = Math.min(into.x0, box.x0); into.y0 = Math.min(into.y0, box.y0); into.x1 = Math.max(into.x1, box.x1); into.y1 = Math.max(into.y1, box.y1); };
+    const close = (at, operator, box) => { end[at] = operator + 1; boxes.set([box.x0, box.y0, box.x1, box.y1], 4 * at); };
+    const times = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+      m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+    let state = { matrix: page.getViewport({ scale: 1 }).transform, line: 1, miter: 10 }, clipping = false, marked = 0, lost = false;
+    const open = [];
+    const drawn = (box) => { if (open.length > 0) widen(open[open.length - 1].box, box); };
+    const boxOf = (x0, y0, x1, y1, line) => {
+      const m = state.matrix, box = nowhere(), around = line / 2 * Math.max(1, state.miter) * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
+      for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) {
+        const px = m[0] * x + m[2] * y + m[4], py = m[1] * x + m[3] * y + m[5];
+        widen(box, { x0: px - around, y0: py - around, x1: px + around, y1: py + around });
+      }
+      return box;
+    };
+    // A CAD file sets its pen again before every stroke: the same operands are kept once. Its strokes each come with two buffers
+    // of their own: they are packed into larger ones, with their exact values.
+    const operands = new Map();
+    let block = new Float32Array(0), offset = 0;
+    const store = (values) => { const start = offset; block.set(values, start); offset += values.length; return block.subarray(start, offset); };
+    const lighten = (list, operator, kind, args) => {
+      if (kind === OPS.constructPath) {
+        const commands = args[1]?.[0], bounds = args[2];
+        if (commands instanceof Float32Array && commands.length <= 64 && bounds instanceof Float32Array && bounds.length === 4 && commands.buffer !== bounds.buffer) {
+          if (offset + commands.length + 4 > block.length) { block = new Float32Array(32 * 1024); offset = 0; }
+          args[1][0] = store(commands);
+          args[2] = store(bounds);
+        }
+      } else if (settings.has(kind) && args.length <= 2 && args.every((value) => typeof value !== "object" || (Array.isArray(value) && value.length <= 8))) {
+        const key = kind + " " + args.join(" "), kept = operands.get(key);
+        if (kept) list.argsArray[operator] = kept;
+        else if (operands.size < 10_000) operands.set(key, args);
+      }
+    };
+    // PDF.js would keep every stroke's path for the next drawing: a window draws a few of them.
+    const noPaths = { get: () => undefined, set: () => undefined };
+    let next = 0;
+    const read = (operator, list) => {
+      // PDF.js asks again for an operator that waited for a font or an image.
+      if (operator < next) return true;
+      next = operator + 1;
+      if (operator === 0) list.pathCache = noPaths;
+      const kind = list.fnArray[operator], args = list.argsArray[operator];
+      if (args) lighten(list, operator, kind, args);
+      if (lost) return true;
+      if (kind === OPS.save || kind === OPS.paintFormXObjectBegin || kind === OPS.beginGroup) {
+        // A mask is no drawing of its own: what follows it is hidden by it, wherever it is.
+        open.push({ at: kind === OPS.beginGroup && args?.[0]?.smask ? null : place(operator), box: nowhere(), state, marked });
+        const matrix = kind === OPS.paintFormXObjectBegin ? args?.[0] : null;
+        state = { ...state, ...(matrix ? { matrix: times(state.matrix, matrix) } : {}) };
+      } else if (kind === OPS.restore || kind === OPS.paintFormXObjectEnd || kind === OPS.endGroup) {
+        const group = open.pop();
+        if (group) {
+          // Marked content that goes over its limits says what is shown after it.
+          if (group.marked !== marked) group.box = everywhere();
+          if (group.at !== null) close(group.at, operator, group.box);
+          drawn(group.box);
+          state = group.state;
+        }
+        clipping = false;
+      } else if (kind === OPS.transform) state = { ...state, matrix: times(state.matrix, args) };
+      else if (kind === OPS.setLineWidth) state = { ...state, line: Math.abs(args[0]) };
+      else if (kind === OPS.setMiterLimit) state = { ...state, miter: args[0] };
+      else if (kind === OPS.setGState) {
+        for (const [name, value] of args[0]) if (name === "LW") state = { ...state, line: Math.abs(value) }; else if (name === "ML") state = { ...state, miter: value };
+      } else if (kind === OPS.clip || kind === OPS.eoClip) clipping = true;
+      else if (kind === OPS.beginMarkedContent || kind === OPS.beginMarkedContentProps) marked++;
+      else if (kind === OPS.endMarkedContent) marked--;
+      // A path that clips says where the next ones are seen: it is never left out.
+      else if (kind === OPS.constructPath && clipping) clipping = false;
+      else if ((kind === OPS.constructPath && args[2]) || unitImages.has(kind)) {
+        const box = kind === OPS.constructPath ? boxOf(...args[2], state.line) : boxOf(0, 0, 1, 1, 0);
+        close(place(operator), operator, box);
+        drawn(box);
+      } else if (kind === OPS.beginAnnotation) {
+        // From here on the page's own state is reset: nothing more is left out, nor what is still open (it has no end).
+        lost = true;
+      } else if (!settings.has(kind)) drawn(everywhere());
+      return true;
+    };
+    // The operators a window can do without: none of theirs meets it.
+    const outside = (window) => {
+      let at = 0, until = 0;
+      return (operator) => {
+        if (operator < until) return false;
+        while (at < count && first[at] < operator) at++;
+        if (at === count || first[at] !== operator || end[at] === 0) return true;
+        if (!(boxes[4 * at] > window.x1 || boxes[4 * at + 1] > window.y1 || boxes[4 * at + 2] < window.x0 || boxes[4 * at + 3] < window.y0)) return true;
+        until = end[at];
+        return false;
+      };
+    };
+    return { read, outside };
+  };
+  // The page drawn whole for panel D, its operators read on the way: the page's one analysis.
   const drawWhole = async (scale, annotationMode) => {
     const canvas = graphics.createCanvas(Math.max(1, Math.ceil(size.width * scale)), Math.max(1, Math.ceil(size.height * scale)));
     const context = white(canvas);
     seen = { dropped: 0, failed: false, done: false, task: null };
-    // PDF.js keeps the operands for every painted path so the later windows can replay them. A CAD
-    // page can have a million short paths, each with a separate buffer for its commands and its bounds.
-    // Pack their original float32 values into 128 KiB blocks as they arrive, preserving each operation.
-    let block = new Float32Array(0), offset = 0;
-    const store = (values) => {
-      const start = offset;
-      block.set(values, start);
-      offset += values.length;
-      return block.subarray(start, offset);
-    };
-    const packPath = (index, operators) => {
-      if (operators.fnArray[index] !== pdfjs.OPS.constructPath) return true;
-      const args = operators.argsArray[index];
-      const commands = args[1]?.[0], bounds = args[2];
-      if (commands instanceof Float32Array && commands.length <= 64 && bounds instanceof Float32Array && bounds.length === 4
-          && commands.buffer !== bounds.buffer) {
-        if (offset + commands.length + bounds.length > block.length) {
-          block = new Float32Array(32 * 1024);
-          offset = 0;
-        }
-        args[1][0] = store(commands);
-        args[2] = store(bounds);
-      }
-      return true;
-    };
-    seen.task = page.render({ canvas, canvasContext: context, viewport: page.getViewport({ scale }), annotationMode,
-      recordOperations: true, operationsFilter: packPath });
+    const index = indexOperators();
+    seen.task = page.render({ canvas, canvasContext: context, viewport: page.getViewport({ scale }), annotationMode, operationsFilter: index.read });
     try { await seen.task.promise; } catch (error) { if (!seen.failed) throw error; }
     seen.done = true;
-    const result = { canvas, dropped: seen.dropped, failed: seen.failed };
+    const result = { canvas, dropped: seen.dropped, failed: seen.failed, outside: index.outside };
     seen = null;
     return result;
   };
@@ -236,7 +329,6 @@ async function run() {
   }
   if (first.failed) { send({ issue: "render_failed" }); return; }
   const pageCanvas = first.canvas;
-  const boxes = page.recordedBBoxes;
   send({ page_ms: Date.now() - started, dropped: first.dropped, annotations_omitted: annotationMode === pdfjs.AnnotationMode.DISABLE });
   const plan = await planReady;
   if (!plan) { await task.destroy().catch(() => {}); return; }
@@ -244,9 +336,9 @@ async function run() {
   const drawWindow = async (window, scale, width, height) => {
     const canvas = graphics.createCanvas(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));
     const context = white(canvas);
-    const x0 = window.x0 / size.width, y0 = window.y0 / size.height, x1 = window.x1 / size.width, y1 = window.y1 / size.height;
-    const operationsFilter = boxes ? (index) => !boxes.isEmpty(index) && boxes.minX(index) <= x1 && boxes.maxX(index) >= x0
-      && boxes.minY(index) <= y1 && boxes.maxY(index) >= y0 : undefined;
+    // The thinnest line is a pixel wide, its corners a few more.
+    const around = 8 / scale;
+    const operationsFilter = first.outside({ x0: window.x0 - around, y0: window.y0 - around, x1: window.x1 + around, y1: window.y1 + around });
     seen = { dropped: 0, failed: false, done: false, task: null };
     seen.task = page.render({ canvas, canvasContext: context, viewport: page.getViewport({ scale, offsetX: -window.x0 * scale, offsetY: -window.y0 * scale }),
       annotationMode, operationsFilter });
@@ -330,11 +422,13 @@ async function run() {
     const begun = Date.now();
     const sheetCanvas = graphics.createCanvas(2 * P, 2 * P);
     const sheet = white(sheetCanvas);
+    const sideOf = (box) => Math.round(100 * (box.y1 - box.y0)) / 100, detailPt = sideOf(group.detail), contextPt = sideOf(group.context);
+    const detailScale = inner / detailPt, contextScale = inner / contextPt;
     // A: the real plan over the pipe-scale window, its width the panel's at that scale, centred on the group's focus.
     const detailWidth = P / detailScale;
-    const dx0 = group.detail.x0 + (LAYOUT.detailPt - detailWidth) / 2, dy0 = group.detail.y0;
+    const dx0 = group.detail.x0 + (detailPt - detailWidth) / 2, dy0 = group.detail.y0;
     const real = await keptWindow({ x0: dx0, y0: dy0, x1: dx0 + detailWidth, y1: group.detail.y1 }, detailScale, P, inner);
-    panel(sheet, 0, 0, "A " + group.alias + " : plan réel, tronçon (" + LAYOUT.detailPt + " pt)", (context) => context.drawImage(real, 0, C));
+    panel(sheet, 0, 0, "A " + group.alias + " : plan réel, tronçon (" + detailPt + " pt)", (context) => context.drawImage(real, 0, C));
     panel(sheet, P, 0, "B " + group.alias + " : même vue, groupe dans sa couleur", (context) => {
       context.drawImage(real, 0, C);
       fade(context, LAYOUT.fade.detail);
@@ -342,20 +436,20 @@ async function run() {
     });
     // C: the surroundings, a window at their own scale.
     const contextWidth = P / contextScale;
-    const cx0 = group.context.x0 + (LAYOUT.contextPt - contextWidth) / 2, cy0 = group.context.y0;
+    const cx0 = group.context.x0 + (contextPt - contextWidth) / 2, cy0 = group.context.y0;
     const around = await keptWindow({ x0: cx0, y0: cy0, x1: cx0 + contextWidth, y1: group.context.y1 }, contextScale, P, inner);
-    panel(sheet, 0, P, "C " + group.alias + " : environs (" + LAYOUT.contextPt + " pt), groupe en couleur", (context) => {
+    panel(sheet, 0, P, "C " + group.alias + " : environs (" + contextPt + " pt), groupe en couleur", (context) => {
       context.drawImage(around, 0, C);
       fade(context, LAYOUT.fade.context);
       strokeGroup(context, group.paths, cx0, cy0, contextScale, LAYOUT.minLineWidthPx.context, false);
-      frame(context, (dx0 - cx0) * contextScale, C + (dy0 - cy0) * contextScale, detailWidth * contextScale, LAYOUT.detailPt * contextScale);
+      frame(context, (dx0 - cx0) * contextScale, C + (dy0 - cy0) * contextScale, detailWidth * contextScale, detailPt * contextScale);
     });
     // D: the whole page, its drawing at its own scale.
     panel(sheet, P, P, "D " + group.alias + " : page entière, groupe en couleur", (context) => {
       context.drawImage(pageCanvas, 0, C);
       fade(context, LAYOUT.fade.page);
       strokeGroup(context, group.paths, 0, 0, pageScale, LAYOUT.minLineWidthPx.page, false);
-      frame(context, group.context.x0 * pageScale, C + group.context.y0 * pageScale, LAYOUT.contextPt * pageScale, LAYOUT.contextPt * pageScale);
+      frame(context, group.context.x0 * pageScale, C + group.context.y0 * pageScale, contextPt * pageScale, contextPt * pageScale);
     });
     const image = encode(sheetCanvas, LAYOUT.jpegQualities);
     send(image ? { group: index, image, render_ms: Date.now() - begun } : { group: index, issue: "too_large", render_ms: Date.now() - begun });

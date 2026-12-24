@@ -160,6 +160,39 @@ export function nonNetworkLayerKind(name: string): "frame" | "architecture" | nu
   return null;
 }
 
+/** What else names a layer without any pipe, on its own: title, openings, furniture, walls, structure and its spans, dimensions, electricity, air ducts. */
+const NO_PIPE_LAYER_TOKENS = new Set(["TITRE", "TITRES", "TITLE", "TTLB", "LOGO", "LOGOS", "FOLIO", "FOLIOS",
+  "VITRAGE", "VITRAGES", "HUISSERIE", "HUISSERIES", "GLAZ", "GLAZING", "MEUBLE", "MEUBLES", "AGENCEMENT", "FURN", "VOILE", "VOILES", "DOUBLAGE", "DOUBLAGES",
+  "PORTEE", "PORTEES", "SPAN", "SPANS", "POTEAU", "POTEAUX", "POUTRE", "POUTRES", "COLS", "BEAM", "BEAMS", "ESCALIER", "ESCALIERS", "STAIR", "STAIRS", "STRS", "HRAL",
+  "TRAME", "TRAMES", "GRID", "GRIDS", "DIMS",
+  "ELEC", "ELECTRICITE", "ELECTRIQUE", "ELECTRIQUES", "ELECTRICAL", "CFO", "CFA", "LUMINAIRE", "LUMINAIRES", "ECLAIRAGE", "LIGHTING", "LITE", "SSI", "VDI",
+  "GAINE", "GAINES", "DUCT", "DUCTS", "SOUFFLAGE", "DESENFUMAGE", "DIFFUSEUR", "DIFFUSEURS"]);
+/** An air unit's box; a word beside it may be the water circuit that feeds it (« CIRCUIT CTA »). */
+const AIR_UNIT_TOKENS = new Set(["CTA", "UTA", "AHU", "CAISSON", "CAISSONS"]);
+/** The trades that hold pipes and other works alike: they say nothing of the layer. */
+const TRADE_TOKENS = new Set(["CVC", "CVP", "PLB", "PLO", "VRD", "HVAC", "CLI", "CLIM", "CLIMATISATION"]);
+/** Those whose « reprise » or « rejet » is of air, and those where it may be a pipe's. */
+const AIR_SIDE_TOKENS = new Set(["CLI", "CLIM", "CLIMATISATION", "HVAC"]), PLUMBING_TOKENS = new Set(["PLB", "PLO", "CVP", "VRD"]);
+/** What speaks of a pipe beside a wall, a post or a duct, in French or in English, and is no word of PIPE_WORDS; and the shafts, where pipes run too. */
+const MAY_HOLD_PIPE = /\b(?:DEPARTS?|CHAUFFANTE?S?|INCENDIE|SPRINKL\w*|EVACS?|VIDANGES?|SURVERSES?|TROP PLEIN|ARROSAGE|NOURRICES?|FOURREAUX?|MONTEES?|GAINES? (?:TECH\w*|PALIERES?|MONTANTES?|DE SERVICE)|PIPEWORK|PIPING|HEATING|WATER|DRAIN\w*|WASTE|RISERS?|STACKS?|SVP)\b/;
+
+/**
+ * Whether a layer's own name (ownLayer) is enough to say that no pipe is drawn on it, as French and English offices write
+ * it: a pen of such a layer is not worth asking a paid reader about (sheet-look). A word that can speak of a pipe or of a
+ * shaft keeps the layer asked, and « neuf » says nothing: it is said of a pipe to lay as of fresh air. It classes nothing:
+ * the member is asked as before.
+ */
+export function layerHoldsNoPipe(name: string): boolean {
+  const own = ownLayer(name), words = layerSegments(own), named = classOfLayerName(own);
+  const mayHoldPipe = (word: string) => !TRADE_TOKENS.has(word) && AIR_NETWORK_TOKENS[word] === undefined && !NO_PIPE_LAYER_TOKENS.has(word) && ofPipe(word);
+  if (MAY_HOLD_PIPE.test(own) || networksNamedAnywhere(own).length > 0 || words.some(mayHoldPipe) || (named !== null && Object.hasOwn(PIPE_NETWORKS, named))) return false;
+  // A plumber's « gaine » is a shaft or a sleeve as often as a duct.
+  if (words.some((word) => PLUMBING_TOKENS.has(word)) && words.some((word) => /^(?:GAINE|DUCT)S?$/.test(word))) return false;
+  const air = words.some((word) => AIR_TRADE_WORDS.has(word) || AIR_SIDE_TOKENS.has(word));
+  return nonNetworkLayerKind(own) !== null || (named !== null && named !== "fond") || words.some((word) => NO_PIPE_LAYER_TOKENS.has(word) || (air && word !== "NEUF" && AIR_LAYER_WORDS[word] !== undefined))
+    || (words.some((word) => AIR_UNIT_TOKENS.has(word)) && words.every((word) => AIR_UNIT_TOKENS.has(word) || TRADE_TOKENS.has(word) || AIR_TRADE_WORDS.has(word) || /^\d+$/.test(word)));
+}
+
 // Air-duct codes of a French ventilation legend (TI-704): fresh, supply, return, rejected and extract air, smoke
 // extraction and its make-up air, mechanical ventilation (AIR_NETWORK_TOKENS). None is a network code (NETWORK_TOKENS),
 // and none a plumbing code: « EA » (softened water), « AE » or « AT » are left out, as the English forms are.

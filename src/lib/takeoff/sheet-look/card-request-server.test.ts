@@ -11,6 +11,7 @@ import { createClaudeKeyAccess, type ClaudePart } from "@/lib/ai/access/claude-a
 import { boundClaudeRequest, CLAUDE_IMAGE, CLAUDE_PRICES, claudeImageTokens } from "@/lib/ai/access/claude-pricing";
 import { renderSheetPdf } from "@/lib/takeoff/bench/fictional-plans/sheet";
 import { PIPE_NETWORK_CODES } from "@/lib/takeoff/trade-keys";
+import { undecidedGroups } from "@/lib/takeoff/vectors/classify";
 import { extractVectorPage, type VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { prepareVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { across, penId, PIPE, sheet, WALLS, written, type Drawn } from "@/lib/takeoff/vectors/review-questions.test-utils";
@@ -19,11 +20,14 @@ import { SHEET_CARD } from "./reader";
 
 // The request of a sheet's card, on fictional sheets. Ways to pay too much, to mislead or to say too much:
 // - a pen asked again after a member answered it, a short one asked before a long one, or more than the limit;
-// - a pen asked, or a network taken for it, that the reader will not propose whatever is answered;
+// - a pen asked, or a network taken for it, that the reader will not propose whatever is answered, or whose layer says it is no pipe;
 // - a picture Claude would reduce or refuse, a price below what is sent, a picture under another pen's name;
 // - a request sent without what the sheet shows (a background that could not be drawn, a PDF that cannot be read);
 // - a sentence printed on the plan read as an order; a text the sheet does not print, a layer's list or a file's name sent;
-// - a pen's printed name lost, its legend left out, or a member's answer told as if the sheet said it.
+// - a pen's printed name lost, its legend left out, or a member's answer told as if the sheet said it;
+// - a bit of plan enlarged as a legend, a legend cut, or told with the samples of the column beside, the name of the pipe beside told as the pen's, a guess of the rules told as a fact;
+// - a pen shown where it says nothing: in its title block, far from the text that names it, too small on a small sheet;
+// - one line drawn in ten tints, shown ten times, or two networks in two tints, of which one picture shows only the first.
 
 const colour = (index: number) => `#${(0x20 + index * 5).toString(16)}00c0`;
 /** Pens of their own colour, the first the longest. */
@@ -52,6 +56,16 @@ describe("what is asked", () => {
     expect(card.pens).toHaveLength(SHEET_CARD.maxPens);
     expect(card.pens.at(-1)).toMatchObject({ alias: "G40", id: penId(colour(39)) });
     expect(card.leftOut).toBe(3);
+  });
+
+  it("asks nothing of a layer that holds no pipe by its name, and leaves it to the member as before", () => {
+    const door: Drawn = { color: "#c000c0", layer: "A-DOOR", lines: across(1, 600) }, duct: Drawn = { color: "#c040c0", layer: "CLIM-Soufflage", lines: across(1, 700) };
+    const card = planned(sheet([door, duct, { color: "#00c0c0", layer: "TRACE-01", lines: across(1, 500, 300) }]));
+    expect(facts(card.parts).stylos.map(({ groupe, calque }) => [groupe, calque])).toEqual([["G01", "TRACE-01"]]);
+    expect(card.leftOut).toBe(0);
+    const doors = prepareVectorPage(sheet([door, duct]), {});
+    expect(planCard(doors, new Set())).toBe("nothing");
+    expect(undecidedGroups(doors.model, doors.reading.groups)).toHaveLength(2);
   });
 
   it("asks nothing of a sheet without an open pen, nor of a scan", () => {
@@ -98,13 +112,124 @@ describe("what is asked", () => {
       expect(texts(card.parts).slice(1, 1 + count)).toEqual(places);
     });
 
-  it("enlarges the legends of the pens asked, not the first ones of the sheet", () => {
-    const legend = (title: string, y: number, rows: string[]) => ({ drawn: rows.map((color, row): Drawn => ({ color, lines: [[900, y + 14 * row, 930, y + 14 * row]] })),
-      texts: [written(`LEGENDE ${title}`, 900, y - 14), ...rows.map((_, row) => written(`${title} ${row + 1}`, 940, y + 3 + 14 * row))] });
-    const legends = [legend("COURANTS INVENTES", 60, ["#ff8000", "#804000"]), legend("LUMIERES INVENTEES", 260, ["#408080", "#6060c0"]), legend("TUBES INVENTES", 460, [colour(0), colour(1)])];
-    const { parts } = planned(sheet([...pens(2), ...legends.flatMap(({ drawn }) => drawn)], legends.flatMap(({ texts: lines }) => lines)));
-    expect(texts(parts).filter((text) => text.startsWith("Légende"))).toEqual(["Légende b1, agrandie.", "Légende b3, agrandie."]);
-    expect(facts(parts).stylos[0].lignes_de_legende_de_meme_couleur).toEqual([{ ligne: "b3r1", textes: ["TUBES INVENTES 1"], exacte: true }]);
+  /** A column of names, each beside its sample. */
+  const legend = (title: string, x: number, y: number, rows: Array<[name: string, color: string]>) => ({
+    drawn: rows.map(([, color], row): Drawn => ({ color, lines: [[x, y + 14 * row, x + 30, y + 14 * row]] })),
+    texts: [written(`LEGENDE ${title}`, x, y - 14), ...rows.map(([name], row) => written(name, x + 40, y + 3 + 14 * row))],
+  });
+  const legendOf = (drawn: Drawn[], ...legends: Array<ReturnType<typeof legend>>) => planned(sheet([...drawn, ...legends.flatMap(({ drawn: own }) => own)], legends.flatMap(({ texts: lines }) => lines)));
+  const names = (parts: CardPlan["parts"]) => texts(parts).filter((text) => text.startsWith("Légende"));
+
+  it("enlarges the legends that name networks, those of the pens asked first, and no other", () => {
+    const lights = legend("LUMIERES", 900, 60, [["Lampe inventée", "#408080"], ["Prise inventée", "#6060c0"]]), pipes = legend("TUBES", 900, 160, [["Réseau inventé A", colour(0)], ["Réseau inventé B", "#c0c000"]]);
+    const other = [legend("EAUX", 900, 260, [["Eau froide", "#0000ff"], ["Eaux usées", "#00ff00"], ["Eaux vannes", "#804000"]]), legend("GAZ", 900, 360, [["Gaz", "#ffff00"], ["Réseau de gaz enterré", "#c08000"]])];
+    const { parts, evidence } = legendOf(pens(2), lights, pipes, ...other), { feuille, stylos } = facts(parts);
+    // Each with its number: the lamps' is told, and stays small.
+    const block = (text: string) => (feuille.legende as Array<{ ligne: string; textes: string[] }>).find(({ textes }) => textes.includes(text))!.ligne.split("r")[0];
+    expect(names(parts)).toEqual([block("Eau froide"), block("Réseau inventé A")].sort().map((number) => `Légende ${number}, agrandie.`));
+    expect(block("Lampe inventée")).toMatch(/^b/);
+    expect(stylos[0].lignes_de_legende_de_meme_couleur).toEqual([{ ligne: `${block("Réseau inventé A")}r1`, textes: ["Réseau inventé A"], exacte: true }]);
+    expect(evidence.legends).toHaveLength(2);
+    expect(names(legendOf(pens(2), lights).parts)).toEqual([]);
+  });
+
+  it("does not take for a legend two lines of the plan that say the same beside a stroke", () => {
+    const twice = [600, 614].map((y): Drawn => ({ color: "#0000ff", lines: [[500, y - 3, 530, y - 3]] }));
+    const { parts } = planned(sheet([...pens(1), ...twice], [written("passage des réseaux", 540, 600), written("passage des réseaux", 540, 614)]));
+    expect([names(parts), facts(parts).feuille.legende]).toEqual([[], []]);
+  });
+
+  it("reads a legend whose samples carry their code, and enlarges it whole: title, codes, names and what follows", () => {
+    const rows: Array<[string, string, string]> = [["EF", "Réseau eau froide inventé", "#0000ff"], ["ECS", "Réseau eau chaude sanitaire inventé", "#ff0000"], ["EU", "Réseau eaux usées inventé", "#00c000"], ["EV", "Réseau eaux vannes inventé", "#804000"],
+      ["ISO", "Isolant inventé", colour(0)]];
+    const at = (row: number) => 100 + 16 * row;
+    const { parts, evidence: { legends: [picture] } } = planned(sheet([...pens(1), ...rows.map(([, , color], row): Drawn => ({ color, lines: [[850, at(row), 870, at(row)], [890, at(row), 910, at(row)]] }))],
+      [{ ...written("LEGENDE", 860, 80), height: 12 }, ...rows.flatMap(([code, name], row) => [{ ...written(code, 872, at(row) + 2), height: 5 }, written(name, 940, at(row) + 4)])]));
+    expect(names(parts)).toEqual(["Légende b1, agrandie."]);
+    expect(facts(parts).feuille.legende).toMatchObject(rows.map(([code, name, color], row) => ({ ligne: `b1r${row + 1}`, textes: [code, name], echantillons: [{ couleur: color }] })));
+    const longest = Math.max(...rows.map(([, name]) => 940 + 4.4 * name.length));
+    expect(picture.box.x0).toBeLessThan(850);
+    expect(picture.box.y0).toBeLessThan(80 - 12);
+    expect([picture.box.x1 > longest, picture.box.x1 < longest + 40, picture.box.y1 > at(4) + 4]).toEqual([true, true, true]);
+    // The pen is the insulation: its row says so.
+    expect(facts(parts).stylos[0].lignes_de_legende_de_meme_couleur).toMatchObject([{ textes: ["ISO", "Isolant inventé"] }]);
+  });
+
+  /** What the facts say of each colour of a legend. */
+  const told = (parts: CardPlan["parts"]) => (facts(parts).feuille.legende as Array<{ textes: string[]; echantillons: Array<{ couleur: string }> }>).map(({ textes, echantillons }) => [...textes, ...echantillons.map(({ couleur }) => couleur)]);
+
+  it("keeps in a legend the networks that come after its ducts, and leaves out a note that names one", () => {
+    const rows: Array<[string, string]> = [["Réseau eau froide", "#0000ff"], ["Réseau eau chaude", "#ff0000"], ["Réseau eaux usées", "#00c000"], ["Gaine de soufflage", "#ff80ff"], ["Gaine de reprise", "#80ff00"],
+      ["Bouche inventée", "#408080"], ["Grille inventée", "#6060c0"], ["Réseau inventé A", colour(0)], ["Réseau inventé B", colour(1)]];
+    const { drawn, texts: lines } = legend("", 850, 80, rows), note = Array.from({ length: 12 }, (_, row) => written(row === 11 ? "Les réseaux sont inventés" : `Note inventée ${row}`, 890, 83 + 14 * (rows.length + row)));
+    const { parts, evidence } = planned(sheet([...pens(2), ...drawn], [...lines, ...note]));
+    expect(told(parts)).toEqual(rows);
+    expect(names(parts)).toEqual(["Légende b1, agrandie."]);
+    const [{ box }] = evidence.legends, last = 80 + 14 * (rows.length - 1);
+    expect([box.y1 > last + 4, box.y1 < last + 28]).toEqual([true, true]);
+    expect(facts(parts).stylos.slice(0, 2).map(({ lignes_de_legende_de_meme_couleur: same }) => (same as Array<{ textes: string[] }>).flatMap(({ textes }) => textes))).toEqual([["Réseau inventé A"], ["Réseau inventé B"]]);
+  });
+
+  it.each([["left", -40], ["right", 130]])("gives each column of a legend its own samples, drawn on the %s of the names", (_, beside) => {
+    const columns = [["UN", "DEUX", "TROIS", "QUATRE"], ["CINQ", "SIX", "SEPT", "HUIT"], ["NEUF", "DIX", "ONZE", "DOUZE"]].map((column, at) => column.map((name, row) => ({ name: `Réseau ${name}`, color: colour(4 * at + row), x: 500 + 200 * at, y: 80 + 16 * row })));
+    const { parts, evidence } = planned(sheet([...pens(12), ...columns.flat().map(({ color, x, y }): Drawn => ({ color, lines: [[x + beside, y, x + beside + 30, y]] }))],
+      [written("LEGENDE", 500, 60), ...columns.flat().map(({ name, x, y }) => written(name, x, y + 3))]));
+    expect(told(parts)).toEqual(columns.flat().map(({ name, color }) => [name, color]));
+    expect(evidence.legends.every(({ box }) => columns.some(([{ x }]) => box.x0 < x + Math.min(0, beside) && box.x1 > x + Math.max(0, beside + 30)))).toBe(true);
+  });
+
+  /** The pen's close view and the points it holds. */
+  const viewOf = (extraction: VectorPageExtraction, pen = 0) => {
+    const { detail, context } = planned(extraction).evidence.groups[pen];
+    return { side: detail.y1 - detail.y0, around: context.y1 - context.y0, holds: (x: number, y: number) => x > detail.x0 && x < detail.x1 && y > detail.y0 && y < detail.y1 };
+  };
+  const [pen] = pens(1);
+
+  it("looks closer on a small sheet, whose texts are small, and no farther than before on a large one", () => {
+    const large = { ...sheet([pen]), width: 3370, height: 2384 };
+    expect([viewOf(sheet([pen])), viewOf(large)]).toMatchObject([{ side: 80, around: 400 }, { side: 160, around: 800 }]);
+  });
+
+  it("looks at a pen where a text names it: in its colour, or tied to it by a leader", () => {
+    const drawn = [{ color: pen.color, lines: [[100, 300, 800, 300], [100, 306, 800, 306], [900, 600, 960, 600]] as const }], text = written("VP", 920, 598);
+    expect(viewOf(sheet(drawn)).holds(930, 600)).toBe(false);
+    expect(viewOf(sheet(drawn, [{ ...text, color: pen.color }])).holds(930, 600)).toBe(true);
+    const leader: Drawn = { color: "#000000", lines: [[925, 580, 930, 600]] };
+    // Beside the long line stands the name of another one.
+    const beside = [written("EU", 400, 298), written("QX-A DN 50", 910, 578)];
+    const [without, tied] = [[], [leader]].map((line) => viewOf(sheet([...drawn, ...line], beside)));
+    expect([without.holds(930, 600), tied.holds(930, 600), tied.holds(930, 570)]).toEqual([false, true, true]);
+  });
+
+  it("never loses the pen for its name: when both do not fit, it shows the pen", () => {
+    for (let gap = 20; gap <= 90; gap += 5) for (let x = 300; x < 350; x += 5) {
+      const { holds } = viewOf(sheet([{ color: pen.color, lines: [[x, 300, x, 400]] }], [{ ...written("VP", x + gap, 350), color: pen.color }]));
+      expect([gap, x, Array.from({ length: 100 }, (_, step) => holds(x, 300 + step)).some(Boolean)]).toEqual([gap, x, true]);
+    }
+  });
+
+  it("looks at a pen on the plan rather than in its title block, and at its coloured strokes rather than at its black ones", () => {
+    const layer = "TRACE-01", block = (color: string): Drawn => ({ color, layer, lines: across(12, 700).map(([, y0, , y1]) => [900, y0, 1150, y1] as const) });
+    const mark: Drawn = { color: pen.color, layer, lines: [[300, 305, 360, 305]] };
+    expect(viewOf(sheet([block(pen.color), mark, { color: "#0000ff", layer: "PLB_EF", lines: [[100, 300, 800, 300]] }])).holds(330, 305)).toBe(true);
+    expect(viewOf(sheet([block("#000000"), mark])).holds(330, 305)).toBe(true);
+    expect(viewOf(sheet([block(pen.color), mark])).holds(330, 305)).toBe(false);
+  });
+
+  it("shows together the pens one line drew in several tints, and asks each", () => {
+    // Blue, then the same half hidden by grey and by white; another blue, and the same blue in another width.
+    const tints = ["#3030c0", "#4848b8", "#5050d8"].map((color, index): Drawn => ({ color, lines: across(1, 100 + 6 * index, 900 - 10 * index) }));
+    const card = planned(sheet([...tints, { color: "#3078c0", lines: across(1, 118, 600) }, { color: "#3030c0", width: 2, lines: across(1, 124, 500) }]));
+    expect(card.pens.map(({ alias }) => alias)).toEqual(["G01", "G02", "G03", "G04", "G05"]);
+    expect(texts(card.parts).filter((text) => text.startsWith("Stylo"))).toEqual(["Stylos G01, G02, G03, ensemble.", "Stylo G04.", "Stylo G05."]);
+    expect(card.evidence.groups.map(({ alias, paths }) => [alias, paths.map(({ color }) => color)])).toEqual([["G01 G02 G03", ["#3030c0", "#4848b8", "#5050d8"]], ["G04", ["#3078c0"]], ["G05", ["#3030c0"]]]);
+    expect(facts(card.parts).stylos).toHaveLength(5);
+  });
+
+  it("gives its own picture to a tint the first one's close view does not show: it may be another network", () => {
+    const { parts, evidence } = planned(sheet([{ color: "#ff0000", lines: across(1, 120, 700) }, { color: "#c00000", lines: across(1, 700, 500) }]));
+    expect(texts(parts).filter((text) => text.startsWith("Stylo"))).toEqual(["Stylo G01.", "Stylo G02."]);
+    expect(evidence.groups.map(({ detail }) => [detail.y0 < 120 && detail.y1 > 120, detail.y0 < 700 && detail.y1 > 700])).toEqual([[true, false], [false, true]]);
   });
 });
 
@@ -134,11 +259,28 @@ describe("what leaves", () => {
       ...legend.map(({ color, y }): Drawn => ({ color, lines: [[900, y, 930, y]] }))],
     [written("LEGENDE", 900, 46), ...legend.map(({ name, y }) => written(name, 940, y + 3)), written("QX-A DN 50", 160, 560), written("QX-A DN 65", 500, 560)]);
     const { feuille, stylos: [pen] } = facts(planned(drawn).parts);
-    expect(feuille).toMatchObject({ legende: legend.map(({ name }, row) => ({ ligne: `b1r${row + 1}`, textes: [name] })), codes_du_plan: [{ code: "QX-A", libelles: 2 }], couleurs_deja_classees: { "#0000ff": "EF" } });
+    expect(feuille).toMatchObject({ legende: legend.map(({ name }, row) => ({ ligne: `b1r${row + 1}`, textes: [name] })), codes_du_plan: [{ code: "QX-A", textes: 2 }] });
     expect(pen).toMatchObject({ libelles_relies_par_rappel: [{ text: "QX-A DN 50", count: 1 }], textes_proches: [{ text: "QX-A DN 50" }, { text: "QX-A DN 65" }], lignes_de_legende_de_meme_couleur: [{ textes: ["NOM UN"] }] });
     const { parts } = planned({ ...drawn, layers: [...drawn.layers, { id: "9R", name: "NOTES", visible: false }] });
     expect(JSON.stringify(facts(parts))).not.toMatch(/QX|NOM|LEGENDE|NOTES/);
     expect(facts(parts).stylos[0]).toMatchObject({ groupe: "G01", couleurs: expect.anything() });
+  });
+
+  it("tells the codes the sheet writes with or without a size, numbered ones together, in their colour", () => {
+    const labels: Array<[string, string?]> = [["EP01"], ["EP02 Ø100"], ["EP-Ø125"], ["UNI", "#c000c0"], ["UNI", "#c000c0"], ["BUREAU"], ["BUREAU"], ["Ø125"], ["Ø125"], ["JD", "#808080"], ["JD", "#808080"]];
+    const page = sheet(pens(1), labels.map(([text, color], index) => ({ ...written(text, 100 + 90 * index, 300), ...(color && { color }) })));
+    expect(facts(planned(page).parts).feuille.codes_du_plan).toEqual([{ code: "EP", textes: 3 }, { code: "UNI", textes: 2, couleurs: ["#c000c0"] }]);
+  });
+
+  it("tells of a pen neither the rules' guesses, nor what is written in another network's colour, nor a legend's near colour", () => {
+    const water: Drawn = { color: "#0000ff", layer: "PLB_EF", lines: [[60, 603, 960, 603]] };
+    const samples = [["#8080ff", "TUBE CLAIR"], ["#00c0c0", "TUBE VERT"]].map(([color, name], row) => ({ color, name, y: 60 + 14 * row }));
+    const page = sheet([{ color: "#6060ff", layer: "TRACE-01", lines: across(1, 600) }, water, ...samples.map(({ color, y }): Drawn => ({ color, lines: [[900, y, 930, y]] }))],
+      [{ ...written("EF DN 20", 300, 597), color: "#0000ff" }, written("QX-A DN 50", 500, 597), written("LEGENDE", 900, 46), ...samples.map(({ name, y }) => written(name, 940, y + 3))]);
+    const { feuille, stylos: [told] } = facts(planned(page).parts);
+    expect(told).toMatchObject({ calque: "TRACE-01", textes_proches: [{ text: "QX-A DN 50" }], lignes_de_legende_de_meme_couleur: [] });
+    expect(JSON.stringify({ feuille, told })).not.toMatch(/indices_des_regles|couleurs_deja_classees|bande_le_long/);
+    expect(feuille.legende).toHaveLength(2);
   });
 
   it("tells nothing of a member's answer: the facts are those of the sheet, and no label of that pen goes to the next one", () => {
@@ -156,6 +298,10 @@ describe("what leaves", () => {
     expect(card.leftOut).toBeGreaterThan(0);
     expect(card.pens.length + card.leftOut).toBe(SHEET_CARD.maxPens);
     expect(facts(card.parts).stylos.map(({ groupe }) => groupe)).toEqual(card.pens.map(({ alias }) => alias));
+  });
+
+  it("asks nothing rather than sending the pictures of a sheet without any pen", () => {
+    expect(plan(sheet([{ color: "#c000c0", layer: `TRACE ${"x".repeat(61_000)}`, lines: across(1, 600) }]))).toBe("nothing");
   });
 
   it("cuts an endless legend before the pens: its picture says the rest", () => {

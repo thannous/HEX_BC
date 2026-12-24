@@ -24,5 +24,5 @@ it("gives the shape as the provider takes it: closed objects, nothing it refuses
 
 it("changes its version with its words", () => {
   const words = createHash("sha256").update(CARD_BRIEF).update(JSON.stringify(CARD_ANSWER_SCHEMA)).digest("hex").slice(0, 16);
-  expect([SHEET_CARD.promptVersion, words]).toEqual(["card-1", "231ce3e6a4a5029d"]);
+  expect([SHEET_CARD.promptVersion, words]).toEqual(["card-2", "7ecfc1ac876570bd"]);
 });

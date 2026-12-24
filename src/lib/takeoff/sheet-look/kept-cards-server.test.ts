@@ -19,7 +19,7 @@ const bytes = new TextEncoder().encode("%PDF fictif").buffer as ArrayBuffer;
 const source = { originalPdfSources: [{ document: { kind: "plan_file" as const, plan_file_id: PLAN }, fileName: "plan-fictif.pdf", bytes, pages: [1, 2] }] };
 const row = (n: number, network: string, over: Record<string, unknown> = {}) => ({ id: id(100 + n), tenant_id: TENANT, project_id: PROJECT, kind: "card", state: "done", plan_file_id: PLAN, page: 1,
   plan_content_sha256: sha256Hex(new Uint8Array(bytes)), finished_at: `2026-12-24T10:0${n}:00.5+00:00`,
-  result: { schema_version: 1, pens: [{ id: n % 2 ? BLUE : RED, network }], counts: { asked: 2, named: 1, held: 0, unsure: 1 } }, ...over });
+  result: { schema_version: 1, pens: [{ id: n % 2 ? BLUE : RED, network }], nothing_to_count: [], counts: { asked: 2, named: 1, held: 0, nothing_to_count: 0, unsure: 1 } }, ...over });
 
 let logged: ReturnType<typeof vi.spyOn>;
 beforeEach(() => { logged = vi.spyOn(console, "error").mockImplementation(() => {}); });
