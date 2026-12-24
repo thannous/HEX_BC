@@ -253,7 +253,7 @@ export async function runOwnedPlanDispatch(ui: WorkerUi, owner: WorkerOwner, pro
     ...(options.fromDevelopmentScreen ? { NODE_ENV: "development" } : {}),
     ...(options.releaseFile ? { ARMY_TAKEOFF_HOLD_RELEASE_FILE: options.releaseFile } : {}),
     ...(options.mailCollector ? {
-      E2E_TAKEOFF_MAIL_COLLECTOR_ORIGIN: options.mailCollector,
+      E2E_TAKEOFF_MAIL_COLLECTOR_ORIGIN: options.mailCollector, MERGEONE_NOTICE_EMAILS: "1",
       RESEND_BASE_URL: options.mailCollector, RESEND_API_KEY: "LOCAL_ONLY_INVALID_RESEND_SENTINEL",
       EMAIL_FROM: "ARMY Métré <metre@fixture.invalid>", EMAIL_DELIVERY_MODE: "redirect",
       EMAIL_REDIRECT_TO: "collecteur@fixture.invalid", MERGEONE_TAKEOFF_EMAIL_ORIGIN: ui.app.baseUrl!,

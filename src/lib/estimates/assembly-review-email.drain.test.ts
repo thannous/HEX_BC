@@ -35,6 +35,7 @@ function database(rows: ReturnType<typeof row>[], queued = rows.length) {
 
 describe("the sweep's turn for the ouvrages that wait for a validation", () => {
   beforeEach(() => {
+    vi.stubEnv("MERGEONE_NOTICE_EMAILS", "1");
     vi.stubEnv("EMAIL_DELIVERY_MODE", "live");
     vi.stubEnv("EMAIL_FROM", "Ouvrages <no-reply@example.test>");
     vi.stubEnv("RESEND_API_KEY", "fictional-key");
@@ -106,6 +107,29 @@ describe("the sweep's turn for the ouvrages that wait for a validation", () => {
     expect(settled.map((entry) => entry.p_state)).toEqual(["failed", "sent", "failed", "failed"]);
     expect(error.mock.calls).toEqual(["PROVIDER_REJECTED", "IDEMPOTENCY_WINDOW_EXPIRED", "IDEMPOTENCY_WINDOW_EXPIRED"]
       .map((code) => ["assembly_review.email.given_up", { code }]));
+  });
+
+  it.each([undefined, "", "0"])("queues nothing and reports nothing while the notices are off (%s)", async (setting) => {
+    vi.stubEnv("MERGEONE_NOTICE_EMAILS", setting);
+    vi.stubEnv("RESEND_API_KEY", "");
+    library(true);
+    database([row(1)]);
+
+    expect(await drainAssemblyReviewEmails()).toEqual({ ...HEALTHY, queued: 0, claimed: 0 });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(from).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("closes without a send or an alert what was queued before a long pause, and sends today's e-mail", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const before = new Date(Date.now() - 60 * 24 * 3_600_000).toISOString();
+    const settled = database([{ ...row(1), created_at: before }, row(2)]);
+
+    expect(await drainAssemblyReviewEmails()).toEqual({ ...HEALTHY, queued: 2, claimed: 2 });
+    expect(send.mock.calls.map(([message]) => message.to)).toEqual(["validatrice-2@example.test"]);
+    expect(settled.map((entry) => [entry.p_state, entry.p_code])).toEqual([["failed", "NOTICE_STALE"], ["sent", undefined]]);
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("leaves the rest of the queue to the next sweep once its time is spent", async () => {
