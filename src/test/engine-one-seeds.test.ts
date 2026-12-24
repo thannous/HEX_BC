@@ -20,8 +20,6 @@ const KEPT: Record<string, number> = {
 };
 /** Seeds to move to engine 3, or to delete with the engine 1 behaviour they prove. This list only gets shorter. */
 const TO_MOVE: Record<string, number> = {
-  // It waits for the fix of an engine 3 defect: applying a suggested price is refused.
-  "e2e/army/takeoff/takeoff-dpgf-review.e2e.ts": 1,
   // What they prove is engine 1 itself: its totals, its limits, its guards.
   "e2e/army/extended/connected-support.ts": 1,
   "e2e/army/extended/settings-connected.e2e.ts": 3,

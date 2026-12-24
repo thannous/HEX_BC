@@ -68,6 +68,13 @@ afterEach(() => {
   vi.mocked(readWorkbookCompanionSheets).mockReset();
 });
 
+/** Creates what the latest comparison proposes: the button is disabled until that comparison is answered. */
+async function createOuvrage(user: ReturnType<typeof userEvent.setup>) {
+  const create = await screen.findByRole("button", { name: "Créer 1 ouvrage" });
+  await waitFor(() => expect(create).toBeEnabled());
+  await user.click(create);
+}
+
 describe("WorkbookKitsPanel", () => {
   it("shows nothing for a workbook without kits (1)", async () => {
     vi.mocked(readWorkbookCompanionSheets).mockResolvedValue({ sheets: new Map([["Kits", KITS]]), date1904: false });
@@ -85,7 +92,7 @@ describe("WorkbookKitsPanel", () => {
     await screen.findByText("1 ouvrage à créer, 2 lignes");
     await user.selectOptions(screen.getByRole("combobox", { name: "Rôle de main-d’œuvre pour MON" }), SOUDEUR);
     await waitFor(() => expect(requests).toHaveLength(2));
-    await user.click(await screen.findByRole("button", { name: "Créer 1 ouvrage" }));
+    await createOuvrage(user);
     await screen.findByText("1 ouvrage créé dans la bibliothèque, en brouillon : validez-le avant de le placer dans un devis.");
 
     expect(requests.map((request) => request.source_name)).toEqual(["bible-fictive.xlsm", "bible-fictive.xlsm", "bible-fictive.xlsm"]);
@@ -115,7 +122,7 @@ describe("WorkbookKitsPanel", () => {
     await waitFor(() => expect(requests).toHaveLength(2));
     expect(requests[1]).toMatchObject({ confirm: false, labor_roles: [{ labor_type: "MON", labor_role_id: SOUDEUR }] });
 
-    await user.click(await screen.findByRole("button", { name: "Créer 1 ouvrage" }));
+    await createOuvrage(user);
 
     expect(await screen.findByText("1 ouvrage créé dans la bibliothèque, en brouillon : validez-le avant de le placer dans un devis.")).toBeInTheDocument();
     expect(requests.at(-1)).toMatchObject({

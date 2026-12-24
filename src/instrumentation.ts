@@ -39,7 +39,7 @@ export const onRequestError: Instrumentation.onRequestError = async (
     error,
     source: "instrumentation.onRequestError",
     context: {
-      path: request.path,
+      // Never request.path: it holds the search terms, and the token of the customer portal.
       method: request.method,
       routerKind: context.routerKind,
       routePath: context.routePath,

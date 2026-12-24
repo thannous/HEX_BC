@@ -63,7 +63,7 @@ export async function PATCH(
     .eq("purchase_order_id", id));
 
   if (fetchError) {
-    return NextResponse.json({ error: fetchError.message }, { status: 400 });
+    return NextResponse.json({ error: "Impossible de lire les devis de la commande. Réessayez." }, { status: 400 });
   }
 
   const existing = existingDevis ?? [];
@@ -101,7 +101,7 @@ export async function PATCH(
   );
 
   if (reorderError) {
-    return NextResponse.json({ error: reorderError.message }, { status: 400 });
+    return NextResponse.json({ error: "Impossible de changer l’ordre des devis. Réessayez." }, { status: 400 });
   }
 
   if ((updatedCount ?? 0) !== orderedIds.length) {

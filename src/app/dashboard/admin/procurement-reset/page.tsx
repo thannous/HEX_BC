@@ -83,7 +83,7 @@ async function countTenantRows(
     .eq("tenant_id", tenantId);
 
   if (error) {
-    throw new Error(error.message);
+    throw new Error("Impossible de compter les données d’achat.", { cause: error });
   }
 
   return count ?? 0;
@@ -100,7 +100,7 @@ async function countTenantOrderDocuments(tenantId: string) {
     .eq("purchase_orders.tenant_id", tenantId);
 
   if (error) {
-    throw new Error(error.message);
+    throw new Error("Impossible de compter les documents d’achat.", { cause: error });
   }
 
   return count ?? 0;
@@ -149,10 +149,10 @@ async function loadPreviewRows(tenantId: string) {
   ]);
 
   if (ordersResult.error) {
-    throw new Error(ordersResult.error.message);
+    throw new Error("Impossible de lire les commandes.", { cause: ordersResult.error });
   }
   if (suppliersResult.error) {
-    throw new Error(suppliersResult.error.message);
+    throw new Error("Impossible de lire les fournisseurs.", { cause: suppliersResult.error });
   }
 
   return {
@@ -201,7 +201,7 @@ async function resetTenantProcurementData(tenantId: string) {
   });
 
   if (error) {
-    throw new Error(error.message);
+    throw new Error("Le nettoyage des achats a échoué.", { cause: error });
   }
 
   return parseProcurementResetResult(data);

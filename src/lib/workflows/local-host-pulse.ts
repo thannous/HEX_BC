@@ -58,7 +58,8 @@ export function startLocalHostPulse(client: ServiceRoleClient): LocalHostPulse {
       answer.catch(() => {});
       const { data, error } = await Promise.race([answer, new Promise<never>((_, reject) => {
         deadline = setTimeout(() => {
-          controller.abort();
+          // Named: without a reason, the database that does not answer would read as a caller who left, and go unreported.
+          controller.abort(new DOMException("The pulse ran out of time", "TimeoutError"));
           reject(new Error("takeoff.local_host_pulse.deadline"));
         }, PULSE_DEADLINE_MS);
         deadline.unref?.();

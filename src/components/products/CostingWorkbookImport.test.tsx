@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CostingWorkbookImportReport } from "@/lib/catalogue/costing-workbook-contract";
 
 import { CostingWorkbookImport } from "./CostingWorkbookImport";
+import { previewAnswered } from "./costing-workbook/preview-answered.test-utils";
 
 /**
  * Failure modes, written before the code (TI-690, lot 1: the office imports its costing workbook into
@@ -460,6 +461,7 @@ describe("CostingWorkbookImport", () => {
 
     await user.click(screen.getByRole("button", { name: "Tout réintégrer" }));
     await vi.waitFor(() => expect(sentBodies().at(-1)).toEqual({ rows, confirm: false, layout: "costing" }));
+    await previewAnswered();
 
     // The office now leaves that same row out itself, by its reliability at zero.
     await user.type(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" }), "Fiabilité à zéro");
@@ -468,6 +470,7 @@ describe("CostingWorkbookImport", () => {
     await user.click(selection.getByRole("checkbox"));
     await user.click(selection.getByRole("button", { name: "Écarter 1 ligne de l’import" }));
     await vi.waitFor(() => expect(sentBodies().at(-1)).toEqual({ rows: [rows[0], rows[1], rows[2], [], rows[4]], confirm: false, layout: "costing" }));
+    await previewAnswered();
     expect(within(importPage()).getByText("1 ligne écartée de l’import")).toBeInTheDocument();
     expect(within(importPage()).queryByText(sentence)).not.toBeInTheDocument();
 

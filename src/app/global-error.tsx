@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
-import { reportError } from "@/lib/observability/error-reporter";
+import { useScreenErrorReport } from "@/lib/observability/screen-errors";
 
 export default function GlobalError({
   error,
@@ -14,13 +12,7 @@ export default function GlobalError({
   reset?: () => void;
   retry?: () => void;
 }) {
-  useEffect(() => {
-    reportError({
-      error,
-      source: "app.global-error",
-      context: error.digest ? { digest: error.digest } : undefined,
-    });
-  }, [error]);
+  useScreenErrorReport(error, "app.global-error");
 
   const retryAction = retry ?? reset;
 

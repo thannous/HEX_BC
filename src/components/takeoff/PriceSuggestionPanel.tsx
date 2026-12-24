@@ -22,6 +22,8 @@ import {
   reviewTakeoffPriceSuggestion,
   isTakeoffApiError,
 } from "@/lib/takeoff/client";
+import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
+import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import type {
   TakeoffPriceSuggestionAction,
   TakeoffPriceSuggestionConfidenceLabel,
@@ -127,6 +129,9 @@ function isNoSourceAvailableError(error: unknown): boolean {
     error.message === "Aucune source exploitable pour proposer un prix sur cette ligne."
   );
 }
+
+// The panel cannot be closed while it holds the draft: a lock request that never answers must not close the person in.
+const LOCK_TIMEOUT_MS = 15_000;
 
 function isUncertainPriceWrite(error: unknown): boolean {
   return !isTakeoffApiError(error) || error.status >= 500 || error.status === 408;
@@ -367,14 +372,17 @@ function PriceSuggestionPanelContent({
     };
   }, [open]);
 
+  const isSubmitting = state.kind === "submitting";
   // Escape, overlay click and the close buttons all go through the Sheet.
   const handleClose = useCallback(() => {
+    // The draft is held while the price is written: an editor opened meanwhile would lose the lock this panel gives back.
+    if (isSubmitting) return;
     if (reviewCompletedRef.current) {
       reviewCompletedRef.current = false;
       onReviewComplete();
     }
     onOpenChange(false);
-  }, [onOpenChange, onReviewComplete]);
+  }, [isSubmitting, onOpenChange, onReviewComplete]);
 
   // Every write is tied to this visit and admits only one in-flight action.
   const handleRecalculate = useCallback(async () => {
@@ -422,8 +430,22 @@ function PriceSuggestionPanelContent({
     const isCurrent = () => generationRef.current === generation && operationRef.current === operation;
     setState({ kind: "submitting", suggestion, action: selectedAction });
     setSubmitError(null);
+    let releaseLock = false;
+    let acquisition: number | undefined;
 
     try {
+      if (selectedAction.startsWith("apply_")) {
+        // The price goes into the draft, which only the page that holds it may write.
+        const lock = await ensureTakeoffApplyDraftLock(versionId, { timeoutMs: LOCK_TIMEOUT_MS });
+        acquisition = lock.acquisition;
+        releaseLock = lock.shouldRelease || (lock.acquireAttempted === true && !lock.lockedByOther);
+        if (!lock.acquired) {
+          if (!isCurrent()) return;
+          setState({ kind: "ready", suggestion });
+          setSubmitError(lock.errorMessage ?? "Le brouillon ne vous est pas réservé.");
+          return;
+        }
+      }
       const response = await reviewTakeoffPriceSuggestion(jobId, suggestion.suggestion_id, {
         version_id: versionId, action: selectedAction, review_note: reviewNote.trim(),
       }, estimateItemId);
@@ -441,6 +463,8 @@ function PriceSuggestionPanelContent({
         setSubmitError(message);
       }
     } finally {
+      // The panel does not wait for the release. An editor opened meanwhile (Back) has taken the lock over, and keeps it.
+      if (releaseLock) void releaseEstimateDraftLock(versionId, { acquisition }).catch(() => false);
       if (operationRef.current === operation) operationRef.current = null;
     }
   }, [selectedAction, reviewNote, state, jobId, versionId, estimateItemId]);
@@ -493,7 +517,6 @@ function PriceSuggestionPanelContent({
       : null;
 
   const isReviewed = state.kind === "reviewed";
-  const isSubmitting = state.kind === "submitting";
   const isRecalculating = state.kind === "recalculating";
   const isReadBlocked = state.kind === "read-required" || state.kind === "recovering";
   const canSubmit =
@@ -519,6 +542,7 @@ function PriceSuggestionPanelContent({
             label="Fermer le panneau (Échap)"
             icon={<XIcon aria-hidden="true" />}
             onClick={handleClose}
+            disabled={isSubmitting}
           />
         </div>
 

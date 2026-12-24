@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { jsonApiError } from "@/lib/http/api-response";
+import { idParamsSchema } from "@/lib/http/request";
 import { DEVIS_LINK_SECONDS } from "@/lib/purchase-orders/devis-links-server";
 import { toDevisResponseItem } from "@/lib/purchase-orders/devis-response";
 import { readWritablePurchaseOrder } from "@/lib/purchase-orders/writable-order-server";
@@ -45,6 +46,10 @@ export async function PATCH(
       { error: "Les bons de commande annules n'acceptent plus de devis." },
       { status: 403 }
     );
+  }
+
+  if (!idParamsSchema.safeParse({ id: devisId }).success) {
+    return NextResponse.json({ error: "Devis introuvable." }, { status: 404 });
   }
 
   const { data: updated, error: updateError } = await supabase
@@ -95,6 +100,10 @@ export async function DELETE(
       { error: "Les bons de commande annules n'acceptent plus de devis." },
       { status: 403 }
     );
+  }
+
+  if (!idParamsSchema.safeParse({ id: devisId }).success) {
+    return NextResponse.json({ error: "Devis introuvable." }, { status: 404 });
   }
 
   const { data: devis, error: devisError } = await supabase
@@ -148,7 +157,7 @@ export async function DELETE(
     .eq("purchase_order_id", id);
 
   if (deleteError) {
-    return NextResponse.json({ error: deleteError.message }, { status: 400 });
+    return NextResponse.json({ error: "Impossible de supprimer le devis. Réessayez." }, { status: 400 });
   }
 
   return NextResponse.json({ success: true });

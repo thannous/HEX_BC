@@ -74,7 +74,7 @@ export async function GET(
     .order("position", { ascending: true });
 
   if (devisError) {
-    return NextResponse.json({ error: devisError.message }, { status: 400 });
+    return NextResponse.json({ error: "Impossible de lire les devis de la commande. Réessayez." }, { status: 400 });
   }
 
   const devis = devisData ?? [];
@@ -187,7 +187,7 @@ export async function POST(
   if (insertError || !inserted) {
     await supabase.storage.from(DEVIS_BUCKET).remove([storagePath]);
     return NextResponse.json(
-      { error: insertError?.message ?? "Impossible d'enregistrer le devis." },
+      { error: "Impossible d'enregistrer le devis." },
       { status: 400 }
     );
   }
