@@ -1256,7 +1256,13 @@ export async function runLocalSupabaseCi(
       };
       if (!dependencies.delegatedDatabaseChecks) {
         checkpoint("run behavioral RLS matrix");
-        await dependencies.runRls(localEnvironment);
+        if (!status.databaseUrl) throw new Error("Local PostgreSQL status is missing for the RLS fixtures");
+        // Its estimates are on engine 1, which only the database owner can still insert.
+        await dependencies.runRls({
+          ...localEnvironment,
+          E2E_ARMY_LOCAL_DB_URL: status.databaseUrl,
+          E2E_ARMY_LOCAL_PSQL: dependencies.resolvePsql(),
+        });
         dependencies.log("Behavioral RLS matrix passed.");
       }
       if (!dependencies.runApplication) {

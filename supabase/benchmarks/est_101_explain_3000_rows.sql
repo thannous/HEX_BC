@@ -48,6 +48,7 @@ begin
 
   insert into public.estimate_versions (
     id,
+    calc_engine_version,
     project_id,
     tenant_id,
     version_number,
@@ -68,7 +69,7 @@ begin
     total_ttc_cents
   )
   values (
-    gen_random_uuid(),
+    gen_random_uuid(), 1,
     source_version.project_id,
     source_version.tenant_id,
     next_version_number,

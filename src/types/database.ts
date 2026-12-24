@@ -93,11 +93,7 @@ type NullableArguments = NullableArgumentSpec<{
   reserve_estimate_email_dispatch_with_session: "p_cc" | "p_draft_lock_session_id";
   fail_estimate_email_dispatch: "p_lease_token";
   reconcile_estimate_email_dispatch: "p_provider_id" | "p_note";
-  create_affaire_from_import_lines: "p_project_client" | "p_project_reference" | "p_version_title" | "p_section_title" | "p_lines";
   create_estimate_template_from_version: "p_description";
-  create_estimate_version_from_import_lines: "p_version_title" | "p_section_title";
-  instantiate_estimate_from_template: "p_version_title" | "p_date_devis" | "p_validite_jours";
-  instantiate_estimate_template_into_project: "p_version_title" | "p_date_devis" | "p_validite_jours";
   insert_estimate_template_with_receipt: "p_after_item_id";
   insert_estimate_assembly_with_receipt: "p_after_item_id";
   insert_estimate_assembly_into_version: "p_after_item_id";

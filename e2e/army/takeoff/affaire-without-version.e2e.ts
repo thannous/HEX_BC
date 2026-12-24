@@ -7,6 +7,7 @@ import { createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot } from 
 import { getPreparationPlanSourceVersion } from "@/lib/takeoff/preparation-sources";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import type { TakeoffJobDetailResponse, TakeoffJobListResponse } from "@/lib/takeoff/job-response-contracts";
+import { engine1VersionsSql } from "@/test/engine1-version-fixtures";
 
 import { apiRequest, armyTest, recordEvidence } from "../critical/fixtures";
 import { querySql } from "../local/calculation-gate-support";
@@ -51,11 +52,11 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
     { id: projectId, tenant_id: tenantId, user_id: userId, name: `${ui.army.runPrefix} sans devis` },
     { id: anotherProjectId, tenant_id: tenantId, user_id: userId, name: `${ui.army.runPrefix} autre affaire` },
   ])).error).toBeNull();
-  expect((await setup.from("estimate_versions").insert([
+  await querySql(engine1VersionsSql([
     { id: versionId, project_id: anotherProjectId, version_number: 1 },
     { id: carryOverVersionId, project_id: anotherProjectId, version_number: 2 },
     { id: unrelatedVersionId, project_id: anotherProjectId, version_number: 3 },
-  ])).error).toBeNull();
+  ]));
   expect((await setup.from("takeoff_jobs").insert({ id: legacyJobId, estimate_version_id: versionId,
     tenant_id: tenantId, created_by: userId, level: "B", status: "completed", source_file_name: "Plan ancien" })).error).toBeNull();
   expect((await setup.from("takeoff_version_links").insert({

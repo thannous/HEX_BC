@@ -55,14 +55,12 @@ select results_eq(
 
 select set_config('request.jwt.claim.sub', pg_temp.fx(1)::text, true);
 set local role authenticated;
-select set_config('test.legacy_copy', public.duplicate_estimate_version(pg_temp.fx(101), false)::text, true);
-select results_eq(
-  $$select version.calc_engine_version::integer, item.aid
-    from public.estimate_versions version join public.estimate_items item on item.version_id = version.id
-    where version.id = current_setting('test.legacy_copy')::uuid and item.item_type = 'line'$$,
-  $$values (1, 'V1-AID-LIGNE'::text)$$,
-  'duplicating a legacy draft keeps its engine and line identifier'
-);
+select throws_ok(
+  format('select public.duplicate_estimate_version(%L, %L)', pg_temp.fx(101), copy.as_variant),
+  '55000', 'ESTIMATE_ENGINE_READ_ONLY',
+  'a legacy draft cannot be duplicated (variant: ' || copy.as_variant || ')'
+)
+from (values (false), (true)) as copy(as_variant);
 select throws_ok(
   format('update public.estimate_versions set calc_engine_version = 3 where id = %L', pg_temp.fx(fixture.id)),
   '42501', 'ESTIMATE_CALC_ENGINE_VERSION_IMMUTABLE',

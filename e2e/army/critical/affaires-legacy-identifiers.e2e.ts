@@ -4,6 +4,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Browser } from "@e2e-dev/web";
 import { expect, type App } from "e2e";
 
+import { engine1VersionsSql } from "@/test/engine1-version-fixtures";
+
+import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { apiRequest, armyTest, recordEvidence, type ArmyState } from "./fixtures";
 import { withoutHydrationWait } from "./hydrated-navigation";
@@ -49,11 +52,9 @@ async function seedProjects(context: Context, army: ArmyState, ids: string[], la
     id, name, tenant_id: context.tenantId, user_id: context.userId,
   }))).select("id");
   if (created.error) throw new Error(`Owned project seed failed: ${created.error.code}`);
-  const versions = await context.admin.from("estimate_versions").insert(projects.map((project) => ({
-    id: project.versionId, project_id: project.id, tenant_id: context.tenantId,
-    version_number: 1, status: "draft", calc_engine_version: 1,
-  })));
-  if (versions.error) throw new Error(`Owned draft seed failed: ${versions.error.code}`);
+  await querySql(engine1VersionsSql(projects.map((project) => ({
+    id: project.versionId, project_id: project.id, tenant_id: context.tenantId, version_number: 1, status: "draft",
+  }))));
   army.ownedEstimates.push(...projects.map((project) => ({ projectId: project.id, versionId: project.versionId })));
   expect(created.data?.map((row) => row.id).sort()).toEqual([...ids].sort());
   await recordEvidence(army, `legacy-${label}-prerequisites`, { projects, tenantId: context.tenantId,

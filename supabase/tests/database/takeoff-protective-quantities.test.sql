@@ -135,7 +135,10 @@ from p680_success;
 create temporary table p680_duplicates(source_version uuid, copied_version uuid) on commit drop;
 grant select,insert on p680_duplicates to authenticated;
 set local role authenticated;
-insert into p680_duplicates select version_id,public.duplicate_estimate_version(version_id,false) from p680_success;
+insert into p680_duplicates select version_id,public.duplicate_estimate_version(version_id,false) from p680_success
+where case_name like '3-%';
+select throws_ok(format('select public.duplicate_estimate_version(%L,false)',version_id),'55000','ESTIMATE_ENGINE_READ_ONLY',
+  case_name||': an engine 1 estimate is no longer duplicated') from p680_success where case_name like '1-%';
 reset role;
 select is((select count(*) from public.takeoff_dpgf_review_decisions copied
     where copied.version_id=duplicate.copied_version and copied.takeoff_job_id=fixture.job_id),

@@ -25,6 +25,14 @@ export class EstimateEngineUnavailableError extends NamedRefusal {
   }
 }
 
+/** Refusal of the database: no version is created on engine 1 any more, a copy of one included. */
+export const ESTIMATE_ENGINE_READ_ONLY_CODE = "ESTIMATE_ENGINE_READ_ONLY";
+
+/** What replaces the copy: the lines of an engine 1 estimate can still be imported, section by section. */
+export const ESTIMATE_ENGINE_READ_ONLY_NEXT_STEP =
+  "créez un nouveau devis, puis reprenez les lignes de l’ancien avec « Importer depuis un autre devis ». "
+  + "Les prix seront recalculés avec les coefficients du nouveau devis.";
+
 export type EstimateEngineVersionErrorCode =
   | "ESTIMATE_CALC_ENGINE_MISSING"
   | "ESTIMATE_CALC_ENGINE_UNSUPPORTED";

@@ -59,7 +59,7 @@ create temporary table v3_engine_literal_whitelist (
 
 insert into v3_engine_literal_whitelist (function_name, reason)
 values
-  ('public.enforce_estimate_calc_engine_on_insert', 'contrats d''insertion : canonical_v3 et duplicate_source_v3 -> 3, legacy_v1 -> 1, refus des autres moteurs'),
+  ('public.enforce_estimate_calc_engine_on_insert', 'admission à l''insertion : moteur 3 par ses deux contrats, moteur 1 au seul postgres sans contrat, autres moteurs refusés'),
   ('public.persist_estimate_creation_atomic', 'création canonique (M4) : politique et moteur attendu du client fixés à 3'),
   ('public.list_approval_queue', 'marge v1 lue en margin_bp (texte = 1 conservé) ; v3 : marque nette d''un gel v3 frais, sinon NULL (M4)'),
   ('public.estimate_offer_client_items_match', 'appariement du contrat historique, réservé au moteur 1'),
@@ -98,7 +98,7 @@ values
   ('public.guard_estimate_project_snapshot_owner_change', 'gouvernance des instantanés du moteur 3 : garde security invoker, schéma private fermé à authenticated/service_role (M1)'),
   ('public.guard_labor_role_snapshot_owner_change', 'gouvernance des instantanés du moteur 3 : garde security invoker, schéma private fermé à authenticated/service_role (M1)'),
   ('public.open_estimate_review_cycle', 'gouvernance des instantanés du moteur 3 : security invoker, schéma private fermé à authenticated/service_role (M1)'),
-  ('public.duplicate_estimate_version_without_product_id', 'duplication (M4) : une v3 se duplique par le contrat duplicate_source_v3 sous contrat d''écrivain ; copies historiques conservées (P-15)'),
+  ('public.duplicate_estimate_version_without_product_id', 'duplication (M4) : une v3 se duplique par le contrat duplicate_source_v3 sous contrat d''écrivain ; tout autre moteur est refusé (ESTIMATE_ENGINE_READ_ONLY)'),
   ('public.freeze_estimate_v3_snapshot', 'gel v3 (M4) : refuse tout moteur autre que 3'),
   ('private.estimate_v3_canonical_input', 'entrées canoniques v3 (M4) : refuse tout moteur autre que 3'),
   ('private.derive_estimate_item_v3_columns', 'dérivation des heures et du taux d''une ligne v3 (M4) : sans effet hors moteur 3'),
@@ -272,29 +272,16 @@ select is(
 );
 
 select is(
-  pg_temp.v3_probe(
-    array[
-      $s$select set_config('miaouffrage.estimate_version_insert_contract', 'legacy_v1', true)$s$,
-      $s$insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version)
-         select 'a3210000-0000-4000-8000-000000000552', tenant_id, id, 52, 'draft', 3
-         from public.estimate_projects where id = 'a3210000-0000-4000-8000-000000000010'$s$
-    ],
-    $a$select calc_engine_version::text from public.estimate_versions where id = 'a3210000-0000-4000-8000-000000000552'$a$
-  ),
-  'ok:1',
-  'F-SQL-02 the legacy_v1 insertion contract always produces engine 1, even when 3 is requested'
-);
-
-select is(
   pg_temp.v3_probe(array[
-    $s$select set_config('miaouffrage.estimate_version_insert_contract', 'duplicate_source', true)$s$,
+    format('select set_config(%L, %L, true)', 'miaouffrage.estimate_version_insert_contract', retired.contract),
     $s$insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version)
-       select 'a3210000-0000-4000-8000-000000000553', tenant_id, id, 53, 'draft', 3
+       select 'a3210000-0000-4000-8000-000000000552', tenant_id, id, 52, 'draft', 3
        from public.estimate_projects where id = 'a3210000-0000-4000-8000-000000000010'$s$
   ]),
   '0A000 ESTIMATE_V3_WRITER_NOT_SUPPORTED',
-  'F-SQL-02 the duplicate_source insertion contract cannot produce engine 3'
-);
+  'F-SQL-02 the retired ' || retired.contract || ' insertion contract cannot produce engine 3'
+)
+from (values ('legacy_v1'), ('duplicate_source')) as retired(contract);
 
 select is(
   pg_temp.v3_probe(array[
@@ -1700,25 +1687,6 @@ select is(
        coalesce(nullif(current_setting('miaouffrage.estimate_v3_writer', true), ''), 'closed'))$a$),
   'ok:1|closed',
   'F-SQL-10 an AI structure draft enters a v3 under its writer contract, closed after the call (lot 3.2, entrée 2)'
-);
-
-select is(
-  pg_temp.v3_probe(array[
-    'set local role authenticated',
-    $s$select set_config('request.jwt.claim.sub', 'a3210000-0000-4000-8000-000000000001', true)$s$,
-    $s$select * from public.materialize_estimate_version_zero_draft(
-         'a3210000-0000-4000-8000-000000000408',
-         'a3210000-0000-4000-8000-000000000108',
-         'a3210000-0000-4000-8000-000000000001',
-         '[{"id":"a3210000-0000-4000-8000-000000000591","position":1,"title":"Lot version zéro"}]'::jsonb,
-         '[]'::jsonb,
-         '[]'::jsonb,
-         '[]'::jsonb,
-         now()
-       )$s$
-  ]),
-  '0A000 ESTIMATE_V3_WRITER_NOT_SUPPORTED',
-  'F-SQL-10 a version-zero draft cannot be materialized into a v3'
 );
 
 -- ---------------------------------------------------------------------------
