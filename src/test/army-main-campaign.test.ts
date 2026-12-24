@@ -57,8 +57,10 @@ describe("full and calc-v3 campaigns of main after a push", () => {
   ];
 
   // rls-matrix carries the pgTAP and RLS checks the Army jobs of a push to main delegate to it: its red runs alert too.
+  // So do the Quality Gate of a push, which runs the tests a pull request samples, and the production recovery sweep.
   it("covers exactly the workflows whose red result on main raises the alert", () => {
-    expect([...campaigns.map((campaign) => campaign.file), ".github/workflows/e2e-rls-matrix.yml"].sort())
+    expect([...campaigns.map((campaign) => campaign.file), ".github/workflows/e2e-rls-matrix.yml",
+      ".github/workflows/quality-gate.yml", ".github/workflows/recover-durable-fallback.yml"].sort())
       .toEqual(Object.values(ALERT_WORKFLOWS).map((workflow) => workflow.file).sort());
   });
 

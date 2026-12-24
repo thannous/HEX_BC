@@ -331,6 +331,8 @@ export type EstimateSettingsSummaryBarProps = {
    * v3 ; nul tant que l'aperçu est indisponible. Aucune marge historique (multiplicateur ×1) n'y figure.
    */
   v3Summary?: EstimateV3SummaryView | null;
+  /** Version v3 émise : `v3Summary` porte ses montants figés, nul s'ils sont illisibles. */
+  isFrozen?: boolean;
   /**
    * TI-539 : nombre de lignes dont la fourniture attendue n'a pas de coût. Un coût manquant n'est pas un
    * coût nul voulu : tant qu'il en reste, le total affiché est annoncé provisoire et incomplet.

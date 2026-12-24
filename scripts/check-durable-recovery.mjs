@@ -3,10 +3,15 @@
 const MAX_RESPONSE_BYTES = 256 * 1024;
 const MAX_TIMEOUT_MS = 280_000;
 
-class RecoveryCheckError extends Error {}
+class RecoveryCheckError extends Error {
+  constructor(reasons) {
+    super(reasons.join("; "));
+    this.reasons = reasons;
+  }
+}
 
-function reject(reason) {
-  throw new RecoveryCheckError(reason);
+function reject(...reasons) {
+  throw new RecoveryCheckError(reasons);
 }
 
 function readConfiguration() {
@@ -76,6 +81,31 @@ function isDrain(value, keys) {
     Array.isArray(value.errors) && value.errors.every((error) => typeof error === "string");
 }
 
+// The account each e-mail drain gives of its run. A deployment older than this check does not send it.
+function isEmailAccount(value) {
+  return (!("configurationMissing" in value) || typeof value.configurationMissing === "boolean") &&
+    (!("givenUp" in value) || (value.givenUp !== null && typeof value.givenUp === "object" && !Array.isArray(value.givenUp) &&
+      Object.entries(value.givenUp).every(([code, count]) =>
+        /^[A-Z_]{1,64}$/.test(code) && Number.isSafeInteger(count) && count > 0)));
+}
+
+// The steps outside the drains that failed. Absent from a deployment older than this check, which answered 500 instead.
+function isStepList(value) {
+  return Array.isArray(value) && value.length <= 20 &&
+    value.every((step) => typeof step === "string" && /^[a-z]+(?:-[a-z]+)*$/.test(step) && step.length <= 64);
+}
+
+const givenUpCount = (account) => Object.values(account?.givenUp ?? {}).reduce((total, count) => total + count, 0);
+
+// One reason per kind of e-mail, without a count: ci-night-alert tells each distinct reason once.
+function emailReasons(kind, account) {
+  const codes = Object.keys(account?.givenUp ?? {}).sort();
+  return [
+    ...(account?.configurationMissing ? [`email-configuration-missing ${kind}`] : []),
+    ...(codes.length > 0 ? [`email-given-up ${kind} ${codes.join(", ")}`] : []),
+  ];
+}
+
 function checkResult(body) {
   if (!hasCounters(body, ["recoveredUnknownTakeoffJobs", "dueCount", "dispatchedCount",
     "failedCount", "skippedCount", "deadCount"]) ||
@@ -85,10 +115,12 @@ function checkResult(body) {
     !isDrain(body.procurementStorageCleanup, ["claimed", "removed", "failed"]) ||
     !isDrain(body.emailOutbox, ["claimed", "sent", "failed", "dead"]) ||
     ("blocked" in body.emailOutbox && !hasCounters(body.emailOutbox, ["blocked"])) ||
+    !isEmailAccount(body.emailOutbox) ||
     ("takeoffCompletionEmail" in body && (!hasCounters(body.takeoffCompletionEmail, ["claimed"]) ||
-      typeof body.takeoffCompletionEmail.failed !== "boolean")) ||
+      typeof body.takeoffCompletionEmail.failed !== "boolean" || !isEmailAccount(body.takeoffCompletionEmail))) ||
     ("assemblyReviewEmail" in body && (!hasCounters(body.assemblyReviewEmail, ["queued", "claimed"]) ||
-      typeof body.assemblyReviewEmail.failed !== "boolean"))) {
+      typeof body.assemblyReviewEmail.failed !== "boolean" || !isEmailAccount(body.assemblyReviewEmail))) ||
+    ("failedSteps" in body && !isStepList(body.failedSteps))) {
     reject("invalid-response");
   }
   const storage = body.procurementStorageCleanup;
@@ -113,22 +145,33 @@ function checkResult(body) {
     emailBlocked: email.blocked ?? 0,
     emailSkipped: email.skipped,
     emailErrors: email.errors.length,
+    emailGivenUp: givenUpCount(email),
     takeoffEmailClaimed: body.takeoffCompletionEmail?.claimed ?? 0,
     takeoffEmailDrainFailed: body.takeoffCompletionEmail?.failed ?? false,
+    takeoffEmailGivenUp: givenUpCount(body.takeoffCompletionEmail),
     assemblyReviewEmailQueued: body.assemblyReviewEmail?.queued ?? 0,
     assemblyReviewEmailClaimed: body.assemblyReviewEmail?.claimed ?? 0,
     assemblyReviewEmailDrainFailed: body.assemblyReviewEmail?.failed ?? false,
+    assemblyReviewEmailGivenUp: givenUpCount(body.assemblyReviewEmail),
   })}`);
-  if (body.takeoffCompletionEmail?.failed) reject("takeoff-email-drain-unavailable");
-  if (body.assemblyReviewEmail?.failed) reject("assembly-review-email-drain-unavailable");
-  if ((email.blocked ?? 0) > 0) reject("email-actor-blocked");
-  if (body.deadCount > 0 || email.dead > 0) reject("retry-budget-exhausted");
+  // All of them: an e-mail given up is only known by this run, another failure must not hide it.
+  const reasons = [
+    ...emailReasons("estimate", email),
+    ...emailReasons("takeoff-completion", body.takeoffCompletionEmail),
+    ...emailReasons("assembly-review", body.assemblyReviewEmail),
+    ...(body.failedSteps ?? []).map((step) => `recovery-step-failed ${step}`),
+  ];
+  if (body.takeoffCompletionEmail?.failed) reasons.push("takeoff-email-drain-unavailable");
+  if (body.assemblyReviewEmail?.failed) reasons.push("assembly-review-email-drain-unavailable");
+  if ((email.blocked ?? 0) > 0) reasons.push("email-actor-blocked");
+  if (body.deadCount > 0 || email.dead > 0) reasons.push("retry-budget-exhausted");
   if (storage.skipped || storage.failed > storage.claimed ||
       (storage.errors.length > 0 && storage.failed === 0) ||
       email.failed > email.claimed || (email.errors.length > 0 && email.failed === 0) ||
       (email.skipped && (email.claimed > 0 || email.sent > 0 || email.failed > 0 || email.errors.length > 0))) {
-    reject("drain-unavailable");
+    reasons.push("drain-unavailable");
   }
+  if (reasons.length > 0) reject(...reasons);
   if (body.failedCount > 0 || storage.failed > 0 || email.failed > 0) {
     console.log("::warning::Recovery degraded: individual failures remain; inspect the queues. Retryability is not established by this response.");
   } else {
@@ -139,7 +182,8 @@ function checkResult(body) {
 try {
   checkResult(await requestRecovery(readConfiguration()));
 } catch (error) {
-  const reason = error instanceof RecoveryCheckError ? error.message : "check-failed";
-  console.error(`::error::Recovery failed: ${reason}`);
+  const reasons = error instanceof RecoveryCheckError ? error.reasons : ["check-failed"];
+  // scripts/tester-army/nightly-alert.ts reads these lines from the run's annotations.
+  for (const reason of reasons) console.error(`::error::Recovery failed: ${reason}`);
   process.exitCode = 1;
 }
