@@ -87,7 +87,10 @@ describe("WorkbookPurchasesPanel", () => {
       "/api/catalogue/workbook-import/supplier-prices", "/api/suppliers", "/api/catalogue/workbook-import/supplier-prices",
     ]));
 
-    await user.click(await screen.findByRole("button", { name: "Importer 1 prix" }));
+    // Disabled until the second comparison is answered.
+    const importPrices = await screen.findByRole("button", { name: "Importer 1 prix" });
+    await waitFor(() => expect(importPrices).toBeEnabled());
+    await user.click(importPrices);
 
     expect(await screen.findByText("1 prix fournisseur enregistré, avec sa date et son document.")).toBeInTheDocument();
     expect(requests.at(-1)?.body).toMatchObject({ confirm: true, preview_token: "a".repeat(64), source_name: "bible-fictive.xlsm" });
