@@ -1,6 +1,7 @@
 import type { ParsedImportRow } from "@/hooks/useFileParser";
 import {
   PRICE_BOOK_SOURCE_DESIGNATION,
+  PRICE_BOOK_SOURCE_REFERENCE,
   type PriceBookColumnMapping,
   type PriceBookProfile,
   type PriceBookValidationProgress,
@@ -110,6 +111,7 @@ export function applyAutomaticResolutions(input: {
       const currentProduct = String(nextRow.ID ?? "").trim();
       const replacementProduct = productReplacements.get(currentProduct);
       if (replacementProduct) {
+        if (!(PRICE_BOOK_SOURCE_REFERENCE in nextRow)) nextRow[PRICE_BOOK_SOURCE_REFERENCE] = nextRow.ID ?? "";
         nextRow.ID = replacementProduct;
       }
 
@@ -128,6 +130,7 @@ export function applyAutomaticResolutions(input: {
       const currentProductRef = String(nextRow[productRefSource] ?? "").trim();
       const replacementRef = productReplacements.get(currentProductRef);
       if (replacementRef) {
+        if (!(PRICE_BOOK_SOURCE_REFERENCE in nextRow)) nextRow[PRICE_BOOK_SOURCE_REFERENCE] = nextRow[productRefSource] ?? "";
         nextRow[productRefSource] = replacementRef;
       }
     }

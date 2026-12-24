@@ -9,6 +9,7 @@ import {
   type PriceBookColumnMapping,
   type PriceBookLookups,
 } from "@/lib/catalogue/csv-import";
+import { PRICE_CORRECTIONS_COLUMNS } from "@/lib/imports/price-corrections-header";
 
 const SUPPLIER_ID_1 = "11111111-1111-4111-8111-111111111111";
 const SUPPLIER_ID_2 = "22222222-2222-4222-8222-222222222222";
@@ -36,6 +37,20 @@ describe("price book csv import mapping suggestions", () => {
       product_id: "product_reference",
       unit_price: "unit_price",
     });
+  });
+
+  it("maps each column of the corrections file to its own field, and no other header holding « unit » to the unit", () => {
+    expect(suggestPriceBookColumnMapping([...PRICE_CORRECTIONS_COLUMNS])).toEqual({
+      raw_supplier: "supplier_name", raw_reference: "product_reference", raw_designation: "product_designation",
+      raw_price: "unit_price", raw_unit: "unit", raw_currency: "currency",
+    });
+    // The file exported before the reference, the unit and the currency had their columns.
+    expect(suggestPriceBookColumnMapping(
+      ["line_number", "error_code", "error_message", "raw_supplier", "raw_product", "raw_price", "suggested_fix"],
+    )).toEqual({ raw_supplier: "supplier_name", raw_product: "product_designation", raw_price: "unit_price" });
+    for (const header of ["unit", "raw_units", "raw_unit_2", "raw_unit_price", "raw unit count", "raw"]) {
+      expect(Object.values(suggestPriceBookColumnMapping([header])), header).not.toContain("unit");
+    }
   });
 });
 

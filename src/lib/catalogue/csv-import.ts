@@ -2,6 +2,7 @@ import {
   bulkCreateSupplierPricesSchema,
   type BulkCreateSupplierPricesInput,
 } from "@/lib/catalogue/schemas";
+import { isPriceCorrectionsHeader } from "@/lib/imports/price-corrections-header";
 import { parseEuroToCents } from "@/lib/money";
 import { ROW_PAST_HEADINGS, type PastHeadings } from "@/lib/text/delimited";
 import { foldWords } from "@/lib/text/fold";
@@ -48,7 +49,9 @@ export type PriceBookRowIssueCode =
   /** Its values may stand under another column, the price among them. */
   | "ROW_PAST_HEADINGS"
   /** The same supplier, article, currency and price at two units: the office keeps one offer. */
-  | "UNIT_CONFLICT";
+  | "UNIT_CONFLICT"
+  /** An offer once in conflict over its unit, loaded from a corrections file that does not give that unit. */
+  | "UNIT_REQUIRED";
 
 /** Said on each offer of an article priced the same at two units: neither is sent until the office keeps one. */
 export const UNIT_CONFLICT_MESSAGE = "Même article à deux unités : choisissez l’offre à garder.";
@@ -64,7 +67,13 @@ export type PriceBookIssueRow = {
   errorCode: PriceBookRowIssueCode;
   rawSupplier: string;
   rawProduct: string;
+  /** The article as the file names it, even once a resolution wrote a catalogue article over it. */
+  rawReference: string;
+  rawDesignation: string;
   rawPrice: string;
+  /** The unit the offer would be written with, empty when it has none. */
+  rawUnit: string;
+  rawCurrency: string;
   suggestedFix: string | null;
   issues: PriceBookRowIssue[];
 };
@@ -145,6 +154,9 @@ type NormalizeRowsOptions = Required<Pick<ValidatePriceBookRowsOptions, "rowLine
 type NormalizedCandidate = {
   lineNumber: number;
   values: PriceBookMappedValues;
+  source: FileArticle;
+  /** Why a row of a corrections file is refused again: what the file lost, or may have wrong, was not settled in it. */
+  unsettled?: PriceBookRowIssue;
   metadata?: {
     supplierSource?: "F1" | "F2" | "F3" | null;
     autofilledSupplier?: boolean;
@@ -157,6 +169,9 @@ type NormalizedCandidate = {
     unitFromDesignation?: boolean;
   };
 };
+
+/** The article as the file names it: the values read, unless a resolution wrote over them. */
+type FileArticle = { reference: string; designation: string };
 
 type PriceUnit = { unit: string | null; unitFromDesignation: boolean };
 
@@ -173,6 +188,16 @@ function priceUnitOf(cell: string, designation: string): PriceUnit {
  * article it was resolved to.
  */
 export const PRICE_BOOK_SOURCE_DESIGNATION = "\u0000source_designation";
+/** The same for the reference column, so that the corrections file never names another article than the file did. */
+export const PRICE_BOOK_SOURCE_REFERENCE = "\u0000source_reference";
+
+function fileArticleOf(row: CsvImportRow, values: PriceBookMappedValues): FileArticle {
+  const read = (cell: string, value: string) => (cell in row ? coerceCellToString(row[cell]) : value);
+  return {
+    reference: read(PRICE_BOOK_SOURCE_REFERENCE, values.product_reference),
+    designation: read(PRICE_BOOK_SOURCE_DESIGNATION, values.product_designation),
+  };
+}
 
 /** One unit as offers are compared: the referential's code, else its token; none is the database's « u ». */
 const offerUnitKey = (unit: string | null | undefined) =>
@@ -219,6 +244,8 @@ const PRICE_FIELD_LABELS: Record<string, string> = {
   valid_from: "Date de début",
   valid_to: "Date de fin",
 };
+
+const CORRECTIONS_UNIT_COLUMN = "raw_unit";
 
 const TARGET_FIELD_ALIASES: Record<PriceBookCsvTargetField, string[]> = {
   supplier_name: [
@@ -277,7 +304,7 @@ const TARGET_FIELD_ALIASES: Record<PriceBookCsvTargetField, string[]> = {
   ],
   currency: ["currency", "currency code", "devise", "code devise", "devise code"],
   // Whole headers only (UNIT_HEADERS_EXACT): « Nombre d'unités par carton » is a quantity, « Prix par unité » a price.
-  unit: ["unite", "unites", "u", "uom", "unite de prix", "unite d achat"],
+  unit: ["unite", "unites", "u", "uom", "unite de prix", "unite d achat", CORRECTIONS_UNIT_COLUMN],
 };
 
 /** Targets proposed only for a header that is exactly one of their names, never one that holds it among other words. */
@@ -428,6 +455,8 @@ function suggestFixForIssue(code: PriceBookRowIssueCode): string | null {
       return "Donner un titre à la colonne en plus ; sinon, doubler les guillemets écrits dans la cellule ou retirer la valeur en trop.";
     case "UNIT_CONFLICT":
       return "Garder une seule des offres dans le fichier, avec l'unité de son prix, puis le recharger.";
+    case "UNIT_REQUIRED":
+      return "Indiquer l'unité du prix dans la colonne raw_unit, à ajouter si elle manque, puis recharger le fichier.";
     default:
       return null;
   }
@@ -437,6 +466,8 @@ function buildIssueRow(input: {
   lineNumber: number;
   issues: PriceBookRowIssue[];
   values: PriceBookMappedValues;
+  source: FileArticle;
+  unit?: string | null;
 }): PriceBookIssueRow {
   const uniqueIssues = input.issues.filter(
     (issue, index, list) => list.findIndex((entry) => entry.code === issue.code) === index
@@ -450,7 +481,11 @@ function buildIssueRow(input: {
     errorCode: firstIssue?.code ?? "ZOD_VALIDATION_ERROR",
     rawSupplier: input.values.supplier_name,
     rawProduct,
+    rawReference: input.source.reference,
+    rawDesignation: input.source.designation,
     rawPrice: input.values.unit_price,
+    rawUnit: input.unit ?? "",
+    rawCurrency: input.values.currency,
     suggestedFix: firstIssue ? suggestFixForIssue(firstIssue.code) : null,
     issues: uniqueIssues,
   };
@@ -620,15 +655,17 @@ function normalizeMMBdcRows(
         rowUnitCache = priceUnitOf(readUnite(row), readCaracteristique(row));
       }
 
+      const values: PriceBookMappedValues = {
+        supplier_name: sourceSupplier || (singleSupplierName ?? ""),
+        product_reference: productReference,
+        product_designation: productDesignation,
+        unit_price: unitPrice,
+        currency: rowCurrencyCache,
+      };
       candidates.push({
         lineNumber,
-        values: {
-          supplier_name: sourceSupplier || (singleSupplierName ?? ""),
-          product_reference: productReference,
-          product_designation: productDesignation,
-          unit_price: unitPrice,
-          currency: rowCurrencyCache,
-        },
+        values,
+        source: fileArticleOf(row, values),
         metadata: {
           supplierSource: offer.prefix,
           autofilledSupplier,
@@ -638,19 +675,21 @@ function normalizeMMBdcRows(
     }
 
     if (!hasAtLeastOneSupplierPrice) {
+      const values: PriceBookMappedValues = {
+        supplier_name: "",
+        product_reference: productReference,
+        product_designation: productDesignation,
+        unit_price: "",
+        currency: "",
+      };
       const ignored = buildIssueRow({
         lineNumber,
         issues: [{
           code: "NO_SUPPLIER_PRICE",
           message: "Ligne ignorée : aucun prix fournisseur renseigné.",
         }],
-        values: {
-          supplier_name: "",
-          product_reference: productReference,
-          product_designation: productDesignation,
-          unit_price: "",
-          currency: "",
-        },
+        values,
+        source: fileArticleOf(row, values),
       });
 
       ignoredRows.push(ignored);
@@ -673,7 +712,11 @@ function normalizeGenericRows(
   let autofilledSupplierCount = 0;
 
   const targetToSource = buildTargetToSourceMap(mapping);
-  const singleSupplierName = options.autoFillSingleSupplier
+  const isCorrectionsFile = isPriceCorrectionsHeader(Object.keys(rows[0] ?? {}));
+  // Not the files of the former format (raw_product), which lost it, even once that column was added to them.
+  const givesEveryUnit = isCorrectionsFile && targetToSource.unit === CORRECTIONS_UNIT_COLUMN && !("raw_product" in rows[0]!);
+  // The rejected rows naming one supplier say nothing of a row whose supplier the whole file left unknown.
+  const singleSupplierName = options.autoFillSingleSupplier && !isCorrectionsFile
     ? findSingleSupplier(rows, (row) =>
         readMappedCell(row, targetToSource, "unit_price") ? [readMappedCell(row, targetToSource, "supplier_name")] : [])
     : null;
@@ -695,15 +738,28 @@ function normalizeGenericRows(
       autofilledSupplierCount += 1;
     }
 
+    // The file's own designation, even once a resolution wrote an article's name over it.
+    const source = fileArticleOf(row, values);
+    const unitCell = readMappedCell(row, targetToSource, "unit");
+    const errorCode = isCorrectionsFile ? coerceCellToString(row.error_code) : "";
+    const unitRequired = !unitCell && (errorCode === "UNIT_REQUIRED" || (errorCode === "UNIT_CONFLICT" && !givesEveryUnit));
+    let unsettled: PriceBookRowIssue | undefined;
+    if (errorCode === "ROW_PAST_HEADINGS") {
+      unsettled = { code: errorCode, message: "Ligne décalée dans le fichier d’origine : corrigez-la dans ce fichier, ou vérifiez ici chaque valeur puis videz sa case error_code." };
+    } else if (unitRequired) {
+      unsettled = { code: "UNIT_REQUIRED", message: "Unité du prix manquante : cette offre était en conflit d’unités." };
+    }
+
     candidates.push({
       lineNumber,
       values,
+      source,
+      unsettled,
       metadata: {
         supplierSource: null,
         autofilledSupplier: shouldAutofill,
-        // The file's own designation, even once a resolution wrote an article's name over it.
-        ...priceUnitOf(readMappedCell(row, targetToSource, "unit"), PRICE_BOOK_SOURCE_DESIGNATION in row
-          ? coerceCellToString(row[PRICE_BOOK_SOURCE_DESIGNATION]) : values.product_designation),
+        // No unit was there, or it was lost: the designation, corrected or not, gives none in silence.
+        ...priceUnitOf(unitCell, givesEveryUnit || unitRequired ? "" : source.designation),
       },
     });
   }
@@ -871,7 +927,7 @@ export async function validatePriceBookRows(
   // at two units is a conflict the office settles, never a duplicate dropped in silence.
   const offersByPrice = new Map<string, {
     units: Set<string>;
-    entries: Array<{ item: BulkCreateSupplierPricesInput[number]; lineNumber: number; values: PriceBookMappedValues; preview: PriceBookPreviewRow | null }>;
+    entries: Array<{ item: BulkCreateSupplierPricesInput[number]; candidate: NormalizedCandidate; values: PriceBookMappedValues; preview: PriceBookPreviewRow | null }>;
   }>();
   const lookupIndex = options.lookups
     ? buildPriceBookLookupIndex(options.lookups)
@@ -919,6 +975,9 @@ export async function validatePriceBookRows(
       let resolvedSupplierId: string | undefined;
       let resolvedProductId: string | undefined;
       let resolvedInfo: ResolvedIdentifiers | undefined;
+
+      // First, so that it stays the code of the row in the next corrections file whatever else is wrong with it.
+      if (candidate.unsettled) issues.push(candidate.unsettled);
 
       if (lookupIndex) {
         const hasSupplierInput = !!mappedValues.supplier_name;
@@ -991,6 +1050,8 @@ export async function validatePriceBookRows(
 
       if (pastHeadings.has(candidate.lineNumber)) {
         issues.splice(0, issues.length, { code: "ROW_PAST_HEADINGS", message: `${ROW_PAST_HEADINGS}.` });
+      } else if (candidate.unsettled?.code === "ROW_PAST_HEADINGS") {
+        issues.splice(0, issues.length, candidate.unsettled);
       }
 
       const rowCurrency = ensureCurrency(mappedValues.currency);
@@ -1051,6 +1112,8 @@ export async function validatePriceBookRows(
               ...mappedValues,
               currency: rowCurrency,
             },
+            source: candidate.source,
+            unit: item.unit,
           })
         : null;
 
@@ -1091,7 +1154,7 @@ export async function validatePriceBookRows(
         const offerKey = [item.supplier_id, item.product_id, item.currency, item.unit_price_cents].join("|");
         const offers = offersByPrice.get(offerKey) ?? { units: new Set<string>(), entries: [] };
         offers.units.add(offerUnitKey(item.unit));
-        offers.entries.push({ item, lineNumber: candidate.lineNumber, values: { ...mappedValues, currency: rowCurrency }, preview });
+        offers.entries.push({ item, candidate, values: { ...mappedValues, currency: rowCurrency }, preview });
         offersByPrice.set(offerKey, offers);
       }
     }
@@ -1112,9 +1175,15 @@ export async function validatePriceBookRows(
   const conflicting = new Set<BulkCreateSupplierPricesInput[number]>();
   for (const { units, entries } of offersByPrice.values()) {
     if (units.size < 2) continue;
-    for (const { item, lineNumber, values, preview } of entries) {
+    for (const { item, candidate, values, preview } of entries) {
       conflicting.add(item);
-      const issueRow = buildIssueRow({ lineNumber, values, issues: [{ code: "UNIT_CONFLICT", message: UNIT_CONFLICT_MESSAGE }] });
+      const issueRow = buildIssueRow({
+        lineNumber: candidate.lineNumber,
+        values,
+        source: candidate.source,
+        unit: item.unit,
+        issues: [{ code: "UNIT_CONFLICT", message: UNIT_CONFLICT_MESSAGE }],
+      });
       rejectedRows.push(issueRow);
       if (preview) {
         preview.status = "invalid";

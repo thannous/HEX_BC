@@ -18,7 +18,7 @@ import {
 } from "@/lib/catalogue/csv-import";
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { restoreNeutralizedText } from "@/lib/catalogue/mergeone-workbook-format";
-import { toSemicolonCsvLine } from "@/lib/csv-security";
+import { priceCorrectionsCsv } from "@/lib/catalogue/price-corrections-csv";
 import type { PastHeadings } from "@/lib/text/delimited";
 import { pluralCount } from "@/lib/text/plural";
 
@@ -474,23 +474,8 @@ export function usePriceBookCsvWorkflow({
       return;
     }
 
-    const lines = [
-      "line_number;error_code;error_message;raw_supplier;raw_product;raw_price;suggested_fix",
-      ...validation.rejectedRows.map((row) =>
-        toSemicolonCsvLine([
-          String(row.lineNumber),
-          row.errorCode,
-          row.reason,
-          row.rawSupplier,
-          row.rawProduct,
-          row.rawPrice,
-          row.suggestedFix ?? "",
-        ])
-      ),
-    ];
-
     downloadBlob(
-      `${lines.join("\n")}\n`,
+      priceCorrectionsCsv(validation.rejectedRows),
       "prix_import_corrections.csv",
       "text/csv;charset=utf-8"
     );
