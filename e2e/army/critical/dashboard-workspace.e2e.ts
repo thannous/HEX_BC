@@ -4,6 +4,8 @@ import { createClient } from "@supabase/supabase-js";
 import { expect } from "e2e";
 import type { Browser } from "@e2e-dev/web";
 
+import { engine1VersionsSql } from "@/test/engine1-version-fixtures";
+
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { measure } from "../performance/measure";
@@ -33,11 +35,10 @@ async function dashboardFixture(browser: Browser, baseUrl: string, army: ArmySta
       client_name: "ARMY Habitat", reference: `DASH-${project.name.slice(-4)}`, updated_at: project.updatedAt,
     })));
     if (created.error) throw new Error(`Dashboard project fixtures failed: ${created.error.code}`);
-    const versions = await admin.from("estimate_versions").insert(projects.map(project => ({
+    await querySql(engine1VersionsSql(projects.map(project => ({
       id: project.versionId, project_id: project.id, tenant_id: owner.tenantId,
-      version_number: 1, status: project.status, calc_engine_version: 1, updated_at: project.updatedAt,
-    })));
-    if (versions.error) throw new Error(`Dashboard version fixtures failed: ${versions.error.code}`);
+      version_number: 1, status: project.status, updated_at: project.updatedAt,
+    }))));
     // These two statements fill tables the planner last saw with 1 and 0 rows. Until autovacuum's next pass, up to
     // a minute later, the whole shard plans its row policies for empty tables: a line creation of the journey
     // running beside DASH01 took 11 s and Postgres cut it at its 8 s limit (57014, pull request #230).

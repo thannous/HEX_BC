@@ -2011,7 +2011,7 @@ select is((select count(*)::integer from public.takeoff_item_send_receipts r whe
 -- A version no send by item fed: its copy holds nothing of it (the carry finds no row).
 select pg_temp.sign_in(1);
 set local role authenticated;
-create temp table copy_plain as select public.duplicate_estimate_version(pg_temp.f(960), false) as version_id;
+create temp table copy_plain as select public.duplicate_estimate_version(pg_temp.f(961), false) as version_id;
 reset role;
 select is((select count(*)::integer from public.takeoff_item_send_receipts r where r.version_id = (select version_id from copy_plain))
   + (select count(*)::integer from public.takeoff_item_send_targets t where t.version_id = (select version_id from copy_plain)), 0,

@@ -50,8 +50,8 @@ update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) a
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default) values (pg_temp.f(10), pg_temp.f(1), 'engineer', true);
 insert into public.estimate_projects (id, tenant_id, user_id, name)
 select pg_temp.f(20 + n), pg_temp.f(10), pg_temp.f(1), 'Affaire du pouls ' || n || ' (fictive)' from generate_series(0, 19) as n;
-insert into public.estimate_versions (id, tenant_id, project_id, version_number, status)
-values (pg_temp.f(40), pg_temp.f(10), pg_temp.f(20), 1, 'draft');
+insert into public.estimate_versions (id, calc_engine_version, tenant_id, project_id, version_number, status)
+values (pg_temp.f(40), 1, pg_temp.f(10), pg_temp.f(20), 1, 'draft');
 
 create function pg_temp.job(n integer, host text, status text, retry_at timestamptz default null,
   lease_until timestamptz default null, outcome text default null, retries integer default null) returns void language sql as $$

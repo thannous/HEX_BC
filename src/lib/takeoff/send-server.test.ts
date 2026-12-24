@@ -331,6 +331,14 @@ describe("previewTakeoffSend — a destination that cannot receive the send", ()
     });
   });
 
+  it("says what to do when the issued version to copy is on the former engine", async () => {
+    setUp([], { dryRun: () => ({ dry_run: true, error: { code: "ESTIMATE_ENGINE_READ_ONLY", reason: null } }) });
+    const refusal = { status: 409, retryable: false, details: { guard: "send_estimate_engine_read_only" },
+      message: expect.stringMatching(/ne peut plus être copiée : rien n’a été écrit.*créez un nouveau devis/) };
+    await expect(previewTakeoffSend(JOB, {})).rejects.toMatchObject(refusal);
+    expect(mapSendTakeoffRpcError({ code: "55000", message: "ESTIMATE_ENGINE_READ_ONLY" }, JOB)).toMatchObject(refusal);
+  });
+
   it("names a draft that holds DPGF lines as blocked, before reading anything of it", async () => {
     setUp([{ id: DPGF_DRAFT, dpgf: true }]);
 

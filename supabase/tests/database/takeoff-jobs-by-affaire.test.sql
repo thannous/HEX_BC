@@ -24,8 +24,8 @@ insert into public.tenant_memberships(tenant_id, user_id, role, is_default, crea
 insert into public.estimate_projects(id, tenant_id, user_id, name) values
   (pg_temp.fixture(20), pg_temp.fixture(10), pg_temp.fixture(1), 'Owned plans'),
   (pg_temp.fixture(21), pg_temp.fixture(10), pg_temp.fixture(2), 'Other affaire');
-insert into public.estimate_versions(id, project_id, version_number)
-values (pg_temp.fixture(30), pg_temp.fixture(20), 1);
+insert into public.estimate_versions(id, calc_engine_version, project_id, version_number)
+values (pg_temp.fixture(30), 1, pg_temp.fixture(20), 1);
 insert into public.plan_sets(id, tenant_id, project_id, name) values
   (pg_temp.fixture(40), pg_temp.fixture(10), pg_temp.fixture(20), 'Affaire plans'),
   (pg_temp.fixture(41), pg_temp.fixture(10), pg_temp.fixture(21), 'Other plans');

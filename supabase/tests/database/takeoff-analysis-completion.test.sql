@@ -21,8 +21,8 @@ select '8f400000-0000-4000-8000-000000000010', tenant_id,
   '8f400000-0000-4000-8000-000000000001', 'Affaire fictive'
 from completion_fixture;
 
-insert into public.estimate_versions (id, tenant_id, project_id, version_number, status)
-select '8f400000-0000-4000-8000-000000000011', tenant_id,
+insert into public.estimate_versions (id, calc_engine_version, tenant_id, project_id, version_number, status)
+select '8f400000-0000-4000-8000-000000000011', 1, tenant_id,
   '8f400000-0000-4000-8000-000000000010', 1, 'draft'
 from completion_fixture;
 

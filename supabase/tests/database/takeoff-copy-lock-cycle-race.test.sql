@@ -14,10 +14,11 @@ set local search_path = extensions, public, pg_catalog;
 select no_plan();
 -- M4 patched exactly the definition main left (its guard stops on any other source): only its affaire lock changed.
 -- 20261208025932_estimate_imposed_pu then added the imposed PU to the copied columns (two anchored lines), and
--- 20261222092000 replays the effects of the copied lines in one pass (no new lock outside the new version).
+-- 20261222092000 replays the effects of the copied lines in one pass (no new lock outside the new version);
+-- 20261224022700 refuses an engine 1 version and drops its branches (no lock changes).
 select is((select md5(p.prosrc) from pg_catalog.pg_proc p
   where p.oid = 'public.duplicate_estimate_version_without_product_id(uuid,boolean)'::regprocedure),
-  '71ec9d9b78b96287814eb52af484e634', 'the copy is main''s definition with its affaire held FOR NO KEY UPDATE');
+  'ddda7656ffca18f2300921293e46859c', 'the copy is main''s definition with its affaire held FOR NO KEY UPDATE');
 
 create function pg_temp.fx(n integer) returns uuid language sql immutable as $$
   select ('d4800000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
@@ -38,8 +39,11 @@ update public.tenant_memberships set role = 'engineer' where user_id = 'd4800000
 insert into public.estimate_projects (id, tenant_id, user_id, name, is_archived)
 select 'd4800000-0000-4000-8000-000000000010', m.tenant_id, m.user_id, 'Copie pendant une fin d’analyse (fictif)', false
 from public.tenant_memberships m where m.user_id = 'd4800000-0000-4000-8000-000000000001' and m.is_default;
-insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, margin_multiplier, tax_rate_bp)
-select 'd4800000-0000-4000-8000-000000000011', m.tenant_id, 'd4800000-0000-4000-8000-000000000010', 1, 'draft', 1, 1, 0
+insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, margin_multiplier, tax_rate_bp,
+  calc_engine_version, max_section_depth, sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents,
+  commercial_rounding_cents)
+select 'd4800000-0000-4000-8000-000000000011', m.tenant_id, 'd4800000-0000-4000-8000-000000000010', 1, 'draft', 1, 0,
+  3, 3, 1, 1, 0, 0, 0
 from public.tenant_memberships m where m.user_id = 'd4800000-0000-4000-8000-000000000001' and m.is_default;
 insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, created_by, execution_provider, execution_host_id)
 select 'd4800000-0000-4000-8000-000000000021', m.tenant_id, 'd4800000-0000-4000-8000-000000000011', 'A', m.user_id, 'chatgpt_local',

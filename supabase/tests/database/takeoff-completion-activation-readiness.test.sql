@@ -27,8 +27,8 @@ where user_id = '8f700000-0000-4000-8000-000000000001' and tenant_id = (select t
 insert into public.estimate_projects (id, tenant_id, user_id, name)
 select '8f700000-0000-4000-8000-000000000010', tenant_id, '8f700000-0000-4000-8000-000000000001', 'Affaire fictive'
 from fixture;
-insert into public.estimate_versions (id, tenant_id, project_id, version_number, status)
-select '8f700000-0000-4000-8000-000000000011', tenant_id, '8f700000-0000-4000-8000-000000000010', 1, 'draft'
+insert into public.estimate_versions (id, calc_engine_version, tenant_id, project_id, version_number, status)
+select '8f700000-0000-4000-8000-000000000011', 1, tenant_id, '8f700000-0000-4000-8000-000000000010', 1, 'draft'
 from fixture;
 grant select on fixture to authenticated, service_role;
 

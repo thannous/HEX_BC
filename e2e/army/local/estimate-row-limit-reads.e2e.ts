@@ -1,11 +1,11 @@
 import type { App } from "e2e";
-import { seedLegacyAffaire, signUpTenantAdmin } from "./engine-v3-creators-support";
+import { seedLegacyAffaire, seedLegacyVersionInAffaire, signUpTenantAdmin } from "./engine-v3-creators-support";
 import { randomUUID } from "node:crypto";
 
 import type { Browser } from "@e2e-dev/web";
 import { expect } from "e2e";
 
-import { apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
+import { apiRequest, armyTest, readEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
 import { querySql } from "./calculation-gate-support";
 import { signUpDedicatedOwner } from "./dedicated-owner";
 import { assertOwnedLocalBackend, createdData, type Envelope } from "./legacy-v1-draft-support";
@@ -78,6 +78,15 @@ async function legacyDraft(app: App, browser: Browser, army: ArmyState, label: s
     title: `${army.runPrefix} ${label}`, max_section_depth: 3,
   });
   return { projectId, versionId, owner };
+}
+
+/** A variant of an engine 1 version, as « Créer une variante » left it when that engine could still be copied. */
+async function legacyVariant(army: ArmyState, owner: { tenantId: string; userId: string }, projectId: string, baseId: string, label: "A" | "B") {
+  const variantId = await seedLegacyVersionInAffaire(army, owner, projectId, `${army.runPrefix} variante ${label}`, { max_section_depth: 3 });
+  const [linked] = await querySql(`UPDATE public.estimate_versions SET parent_version_id = '${baseId}'::uuid, variant_label = '${label}'
+WHERE id = '${variantId}'::uuid AND calc_engine_version = 1 RETURNING id;`);
+  if (linked !== variantId) throw new Error("The owned legacy variant was not linked.");
+  return variantId;
 }
 
 /**
@@ -194,21 +203,15 @@ armyTest("LR01 the variant comparison of a v1 and its variant holding 1 100 line
   async ({ app, browser, army }) => {
     await app.open("/dashboard/affaires");
     const { projectId, versionId: baseId, owner } = await legacyDraft(app, browser, army, "variants");
-    type Variant = { version_id: string };
-    const variant = await createdData(await apiRequest<Envelope<Variant>>(browser, "POST", `/api/estimates/${baseId}/variants`, {}));
-    const variantId = variant.version_id;
-    expect(variantId).toMatch(UUID);
-    ownEstimate(army, { projectId, versionId: variantId });
-    const empty = await createdData(await apiRequest<Envelope<Variant>>(browser, "POST", `/api/estimates/${baseId}/variants`, {}));
-    expect(empty.version_id).toMatch(UUID);
-    ownEstimate(army, { projectId, versionId: empty.version_id });
+    const variantId = await legacyVariant(army, owner, projectId, baseId, "A");
+    const emptyId = await legacyVariant(army, owner, projectId, baseId, "B");
     const { ms: seedMs } = await timed(async () => {
       await seedSections(owner.tenantId, baseId, `${army.runPrefix} base`, [600]);
       await seedSections(owner.tenantId, variantId, `${army.runPrefix} variante`, [500]);
     });
     const sql = {
       base: (await versionTruth(baseId)).lines, variant: (await versionTruth(variantId)).lines,
-      empty: (await versionTruth(empty.version_id)).lines,
+      empty: (await versionTruth(emptyId)).lines,
     };
     // The comparison table of the summary page, as the user reads it: label and line count of each row.
     const { ms: pageMs } = await timed(() => app.open(`/dashboard/estimates/${baseId}`));
@@ -244,7 +247,7 @@ armyTest("LR01 the variant comparison of a v1 and its variant holding 1 100 line
       count: 600, last: `${army.runPrefix} base 1 ligne 600`, visible: true, readable: true, focused: true,
     });
     const observed = { sql, table };
-    await recordEvidence(army, "lr01-variant-line-counts", { projectId, baseId, variantId, emptyVariantId: empty.version_id, elapsedMs: { seed: seedMs, page: pageMs }, observed });
+    await recordEvidence(army, "lr01-variant-line-counts", { projectId, baseId, variantId, emptyVariantId: emptyId, elapsedMs: { seed: seedMs, page: pageMs }, observed });
     expect(observed).toEqual({
       sql: { base: 600, variant: 500, empty: 0 },
       table: [["Version 1", "600"], ["Variante A · V2", "500"], ["Variante B · V3", "0"]],
@@ -448,12 +451,7 @@ armyTest("LR06 the versions timeline keeps the editor of an older version behind
   async ({ app, screen, browser, army }) => {
     await app.open("/dashboard/affaires");
     const { projectId, versionId, owner } = await legacyDraft(app, browser, army, "history");
-    const variant = await createdData(await apiRequest<Envelope<{ version_id: string }>>(
-      browser, "POST", `/api/estimates/${versionId}/variants`, {},
-    ));
-    const newer = variant.version_id;
-    expect(newer).toMatch(UUID);
-    ownEstimate(army, { projectId, versionId: newer });
+    const newer = await legacyVariant(army, owner, projectId, versionId, "A");
     const editor = await signUpTenantAdmin({ app, browser, screen }, army, owner);
     if (![projectId, versionId, newer, owner.userId, editor.userId, owner.tenantId].every((id) => UUID.test(id))) {
       throw new Error("Invalid local history fixture.");

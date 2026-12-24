@@ -714,8 +714,7 @@ select pg_temp.admit(955, 950, 951, 12, 6);
 select pg_temp.measure(956, 955, 12, 952, 'Lavabo', 3, 'u');
 drop table if exists pg_temp._takeoff_apply_source, pg_temp._takeoff_apply_created_ids,
   pg_temp._takeoff_apply_matches, pg_temp._takeoff_apply_unmatched;
-select pg_temp.legacy_draft(957, 950);
-insert into commands values ('source-to-copy', pg_temp.command(953, pg_temp.draft(957), pg_temp.new_section(958)));
+insert into commands values ('source-to-copy', pg_temp.command(953, pg_temp.first_draft(957), pg_temp.new_section(958)));
 select pg_temp.sign_in(6);
 set local role authenticated;
 select pg_temp.confirm('source-to-copy');
@@ -789,6 +788,7 @@ rollback to before_source_removal;
 reset role;
 
 -- The copied section can keep its source after all measured children were removed.
+select set_config('miaouffrage.estimate_v3_writer',(select id::text from page_copy),true);
 set local role authenticated;
 update public.estimate_items set source_provider='takeoff',source_job_id=pg_temp.fx(953)
 where version_id=(select id from page_copy) and item_type='section';
@@ -797,6 +797,7 @@ reset role;
 select is((select (private.takeoff_page_contributions(id, pg_temp.fx(955))->>'other_takeoff_line_count')::int from page_copy),0,'section carries zero page contributions');
 set local role authenticated;
 select lives_ok($$delete from public.estimate_versions where id=pg_temp.fx(957)$$, 'section alone permits source deletion');
+select set_config('miaouffrage.estimate_v3_writer','',true);
 
 rollback to before_source_removal;
 reset role;

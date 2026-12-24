@@ -152,6 +152,7 @@ where membership.user_id = '11111111-1111-4111-8111-111111111111';
 
 insert into public.estimate_versions (
   id,
+  calc_engine_version,
   tenant_id,
   project_id,
   version_number,
@@ -159,6 +160,7 @@ insert into public.estimate_versions (
 )
 select
   '35555555-5555-4555-8555-555555555555',
+  1,
   project.tenant_id,
   project.id,
   1,

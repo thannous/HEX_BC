@@ -68,16 +68,18 @@ values
     'Durable Inactive Project'
   );
 
-insert into public.estimate_versions (id, tenant_id, project_id, version_number)
+insert into public.estimate_versions (id, calc_engine_version, tenant_id, project_id, version_number)
 values
   (
     '40000000-0000-4000-8000-000000000001',
+    1,
     '20000000-0000-4000-8000-000000000001',
     '30000000-0000-4000-8000-000000000001',
     1
   ),
   (
     '40000000-0000-4000-8000-000000000002',
+    1,
     '20000000-0000-4000-8000-000000000002',
     '30000000-0000-4000-8000-000000000002',
     1

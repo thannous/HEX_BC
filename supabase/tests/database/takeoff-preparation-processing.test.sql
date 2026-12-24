@@ -10,8 +10,8 @@ where user_id='7e000000-0000-4000-8000-000000000001';
 insert into public.estimate_projects(id,tenant_id,user_id,name)
 select '7e000000-0000-4000-8000-000000000201',tenant_id,user_id,'Preparation processing fixture'
 from public.tenant_memberships where user_id='7e000000-0000-4000-8000-000000000001';
-insert into public.estimate_versions(id,project_id,version_number)
-values('7e000000-0000-4000-8000-000000000301','7e000000-0000-4000-8000-000000000201',1);
+insert into public.estimate_versions(id,calc_engine_version,project_id,version_number)
+values('7e000000-0000-4000-8000-000000000301',1,'7e000000-0000-4000-8000-000000000201',1);
 
 create function pg_temp.processing_snapshot(revision_value integer, processing_value jsonb)
 returns jsonb language sql as $$
