@@ -1032,7 +1032,7 @@ export function MaterialRequestOriginalDialog({ editor, open, onOpenChange }: Re
           <DialogTitle>Original de la demande</DialogTitle>
           <DialogDescription className="sr-only">Message et fichiers reçus du technicien.</DialogDescription>
         </DialogHeader>
-        <div className={editor.data.files.length ? "grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]" : "grid gap-6"}>
+        <div className={editor.data.files.length ? "grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]" : "grid gap-4"}>
           {open ? <SourceText editor={editor} /> : null}
           {open !== undefined ? <OriginalFiles editor={editor} onWorkbookImported={() => onOpenChange(false)} /> : null}
         </div>

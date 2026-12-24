@@ -26,7 +26,7 @@ export function ProjectStep({
 }: ProjectStepProps) {
   if (projectId) {
     return (
-      <div className="grid gap-6">
+      <div className="grid gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <FieldLabel htmlFor="wiz-title">Titre de la version</FieldLabel>
           <Input
@@ -43,7 +43,7 @@ export function ProjectStep({
   }
 
   return (
-    <div className="grid gap-6 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2">
       <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
         <FieldLabel htmlFor="wiz-project-name">
           Nom du projet <span aria-hidden="true">*</span>

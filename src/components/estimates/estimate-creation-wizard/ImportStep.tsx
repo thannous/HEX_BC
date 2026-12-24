@@ -50,7 +50,7 @@ export function ImportStep({
   } = resources;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <div className="flex min-w-0 flex-col gap-2">
         <span className="text-sm font-medium text-foreground">
           Mode de création

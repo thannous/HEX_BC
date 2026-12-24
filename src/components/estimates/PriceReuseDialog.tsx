@@ -352,7 +352,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                         setAiStatus(null);
                       }}
                       keyCeiling={{ nanoUsd: aiCeiling("shortQuestion", aiSources.personal_api_key) }} />
-                    <div className="mt-6 flex flex-wrap gap-2">
+                    <div className="mt-4 flex flex-wrap gap-2">
                       <Button type="button" variant="outline" size="md" onClick={() => void arbitrate()}
                         disabled={!aiSettings.source || isBusy || toArbitrate.length === 0}>
                         {arbitrating ? "Arbitrage en cours…" : canContinueOnKey ? "Poursuivre le départage" : "Départager"}

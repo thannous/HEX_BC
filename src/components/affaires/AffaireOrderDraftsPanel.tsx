@@ -537,7 +537,7 @@ export function AffaireOrderDraftsPanel({
 
   return (
     <section id="finish-line-orders" aria-labelledby="finish-line-orders-title"
-      className="mt-6 scroll-mt-24 border-t border-border-subtle pt-6">
+      className="mt-4 scroll-mt-24 border-t border-border-subtle pt-6">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h3 id="finish-line-orders-title" className="text-lg font-semibold">Préparation des achats</h3>
         <Badge variant={getReadyBadgeVariant(readiness.status)}>{getReadyBadgeLabel(readiness.status)}</Badge>
@@ -547,7 +547,7 @@ export function AffaireOrderDraftsPanel({
       {message ? <div className="mt-4">{message}</div> : null}
 
       {creation ? (
-        <article className="mt-6">
+        <article className="mt-4">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <h4 className="text-sm font-semibold">Commandes créées</h4>
             <Button variant="outline" onClick={() => void refreshPreparation()} disabled={isLoading || formLocked}>
@@ -584,7 +584,7 @@ export function AffaireOrderDraftsPanel({
           ) : null}
 
           {allowCreate && preparation.groups.length > 0 ? (
-            <article className="mt-6 border-t border-border-subtle pt-6">
+            <article className="mt-4 border-t border-border-subtle pt-6">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h4 className="text-md font-semibold">Brouillons proposés · {plural(preparation.summary.supplierGroups, "fournisseur")}</h4>
                 <span className="typo-meta">{plural(selectedGroups.length, "sélectionné")}</span>
@@ -676,7 +676,7 @@ export function AffaireOrderDraftsPanel({
                   />
                 </label>
 
-                <div className="mt-6 divide-y divide-border-subtle border-y border-border-subtle">
+                <div className="mt-4 divide-y divide-border-subtle border-y border-border-subtle">
                   {preparation.groups.map((group) => {
                     const isSelected = selectedGroupKeys.includes(
                       group.groupKey,

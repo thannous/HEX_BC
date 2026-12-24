@@ -479,7 +479,7 @@ export function DashboardShell({
               </div>
             ) : (
               <div hidden={showWorkbook}
-                className={cn(styles.content, "mx-auto w-full p-page", isProductionWorkspace && "dashboard-workspace-content pt-0")}
+                className={cn(styles.content, "mx-auto w-full p-page", isProductionWorkspace && "dashboard-workspace-content")}
               >
                 {page}
               </div>

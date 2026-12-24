@@ -83,7 +83,7 @@ export function TermsEditor({ tenantId, admin, settings }: {
   }
 
   if (!admin && !current) return <Alert>Aucune version active pour cette entreprise.</Alert>;
-  return <div className={pdf ? "grid items-start gap-6 xl:grid-cols-2" : "max-w-4xl"}>
+  return <div className={pdf ? "grid items-start gap-4 xl:grid-cols-2" : "max-w-4xl"}>
     <RegisterCard
       title={current?.is_active
         ? "Version " + current.version + " active depuis le " + formatDay(current.legal_reviewed_at.slice(0, 10))

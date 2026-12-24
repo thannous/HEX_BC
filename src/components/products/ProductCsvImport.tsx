@@ -144,7 +144,7 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
           <DialogDescription className="sr-only">Chargez un CSV séparé par une virgule ou un point-virgule.</DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="gap-6">
+        <DialogBody className="gap-4">
           <section className="space-y-2">
             <div className="flex items-center gap-2">
               <FieldLabel htmlFor="product-csv-file">Fichier CSV</FieldLabel>

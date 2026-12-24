@@ -165,7 +165,7 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
         className="relative hidden overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:block"
         data-testid="analytics-top-affaires-desktop"
       >
-        <table className="register-table">
+        <table className="register-table" data-rows="airy">
           <thead>
             <tr>
               <th scope="col">Affaire</th>
@@ -278,7 +278,7 @@ export function ChiffreurDashboard({ initialData }: Readonly<Props>) {
   const scopeLabel = scope.mode === "all" ? "Tous les chiffreurs" : "Mon activité";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title="Performances"
         context={

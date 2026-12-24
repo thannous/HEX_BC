@@ -75,7 +75,7 @@ function MetricsPage({ tag, context, actions, children }: {
   children: ReactNode;
 }) {
   return (
-    <div className="@container min-w-0 space-y-6">
+    <div className="@container min-w-0 space-y-4">
       <PageHeader
         breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
         title="Suivi des métrés"
@@ -89,7 +89,7 @@ function MetricsPage({ tag, context, actions, children }: {
 }
 
 function Pair({ children }: { children: ReactNode }) {
-  return <div className="grid items-start gap-6 @5xl:grid-cols-2">{children}</div>;
+  return <div className="grid items-start gap-4 @5xl:grid-cols-2">{children}</div>;
 }
 
 export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
@@ -190,7 +190,7 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
 
       {/* The same measures by level, week or analysis: read when a figure above calls for it. */}
       <Disclosure label="Détail des analyses">
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Two short lists side by side; the wide tables below take the whole measure. */}
           <Pair>
             <RegisterCard flush title="Corrections enregistrées">

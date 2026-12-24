@@ -100,7 +100,7 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
 
   const modelLabel = source === "chatgpt_plan" ? "Modèle ChatGPT" : "Modèle OpenAI";
   return (
-    <div className="@container space-y-6">
+    <div className="@container space-y-4">
       <PageSection variant="plain" headingLevel={3} title="Réglages IA par défaut">
         <div className="grid gap-4 @md:grid-cols-2">
           <div className="min-w-0 space-y-2 @md:col-span-2">

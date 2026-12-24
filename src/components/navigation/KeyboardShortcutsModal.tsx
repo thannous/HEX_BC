@@ -227,7 +227,7 @@ export function KeyboardShortcutsModal({
           </div>
         </DialogHeader>
 
-        <div className="max-h-[60vh] space-y-6 overflow-y-auto overscroll-contain px-6 py-4">
+        <div className="max-h-[60vh] space-y-4 overflow-y-auto overscroll-contain px-6 py-4">
           {groups.map((group) => {
             const isHighlighted = group.id === activeContext;
             const headingId = `keyboard-shortcuts-${group.id}`;

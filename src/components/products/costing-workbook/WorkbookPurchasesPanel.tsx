@@ -155,7 +155,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
   const otherUnit = report?.proposed.filter((entry) => entry.article_unit !== null) ?? [];
 
   return (
-    <section aria-labelledby="workbook-purchases-title" className="mt-8 space-y-4 rounded-card border border-border bg-surface p-4 sm:p-6">
+    <section aria-labelledby="workbook-purchases-title" className="mt-4 space-y-4 rounded-card border border-border bg-surface p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-1">
           <div className="flex items-center gap-2">

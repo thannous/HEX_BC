@@ -276,7 +276,7 @@ export function IndicesManager() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {error ? <Alert variant="danger">{error}</Alert> : null}
       {success ? <Alert variant="success">{success}</Alert> : null}
 

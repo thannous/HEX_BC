@@ -102,7 +102,7 @@ export function TemplateLibrary({ initial, admin, showIdentity }: { initial: Com
   return (
     <>
     <div className="@container/templates print:[container-type:normal]">
-    <div className="grid items-start gap-6 @min-[48rem]/templates:grid-cols-[320px_minmax(0,1fr)] print:block">
+    <div className="grid items-start gap-4 @min-[48rem]/templates:grid-cols-[320px_minmax(0,1fr)] print:block">
       <div className="no-print space-y-4 rounded-card border border-border bg-surface p-4 text-sm">
         <p>Les bons existants gardent leur présentation.</p>
         <div className="grid gap-2">

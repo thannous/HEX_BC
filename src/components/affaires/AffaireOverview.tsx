@@ -416,7 +416,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
               {detail ? "Vue synthétique" : "Détail du parcours"}
             </Button>}>
             {detail ? <Steps label="Du plan au prix" steps={stepRows} /> : <>
-              <dl className="mb-6 flex flex-wrap gap-x-12 gap-y-4 text-sm">
+              <dl className="mb-4 flex flex-wrap gap-x-12 gap-y-4 text-sm">
                 {statuses.map(([label, state]) => <div key={label} className="min-w-0">
                   <dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-semibold">{state}</dd>
                 </div>)}

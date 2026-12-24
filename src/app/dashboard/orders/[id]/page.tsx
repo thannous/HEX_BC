@@ -231,7 +231,7 @@ export default async function OrderPage({
   return (
     <div className="@container/order animate-fade-in print:[container-type:normal]">
       <PageHeader
-        className="no-print mb-2"
+        className="no-print"
         breadcrumbs={breadcrumbs}
         title={order.reference}
         tag={statusTag}

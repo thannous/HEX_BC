@@ -120,7 +120,7 @@ function GeneratedOuvrageDraftPickerSession({
   const busy = disabled || resumingDraftId !== null;
 
   return (
-    <section aria-labelledby={headingId} className="mb-6 space-y-4 border-b border-border pb-6">
+    <section aria-labelledby={headingId} className="mb-4 space-y-4 border-b border-border pb-6">
       <div className="flex items-center justify-between gap-4">
         <h3 id={headingId} className="text-sm font-semibold">Reprendre un brouillon</h3>
         <Button type="button" variant="ghost" size="sm" disabled={busy || page.status === "loading"} onClick={() => requestPage(null)}>

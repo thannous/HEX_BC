@@ -26,7 +26,7 @@ export default async function AdminConsultationMessagePage() {
         title="Message de consultation"
         description="Utilisé par les membres sans modèle personnel."
       />
-      <div data-slot="card" className="flex max-w-6xl flex-col gap-6 rounded-card border border-border bg-surface p-card">
+      <div data-slot="card" className="flex max-w-6xl flex-col gap-4 rounded-card border border-border bg-surface p-card">
         <CompanyConsultationTemplateSettings />
       </div>
     </div>

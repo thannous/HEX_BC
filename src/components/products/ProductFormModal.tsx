@@ -394,7 +394,7 @@ export function ProductFormModal({
 
   const fields = (
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <DialogBody className="min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-6 sm:px-6">
+          <DialogBody className="min-h-0 flex-1 gap-4 overflow-y-auto px-6 py-6 sm:px-6">
             {isDraft ? (
               <Alert variant="warning" id={DRAFT_STATUS_ID}>
                 <p className="font-semibold">

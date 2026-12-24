@@ -93,7 +93,7 @@ const GLOSSARY_DISMISSED_STORAGE_KEY = "est-glossary-dismissed";
 const NUMBER_INPUT_CLASS = cn(controlSurface, controlSizes.md, "w-full");
 const FIELD_CLASS = "flex min-w-0 flex-col gap-2";
 const GROUP_TITLE_CLASS = "text-sm font-medium text-foreground";
-const SECTION_CLASS = "mt-8 space-y-6 border-t border-border pt-8";
+const SECTION_CLASS = "mt-4 space-y-4 border-t border-border pt-8";
 const SECTION_TITLE_CLASS = SETTINGS_SECTION_TITLE_CLASS;
 const CHIP_FOCUS_CLASS =
   "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50";
@@ -424,7 +424,7 @@ export function EstimateSettingsPanel({
   return (
     <Card className="p-card">
       {error && (
-        <Alert variant="danger" className="mb-6">
+        <Alert variant="danger" className="mb-4">
           {error}
         </Alert>
       )}
@@ -442,9 +442,9 @@ export function EstimateSettingsPanel({
           missingSupplyCostCount={missingSupplyCostCount}
         />
       ) : (
-      <div className="estimate-settings-grid flex flex-col-reverse gap-6 lg:grid lg:grid-cols-3 lg:gap-8">
+      <div className="estimate-settings-grid flex flex-col-reverse gap-4 lg:grid lg:grid-cols-3">
         <div className={SETTINGS_FIELDS_COLUMN_CLASS}>
-          <section aria-labelledby="estimate-pricing-section-title" className="space-y-6">
+          <section aria-labelledby="estimate-pricing-section-title" className="space-y-4">
           <div className={SETTINGS_SECTION_HEADER_CLASS}>
             <h3 id="estimate-pricing-section-title" className={SECTION_TITLE_CLASS}>Prix et taxes</h3>
             {glossary}

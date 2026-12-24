@@ -176,7 +176,7 @@ export function AffaireRemisePanel(props: JourneyStageProps & { directionAlerts?
       document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
     }
   }, [hash]);
-  return <section className="affaire-journey space-y-6" aria-label="Remise et commandes">
+  return <section className="affaire-journey space-y-4" aria-label="Remise et commandes">
     {/* The alerts are no less to handle at the remise: the same points, decided in the same way. */}
     <AffaireDirectionAlertsPanel alerts={props.directionAlerts ?? []} />
     {journey.canShowOutput ? <div className="journey-panel journey-panel-body"><JourneyStageContent stage="remise" journey={journey} hash={hash} {...props} /></div> : null}

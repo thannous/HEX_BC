@@ -361,7 +361,7 @@ export function TakeoffLineEvidencePanel({
           </dl>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain bg-surface-subtle px-6 py-6 sm:px-6">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-surface-subtle px-6 py-6 sm:px-6">
           {isLoading && panelData === null ? (
             <div
               role="status"
@@ -385,7 +385,7 @@ export function TakeoffLineEvidencePanel({
                     Preuves actives
                   </h3>
                 </div>
-                <div className="space-y-6">
+                <div className="space-y-4">
                   {EVIDENCE_KIND_ORDER.map((kind) =>
                     activeEvidenceByKind[kind].length > 0 ? (
                       <EvidenceKindSection

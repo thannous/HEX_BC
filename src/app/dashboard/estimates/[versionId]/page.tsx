@@ -352,7 +352,7 @@ async function renderEstimateV3Detail(input: {
     <div className={reading.page}>
       <EstimateHead version={version} versionId={versionId} seal={seal} canEditVersion={input.canEditVersion}
         canCompare={input.canCompareVersions && versionTimeline.pagination.total_count > 1} canPrepareMail={input.canPrepareClientMail} />
-      {preliminaryOffer(version.exclusions).preliminary && <PreliminaryNotice />}
+      {preliminaryOffer(version.exclusions).preliminary && <div className="[&>*]:my-0"><PreliminaryNotice /></div>}
       <EstimateV3DraftTotals summary={summary} currency={currency} />
       <div className={reading.detail}><div className={reading.detailColumns}>
         <div className={reading.actions}>

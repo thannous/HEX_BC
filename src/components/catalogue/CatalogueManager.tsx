@@ -379,7 +379,7 @@ export function CatalogueManager() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {error ? <Alert variant="danger">{error}</Alert> : null}
       {success && !linkSummary ? <Alert variant="success">{success}</Alert> : null}
 
@@ -576,7 +576,7 @@ export function CatalogueManager() {
 
             {/* M-18 + M-19: Detailed linking results */}
             {linkSummary ? (
-              <div className="mt-6 space-y-4">
+              <div className="mt-4 space-y-4">
                 {/* M-19: Completion summary */}
                 <Alert variant={linkSummary.unmatched_count === 0 ? "success" : "warning"}>
                   <AlertTitle className="text-foreground">

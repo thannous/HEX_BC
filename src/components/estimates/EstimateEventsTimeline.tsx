@@ -101,13 +101,13 @@ export function EstimateEventsTimeline({
       </div>
 
       {error ? (
-        <Alert variant="danger" className="mt-6">
+        <Alert variant="danger" className="mt-4">
           {error}
         </Alert>
       ) : null}
 
       <div
-        className="table-scroll mt-6"
+        className="table-scroll mt-4"
         role="region"
         aria-label="Historique des statuts de la version"
         tabIndex={0}

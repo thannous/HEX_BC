@@ -283,7 +283,7 @@ export function ConfirmationStep({
         </Alert>
       )}
 
-      <div className="mt-6 flex flex-wrap items-center gap-4">
+      <div className="mt-4 flex flex-wrap items-center gap-4">
         {onBack && <Button variant="outline" disabled={isConfirming} onClick={onBack}>Retour</Button>}
         <div className="flex flex-1 flex-wrap justify-end gap-2">
           <Button variant="outline" disabled={isConfirming} onClick={() => void handleConfirm(false)}>

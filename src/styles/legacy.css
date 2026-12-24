@@ -612,7 +612,7 @@ body {
    takes the place of the card's own top inset. */
 :is([data-slot="register-card"], [data-slot="card"]) > .table-filter-bar {
   margin: 0;
-  padding: var(--space-2) var(--space-6);
+  padding: var(--space-4) var(--space-6);
   border-bottom: 1px solid var(--border-subtle);
 }
 

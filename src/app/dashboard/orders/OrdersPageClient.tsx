@@ -419,12 +419,12 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
       />
 
       {loadError || lookupsError ? (
-        <Alert variant="danger" className="mb-6">
+        <Alert variant="danger" className="mb-4">
           {(loadError ?? lookupsError).message}
         </Alert>
       ) : null}
 
-      <RegisterCard flush aria-label="Bons de commande" aria-busy={isPending}>
+      <RegisterCard flush data-rows="airy" aria-label="Bons de commande" aria-busy={isPending}>
         <ServerTableFilterBar
           searchValue={searchValue}
           searchPlaceholder="Rechercher par référence…"

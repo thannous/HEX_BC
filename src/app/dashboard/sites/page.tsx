@@ -256,13 +256,6 @@ export default function SitesPage() {
       context={sites.length ? plural(sites.length, "chantier") : undefined}
       actions={
         <>
-          <Button
-            leftIcon={<PlusIcon aria-hidden="true" />}
-            onClick={openCreateForm}
-            disabled={noActiveCompany}
-          >
-            Ajouter un chantier
-          </Button>
           <IconButton
             variant="outline"
             size="icon"
@@ -271,6 +264,13 @@ export default function SitesPage() {
             onClick={() => void mutate()}
             icon={<RotateCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined} />}
           />
+          <Button
+            leftIcon={<PlusIcon aria-hidden="true" />}
+            onClick={openCreateForm}
+            disabled={noActiveCompany}
+          >
+            Ajouter un chantier
+          </Button>
         </>
       }
     />
@@ -288,7 +288,7 @@ export default function SitesPage() {
   return (
     <PageLayout className="animate-fade-in" tabs={tabs} header={header}>
       {pageError ? (
-        <Alert variant="danger" className="mb-6">
+        <Alert variant="danger" className="mb-4">
           {pageError}
         </Alert>
       ) : null}
@@ -306,7 +306,7 @@ export default function SitesPage() {
           </DialogHeader>
 
           <form className="flex min-h-0 flex-col gap-4" onSubmit={onSubmit}>
-            <DialogBody className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <DialogBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <ReferentielFormField
                 ref={nameFieldRef}
                 id="site-name"
@@ -397,7 +397,7 @@ export default function SitesPage() {
         </DialogContent>
       </Dialog>
 
-      <RegisterCard flush aria-label="Chantiers">
+      <RegisterCard flush data-rows="airy" aria-label="Chantiers">
         <TableFilterBar
           data={sites}
           onDataChange={setDisplayedSites}

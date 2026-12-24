@@ -520,7 +520,7 @@ export function SupplierOfferFormModal({
         </DialogHeader>
 
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
-          <DialogBody className="min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-6 sm:px-6">
+          <DialogBody className="min-h-0 flex-1 gap-4 overflow-y-auto px-6 py-6 sm:px-6">
             <section>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-foreground">

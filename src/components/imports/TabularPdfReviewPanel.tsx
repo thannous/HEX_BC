@@ -127,7 +127,7 @@ export function TabularPdfReviewPanel({
         reviewStateTone(reviewState)
       )}
     >
-      <div className="flex flex-wrap items-start gap-4 sm:flex-nowrap sm:gap-4">
+      <div className="flex flex-wrap items-start gap-4 sm:flex-nowrap">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-foreground">
             {fileName}

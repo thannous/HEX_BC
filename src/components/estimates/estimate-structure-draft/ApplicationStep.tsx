@@ -33,7 +33,7 @@ export function ApplicationStep({
   submitError,
 }: ApplicationStepProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div
         role="radiogroup"
         aria-labelledby="estimate-structure-apply-mode-title"

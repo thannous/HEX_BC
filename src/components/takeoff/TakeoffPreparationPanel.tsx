@@ -647,7 +647,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       }} />;
   }
 
-  return <div className="space-y-6">
+  return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-2">
       {step === 3 && <p className="text-sm font-medium">{keyPayment ? "Analyse détaillée avec votre clé API OpenAI" : "Analyse détaillée avec votre forfait ChatGPT"}</p>}
       <Button type="button" variant="outline" size="sm" className="ml-auto" disabled={locked} aria-expanded={showOptions} onClick={() => {

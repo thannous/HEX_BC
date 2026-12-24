@@ -386,7 +386,7 @@ export function AssemblyLibraryTable({
   return (
     <div className="register-table-frame">
       <RegisterTableScroll label="Bibliothèque d'ouvrages" className="[--register-sticky-start:16rem]">
-        <table className="register-table">
+        <table className="register-table" data-rows="airy">
           <thead>
             <tr>
               {tableColumns.map(column =>

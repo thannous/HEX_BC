@@ -96,7 +96,7 @@ export function KitPriceSourcesForm({ options, isInserting, error, onBack, onCon
         </div>}
 
         {options.kits.map((kit) => (
-          <section key={kit.assembly_id} className="mt-6" aria-label={`Prix des articles de ${kit.name}`}>
+          <section key={kit.assembly_id} className="mt-4" aria-label={`Prix des articles de ${kit.name}`}>
             <h4 className="text-sm font-semibold text-foreground">{kit.name}</h4>
             {kitKfoChanges(kit, globalSupplierId, overrides).map(change => (
               <p key={change.id} className="mt-2 text-sm text-warning">

@@ -32,7 +32,7 @@ export default async function AffaireMaterialRequestsPage({ params, searchParams
         actions={!study && project.canEditCatalogue ? <SupplierTariffImportLink /> : undefined}
         facts={study ? "Aucun envoi automatique." : undefined} />
 
-      <div className="space-y-8">
+      <div className="space-y-4">
         {project.consultations && (requested || !project.consultations.estimating) && <ConsultationPage projectId={projectId} requested={requested} key={[projectId, project.consultations.tenantId, project.consultations.userId].join("/")} {...project.consultations} />}
         {requested && !project.consultations?.versions.length && <p role="status">Aucune consultation : il faut un devis en brouillon ou accepté.</p>}
         {!study && <>

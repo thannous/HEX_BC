@@ -252,7 +252,7 @@ export function MarginAnalysisWidget({
       {errorMessage ? (
         <Alert variant="warning">{errorMessage}</Alert>
       ) : !data ? null : (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {analysis && (
             <>
               <MarginGlobalSummary global={analysis.global} missingPrices={missingPrices} />

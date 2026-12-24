@@ -413,7 +413,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* One notice: the template applied, else the columns associated by themselves (M-15, UX2-010). */}
       {templateExactMatch || autoMappedCount > 0 ? (
         <Alert variant="success">

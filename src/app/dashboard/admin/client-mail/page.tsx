@@ -25,7 +25,7 @@ export default async function AdminClientMailPage() {
         title="E-mail client"
         description="Proposés à tous ; chacun peut les adapter dans son profil."
       />
-      <div data-slot="card" className="flex max-w-6xl flex-col gap-6 rounded-card border border-border bg-surface p-card">
+      <div data-slot="card" className="flex max-w-6xl flex-col gap-4 rounded-card border border-border bg-surface p-card">
         <CompanyClientMailTemplateSettings />
       </div>
     </div>

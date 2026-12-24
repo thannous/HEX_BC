@@ -428,7 +428,7 @@ export function MaterialRequestArticleSheet({
                 {line.original_text ? ` · Texte du technicien : « ${line.original_text} »` : ""}
               </SheetDescription>
             </SheetHeader>
-            <div className="space-y-6 px-4 pb-6">
+            <div className="space-y-4 px-4 pb-6">
               {/* The creation form says the hold beside its own button. */}
               {hold ? view === "create" ? null : (
                 <Alert variant="warning">

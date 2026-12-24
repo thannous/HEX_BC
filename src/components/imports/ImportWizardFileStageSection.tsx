@@ -74,7 +74,7 @@ function FileStagePanel({
 }) {
   return (
     <div className={cn("animate-fade-in rounded-control border p-4 sm:p-6", STAGE_TONES[tone].panel)}>
-      <div className="flex flex-wrap items-center gap-4 sm:flex-nowrap sm:gap-4">
+      <div className="flex flex-wrap items-center gap-4 sm:flex-nowrap">
         <div
           aria-hidden="true"
           className={cn(

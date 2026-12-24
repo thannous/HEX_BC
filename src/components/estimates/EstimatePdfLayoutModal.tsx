@@ -365,7 +365,7 @@ export function EstimatePdfLayoutModal({
         </DialogHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-          <div className="space-y-6">
+          <div className="space-y-4">
             <fieldset>
               <legend className="text-sm font-semibold text-foreground">
                 Quel niveau d’information transmettre ?

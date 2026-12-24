@@ -674,7 +674,7 @@ export default function ProductsPage() {
       />
     }>
 
-      <div className="mb-6 space-y-4 empty:hidden">
+      <div className="mb-4 space-y-4 empty:hidden">
         {isOpeningProduct ? (
           <LoadingState label="Ouverture de la fiche article…" className="justify-start py-0" />
         ) : null}

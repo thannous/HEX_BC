@@ -165,7 +165,7 @@ export function AffaireFinishLineActions({
   }, [currentVersion, isExportingBdc, toast]);
 
   return (
-    <section id="finish-line-output" aria-labelledby="finish-line-output-title" className="mt-6 scroll-mt-24 border-t border-border-subtle pt-6">
+    <section id="finish-line-output" aria-labelledby="finish-line-output-title" className="mt-4 scroll-mt-24 border-t border-border-subtle pt-6">
       <h3 id="finish-line-output-title" className="text-lg font-semibold">Documents et envoi</h3>
 
       {!currentVersion ? (

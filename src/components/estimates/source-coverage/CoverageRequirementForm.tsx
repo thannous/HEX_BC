@@ -67,7 +67,7 @@ export function CoverageRequirementForm({ versionId, value, activeCopyId, dimens
     if (!payload.success) { setError(payload.error.issues[0]?.message ?? "Vérifiez les champs de l’exigence."); return; }
     onSave(payload.data);
   }
-  return <div className="space-y-6">
+  return <div className="space-y-4">
     {error ? <Alert variant="danger">{error}</Alert> : null}
     <fieldset disabled={disabled} className="space-y-4">
       <legend className="sr-only">Prescription et périmètre</legend>

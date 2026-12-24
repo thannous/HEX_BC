@@ -274,7 +274,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
             : "Reprendre les postes"}
         </Button>
       </>}>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <div className="space-y-2">
           {/* UI SDK's Field: its label names the trigger (with the button's own text) and pressing it opens the picker. */}
           <PickerField className="flex w-full flex-col gap-2">

@@ -324,7 +324,7 @@ export function MembershipsManager() {
       />
 
       {error ? (
-        <Alert variant="danger" className="mb-6">
+        <Alert variant="danger" className="mb-4">
           {error}
         </Alert>
       ) : null}

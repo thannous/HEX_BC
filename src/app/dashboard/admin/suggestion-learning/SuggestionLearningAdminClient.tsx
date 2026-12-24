@@ -570,7 +570,7 @@ export function SuggestionLearningAdminClient({
         }
       />
 
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
 

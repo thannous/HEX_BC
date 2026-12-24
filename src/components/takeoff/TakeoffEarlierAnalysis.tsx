@@ -95,7 +95,7 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
     { term: "Couverture", value: "Inconnue", mono: false, tone: "muted" },
   ];
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6" data-testid="analyse-anterieure">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4" data-testid="analyse-anterieure">
       <AffairePageHead projectId={projectId} projectName={projectName} parents={[{ label: <UiText value="Métrés" />, href: back }]}
         title="Analyse antérieure"
         context={name}

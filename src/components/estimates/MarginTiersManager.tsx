@@ -156,7 +156,7 @@ export function MarginTiersManager({
       )}
 
       {canEdit && (
-        <div className="estimate-role-form mt-6 grid gap-4 sm:grid-cols-[1fr_180px_auto]">
+        <div className="estimate-role-form mt-4 grid gap-4 sm:grid-cols-[1fr_180px_auto]">
           <div className="flex min-w-0 flex-col gap-2">
             <FieldLabel htmlFor="new-tier-threshold">
               Seuil de coût HT (EUR)
@@ -212,7 +212,7 @@ export function MarginTiersManager({
       )}
 
       <div
-        className="table-scroll mt-6"
+        className="table-scroll mt-4"
         role="region"
         aria-label="Tranches de marge configurées"
         tabIndex={0}

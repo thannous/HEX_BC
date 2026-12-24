@@ -185,7 +185,7 @@ function ReadyEditor({
       value={step}
       activation="manual"
       onValueChange={(value) => openStep(value as RequestStepKey)}
-      className="material-request-editor space-y-0"
+      className="material-request-editor"
     >
       {pageHeader ? requestHeader(pageHeader, headerActions, readOnlyTag)
         : <div className="mb-2 flex items-center justify-between gap-4">{readOnlyTag}<div className="ms-auto">{headerActions}</div></div>}

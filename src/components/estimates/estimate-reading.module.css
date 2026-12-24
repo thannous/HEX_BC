@@ -70,6 +70,22 @@
   margin-block-end: var(--space-4);
 }
 
+/* Between the two: what there is to do in one column, the versions and decisions in the other, each closed up on itself. */
+@container estimate-detail (46rem <= width < 64rem) {
+  .detailColumns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .actions,
+  .sidebar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lines {
+    grid-column: 1 / -1;
+  }
+}
+
 @container estimate-detail (width >= 64rem) {
   .detailColumns {
     grid-template: auto 1fr / minmax(0, 1fr) minmax(17rem, 24rem);

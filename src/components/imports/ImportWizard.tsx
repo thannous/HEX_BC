@@ -83,7 +83,7 @@ export function ImportWizard() {
   const canAccessHistory = imports.length > 0 || Boolean(loadError);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {lastImportId && !isSubmitting && !dismissedSuccess ? (
         <ImportSuccessCta
           importId={lastImportId}

@@ -211,7 +211,7 @@ export function TakeoffPlanSheet({
               La lecture est réservée aux membres habilités.
             </p>
           )}
-          <table ref={table} className="register-table table-fixed" data-register="synthese" aria-labelledby="plans-metre-titre"
+          <table ref={table} className="register-table table-fixed" data-register="synthese" data-rows="airy" aria-labelledby="plans-metre-titre"
             aria-describedby={showReadingHint ? readingHintId : undefined}>
             <thead>
               <tr>

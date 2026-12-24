@@ -46,7 +46,7 @@ export function TakeoffPlanLocationsPanel({ jobId }: { jobId: string }) {
   const planCount = data?.plans.length ?? 0;
 
   return (
-    <RegisterCard className="mt-6 px-6 py-2" data-testid="takeoff-plan-locations" aria-label="Bâtiment et niveau des plans">
+    <RegisterCard className="mt-4 px-6 py-2" data-testid="takeoff-plan-locations" aria-label="Bâtiment et niveau des plans">
       <Disclosure label="Bâtiment et niveau des plans" count={planCount ? plural(planCount, "plan") : undefined}
         open={open} onOpenChange={setOpen}>
       {/* Rendered open only: reading it reads every plan. */}

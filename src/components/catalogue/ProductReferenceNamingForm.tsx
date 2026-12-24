@@ -81,11 +81,11 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
   }
 
   return (
-    <section aria-labelledby={id} className="mt-6 max-w-4xl">
+    <section aria-labelledby={id} className="mt-4 max-w-4xl">
       <form
         noValidate
         onSubmit={submit}
-        data-slot="card" className="flex min-w-0 flex-col gap-6 rounded-card border border-border bg-surface p-card"
+        data-slot="card" className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-card"
       >
         <div>
           <div className="flex items-center gap-2">
@@ -109,7 +109,7 @@ export function ProductReferenceNamingForm({ initial, saved, available }: Props)
           </Alert>
         ) : null}
         {status ? <Alert variant={status.kind}>{status.message}</Alert> : null}
-        <fieldset disabled={isPending || !available} className="flex min-w-0 flex-col gap-6">
+        <fieldset disabled={isPending || !available} className="flex min-w-0 flex-col gap-4">
           <label className="flex min-h-11 items-start gap-4 text-sm">
             <input
               type="checkbox"

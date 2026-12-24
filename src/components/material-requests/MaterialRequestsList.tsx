@@ -43,7 +43,7 @@ function RequestsTable({ projectId, requests }: Readonly<{ projectId: string; re
   const files = requests.some((request) => request.file_count > 0);
   return (
     <div className="register-table-frame overflow-x-auto">
-      <table className="register-table" data-register="synthese" aria-label="Demandes de matériel">
+      <table className="register-table" data-register="synthese" data-rows="airy" aria-label="Demandes de matériel">
         <thead>
           <tr>
             <th scope="col">Demande</th>

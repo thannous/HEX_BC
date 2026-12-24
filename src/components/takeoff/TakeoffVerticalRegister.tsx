@@ -241,7 +241,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
   const groupsWithLines = new Map(quantities.groups.map((group) => [group.shaft?.key ?? null, group.lines]));
 
   return (
-    <div className="space-y-6 text-sm">
+    <div className="space-y-4 text-sm">
       <LeaveImportGuard warn={dirty} guardLinks={dirty} title="Quitter sans enregistrer ?"
         description="Les liaisons verticales modifiées depuis le dernier enregistrement seront perdues." />
       {!levels.length && <Alert variant="info" action={

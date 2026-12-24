@@ -433,6 +433,16 @@
   padding-block-start: var(--shell-gutter);
 }
 
+/* The estimate editor's frozen sheet spreads its band and its grid to the edges over a gutter of 24 px, 16 px on a
+   phone: it keeps that one, and its band stands at the top. */
+.content:has(:global(.production-ribbon)) {
+  padding-block-start: 0;
+  padding-inline: var(--space-4);
+}
+@media (width >= 48rem) {
+  .content:has(:global(.production-ribbon)) { padding-inline: var(--space-6); }
+}
+
 /* A tool screen owns the height the shell leaves: its panels scroll, never the page. */
 .tool {
   block-size: calc(100dvh - var(--shell-gutter) - var(--shell-bottom-offset));

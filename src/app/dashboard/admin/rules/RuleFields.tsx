@@ -45,7 +45,7 @@ export function RuleFields({ values, options }: Readonly<{ values: RuleValues; o
           Approbation : montant en € HT. La règle joue dès ce seuil.
         </FieldDescription>
       </Field>
-      <label className="flex items-center gap-2 text-sm text-foreground-secondary sm:mt-6 sm:h-(--density-input-h) pointer-coarse:min-h-11">
+      <label className="flex items-center gap-2 text-sm text-foreground-secondary sm:mt-4 sm:h-(--density-input-h) pointer-coarse:min-h-11">
         <input type="checkbox" name="is_active" defaultChecked={values.is_active} />
         Active
       </label>

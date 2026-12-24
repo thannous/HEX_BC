@@ -71,7 +71,7 @@ function Details({ label, title, date, children }: { label: string; title: strin
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>Analyse du {formatTakeoffCompletionDate(date)}</SheetDescription>
         </SheetHeader>
-        <div className="space-y-6 px-4 pb-6">{children}</div>
+        <div className="space-y-4 px-4 pb-6">{children}</div>
       </SheetContent>
     </Sheet>
   );

@@ -364,7 +364,7 @@ export function ProductPriceTemplateImport({
           </DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="gap-6 overflow-y-auto overscroll-contain">
+        <DialogBody className="gap-4 overflow-y-auto overscroll-contain">
           <section className="space-y-2">
             <FieldLabel htmlFor="product-price-template-file">Fichier XLSX</FieldLabel>
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -405,7 +405,7 @@ export function ProductPriceTemplateImport({
           {mergeOneFile && mergeOneIssues.length === 0 ? <MergeOneImportPreview file={mergeOneFile} preview={mergeOnePreview} /> : null}
 
           {result ? (
-            <div className="space-y-6">
+            <div className="space-y-4">
               <TemplatePreview result={result} selectedProducts={products.length} selectedPrices={prices.length}
                 invalidRowsExcluded={ignoreInvalidRows} />
               {preview && !success ? (
@@ -471,7 +471,7 @@ function TemplatePreview({ result, selectedProducts, selectedPrices, invalidRows
   invalidRowsExcluded: boolean;
 }>) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <KeyFigureGrid label="Lecture du fichier">
         <KeyFigure label="Articles sélectionnés" value={selectedProducts.toLocaleString("fr-FR")} />
         <KeyFigure label="Tarifs sélectionnés" value={selectedPrices.toLocaleString("fr-FR")} />

@@ -198,7 +198,7 @@ export function OrderExpandedDetails({
   const itemCount = Array.isArray(items) ? items.length : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="space-y-4">
         <SectionHeading title="Articles commandés" count={itemCount} />
         <OrderedItems items={items} />

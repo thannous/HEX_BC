@@ -71,7 +71,7 @@ function ProductDetails({ product, familyName }: { product: CatalogueItem; famil
   ].filter((entry): entry is [string, string] => entry[1] !== null);
 
   return (
-    <div className="space-y-6 px-4 pb-6">
+    <div className="space-y-4 px-4 pb-6">
       <div className="rounded-control border border-border bg-surface-subtle p-4">
         <p className="font-medium text-foreground">{product.designation}</p>
         <p className="mt-1 text-sm text-muted-foreground">

@@ -197,8 +197,8 @@ export default function ProfilePageClient({ takeoffEnabled = false, children }: 
       />
 
       <div className="@container">
-      <div className="grid items-start gap-6 @3xl:grid-cols-2">
-        <div className="grid min-w-0 gap-6">
+      <div className="grid items-start gap-4 @3xl:grid-cols-2">
+        <div className="grid min-w-0 gap-4">
           <PageSection
             title="Informations professionnelles"
             actions={
@@ -218,7 +218,7 @@ export default function ProfilePageClient({ takeoffEnabled = false, children }: 
             }
           >
             <form onSubmit={onSubmit}>
-              <dl className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border-subtle pb-6">
+              <dl className="mb-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border-subtle pb-6">
                 <div className="min-w-0">
                   <dt className="text-xs text-muted-foreground">
                     E-mail de connexion
@@ -241,7 +241,7 @@ export default function ProfilePageClient({ takeoffEnabled = false, children }: 
                 </div>
               </dl>
 
-              <div className="grid gap-6 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
                   <FieldLabel htmlFor="profile-name">
                     Nom complet
@@ -303,7 +303,7 @@ export default function ProfilePageClient({ takeoffEnabled = false, children }: 
 
               <Disclosure
                 label={<span id="profile-preview-title">Aperçu sur les bons de commande</span>}
-                className="mt-6 border-t border-border-subtle pt-2"
+                className="mt-4 border-t border-border-subtle pt-2"
               >
                 <section
                   aria-labelledby="profile-preview-title"
@@ -325,18 +325,18 @@ export default function ProfilePageClient({ takeoffEnabled = false, children }: 
               </Disclosure>
 
               {error ? (
-                <Alert variant="danger" className="mt-6">
+                <Alert variant="danger" className="mt-4">
                   {error}
                 </Alert>
               ) : null}
 
               {success ? (
-                <Alert variant="success" className="mt-6">
+                <Alert variant="success" className="mt-4">
                   Profil mis à jour.
                 </Alert>
               ) : null}
 
-              <div className="mt-6 flex justify-end">
+              <div className="mt-4 flex justify-end">
                 <Button
                   type="submit"
                   className="w-full sm:w-auto"
@@ -368,17 +368,17 @@ export default function ProfilePageClient({ takeoffEnabled = false, children }: 
           </PageSection>
           <GoogleDriveConnectionCard key={`${contextProfile?.id}:${contextProfile?.tenant_id}`} />
         </div>
-        <div className="grid min-w-0 gap-6">
+        <div className="grid min-w-0 gap-4">
           <AiAccessCard />
           <DecisionsCapabilityCard />
         </div>
       </div>
       </div>
-      <div className="mt-6">{children}</div>
-      <div className="mt-6">
+      <div className="mt-4">{children}</div>
+      <div className="mt-4">
         <ClientMailTemplateSettings key={`${contextProfile?.id}:${contextProfile?.tenant_id}`} />
       </div>
-      <div className="mt-6">
+      <div className="mt-4">
         <ConsultationTemplateSettings />
       </div>
     </div>

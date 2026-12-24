@@ -277,7 +277,7 @@ export function PlansStep({
         </RegisterCard>
       )}
 
-      <div className="mt-6 flex items-center justify-between">
+      <div className="mt-4 flex items-center justify-between">
         <button
           type="button"
           className={buttonVariants({ variant: "outline" })}

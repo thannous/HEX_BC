@@ -522,7 +522,7 @@ function PriceSuggestionPanelContent({
           />
         </div>
 
-        <div className="min-w-0 flex-1 space-y-6 overflow-y-auto px-4 py-4">
+        <div className="min-w-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
           {state.kind === "loading" ? (
             <div className="flex flex-col items-center justify-center gap-4 py-12" role="status">
               <Spinner aria-hidden="true" className="size-6" />

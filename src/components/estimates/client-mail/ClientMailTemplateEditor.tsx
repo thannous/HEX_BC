@@ -178,7 +178,7 @@ export function ClientMailTemplateEditor({
   });
 
   return (
-    <form noValidate onSubmit={(event) => void save(event)} className="@container flex min-w-0 flex-col gap-6">
+    <form noValidate onSubmit={(event) => void save(event)} className="@container flex min-w-0 flex-col gap-4">
       <Tabs value={type} onValueChange={(value) => setType(value as ClientMailDocumentType)}>
         <div className="border-b border-border-subtle">
           <TabsList aria-label="Type de document" variant="line">
@@ -187,7 +187,7 @@ export function ClientMailTemplateEditor({
             ))}
           </TabsList>
         </div>
-        <TabsContent value={type} className="mt-4 grid min-w-0 gap-6 @3xl:grid-cols-2">
+        <TabsContent value={type} className="mt-4 grid min-w-0 gap-4 @3xl:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-4">
             <div className="flex min-w-0 flex-col gap-1">
               {heading(subjectKey, "Objet")}

@@ -1320,7 +1320,7 @@ export function AffaireHub({
             projectName={summary.project.name}
             inputRef={dceInput} integrated={isFreshStartState} key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
             view={activeSection} navigate={selectGuardedSection} emptyStep={emptyStep} deferPreview={!addressRead} />}
-        {(summary.project.canEditFiche ?? !isReadOnlyReview) && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
+        {(summary.project.canEditFiche ?? !isReadOnlyReview) && <div ref={setProjectEditorTarget} className="mb-4" hidden={!editingProject} />}
         {!showImportFlow && briefDraft?.status === "confirme" && !intakeWorkspace?.briefOutdated && briefDraft.decisionReview &&
           <DecisionGuidance review={briefDraft.decisionReview} section={activeSection} />}
         {!showImportFlow && activeSection === "submission" && <AffaireSubmissionSummary projectId={summary.project.id}
@@ -1387,7 +1387,7 @@ export function AffaireHub({
       ) : (
         <>
           {zoneInEstimate || !takeoffZoneOnPage ? null : <div className="mb-4">{takeoffZoneCard}</div>}
-          <div className={activeSection === "dossier" && canUseDeposits ? undefined : "mb-6"} hidden={isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission"}>
+          <div className={activeSection === "dossier" && canUseDeposits ? undefined : "mb-4"} hidden={isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission"}>
           {!canUseDeposits && emptyStep}
           {journeyRequested ? <div hidden={isFreshStartState && activeSection !== "overview"}>
             <AffaireOverview {...journeyProps} section={!isFreshStartState && activeSection === "submission" ? "submission" : "overview"} tab={overviewTab} onTabChange={selectOverviewTab} onSelectSection={selectGuardedSection}
@@ -1406,7 +1406,7 @@ export function AffaireHub({
 
           </div>
 
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-4">
             <div className="contents">
               {/* An empty dossier's upload (its messages, its missing pieces) shows wherever its step does. */}
               {isFreshStartState && intakeWorkspace !== undefined && (
@@ -1447,7 +1447,7 @@ export function AffaireHub({
                   />
                 </div>
               )}
-              <div hidden={activeSection !== "estimate"} className="flex flex-col gap-6">
+              <div hidden={activeSection !== "estimate"} className="flex flex-col gap-4">
               {estimateFollowUp}
               {!isFreshStartState ? (
                 <FinancialSummaryCard

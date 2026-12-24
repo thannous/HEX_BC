@@ -18,7 +18,7 @@ export function DpgfStepper({ importId }: { importId?: string | null }) {
   return (
     <StepsBar
       label="Étapes du flux DPGF"
-      className="mb-6"
+      className="mb-4"
       steps={STEPS.map(({ id, title, href }, index) => ({
         id,
         title,

@@ -227,7 +227,7 @@ export function EstimateSuggestionRulesManager({
         </Alert>
       )}
 
-      <div className="estimate-role-form mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1.6fr_1fr_1fr_1fr_1fr_1fr_110px_auto]">
+      <div className="estimate-role-form mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1.6fr_1fr_1fr_1fr_1fr_1fr_110px_auto]">
         <div className={FIELD_CLASS}>
           <FieldLabel htmlFor="rule-name">Nom de règle</FieldLabel>
           <Input
@@ -352,7 +352,7 @@ export function EstimateSuggestionRulesManager({
       )}
 
       <div
-        className="table-scroll mt-6"
+        className="table-scroll mt-4"
         role="region"
         aria-label="Règles de la base de chiffrage"
         tabIndex={0}

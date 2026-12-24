@@ -12,7 +12,7 @@
 .dossier-brief-summary .affaire-dossier-brief-actions { justify-content: flex-end; }
 .dossier-brief-summary .affaire-dossier-brief-actions > .affaire-review-brief { width: auto; }
 .affaire-document-desk.dossier-embedded { height: auto; min-height: 0; padding: 0; }
-.dossier-embedded .document-desk-header { flex-direction: row; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: calc(var(--space-1) + var(--space-2)) 0; }
+.dossier-embedded .document-desk-header { flex-direction: row; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: var(--page-gap) 0; }
 .dossier-embedded .document-desk-header-actions { gap: var(--space-2); max-width: none; margin-inline-start: auto; justify-content: flex-end; }
 .dossier-embedded .document-desk-progress { min-width: 0; margin-inline: var(--space-2); }
 .dossier-embedded .document-desk-progress strong { font-size: inherit; }
@@ -28,7 +28,7 @@
   height: auto;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto;
-  gap: calc(var(--space-1) + var(--space-2));
+  gap: var(--page-gap);
 }
 .dossier-split[data-stacked] .document-desk-table-scroll { max-height: 45dvh; }
 .dossier-split[data-stacked] .document-desk-preview { height: max(490px, 76dvh); }

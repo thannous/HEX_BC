@@ -3,7 +3,7 @@
    Drawn in the « Papier & instruments » synthesis register: paper cards without shadow,
    headings 18/600, meta labels in mono capitals, figures in tabular mono. */
 .journey-page { min-width: 0; }
-.journey-page > * + * { margin-top: var(--space-6); }
+.journey-page > * + * { margin-top: var(--page-gap); }
 .journey-page > .page-head-frame + * { margin-top: 0; }
 
 .journey-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
@@ -87,7 +87,6 @@
 
 @media (max-width: 900px) { .journey-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); } }
 @media (max-width: 639.98px) {
-  .journey-page > * + * { margin-top: var(--space-4); }
   .journey-panel-heading { padding: var(--space-4) var(--space-4) var(--space-2); }
   .journey-panel-body { padding: var(--space-4); }
     .journey-facts { padding: var(--space-4); }

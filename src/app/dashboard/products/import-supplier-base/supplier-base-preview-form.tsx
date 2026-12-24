@@ -301,7 +301,7 @@ export function SupplierBasePreviewForm() {
     ? [] : [{ entry, reason: UNRESOLVED_LABELS[entry.resolution] }]) ?? [];
   const readingNotes = preview ? preview.sheet_warnings.length + preview.skipped_sheets.length : 0;
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <form action={pdfFile ? SUPPLIER_PDF_PREVIEW : SUPPLIER_EXCEL_PREVIEW} method="post" encType="multipart/form-data"
         onSubmit={upload} className="flex flex-wrap items-end gap-4 rounded-card border border-border bg-surface p-6">
         <div className="min-w-0 space-y-1">

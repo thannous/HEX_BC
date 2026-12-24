@@ -614,7 +614,7 @@ function EstimateExplanationPanelContent({
         ) : null}
       </div>
 
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto bg-surface-subtle px-6 py-6 sm:px-6">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-surface-subtle px-6 py-6 sm:px-6">
         {currentState.kind === "loading" ? (
           <div
             className="rounded-control border border-dashed border-border bg-surface p-6 text-sm text-muted-foreground"

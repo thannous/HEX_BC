@@ -526,7 +526,7 @@ export function CurrencyRatesAdminClient() {
         }
       />
 
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
 
@@ -738,7 +738,7 @@ export function CurrencyRatesAdminClient() {
             onChange={(event) => updateCreateDraft({ source: event.target.value })}
           />
         </Field>
-        <label className="flex items-center gap-2 text-sm text-foreground-secondary sm:mt-6 sm:h-(--density-input-h) pointer-coarse:min-h-11">
+        <label className="flex items-center gap-2 text-sm text-foreground-secondary sm:mt-4 sm:h-(--density-input-h) pointer-coarse:min-h-11">
           <input
             type="checkbox"
             checked={createDraft.is_active}

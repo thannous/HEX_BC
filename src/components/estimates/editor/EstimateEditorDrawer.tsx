@@ -168,7 +168,7 @@ export function EstimateEditorDrawer({
             data-testid="estimate-editor-drawer-close-button"
           />
         </div>
-        <div className="flex-1 overflow-y-auto px-4 py-4 lg:px-6 lg:py-6 space-y-6">
+        <div className="flex-1 overflow-y-auto px-4 py-4 lg:px-6 lg:py-6 space-y-4">
           {recovery ? <EstimateMutationRecoveryAlert recovery={recovery} /> : null}
           <EstimateSettingsPanel
             settings={settings}
@@ -244,13 +244,13 @@ export function EstimateEditorDrawer({
                 </div>
 
                 {auditError ? (
-                  <Alert variant="danger" className="mt-6" data-testid="estimate-editor-drawer-audit-error">
+                  <Alert variant="danger" className="mt-4" data-testid="estimate-editor-drawer-audit-error">
                     {auditError}
                   </Alert>
                 ) : null}
 
                 <div
-                  className="table-scroll mt-6"
+                  className="table-scroll mt-4"
                   role="region"
                   aria-label="Journal d’audit de la version"
                   tabIndex={0}

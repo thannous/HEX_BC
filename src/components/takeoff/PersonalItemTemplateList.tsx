@@ -114,7 +114,7 @@ export function PersonalItemTemplateList({ tenantId, templates }: {
           </Button>
         ) : undefined}>
         {templates.length ? (
-          <table className="register-table" data-register="synthese" aria-label="Mes gabarits personnels">
+          <table className="register-table" data-register="synthese" data-rows="airy" aria-label="Mes gabarits personnels">
             <thead>
               <tr>
                 <th scope="col">

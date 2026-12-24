@@ -91,7 +91,7 @@ export default async function AdminHubPage() {
     <div>
       <PageHeader title="Administration" />
 
-      <div className="space-y-8">
+      <div className="space-y-4">
         <HubSection id="admin-system-heading" title="Système">
           <HubCard
             href="/dashboard/tenants"

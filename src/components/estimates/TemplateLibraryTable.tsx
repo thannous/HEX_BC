@@ -42,7 +42,7 @@ export function TemplateLibraryTable({
   }
   return (
     <RegisterTableScroll label="Modèles de chiffrage" className="register-table-frame">
-      <table className="register-table" data-register="synthese">
+      <table className="register-table" data-register="synthese" data-rows="airy">
         <thead>
           <tr>
             <th scope="col">Nom</th>

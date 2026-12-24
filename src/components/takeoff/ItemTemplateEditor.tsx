@@ -103,7 +103,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
   const draftState = dirty ? "Modifications non enregistrées." : revision > 0 ? "Brouillon enregistré." : null;
   const changes = diff.added.length + diff.removed.length + diff.changed.length;
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
         title="Gabarit de postes"

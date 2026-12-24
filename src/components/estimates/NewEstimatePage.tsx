@@ -9,7 +9,7 @@ import {
   type EstimateCreationResult,
 } from "@/components/estimates/EstimateCreationWizard";
 import type { EstimateCreationEngine } from "@/components/estimates/estimate-creation-wizard/shared";
-import { JourneyPageHead } from "@/components/journey/JourneyPage";
+import { PageHead } from "@/components/layout/page-head";
 import { useToast } from "@/components/feedback/toast-provider";
 import type { InstantiateEstimateTemplateConversion } from "@/lib/estimates/templates-client";
 import { QUANTITY_FORMAT as HOURS_FORMAT } from "@/lib/format/fr";
@@ -65,12 +65,13 @@ export function NewEstimatePage({
 
   return (
     <div className={reading.page}>
-      <JourneyPageHead
+      <PageHead
         trail={[
           { label: "Affaires", href: "/dashboard/affaires" },
           ...(projectId ? [{ label: projectName ?? "Affaire", href: `/dashboard/affaires/${projectId}` }] : []),
         ]}
         title={title}
+        className="mb-0"
       />
 
       <EstimateCreationWizard onCreated={handleCreated} projectId={projectId} creationEngine={creationEngine} />

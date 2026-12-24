@@ -125,8 +125,8 @@ export function PersonalItemTemplateEditor({ tenantId, userId, target, initialDe
   }
 
   return (
-    <section aria-label="Édition du gabarit personnel" className="space-y-6">
-      <fieldset disabled={pending} className="min-w-0 space-y-6">
+    <section aria-label="Édition du gabarit personnel" className="space-y-4">
+      <fieldset disabled={pending} className="min-w-0 space-y-4">
         <Field>
           <FieldLabel htmlFor="personal-template-title">Nom du gabarit</FieldLabel>
           <Input id="personal-template-title" value={definition.title} maxLength={120} required

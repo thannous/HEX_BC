@@ -42,7 +42,7 @@ export function SelectionStep({
     filteredFlatNodeIds === null || filteredFlatNodeIds.size > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
         <div
           role="group"

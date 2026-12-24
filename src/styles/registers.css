@@ -45,17 +45,17 @@
   /* data-rows="roomy", on the table or on the card around it: the table of a list where a person looks for one row (the
      affaires, the chiffrages) rather than compares many. Rows of 56 px, with room for a second line, and only the
      columns that help choose: a cell marked data-fold-below leaves at every width, and what it held shows where
-     data-unfold-below puts it (the row's details). An option: a table without it keeps its rows and its columns. */
-  :is(.register-table[data-rows="roomy"], [data-rows="roomy"] .register-table) {
+     data-unfold-below puts it (the row's details). data-rows="airy": the same rows, every column kept. A table where many
+     lines are compared (products, prices, postes) takes neither. */
+  :is(.register-table[data-rows], [data-rows] .register-table) {
     --register-table-row: 3.5rem;
     --register-table-head: 2.75rem;
+  }
+
+  :is(.register-table[data-rows="roomy"], [data-rows="roomy"] .register-table) {
     --register-table-gap: var(--space-2);
   }
 
-  /* Its one row of filters stands apart from the first line. */
-  [data-rows="roomy"] > .table-filter-bar {
-    padding-block: var(--space-4);
-  }
 
   /* The room between two cells, half on each side: 8 px, 16 px in a roomy table. */
   .register-table :is(th, td) {

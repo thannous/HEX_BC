@@ -13,9 +13,6 @@
   gap: var(--space-4);
   grid-template-columns: minmax(0, 1fr);
 }
-.stack:has(.week) {
-  gap: var(--space-2);
-}
 .stack > :global(.table-filter-bar) {
   margin: 0;
 }
@@ -374,9 +371,6 @@
 }
 
 @media (min-width: 1024px) and (max-height: 840px) {
-  .page {
-    gap: var(--space-2);
-  }
   .summary {
     padding-block: var(--space-1);
   }

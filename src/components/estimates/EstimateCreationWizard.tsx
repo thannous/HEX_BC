@@ -192,7 +192,7 @@ export function EstimateCreationWizard({
             />
           )}
 
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border-subtle pt-6">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-border-subtle pt-6">
             <div className="flex items-center gap-4">
               {currentStep > 0 && (
                 <Button

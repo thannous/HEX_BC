@@ -197,7 +197,7 @@ function Preparation({
   );
 
   return (
-    <div className="flex min-w-0 flex-col gap-6 p-4">
+    <div className="flex min-w-0 flex-col gap-4 p-4">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">Version</dt>
         <dd className="font-medium text-foreground" data-testid="client-mail-version">

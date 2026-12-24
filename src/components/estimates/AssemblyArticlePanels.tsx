@@ -103,7 +103,7 @@ export function ArticleCost(props: Line & { total: number }) {
   const { item, unit, cost, total } = props;
   const [length, setLength] = useState(10);
   const proportion = cost.cents > 0 && Number.isSafeInteger(cost.cents) ? cost.fo / cost.cents : null;
-  return <div className="grid gap-6 tabular-nums">
+  return <div className="grid gap-4 tabular-nums">
     <Notice cost={cost} />
     <div className="flex flex-wrap items-center gap-4">
       {proportion !== null && <svg className="size-24 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">

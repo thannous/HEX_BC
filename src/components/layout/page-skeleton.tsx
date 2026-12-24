@@ -33,13 +33,13 @@ export function PageSkeleton({
       <PageHeadSkeleton action />
 
       {variant === "dashboard" ? (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {Array.from({ length: 4 }, (_, index) => (
               <Bone key={index} className="h-24" />
             ))}
           </div>
-          <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+          <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
             <Bone className="h-72" />
             <Bone className="h-72" />
           </div>
@@ -67,7 +67,7 @@ export function PageSkeleton({
       ) : null}
 
       {variant === "detail" ? (
-        <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+        <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
           <div className="flex flex-col gap-4">
             <Bone className="h-40" />
             <Bone className="h-64" />
@@ -80,7 +80,7 @@ export function PageSkeleton({
       ) : null}
 
       {variant === "form" ? (
-        <div className="flex max-w-2xl flex-col gap-6 rounded-card border border-border bg-surface p-6">
+        <div className="flex max-w-2xl flex-col gap-4 rounded-card border border-border bg-surface p-6">
           {Array.from({ length: 5 }, (_, index) => (
             <div key={index} className="flex flex-col gap-2">
               <Bone className="h-4 w-32" />

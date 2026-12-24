@@ -17,13 +17,13 @@ export function JourneyPageSkeleton({ label }: { label: string }) {
             <div className="journey-panel-body">
               <Skeleton className="h-7 w-72 max-w-full" />
               <Skeleton className="mt-4 h-4 w-full" />
-              <Skeleton className="mt-6 h-10 w-44 rounded-control" />
+              <Skeleton className="mt-4 h-10 w-44 rounded-control" />
             </div>
           </div>
           <div className="journey-facts">
             <Skeleton className="h-3 w-16" />
             {Array.from({ length: 3 }, (_, index) => (
-              <Skeleton key={index} className="mt-6 h-4 w-full" />
+              <Skeleton key={index} className="mt-4 h-4 w-full" />
             ))}
           </div>
         </div>

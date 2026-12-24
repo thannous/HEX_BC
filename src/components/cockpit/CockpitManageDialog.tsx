@@ -22,7 +22,7 @@ export function CockpitManageDialog({ open, onOpenChange, suggestions, onToggle 
           {suggestions.map((suggestion) => (
             <li key={suggestion.actionId} className="py-2 text-sm">
               <p className="min-w-0 break-words">{suggestion.label}</p>
-              <div className="flex items-center gap-6 text-muted-foreground">
+              <div className="flex items-center gap-4 text-muted-foreground">
                 <label className={CHOICE}>
                   <input type="checkbox" aria-label={`Visible : ${suggestion.label}`} checked={!suggestion.isHidden}
                     onChange={(event) => onToggle({ actionId: suggestion.actionId, isHidden: !event.target.checked })} />

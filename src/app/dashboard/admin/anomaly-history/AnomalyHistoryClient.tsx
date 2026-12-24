@@ -336,7 +336,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
         }
       />
 
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         {exportError ? <Alert variant="danger">{exportError}</Alert> : null}
 
         {currentData ? (

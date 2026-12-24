@@ -215,7 +215,7 @@ export function ProjectPlanCenter({ projectId, projectName, initialPlanSets, has
             {readySet ? null : <p className="px-6 pb-4 text-sm text-muted-foreground">Ouvrez un jeu et glissez-y vos PDF.</p>}
             {readySet && <PlanInventory key={inventoryVersion} projectId={projectId} sets={loaded} version={inventoryVersion} />}
             <div className="plan-center-table table-scroll">
-              <table className="register-table plan-center" aria-label="Jeux de plans">
+              <table className="register-table plan-center" data-rows="airy" aria-label="Jeux de plans">
                 <PlanCenterHead />
                 {loaded.map((set) => (
                   <PlanSetRows

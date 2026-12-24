@@ -268,14 +268,6 @@ export default function SuppliersPage() {
       context={suppliers.length ? plural(suppliers.length, "fournisseur") : undefined}
       actions={
         <>
-          {canAdd ? (
-            <Button
-              leftIcon={<PlusIcon aria-hidden="true" />}
-              onClick={openCreateForm}
-            >
-              Ajouter un fournisseur
-            </Button>
-          ) : null}
           <IconButton
             variant="outline"
             size="icon"
@@ -284,6 +276,14 @@ export default function SuppliersPage() {
             onClick={() => void mutate()}
             icon={<RotateCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined} />}
           />
+          {canAdd ? (
+            <Button
+              leftIcon={<PlusIcon aria-hidden="true" />}
+              onClick={openCreateForm}
+            >
+              Ajouter un fournisseur
+            </Button>
+          ) : null}
         </>
       }
     />
@@ -293,12 +293,12 @@ export default function SuppliersPage() {
   return (
     <PageLayout className="animate-fade-in" tabs={tabs} header={header}>
       {pageError ? (
-        <Alert variant="danger" className="mb-6">
+        <Alert variant="danger" className="mb-4">
           {pageError}
         </Alert>
       ) : null}
       {pageNotice ? (
-        <Alert variant="success" className="mb-6">
+        <Alert variant="success" className="mb-4">
           {pageNotice}
         </Alert>
       ) : null}
@@ -318,7 +318,7 @@ export default function SuppliersPage() {
           </DialogHeader>
 
           <form className="flex min-h-0 flex-col gap-4" onSubmit={onSubmit}>
-            <DialogBody className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <DialogBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <ReferentielFormField
                 ref={nameFieldRef}
                 id="supplier-name"
@@ -450,7 +450,7 @@ export default function SuppliersPage() {
         </DialogContent>
       </Dialog>
 
-      <RegisterCard flush aria-label="Fournisseurs">
+      <RegisterCard flush data-rows="airy" aria-label="Fournisseurs">
         <TableFilterBar
           data={suppliers}
           onDataChange={setDisplayedSuppliers}

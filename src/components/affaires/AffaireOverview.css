@@ -4,15 +4,15 @@
    them (a container query on its own width: the shell's rail and the affaire's column take their part of the screen
    first, so a 1024 px screen leaves it one column). */
 
-.affaire-overview { gap: var(--space-6); container: affaire-overview / inline-size; }
+.affaire-overview { gap: var(--page-gap); container: affaire-overview / inline-size; }
 
 /* The kit's tabs, on the hairline that closes the head. */
 .affaire-overview-tabs { inline-size: 100%; border-block-end: var(--border-width-thin) solid var(--border); }
 
-.affaire-overview-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "steps" "aside" "pieces"; gap: var(--space-8); align-items: start; }
+.affaire-overview-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "steps" "aside" "pieces"; gap: var(--page-gap); align-items: start; }
 .affaire-overview-steps { grid-area: steps; }
-.affaire-overview-aside { grid-area: aside; display: flex; flex-direction: column; gap: var(--space-8); min-inline-size: 0; }
-.affaire-overview-pieces-slot { grid-area: pieces; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+.affaire-overview-aside { grid-area: aside; display: flex; flex-direction: column; gap: var(--page-gap); min-inline-size: 0; }
+.affaire-overview-pieces-slot { grid-area: pieces; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--page-gap); }
 
 /* The steps keep 28rem at least beside the aside's 22.5rem: two columns from a 1280 px screen with the affaire's column, one at 1024 px. */
 @container affaire-overview (width >= 52rem) {

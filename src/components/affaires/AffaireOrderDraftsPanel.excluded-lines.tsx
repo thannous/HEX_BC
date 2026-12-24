@@ -27,7 +27,7 @@ export function renderBlockedLines({
   versionHref: string | null;
 }) {
   return (
-    <article className="mt-6 border-t border-border-subtle pt-6">
+    <article className="mt-4 border-t border-border-subtle pt-6">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h4 className="text-md font-semibold">À traiter avant la création</h4>
         <div className="flex flex-wrap gap-2">
@@ -73,7 +73,7 @@ export function renderBlockedLines({
 
 export function renderTransferredLines(preparation: EstimatePurchaseOrderDraftPreparation) {
   return (
-    <article className="mt-6 border-t border-border-subtle pt-6">
+    <article className="mt-4 border-t border-border-subtle pt-6">
       <h4 className="text-md font-semibold">Lignes déjà transférées</h4>
       <p className="mt-1 text-sm text-muted-foreground">
         Une annulation ou une suppression ne permet pas de les commander à nouveau ici.

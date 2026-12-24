@@ -358,7 +358,7 @@ export function VersionZeroDraftDialog({
           ) : null}
 
           {!review ? (
-            <div className="space-y-6">
+            <div className="space-y-4">
               <section
                 aria-labelledby="version-zero-generation-title"
                 className="rounded-control border border-border bg-surface-subtle p-6"
@@ -431,7 +431,7 @@ export function VersionZeroDraftDialog({
               </section>
             </div>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-4">
               <dl className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
                 <StatTile label="Lignes" value={review.draft.counts.lines} />
                 <StatTile

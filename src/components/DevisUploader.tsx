@@ -295,7 +295,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
       </div>
 
       {hasItems ? (
-        <div className="mt-6 space-y-4">
+        <div className="mt-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground-secondary">
               Fichiers sélectionnés
@@ -315,7 +315,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
               <li
                 key={item.id}
                 className={cn(
-                  "flex items-center gap-4 rounded-control border p-4 transition-colors sm:gap-4 sm:p-4",
+                  "flex items-center gap-4 rounded-control border p-4 transition-colors sm:p-4",
                   item.status === "success"
                     ? "border-success-border bg-success-subtle"
                     : item.status === "error"
@@ -404,7 +404,7 @@ export function DevisUploader({ orderId, canManage, onUploadComplete, compact = 
       ) : null}
 
       {globalError ? (
-        <Alert variant="danger" className="mt-6 whitespace-pre-line">
+        <Alert variant="danger" className="mt-4 whitespace-pre-line">
           {globalError}
         </Alert>
       ) : null}

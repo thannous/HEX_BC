@@ -306,7 +306,7 @@ export default async function ProcurementResetPage({
         title="Nettoyage des achats"
       />
 
-      <div className="flex flex-col gap-6 sm:gap-8">
+      <div className="flex flex-col gap-4">
         {done ? (
           <Alert variant="success">
             {`Supprimés : ${plural(deleted("orders"), "bon de commande", "bons de commande")}, ${plural(deleted("suppliers"), "fournisseur")}, ${plural(deleted("prices"), "prix", "prix")}.`}
@@ -394,7 +394,7 @@ export default async function ProcurementResetPage({
             Supprime ces données de votre entreprise, dans la base de la version en ligne. Chantiers, affaires, devis,
             produits et utilisateurs sont conservés.
           </p>
-          <form action={resetProcurementData} className="mt-6 flex flex-col gap-2">
+          <form action={resetProcurementData} className="mt-4 flex flex-col gap-2">
             <FieldLabel htmlFor="procurement-reset-confirmation">
               Saisissez <code>{RESET_CONFIRMATION}</code> pour confirmer
             </FieldLabel>

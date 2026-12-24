@@ -51,7 +51,7 @@ function Trend({
   const y = (v: number) => ((ceiling - v) / (ceiling - floor)) * 100;
   const points = values.map((v, i) => (i * 100) / 12 + "," + y(v)).join(" ");
   return (
-    <div className="relative mx-4 mb-12 mt-6 h-40">
+    <div className="relative mx-4 mb-12 mt-4 h-40">
       <svg
         aria-hidden="true"
         className="absolute inset-0 size-full overflow-visible text-primary"

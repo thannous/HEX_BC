@@ -528,7 +528,7 @@ export function MappingRulesManager() {
   const ruleCount = filteredRules.length === 0 ? <span className="sr-only">0 règle</span> : search.trim() ? `${filteredRules.length} sur ${plural(sortedRules.length, "règle")}` : plural(sortedRules.length, "règle");
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
         title="Règles de métrés"

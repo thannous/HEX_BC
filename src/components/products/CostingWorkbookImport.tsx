@@ -1254,7 +1254,7 @@ export function CostingWorkbookImport({
       </AlertDialog>
     </section>
     {/* Out of the import's region, as a page of its own below it: short until a file is read, then whole. */}
-    {recentImports ? <div className={baseRows ? "mt-6" : undefined}>{recentImports(baseRows ? "last" : "first")}</div> : null}
+    {recentImports ? <div className={baseRows ? "mt-4" : undefined}>{recentImports(baseRows ? "last" : "first")}</div> : null}
     </WorkbookAssistantProvider>
   );
 }

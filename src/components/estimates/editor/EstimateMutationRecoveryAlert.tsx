@@ -7,7 +7,7 @@ import type { EstimateMutationRecovery } from "@/hooks/estimate-editor-view-prop
 export function EstimateMutationRecoveryAlert({ recovery }: { recovery: EstimateMutationRecovery }) {
   if (!recovery.message) return null;
   return (
-    <Alert variant="warning" className="mb-6" data-testid="estimate-editor-alert-batch-recovery">
+    <Alert variant="warning" className="mb-4" data-testid="estimate-editor-alert-batch-recovery">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <span>{recovery.message}</span>
         <div className="flex flex-wrap gap-2">

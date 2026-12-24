@@ -217,7 +217,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
 
       <Disclosure
         label="Gestion des comptes"
-        className="mt-6 border-t border-border-subtle pt-2"
+        className="mt-4 border-t border-border-subtle pt-2"
         contentClassName="space-y-4"
       >
         {/* One account, already active, leaves nothing to choose. */}

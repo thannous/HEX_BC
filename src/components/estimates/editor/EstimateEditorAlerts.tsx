@@ -52,13 +52,13 @@ export function EstimateEditorAlerts({
     <div data-testid="estimate-editor-alerts">
       {batchRecovery?.message ? <EstimateMutationRecoveryAlert recovery={batchRecovery} /> : null}
       {statusError && (
-        <Alert variant="danger" className="mb-6" data-testid="estimate-editor-alert-status-error">
+        <Alert variant="danger" className="mb-4" data-testid="estimate-editor-alert-status-error">
           {statusError}
         </Alert>
       )}
 
       {isViewerReadOnly ? (
-        <Alert variant="info" className="mb-6" data-testid="estimate-editor-alert-viewer-read-only">
+        <Alert variant="info" className="mb-4" data-testid="estimate-editor-alert-viewer-read-only">
           Lecture seule : votre profil ne permet pas de modifier ce chiffrage.
         </Alert>
       ) : null}
@@ -66,7 +66,7 @@ export function EstimateEditorAlerts({
       {isDraftLockedByOther && (
         <Alert
           variant="warning"
-          className="mb-6"
+          className="mb-4"
           data-testid="estimate-editor-alert-draft-locked"
         >
           <div className={ALERT_WITH_ACTION_CLASS}>
@@ -90,7 +90,7 @@ export function EstimateEditorAlerts({
       )}
 
       {draftLockError && !isDraftLockedByOther ? (
-        <Alert variant="warning" className="mb-6" data-testid="estimate-editor-alert-draft-lock-error">
+        <Alert variant="warning" className="mb-4" data-testid="estimate-editor-alert-draft-lock-error">
           <div className={ALERT_WITH_ACTION_CLASS}>
             <span>{draftLockError}</span>
             {retry}
@@ -101,7 +101,7 @@ export function EstimateEditorAlerts({
       {conflictMessage ? (
         <Alert
           variant="warning"
-          className="mb-6"
+          className="mb-4"
           data-testid="estimate-editor-alert-conflict"
         >
           <div className={ALERT_WITH_ACTION_CLASS}>
@@ -125,7 +125,7 @@ export function EstimateEditorAlerts({
       {hasRestorableDraft && !conflictMessage ? (
         <Alert
           variant="info"
-          className="mb-6"
+          className="mb-4"
           data-testid="estimate-editor-alert-restorable-draft"
         >
           <div className={ALERT_WITH_ACTION_CLASS}>
@@ -146,7 +146,7 @@ export function EstimateEditorAlerts({
       {isTotalCapped ? (
         <Alert
           variant="danger"
-          className="mb-6"
+          className="mb-4"
           data-testid="estimate-editor-alert-total-capped"
         >
           Total au-delà de la limite de 21 474 836,47 € : le montant affiché est{" "}
@@ -154,7 +154,7 @@ export function EstimateEditorAlerts({
         </Alert>
       ) : null}
       {totalsOutOfSync && !isSaveBlocked ? (
-        <Alert variant="warning" className="mb-6" data-testid="estimate-editor-alert-totals-out-of-sync">
+        <Alert variant="warning" className="mb-4" data-testid="estimate-editor-alert-totals-out-of-sync">
           <div className={ALERT_WITH_ACTION_CLASS}>
             <span>
               Totaux non enregistrés. Vos modifications sont conservées.
@@ -173,7 +173,7 @@ export function EstimateEditorAlerts({
       ) : null}
 
       {isStatusReadOnly ? (
-        <Alert variant="info" className="mb-6" data-testid="estimate-editor-alert-status-read-only">
+        <Alert variant="info" className="mb-4" data-testid="estimate-editor-alert-status-read-only">
           Lecture seule : ce devis n’est plus un brouillon.
         </Alert>
       ) : null}
@@ -181,7 +181,7 @@ export function EstimateEditorAlerts({
       {bulkSuggestAppliedCount ? (
         <Alert
           variant="info"
-          className="mb-6"
+          className="mb-4"
           data-testid="estimate-editor-alert-bulk-suggest-applied"
         >
           <div className={ALERT_WITH_ACTION_CLASS}>

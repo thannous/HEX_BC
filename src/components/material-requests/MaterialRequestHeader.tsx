@@ -306,7 +306,7 @@ export function MaterialRequestSummary({ editor, technicianName }: Readonly<{
     request.note ? { name: "Note", value: request.note } : null,
   ];
   return (
-    <dl aria-label="Informations de la demande" className="mb-2 flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-sm">
+    <dl aria-label="Informations de la demande" className="mb-4 flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-sm">
       {entries.map((entry) => entry ? (
         <div key={entry.name} className="flex min-w-0 gap-1">
           <dt className="shrink-0 text-muted-foreground">{entry.name}</dt>

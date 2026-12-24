@@ -344,7 +344,7 @@ export default function TakeoffDiffView({
   ];
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <section className="review-card" aria-labelledby="takeoff-diff-summary-title">
         <div className="review-card-heading">
           <h2 id="takeoff-diff-summary-title">Résumé des changements</h2>

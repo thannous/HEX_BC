@@ -176,7 +176,7 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
       <div
         aria-busy={isPending}
         className={cn(
-          "mt-6 space-y-6 transition-opacity duration-150 motion-reduce:transition-none",
+          "mt-4 space-y-4 transition-opacity duration-150 motion-reduce:transition-none",
           isPending && "opacity-60"
         )}
       >

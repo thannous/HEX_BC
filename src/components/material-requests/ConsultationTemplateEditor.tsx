@@ -159,8 +159,8 @@ export function ConsultationTemplateEditor({
     renderConsultationMessage({ ...SAMPLE, deliveryPlace, template: draft, withReferences, supplierName });
 
   return (
-    <form noValidate onSubmit={(event) => void save(event)} className="@container flex min-w-0 flex-col gap-6">
-      <div className="grid min-w-0 gap-6 @3xl:grid-cols-2">
+    <form noValidate onSubmit={(event) => void save(event)} className="@container flex min-w-0 flex-col gap-4">
+      <div className="grid min-w-0 gap-4 @3xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -51,7 +51,7 @@ export const ModelCheckLinks = memo(function ModelCheckLinks({ keys, levels, loc
     return value === AUTO ? autoText(poste) : value === NONE ? "Non rapproché" : keyLabel.get(value) ?? "Non rapproché";
   };
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <section aria-labelledby="model-check-levels-title" className="space-y-2">
         <h4 id="model-check-levels-title" className="text-sm font-semibold">Niveaux</h4>
         {locations.length === 0 ? (

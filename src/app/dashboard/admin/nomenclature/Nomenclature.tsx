@@ -191,7 +191,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
         </Alert> : null}
     <fieldset disabled={pending} className="min-w-0">
       <legend className="sr-only">Réglages de nomenclature de {company}</legend>
-      <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="gap-6">
+      <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="gap-4">
         <div className="border-b border-border">
           <TabsList variant="line" aria-label="Nomenclature">
             {(Object.keys(tabs) as Tab[]).map(key => <TabsTrigger key={key} value={key}>{tabs[key]}</TabsTrigger>)}

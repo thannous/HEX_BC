@@ -275,8 +275,8 @@ export function ItemTemplateFamilies({ definition, setDefinition, usedLineIds, p
     families.slice(cut).map((family, index) => renderFamily(family, cut + index))].filter((column) => column.length > 0);
   return (
     <div className="@container/families">
-      <div className={cn("grid items-start gap-6", columns.length > 1 && TWO_COLUMNS_FROM)}>
-        {columns.map((column, index) => <div key={index} className="flex min-w-0 flex-col gap-6">{column}</div>)}
+      <div className={cn("grid items-start gap-4", columns.length > 1 && TWO_COLUMNS_FROM)}>
+        {columns.map((column, index) => <div key={index} className="flex min-w-0 flex-col gap-4">{column}</div>)}
       </div>
     </div>
   );

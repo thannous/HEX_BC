@@ -60,13 +60,13 @@ export function CatalogueRightsAdminClient({ initialEngineersCanEditShared }: Re
         title="Droits du catalogue"
       />
 
-      <div className="flex max-w-4xl flex-col gap-6">
+      <div className="flex max-w-4xl flex-col gap-4">
         {status ? <Alert variant={status.kind}>{status.message}</Alert> : null}
 
         <form
           noValidate
           onSubmit={handleSubmit}
-          data-slot="card" className="flex min-w-0 flex-col gap-6 rounded-card border border-border bg-surface p-card"
+          data-slot="card" className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-card"
         >
           <fieldset className="flex min-w-0 flex-col" disabled={isPending}>
             <legend id={`${groupId}-legend`} className="mb-2 text-lg leading-snug font-semibold text-foreground">

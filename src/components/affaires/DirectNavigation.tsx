@@ -19,7 +19,7 @@ export function DirectNavigation({ current, onDossier, onPreparation, onSuivi, h
   hint?: string;
 }) {
   const actions = { dossier: onDossier, preparation: onPreparation, suivi: onSuivi };
-  return <div className="@container mb-2">
+  return <div className="@container mb-4">
     <nav aria-label="Direct · de l’affaire au métré"
       className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border">
       <div className="flex w-full justify-between gap-1 @[28rem]:w-auto @[28rem]:gap-2">

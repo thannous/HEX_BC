@@ -136,14 +136,14 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
         title="Calcul des devis"
       />
 
-      <div className="flex max-w-3xl flex-col gap-6">
+      <div className="flex max-w-3xl flex-col gap-4">
         {status ? <Alert variant={status.kind}>{status.message}</Alert> : null}
 
         <form
           noValidate
           aria-label="Coefficients par défaut et TVA autorisée"
           onSubmit={handleSubmit}
-          data-slot="card" className="flex min-w-0 flex-col gap-6 rounded-card border border-border bg-surface p-card"
+          data-slot="card" className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-card"
         >
           <p className="text-sm text-muted-foreground">
             Pour les nouveaux devis ; les devis existants gardent leurs coefficients.

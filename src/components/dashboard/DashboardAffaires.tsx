@@ -61,7 +61,7 @@ export function DashboardAffaires({ data, query, preparation = {} }: Readonly<{
       </nav>
       <div aria-busy={isPending} className={cn("register-table-frame transition-opacity motion-reduce:transition-none", isPending && "opacity-60")}>
         {count ? <RegisterTableScroll label="Tableau des affaires">
-          <table className="register-table" data-register="synthese" aria-label={recent ? "Affaires récentes" : "Affaires"}>
+          <table className="register-table" data-register="synthese" data-rows="airy" aria-label={recent ? "Affaires récentes" : "Affaires"}>
             <thead>
               <tr>
                 <th scope="col">Affaire</th>

@@ -127,7 +127,7 @@ export function LaborRolesManager({
         </Alert>
       )}
 
-      <div className="estimate-role-form mt-6 grid gap-4 sm:grid-cols-[1fr_180px_auto]">
+      <div className="estimate-role-form mt-4 grid gap-4 sm:grid-cols-[1fr_180px_auto]">
         <div className="flex min-w-0 flex-col gap-2">
           <FieldLabel htmlFor="new-role-name">Nom du rôle</FieldLabel>
           <Input
@@ -173,7 +173,7 @@ export function LaborRolesManager({
       )}
 
       <div
-        className="table-scroll mt-6"
+        className="table-scroll mt-4"
         role="region"
         aria-label="Rôles main-d'œuvre"
         tabIndex={0}

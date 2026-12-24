@@ -99,7 +99,7 @@ export function PricingStep({
   }
 
   return (
-    <div className="grid gap-6 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2">
       <div className="flex min-w-0 flex-col gap-2">
         <FieldLabel htmlFor="wiz-date-devis">
           Date devis <span aria-hidden="true">*</span>
