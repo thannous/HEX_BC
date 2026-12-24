@@ -5,8 +5,6 @@ import { buildAffaireRegisterSubmissionSignalMessage, fetchAffaireRegisterGateSu
 import type { V3MarginEvidence } from "@/lib/estimates/v3-margin-evidence-server";
 import type { CanonicalFixedDiscountEvidence } from "@/lib/estimates/effective-discount";
 import type { EstimateReadinessCategory } from "@/lib/estimates/readiness";
-import { fetchVersionZeroDraftSummary } from "@/lib/estimates/version-zero-drafts";
-import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
 import type { Database } from "@/types/database";
 import { isApprovalWorkflowSignal, resolveApprovalSummaryLabel } from "@/lib/estimates/rule-evaluation";
 import { evaluateRules } from "@/lib/estimates/rule-evaluation-server";
@@ -89,15 +87,12 @@ export async function loadSubmissionReadinessRegisterContext(input: {
   projectId: string;
   versionId: string;
 }) {
-  const [registerSummary, versionZeroSummary] = await Promise.all([
-    fetchAffaireRegisterGateSummary({
-      supabase: input.supabase,
-      projectId: input.projectId,
-      versionId: input.versionId,
-    }),
-    fetchVersionZeroDraftSummary({ versionId: input.versionId }).catch(() => null),
-  ]);
-  return { registerSummary, versionZeroSummary };
+  const registerSummary = await fetchAffaireRegisterGateSummary({
+    supabase: input.supabase,
+    projectId: input.projectId,
+    versionId: input.versionId,
+  });
+  return { registerSummary };
 }
 
 async function enrichSubmissionReadinessWithAffaireRegister(input: {
@@ -217,7 +212,7 @@ export function applySubmissionReadinessRegisterContext(input: {
     alerts: EstimateApprovalSubmissionSignal[];
   };
 } & Awaited<ReturnType<typeof loadSubmissionReadinessRegisterContext>>) {
-  const { registerSummary, versionZeroSummary } = input;
+  const { registerSummary } = input;
   const blockers = [...input.submissionReadiness.blockers];
   const alerts = [...input.submissionReadiness.alerts];
   REGISTER_SUBMISSION_SIGNALS.forEach((signal) => {
@@ -246,24 +241,6 @@ export function applySubmissionReadinessRegisterContext(input: {
       })
     );
   });
-
-  if (versionZeroSummary?.activeDraft) {
-    blockers.push(
-      toSubmissionReadinessSignal({
-        id: "version-zero:review_pending",
-        label: "V0 IA",
-        message:
-          versionZeroSummary.activeDraft.counts.pending > 0
-            ? `La V0 IA comporte encore ${versionZeroSummary.activeDraft.counts.pending} ligne(s) en attente de validation humaine.`
-            : "Une V0 IA active doit être matérialisée ou abandonnée avant soumission.",
-        category: "estimate_quality",
-        actionLabel: isEstimateAiDraftEnabled() ? "Ouvrir la V0" : undefined,
-        actionHref: isEstimateAiDraftEnabled()
-          ? `/dashboard/estimates/${input.versionId}/edit?openVersionZero=1`
-          : undefined,
-      })
-    );
-  }
 
   return {
     blockers: dedupeSubmissionSignals(blockers),

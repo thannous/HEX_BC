@@ -1,7 +1,7 @@
 import { getVersionAccessOrThrow, type AuthenticatedContext } from "@/lib/estimates/server-context";
 import type { Database, Json } from "@/types/database";
 
-/** Small helpers shared by the AI draft servers (estimate structure and version zero). */
+/** Small helpers shared by the AI draft servers (estimate structure and generated ouvrages). */
 
 export type DraftProjectAccess = Pick<
   Database["public"]["Tables"]["estimate_projects"]["Row"],

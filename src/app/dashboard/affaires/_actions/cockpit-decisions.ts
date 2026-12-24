@@ -34,8 +34,8 @@ export async function suggestCockpitNextActionAction(input: { projectId: string;
   ]);
   const suggestions = computeCockpitSuggestions({ projectId: parsed.projectId, takeoffEnabled,
     isReadOnlyReview: context.tenantRole === "director", plansSummary, registerSummary,
-    // Approval/AI draft projections are not needed to advise dossier preparation.
-    approvalSummary: null, intakeWorkspace, versionZeroSummary: null,
+    // The approval projection is not needed to advise dossier preparation.
+    approvalSummary: null, intakeWorkspace,
     currentVersion: summary.currentVersion, structureMode: summary.structureMode, lineCount: summary.lineCount, preferences,
   }).filter((suggestion) => parsed.candidateIds.includes(suggestion.actionId));
   const result = await suggestCockpitNextAction({ owner: { tenantId: context.tenantId, userId: context.userId },

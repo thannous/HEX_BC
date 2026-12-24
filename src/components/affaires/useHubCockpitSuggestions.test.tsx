@@ -15,7 +15,7 @@ const workspace = (fileName: string) => ({
 }) as unknown as AffaireIntakeWorkspace;
 const input = (fileName: string): HubCockpitInput => ({
   projectId: "project-1", takeoffEnabled: false, isReadOnlyReview: false, plansSummary: null, registerSummary: null, approvalSummary: null,
-  hasIntakeWorkspaceError: false, intakeWorkspace: workspace(fileName), versionZeroSummary: null, currentVersion: null, structureMode: null, lineCount: 0,
+  hasIntakeWorkspaceError: false, intakeWorkspace: workspace(fileName), currentVersion: null, structureMode: null, lineCount: 0,
 });
 
 const probe: { cockpit: ReturnType<typeof useHubCockpitSuggestions> | null } = { cockpit: null };

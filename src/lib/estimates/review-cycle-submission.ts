@@ -90,10 +90,12 @@ export type ApproveEstimateReviewDirectlyInput = {
   eventMetadata?: Json;
 };
 
+const INVALID_REQUEST = "La demande de validation est invalide. Rechargez la page.";
+
 function normalizeUuid(value: string, label: string) {
   const parsed = uuidSchema.safeParse(value.trim());
   if (!parsed.success) {
-    throw badRequest(`${label} est invalide.`);
+    throw badRequest(INVALID_REQUEST, { field: label });
   }
   return parsed.data;
 }
@@ -109,7 +111,7 @@ function normalizeRuleIds(ruleIds: string[]) {
 function normalizeEventMetadata(metadata: Json | undefined) {
   if (metadata === undefined) return {};
   if (metadata === null || Array.isArray(metadata) || typeof metadata !== "object") {
-    throw badRequest("Les metadonnees de soumission sont invalides.");
+    throw badRequest(INVALID_REQUEST, { field: "event_metadata" });
   }
   return metadata;
 }
@@ -166,7 +168,7 @@ function mapReviewSubmissionError(
   }
 
   if (message.includes("ESTIMATE_REVIEW_EVENT_METADATA_INVALID")) {
-    return badRequest("Les metadonnees de soumission sont invalides.");
+    return badRequest(INVALID_REQUEST, { field: "event_metadata" });
   }
 
   return mapSupabaseError(error, fallbackMessage);

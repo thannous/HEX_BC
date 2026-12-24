@@ -19,7 +19,7 @@ const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, 
       V3E20: 5.7, V3E21: 5, V3E22: 4.5, V3E23: 14.7, V3E24: 5.8 },
   },
   "e2e/army/local/engine-v3-import-optima.e2e.ts": {
-    sha256: "3525f51af180ce57130f66bd14b10ab5f4a77743818b1133cbdf23fa8d517e89",
+    sha256: "fac36737fd88ba95f10c27cb50d2dc34ec031d7a99d4f51c0bd8e85c82b0c459",
     seconds: { IO01: 50.4, IO03: 23.1, V3E20: 28.8, IO04: 3.7, IO05: 1.5, IO06: 2.1, IO07: 7.1,
       IO08: 2.1, IO09: 1.7, IO10: 3.4, IO11: 4.5, IO12: 4.8, IO13: 13.5, IO14: 2.3 },
   },

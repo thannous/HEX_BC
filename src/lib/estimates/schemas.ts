@@ -1072,24 +1072,6 @@ export const estimateStructureDraftApplyModeSchema = z.enum([
   "create_empty",
   "merge_existing",
 ]);
-export const versionZeroDraftStatusSchema = z.enum([
-  "ia_a_revoir",
-  "ready_for_version",
-  "materialized",
-  "discarded",
-  "superseded",
-]);
-export const versionZeroLotStatusSchema = z.enum([
-  "generated",
-  "partial",
-  "missing",
-]);
-export const versionZeroLineReviewStatusSchema = z.enum([
-  "pending",
-  "accepted",
-  "edited",
-  "rejected",
-]);
 
 const estimateDraftModelSettings = {
   model: z.string().trim().min(1).max(200),
@@ -1152,84 +1134,6 @@ export const applyEstimateStructureDraftSchema = z.preprocess(
     overrides: z.array(estimateStructureDraftOverrideSchema).max(500).optional().default([]),
   })
 );
-
-const versionZeroSelectedLotsSchema = z
-  .array(z.string().trim().min(1, "Lot invalide.").max(160, "Lot trop long."))
-  .max(50, "selected_lots ne peut pas contenir plus de 50 lots.")
-  .superRefine(rejectDuplicates("selected_lots doit contenir des valeurs uniques.", (lot) => lot.trim().toLowerCase()));
-
-export const generateVersionZeroDraftSchema = z.preprocess(
-  (value) => {
-    if (value === undefined || value === null || value === "") {
-      return {};
-    }
-
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-
-    const record = value as Record<string, unknown>;
-    return {
-      brief_id: record.brief_id ?? record.briefId ?? null,
-      selected_lots: record.selected_lots ?? record.selectedLots ?? [],
-      ai: record.ai,
-    };
-  },
-  z.object({
-    brief_id: nullableUuidSchema.optional(),
-    selected_lots: versionZeroSelectedLotsSchema.optional().default([]),
-    ai: estimateDraftAiRequestSchema,
-  })
-);
-
-export const reviewVersionZeroLineSchema = z.preprocess(
-  fromRecord((record) => ({
-    review_status: record.review_status ?? record.reviewStatus,
-    edited_values: record.edited_values ?? record.editedValues ?? null,
-  })),
-  z.object({
-    review_status: versionZeroLineReviewStatusSchema.refine(
-      (status) => status !== "pending",
-      "Le statut pending ne peut pas être appliqué manuellement."
-    ),
-    edited_values: z
-      .preprocess(
-        (value) => {
-          if (value === undefined || value === null || value === "") {
-            return undefined;
-          }
-          if (!value || typeof value !== "object" || Array.isArray(value)) {
-            return value;
-          }
-
-          const record = value as Record<string, unknown>;
-          return {
-            title: record.title,
-            description: record.description,
-            quantity: record.quantity,
-            unit: record.unit,
-          };
-        },
-        z
-          .object({
-            title: optionalNullableTextSchema.optional(),
-            description: optionalNullableTextSchema.optional(),
-            quantity: z.union([nonNegativeNumberSchema, z.null()]).optional(),
-            unit: optionalNullableTextSchema.optional(),
-          })
-          .optional()
-      )
-      .optional(),
-  })
-).superRefine((payload, ctx) => {
-  if (payload.review_status === "edited" && !payload.edited_values) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "edited_values est requis quand review_status vaut edited.",
-      path: ["edited_values"],
-    });
-  }
-});
 
 export const importLinkedDpgfSourceSchema = z.preprocess(
   (value) => {
@@ -1524,9 +1428,9 @@ export type DuplicateEstimateTemplateInput = z.infer<typeof duplicateEstimateTem
 export type DuplicateEstimateSectionInput = z.infer<typeof duplicateEstimateSectionSchema>;
 export type ImportEstimateSectionsInput = z.infer<typeof importEstimateSectionsSchema>;
 export type ImportLinkedDpgfSourceInput = z.infer<typeof importLinkedDpgfSourceSchema>;
-export type VersionZeroDraftStatus = z.infer<typeof versionZeroDraftStatusSchema>;
-export type VersionZeroLotStatus = z.infer<typeof versionZeroLotStatusSchema>;
-export type VersionZeroLineReviewStatus = z.infer<typeof versionZeroLineReviewStatusSchema>;
+export type VersionZeroDraftStatus = "ia_a_revoir" | "ready_for_version" | "materialized" | "discarded" | "superseded";
+export type VersionZeroLotStatus = "generated" | "partial" | "missing";
+export type VersionZeroLineReviewStatus = "pending" | "accepted" | "edited" | "rejected";
 export type ListEstimateImportSourcesQueryInput = z.infer<typeof listEstimateImportSourcesQuerySchema>;
 export type CreateEstimateAssemblyInput = z.infer<typeof createEstimateAssemblySchema>;
 export type UpdateEstimateAssemblyInput = z.infer<typeof updateEstimateAssemblySchema>;
