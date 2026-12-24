@@ -272,6 +272,19 @@ describe("previewUserCorrespondence", () => {
     }
   });
 
+  it("picks the coloured pipe drawn over the background's grey, whose layer keeps its drains in colour, whichever is drawn first", () => {
+    const across = (layer: string, color: string, x1 = 667): Drawn => ({ layer, color, lines: [[100, 300, x1, 300]] });
+    const drains: Drawn = { color: BLUE, layer: "EF", lines: [210, 270, 330].flatMap((x): Line[] => [[x, 500, x + 12, 500], [x + 12, 500, x + 12, 512], [x + 12, 512, x, 512], [x, 512, x, 500]]) };
+    const proof: Drawn[] = [{ ...across("EU", "#ff8000"), lines: [[100, 100, 667, 100]] }, { ...across("EU", "#a0a0a0"), lines: [[100, 140, 667, 140]] }];
+    for (const drawn of [[across("EF", "#a0a0a0"), across("LOT 7", RED, 383.46)], [across("LOT 7", RED, 383.46), across("EF", "#a0a0a0")]]) {
+      const result = previewUserCorrespondence(sheet([...proof, ...drawn, drains]), { kept: new Map(), network: "EF", target: { point: { x: 180, y: 300 }, tolerancePt: 4 } });
+      if (result.kind !== "preview") throw new Error(result.message);
+      expect(result.pen.layer_name).toBe("LOT 7");
+      expect(correspondenceMetres(result.added_pt, 50)).toBeCloseTo(5, 1);
+      expect(correspondenceMetres(result.background_pt, 50)).toBeCloseTo(5, 1);
+    }
+  });
+
   it("picks the coloured pen over the wall it runs along", () => {
     const extraction = page([...SHEET, { color: BLUE, points: [150, 102, 400, 102] }]);
     expect(penAtPoint(extraction, { x: 300, y: 101 }, 4)?.id).toBe(BLUE_ID);

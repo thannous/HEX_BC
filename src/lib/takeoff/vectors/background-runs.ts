@@ -15,8 +15,8 @@ const APART_PT = 12;
  * colour on a grey pipe, a valve or a meter is shorter than the section of pipe replaced there.
  */
 const SYMBOL_PT = { grey: 40, coloured: 24 } as const;
-/** The blanks of a dashed line are no longer than its dashes, or than this (pt): farther apart, they are sections replaced one by one. */
-const BLANK_PT = 20;
+/** The dashes of a pipe over the grey, and the longest blank between two (pt): valves are shorter, sections replaced one by one longer. */
+const DASH_PT = [12, 45] as const, BLANK_PT = 20;
 
 function union(intervals: readonly Interval[], gap = 0): Interval[] {
   const joined: Interval[] = [];
@@ -28,14 +28,15 @@ function union(intervals: readonly Interval[], gap = 0): Interval[] {
   return joined;
 }
 
-/** Each series of dashes drawn one by one, from its first dash to its last one: three of them at least, with regular blanks (pipe-dashes.ts). */
+/** Each series of dashes drawn one by one, from its first dash to its last one: three of them at least (pipe-dashes.ts), alike but for the two ends, with regular blanks. */
 function dashSeries(intervals: readonly Interval[]): Interval[] {
   const series: Interval[] = [], blank = (at: number) => intervals[at + 1][0] - intervals[at][1];
   let first = 0;
   for (let last = 1; last < intervals.length; last += 1) {
     if (last + 1 < intervals.length && regularBlank(blank(last), blank(first))) continue;
-    const count = last - first + 1, mean = lengthOf(intervals.slice(first, last + 1)) / count;
-    if (count >= MIN_DASHES && blank(first) <= Math.max(BLANK_PT, mean)) series.push([intervals[first][0], intervals[last][1]]);
+    const lengths = intervals.slice(first, last + 1).map(([lo, hi]) => hi - lo), whole = lengths.slice(1, -1), dash = Math.max(...whole, 0);
+    const alike = whole.every((length) => regularBlank(length, dash)) && Math.max(lengths[0], lengths.at(-1)!) <= 1.2 * dash;
+    if (lengths.length >= MIN_DASHES && alike && dash >= DASH_PT[0] && dash <= DASH_PT[1] && blank(first) <= BLANK_PT) series.push([intervals[first][0], intervals[last][1]]);
     first = last;
   }
   return series;
@@ -75,11 +76,13 @@ export function cutBackgroundRuns(runs: readonly Run[], before: readonly Run[], 
       (held.has(style) === grey && orientationGap(orientation(segment), theta) <= ANGLE_SPAN ? along(run, segment, Infinity) : []));
     const drawn = coloured.flatMap((other) => (hasGrey(other) && onLine(other).length > 0 ? inked(other, false) : onLine(other)));
     const counted = runs.flatMap((other) => (hasGrey(other) ? [] : onLine(other)));
-    const pieces = union(drawn, RUN_GAP_PT), colour = without(union([...pieces, ...dashSeries(pieces)], APART_PT), counted);
+    const pieces = union(drawn, RUN_GAP_PT), series = dashSeries(pieces), colour = without(union([...pieces, ...series], APART_PT), counted);
+    // Two small symbols side by side are no section: one long enough by itself is, or a series of dashes.
+    const isSection = ([lo, hi]: Interval) => [...pieces, ...series].some(([a, b]) => b - a > SYMBOL_PT.coloured && a < hi && b > lo);
     const grey = without(union(inked(run, true), APART_PT), colour);
     const isGrey = colour.length === 0 || lengthOf(grey) > lengthOf(colour), [most, least] = isGrey ? [grey, colour] : [colour, grey];
-    const from = Math.min(...most.map(([lo]) => lo)), to = Math.max(...most.map(([, hi]) => hi)), symbol = Math.min(SYMBOL_PT[isGrey ? "coloured" : "grey"], length / 2);
-    const apart = least.flatMap((part) => (part[1] - part[0] > symbol ? [part] : without([part], [[from, to]])))
+    const from = Math.min(...most.map(([lo]) => lo)), to = Math.max(...most.map(([, hi]) => hi)), symbolOf = (part: Interval) => Math.min(SYMBOL_PT[isGrey && isSection(part) ? "coloured" : "grey"], length / 2);
+    const apart = least.flatMap((part) => (part[1] - part[0] > symbolOf(part) ? [part] : without([part], [[from, to]])))
       .filter(([lo, hi]) => hi - lo > Math.min(APART_PT, length / 2));
     const rest = without([[run.a, run.b]], apart).filter(([lo, hi]) => apart.length === 0 || hi - lo > APART_PT);
     const bounds = [run.a, ...rest.flat().filter((at) => at > run.a && at < run.b), run.b];

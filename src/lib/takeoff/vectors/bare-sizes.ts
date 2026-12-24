@@ -1,6 +1,6 @@
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isAirDuct } from "@/lib/takeoff/vectors/air-ducts";
-import { isMarked, type GroupClass } from "@/lib/takeoff/vectors/classify";
+import { marksNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isPen } from "@/lib/takeoff/vectors/colors";
 import { distanceToSegment, orientation, orientationGap, segmentLength, SegmentIndex, textFrame, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { holeSizes, isByBranch, isContradicted } from "@/lib/takeoff/vectors/hole-sizes";
@@ -67,11 +67,11 @@ function plausible(network: NetworkCode, { dn, notation, material }: Pick<PipeLa
   return DRAINED.has(network) || network === "COND" || notation === "DN" || material !== null || dn < DUCT_FROM;
 }
 
-/** The pipes nobody has to lay (classify.ts isMarked), by their strokes: they keep their sizes from the ones beside them. */
+/** The pipes nobody has to lay (classify.ts marksNetwork), by their strokes: they keep their sizes from the ones beside them. A mark that names no network may be a wall. */
 function pipesAside(model: PageModel, classes: readonly GroupClass[], at: (id: number) => Segment): Run[] {
   const strokes: RawSegment[] = [];
-  if (classes.some(isMarked)) model.segmentGroup.forEach((group, id) => {
-    if (isMarked(classes[group]) && !model.segmentNearWhite[id] && segmentLength(at(id)) > 1e-6) strokes.push({ segment: at(id), network: null, candidates: [], style: model.segmentStyle[id] });
+  if (classes.some(marksNetwork)) model.segmentGroup.forEach((group, id) => {
+    if (marksNetwork(classes[group]) && !model.segmentNearWhite[id] && segmentLength(at(id)) > 1e-6) strokes.push({ segment: at(id), network: null, candidates: [], style: model.segmentStyle[id] });
   });
   return bundle(strokes);
 }
@@ -175,7 +175,7 @@ export function attachBareSizes({ model, classes, allStrokes, runs: measured, la
       // A wall ending by a label may touch another pipe: a leader and a pipe under the label that disagree name neither.
       if (nearest && tips.has(nearest.id)) return { id: nearest.id, at: block.centre };
       const [[id, tip]] = tips;
-      return tips.size === 1 && !nearest ? { id, at: tip } : null;
+      return tips.size === 1 && inline.every((line) => isAside(line.id)) ? { id, at: tip } : null;
     }
     if (!nearest) return null;
     if (own !== null) return { id: nearest.id, at: block.centre };

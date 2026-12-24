@@ -109,6 +109,16 @@ describe("a network drawn in the grey of the background", () => {
         expect(metres(read(over(at.map((x): Line => [x, 300, x + 20, 300]))))).toEqual({ new: 0, background: expect.closeTo(567, 0) });
       }
     });
+
+    it("keeps in the grey what is left between long sections replaced one by one, and under small symbols set in a row", () => {
+      for (const [sections, long] of [[[[100, 241], [326, 467], [553, 667]], 396], [[[100, 298], [383, 403], [477, 619]], 360]] as const) {
+        expect(metres(read(over(sections.map(([from, to]): Line => [from, 300, to, 300]))))).toEqual({ new: expect.closeTo(long, 0), background: expect.closeTo(567 - long, 0) });
+      }
+      for (const [count, pitch] of [[10, 24], [3, 24], [2, 18]]) {
+        const valves = Array.from({ length: count }, (_, at) => 200 + at * pitch).flatMap((x): Line[] => [[x, 300, x + 10, 300], [x, 296, x, 304], [x + 10, 296, x + 10, 304]]);
+        expect(metres(read(over(valves)))).toEqual({ new: 0, background: expect.closeTo(567, 0) });
+      }
+    });
   });
 
   it("counts it once the member names the pen that draws it, and it alone", () => {
@@ -210,6 +220,12 @@ describe("a layer that says its network is not to lay", () => {
     }
     // A size whose leader ends on the new pipe, or on both, is the new one's.
     for (const apart of [0, 5]) expect(measured(read([pipe(layer, 200 - apart, "#a05000"), pipe("EF", 200), led(200)], [written("DN 100", 300, 158)]))).toEqual([["EF", 100, 10]]);
+  });
+
+  it.each(["EXISTANT", "A DEMOLIR", "AR-EXIST"])("leaves its size, printed without a network, to the new pipe along the walls of %s", (layer) => {
+    const walls: Drawn = { color: "#000000", layer, lines: [...lines(180), ...lines(190)] };
+    expect(measured(read([walls, pipe("EF", 200)], [written("DN 40", 300, 198)]))).toEqual([["EF", 40, 10]]);
+    expect(measured(read([walls, pipe("EF", 200), { color: "#000000", layer: "ANNO", lines: [[300, 176, 330, 200]] }], [written("DN 40", 280, 175)]))).toEqual([["EF", 40, 10]]);
   });
 
   it.each(["EXISTANT", "A DEMOLIR", "DEMOLITION", "PLAN|EXISTANT", "EU EXISTANT", "EU BATIMENT EXISTANT"])("takes no size from the pipe of another network whose leader ends near %s", (layer) => {

@@ -1,3 +1,4 @@
+import { isGrey } from "@/lib/takeoff/vectors/colors";
 import { NETWORKS, PIPE_NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { distanceToSegment, pointsToMetres, SegmentIndex, type Point } from "@/lib/takeoff/vectors/geometry";
@@ -106,7 +107,7 @@ function penFromModel(model: PageModel, point: Point, tolerancePt: number) {
     if (distance > tolerancePt) continue;
     const group = model.segmentGroup[id];
     // A coloured stroke wins a tie with the background it is drawn over.
-    const background = model.groups[group].grey;
+    const background = model.groups[group].grey || isGrey(model.extraction.groups[model.segmentStyle[id]].color);
     const score = distance + (background ? tolerancePt : 0);
     if (!best || score < best.distance) best = { group, distance: score };
   }
