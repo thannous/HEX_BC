@@ -3,6 +3,7 @@ import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { idParamsSchema } from "@/lib/http/request";
 import { PencilIcon, PrinterIcon } from "lucide-react";
 
 import { type DevisItem } from "@/components/DevisList";
@@ -62,6 +63,7 @@ export default async function OrderPage({
   params,
 }: Readonly<{ params: Promise<{ id: string }> }>) {
   const { id } = await params;
+  if (!idParamsSchema.safeParse({ id }).success) notFound();
   const supabase = await createSupabaseServerClient();
 
   const devisPromise = supabase

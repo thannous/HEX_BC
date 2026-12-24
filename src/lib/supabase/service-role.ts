@@ -2,6 +2,7 @@ import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { reportingFetch } from "@/lib/observability/database-failures";
 import type { Database } from "@/types/database";
 import { localInstanceHeaders } from "./local-instance";
 
@@ -40,7 +41,7 @@ export function createServiceRoleClient(): SupabaseClient<Database> {
   }
 
   cached = createClient<Database>(supabaseUrl, serviceRoleKey, {
-    global: { headers: localInstanceHeaders() },
+    global: { headers: localInstanceHeaders(), fetch: reportingFetch },
     auth: {
       autoRefreshToken: false,
       persistSession: false,

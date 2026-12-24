@@ -79,6 +79,9 @@
       "src/lib/takeoff/count-mark-label-ocr-server.test.ts",
       "src/lib/takeoff/launch-reason-copy.test.ts"
     ],
+    "supabase/current/functions/": [
+      "src/lib/observability/database-failures.test.ts"
+    ],
     "openapi.json": [
       "src/app/api/catalogue/import-batches/route.test.ts"
     ],

@@ -1,4 +1,5 @@
-import { redactSecrets } from "@/lib/observability/redaction";
+import { safeCause } from "@/lib/observability/error-details";
+import { redactText, redactValue } from "@/lib/observability/redaction";
 
 export const ERROR_REPORTER_LOG_PREFIX = "[error-reporter]";
 const ERROR_REPORT_TIMEOUT_MS = 2_000;
@@ -9,11 +10,13 @@ export type ReportedErrorEvent = {
   message: string;
   stack?: string;
   digest?: string;
+  /** The codes or names of the error and its causes: « TypeError > ENOTFOUND ». */
+  cause?: string;
   context?: Record<string, unknown>;
   timestamp: string;
 };
 
-type ReportErrorInput = {
+export type ReportErrorInput = {
   error: unknown;
   source: string;
   context?: Record<string, unknown>;
@@ -34,15 +37,32 @@ export function getErrorReportingDsn(): string | null {
   return value || null;
 }
 
-// A provider error, a stack or a context may quote a key or an Authorization
-// header (personal API keys, « Accès IA »). Every event is redacted before it is
-// logged or delivered: provider-shaped keys and bearer credentials only.
+/** A PostgREST error, as supabase-js gives it to the caller. */
+export function isDatabaseError(error: unknown): error is { code: unknown; message?: unknown } {
+  return typeof error === "object" && error !== null && "code" in error && "details" in error && "hint" in error;
+}
 
-function redactValue(value: unknown, depth = 0): unknown {
-  if (typeof value === "string") return redactSecrets(value);
-  if (depth > 8 || value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value.map((entry) => redactValue(entry, depth + 1));
-  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, redactValue(entry, depth + 1)]));
+/**
+ * A database error thrown as it came: its message may quote a row (« invalid input syntax … "value" »). Only the name of
+ * a rule of ours, or its code, is repeated; the rest stays in the server's own log.
+ */
+function databaseErrorMessage(error: unknown): string | null {
+  if (!isDatabaseError(error)) return null;
+  const { code, message } = error;
+  if (typeof message === "string" && /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(message)) return message;
+  return `Database error (${typeof code === "string" && /^[A-Z0-9]{5,8}$/.test(code) ? code : "no code"})`;
+}
+
+/** The message of a failed JSON.parse quotes what it read: the body of a request. */
+function isJsonSyntaxError(error: unknown): boolean {
+  return error instanceof Error && error.name === "SyntaxError" && /JSON/.test(`${error.message} ${error.stack ?? ""}`);
+}
+
+/** The frames of a stack, without the message it starts with (which may itself hold several lines). */
+function framesOf({ message, stack }: Error): string[] {
+  if (!stack) return [];
+  const start = message ? stack.indexOf(message) : -1;
+  return stack.slice(start < 0 ? 0 : start + message.length).split("\n").filter((line) => /^\s*at |^\S*@/.test(line));
 }
 
 export function normalizeReportedError(error: unknown): {
@@ -51,7 +71,9 @@ export function normalizeReportedError(error: unknown): {
   stack?: string;
   digest?: string;
 } {
+  const safeMessage = databaseErrorMessage(error) ?? (isJsonSyntaxError(error) ? "Invalid JSON" : null);
   if (error instanceof Error) {
+    const stack = safeMessage === null ? error.stack : framesOf(error).join("\n");
     const digest =
       "digest" in error && typeof error.digest === "string"
         ? error.digest
@@ -59,15 +81,15 @@ export function normalizeReportedError(error: unknown): {
     return {
       // A name is a class name; anything else (a provider could set one) is not repeated.
       name: /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(error.name) ? error.name : "Error",
-      message: redactSecrets(error.message),
-      stack: error.stack === undefined ? undefined : redactSecrets(error.stack),
-      digest: digest === undefined ? undefined : redactSecrets(digest),
+      message: redactText(safeMessage ?? error.message),
+      stack: stack === undefined ? undefined : redactText(stack),
+      digest: digest === undefined ? undefined : redactText(digest),
     };
   }
 
   return {
     name: "Error",
-    message: redactSecrets(String(error)),
+    message: redactText(safeMessage ?? String(error)),
   };
 }
 
@@ -82,10 +104,16 @@ function sanitizedForLog(error: unknown) {
   return { ...normalized, ...(code ? { code } : {}) };
 }
 
+/**
+ * A provider error, a stack or a context may quote a key, an Authorization header (personal API keys, « Accès IA ») or
+ * the address of a page. Every event is redacted before it is logged or delivered.
+ */
 function buildEvent(input: ReportErrorInput): ReportedErrorEvent {
+  const cause = safeCause(input.error);
   return {
     source: input.source,
     ...normalizeReportedError(input.error),
+    ...(cause ? { cause } : {}),
     context: input.context === undefined ? undefined : redactValue(input.context) as Record<string, unknown>,
     timestamp: new Date().toISOString(),
   };
@@ -117,7 +145,7 @@ async function deliverErrorEvent(dsn: string, event: ReportedErrorEvent) {
     level: "error",
     logger: event.source,
     timestamp: event.timestamp,
-    extra: event.context ?? {},
+    extra: { ...event.context, ...(event.cause ? { error_cause: event.cause } : {}) },
     exception: {
       values: [{
         type: event.name,
@@ -132,7 +160,7 @@ async function deliverErrorEvent(dsn: string, event: ReportedErrorEvent) {
   let response: Response | undefined;
   try {
     response = await fetch(sentry?.storeUrl ?? dsn, {
-      method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(ERROR_REPORT_TIMEOUT_MS),
+      method: "POST", headers, body: JSON.stringify(body), referrerPolicy: "no-referrer", signal: AbortSignal.timeout(ERROR_REPORT_TIMEOUT_MS),
     });
     if (!response.ok) {
       throw new Error(`${sentry ? "Sentry store" : "Error reporting endpoint"} rejected the event (${response.status}).`);
@@ -159,8 +187,16 @@ export async function reportErrorAndWait(input: ReportErrorInput): Promise<void>
   }
 }
 
+/** Lets a report finish after the answer: a hosted function may otherwise stop as soon as it has answered. */
+export function keepAlive(task: Promise<unknown>): void {
+  // What `after` relies on (next/server); this module is also in the browser, where `after` cannot be imported.
+  const platform = (globalThis as { [key: symbol]: { get?: () => { waitUntil?: (task: Promise<unknown>) => void } | undefined } | undefined })[
+    Symbol.for("@next/request-context")];
+  platform?.get?.()?.waitUntil?.(task);
+}
+
 export function reportError(input: ReportErrorInput): void {
-  void reportErrorAndWait(input);
+  keepAlive(reportErrorAndWait(input));
 }
 
 const UNCAUGHT_EXCEPTION_REPORT_TIMEOUT_MS = 2_000;

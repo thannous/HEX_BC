@@ -119,7 +119,7 @@ export async function DELETE(
       );
     }
 
-    return NextResponse.json({ error: deleteError.message }, { status: 400 });
+    return NextResponse.json({ error: "Impossible de supprimer la commande. Réessayez." }, { status: 400 });
   }
 
   try {
