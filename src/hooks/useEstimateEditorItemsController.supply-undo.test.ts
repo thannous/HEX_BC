@@ -240,6 +240,44 @@ describe("undo of an article detached from an engine 3 line with a site cost", (
     expect(editor.shown()).toEqual(editor.stored());
   });
 
+  // The coefficient of the family has changed since the line was saved at 1.3: a write of its origin alone would move its price.
+  it("sends nothing of the site cost once the save of the detach, undone meanwhile, is refused", async () => {
+    const editor = withSite({ supply_type_id: BY_HAND, k_fo: 1.3 });
+    const before = editor.stored();
+    await editor.patch({ product_id: null });
+    const refused = editor.document.captureSave();
+    await editor.undo();
+    act(() => { editor.document.rejectSave(refused); });
+    expect(await editor.save()).toEqual({});
+    expect(editor.stored()).toEqual(before);
+    expect(editor.shown()).toEqual(before);
+  });
+
+  it.each(["redo", "a new detach"])("sends nothing of the site cost when the article is detached again by %s", async (by) => {
+    const editor = withSite({ supply_type_id: BY_HAND, k_fo: 1.3 });
+    await editor.patch({ product_id: null });
+    await editor.save();
+    const detached = editor.stored();
+    await editor.undo();
+    if (by === "redo") await editor.redo();
+    else await editor.patch({ product_id: null });
+    expect(await editor.save()).toEqual({});
+    await editor.patch({ title: "Autre titre" });
+    expect(await editor.save()).toEqual({ title: "Autre titre" });
+    expect(editor.stored()).toEqual(detached);
+    expect(editor.shown()).toEqual(detached);
+  });
+
+  it.each([["price", { unit_price_ht_cents: 7_000 }], ["family", { supply_type_id: DECLARED }]])(
+    "keeps the site cost named with a changed %s", async (_label, change) => {
+      const editor = withSite({ supply_type_id: BY_HAND, k_fo: 1.4 });
+      await editor.patch({ ...change, fo_price_origin: siteFoPriceOrigin({ supplier: "Négoce Fictif", offerReference: "OF-12",
+        offerDate: "2026-12-01", transportIncluded: false }) });
+      expect(await editor.save()).toMatchObject({ ...change, fo_price_origin: { kind: "site" } });
+      expect(known(editor.stored())?.origin).toMatchObject({ kind: "site", site: { supplier: "Négoce Fictif" } });
+      expect(editor.shown()).toEqual(editor.stored());
+    });
+
   it("lets a new article replace the site cost, the same article included", async () => {
     const editor = withSite({ supply_type_id: BY_HAND, k_fo: 1.4 });
     await editor.patch({ product_id: null });

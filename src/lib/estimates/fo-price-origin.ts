@@ -115,6 +115,14 @@ export function restatedSiteOrigin(origin: Extract<FoPriceOrigin, { kind: "site"
   const id = crypto.randomUUID();
   return { ...origin, selection_id: id, source_id: id };
 }
+/** The same site cost, whatever its selection. */
+export function sameSiteCost(left: unknown, right: unknown): boolean {
+  const [saved, next] = [left, right].map((value) => {
+    const origin = readFoPriceOrigin(value);
+    return origin?.kind === "site" ? JSON.stringify({ ...origin, selection_id: null, source_id: null }) : null;
+  });
+  return saved !== null && saved === next;
+}
 export function readSiteCostSource(origin: unknown): SiteCostSource | null {
   const read = readFoPriceOrigin(origin);
   return read?.kind === "site" ? read.site : null;

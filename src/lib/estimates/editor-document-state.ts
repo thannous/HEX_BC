@@ -10,7 +10,7 @@ import {
   type EstimateVersionTotalsPatch,
 } from "@/lib/estimates/editor-items";
 import { reconcileCreatedItemWithLocalDraft } from "@/lib/estimates/editor-optimistic";
-import { readFoPriceOrigin, restatedSiteOrigin, sameFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
+import { readFoPriceOrigin, restatedSiteOrigin, sameFoPriceOrigin, sameSiteCost } from "@/lib/estimates/fo-price-origin";
 import { applyImposedPuStatusRule } from "@/lib/estimates/imposed-pu-rules";
 import { applyOfferChoiceRules } from "@/lib/estimates/offer-choice";
 import { applyStatusReasonRules } from "@/lib/estimates/status-reason";
@@ -132,10 +132,14 @@ function retainKitTariff(target: Record<string, unknown>, selection: EstimateIte
   }
 }
 
+/** The fields that keep an unchanged site cost in a payload. */
+const SITE_COST_COMPANIONS = ["unit_price_ht_cents", "product_id", "selected_supplier_price_id", "supply_type_id"] as const;
+
 /**
  * A line put back to a price without a catalogue origin (undo) says so with its article or offer: the origin the base
  * already has would leave the payload, and the writer would take the article for a new choice and derive one. A site
  * cost, which outlives a detached article, is named again when the article comes back: a new choice sends its own origin.
+ * Once nothing that would replace or clear it is sent, it leaves the payload: alone, it would derive the K FO again.
  */
 function retainStatedOrigin(target: Record<string, unknown>, payload: EstimateItemUpdatePayload, expected: Record<string, unknown> | undefined) {
   if (("product_id" in target || "selected_supplier_price_id" in target) && payload.fo_price_origin === null) {
@@ -144,6 +148,9 @@ function retainStatedOrigin(target: Record<string, unknown>, payload: EstimateIt
   const origin = target.product_id ? readFoPriceOrigin(payload.fo_price_origin) : null;
   if (origin?.kind === "site" && sameFoPriceOrigin(origin, expected?.fo_price_origin)) {
     target.fo_price_origin = restatedSiteOrigin(origin);
+  }
+  if (!SITE_COST_COMPANIONS.some((key) => key in target) && sameSiteCost(target.fo_price_origin, expected?.fo_price_origin)) {
+    delete target.fo_price_origin;
   }
 }
 
