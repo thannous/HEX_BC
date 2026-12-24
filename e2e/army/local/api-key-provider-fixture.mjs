@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { appendFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
-import { agreeingControl, isControlPrompt } from "../../../scripts/tester-army/takeoff-worker-control-answer.mjs";
+import { controlAnswer, isControlPrompt } from "../../../scripts/tester-army/takeoff-worker-control-answer.mjs";
 
 const development = process.env.NODE_ENV !== "production" && process.env.E2E_ARMY === "1";
 const localRuntime = process.env.MERGEONE_LOCAL_RUNTIME === "1" && URL.parse(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "")?.hostname === "127.0.0.1";
@@ -134,7 +134,7 @@ globalThis.fetch = async (input, init) => {
       unreadable_pages: [], unlisted_findings: [], warnings: [] });
   } else if (isControlPrompt(prompt)) {
     const counted = { "Tuyauterie cuivre DN20": 12.5, "Vanne isolement DN20": 4 };
-    text = JSON.stringify(await agreeingControl(pdf.file_data.split(",")[1], prompt, ({ designation }) => counted[designation]));
+    text = JSON.stringify(await controlAnswer(pdf.file_data.split(",")[1], prompt, ({ designation }) => counted[designation]));
   } else if (pdf) {
     assert(pdf.file_data.startsWith("data:application/pdf;base64,JVBER"), "The plan reaches OpenAI inline.");
     assert.equal(format, "json_object");

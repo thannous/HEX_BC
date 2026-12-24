@@ -236,7 +236,8 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     await handed;
   });
   try {
-    // Filling the scope reads the list of items again for it, and the recap waits for that read: nothing is held yet.
+    // Filling the scope reads the list of items again at each character (https://github.com/thannous/HEX_BC/issues/1747),
+    // and the recap waits for those reads: nothing is held yet.
     const dialog = await fillTakeoffPreparation(ui, { sources: [file.file_name] });
     await saveTakeoffPreparation(ui);
     const saved = await read();

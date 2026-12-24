@@ -9,7 +9,7 @@ import type { Selection, ShardDurations, ShardPlan } from "./select-journeys.ts"
 const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, number>> }> = {
   // Mean first-attempt seconds on PRs #1290 and #1291, runs 48839631528 and 48841117335.
   "e2e/army/critical/hub-launch-metre.e2e.ts": {
-    sha256: "5bb5269ba398f8b7e8c75d0e0563d5bc578a1d4e457a101bf79e5f5b7bfeccaf",
+    sha256: "e7450c7e1c2eb6c41f5d3c574cf2c98f001af5c41c2184663fd2aa0e1acfd80e",
     seconds: { HUB01: 11.9, PRE01: 15.1, PRE02: 9.7, PRE03: 7.4, PRE04: 10.2, PRE05: 7.6, PRE06: 8.7, PRE07: 8.3 },
   },
   "e2e/army/local/engine-v3-editor-actions.e2e.ts": {

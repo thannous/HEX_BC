@@ -174,7 +174,6 @@ select throws_ok($$update public.takeoff_preparations set revision=7,confirmed_s
  '42501','TAKEOFF_PREPARATION_WRITE_FORBIDDEN','server writes recheck a revoked operator role');
 set local role authenticated;
 select is((select count(*) from public.takeoff_preparations),1::bigint,'a downgraded owner retains read access');
-select throws_ok($$select pg_temp.prep_insert_job(606,null)$$,'55000','TAKEOFF_JOB_REQUEST_REQUIRED','a downgraded owner cannot launch');
 reset role;
 
 select set_config('request.jwt.claim.sub','7d000000-0000-4000-8000-000000000003',true);

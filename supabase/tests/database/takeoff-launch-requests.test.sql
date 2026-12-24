@@ -79,11 +79,13 @@ insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path,
 
 -- 1. The confirmation and its automatic request.
 create temp table seen_brief as select updated_at from public.affaire_briefs where id = pg_temp.f(35);
+-- One mark per transaction and affaire, and this file is one transaction: what the brief's insertion marked is forgotten.
+select set_config('mergeone.takeoff_launch_marked', '', true);
+create temp table marks_before as select count(*) as n from private.takeoff_launch_marks where project_id = pg_temp.f(20) and cause = 'brief';
 select results_eq($$select state, reason_code, payer_id from pg_temp.confirm(20, 1)$$,
   $$values ('evaluating'::text, null::text, pg_temp.f(1))$$, 'the confirmer who may launch pays, on the Mac of the gesture');
--- One mark per transaction and affaire (this file runs in one transaction): its reopening and confirmation mark it once.
-select ok((select count(*) from private.takeoff_launch_marks where project_id = pg_temp.f(20) and cause = 'brief') >= 1,
-  'a change of the brief records the need of an evaluation');
+select is((select count(*) from private.takeoff_launch_marks where project_id = pg_temp.f(20) and cause = 'brief'), (select n + 1 from marks_before),
+  'the confirmation of a brief records the need of an evaluation');
 
 -- The member who did not win the brief's confirmation never pays (a director, who may confirm the affaire).
 select results_eq($$select outcome, request_id from public.confirm_affaire_brief_takeoff(pg_temp.f(10), pg_temp.f(20), pg_temp.f(3),

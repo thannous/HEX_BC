@@ -6,7 +6,7 @@ import path from "node:path";
 import { appendFile } from "node:fs/promises";
 import { z } from "zod";
 import { readChatGptLiveProbe } from "./chatgpt-live-probe.mts";
-import { agreeingControl } from "../../../scripts/tester-army/takeoff-worker-control-answer.mjs";
+import { controlAnswer } from "../../../scripts/tester-army/takeoff-worker-control-answer.mjs";
 
 const processRole = () => ["next", "next-dev.js", "start-server.js", "processChild.js", "_tsc.js", "detached-flush.js", "dev-chatgpt-local.mjs"]
   .find(value => value === path.basename(process.argv[1] ?? "")) ?? "other";
@@ -803,7 +803,7 @@ globalThis.fetch = async (input, init) => {
   // The second count receives none of the first quantities: the same plan gives the same figures.
   if (control) {
     const counted = { "Tuyauterie cuivre DN20": 12.5, "Vanne isolement DN20": 4 };
-    const answer = await agreeingControl(pdf.file_data.split(",")[1], planPrompt, ({ designation }) => counted[designation]);
+    const answer = await controlAnswer(pdf.file_data.split(",")[1], planPrompt, ({ designation }) => counted[designation]);
     await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify(transportEntry("chatgpt-fixture")) + "\n");
     return new Response([
       { type: "response.output_text.delta", output_index: 0, content_index: 0, delta: JSON.stringify(answer) },

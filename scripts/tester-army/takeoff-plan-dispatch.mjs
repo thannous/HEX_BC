@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { register } from "tsx/cjs/api";
 import { createClient } from "@supabase/supabase-js";
 
-import { agreeingControl, isControlPrompt } from "./takeoff-worker-control-answer.mjs";
+import { controlAnswer, isControlPrompt } from "./takeoff-worker-control-answer.mjs";
 
 // Test-only worker of the owned takeoff journeys (lot 3, one analysis per plan): one pass of this Mac's dispatcher
 // (runLocalTakeoffDispatcherPass), the real claim, slot, ledger, processor, persistence and end of each unit, with a
@@ -127,7 +127,7 @@ const resolveProvider = async (_supabase, job, hooks) => {
     controls.push(job.id);
     await hooks.ledger.recordPaidUsage(paid, { totalTokens: 1_000, costCents: 0 });
     const items = readItems.get(job.id);
-    const data = options.schema.parse(await agreeingControl(options.files.at(-1).data, options.prompt, (_, index) => items[index].quantity));
+    const data = options.schema.parse(await controlAnswer(options.files.at(-1).data, options.prompt, (_, index) => items[index].quantity));
     return { data, tokenCount: 1_000, tokenUsage: { inputTokens: 900, reasoningTokens: 0, outputTokens: 100, totalTokens: 1_000 },
       costCents: 0, durationMs: Math.max(1, Date.now() - startedAt), model: options.context.model, promptVersion: options.context.promptVersion };
   };

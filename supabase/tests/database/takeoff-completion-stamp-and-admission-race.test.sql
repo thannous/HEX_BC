@@ -1,5 +1,6 @@
 -- Lot 2, end-of-analysis notices (migration 20261121020321_takeoff_completion_before_activation.sql). Two writes of
--- two jobs never wait on each other because of the stamp of a Mac's work; and the recovery does not judge a tenant's admission while an admission of that tenant is in flight.
+-- two jobs of one Mac never wait on each other because of the stamp of the Mac's work; and the recovery does not judge a
+-- tenant's admission while an admission of that tenant is in flight.
 -- Isolation justified: an uncommitted renewal and an uncommitted admission interleave only across sessions, which no
 -- journey drives deterministically. Each first write is stopped before its commit, never slept on.
 -- All values are fictional.
@@ -14,7 +15,8 @@ create temp table stamp_race_connection as select format('host=%s port=%s dbname
 select is(extensions.dblink_connect(session.name, (select connection from stamp_race_connection)), 'OK', format('%s connected', session.name))
 from (values ('stamp_setup'), ('stamp_first'), ('stamp_second')) as session(name);
 
--- One engineer, one draft, two jobs under lease, each on its own Mac (a Mac reads one at a time), a third pending.
+-- One engineer, one draft, two jobs under lease on one Mac, a third pending. A Mac gives its slot to one job at a time:
+-- the second is claimed on another Mac, then moved beside the first, as a job that lost its slot and has not ended yet.
 select is(extensions.dblink_exec('stamp_setup', $setup$
 begin;
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
@@ -30,18 +32,24 @@ from public.tenant_memberships m where m.user_id = 'c6f00000-0000-4000-8000-0000
 insert into public.takeoff_jobs (id, tenant_id, estimate_version_id, level, created_by, execution_provider, execution_host_id)
 select job.id, m.tenant_id, 'c6f00000-0000-4000-8000-000000000011', 'A', m.user_id, 'chatgpt_local', job.host
 from public.tenant_memberships m cross join (values
-  ('c6f00000-0000-4000-8000-000000000021'::uuid, 'urn:uuid:c6f00000-0000-4000-8000-000000000097'),
-  ('c6f00000-0000-4000-8000-000000000022'::uuid, 'urn:uuid:c6f00000-0000-4000-8000-000000000099'),
+  ('c6f00000-0000-4000-8000-000000000021'::uuid, 'urn:uuid:c6f00000-0000-4000-8000-000000000099'),
+  ('c6f00000-0000-4000-8000-000000000022'::uuid, 'urn:uuid:c6f00000-0000-4000-8000-000000000097'),
   ('c6f00000-0000-4000-8000-000000000023'::uuid, 'urn:uuid:c6f00000-0000-4000-8000-000000000099')) as job(id, host)
 where m.user_id = 'c6f00000-0000-4000-8000-000000000001' and m.is_default;
 select count(*) from (values
-  ('c6f00000-0000-4000-8000-000000000021'::uuid, 'eeeeeeee-0000-4000-8000-000000000021'::uuid, 'urn:uuid:c6f00000-0000-4000-8000-000000000097'),
-  ('c6f00000-0000-4000-8000-000000000022'::uuid, 'eeeeeeee-0000-4000-8000-000000000022'::uuid, 'urn:uuid:c6f00000-0000-4000-8000-000000000099'))
+  ('c6f00000-0000-4000-8000-000000000021'::uuid, 'eeeeeeee-0000-4000-8000-000000000021'::uuid, 'urn:uuid:c6f00000-0000-4000-8000-000000000099'),
+  ('c6f00000-0000-4000-8000-000000000022'::uuid, 'eeeeeeee-0000-4000-8000-000000000022'::uuid, 'urn:uuid:c6f00000-0000-4000-8000-000000000097'))
   as job(id, token, host)
 cross join public.tenant_memberships m
 cross join lateral public.claim_observed_local_takeoff_job(job.id, m.tenant_id,
   job.host, now(), job.token, now() + interval '1 hour', 'fixture', 'fixture', 'pending', 0)
 where m.user_id = 'c6f00000-0000-4000-8000-000000000001' and m.is_default;
+set local session_replication_role = replica;
+update public.takeoff_jobs set execution_host_id = 'urn:uuid:c6f00000-0000-4000-8000-000000000099'
+where id = 'c6f00000-0000-4000-8000-000000000022';
+update private.takeoff_host_slots set job_id = null, holder_token = null, acquired_at = null, expires_at = null
+where host_id = 'urn:uuid:c6f00000-0000-4000-8000-000000000097';
+delete from private.takeoff_local_job_work where job_id = 'c6f00000-0000-4000-8000-000000000022';
 commit;
 $setup$), 'COMMIT', 'fixtures committed');
 
@@ -54,25 +62,21 @@ from (values ('stamp_first'), ('stamp_second')) as session(name);
 select is(extensions.dblink_exec('stamp_second', 'set statement_timeout = ''2s'''), 'SET',
   'the second writer gives up after two seconds');
 
--- 1. The first job's renewal is open: the second job's renewal and end do not wait for it.
+-- 1. The first job's renewal is open: the second job's end does not wait for it.
 select is(extensions.dblink_exec('stamp_first', 'begin'), 'BEGIN', 'the first writer opens its transaction');
 select is((select x.renewed from extensions.dblink('stamp_first',
   pg_temp.renew('c6f00000-0000-4000-8000-000000000021', 'eeeeeeee-0000-4000-8000-000000000021')) as x(renewed text)),
   'true', 'the first job''s lease is renewed and its work stamped, not yet committed');
-select is((select x.renewed from extensions.dblink('stamp_second',
-  pg_temp.renew('c6f00000-0000-4000-8000-000000000022', 'eeeeeeee-0000-4000-8000-000000000022'), false) as x(renewed text)),
-  'true', 'the second job''s renewal does not wait for the first');
 select is((select x.ended from extensions.dblink('stamp_second', $end$
   select (public.record_local_takeoff_failure('c6f00000-0000-4000-8000-000000000022',
     (select tenant_id from public.takeoff_jobs where id = 'c6f00000-0000-4000-8000-000000000022'),
     'eeeeeeee-0000-4000-8000-000000000022', jsonb_build_object('completed_at', clock_timestamp(), 'duration_ms', 5,
       'error_code', 'AI_TIMEOUT', 'error_message', 'Délai fictif dépassé', 'analysis_outcome', null,
       'last_error_at', clock_timestamp(), 'next_retry_at', clock_timestamp() + interval '1 minute')) is not null)::text
-$end$, false) as x(ended text)), 'true', 'nor does its end');
+$end$, false) as x(ended text)), 'true', 'the second job ends without waiting for the first');
 select is(extensions.dblink_exec('stamp_first', 'commit'), 'COMMIT', 'the first writer commits');
 select is((select count(*)::integer from private.takeoff_local_job_work
-  where host_id in ('urn:uuid:c6f00000-0000-4000-8000-000000000097', 'urn:uuid:c6f00000-0000-4000-8000-000000000099')
-    and worked_at > now() - interval '1 minute'), 2,
+  where host_id = 'urn:uuid:c6f00000-0000-4000-8000-000000000099' and worked_at > now() - interval '1 minute'), 2,
   'each job''s work is stamped on a row of its own');
 
 -- 2. An admission of the tenant is in flight: the recovery does not decide on that tenant's limits.

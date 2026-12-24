@@ -98,7 +98,8 @@ export function startOwnedWorker(ui: WorkerUi, ids: OwnedEstimate | { projectId:
     trigger?: "retry"; mailCollector?: string;
     /** The affaire has no estimate version at all when the worker starts (the journeys of an affaire without one). */
     affaireWithoutVersion?: boolean;
-    providerItems?: Array<{ designation: string; quantity: number; unit: string; source_page: number; confidence: number; evidence: string }> } = {}) {
+    providerItems?: Array<{ designation: string; quantity: number; unit: string; source_page: number; confidence: number; evidence: string;
+      control_quantity?: number }> } = {}) {
   const ownsScope = ids.versionId === null
     ? ui.army.ownedTakeoffAffaires?.includes(ids.projectId)
     : ui.army.ownedEstimates.some((entry) => entry.projectId === ids.projectId && entry.versionId === ids.versionId);

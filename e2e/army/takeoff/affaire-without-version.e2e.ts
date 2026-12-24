@@ -105,12 +105,16 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   const completed = await startOwnedWorker(ui, { projectId, versionId: null }, jobId, "success", {
     owner, vectors: true, rules: true, affaireWithoutVersion: true, providerItems: [
       { designation: "ARMY worker pipe", quantity: 12.5, unit: "m", source_page: 1, confidence: 0.72, evidence: "Pipe row, page 1" },
-      { designation: "ARMY worker valve", quantity: 3, unit: "u", source_page: 1, confidence: 0.99, evidence: "Valve row, page 1" },
+      { designation: "ARMY worker valve", quantity: 3, unit: "u", source_page: 1, confidence: 0.99, evidence: "Valve row, page 1",
+        control_quantity: 4 },
     ],
   }).done;
 
   // The automatic method counts the plan a second time and joins that count to the proof of the first.
-  const proofText = "Pipe row, page 1 · Contrôle indépendant 12.5 m · Recomptage fictif concordant";
+  const proofText = "Pipe row, page 1 · Contrôle indépendant 12.5 m · Recomptage fictif";
+  // The two counts of the valve disagree: the first is kept, marked and shown to check.
+  const disagreement = "Contrôle indépendant 4 u · Recomptage fictif";
+  const toCheck = `${name} · page 1 — ARMY worker valve · Relevé 3 u · ${disagreement}`;
   const full = takeoffReviewHref({ projectId, jobId });
   const targeted = takeoffReviewHref({ projectId, jobId, targeted: true });
   await ui.app.open(`/dashboard/affaires/${projectId}/plans`);
@@ -119,10 +123,16 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(ui.screen.getByRole("heading", "Revue ciblée", { exact: true })).toBeVisible();
   await expect(ui.screen.getByText(/Comparaison au devis disponible à l’envoi/).first()).toBeVisible();
   await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
+  const doubtfulLine = ui.screen.getByRole("option", /ARMY worker valve/);
+  await expect(doubtfulLine).toContainText(/3 u/);
+  await doubtfulLine.click();
+  const decision = ui.screen.getByRole("region", "Décision sur la ligne");
+  await expect(decision.getByRole("heading", "ARMY worker valve", { exact: true })).toBeVisible();
+  await expect(decision.getByText("Confiance moyenne", { exact: true })).toBeVisible();
+  await expect(decision.getByText(`Valve row, page 1 · ${disagreement}`, { exact: true })).toBeVisible();
   const targetLine = ui.screen.getByRole("option", /ARMY worker pipe/);
   await expect(targetLine).toContainText(/12[.,]5 m/);
   await targetLine.click();
-  const decision = ui.screen.getByRole("region", "Décision sur la ligne");
   await expect(decision.getByRole("heading", "ARMY worker pipe", { exact: true })).toBeVisible();
   await expect(decision.getByText(proofText, { exact: true })).toBeVisible();
   // The page is one of the decision's facts.
@@ -136,6 +146,8 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(ui.screen.getByRole("region", "Lecture vectorielle du plan")).toBeVisible();
   await expect(ui.screen.getByText(/Comparaison au devis disponible à l’envoi/).first()).toBeVisible();
   await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByText("Quantités à vérifier", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByText(toCheck, { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Assisté : Revue guidée carte par carte", { exact: true }).click();
   const quantity = ui.screen.getByRole("article", "ARMY worker pipe", { exact: true });
   await expect(quantity).toContainText("12.5 m");
@@ -175,8 +187,10 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
     rules_stale: false, rules_evaluated_at: expect.any(String),
   });
   expect(detail.body.data.items.data.find(item => item.id === reading.id)).toMatchObject({
-    quantity: 3, is_excluded: true, exclusion_reason: "Contrôle sur le plan fictif.",
+    quantity: 3, confidence: 0.79, is_excluded: true, exclusion_reason: "Contrôle sur le plan fictif.",
   });
+  expect(detail.body.data.result?.warnings.filter(warning => (warning as { code?: string }).code === "QUANTITE_A_VERIFIER"))
+    .toEqual([{ code: "QUANTITE_A_VERIFIER", severity: "warning", message: toCheck }]);
   expect(list.body.data.jobs.map(job => job.id)).toEqual([jobId]);
   expect(filtered.body.data.jobs).toEqual([]);
   expect(sameAffaire.body.data.jobs.map(job => job.id)).toEqual([legacyJobId]);

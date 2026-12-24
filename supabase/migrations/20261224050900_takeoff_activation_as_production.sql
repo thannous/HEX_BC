@@ -2,7 +2,8 @@
 -- hand on 23 November 2026 (docs/testing/shared-supabase-applications.json). Without them a database built from the
 -- migrations launches by a path that production refuses. A row already set keeps its dates: production does not change.
 -- The dates are production's, not now(): the wait ceiling runs from the cut-off, so a fresh one would leave expired
--- retries open for its first 24 hours.
+-- retries open for its first 24 hours. On a database that already holds open local analyses, those waiting for more than
+-- 24 hours are closed at the next recovery, with their failure notice; ended analyses are not touched.
 begin;
 set local lock_timeout = '5s';
 
