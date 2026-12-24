@@ -187,6 +187,21 @@ describe("useUndoRedo store behavior", () => {
     expect(store.getSnapshot().canRedo).toBe(true);
   });
 
+  it("drops a command that can no longer be undone and keeps the ones around it", async () => {
+    const store = createUndoRedoStore<UndoRedoCommand>();
+    const older = createCommand("older", { undo: vi.fn(async () => {}) });
+    const newer = createCommand("newer");
+    store.push(older);
+    store.push({ undo: vi.fn(async () => "obsolete" as const), redo: vi.fn(async () => {}) });
+    store.push(newer);
+
+    expect(await store.undo()).toBe(true);
+    expect(await store.undo()).toBe(false);
+    expect(store.getState()).toMatchObject({ stack: [older, newer], pointer: 1 });
+    expect(await store.undo()).toBe(true);
+    expect(older.undo).toHaveBeenCalledOnce();
+  });
+
   it("guards push and clear while an execution is in flight", async () => {
     const deferred = createDeferredPromise<void>();
     const blockingUndo = vi.fn(() => deferred.promise);

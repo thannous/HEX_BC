@@ -1,8 +1,13 @@
+import { randomUUID } from "node:crypto";
+
 import { expect } from "e2e";
 
-import { armyTest, recordEvidence, type ArmyEstimate } from "../critical/fixtures";
+import { apiRequest, armyTest, recordEvidence, type ArmyEstimate, type ArmyState } from "../critical/fixtures";
+import { connectedApi } from "../extended/connected-support";
+import { querySql } from "./calculation-gate-support";
 import {
-  openV3Editor, pause, prepareV3Draft, readConsistent, seedLines, waitForDraftLease, type Ui,
+  lockVersion, openV3Editor, pause, prepareV3Draft, readConsistent, releaseVersion, seedLines, switchToExpertMode,
+  waitForDraftLease, type Envelope, type Ui, type V3Draft,
 } from "./engine-v3-editor-support";
 
 // Editor row shortcuts (owner request of 2026-11-22, on a Mac): ⌘/Ctrl+Entrée adds a line below the active one,
@@ -139,4 +144,136 @@ armyTest("ROWKEYS01 keyboard shortcuts add a line below, duplicate a line, move 
     await recordEvidence(army, "rowkeys01-after-reload", {
       versionId: draft.versionId, expectedOrder, screenshot: await app.screenshot("rowkeys01-after-reload"),
     });
+  });
+
+// « Annuler » after an insertion (24/12/2026): engine 3 refuses the direct deletion of an item, so the undo of an
+// ouvrage or of a template must go through the batch writer. Failure modes: the refusal, which leaves the inserted rows
+// in place; one root removed without the others; the rows below kept shifted down; an amount that does not come back.
+
+/**
+ * Three lots, 403,00 HT at a sale coefficient of 1,30 and K FO 1:
+ * lot 1 = 2 × 130,00 + 65,00 + 13,00 = 338,00; lot 2 = 26,00; lot 3 = 3 × 13,00 = 39,00.
+ */
+async function prepareThreeLots(ui: Ui, army: ArmyState, label: string) {
+  const draft = await prepareV3Draft(ui, army, label);
+  const title = (ref: string) => `${army.runPrefix} ${ref}`;
+  // Typed by hand, a K FO of 1 stays: the company base would make it 1,02.
+  const handSet = { k_fo_manual: true };
+  await lockVersion(ui.browser, draft.versionId);
+  const empty = await readConsistent(ui, draft.versionId);
+  const created = await apiRequest<Envelope<{ committed: boolean }>>(ui.browser, "POST", `/api/estimates/${draft.versionId}/batch`, {
+    operation_key: randomUUID(),
+    operations: [2, 3].map((position) => ({ op: "create", data: { item_type: "section", parent_id: null, position, title: title(`lot ${position}`) } })),
+  }, { "if-match": empty.version.updated_at });
+  expect([created.status, created.body.data?.committed]).toEqual([200, true]);
+  await releaseVersion(ui.browser, draft.versionId);
+  const [, lot2, lot3] = childrenOf(await readConsistent(ui, draft.versionId), null);
+  const [, lineB] = await seedLines(ui, army, draft, `${label}-lot1`,
+    [supply(title("A"), 2, 10000, handSet), supply(title("B"), 1, 5000, handSet), supply(title("C"), 1, 1000, handSet)]);
+  await seedLines(ui, army, draft, `${label}-lot2`, [supply(title("D"), 1, 2000, handSet)], lot2.id);
+  await seedLines(ui, army, draft, `${label}-lot3`, [supply(title("E"), 3, 1000, handSet)], lot3.id);
+  return { draft, lineB };
+}
+
+/** Everything stored on the items, and the totals of the version; the write dates alone may move. */
+const storedState = (state: ArmyEstimate) => ({
+  totals: [state.version.total_ht_cents, state.version.total_tax_cents, state.version.total_ttc_cents],
+  items: state.items.map((item) => Object.fromEntries(Object.entries(item).filter(([key]) => key !== "updated_at")))
+    .sort((left, right) => String(left.id).localeCompare(String(right.id))),
+});
+/** The same rows whatever their identifiers: a redo creates new ones. */
+const outline = (state: ArmyEstimate, parentId: string | null = null): unknown[] => childrenOf(state, parentId)
+  .map((item) => [item.position, item.title, item.line_total_ht_cents, outline(state, item.id)]);
+
+async function undoThenRedo(ui: Ui, army: ArmyState, draft: V3Draft, label: string, insert: () => Promise<void>, insertedTotals: number[]) {
+  const totalsOf = async () => storedState(await readConsistent(ui, draft.versionId)).totals;
+  const button = (action: "undo" | "redo") => ui.screen.getByTestId(`estimate-editor-${action}-button`, { visible: true });
+  const footer = ui.browser.locator('[data-testid="estimate-editor-table-footer"] [data-estimate-column="total_price"]');
+  const shown = (cents: number) => new RegExp(`${Math.floor(cents / 100)}[,.]${String(cents % 100).padStart(2, "0")}`);
+  const before = await readConsistent(ui, draft.versionId);
+  expect(storedState(before).totals).toEqual([40300, 8060, 48360]);
+
+  await insert();
+  await expect.poll(totalsOf, { timeout: 30_000 }).toEqual(insertedTotals);
+  const inserted = await readConsistent(ui, draft.versionId);
+  await expect(footer).toHaveText(shown(insertedTotals[0]));
+
+  await button("undo").click();
+  await expect(button("redo")).toBeEnabled();
+  const undone = await readConsistent(ui, draft.versionId);
+  await recordEvidence(army, `${label}-undone`, { before: outline(before), inserted: outline(inserted), undone: outline(undone) });
+  expect(storedState(undone), "« Annuler » gives the estimate back as it was").toEqual(storedState(before));
+  await expect(footer).toHaveText(shown(40300));
+
+  await button("redo").click();
+  await expect.poll(totalsOf, { timeout: 30_000 }).toEqual(insertedTotals);
+  expect(outline(await readConsistent(ui, draft.versionId)), "« Rétablir » puts the insertion back").toEqual(outline(inserted));
+  await expect(footer).toHaveText(shown(insertedTotals[0]));
+
+  // The rows of the redo carry new identifiers: a second undo must find those.
+  await expect(button("undo")).toBeEnabled();
+  await button("undo").click();
+  await expect(button("redo")).toBeEnabled();
+  expect(storedState(await readConsistent(ui, draft.versionId))).toEqual(storedState(before));
+
+  await ui.browser.reload();
+  await waitForDraftLease(ui);
+  await expect(footer).toHaveText(shown(40300));
+}
+
+armyTest("INSUNDO01 undoing an inserted ouvrage gives the estimate back as it was, redoing puts it back",
+  options(300_000), async ({ app, screen, browser, army }) => {
+    const ui: Ui = { app, screen, browser };
+    const { draft, lineB } = await prepareThreeLots(ui, army, "INSUNDO01");
+    // The ouvrage goes inside lot 1: the draft allows that second section level.
+    await querySql(`select set_config('miaouffrage.estimate_v3_writer','${draft.versionId}',false); update public.estimate_versions set max_section_depth=3 where id='${draft.versionId}';`);
+    const details = await connectedApi<{ supply_types: Array<{ id: string; code: string }> }>({ ...ui, army }, "GET", `/api/estimates/${draft.versionId}`);
+    const family = (code: string) => details.supply_types.find((row) => row.code === code)!.id;
+    const name = `${army.runPrefix} ouvrage`;
+    const { assembly } = await connectedApi<{ assembly: { id: string; updated_at: string } }>({ ...ui, army }, "POST", "/api/estimates/assemblies", { name, unit: "ens", items: [
+      { title: `${army.runPrefix} tube`, unit: "ml", default_quantity: 1, unit_cost_ht_cents: 10000, supply_type_id: family("tube"),
+        h_mo: 0.2, labor_role_id: draft.tuyauteurId, position: 1, cost_type: "material" },
+      { title: `${army.runPrefix} raccord`, unit: "u", default_quantity: 1, unit_cost_ht_cents: 3000, supply_type_id: family("raccord"),
+        position: 2, cost_type: "material", source_metadata: { labor_reason: "included" } },
+    ] });
+    // The picker offers validated ouvrages only.
+    await connectedApi({ ...ui, army }, "POST", "/api/estimates/assemblies/review", { validate: true,
+      entries: [{ id: assembly.id, updated_at: assembly.updated_at, checks: { composition: true, prices: true, time: true } }] });
+    await openV3Editor(ui, army, draft, "insundo01");
+    await waitForDraftLease(ui);
+    // 100 × 1,13 × 1,30 + 0,2 h × 40 × 1,20 = 156,50; 30 × 1,02 × 1,30 = 39,78; so 403,00 + 196,28 = 599,28 HT, VAT 119,86.
+    await undoThenRedo(ui, army, draft, "insundo01", async () => {
+      // Right below B: C moves down one place.
+      await browser.locator(`[data-estimate-item-id="${lineB.id}"] [data-testid="estimate-line-title-input"]`).click();
+      await screen.getByTestId("estimate-editor-insert-button", { visible: true }).click();
+      await screen.getByTestId("estimate-editor-assemblies-button", { visible: true }).click();
+      const picker = screen.getByRole("dialog", "Ajouter un ouvrage", { exact: true });
+      await picker.getByLabel("Rechercher", { exact: true }).fill(name);
+      await picker.getByRole("button", name, { exact: false }).click();
+      await picker.getByRole("button", `Ajouter « ${name} »`, { exact: false }).click();
+      await expect(picker).toBeHidden();
+    }, [59928, 11986, 71914]);
+  });
+
+/** Inserts the template right below lot 1: lots 2 and 3 move down three places. */
+async function insertTemplateBelowLot1(ui: Ui, draft: V3Draft, name: string) {
+  await ui.browser.locator(`[data-estimate-item-id="${draft.sectionId}"] [data-testid="estimate-section-title-input"]`).click();
+  await ui.screen.getByTestId("estimate-editor-insert-button", { visible: true }).click();
+  await ui.screen.getByTestId("estimate-editor-quick-template-button", { visible: true }).click();
+  const picker = ui.screen.getByRole("dialog", "Insérer un modèle", { exact: true });
+  await picker.getByRole("button", name, { exact: false }).click();
+  await expect(picker).toBeHidden();
+}
+
+armyTest("INSUNDO02 undoing an inserted template removes all its lots at once, redoing puts them back",
+  options(300_000), async ({ app, screen, browser, army }) => {
+    const ui: Ui = { app, screen, browser };
+    const { draft } = await prepareThreeLots(ui, army, "INSUNDO02");
+    const name = `${army.runPrefix} modele`;
+    // The template is the estimate itself: three lots, 403,00 HT once more.
+    await connectedApi({ ...ui, army }, "POST", "/api/estimates/templates", { source_version_id: draft.versionId, name });
+    await openV3Editor(ui, army, draft, "insundo02");
+    await switchToExpertMode(ui);
+    await waitForDraftLease(ui);
+    await undoThenRedo(ui, army, draft, "insundo02", () => insertTemplateBelowLot1(ui, draft, name), [80600, 16120, 96720]);
   });

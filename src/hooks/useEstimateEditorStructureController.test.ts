@@ -90,6 +90,7 @@ function createHarness(input?: {
   isMutationBlocked?: boolean;
   conflictHandled?: boolean;
   convertV3Items?: Parameters<typeof useEstimateEditorStructureController>[0]["convertV3Items"];
+  undoV3Insertion?: Parameters<typeof useEstimateEditorStructureController>[0]["undoV3Insertion"];
 }) {
   let items = input?.items ?? [];
   let version =
@@ -134,6 +135,7 @@ function createHarness(input?: {
       pushHistoryCommand,
       reloadItems,
       convertV3Items: input?.convertV3Items,
+      undoV3Insertion: input?.undoV3Insertion,
       clearHistory,
       highlightItems,
     })
@@ -233,7 +235,8 @@ describe("useEstimateEditorStructureController insertions", () => {
 });
 
 describe("document-owned structure transitions", () => {
-  function connected(convertV3Items?: Parameters<typeof useEstimateEditorStructureController>[0]["convertV3Items"]) {
+  function connected(convertV3Items?: Parameters<typeof useEstimateEditorStructureController>[0]["convertV3Items"],
+    undoV3Insertion?: Parameters<typeof useEstimateEditorStructureController>[0]["undoV3Insertion"]) {
     const wire = createEstimateEditorResponseFixture();
     const data = parseEstimateEditorData(wire, wire.version.id);
     const prepared = prepareEstimateEditorRead(data, false);
@@ -241,7 +244,7 @@ describe("document-owned structure transitions", () => {
     const document = new EstimateEditorDocument(scope);
     document.acceptRead(prepared);
     clientMocks.fetchEstimateEditorData.mockResolvedValue(data);
-    const harness = createHarness({ document, version: data.version, convertV3Items });
+    const harness = createHarness({ document, version: data.version, convertV3Items, undoV3Insertion });
     const acceptServerRead = (items: typeof data.items, updatedAt = "2026-10-28T10:00:00.123457Z") => {
       const lines = items.filter((item) => item.item_type === "line");
       const read = { ...data, items, version: { ...data.version, updated_at: updatedAt,
@@ -285,7 +288,7 @@ describe("document-owned structure transitions", () => {
     const command = readHistoryCommand(harness.pushHistoryCommand);
     const deletion = createDeferred<{ versionToken: { id: string; updated_at: string }; deletedIds: string[] }>();
     clientMocks.deleteEstimateItem.mockReturnValueOnce(deletion.promise);
-    let undo!: Promise<void | boolean>;
+    let undo!: ReturnType<EstimateEditorHistoryCommand["undo"]>;
     await act(async () => { undo = command.undo({ isCurrentScope: () => true }); });
     act(() => harness.document.setDraftItems((items) => items.map((item) => ({ ...item, title: "Saisie après annulation" }))));
     await act(async () => {
@@ -318,6 +321,88 @@ describe("document-owned structure transitions", () => {
     expect(harness.document.getSnapshot().itemOperationCount).toBe(0);
   });
 
+  describe("undo of an insertion on engine 3", () => {
+    /** Two template roots inserted above the only line of the estimate, which moves from position 1 to position 3. */
+    async function inserted() {
+      const undoV3Insertion = vi.fn();
+      const harness = connected(undefined, undoV3Insertion);
+      const line = harness.data.items[0];
+      const first = { ...line, id: "55555555-5555-4555-8555-555555555555", item_type: "section" as const, position: 1 };
+      const child = { ...line, id: "77777777-7777-4777-8777-777777777777", parent_id: first.id };
+      const second = { ...line, id: "66666666-6666-4666-8666-666666666666", position: 2 };
+      clientMocks.insertTemplateIntoVersion.mockResolvedValueOnce([first, child, second]);
+      harness.queueServerRead([{ ...line, position: 3 }, first, child, second]);
+      await act(async () => harness.result.current.actions.insertTemplate("template", null));
+      const reportError = vi.fn();
+      const run = (direction: "undo" | "redo", isCurrentScope = () => true) =>
+        readHistoryCommand(harness.pushHistoryCommand)[direction]({ isCurrentScope, reportError });
+      return { ...harness, undoV3Insertion, line, first, child, second, run, reportError };
+    }
+    const ids = (harness: { document: EstimateEditorDocument }) => harness.document.getSnapshot().confirmedItems.map((item) => item.id).sort();
+    const positionOf = (harness: { document: EstimateEditorDocument }, id: string) =>
+      harness.document.getSnapshot().confirmedItems.find((item) => item.id === id)?.position;
+
+    it("removes every root and puts the following rows back in their places, in one write", async () => {
+      const harness = await inserted();
+      const token = harness.document.getSnapshot().version!.updated_at;
+      harness.undoV3Insertion.mockResolvedValueOnce({ id: harness.data.version.id, updated_at: "2026-10-28T10:00:00.123458Z" });
+      await act(async () => { await harness.run("undo"); });
+      expect(harness.undoV3Insertion.mock.calls).toEqual([
+        [harness.data.version.id, token, [harness.first.id, harness.second.id], harness.line.parent_id, [harness.line.id]],
+      ]);
+      expect(clientMocks.deleteEstimateItem).not.toHaveBeenCalled();
+      expect(ids(harness)).toEqual([harness.line.id]);
+      expect(positionOf(harness, harness.line.id)).toBe(1);
+      expect(harness.document.getSnapshot().version?.updated_at).toBe("2026-10-28T10:00:00.123458Z");
+      expect(harness.document.getSnapshot().itemOperationCount).toBe(0);
+    });
+
+    it("keeps every inserted row and says why when the write is refused", async () => {
+      const harness = await inserted();
+      harness.undoV3Insertion.mockRejectedValueOnce(new Error("Classez la ligne non chiffrée avant de la supprimer."));
+      await act(async () => { await expect(harness.run("undo")).rejects.toThrow("Classez"); });
+      expect(harness.document.getSnapshot().items.map((item) => item.id).sort())
+        .toEqual([harness.line.id, harness.first.id, harness.child.id, harness.second.id].sort());
+      expect(positionOf(harness, harness.line.id)).toBe(3);
+      expect(harness.reportError).toHaveBeenCalledExactlyOnceWith("public:Classez la ligne non chiffrée avant de la supprimer.");
+      expect(harness.document.getSnapshot().itemOperationCount).toBe(0);
+    });
+
+    it("leaves the rows of a newer read alone when the answer comes after it", async () => {
+      const harness = await inserted();
+      const answer = createDeferred<{ id: string; updated_at: string }>();
+      harness.undoV3Insertion.mockReturnValueOnce(answer.promise);
+      let undo!: ReturnType<EstimateEditorHistoryCommand["undo"]>;
+      await act(async () => { undo = Promise.resolve(harness.run("undo")); });
+      const newer = { ...harness.line, title: "Lue après l’annulation", position: 1 };
+      act(() => harness.acceptServerRead([newer], "2026-10-28T10:00:00.123460Z"));
+      await act(async () => {
+        answer.resolve({ id: harness.data.version.id, updated_at: "2026-10-28T10:00:00.123458Z" });
+        expect(await undo).toBe(false);
+      });
+      expect(harness.document.getSnapshot().confirmedItems).toEqual([expect.objectContaining({ id: newer.id, title: newer.title })]);
+      expect(harness.document.getSnapshot().version?.updated_at).toBe("2026-10-28T10:00:00.123460Z");
+    });
+
+    it("sends nothing once the page has moved on, and undoes the rows of the redo afterwards", async () => {
+      const harness = await inserted();
+      await act(async () => { expect(await harness.run("undo", () => false)).toBe(false); });
+      expect(harness.undoV3Insertion).not.toHaveBeenCalled();
+
+      harness.undoV3Insertion.mockResolvedValueOnce({ id: harness.data.version.id, updated_at: "2026-10-28T10:00:00.123458Z" });
+      await act(async () => { await harness.run("undo"); });
+      const again = { ...harness.second, id: "88888888-8888-4888-8888-888888888888", position: 1 };
+      clientMocks.insertTemplateIntoVersion.mockResolvedValueOnce([again]);
+      harness.queueServerRead([{ ...harness.line, position: 2 }, again], "2026-10-28T10:00:00.123459Z");
+      await act(async () => { await harness.run("redo"); });
+      harness.undoV3Insertion.mockResolvedValueOnce({ id: harness.data.version.id, updated_at: "2026-10-28T10:00:00.123460Z" });
+      await act(async () => { await harness.run("undo"); });
+      expect(harness.undoV3Insertion).toHaveBeenLastCalledWith(harness.data.version.id, "2026-10-28T10:00:00.123459Z",
+        [again.id], harness.line.parent_id, [harness.line.id]);
+      expect(ids(harness)).toEqual([harness.line.id]);
+    });
+  });
+
   it("keeps a newer versioned read when an earlier template deletion receipt arrives", async () => {
     const harness = connected();
     const inserted = { ...harness.data.items[0], id: "55555555-5555-4555-8555-555555555555", title: "Ligne template" };
@@ -328,7 +413,7 @@ describe("document-owned structure transitions", () => {
     const command = readHistoryCommand(harness.pushHistoryCommand);
     const deletion = createDeferred<{ versionToken: { id: string; updated_at: string }; deletedIds: string[] }>();
     clientMocks.deleteEstimateItem.mockReturnValueOnce(deletion.promise);
-    let undo!: Promise<void | boolean>;
+    let undo!: ReturnType<EstimateEditorHistoryCommand["undo"]>;
     await act(async () => { undo = command.undo({ isCurrentScope: () => true }); });
     act(() => harness.acceptServerRead(confirmedRows.map((item) => item.id === inserted.id
       ? { ...item, title: "Titre confirmé plus récent" } : item), "2026-10-28T10:00:00.123459Z"));
