@@ -2,9 +2,11 @@ import "server-only";
 
 import { Resend, type CreateEmailOptions, type ErrorResponse } from "resend";
 
-import { emailAppOrigin } from "@/lib/email/app-origin";
 import { canonicalJsonHash } from "@/lib/email/estimate-email-hash";
-import { isOneMailbox, readOutgoingEmailRouting, routeOutgoingEmail } from "@/lib/email/outgoing-routing";
+import {
+  countGivenUp, emptyNoticeEmailDrain, isNoticeEmailConfigured, readNoticeEmailConfiguration, type NoticeEmailDrain,
+} from "@/lib/email/notice-email";
+import { isOneMailbox, routeOutgoingEmail } from "@/lib/email/outgoing-routing";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { describeTakeoffRequestEnd } from "@/lib/takeoff/launch-request-coverage";
@@ -52,9 +54,8 @@ const GIVEN_BACK_DELAY_MS = 30_000;
 
 // The end on the affaire's activity, the job's or the request's: every reader of the affaire may open it, and it shows a
 // failure's reason. A request's link names it, so that the activity opens on its plans.
-function affaireEmailUrl(projectId: string, target: { job: string } | { request: string } | null, origin: string | undefined) {
-  const link = new URL(target ? `/dashboard/affaires/${projectId}/takeoff` : `/dashboard/affaires/${projectId}`,
-    emailAppOrigin(origin));
+function affaireEmailUrl(projectId: string, target: { job: string } | { request: string } | null, origin: string) {
+  const link = new URL(target ? `/dashboard/affaires/${projectId}/takeoff` : `/dashboard/affaires/${projectId}`, origin);
   if (target && "job" in target) link.searchParams.set("job", target.job);
   if (target && "request" in target) link.searchParams.set("request", target.request);
   return link.href;
@@ -91,45 +92,49 @@ function retryOrStop(claim: CompletionEmailClaim, now: Date, code: string, mayHa
   };
 }
 
+/** Sends one claimed notice, records its outcome and returns it; null when the database settled it or took it back. */
 export async function deliverTakeoffCompletionEmail(
   claim: CompletionEmailClaim,
   io: DeliveryIO,
   env: Readonly<Record<string, string | undefined>>,
   now: Date,
   clock: () => number = Date.now,
-) {
+): Promise<Settlement | null> {
+  const settle = async (result: Settlement) => {
+    await io.settle(result);
+    return result;
+  };
   const alreadyAttempted = claim.first_send_at !== null;
   if (claim.first_send_at && now.getTime() - Date.parse(claim.first_send_at) >= IDEMPOTENCY_WINDOW_MS) {
-    await io.settle({ delivery_state: "unknown", last_delivery_code: "IDEMPOTENCY_WINDOW_EXPIRED" });
-    return;
+    return settle({ delivery_state: "unknown", last_delivery_code: "IDEMPOTENCY_WINDOW_EXPIRED" });
   }
   if (!claim.recipient_email || !isOneMailbox(claim.recipient_email)) {
-    await io.settle({ delivery_state: "unavailable", last_delivery_code: "RECIPIENT_UNAVAILABLE" });
-    return;
+    return settle({ delivery_state: "unavailable", last_delivery_code: "RECIPIENT_UNAVAILABLE" });
   }
   if (claim.attempt_count > MAX_ATTEMPTS) {
-    await io.settle({
+    return settle({
       delivery_state: alreadyAttempted ? "unknown" : "failed",
       last_delivery_code: "DELIVERY_ATTEMPTS_EXHAUSTED",
     });
-    return;
   }
 
-  let request: CreateEmailOptions;
-  let routingMode: "live" | "redirect";
-  let effectiveEmail: string;
-  let fingerprint: string;
+  let configuration: ReturnType<typeof readNoticeEmailConfiguration>;
   try {
-    const from = env.EMAIL_FROM?.trim();
-    if (!from || !env.RESEND_API_KEY?.trim()) throw new Error("Missing Resend configuration.");
+    configuration = readNoticeEmailConfiguration(env);
+  } catch {
+    return settle(retryOrStop(claim, now, "DELIVERY_CONFIGURATION_UNAVAILABLE", alreadyAttempted));
+  }
+  const { from, apiKey, origin, routing } = configuration;
+
+  let request: CreateEmailOptions;
+  let effectiveEmail: string;
+  try {
     const requestId = claim.subject_kind === "request" && claim.request_id ? claim.request_id : null;
     const target = claim.job_id ? { job: claim.job_id } : requestId ? { request: requestId } : null;
     const jobPage = target && await io.takeoffEnabled() ? target : null;
-    const link = affaireEmailUrl(claim.project_id, jobPage, env.MERGEONE_TAKEOFF_EMAIL_ORIGIN);
+    const link = affaireEmailUrl(claim.project_id, jobPage, origin);
     const { subject, summary } = completionWording(claim, requestId ? await io.requestEnd?.() ?? null : null);
-    const routing = readOutgoingEmailRouting(env);
     const routed = routeOutgoingEmail(routing, { to: claim.recipient_email, subject });
-    routingMode = routing.mode;
     effectiveEmail = routed.to;
     request = {
       from,
@@ -137,67 +142,81 @@ export async function deliverTakeoffCompletionEmail(
       subject: routed.subject,
       text: `${summary}\n\n${jobPage ? "Ouvrir le suivi du métré" : "Ouvrir l’affaire"}\n${link}`,
     };
-    // Include the provider configuration in the fingerprint because changing
-    // Resend accounts can change the namespace of the idempotency key.
-    fingerprint = canonicalJsonHash([request, env.RESEND_BASE_URL ?? null, env.RESEND_API_KEY.trim()]);
   } catch {
-    await io.settle(retryOrStop(claim, now, "DELIVERY_CONFIGURATION_UNAVAILABLE", alreadyAttempted));
-    return;
+    // The affaire's state could not be read: the deployment itself is able to write the e-mail.
+    return settle(retryOrStop(claim, now, "DELIVERY_CONTENT_UNAVAILABLE", alreadyAttempted));
   }
+  // Include the provider configuration in the fingerprint because changing
+  // Resend accounts can change the namespace of the idempotency key.
+  const fingerprint = canonicalJsonHash([request, env.RESEND_BASE_URL ?? null, apiKey]);
 
-  if (!(await io.prepare(routingMode, effectiveEmail, fingerprint))) return;
+  if (!(await io.prepare(routing.mode, effectiveEmail, fingerprint))) return null;
   // A sender can stop for any length of time after prepare. At the moment of sending, the database checks again that
   // it still holds its lease and that the provider still keeps the first attempt's key; the call then starts only
   // while enough of both remains, by this process's clock read before that check.
   const checkedAt = clock();
   const remainingMs = await io.confirmDispatch();
-  if (remainingMs === null) return;
+  if (remainingMs === null) return null;
   if (clock() + DISPATCH_MARGIN_MS > checkedAt + remainingMs) {
     // Too little lease is left to finish a call: none is made, and the attempt is given back. An attempt counts only
     // when the provider is called, or when a sender stops without being able to give it back.
-    await io.settle({
+    return settle({
       delivery_state: "pending", last_delivery_code: "DISPATCH_WINDOW_TOO_SHORT", attempt_count: claim.attempt_count - 1,
       next_attempt_at: new Date(clock() + GIVEN_BACK_DELAY_MS).toISOString(),
     });
-    return;
   }
   let response: Awaited<ReturnType<DeliveryIO["send"]>>;
   try {
     response = await io.send(request, claim.provider_key);
   } catch {
-    await io.settle(retryOrStop(claim, now, "PROVIDER_OUTCOME_UNKNOWN", true));
-    return;
+    return settle(retryOrStop(claim, now, "PROVIDER_OUTCOME_UNKNOWN", true));
   }
   if (response.data?.id) {
-    await io.settle({ delivery_state: "sent", provider_id: response.data.id, last_delivery_code: null });
+    return settle({ delivery_state: "sent", provider_id: response.data.id, last_delivery_code: null });
   } else if (response.error?.name === "invalid_idempotent_request") {
-    await io.settle({ delivery_state: "unknown", last_delivery_code: "PROVIDER_IDEMPOTENCY_CONFLICT" });
+    return settle({ delivery_state: "unknown", last_delivery_code: "PROVIDER_IDEMPOTENCY_CONFLICT" });
   } else if (response.error?.name === "rate_limit_exceeded") {
     const retry = retryOrStop(claim, now, "PROVIDER_RATE_LIMITED", alreadyAttempted);
-    await io.settle(alreadyAttempted ? retry : {
+    return settle(alreadyAttempted ? retry : {
       ...retry, first_send_at: null, routing_mode: null, effective_email: null, payload_hash: null,
     });
   } else if (response.error?.statusCode && [400, 401, 403, 404, 422].includes(response.error.statusCode)) {
-    await io.settle({
+    return settle({
       delivery_state: alreadyAttempted ? "unknown" : "failed", last_delivery_code: "PROVIDER_REJECTED",
     });
   } else {
-    await io.settle(retryOrStop(claim, now, "PROVIDER_OUTCOME_UNKNOWN", true));
+    return settle(retryOrStop(claim, now, "PROVIDER_OUTCOME_UNKNOWN", true));
   }
 }
 
-export async function drainTakeoffCompletionEmails(options: { id?: string; limit?: number } = {}) {
+const ENDED_WITHOUT_DELIVERY = new Set(["failed", "unknown", "unavailable"]);
+
+/**
+ * One turn of the recovery sweep, or the sending of one notice by its id. It answers with what it gave up and whether
+ * the deployment can write an e-mail (NoticeEmailDrain): a database error ends the turn, not the account of it.
+ */
+export async function drainTakeoffCompletionEmails(options: { id?: string; limit?: number } = {}): Promise<NoticeEmailDrain> {
+  const report = emptyNoticeEmailDrain();
+  try {
+    await sendDueCompletionEmails(options, report);
+  } catch {
+    report.failed = true;
+    console.error("takeoff.completion_email.drain_failed");
+  }
+  return report;
+}
+
+async function sendDueCompletionEmails(options: { id?: string; limit?: number }, report: NoticeEmailDrain) {
   const client = createServiceRoleClient();
   const limit = options.id ? 1 : Math.max(1, Math.min(options.limit ?? 5, 20));
-  let claimed = 0;
   for (let i = 0; i < limit; i += 1) {
     const { data, error } = await client.rpc("claim_takeoff_completion_email", { p_id: options.id });
     if (error) throw new Error("Impossible de réserver le courriel de métré.");
     const row = data?.[0];
     if (!row?.lease_token) break;
-    claimed += 1;
+    report.claimed += 1;
 
-    await deliverTakeoffCompletionEmail(row, {
+    const outcome = await deliverTakeoffCompletionEmail(row, {
       async prepare(mode, effectiveEmail, hash) {
         const { data, error } = await client.rpc("prepare_takeoff_completion_email", {
           p_id: row.id,
@@ -238,6 +257,27 @@ export async function drainTakeoffCompletionEmails(options: { id?: string; limit
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       }),
     }, process.env, new Date(), Date.now);
+
+    let end: Pick<Settlement, "delivery_state" | "last_delivery_code"> | null = outcome;
+    if (!end) {
+      // The database's own checks can end a notice before the call (reader without access, expired key, changed route).
+      const { data, error } = await client.from("takeoff_completion_notifications")
+        .select("delivery_state, last_delivery_code").eq("id", row.id).maybeSingle();
+      if (error) throw new Error("Impossible de lire l’état du courriel de métré.");
+      end = data;
+    }
+    if (end?.delivery_state && ENDED_WITHOUT_DELIVERY.has(end.delivery_state)) {
+      countGivenUp(report.givenUp, end.last_delivery_code);
+      console.error("takeoff.completion_email.given_up", { code: end.last_delivery_code });
+    }
   }
-  return claimed;
+
+  // Said at each turn, also between two attempts, when nothing is due and nothing was claimed.
+  if (!isNoticeEmailConfigured(process.env)) {
+    let waiting = client.from("takeoff_completion_notifications").select("id").in("delivery_state", ["pending", "sending"]);
+    if (options.id) waiting = waiting.eq("id", options.id);
+    const { data, error } = await waiting.limit(1);
+    if (error) throw new Error("Impossible de lire les courriels de métré en attente.");
+    report.configurationMissing = data.length > 0;
+  }
 }
