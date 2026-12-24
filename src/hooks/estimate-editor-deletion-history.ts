@@ -15,6 +15,13 @@ export class EstimateDeletionRecoveryError extends Error {
   }
 }
 
+/** The row that stands for `itemId` now, once its deletions were undone. */
+export function currentRowId(itemId: string, context?: EstimateEditorHistoryCommandContext) {
+  let current = itemId;
+  for (let next = context?.restoredIds?.get(current); next; next = context?.restoredIds?.get(current)) current = next;
+  return current;
+}
+
 export type RecreatedEstimateDeletionItems = {
   idMap: Map<string, string>;
   createdItems: EstimateItem[];

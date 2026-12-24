@@ -13,6 +13,7 @@ import type {
   EstimateEditorHistoryCommand,
   EstimateEditorHistoryCommandContext,
 } from "@/hooks/useEstimateEditorHistoryController";
+import { currentRowId } from "@/hooks/estimate-editor-deletion-history";
 import { useEstimateEditorItemsOperation } from "@/hooks/useEstimateEditorItemsOperation";
 import type { EstimateEditorDocument, EstimateEditorDocumentScopeToken } from "@/lib/estimates/editor-document-state";
 import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
@@ -327,11 +328,7 @@ export function useEstimateEditorStructureController({
       if (!historyScope) return false;
       try {
         const snapshot = getItemsSnapshot();
-        const currentId = (id: string) => {
-          let current = id;
-          for (let next = context?.restoredIds?.get(id); next; next = context?.restoredIds?.get(next)) current = next;
-          return current;
-        };
+        const currentId = (id: string) => currentRowId(id, context);
         const idsToRemove = new Set(insertion.rows.map((row) => currentId(row.id)));
         const topLevelIds = resolveTopLevelItemIds(insertion.rows);
         const parentId = insertion.rows.find((row) => row.id === topLevelIds[0])?.parent_id;
