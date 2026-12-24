@@ -63,7 +63,7 @@ export function clearStaleFoPriceOrigin<T extends FoPriceLine>(previous: FoPrice
 export const isTransportSensitiveFoType = (type: { code?: string | null; name?: string | null }) =>
   [type.code, type.name].some(value => /^(tube|tubes|calorifuge|calorifuges|isolant|isolants)$/.test(value?.trim().toLowerCase() ?? ""));
 
-/** Family matching uses the product's declared type, independently of its material. */
+/** The only family an article's free-text type names, independently of its material. */
 export function catalogueFoTypeId(productType: string | null | undefined,
   types: Iterable<{ id: string; code?: string | null; name: string }>): string | null {
   const key = productType?.trim().toLowerCase().replace(/s$/, "");
@@ -74,6 +74,12 @@ export function catalogueFoTypeId(productType: string | null | undefined,
   if (exact.length) return exact.length === 1 ? exact[0].id : null;
   const fallback = key === "isolant" ? all.filter(type => [type.code, type.name].some(value => normalized(value) === "calorifuge")) : [];
   return fallback.length === 1 ? fallback[0].id : null;
+}
+
+/** The family of an article: the one it declares, else the one its free-text type names. Without either, a line keeps its own. */
+export function articleFoTypeId(article: { supply_type_id?: string | null; product_type?: string | null },
+  types: Parameters<typeof catalogueFoTypeId>[1]): string | null {
+  return article.supply_type_id ?? catalogueFoTypeId(article.product_type, types);
 }
 
 /** Price selection token lets an explicit refresh of the same offer differ from manual price editing. */

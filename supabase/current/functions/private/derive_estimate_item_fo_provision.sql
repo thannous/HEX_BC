@@ -18,6 +18,7 @@ declare
   source_kind text;
   transport text;
   product_type text;
+  declared_type uuid;
   inferred_type uuid;
   exact_type_count integer;
   requested_selection uuid;
@@ -108,10 +109,10 @@ begin
         raise exception using errcode='22023',message='FO_PRICE_SOURCE_INVALID';
       end if;
       source_kind := 'supplier'; source_id := new.selected_supplier_price_id;
-      select p.product_type into product_type from public.products p where p.id=source_product and p.tenant_id=tenant for share;
+      select p.product_type,p.supply_type_id into product_type,declared_type from public.products p where p.id=source_product and p.tenant_id=tenant for share;
     else
       source_product := new.product_id; source_kind := 'reference'; source_id := new.product_id;
-      select p.product_type,p.reference_transport_mode into product_type,transport from public.products p
+      select p.product_type,p.supply_type_id,p.reference_transport_mode into product_type,declared_type,transport from public.products p
         where p.id=source_product and p.tenant_id=tenant for share;
       if not found then raise exception using errcode='22023',message='FO_PRICE_SOURCE_INVALID'; end if;
     end if;
@@ -121,7 +122,8 @@ begin
         tg_op='INSERT' and new.source_provider is not distinct from 'assembly_library'
         and coalesce(new.source_metadata @> '{"kind":"assembly_library"}'::jsonb,false)))
       or (tg_op='UPDATE' and new.supply_type_id is not distinct from old.supply_type_id) then
-      -- Exact declared family first. Isolant falls back to Calorifuge when no exact tenant type exists.
+      -- The family the article declares, else the only one its free-text type names, else the family of the line.
+      -- Isolant falls back to Calorifuge when no exact tenant type exists.
       select count(*),case when count(*)=1 then min(s.id::text)::uuid else null end into exact_type_count,inferred_type
       from public.supply_types s where s.tenant_id=tenant and (
         regexp_replace(lower(btrim(s.code)),'s$','')=regexp_replace(lower(btrim(product_type)),'s$','')
@@ -132,7 +134,7 @@ begin
             regexp_replace(lower(btrim(s.code)),'s$','')='calorifuge'
             or regexp_replace(lower(btrim(s.name)),'s$','')='calorifuge');
       end if;
-      new.supply_type_id := inferred_type;
+      new.supply_type_id := coalesce(declared_type,inferred_type,new.supply_type_id);
     end if;
   end if;
 
@@ -148,5 +150,5 @@ begin
 end;
 $function$;
 
-COMMENT ON FUNCTION private.derive_estimate_item_fo_provision() IS 'Engine 3 line trigger (TI-534): fo_provision of the supply type (1.010 without one) on a creation without value and on a supply type change; 1.000 on sections and engine 1/2 lines, ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED for another value there.';
+COMMENT ON FUNCTION private.derive_estimate_item_fo_provision() IS 'Engine 3 line trigger. Records where the supply price comes from (fo_price_origin). On a newly chosen article or offer whose write leaves the family unchanged, sets the supply family: the one the article declares, else the only one its free-text type names, else the one the line has. Sets the automatic K FO of that family (private.estimate_kfo_base) unless it is manual; fo_provision stays 1. Sections and engine 1/2 lines keep fo_provision 1 and refuse an origin (ESTIMATE_ENGINE_COLUMN_NOT_SUPPORTED).';
 REVOKE ALL ON FUNCTION private.derive_estimate_item_fo_provision() FROM PUBLIC, anon, authenticated, service_role;

@@ -5,10 +5,15 @@ import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 
 const clientMocks = vi.hoisted(() => ({
   bulkUpdateEstimateItems: vi.fn(),
+  batchEstimateOperations: vi.fn(),
 }));
 
 vi.mock("@/lib/estimates/items-client", () => ({
   bulkUpdateEstimateItems: clientMocks.bulkUpdateEstimateItems,
+}));
+
+vi.mock("@/lib/estimates/batch-operations-client", () => ({
+  batchEstimateOperations: clientMocks.batchEstimateOperations,
 }));
 
 import { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
@@ -334,6 +339,30 @@ it("preserves a newer confirmed supplier choice when an earlier successful recei
   expect(harness.result.current.state.isOpen).toBe(true);
   expect(harness.setTotalsOutOfSync).not.toHaveBeenCalledWith(false);
   expect(harness.applyVersionToken).not.toHaveBeenCalled();
+});
+
+it("shows the family and the K FO the database gave an engine 3 line with its offer", async () => {
+  const document = new EstimateEditorDocument({ actorId: "actor-1", tenantId: "tenant-1", versionId: "version-1" });
+  document.setConfirmedVersion({ ...createVersion("version-1", "2026-10-28T10:00:00.123456Z"),
+    tenant_id: "tenant-1", calc_engine_version: 3, estimate_projects: null });
+  const line = createLine({ supply_type_id: "family-line", k_fo: 1.4, k_fo_manual: false, fo_provision: 1, fo_price_origin: null });
+  document.acceptItems([line]);
+  const harness = createHarness({ document });
+  await openWithPayload(harness);
+  const origin = { selection_id: "53400000-0000-4000-8000-000000000001", kind: "supplier",
+    source_id: "53400000-0000-4000-8000-000000000001", transport_mode: "excluded" };
+  clientMocks.batchEstimateOperations.mockResolvedValueOnce({
+    committed: true, versionToken: { id: "version-1", updated_at: "2026-10-28T10:00:00.123457Z" },
+    results: [{ index: 0, op: "update", status: "ok", data: { item: { ...line, unit_price_ht_cents: 750,
+      selected_supplier_price_id: "price-1", supply_type_id: "family-declared", k_fo: 1.2, fo_price_origin: origin } } }],
+  });
+  await act(async () => { await harness.result.current.actions.apply(); });
+  // Only the price and the offer leave the browser: the family comes back from the write.
+  expect(clientMocks.batchEstimateOperations.mock.calls[0]?.[2]).toEqual([
+    { op: "update", id: "line-1", data: { unit_price_ht_cents: 750, selected_supplier_price_id: "price-1" } }]);
+  const { items, confirmedItems } = document.getSnapshot();
+  for (const row of [items[0], confirmedItems[0]]) expect(row).toMatchObject({ unit_price_ht_cents: 750,
+    selected_supplier_price_id: "price-1", supply_type_id: "family-declared", k_fo: 1.2, fo_price_origin: origin });
 });
 
 describe("an apply that stops before its request", () => {

@@ -11,6 +11,7 @@ import {
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import type { EstimateBatchOperationResult } from "@/lib/estimates/batch-contracts";
+import type { EditorEstimateItem } from "@/lib/estimates/editor-items";
 import type { Database } from "@/types/database";
 
 /** Provision d'une ligne v3 sans type FO (ou d'un type inconnu du locataire). */
@@ -298,6 +299,13 @@ export function withServerFoProvisions<
     };
   });
   return changed ? next : items;
+}
+
+/** What the writer stored for the supply of these rows and they do not show yet, ready to be confirmed in the editor. */
+export function storedSupplyUpdates(items: EditorEstimateItem[], results: readonly EstimateBatchOperationResult[]) {
+  return withServerFoProvisions(items, results, true).flatMap((item, index) => item !== items[index]
+    ? [{ id: item.id, updates: { fo_provision: item.fo_provision, fo_price_origin: item.fo_price_origin, supply_type_id: item.supply_type_id,
+      ...(item.k_fo !== items[index].k_fo ? { k_fo: item.k_fo } : {}) } }] : []);
 }
 
 type StoredFoProvision = {

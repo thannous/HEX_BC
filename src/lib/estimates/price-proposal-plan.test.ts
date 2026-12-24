@@ -89,7 +89,7 @@ describe("cataloguePriceProposals", () => {
     expect(proposal?.data).not.toHaveProperty("title");
   });
 
-  it("keeps the line's own FO family", () => {
+  it("leaves the FO family of a line that has one to the writer", () => {
     const [proposal] = proposals(line({ supply_type_id: "ffffffff-ffff-4fff-8fff-ffffffffffff" }), [suggestion()]);
     expect(proposal?.data).not.toHaveProperty("supply_type_id");
   });

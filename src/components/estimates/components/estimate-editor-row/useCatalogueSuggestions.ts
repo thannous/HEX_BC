@@ -2,7 +2,7 @@
 
 import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 import { catalogueSelectionOptions } from "@/lib/estimates/reference-quantity";
-import { catalogueFoTypeId, selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
+import { articleFoTypeId, selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
 import {
   useCallback,
@@ -199,9 +199,13 @@ export function useCatalogueSuggestions({
         setCatalogueError(`Unité différente du devis : offre en ${suggestedUnit}, ligne en ${lineUnit?.trim()}.`);
         return;
       }
+      // An article without a family leaves the line its own: a null here would erase it.
+      const familyId = isV3
+        ? articleFoTypeId({ supply_type_id: suggestion.product_supply_type_id, product_type: suggestion.product_type }, supplyTypes)
+        : null;
       const patch: ItemPatch = {
         ...(isV3 ? {
-          supply_type_id: catalogueFoTypeId(suggestion.product_type, supplyTypes),
+          ...(familyId ? { supply_type_id: familyId } : {}),
           fo_price_origin: selectedFoPriceOrigin({ ...suggestion, ...alternative }),
         } : {}),
         product_id: suggestion.product_id,

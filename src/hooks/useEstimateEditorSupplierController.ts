@@ -14,9 +14,9 @@ import {
 } from "react";
 
 import { bulkUpdateEstimateItems } from "@/lib/estimates/items-client";
-import type { EstimateVersionToken } from "@/lib/estimates/client-version";
 import { resolveEditorEngineContext } from "@/lib/estimates/editor-engine";
-import { commitEstimateV3Operations } from "@/lib/estimates/v3-editor-writer";
+import { storedSupplyUpdates } from "@/lib/estimates/fo-provision";
+import { commitEstimateV3OperationsWithResults } from "@/lib/estimates/v3-editor-writer";
 import {
   buildEstimateItemUpdatePayload,
   type EditorEstimateItem,
@@ -110,8 +110,8 @@ function writeEstimateV3SupplierPreselection(
   versionId: string,
   updatedAt: string,
   updates: ReadonlyArray<{ id: string; updates: EstimateItemUpdatePayload }>
-): Promise<EstimateVersionToken> {
-  return commitEstimateV3Operations(
+) {
+  return commitEstimateV3OperationsWithResults(
     versionId,
     updatedAt,
     updates.map((entry) => ({ op: "update" as const, id: entry.id, data: entry.updates })),
@@ -628,7 +628,7 @@ export function useEstimateEditorSupplierController({
       }));
       const result = isV3
         ? {
-            versionToken: await writeEstimateV3SupplierPreselection(
+            ...await writeEstimateV3SupplierPreselection(
               targetVersionId,
               versionSnapshot.updated_at,
               updates
@@ -647,10 +647,13 @@ export function useEstimateEditorSupplierController({
       ) {
         return;
       }
+      // The article may have given the line its family, hence its automatic K FO: show what the database stored.
+      const stored = new Map("results" in result
+        ? storedSupplyUpdates(selectedLines, result.results).map((entry) => [entry.id, entry.updates]) : []);
       if (!acceptItemsReceipt(operation, {
         version: result.versionToken,
         totals: result.totals ?? versionTotalsPatch,
-        updates,
+        updates: updates.map((entry) => ({ id: entry.id, updates: { ...entry.updates, ...stored.get(entry.id) } })),
       })) return;
       setTotalsOutOfSync(false);
       patchDialog(targetVersionId, { isOpen: false, selectedItemIds: [], error: null });
