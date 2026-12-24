@@ -9,7 +9,7 @@ import { createClient } from "@supabase/supabase-js";
 import { ensureSourceReferenceBucket } from "./storage-fixtures";
 
 import type { AffaireIntakeExtractedMetadata } from "../../src/lib/affaires/intake";
-import { checked, createActor, executePlan, sqlTransport, versionDefaults, writeFixture,
+import { checked, createActor, executePlan, historicalVersion, sqlTransport, versionDefaults, writeFixture,
   type CalcV3FixtureContext, type PlanRecord } from "./calc-v3-fixtures";
 
 // Prerequisites only. Each selected journey gets fresh owned UUIDs; its browser
@@ -209,6 +209,8 @@ async function preparationFixture(context: CalcV3FixtureContext) {
 async function documentsFixture(context: CalcV3FixtureContext, kind: "brief" | "source" | "source-read") {
   const name = prefix(kind === "brief" ? "BRIEF" : "REFERENCE");
   const project = projectPlan(context, name), uploadId = randomUUID();
+  // The sheet of an engine 3 estimate has no « Référence CCTP » link yet: that journey stays on engine 1.
+  if (kind === "source") Object.assign(project.records[1].row, { ...historicalVersion });
   const files: Array<{ id: string; revision: string; fileName: string; bytes: Uint8Array; mimeType: string }> = [];
   for (const revision of kind === "brief" ? ["A"] : ["A", "B"]) {
     const fileName = kind === "brief" ? "ARMY-CCTP-reference.txt" : "ARMY-reference.pdf";
