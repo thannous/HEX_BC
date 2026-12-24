@@ -127,7 +127,7 @@ export function buildTakeoffVectorPersistence(
       const settled = network !== null && (outcome.settled ?? []).some(other => relatedNetworks(network, other));
       // Part of the network may be there already: whether its lines are whole is for a person to say, the others go on.
       const marked = network !== null && (outcome.marked ?? []).some(other => relatedNetworks(network, other));
-      // Where only a member's « pas du tuyau » left nothing undecided, the lengths still wait for a person.
+      // Where a word alone, a member's or a model's, took a pen out and left nothing undecided, the lengths still wait for a person.
       const exploitable = !airDuct && !partial && !marked && !record.reviewExtent && checkedScale
         && reading.mode !== "raster" && reading.to_review === 0 && !outcome.dismissed
         && (record.geometry.kind === "surface" || reading.labels?.incomplete === 0);

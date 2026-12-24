@@ -1018,7 +1018,7 @@ export default function TakeoffReviewPage({
       </p>}
 
       {jobLevel === "C" && <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={jobPlanSetId} projectId={projectId} sourcePlanFileId={file?.id} sourceName={file?.name ?? undefined} attestedPlan={!versionId}
-        questionsHref={takeoffReviewHref({ projectId, jobId, versionId, targeted: true, questions: true })}
+        questionsAt={{ projectId, jobId, versionId }}
         editDeductions={canEdit && jobStatus === "completed"} reviewQuery={searchParams.toString()} surfaceLabels={visibleItems}
         calibrationDisabled={hasDirtyOrSaving}
         onCalibrationSaved={canEdit && jobStatus === "completed" ? readLinesAgain : undefined}

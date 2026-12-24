@@ -169,6 +169,18 @@ function fakeDecide(answer: (alias: string) => Answer, status: (call: number) =>
   return { decide, seen };
 }
 
+/** A fake of the creator's plan: every group of a request at `classe`, 0.9 unless told; the requests it got. */
+function localPlan(classe: string, probabilite = 0.9) {
+  const requests: number[] = [];
+  let reads = 0;
+  const call: LocalGroupsCall = async ({ prompt }) => {
+    const aliases = [...prompt.matchAll(/"groupe":"(groupe_\d+)"/g)].map((match) => match[1]);
+    requests.push(aliases.length);
+    return { data: { groupes: aliases.map((groupe) => ({ groupe, classe, probabilite })) }, totalTokens: 50 };
+  };
+  return { requests, read: async () => { reads += 1; return call; }, reads: () => reads };
+}
+
 /** A drawing session fake that counts its drawings, `override` in place of the default images. */
 function fakeRender(override?: (plan: Omit<EvidenceImagePlan, "page">) => Promise<GroupEvidenceImages>) {
   const calls = { drawings: 0 };
@@ -611,6 +623,66 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
       for (const answer of ["ECS", "CS", "EF", "autre"] as const) expect([answer, await line(answer)]).toEqual([answer, { exploitable, arrival: false }]);
     });
 
+  // One pen no keyword names, beside a pipe its layer names, on a sheet at a confirmed scale: nothing else holds the pipe's line.
+  // Way it fails: a model says the pen is no pipe, nothing is left to review, and the line is taken with nobody having looked.
+  describe("a pen said to be no pipe", () => {
+    const pen = "c:#1e00ff|w:0.01|d:";
+    /** The same sheet with 40 pt of the pen beside 300 lines of the pipe: under a thousandth of its strokes. */
+    const little = (): VectorPageExtraction => {
+      const drawn = page(1, 1, { keyword: true }), lines = Array.from({ length: 300 }, (_, line) => [100, 60 + 2 * line, 1100, 60 + 2 * line]);
+      return { ...drawn, paths: [drawn.paths[0], ...lines.map((_, line) => ({ ...drawn.paths[1], start: 2 * line + 2 }))], points: Float32Array.from([100, 700, 140, 700, ...lines.flat()]) };
+    };
+    /** With a long line of a layer that says it is there already. */
+    const beside = (drawn: VectorPageExtraction, name: string): VectorPageExtraction => ({ ...drawn, layers: [...drawn.layers, { id: "there", name, visible: true }],
+      groups: [...drawn.groups, { layer: "there", color: "#a05000", width: 0.5, dash: null }], paths: [...drawn.paths, { group: drawn.groups.length, start: drawn.points.length / 2, count: 2, closed: false }],
+      points: Float32Array.from([...drawn.points, 100, 780, 1100, 780]) });
+    const sheetRead = async (answer: { member?: "EU" | "autre"; decisions?: TakeoffVectorDecisionsHook; small?: true; there?: { layer: string; member?: "autre" } }) => {
+      const drawn = answer.small ? little() : page(1, 1, { keyword: true }), said = [...(answer.member ? [[pen, answer.member] as const] : []), ...(answer.there?.member ? [["oc:there", answer.there.member] as const] : [])];
+      const { source, extract } = job([[answer.there ? beside(drawn, answer.there.layer) : drawn]]), hash = sha256Hex(new Uint8Array(source.originalPdfSources![0].bytes));
+      const preparation = createEmptyTakeoffPreparation();
+      preparation.conventions.measurement_basis = "dimensioned";
+      preparation.sources = [takeoffPreparationSourceSchema.parse({ kind: "plan", document_id: "plan-fixture-1", document_name: "Plan fictif R+1.pdf", revision: null, source_version: "v1",
+        pages: [1], active: true, confirmed: true, content_hash: hash, drawing_view: { kind: "implantation" }, sheet_scales: { sha256: hash, pages: [{ page: 1, denominator: 50, basis: "confirmed" }] } })];
+      source.preparationSnapshot = { schema_version: 1, preparation_revision: 1, confirmed_at: new Date().toISOString(), confirmed_by: crypto.randomUUID(), preparation, readiness: evaluateTakeoffPreparation(preparation) };
+      const outcomes = await readTakeoffVectorPages(source, { extract, decisions: answer.decisions,
+        ...(said.length > 0 && { correspondences: new Map([["plan-fixture-1", new Map([[1, new Map(said)]])]]) }) });
+      const { items, geometries } = buildTakeoffVectorPersistence(outcomes, []), at = geometries.findIndex(({ geometry }) => geometry.kind === "network" && geometry.network === "EF");
+      return { left: outcomes[0].record!.to_review, taken: (items[at].metadata as { quantity_source: { exploitable: boolean } }).quantity_source.exploitable };
+    };
+    const decided = (value: string, margin = 0.9) => hook(fakeDecide(() => ({ value, margin })).decide);
+    const local = (classe: string, probabilite?: number) => hook(fakeDecide(() => "missing").decide, { local: { call: localPlan(classe, probabilite).read } });
+
+    it("holds the lines of its sheet when a member says so, and not when they name its network", async () => {
+      expect(await sheetRead({})).toEqual({ left: 1, taken: false });
+      expect(await sheetRead({ member: "autre" })).toEqual({ left: 0, taken: false });
+      expect(await sheetRead({ member: "EU" })).toEqual({ left: 0, taken: true });
+    });
+
+    it.each([["the classification", decided], ["the creator's plan", local]] as const)("holds them alike when %s says so", async (_, model) => {
+      for (const answer of ["symbole", "gaine", "fond", "cadre_texte"]) expect([answer, await sheetRead({ decisions: model(answer) })]).toEqual([answer, { left: 0, taken: false }]);
+      expect(await sheetRead({ decisions: model("EU") })).toEqual({ left: 0, taken: true });
+      // Not sure enough, it is no answer: the pen stays to review. A member who names the pen's network has looked at it.
+      expect(await sheetRead({ decisions: model("symbole", 0.3) })).toEqual({ left: 1, taken: false });
+      expect(await sheetRead({ member: "EU", decisions: model("symbole") })).toEqual({ left: 0, taken: true });
+    });
+
+    // Way it fails: the honest answer about some arrows or a fire wall takes back the lengths of a sheet nothing held.
+    it("holds nothing when so little is drawn with it that the sheet did not wait for an answer", async () => {
+      expect(await sheetRead({ small: true })).toEqual({ left: 0, taken: true });
+      expect(await sheetRead({ small: true, member: "autre" })).toEqual({ left: 0, taken: true });
+    });
+
+    // Way it fails: « Ne pas compter » said of what the plan already says is there counts as a pen nobody proves, and holds the sheet.
+    it("holds no more of the sheet for a layer there already, answered or not, than the lines of its own network", async () => {
+      for (const member of [undefined, "autre"] as const) {
+        expect(await sheetRead({ small: true, member: "autre", there: { layer: "EU EXISTANT", member } })).toEqual({ left: 0, taken: true });
+        expect(await sheetRead({ small: true, member: "autre", there: { layer: "EF EXISTANT", member } })).toEqual({ left: 0, taken: false });
+        // The pen drawn enough still does.
+        expect(await sheetRead({ member: "autre", there: { layer: "EU EXISTANT", member } })).toEqual({ left: 0, taken: false });
+      }
+    });
+  });
+
   it("keeps the reading of a page whose questions could not be sorted, and asks nothing of an upload or a scan", async () => {
     const { source, extract } = job([[page(1, 3, { scale: true })]]), errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const failing = vi.spyOn(questionSheets, "readQuestions").mockImplementation(() => { throw new Error("unsorted"); });
@@ -778,18 +850,6 @@ describe("the page's drawing in the worker (TI-704 latency)", () => {
 // spending) instead of its creator's plan; the plan is read again for every page; a plan that cannot start (a model
 // the account lacks) loses the rules' classes too, or fails the job; the record says « Decisions ».
 describe("a local ChatGPT job's groups (worker-server.ts, TI-704 option B)", () => {
-  /** The plan's fake: every group of a request at `classe`, 0.9; the requests it got. */
-  function localPlan(classe: string) {
-    const requests: number[] = [];
-    let reads = 0;
-    const call: LocalGroupsCall = async ({ prompt }) => {
-      const aliases = [...prompt.matchAll(/"groupe":"(groupe_\d+)"/g)].map((match) => match[1]);
-      requests.push(aliases.length);
-      return { data: { groupes: aliases.map((groupe) => ({ groupe, classe, probabilite: 0.9 })) }, totalTokens: 50 };
-    };
-    return { requests, read: async () => { reads += 1; return call; }, reads: () => reads };
-  }
-
   it("reads the groups with the creator's plan, 8 per request, the plan read once for the job, never Decisions", async () => {
     const { decide, seen } = fakeDecide(() => ({ value: "EU", margin: 0.9 }));
     const plan = localPlan("EU");

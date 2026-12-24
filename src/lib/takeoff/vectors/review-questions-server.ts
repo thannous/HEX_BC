@@ -10,6 +10,7 @@ import { getAuthenticatedTakeoffContext, getTakeoffJobDetailByIdOrThrow, type Au
 import { assertTakeoffOperatorActionRole, parseWithSchema } from "@/lib/takeoff/server-helpers";
 import { getVectorReviewPermissions } from "@/lib/takeoff/vector-review-permissions-server";
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { isGrey } from "@/lib/takeoff/vectors/colors";
 import { questionListSchema, type QuestionList } from "@/lib/takeoff/vectors/question-sheet";
 import { agreed, offeredNetworks, officeQuestions, signSentences, type OfficeQuestion, type ReviewAnswer } from "@/lib/takeoff/vectors/review-questions";
 import {
@@ -40,6 +41,7 @@ const SENTENCES = {
   changed: "Un autre membre a répondu entre-temps.",
 } as const;
 const framedSentence = (count: number) => `Même trait écarté sur ${pluralCount(count, "autre feuille", "autres feuilles")} : cadre ou cartouche`;
+const existingSentence = (networks: readonly NetworkCode[]) => `Même couleur qu’un réseau ${networks.length > 0 ? `${new Intl.ListFormat("fr", { type: "disjunction" }).format(new Set(networks))} ` : ""}existant ou hors lot`;
 const conflict = (jobId: string, message: string) => new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT, jobId, message, retryable: false });
 
 type Sheet = { id: string; plan_file_id: string; file: string | null; page: number; list: QuestionList | null };
@@ -106,6 +108,8 @@ function questionsView(sheets: readonly Sheet[], said: ReadonlyMap<string, Said>
     const id = at(targets[0].page, targets[0].groups[0]), pen = pens.get(id);
     return { id, pen: pen ? { colors: pen.colors, width: pen.width, dash: pen.dash, layer: pen.layer } : namedPen(targets[0].groups[0]), targets };
   };
+  /** The convention of the question that asks each pen: one answer for several widths is one line of « Répondues ». */
+  const askedAs = new Map<string, string>(), conventionOf = (sheet: Sheet, group: string) => askedAs.get(at(sheet.id, group)) ?? pens.get(at(sheet.id, group))?.convention ?? group;
   const ink = (targets: Targets) => targets.reduce((sum, { page, groups }) => sum + groups.reduce((own, group) => own + (pens.get(at(page, group))?.length_pt ?? 0), 0), 0);
 
   // Each with its rank among all documents, the highest first.
@@ -120,17 +124,27 @@ function questionsView(sheets: readonly Sheet[], said: ReadonlyMap<string, Said>
     const known = ([...read.keys()] as NetworkCode[]).sort((left, right) => read.get(right)! - read.get(left)!);
     const offered = (hinted: readonly NetworkCode[]) => offeredNetworks(hinted, known) as Choices;
     const targetsOf = (on: OfficeQuestion["sheets"]): Targets => on.map(({ page, ids }) => ({ page: idOf.get(page)!, groups: ids }));
-    const open = (targets: Targets): Targets => targets.flatMap(({ page, groups }) => {
-      const left = groups.filter((group) => !said.has(at(page, group)));
+    const keep = (targets: Targets, wanted: (answer: ReviewAnswer | undefined) => boolean): Targets => targets.flatMap(({ page, groups }) => {
+      const left = groups.filter((group) => wanted(said.get(at(page, group))?.answer));
       return left.length > 0 ? [{ page, groups: left }] : [];
     });
-    for (const { sheets: on, proposal, shared, probable_pt, framed } of office.questions) {
+    const open = (targets: Targets) => keep(targets, (answer) => answer === undefined);
+    const coloursOf = ({ page, groups }: Targets[number]) => groups.flatMap((group) => pens.get(at(page, group))?.colors ?? []).filter((color) => !isGrey(color));
+    // What the plan says nobody has to lay, and no member counted. A pen of its colour may be the rest of it; a layer says what its own is.
+    // Not where the sheet also reads that network as one to lay: a colour is often a network's, and its dashes say the existing.
+    const readOn = new Map(own.map(({ id, list }) => [id, list?.read ?? {}]));
+    const there = office.aside.flatMap(({ existing, sheets: on }) => (existing ? keep(targetsOf(on), (answer) => answer === undefined || answer === "autre") : [])
+      .flatMap((target) => (existing!.some((network) => readOn.get(target.page)?.[network]) ? [] : [{ page: target.page, networks: existing!, colours: coloursOf(target) }])));
+    for (const { sheets: on, convention, proposal, shared, probable_pt, framed } of office.questions) {
       const every = targetsOf(on), targets = open(every);
+      for (const { page, groups } of every) for (const group of groups) askedAs.set(at(page, group), convention);
       // Ranked by what an answer still frees: a sheet left out of an answer is not the first question again.
       if (targets.length === 0) continue;
       const evidence = signSentences(proposal?.evidence ?? []).map(({ text, pages }) => ({ text, pages: pages.map((page) => idOf.get(page)!) }));
+      const entry = drawn(targets), colours = new Set(entry.pen.layer === null ? targets.flatMap(coloursOf) : []), alike = there.filter((pen) => pen.colours.some((color) => colours.has(color)));
+      if (alike.length > 0) evidence.push({ text: existingSentence(alike.flatMap(({ networks }) => networks)), pages: own.flatMap(({ id }) => (alike.some(({ page }) => page === id) ? [id] : [])) });
       if (framed > 0) evidence.push({ text: framedSentence(framed), pages: targets.map(({ page }) => page) });
-      questions.push([probable_pt * (ink(targets) / Math.max(ink(every), 1)), { ...drawn(targets), evidence, choices: offered(proposal?.choices ?? []), shared,
+      questions.push([probable_pt * (ink(targets) / Math.max(ink(every), 1)), { ...entry, evidence, choices: offered(proposal?.choices ?? []), shared,
         ...namedIn((proposal?.evidence ?? []).flatMap(({ kind, network }) => (kind === "status" && network ? [network] : []))) }]);
     }
     for (const { sheets: on, reason, answerable, length_pt, existing } of office.aside) {
@@ -142,7 +156,7 @@ function questionsView(sheets: readonly Sheet[], said: ReadonlyMap<string, Said>
 
   const answered = new Map<string, { answer: ReviewAnswer; counted: boolean; waits: boolean; at: string; targets: Targets }>();
   for (const { sheet, group, answer, at: when } of said.values()) {
-    const key = [sheet.plan_file_id, answer, pens.get(at(sheet.id, group))?.convention ?? group].join("|"), counted = sheet.list?.counted[group] === answer;
+    const key = [sheet.plan_file_id, answer, conventionOf(sheet, group)].join("|"), counted = sheet.list?.counted[group] === answer;
     const same = answered.get(key) ?? { answer, counted: true, waits: false, at: when, targets: [] };
     answered.set(key, same);
     same.counted &&= counted;
@@ -154,7 +168,7 @@ function questionsView(sheets: readonly Sheet[], said: ReadonlyMap<string, Said>
     else same.targets.push({ page: sheet.id, groups: [group] });
   }
   // The conventions this reading was measured with, taken back since.
-  const convention = (sheet: Sheet, group: string) => [sheet.plan_file_id, pens.get(at(sheet.id, group))?.convention ?? group].join("|");
+  const convention = (sheet: Sheet, group: string) => [sheet.plan_file_id, conventionOf(sheet, group)].join("|");
   const takenBack = new Set(sheets.flatMap((sheet) => Object.keys(sheet.list?.counted ?? {}).flatMap((group) => (said.has(at(sheet.id, group)) ? [] : [convention(sheet, group)]))));
   const listed: typeof aside = [];
   let room = ASIDE_PENS, unlisted = 0;

@@ -42,8 +42,9 @@ export function useReviewQuestions({ jobId, rereadHref, host, pages, pageId, set
   /** Where the plan is read again, for a member who may answer. */
   rereadHref: string | null;
   /** The panel's state, kept by the screen; none on a screen without the panel. `postsHref`: the items of a plan read against
-   *  the affaire's list, which take these lengths. */
-  host: { open: boolean; control: WorkspacePanelControl; postsHref: string | null } | undefined;
+   *  the affaire's list, which take these lengths. `asked`: what the address asked for, the strokes set aside or what is to
+   *  name, and the sheet they were counted on, whose first one shows. */
+  host: { open: boolean; control: WorkspacePanelControl; postsHref: string | null; asked?: { aside: boolean; sheet: string | null } } | undefined;
   pages: ReadonlyArray<{ id: string; reading: { size_pt: readonly [number, number] | readonly number[] } }>;
   pageId: string | null;
   setPageId: Dispatch<SetStateAction<string | null>>;
@@ -59,7 +60,9 @@ export function useReviewQuestions({ jobId, rereadHref, host, pages, pageId, set
   const view = list.data;
   const entries = useMemo(() => view ? questionEntries(view) : [], [view]);
   const nameOf = useMemo(() => penNames(entries), [entries]);
-  const [chosen, setChosen] = useState<{ id: string; targets: readonly QuestionTarget[] } | null>(null);
+  const [chosen, setChosen] = useState<{ id: string; targets: readonly QuestionTarget[] } | "asked" | null>(host?.asked ? "asked" : null);
+  // The way back in counts what is to name: folded, the panel forgets that the address asked for strokes set aside.
+  if (chosen === "asked" && host?.asked?.aside && !host.open) setChosen(null);
   /** The sheets left out of the answer (« Exclure cette feuille »), entry by entry. */
   const [spared, setSpared] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
   const [sending, setSending] = useState<Asked | null>(null);
@@ -72,8 +75,13 @@ export function useReviewQuestions({ jobId, rereadHref, host, pages, pageId, set
   const [turns, setTurns] = useState({ answered: 0, aimed: 0, tapped: false });
   const quietUntil = useRef(0);
 
-  // An answer on its way holds the entry it is for, until the next one shows.
-  const entry = sending?.from ?? (chosen ? entries.find(({ id }) => id === chosen.id) ?? entryDrawing(entries, chosen.targets) : null)
+  // An answer on its way holds the entry it is for, until the next one shows. Of the strokes set aside, the address opens on
+  // what the plan says is there already, as the panel lists them.
+  const address = chosen === "asked" ? host?.asked : undefined;
+  const inAside = (existing: boolean) => entries.filter((candidate) => candidate.kind === "aside" && Boolean(candidate.existing) === existing);
+  const wanted = !address ? [] : address.aside ? [...inAside(true), ...inAside(false)] : entries.filter(({ kind }) => kind === "question");
+  const entry = sending?.from ?? (chosen === "asked" ? wanted.find(({ targets }) => targets.some(({ page }) => page === address?.sheet)) ?? wanted[0]
+    : chosen && (entries.find(({ id }) => id === chosen.id) ?? entryDrawing(entries, chosen.targets)))
     ?? entries.find(({ kind }) => kind === "question") ?? null;
   const open = Boolean(host?.open) && (entries.length > 0 || Boolean(list.error));
   const active = open && blocked === null;
@@ -87,14 +95,15 @@ export function useReviewQuestions({ jobId, rereadHref, host, pages, pageId, set
   const shown = useMemo(() => entry && drawn ? entryStrokes(entry, pageId, drawn.strokes) : null, [drawn, entry, pageId]);
   const lit = active && shown && shown.at.length > 0 ? shown : null;
 
-  // The sheet and the view the member had, given back once the panel folds.
-  const before = useRef<{ pageId: string; view: View | undefined } | null>(null);
+  // The sheet and the view the member had, given back once the panel folds, unless the line in focus changed meanwhile: the
+  // plan turns to its own.
+  const before = useRef<{ pageId: string; view: View | undefined; focusKey: string } | null>(null);
   useEffect(() => {
-    if (active && pageId && !before.current) before.current = { pageId, view: views.get(pageId) };
+    if (active && pageId && !before.current) before.current = { pageId, view: views.get(pageId), focusKey };
     if (open || !before.current) return;
     const had = before.current;
     before.current = null;
-    if (blocked) return;
+    if (blocked || had.focusKey !== focusKey) return;
     setPageId(had.pageId);
     setViews((current) => {
       const next = new Map(current);
@@ -105,21 +114,22 @@ export function useReviewQuestions({ jobId, rereadHref, host, pages, pageId, set
     if (!had.view && focusKey) setAimed({ pageId: had.pageId, focusKey });
   }, [active, blocked, focusKey, open, pageId, setAimed, setPageId, setViews, views]);
 
-  // An entry shown turns the plan to the first sheet its first sign is read on; shown again, or without a sign, it stays on
-  // the sheet shown when it is one of its own.
+  // An entry shown turns the plan to the sheet the address asked for, else to the first one its first sign is read on; shown
+  // again, or without a sign, it stays on the sheet shown when it is one of its own.
   const reachable = useMemo(() => entry?.targets.filter(({ page }) => pages.some(({ id }) => id === page)) ?? [], [entry, pages]);
-  const onSheet = reachable.some(({ page }) => page === pageId);
-  const turnKey = active && entry ? `${entry.id}#${turns.aimed}` : null;
+  const onSheet = reachable.some(({ page }) => page === pageId), askedSheet = address?.sheet ?? null;
+  const turnKey = active && entry && pageId ? `${entry.id}#${turns.aimed}` : null;
   const turned = useRef<{ key: string | null; entry: string | null; to: string | null }>({ key: null, entry: null, to: null });
   useEffect(() => {
     const was = turned.current;
     if (was.key === turnKey) return;
     const again = turns.tapped || was.entry === entry?.id;
-    const told = entry?.kind === "question" && !again ? reachable.filter(({ page }) => entry.evidence[0]?.pages.includes(page)) : [];
+    const told = again ? [] : reachable.some(({ page }) => page === askedSheet) ? reachable.filter(({ page }) => page === askedSheet)
+      : entry?.kind === "question" ? reachable.filter(({ page }) => entry.evidence[0]?.pages.includes(page)) : [];
     const own = told.length > 0 ? told : reachable, to = turnKey && !own.some(({ page }) => page === pageId) ? own[0]?.page ?? null : null;
     turned.current = { key: turnKey, entry: turnKey && entry ? entry.id : open ? was.entry : null, to };
     if (to) setPageId(to);
-  }, [entry, open, pageId, reachable, setPageId, turnKey, turns.tapped]);
+  }, [askedSheet, entry, open, pageId, reachable, setPageId, turnKey, turns.tapped]);
 
   // Its strokes are brought into view once read, unless the member moved the plan meanwhile.
   const aimKey = turnKey && onSheet ? `${turnKey}@${pageId}` : null;

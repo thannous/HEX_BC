@@ -35,7 +35,7 @@ import { useReviewQuestions } from "./useReviewQuestions";
 
 const JOB = "11111111-1111-4111-8111-111111111111";
 const sheetId = (n: number) => `7777777${n}-7777-4777-8777-777777777777`;
-const LINE = "88888881-8888-4888-8888-888888888888";
+const LINE = "88888881-8888-4888-8888-888888888888", LAST_LINE = "88888883-8888-4888-8888-888888888888";
 const SIZE = [1000, 500] as const;
 const pen = (color: string, dash: string | null = null, layer: string | null = null) => ({ colors: [color], width: 0.5, dash, layer });
 const on = (group: string, ...pages: number[]) => pages.map((n) => ({ page: sheetId(n), groups: [group] }));
@@ -85,13 +85,16 @@ let sent: ReviewAnswerCommand[];
 /** What the next answers meet: a status and its sentence, a cut line, or a wait. */
 let refusals: Array<{ status: number; message: string } | "cut" | Promise<void>>;
 let unreadable: boolean;
-/** What the strokes of the sheets wait for, and whether they can be read. */
+/** What the strokes of the sheets wait for, and whether they can be read; what the sheets wait for. */
 let strokesWait: Promise<void> | null;
+let sheetsWait: Promise<void> | null;
 let strokesLost: boolean;
 let listRead: number;
+/** How many groups of strokes each sheet leaves to review. */
+let toReview: number;
 
 beforeEach(() => {
-  [state, sent, refusals, unreadable, listRead, strokesWait, strokesLost] = [LIST, [], [], false, 0, null, false];
+  [state, sent, refusals, unreadable, listRead, strokesWait, sheetsWait, strokesLost, toReview] = [LIST, [], [], false, 0, null, null, false, 4];
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1400);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(700);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
@@ -106,12 +109,13 @@ beforeEach(() => {
       await strokesWait;
       return strokesLost ? json("Panne fictive.", 500) : json({ strokes: { ...strokesOf(state, page), ...strokesOf(LIST, page) } });
     }
+    if (url.endsWith("/vector-pages")) await sheetsWait;
     if (url.endsWith("/vector-pages")) return json({ job_id: JOB, source_download_url: null, pages: [1, 2, 3].map((n) => ({ id: sheetId(n), plan_file_id: null,
       source_file_name: "Plan fictif.pdf", source_page: n, reading: { schema_version: 1, reading_version: 4, mode: "layers", size_pt: SIZE, rotate: 0,
         location: { zone: null, level: null, source: null }, scale: { status: "format", reason: null, denominator: 50, cartouche: null,
           format: { cartouche: "A3", page_mm: [420, 297], matches: true }, cotes: [], calibration: null }, legend: [], detection: 1, groups: [], groups_total: 0,
-        labels: null, surfaces: [], to_review: 4 },
-      items: n === 1 ? [{ takeoff_item_id: LINE, geometry: { schema_version: 1, kind: "network", network: "EF", material: "per", dn: 16, zone: null, level: null,
+        labels: null, surfaces: [], to_review: toReview },
+      items: n !== 2 ? [{ takeoff_item_id: n === 1 ? LINE : LAST_LINE, geometry: { schema_version: 1, kind: "network", network: "EF", material: "per", dn: 16, zone: null, level: null,
         groups: [], segments_m: [[1.25, 6.03, 6.25, 6.03]], polygon_m: null, length_m: 5, area_m2: null, transform: null } }] : [] })) });
     if (!url.endsWith("/questions")) return new Response(null, { status: 404 });
     if (init?.method === "POST") {
@@ -134,7 +138,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function Review({ open, postsHref }: Readonly<{ open: boolean; postsHref: string | null }>) {
+/** What the address asked for: the strokes set aside or what is to name, on a sheet. */
+type Asked = { aside: boolean; sheet: string | null };
+function Review({ open, postsHref, asked, lines = LINES }: Readonly<{ open: boolean; postsHref: string | null; asked?: Asked; lines?: string[] }>) {
   const root = useRef<HTMLDivElement>(null);
   const panels = useTargetedPanels(root, null, true, open);
   const { data } = useQuestionList(JOB, true);
@@ -142,14 +148,14 @@ function Review({ open, postsHref }: Readonly<{ open: boolean; postsHref: string
     <div ref={root}>
       {data && data.questions.length + data.answered.length + data.aside.length > 0 ? <TargetedReviewQuestions count={data.questions.length} open={panels.open.questions}
         onOpen={() => panels.set("questions", true)} /> : null}
-      <TakeoffVectorViewer jobId={JOB} planSetId={null} projectId={PROJECT} focusItemIds={LINES} workshop={{ root, postLabel: "Ligne fictive", panels, posts: <p>Les lignes</p>,
-        poste: <p>La décision</p>, questions: { open: panels.open.questions, control: panels.control("questions"), postsHref } }} />
+      <TakeoffVectorViewer jobId={JOB} planSetId={null} projectId={PROJECT} focusItemIds={lines} workshop={{ root, postLabel: "Ligne fictive", panels, posts: <p>Les lignes</p>,
+        poste: <p>La décision</p>, questions: { open: panels.open.questions, control: panels.control("questions"), postsHref, asked } }} />
     </div>
   );
 }
 const LINES = [LINE], PROJECT = "44444444-4444-4444-8444-444444444444", REREAD = `/dashboard/affaires/${PROJECT}/takeoff?relirePlan=${JOB}`;
 const POSTS = `/dashboard/affaires/${PROJECT}/takeoff/${JOB}/review`;
-const show = (open = true, postsHref: string | null = null) => render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}><Review open={open} postsHref={postsHref} /></SWRConfig>);
+const show = (open = true, postsHref: string | null = null, asked?: Asked, cache = new Map()) => render(<SWRConfig value={{ provider: () => cache, dedupingInterval: 0 }}><Review open={open} postsHref={postsHref} asked={asked} /></SWRConfig>);
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 /** The panel's one way out, there while it is open; and the way in from the strip, shown once it is folded. */
 const open = () => screen.queryByRole("button", { name: "Revenir aux lignes" }) !== null;
@@ -676,23 +682,30 @@ describe("« Réseaux à nommer » : what is set aside, read only, nothing left"
 });
 
 describe("the way to the questions from another screen", () => {
-  const HREF = "/dashboard/affaires/fictive/takeoff/fictif/review/targeted?questions=1";
-  const viewer = () => render(<SWRConfig value={{ provider: () => new Map() }}><TakeoffVectorViewer jobId={JOB} planSetId={null} questionsHref={HREF} /></SWRConfig>);
+  const REVIEW = `/dashboard/affaires/${PROJECT}/takeoff/${JOB}/review/targeted`;
+  const toName = (n: number) => `${REVIEW}?questions=1&feuille=${sheetId(n)}`, setAside = (n: number) => `${REVIEW}?questions=ecartes&feuille=${sheetId(n)}`;
+  const viewer = () => render(<SWRConfig value={{ provider: () => new Map() }}><TakeoffVectorViewer jobId={JOB} planSetId={null} questionsAt={{ projectId: PROJECT, jobId: JOB }} /></SWRConfig>);
+  const way = (name: string) => screen.findByRole("link", { name });
 
-  it("counts what the sheet shown leaves to ask, and links to it", async () => {
+  it("counts what the sheet shown leaves to ask and what it sets aside, each leading to its own list", async () => {
     viewer();
-    expect(await screen.findByRole("link", { name: "1 réseau à nommer" })).toHaveAttribute("href", HREF);
+    expect(await way("1 réseau à nommer")).toHaveAttribute("href", toName(1));
+    expect(await way("2 tracés écartés")).toHaveAttribute("href", setAside(1));
     expect(screen.queryByText(/à revoir/)).toBeNull();
     fireEvent.change(screen.getByRole("combobox", { name: "Page lue" }), { target: { value: sheetId(2) } });
-    expect(await screen.findByRole("link", { name: "2 réseaux à nommer" })).toBeVisible();
+    expect(await way("2 réseaux à nommer")).toHaveAttribute("href", toName(2));
+    expect(await way("1 tracé écarté")).toHaveAttribute("href", setAside(2));
+    fireEvent.change(screen.getByRole("combobox", { name: "Page lue" }), { target: { value: sheetId(3) } });
+    expect(await way("1 réseau à nommer")).toBeVisible();
+    expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 
-  it("leads to what the sheet sets aside once it has none left to name", async () => {
+  it.each([4, 0])("leads to what the sheet sets aside once it has none left to name, %i of its groups to review", async (groups) => {
+    toReview = groups;
     state = { ...LIST, questions: [] };
     viewer();
-    expect(await screen.findByRole("link", { name: "2 tracés écartés" })).toHaveAttribute("href", HREF);
-    fireEvent.change(screen.getByRole("combobox", { name: "Page lue" }), { target: { value: sheetId(2) } });
-    expect(await screen.findByRole("link", { name: "1 tracé écarté" })).toBeVisible();
+    expect(await way("2 tracés écartés")).toHaveAttribute("href", setAside(1));
+    expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 
   it("says nothing once the sheet has neither, and keeps the count of a sheet whose strokes were never sorted", async () => {
@@ -703,6 +716,88 @@ describe("the way to the questions from another screen", () => {
     expect(screen.queryByRole("link")).toBeNull();
     fireEvent.change(screen.getByRole("combobox", { name: "Page lue" }), { target: { value: sheetId(2) } });
     expect(await screen.findByText("4 groupes de tracés à revoir")).toBeVisible();
+  });
+
+  it("opens on the strokes set aside when they are what was asked for, and keeps the answer given to them in sight", async () => {
+    show(true, null, { aside: true, sheet: null });
+    expect(await shown("Tracé écarté Gris")).toBeVisible();
+    expect(tab("Écartés 2")).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(button("EF — Eau froide")).toBeEnabled());
+    expect(lit()).toBe("Traits : Gris");
+    fireEvent.click(button("EF — Eau froide"));
+    expect(await shown("EF — Eau froide Gris")).toBeVisible();
+    expect(tab("À nommer 2")).toBeEnabled();
+  });
+
+  it("opens on what the plan says is there already, the first of the list, when the sheet has some", async () => {
+    const drain = (n: number) => ({ id: `${sheetId(n)}|oc:L1`, pen: pen("#a05000", null, `EU EXISTANT ${n}`), targets: on("oc:L1", n), answerable: true, existing: true, named: "EU", choices: ["EU", "EUV", "EF"], reason: "dit par le calque" });
+    state = reviewQuestionsSchema.parse({ ...LIST, aside: [...LIST.aside, drain(3), drain(1)] });
+    const first = show(true, null, { aside: true, sheet: sheetId(1) });
+    expect(await shown("Existant ou hors lot Marron 1 calque EU EXISTANT 1")).toBeVisible();
+    await waitFor(() => expect(button("Compter en EU")).toBeEnabled());
+    first.unmount();
+    // None on that sheet: what it does set aside, not another sheet's.
+    show(true, null, { aside: true, sheet: sheetId(2) });
+    expect(await shown("Tracé écarté Noir")).toBeVisible();
+    await waitFor(() => expect(page()).toBe(sheetId(2)));
+  });
+
+  it("opens on what the sheet counted, on that very sheet, wherever the proof is read", async () => {
+    const [magenta, green] = LIST.questions, evidence = [{ text: "3 étiquettes EU le long de ces traits", pages: [sheetId(3)] }];
+    state = { ...LIST, questions: [{ ...magenta, evidence }, green] };
+    const first = show(true, null, { aside: true, sheet: sheetId(2) });
+    expect(await shown("Tracé écarté Noir")).toBeVisible();
+    await waitFor(() => expect(page()).toBe(sheetId(2)));
+    await waitFor(() => expect(lit()).toBe("Traits : Noir"));
+    first.unmount();
+    const second = show(true, null, { aside: false, sheet: sheetId(2) });
+    expect(await asked("Magenta tireté")).toBeVisible();
+    expect(page()).toBe(sheetId(2));
+    second.unmount();
+    // Answered since on that sheet, the first one left shows.
+    state = { ...LIST, questions: [green] };
+    show(true, null, { aside: false, sheet: sheetId(1) });
+    expect(await asked("Vert")).toBeVisible();
+    expect(page()).toBe(sheetId(2));
+  });
+
+  it("turns to that sheet when the sheets are read after the questions", async () => {
+    let read = () => {};
+    sheetsWait = new Promise((resolve) => { read = resolve; });
+    const cache = new Map<string, { data?: unknown }>();
+    show(true, null, { aside: true, sheet: sheetId(2) }, cache);
+    await waitFor(() => expect([...cache.values()].map(({ data }) => data)).toContainEqual(LIST));
+    await act(async () => read());
+    expect(await shown("Tracé écarté Noir")).toBeVisible();
+    await waitFor(() => expect(page()).toBe(sheetId(2)));
+  });
+
+  it("stays on that sheet when the line to review comes after, and goes to its line once folded", async () => {
+    const cache = new Map(), review = (lines: string[]) => <SWRConfig value={{ provider: () => cache, dedupingInterval: 0 }}><Review open postsHref={null} asked={{ aside: true, sheet: sheetId(2) }} lines={lines} /></SWRConfig>;
+    const { rerender } = render(review([]));
+    await shown("Tracé écarté Noir");
+    await waitFor(() => expect(page()).toBe(sheetId(2)));
+    rerender(review([LAST_LINE]));
+    expect(page()).toBe(sheetId(2));
+    fireEvent.click(button("Revenir aux lignes"));
+    await entrance(2);
+    expect(page()).toBe(sheetId(3));
+  });
+
+  it("opens again on what is to name once folded, unless the member chose a stroke set aside", async () => {
+    const first = show(true, null, { aside: true, sheet: sheetId(2) });
+    await shown("Tracé écarté Noir");
+    fireEvent.click(button("Revenir aux lignes"));
+    fireEvent.click(await entrance(2));
+    expect(await shown("Magenta tireté")).toBeVisible();
+    first.unmount();
+    show(true, null, { aside: true, sheet: sheetId(2) });
+    await shown("Tracé écarté Noir");
+    fireEvent.click(button("Gris"));
+    await shown("Tracé écarté Gris");
+    fireEvent.click(button("Revenir aux lignes"));
+    fireEvent.click(await entrance(2));
+    expect(await shown("Tracé écarté Gris")).toBeVisible();
   });
 });
 
