@@ -136,6 +136,12 @@ async function chooseDecisions(user: ReturnType<typeof userEvent.setup>) {
   await toggleAiSettings(user);
 }
 
+/** Asks for proposals: the button is disabled, and may change its name, until the AI sources are read. */
+async function askProposals(user: ReturnType<typeof userEvent.setup>, name: string | RegExp) {
+  await waitFor(() => expect(screen.getByRole("button", { name })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name }));
+}
+
 /** The source of the proposals, once no request holds it: it is locked while one runs. */
 async function unlockedSource() {
   const source = await screen.findByLabelText("Propositions");
@@ -216,7 +222,7 @@ describe("CostingWorkbookImport, proposals", () => {
     expect(within(source).getByRole("option", { name: "Forfait ChatGPT" })).toBeEnabled();
     await toggleAiSettings(user);
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
-    await user.click(screen.getByRole("button", { name: "Chercher les doublons" }));
+    await askProposals(user, "Chercher les doublons");
     await waitFor(() => expect(suggestions()).toHaveLength(1));
     expect(suggestions()[0]).not.toHaveProperty("provider");
   });
@@ -234,7 +240,7 @@ describe("CostingWorkbookImport, proposals", () => {
     await screen.findByText(/Les sources d’IA n’ont pas pu être lues/);
     await toggleAiSettings(user);
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
-    await user.click(screen.getByRole("button", { name: "Chercher les doublons" }));
+    await askProposals(user, "Chercher les doublons");
     await waitFor(() => expect(suggestions()).toHaveLength(1));
     expect(suggestions()[0]).not.toHaveProperty("provider");
   });
@@ -250,7 +256,7 @@ describe("CostingWorkbookImport, proposals", () => {
     expect(within(effort).queryByRole("option", { name: "Élevé" })).not.toBeInTheDocument();
     await toggleAiSettings(user);
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
-    await user.click(screen.getByRole("button", { name: /chercher les doublons.*avec l’IA/i }));
+    await askProposals(user, /chercher les doublons.*avec l’IA/i);
     await waitFor(() => expect(suggestions()).toEqual([expect.objectContaining({
       task: "articles", provider: "chatgpt_plan", model: "plan-b", reasoning_effort: "medium",
     })]));
@@ -274,12 +280,12 @@ describe("CostingWorkbookImport, proposals", () => {
     await user.click(await screen.findByRole("button", { name: "Fournisseur actif introuvable" }));
 
     // The rules alone: no source is named, and an undecided name gets no proposal.
-    await user.click(screen.getByRole("button", { name: "Proposer des fournisseurs" }));
+    await askProposals(user, "Proposer des fournisseurs");
     await waitFor(() => expect(suggestions()).toEqual([{ task: "suppliers", names: ["Pt.P"] }]));
     expect(screen.queryByText(/^Proposition :/)).not.toBeInTheDocument();
 
     await chooseDecisions(user);
-    await user.click(screen.getByRole("button", { name: "Proposer des fournisseurs avec l’IA" }));
+    await askProposals(user, "Proposer des fournisseurs avec l’IA");
     await waitFor(() => expect(suggestions()).toHaveLength(2));
     expect(suggestions()[1]).toEqual({ task: "suppliers", provider: "decisions", names: ["Pt.P"] });
     expect(await screen.findByText("Proposition : Point P Matériaux (IA, confiance 55 %)")).toBeVisible();
@@ -302,7 +308,7 @@ describe("CostingWorkbookImport, proposals", () => {
     await openImport(user);
     await openSupplierReferences(user);
     await user.click(await screen.findByRole("button", { name: "Fournisseur actif introuvable" }));
-    await user.click(screen.getByRole("button", { name: "Proposer des fournisseurs" }));
+    await askProposals(user, "Proposer des fournisseurs");
     expect(await screen.findByText("Proposition : Point P Matériaux (même nom)")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Retenir 1 proposition" }));
@@ -318,7 +324,7 @@ describe("CostingWorkbookImport, proposals", () => {
     });
     await openImport(user);
     await user.click(screen.getByRole("button", { name: "Colonnes du classeur" }));
-    await user.click(screen.getByRole("button", { name: "Proposer les colonnes" }));
+    await askProposals(user, "Proposer les colonnes");
 
     await waitFor(() => expect(suggestions()).toHaveLength(1));
     expect(suggestions()[0]).toMatchObject({ task: "columns", headers: [{ index: 4, text: "PR FO", samples: ["12.5", "4"] }] });
@@ -342,7 +348,7 @@ describe("CostingWorkbookImport, proposals", () => {
     const groups = within(screen.getByRole("table", { name: "Brouillons à classer par type" }));
     expect(groups.getByLabelText("Coquille porteuse")).toHaveDisplayValue("Famille du code du classeur");
 
-    await user.click(screen.getByRole("button", { name: "Proposer des familles" }));
+    await askProposals(user, "Proposer des familles");
     await waitFor(() => expect(suggestions()).toEqual([{
       task: "supply_types",
       groups: [{ key: "0", family_code: "CAL", product_type: "Coquille porteuse", material: "Kooltherm", samples: ["Coquille porteuse — Kooltherm"], count: 1 }],
@@ -372,7 +378,7 @@ describe("CostingWorkbookImport, proposals", () => {
     });
     await openImport(user);
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
-    await user.click(screen.getByRole("button", { name: "Chercher les doublons" }));
+    await askProposals(user, "Chercher les doublons");
 
     expect(await screen.findByRole("heading", { name: "1 brouillon ressemble à un article du catalogue" })).toBeVisible();
     expect(suggestions()).toHaveLength(1);
@@ -404,7 +410,7 @@ describe("CostingWorkbookImport, proposals", () => {
     }));
     await openImport(user);
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
-    await user.click(screen.getByRole("button", { name: "Chercher les doublons" }));
+    await askProposals(user, "Chercher les doublons");
     await user.click(screen.getByRole("button", { name: "Changer de fichier Excel" }));
     await user.upload(screen.getByLabelText("Fichier Excel"), workbook([HEADERS, ["AUTRE-20", ...SHEET_ROWS[1].slice(1)], SHEET_ROWS[2]]));
     // The display chosen for the first workbook is kept: no columns dialog this time.
@@ -440,7 +446,7 @@ describe("CostingWorkbookImport, proposals", () => {
     }));
     await openImport(user, workbook([HEADERS, ...rows]));
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
-    await user.click(screen.getByRole("button", { name: "Chercher les doublons avec l’IA" }));
+    await askProposals(user, "Chercher les doublons avec l’IA");
     expect(requests).toHaveLength(1);
 
     await toggleAiSettings(user);
@@ -481,7 +487,7 @@ describe("CostingWorkbookImport, proposals", () => {
     await openImport(user);
     await openSupplierReferences(user);
     await chooseDecisions(user);
-    await user.click(screen.getByRole("button", { name: "Vérifier ces codes avec l’IA" }));
+    await askProposals(user, "Vérifier ces codes avec l’IA");
     const conclusion = "L’IA lit chacun comme un code de produit.";
     expect(await screen.findByText(conclusion)).toBeVisible();
 
@@ -491,7 +497,6 @@ describe("CostingWorkbookImport, proposals", () => {
     ], "Corrections");
     await user.upload(screen.getByLabelText("Fichier de corrections"), correction);
     await waitFor(() => expect(supplierPreviews()[1].body?.rows?.[1][7]).toBe("Autre référence"));
-    await previewAnswered();
     expect(screen.getByRole("button", { name: "Vérifier ces codes avec l’IA" })).toBeEnabled();
     expect(screen.queryByText(conclusion)).not.toBeInTheDocument();
   });
@@ -508,7 +513,7 @@ describe("CostingWorkbookImport, proposals", () => {
     await openImport(user);
     await openSupplierReferences(user);
     await chooseDecisions(user);
-    await user.click(screen.getByRole("button", { name: "Vérifier ces codes avec l’IA" }));
+    await askProposals(user, "Vérifier ces codes avec l’IA");
     expect(await screen.findByText(/1 code reste à vérifier/)).toBeVisible();
     expect(screen.queryByText("L’IA lit chacun comme un code de produit.")).not.toBeInTheDocument();
   });
@@ -533,7 +538,7 @@ describe("CostingWorkbookImport, proposals", () => {
     expect(screen.queryByRole("button", { name: /Vérifier ces codes/ })).not.toBeInTheDocument();
 
     await chooseDecisions(user);
-    await user.click(screen.getByRole("button", { name: "Vérifier ces codes avec l’IA" }));
+    await askProposals(user, "Vérifier ces codes avec l’IA");
     await waitFor(() => expect(suggestions()).toEqual([{ task: "supplier_codes", provider: "decisions", values: ["Réf interne"] }]));
     expect(await screen.findByText("Propositions à confirmer.")).toBeVisible();
     expect(supplierPreviews()).toHaveLength(1);
@@ -559,7 +564,7 @@ describe("CostingWorkbookImport, proposals", () => {
     });
     await openImport(user);
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
-    await user.click(screen.getByRole("button", { name: "Chercher les doublons" }));
+    await askProposals(user, "Chercher les doublons");
     const duplicates = within(await screen.findByRole("list", { name: "Doublons possibles" }));
 
     // « C'est cet article » is a correction: the search no longer holds, the other flagged draft is still one.
@@ -593,7 +598,7 @@ describe("CostingWorkbookImport, proposals", () => {
     });
     await openImport(user);
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
-    await user.click(screen.getByRole("button", { name: "Chercher les doublons" }));
+    await askProposals(user, "Chercher les doublons");
     const duplicates = within(await screen.findByRole("list", { name: "Doublons possibles" }));
 
     answers.articles = () => ok({ ...articleReport(), new_articles: 1, already_in_catalogue: 1, proposed_articles: [{ row: 3, without_supply_type: true }] });
@@ -615,7 +620,7 @@ describe("CostingWorkbookImport, proposals", () => {
     });
     await openImport(user);
     await user.click(screen.getByRole("button", { name: "Doublons possibles" }));
-    await user.click(screen.getByRole("button", { name: "Chercher les doublons" }));
+    await askProposals(user, "Chercher les doublons");
     await waitFor(() => expect(screen.getByRole("button", { name: "Doublons possibles" })).not.toHaveTextContent("non cherchés"));
 
     // A row set aside drops the search: it ran on this sheet, so it is to run again.
