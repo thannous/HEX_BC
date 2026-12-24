@@ -44,7 +44,7 @@ function approvalFailure(error: unknown) {
   }
 }
 
-/** mapSupabaseError answers 4xx for a failure too, with the database's code as its only detail. */
+/** mapSupabaseError answers 4xx for a failure too, with the database's code in the details. Without a code (Supabase out of reach), its own French sentence is shown. */
 function isDatabaseFailure(details: unknown) {
   return typeof details === "object" && details !== null && "code" in details;
 }

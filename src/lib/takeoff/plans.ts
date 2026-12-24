@@ -4,6 +4,7 @@ import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { randomUUID } from "node:crypto";
 
 import { requestCache } from "@/lib/http/route-request-scope";
+import { reportError } from "@/lib/observability/error-reporter";
 import { z } from "zod";
 
 import {
@@ -397,7 +398,7 @@ function assertCanonicalPlanFileStoragePath(planFile: PlanFile) {
     planFile.file_path !== canonicalPath
   ) {
     throw conflict(
-      "Le chemin Storage du fichier de plan est invalide.",
+      `Le fichier « ${planFile.file_name} » ne peut pas être supprimé. Contactez votre administrateur.`,
       {
         file_id: planFile.id,
         plan_set_id: planFile.plan_set_id,
@@ -1098,6 +1099,8 @@ export async function deletePlanSet(setId: string) {
         );
       }
 
+      // The person reads a refusal: without this, nobody learns that the storage failed.
+      reportError({ error: cleanupError, source: "takeoff.plan-set-deletion", context: { set_id: setId } });
       throw conflict(
         `Suppression du jeu de plans annulée car le nettoyage du stockage a échoué.${dossierSynchronized ? "" : " Le dossier n'a pas pu être actualisé."}`,
         {
