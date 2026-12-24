@@ -2525,6 +2525,21 @@
         "Avis de sécurité inchangés, mêmes objets avant et après.",
         "Déclencheurs non exécutés sur la base partagée, aucun test métier en écriture et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-24",
+      "title": "Base partagée · insertion d'un ouvrage ou d'un modèle au milieu d'un lot (#1784)",
+      "migrations": [
+        "20261224094000_insert_between_estimate_rows"
+      ],
+      "checks": [
+        "Après fusion dans main (01303e792). Appliquée seule, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 643 à 644 entrées, version distante 20261224132927. Taille et SHA-256 du SQL enregistré identiques au fichier Git : 20229 octets, fdff2ab8c9370434630c54b7656caa8e4d2d65a8a108b3b32ff74fb521ac148a. Empreinte des 643 autres entrées inchangée.",
+        "public.insert_estimate_assembly_into_version et public.insert_estimate_template_into_version étaient celles du dépôt juste avant. Leur nouveau texte est celui du fichier ; elles gardent leurs droits (postgres et authenticated), leurs paramètres et leur search_path. public.reorder_estimate_items, qu'elles appellent, est celle du dépôt.",
+        "Aucune ligne réécrite. Les signatures ne changent pas : l'application déjà en production continue de fonctionner.",
+        "Avis de sécurité inchangés, mêmes objets avant et après.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
     }
   ]
 }
