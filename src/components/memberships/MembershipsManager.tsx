@@ -6,6 +6,7 @@ import { RefreshCwIcon, UserMinusIcon, UserPlusIcon } from "lucide-react";
 
 import { useUserContext } from "@/lib/auth/user-context";
 import { useConfirm } from "@/components/feedback/confirm-provider";
+import { FormDialog } from "@/components/admin/FormDialog";
 import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
@@ -81,6 +82,8 @@ export function MembershipsManager() {
   const [lookup, setLookup] = useState<{ email: string; member?: CandidateRecord; failed?: boolean }>();
   const [attempt, setAttempt] = useState(0);
   const [selectedRole, setSelectedRole] = useState<TenantRole>("engineer");
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const latestRequestRef = useRef(0);
@@ -165,12 +168,21 @@ export function MembershipsManager() {
     }
   }
 
+  function closeAdd() {
+    setIsAddOpen(false);
+    setAddError(null);
+    setLookup(undefined);
+    setSearch("");
+    setSelectedRole("engineer");
+  }
+
   async function handleAddMembership(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (!tenantId || !result?.member || isSubmitting) return;
 
     setIsSubmitting(true);
+    setAddError(null);
 
     try {
       await fetchMembershipApi("/api/memberships", {
@@ -185,17 +197,11 @@ export function MembershipsManager() {
         }),
       });
 
-      setLookup(undefined);
-      setSearch("");
-      setSelectedRole("engineer");
+      closeAdd();
       toast.success({ title: "Membre ajouté." });
       await loadMemberships();
     } catch (submitError) {
-      toast.error({
-        title: "Impossible d’ajouter le membre",
-        description: userErrorMessage(submitError, "Réessayez dans un instant."),
-        durationMs: ERROR_TOAST_MS,
-      });
+      setAddError(userErrorMessage(submitError, "Impossible d’ajouter le membre."));
     } finally {
       setIsSubmitting(false);
     }
@@ -313,6 +319,7 @@ export function MembershipsManager() {
             loading={isRefreshing}
             onClick={() => void loadMemberships()}
           />
+          <Button leftIcon={<UserPlusIcon aria-hidden="true" />} onClick={() => setIsAddOpen(true)}>Ajouter un membre</Button>
         </>}
       />
 
@@ -322,56 +329,41 @@ export function MembershipsManager() {
         </Alert>
       ) : null}
 
-      <PageSection title="Ajouter à l’organisation" className="mb-6">
-        <form className="grid items-end gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto]" onSubmit={handleAddMembership}>
-          <div className="flex min-w-0 flex-col gap-2">
-            <FieldLabel htmlFor="membership-search">E-mail de connexion</FieldLabel>
-            <Input
-              id="membership-search"
-              type="email"
-              autoComplete="off"
-              placeholder="prenom.nom@entreprise.fr"
-              aria-describedby="membership-search-hint"
-              value={search}
-              disabled={isSubmitting}
-              onChange={(event) => {
-                if (event.target.value.trim().toLowerCase() !== email) setLookup(undefined);
-                setSearch(event.target.value);
-              }}
-            />
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-2">
-            <FieldLabel htmlFor="membership-role">Rôle</FieldLabel>
-            <TenantRoleSelect
-              id="membership-role"
-              value={selectedRole}
-              disabled={isSubmitting}
-              onValueChange={setSelectedRole}
-            />
-          </div>
-
-          <Button
-            type="submit"
-            size="lg"
-            leftIcon={<UserPlusIcon aria-hidden="true" />}
-            loading={isSubmitting}
-            disabled={!result?.member}
-          >
-            Ajouter le membre
-          </Button>
-
-          <p
-            id="membership-search-hint"
-            className="text-xs text-muted-foreground sm:col-span-3"
-            aria-live="polite"
-          >
+      <FormDialog open={isAddOpen} onClose={closeAdd} title="Ajouter un membre" submitLabel="Ajouter le membre"
+        pending={isSubmitting} error={addError} submitDisabled={!result?.member} onSubmit={handleAddMembership}
+        className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
+        <div className="flex min-w-0 flex-col gap-2">
+          <FieldLabel htmlFor="membership-search">E-mail de connexion</FieldLabel>
+          <Input
+            id="membership-search"
+            type="email"
+            autoComplete="off"
+            placeholder="prenom.nom@entreprise.fr"
+            aria-describedby="membership-search-hint"
+            value={search}
+            disabled={isSubmitting}
+            onChange={(event) => {
+              if (event.target.value.trim().toLowerCase() !== email) setLookup(undefined);
+              setSearch(event.target.value);
+            }}
+          />
+          <p id="membership-search-hint" className="text-xs text-muted-foreground" aria-live="polite">
             {searchHint}
             {result?.failed && <Button variant="ghost" size="sm" type="button"
               onClick={() => { setLookup(undefined); setAttempt((n) => n + 1); }}>Réessayer</Button>}
           </p>
-        </form>
-      </PageSection>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-2">
+          <FieldLabel htmlFor="membership-role">Rôle</FieldLabel>
+          <TenantRoleSelect
+            id="membership-role"
+            value={selectedRole}
+            disabled={isSubmitting}
+            onValueChange={setSelectedRole}
+          />
+        </div>
+      </FormDialog>
 
       <PageSection title="Membres existants" flush>
         <div

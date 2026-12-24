@@ -66,7 +66,7 @@ import {
 } from "./ItemTableGestureDialogs";
 import { ItemTableLineDetail } from "./ItemTableLineDetail";
 import { ItemTableFilters } from "./ItemTableFilters";
-import { ItemSelectionToolbar } from "./ItemSelectionToolbar";
+import { ItemSelectionBar } from "./ItemSelectionBar";
 import { ItemTableHead, ItemTableRow, itemTableColumns, itemTableFoldProfile, itemTableShowsDpgf, parseDecimal } from "./ItemTableRow";
 import "./takeoff-item-table.css";
 import { useCompletions, type Completion } from "@/components/takeoff/item-detail/useCompletions";
@@ -372,7 +372,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
     scrolledFocus.current = focusId;
     const row = document.getElementById(`poste-ligne-${focusId}`);
     row?.scrollIntoView?.({ block: "center" });
-    // Back from the item's detail (nothing holds the focus): the keyboard is given back to the line's « Détail ».
+    // Back from the item's detail (nothing holds the focus): the keyboard is given back to the line's designation.
     if (document.activeElement === document.body) row?.querySelector<HTMLElement>("[data-poste-detail-link]")?.focus({ preventScroll: true });
   }, [focusId, lines]);
 
@@ -595,6 +595,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   }
 
   return (
+    <>
     <JourneyPanel headingId="postes-du-metre" title="Postes du métré">
       <div className="journey-panel-body space-y-4">
         <p className="sr-only" role="status">{notice?.text ?? ""}</p>
@@ -637,14 +638,11 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                 {error ? isTakeoffApiError(error) ? error.message : "Impossible de lire les postes du métré." : "Chargement des postes…"}
               </p>
             ) : <>
-            {canReview ? (
-              <ItemSelectionToolbar counts={counts} scopeLabel={label} filterTotal={data.page.total} entries={entryValues.length}
-                busy={busy} onSelectFilter={() => void selectFilter()} onClear={() => updateSelection(emptyItemSelection(address.scope))}
-                onAccept={() => setDialog({ gesture: "accept", intentKey: newIntent() })}
-                onSetAside={() => setDialog({ gesture: "set_aside", intentKey: newIntent() })}
-                onRemeasure={() => void openRemeasure()}
-                onReinstate={() => setDialog({ gesture: "reinstate", intentKey: newIntent() })}
-                onEntry={() => setDialog({ gesture: "entry", intentKey: newIntent(), screen: screenKey })} />
+            {canReview ? data.page.total > 0 && (
+              <Button variant="outline" size="sm" onClick={() => void selectFilter()}>
+                {data.page.total === 1 ? "Sélectionner le poste"
+                  : `Sélectionner les ${data.page.total} ${hasFilter ? "résultats du filtre" : "postes"}`}
+              </Button>
             ) : (
               <p className="text-sm text-muted-foreground">Lecture seule : réservé aux opérateurs du métré.</p>
             )}
@@ -727,7 +725,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                                   onRefused={withdrawOnRefusal} onRefresh={uncertain => uncertain
                                     ? void reconciliation.reconcile([{ id: line.itemId, label: line.label }]) : void refresh()}
                                   onApplied={(done) => setNotice({ tone: "success", text: done })} />}
-                                <ItemTableLineDetail line={line} projectId={projectId} viewerKey={viewerKey} names={data.names} canReview={canReview} busy={busy}
+                                <ItemTableLineDetail line={line} projectId={projectId} viewerKey={viewerKey} planKey={planScope?.planKey ?? null} names={data.names} canReview={canReview} busy={busy}
                                   historyVersion={historyVersion} onRefused={withdrawOnRefusal}
                                   onChooseQuantity={(choice) => void runCommand({ command_version: ITEM_REVIEW_COMMAND_VERSION,
                                     intent_key: newIntent(), scope: address.scope, gesture: "accept_measured", quantity_choice: choice, targets: [line.targets] }, "accepté")}
@@ -742,19 +740,6 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                   </tbody>
                 </table>
               </div>
-              </>
-            )}
-
-            <UnlistedFinds key={screenKey} view={finds} projectId={projectId}
-              planKey={address.scope.kind === "plan" ? address.scope.planKey : null}
-              onePlanShown={address.scope.kind === "plan" || plans.length <= 1}
-              refresh={async kind => {
-                if (kind === "add") router.refresh();
-                await Promise.all([findRead.mutate(), refresh()]);
-              }} measure={measureAdded} />
-            {measureFinds && finds?.canWrite && <FindMeasureDialog key={measureFinds.intent} projectId={projectId} selection={measureFinds}
-              onClose={closeFindMeasure} onSent={() => { closeFindMeasure(); void refresh(); }} />}
-            {data.page.total > 0 ? (
               <nav aria-label="Pagination des postes" className="flex flex-wrap items-center gap-4 text-sm">
                 <span>
                   {data.page.offset + 1}–{Math.min(data.page.offset + data.page.limit, data.page.total)} sur{" "}
@@ -778,7 +763,18 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                   </NativeSelect>
                 </label>
               </nav>
-            ) : null}
+              </>
+            )}
+
+            <UnlistedFinds key={screenKey} view={finds} projectId={projectId}
+              planKey={address.scope.kind === "plan" ? address.scope.planKey : null}
+              onePlanShown={address.scope.kind === "plan" || plans.length <= 1}
+              refresh={async kind => {
+                if (kind === "add") router.refresh();
+                await Promise.all([findRead.mutate(), refresh()]);
+              }} measure={measureAdded} />
+            {measureFinds && finds?.canWrite && <FindMeasureDialog key={measureFinds.intent} projectId={projectId} selection={measureFinds}
+              onClose={closeFindMeasure} onSent={() => { closeFindMeasure(); void refresh(); }} />}
             </>}
           </>
         )}
@@ -845,5 +841,17 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
           onClose={() => setDialog(null)} onConfirm={() => void confirmRemeasure()} />
       ) : null}
     </JourneyPanel>
+      {/* After the card, which clips what sticks: it comes and goes at the foot of the screen without moving a line of the
+          table under the pen. */}
+      {canReview && data?.list && showResults && (counts.total > 0 || entryValues.length > 0) ? (
+        <ItemSelectionBar counts={counts} scopeLabel={planScope ? label : null} entries={entryValues.length} busy={busy}
+          onClear={() => updateSelection(emptyItemSelection(address.scope))}
+          onAccept={() => setDialog({ gesture: "accept", intentKey: newIntent() })}
+          onSetAside={() => setDialog({ gesture: "set_aside", intentKey: newIntent() })}
+          onRemeasure={() => void openRemeasure()}
+          onReinstate={() => setDialog({ gesture: "reinstate", intentKey: newIntent() })}
+          onEntry={() => setDialog({ gesture: "entry", intentKey: newIntent(), screen: screenKey })} />
+      ) : null}
+    </>
   );
 }

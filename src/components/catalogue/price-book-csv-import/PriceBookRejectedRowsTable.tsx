@@ -1,7 +1,12 @@
 "use client";
 
 import { RegisterTableScroll } from "@/components/ui/register-card";
-import type { PriceBookValidationResult } from "@/lib/catalogue/csv-import";
+import type { PriceBookIssueRow, PriceBookValidationResult } from "@/lib/catalogue/csv-import";
+
+/** Issues whose reason already says what to do: their suggestion would only say it again. */
+const FIX_SAID_BY_REASON: ReadonlySet<PriceBookIssueRow["errorCode"]> = new Set([
+  "SUPPLIER_UNKNOWN", "PRODUCT_UNKNOWN", "PRODUCT_REQUIRED", "PRICE_REQUIRED", "PRICE_NON_POSITIVE",
+] as const);
 
 export function PriceBookRejectedRowsTable({
   validation,
@@ -22,15 +27,18 @@ export function PriceBookRejectedRowsTable({
             <tr>
               <th scope="col" data-figure>Ligne</th>
               <th scope="col">Motif</th>
-              <th scope="col">Suggestion</th>
             </tr>
           </thead>
           <tbody>
             {validation.rejectedRows.slice(0, 200).map((row) => (
               <tr key={`${row.lineNumber}-${row.errorCode}-${row.reason}`}>
                 <td data-figure>{row.lineNumber}</td>
-                <td className="min-w-56 py-1 whitespace-normal">{row.reason}</td>
-                <td className="min-w-56 py-1 whitespace-normal">{row.suggestedFix ?? "—"}</td>
+                <td className="min-w-56 py-1 whitespace-normal">
+                  {row.reason}
+                  {row.suggestedFix && !FIX_SAID_BY_REASON.has(row.errorCode) ? (
+                    <span className="block text-xs text-muted-foreground">{row.suggestedFix}</span>
+                  ) : null}
+                </td>
               </tr>
             ))}
           </tbody>

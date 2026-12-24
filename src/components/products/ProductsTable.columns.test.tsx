@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ProductColumnsMenu } from "@/components/products/ProductColumnsMenu";
+import { TableViewMenu } from "@/components/data-table/TableViewMenu";
+import { PRODUCT_COLUMNS } from "@/components/products/product-columns";
 import { ProductsTable } from "@/components/products/ProductsTable";
 import type { ProductView } from "@/components/products/product-view";
 import { useProductColumns } from "@/components/products/useProductColumns";
@@ -11,7 +12,7 @@ import { UserProvider, type UserProfile } from "@/lib/auth/user-context";
 
 /**
  * Failure modes guarded here (products table, column chooser):
- *  1. a column chosen in « Colonnes » does not show, or is forgotten at the next visit;
+ *  1. a column chosen in « Affichage » does not show, or is forgotten at the next visit;
  *  2. corrupted or blocked browser storage breaks the page instead of showing the default columns;
  *  6. a choice saved before the reference price columns (v1) hides them, or is read again once replaced;
  *  3. « Rétablir les colonnes par défaut » leaves the former choice stored;
@@ -59,7 +60,7 @@ function Harness() {
   const columns = useProductColumns();
   return (
     <>
-      <ProductColumnsMenu columns={columns} />
+      <TableViewMenu density={{ value: "compact", onChange: vi.fn() }} columns={{ definitions: PRODUCT_COLUMNS, state: columns }} />
       <ProductsTable
         products={[PRODUCT]}
         isInitialLoading={false}
@@ -93,7 +94,7 @@ function headers() {
 }
 
 async function openChooser(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Colonnes" }));
+  await user.click(screen.getByRole("button", { name: "Affichage" }));
   return within(await screen.findByRole("menu"));
 }
 

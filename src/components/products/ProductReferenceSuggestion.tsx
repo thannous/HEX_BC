@@ -32,25 +32,25 @@ export function ProductReferenceSuggestion({ enabled, value, identity, onUse }: 
       .catch(() => { if (active) setAnswer(null); });
     return () => { active = false; };
   }, [shouldSuggest]);
-  if (!enabled) return null;
+  // Once a reference is typed, what a blank field would give no longer matters.
+  if (!shouldSuggest) return null;
   const proposal = answer?.naming && identity ? explainProductReference(answer.naming, identity) : null;
   const suggestion = proposal?.reference ?? answer?.reference ?? null;
   const missing = proposal && !proposal.reference ? proposal.missing : [];
+  if (!suggestion) {
+    return <p className="text-xs text-foreground-secondary">Laissée vide : générée à l’enregistrement.</p>;
+  }
   return (
     <div className="space-y-2 text-xs text-foreground-secondary">
-      <p>Une référence sera générée automatiquement si ce champ reste vide.</p>
-      {shouldSuggest && suggestion ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span>Référence suggérée : <strong>{suggestion}</strong></span>
-          <Button variant="outline" size="sm" onClick={() => onUse(suggestion)}>Utiliser</Button>
-          <span>
-            {proposal?.reference
-              ? "Selon la nomenclature, confirmée à l’enregistrement."
-              : "Provisoire, confirmée à l’enregistrement."}
-          </span>
-        </div>
-      ) : null}
-      {shouldSuggest && missing.length > 0 ? (
+      <p>
+        Laissée vide : <strong>{suggestion}</strong>
+        {proposal?.reference ? ", selon la nomenclature, confirmée à l’enregistrement. " : ", confirmée à l’enregistrement. "}
+        <Button variant="link" size="xs" className="h-auto p-0 text-xs underline pointer-coarse:min-h-11"
+          onClick={() => onUse(suggestion)}>
+          Utiliser
+        </Button>
+      </p>
+      {missing.length > 0 ? (
         <p>
           Pour une référence selon la nomenclature, renseignez {listFormat.format(missing.map((token) => REFERENCE_TOKEN_LABELS[token]))}.
         </p>

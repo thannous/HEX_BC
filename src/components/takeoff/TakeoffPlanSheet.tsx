@@ -13,13 +13,13 @@ import { useSWRConfig } from "swr";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PARIS_SHORT_DAY_FORMAT } from "@/lib/format/fr";
 import { useLastReviewedPlan } from "./last-reviewed-plan";
-import { planSheetView, setPlanSheetView, planReviewHref, readPlanReviewProgress, PLAN_REVIEW_RETURN_FILE, PLAN_REVIEW_RETURN_JOB } from "@/lib/takeoff/plan-review-navigation";
+import { planSheetHref, planSheetView, setPlanSheetView, planReviewHref, readPlanReviewProgress, PLAN_REVIEW_RETURN_FILE, PLAN_REVIEW_RETURN_JOB } from "@/lib/takeoff/plan-review-navigation";
 import {
   type PlanSheet,
   type PlanSheetRow,
 } from "@/lib/takeoff/plan-sheet";
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
-import { HandAnalysisOpenControl } from "./HandAnalysisOpenControl";
+import { HandAnalysisDialog, HandAnalysisOpenControl } from "./HandAnalysisOpenControl";
 import { afterRouteFocus } from "./return-focus";
 import { PlanReadingProposal } from "./PlanReadingProposal";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
@@ -46,12 +46,8 @@ const TakeoffItemSendDialog = dynamic(() =>
   import("./item-send/TakeoffItemSendDialog").then((module) => module.TakeoffItemSendDialog),
 );
 const when = (value: string) => PARIS_SHORT_DAY_FORMAT.format(new Date(value));
-// Filtering the sheet is local. Keep the server-rendered list link in step without reloading the affaire.
 export function PlanSheetItemsLink({ href, children, className }: { href: string; children: React.ReactNode; className: string }) {
-  const search = useSearchParams();
-  const url = new URL(href, "https://mergeone.invalid");
-  setPlanSheetView(url.searchParams, planSheetView(search));
-  return <NavigationLink href={url.pathname + url.search + url.hash} className={className}>{children}</NavigationLink>;
+  return <NavigationLink href={planSheetHref(href, useSearchParams())} className={className}>{children}</NavigationLink>;
 }
 
 export function TakeoffPlanSheet({
@@ -92,6 +88,7 @@ export function TakeoffPlanSheet({
   }
   const [sending, setSending] = useState<{ jobId: string; name: string; redistribution: boolean } | null>(null);
   const [locating, setLocating] = useState<PlanSheetRow | null>(null);
+  const [opening, setOpening] = useState<PlanSheetRow["hand"]>(null);
   const [notice, setNotice] = useState("");
   const table = useRef<HTMLTableElement>(null);
   const [busy, startTransition] = useTransition();
@@ -241,6 +238,8 @@ export function TakeoffPlanSheet({
                   ...(incomplete ? [{ key: "incomplete", text: "Relevé des ouvrages hors liste incomplet" }] : []),
                   ...(row.uncertainCoverage ? [{ key: "coverage", text: "Couverture des anciennes lectures inconnue" }] : []),
                 ];
+                const canRead = canLaunchPrepared && (!effective || recovery) && !running;
+                const handOpen = sheet.handOffered && row.hand?.state === "open" ? row.hand : null;
                 const selectionKey = effective ? `job:${effective.id}` : "";
                 const review = effective
                   ? planReviewHref({
@@ -345,17 +344,16 @@ export function TakeoffPlanSheet({
                             Ouvrir le plan
                           </Link>
                         )}
-                        {canLaunchPrepared && (!review || recovery) && !running && (
+                        {canRead && (
                           <Button variant="outline" size="sm"
                             onClick={() => setDialog({ openedWith: sheet, rows: [row], title, all: false })}>
                             {recovery ? recoveryLabel(recovery) : title}
                           </Button>
                         )}
-                        {sheet.handOffered && row.hand?.state === "open" && (
-                          <div className="order-last max-w-full">
-                            <HandAnalysisOpenControl projectId={projectId} className="max-w-full whitespace-normal"
-                              plan={row.hand} onOpened={({ jobId }) => router.push(handReviewHref(jobId))} />
-                          </div>
+                        {/* One button per plan: measuring by hand is in the menu once the plan has another way in. */}
+                        {handOpen && !review && !canRead && (
+                          <HandAnalysisOpenControl projectId={projectId} plan={handOpen}
+                            onOpened={({ jobId }) => router.push(handReviewHref(jobId))} />
                         )}
                         <PlanSheetMenu row={row}
                           onLocate={sheet.planSetId ? () => setLocating(row) : undefined}
@@ -365,6 +363,7 @@ export function TakeoffPlanSheet({
                           readLabel={title}
                           handHref={sheet.handOffered && row.hand?.state === "analysed" && row.hand.job_id
                             ? review ?? handReviewHref(row.hand.job_id) : null}
+                          onHand={handOpen && (review || canRead) ? () => setOpening(handOpen) : undefined}
                           handDisabled={sheet.handOffered && row.hand?.state !== "open"}
                           objectsHref={sheet.objectsOffered ? objectSheetHref(projectId, row.id) : null}
                           send={send?.sendAction ? { kind: send.sendAction, open: () => setSending({
@@ -381,6 +380,10 @@ export function TakeoffPlanSheet({
       )}
       {historyRow && <PlanAttemptHistory row={historyRow} viewerKey={viewerKey} projectId={projectId}
         onClose={() => setHistoryId(null)} />}
+      {opening && (
+        <HandAnalysisDialog open projectId={projectId} plan={opening} onOpenChange={(open) => { if (!open) setOpening(null); }}
+          onOpened={({ jobId }) => router.push(handReviewHref(jobId))} />
+      )}
       {locating && sheet.planSetId && (
         <TakeoffPlanLocationDialog open setId={sheet.planSetId} fileId={locating.id} documentName={locating.name}
           onOpenChange={(open) => { if (!open) setLocating(null); }} onSaved={() => router.refresh()} />

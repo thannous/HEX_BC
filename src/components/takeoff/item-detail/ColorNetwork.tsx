@@ -368,16 +368,16 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid="couleur-reseau">
       <h3 id={headingId} className="typo-meta">Couleur du réseau</h3>
       {picking ? null : <p id={howId} className="text-xs text-foreground-secondary">{COLOR_NETWORK_SENTENCES.how}</p>}
-      <div className="flex items-end gap-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex flex-col items-start gap-2">
+        <div className="flex w-full flex-col gap-1">
           <label htmlFor={selectId} className="text-xs text-foreground-secondary">Réseau</label>
-          <NativeSelect id={selectId} size="sm" value={network ?? ""}
+          <NativeSelect id={selectId} size="sm" wrapperClassName="w-full" value={network ?? ""}
             onChange={(event) => onNetwork(event.target.value ? event.target.value as NetworkCode : null)}>
             <option value="">Choisir le réseau</option>
             {USER_CORRESPONDENCE_NETWORKS.map((code) => <option key={code} value={code}>{networkChoiceLabel(code)}</option>)}
           </NativeSelect>
         </div>
-        <Button size="sm" variant="outline" className="pointer-coarse:h-11" aria-pressed={picking} aria-describedby={picking ? undefined : howId}
+        <Button size="sm" variant="outline" aria-pressed={picking} aria-describedby={picking ? undefined : howId}
           disabled={!network} onClick={() => { hand?.setTool(null); onArm(); }}>
           <Palette aria-hidden="true" />Toucher une couleur
         </Button>

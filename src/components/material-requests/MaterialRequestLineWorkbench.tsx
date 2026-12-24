@@ -156,15 +156,15 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
       </div>
       {/* A line says its purchase order once it has one: « not yet » is every line's case until then. */}
       {ordered && mark ? (
-        <div className={cn("col-span-full min-w-0 text-xs sheet:[grid-column:3/-1] sheet:row-start-2 sheet:pb-2", CELL_PAD)}>
+        <div className={cn("mr-line-note col-span-full min-w-0 text-xs sheet:[grid-column:3/-1] sheet:row-start-2 sheet:pb-2", CELL_PAD)}>
           {ordered.can_open ? (
             <Link href={purchaseOrderHref(ordered.purchase_order_id)} className="inline-flex items-start gap-1 text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"><ShoppingCart aria-hidden="true" className="size-4 shrink-0" />{mark}</Link>
           ) : <span className="text-muted-foreground">{mark}</span>}
         </div>
       ) : null}
-      {error ? <p role="alert" className={cn("col-span-full text-sm text-danger sheet:[grid-column:3/-1] sheet:row-start-3 sheet:pb-2", CELL_PAD)}>{error}</p> : null}
+      {error ? <p role="alert" className={cn("mr-line-error col-span-full text-sm text-danger sheet:[grid-column:3/-1] sheet:row-start-3 sheet:pb-2", CELL_PAD)}>{error}</p> : null}
       {opened ? (
-        <div id={detailsId} hidden={!inspected} className={cn("col-span-full mt-2 min-w-0 border-t border-border pt-4 sheet:mt-0 sheet:row-start-4", LINE_BAND)}>
+        <div id={detailsId} hidden={!inspected} className={cn("mr-line-details col-span-full mt-2 min-w-0 border-t border-border pt-4 sheet:mt-0 sheet:row-start-4", LINE_BAND)}>
           <MaterialRequestLineInspector {...props} />
         </div>
       ) : null}

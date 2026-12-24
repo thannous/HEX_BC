@@ -41,3 +41,8 @@ export type ProductCatalogueCounters = {
   /** Articles without one (0 €, never validated): the list of the « Sans prix de référence » filter. */
   withoutReferencePrice: number;
 };
+
+/** A price of 0 is a price still to set, unless it was validated as such. */
+export function hasReferencePrice(product: Pick<ProductRecord, "unit_price_cents" | "reference_price_validation_id">) {
+  return product.unit_price_cents !== 0 || Boolean(product.reference_price_validation_id);
+}

@@ -351,7 +351,9 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
       href: affaireSectionHref(projectId, "dossier"),
     }),
     step({
-      id: "brief", title: journey.briefOutdated ? "Brief à actualiser" : journey.briefConfirmed ? "Brief confirmé" : "Brief à confirmer", state: stateOf("brief", journey.briefConfirmed),
+      id: "brief",
+      // Current, its button says what to do.
+      title: journey.briefOutdated ? current === "brief" ? "Brief" : "Brief à actualiser" : journey.briefConfirmed ? "Brief confirmé" : "Brief à confirmer", state: stateOf("brief", journey.briefConfirmed),
       detail: brief ? brief.lots.join(", ") || brief.scope[0] || brief.projectObject : "Préparé à partir des pièces reçues",
       value: journey.briefConfirmed && brief?.confirmedAt ? shortDate(brief.confirmedAt) : null,
       href: brief ? "#brief" : null,

@@ -496,7 +496,7 @@ export function ArticlePreview({
                   <ChoiceChips
                     variant="filter"
                     label="État des articles"
-                    value={review.filter === undefined ? "all" : review.filter === "ready" || review.filter === "exceptions" ? review.filter : null}
+                    value={activeFinding ? "exceptions" : review.filter === "ready" || review.filter === "exceptions" ? review.filter : "all"}
                     onValueChange={(value) => filterBy(value === "ready" || value === "exceptions" ? value : undefined)}
                     options={[
                       { value: "all", label: "Tous" },
@@ -504,7 +504,8 @@ export function ArticlePreview({
                       { value: "exceptions", label: "À examiner", count: toCheck },
                     ]}
                   />
-                  {availableFindings.length > 0 ? (
+                  {/* What to examine, by reason: once the articles to examine are chosen. */}
+                  {availableFindings.length > 0 && (review.filter === "exceptions" || activeFinding) ? (
                     <ChipRow label="Articles à vérifier" className="gap-1">
                       {availableFindings.map((finding) => (
                         <Chip
@@ -512,7 +513,7 @@ export function ArticlePreview({
                           variant="filter"
                           count={findingCounts.get(finding) ?? 0}
                           aria-pressed={finding === activeFinding}
-                          onClick={() => filterBy(finding === activeFinding ? undefined : finding)}
+                          onClick={() => filterBy(finding === activeFinding ? "exceptions" : finding)}
                         >
                           {ARTICLE_FINDINGS[finding].label}
                         </Chip>

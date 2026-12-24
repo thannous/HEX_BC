@@ -1,15 +1,16 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { ChartColumnIcon } from "lucide-react";
+import { ChartColumnIcon, UserRoundCheckIcon } from "lucide-react";
 import { AffaireAssignmentDialog } from "@/components/affaires/AffaireAssignment";
 import { ApprovalQueueStateActions } from "@/components/approvals/ApprovalQueueStateActions";
 import { missingPricesLabel } from "@/components/affaires/missing-prices";
 import { RiskBadge } from "@/components/direction/RiskBadge";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { NotFilled } from "@/components/ui/not-filled";
 import { RegisterCard } from "@/components/ui/register-card";
@@ -35,8 +36,35 @@ function submissionState(card: DirectionPortfolioCard): { label: string; variant
 
 const riskOf = (card: DirectionPortfolioCard) => riskStateOf(card.riskScore, card.alerts.map((alert) => alert.level));
 
-/** The columns of the wide list: the file, its two dates, its amount and its three measures. */
-const COLUMNS = "@3xl:grid @3xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,1.1fr)_4.5rem_4rem_5.5rem] @3xl:gap-x-2 @5xl:gap-x-4";
+const COLUMNS = "@3xl:grid @3xl:grid-cols-(--portfolio-columns) @3xl:gap-x-2 @5xl:gap-x-4";
+
+type Figure = {
+  label: string;
+  /** The header of the wide list, when it is shorter. */
+  short?: string;
+  width: string;
+  end?: boolean;
+  quiet?: boolean;
+  value: (card: DirectionPortfolioCard) => ReactNode;
+  /** The file has nothing there. Without a value on the whole page, the column is left out and said once by the title. */
+  missing?: (card: DirectionPortfolioCard) => boolean;
+  allMissing?: string;
+};
+
+/** After the file: its two dates, its amount and its three measures. */
+const FIGURES: readonly Figure[] = [
+  { label: "Date de remise", width: "minmax(0,1.3fr)", missing: (card) => !card.submissionDeadlineAt, allMissing: "dates de remise à renseigner",
+    value: (card) => card.submissionDeadlineAt ? formatSubmissionDeadline(card.submissionDeadlineAt) : <NotFilled label="À renseigner" /> },
+  { label: "Cible interne", width: "minmax(0,1.3fr)", quiet: true, missing: (card) => !card.internalTargetAt, allMissing: "cibles internes non calculées",
+    value: (card) => card.internalTargetAt ? formatSubmissionDeadline(card.internalTargetAt) : "Non calculée" },
+  { label: "Montant HT", width: "minmax(0,1.1fr)", end: true, value: (card) => formatEUR(card.amountHtCents) },
+  { label: "Marge", width: "4.5rem", end: true,
+    value: (card) => card.marginBp !== null && card.missingPrices === 0 ? formatPercent(card.marginBp / 100, 2) : <NotFilled label="Indisponible" /> },
+  { label: "Couverture DPGF", short: "DPGF", width: "4rem", end: true, missing: (card) => card.coveragePercent === null,
+    allMissing: "couverture DPGF à vérifier",
+    value: (card) => card.coveragePercent === null ? <NotFilled label="À vérifier" /> : formatPercent(card.coveragePercent) },
+  { label: "Hypothèses", width: "5.5rem", end: true, value: (card) => String(card.openHypothesesCount) },
+];
 
 /**
  * Every file of the portfolio, most urgent first, one row each: its figures stand under one line of headers when the
@@ -57,26 +85,21 @@ export function RiskPortfolioDashboard({ cards, filtered = false, pagination }: 
   }
   // When no file has been evaluated, the title says it once for all of them.
   const evaluated = cards.some((card) => riskOf(card) !== "unknown");
-  return <RegisterCard flush title="Affaires par priorité" fact={evaluated ? undefined : "Risques non évalués"}>
-    <div className="@container min-w-0">
+  const empty = FIGURES.filter((figure) => figure.missing && cards.every(figure.missing));
+  const figures = FIGURES.filter((figure) => !empty.includes(figure));
+  const facts = [...(evaluated ? [] : ["risques non évalués"]), ...empty.map((figure) => figure.allMissing!)].join(" · ");
+  const columns = { "--portfolio-columns": ["minmax(0,2.2fr)", ...figures.map(({ width }) => width)].join(" ") } as CSSProperties;
+  return <RegisterCard flush title="Affaires par priorité" fact={facts ? facts[0].toUpperCase() + facts.slice(1) : undefined}>
+    <div className="@container min-w-0" style={columns}>
       <div aria-hidden="true" className={cn("typo-meta hidden min-h-9 items-center px-6", COLUMNS)}>
-        <span>Affaire</span><span>Date de remise</span><span>Cible interne</span>
-        <span className="text-end">Montant HT</span><span className="text-end">Marge</span>
-        <span className="text-end">DPGF</span><span className="text-end">Hypothèses</span>
+        <span>Affaire</span>
+        {figures.map(({ label, short, end }) => <span key={label} className={end ? "text-end" : undefined}>{short ?? label}</span>)}
       </div>
       <div className="divide-y divide-border-subtle border-t border-border-subtle">
         {cards.map((card) => {
           const submission = submissionState(card);
           const href = `/dashboard/affaires/${card.projectId}`;
           const issued = ["accepted", "sent", "sending"].includes(card.versionStatus);
-          const figures = [
-            { label: "Date de remise", value: card.submissionDeadlineAt ? formatSubmissionDeadline(card.submissionDeadlineAt) : <NotFilled label="À renseigner" /> },
-            { label: "Cible interne", value: card.internalTargetAt ? formatSubmissionDeadline(card.internalTargetAt) : "Non calculée", quiet: true },
-            { label: "Montant HT", value: formatEUR(card.amountHtCents), end: true },
-            { label: "Marge", value: card.marginBp !== null && card.missingPrices === 0 ? formatPercent(card.marginBp / 100, 2) : <NotFilled label="Indisponible" />, end: true },
-            { label: "Couverture DPGF", value: card.coveragePercent === null ? <NotFilled label="À vérifier" /> : formatPercent(card.coveragePercent), end: true },
-            { label: "Hypothèses", value: String(card.openHypothesesCount), end: true },
-          ];
           return <article key={card.projectId} className="min-w-0 px-6 py-2">
             <div className={cn("py-1", COLUMNS)}>
               <div className="min-w-0">
@@ -86,7 +109,7 @@ export function RiskPortfolioDashboard({ cards, filtered = false, pagination }: 
               <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3 @3xl:contents">
                 {figures.map(({ label, value, quiet, end }) => <div key={label} className={end ? "@3xl:text-end" : undefined}>
                   <dt className="text-xs text-muted-foreground @3xl:sr-only">{label}</dt>
-                  <dd className={cn("break-words", quiet ? "text-muted-foreground" : "font-medium", end && "tabular-nums")}>{value}</dd>
+                  <dd className={cn("break-words", quiet ? "text-muted-foreground" : "font-medium", end && "tabular-nums")}>{value(card)}</dd>
                 </div>)}
               </dl>
             </div>
@@ -109,8 +132,10 @@ export function RiskPortfolioDashboard({ cards, filtered = false, pagination }: 
               <div className="ms-auto flex min-h-11 items-center gap-2">
                 {(!issued || card.alerts.length > 0) &&
                   <Link href={`${href}?view=submission`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Vérifier la remise</Link>}
-                {canAssign && <Button size="sm" variant="ghost" className="last:-me-4" onClick={() => setAssigning(card.projectId)}>Affecter le chiffrage</Button>}
                 {card.cycleId && <ApprovalQueueStateActions cycleId={card.cycleId} currentState={card.reviewerState} />}
+                <RowActionsMenu name={card.projectName} actions={[
+                  canAssign && { label: "Affecter le chiffrage", icon: <UserRoundCheckIcon />, onSelect: () => setAssigning(card.projectId) },
+                ]} />
               </div>
             </div>
           </article>;

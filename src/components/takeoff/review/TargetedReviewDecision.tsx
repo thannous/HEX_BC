@@ -29,7 +29,7 @@ import { TAKEOFF_RULE_LABELS, ZONE_OVERLAP_DIFFERENCE_LABELS } from "@/lib/takeo
 import { acceptanceReasonRule } from "@/lib/takeoff/rules/verification";
 import { TARGETED_REVIEW_CATEGORY_LABELS } from "@/lib/takeoff/targeted-review-filters";
 import { acceptanceOf, zoneCoverageGuidance, type ZoneOverlapGuidance } from "@/lib/takeoff/targeted-review";
-import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
+import { isAirDuctEvidence, isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
 import { cn } from "@/lib/utils";
 
 import styles from "./targeted-review.module.css";
@@ -105,6 +105,9 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
   // A reading not retained is excluded: nothing of it is counted, so no coverage is asked of it.
   const coverage = alternative ? null : zoneCoverageGuidance(item);
   const disabled = busy || readOnly;
+  // A line still to include has no control to accept yet: « Accepter » comes back once it is included. An evidence line,
+  // which no decision includes, keeps the button and why it is refused.
+  const awaitsInclusion = line.arrival !== null && !alternative && !isAirDuctEvidence(item) && !acceptance?.enabled;
   const confidence = lineConfidence(item);
   // The failed rules are shown below with their reason; the confidence lists the others (the doubts of its reading).
   const confidenceReasons = confidence.reasons.filter(reason => !line.rule_failures.some(failure => failure.reason === reason)
@@ -271,10 +274,12 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
             <Button size="sm" variant="outline" disabled={disabled} onClick={onInclude} aria-keyshortcuts="I"
               title="Inclure · touche I dans la liste">Inclure<Key>I</Key></Button>
           ) : null}
-          <Button size="sm" variant="outline" className="flex-1" disabled={disabled || !acceptance?.enabled} onClick={onAccept} aria-keyshortcuts="V"
-            title="Accepter · touche V dans la liste">Accepter<Key>V</Key></Button>
+          {awaitsInclusion ? null : (
+            <Button size="sm" variant="outline" className="grow" disabled={disabled || !acceptance?.enabled} onClick={onAccept} aria-keyshortcuts="V"
+              title="Accepter · touche V dans la liste">Accepter<Key>V</Key></Button>
+          )}
         </div>
-        {acceptance && !acceptance.enabled && acceptance.reason && level !== null ? (
+        {!awaitsInclusion && acceptance && !acceptance.enabled && acceptance.reason && level !== null ? (
           <p className="m-0 text-xs text-muted-foreground">{acceptance.reason}</p>
         ) : null}
       </div>

@@ -151,7 +151,7 @@ armyTest("CAT04 a new article takes the company's reference format, and an exist
   const editing = ui.screen.getByRole("dialog", "Modifier l’article", { exact: true });
   await expect(editing.getByLabel("Référence", { exact: true })).toHaveValue("ART-000001");
   await expect(editing.getByText(/Figée : devis, demandes et commandes/)).toBeVisible();
-  await expect(editing.getByText(/Référence suggérée/)).toHaveCount(0);
+  await expect(editing.getByText(/Laissée vide/)).toHaveCount(0);
   await recordEvidence(ui.army, "catalogue-reference-naming-ui", { writes, scope: "real page, synthetic API; no naming or allocation SQL proof" });
 });
 
@@ -165,7 +165,7 @@ armyTest("CAT05 the products table shows the columns a person chooses, keeps the
   await expect(table.getByRole("columnheader", "Matière", { exact: true })).toHaveCount(0);
 
   const chosen = ["Famille", "Matière", "Nuance", "Dimensions", "Unité", "Dernière mise à jour"];
-  await ui.screen.getByRole("button", "Colonnes", { exact: true }).click();
+  await ui.screen.getByRole("button", "Affichage", { exact: true }).click();
   for (const name of chosen) await ui.screen.getByRole("menuitemcheckbox", name, { exact: true }).click();
   await expect(ui.screen.getByRole("menuitemcheckbox", "Référence", { exact: true })).toHaveAttribute("aria-disabled", "true");
   await ui.browser.keyboard.press("Escape");
@@ -185,7 +185,7 @@ armyTest("CAT05 the products table shows the columns a person chooses, keeps the
   await ui.browser.reload();
   for (const name of chosen) await expect(table.getByRole("columnheader", name, { exact: true })).toHaveCount(1);
 
-  await ui.screen.getByRole("button", "Colonnes", { exact: true }).click();
+  await ui.screen.getByRole("button", "Affichage", { exact: true }).click();
   await ui.screen.getByRole("menuitem", "Rétablir les colonnes par défaut", { exact: true }).click();
   await expect(table.getByRole("columnheader", "Matière", { exact: true })).toHaveCount(0);
   await expect(table.getByRole("columnheader", "Prix de référence", { exact: true })).toHaveCount(1);

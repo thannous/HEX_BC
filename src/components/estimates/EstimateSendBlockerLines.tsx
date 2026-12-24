@@ -6,7 +6,6 @@ import { ChevronRightIcon } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
 import type { SendBlockerLine, SendBlockerTarget } from "@/lib/estimates/send-blockers";
-import { plural } from "@/lib/text/plural";
 
 const LINK_CLASS = "font-medium text-primary underline underline-offset-2";
 type ShowLine = (id: string) => boolean;
@@ -63,7 +62,12 @@ export function EstimateSendBlockerLines({ target, versionId, onShowLine, disabl
   );
 }
 
-/** A dense row's single action: how many lines the blocker names, opening the first one (TI-855). */
+/** How many lines a blocker names. */
+export function sendBlockerLineCount(target: LineTarget) {
+  return target.lines.length + target.more;
+}
+
+/** A dense row's single action: the first of the lines the blocker names (TI-855); the row's title counts them. */
 export function EstimateSendBlockerLineScope({ target, versionId, onShowLine }: {
   target: LineTarget; versionId: string; onShowLine?: ShowLine;
 }) {
@@ -72,7 +76,7 @@ export function EstimateSendBlockerLineScope({ target, versionId, onShowLine }: 
   return (
     <LineLink line={firstLine} versionId={versionId} onShowLine={onShowLine} title={firstLine.title}
       className={buttonVariants({ variant: "outline", size: "sm" })}>
-      {plural(target.lines.length + target.more, "ligne")}
+      {sendBlockerLineCount(target) > 1 ? "Voir la première" : "Voir la ligne"}
       <ChevronRightIcon aria-hidden="true" />
     </LineLink>
   );

@@ -36,6 +36,8 @@ it("mène à la validation et à l’impression, sans déclencher d’envoi", ()
   const print = screen.getByRole("link", { name: /Aperçu et impression/ });
   expect(print).toHaveAttribute("href", "/dashboard/estimates/v/print");
   expect(print).toHaveAttribute("target", "_blank");
+  expect(screen.getByRole("link", { name: "Préchiffrage V2" })).toHaveAttribute("href", "/dashboard/estimates/v");
+  expect(screen.getByRole("link", { name: "Éditer" })).toHaveAttribute("href", "/dashboard/estimates/v/edit");
   expect(screen.getByRole("button", { name: /Ouvrir la revue/ })).toBeEnabled();
   expect(screen.getByText("1 point bloquant")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /Répartition atelier \/ chantier incomplète.*1 ligne/ }));

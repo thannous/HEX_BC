@@ -20,6 +20,7 @@ import {
 import { detectAnomalies } from "@/components/takeoff/TakeoffReviewTable";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import type { TakeoffTable } from "@/lib/takeoff/types";
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import { exclusionReasonText } from "@/lib/takeoff/comparison-selection";
 import { foldWords } from "@/lib/text/fold";
 import { ChevronDownIcon } from "lucide-react";
@@ -266,6 +267,7 @@ function TableCard({
               {tableItems.map((item) => {
                 const anomalies = detectAnomalies(item);
                 const isExcluded = item.is_excluded;
+                const arrival = takeoffArrivalReview(item);
                 const rowIndex = itemRowIndexById.get(item.id);
                 const rowData =
                   typeof rowIndex === "number"
@@ -274,6 +276,7 @@ function TableCard({
                 // A row's state is its sign in the first column, named for assistive technology, not a tinted row.
                 const rowState = item._error
                   ? { kind: "blocking" as const, word: "Erreur d’enregistrement" }
+                  : arrival ? { kind: "proposed" as const, word: "À inclure" }
                   : isExcluded
                     ? { kind: "manual" as const, word: "Exclu" }
                     : anomalies.length > 0
@@ -283,9 +286,9 @@ function TableCard({
                 return (
                   <tr
                     key={item.id}
-                    className={isExcluded ? "text-muted-foreground" : undefined}
+                    className={isExcluded && !arrival ? "text-muted-foreground" : undefined}
                     title={
-                      isExcluded && item.exclusion_reason
+                      arrival ? `À inclure : ${arrival.reason}` : isExcluded && item.exclusion_reason
                         ? `Exclu : ${exclusionReasonText(item.exclusion_reason)}`
                         : undefined
                     }

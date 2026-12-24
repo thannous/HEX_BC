@@ -375,8 +375,8 @@ export function AffaireOverview(props: AffaireOverviewProps) {
     const leftToDo = index !== currentIndex && step.state !== "skipped" && (step.tasks?.length ?? 0) > 0;
     const startedEstimate = step.id === "chiffrage" && step.state === "upcoming" && props.lineCount > 0;
     const reachable = (step.state !== "upcoming" || leftToDo || startedEstimate) && step.href !== null;
-    // « à venir » is for the steps after the current one; one left behind it says its own words.
-    const ahead = step.state === "upcoming" && (currentIndex < 0 || index > currentIndex);
+    // « à venir » is for a step after the current one that has no words of its own.
+    const ahead = step.state === "upcoming" && !step.detail && (currentIndex < 0 || index > currentIndex);
     const sharedReason = step.state === "skipped" && steps[index - 1]?.state === "skipped" && step.detail === steps[index - 1].detail;
     return {
       id: step.id,
@@ -449,7 +449,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
           {/* A dossier read without any piece has no table: its « Pièces reçues » step says so and offers to add them. */}
           <div className="affaire-overview-pieces-slot">
             {documents === null || keptDocuments(documents).length > 0 ? (
-              <OverviewPiecesCard onImport={props.onImportDpgfPiece} projectId={projectId} documents={documents} onSelectSection={onSelectSection} />
+              <OverviewPiecesCard onImport={props.onImportDpgfPiece} importedDpgf={importedLines > 0 && props.dpgfSource?.importStatus === "completed" ? props.dpgfSource : null} projectId={projectId} documents={documents} onSelectSection={onSelectSection} />
             ) : null}
             {props.notesViewer && (
               <AffaireNotesCard key={projectId + ":" + props.notesViewer.id} projectId={projectId}

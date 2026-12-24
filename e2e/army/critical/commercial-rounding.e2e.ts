@@ -155,7 +155,7 @@ armyTest(
     const actualFooter = Object.fromEntries(Object.keys(expectedFooter).map((key) => [key, footer[key]]));
     await recordEvidence(army, "rounding-xlsx", { artifact: standard.artifact, expected: expectedFooter, actual: actualFooter });
     expect(actualFooter).toEqual(expectedFooter);
-    await screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+    await screen.getByRole("button", "Exporter", { exact: true }).tap();
     const dpgf = await downloadWorkbook(await browser.waitForDownload(
       () => screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 },
     ));

@@ -291,11 +291,7 @@ export default async function OrderPage({
           {editableTemplate && template ? (
             <DraftTemplatePicker library={library} key={order.edit_revision} tenantId={order.tenant_id}
               orderId={order.id} revision={order.edit_revision} template={template} />
-          ) : (
-            <p className="no-print mt-4 text-sm text-muted-foreground">
-              Modèle : {template?.model.title ?? "présentation d’origine"}
-            </p>
-          )}
+          ) : null}
         </div>
         <OrderDocumentViewport
           className="min-w-0 max-md:mt-4 @min-[1140px]/order:col-start-1 @min-[1140px]/order:row-span-2 @min-[1140px]/order:row-start-1"

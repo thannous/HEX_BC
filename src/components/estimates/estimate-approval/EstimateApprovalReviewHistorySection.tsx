@@ -8,28 +8,29 @@ type ReviewCycle = EstimateApprovalSummary["reviewHistory"][number];
 export function EstimateApprovalReviewHistorySection({
   latestReview,
   olderReviews,
+  saidByCard = false,
 }: Readonly<{
   latestReview: ReviewCycle | null;
   olderReviews: ReviewCycle[];
+  /** The card's own tag already gives this decision. */
+  saidByCard?: boolean;
 }>) {
   if (!latestReview) {
     return null;
   }
   const decidedAt = formatDateTime(latestReview.decidedAt);
+  // The page already names the affaire: its comments need a title only beside others.
+  const onlyAffaire = latestReview.comments.every((comment) => comment.scopeType === "project");
 
   return (
     <section className={APPROVAL_SECTION_CLASS}>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground">
-            Dernière décision
-          </h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Cycle {latestReview.cycleNumber} décidé le {decidedAt}
-            {latestReview.deciderName ? ` par ${latestReview.deciderName}` : ""}.
-          </p>
-        </div>
-        <DecisionBadge decision={latestReview.decision} />
+        <p className="min-w-0 text-sm text-foreground-secondary">
+          {saidByCard ? "Décidé" : "Dernière décision"} le {decidedAt}
+          {latestReview.deciderName ? ` par ${latestReview.deciderName}` : ""}
+          {olderReviews.length > 0 ? ` · Cycle ${latestReview.cycleNumber}` : ""}
+        </p>
+        {saidByCard ? null : <DecisionBadge decision={latestReview.decision} />}
       </div>
 
       {latestReview.assignedReviewer && latestReview.assignedReviewer.fullName !== latestReview.deciderName ? (
@@ -64,10 +65,12 @@ export function EstimateApprovalReviewHistorySection({
             .filter((group) => group.comments.length > 0)
             .map((group) => (
               <div key={group.scopeType}>
-                <p className="typo-meta">
-                  {SCOPE_LABELS[group.scopeType]}
-                  {group.comments.length > 1 ? ` (${group.comments.length})` : ""}
-                </p>
+                {onlyAffaire ? null : (
+                  <p className="typo-meta">
+                    {SCOPE_LABELS[group.scopeType]}
+                    {group.comments.length > 1 ? ` (${group.comments.length})` : ""}
+                  </p>
+                )}
                 <ul className="divide-y divide-border-subtle">
                   {group.comments.map((comment) => (
                     <li

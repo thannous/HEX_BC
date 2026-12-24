@@ -1173,8 +1173,8 @@ armyTest("TKW11 a non-observable quantity awaits justified entry and a count awa
   await expect(list.getByRole("option", /^Soudures inox/)).toContainText("Hypothèse");
   await expect(panel).toContainText(TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable);
   await expect(panel).toContainText("NON_OBSERVABLE_TO_ENTER");
-  await expect(panel.getByRole("button", /^Accepter/)).toBeDisabled();
-  await expect(panel.getByRole("button", /^Inclure/)).toHaveCount(0);
+  // A line still to include has nothing to accept, and this one waits for its quantity.
+  await expect(panel.getByRole("button", /^(Accepter|Inclure)/)).toHaveCount(0);
 
   await panel.getByLabel("Quantité à saisir", { exact: true }).click();
   await ui.browser.keyboard.press("Enter");

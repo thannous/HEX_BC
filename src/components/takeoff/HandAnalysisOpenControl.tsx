@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   AlertDialog,
@@ -89,32 +89,30 @@ export function handAnalysisConfirmation(plan: Pick<HandAnalysisPlan, "name" | "
 }
 
 /**
- * « Mesurer ce plan à la main », after one confirmation that names the plan and its pages. The intention key is kept
- * while the dialog is open, so a retry after a lost answer never opens the plan twice.
+ * The confirmation before « Mesurer ce plan à la main », which names the plan and its pages, for a menu that asks for it
+ * from outside. The intention key is kept while the dialog is open, so a retry after a lost answer never opens the plan
+ * twice.
  */
-export function HandAnalysisOpenControl({ projectId, plan, onOpened, variant = "outline", className }: {
+export function HandAnalysisDialog({ projectId, plan, open, onOpenChange, onOpened, trigger }: {
   projectId: string;
   plan: HandAnalysisPlan;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onOpened: (opened: HandAnalysisOpened) => void;
-  variant?: "outline" | "primary";
-  className?: string;
+  trigger?: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
   const opening = useOpenHandAnalysis(projectId, (opened) => {
-    setOpen(false);
+    onOpenChange(false);
     onOpened(opened);
   });
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => {
       if (opening.busy) return;
-      setOpen(next);
+      onOpenChange(next);
       opening.renew();
     }}>
-      <AlertDialogTrigger render={<Button type="button" variant={variant} size="sm"
-        className={cn("self-start pointer-coarse:min-h-11", className)} data-testid="mesure-a-la-main-ouvrir" />}>
-        {HAND_ANALYSIS_ACTION}
-      </AlertDialogTrigger>
+      {trigger}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{HAND_ANALYSIS_ACTION} ?</AlertDialogTitle>
@@ -127,5 +125,23 @@ export function HandAnalysisOpenControl({ projectId, plan, onOpened, variant = "
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+/** « Mesurer ce plan à la main » as a button, with its confirmation. */
+export function HandAnalysisOpenControl({ variant = "outline", className, ...dialog }: {
+  projectId: string;
+  plan: HandAnalysisPlan;
+  onOpened: (opened: HandAnalysisOpened) => void;
+  variant?: "outline" | "primary";
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <HandAnalysisDialog {...dialog} open={open} onOpenChange={setOpen} trigger={
+      <AlertDialogTrigger render={<Button type="button" variant={variant} size="sm"
+        className={cn("self-start", className)} data-testid="mesure-a-la-main-ouvrir" />}>
+        {HAND_ANALYSIS_ACTION}
+      </AlertDialogTrigger>} />
   );
 }

@@ -26,6 +26,7 @@ import {
   APPROVAL_SECTION_CLASS,
   formatCount,
   percentLabel,
+  readRegisterSignalPoints,
   resolveSubmissionSignalAction,
 } from "./shared";
 
@@ -90,6 +91,7 @@ function SubmissionSignalList({
                 projectId,
                 signal: entry,
               });
+              const register = readRegisterSignalPoints(entry);
 
               return (
                 <li
@@ -100,9 +102,18 @@ function SubmissionSignalList({
                   {entry.id.startsWith("register:") ? null : (
                     <p className="mb-1 break-words text-sm font-semibold text-foreground">{entry.label}</p>
                   )}
-                  <p className="break-words text-sm text-foreground-secondary">
-                    {entry.message}
-                  </p>
+                  {register ? (
+                    <>
+                      {register.lead ? <p className="mb-1 text-sm font-medium text-foreground">{register.lead}</p> : null}
+                      <ul className="space-y-1 text-sm break-words text-foreground-secondary">
+                        {register.points.map((point, index) => <li key={index}>{point}</li>)}
+                      </ul>
+                    </>
+                  ) : (
+                    <p className="break-words text-sm text-foreground-secondary">
+                      {entry.message}
+                    </p>
+                  )}
                   {action ? (
                     <Link href={action.href} className={`mt-1 inline-flex text-xs ${INLINE_LINK_CLASS}`}>
                       {action.label}

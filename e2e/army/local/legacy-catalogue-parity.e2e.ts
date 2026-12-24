@@ -138,12 +138,13 @@ armyTest("LEGCAT01 owned prices retain real search, CSV collapse, accented histo
     await edit.getByRole("button", "Annuler", { exact: true }).click();
     await expect(edit).toBeHidden();
     // The former « Conditions et historique du tarif »: optional columns.
-    await ui.screen.getByRole("button", "Colonnes", { exact: true }).click();
+    await ui.screen.getByRole("button", "Affichage", { exact: true }).click();
     await ui.screen.getByRole("menuitemcheckbox", "Mise à jour", { exact: true }).click();
     await ui.browser.keyboard.press("Escape");
     await expect(table.getByRole("columnheader", "Mise à jour", { exact: true })).toBeVisible();
     const response = ui.browser.waitForResponse("**/api/prices?**");
-    await ui.screen.getByRole("button", "Actualiser les prix fournisseurs", { exact: true }).click();
+    await ui.screen.getByRole("button", "Affichage", { exact: true }).click();
+    await ui.screen.getByRole("menuitem", "Actualiser les prix fournisseurs", { exact: true }).click();
     expect((await response).status).toBe(200);
     await expect(cards).toHaveCount(1);
     const after = await offers(ui, product.id);

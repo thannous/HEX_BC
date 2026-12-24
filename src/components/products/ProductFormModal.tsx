@@ -13,6 +13,7 @@ import { PRODUCT_PACKAGINGS_UNIT_NOTICE_ID, ProductPackagings } from "@/componen
 import { ProductReferenceSuggestion } from "@/components/products/ProductReferenceSuggestion";
 import { ProductSuppliers } from "@/components/products/ProductSuppliers";
 import { ProductWorkbookCode } from "@/components/products/ProductWorkbookCode";
+import { hasReferencePrice } from "@/components/products/product-view";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,13 +30,14 @@ import { FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { NotFilled } from "@/components/ui/not-filled";
 import {
   missingProductValidationFields,
   productValidationMessage,
   type ProductCatalogueStatus,
   type ProductValidationField,
 } from "@/lib/catalogue/product-validation";
-import { euroInputFromCents, parseEuroToCents } from "@/lib/money";
+import { euroInputFromCents, formatEUR, parseEuroToCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 /** A supply type of the tenant, as `/api/catalogue?view=page` lists them. */
@@ -591,30 +593,37 @@ export function ProductFormModal({
                 </div>
 
                 <div className="flex min-w-0 flex-col gap-2">
-                  <FieldLabel htmlFor="product-price">Prix de référence HT</FieldLabel>
-                  <div className="relative">
-                    <Input
-                      id="product-price"
-                      className="pr-12"
-                      readOnly={isEditing}
-                      inputMode="decimal"
-                      placeholder="0,00"
-                      aria-describedby={isEditing ? "product-price-hint" : undefined}
-                      value={form.unit_price_euros}
-                      onChange={(event) => setField("unit_price_euros", event.target.value)}
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-sm text-subtle-foreground"
-                    >
-                      €
-                    </span>
-                  </div>
-                  {isEditing ? (
-                    <FieldDescription id="product-price-hint" className="text-xs">
-                      Se modifie avec « Examiner le prix », dans la liste.
-                    </FieldDescription>
-                  ) : null}
+                  {product ? (
+                    <>
+                      <span className="text-sm font-medium text-foreground">Prix de référence HT</span>
+                      <p className="flex min-h-9 items-center font-mono text-sm tabular-nums">
+                        {hasReferencePrice(product) ? formatEUR(product.unit_price_cents) : <NotFilled label="Prix manquant" />}
+                      </p>
+                      <FieldDescription className="text-xs">
+                        Se modifie avec « Examiner », dans la liste.
+                      </FieldDescription>
+                    </>
+                  ) : (
+                    <>
+                      <FieldLabel htmlFor="product-price">Prix de référence HT</FieldLabel>
+                      <div className="relative">
+                        <Input
+                          id="product-price"
+                          className="pr-12"
+                          inputMode="decimal"
+                          placeholder="0,00"
+                          value={form.unit_price_euros}
+                          onChange={(event) => setField("unit_price_euros", event.target.value)}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-sm text-subtle-foreground"
+                        >
+                          €
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             </fieldset>

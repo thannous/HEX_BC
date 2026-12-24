@@ -25,6 +25,11 @@ describe("ConfidenceHeader", () => {
     expect(screen.getByText("1 ouvrage ajouté en revue, sans niveau de confiance.")).toBeVisible();
   });
 
+  it("says nothing when every line has the same level, which each line already says", () => {
+    render(<ConfidenceHeader items={[line("a", 0.9, {}), line("b", 0.95, {})]} />);
+    expect(screen.queryByRole("heading", { name: "Confiance de la lecture" })).toBeNull();
+  });
+
   it("counts a vector line read before the rule, or with a retained doubt, at medium", () => {
     const vector = { group_id: "g-1" };
     render(<ConfidenceHeader items={[

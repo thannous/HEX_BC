@@ -727,8 +727,8 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
       page.getByRole("heading", { name: /Revue du métré/i })
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /Revoir les écarts DPGF/i })).toBeVisible();
-    // The validation mode offers the DPGF gaps once, beside its summary, and the detailed review once.
-    await expect(page.getByRole("button", { name: "Revue détaillée", exact: true })).toBeVisible();
+    // The validation mode offers the DPGF gaps once, beside its summary; the detailed review is the tab « Production ».
+    await expect(page.getByRole("tab", { name: /^Production/ })).toBeVisible();
   });
 
   test("regroupe la remise et masque les achats prématurés", async ({ ui: page }) => {
@@ -781,7 +781,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
       pilotageSection.getByText("Documents et envoi", { exact: true })
     ).toBeVisible();
     await expect(
-      pilotageSection.getByRole("button", { name: "Préparer le PDF", exact: true })
+      pilotageSection.getByRole("button", { name: "Générer le PDF", exact: true })
     ).toBeVisible();
     await expect(
       pilotageSection.getByRole("button", { name: "Préparer l'envoi" })

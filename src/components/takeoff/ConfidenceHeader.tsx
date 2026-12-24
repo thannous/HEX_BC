@@ -13,6 +13,7 @@ const TONES = { high: "success", medium: "warning", low: "danger" } as const;
 /**
  * The confidence of a vector métré: its lines per level, as a bar and the levels that have some. A level, never a
  * percentage: it is not a measured accuracy. The takeoff's own global level is not shown: it can contradict its lines.
+ * Nothing when every line has the same level, which each line says itself.
  */
 export function ConfidenceHeader({ items }: { items: ReviewItem[] }) {
   const retained = items.filter(item => !item.is_excluded || takeoffArrivalReview(item));
@@ -21,6 +22,7 @@ export function ConfidenceHeader({ items }: { items: ReviewItem[] }) {
   if (!included.length) return null;
   const counts = { high: 0, medium: 0, low: 0 };
   for (const item of included) counts[lineConfidence(item).level] += 1;
+  if (!added && Object.values(counts).filter(Boolean).length < 2) return null;
   const levels = (["high", "medium", "low"] as const).map(level => ({
     level, value: counts[level], tone: TONES[level], label: CONFIDENCE_LEVEL_LABELS[level] }));
   return (

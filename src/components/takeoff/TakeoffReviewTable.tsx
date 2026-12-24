@@ -40,6 +40,7 @@ import {
   DEFAULT_LOW_CONFIDENCE_THRESHOLD,
   type ApplyGuardBlockReason,
 } from "@/lib/takeoff/guards";
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import { targetedReviewLines } from "@/lib/takeoff/targeted-review";
 import { isUndecidedHypothesis } from "@/lib/takeoff/hypothesis";
 import { exclusionReasonText } from "@/lib/takeoff/comparison-selection";
@@ -153,7 +154,8 @@ function matchesFilters(item: ReviewItem, filters: ReviewTableFilters, anomalyCo
   if (query && !item.designation.toLowerCase().includes(query)) return false;
 
   if (filters.inclusion === "included" && item.is_excluded) return false;
-  if (filters.inclusion === "excluded" && !item.is_excluded) return false;
+  if (filters.inclusion === "awaiting" && !takeoffArrivalReview(item)) return false;
+  if (filters.inclusion === "excluded" && (!item.is_excluded || takeoffArrivalReview(item))) return false;
 
   if (filters.verification === "verified" && !item.is_verified) return false;
   if (filters.verification === "unverified" && item.is_verified) return false;
@@ -648,12 +650,14 @@ export default function TakeoffReviewTable({
                 // The row's state is said in its « Statut » cell, not by a tinted row: whether the line is included, then
                 // whether it is verified (a line can be both excluded and verified), then a failed save beside them,
                 // which hides neither.
-                const inclusion: StateSignKind = isExcluded ? "manual" : item.is_verified ? "validated" : "proposed";
+                // A line nobody decided yet waits for its inclusion: « Exclu » is said of the lines someone set aside.
+                const arrival = takeoffArrivalReview(item);
+                const inclusion: StateSignKind = arrival ? "proposed" : isExcluded ? "manual" : item.is_verified ? "validated" : "proposed";
 
                 return (
                   <tr
                     key={item.id}
-                    className={isExcluded ? "text-muted-foreground" : undefined}
+                    className={isExcluded && !arrival ? "text-muted-foreground" : undefined}
                     data-selected={selectedIds.has(item.id) ? "" : undefined}
                   >
                     <td>
@@ -775,7 +779,7 @@ export default function TakeoffReviewTable({
                       <span className="flex min-w-0 items-center gap-2">
                         <span className="review-state">
                           <StateSign kind={inclusion} />
-                          {isExcluded ? "Exclu" : "Inclus"}
+                          {arrival ? "À inclure" : isExcluded ? "Exclu" : "Inclus"}
                           {item.is_verified ? <span>· Vérifié</span> : null}
                         </span>
                         {item._error ? (
@@ -786,7 +790,7 @@ export default function TakeoffReviewTable({
                         ) : null}
                         {isExcluded && item.exclusion_reason ? (
                           <OneLine className="max-w-[14rem] text-xs text-muted-foreground">
-                            {`Motif : ${exclusionReasonText(item.exclusion_reason)}`}
+                            {arrival ? arrival.reason : `Motif : ${exclusionReasonText(item.exclusion_reason)}`}
                           </OneLine>
                         ) : null}
                       </span>

@@ -195,13 +195,9 @@ export function ImportStep({
             <dd className="font-medium text-foreground">{formatDateLabel(data.dateDevis)}</dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Marge</dt>
+            <dt className="text-muted-foreground">Coefficients de vente</dt>
             <dd className="font-medium text-foreground">
-              {data.marginMode === "tiered"
-                ? "Par tranche"
-                : data.marginBp
-                  ? formatPercent(Number(data.marginBp) / 100, 2)
-                  : "Non définie"}
+              FO {data.saleCoefficientFo || "—"} · MO {data.saleCoefficientMo || "—"}
             </dd>
           </div>
           <div>

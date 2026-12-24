@@ -77,7 +77,7 @@ export function EstimateDetailActions({ versionId, versionStatus, canEditVersion
           ) : null}
           {/* A PDF prepared here lifts « PDF absent »: the page is read again, its send blockers with it (TI-691). */}
           {versionStatus === "draft" ? <EstimatePdfDownloadButton versionId={versionId} versionStatus={versionStatus}
-            label="Préparer le PDF pour l'envoi" onSuccess={() => router.refresh()} /> : null}
+            onSuccess={() => router.refresh()} /> : null}
           {canEditVersion ? <SaveAsTemplateButton versionId={versionId} /> : null}
           {canEditVersion ? <DuplicateEstimateButton versionId={versionId} /> : null}
         </PopoverContent>

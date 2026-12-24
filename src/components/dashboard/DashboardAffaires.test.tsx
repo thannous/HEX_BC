@@ -36,3 +36,10 @@ it("distinguishes the last page size from the total and keeps the way back", () 
   expect(screen.getByRole("link", { name: "Toutes 21" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByRole("link", { name: "Précédente" })).toHaveAttribute("href", "/dashboard?view=all&before=first");
 });
+
+it("says an affaire without an estimate as the affaires list does, never as a draft", () => {
+  render(<DashboardAffaires data={{ ...data, affaires: [{ ...data.affaires[0], currentStatus: null }] }}
+    query={{ view: "recent", cursor: null, direction: "next" }} />);
+  expect(screen.getByRole("cell", { name: "Aucun chiffrage" })).toBeVisible();
+  expect(screen.queryByText("Brouillon")).toBeNull();
+});

@@ -486,7 +486,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     await expect(
       page.getByRole("heading", { name: "Exceptions à traiter" })
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Revue détaillée" }).first()).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^Production/ })).toBeVisible();
     await expect(page.getByText("Cloison BA13")).toBeVisible();
     await expect(
       page.getByRole("button", { name: /Ouvrir les preuves|Ajouter une preuve/i })

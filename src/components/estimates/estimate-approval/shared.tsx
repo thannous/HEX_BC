@@ -1,5 +1,5 @@
 import { Badge, type BadgeProps } from "@/components/ui/badge";
-import { buildAffaireRegisterSearchHref } from "@/lib/affaires/register";
+import { AFFAIRE_REGISTER_KIND_LABELS, buildAffaireRegisterSearchHref } from "@/lib/affaires/register";
 import type {
   EstimateApprovalDecisionCommentInput,
   EstimateApprovalSubmissionSignal,
@@ -207,6 +207,33 @@ export function setSubmitPanelUrlState(nextOpen: boolean, clearApprovalTarget = 
   if (clearHash) {
     window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: previous, newURL: nextUrl.href }));
   }
+}
+
+const REGISTER_KIND = Object.values(AFFAIRE_REGISTER_KIND_LABELS).join("|");
+// « Contrôle technique » is a kind of its own: it stays before its point.
+const REGISTER_POINT = `(?:${REGISTER_KIND}|Contrôle technique) : `;
+
+/** What the register asks, when neither the group nor the link under it says so. */
+const REGISTER_LEADS: Record<string, string> = {
+  "register:critical_open_questions": "Hypothèses ouvertes",
+  "register:open_questions_pending": "Hypothèses ouvertes",
+  "register:client_missing_documents_required": "À demander au client",
+  "register:client_clarification_required": "À clarifier avec le client",
+};
+
+/**
+ * The points a register signal names, without the sentence and the prefixes its message puts around them (built by
+ * `buildAffaireRegisterSubmissionSignalMessage`). `null` for any other message, which is then shown whole.
+ */
+export function readRegisterSignalPoints(signal: Pick<EstimateApprovalSubmissionSignal, "id" | "message">) {
+  if (!signal.id.startsWith("register:")) return null;
+  const start = signal.message.search(new RegExp(` ${REGISTER_POINT}`));
+  if (start < 0) return null;
+  return {
+    lead: REGISTER_LEADS[signal.id] ?? null,
+    points: signal.message.slice(start + 1).split(new RegExp(` · (?=${REGISTER_POINT})`))
+      .map((point) => point.replace(new RegExp(`^(?:${REGISTER_KIND}) : `), "")),
+  };
 }
 
 function buildRegisterHref(projectId: string, signalId: string) {

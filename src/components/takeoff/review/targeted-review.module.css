@@ -102,15 +102,6 @@
   font-size: var(--font-size-2xs);
 }
 
-.foot {
-  position: sticky;
-  bottom: calc(-1 * var(--space-2));
-  margin: 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
-  padding: var(--space-2) var(--space-4);
-  background: var(--surface);
-  border-block-start: var(--border-width-thin) solid var(--border-subtle);
-}
-
 /* ---------- the decision ---------- */
 
 .decision {

@@ -1,20 +1,29 @@
 import { buildAffaireRegisterSectionHref, type AffaireRegisterSummary } from "@/lib/affaires/register";
+import { plural } from "@/lib/text/plural";
 
-/** The section's facts, under its heading: the open points, and those waiting for the client. */
-export function RegisterSummaryCards({ summary, projectId }: Readonly<{ summary: AffaireRegisterSummary; projectId: string }>) {
+/** The open points, and those waiting for the client: the one count of the section, at the end of its filters. */
+export function RegisterOpenCount({ summary }: Readonly<{ summary: AffaireRegisterSummary }>) {
   return (
-    <div className="flex flex-wrap items-center gap-2"><p data-testid="register-open-count">
-      {summary.openQuestionsCount} point{summary.openQuestionsCount !== 1 ? "s" : ""} ouvert{summary.openQuestionsCount !== 1 ? "s" : ""}
-      {summary.clarifyWithClientCount > 0 ? (
-        <span> · {summary.clarifyWithClientCount} en attente client</span>
-      ) : null}
-    </p>
-    {summary.nonSupplied?.map(item => (
-      <a key={item.id} className="text-sm text-primary underline wrap-anywhere"
-        href={buildAffaireRegisterSectionHref({ projectId, focusEntryId: item.id })}>
-        Sans {item.label} · Voir la décision
-      </a>
-    ))}
+    <span data-testid="register-open-count">
+      {plural(summary.openQuestionsCount, "point ouvert", "points ouverts")}
+      {summary.clarifyWithClientCount > 0 ? <> · {summary.clarifyWithClientCount} en attente client</> : null}
+    </span>
+  );
+}
+
+/** What the affaire goes on without, each leading to its decision. */
+export function RegisterNonSupplied({ items, projectId }: Readonly<{
+  items: NonNullable<AffaireRegisterSummary["nonSupplied"]>;
+  projectId: string;
+}>) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {items.map(item => (
+        <a key={item.id} className="text-sm text-primary underline wrap-anywhere"
+          href={buildAffaireRegisterSectionHref({ projectId, focusEntryId: item.id })}>
+          Sans {item.label} · Voir la décision
+        </a>
+      ))}
     </div>
   );
 }

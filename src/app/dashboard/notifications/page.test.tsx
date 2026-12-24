@@ -45,7 +45,7 @@ it("links a completed versionless job directly to its review", async () => {
 it("opens a failure on its own job, with a fresh activity page and the same French reason", async () => {
   const markup = await render(failure);
   expect(markup).toMatch(
-    /<a href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000005\/takeoff\?job=a1000000-0000-4000-8000-000000000006"[^>]*>Ouvrir le suivi du métré<\/a>/,
+    /<a href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000005\/takeoff\?job=a1000000-0000-4000-8000-000000000006"[^>]*aria-label="Ouvrir le suivi du métré"[^>]*>Ouvrir<\/a>/,
   );
   expect(markup).toContain("Le service d’analyse n’a pas pu terminer le métré.");
 });
@@ -57,12 +57,12 @@ it("gives a requester who can no longer read the job its reason and a link they 
   expect(markup).toContain("Le service d’analyse n’a pas pu terminer le métré.");
   expect(markup).not.toContain("Le traitement n’a pas pu terminer le métré. Consultez l’activité de l’affaire.");
   expect(markup).toMatch(
-    /<a href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000005\/takeoff\?job=a1000000-0000-4000-8000-000000000006"[^>]*>Ouvrir le suivi du métré<\/a>/,
+    /<a href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000005\/takeoff\?job=a1000000-0000-4000-8000-000000000006"[^>]*aria-label="Ouvrir le suivi du métré"[^>]*>Ouvrir<\/a>/,
   );
   // No review link the director could not open: the success leads to its shared end on the affaire.
   expect(markup).not.toContain("/review");
   expect(markup).toMatch(
-    /<a href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000002\/takeoff\?job=a1000000-0000-4000-8000-000000000003"[^>]*>Ouvrir le suivi du métré<\/a>/,
+    /<a href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000002\/takeoff\?job=a1000000-0000-4000-8000-000000000003"[^>]*aria-label="Ouvrir le suivi du métré"[^>]*>Ouvrir<\/a>/,
   );
 });
 
@@ -80,7 +80,7 @@ it("says which of the two happened when nobody took the analysis or it waited pa
 it("opens the end of a launch request on the takeoff's zone of its affaire", async () => {
   const markup = await render({ ...success, id: "a1000000-0000-4000-8000-000000000008", subject_kind: "request",
     request_id: "a1000000-0000-4000-8000-000000000009", job_id: null, job: null });
-  expect(markup).toMatch(/<a [^>]*href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000002\?view=takeoff#metre"[^>]*>Ouvrir l’état du métré<\/a>/);
+  expect(markup).toMatch(/<a [^>]*href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000002\?view=takeoff#metre"[^>]*aria-label="Ouvrir l’état du métré"[^>]*>Ouvrir<\/a>/);
 });
 
 // Lot 4, the entries: the end of a request read against the affaire's list is reviewed in the table of items, the
@@ -88,7 +88,7 @@ it("opens the end of a launch request on the takeoff's zone of its affaire", asy
 it("opens the end of a request read against the list on the table of items, the request named", async () => {
   const markup = await render({ ...success, id: "a1000000-0000-4000-8000-000000000010", subject_kind: "request",
     request_id: "a1000000-0000-4000-8000-000000000011", job_id: null, job: null, readsList: true });
-  expect(markup).toMatch(/<a [^>]*href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000002\/takeoff\?request=a1000000-0000-4000-8000-000000000011#postes-du-metre"[^>]*>Ouvrir les postes du métré<\/a>/);
+  expect(markup).toMatch(/<a [^>]*href="\/dashboard\/affaires\/a1000000-0000-4000-8000-000000000002\/takeoff\?request=a1000000-0000-4000-8000-000000000011#postes-du-metre"[^>]*aria-label="Ouvrir les postes du métré"[^>]*>Ouvrir<\/a>/);
   expect(markup).not.toContain("view=overview");
 });
 

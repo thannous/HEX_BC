@@ -173,6 +173,27 @@ describe("new purchase order", () => {
     expect(screen.queryByRole("button", { name: /Reprendre/ })).toBeNull();
   });
 
+  it("asks for what is missing in the order of the form, and leaves the blank line alone", async () => {
+    context.tenantId = ACTIVE_TENANT_ID;
+    openPage();
+    await screen.findByRole("option", { name: "Fournisseur local" });
+    const create = screen.getByRole("button", { name: "Créer le bon de commande" });
+    expect(create).toBeDisabled();
+    expect(create).toHaveAccessibleDescription("Sélectionnez un fournisseur.");
+    expect(screen.queryByText("À vérifier")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Fournisseur" }), { target: { value: "partner" } });
+    expect(create).toHaveAccessibleDescription("Choisissez une affaire ou les frais généraux.");
+    fireEvent.change(screen.getByLabelText("Rattachement"), { target: { value: "overhead" } });
+    expect(create).toHaveAccessibleDescription(/^Précisez le lieu de livraison/);
+    fireEvent.click(screen.getByText("Retrait comptoir"));
+    expect(create).toHaveAccessibleDescription("Ligne 1 : renseignez la désignation.");
+    fireEvent.change(screen.getByLabelText("Prix unitaire HT, ligne 1"), { target: { value: "2" } });
+    expect(screen.getByText("À vérifier")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Désignation, ligne 1"), { target: { value: "Coude cuivre" } });
+    fireEvent.change(screen.getByLabelText("Unité, ligne 1"), { target: { value: "u" } });
+    expect(create).toBeEnabled();
+  });
+
   it("keeps a manually entered contact when only an address is available", async () => {
     context.tenantId = ACTIVE_TENANT_ID;
     openPage();

@@ -6,7 +6,7 @@ import { TriangleAlert, ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger, PopoverTitle } from "@/components/ui/popover";
 
 import { EstimateSendBlockerActions, type SendBlockerNavigation } from "@/components/estimates/EstimateSendBlockerActions";
-import { EstimateSendBlockerLineScope, EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
+import { EstimateSendBlockerLineScope, EstimateSendBlockerLines, sendBlockerLineCount } from "@/components/estimates/EstimateSendBlockerLines";
 import { UiText } from "@/components/i18n/ui-copy";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
 import { buttonVariants } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { resolveEstimateReadinessCategoryFromGatingFlagKey } from "@/lib/estimat
 import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction, readFlagExplanation, readRegisterInstruction } from "@/lib/estimates/send-blocker-remedies";
 import { isNeverForcedSendBlocker, presentClientSendBlockerFlags, type SendBlockerLine } from "@/lib/estimates/send-blockers";
 import type { EstimateStatus } from "@/lib/estimates/status";
+import { plural } from "@/lib/text/plural";
 
 const LINK_CLASS = "inline-flex text-xs font-medium text-primary underline underline-offset-2";
 
@@ -76,11 +77,14 @@ type DisplayProps = Omit<EstimateSendBlockersProps, "flags" | "lines"> & {
   flags: readonly DisplaySendBlocker[];
   /** The page's approval card, further down, says which rule waits: the list only leads to it. */
   approvalBelow?: boolean;
+  /** With `approvalBelow`, nothing but the approval breaks the rules: no margin, no discount to look for. */
+  approvalAlone?: boolean;
 };
 
 export function EstimateSendBlockerList({
   flags,
   approvalBelow = false,
+  approvalAlone = false,
   versionId,
   versionStatus,
   projectId = null,
@@ -96,28 +100,30 @@ export function EstimateSendBlockerList({
   onPdfReady,
 }: Readonly<DisplayProps>) {
   const [open, setOpen] = useState(false);
-  const approval = approvalBelow && flags.some(flag => flag.key === "rule_violation")
-    ? <a href="#approval" className={LINK_CLASS}>Voir la validation interne</a> : null;
+  const approvalIndex = approvalBelow ? flags.findIndex(flag => flag.key === "rule_violation") : -1;
+  const approval = <a href="#approval" className={buttonVariants({ variant: "outline", size: "sm" })}>Voir l’approbation</a>;
   if (dense) {
     return (
-      <>
       <ul className="divide-y divide-border" aria-label="Points bloquant l’envoi" data-testid="estimate-finalization-blockers">
         {flags.map((flag, index) => {
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const { target } = flag;
-          const explanation = readFlagExplanation(flag);
+          const explanation = readFlagExplanation(flag, approvalAlone && index === approvalIndex);
           return (
             <li key={`${flag.key}-${index}`} data-blocker={flag.key}
               className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
               <div className="min-w-0 flex-1 basis-40">
-                <p className="text-sm font-medium text-foreground"><UiText value={flag.label} /></p>
+                <p className="text-sm font-medium text-foreground">
+                  <UiText value={flag.label} />
+                  {target?.kind === "lines" ? <span className="font-normal text-foreground-secondary"> · {plural(sendBlockerLineCount(target), "ligne")}</span> : null}
+                </p>
                 {explanation ? <p className="mt-1 text-xs text-foreground-secondary"><UiText value={explanation} /></p> : null}
               </div>
               {target?.kind === "lines" ? (
                 <EstimateSendBlockerLineScope target={target} versionId={versionId} onShowLine={onShowLine} />
               ) : category === "pdf" ? (
                 readOnly ? null : (
-                  <EstimatePdfDownloadButton versionId={versionId} versionStatus={versionStatus} className="h-9" label="Générer le PDF"
+                  <EstimatePdfDownloadButton versionId={versionId} versionStatus={versionStatus} className="h-9"
                     onBeforeGenerate={onBeforeGeneratePdf} onPrepared={onPdfPrepared} onSuccess={() => onPdfReady?.()} />
                 )
               ) : formatSendBlockerRegisterAction(flag) ? (
@@ -128,7 +134,8 @@ export function EstimateSendBlockerList({
                 ) : null
               ) : (
                 <div className="flex flex-wrap justify-end gap-2 empty:hidden">
-                  <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId}
+                  {index === approvalIndex ? approval : null}
+                  <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId} validationShown={index === approvalIndex}
                     onOpenSettings={readOnly ? undefined : onOpenSettings}
                     onOpenVersionZero={readOnly ? undefined : onOpenVersionZero} />
                 </div>
@@ -137,8 +144,6 @@ export function EstimateSendBlockerList({
           );
         })}
       </ul>
-      {approval}
-      </>
     );
   }
   const count = flags.length;
@@ -151,7 +156,7 @@ export function EstimateSendBlockerList({
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const registerAction = formatSendBlockerRegisterAction(flag);
           const instruction = readRegisterInstruction(registerAction, Boolean(projectId));
-          const explanation = readFlagExplanation(flag);
+          const explanation = readFlagExplanation(flag, approvalAlone && index === approvalIndex);
           const { target } = flag;
           return (
             <li key={`${flag.key}-${index}`} className="py-2 text-foreground">
@@ -165,7 +170,6 @@ export function EstimateSendBlockerList({
                     versionId={versionId}
                     versionStatus={versionStatus}
                     className="self-start"
-                    label="Générer le PDF"
                     onBeforeGenerate={onBeforeGeneratePdf}
                     onPrepared={onPdfPrepared}
                     onSuccess={() => onPdfReady?.()}
@@ -184,7 +188,8 @@ export function EstimateSendBlockerList({
                 <EstimateSendBlockerLines target={target} versionId={versionId} onShowLine={onShowLine && ((id) => { setOpen(false); return onShowLine(id); })} />
               ) : (
                 <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
-                  <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId}
+                  {index === approvalIndex ? approval : null}
+                  <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId} validationShown={index === approvalIndex}
                     onOpenSettings={onOpenSettings && ((section) => { setOpen(false); onOpenSettings(section); })}
                     onOpenVersionZero={onOpenVersionZero && (() => { setOpen(false); onOpenVersionZero(); })} />
                 </div>
@@ -193,7 +198,6 @@ export function EstimateSendBlockerList({
           );
         })}
       </ul>
-      {approval}
       {showForceNote ? <p className="text-xs">{forceNote(flags)}</p> : null}
     </>
   );

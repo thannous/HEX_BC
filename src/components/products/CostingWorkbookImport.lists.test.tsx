@@ -134,6 +134,7 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
     // No family in the file, and none invented. No material either: each draft says it is needed before validation.
     expect(within(table).getAllByText("sans famille")).toHaveLength(3);
     expect(within(table).getAllByText("matière à compléter")).toHaveLength(3);
+    await user.click(screen.getByRole("button", { name: /^À examiner/ }));
     expect(screen.getByRole("button", { name: "Matière à compléter avant validation 3" })).toBeVisible();
     expect(screen.queryByText(/divers/i)).not.toBeInTheDocument();
     // The headers read at load are the file's doing: no journal of corrections, nothing to lose by leaving.

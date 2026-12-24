@@ -105,7 +105,7 @@ async function prepare(ui: OfferUi, caseId: string) {
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=submission`);
     // React must handle the page before the press: on the server HTML it only focuses the button (EIR, run 43090527305).
     await waitForHydration(ui.browser);
-    await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).click();
+    await ui.screen.getByRole("button", "Générer le PDF", { exact: true }).click();
     const layout = ui.screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
     await expect(layout).toBeVisible();
     const endpoint = new URL(`/api/estimates/${ids.versionId}/pdf?force=1`, ui.app.baseUrl!).href;
@@ -164,7 +164,7 @@ async function send(ui: OfferUi, caseId: string, versionId: string, resend = fal
   });
   const open = ui.screen.getByRole("button", resend ? "Renvoyer par e-mail" : "Envoyer par e-mail", { exact: true });
   await open.click();
-  const modal = ui.screen.getByRole("dialog", "Envoyer le devis par e-mail", { exact: true });
+  const modal = ui.screen.getByRole("dialog", resend ? "Renvoyer le devis par e-mail" : "Envoyer le devis par e-mail", { exact: true });
   await expect(modal).toBeVisible();
   await modal.getByRole("button", "Annuler", { exact: true }).click();
   expect(sendPosts).toBe(0);

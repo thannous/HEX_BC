@@ -8,6 +8,7 @@ import {
   createPlanSetAction,
   deletePlanSetAction,
 } from "@/app/dashboard/affaires/[projectId]/plans/_actions/plan-sets";
+import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { EmptyState } from "@/components/layout/empty-state";
 import { formatFileSize } from "@/components/takeoff/PlanFileCard";
 import { PlanInventory } from "./PlanInventory";
@@ -31,6 +32,7 @@ import "./plan-center.css";
 
 type ProjectPlanCenterProps = {
   projectId: string;
+  projectName: string;
   initialPlanSets?: PlanSetListItem[];
   /** The affaire already has an analysis: the plans lead to the métrés rather than to a new one. */
   hasTakeoffAnalysis?: boolean;
@@ -77,7 +79,7 @@ function PlanCenterSkeleton({ slow }: Readonly<{ slow: boolean }>) {
   );
 }
 
-export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalysis = false }: ProjectPlanCenterProps) {
+export function ProjectPlanCenter({ projectId, projectName, initialPlanSets, hasTakeoffAnalysis = false }: ProjectPlanCenterProps) {
   const swrKey = `plan-sets-project:${projectId}`;
 
   const {
@@ -155,10 +157,16 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
   // The métré starts from the first set that holds plans; the other sets keep their own link.
   const readySet = loaded?.find((set) => set.file_count > 0);
   // As on the hub, a first analysis is launched once; afterwards the métrés page leads.
-  const leadsToTakeoff = Boolean(readySet) && hasTakeoffAnalysis;
+  const leadsToTakeoff = hasTakeoffAnalysis;
 
   return (
     <>
+      <AffairePageHead projectId={projectId} projectName={projectName} title="Plans" actions={readySet ? (
+        <Link href={leadsToTakeoff ? takeoffHref : launchHref(readySet.id)} className={buttonVariants({ variant: "primary" })}>
+          {leadsToTakeoff ? "Ouvrir les métrés" : "Préparer le métré"}
+        </Link>
+      ) : undefined} />
+
       {unsynchronizedProjectId && <PlanDossierSyncNotice projectId={unsynchronizedProjectId} onSynchronized={() => { setUnsynchronizedProjectId(null); void mutate(); }} />}
 
       <RegisterCard
@@ -173,11 +181,6 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
                 </Link>
               ) : null}
               <Button variant="outline" size="sm" onClick={openCreateModal}>Créer un jeu de plans</Button>
-              {readySet ? leadsToTakeoff ? (
-                <Link href={takeoffHref} className={buttonVariants({ variant: "primary", size: "sm" })}>Ouvrir les métrés</Link>
-              ) : (
-                <Link href={launchHref(readySet.id)} className={buttonVariants({ variant: "primary", size: "sm" })}>Préparer le métré</Link>
-              ) : null}
             </div>
           ) : undefined
         }

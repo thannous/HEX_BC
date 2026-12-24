@@ -5,12 +5,12 @@ import { CatalogueStart } from "@/components/catalogue/CatalogueStart";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
-import { PlusIcon, RefreshCwIcon, XIcon } from "lucide-react";
+import { PlusIcon, XIcon } from "lucide-react";
 
 import { fetchApi } from "@/components/catalogue/api";
 import { nextSortDirection } from "@/components/data-table/SortableHeader";
-import { TableDensityControl } from "@/components/data-table/TableDensityControl";
 import { useTableDensity } from "@/components/data-table/table-density";
+import { TableViewMenu } from "@/components/data-table/TableViewMenu";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -28,10 +28,9 @@ import type {
 } from "@/components/TableFilterBar";
 import { ProductCatalogueMenu } from "@/components/products/ProductCatalogueMenu";
 import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-urls";
-import { ProductColumnsMenu } from "@/components/products/ProductColumnsMenu";
-import { PRODUCTS_TABLE_ID } from "@/components/products/product-columns";
+import { PRODUCT_COLUMNS, PRODUCTS_TABLE_ID } from "@/components/products/product-columns";
 import { ProductsPagination } from "@/components/products/ProductsPagination";
-import { ProductsQuickFilters } from "@/components/products/ProductsQuickFilters";
+import { isQuickFilterShown, ProductsQuickFilters } from "@/components/products/ProductsQuickFilters";
 import { ProductsTable } from "@/components/products/ProductsTable";
 import type { ProductCatalogueCounters, ProductView } from "@/components/products/product-view";
 import { useProductColumns } from "@/components/products/useProductColumns";
@@ -83,7 +82,7 @@ const AssemblyEditorDialog = dynamic(
   () => import("@/components/estimates/AssemblyEditorDialog").then((module) => module.AssemblyEditorDialog),
   { ssr: false }
 );
-// Shown once the member's latest template import is read: loaded then, out of the page's bundle.
+// Shown on the way back from a template import only: loaded then, out of the page's bundle.
 const TemplateImportBanner = dynamic(
   () => import("@/components/products/TemplateImportBanner").then((module) => module.TemplateImportBanner),
   { ssr: false }
@@ -215,6 +214,8 @@ export default function ProductsPage() {
   const [referenceProduct, setReferenceProduct] = useState<ProductRecord | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isTemplateImportOpen, setIsTemplateImportOpen] = useState(false);
+  /** The import that just ended here: the page says what it brought, until dismissed, undone or left. */
+  const [endedImportId, setEndedImportId] = useState<string | null>(null);
   const [isSupplyTypesOpen, setIsSupplyTypesOpen] = useState(false);
   const [isImportHistoryOpen, setIsImportHistoryOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -443,53 +444,58 @@ export default function ProductsPage() {
   const globalTotal =
     (data?.counters.withReferencePrice ?? 0) + (data?.counters.withoutReferencePrice ?? 0);
 
-  const productFilters = useMemo<FilterConfig[]>(
-    () => [
-      {
-        type: "multi-select",
-        key: "supply_type",
-        label: "Famille",
-        placeholder: "Toutes les familles",
-        options: (data?.supplyTypes ?? []).map((supplyType) => ({ value: supplyType.id, label: supplyType.name })),
-      },
-      {
-        type: "multi-select",
-        key: "material",
-        label: "Matière",
-        placeholder: "Toutes les matières",
-        options: toOptions(data?.facets.materials ?? []),
-      },
-      {
-        type: "multi-select",
-        key: "unit",
-        label: "Unité",
-        placeholder: "Toutes les unités",
-        options: toOptions(data?.facets.units ?? []),
-      },
-      {
-        type: "multi-select",
-        key: "reference_price",
-        label: "Prix",
-        placeholder: "Tous les prix",
-        options: REFERENCE_PRICE_OPTIONS,
-      },
-      {
-        type: "multi-select",
-        key: "status",
-        label: "Statut",
-        placeholder: "Tous les statuts",
-        options: STATUS_OPTIONS,
-      },
-      {
-        type: "multi-select",
-        key: "catalogue_status",
-        label: "Validation",
-        placeholder: "Brouillons et validés",
-        options: CATALOGUE_STATUS_OPTIONS,
-      },
-    ],
-    [data?.facets.materials, data?.facets.units, data?.supplyTypes],
-  );
+  // The daily filters on the row; the others in « Filtres », shown on the row once applied.
+  const productFilters: FilterConfig[] = [
+    {
+      type: "multi-select",
+      key: "supply_type",
+      label: "Famille",
+      placeholder: "Toutes les familles",
+      options: (data?.supplyTypes ?? []).map((supplyType) => ({ value: supplyType.id, label: supplyType.name })),
+    },
+    {
+      type: "multi-select",
+      key: "material",
+      label: "Matière",
+      placeholder: "Toutes les matières",
+      options: toOptions(data?.facets.materials ?? []),
+    },
+    {
+      type: "multi-select",
+      key: "unit",
+      secondary: true,
+      label: "Unité",
+      placeholder: "Toutes les unités",
+      options: toOptions(data?.facets.units ?? []),
+    },
+    {
+      type: "multi-select",
+      key: "reference_price",
+      secondary: true,
+      shownElsewhere: isQuickFilterShown("reference_price", referencePriceFilters),
+      label: "Prix",
+      placeholder: "Tous les prix",
+      options: REFERENCE_PRICE_OPTIONS,
+    },
+    {
+      type: "multi-select",
+      key: "status",
+      secondary: true,
+      shownElsewhere: isQuickFilterShown("status", statusFilters),
+      label: "Statut",
+      placeholder: "Tous les statuts",
+      options: STATUS_OPTIONS,
+    },
+    {
+      type: "multi-select",
+      key: "catalogue_status",
+      secondary: true,
+      shownElsewhere: isQuickFilterShown("catalogue_status", catalogueStatusFilters),
+      label: "Validation",
+      placeholder: "Brouillons et validés",
+      options: CATALOGUE_STATUS_OPTIONS,
+    },
+  ];
 
   const stats = data?.counters ?? EMPTY_COUNTERS;
   const filterState: FilterState = {
@@ -672,21 +678,9 @@ export default function ProductsPage() {
         {isOpeningProduct ? (
           <LoadingState label="Ouverture de la fiche article…" className="justify-start py-0" />
         ) : null}
-        {latestTemplateImport ? (
-          <TemplateImportBanner
-            latest={latestTemplateImport}
-            onScreen={importBatchFilter === latestTemplateImport.id}
-            onUndone={async (summary) => {
-              setFormError(null);
-              setSuccessMessage(summary);
-              if (importBatchFilter === latestTemplateImport.id) updateUrl({ import_batch: null });
-              await Promise.all([mutate(), mutateLatestImport()]);
-            }}
-            onUndoFailed={(message) => {
-              setSuccessMessage(null);
-              setFormError(message);
-            }}
-          />
+        {/* Not over the articles of an import: the list then names it itself. */}
+        {latestTemplateImport && latestTemplateImport.id === endedImportId && !importBatchFilter ? (
+          <TemplateImportBanner latest={latestTemplateImport} onClose={() => setEndedImportId(null)} />
         ) : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
         {!isFormOpen && !kitEditor && formError ? <Alert variant="danger">{formError}</Alert> : null}
@@ -755,23 +749,11 @@ export default function ProductsPage() {
           }}
           onToggle={(filter, active) => updateUrl({ [filter.key]: active ? null : [filter.value] })}
           trailing={
-            <>
-              <TableDensityControl value={density} onChange={setDensity} />
-              <ProductColumnsMenu columns={productColumns} />
-              <IconButton
-                variant="outline"
-                size="icon"
-                label={isValidating ? "Actualisation en cours" : "Actualiser les produits"}
-                disabled={isValidating}
-                onClick={() => void mutate()}
-                icon={
-                  <RefreshCwIcon
-                    aria-hidden="true"
-                    className={cn(isValidating && "animate-spin motion-reduce:animate-none")}
-                  />
-                }
-              />
-            </>
+            <TableViewMenu
+              refresh={{ label: "Actualiser les produits", pending: isValidating, onRefresh: () => void mutate() }}
+              density={{ value: density, onChange: setDensity }}
+              columns={{ definitions: PRODUCT_COLUMNS, state: productColumns }}
+            />
           }
         />
 
@@ -980,9 +962,10 @@ export default function ProductsPage() {
         <ProductPriceTemplateImport
           open={isTemplateImportOpen}
           onClose={() => setIsTemplateImportOpen(false)}
-          onImported={async () => {
+          onImported={async ({ batch_id }) => {
             // The banner says what the import brought, and leads to its articles.
             setSuccessMessage(null);
+            setEndedImportId(batch_id);
             await Promise.all([mutate(), mutateLatestImport()]);
           }}
         />

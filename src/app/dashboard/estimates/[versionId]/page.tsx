@@ -196,6 +196,8 @@ function EstimateDeliveryPanel({
   const approvalBelow = Boolean(approvalSummary?.reasons.some((reason) =>
     reason.message && (reason.approvalStatus === "missing" || reason.approvalStatus === "rejected" || reason.approvalStatus === "pending")
   ));
+  // Another blocking rule (margin, discount, coverage) is listed among what stops the submission.
+  const approvalAlone = approvalBelow && !approvalSummary?.submissionReadiness.blockers.some(({ id }) => /^(rule|signal):/.test(id));
   const hasActions = canEditVersion && (version.status !== "archived" || Boolean(emailDispatch.problem));
   if (!hasActions && !emailDispatch.lastSend) return null;
 
@@ -204,6 +206,7 @@ function EstimateDeliveryPanel({
       {hasActions ? (
         <EstimateStatusActions
           approvalBelow={approvalBelow}
+          approvalAlone={approvalAlone}
           preliminary={preliminaryOffer(version.exclusions).preliminary}
           initialBlockers={initialBlockers}
           versionId={version.id}
@@ -378,15 +381,15 @@ async function renderEstimateV3Detail(input: {
             ) : null}
           </EstimateApprovalSection>
         </div>
-        <div className={reading.lines}>
-          <EstimateV3DraftSummary items={items} currency={currency} />
-        </div>
         <div className={reading.sidebar}>
           {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
           <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
           {input.approvalJournal ? (
             <EstimateApprovalDecisionJournalCard versionId={versionId} initialJournal={input.approvalJournal} />
           ) : null}
+        </div>
+        <div className={reading.lines}>
+          <EstimateV3DraftSummary items={items} currency={currency} />
         </div>
       </div></div>
     </div>
@@ -566,6 +569,20 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
             ) : null}
           </EstimateApprovalSection>
         </div>
+        <div className={reading.sidebar}>
+          <EstimateTimeline
+            currentVersionId={versionId}
+            versions={versionTimeline.items}
+            pagination={versionTimeline.pagination}
+            inVersionCurrency
+          />
+          {approvalJournal ? (
+            <EstimateApprovalDecisionJournalCard
+              versionId={versionId}
+              initialJournal={approvalJournal}
+            />
+          ) : null}
+        </div>
         <div className={reading.lines}>
           <EstimateDocument
             company={await estimatePreviewCompany({ supabase, tenantId: version.tenant_id, versionId, status: version.status, seal_hash: version.seal_hash })}
@@ -596,20 +613,6 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
             roundingAdjustmentCents={roundingAdjustmentCents}
             items={items}
           />
-        </div>
-        <div className={reading.sidebar}>
-          <EstimateTimeline
-            currentVersionId={versionId}
-            versions={versionTimeline.items}
-            pagination={versionTimeline.pagination}
-            inVersionCurrency
-          />
-          {approvalJournal ? (
-            <EstimateApprovalDecisionJournalCard
-              versionId={versionId}
-              initialJournal={approvalJournal}
-            />
-          ) : null}
         </div>
       </div></div>
       <VariantComparisonTable

@@ -89,7 +89,8 @@ export function DashboardAffaires({ data, query, preparation = {} }: Readonly<{
                       {folded ? <div data-unfold-below="48" className="truncate text-xs text-muted-foreground">{folded}</div> : null}
                     </th>
                     <td data-fold-below="48" className="max-w-48">{item.projectClient ? <OneLine>{item.projectClient}</OneLine> : <NotFilled />}</td>
-                    <td><EstimateStatusBadge status={item.currentStatus ?? "draft"} size="sm" /></td>
+                    <td>{item.currentStatus ? <EstimateStatusBadge status={item.currentStatus} size="sm" />
+                      : <span className="text-muted-foreground">Aucun chiffrage</span>}</td>
                     <td data-fold-below="48" className="typo-data">{!info ? "Indisponible" : deadline ?? <NotFilled label="Non fixée" />}</td>
                     <td data-fold-below="36" className="typo-data"><time dateTime={item.currentUpdatedAt}>{formatDay(item.currentUpdatedAt)}</time></td>
                   </tr>

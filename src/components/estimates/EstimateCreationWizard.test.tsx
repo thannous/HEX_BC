@@ -149,6 +149,19 @@ describe("EstimateCreationWizard", () => {
     expect((taxInput as HTMLInputElement).value).toBe("5.5");
   });
 
+  it("recalls the sale coefficients just entered before creating", async () => {
+    const { user } = setup();
+    await user.type(screen.getByLabelText(/Nom du projet/), "Étude");
+    await user.click(screen.getByRole("button", { name: /Suivant/ }));
+    const coefficient = screen.getByLabelText("Coefficient de vente FO");
+    await user.clear(coefficient);
+    await user.type(coefficient, "1,45");
+    await user.click(screen.getByRole("button", { name: /Suivant/ }));
+    const recap = within(screen.getByRole("region", { name: "Récapitulatif" }));
+    expect(recap.getByText(/FO 1,45 · MO 1,2/)).toBeVisible();
+    expect(recap.queryByText("Marge")).toBeNull();
+  });
+
   it("goes back to a step already done from the trail, and no further than the work", async () => {
     const { user } = setup();
     const trail = () => screen.getByRole("list", { name: "Étapes de création" });

@@ -87,7 +87,9 @@ armyTest("PU01 the offer form declares a bar of 3 m rounded up to whole bars", o
   const offerList = screen.getByRole("region", "Prix fournisseurs", { exact: true });
   await expect(offerList.getByText(products.p4.designation, { exact: true })).toBeVisible({ timeout: 30_000 });
   // The comfortable rows show the purchase unit conversion under the price (the compact rows keep it in its title).
-  await screen.getByRole("radio", "Confortable", { exact: true }).click();
+  await screen.getByRole("button", "Affichage", { exact: true }).click();
+  await screen.getByRole("menuitemradio", "Confortable", { exact: true }).click();
+  await browser.keyboard.press("Escape");
   await offerList.getByRole("button", /^Actions pour le tarif /).first().tap();
   await screen.getByRole("menuitem", "Modifier le tarif", { exact: true }).click();
   await screen.getByLabel("Unité du devis", { exact: true }).selectOption({ value: "ml" });

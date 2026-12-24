@@ -82,7 +82,6 @@ export function affaireNavigationRoute(pathname: string, search: URLSearchParams
     case "devis-accepte":
       return page("dossier");
     case "plans":
-      return page(pathname.endsWith("/comparer") ? "dossier" : "takeoff");
     case "takeoff":
       return page("takeoff");
     case "prices":

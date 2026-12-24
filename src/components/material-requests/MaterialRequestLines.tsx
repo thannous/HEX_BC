@@ -257,6 +257,11 @@ export function MaterialRequestLines({
         .map((line) => line.id),
     [alertsByLine, drafts, lineChanges],
   );
+  // An article proposed with something to check is not linked by the validation: the gesture says it leaves it so.
+  const articlesToCheck = clearIds.filter((id) => {
+    const proposals = editor.proposalsOf(id);
+    return !editor.linesById.get(id)?.product_id && proposals.status === "ready" && (proposals.candidates[0]?.warnings.length ?? 0) > 0;
+  }).length;
   const heldLines = drafts.filter((line) => (alertsByLine.get(line.id) ?? []).some((alert) => alert.blocking));
   const attentionLine = heldLines[0] ?? (clearIds.length === 0
     ? drafts.find((line) => (alertsByLine.get(line.id) ?? []).length > 0)
@@ -476,7 +481,9 @@ export function MaterialRequestLines({
               onClick={() => void validate(clearIds)}
             >
               <CheckCheck aria-hidden="true" />
-              Valider les lignes sans alerte ({clearIds.length})
+              {articlesToCheck > 0
+                ? `Valider les lignes (${clearIds.length}) · ${plural(articlesToCheck, "article à vérifier", "articles à vérifier")}`
+                : `Valider les lignes sans alerte (${clearIds.length})`}
             </Button>
           ) : null}
         </div>

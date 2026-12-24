@@ -27,6 +27,22 @@ it("regroupe le total seulement quand la même version est à la fois courante e
   expect(screen.getAllByText(/50,00\s*€/)).toHaveLength(2);
 });
 
+it("gives an estimate without a line a dash, never a total of 0,00 €", () => {
+  const summary: AffaireHubSummaryResult = {
+    project: { id: "affaire", name: "Annexe fictive", reference: null, clientName: null },
+    currentVersion: { id: "version-1", projectId: "affaire", versionNumber: 1, status: "draft", totalHtCents: 0,
+      marginMultiplier: null, marginPercent: null, updatedAt: "2026-12-01T10:00:00Z" },
+    acceptedVersion: null, versionsCount: 1, lineCount: 0, affaireHasLines: false,
+  };
+  const view = render(<FinancialSummaryCard summary={summary} canEditMargin={false} />);
+  expect(screen.getByText("Aucune ligne chiffrée")).toBeVisible();
+  expect(screen.queryByText(/0,00/)).toBeNull();
+  // Lines that add up to nothing are a total.
+  view.rerender(<FinancialSummaryCard summary={{ ...summary, lineCount: 2 }} canEditMargin={false} />);
+  expect(screen.getByText(/0,00\s*€/)).toBeVisible();
+  expect(screen.queryByText("Aucune ligne chiffrée")).toBeNull();
+});
+
 it("shows no margin while purchase prices are missing, and says how many", () => {
   const current = {
     id: "version-1", projectId: "affaire", versionNumber: 1, status: "draft" as const, totalHtCents: 5000,

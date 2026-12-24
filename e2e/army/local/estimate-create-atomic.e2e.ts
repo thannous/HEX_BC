@@ -144,8 +144,7 @@ async function assertExports(ui: Ui, versionId: string, lines: ArmyItem[], secti
   const allFiles = async () => (await readdir(root, { recursive: true })).map((entry) => path.resolve(root, entry));
   for (const mode of ["standard", "dpgf"] as const) {
     const previous = new Set(await allFiles());
-    if (mode === "standard") await ui.screen.getByRole("button", "Exporter", { exact: true }).tap();
-    else await ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+    await ui.screen.getByRole("button", "Exporter", { exact: true }).tap();
     const download = await ui.browser.waitForDownload(() => mode === "standard"
       ? ui.screen.getByRole("button", "Excel (.xlsx)", { exact: true }).tap()
       : ui.screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 });

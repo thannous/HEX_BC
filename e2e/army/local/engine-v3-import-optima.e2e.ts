@@ -386,7 +386,7 @@ async function expectLargeDownloads(ui: Ui, army: ArmyState, projectId: string, 
 
   await ui.app.open(`/dashboard/affaires/${projectId}?view=overview`);
   // The server HTML shows the journey before React handles it, and its panel (a lazy chunk) hydrates after the
-  // rest of the hub: a press on « Préparer le PDF » is lost until then.
+  // rest of the hub: a press on « Générer le PDF » is lost until then.
   await waitForHydration(ui.browser);
   // Pricing checks keep the draft at Chiffrage. Remise still offers the draft PDF.
   const steps = ui.screen.getByRole("region", "Du plan au prix", { exact: true });
@@ -396,7 +396,7 @@ async function expectLargeDownloads(ui: Ui, army: ArmyState, projectId: string, 
   const navigation = ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
   await navigation.getByRole("link", "Remise", { exact: true }).tap();
   const submission = ui.screen.getByRole("region", "Remise et commandes", { exact: true });
-  await submission.getByRole("button", "Préparer le PDF", { exact: true }).tap();
+  await submission.getByRole("button", "Générer le PDF", { exact: true }).tap();
   const generate = ui.screen.getByRole("button", "Générer et télécharger", { exact: true });
   await expect(generate).toBeEnabled({ timeout: 30_000 });
   const pdfDownload = await ui.browser.waitForDownload(() => generate.tap());

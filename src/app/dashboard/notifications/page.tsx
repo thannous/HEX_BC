@@ -1,12 +1,13 @@
 import {
-  CircleCheckIcon, CircleSlashIcon, CircleXIcon, MailWarningIcon, TriangleAlertIcon,
+  CheckIcon, CircleCheckIcon, CircleSlashIcon, CircleXIcon, MailWarningIcon, TriangleAlertIcon,
 } from "lucide-react";
 
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Alert } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { RegisterCard } from "@/components/ui/register-card";
 import { ASSEMBLIES_AWAITING_REVIEW_HREF, assemblyReviewWords } from "@/lib/estimates/assembly-review";
 import { countAssembliesAwaitingReview } from "@/lib/estimates/assembly-review-server";
@@ -112,12 +113,13 @@ export default async function NotificationsPage({
                   {!notice.read_at && (
                     <form action={markTakeoffCompletionRead}>
                       <input type="hidden" name="notificationId" value={notice.id} />
-                      <Button variant="ghost" size="sm" type="submit">Marquer comme lue</Button>
+                      <IconButton type="submit" size="icon" label="Marquer comme lue" icon={<CheckIcon aria-hidden="true" />} />
                     </form>
                   )}
-                  <NoticeLink href={reviewHref ?? activityHref ?? zoneHref ?? projectHref} className={linkClassName}>
-                    {reviewHref ? "Ouvrir la revue" : activityHref ? "Ouvrir le suivi du métré"
-                      : zoneHref ? notice.readsList ? "Ouvrir les postes du métré" : "Ouvrir l’état du métré" : "Ouvrir l’affaire"}
+                  <NoticeLink href={reviewHref ?? activityHref ?? zoneHref ?? projectHref} className={linkClassName}
+                    aria-label={reviewHref ? "Ouvrir la revue" : activityHref ? "Ouvrir le suivi du métré"
+                      : zoneHref ? notice.readsList ? "Ouvrir les postes du métré" : "Ouvrir l’état du métré" : "Ouvrir l’affaire"}>
+                    Ouvrir
                   </NoticeLink>
                 </div>
               </li>

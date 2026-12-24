@@ -40,6 +40,8 @@ type EstimateStatusActionsProps = {
   initialBlockers?: InitialDeliveryBlockers;
   /** The approval card stands under this one and says which rule waits. */
   approvalBelow?: boolean;
+  /** No other rule holds the send. */
+  approvalAlone?: boolean;
   versionId: string;
   currentStatus: EstimateStatus;
   /** updated_at réel de la version, utilisé comme jeton de concurrence (If-Match). */
@@ -71,6 +73,7 @@ export function EstimateStatusActions({
   preliminary = false,
   initialBlockers,
   approvalBelow = false,
+  approvalAlone = false,
   versionId,
   currentStatus,
   updatedAt,
@@ -373,6 +376,7 @@ export function EstimateStatusActions({
               dense
               flags={sendBlockers}
               approvalBelow={approvalBelow}
+              approvalAlone={approvalAlone}
               versionId={versionId}
               versionStatus={currentStatus}
               projectId={projectId}

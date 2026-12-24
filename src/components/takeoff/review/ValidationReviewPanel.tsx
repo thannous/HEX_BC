@@ -280,6 +280,7 @@ export function ValidationReviewPanel({
     ? (pendingItems.length ? "Ouvrez « Suivi des analyses » pour reprendre les contrôles." : "Validez les quantités corrigées dans la revue.")
     : isApplyReady ? null
     : readiness?.message ?? (summary.total === 0 && awaiting.length === 0 ? TAKEOFF_NO_INCLUDED_LINE_MESSAGE : null);
+  const toSettle = summary.unverified + awaiting.length + pendingItems.length;
   const nothingFlagged = summary.total > 0 && flaggedItems.length === 0;
 
   if (items.length === 0) {
@@ -336,7 +337,8 @@ export function ValidationReviewPanel({
           <section className="review-card" data-flush aria-labelledby="validation-control-heading">
             <div className="review-card-heading">
               <h2 id="validation-control-heading">En attente de contrôle</h2>
-              <span className="typo-meta">{plural(pendingItems.length, "ouvrage")}</span>
+              {/* Alone to settle, the summary beside already counts them. */}
+              {pendingItems.length < toSettle ? <span className="typo-meta">{plural(pendingItems.length, "ouvrage")}</span> : null}
             </div>
             <p className="review-note">Hors du chiffrage tant qu’ils ne sont pas vérifiés.</p>
             <ValidationItemsTable label="En attente de contrôle" rows={pendingItems.map(item => ({ item, issues: [] }))}
@@ -347,7 +349,7 @@ export function ValidationReviewPanel({
           <section className="review-card" data-flush aria-labelledby="validation-waiting-heading">
             <div className="review-card-heading">
               <h2 id="validation-waiting-heading">Ouvrages à confirmer</h2>
-              <span className="typo-meta">{plural(awaiting.length, "ouvrage")}</span>
+              {awaiting.length < toSettle ? <span className="typo-meta">{plural(awaiting.length, "ouvrage")}</span> : null}
             </div>
             <ValidationItemsTable label="Ouvrages à confirmer" rows={awaiting.map(item => ({ item, issues: [] }))} {...handlers} />
           </section>
@@ -368,7 +370,7 @@ export function ValidationReviewPanel({
           <div className="review-card-heading">
             <h2 id="validation-summary-heading">Résumé de validation</h2>
           </div>
-          <KeyFigure label="À traiter" value={summary.unverified + awaiting.length + pendingItems.length}
+          <KeyFigure label="À traiter" value={toSettle}
             unit={`sur ${plural(items.length, "ligne")}`} />
           {summary.total > 0 ? <StackedBar label="Lignes incluses par état" segments={[
             { value: summary.cleanCount, tone: "success", label: "Conformes" },

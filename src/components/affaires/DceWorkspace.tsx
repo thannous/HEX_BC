@@ -29,7 +29,7 @@ export type DceNavigation = {
   view: "overview" | "dossier";
   navigate: (view: "overview" | "dossier") => void;
 };
-export type DceInput = { open: () => void; drop: (data: DataTransfer) => void };
+export type DceInput = { open: () => void; drop: (data: DataTransfer) => void; openReferences: () => void };
 type Props = DceNavigation & {
   inputRef?: Ref<DceInput>;
   integrated?: boolean;
@@ -38,6 +38,10 @@ type Props = DceNavigation & {
   projectId: string;
   projectName?: string;
   onReload: () => Promise<unknown>;
+  /** The desk of the pieces below offers the deposit and the references: this one only shows what they open. */
+  quiet?: boolean;
+  /** The draft whose references the desk may offer, null when it may not. */
+  onReferences?: (version: number | null) => void;
 };
 type Progress = { label: string; value: number; total: number };
 
@@ -71,7 +75,7 @@ export function DceWorkspace(props: Props) {
   return <ScopedWorkspace key={tracker.scope + "/" + props.projectId} {...props} tracker={tracker} />;
 }
 
-function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier de l’affaire", onReload, view, navigate, inputRef, integrated, emptyStep, deferPreview }: Props & { tracker: ReturnType<typeof useDceTracker> }) {
+function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier de l’affaire", onReload, view, navigate, inputRef, integrated, emptyStep, deferPreview, quiet = false, onReferences }: Props & { tracker: ReturnType<typeof useDceTracker> }) {
   const phase = useSyncExternalStore(tracker.subscribe, () => tracker.get(projectId)?.state, () => undefined);
   const generation = useSyncExternalStore(tracker.subscribe, () => tracker.version(projectId), () => 0);
   const refreshing = phase === "running";
@@ -90,6 +94,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
     zip = useRef<HTMLInputElement>(null);
   const running = useRef(false);
   const preview = useRef<AbortController | null>(null);
+  const basis = useRef<{ open: () => void }>(null);
   const report = (label: string, value: number, total: number) => setProgress({ label, value, total });
 
   function refresh() {
@@ -276,14 +281,20 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
       requestAnimationFrame(() => document.getElementById("dce-workspace")?.scrollIntoView?.({ block: "nearest" }));
     },
     drop: acceptDrop,
+    openReferences: () => basis.current?.open(),
   }));
+  const offersReferences = Boolean(version) && view === "dossier" && !deferPreview && !current && !ids.length && !checking && !progress && !error;
+  const deskReferences = quiet && offersReferences ? version!.number : null;
+  useEffect(() => { onReferences?.(deskReferences); }, [deskReferences, onReferences]);
   // Keep the streamed first step through hydration. Only the inventory read waits for the URL.
   if (deferPreview) return emptyStep;
   // Originals can already be in triage while the working dossier is still empty.
   const supplement = integrated && view === "dossier" && Boolean(current || ids.length);
   const initial = !supplement && !progress ? emptyStep : null;
-  const standalone = version && view === "dossier" && !current && !ids.length && !checking && !progress && !error &&
-    <DceBasis key={version.id} project={projectId} version={version} onBusy={setSaving} />;
+  const standalone = version && offersReferences &&
+    <DceBasis key={version.id} project={projectId} version={version} onBusy={setSaving} openRef={quiet ? basis : undefined} />;
+  // Nothing deposited, nothing under way: the desk below holds both actions.
+  const idle = quiet && !current && !ids.length && !expanded && !error;
   if (integrated && !current && !supplement && !expanded && !error && !progress && !notice && !phase && (!checking || initial)) {
     return standalone ? <>{initial}{standalone}</> : initial;
   }
@@ -300,7 +311,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
       }}
     >
       <RefreshStatus tracker={tracker} project={projectId} />
-      {checking && view === "dossier" && !refreshing && !progress && (
+      {checking && view === "dossier" && !refreshing && !progress && !idle && (
         <p role="status" className="mb-4 flex items-center gap-2 text-muted-foreground">
           <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />
           {current ? "Mise à jour des résultats…" : "Chargement du dossier de travail…"}
@@ -336,7 +347,8 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
         />
       )}
       {/* The overview offers the current gesture only, and keeps this row while the deposit is open or has failed. */}
-      {(view === "dossier" || (!current && (expanded || !!error))) && (
+      {quiet && standalone}
+      {!idle && (view === "dossier" || (!current && (expanded || !!error))) && (
         <div className="flex flex-wrap items-center gap-2" {...(supplement && !progress ? sources.dropTarget : {})}>
           {supplement && <>
             <Button type="button" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal" disabled={!!progress} onClick={sources.openFilePicker}>
@@ -353,7 +365,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
           <span className="text-xs text-muted-foreground">
             {supplement && sources.dragActive ? "Relâchez pour importer les pièces" : "ou glissez-les ici"}
           </span>
-          {standalone && <div className="ml-auto">{standalone}</div>}
+          {!quiet && standalone && <div className="ml-auto">{standalone}</div>}
         </div>
       )}
       {expanded && (!current || view === "dossier") && (

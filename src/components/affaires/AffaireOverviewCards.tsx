@@ -204,20 +204,31 @@ export function OverviewPointsCard({ items, unavailable, footer }: {
   );
 }
 
-/** « Pièces »: the dossier's first pieces as a register table, each opening in the documents' drawer. */
-export function OverviewPiecesCard({ projectId, documents, onSelectSection, onImport }: {
+/** The import the estimate's lines come from: its file by name, and when it was imported. */
+export type OverviewImportedDpgf = { filename: string; importedAt: string };
+
+/**
+ * « Pièces »: the dossier's first pieces as a register table, each opening in the documents' drawer. The DPGF the
+ * estimate's lines already come from is not offered again: « Chiffrage » keeps its import.
+ */
+export function OverviewPiecesCard({ projectId, documents, onSelectSection, onImport, importedDpgf = null }: {
+  importedDpgf?: OverviewImportedDpgf | null;
   onImport?: (id: string) => void;
   projectId: string;
   documents: AffaireIntakeWorkspace["documents"] | null;
   onSelectSection?: (section: AffaireWorkbenchSection) => void;
 }) {
   const kept = keptDocuments(documents);
+  // Known by its name alone: a second piece of that name, or one classed since the import, may be a newer DPGF.
+  const sameName = kept.filter((document) => document.fileName === importedDpgf?.filename);
+  const importedId = importedDpgf && sameName.length === 1 &&
+    !(Date.parse(sameName[0].classificationUpdatedAt ?? "") > Date.parse(importedDpgf.importedAt)) ? sameName[0].documentId : null;
   const pieces = kept.map((document) => {
     const identity = document.extractedMetadata.planRevisionProof?.identity ?? null;
     return {
       document, type: dossierLabels[savedCategory(document)], state: dossierDocumentState(document),
       reference: identity?.number ?? null, index: identity?.revision ?? null,
-      importable: Boolean(onImport) && document.driveSource?.connectionAvailable !== false && document.detectedCategory === "dpgf"
+      importable: Boolean(onImport) && document.documentId !== importedId && document.driveSource?.connectionAvailable !== false && document.detectedCategory === "dpgf"
         && document.uploadStatus === "uploaded" && document.classificationStatus === "classified",
     };
   });
@@ -262,7 +273,7 @@ export function OverviewPiecesCard({ projectId, documents, onSelectSection, onIm
                     <StateSign kind={word.sign} />{word.label}
                   </td> : null}
                   {showImport ? <td>
-                    {importable ? <Button type="button" variant="link" size="sm" className="font-medium text-primary underline"
+                    {importable ? <Button type="button" variant="link" size="sm" className="font-medium text-primary underline pointer-coarse:min-h-11"
                       onClick={() => onImport?.(document.documentId)}>Importer cette DPGF</Button> : null}
                   </td> : null}
                 </tr>

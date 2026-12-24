@@ -156,7 +156,7 @@ export function EstimateApprovalSummaryCard({
           Le montant de <strong>{formatActualValue(threshold)} HT</strong> dépasse le seuil de validation
           de <strong>{formatThresholdValue(threshold)}</strong>.
         </p>
-      ) : summary.reasons.length === 0 ? (
+      ) : summary.reasons.length === 0 ? summary.approvalStatus === "not_required" ? null : (
         <p className="mt-2 text-sm text-foreground-secondary">Aucun seuil déclenché.</p>
       ) : (
         <ul className="mt-2 divide-y divide-border">
@@ -179,7 +179,8 @@ export function EstimateApprovalSummaryCard({
                       {reason.label}
                     </p>
                     <p className="mt-1 break-words text-sm text-foreground-secondary">
-                      {reason.message}
+                      {/* The tag says it is approved. */}
+                      {decisionKey === "approved" ? reason.message.replace(/ Approbation enregistrée\.$/, "") : reason.message}
                     </p>
                   </div>
                   {/* The card's own tag already says it when they agree. */}
@@ -206,7 +207,8 @@ export function EstimateApprovalSummaryCard({
         </div>
       ) : null}
 
-      {children ? <div className="mt-4 border-t border-border pt-4">{children}</div> : null}
+      {/* The actions may render nothing: no line is drawn over an empty foot. */}
+      {children ? <div className="mt-4 border-t border-border pt-4 empty:hidden">{children}</div> : null}
     </RegisterCard>
   );
 }

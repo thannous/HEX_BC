@@ -63,10 +63,10 @@
   gap: var(--space-4);
 }
 
-/* What there is to do comes before the lines, however many there are; the history follows them. The space under a block
-   goes with it when it is empty. */
+/* What there is to do, then the versions and the decisions: they come before the lines, which can run for twenty screens.
+   The space under a block goes with it when it is empty. */
 .actions:has(> :not([hidden])),
-.lines {
+.sidebar {
   margin-block-end: var(--space-4);
 }
 
@@ -81,9 +81,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .sidebar {
+    margin-block-end: 0;
+  }
+
   .lines {
     grid-area: 1 / 1 / span 2;
-    margin-block-end: 0;
   }
 }
 

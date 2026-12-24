@@ -78,7 +78,7 @@ armyTest("REG01 compact register reveals details, filters and exports without ch
   await expect(register.getByTestId("register-entry")).toHaveCount(5);
   await register.getByRole("button", "Filtres du registre", { exact: true }).click();
 
-  await register.getByRole("button", "Actions du registre", { exact: true }).press("Enter");
+  await ui.screen.getByRole("button", "Actions du registre", { exact: true }).press("Enter");
   const exportItem = ui.screen.getByRole("menuitem", "Exporter la revue", { exact: true });
   await expect(exportItem).toBeVisible();
   await ui.browser.evaluate(async () => {
@@ -131,7 +131,7 @@ armyTest("REG01 compact register reveals details, filters and exports without ch
   await ui.browser.reload();
   await expect(critical).toHaveAttribute("aria-expanded", "true");
   await critical.click();
-  await register.getByRole("button", "Ajouter un point", { exact: true }).click();
+  await ui.screen.getByRole("button", "Ajouter un point", { exact: true }).click();
   await expect(register.getByRole("heading", "Ajouter un point manuel", { exact: true })).toBeVisible();
   await register.getByRole("button", "Fermer", { exact: true }).click();
   await ui.browser.setViewport({ width: 390, height: 844 });

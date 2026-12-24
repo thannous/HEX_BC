@@ -51,7 +51,7 @@ export function EstimatePdfDownloadButton({
   versionId,
   versionStatus,
   className,
-  label = "Préparer le PDF",
+  label = "Générer le PDF",
   processingLabel = "Génération du PDF…",
   showInlineError = true,
   onSuccess,

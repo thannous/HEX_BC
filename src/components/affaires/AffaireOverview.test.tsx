@@ -141,7 +141,9 @@ describe("the affaire's overview, from the plan to the price", () => {
     expect(within(card).getByRole("button", { name: "Ajouter des pièces" })).toBeVisible();
     // A step still ahead is no link, and has no figure yet.
     expect(within(card).queryByRole("link", { name: "7. Remise" })).toBeNull();
-    expect(within(steps()[6]).getByText("à venir")).toBeVisible();
+    expect(steps()[6]).toHaveTextContent("Offre à envoyer au client");
+    // Its own words say it is still ahead.
+    expect(within(steps()[6]).queryByText("à venir")).toBeNull();
     const total = screen.getByRole("region", { name: "Total HT" });
     expect(within(total).getByText("Total HT · V1 brouillon")).toBeVisible();
     expect(within(total).getByText("—")).toBeVisible();
@@ -407,6 +409,28 @@ describe("the dossier's pieces", () => {
     expect(rows[0]).toHaveTextContent(/A relire\.pdf.*À vérifier/);
     expect(within(rows[1]).getByRole("button", { name: "Importer cette DPGF" })).toBeVisible();
     expect(card.getByRole("link", { name: "Tout le dossier (8)" })).toBeVisible();
+  });
+
+  it("does not offer again the DPGF the estimate's lines come from, unless a newer one took its name", () => {
+    const dpgf = (over = {}) => piece({ documentId: "doc-dpgf", fileName: "DPGF fictive.xlsx", detectedCategory: "dpgf",
+      classificationUpdatedAt: "2026-12-08T08:00:00.000Z", ...over });
+    const board = (documents: ReturnType<typeof piece>[], importedLineCount = 12) => <AffaireOverview {...overviewProps({
+      intakeWorkspace: { documents, missingPieces: [], briefDraft: null }, onImportDpgfPiece: vi.fn(),
+      structureMode: { importedLineCount } as never,
+      dpgfSource: { filename: "DPGF fictive.xlsx", importStatus: "completed", importedAt: "2026-12-09T08:00:00.000Z" } as never,
+    })} />;
+    const other = piece({ documentId: "doc-other", fileName: "DPGF variante.xlsx", detectedCategory: "dpgf" });
+    const offers = () => screen.queryAllByRole("button", { name: "Importer cette DPGF" });
+    const view = render(board([dpgf(), other]));
+    expect(offers()).toHaveLength(1);
+    expect(screen.getByRole("row", { name: /DPGF variante\.xlsx.*Importer cette DPGF/ })).toBeVisible();
+    // Classed after the import, or twice under that name, it may be another file; without a line left, nothing was imported.
+    view.rerender(board([dpgf({ classificationUpdatedAt: "2026-12-10T08:00:00.000Z" })]));
+    expect(offers()).toHaveLength(1);
+    view.rerender(board([dpgf(), dpgf({ documentId: "doc-copy" })]));
+    expect(offers()).toHaveLength(2);
+    view.rerender(board([dpgf()], 0));
+    expect(offers()).toHaveLength(1);
   });
 });
 
@@ -923,7 +947,8 @@ describe("the plan reading, as the takeoff zone says it", () => {
       await advance(10_000);
       expect(currentStep()).toHaveTextContent("Préparation du métré");
       expect(within(card()).getByText("Lecture en attente")).toBeVisible();
-      expect(within(steps()[6]).getByText("à venir")).toBeVisible();
+      expect(isCurrent(steps()[6])).toBe(false);
+      expect(steps()[6]).toHaveTextContent("Offre à envoyer au client");
 
       moves("m3", RUNNING);
       await advance(10_000);
@@ -933,7 +958,8 @@ describe("the plan reading, as the takeoff zone says it", () => {
       // The steps before it stay done; the remise waits its turn.
       expect(within(card()).getByRole("link", { name: "1. Pièces reçues" })).toBeVisible();
       expect(within(card()).getByRole("link", { name: "2. Brief confirmé" })).toBeVisible();
-      expect(within(steps()[6]).getByText("à venir")).toBeVisible();
+      expect(isCurrent(steps()[6])).toBe(false);
+      expect(steps()[6]).toHaveTextContent("Offre à envoyer au client");
 
       moves("m4", DONE);
       await advance(10_000);
@@ -1076,7 +1102,8 @@ describe("an affaire without any piece, on its overview", () => {
     expect(pieces).toHaveTextContent("Aucune pièce dans le dossier de travail");
     for (const step of later) {
       expect(isCurrent(step)).toBe(false);
-      expect(within(step).getByText("à venir")).toBeVisible();
+      // Still ahead, in its own words or as « à venir ».
+      expect(step).toHaveTextContent(/à venir|Préparé à partir|Aucun plan|À lancer après|Après la lecture|Offre à envoyer/);
     }
     // The step in small: its name, the add action, Drive and the manual path; never the dossier's full step.
     expect(within(card).getByRole("group", { name: "Ajouter les pièces" })).toBeVisible();

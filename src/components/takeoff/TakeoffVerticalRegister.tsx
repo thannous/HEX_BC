@@ -38,7 +38,9 @@ import { cn } from "@/lib/utils";
 
 /** What the last load or save left: its revisions, the payload to compare, and each stored vertical's route. */
 type Loaded = { revision: number; stackRevision: number; canWrite: boolean; saved: string; routes: ReadonlyMap<string, string> };
-type Notice = { tone: "status" | "alert"; text: string; reload?: boolean };
+type Notice = { tone: "status" | "alert"; text: string; reload?: boolean;
+  /** The message says itself that something is left to save: « Modifications non enregistrées » does not repeat it. */
+  unsaved?: boolean };
 type Field = "height" | "extra";
 /** A removal waiting for the member's confirmation, with what goes with it. */
 type Removal = { kind: "vertical"; key: string; title: string; description: string } | { kind: "shaft"; number: number; title: string; description: string };
@@ -164,7 +166,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
   function attempt(action: () => string | null) {
     try {
       const done = action();
-      setNotice(done ? { tone: "status", text: done } : null);
+      setNotice(done ? { tone: "status", text: done, unsaved: true } : null);
     } catch (error) {
       setNotice({ tone: "alert", text: error instanceof RangeError ? error.message : "Action impossible." });
     }
@@ -214,6 +216,8 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
     const pending = removal;
     setRemoval(null);
     if (!pending) return;
+    // What was just added may be what goes: its message goes with it.
+    setNotice((current) => current?.unsaved ? null : current);
     if (pending.kind === "vertical") setRegister((current) => ({ ...current, verticals: current.verticals.filter((entry) => entry.key !== pending.key) }));
     else setRegister((current) => removeShaft(current, pending.number));
   }
@@ -354,7 +358,7 @@ export function TakeoffVerticalRegister({ projectId, projectName, initial, markC
       <StickyActionBar label="Actions des liaisons verticales" status={<>
         {status ? <span>{status}</span> : !register.verticals.length ? <span>Aucune liaison verticale</span>
           : !dirty && loaded.revision > 0 && <span>Enregistré</span>}
-        {dirty && busy === null && <span className="block">Modifications non enregistrées</span>}
+        {dirty && busy === null && !notice?.unsaved && <span className="block">Modifications non enregistrées</span>}
         {readOnly && <span className="block">Lecture seule : réservé aux chiffreurs de l’affaire.</span>}
       </>}>
         {notice?.tone === "alert" && <Alert variant="warning" role="alert" className="basis-full" action={notice.reload && (
@@ -445,15 +449,15 @@ function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, r
       ? `Tracé à corriger avant d’enregistrer (${route}) : ${name} ne peut pas être enregistrée ainsi. Corrigez les niveaux de ses tronçons.`
       : `Tracé invalide (${route}) : les tronçons de ${name} sont hors des totaux. Corrigez leurs niveaux.`}</p>}
     {vertical.runs.length > 0 && <RegisterTableScroll label={`Tronçons de ${name}`}>
-      <table className="register-table min-w-[76rem]" data-register="synthese">
+      <table className="register-table min-w-[69rem]" data-register="synthese">
         <thead>
           <tr>
             <th scope="col">Tronçon</th>
-            <th scope="col">Niveau bas</th>
-            <th scope="col">Niveau haut</th>
-            <th scope="col">Traverse la dalle haute</th>
+            <th scope="col" className="min-w-24">Niveau bas</th>
+            <th scope="col" className="min-w-24">Niveau haut</th>
+            <th scope="col" className="min-w-24 whitespace-normal">Traverse la dalle haute</th>
             <th scope="col">Hauteur (m)</th>
-            <th scope="col">Complément (m)</th>
+            <th scope="col" className="whitespace-normal">Complément (m)</th>
             <th scope="col">Motif du complément</th>
             <th scope="col">Matériau</th>
             <th scope="col">Diamètre</th>

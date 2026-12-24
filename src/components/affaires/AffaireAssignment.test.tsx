@@ -157,19 +157,39 @@ describe("transmission d’une affaire", () => {
       exceptionCount: 0, latestJobId: null, cycleId: null, reviewerState: null, lotLabels: [], alerts: [],
     };
     render(<RiskPortfolioDashboard cards={[card]} />);
-    expect(screen.getByText("Risques non évalués")).toBeVisible();
+    // Nothing in a column of the page: said once by the title, in the words of the row.
+    expect(screen.getByText("Risques non évalués · dates de remise à renseigner · couverture DPGF à vérifier")).toBeVisible();
     expect(screen.getByRole("link", { name: "Vérifier la remise" })).toHaveAttribute("href", "/dashboard/affaires/p1?view=submission");
     expect(screen.queryByText(/0\/100/)).toBeNull();
-    expect(screen.getByText("À renseigner")).toBeVisible();
+    expect(screen.queryByText("Date de remise")).toBeNull();
     expect(screen.getByText(/19 déc. 2026/)).toBeVisible();
-    expect(screen.getByText("À vérifier")).toBeVisible();
     expect(screen.getByText(/^0,00/)).toBeVisible();
     cleanup();
     // One file with a risk: each row then says its own, evaluated or not.
-    render(<RiskPortfolioDashboard cards={[card, { ...card, projectId: "p2", riskScore: 82 }]} />);
-    expect(screen.queryByText("Risques non évalués")).toBeNull();
+    render(<RiskPortfolioDashboard cards={[card, { ...card, projectId: "p2", riskScore: 82, coveragePercent: 80,
+      submissionDeadlineAt: "2027-01-22T11:00:00.000Z" }]} />);
+    expect(screen.queryByText(/^Risques non évalués/)).toBeNull();
+    expect(screen.getByText("À renseigner")).toBeVisible();
+    expect(screen.getByText("À vérifier")).toBeVisible();
+    expect(screen.getByText(/22 janv. 2027/)).toBeVisible();
     expect(screen.getByText("Risque non évalué")).toBeVisible();
     expect(screen.getByText("Risque critique · 82/100")).toBeVisible();
+  });
+
+  it("assigns a file from its « … » menu, for those who may assign only", async () => {
+    const card = { projectId: "p1", versionId: "v1", versionStatus: "draft", projectName: "Immeuble test", ownerUserId: "u1",
+      clientName: null, ownerName: null, amountHtCents: 0, marginBp: null, missingPrices: null, riskScore: 10, coveragePercent: null,
+      openHypothesesCount: 0, approvalStatus: "not_required", submissionDeadlineAt: null, internalTargetAt: null,
+      exceptionCount: 0, latestJobId: null, cycleId: null, reviewerState: null, lotLabels: [], alerts: [] } as DirectionPortfolioCard;
+    const actor = userEvent.setup();
+    render(<RiskPortfolioDashboard cards={[card]} />);
+    await actor.click(screen.getByRole("button", { name: "Actions pour Immeuble test" }));
+    await actor.click(await screen.findByRole("menuitem", { name: "Affecter le chiffrage" }));
+    expect(await screen.findByRole("alertdialog", { name: "Affecter le chiffrage" })).toBeVisible();
+    cleanup();
+    user.tenant_role = "director";
+    render(<RiskPortfolioDashboard cards={[card]} />);
+    expect(screen.queryByRole("button", { name: "Actions pour Immeuble test" })).toBeNull();
   });
 
   it("shows no margin while purchase prices are missing, and says how many", () => {

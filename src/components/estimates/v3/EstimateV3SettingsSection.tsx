@@ -193,7 +193,10 @@ function V3Summary({ breakdown, currency, missingSupplyCostCount }: Readonly<{
         label={missingSupplyCostCount > 0 ? `Déboursé · ${missingPricesLabel(missingSupplyCostCount)}` : "Déboursé"}
         value={missingSupplyCostCount > 0 ? "—" : money(totals.cost_subtotal_cents)}
       />
-      <SummaryRow label="HT brut" value={money(totals.gross_ht_cents)} />
+      {/* Without a discount or a rounding, the gross amount is the total just below. */}
+      {totals.discount_applied_cents > 0 || totals.commercial_rounding_cents > 0 ? (
+        <SummaryRow label="HT brut" value={money(totals.gross_ht_cents)} />
+      ) : null}
       {totals.discount_applied_cents > 0 ? (
         <SummaryRow label="Remise commerciale" value={`−${money(totals.discount_applied_cents)}`} />
       ) : null}
@@ -204,7 +207,10 @@ function V3Summary({ breakdown, currency, missingSupplyCostCount }: Readonly<{
       {!breakdown.params.reverse_charge && totals.tax_breakdown.map((row) => (
         <SummaryRow key={row.rate_bp} label={`TVA ${formatEstimateV3RatePercent(row.rate_bp)} %`} value={money(row.tax_cents)} />
       ))}
-      <SummaryRow label={breakdown.params.reverse_charge ? "TVA en autoliquidation" : "TVA"} value={money(totals.total_tax_cents)} />
+      {/* A single rate already gives the whole tax. */}
+      {breakdown.params.reverse_charge || totals.tax_breakdown.length !== 1 ? (
+        <SummaryRow label={breakdown.params.reverse_charge ? "TVA en autoliquidation" : "TVA"} value={money(totals.total_tax_cents)} />
+      ) : null}
       <SummaryRow label="TTC à payer" value={money(totals.total_ttc_cents)} className="estimate-summary__row--total" />
       <SummaryRow label="Coefficient de vente réalisé" value={formatRealizedCoefficient(totals.realized_sale_coefficient)} />
     </div>

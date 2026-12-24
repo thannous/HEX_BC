@@ -244,16 +244,21 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     renderImport();
     await user.upload(fileInput(), costingWorkbook());
     await showWorkbookPreview(user);
-    const findings = within(await screen.findByRole("group", { name: "Articles à vérifier" }));
-    const price = findings.getByRole("button", { name: "Sans prix (0 €) 1", pressed: false });
+    const states = within(await screen.findByRole("group", { name: "État des articles" }));
     const table = within(screen.getByRole("table", { name: "Articles proposés en brouillon" }));
     expect(table.getAllByRole("row")).toHaveLength(3);
+    expect(screen.queryByRole("group", { name: "Articles à vérifier" })).not.toBeInTheDocument();
+    await user.click(states.getByRole("button", { name: /^À examiner/ }));
+    const findings = within(screen.getByRole("group", { name: "Articles à vérifier" }));
+    const price = findings.getByRole("button", { name: "Sans prix (0 €) 1", pressed: false });
 
     await user.click(price);
     expect(price).toHaveAttribute("aria-pressed", "true");
     expect(table.getAllByRole("row")).toHaveLength(2);
     await user.click(price);
     expect(price).toHaveAttribute("aria-pressed", "false");
+    expect(states.getByRole("button", { name: /^À examiner/ })).toHaveAttribute("aria-pressed", "true");
+    await user.click(states.getByRole("button", { name: /^Tous/ }));
     expect(table.getAllByRole("row")).toHaveLength(3);
   });
 

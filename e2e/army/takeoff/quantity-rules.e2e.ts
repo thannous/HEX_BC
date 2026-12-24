@@ -505,7 +505,7 @@ armyTest("TKR03 corrects a weld unit without attesting its quantity and reopens 
     await expect(unitDialog).toBeHidden();
 
     await expect(panel).toContainText("NON_OBSERVABLE_TO_ENTER");
-    await expect(panel.getByRole("button", /^Accepter/)).toBeDisabled();
+    await expect(panel.getByRole("button", /^Accepter/)).toHaveCount(0);
     const saved = (await readItems(ui, jobs.Z1)).find((item) => item.id === weld.id)!;
     expect(saved).toMatchObject({ quantity: 2, unit: "u", is_verified: false });
     await recordEvidence(ui.army, "TKR03-unit", { actions, durationMs: Math.round(performance.now() - start),

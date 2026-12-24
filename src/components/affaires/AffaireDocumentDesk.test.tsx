@@ -10,6 +10,7 @@ import { useProfileKeyCeiling } from "@/components/ai/useProfileKeyCeiling";
 import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-wake";
 import { AffaireDocumentDesk } from "./AffaireDocumentDesk";
 import { OverviewPiecesCard } from "./AffaireOverviewCards";
+import { DossierDeposits } from "./useAffairePieceSources";
 import { addressOpensDocuments } from "./useAffaireDocumentsDrawer";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => "/", useRouter: () => ({}) }));
@@ -21,7 +22,7 @@ vi.mock("./PlanDocumentTools", () => ({
 }));
 vi.mock("./DrawingComparison", () => ({ DrawingComparison: () => null }));
 vi.mock("./GoogleDriveImport", () => ({ GoogleDriveImport: () => null }));
-vi.mock("./IntakeDropzone", () => ({ IntakeDropzone: () => null }));
+vi.mock("./IntakeDropzone", () => ({ IntakeDropzone: () => <p>Déposer ici</p> }));
 vi.mock("./IntakeDocumentCard", () => ({ IntakeDocumentCard: () => null }));
 vi.mock("./IntakeAnalysisLaunch", () => ({ IntakeAnalysisLaunch: () => null }));
 vi.mock("./IntakeUploadFeedback", () => ({ useIntakeUploadFeedback: () => ({ files: [] }) }));
@@ -295,6 +296,30 @@ it("opens local upload and Google Drive directly from the dossier", async () => 
   const dialog = await screen.findByRole("dialog", { name: "Ajouter des documents" });
   expect(within(dialog).getByRole("heading", { name: "Fichiers locaux" })).toBeVisible();
   expect(within(dialog).getByRole("button", { name: "Google Drive" })).toBeEnabled();
+});
+
+it("offers a folder, a ZIP and the estimate's references from the dossier's own actions", async () => {
+  const deposits = { open: vi.fn(), drop: vi.fn(), referencesVersion: 4, openReferences: vi.fn() };
+  render(<DossierDeposits.Provider value={deposits}>
+    <AffaireDocumentDesk embedded canManage projectId={projectId} projectName="Les Tilleuls"
+      workspace={{ projectId, uploadId: null, documents: [row("a", "A.pdf")], canManageDocuments: true, missingPieces: [], briefDraft: null }}
+      onReload={vi.fn()} onOverview={vi.fn()} onImportDpgf={vi.fn()} />
+  </DossierDeposits.Provider>);
+  await userEvent.click(screen.getByRole("button", { name: /^Plus/ }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Références du devis V4" }));
+  expect(deposits.openReferences).toHaveBeenCalledOnce();
+
+  fireEvent.click(screen.getByRole("button", { name: "Ajouter des pièces" }));
+  const dialog = await screen.findByRole("dialog", { name: "Ajouter des documents" });
+  await userEvent.click(within(dialog).getByRole("button", { name: "Dossier ou ZIP" }));
+  await waitFor(() => expect(deposits.open).toHaveBeenCalledOnce());
+
+  // Dropped in the same window, a ZIP goes whole to the deposit.
+  fireEvent.click(screen.getByRole("button", { name: "Ajouter des pièces" }));
+  const again = await screen.findByRole("dialog", { name: "Ajouter des documents" });
+  const dataTransfer = { files: [new File(["zip"], "Dossier.zip")], items: [] };
+  fireEvent.drop(within(again).getByText("Déposer ici"), { dataTransfer });
+  expect(deposits.drop).toHaveBeenCalledOnce();
 });
 
 it("keeps details available without a trash action in read-only mode", async () => {

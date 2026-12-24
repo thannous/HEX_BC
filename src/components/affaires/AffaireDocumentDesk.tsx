@@ -9,13 +9,14 @@ import { planIndexLabel } from "@/lib/takeoff/plan-index-label";
 import { canBeCommercialQuote } from "@/lib/affaires/intake-commercial-quote";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
 
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   Check,
   ChevronDown,
   FileText,
+  FolderOpen,
   HardDrive,
   LoaderCircle,
   Monitor,
@@ -82,6 +83,7 @@ import { useDossierPoll } from "./useAffaireDossier";
 import { formatFileSize } from "@/lib/file-validation";
 import { plural } from "@/lib/text/plural";
 import { GoogleDriveImport, openGoogleDriveImport } from "./GoogleDriveImport";
+import { DossierDeposits, holdsWholeDossier } from "./useAffairePieceSources";
 import { PlanDossierSyncNotice } from "@/components/takeoff/PlanDossierSyncNotice";
 import {
   COCKPIT_OPEN_SURFACE_EVENT,
@@ -238,6 +240,8 @@ function DeskContents({
   } = operations;
   const params = useSearchParams();
   const driveHost = embedded ? "dossier" : "documents";
+  const offeredDeposits = useContext(DossierDeposits);
+  const deposits = embedded ? offeredDeposits : null;
   const Columns = embedded ? DossierSplit : DeskColumns;
   const batchPending = (workspace.pendingUploadIds?.length ?? 0) > 0;
   const localUploadFeedback = useIntakeUploadFeedback(projectId, workspace.documents, onReload, batchPending);
@@ -265,7 +269,7 @@ function DeskContents({
   const [planTools, setPlanTools] = useState(false);
   const preview = useRef<HTMLElement>(null);
   const addFilesTrigger = useRef<HTMLButtonElement>(null);
-  const chosenUploadSource = useRef<"local" | "drive" | null>(null);
+  const chosenUploadSource = useRef<"local" | "drive" | "folder" | null>(null);
   const previousUploadRequest = useRef(uploadRequestId);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
@@ -578,9 +582,12 @@ function DeskContents({
   // The dossier already holds the brief above its list: its row keeps the deposit, the rest goes in « Plus ».
   const headerActions = embedded ? <>
     {analysisLaunch}
-    {(plansHref || planPdfs.length > 0) && <PageActionsMenu label="Autres actions du dossier" showText>
+    {(plansHref || planPdfs.length > 0 || deposits?.referencesVersion) && <PageActionsMenu label="Autres actions du dossier" showText>
       {plansHref && <DropdownMenuItem render={<Link href={plansHref} />}>Plans</DropdownMenuItem>}
       {planPdfs.length > 0 && <DropdownMenuItem onSelect={() => setPlanTools(true)}>Outils des plans</DropdownMenuItem>}
+      {deposits?.referencesVersion && <DropdownMenuItem onSelect={deposits.openReferences}>
+        Références du devis V{deposits.referencesVersion}
+      </DropdownMenuItem>}
     </PageActionsMenu>}
     {canManage && (
       <Button ref={addFilesTrigger} type="button" disabled={busy} onClick={() => setAddFiles(true)}>
@@ -1101,30 +1108,49 @@ function DeskContents({
         firstAnalysis={retrySelection.every(item => item.classificationStatus === "awaiting_launch")}
         onClose={() => setRetrySelection([])} onSubmit={choice => void retryAnalysis(retrySelection, choice)} />}
       <Dialog open={addFiles} onOpenChange={setAddFiles} onOpenChangeComplete={open => {
-        if (open || chosenUploadSource.current !== "drive") return;
+        const source = chosenUploadSource.current;
+        if (open || (source !== "drive" && source !== "folder")) return;
         chosenUploadSource.current = null;
-        openGoogleDriveImport(projectId, driveHost);
+        if (source === "folder") deposits?.open();
+        else openGoogleDriveImport(projectId, driveHost);
       }}>
         <DialogContent size="lg" finalFocus={addFilesTrigger}>
           <DialogHeader>
             <DialogTitle>Ajouter des documents</DialogTitle>
           </DialogHeader>
-          {canManage && <Button variant="outline" type="button" disabled={busy} onClick={() => {
-            chosenUploadSource.current = "drive";
-            setAddFiles(false);
-          }}>
-            <HardDrive aria-hidden="true" /> Google Drive
-          </Button>}
+          {canManage && <div className="flex flex-wrap gap-2">
+            <Button variant="outline" type="button" disabled={busy} onClick={() => {
+              chosenUploadSource.current = "drive";
+              setAddFiles(false);
+            }}>
+              <HardDrive aria-hidden="true" /> Google Drive
+            </Button>
+            {deposits && <Button variant="outline" type="button" disabled={busy} onClick={() => {
+              chosenUploadSource.current = "folder";
+              setAddFiles(false);
+            }}>
+              <FolderOpen aria-hidden="true" /> Dossier ou ZIP
+            </Button>}
+          </div>}
           <h3 className="text-sm font-semibold">Fichiers locaux</h3>
           <SupplierDocumentsHint />
-          <IntakeDropzone
-            projectId={projectId}
-            onUploadComplete={() => void onReload()}
-            onUploadEvent={(event) => {
-              uploadFeedback.onUploadEvent(event);
-              if (event.type === "started") showDepositedFiles();
-            }}
-          />
+          {/* A folder or a ZIP dropped here goes whole to the deposit, as from its button. */}
+          <div onDropCapture={(event) => {
+            if (!deposits || busy || !holdsWholeDossier(event.dataTransfer)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            deposits.drop(event.dataTransfer);
+            setAddFiles(false);
+          }}>
+            <IntakeDropzone
+              projectId={projectId}
+              onUploadComplete={() => void onReload()}
+              onUploadEvent={(event) => {
+                uploadFeedback.onUploadEvent(event);
+                if (event.type === "started") showDepositedFiles();
+              }}
+            />
+          </div>
         </DialogContent>
       </Dialog>
       {canManage && removal && (

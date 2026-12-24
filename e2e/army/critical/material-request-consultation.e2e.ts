@@ -458,7 +458,7 @@ armyTest(
     await expect(screen.getByRole("checkbox", "Tout sélectionner", { exact: true })).toBeVisible();
     await expect.poll(firstLineLayout).toEqual({ toggleOnLeft: true, selectionColumn: true });
     const draftLinesScreenshot = await app.screenshot("material-request-draft-lines-chevron");
-    await screen.getByRole("button", "Valider les lignes sans alerte (2)", { exact: true }).tap();
+    await screen.getByRole("button", /^Valider les lignes(?: sans alerte)? \(2\)/).tap();
     await expect.poll(async () => (await read()).lines.map((line) => line.status), { timeout: 30_000 }).toEqual([
       "validated", "validated",
     ]);

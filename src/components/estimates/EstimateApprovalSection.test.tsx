@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { approveEstimateDirectlyAction, submitEstimateForReviewAction } from "@/app/dashboard/_actions/estimate-approval";
+import { buildAffaireRegisterSubmissionSignalMessage } from "@/lib/affaires/register-gate-server";
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
 import { EstimateApprovalActions } from "./EstimateApprovalActions";
 import { EstimateApprovalSection } from "./EstimateApprovalSection";
@@ -142,11 +143,72 @@ describe("Accès à la validation depuis un blocage", () => {
     expect(blocker.queryByText(/seuil/)).toBeNull();
     expect(screen.getByRole("region", { name: "Approbation du devis" })).toHaveTextContent(/dépasse le seuil de validation/);
     expect(blocker.getByText("Contrôle indisponible")).toBeVisible();
-    const link = blocker.getByRole("link", { name: "Voir la validation interne" });
+    const link = blocker.getByRole("link", { name: "Voir l’approbation" });
     expect(link).toHaveAttribute("href", "#approval");
     window.history.replaceState(null, "", path + link.getAttribute("href"));
     fireEvent(window, new Event("hashchange"));
     expect(screen.getByRole("combobox", { name: "Validateur" })).toBeVisible();
+  });
+
+  it("ne parle plus de marge quand seule l’approbation bloque, et garde la phrase sinon", () => {
+    const flags = [{ key: "rule_violation", label: "Règles métier non respectées", description: "Marge, remise ou approbation à régler.", target: null }];
+    const { rerender } = render(<EstimateSendBlockerList dense versionId="test" versionStatus="draft" approvalBelow approvalAlone flags={flags} />);
+    const row = () => within(screen.getByRole("listitem"));
+    expect(row().getByText("Règles métier non respectées")).toBeVisible();
+    expect(row().queryByText(/Marge/)).toBeNull();
+    expect(row().getByRole("link", { name: "Voir l’approbation" })).toHaveAttribute("href", "#approval");
+    rerender(<EstimateSendBlockerList dense versionId="test" versionStatus="draft" approvalBelow flags={flags} />);
+    expect(row().getByText("Marge, remise ou approbation à régler.")).toBeVisible();
+  });
+
+  it("compte les lignes dans le titre et dit que le bouton mène à la première", () => {
+    render(<EstimateSendBlockerList dense versionId="test" versionStatus="draft" flags={[{ key: "missing_price", label: "Prix manquant",
+      description: "À saisir", target: { kind: "lines", lines: [{ id: "a", title: "Vanne" }, { id: "b", title: "Tube" }], more: 194 } }]} />);
+    expect(screen.getByRole("listitem")).toHaveTextContent("Prix manquant · 196 lignes");
+    expect(screen.getByRole("link", { name: "Voir la première" })).toHaveAttribute("href", path + "/edit?focusItemId=a");
+  });
+
+  it("liste les points du registre sans répéter ce qu’ils sont", () => {
+    // The message as the server writes it: this test fails if the two stop agreeing.
+    const message = (label: string, intro: string, entries: { kind: "missing_piece" | "assumption"; text: string }[]) =>
+      buildAffaireRegisterSubmissionSignalMessage({ label, intro, entries: entries as never });
+    open({ permissions: admin, submissionReadiness: { blockers: [], alerts: [
+      { id: "register:missing_pieces_pending", label: "Documents", category: "documents", actionLabel: "Ouvrir les documents manquants", actionHref: "/pieces",
+        message: message("Documents manquants", "Des pièces manquantes restent ouvertes avant validation.",
+          [{ kind: "missing_piece", text: "CCTP non détecté" }, { kind: "missing_piece", text: "DPGF manquant · lot 2" }]) },
+      { id: "register:client_clarification_required", label: "Registre affaire", category: "register", actionLabel: "Ouvrir le registre", actionHref: "/registre",
+        message: message("Clarifications client", "Des points restent à clarifier.", [{ kind: "assumption", text: "Hauteur sous plafond" }]) },
+      { id: "register:open_questions_pending", label: "Registre affaire", category: "register", message: "Lecture partielle du registre." },
+    ] } }, "");
+    fireEvent.click(screen.getByRole("button", { name: /3 alertes/ }));
+    expect(screen.getByText("CCTP non détecté")).toBeVisible();
+    expect(screen.getByText("DPGF manquant · lot 2")).toBeVisible();
+    expect(screen.queryByText(/Pièce manquante|restent ouvertes/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Ouvrir les documents manquants" })).toHaveAttribute("href", "/pieces");
+    expect(screen.getByText("À clarifier avec le client")).toBeVisible();
+    expect(screen.getByText("Hauteur sous plafond")).toBeVisible();
+    // Another wording is shown whole.
+    expect(screen.getByText("Lecture partielle du registre.")).toBeVisible();
+  });
+
+  it("dit une approbation donnée une seule fois, avec sa date et son commentaire", () => {
+    const cycle = { id: "c", cycleNumber: 1, requestedAt: summary.evaluatedAt, decidedAt: "2026-06-02T09:00:00Z", deciderName: "Jeanne Test",
+      submissionMessage: null, assignedReviewer: null, decision: "approved", comments: [{ id: "n", scopeType: "project", scopeId: "affaire",
+        scopeLabel: "Exemple", comment: "Prix relus.", createdAt: "2026-06-02T09:00:00Z", authorName: "Jeanne Test" }] };
+    const show = (decision: string) => open({ approvalStatus: "approved", permissions: { canPrepareRequest: true, canRequest: false, canDecide: false },
+      reasons: [{ ...summary.reasons[0], approvalStatus: "approved", message: "Montant au-dessus du seuil. Approbation enregistrée." }],
+      reviewHistory: [{ ...cycle, decision }] as unknown as EstimateApprovalSummary["reviewHistory"] }, "");
+    show("approved");
+    expect(screen.getAllByText(/Approuvée|Approbation enregistrée/)).toHaveLength(1);
+    expect(screen.getByText("Montant au-dessus du seuil.")).toBeVisible();
+    expect(screen.getByText(/^Décidé le .* par Jeanne Test$/)).toBeVisible();
+    expect(screen.getByText("Prix relus.")).toBeVisible();
+    expect(screen.queryByText(/Cycle 1|^Affaire$/)).toBeNull();
+    cleanup();
+    // A reserve is not what the card's tag says: it stays.
+    show("approved_with_reservations");
+    expect(screen.getByText("Approuvée sous réserve")).toBeVisible();
+    expect(screen.getByText(/^Dernière décision le /)).toBeVisible();
   });
 
   it("conserve les actions de correction et interdit la soumission en présence de blocages", () => {

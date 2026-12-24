@@ -187,13 +187,14 @@ export function ReviewPager({ page, total, onSelect, suffix = "", disabled = fal
 }>) {
   const pageLength = reviewPageLength(total, pageSize);
   const pageCount = Math.ceil(total / pageLength);
-  if (!onPageSizeChange && pageCount <= 1) return null;
+  // One page: the table shows its rows and the menu of the views counts them. The size stays offered while a smaller one would cut the list.
+  if (pageCount <= 1 && (!onPageSizeChange || total <= REVIEW_PAGE_SIZES[0])) return null;
   const start = page * pageLength;
   const end = Math.min(start + pageLength, total);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span aria-live="polite" className="text-xs tabular-nums text-muted-foreground">
-        {total > 0 ? `${formatCount(start + 1)}–${formatCount(end)} sur ${formatCount(total)}${suffix}` : "0 résultat"}
+      <span aria-live="polite" className="text-xs tabular-nums text-muted-foreground empty:hidden">
+        {pageCount > 1 ? `${formatCount(start + 1)}–${formatCount(end)} sur ${formatCount(total)}${suffix}` : null}
       </span>
       {onPageSizeChange ? (
         <NativeSelect size="sm" aria-label="Résultats par page" wrapperClassName="w-32"

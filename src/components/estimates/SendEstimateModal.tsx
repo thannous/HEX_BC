@@ -119,6 +119,7 @@ export function SendEstimateModal({
   onPdfPrepared,
 }: SendEstimateModalProps) {
   const toast = useToast();
+  const documentName = preliminary ? "préchiffrage" : "devis";
   const [sendSource, setSendSource] = useState(() => ({
     open,
     versionId,
@@ -413,15 +414,16 @@ export function SendEstimateModal({
       onOpenChange={handleOpenChange}
       closeOnOutsidePress={false}
     >
-      <DialogContent size="lg">
+      {/* The fields scroll between the title and the buttons, which stay in sight. */}
+      <DialogContent size="lg" className="overflow-hidden">
         <DialogHeader>
-          <DialogTitle>Envoyer le devis par e-mail</DialogTitle>
+          <DialogTitle>{versionStatus === "draft" || versionStatus === "sending" ? "Envoyer" : "Renvoyer"} le {documentName} par e-mail</DialogTitle>
           <DialogDescription>
-            Le client reçoit le PDF et un lien vers le devis en ligne.
+            Le client reçoit le PDF et un lien vers le {documentName} en ligne.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-          <DialogBody>
+        <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-col gap-4">
+          <DialogBody className="-mx-1 overflow-y-auto overscroll-contain p-1">
             {requiresDraftLock && isCurrentSendSource ? (
               <div className="mb-4 flex flex-col gap-4">
                 {gatingError ? <Alert variant="warning">{gatingError}</Alert> : !gating ? (

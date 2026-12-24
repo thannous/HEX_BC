@@ -46,8 +46,6 @@ export type TargetedReviewLinesProps = {
   filters: ReactNode;
   /** The page's surface bases, the bulk inclusion and the notes about the list, above the rows. */
   tools: ReactNode;
-  /** Pinned under the rows: what the sending asks for, when it has something to say. */
-  foot: ReactNode;
 };
 
 /**
@@ -56,7 +54,7 @@ export type TargetedReviewLinesProps = {
  * is a listbox the keys act from (↑ ↓, E, Q or F2, V, I, a digit); its active line follows the focus.
  */
 export function TargetedReviewLines({ lines, selectedId, keptId, saving, contextChangedIds, detailScaleIds, status, listRef, onListKeyDown, onChoose, filters,
-  tools, foot }: Readonly<TargetedReviewLinesProps>) {
+  tools }: Readonly<TargetedReviewLinesProps>) {
   const active = status === "pricing" ? null : lines.find((line) => line.item.id === selectedId) ?? null;
   return (
     <div className={styles.lines} data-targeted-lines="">
@@ -101,7 +99,6 @@ export function TargetedReviewLines({ lines, selectedId, keptId, saving, context
           );
         })}
       </ul>
-      {foot ?<div className={styles.foot}>{foot}</div> : null}
     </div>
   );
 }

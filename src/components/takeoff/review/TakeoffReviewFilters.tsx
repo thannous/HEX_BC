@@ -17,7 +17,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-export type InclusionFilter = "all" | "included" | "excluded";
+export type InclusionFilter = "all" | "included" | "awaiting" | "excluded";
 export type VerificationFilter = "all" | "verified" | "unverified";
 export type AnomalyFilter = "all" | "with_anomalies" | "without_anomalies";
 export type ConfidenceFilter = "all" | "high" | "medium" | "low" | "missing";
@@ -119,6 +119,7 @@ export function TakeoffReviewFilters({
       >
         <option value="all">Toutes les lignes</option>
         <option value="included">Incluses</option>
+        <option value="awaiting">À inclure</option>
         <option value="excluded">Exclues</option>
       </NativeSelect>
 

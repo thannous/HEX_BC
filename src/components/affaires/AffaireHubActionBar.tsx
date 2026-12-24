@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import {
@@ -30,6 +30,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 
 /** The current version's actions, in the head of « Chiffrage »: the outlined ones, « Plus », then the section's one ink. */
@@ -43,6 +44,7 @@ export function AffaireHubActionBar({
   onDuplicate,
   onCreateVariant,
   onOpenTakeoffZone,
+  menuItems,
 }: {
   summary: AffaireHubSummaryResult;
   versionZeroSummary?: VersionZeroDraftSummary | null;
@@ -55,6 +57,8 @@ export function AffaireHubActionBar({
   onCreateVariant: () => void;
   /** Leads to the takeoff's zone on the affaire: its state, its options and its gestures. */
   onOpenTakeoffZone: () => void;
+  /** What the affaire adds at the menu's end: the advice on its next action and the choice of those proposed. */
+  menuItems?: ReactNode;
 }) {
   const { currentVersion, versionsCount } = summary;
   // A closing menu gives the focus back to its trigger: after « État du métré », the takeoff's zone keeps it.
@@ -167,6 +171,7 @@ export function AffaireHubActionBar({
               État du métré
             </DropdownMenuItem>
           ) : null}
+          {menuItems}
         </DropdownMenuContent>
       </DropdownMenu>
       <Link
@@ -181,7 +186,7 @@ export function AffaireHubActionBar({
 }
 
 /** Before any version. */
-export function AffaireHubFirstVersionActionBar({ projectId }: { projectId: string }) {
+export function AffaireHubFirstVersionActionBar({ projectId, menuItems }: { projectId: string; menuItems?: ReactNode }) {
   return (
     <>
       <Link
@@ -191,6 +196,7 @@ export function AffaireHubFirstVersionActionBar({ projectId }: { projectId: stri
         <ClipboardListIcon aria-hidden="true" />
         Demandes de matériel
       </Link>
+      {menuItems ? <PageActionsMenu label="Autres actions du chiffrage">{menuItems}</PageActionsMenu> : null}
       <Link
         href={`/dashboard/estimates/new?projectId=${projectId}`}
         className={buttonVariants({ variant: "primary" })}

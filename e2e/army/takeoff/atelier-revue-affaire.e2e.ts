@@ -13,6 +13,7 @@ import { readWidthThreshold } from "../stylesheet-threshold-support";
 import { describe, nativeTest } from "./native-ui";
 import { countOwnedReceipts, fictionalSendPlanPdf, readOwnedLines, readOwnedVersions, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
 import { clickTrunk, highlightedMetres, map, selected, pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
+import { openAffaireReview } from "./plan-sheet-actions";
 
 import { expect } from "e2e";
 import { chromium } from "playwright";
@@ -122,8 +123,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(browser).toHaveURL(dossierHref);
     await waitForHydration(browser);
     await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
-    await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
-    await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
+    await openAffaireReview(screen);
     await expect(browser).toHaveURL(/revue=affaire/);
     const lot = screen.getByLabel("Lot", { exact: true });
     const filter = screen.getByLabel("Quantités", { exact: true });
@@ -833,8 +833,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     const missingRoute = `**/api/takeoff/jobs/${missingJob}/vector-pages`;
     await browser.setViewport({ width: 1440, height: 960 });
     await app.open(`/dashboard/affaires/${affaire.projectId}/takeoff`);
-    await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
-    await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
+    await openAffaireReview(screen);
     await expect(browser).toHaveURL(/revue=affaire/);
     const pins = screen.getByRole("button", "Liste des postes", { exact: true });
     const posts = screen.getByRole("table", "Postes affichés dans l’atelier", { exact: true });
@@ -969,8 +968,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     expect(before.find(line => line.id === quote.line)).toMatchObject({ title: collars, quantity: 12 });
     await browser.setViewport({ width: 1440, height: 960 });
     await app.open(`/dashboard/affaires/${affaire.projectId}/takeoff`);
-    await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
-    await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
+    await openAffaireReview(screen);
     await expect(browser).toHaveURL(/revue=affaire/);
     const lot = screen.getByLabel("Lot", { exact: true });
     const filter = screen.getByLabel("Quantités", { exact: true });

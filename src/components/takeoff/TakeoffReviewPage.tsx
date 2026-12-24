@@ -1073,7 +1073,8 @@ export default function TakeoffReviewPage({
           onExcludeItem={canEdit ? (itemId) => handleExcludeItems([itemId]) : undefined}
           onIncludeItem={canEdit ? (itemId) => handleIncludeItems([itemId]) : undefined}
           onOpenDpgfExceptions={!file && versionId ? openDpgfExceptions : undefined}
-          onOpenDetailedReview={file ? undefined : () => openProductionReview("items")}
+          // « Production » is a tab of this page; without the tabs, this is its only way in.
+          onOpenDetailedReview={readsItemList && !file ? () => openProductionReview("items") : undefined}
           readiness={file ? undefined : readiness}
           onOpenApplyWizard={file ? undefined : handleOpenApplyWizard}
         />

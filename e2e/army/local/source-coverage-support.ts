@@ -474,8 +474,7 @@ export async function exportsAt(c: Case, label: string) {
   await expect(c.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
   const evidence = [];
   for (const mode of ["standard", "dpgf"] as const) {
-    if (mode === "standard") await c.screen.getByRole("button", "Exporter", { exact: true }).tap();
-    else await c.screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+    await c.screen.getByRole("button", "Exporter", { exact: true }).tap();
     const download = await c.browser.waitForDownload(() => mode === "standard"
       ? c.screen.getByRole("button", "Excel (.xlsx)", { exact: true }).tap()
       : c.screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 });

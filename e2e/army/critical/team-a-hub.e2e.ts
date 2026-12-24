@@ -60,7 +60,7 @@ armyTest("HUB02 a fresh affaire keeps its manual path without requiring a DPGF",
   await expect(screen.getByRole("link", "Aperçu et impression")).toHaveAttribute("href", base + "/print");
   await expect(screen.getByText("PDF absent", { exact: true })).toBeVisible();
   await expect(screen.getByRole("dialog", "Vérification avant envoi")).toHaveCount(0);
-  await screen.getByRole("link", /^(Devis|Préchiffrage) V1$/).click();
+  await screen.getByRole("link", "Éditer", { exact: true }).click();
   await expect(browser).toHaveURL(base + "/edit");
   await expect(screen.getByTestId("estimate-page-toolbar-send-button")).toBeEnabled();
   await screen.getByTestId("estimate-page-toolbar-more-actions-button").click();

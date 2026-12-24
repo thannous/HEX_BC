@@ -10,7 +10,6 @@ import {
   HistoryIcon,
   PackageIcon,
   PlusIcon,
-  RefreshCwIcon,
   UploadIcon,
   UsersIcon,
   XIcon,
@@ -37,9 +36,8 @@ import { MergeOneWorkbookMenuItems } from "@/components/catalogue/MergeOneWorkbo
 import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
 import { QuickFilterChips, type QuickFilterChip } from "@/components/data-table/QuickFilterChips";
 import { nextSortDirection } from "@/components/data-table/SortableHeader";
-import { TableColumnsMenu } from "@/components/data-table/TableColumnsMenu";
-import { TableDensityControl } from "@/components/data-table/TableDensityControl";
 import { useTableDensity } from "@/components/data-table/table-density";
+import { TableViewMenu } from "@/components/data-table/TableViewMenu";
 import { useTableColumns } from "@/components/data-table/useTableColumns";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout } from "@/components/layout/page-layout";
@@ -396,6 +394,15 @@ export function PricesManager({
     </div>
   );
 
+  // Beside the affaire's own navigation, the counters fill their row: the menu stands beside the sort there.
+  const viewMenu = (
+    <TableViewMenu
+      refresh={{ label: "Actualiser les prix fournisseurs", pending: isValidating, onRefresh: () => void refresh() }}
+      density={{ value: density, onChange: setDensity }}
+      columns={{ definitions: PRICE_COLUMNS, state: priceColumns }}
+    />
+  );
+
   const content = (
     <div className="space-y-4">
       {productId ? (
@@ -466,6 +473,7 @@ export function PricesManager({
         totalInHeader
         resultCountLabel="tarifs"
         isPending={isValidating || searchInput !== querySearch}
+        viewMenu={embedded ? viewMenu : undefined}
         onSearchChange={setSearchInput}
         onFilterChange={handleFilterChange}
         onSortChange={(key, nextDirection) =>
@@ -479,25 +487,7 @@ export function PricesManager({
 
         <QuickFilterChips
           chips={quickFilterChips}
-          trailing={
-            <>
-              <TableDensityControl value={density} onChange={setDensity} />
-              <TableColumnsMenu definitions={PRICE_COLUMNS} columns={priceColumns} />
-              <IconButton
-                variant="outline"
-                size="icon"
-                label={isValidating ? "Actualisation en cours" : "Actualiser les prix fournisseurs"}
-                disabled={isValidating}
-                onClick={() => void refresh()}
-                icon={
-                  <RefreshCwIcon
-                    aria-hidden="true"
-                    className={cn(isValidating && "animate-spin motion-reduce:animate-none")}
-                  />
-                }
-              />
-            </>
-          }
+          trailing={embedded ? undefined : viewMenu}
           onToggle={(id, active) => {
             const filter = QUICK_FILTERS.find((candidate) => candidate.id === id);
             if (!filter) return;

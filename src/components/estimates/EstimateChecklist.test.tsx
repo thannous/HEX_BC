@@ -136,7 +136,8 @@ describe("EstimateChecklist", () => {
 
     const row = within(delivery.getByRole("listitem"));
     expect(row.getByText("Prix manquant")).toBeTruthy();
-    fireEvent.click(row.getByRole("link", { name: "1 ligne" }));
+    expect(row.getByText(/1 ligne/)).toBeTruthy();
+    fireEvent.click(row.getByRole("link", { name: "Voir la ligne" }));
     expect(onShowLine).toHaveBeenCalledWith("line-2");
   });
 
@@ -148,7 +149,7 @@ describe("EstimateChecklist", () => {
     expect(delivery.getByText("PDF absent")).toBeTruthy();
     expect(delivery.queryByRole("button")).toBeNull();
     // Looking at the line changes nothing.
-    expect(delivery.getByRole("link", { name: "1 ligne" })).toBeTruthy();
+    expect(delivery.getByRole("link", { name: "Voir la ligne" })).toBeTruthy();
   });
 
   // A director approves requests without writing the quote: the way to the approvals stays, the settings do not open.

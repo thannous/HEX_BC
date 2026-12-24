@@ -595,18 +595,21 @@ armyTest(
     // The main action says how many drafts, a filter how many have no family.
     await expect(importPage.getByRole("button", "Importer 3 articles en brouillon", { exact: true })).toBeVisible();
     await expect(importPage.getByText("1 déjà au catalogue (inchangé)", { exact: true })).toBeVisible();
+    // The reasons show once the articles to examine are chosen.
+    const states = importPage.getByRole("group", "État des articles", { exact: true });
+    await states.getByRole("button", /^À examiner/).tap();
     if (withoutSupplyType > 0) {
       await expect(importPage.getByRole("button", `Sans famille ${withoutSupplyType}`, { exact: true })).toBeVisible();
     }
 
     const draftTable = importPage.getByRole("table", "Articles proposés en brouillon", { exact: true });
     const draftSearch = importPage.getByRole("searchbox", "Rechercher un article proposé", { exact: true });
-    await expect(draftTable.getByRole("row")).toHaveCount(4);
     const priceFilter = importPage.getByRole("button", "Sans prix (0 €) 1", { exact: true });
     await priceFilter.tap();
     await expect(priceFilter).toHaveAttribute("aria-pressed", "true");
     await expect(draftTable.getByRole("row")).toHaveCount(2);
     await priceFilter.tap();
+    await states.getByRole("button", "Tous", { exact: true }).tap();
     await expect(draftTable.getByRole("row")).toHaveCount(4);
     await draftSearch.fill("van.r.15");
     await expect(draftTable.getByText(valveRef, { exact: true })).toBeVisible();

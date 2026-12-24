@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { IconButton } from "@/components/ui/icon-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useUserContext } from "@/lib/auth/user-context";
@@ -55,7 +56,7 @@ export function DraftTemplatePicker({ library, tenantId, revision, orderId, temp
   const [failed, setFailed] = useState(false);
   if (!canEdit) return null;
   return (
-    <div className="no-print mt-4 min-w-0 space-y-2 rounded-card border border-border bg-surface px-4 py-4">
+    <Disclosure className="no-print mt-4" label={`Modèle : ${template.model.title} · Changer`} contentClassName="space-y-2">
       {picker}
       {choice && <Button type="button" disabled={pending} onClick={() => start(async () => {
         setFailed(false);
@@ -65,6 +66,6 @@ export function DraftTemplatePicker({ library, tenantId, revision, orderId, temp
         } catch { setFailed(true); }
       })}>Appliquer au brouillon</Button>}
       {failed && <Alert variant="danger">Le modèle n’a pas été appliqué. Rechargez le bon et vérifiez son état.</Alert>}
-    </div>
+    </Disclosure>
   );
 }

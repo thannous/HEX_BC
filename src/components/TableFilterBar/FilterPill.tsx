@@ -32,15 +32,6 @@ export function FilterPill({ config, value, onChange, onClear }: FilterPillProps
   const displayLabel = selectedValues.length === 1 ? selectedLabels[0] ?? config.label : config.label;
   const choicesId = useId();
 
-  const handleToggleMulti = (optionValue: string) => {
-    const current = value as string[];
-    if (current.includes(optionValue)) {
-      onChange(current.filter((v) => v !== optionValue));
-    } else {
-      onChange([...current, optionValue]);
-    }
-  };
-
   return (
     <div className="filter-pill-container">
       <DropdownMenu onOpenChange={(open) => {
@@ -78,47 +69,43 @@ export function FilterPill({ config, value, onChange, onClear }: FilterPillProps
             </>
           )}
 
-          {isMultiSelect ? (
-            config.options.map((option) => (
-              <DropdownMenuCheckboxItem
-                key={option.value}
-                checked={selectedValues.includes(option.value)}
-                onCheckedChange={() => handleToggleMulti(option.value)}
-                className="min-h-10"
-              >
-                {option.label}
-              </DropdownMenuCheckboxItem>
-            ))
-          ) : (
-            <SingleChoices config={config} value={value} onChange={onChange} />
-          )}
+          <DropdownMenuGroup aria-label={`Options pour ${config.label}`}>
+            <FilterChoices config={config} value={value} onChange={onChange} />
+          </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
   );
 }
 
-// The popup mounts its children on open. Keep the work of rendering long lists inside it.
-function SingleChoices({ config, value, onChange }: {
-  config: SelectFilterConfig;
-  value: FilterPillProps["value"];
-  onChange: FilterPillProps["onChange"];
-}) {
+/** The choices of one filter, inside its menu or as a group of « Filtres ». Mounted with the menu, so a long list costs nothing closed. */
+export function FilterChoices({ config, value, onChange }: Pick<FilterPillProps, "config" | "value" | "onChange">) {
+  if (config.type === "multi-select") {
+    const selected = value as string[];
+    return config.options.map((option) => (
+      <DropdownMenuCheckboxItem
+        key={option.value}
+        checked={selected.includes(option.value)}
+        onCheckedChange={() => onChange(selected.includes(option.value)
+          ? selected.filter((entry) => entry !== option.value)
+          : [...selected, option.value])}
+        className="min-h-10"
+      >
+        {option.label}
+      </DropdownMenuCheckboxItem>
+    ));
+  }
   if (config.options.length === 0 && config.emptyMessage) {
     return <DropdownMenuItem disabled>{config.emptyMessage}</DropdownMenuItem>;
   }
-  return (
-    <DropdownMenuGroup aria-label={`Options pour ${config.label}`}>
-      {config.options.map((option) => (
-        <DropdownMenuChoiceItem
-          key={option.value}
-          checked={option.value === value}
-          className="min-h-10"
-          onSelect={() => onChange(option.value === value ? "" : option.value)}
-        >
-          {option.label}
-        </DropdownMenuChoiceItem>
-      ))}
-    </DropdownMenuGroup>
-  );
+  return config.options.map((option) => (
+    <DropdownMenuChoiceItem
+      key={option.value}
+      checked={option.value === value}
+      className="min-h-10"
+      onSelect={() => onChange(option.value === value ? "" : option.value)}
+    >
+      {option.label}
+    </DropdownMenuChoiceItem>
+  ));
 }

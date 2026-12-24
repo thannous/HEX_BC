@@ -107,13 +107,7 @@ export function EstimateChangelogView({
   const { summary } = changelog;
   const hasTotalDelta = summary.deltaHtCents !== 0 || summary.deltaTtcCents !== 0;
   if (summary.totalChangeCount === 0 && !hasTotalDelta) {
-    return (
-      <EmptyState
-        title="Aucun changement détecté"
-        headingLevel={2}
-        action={exportPdfHref ? <ExportPdfLink href={exportPdfHref} /> : undefined}
-      />
-    );
+    return <EmptyState title="Aucun changement détecté" headingLevel={2} />;
   }
 
   return (

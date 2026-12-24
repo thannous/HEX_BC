@@ -43,6 +43,9 @@ export function FinancialSummaryCard({
   const currentAccepted = acceptedVersion?.id === currentVersion.id && currentVersion.status === "accepted"
     && acceptedVersion.totalHtCents === currentVersion.totalHtCents;
 
+  // As on the overview: an estimate without a line has no total yet, a dash instead of 0,00 €.
+  const priced = lineCount > 0 || currentVersion.totalHtCents !== 0;
+
   // Lot 2, sous-lot 2.5 : marge `null` = indisponible (v3 sans gel frais), jamais lue comme 0 %.
   const marginPct = currentVersion.marginPercent;
   const marginTone = marginPct === null || (marginPct < 15 && lineCount === 0) ? "default"
@@ -57,8 +60,8 @@ export function FinancialSummaryCard({
           </Link>
         ) : undefined}>
         <KeyFigureGrid label="Résumé financier">
-          <KeyFigure label={`Total HT · V${currentVersion.versionNumber}`} value={formatEUR(currentVersion.totalHtCents)}
-            note={currentAccepted ? "Dernière acceptée" : undefined} />
+          <KeyFigure label={`Total HT · V${currentVersion.versionNumber}`} value={priced ? formatEUR(currentVersion.totalHtCents) : null}
+            note={[priced ? null : "Aucune ligne chiffrée", currentAccepted ? "Dernière acceptée" : null].filter(Boolean).join(" · ") || undefined} />
           {currentAccepted ? null : <KeyFigure label="Dernière acceptée" value={acceptedVersion ? formatEUR(acceptedVersion.totalHtCents) : null}
             note={acceptedVersion ? `V${acceptedVersion.versionNumber}` : undefined} />}
           <KeyFigure label="Marge" tone={marginTone}

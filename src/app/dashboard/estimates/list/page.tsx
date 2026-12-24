@@ -29,7 +29,7 @@ import type { SortOption } from "@/components/TableFilterBar/types";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { OneLine } from "@/components/ui/one-line";
 import { NativeSelect } from "@/components/ui/native-select";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Alert } from "@/components/ui/alert";
 import { Disclosure } from "@/components/ui/disclosure";
 import { InfoPopover } from "@/components/ui/info-popover";
@@ -39,9 +39,10 @@ import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card
 import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { ListPagination } from "@/components/catalogue/ListPagination";
+import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
 import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { ChevronDownIcon, CopyIcon, EyeIcon, PlusIcon, PrinterIcon, RefreshCwIcon, SquarePenIcon } from "lucide-react";
+import { CopyIcon, EyeIcon, PlusIcon, PrinterIcon, RefreshCwIcon, SquarePenIcon } from "lucide-react";
 import styles from "./estimates-list.module.css";
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
@@ -386,21 +387,16 @@ export default function EstimatesPage() {
         </>}
         actions={
           <>
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" />}>
-                Outils <ChevronDownIcon aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-52">
-                <DropdownMenuItem render={<Link href="/dashboard/analytics" />}>Tableau de bord</DropdownMenuItem>
-                <DropdownMenuItem render={<Link href="/dashboard/estimates/templates" />}>Modèles de chiffrage</DropdownMenuItem>
-                <DropdownMenuItem render={<Link href="/dashboard/estimates/assemblies" />}>Ouvrages</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem disabled={isValidating} onSelect={() => void mutate()}>
-                  <RefreshCwIcon aria-hidden="true" />
-                  Actualiser les données
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <PageActionsMenu label="Actions des chiffrages" showText>
+              <DropdownMenuItem render={<Link href="/dashboard/analytics" />}>Tableau de bord</DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/dashboard/estimates/templates" />}>Modèles de chiffrage</DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/dashboard/estimates/assemblies" />}>Ouvrages</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled={isValidating} onSelect={() => void mutate()}>
+                <RefreshCwIcon aria-hidden="true" />
+                Actualiser les données
+              </DropdownMenuItem>
+            </PageActionsMenu>
             <Link className={buttonVariants({ variant: "primary" })} href="/dashboard/estimates/new">
               <PlusIcon aria-hidden="true" /> Nouveau chiffrage
             </Link>

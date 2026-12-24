@@ -267,7 +267,8 @@ describe("TakeoffTargetedReview", () => {
 
     expect(within(screen.getByRole("region", { name: "Décision sur la ligne" }))
       .getByText(TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Accepter/ })).toBeDisabled();
+    // Nothing to accept on a line still to include.
+    expect(screen.queryByRole("button", { name: /^Accepter/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Inclure/ })).not.toBeInTheDocument();
     fireEvent.keyDown(list, { key: "i" });
     expect(patchTakeoffItems).not.toHaveBeenCalled();
@@ -334,7 +335,7 @@ describe("TakeoffTargetedReview", () => {
 
     expect(within(screen.getByRole("region", { name: "Décision sur la ligne" }))
       .getByText(TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.estimated)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Accepter/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Accepter/ })).toBeNull();
     fireEvent.keyDown(list, { key: "v" });
     expect(patchTakeoffItems).not.toHaveBeenCalled();
     expect(within(screen.getByRole("toolbar", { name: "Décisions" })).getByRole("button", { name: /^Inclure/ })).toBeEnabled();

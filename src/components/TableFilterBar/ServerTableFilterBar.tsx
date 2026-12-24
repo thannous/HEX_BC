@@ -1,13 +1,13 @@
 "use client";
 
-import { FilterDateRange } from "./FilterDateRange";
-import { FilterPill } from "./FilterPill";
+import type { ReactNode } from "react";
+
+import { emptyFilterValue, FilterControls, hasFilterValue } from "./FilterControls";
 import { FilterRow } from "./FilterRow";
 import { FilterSearch } from "./FilterSearch";
 import { ResultCount } from "./ResultCount";
 import { SortControl } from "./SortControl";
 import type {
-  DateRangeValue,
   FilterConfig,
   FilterState,
   FilterValue,
@@ -28,17 +28,13 @@ type ServerTableFilterBarProps = {
   resultCountLabel: string;
   totalInHeader?: boolean;
   isPending?: boolean;
+  /** The table's « Affichage » beside the sort, on a page too narrow to hold it at the end of the counters' row. */
+  viewMenu?: ReactNode;
   onSearchChange: (value: string) => void;
   onFilterChange: (key: string, value: FilterValue) => void;
   onSortChange: (key: string, direction?: SortDirection) => void;
   onClearAll: () => void;
 };
-
-function hasFilterValue(value: FilterValue | undefined) {
-  if (Array.isArray(value)) return value.length > 0;
-  if (typeof value === "string") return value.length > 0;
-  return Boolean(value?.from || value?.to);
-}
 
 export function ServerTableFilterBar({
   searchValue,
@@ -52,6 +48,7 @@ export function ServerTableFilterBar({
   resultCountLabel,
   totalInHeader,
   isPending = false,
+  viewMenu,
   onSearchChange,
   onFilterChange,
   onSortChange,
@@ -71,34 +68,12 @@ export function ServerTableFilterBar({
         isPending={isPending}
       />
 
-      {filters.length > 0 ? (
-        <div className="table-filter-bar__filters">
-          {filters.map((filter) => {
-            const value = filterState[filter.key];
-            if (filter.type === "date-range") {
-              return (
-                <FilterDateRange
-                  key={filter.key}
-                  config={filter}
-                  value={(value as DateRangeValue | undefined) ?? { from: "", to: "" }}
-                  onChange={(nextValue) => onFilterChange(filter.key, nextValue)}
-                  onClear={() => onFilterChange(filter.key, { from: "", to: "" })}
-                />
-              );
-            }
-
-            return (
-              <FilterPill
-                key={filter.key}
-                config={filter}
-                value={(value as string | string[] | undefined) ?? (filter.type === "multi-select" ? [] : "")}
-                onChange={(nextValue) => onFilterChange(filter.key, nextValue)}
-                onClear={() => onFilterChange(filter.key, filter.type === "multi-select" ? [] : "")}
-              />
-            );
-          })}
-        </div>
-      ) : null}
+      <FilterControls
+        filters={filters}
+        filterState={filterState}
+        onChange={onFilterChange}
+        onClear={(filter) => onFilterChange(filter.key, emptyFilterValue(filter))}
+      />
 
       {sortOptions.length > 0 ? (
         <SortControl
@@ -111,6 +86,8 @@ export function ServerTableFilterBar({
           }}
         />
       ) : null}
+
+      {viewMenu}
 
       <ResultCount
         filteredCount={filteredCount}

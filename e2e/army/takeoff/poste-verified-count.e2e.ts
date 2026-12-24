@@ -28,7 +28,7 @@ describe("Quantité vérifiée d’un poste sur un plan", () => {
       });
       expect(marked.status).toBe(200);
       await app.open(table);
-      await screen.getByRole("link", "Lavabo", { exact: true }).click();
+      await screen.getByRole("link", "Détail de « Lavabo » sur le plan", { exact: true }).click();
       const detail = ui.locator('[data-testid="poste-detail"]');
       await expect(detail.getByTestId("reperes-calque")).toHaveAttribute("data-drawn", "1");
       await expect(detail.getByRole("button", "Conserver la mesure (2 u)", { exact: true })).toBeVisible();

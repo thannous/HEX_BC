@@ -224,7 +224,7 @@ armyTest(
     expect((await read()).request.material_confirmed).toBe(false);
 
     // The complete lines are ready without any material.
-    const validateReady = screen.getByRole("button", "Valider les lignes sans alerte (3)", { exact: true });
+    const validateReady = screen.getByRole("button", /^Valider les lignes(?: sans alerte)? \(3\)/);
     await expect(validateReady).toBeVisible({ timeout: 15_000 });
     await validateReady.tap();
     await expect.poll(async () => statuses(await read()), { timeout: 30_000 }).toEqual([

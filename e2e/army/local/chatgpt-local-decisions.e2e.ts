@@ -90,7 +90,8 @@ test("ASSIST05 workbook reliability filters Excel in the assistant and requires 
   const entry = screen.getByRole("banner").getByTestId("assistant-toggle");
   await expect(entry).toHaveAttribute("aria-expanded", "false");
   // Lot 4b: the page itself leads to the analysis of its rows, in the assistant's panel.
-  await screen.getByRole("button", "Écarter des lignes avec l’IA", { exact: true }).click();
+  await screen.getByRole("button", "Plus · Autres actions sur le classeur", { exact: true }).click();
+  await screen.getByRole("menuitem", "Écarter des lignes avec l’IA", { exact: true }).click();
   await expect(entry).toHaveAttribute("aria-expanded", "true");
   await expect(screen.getByRole("textbox", "Quelles lignes souhaitez-vous écarter de l’import ?", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Conversation", { exact: true }).click();

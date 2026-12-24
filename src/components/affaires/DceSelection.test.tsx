@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Dossier } from "@/lib/affaires/dce-client";
@@ -9,7 +9,7 @@ import { studyWorkbook } from "@/lib/affaires/workbook-analysis";
 import { fileTitle, matchingPdf } from "./dce-presentation";
 import * as presentation from "./dce-presentation";
 import { DceSelection } from "./DceSelection";
-import { DceWorkspace } from "./DceWorkspace";
+import { DceWorkspace, type DceInput } from "./DceWorkspace";
 import * as client from "@/lib/affaires/dce-client";
 
 vi.mock("@/components/documents/ContinuousPdfPreview", () => ({ default: () => null }));
@@ -737,6 +737,25 @@ describe("Dossier de consultation", () => {
       document.removeEventListener("affaire-open-google-drive-import", drive);
       listing.mockRestore();
       open.mockRestore();
+    }
+  });
+
+  it("leaves a dossier that already holds pieces to its desk until a deposit is asked for", async () => {
+    const listing = vi.spyOn(client, "previewDce").mockResolvedValue({ ids: [] });
+    const input = { current: null as DceInput | null };
+    const onReferences = vi.fn();
+    try {
+      render(<DceWorkspace quiet inputRef={input} onReferences={onReferences} version={{ id: "version", number: 4 }}
+        projectId="demo" view="dossier" navigate={vi.fn()} onReload={vi.fn()} />);
+      await waitFor(() => expect(onReferences).toHaveBeenLastCalledWith(4));
+      expect(screen.queryByRole("button")).toBeNull();
+      act(() => input.current!.open());
+      expect(await screen.findByRole("button", { name: "Choisir un dossier" })).toBeEnabled();
+      expect(button("Choisir un ZIP")).toBeEnabled();
+      await userEvent.click(button("Fermer le dépôt"));
+      expect(screen.queryByRole("button")).toBeNull();
+    } finally {
+      listing.mockRestore();
     }
   });
 

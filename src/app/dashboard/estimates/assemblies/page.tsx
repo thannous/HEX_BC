@@ -18,9 +18,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import {
   AWAITING_REVIEW_PARAM, AWAITING_REVIEW_STATES, AWAITING_REVIEW_VALUE, awaitingReview, pendingAssemblyControls,
 } from "@/lib/estimates/assembly-review";
-import { ActiveColumnFilters, AssemblyColumnFilter, type ColumnFilters } from "@/components/estimates/AssemblyColumnFilter";
+import { ActiveColumnFilters, AssemblyFilters, type ColumnFilters } from "@/components/estimates/AssemblyColumnFilter";
 import type { AssemblyLibraryBrowse } from "@/lib/estimates/schemas";
-import { AssemblyLibraryTable, FOLDED_COLUMNS } from "@/components/estimates/AssemblyLibraryTable";
+import { AssemblyLibraryTable } from "@/components/estimates/AssemblyLibraryTable";
 import { LibraryNameDialog } from "@/components/estimates/LibraryNameDialog";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
@@ -333,7 +333,7 @@ export default function EstimateAssembliesPage() {
         {loadError ? <Alert variant="danger">{loadError.message}</Alert> : null}
       </div>
 
-      <RegisterCard flush className="@container/ouvrages">
+      <RegisterCard flush>
         <FilterRow
           label="Filtres des ouvrages"
           onClear={hasFilters ? resetFilters : undefined}
@@ -361,10 +361,7 @@ export default function EstimateAssembliesPage() {
             onClick={() => setReviewing({ rows: assemblies, series: true })}>Valider par série</Button>
           <IconButton label="Actualiser" variant="outline" size="icon" icon={<RefreshCwIcon aria-hidden="true" />}
             loading={isValidating} onClick={() => void mutate()} />
-          <AssemblyColumnFilter pill column="description" filters={filters} onFilter={applyFilters} />
-          {FOLDED_COLUMNS.map(column => <span key={column} className="@min-[60rem]/ouvrages:hidden">
-            <AssemblyColumnFilter pill column={column} filters={filters} onFilter={applyFilters} />
-          </span>)}
+          <AssemblyFilters filters={filters} onFilter={applyFilters} />
           <ActiveColumnFilters filters={filters} onFilter={applyFilters} />
         </FilterRow>
         {isLoading ? (

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { readAffaireDossier } from "./useAffaireDossier";
 import { complements, referenceChoices, type ReferenceChoice } from "@/lib/affaires/dce-offer-references";
 import type { PresentedRow } from "./dce-presentation";
@@ -29,6 +29,7 @@ export function DceBasis({
   rows = [],
   principal = [],
   onBusy,
+  openRef,
 }: {
   project: string;
   version: { id: string; number: number };
@@ -37,6 +38,8 @@ export function DceBasis({
   rows?: PresentedRow[];
   principal?: PresentedRow[];
   onBusy: (busy: boolean) => void;
+  /** Given when another place offers the action: no button here, only what the choice opens and answers. */
+  openRef?: Ref<{ open: () => void }>;
 }) {
   const [preview, setPreview] = useState<Preview>();
   const [message, setMessage] = useState("");
@@ -121,11 +124,15 @@ export function DceBasis({
     }
   }
 
+  useImperativeHandle(openRef, () => ({ open: () => void run() }));
+  // Without its button it takes no room until it has something to say.
+  if (openRef && !busy && !preview && !error && !message) return null;
   return (
     <div id="references-devis" className="scroll-mt-32 space-y-2">
-      <Button type="button" variant="outline" disabled={busy} onClick={() => run()}>
-        Références du devis V{version.number}
-      </Button>
+      {openRef ? busy && !preview ? <p role="status" className="text-muted-foreground">Lecture des références du devis…</p> : null
+        : <Button type="button" variant="outline" disabled={busy} onClick={() => run()}>
+          Références du devis V{version.number}
+        </Button>}
       {preview && (
         <DceReferencePicker
           initial={preview.choices}

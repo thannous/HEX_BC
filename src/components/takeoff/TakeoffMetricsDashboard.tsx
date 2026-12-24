@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import useSWR from "swr";
 
 import { LoadingState } from "@/components/layout/loading-state";
+import { Disclosure } from "@/components/ui/disclosure";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
@@ -156,7 +157,6 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
           <KeyFigure
             label="Coût total"
             value={formatCostCents(data.kpis.totalCostCents)}
-            note={`Moy. ${formatCostCents(data.kpis.avgCostCentsPerJob)} / analyse`}
           />
           <KeyFigure
             label="Score automatique moyen"
@@ -188,49 +188,54 @@ export function TakeoffMetricsDashboard({ tenantId }: { tenantId: string }) {
         </KeyFigureGrid>
       </RegisterCard>
 
-      {/* Two short lists side by side; the wide tables below take the whole measure. */}
-      <Pair>
-        <RegisterCard flush title="Corrections enregistrées">
-          <CorrectionEventsTable events={data.corrections.eventCounts} />
-        </RegisterCard>
-        <RegisterCard flush title="Codes d’erreur fréquents">
-          <ErrorsTable errors={data.topErrors} />
-        </RegisterCard>
-      </Pair>
+      {/* The same measures by level, week or analysis: read when a figure above calls for it. */}
+      <Disclosure label="Détail des analyses">
+        <div className="space-y-6">
+          {/* Two short lists side by side; the wide tables below take the whole measure. */}
+          <Pair>
+            <RegisterCard flush title="Corrections enregistrées">
+              <CorrectionEventsTable events={data.corrections.eventCounts} />
+            </RegisterCard>
+            <RegisterCard flush title="Codes d’erreur fréquents">
+              <ErrorsTable errors={data.topErrors} />
+            </RegisterCard>
+          </Pair>
 
-      <RegisterCard flush title="Corrections par niveau">
-        <CorrectionByLevelTable rows={data.corrections.byLevel} />
-      </RegisterCard>
+          <RegisterCard flush title="Corrections par niveau">
+            <CorrectionByLevelTable rows={data.corrections.byLevel} />
+          </RegisterCard>
 
-      <RegisterCard flush title="Forçages par règle"
-        actions={<InfoPopover label="Aide : forçages par règle" title="Forçages par règle">{TAKEOFF_RULE_FORCING_GUIDE}</InfoPopover>}>
-        <RuleForcingTable data={data.ruleForcing} />
-      </RegisterCard>
+          <RegisterCard flush title="Forçages par règle"
+            actions={<InfoPopover label="Aide : forçages par règle" title="Forçages par règle">{TAKEOFF_RULE_FORCING_GUIDE}</InfoPopover>}>
+            <RuleForcingTable data={data.ruleForcing} />
+          </RegisterCard>
 
-      <RegisterCard flush title="Suivi par semaine">
-        <PilotWeeklyTable rows={data.pilot.weeklySnapshots} />
-      </RegisterCard>
+          <RegisterCard flush title="Suivi par semaine">
+            <PilotWeeklyTable rows={data.pilot.weeklySnapshots} />
+          </RegisterCard>
 
-      <Pair>
-        <RegisterCard title="Tendance des analyses">
-          <JobTrendChart trend={data.trend} />
-        </RegisterCard>
-        <RegisterCard title="Jetons consommés">
-          <TokenBreakdownBar data={data.tokenBreakdown} />
-        </RegisterCard>
-      </Pair>
+          <Pair>
+            <RegisterCard title="Tendance des analyses">
+              <JobTrendChart trend={data.trend} />
+            </RegisterCard>
+            <RegisterCard title="Jetons consommés">
+              <TokenBreakdownBar data={data.tokenBreakdown} />
+            </RegisterCard>
+          </Pair>
 
-      <RegisterCard flush title="Coût par niveau">
-        <CostByLevelTable data={data.costByLevel} />
-      </RegisterCard>
+          <RegisterCard flush title="Coût par niveau">
+            <CostByLevelTable data={data.costByLevel} />
+          </RegisterCard>
 
-      <RegisterCard title="Fiabilité technique">
-        <ReliabilityFigures data={data.reliability} />
-      </RegisterCard>
+          <RegisterCard title="Fiabilité technique">
+            <ReliabilityFigures data={data.reliability} />
+          </RegisterCard>
 
-      <RegisterCard flush title="Analyses récentes">
-        <RecentJobsTable jobs={data.recentJobs} />
-      </RegisterCard>
+          <RegisterCard flush title="Analyses récentes">
+            <RecentJobsTable jobs={data.recentJobs} />
+          </RegisterCard>
+        </div>
+      </Disclosure>
     </MetricsPage>
   );
 }

@@ -40,14 +40,14 @@ import { ComponentKind, KitContents, LaborRate } from "./AssemblyKitContents";
 import { awaitingReview, reviewLabels } from "@/lib/estimates/assembly-review";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { AssemblyColumnFilter, columns, type ColumnFilters } from "./AssemblyColumnFilter";
+import { AssemblyColumnFilter, columns, FOLDED_COLUMNS, type ColumnFilters } from "./AssemblyColumnFilter";
 import { AssemblyCostGapNotice } from "./AssemblyCostGapNotice";
 import { assemblyCostGap } from "@/lib/estimates/assembly-metrics";
 
-/** The description reads in the opened row; its filter stands in the page's row of filters. */
+/** The description reads in the opened row; its filter stands under the page's « Filtres », with those of the columns that fold. */
 const tableColumns = (Object.keys(columns) as (keyof typeof columns)[]).filter(column => column !== "description");
-/** The columns that leave a narrow table: the opened row says them, the cost its unit. The page keeps their filters. */
-export const FOLDED_COLUMNS = ["score", "unit", "from"] as const satisfies readonly (keyof typeof columns)[];
+/** Under a finger, a link in a cell takes the whole cell (which must be `relative`), the row keeping its height. */
+const CELL_TARGET = "static pointer-coarse:after:absolute pointer-coarse:after:inset-0";
 const foldBelow = (column: keyof typeof columns) => FOLDED_COLUMNS.some(folded => folded === column) ? "60" : undefined;
 
 type AssemblyLibraryTableProps = {
@@ -453,9 +453,9 @@ export function AssemblyLibraryTable({
                           </EditCellButton>
                         </div>
                       </td>
-                      <td>
+                      <td className="relative">
                         {code ? (
-                          <EditCellButton disabled={isBusy} onClick={edit} className="max-w-36 truncate font-mono text-xs whitespace-nowrap">
+                          <EditCellButton disabled={isBusy} onClick={edit} className={cn("max-w-36 truncate font-mono text-xs whitespace-nowrap", CELL_TARGET)}>
                             {code}
                           </EditCellButton>
                         ) : "—"}
@@ -465,9 +465,9 @@ export function AssemblyLibraryTable({
                           {reviewLabels[review.state]}
                         </Badge>}
                       </td>
-                      <td>
+                      <td className="relative">
                         {review && (awaitingReview(review) && onReview ?
-                          <Button type="button" variant="link" size="xs" className="px-0" onClick={() => onReview(assembly)}
+                          <Button type="button" variant="link" size="xs" className={cn("px-0", CELL_TARGET)} aria-haspopup="dialog" onClick={() => onReview(assembly)}
                             aria-label={"Fiabilité de " + assembly.name}>
                             {checks}/3 · Vérifier
                           </Button> : review.state === "legacy" ? "—" : checks + "/3")}

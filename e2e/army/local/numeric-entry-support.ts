@@ -281,7 +281,7 @@ async function numericExports(c: NumericContext, versionId: string, target: "pri
   expect(amounts(api.version)).toEqual(c.oracle.totals);
   for (const mode of ["standard", "dpgf"] as const) {
     const old = new Set(await files(root));
-    if (mode === "standard") await c.ui.screen.getByRole("button", "Exporter", { exact: true }).click(); else await c.ui.screen.getByTestId("estimate-page-toolbar-more-actions-button").click();
+    await c.ui.screen.getByRole("button", "Exporter", { exact: true }).click();
     const download = await c.ui.browser.waitForDownload(() => mode === "standard" ? c.ui.screen.getByRole("button", "Excel (.xlsx)", { exact: true }).click()
       : c.ui.screen.getByTestId("estimate-page-toolbar-export-dpgf-button").click(), { timeout: 60000 });
     const returned = path.normalize(download.path); if (returned.split(path.sep).includes("..")) throw new Error("Numeric export escaped artifacts.");

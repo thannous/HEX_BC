@@ -32,7 +32,6 @@
   },
   "mergeone/no-raw-primitive": {
     "src/app/dashboard/admin/procurement-reset/page.tsx": 1,
-    "src/app/dashboard/admin/rules/page.tsx": 1,
     "src/app/dashboard/orders/_components/OrdersTable.tsx": 1,
     "src/app/global-error.tsx": 1,
     "src/components/affaires/AffaireDocumentDesk.tsx": 5,
@@ -65,7 +64,7 @@
     "src/components/estimates/components/EstimateEditorBody.tsx": 3,
     "src/components/estimates/components/EstimateEditorRow.tsx": 2,
     "src/components/estimates/components/EstimateSuggestionRow.tsx": 4,
-    "src/components/estimates/editor/EstimateEditorToolbar.tsx": 12,
+    "src/components/estimates/editor/EstimateEditorToolbar.tsx": 11,
     "src/components/estimates/editor/QuickInsertPicker.tsx": 1,
     "src/components/estimates/estimate-creation-wizard/StepIndicator.tsx": 1,
     "src/components/estimates/EstimateArticleSheet.tsx": 1,

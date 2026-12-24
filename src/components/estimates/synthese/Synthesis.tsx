@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
-import { ArrowUpRight, ClipboardCheck, Printer, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowUpRight, ClipboardCheck, PencilIcon, Printer, RefreshCw, Sparkles } from "lucide-react";
 import { missingPricesLabel } from "@/components/affaires/missing-prices";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +16,7 @@ import { plural } from "@/lib/text/plural";
 import type { TaxRateIssue } from "@/lib/estimates/v3-tax-policy";
 import { EstimateGateDetails } from "@/components/estimates/EstimateSendGatingDialog";
 import type { EstimateSynthesis } from "@/lib/estimates/estimate-synthesis";
-import type { SendBlockerLine } from "@/lib/estimates/send-blockers";
+import { sendControlLineIds, type SendBlockerLine } from "@/lib/estimates/send-blockers";
 import type { EstimateSendGatingFlag as Flag } from "@/lib/estimates/version-lifecycle-client";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { Breakdown, number } from "./Breakdown";
@@ -112,7 +112,7 @@ function Controls({ versionId, projectId, checks, lines, review, currency, taxIs
           const mo = flag.key === "labor_split_incomplete";
           const docs = flag.key === "missing_pieces_pending";
           return <Disclosure key={flag.key}
-            count={plural(flag.count, docs ? "pièce" : mo ? "ligne" : "point")}
+            count={plural(flag.count, docs ? "pièce" : mo || sendControlLineIds(flag, versionId).length ? "ligne" : "point")}
             label={mo ? "Répartition atelier / chantier incomplète"
               : docs ? "Pièces à identifier ou à classer" : flag.label}>
             {details([mo ? { ...flag, description: "Une seule des deux parts, atelier ou chantier, est renseignée." } : flag], true)}
@@ -186,7 +186,7 @@ export function Synthesis(props: Props) {
       breadcrumbs={[
         { label: "Affaires", href: "/dashboard/affaires" },
         { label: projectName, href: `/dashboard/affaires/${projectId}` },
-        { label: `${preliminary ? "Préchiffrage" : "Devis"} V${versionNumber}`, href: base + "/edit" },
+        { label: `${preliminary ? "Préchiffrage" : "Devis"} V${versionNumber}`, href: base },
       ]}
       className="mb-0"
       title="Synthèse avant envoi"
@@ -195,9 +195,14 @@ export function Synthesis(props: Props) {
         customer, reference,
         summary && plural(summary.lots, "lot"), summary && plural(summary.lines.length, "ligne"),
       ].filter(Boolean).join(" · ")}
-      actions={<Link href={base + "/print"} prefetch={false} target="_blank" rel="noopener" className={buttonVariants({ variant: "outline" })}>
-        <Printer aria-hidden="true"/>Aperçu et impression<ArrowUpRight aria-hidden="true"/>
-      </Link>}
+      actions={<>
+        <Link href={base + "/edit"} prefetch={false} className={buttonVariants({ variant: "outline" })}>
+          <PencilIcon aria-hidden="true"/>Éditer
+        </Link>
+        <Link href={base + "/print"} prefetch={false} target="_blank" rel="noopener" className={buttonVariants({ variant: "outline" })}>
+          <Printer aria-hidden="true"/>Aperçu et impression<ArrowUpRight aria-hidden="true"/>
+        </Link>
+      </>}
     />
     {(!summary || !currency) && <Alert variant="danger">
       Impossible de rapprocher les coûts du total enregistré. Vérifiez les calculs et la devise dans l’éditeur.

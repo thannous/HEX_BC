@@ -25,8 +25,13 @@ const QUICK_FILTERS: QuickFilterDefinition[] = [
 ];
 
 /** A counter is active when its filter holds its value alone. */
-export function isQuickFilterActive(filter: ProductQuickFilter, values: readonly string[]) {
+function isQuickFilterActive(filter: ProductQuickFilter, values: readonly string[]) {
   return isQuickFilterValueActive(filter.value, values);
+}
+
+/** The filter's current value is the one a counter shows pressed: the row of filters need not say it again. */
+export function isQuickFilterShown(key: ProductQuickFilter["key"], values: readonly string[]) {
+  return QUICK_FILTERS.some((filter) => filter.key === key && isQuickFilterActive(filter, values));
 }
 
 export function ProductsQuickFilters({

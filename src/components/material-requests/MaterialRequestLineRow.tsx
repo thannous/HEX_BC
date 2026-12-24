@@ -159,9 +159,12 @@ export function fromRequest(value: string): string {
  * line is unfolded by its arrow: a request of thirty lines stays one screen.
  */
 
-/** The columns of the lines sheet, shared by its header and by every line. The last one holds the actions. */
+/**
+ * The columns of the lines sheet, shared by its header and by every line. The last one holds the actions. In a frame too
+ * narrow for them all, the article and the supplier take a second row (`material-request-workbench.css`).
+ */
 export const LINE_GRID =
-  "sheet:grid sheet:grid-cols-[2.25rem_var(--mr-selection-width,0px)_3.75rem_3.25rem_minmax(5.5rem,1.2fr)_minmax(4rem,0.7fr)_minmax(4.5rem,0.8fr)_minmax(8rem,1.8fr)_minmax(7rem,1.5fr)_7.25rem] 2xl:grid-cols-[2.25rem_var(--mr-selection-width,0px)_5.5rem_3.75rem_minmax(8.5rem,1.2fr)_minmax(6rem,0.85fr)_minmax(7rem,0.8fr)_minmax(14rem,1.75fr)_minmax(12rem,1.5fr)_7.25rem]";
+  "mr-line-grid sheet:grid sheet:grid-cols-[2.25rem_var(--mr-selection-width,0px)_3.75rem_3.25rem_minmax(5.5rem,1.2fr)_minmax(4rem,0.7fr)_minmax(4.5rem,0.8fr)_minmax(8rem,1.8fr)_minmax(7rem,1.5fr)_7.25rem] 2xl:grid-cols-[2.25rem_var(--mr-selection-width,0px)_5.5rem_3.75rem_minmax(8.5rem,1.2fr)_minmax(6rem,0.85fr)_minmax(7rem,0.8fr)_minmax(14rem,1.75fr)_minmax(12rem,1.5fr)_7.25rem]";
 
 /** The cells touch: no gap between the columns and no box around a field, the grid lines bound them (`sheet-cell`). */
 export const CELL_LINE = "sheet:border-l sheet:border-border";
@@ -184,9 +187,9 @@ export const LINE_COLUMNS = {
   type: { title: "Type", short: null, at: "sheet:col-start-5 sheet:row-start-1" },
   dimension: { title: "DN / dim.", short: "DN", at: "sheet:col-start-6 sheet:row-start-1" },
   material: { title: "Matière", short: null, at: "sheet:col-start-7 sheet:row-start-1" },
-  article: { title: "Article", short: null, at: "sheet:col-start-8 sheet:row-start-1" },
-  supplier: { title: "Fournisseur", short: null, at: "sheet:col-start-9 sheet:row-start-1" },
-  state: { title: "", short: null, at: "sheet:col-start-10 sheet:row-start-1" },
+  article: { title: "Article", short: null, at: "mr-cell-article sheet:col-start-8 sheet:row-start-1" },
+  supplier: { title: "Fournisseur", short: null, at: "mr-cell-supplier sheet:col-start-9 sheet:row-start-1" },
+  state: { title: "", short: null, at: "mr-cell-state sheet:col-start-10 sheet:row-start-1" },
 } as const;
 export type LineColumn = keyof typeof LINE_COLUMNS;
 
@@ -421,7 +424,7 @@ function Sourcing(props: LineRowProps & { expanded: boolean }) {
   const requestSupplier = supplierFromRequest(request, supplierOptions);
   const block = "min-w-0 sheet:self-stretch";
   return (
-    <div className={cn("grid gap-x-4 gap-y-2 md:grid-cols-2 sheet:contents", CARD.sourcing)}>
+    <div className={cn("mr-line-sourcing grid gap-x-4 gap-y-2 md:grid-cols-2 sheet:contents", CARD.sourcing)}>
       <div role="group" aria-label={field(uiText("Article"))} className={cn(block, expanded
         ? "sheet:col-start-2 sheet:row-span-2 sheet:row-start-2 sheet:self-start sheet:rounded-control sheet:border sheet:border-border sheet:bg-surface sheet:p-2"
         : cn(CELL_LINE, CELL_PAD, COLUMN.article.at, "sheet:py-1"))}>
@@ -619,16 +622,16 @@ export function MaterialRequestLineRow(props: LineRowProps) {
 
       {moreOpen ? (
         <>
-          <div aria-hidden="true" className={cn("hidden min-w-0 sheet:flex sheet:min-h-9 sheet:items-center", CELL_LINE, CELL_PAD, COLUMN.article.at)}>
+          <div aria-hidden="true" className={cn("mr-cell-echo hidden min-w-0 sheet:flex sheet:min-h-9 sheet:items-center", CELL_LINE, CELL_PAD, COLUMN.article.at)}>
             <span className={cn("truncate text-sm", !line.product_id && "text-muted-foreground")} title={shownArticle}>{shownArticle}</span>
           </div>
-          <div aria-hidden="true" className={cn("hidden min-w-0 sheet:flex sheet:min-h-9 sheet:items-center", CELL_LINE, CELL_PAD, COLUMN.supplier.at)}>
+          <div aria-hidden="true" className={cn("mr-cell-echo hidden min-w-0 sheet:flex sheet:min-h-9 sheet:items-center", CELL_LINE, CELL_PAD, COLUMN.supplier.at)}>
             <span className={cn("truncate text-sm", !line.supplier_id && "text-muted-foreground")} title={shownSupplier}>{shownSupplier}</span>
           </div>
         </>
       ) : null}
       <div className={cn("max-sheet:contents", moreOpen
-        ? cn(LINE_BAND, "sheet:row-start-2 sheet:grid sheet:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] sheet:items-start sheet:gap-x-4 sheet:gap-y-2")
+        ? cn("mr-line-band", LINE_BAND, "sheet:row-start-2 sheet:grid sheet:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] sheet:items-start sheet:gap-x-4 sheet:gap-y-2")
         : "sheet:contents")}>
         <OriginalWording text={line.original_text} shown={moreOpen} />
         <div
@@ -739,7 +742,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
         <Sourcing {...props} expanded={moreOpen} />
         <div className={cn("max-sheet:contents sheet:min-w-0 sheet:empty:hidden", moreOpen
           ? "sheet:col-span-full"
-          : "sheet:[grid-column:3/-1] sheet:row-start-2 sheet:px-2")}>
+          : "mr-line-note sheet:[grid-column:3/-1] sheet:row-start-2 sheet:px-2")}>
           <UsualPackaging
             line={line}
             article={props.article}

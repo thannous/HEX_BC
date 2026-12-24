@@ -1,5 +1,7 @@
 "use client";
 
+import { useState, type ReactNode } from "react";
+
 import { MissingPriceOutline, type MissingPriceOutlineProps } from "@/components/estimates/components/MissingPriceOutline";
 import { gridViews, useGridView } from "../context/EstimateGridView";
 import { useWorkshopColumnsHidden } from "@/components/estimates/context/EstimateColumnOrderContext";
@@ -8,6 +10,7 @@ import { EstimateBulkSelectionBar, type BulkMoveDestination, type EstimateCatego
 import { positionToolbarPanel, TOOLBAR_PANEL_ROOM_CLASS } from "./position-toolbar-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 
@@ -109,6 +112,16 @@ const RIGHT_PANEL_CLASS =
   `absolute right-0 top-full z-40 mt-2 ${TOOLBAR_PANEL_ROOM_CLASS} w-[min(380px,calc(100vw-32px))] overflow-y-auto rounded-card border border-border bg-surface p-4 shadow-dropdown`;
 const SECTION_STACK_CLASS =
   "[&>section+section]:mt-4 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-4";
+
+/** The member's own columns, their order and their reset: open while no view decides for them. */
+function OtherColumnSettings({ folds, viewChosen, children }: Readonly<{ folds: boolean; viewChosen: boolean; children: ReactNode }>) {
+  const [asked, setAsked] = useState<boolean | null>(null);
+  return (
+    <Disclosure className="mt-2" folds={folds} label="Autres réglages de colonnes" open={asked ?? !viewChosen} onOpenChange={setAsked}>
+      {children}
+    </Disclosure>
+  );
+}
 
 /** Full-width entries of the ribbon panels (long labels may wrap). */
 const PANEL_ITEM_CLASS =
@@ -823,16 +836,15 @@ export function EstimateEditorCommandBar({
                   >
                     Colonnes
                   </h3>
-                  <span className="text-xs text-muted-foreground">
-                    {gridViews.find(entry => entry.id === view)?.label ?? columnPresetLabels[columnPreset]}
-                  </span>
+                  {/* A chosen view is the pressed button just under. */}
+                  {view ? null : <span className="text-xs text-muted-foreground">{columnPresetLabels[columnPreset]}</span>}
                 </div>
                 {control && (
                   <div className="mt-2">
                     <div role="group" aria-label="Vue du chiffrage"
                       className="grid grid-cols-3 gap-1 rounded-control bg-surface-subtle p-1">
                       {gridViews.map(({ id, label, help }) => (
-                        <Button key={id} type="button" size="xs" variant={view === id ? "primary" : "ghost"}
+                        <Button key={id} type="button" size="xs" variant="ghost"
                           aria-pressed={view === id} title={help} onClick={() => control.select(id)}
                           className="min-h-9 px-1">
                           {label}
@@ -878,57 +890,58 @@ export function EstimateEditorCommandBar({
                 {view && <Button type="button" variant="link" size="xs" className="mt-2" onClick={() => control?.select(null)}>
                   Retrouver mes colonnes
                 </Button>}
-                {control && <p className="mt-2 border-t border-border pt-2 text-xs font-medium text-muted-foreground">Autres réglages de colonnes</p>}
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  {availableColumnPresets.map((preset) => (
-                    <Button
-                      key={preset}
-                      type="button"
-                      variant={!view && columnPreset === preset ? "primary" : "outline"}
-                      size="md"
-                      className="min-h-10"
-                      aria-pressed={!view && columnPreset === preset}
-                      onClick={() => onColumnPresetChange(preset)}
-                    >
-                      {columnPresetLabels[preset]}
-                    </Button>
-                  ))}
-                </div>
-                {!view && columnPreset === "custom" ? (
-                  <div className="mt-2 space-y-1 rounded-control border border-border p-2">
-                    {allAdvancedColumns.map((column) => (
-                      <label
-                        key={column}
-                        className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground-secondary"
+                <OtherColumnSettings folds={Boolean(control)} viewChosen={Boolean(view)}>
+                  <div className="grid grid-cols-2 gap-2">
+                    {availableColumnPresets.map((preset) => (
+                      <Button
+                        key={preset}
+                        type="button"
+                        variant="outline"
+                        size="md"
+                        className="min-h-10"
+                        aria-pressed={!view && columnPreset === preset}
+                        onClick={() => onColumnPresetChange(preset)}
                       >
-                        <input
-                          type="checkbox"
-                          checked={columnVisibleColumns.has(column)}
-                          onChange={() => onToggleColumn(column)}
-                        />
-                        {columnLabels[column]}
-                      </label>
+                        {columnPresetLabels[preset]}
+                      </Button>
                     ))}
                   </div>
-                ) : null}
-                {columnOrder && onMoveColumn ? (
-                  <EstimateColumnOrderControls
-                    order={columnOrder}
-                    isLaborSplitEnabled={isLaborSplitEnabled}
-                    onMoveColumn={onMoveColumn}
-                  />
-                ) : null}
-                {onResetColumns ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="md"
-                    className="mt-4 h-auto min-h-9 w-full whitespace-normal py-2"
-                    onClick={onResetColumns}
-                  >
-                    Réinitialiser les colonnes et leurs largeurs
-                  </Button>
-                ) : null}
+                  {!view && columnPreset === "custom" ? (
+                    <div className="mt-2 space-y-1 rounded-control border border-border p-2">
+                      {allAdvancedColumns.map((column) => (
+                        <label
+                          key={column}
+                          className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground-secondary"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={columnVisibleColumns.has(column)}
+                            onChange={() => onToggleColumn(column)}
+                          />
+                          {columnLabels[column]}
+                        </label>
+                      ))}
+                    </div>
+                  ) : null}
+                  {columnOrder && onMoveColumn ? (
+                    <EstimateColumnOrderControls
+                      order={columnOrder}
+                      isLaborSplitEnabled={isLaborSplitEnabled}
+                      onMoveColumn={onMoveColumn}
+                    />
+                  ) : null}
+                  {onResetColumns ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="md"
+                      className="mt-4 h-auto min-h-9 w-full whitespace-normal py-2"
+                      onClick={onResetColumns}
+                    >
+                      Réinitialiser les colonnes et leurs largeurs
+                    </Button>
+                  ) : null}
+                </OtherColumnSettings>
                 <p className="mt-2 text-xs text-muted-foreground">
                   Réglage de ce navigateur ; le document client ne change pas.
                 </p>

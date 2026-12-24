@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { AssemblyFilters } from "@/components/estimates/AssemblyColumnFilter";
 import { AssemblyLibraryTable } from "@/components/estimates/AssemblyLibraryTable";
 import type {
   EstimateAssemblyDetail,
@@ -327,6 +328,22 @@ describe("AssemblyLibraryTable", () => {
     await user.click(screen.getByRole("button", { name: "Appliquer" }));
     expect(onFilter).toHaveBeenCalledWith({ states: ["review"], min: "12.80", max: "100" });
     await user.click(screen.getByRole("button", { name: "Filtrer par Coût direct" }));
+    await user.click(screen.getByRole("button", { name: "Effacer" }));
+    expect(onFilter).toHaveBeenLastCalledWith({ states: ["review"] });
+  });
+
+  it("réunit sous « Filtres » la description et les colonnes repliées, et ne touche pas aux autres filtres", async () => {
+    const user = userEvent.setup();
+    const onFilter = vi.fn();
+    render(<AssemblyFilters filters={{ states: ["review"], unit: "ml" }} onFilter={onFilter} />);
+    await user.click(screen.getByRole("button", { name: "Filtres" }));
+    await user.type(screen.getByLabelText("La description contient"), "cuivre");
+    await user.selectOptions(screen.getByLabelText("Note"), "8");
+    expect(screen.getByLabelText("Unité exacte")).toHaveValue("ml");
+    expect(screen.getByLabelText("Créé du")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Appliquer" }));
+    expect(onFilter).toHaveBeenLastCalledWith({ states: ["review"], unit: "ml", description: "cuivre", score: "8" });
+    await user.click(screen.getByRole("button", { name: "Filtres" }));
     await user.click(screen.getByRole("button", { name: "Effacer" }));
     expect(onFilter).toHaveBeenLastCalledWith({ states: ["review"] });
   });

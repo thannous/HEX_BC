@@ -851,7 +851,7 @@ armyTest("V3E11 a 0 % discount saves without a pending state, a stored rounding 
       return (await button.count()) === 1 ? { present: true, enabled: await button.isEnabled() } : { present: false, enabled: false };
     };
     const detail = {
-      pdf: await actionView("Préparer le PDF pour l'envoi"), template: await actionView("Sauvegarder comme modèle"),
+      pdf: await actionView("Générer le PDF"), template: await actionView("Sauvegarder comme modèle"),
       duplicate: await actionView("Dupliquer"),
       reason: apostrophes(normalized(await actions.textContent())).includes(apostrophes(DETAIL_TEMPLATE_REASON)),
       pdfNamedClosed: apostrophes(normalized(await actions.textContent())).includes(apostrophes(DETAIL_ACTIONS_REASON_2_6)),
@@ -905,8 +905,8 @@ armyTest("V3E15 the v3 editor offers the Excel, DPGF, CSV and BDC exports; Excel
     await waitForDraftLease(ui);
 
     // P-20 (doc 2.7 §9.1) ne ferme que l'export CSV de l'éditeur (editor-export.ts) et le BDC ; Excel et DPGF appellent
-    // GET …/export, que 2.7 ouvre pour une v3 (v3-export.ts). À 1 280 px, Excel et CSV sont dans le menu compact
-    // « Exporter » ; leurs entrées de « Plus d'actions » (menu mobile, masqué à cette largeur) sont lues dans le DOM.
+    // GET …/export, que 2.7 ouvre pour une v3 (v3-export.ts). À 1 280 px, les exports sont dans le menu « Exporter » ;
+    // leurs entrées de « Plus d'actions » (menu mobile, masqué à cette largeur) sont lues dans le DOM.
     const compact = screen.getByRole("button", "Exporter", { exact: true });
     await expect(compact).toBeVisible({ timeout: 30_000 });
     const compactEnabled = await compact.isEnabled();
@@ -953,7 +953,7 @@ armyTest("V3E15 the v3 editor offers the Excel, DPGF, CSV and BDC exports; Excel
     await compact.tap();
     const standard = await exported(new RegExp(`/api/estimates/${draft.versionId}/export\\?format=xlsx$`),
       () => screen.getByRole("button", "Excel (.xlsx)", { exact: true }).tap());
-    await more.tap();
+    await compact.tap();
     const dpgf = await exported(new RegExp(`/api/estimates/${draft.versionId}/export\\?format=xlsx&mode=dpgf$`),
       () => screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap());
     const header = (rows: WorkbookRow[], sheet: string) => rows.find(row => row.sheet === sheet && row.row === 1)?.cells ?? null;

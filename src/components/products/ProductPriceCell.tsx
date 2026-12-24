@@ -2,7 +2,7 @@
 
 import type { TableDensity } from "@/components/data-table/table-density";
 import type { ProductRecord } from "@/components/products/ProductFormModal";
-import type { ProductView } from "@/components/products/product-view";
+import { hasReferencePrice, type ProductView } from "@/components/products/product-view";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { frenchDateOnly } from "@/lib/date-only";
@@ -36,6 +36,9 @@ function MissingPrice() {
   );
 }
 
+/** On touch, a target of 44 px past the word's edges: the row keeps its height. */
+const TOUCH_AREA = "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3.5 pointer-coarse:after:content-['']";
+
 type ProductPriceCellProps = {
   product: ProductView;
   density: TableDensity;
@@ -51,19 +54,19 @@ type ProductPriceCellProps = {
  * the review button. Supplier tariffs are on the tarifs page.
  */
 export function ProductPriceCell({ product, density, onReviewPrice, sourceClassName }: ProductPriceCellProps) {
-  const hasReferencePrice = product.unit_price_cents !== 0 || Boolean(product.reference_price_validation_id);
+  const priced = hasReferencePrice(product);
   const source = referencePriceSourceLabel(product);
 
   if (density === "compact") {
     return (
       <div className="flex items-baseline justify-end gap-2 whitespace-nowrap">
         <span className="font-mono text-xs font-semibold text-foreground sm:text-sm">
-          {hasReferencePrice ? formatEUR(product.unit_price_cents) : <MissingPrice />}
-          {hasReferencePrice ? (
+          {priced ? formatEUR(product.unit_price_cents) : <MissingPrice />}
+          {priced ? (
             <span className="ml-1 text-micro font-normal text-muted-foreground sm:text-xs">/{displayUnit(product.unit) || "u"}</span>
           ) : null}
         </span>
-        {hasReferencePrice ? (
+        {priced ? (
           <span className="hidden max-w-[28ch] truncate text-xs text-muted-foreground md:inline" title={source}>
             {source}
           </span>
@@ -74,7 +77,7 @@ export function ProductPriceCell({ product, density, onReviewPrice, sourceClassN
               <Button
                 variant="link"
                 size="xs"
-                className="h-auto text-xs underline"
+                className={cn("h-auto text-xs underline", TOUCH_AREA)}
                 aria-label={`Examiner le prix de ${product.designation}`}
                 onClick={() => onReviewPrice(product)}
               />
@@ -93,14 +96,14 @@ export function ProductPriceCell({ product, density, onReviewPrice, sourceClassN
   return (
     <>
       <div className="font-mono text-xs font-semibold text-foreground sm:whitespace-nowrap sm:text-sm">
-        {hasReferencePrice ? formatEUR(product.unit_price_cents) : <MissingPrice />}
-        {hasReferencePrice ? (
+        {priced ? formatEUR(product.unit_price_cents) : <MissingPrice />}
+        {priced ? (
           <span className="ml-1 text-micro font-normal text-muted-foreground sm:text-xs">
             /{displayUnit(product.unit) || "u"}
           </span>
         ) : null}
       </div>
-      {hasReferencePrice ? (
+      {priced ? (
         <div className={cn("mt-1 hidden text-xs text-muted-foreground md:block", sourceClassName)}>
           {source}
         </div>
@@ -111,13 +114,13 @@ export function ProductPriceCell({ product, density, onReviewPrice, sourceClassN
             <Button
               variant="link"
               size="xs"
-              className="mt-1 h-auto whitespace-normal text-right text-xs underline sm:whitespace-nowrap"
+              className={cn("mt-1 h-auto text-xs underline", TOUCH_AREA)}
               aria-label={`Examiner le prix de ${product.designation}`}
               onClick={() => onReviewPrice(product)}
             />
           }
         >
-          Examiner le prix
+          Examiner
         </TooltipTrigger>
         <TooltipContent side="left">{`${source}.`}</TooltipContent>
       </Tooltip>

@@ -317,6 +317,18 @@ describe("linking request lines to catalogue articles", () => {
     expect(screen.getByRole("button", { name: "Rattacher l’article proposé à la ligne 2" })).toBeEnabled();
   });
 
+  it("says how many articles are left to check among the lines one gesture validates", async () => {
+    const lineB = line({ id: LINE_B, position: 2, product_type: "Écrou" });
+    await openEditor({
+      [`GET ${BASE}`]: { data: detail({ lines: [line(), lineB] }) },
+      [`GET ${BASE}/candidates`]: {
+        data: { lines: { [LINE_A]: [candidate()], [LINE_B]: [candidate({ warnings: ["Unité différente : l’article se compte en u."] })] } },
+      },
+    });
+    expect(await screen.findByRole("button", { name: "Valider les lignes (2) · 1 article à vérifier" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /^Valider les lignes sans alerte/ })).toBeNull();
+  });
+
   it("links in bulk only reference and usual-name proposals without a warning, and reports the counts (3)", async () => {
     const lines = [
       line(),

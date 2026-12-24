@@ -514,8 +514,8 @@ export function computeCockpitSuggestions(
       createSuggestion({
         actionId: "list-hypotheses",
         label: isCritical
-          ? `Traiter ${count} hypothèse${count !== 1 ? "s" : ""} critique${count !== 1 ? "s" : ""}`
-          : `Traiter ${count} hypothèse${count !== 1 ? "s" : ""} ouverte${count !== 1 ? "s" : ""}`,
+          ? `Traiter ${count} point${count !== 1 ? "s" : ""} critique${count !== 1 ? "s" : ""}`
+          : `Traiter ${count} point${count !== 1 ? "s" : ""} ouvert${count !== 1 ? "s" : ""}`,
         intent: "list_hypotheses",
         preview: isCritical
           ? `${count} point${count !== 1 ? "s" : ""} critique${count !== 1 ? "s" : ""} du registre necessitent un arbitrage prioritaire.`

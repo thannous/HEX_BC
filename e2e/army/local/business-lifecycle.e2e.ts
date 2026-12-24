@@ -279,7 +279,7 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
     await expect.poll(async () => (await purchaseState(browser, receipt.id)).orders[0]?.status).toBe(status);
     await browser.reload();
     await expect(screen.getByLabel("Statut de la commande", { exact: true })).toHaveValue(status);
-    await expect(screen.getByText("Modèle : Chantier avec visa", { exact: true })).toBeVisible();
+    // The model chosen at creation: its box for the supplier's agreement.
     await expect(screen.getByText("Accord du fournisseur", { exact: true })).toBeVisible();
     const state = await purchaseState(browser, receipt.id);
     expect(state.items).toEqual(draft.items);

@@ -388,7 +388,7 @@ export function CatalogueManager() {
         <div className="flex flex-wrap-reverse items-start justify-between gap-x-4 gap-y-2 border-b border-border-subtle">
           <TabsList variant="line" aria-label="Catalogue et liaison">
             <TabsTrigger value="catalogue">Catalogue articles</TabsTrigger>
-            <TabsTrigger value="liaison">Liaison lignes importées</TabsTrigger>
+            <TabsTrigger value="liaison">Liaison catalogue</TabsTrigger>
           </TabsList>
           {activeTab === "catalogue" ? (
             <Button className="mb-2" leftIcon={<PlusIcon aria-hidden="true" />} onClick={openCreateForm}>

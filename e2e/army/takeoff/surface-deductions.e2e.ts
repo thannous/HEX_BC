@@ -1,4 +1,4 @@
-import { openPlanSend } from "./plan-sheet-actions";
+import { openAffaireReview, openPlanSend } from "./plan-sheet-actions";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -270,8 +270,7 @@ describe("Déductions de surface sur le plan", () => {
     expect(linkedParams.get("surface")).toBe(target.vectorId);
 
     await app.open(takeoffHref);
-    await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
-    await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
+    await openAffaireReview(screen);
     await screen.getByRole("row", new RegExp(label)).getByRole("button", "Vue du plan", { exact: true }).click();
     const fullscreen = screen.getByRole("button", "Plein écran", { exact: true });
     const exitFullscreen = screen.getByRole("button", "Quitter le plein écran", { exact: true });

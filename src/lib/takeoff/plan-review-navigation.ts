@@ -39,6 +39,13 @@ export function setPlanSheetView(query: URLSearchParams, { filter, sort }: Retur
   if (sort !== "level") query.set(PLAN_SHEET_SORT, sort === "remaining" ? "postes" : "anomalies");
 }
 
+/** A link of the Métrés page with the plans' filter and sort as they are now: filtering the sheet moves the address alone. */
+export function planSheetHref(href: string, search: Pick<URLSearchParams, "getAll">) {
+  const url = new URL(href, "https://mergeone.invalid");
+  setPlanSheetView(url.searchParams, planSheetView(search));
+  return url.pathname + url.search + url.hash;
+}
+
 function returnFilters(query: string) {
   const source = new URLSearchParams(query);
   const filters = new URLSearchParams();

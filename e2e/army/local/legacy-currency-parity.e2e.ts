@@ -23,7 +23,8 @@ armyTest("LEGCUR01 admin creates edits deactivates filters and deletes the exact
     const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "LCUR01" });
     await app.open("/dashboard/admin/currencies");
     await expect(screen.getByRole("heading", "Taux de change", { exact: true })).toBeVisible();
-    const create = screen.getByRole("region", "Nouveau taux", { exact: true });
+    await screen.getByRole("button", "Nouveau taux", { exact: true }).click();
+    const create = screen.getByRole("dialog", "Nouveau taux", { exact: true });
     await expect(create).toBeVisible();
     // The API accepts the existing source enum (manual/api), not arbitrary text.
     const source = "manual";

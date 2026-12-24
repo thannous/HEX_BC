@@ -20,6 +20,8 @@ import styles from "./workspace.module.css";
 export type WorkspacePanelProps = {
   /** The heading: it names the panel's region and its collapse button. */
   title: string;
+  /** As a window, the start of the title its narrow heading shows (« Poste » of « Poste sélectionné »), still read whole. */
+  shownTitle?: string;
   /** As a window (from 64rem), the icon of its button in the end rail, shown before its title (WorkspaceWindowIcon).
    *  Under 64rem the heading keeps its title alone. */
   icon?: React.ReactNode;
@@ -121,6 +123,7 @@ function useStoredCollapsed(key: string | undefined): boolean | null {
  */
 export function WorkspacePanel({
   title,
+  shownTitle,
   icon,
   id,
   panelKey,
@@ -254,7 +257,9 @@ export function WorkspacePanel({
         <div className={styles.panelHeader} data-actions={actions ? "" : undefined}>
           {windowed && icon && !tabbed ? <WorkspaceWindowIcon icon={icon} /> : null}
           <Heading id={headingId} className={styles.panelHeading}>
-            {windowed ? <span className={cn(styles.panelTitle, styles.windowTitle)}>{title}</span> : (
+            {windowed ? <span className={cn(styles.panelTitle, styles.windowTitle)}>
+              {shownTitle ? <>{shownTitle}{" "}<span className="sr-only">{title.slice(shownTitle.length).trim()}</span></> : title}
+            </span> : (
               <CollapsibleTrigger ref={toggleRef} className={styles.panelToggle} aria-describedby={describedBy}>
                 <span className={styles.panelTitle}>{title}</span>
                 <ChevronDown aria-hidden="true" className={cn(styles.panelChevron, "size-4")} />

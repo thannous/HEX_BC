@@ -62,7 +62,7 @@ armyTest("CAT-C01 UI references persist and concurrent automatic allocations sta
   await ui.app.open("/dashboard/products");
   await ui.screen.getByRole("button", "Ajouter", { exact: true }).click();
   const dialog = ui.screen.getByRole("dialog", "Ajouter un article");
-  await expect(dialog.getByText(/Une référence sera générée automatiquement/)).toBeVisible();
+  await expect(dialog.getByText(/^Laissée vide/)).toBeVisible();
   await expect(dialog.getByLabel("Référence", { exact: true })).toHaveValue("");
   await dialog.getByLabel("Désignation *", { exact: true }).fill(`${ui.army.runPrefix} Référence vide UI`);
   const automaticResponse = ui.browser.waitForResponse("**/api/products");

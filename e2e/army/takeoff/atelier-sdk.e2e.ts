@@ -7,6 +7,7 @@ import { takeoffToolResults } from "@/lib/takeoff/atelier-tool-results";
 import { ownEstimate, recordEvidence } from "../critical/fixtures";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { describe, expect, nativeTest, type NativeUi } from "./native-ui";
+import { openAffaireReview } from "./plan-sheet-actions";
 import { countOwnedReceipts, readOwnedLines, readOwnedVersions, fictionalSendPlanPdf, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
 import { SDK_BOUNDARY, SDK_LOT, SDK_RESOLVED, SDK_UNRESOLVED, seedAtelierSdk } from "./atelier-sdk-fixture";
 
@@ -435,8 +436,7 @@ describe("Atelier TI-772", () => {
     await app.open("/dashboard");
     await locator(`main a[href="/dashboard/affaires/${fixture.projectId}"]`).first().click();
     await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
-    await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
-    await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
+    await openAffaireReview(screen);
     await expect(screen.getByRole("row", new RegExp(SDK_UNRESOLVED))).toBeVisible();
     await expect(screen.getByRole("row", new RegExp(SDK_BOUNDARY))).toContainText("101 m");
     const resolved = screen.getByRole("row", new RegExp(SDK_RESOLVED));
@@ -554,8 +554,7 @@ describe("Atelier TI-772", () => {
       // before filtering or checking stale references. An interrupted call is not a successful refusal.
       const enterReview = async (projectId: string, affaire: string) => {
         await app.open(`/dashboard/affaires/${projectId}/takeoff`);
-        await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
-        await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
+        await openAffaireReview(screen);
         await expect(screen.getByRole("heading", "Revue de l’affaire", { exact: true })).toBeVisible();
         await expect(screen.getByRole("row", new RegExp(SDK_UNRESOLVED))).toBeVisible();
         const checks = await nativeChecks(browser);

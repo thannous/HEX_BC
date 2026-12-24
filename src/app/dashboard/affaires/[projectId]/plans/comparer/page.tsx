@@ -59,7 +59,7 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
   return (
     <div className="journey-page">
       <AffairePageHead projectId={projectId} projectName={choices.project.name} title="Comparer les jeux de plans"
-        parents={[{ label: "Dossier", href: affaireSectionHref(projectId, "dossier") }, { label: "Plans", href: plansHref }]} />
+        parents={[{ label: "Plans", href: plansHref }]} />
       {ready ? <Disclosure key={comparison && "sourceKey" in comparison ? comparison.sourceKey : "select"} folds={!!context}
         label={context && <span className="break-words">
           <span className="font-medium text-foreground">{context.reference} → {context.revised}</span>

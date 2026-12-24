@@ -187,7 +187,6 @@ export function AffaireFinishLineActions({
                     versionStatus={currentVersion.status}
                     // Layout-only: a className already selects the outline/md button.
                     className="self-start"
-                    label="Préparer le PDF"
                     processingLabel="Génération du PDF…"
                     showInlineError={false}
                     onSuccess={() => {

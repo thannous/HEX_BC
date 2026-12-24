@@ -6,11 +6,13 @@ import Link from "next/link";
 import { FileSpreadsheetIcon, FileUpIcon, Loader2, RefreshCwIcon, SparklesIcon } from "lucide-react";
 
 import { takeWorkbookFile } from "./costing-workbook/file-handoff";
+import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -888,7 +890,6 @@ export function CostingWorkbookImport({
   const updating = !statusLine && previewQueue.pending;
   const waitingFor = updating ? UPDATING_ID : undefined;
   const fileWait = usePreviewWait(updating);
-  const aiWait = usePreviewWait(updating);
 
   // One box for all there is to say, in the tone of its most serious line; an error keeps its own.
   const messages: Array<{ text: string; tone: "warning" | "success" | "info" }> = [];
@@ -1054,17 +1055,20 @@ export function CostingWorkbookImport({
               >
                 Actualiser l’aperçu
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={locked || editorDirty}
-                aria-describedby={fileWait.describedBy}
-                leftIcon={<FileUpIcon aria-hidden="true" />}
-                title="Lire un fichier de corrections exporté d’ici, puis rempli"
-                onClick={() => correctionsInputRef.current?.click()}
-              >
-                Lire un fichier de corrections
-              </Button>
+              <PageActionsMenu label="Autres actions sur le classeur" showText size="sm">
+                <DropdownMenuItem className="min-h-10" disabled={locked || editorDirty} aria-describedby={fileWait.describedBy}
+                  title="Lire un fichier de corrections exporté d’ici, puis rempli" onSelect={() => correctionsInputRef.current?.click()}>
+                  <FileUpIcon aria-hidden="true" />
+                  Lire un fichier de corrections
+                </DropdownMenuItem>
+                {/* With the assistant, the analysis of the rows lives in its panel: this leads there. */}
+                {dock && inspection?.missingRequired.length === 0 ? (
+                  <DropdownMenuItem className="min-h-10" disabled={locked} aria-describedby={fileWait.describedBy} onSelect={() => dock.openWorkbook()}>
+                    <SparklesIcon aria-hidden="true" />
+                    Écarter des lignes avec l’IA
+                  </DropdownMenuItem>
+                ) : null}
+              </PageActionsMenu>
               {fileWait.note}
               {unreadColumns && !unreadColumns.expected ? (
                 <p className="text-xs text-muted-foreground">{unreadColumns.message}</p>
@@ -1090,16 +1094,7 @@ export function CostingWorkbookImport({
 
           {rows ? (
             <ExcludedRows entries={excludedRowEntries(excludedRows, mappedRows, inspection, ownExcluded, fileHidden)} hidden={hiddenExcluded} journal={journal.length > 0}
-              busy={isBusy || editorDirty} onReinstate={(selection) => void reinstateRows(selection)}>
-              {/* With the assistant, the analysis of the rows lives in its panel: this leads there. */}
-              {dock && inspection?.missingRequired.length === 0 ? (
-                <Button size="xs" variant="outline" disabled={locked} aria-describedby={aiWait.describedBy} leftIcon={<SparklesIcon aria-hidden="true" />}
-                  onClick={() => dock.openWorkbook()}>
-                  Écarter des lignes avec l’IA
-                </Button>
-              ) : null}
-              {dock && inspection?.missingRequired.length === 0 ? aiWait.note : null}
-            </ExcludedRows>
+              busy={isBusy || editorDirty} onReinstate={(selection) => void reinstateRows(selection)} />
           ) : null}
 
           <div aria-live="polite" className="space-y-4 empty:hidden">

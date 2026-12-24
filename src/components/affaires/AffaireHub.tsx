@@ -51,7 +51,7 @@ import { AffaireSubmissionSummary } from "./AffaireSubmissionSummary";
 import { AffaireFlowHierarchyPanel } from "./AffaireFlowHierarchyPanel";
 import { isReadyLinkedDpgfSource } from "./AffaireFlowHierarchyPanel.model";
 import { AffaireEmptyDossierStep } from "./AffaireEmptyDossierStep";
-import { FolderInput } from "./useAffairePieceSources";
+import { DossierDeposits, FolderInput } from "./useAffairePieceSources";
 import { offerDraft } from "@/lib/affaires/dce-offer-references";
 import { DceWorkspace, type DceInput } from "./DceWorkspace";
 import { affaireManualEstimateHref } from "./useAffairePieceSources";
@@ -80,8 +80,7 @@ import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone"
 import type { CockpitCommandPreference, CockpitIntent, CockpitSuggestion } from "@/lib/cockpit/suggestions";
 import { sortCockpitSuggestions } from "@/lib/cockpit/suggestions";
 import type { CockpitSurfaceId } from "@/lib/cockpit/suggestions";
-import { CockpitDecisionSuggestionCard } from "@/components/cockpit/CockpitDecisionSuggestionCard";
-import { CockpitCommandBar } from "@/components/cockpit/CockpitCommandBar";
+import { useCockpitActions } from "@/components/cockpit/useCockpitActions";
 import { CockpitCommandPreview } from "@/components/cockpit/CockpitCommandPreview";
 import {
   setCockpitSuggestions,
@@ -130,6 +129,7 @@ const AffaireDocumentsDrawer = dynamic(
 );
 
 const AffaireOverview = dynamic(() => import("./AffaireOverview").then((module) => module.AffaireOverview));
+const AffaireRemiseOrdersLink = dynamic(() => import("./AffaireJourneyPanel").then((module) => module.AffaireRemiseOrdersLink));
 
 const UnifiedImportFlow = dynamic(
   () => import("./UnifiedImportFlow").then((module) => module.UnifiedImportFlow),
@@ -523,6 +523,8 @@ export function AffaireHub({
   const briefDraft = intakeWorkspace?.briefDraft ?? null;
   const briefReview = useBriefSectionReview(viewerProfileId, summary.project.id, briefDraft, intakeWorkspace?.documents, summary.project.lotName);
   const dceInput = useRef<DceInput>(null);
+  const [registerActionsTarget, setRegisterActionsTarget] = useState<HTMLElement | null>(null);
+  const [deskReferences, setDeskReferences] = useState<number | null>(null);
   const plansSummary = dossier.plansSummary;
   const plansError = dossier.plansFromRead ? undefined : sectionErrors?.plansSummary;
   // Over a read, the suggestions follow the dossier on screen, computed as the server does.
@@ -1070,8 +1072,10 @@ export function AffaireHub({
       preparationIsNextStep={dominantFlowIntent === "analyze_plans"} onExecuteSuggestion={handleExecuteCockpitSuggestion}
       onImportDpgf={isReadOnlyReview || !intakeWorkspace?.canManageDocuments ? undefined : startIntakeDpgfImport} />,
   };
+  const cockpitActions = useCockpitActions({ projectId: summary.project.id, suggestions: visibleCockpitSuggestions, offered: commandBarSuggestions,
+    onExecute: handleExecuteCockpitSuggestion, onToggle: handleToggleCockpitPreference });
   const estimateActions = showImportFlow || isReadOnlyReview ? undefined
-    : summary.versionsCount === 0 ? <AffaireHubFirstVersionActionBar projectId={summary.project.id} />
+    : summary.versionsCount === 0 ? <AffaireHubFirstVersionActionBar projectId={summary.project.id} menuItems={cockpitActions.menuItems} />
     : <AffaireHubActionBar
       summary={summary}
       versionZeroSummary={versionZeroSummary}
@@ -1082,29 +1086,16 @@ export function AffaireHub({
       onDuplicate={() => runWithFeedback(() => createVersion("duplicate", duplicateEstimateVersion, "Impossible de dupliquer la version."))}
       onCreateVariant={() => runWithFeedback(() => createVersion("variant", createEstimateVariant, "Impossible de créer la variante."))}
       onOpenTakeoffZone={revealTakeoffZone}
+      menuItems={cockpitActions.menuItems}
     />;
-  // The estimate's suggested next steps and the outcome of its actions, over its figures.
+  // The estimate's first suggested steps and the outcome of its actions, over its figures; the rest is in its head's menu.
   const estimateFollowUp = isReadOnlyReview ? null : <>
     {actionError && (
       <Alert variant="danger">
         <AlertDescription className="text-danger">{actionError}</AlertDescription>
       </Alert>
     )}
-    {commandBarSuggestions.length > 0 && (
-      <div className="flex flex-wrap items-start gap-2">
-        <CockpitDecisionSuggestionCard projectId={summary.project.id} suggestions={visibleCockpitSuggestions} />
-        <CockpitCommandBar
-          suggestions={commandBarSuggestions}
-          onExecute={handleExecuteCockpitSuggestion}
-          onToggleHidden={(actionId, isHidden) => {
-            handleToggleCockpitPreference({ actionId, isHidden });
-          }}
-          onTogglePinned={(actionId, isPinned) => {
-            handleToggleCockpitPreference({ actionId, isPinned });
-          }}
-        />
-      </div>
-    )}
+    {cockpitActions.strip}
     {previewSuggestion ? (
       <CockpitCommandPreview
         suggestion={previewSuggestion}
@@ -1247,7 +1238,8 @@ export function AffaireHub({
         projectId={summary.project.id}
         section={activeSection}
         navigation={affaireNavigation}
-        actions={activeSection === "estimate" ? estimateActions : undefined}
+        actions={activeSection === "estimate" ? estimateActions
+          : activeSection === "register" && !isFreshStartState && !showImportFlow ? <div ref={setRegisterActionsTarget} className="contents" /> : undefined}
         values={projectDetailsValues}
         currentVersion={summary.currentVersion ?? null}
         readOnlyReview={isReadOnlyReview}
@@ -1315,11 +1307,16 @@ export function AffaireHub({
       {sharedDossier && !showImportFlow && activeSection === "dossier" && !detailsOpen ? null : <IntakeUploadFeedback feedback={uploadFeedback} />}
       <FolderInput.Provider value={canUseDeposits && isFreshStartState
         ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data) } : null}>
+      {/* A dossier with pieces: its desk offers the folder, the ZIP and the references (DceWorkspace, `quiet`). */}
+      <DossierDeposits.Provider value={canUseDeposits && !isFreshStartState ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data),
+        referencesVersion: deskReferences, openReferences: () => dceInput.current?.openReferences() } : null}>
       <AffaireWorkbench>
         {directNavigation}
         {canUseDeposits && !showImportFlow &&
           (activeSection === "overview" || activeSection === "dossier") &&
           <DceWorkspace version={isReadOnlyReview ? undefined : offerDraft(documentSearchParams, summary.currentVersion)}
+            // The link of a printed estimate leads to its references: their button then stays in view.
+            quiet={Boolean(sharedDossier) && !documentSearchParams.has("references")} onReferences={setDeskReferences}
             projectName={summary.project.name}
             inputRef={dceInput} integrated={isFreshStartState} key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
             view={activeSection} navigate={selectGuardedSection} emptyStep={emptyStep} deferPreview={!addressRead} />}
@@ -1502,12 +1499,9 @@ export function AffaireHub({
             {!isFreshStartState ? <div className="contents">
               {/* Register: moved to sidebar (Recommendation #3) */}
               <div id="register" className="scroll-mt-24" hidden={activeSection !== "register"}>
-                {journey.draftChecks.length > 0 && <p className="mb-2">
-                  <Button variant="link" size="sm" onClick={() => selectSection("submission")}>
-                    Voir les contrôles du devis
-                  </Button>
-                </p>}
                 <AffaireRegisterCard
+                  actionsTarget={activeSection === "register" ? registerActionsTarget : null}
+                  onOpenChecks={journey.draftChecks.length > 0 ? () => selectSection("submission") : undefined}
                   onAddDocuments={canUseDeposits ? addDocuments : undefined}
                   onOpenDocuments={openDocuments}
                   briefContext={{ documents: intakeWorkspace?.documents, assumptions: briefDraft?.assumptions,
@@ -1554,11 +1548,13 @@ export function AffaireHub({
                   initialJournal={approvalJournal}
                 /></div>
               ) : null}
+              {activeSection === "submission" ? <AffaireRemiseOrdersLink {...journeyProps} /> : null}
             </div> : null}
           </div>
         </>
       )}
       </AffaireWorkbench>
+      </DossierDeposits.Provider>
       </FolderInput.Provider>
 
       {documents.requested && intakeWorkspace ? (

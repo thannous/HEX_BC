@@ -18,6 +18,7 @@ import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { StateSign } from "@/components/ui/state-sign";
 import { PARIS_DATE_TIME_FORMAT } from "@/lib/format/fr";
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import type {
   TakeoffDpgfComparisonResponse,
   TakeoffDpgfComparisonView,
@@ -103,6 +104,8 @@ function SummaryFacts({
 }) {
   const total = items.length;
   const included = items.filter((i) => !i.is_excluded).length;
+  // A line whose inclusion nobody decided yet was set aside by no one: counted apart.
+  const awaiting = items.filter((i) => takeoffArrivalReview(i)).length;
   const verified = items.filter((i) => i.is_verified).length;
   // The same count as the table's « Avec anomalies » filter.
   const withAnomalies = items.filter((i) => detectAnomalies(i, anomalyContext).length > 0).length;
@@ -120,7 +123,8 @@ function SummaryFacts({
     // The « Lignes » tab counts them all; a count at zero says nothing.
     ...[
       { label: "Inclus", value: included },
-      { label: "Exclus", value: total - included },
+      { label: "À inclure", value: awaiting },
+      { label: "Exclus", value: total - included - awaiting },
       { label: "Vérifiés", value: verified },
       { label: "Anomalies", value: withAnomalies },
     ].filter(({ value }) => value > 0),

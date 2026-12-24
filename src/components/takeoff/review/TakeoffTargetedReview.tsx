@@ -784,6 +784,13 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         {/* The strip's « Revue complète » leaves a phone: the complete review stays one link away at every width. */}
         <Link className="shrink-0 underline underline-offset-4 sm:hidden" href={reviewHref}>Ouvrir la revue complète</Link>
       </> }] : []),
+    // An affaire without a version reads where its comparison happens, whether or not something blocks the send. A plan
+    // sent item by item has its own note instead.
+    ...(itemListSend.itemList || versionId ? [] : [{ key: "comparison", kind: "info" as const, content: (
+      <span>
+        <strong className="font-medium">{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>{TAKEOFF_CROSS_JOB_COMPARISON_DEFERRED}
+      </span>
+    ) }]),
   ];
 
   // Its bands' headings under the panel's own: h3.
@@ -824,15 +831,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               editingId === keptLine.item.id ? "pendant sa modification" : "tant qu’elle est ouverte"}.`}
           </p>
         ) : null}
-      </>}
-      // An affaire without a version reads where its comparison happens, whether or not something blocks the send. A plan
-      // sent item by item has its own note instead.
-      foot={itemListSend.itemList || versionId ? null : (
-        <p className="m-0 text-xs text-muted-foreground">
-          <strong className="font-medium text-foreground-secondary">{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>
-          {TAKEOFF_CROSS_JOB_COMPARISON_DEFERRED}
-        </p>
-      )} />
+      </>} />
   );
 
   const decision = <>

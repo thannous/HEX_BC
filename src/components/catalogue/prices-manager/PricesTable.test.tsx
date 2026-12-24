@@ -6,7 +6,7 @@ import { PricesTable } from "@/components/catalogue/prices-manager/PricesTable";
 import { PRICE_COLUMNS, PRICE_COLUMNS_CONFIG } from "@/components/catalogue/prices-manager/price-columns";
 import type { EnrichedPrice } from "@/components/catalogue/prices-manager/types";
 import type { TableDensity } from "@/components/data-table/table-density";
-import { TableColumnsMenu } from "@/components/data-table/TableColumnsMenu";
+import { TableViewMenu } from "@/components/data-table/TableViewMenu";
 import { useTableColumns } from "@/components/data-table/useTableColumns";
 
 /**
@@ -14,7 +14,7 @@ import { useTableColumns } from "@/components/data-table/useTableColumns";
  *  1. what « Conditions et historique du tarif » showed (transport, source, supplier sheet, notes, update) cannot be
  *     reached any more;
  *  2. the quantity minimum or the purchase unit conversion is lost from the price;
- *  3. a column chosen in « Colonnes » is not shown or not remembered, or Fournisseur / Article / Prix can be hidden;
+ *  3. a column chosen in « Affichage » is not shown or not remembered, or Fournisseur / Article / Prix can be hidden;
  *  4. the state of a tariff is shown by its age instead of its validity.
  */
 
@@ -52,7 +52,7 @@ function Harness({ density = "comfortable" }: { density?: TableDensity }) {
   const columns = useTableColumns(PRICE_COLUMNS_CONFIG);
   return (
     <>
-      <TableColumnsMenu definitions={PRICE_COLUMNS} columns={columns} />
+      <TableViewMenu density={{ value: density, onChange: vi.fn() }} columns={{ definitions: PRICE_COLUMNS, state: columns }} />
       <PricesTable
         items={[OFFER]}
         isInitialLoading={false}
@@ -89,7 +89,7 @@ describe("PricesTable", () => {
     const user = userEvent.setup({ delay: null });
     const view = render(<Harness />);
 
-    await user.click(screen.getByRole("button", { name: "Colonnes" }));
+    await user.click(screen.getByRole("button", { name: "Affichage" }));
     expect(screen.getByRole("menuitemcheckbox", { name: "Fournisseur" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("menuitemcheckbox", { name: "Prix unitaire HT" })).toHaveAttribute("aria-disabled", "true");
     for (const name of ["Transport", "Source (import, fiche fournisseur)", "Notes", "Mise à jour"]) {

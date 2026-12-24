@@ -58,6 +58,12 @@ export function newDraftItem(taxRateBp = PURCHASE_ORDER_DEFAULT_TAX_RATE_BP): Dr
   };
 }
 
+/** The blank line a new order opens on, still as it was given: nothing in it is to check yet. */
+export function isBlankDraftItem(item: DraftItem) {
+  return item.id === null && item.lineKind === "article" && !item.fromRequest &&
+    !item.designation.trim() && item.quantityInput === "1" && !item.unitInput.trim() && !item.unitPriceEuros.trim();
+}
+
 /** The amounts of the typed lines and of the order, and the first message that keeps the order from being saved. */
 export function computeDraftOrder(items: readonly DraftItem[]) {
   const computed = items.map((item) => {

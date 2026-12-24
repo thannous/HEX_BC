@@ -27,7 +27,7 @@ import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-c
 import { OFFER_PROVISIONAL_QUANTITY_WARNING, OFFER_RESERVE_WARNING } from "@/lib/estimates/offer-choice";
 import { provisionalMentionsOverflowMessage } from "@/lib/estimates/provisional-quantity";
 import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction, readFlagExplanation, readRegisterInstruction } from "@/lib/estimates/send-blocker-remedies";
-import { isNeverForcedSendBlocker, presentClientSendBlockerFlags, SEND_GATING_CLEAR_MESSAGE, sendBlockerLineIds, type SendBlockerLine } from "@/lib/estimates/send-blockers";
+import { isNeverForcedSendBlocker, presentClientSendBlockerFlags, SEND_GATING_CLEAR_MESSAGE, sendBlockerLineIds, sendControlLineIds, type SendBlockerLine } from "@/lib/estimates/send-blockers";
 import {
   ESTIMATE_STATUS_REASON_CODE_VALUES,
   ESTIMATE_STATUS_REASON_CODES,
@@ -40,8 +40,9 @@ import { resolveEstimateReadinessCategoryFromGatingFlagKey } from "@/lib/estimat
 import type { EstimateSendGatingLine, EstimateSendGatingReserveLine } from "@/lib/estimates/offer-choice-lines";
 import type { EstimateEditorToolbarProps, EstimateSendGatingDialogProps } from "@/hooks/estimate-editor-view-props";
 
-function formatFlagCount(count: number) {
-  return `${count} point${count > 1 ? "s" : ""} à traiter`;
+/** A flag on lines counts lines; « point » stays the word for what holds the send. */
+function formatFlagCount(flag: EstimateSendGatingFlag, versionId: string) {
+  return sendControlLineIds(flag, versionId).length > 0 ? plural(flag.count, "ligne") : plural(flag.count, "point à traiter", "points à traiter");
 }
 
 function parseRegisterEntries(flag: EstimateSendGatingFlag) {
@@ -479,12 +480,12 @@ function renderFlags(
                   </span>
                 )}
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden">
-                  {untitled || flag.count === 1 ? null : <span className="text-xs text-muted-foreground">{formatFlagCount(flag.count)}</span>}
+                  {untitled || flag.count === 1 ? null : <span className="text-xs text-muted-foreground">{formatFlagCount(flag, versionId)}</span>}
                   <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId}
                     disabled={isSubmitting} {...navigation} />
                   {category === "pdf" && !isSubmitting && (
                     <EstimatePdfDownloadButton versionId={versionId} versionStatus="draft"
-                      className="self-start" label="Générer le PDF" onBeforeGenerate={pdf.onBeforeGeneratePdf}
+                      className="self-start" onBeforeGenerate={pdf.onBeforeGeneratePdf}
                       onPrepared={pdf.onPdfPrepared} onSuccess={pdf.onPdfReady} />
                   )}
                 </div>

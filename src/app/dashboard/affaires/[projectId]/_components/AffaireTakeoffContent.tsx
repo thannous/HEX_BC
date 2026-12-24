@@ -112,12 +112,9 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const listAsked = query.postes === "liste";
   const listAddress = new URLSearchParams(search);
   listAddress.set("postes", "liste");
-  const listLink = (overviewOnly || (versionsResult.status === "fulfilled" && versions.length > 0)) && !listAsked ? (
-    <PlanSheetItemsLink href={`${pathname ?? `/dashboard/affaires/${projectId}/takeoff`}?${listAddress}#postes-a-mesurer`}
-      className={buttonVariants({ variant: emptyAction && !plansSummary?.latestJob ? "outline" : "primary" })}>
-      Liste des postes
-    </PlanSheetItemsLink>
-  ) : null;
+  const listHref = (overviewOnly || (versionsResult.status === "fulfilled" && versions.length > 0)) && !listAsked
+    ? `${pathname ?? `/dashboard/affaires/${projectId}/takeoff`}?${listAddress}#postes-a-mesurer` : null;
+  const nextStep = buttonVariants({ variant: emptyAction && !plansSummary?.latestJob ? "outline" : "primary" });
   const parameters = launchRequestsActive ? (
     <Link href={canOpenOptions ? takeoffOptionsHref : affaireTakeoffZoneHref(projectId)}
       className={buttonVariants({ variant: "outline" })}>
@@ -125,27 +122,30 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     </Link>
   ) : null;
 
-  const actions = (
+  const reviewHref = `/dashboard/affaires/${projectId}/takeoff?revue=affaire`;
+  /** `accepted`: the affaire's list is accepted and its table shows here, so what comes next is deciding its items. */
+  const actions = (accepted: boolean) => (
     <>
       {canAddManualPoste ? <AffaireAddManualPosteButton projectId={projectId} /> : null}
       {parameters}
       {/* After measuring: the BIM model's quantities, read in the browser only, beside what the list retains. */}
-      <TakeoffMoreActions projectId={projectId} loadComparisonAreas={loadTakeoffComparisonAreasAction} links={[
-        { label: "Revue de l’affaire", href: `/dashboard/affaires/${projectId}/takeoff?revue=affaire` },
+      <TakeoffMoreActions projectId={projectId} loadComparisonAreas={loadTakeoffComparisonAreasAction} itemsHref={accepted ? listHref : null} links={[
+        ...(accepted ? [] : [{ label: "Revue de l’affaire", href: reviewHref }]),
         { label: "Liaisons verticales", href: `/dashboard/affaires/${projectId}/takeoff/liaisons-verticales` },
       ]} />
-      {listLink}
+      {accepted ? <Link href={reviewHref} className={nextStep}>Revue de l’affaire</Link>
+        : listHref ? <PlanSheetItemsLink href={listHref} className={nextStep}>Liste des postes</PlanSheetItemsLink> : null}
     </>
   );
 
   const viewerKey = `${tenantId}:${profileId ?? ""}`;
-  const header = (<>
+  const head = (accepted: boolean) => (<>
           {embedded ? (
             // In the hub, whose title is already « Métrés »: that title is read out here, not shown again.
             <JourneySectionHeader title="Métrés" titleHidden
-              context={<div className="flex flex-wrap items-center gap-2">{actions}</div>} />
+              context={<div className="flex flex-wrap items-center gap-2">{actions(accepted)}</div>} />
           ) : (
-            <AffairePageHead projectId={projectId} projectName={project.name} title="Métrés" actions={actions} />
+            <AffairePageHead projectId={projectId} projectName={project.name} title="Métrés" actions={actions(accepted)} />
           )}
           {overviewOnly ? null : (
             <Suspense>
@@ -153,6 +153,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
             </Suspense>
           )}
         </>);
+  const header = head(false);
   const itemList = !overviewOnly && versionsResult.status === "fulfilled" && (versions.length === 0 || listAsked) ? (
         <Suspense>
           <TakeoffItemListPanel projectId={projectId} query={query} pathname={pathname}
@@ -163,7 +164,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       ) : null;
   const trackingRequested = TAKEOFF_ACTIVITY_FILTER_KEYS.some(key => query[key]);
   if (!linkedReading && !query.tab && !query.launch && !trackingRequested) {
-    return <AffairePlanOverview projectId={projectId} viewerKey={viewerKey} header={header} itemList={itemList}
+    return <AffairePlanOverview projectId={projectId} viewerKey={viewerKey} header={header} acceptedHeader={head(true)} itemList={itemList}
       query={search.toString()} embedded={embedded} listAsked={listAsked} defaultSet={plansSummary?.defaultPlanSetId ?? null}
       dossierOrder={dossierOrder} canLaunch={Boolean(planDispatch)}
       emptyAction={emptyAction} />;
@@ -201,8 +202,8 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   );
 }
 
-async function AffairePlanOverview({projectId,viewerKey,header,itemList,embedded,listAsked,defaultSet,dossierOrder,canLaunch,emptyAction,query}: {
-  projectId:string;viewerKey:string;header:React.ReactNode;itemList:React.ReactNode;embedded:boolean;listAsked:boolean;
+async function AffairePlanOverview({projectId,viewerKey,header,acceptedHeader,itemList,embedded,listAsked,defaultSet,dossierOrder,canLaunch,emptyAction,query}: {
+  projectId:string;viewerKey:string;header:React.ReactNode;acceptedHeader:React.ReactNode;itemList:React.ReactNode;embedded:boolean;listAsked:boolean;
   query:string;defaultSet:string|null;dossierOrder:boolean;canLaunch:boolean;emptyAction:React.ReactNode;
 }) {
   const sheet = await readPlanSheet(projectId,defaultSet,dossierOrder);
@@ -215,16 +216,18 @@ async function AffairePlanOverview({projectId,viewerKey,header,itemList,embedded
     && !["relirePlan", "relire", "reprendre", "structureDevis"].some(key => search.has(key));
   const history = <TakeoffPlanSheet key={viewerKey + (search.get("relirePlan") ?? "")} projectId={projectId}
     viewerKey={viewerKey} sheet={sheet} canLaunch={canLaunch && sheet.canPrepare} emptyAction={beforeFirstReading ? false : emptyAction}/>;
-  return <div className="journey-page">{header}
+  const itemsShown = !embedded || listAsked;
+  const accepted = itemsShown && Boolean(sheet.reviewList ?? sheet.listRevisionId);
+  return <div className="journey-page">{accepted ? acceptedHeader : header}
     {beforeFirstReading ? <>
       <JourneyPanel headingId="metre-non-lance" title="Aucun métré lancé sur ces plans" actions={emptyAction}>{null}</JourneyPanel>
       <Disclosure label="Localisation et historique des plans" count={sheet.rows.length}>{history}</Disclosure>
     </> : history}
-    {(!embedded || listAsked) && <>
+    {itemsShown && <>
       <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={sheet.marker ?? sheet.predecessor ?? ""}/>
       <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey}/>
     </>}
     {itemList}
-    {(!embedded || listAsked) && <Suspense><TakeoffEarlierAnalysesPanel projectId={projectId} query={new URLSearchParams(query)}/></Suspense>}
+    {itemsShown && <Suspense><TakeoffEarlierAnalysesPanel projectId={projectId} query={new URLSearchParams(query)}/></Suspense>}
   </div>;
 }

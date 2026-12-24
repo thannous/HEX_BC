@@ -170,7 +170,7 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
           tone={data.summary.criticalCount > 0 ? "danger" : "default"}
           value={data.summary.criticalCount}
         />
-        <KeyFigure label="Validations en attente" value={data.summary.validationPendingCount} />
+        <KeyFigure label="Validations requises ou en cours" value={data.summary.validationPendingCount} />
       </KeyFigureGrid>
 
       <div

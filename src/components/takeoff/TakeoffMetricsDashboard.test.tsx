@@ -1,4 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -43,7 +44,11 @@ function renderDashboard() {
 describe("TakeoffMetricsDashboard", () => {
   it("names every region of the page once, a card apart from the table it holds", async () => {
     renderDashboard();
-    await screen.findByRole("region", { name: "Forçages par règle" });
+    // The decision and the figures are read first; the tables that detail them open on demand.
+    const detail = await screen.findByRole("button", { name: "Détail des analyses" });
+    expect(screen.getByRole("region", { name: "Chiffres de la période" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Forçages par règle" })).not.toBeInTheDocument();
+    await userEvent.click(detail);
 
     const names = screen.getAllByRole("region").map((region) => region.getAttribute("aria-label")
       ?? document.getElementById(region.getAttribute("aria-labelledby") ?? "")?.textContent ?? "");

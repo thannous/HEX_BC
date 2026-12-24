@@ -301,7 +301,11 @@ describe("EstimateEditorTable integration", () => {
     expect(screen.queryByRole("group", picker)).toBeNull();
     await user.click(display);
     expect(screen.getByRole("group", picker)).toBeVisible();
+    const own = screen.getByRole("button", { name: "Autres réglages de colonnes" });
+    expect(own).toHaveAttribute("aria-expanded", "true");
     await choose("Compacte");
+    // A view decides for the columns: the member's own settings fold, one press away.
+    expect(own).toHaveAttribute("aria-expanded", "false");
     expect(col("k_fo")).toBeTruthy();
     expect(col(laborSplit ? "k_mo_site" : "k_mo")).toBeTruthy();
     expect(col("labor_hours_workshop")).toBeNull();

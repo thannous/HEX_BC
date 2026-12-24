@@ -117,6 +117,7 @@ export function EstimateApprovalActions({
       <EstimateApprovalReviewHistorySection
         latestReview={approval.latestReview}
         olderReviews={approval.olderReviews}
+        saidByCard={summary.approvalStatus === approval.latestReview?.decision}
       />
     </div>
   );

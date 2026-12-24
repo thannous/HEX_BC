@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -369,6 +370,19 @@ describe("AffaireRegisterCard", () => {
     expect(blocking).not.toContain("registerSeverity");
   });
 
+  it("gives its actions to the page's head, the estimate's checks in their menu", async () => {
+    const head = document.body.appendChild(document.createElement("div"));
+    const onOpenChecks = vi.fn();
+    renderRegister({ actionsTarget: head, onOpenChecks });
+    fireEvent.click(within(head).getByRole("button", { name: "Ajouter un point" }));
+    expect(screen.getByRole("region", { name: "Ajouter un point manuel" })).toBeVisible();
+    await userEvent.click(within(head).getByRole("button", { name: "Actions du registre" }));
+    expect(await screen.findByRole("menuitem", { name: "Exporter la revue" })).toBeVisible();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Voir les contrôles du devis" }));
+    expect(onOpenChecks).toHaveBeenCalledOnce();
+    head.remove();
+  });
+
   it("shows the other filters behind their button", () => {
     renderRegister();
     const toggle = screen.getByRole("button", { name: "Filtres du registre" });
@@ -400,7 +414,7 @@ describe("AffaireRegisterCard", () => {
     const page = registerPage({ items: [POINTS[0]], summary: { ...SUMMARY, openMissingPieceCount: 0 } });
     rerender(<AffaireRegisterCard {...props} registerPage={page} />);
     expect(views.getByRole("button", { name: "Hypothèses 1" })).toBeVisible();
-    expect(views.getByRole("button", { name: "Pièces 0" })).toBeVisible();
+    expect(views.getByRole("button", { name: "Pièces" })).toBeVisible();
     expect(views.getByRole("button", { name: "Bloquants 1" })).toBeVisible();
   });
 

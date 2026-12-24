@@ -1,14 +1,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { PlusIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
 import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import { registerColumnTells } from "@/components/ui/register-columns";
@@ -26,6 +21,8 @@ import {
   toPersistedRuleThreshold,
 } from "@/lib/estimates/rule-threshold";
 
+import { NewRuleButton } from "./NewRuleButton";
+import type { RuleValues } from "./RuleFields";
 import { RuleRowActions } from "./RuleRowActions";
 
 type RuleType =
@@ -69,6 +66,16 @@ const ACTION_OPTIONS: Array<{ value: RuleAction; label: string }> = [
   { value: "block", label: "Blocage" },
   { value: "require_approval", label: "Demande d'approbation" },
 ];
+
+/** What « Nouvelle règle » proposes. */
+const NEW_RULE: RuleValues = {
+  rule_type: "require_approval",
+  scope_type: "global",
+  scope_id: "",
+  threshold_value: DEFAULT_APPROVAL_THRESHOLD_EUROS,
+  action: "require_approval",
+  is_active: true,
+};
 
 function normalizeOptionalUuid(value: FormDataEntryValue | null) {
   if (typeof value !== "string") {
@@ -276,143 +283,67 @@ export default async function AdminRulesPage() {
           { label: "Règles de contrôle" },
         ]}
         title="Règles de contrôle"
+        actions={<NewRuleButton defaults={NEW_RULE} options={options} createAction={createRuleAction} />}
       />
 
-      <div className="flex flex-col gap-6">
-        <RegisterCard title="Nouvelle règle" className="@container">
-          <form action={createRuleAction} className="grid items-start gap-4 @lg:grid-cols-2 @2xl:grid-cols-3 @5xl:grid-cols-5">
-            <Field>
-              <FieldLabel htmlFor="rule-create-type">Type</FieldLabel>
-              <NativeSelect id="rule-create-type" name="rule_type" defaultValue="require_approval">
-                {RULE_TYPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="rule-create-scope">Portée</FieldLabel>
-              <NativeSelect id="rule-create-scope" name="scope_type" defaultValue="global">
-                {SCOPE_TYPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="rule-create-scope-id">Identifiant visé</FieldLabel>
-              <Input
-                id="rule-create-scope-id"
-                name="scope_id"
-                type="text"
-                placeholder="Facultatif"
-              />
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="rule-create-threshold">Seuil</FieldLabel>
-              <Input
-                id="rule-create-threshold"
-                name="threshold_value"
-                type="number"
-                min="0"
-                step="0.01"
-                defaultValue={DEFAULT_APPROVAL_THRESHOLD_EUROS}
-                aria-describedby="rule-create-threshold-hint"
-                required
-              />
-              <FieldDescription id="rule-create-threshold-hint" className="text-xs">
-                Approbation : montant en € HT. La règle joue dès ce seuil.
-              </FieldDescription>
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="rule-create-action">Action</FieldLabel>
-              <NativeSelect id="rule-create-action" name="action" defaultValue="require_approval">
-                {ACTION_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-
-            <div className="flex items-center justify-end gap-4 @lg:col-span-full @2xl:col-span-1 @2xl:pt-6 @5xl:col-span-full @5xl:pt-0">
-              <label className="inline-flex min-h-11 items-center gap-2 text-sm text-foreground-secondary">
-                <input name="is_active" type="checkbox" defaultChecked />
-                Active
-              </label>
-              <button type="submit" className={buttonVariants({ variant: "primary" })}>
-                <PlusIcon aria-hidden="true" />
-                Ajouter la règle
-              </button>
-            </div>
-          </form>
-        </RegisterCard>
-
-        <RegisterCard flush title="Règles configurées">
-          {rules.length === 0 ? <EmptyState variant="plain" title="Aucune règle configurée" /> : (
-            <RegisterTableScroll label="Règles configurées">
-              <table className="register-table" data-register="synthese">
-                <thead>
-                  <tr>
-                    <th scope="col">Règle</th>
-                    <th scope="col">Portée</th>
-                    {showScopeId ? <th scope="col">Identifiant</th> : null}
-                    <th scope="col" data-figure>Seuil</th>
-                    <th scope="col" className="ps-6">Action</th>
-                    <th scope="col">État</th>
-                    <th scope="col"><span className="sr-only">Actions</span></th>
+      <RegisterCard flush title="Règles configurées">
+        {rules.length === 0 ? <EmptyState variant="plain" title="Aucune règle configurée" /> : (
+          <RegisterTableScroll label="Règles configurées">
+            <table className="register-table" data-register="synthese">
+              <thead>
+                <tr>
+                  <th scope="col">Règle</th>
+                  <th scope="col">Portée</th>
+                  {showScopeId ? <th scope="col">Identifiant</th> : null}
+                  <th scope="col" data-figure>Seuil</th>
+                  <th scope="col" className="ps-6">Action</th>
+                  <th scope="col">État</th>
+                  <th scope="col"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {rules.map((rule) => (
+                  <tr key={rule.id}>
+                    <td>{renderRuleTypeLabel(rule.rule_type)}</td>
+                    <td>{renderScopeTypeLabel(rule.scope_type)}</td>
+                    {showScopeId ? (
+                      <td className="max-w-40 text-muted-foreground">
+                        {rule.scope_id ? <OneLine className="font-mono text-xs">{rule.scope_id}</OneLine> : "—"}
+                      </td>
+                    ) : null}
+                    <td data-figure>{formatRuleThreshold(rule.rule_type, rule.threshold_value)}</td>
+                    <td className="ps-6">{renderActionLabel(rule.action)}</td>
+                    <td>
+                      <Badge variant={rule.is_active ? "success" : "neutral"} size="sm">
+                        {rule.is_active ? "Active" : "Inactive"}
+                      </Badge>
+                    </td>
+                    <td>
+                      <RuleRowActions
+                        rule={{
+                          id: rule.id,
+                          rule_type: rule.rule_type,
+                          scope_type: rule.scope_type,
+                          scope_id: rule.scope_id ?? "",
+                          threshold_value: toDisplayedRuleThreshold(rule.rule_type, rule.threshold_value),
+                          action: rule.action,
+                          is_active: rule.is_active,
+                        }}
+                        typeLabel={renderRuleTypeLabel(rule.rule_type)}
+                        scopeLabel={renderScopeTypeLabel(rule.scope_type)}
+                        options={options}
+                        updateAction={updateRuleAction}
+                        toggleAction={toggleRuleAction}
+                        deleteAction={deleteRuleAction}
+                      />
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {rules.map((rule) => (
-                    <tr key={rule.id}>
-                      <td>{renderRuleTypeLabel(rule.rule_type)}</td>
-                      <td>{renderScopeTypeLabel(rule.scope_type)}</td>
-                      {showScopeId ? (
-                        <td className="max-w-40 text-muted-foreground">
-                          {rule.scope_id ? <OneLine className="font-mono text-xs">{rule.scope_id}</OneLine> : "—"}
-                        </td>
-                      ) : null}
-                      <td data-figure>{formatRuleThreshold(rule.rule_type, rule.threshold_value)}</td>
-                      <td className="ps-6">{renderActionLabel(rule.action)}</td>
-                      <td>
-                        <Badge variant={rule.is_active ? "success" : "neutral"} size="sm">
-                          {rule.is_active ? "Active" : "Inactive"}
-                        </Badge>
-                      </td>
-                      <td>
-                        <RuleRowActions
-                          rule={{
-                            id: rule.id,
-                            rule_type: rule.rule_type,
-                            scope_type: rule.scope_type,
-                            scope_id: rule.scope_id ?? "",
-                            threshold_value: toDisplayedRuleThreshold(rule.rule_type, rule.threshold_value),
-                            action: rule.action,
-                            is_active: rule.is_active,
-                          }}
-                          typeLabel={renderRuleTypeLabel(rule.rule_type)}
-                          scopeLabel={renderScopeTypeLabel(rule.scope_type)}
-                          options={options}
-                          updateAction={updateRuleAction}
-                          toggleAction={toggleRuleAction}
-                          deleteAction={deleteRuleAction}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </RegisterTableScroll>
-          )}
-        </RegisterCard>
-      </div>
+                ))}
+              </tbody>
+            </table>
+          </RegisterTableScroll>
+        )}
+      </RegisterCard>
     </div>
   );
 }

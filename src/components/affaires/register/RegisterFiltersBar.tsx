@@ -18,6 +18,7 @@ import {
   type AffaireRegisterEntryStatus,
 } from "@/lib/affaires/register";
 import type { RegisterFilters } from "./registerTypes";
+import { RegisterOpenCount } from "./RegisterSummaryCards";
 import { getRegisterBlockingCount } from "./registerViewModel";
 
 type RegisterFiltersBarProps = {
@@ -90,12 +91,12 @@ export function RegisterFiltersBar({
 
   return (
     <>
-      <FilterRow label="Vues et filtres du registre">
+      <FilterRow label="Vues et filtres du registre" count={summary ? <RegisterOpenCount summary={summary} /> : undefined}>
         <ChoiceChips variant="filter" label="Vues du registre" value={view} onValueChange={showView} options={[
           { value: "all", label: "Tous" },
-          { value: "assumption", label: hasControls ? kindLabels.assumption : "Hypothèses", count: summary?.openAssumptionCount },
-          { value: "missing_piece", label: "Pièces", count: summary?.openMissingPieceCount },
-          { value: "blocking", label: "Bloquants", count: summary && getRegisterBlockingCount(summary) },
+          { value: "assumption", label: hasControls ? kindLabels.assumption : "Hypothèses", count: summary?.openAssumptionCount || undefined },
+          { value: "missing_piece", label: "Pièces", count: summary?.openMissingPieceCount || undefined },
+          { value: "blocking", label: "Bloquants", count: (summary && getRegisterBlockingCount(summary)) || undefined },
           { value: "closed", label: "Clôturés" },
         ]} />
         <form key={search} role="search" className="table-filter-bar__search"

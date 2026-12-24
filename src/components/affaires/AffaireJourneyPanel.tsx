@@ -154,7 +154,20 @@ export function JourneyStageContent({ stage, journey, hash = "", underStep = fal
   return currentVersion && journey.showPurchases ? <AffaireOrderDraftsPanel projectId={projectId} currentVersion={currentVersion} allowCreate={Boolean(onOpenSurface) && (journey.accepted || hash === "#finish-line-orders")} refreshSignal={props.finishLineSummary?.readyToOrder} addressPending={props.addressPending} /> : null;
 }
 
-/** The remise section: the direction's alerts, the remise's documents and send, then the purchases. */
+/**
+ * The way to the purchases, after everything the remise asks, while they stay folded: they then open under the remise's
+ * documents (AffaireRemisePanel).
+ */
+export function AffaireRemiseOrdersLink(props: JourneyInput) {
+  const hash = usePageHash();
+  const { showPurchases } = buildAffaireJourney({ ...props, revealPurchases: hash === "#finish-line-orders" });
+  if (showPurchases || !props.currentVersion) return null;
+  return <p><JourneyLink href="#finish-line-orders">
+    {(props.finishLineSummary?.readyToOrder.counts?.totalSupplierLines ?? 0) > 0 ? "Préparer les achats de cette version" : "Consulter les commandes existantes"}
+  </JourneyLink></p>;
+}
+
+/** The remise section: the direction's alerts, the remise's documents and send, then the purchases once shown. */
 export function AffaireRemisePanel(props: JourneyStageProps & { directionAlerts?: DirectionSyntheticAlert[] }) {
   const hash = usePageHash();
   const journey = buildAffaireJourney({ ...props, revealPurchases: hash === "#finish-line-orders" });
@@ -167,7 +180,6 @@ export function AffaireRemisePanel(props: JourneyStageProps & { directionAlerts?
     {/* The alerts are no less to handle at the remise: the same points, decided in the same way. */}
     <AffaireDirectionAlertsPanel alerts={props.directionAlerts ?? []} />
     {journey.canShowOutput ? <div className="journey-panel journey-panel-body"><JourneyStageContent stage="remise" journey={journey} hash={hash} {...props} /></div> : null}
-    {journey.showPurchases ? <JourneyStageContent stage="achats" journey={journey} hash={hash} {...props} />
-      : props.currentVersion ? <JourneyLink href="#finish-line-orders">{(props.finishLineSummary?.readyToOrder.counts?.totalSupplierLines ?? 0) > 0 ? "Préparer les achats de cette version" : "Consulter les commandes existantes"}</JourneyLink> : null}
+    {journey.showPurchases ? <JourneyStageContent stage="achats" journey={journey} hash={hash} {...props} /> : null}
   </section>;
 }

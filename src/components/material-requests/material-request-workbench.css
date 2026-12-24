@@ -20,14 +20,25 @@
 :root:not(.dark) .material-request-editor .mr-workbench li[data-inspected="true"] { background-color: color-mix(in oklab, var(--primary) 10%, var(--surface)); }
 
 /* The sheet of lines is chosen by the window, but the navigation columns may leave it less than its smallest columns:
- * it then scrolls sideways in its own frame, the actions of each line held on the right. */
+ * a line then stands on two rows, what it asks above, its article and its supplier under it, so that nothing is cut. */
 .material-request-editor .mr-workbench { container: mr-workbench / inline-size; }
 @media (width >= 67.5rem) {
   @container mr-workbench (width < 47.75rem) {
-    .mr-sheet { overflow-x: auto; scroll-padding-inline-end: 7.25rem; }
-    .mr-sheet .mr-sheet-row { min-width: 47.75rem; }
-    /* The frame is the scroller here: the shell's offset would push the header over the lines. */
-    .mr-sheet > .mr-sheet-row { position: static; }
-    .mr-sheet .mr-sheet-actions { position: sticky; right: 0; z-index: 1; background: var(--surface); }
+    .mr-line-grid {
+      grid-template-columns: 2.25rem var(--mr-selection-width, 0px) 3.75rem 3.25rem minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1fr) 7.25rem;
+    }
+    .mr-line-grid > .mr-cell-state { grid-column: 8; }
+    .mr-line-grid .mr-cell-article,
+    .mr-line-grid .mr-cell-supplier { grid-row: 2; border-top: 1px solid var(--border); }
+    .mr-line-grid .mr-cell-article { grid-column: 3 / 7; }
+    .mr-line-grid .mr-cell-supplier { grid-column: 7 / -1; }
+    /* Unfolded, the details under the line hold both: the row does not name them first. */
+    .mr-line-grid > .mr-cell-echo { display: none; }
+    .mr-line-grid .mr-line-note { grid-row: 3; }
+    .mr-line-grid > .mr-line-error { grid-row: 4; }
+    .mr-line-grid > .mr-line-details { grid-row: 5; }
+    .mr-line-band { grid-template-columns: minmax(0, 1fr); }
+    .mr-line-band > *,
+    .mr-line-band > .mr-line-sourcing > * { grid-column: 1; grid-row: auto; }
   }
 }

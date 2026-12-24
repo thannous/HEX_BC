@@ -270,7 +270,8 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     await user.click(within(table.getByRole("row", { name: /COUDE-25/ })).getByRole("button", { name: "Écarter cette ligne" }));
     await waitFor(() => expect(lastSent()).toEqual([ROWS[0], ROWS[1], [], [], []]));
 
-    await user.click(within(importPage()).getByRole("button", { name: "Écarter des lignes avec l’IA" }));
+    await user.click(within(importPage()).getByRole("button", { name: "Plus · Autres actions sur le classeur" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Écarter des lignes avec l’IA" }));
     expect(openWorkbook).toHaveBeenCalledTimes(1);
 
     // The shell keeps the page mounted while the office is elsewhere: leaving loses nothing.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { Undo2Icon } from "lucide-react";
 
@@ -32,7 +32,7 @@ export function excludedRowEntries(
  * Excel. Each can be taken back on its own, or all of them at once. The list opens on request, as the journal of
  * corrections does: the line above it says how many and stays in view.
  */
-export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, children }: Readonly<{
+export function ExcludedRows({ entries, hidden, journal, busy, onReinstate }: Readonly<{
   /** In sheet order. */
   entries: readonly ExcludedRow[];
   /** How many of them the file hid or filtered out in Excel. */
@@ -42,13 +42,11 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, chil
   busy: boolean;
   /** Some rows back into the import, or all of them (null). */
   onReinstate: (rows: readonly number[] | null) => void;
-  /** Another way to set rows aside, said on the same line. */
-  children?: ReactNode;
 }>) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const count = entries.length;
-  if (count === 0 && !children) return null;
+  if (count === 0) return null;
   const current = boundedPage(page, count);
   const start = current * DECISIONS_PER_PAGE;
 
@@ -73,7 +71,6 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, chil
             </Button>
           </>
         ) : null}
-        {children}
       </div>
       {open && count > 0 ? (
         <>

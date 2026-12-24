@@ -283,7 +283,8 @@ describe("TakeoffItemTable", () => {
       filter: address.filter,
     }));
     const view = renderTable();
-    const section = await screen.findByRole("combobox", { name: "Section" });
+    fireEvent.click(await screen.findByRole("button", { name: "Filtres, postes du métré" }));
+    const section = screen.getByRole("combobox", { name: "Section" });
     expect(within(section).getByRole("option", { name: "Toutes les sections" })).toBeInTheDocument();
     expect(within(section).getByRole("option", { name: "Plomberie (1)" })).toBeInTheDocument();
     fireEvent.change(section, { target: { value: "Plomberie" } });
@@ -297,7 +298,7 @@ describe("TakeoffItemTable", () => {
     expect(replace).toHaveBeenLastCalledWith("/dashboard/affaires/project/takeoff?tab=jobs&posteSection=Plomberie&posteGap=review", { scroll: false });
     searchParams = new URLSearchParams("posteSection=Plomberie&posteGap=review&tab=jobs");
     view.rerenderWith({});
-    fireEvent.click(await screen.findByRole("button", { name: "Sélectionner les 1 résultat du filtre" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sélectionner le poste" }));
     expect(client.fetchFrozenItemSelection).toHaveBeenCalledWith(FIXTURE_ITEM_PROJECT, { kind: "affaire" }, {
       kind: "filter", filter: { sections: ["Plomberie"], gap: "review" },
     });
@@ -321,7 +322,7 @@ describe("TakeoffItemTable", () => {
     const section = await screen.findByRole("combobox", { name: "Section" });
     expect(screen.getByText(message)).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Postes du métré" })).toBeNull();
-    expect(screen.queryByRole("toolbar", { name: "Gestes sur la sélection" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Gestes sur la sélection" })).toBeNull();
     fireEvent.change(section, { target: { value: "Plomberie" } });
     expect(replace).toHaveBeenLastCalledWith("/dashboard/affaires/project/takeoff?posteSection=Plomberie&posteGap=review", { scroll: false });
   });
@@ -332,16 +333,16 @@ describe("TakeoffItemTable", () => {
     let answer: (value: ItemTableResponse) => void = () => undefined;
     client.fetchItemTable.mockResolvedValueOnce(filtered).mockImplementation(() => new Promise<ItemTableResponse>((resolve) => { answer = resolve; }));
     const view = renderTable();
-    const label = within(await screen.findByRole("row", { name: /Vanne DN32/ })).getByRole("link", { name: "Vanne DN32" });
+    const label = within(await screen.findByRole("row", { name: /Vanne DN32/ })).getByRole("link", { name: "Détail de « Vanne DN32 » sur le plan" });
     label.focus();
 
     // Back from the item's detail: the address names the line, and the table reads the page that holds it.
     searchParams = new URLSearchParams(`posteSection=Plomberie&posteFocus=${fixtureItemId(4)}`);
     view.rerenderWith({});
     await waitFor(() => expect(client.fetchItemTable).toHaveBeenCalledTimes(2));
-    expect(within(row("Vanne DN32")).getByRole("link", { name: "Vanne DN32" })).toHaveFocus();
+    expect(within(row("Vanne DN32")).getByRole("link", { name: "Détail de « Vanne DN32 » sur le plan" })).toHaveFocus();
     await act(async () => answer(table({ filter: { sections: ["Plomberie"] }, focusItemId: fixtureItemId(4) })));
-    expect(within(row("Vanne DN32")).getByRole("link", { name: "Vanne DN32" })).toHaveFocus();
+    expect(within(row("Vanne DN32")).getByRole("link", { name: "Détail de « Vanne DN32 » sur le plan" })).toHaveFocus();
 
     // Another section: its lines are awaited, the previous section's are not shown under it.
     searchParams = new URLSearchParams("posteSection=Postes%20ajout%C3%A9s");
@@ -366,7 +367,7 @@ describe("TakeoffItemTable", () => {
     expect(row("Receveur de douche")).not.toHaveTextContent("Rien à décider");
     expect(row("Vanne DN32")).toHaveTextContent("Incertain");
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(screen.queryByRole("toolbar", { name: "Gestes sur la sélection" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Gestes sur la sélection" })).not.toBeInTheDocument();
     expect(screen.getByText("Lecture seule : réservé aux opérateurs du métré.")).toBeInTheDocument();
     // The decisions to take come first, the document order after.
     const order = screen.getAllByRole("row").slice(1).map((line) => within(line).getByRole("rowheader").textContent);
@@ -382,7 +383,7 @@ describe("TakeoffItemTable", () => {
     tick("WC");
     tick("Baignoire");
     tick("Receveur de douche");
-    const toolbar = screen.getByRole("toolbar", { name: "Gestes sur la sélection" });
+    const toolbar = screen.getByRole("region", { name: "Gestes sur la sélection" });
     expect(within(toolbar).getByTestId("poste-selection-count")).toHaveTextContent("3 postes sélectionnés");
     expect(within(toolbar).getByRole("button", { name: "Accepter les mesurés sans anomalie (1)" })).toBeEnabled();
     expect(within(toolbar).getByRole("button", { name: "Écarter la sélection (2)" })).toBeEnabled();
@@ -400,7 +401,7 @@ describe("TakeoffItemTable", () => {
       items: table().page.lines.map(({ itemId, label, targets }) => ({ itemId, label, target: targets, eligible: ["set_aside" as const] })) };
     client.fetchFrozenItemSelection.mockResolvedValue(frozen);
     renderTable();
-    fireEvent.click(await screen.findByRole("button", { name: "Sélectionner les 6 résultats du filtre" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sélectionner les 6 postes" }));
     await waitFor(() => expect(screen.getByTestId("poste-selection-count")).toHaveTextContent("6 postes sélectionnés"));
     expect(client.fetchFrozenItemSelection).toHaveBeenCalledWith(FIXTURE_ITEM_PROJECT, { kind: "affaire" }, { kind: "filter", filter: {} });
   });
@@ -459,12 +460,12 @@ describe("TakeoffItemTable", () => {
     expect(notice).not.toHaveTextContent("rafraîchie");
     await waitFor(() => expect(client.fetchFrozenItemSelection).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "Vider la sélection" }));
-    expect(screen.getByTestId("poste-selection-count")).toHaveTextContent("0 poste sélectionné");
+    expect(screen.queryByTestId("poste-selection-count")).toBeNull();
     await act(async () => {
       release(freezeFrom(table())(FIXTURE_ITEM_PROJECT, { kind: "affaire" }, { kind: "items", itemIds: [fixtureItemId(1), fixtureItemId(2)] }) as never);
     });
     // The refresh landed on a selection the member had cleared: it stays as the member left it.
-    expect(screen.getByTestId("poste-selection-count")).toHaveTextContent("0 poste sélectionné");
+    expect(screen.queryByTestId("poste-selection-count")).toBeNull();
     expect(screen.getByTestId("poste-notice")).not.toHaveTextContent("rafraîchie");
     tick("Baignoire");
     expect(screen.getByTestId("poste-selection-count")).toHaveTextContent("1 poste sélectionné");
@@ -490,7 +491,7 @@ describe("TakeoffItemTable", () => {
     await screen.findByRole("row", { name: /WC/ });
     let release: (value: Awaited<ReturnType<typeof client.fetchFrozenItemSelection>>) => void = () => {};
     client.fetchFrozenItemSelection.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
-    fireEvent.click(screen.getByRole("button", { name: /Sélectionner les \d+ résultats du filtre/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Sélectionner les \d+ postes/ }));
     await waitFor(() => expect(client.fetchFrozenItemSelection).toHaveBeenCalledTimes(1));
     tick("WC");
     await act(async () => {
@@ -631,7 +632,7 @@ describe("TakeoffItemTable", () => {
   it("withdraws the table when « all results » of the filter is refused, not a notice beside it", async () => {
     client.fetchFrozenItemSelection.mockRejectedValue(refused());
     renderTable();
-    fireEvent.click(await screen.findByRole("button", { name: "Sélectionner les 6 résultats du filtre" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sélectionner les 6 postes" }));
     expect(await screen.findByTestId("poste-refus")).toHaveTextContent("Accès refusé à cette affaire.");
     expect(screen.queryByRole("table", { name: "Postes du métré" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("poste-notice")).not.toBeInTheDocument();
@@ -807,6 +808,7 @@ describe("TakeoffItemTable", () => {
       const none = await shown({ listOrigin, hasDpgfReference: false });
       expect(none.headers).toEqual(expect.arrayContaining(["Poste", "Mesuré sur plan", "Motifs", "Détail"]));
       for (const column of dpgfColumns) expect(none.headers).not.toContain(column);
+      fireEvent.click(screen.getByRole("button", { name: "Filtres, postes du métré" }));
       expect(gapFilter()).toHaveValue("");
       none.view.unmount();
     }
@@ -830,41 +832,52 @@ describe("TakeoffItemTable", () => {
     expect(unknown.headers).toEqual(expect.arrayContaining(dpgfColumns));
   });
 
-  it("folds its filters behind one button that counts the active ones, the folded group opening on demand", async () => {
+  it("keeps the plan, the state and the decision in view, and the other filters behind one button that counts those at work", async () => {
     searchParams = new URLSearchParams("posteSection=Plomberie&posteGap=review");
     renderTable();
-    // Named by its whole visible label, then whose: the analyses' « Filtres » on the same page is another button.
-    const toggle = await screen.findByRole("button", { name: "Filtres 2 actifs, postes du métré" });
-    // An active filter is never at work unseen: the button says how many.
-    expect(toggle).toHaveTextContent(/^Filtres 2 actifs/);
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    const group = screen.getByRole("group", { name: "Filtres des postes" });
-    expect(toggle).toHaveAttribute("aria-controls", group.id);
-    expect(group).not.toHaveAttribute("data-open");
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(group).toHaveAttribute("data-open");
+    const group = await screen.findByRole("group", { name: "Filtres des postes" });
+    // Arriving with a folded filter at work, they are open: what narrows the list is in view.
     expect(within(group).getByRole("combobox", { name: "Section" })).toHaveValue("Plomberie");
+    // Named by its whole visible label, then whose: the analyses' « Filtres » on the same page is another button.
+    const toggle = within(group).getByRole("button", { name: "Filtres, postes du métré" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(within(group).queryByRole("combobox", { name: "Section" })).toBeNull();
+    for (const name of ["Plan", "État", "Décision"]) expect(within(group).getByRole("combobox", { name })).toBeVisible();
+    // Folded, an active filter is never at work unseen: the button says how many.
+    expect(within(group).getByRole("button", { name: "Filtres 2 actifs, postes du métré" })).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("shows the bulk decisions disabled at zero before a tick, so the first tick moves nothing under the pen", async () => {
+  it("brings the bulk decisions after the table at the first tick, then keeps each in its place", async () => {
     renderTable();
-    const toolbar = await screen.findByRole("toolbar", { name: "Gestes sur la sélection" });
-    // The gestures as a person tabs through and reads them, the count stripped: what a tick changes is the count only.
-    const order = () => within(toolbar).getAllByRole("button").map((button) => button.textContent!.replace(/\(\d+\)/, "(n)").trim());
-    expect(within(toolbar).getByTestId("poste-selection-count")).toHaveTextContent(/^0 poste sélectionné/);
-    expect(within(toolbar).getByRole("button", { name: /^Sélectionner les \d+ résultats du filtre$/ })).toBeEnabled();
-    const gestures = ["Accepter les mesurés sans anomalie (0)", "Écarter la sélection (0)", "Demander une nouvelle mesure (0)"];
-    for (const name of [...gestures, "Vider la sélection"]) expect(within(toolbar).getByRole("button", { name })).toBeDisabled();
-    const before = order();
-    // Baignoire was not found anywhere: ticked alone, nothing can be accepted, the gesture stays in place and disabled;
-    // it can be set aside.
+    const sheet = await screen.findByRole("table", { name: "Postes du métré" });
+    // Nothing ticked: one way to select everything, and no gesture that could do nothing.
+    expect(screen.getByRole("button", { name: /^Sélectionner les \d+ postes$/ })).toBeEnabled();
+    expect(screen.queryByRole("region", { name: "Gestes sur la sélection" })).toBeNull();
+    // Baignoire was not found anywhere: ticked alone, nothing can be accepted, the gesture is there and disabled; it can
+    // be set aside.
     tick("Baignoire");
-    expect(await within(toolbar).findByRole("button", { name: "Écarter la sélection (1)" })).toBeEnabled();
-    expect(within(toolbar).getByRole("button", { name: "Accepter les mesurés sans anomalie (0)" })).toBeDisabled();
-    expect(within(toolbar).getByRole("button", { name: "Vider la sélection" })).toBeEnabled();
-    // The same controls in the same order: the tick changes their counts and states, never their places.
+    const bar = await screen.findByRole("region", { name: "Gestes sur la sélection" });
+    // After the table, whose lines stay where they are under the pen.
+    expect(sheet.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: "Écarter la sélection (1)" })).toBeEnabled();
+    expect(within(bar).getByRole("button", { name: "Accepter les mesurés sans anomalie (0)" })).toBeDisabled();
+    // The gestures as a person tabs through and reads them, the count stripped: another tick changes the counts only.
+    const order = () => within(bar).getAllByRole("button").map((button) => button.textContent!.replace(/\(\d+\)/, "(n)").trim());
+    const before = order();
+    tick("WC");
+    expect(await within(bar).findByRole("button", { name: "Accepter les mesurés sans anomalie (1)" })).toBeEnabled();
     expect(order()).toEqual(before);
+    fireEvent.click(within(bar).getByRole("button", { name: "Vider la sélection" }));
+    expect(screen.queryByRole("region", { name: "Gestes sur la sélection" })).toBeNull();
+  });
+
+  it("opens the affaire's review from a line's detail, on the proof of that line", async () => {
+    renderTable();
+    fireEvent.click(await screen.findByRole("button", { name: "Détail du poste « Lavabo »" }));
+    const href = (await screen.findByRole("link", { name: "Ouvrir dans la revue de l’affaire" })).getAttribute("href")!;
+    const search = new URL(href, "https://example.test").searchParams;
+    expect([search.get("revue"), search.get("ligne")]).toEqual(["affaire", fixtureItemId(0)]);
   });
 
   it("says a line's designation and its reasons whole in the line's detail", async () => {
@@ -873,7 +886,7 @@ describe("TakeoffItemTable", () => {
     renderTable();
     const vanne = await screen.findByRole("row", { name: /Vanne d’arrêt fictive/ });
     // The designation is read on its row (two lines on screen, then cut: a stylesheet's matter), and whole in the detail.
-    expect(within(vanne).getByRole("link", { name: long })).toBeVisible();
+    expect(within(vanne).getByRole("link", { name: `Détail de « ${long} » sur le plan` })).toBeVisible();
     expect(cellUnder("Vanne d’arrêt fictive", "Motifs")).toHaveTextContent("Réseau, matière ou diamètre illisible.");
 
     fireEvent.click(within(vanne).getByRole("button", { name: `Détail du poste « ${long} »` }));
@@ -1303,7 +1316,7 @@ describe("TakeoffItemTable", () => {
       `/dashboard/affaires/${FIXTURE_ITEM_PROJECT}/takeoff?posteState=measured&tab=jobs&poste=${fixtureItemId(0)}&plan=${RDC}&lecture=${jobId}`);
     expect(link).not.toHaveFocus();
     cleanup();
-    // Back from the detail, the table opens on the item it showed last, its « Détail » holding the keyboard.
+    // Back from the detail, the table opens on the item it showed last, its designation holding the keyboard.
     searchParams = new URLSearchParams(`posteState=measured&tab=jobs&posteFocus=${fixtureItemId(1)}`);
     renderTable();
     const back = await screen.findByRole("link", { name: "Détail de « WC » sur le plan" });

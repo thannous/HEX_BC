@@ -174,7 +174,7 @@ describe("ProductsTable, comfortable rows", () => {
     // Without a price, the source is the description of the review button only.
     expect(within(cell).queryByText("À définir à partir des offres", { exact: true })).not.toBeInTheDocument();
     const review = within(cell).getByRole("button", { name: `Examiner le prix de ${UNPRICED.designation}` });
-    expect(review).toHaveTextContent("Examiner le prix");
+    expect(review).toHaveTextContent(/^Examiner$/);
     expect(review).toHaveAccessibleDescription(/À définir à partir des offres/);
     expect(within(priceCellOf(PRICED)).getByText("Saisie interne", { exact: true })).toBeInTheDocument();
     expect(within(cell).queryByText("Aucun tarif", { exact: true })).not.toBeInTheDocument();

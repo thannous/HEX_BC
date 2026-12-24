@@ -77,7 +77,7 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
     await page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
       .getByRole("link", { name: "Chiffrage", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "Traiter 1 hypothèse ouverte" }),
+      page.getByRole("button", { name: "Traiter 1 point ouvert" }),
     ).toBeVisible();
     const registerSection = await openTeamARegisterSection(page);
     await expect(
@@ -88,7 +88,7 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
     ).toBeVisible();
     await expect(page.getByText("Nadia Martin")).toHaveCount(0);
     await expect(page.getByText("Affaire test")).toHaveCount(0);
-    await registerSection.getByRole("button", { name: "Bloquants 0", exact: true }).click();
+    await registerSection.getByRole("button", { name: "Bloquants", exact: true }).click();
     await expect(registerSection.getByText("Aucun point ne correspond à ces filtres.", { exact: true })).toBeVisible();
     await registerSection.getByRole("button", { name: "Tous", exact: true }).click();
     await expect(registerSection.getByText("Prix fournisseurs à confirmer après la première passe de chiffrage.", { exact: true }).first()).toBeVisible();

@@ -8,11 +8,11 @@ import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { NotFilled } from "@/components/ui/not-filled";
 
-const COLUMN_COUNT = 6;
+const COLUMN_COUNT = 5;
 
 function statusBadge(status: string): { label: string; variant: NonNullable<BadgeProps["variant"]> } {
   if (status === "valid") return { label: "Valide", variant: "success" };
-  if (status === "ignored") return { label: "Ignorée (hors périmètre)", variant: "neutral" };
+  if (status === "ignored") return { label: "Ignorée", variant: "neutral" };
   return { label: "À corriger", variant: "danger" };
 }
 
@@ -63,7 +63,6 @@ export function PriceBookPreviewTable({
               <th scope="col">Produit</th>
               <th scope="col">Prix</th>
               <th scope="col">Statut</th>
-              <th scope="col">Motif</th>
             </tr>
           </thead>
           <tbody>
@@ -110,8 +109,11 @@ export function PriceBookPreviewTable({
                       <Badge variant={badge.variant} size="sm">
                         {badge.label}
                       </Badge>
+                      {/* A line to correct has its reason in « Lignes à corriger »; an ignored one has no other place. */}
+                      {row.status === "ignored" && row.reason ? (
+                        <span className="mt-1 block text-xs text-muted-foreground">{row.reason}</span>
+                      ) : null}
                     </td>
-                    <td className="text-sm text-foreground-secondary">{row.reason ?? <NotFilled label="Aucun motif" />}</td>
                   </tr>
                 );
               })

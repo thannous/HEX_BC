@@ -109,6 +109,20 @@ const fresh: PlanSheet = {
     confirmed: false, attempts: [], pending: null, hand: null, proposals: [] }],
 };
 
+it("range la mesure à la main dans le menu d’un plan en échec, à côté de sa seule relance", async () => {
+  const sheet: PlanSheet = { ...fresh, handOffered: true, rows: [{ ...fresh.rows[0], confirmed: true,
+    hand: { state: "open", job_id: null, plan_file_id: "copie", plan_key: "plan-a", name: "Feuille fictive", page_count: 2, pages: null, reason: null },
+    attempts: [{ id: "lecture", createdAt: "2026-10-12", endedAt: null, state: "failed", versionId: null, requestId: null,
+      listRevisionId: null, reason: "Lecture interrompue", revision: 1, objective: "count", sendAction: null, itemLabels: [], choices: null, pages: [] }] }] };
+  render(<TakeoffPlanSheet sheet={sheet} projectId="affaire" viewerKey="membre" canLaunch />);
+  expect(screen.getByRole("button", { name: "Relancer ce plan" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Mesurer ce plan à la main" })).toBeNull();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Actions du plan Feuille fictive" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Mesurer ce plan à la main" }));
+  expect(await screen.findByRole("alertdialog", { name: "Mesurer ce plan à la main ?" })).toBeVisible();
+});
+
 it("propose de préparer la première lecture et explique les actions en lecture seule", () => {
   const view = render(<TakeoffPlanSheet sheet={fresh} projectId="affaire" viewerKey="membre" canLaunch />);
   expect(screen.getByRole("link", { name: "Préparer le métré" })).toHaveAttribute("href", "/dashboard/affaires/affaire?view=takeoff&metreOptions=1#metre");

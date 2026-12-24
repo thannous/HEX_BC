@@ -783,7 +783,7 @@ generatedTest("GR08 preserves the explicitly reviewed parent unit in API UI and 
   const root = sdkResultsRoot();
   if (!root.startsWith(isolatedRunsRoot() + path.sep)) throw new Error("Explicit current download artifact root required.");
   const before = new Set(await artifactFiles(root));
-  await screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+  await screen.getByRole("button", "Exporter", { exact: true }).tap();
   const download = await browser.waitForDownload(() => screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 });
   const returned = path.normalize(download.path);
   if (returned.split(path.sep).includes("..")) throw new Error("Unsafe download path.");

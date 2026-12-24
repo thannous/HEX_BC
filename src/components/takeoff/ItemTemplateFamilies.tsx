@@ -16,6 +16,7 @@ import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { fillPlaceholders } from "@/lib/takeoff/item-template-messages";
 import { ITEM_TEMPLATE_REFERENCE_MAX, type ItemTemplateDefinition, type ItemTemplateLine } from "@/lib/takeoff/item-template";
 import { freshItemTemplateId } from "@/lib/takeoff/item-template-ids";
+import { aliasPattern, NETWORK_CODES, NETWORKS } from "@/lib/takeoff/trade-keys";
 import { plural } from "@/lib/text/plural";
 
 // Width of the families' container from which two cards side by side still hold their designations whole.
@@ -31,21 +32,44 @@ function useQualifierNames(): Record<keyof Qualifiers, string> {
     convention: uiText("Convention"), scope: uiText("Périmètre") };
 }
 
+const unaccented = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "");
+/** The words and the numbers of a text, « DN20 » and « dn 20 » alike. */
+const words = (value: string) => ` ${(unaccented(value).toLowerCase().match(/\d+(?:[.,]\d+)?|\p{L}+(?:-\p{L}+)*/gu) ?? []).join(" ")} `;
+
+/** The designation already says this discriminant: « multicouche », « Ø 20 mm », or « eau froide » for the network EF. */
+function saidByLabel(key: keyof Qualifiers, value: string, label: string) {
+  const code = value.trim().toUpperCase();
+  if (key !== "network" || !NETWORK_CODES.some((known) => known === code)) {
+    const said = words(value);
+    return Boolean(said.trim()) && words(label).includes(said);
+  }
+  // The one network the designation names: « bouclage ECS » names two, so the line's own stays shown.
+  const text = unaccented(label);
+  const named = NETWORK_CODES.filter((code) => NETWORKS[code].aliases.some((alias) =>
+    aliasPattern(alias, alias.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")).test(text)));
+  return named.length === 1 && named[0] === code;
+}
+
 /**
- * The discriminants of a line under its designation, read-only: what tells apart three « Réducteur de pression » that
- * differ only by their DN. Read with the row as « Discriminants : Réseau EF, DN20 »; edited in the line's detail.
+ * The discriminants a line's designation does not say, under it, read-only: what tells apart three « Réducteur de
+ * pression » that differ only by their DN. Read with the row in full, « Discriminants : Réseau EF, DN20 »; edited in the
+ * line's detail.
  */
-function DiscriminantChips({ id, qualifiers }: { id: string; qualifiers: Qualifiers }) {
+function DiscriminantChips({ id, label, qualifiers }: { id: string; label: string; qualifiers: Qualifiers }) {
   const { text: uiText } = useUiLanguage();
   const names = useQualifierNames();
   // Each chip its name in the member's language and the value as the member wrote it; the DN by its value alone.
-  const chips = QUALIFIER_KEYS.flatMap((key) => qualifiers[key] ? [key === "diameter" ? qualifiers[key]! : `${names[key]} ${qualifiers[key]}`] : []);
+  const chips = QUALIFIER_KEYS.flatMap((key) => {
+    const value = qualifiers[key];
+    return value ? [{ key, text: key === "diameter" ? value : `${names[key]} ${value}`, shown: !saidByLabel(key, value, label) }] : [];
+  });
   if (!chips.length) return null;
+  const shown = chips.filter((chip) => chip.shown);
   // One sentence for assistive technologies (and the field's description); the chips are its picture.
-  return <p className="mt-1 mb-1 flex flex-wrap gap-1 whitespace-normal">
-    <span id={id} className="sr-only">{fillPlaceholders(uiText("Discriminants : {list}"), { list: chips.join(", ") })}</span>
-    {chips.map((chip, index) => <Badge key={index} aria-hidden="true" variant="outline" size="sm"
-      className="h-auto min-h-5 max-w-full whitespace-normal break-words font-normal">{chip}</Badge>)}
+  return <p className={cn("flex flex-wrap gap-1 whitespace-normal", shown.length > 0 && "mt-1 mb-1")}>
+    <span id={id} className="sr-only">{fillPlaceholders(uiText("Discriminants : {list}"), { list: chips.map(({ text }) => text).join(", ") })}</span>
+    {shown.map(({ key, text }) => <Badge key={key} aria-hidden="true" variant="outline" size="sm"
+      className="h-auto min-h-5 max-w-full whitespace-normal break-words font-normal">{text}</Badge>)}
   </p>;
 }
 
@@ -87,7 +111,7 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
         {/* The chips describe the field: focused, three « Réducteur de pression » are told apart by their DN. */}
         <CellTextarea id={`designation-${line.id}`} className="min-w-48" aria-label={`Désignation du poste ${line.id}`} value={line.label}
           aria-describedby={hasChips ? chipsId : undefined} onValueChange={label => onChange({ label })} />
-        <DiscriminantChips id={chipsId} qualifiers={line.qualifiers} />
+        <DiscriminantChips id={chipsId} label={line.label} qualifiers={line.qualifiers} />
         {/* On the line itself, so that it is read folded too: a prepared line is checked before it is saved. */}
         {prepared && <p className="mb-1 flex items-center gap-2 text-xs font-medium whitespace-normal text-foreground">
           <StateSign kind="proposed" />Préparé par l’assistant · à vérifier

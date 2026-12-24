@@ -112,6 +112,9 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(ui.screen.getByRole("link", "Ouvrir les métrés", { exact: true })).toBeVisible();
   await ui.app.open(targeted);
   await expect(ui.screen.getByRole("heading", "Revue ciblée", { exact: true })).toBeVisible();
+  // The sending's note says it, behind « n autres points » when something else comes first.
+  const otherPoints = ui.screen.getByRole("button", /^\d+ autres? points?$/);
+  if (await otherPoints.count()) await otherPoints.click();
   await expect(ui.screen.getByText(/: vérifiés à l’envoi\./).first()).toBeVisible();
   await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
   const targetLine = ui.screen.getByRole("option", /ARMY worker pipe/);

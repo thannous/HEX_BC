@@ -63,7 +63,7 @@ armyTest(
     await expect(imposed).not.toHaveAttribute("aria-invalid", "true");
     await finalise.click();
     await expect(browser).toHaveURL("/dashboard/estimates/" + ids.versionId + "/synthese");
-    await screen.getByRole("link", /^(Devis|Préchiffrage) V1$/).click();
+    await screen.getByRole("link", "Éditer", { exact: true }).click();
     await expect(grid).toBeVisible();
     await browser.reload();
     await expect(grid).toBeVisible();
