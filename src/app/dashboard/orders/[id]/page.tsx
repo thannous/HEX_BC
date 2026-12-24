@@ -240,7 +240,6 @@ export default async function OrderPage({
           <>
             {affaireOrder ? null : <PurchaseOrderStatusUpdater orderId={order.id} status={order.status}
               statuses={needsValidation || (naming.data && order.status === "canceled") ? ["draft", "canceled"] : undefined} />}
-            {affaireOrder ? null : sendAction}
             {isDraft ? (
               <Link className={quietAction} href={`/dashboard/orders/${order.id}/edit`}>
                 <PencilIcon aria-hidden="true" />
@@ -254,6 +253,7 @@ export default async function OrderPage({
             {isDraft ? (
               <OrderMoreActions orderId={order.id} orderReference={order.reference} basket={showOnlineBasket} />
             ) : null}
+            {affaireOrder ? null : sendAction}
           </>
         }
       />

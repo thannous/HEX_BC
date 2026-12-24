@@ -58,7 +58,7 @@ describe("traiter les points avant envoi", () => {
 
   it("place le raccourci vers la version contrôlée près du compteur et conserve le blocage", () => {
     render(<EstimateSendGatingDialog {...props} {...handlers()} />);
-    const link = screen.getByRole("link", { name: "Ouvrir les approbations" });
+    const link = screen.getByRole("link", { name: "Ouvrir la validation" });
     expect(link.parentElement).toHaveTextContent("1 point à traiter");
     expect(link).toHaveAttribute("href", "/dashboard/estimates/version-1#approval");
     expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled();
@@ -67,7 +67,7 @@ describe("traiter les points avant envoi", () => {
 
   it("retrouve la même version depuis le bandeau et vise la section à son montage différé", () => {
     render(<EstimateSendBlockers flags={[approval]} versionId={versionId} versionStatus="draft" lines={[]} />);
-    const link = screen.getByRole("link", { name: "Ouvrir les approbations" });
+    const link = screen.getByRole("link", { name: "Ouvrir la validation" });
     const before = window.location.href;
     try {
       window.history.replaceState(null, "", link.getAttribute("href")!);
@@ -83,7 +83,7 @@ describe("traiter les points avant envoi", () => {
   it("ne déduit pas une approbation de la seule catégorie, sans règle détaillée", () => {
     const compact = { ...approval, details: undefined, category: "approvals" as const };
     render(<EstimateSendBlockers flags={[compact]} versionId={versionId} versionStatus="draft" lines={[]} />);
-    expect(screen.queryByRole("link", { name: "Ouvrir les approbations" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ouvrir la validation" })).not.toBeInTheDocument();
   });
 
   it("propose chaque rubrique concernée une fois et ne valide rien en ouvrant la remise", () => {
@@ -92,7 +92,7 @@ describe("traiter les points avant envoi", () => {
       { rule_type: "min_margin", action: "require_approval" }, { rule_type: "max_discount" }, { rule_type: "max_discount" },
     ] } };
     render(<EstimateSendGatingDialog {...props} {...actions} blockingFlags={[mixed]} />);
-    expect(screen.getByRole("link", { name: "Ouvrir les approbations" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ouvrir la validation" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Revoir les prix" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Revoir la remise" }));
     expect(actions.onOpenSettings).toHaveBeenCalledExactlyOnceWith("discount");
@@ -108,7 +108,7 @@ describe("traiter les points avant envoi", () => {
     render(<EstimateSendGatingDialog {...props} {...handlers()} blockingFlags={[evidence]} />);
     expect(screen.getByText(/Preuves à compléter/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Métrés de l’affaire" })).toHaveAttribute("href", "/dashboard/affaires/project-2?view=takeoff");
-    expect(screen.queryByRole("link", { name: "Ouvrir les approbations" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ouvrir la validation" })).not.toBeInTheDocument();
   });
 
   it("explique le contrôle indisponible sans proposer une correction sans rapport", () => {
@@ -126,7 +126,7 @@ describe("traiter les points avant envoi", () => {
       flag("no_pdf_generated", "PDF absent"), flag("version_zero_review_pending", "V0 à revoir"),
     ]} />);
     expect(screen.getByRole("button", { name: "Générer le PDF" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Revoir la V0" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoir la version zéro" }));
     expect(actions.onOpenVersionZero).toHaveBeenCalledOnce();
     expect(actions.onClose).toHaveBeenCalledOnce();
     expect(actions.onConfirm).not.toHaveBeenCalled();
@@ -134,8 +134,8 @@ describe("traiter les points avant envoi", () => {
 
   it("ne permet pas de quitter la vérification en cours par un raccourci", () => {
     render(<EstimateSendGatingDialog {...props} {...handlers()} isSubmitting />);
-    expect(screen.queryByRole("link", { name: "Ouvrir les approbations" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ouvrir les approbations" })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: "Ouvrir la validation" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ouvrir la validation" })).toBeDisabled();
   });
 });
 

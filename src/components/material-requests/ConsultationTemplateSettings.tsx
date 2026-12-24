@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { PageSection } from "@/components/layout/page-section";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   fetchConsultationTemplates,
@@ -32,7 +33,7 @@ export const CONSULTATION_TEMPLATE_ANCHOR = "message-consultation";
 
 /** Where the migration is not applied yet, no template exists and none can be saved. */
 const NOT_INSTALLED =
-  "Le réglage du message n’est pas encore disponible sur cette installation : le message d’origine s’applique. Il pourra être modifié une fois la mise à jour de la base faite.";
+  "Réglage pas encore disponible sur cette installation : le message d’origine s’applique.";
 
 function recordOf(template: ConsultationTemplate): ConsultationTemplateRecord {
   return { message_template: template.message, line_template: template.line };
@@ -69,10 +70,9 @@ function LoadState({ load, retry }: Readonly<{ load: Exclude<Load, { status: "re
     return <p role="status" className="text-sm text-muted-foreground">Lecture du modèle de message…</p>;
   }
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
-      <p role="alert" className="font-medium text-danger">{load.message} Aucun modèle n’est affiché à sa place.</p>
-      <Button type="button" variant="outline" size="sm" onClick={retry}>Réessayer</Button>
-    </div>
+    <Alert variant="danger" action={<Button type="button" variant="outline" size="sm" onClick={retry}>Réessayer</Button>}>
+      {load.message}
+    </Alert>
   );
 }
 
@@ -86,8 +86,8 @@ export function ConsultationTemplateSettings() {
   return (
     <PageSection
       id={CONSULTATION_TEMPLATE_ANCHOR}
-      title="Message de consultation fournisseur"
-      description="Le texte que vous copiez pour demander un prix à un fournisseur. Personne d’autre ne voit votre modèle."
+      title="Message de consultation"
+      description="Vous seul voyez ce modèle."
       className="scroll-mt-20"
     >
       {load.status !== "ready" ? (
@@ -108,10 +108,10 @@ function PersonalEditor({
   const source = !templates.available
     ? NOT_INSTALLED
     : templates.personal
-    ? uiText("Votre modèle personnel s’applique à vos messages.")
+    ? uiText("Votre modèle personnel s’applique.")
     : templates.company
-      ? uiText("Le modèle de l’entreprise s’applique à vos messages. Enregistrez le vôtre pour le remplacer.")
-      : uiText("Le message d’origine s’applique à vos messages. Enregistrez votre modèle pour le remplacer.");
+      ? uiText("Le modèle de l’entreprise s’applique.")
+      : uiText("Le message d’origine s’applique.");
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <p role="status" className="text-sm font-medium text-foreground">{source}</p>
@@ -120,8 +120,8 @@ function PersonalEditor({
         unavailable={templates.available ? null : NOT_INSTALLED}
         savedAs={templates.personal ? null : fallback}
         canReset={templates.personal !== null}
-        resetLabel={uiText("Rétablir le modèle par défaut")}
-        resetDone={templates.company ? uiText("Modèle par défaut rétabli : celui de l’entreprise.") : uiText("Modèle par défaut rétabli : le message d’origine.")}
+        resetLabel={uiText(templates.company ? "Rétablir le modèle de l’entreprise" : "Rétablir le message d’origine")}
+        resetDone={uiText(templates.company ? "Modèle de l’entreprise rétabli." : "Message d’origine rétabli.")}
         onSave={async (template) => {
           try {
             update({ personal: await savePersonalConsultationTemplate(templates.tenant_id, recordOf(template)) });
@@ -136,7 +136,7 @@ function PersonalEditor({
             update({ personal: null });
             return { ok: true, template: fallback };
           } catch (error) {
-            return { ok: false, message: errorText(error, "Le modèle par défaut n’a pas pu être rétabli.") };
+            return { ok: false, message: errorText(error, "Votre modèle n’a pas pu être retiré.") };
           }
         }}
       />
@@ -152,19 +152,18 @@ export function CompanyConsultationTemplateSettings() {
   const { company } = load.templates;
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <p role="status" className="text-sm font-medium text-foreground">
-        {!load.templates.available
-          ? NOT_INSTALLED
-          : company
-          ? "Le modèle de l’entreprise s’applique aux membres sans modèle personnel."
-          : "Aucun modèle d’entreprise : le message d’origine s’applique aux membres sans modèle personnel."}
-      </p>
+      {/* The page already says who uses the company's template: only its absence is worth a line. */}
+      {load.templates.available && company ? null : (
+        <p role="status" className="text-sm font-medium text-foreground">
+          {load.templates.available ? "Aucun modèle d’entreprise : le message d’origine s’applique." : NOT_INSTALLED}
+        </p>
+      )}
       <ConsultationTemplateEditor
         initial={templateOfRecord(company) ?? DEFAULT_CONSULTATION_TEMPLATE}
         unavailable={load.templates.available ? null : NOT_INSTALLED}
         canReset={company !== null}
         resetLabel={uiText("Rétablir le message d’origine")}
-        resetDone={uiText("Message d’origine rétabli pour les membres sans modèle personnel.")}
+        resetDone={uiText("Message d’origine rétabli.")}
         onSave={async (template) => {
           try {
             update({ company: await saveCompanyConsultationTemplate(load.templates.tenant_id, recordOf(template)) });

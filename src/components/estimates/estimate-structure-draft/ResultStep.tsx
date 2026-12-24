@@ -40,19 +40,19 @@ export function ResultStep({
 
       <dl className="grid gap-4 sm:grid-cols-3">
         <div className="flex flex-col-reverse rounded-control border border-success-border bg-success-subtle p-4 text-center">
-          <dt className="mt-1 text-sm text-success">création(s)</dt>
+          <dt className="mt-1 text-sm text-success">Créations</dt>
           <dd className="text-2xl font-semibold text-success tabular-nums">
             {applyResult.createdCount}
           </dd>
         </div>
         <div className="flex flex-col-reverse rounded-control border border-warning-border bg-warning-subtle p-4 text-center">
-          <dt className="mt-1 text-sm text-warning">fusion(s)</dt>
+          <dt className="mt-1 text-sm text-warning">Fusions</dt>
           <dd className="text-2xl font-semibold text-warning tabular-nums">
             {applyResult.mergedCount}
           </dd>
         </div>
         <div className="flex flex-col-reverse rounded-control border border-border bg-surface-subtle p-4 text-center">
-          <dt className="mt-1 text-sm text-muted-foreground">ignorée(s)</dt>
+          <dt className="mt-1 text-sm text-muted-foreground">Ignorées</dt>
           <dd className="text-2xl font-semibold text-foreground-secondary tabular-nums">
             {applyResult.skippedCount}
           </dd>

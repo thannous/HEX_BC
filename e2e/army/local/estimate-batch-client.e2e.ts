@@ -100,7 +100,7 @@ async function prepare(ui: Ui, label: string, bodies: Json[]) {
 async function editorReady(ui: Ui, title: string) {
   await expect(ui.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
   await expect(ui.screen.getByLabel(`Quantité pour ${title}`, { exact: true })).toBeEnabled();
-  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
 }
 
 async function observe(ui: Ui, versionId: string) {
@@ -198,7 +198,7 @@ for (const [code, fault] of [["BC01", "lost"], ["BC02", "malformed"]] as const) 
       expect(uuid.test(first.request.operation_key)).toBe(true); expect(Boolean(first.ifMatch)).toBe(true);
       expect(persisted.items.map((item) => item.id).sort()).toEqual(originalIds);
       await expect(ui.screen.getByRole("button", "Reprendre cette opération", { exact: true })).toBeEnabled();
-      await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).not.toHaveText(/^(Sauvegardé|À jour)$/);
+      await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).not.toHaveText(/^(Enregistré|À jour)$/);
       const batchPosts = () => observed.requests.filter((entry) => entry.pathname.endsWith("/batch") && entry.method === "POST");
       const beforeReloadPosts = batchPosts().length;
       const previousOrigin = await ui.browser.evaluate(() => performance.timeOrigin);
@@ -235,7 +235,7 @@ for (const [code, fault] of [["BC01", "lost"], ["BC02", "malformed"]] as const) 
       if (code === "BC02") await editorReady(ui, items[0].title);
       if (code === "BC01") {
         await expect(ui.screen.getByLabel(`Quantité pour ${items[0].title}`, { exact: true })).toHaveValue("4");
-        await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).not.toHaveText(/^(Sauvegardé|À jour)$/);
+        await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).not.toHaveText(/^(Enregistré|À jour)$/);
       }
       const resumed = await exactTotals(ui, versionId, [3000, 600, 3600]);
       const bufferedQuantity = await ui.browser.evaluate((label) => {
@@ -358,7 +358,7 @@ armyTest("BC04 partial paste retains the committed first 100 rows after a real s
     expect(lines.every((item) => item.quantity === 1 && item.unit_price_ht_cents === 100 && item.line_total_ht_cents === 100 && item.line_tax_cents === 20)).toBe(true);
     expect(totals(state.version)).toEqual([10000, 2000, 12000]);
     expect(observed.requests.filter((entry) => entry.method === "DELETE")).toHaveLength(0);
-    await expect(ui.screen.getByRole("alert").filter({ hasText: "100 ligne(s) ont été enregistrées. Le collage s'est arrêté ; les lignes enregistrées sont conservées." })).toBeVisible();
+    await expect(ui.screen.getByRole("alert").filter({ hasText: "100 lignes ont été enregistrées. Le collage s'est arrêté ; les lignes enregistrées sont conservées." })).toBeVisible();
     await editorReady(ui, titles[0]);
     await expect(ui.screen.getByTestId("estimate-editor-alert-totals-out-of-sync")).toHaveCount(0);
     const writesBeforeWindow = observed.requests.length;
@@ -370,7 +370,7 @@ armyTest("BC04 partial paste retains the committed first 100 rows after a real s
     expect(observed.requests.length).toBe(writesBeforeWindow);
     expect(observed.requests.filter((entry) => entry.pathname.endsWith("/items/bulk") || entry.method === "DELETE")).toHaveLength(0);
     expect(settled.items).toEqual(state.items); expect(totals(settled.version)).toEqual([10000, 2000, 12000]);
-    await expect(ui.screen.getByRole("alert").filter({ hasText: "100 ligne(s) ont été enregistrées. Le collage s'est arrêté ; les lignes enregistrées sont conservées." })).toBeVisible();
+    await expect(ui.screen.getByRole("alert").filter({ hasText: "100 lignes ont été enregistrées. Le collage s'est arrêté ; les lignes enregistrées sont conservées." })).toBeVisible();
     await ui.browser.reload({ timeout: 15_000 }); await editorReady(ui, titles[0]);
     const reloaded = await readEstimate(ui.browser, versionId);
     await recordEvidence(ui.army, "BC04-reloaded", { reloaded, requests: observed.requests });

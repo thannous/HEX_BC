@@ -139,22 +139,22 @@ describe("an alert decided on the affaire's page", () => {
 });
 
 describe("the direction dashboard's banner", () => {
-  it("offers the same moves as the affaire, in its own words", () => {
+  it("offers the same moves as the affaire, in the same words", () => {
     render(<RiskAlertBanner alerts={[ALERT, { ...ALERT, alertKey: "projet-2:version-1:quantity-gap", status: "assumed" }]} />);
     const [toHandle, assumed] = within(screen.getByRole("region", { name: "Alertes de portefeuille" })).getAllByRole("article");
-    expect(within(toHandle).getAllByRole("button").map((button) => button.textContent)).toEqual(["Marquer comme assumée", "Marquer comme fausse alerte"]);
-    expect(within(assumed).getAllByRole("button").map((button) => button.textContent)).toEqual(["Marquer à traiter", "Marquer comme fausse alerte"]);
+    expect(within(toHandle).getAllByRole("button").map((button) => button.textContent)).toEqual(["Assumer", "Fausse alerte"]);
+    expect(within(assumed).getAllByRole("button").map((button) => button.textContent)).toEqual(["Remettre à traiter", "Fausse alerte"]);
   });
 
   it("decides through the same editing: note required, then the call", async () => {
     render(<RiskAlertBanner alerts={[ALERT]} />);
     const banner = screen.getByRole("region", { name: "Alertes de portefeuille" });
-    await userEvent.click(within(banner).getByRole("button", { name: "Marquer comme assumée" }));
-    const confirm = within(banner).getByRole("button", { name: "Confirmer l’hypothèse" });
+    await userEvent.click(within(banner).getByRole("button", { name: "Assumer" }));
+    const confirm = within(banner).getByRole("button", { name: "Confirmer" });
     expect(confirm).toBeDisabled();
     await userEvent.type(within(banner).getByRole("textbox", { name: "Note de décision" }), "Hypothèse validée.");
     await userEvent.click(confirm);
     expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({ status: "assumed", reviewNote: "Hypothèse validée." }));
-    await waitFor(() => expect(within(banner).getByRole("button", { name: "Marquer comme assumée" })).toHaveFocus());
+    await waitFor(() => expect(within(banner).getByRole("button", { name: "Assumer" })).toHaveFocus());
   });
 });

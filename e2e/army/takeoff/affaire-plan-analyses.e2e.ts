@@ -220,7 +220,7 @@ commit;`);
   const history = await planHistory(ui.screen, NAMES.a);
   await expect(history.getByRole("link","Consulter cette lecture",{exact:true}).first()).toBeVisible();
   await history.getByText("Détails de la lecture",{exact:true}).first().click();
-  await expect(history).toContainText("2 ligne(s) extraite(s)");
+  await expect(history).toContainText("2 lignes lues");
   await history.getByRole("button", "Fermer", { exact: true }).click();
   await expect(history).toBeHidden();
   await ui.browser.setViewport({width:390,height:844});

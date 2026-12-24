@@ -72,7 +72,7 @@ test("LOCAL01 no ChatGPT connection never launches or offers Gemini", {
   const planSet = await createPlanSet(ui, army, estimate, `${prefix} plans`);
   const file = await uploadSamplePlan(ui, army, planSet);
   const jobs = ownedTakeoffJobs(browser, estimate);
-  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate#metre`);
   await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
   const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [file.file_name] });
   await expect(browser.locator('select option[value="gemini"]')).toHaveCount(0);
@@ -106,7 +106,7 @@ if (!existsSync(liveProbePath)) test("LOCAL02 a legacy drafting choice converts 
     const estimate = await createBlankEstimateFixture(ui, army, "Ancienne préparation");
     const planSet = await createPlanSet(ui, army, estimate, `${prefix} plans`);
     const file = await uploadSamplePlan(ui, army, planSet);
-    await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+    await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     // The page saves the preparation once the member changes it: a lot gives the journey a stored row to age.
     const page = screen.getByRole("region", "Préparer le métré", { exact: true });
@@ -274,7 +274,7 @@ for (const [testId, failure] of [["LOCAL04", "disconnected"], ["LOCAL06", "expir
     const estimate = await createBlankEstimateFixture(ui, army, "Compte déconnecté");
     const planSet = await createPlanSet(ui, army, estimate, `${prefix} plans`);
     const file = await uploadSamplePlan(ui, army, planSet);
-    await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+    await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [file.file_name] });
     await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
@@ -564,14 +564,14 @@ test("ChatGPT local: PDF plan uses the chosen subscription provider and persists
   const plans = await createPlanSet(ui, army, ids, `${prefix} plans`);
   await screen.getByRole("heading", plans.name, { exact: true }).click();
   await browser.locator("input[type='file'][accept*='pdf']").first().setInputFiles(file);
-  await expect(screen.getByRole("button", `Supprimer ${path.basename(file)}`, { exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", `Actions pour ${path.basename(file)}`, { exact: true })).toBeVisible();
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?launch=1&launchPlanSet=${plans.id}`);
   const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [path.basename(file)],
     objective: "extract_quantities", unit: "Unités des lignes sources", inclusions: "Toutes les quantités documentées",
     levels: "Tous", zones: "Toutes", exclusions: "" });
   await expect(browser.locator('[role="dialog"] select option[value="gemini"]')).toHaveCount(0);
   await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
-  await expect(dialog.getByRole("link", /Centre d'activit/i)).toBeVisible();
+  await expect(dialog.getByRole("link", "Voir dans Métrés", { exact: true })).toBeVisible();
   const { client } = await localClient();
   const jobs = await client.from("takeoff_jobs").select("id").eq("estimate_version_id", ids.versionId).eq("plan_set_id", plans.id).single();
   expect(jobs.error).toBeNull();
@@ -630,10 +630,10 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
     browser.locator("input[type='file'][accept*='pdf']").first().setInputFiles(probe.pdfPath),
   ]);
   expect(uploaded.status).toBe(200);
-  await expect(screen.getByRole("button", `Supprimer ${path.basename(probe.pdfPath)}`, { exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", `Actions pour ${path.basename(probe.pdfPath)}`, { exact: true })).toBeVisible();
   const [planFile] = await readPlanFiles(browser, planSet.id);
   expect(planFile.file_size_bytes).toBe((await readFile(probe.pdfPath)).length);
-  await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate`);
+  await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate#metre`);
   await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
   const preparationInput: Parameters<typeof fillTakeoffPreparation>[1] = { sources: [path.basename(probe.pdfPath)],
     objective: "count", unit: "u", levels: "R+1", zones: "Zone 1", inclusions: probe.inclusions, exclusions: probe.exclusions };
@@ -674,7 +674,7 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
     beforeAssistance, afterAssistance, acceptedProposalIds: [], screenshot: assistanceScreenshot });
   // Observe the suggestions without accepting them; the independently fixed scope was confirmed before the suggestions.
   await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
-  await expect(dialog.getByRole("link", /Centre d'activit/i)).toBeVisible();
+  await expect(dialog.getByRole("link", "Voir dans Métrés", { exact: true })).toBeVisible();
   const jobs = await client.from("takeoff_jobs").select("id").eq("estimate_version_id", ids.versionId).eq("plan_set_id", planSet.id);
   expect(jobs.error).toBeNull();
   expect(jobs.data).toHaveLength(1);

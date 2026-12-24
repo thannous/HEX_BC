@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Download } from "lucide-react";
 
 import { downloadBlob } from "@/lib/browser-download";
+import { Disclosure } from "@/components/ui/disclosure";
 import { InfoPopover } from "@/components/ui/info-popover";
 import type { CadModel } from "@/lib/cad/fcstd";
 import { cadModelFileName, formatCadDimension, formatCadQuantity } from "@/lib/cad/messages";
@@ -65,8 +66,7 @@ export function IntakeCadModel({ model, fileName, open = false }: { model: CadMo
         </button>
       </section>
 
-      <details open={open}>
-        <summary>Objets et dimensions ({listed.toLocaleString("fr-FR")})</summary>
+      <Disclosure label="Objets et dimensions" count={listed.toLocaleString("fr-FR")} defaultOpen={open}>
         <table aria-label="Objets et dimensions" className="register-table document-cad-objects" data-register="atelier">
           <thead>
             <tr><th scope="col">Objet</th><th scope="col">Nature</th><th scope="col">Dimensions</th></tr>
@@ -83,7 +83,7 @@ export function IntakeCadModel({ model, fileName, open = false }: { model: CadMo
           </tbody>
         </table>
         {listed > MAX_OBJECT_ROWS && <p className="document-cad-hint">Les {MAX_OBJECT_ROWS} premiers sont listés : l’export CSV contient les {listed.toLocaleString("fr-FR")}.</p>}
-      </details>
+      </Disclosure>
     </>
   );
 }

@@ -43,38 +43,52 @@
   line-height: var(--line-height-snug);
 }
 
-.metrics {
+/* The estimate's page. Its columns follow the page's own width: with both navigation columns open, a tablet has no room
+   for a side column without folding every line into a block. */
+.detail {
+  container: estimate-detail / inline-size;
+}
+
+.detailColumns {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  column-gap: var(--space-4);
 }
 
-.metrics > div {
-  padding: var(--inset-section-y) var(--inset-card);
-  overflow-wrap: anywhere;
-}
-
-.metrics > :nth-child(even) {
-  border-inline-start: 1px solid var(--border);
-}
-
-.metrics > :nth-child(n + 3) {
-  border-block-start: 1px solid var(--border);
-}
-
-.detailColumns,
+.actions,
 .sidebar {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   align-items: start;
   gap: var(--space-4);
 }
 
-.sidebar h2 {
-  font-size: var(--type-panel-title);
-  line-height: var(--line-height-snug);
+/* What there is to do comes before the lines, however many there are; the history follows them. The space under a block
+   goes with it when it is empty. */
+.actions:has(> :not([hidden])),
+.lines {
+  margin-block-end: var(--space-4);
+}
+
+@container estimate-detail (width >= 64rem) {
+  .detailColumns {
+    grid-template: auto 1fr / minmax(0, 1fr) minmax(17rem, 24rem);
+  }
+
+  .actions,
+  .sidebar {
+    grid-column: 2;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lines {
+    grid-area: 1 / 1 / span 2;
+    margin-block-end: 0;
+  }
 }
 
 .panelHeading {
-  padding: var(--inset-section-y) var(--inset-card);
+  padding: var(--space-6) var(--space-6) var(--space-4);
 }
 
 .linePanel {
@@ -84,14 +98,14 @@
 .totals {
   display: flex;
   flex-wrap: wrap;
-  border-block: 1px solid var(--border);
-  background: var(--surface-subtle);
+  align-items: end;
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-4) var(--space-6);
 }
 
 .totals > div {
   flex: 1 1 8.5rem;
   min-inline-size: min-content;
-  padding: var(--space-2) var(--inset-card);
   overflow-wrap: anywhere;
 }
 
@@ -125,16 +139,17 @@
 }
 
 .estimateLines thead {
+  border-block-start: 1px solid var(--border);
   background: var(--surface-subtle);
   color: var(--muted-foreground);
 }
 
 .estimateLines :is(th, td):first-child {
-  padding-inline-start: var(--inset-card);
+  padding-inline-start: var(--space-6);
 }
 
 .estimateLines :is(th, td):last-child {
-  padding-inline-end: var(--inset-card);
+  padding-inline-end: var(--space-6);
 }
 
 .estimateLines :is(th, td):is(:nth-child(2), :nth-child(n + 4)) {
@@ -179,7 +194,7 @@
         display: block;
         --row-size: calc(1lh + 2 * var(--inset-cell-y) + 1px);
         --price-width: calc(var(--price-length) * 0.65em + 2 * var(--inset-cell-x));
-        --total-width: calc(var(--total-length) * 0.65em + var(--inset-cell-x) + var(--inset-card));
+        --total-width: calc(var(--total-length) * 0.65em + var(--inset-cell-x) + var(--space-6));
       }
 
       .estimateLines > :is(thead, tbody) {
@@ -204,41 +219,11 @@
       }
 
       .estimateLines :is(td, th):nth-child(2) { width: 13.5%; }
-      .estimateLines :is(td, th):nth-child(3) { width: 19%; }
-      .estimateLines :is(td, th):nth-child(4) { width: 9.5%; }
+      .estimateLines :is(td, th):nth-child(3) { width: 14.5%; }
+      .estimateLines :is(td, th):nth-child(4) { width: 8.5%; }
       .estimateLines :is(td, th):nth-child(5) { width: max(12.5cqi, var(--price-width)); }
       .estimateLines :is(td, th):nth-child(6) { width: max(15.5cqi, var(--total-width)); }
     }
-  }
-}
-
-@media (width < 23rem) {
-  .metrics > :nth-child(n + 3) {
-    grid-column: 1 / -1;
-    border-inline-start: 0;
-  }
-}
-
-@media (min-width: 48rem) {
-  .metrics {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .metrics > div:nth-child(n + 2) {
-    border-block-start: 0;
-    border-inline-start: 1px solid var(--border);
-  }
-}
-
-@media (48rem <= width < 72rem) {
-  .sidebar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 72rem) {
-  .detailColumns {
-    grid-template-columns: minmax(0, 1fr) minmax(17rem, 24rem);
   }
 }
 
@@ -256,7 +241,7 @@
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: var(--space-2) var(--space-4);
-    padding: var(--inset-section-y) var(--inset-card);
+    padding: var(--inset-section-y) var(--space-6);
     border-block-end: 1px solid var(--border);
   }
 
@@ -272,8 +257,8 @@
     border-block-end: 0;
   }
 
-  .estimateLines tbody th,
-  .estimateLines tbody td[data-label] {
+  /* The cells lose the edge of the table too: each fact starts where its line's title does. */
+  .estimateLines tbody tr > :is(th, td):is(th, [data-label]) {
     padding: 0;
     border: 0;
     text-align: start;
@@ -289,107 +274,6 @@
     color: var(--muted-foreground);
     font-size: var(--type-caption);
   }
-}
-
-.comparisonControls {
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--inset-section-y) var(--inset-card);
-}
-
-.comparisonTools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: var(--space-4) var(--space-4);
-}
-
-.comparisonForm {
-  display: grid;
-  flex: 1 1 32rem;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
-  align-items: end;
-  gap: var(--space-2);
-  max-inline-size: 41rem;
-}
-
-.comparisonOptions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-}
-
-.compareVersions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  align-items: stretch;
-  gap: var(--space-4);
-}
-
-.versionCard {
-  container: version-card / inline-size;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  min-inline-size: 0;
-  gap: var(--space-1);
-  padding: var(--space-4) var(--space-4);
-  overflow-wrap: anywhere;
-}
-
-.versionAmounts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  padding-block-start: var(--space-2);
-  border-block-start: 1px solid var(--border);
-}
-
-.versionAmounts > div {
-  flex: 1 1 calc((100% - var(--space-4)) / 2);
-  min-inline-size: min-content;
-}
-
-@container version-card (width >= 36rem) {
-  .versionAmounts > div {
-    flex-basis: calc((100% - 3 * var(--space-4)) / 4);
-  }
-}
-
-.changeStats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-block-start: var(--space-4);
-  overflow-wrap: anywhere;
-}
-
-.changeStats > div {
-  flex: 1 1 8rem;
-  min-inline-size: min-content;
-}
-
-.changeStats dd {
-  white-space: nowrap;
-}
-
-.inlineChange {
-  display: grid;
-  grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: var(--inset-cell-y) var(--inset-cell-x);
-  background: var(--surface-subtle);
-  font-size: var(--type-table);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.inlineChange > :first-child {
-  grid-column: 1 / -1;
 }
 
 .comparisonFieldPanel {
@@ -421,105 +305,13 @@
   border-block-end: 0;
 }
 
-@media (min-width: 48rem) {
-  .inlineChange {
-    grid-template-columns: minmax(8rem, 11rem) minmax(min-content, 1fr) auto minmax(min-content, 1fr);
-  }
-
-  .inlineChange > :first-child {
-    grid-column: auto;
-  }
-}
-
 @media (max-width: 34rem) {
   .comparisonFields :is(th, td) {
     padding-inline: var(--space-2);
   }
-
-  .comparisonForm {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: start;
-  }
-
-  .comparisonForm > div {
-    inline-size: 100%;
-  }
 }
 
-/* These roles are shared by the libraries, creation wizard and CCTP reviews. */
-.libraryFrame,
-.coverageList {
-  container: estimate-library / inline-size;
-}
-
-.libraryToolbar,
-.reviewActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-}
-
-.libraryToolbar {
-  padding: var(--inset-section-y) var(--inset-card);
-  border-block-end: 1px solid var(--border);
-}
-
-.librarySearch {
-  flex: 1 1 16rem;
-  min-inline-size: 0;
-  max-inline-size: 30rem;
-}
-
-.libraryViewport {
-  min-inline-size: 0;
-}
-
-.libraryTable {
-  inline-size: 100%;
-  border-collapse: collapse;
-  text-align: start;
-  font-size: var(--type-table);
-  line-height: var(--line-height-compact);
-}
-
-.libraryTable > :is(thead, tbody) > tr > :is(th, td) {
-  padding: var(--inset-cell-y) var(--inset-cell-x);
-  border-block-end: 1px solid var(--border);
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-
-.libraryTable > thead {
-  background: var(--surface-subtle);
-  color: var(--muted-foreground);
-  font-weight: var(--font-weight-semibold);
-}
-
-.libraryTable > tbody > tr:last-child > * {
-  border-block-end: 0;
-}
-
-.libraryRow > :last-child {
-  text-align: end;
-}
-
-@container estimate-library (width >= 40rem) {
-  .libraryTable > :is(thead, tbody) > tr > :is(th, td):first-child {
-    padding-inline-start: var(--inset-card);
-  }
-
-  .libraryTable > :is(thead, tbody) > tr > :is(th, td):last-child {
-    padding-inline-end: var(--inset-card);
-  }
-
-  .libraryTable > thead > tr > th {
-    overflow-wrap: normal;
-  }
-}
-
-
+/* The CCTP reviews. */
 .reviewStack,
 .reviewPair {
   display: grid;
@@ -531,12 +323,11 @@
   align-items: stretch;
 }
 
-.reviewPanel,
-.coverageList {
+.reviewPanel {
   min-inline-size: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  padding: var(--space-4);
+  padding: var(--space-6);
   background: var(--surface);
   color: var(--foreground);
   overflow-wrap: anywhere;
@@ -548,74 +339,9 @@
 }
 
 .reviewActions {
-  justify-content: flex-start;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--space-2) var(--space-4);
   margin-block-start: var(--space-4);
-}
-
-.coverageList .libraryViewport {
-  margin-block-start: var(--space-4);
-}
-
-@container estimate-library (width < 40rem) {
-  .libraryTable,
-  .libraryTable > tbody {
-    display: block;
-  }
-
-  .libraryTable > thead {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .libraryTable > tbody > :not(.libraryRow),
-  .libraryTable > tbody > :not(.libraryRow) > td {
-    display: block;
-  }
-
-  .libraryTable > tbody > .libraryRow {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: var(--space-2) var(--space-4);
-    padding: var(--inset-section-y) var(--inset-card);
-    border-block-end: 1px solid var(--border);
-  }
-
-  .libraryTable > tbody > .libraryRow > td {
-    min-inline-size: 0;
-    border: 0;
-    padding: 0;
-  }
-
-  .libraryRow > :is(:nth-child(-n + 2), :last-child) {
-    grid-column: 1 / -1;
-  }
-
-  .coverageList .libraryRow > td:nth-child(4) {
-    grid-column: 1 / -1;
-  }
-
-  .coverageList .libraryRow > td :global(.whitespace-nowrap) {
-    white-space: normal;
-  }
-
-  .libraryRow > [data-label]::before {
-    display: block;
-    content: attr(data-label) ": ";
-    color: var(--muted-foreground);
-    font-size: var(--type-caption);
-  }
-}
-
-@media (pointer: coarse) {
-  .libraryRow button,
-  .libraryToolbar button {
-    min-block-size: 2.75rem;
-    min-inline-size: 2.75rem;
-  }
 }

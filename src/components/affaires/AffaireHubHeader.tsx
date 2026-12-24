@@ -7,7 +7,6 @@ import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { UiText } from "@/components/i18n/ui-copy";
-import type { JourneyStageLabel } from "@/components/journey/JourneyPage";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -55,9 +54,9 @@ function OverviewActions({ head }: { head: AffaireOverviewHead }) {
 
 /**
  * The hub's head, the affaire pages' frame (AffairePageHead). On the overview the trail ends on the affaire's name, its
- * h1, with its status, the interlocutor and the page's actions (« Modifier la fiche » a quiet first one), then its known
+ * h1, with its status, the interlocutor and the page's actions (« Modifier la fiche » first), then its known
  * facts on one line (reference, client, scope, remise date, the person in charge). In the other sections the trail ends on the section's
- * name, with the stage, the version and the interlocutor. The fiche is the overview's: a section offers no « Modifier la
+ * name, with the version and the interlocutor: the affaire's status is the overview's alone. The fiche is the overview's: a section offers no « Modifier la
  * fiche ». The hub's sections (with its section switch) stand under the head. Access to the fiche is independent of estimate actions.
  */
 export function AffaireHubHeader({
@@ -65,7 +64,6 @@ export function AffaireHubHeader({
   documents,
   section,
   values,
-  stage,
   currentVersion,
   readOnlyReview,
   canEditFiche,
@@ -76,13 +74,13 @@ export function AffaireHubHeader({
   overview,
   interlocutor = null,
   navigation,
+  actions,
 }: Readonly<{
   projectId: string;
   documents?: readonly DossierDocument[];
   /** The section on screen: its name is the title, except on the overview, whose title is the affaire's name. */
   section: AffaireWorkbenchSection;
   values: AffaireProjectDetailsValues;
-  stage: JourneyStageLabel | undefined;
   currentVersion: Pick<AffaireHubVersionSummary, "versionNumber" | "status"> | null;
   readOnlyReview: boolean;
   canEditFiche?: boolean;
@@ -95,17 +93,19 @@ export function AffaireHubHeader({
   interlocutor?: string | null;
   /** The hub's sections, shown under the head where the shell does not show them. */
   navigation?: PageNavigation;
+  /** The section's own actions (« Chiffrage »: the current version's); the overview has its own. */
+  actions?: ReactNode;
 }>) {
   const member = useOptionalUserContext()?.profile?.tenant_role;
   const addressee = interlocutor ? <span data-testid="affaire-interlocutor">À l’attention de {interlocutor}</span> : null;
   // The hub has its own row (with its section switch), never the address's.
   const sections = navigation ? <AffaireSectionsUnderHead navigation={navigation} /> : false;
-  const heading = (saved: AffaireProjectDetailsValues, edit: ((variant: "ghost" | "outline") => ReactNode) | null) => {
+  const heading = (saved: AffaireProjectDetailsValues, edit: (() => ReactNode) | null) => {
     if (section !== "overview" || !overview) {
       return (
-        <AffairePageHead projectId={projectId} projectName={saved.projectName} title={<UiText value={AFFAIRE_SECTION_LABELS[section]} />} stage={stage}
+        <AffairePageHead projectId={projectId} projectName={saved.projectName} title={<UiText value={AFFAIRE_SECTION_LABELS[section]} />}
           context={factsLine([<span key="version" className="typo-data">{affaireVersionLabel(currentVersion)}</span>, addressee])}
-          sections={sections} />
+          actions={actions} sections={sections} />
       );
     }
     return (
@@ -120,7 +120,7 @@ export function AffaireHubHeader({
           member ? <AffaireAssignment key="charge" projectId={projectId} /> : null,
         ])}
         actions={<>
-          {edit?.("ghost")}
+          {edit?.()}
           <OverviewActions head={!readOnlyReview ? overview : { ...overview, onAddDocuments: undefined }} />
         </>}
         sections={sections} />

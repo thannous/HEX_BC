@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { InfoPopover } from "@/components/ui/info-popover";
 import {
   WORKBOOK_PURCHASE_CODE_HEADERS, WORKBOOK_PURCHASE_HEADERS, WORKBOOK_PURCHASE_SLOT_LABELS, WORKBOOK_PURCHASES_SHEET,
   WORKBOOK_SUPPLIER_PRICES_SHEET,
@@ -149,19 +150,23 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
   const sources = [
     sheets.purchases ? `« ${WORKBOOK_PURCHASES_SHEET} » (${formatCount(filledRows(sheets.purchases))} ${plural(filledRows(sheets.purchases), "ligne", "lignes")})` : null,
     sheets.supplierPrices ? `« ${WORKBOOK_SUPPLIER_PRICES_SHEET} » (${formatCount(filledRows(sheets.supplierPrices))} ${plural(filledRows(sheets.supplierPrices), "ligne", "lignes")})` : null,
-  ].filter(Boolean).join(" et ");
+  ].filter(Boolean);
   const rounded = report?.proposed.filter((entry) => entry.rounded_from !== null) ?? [];
   const otherUnit = report?.proposed.filter((entry) => entry.article_unit !== null) ?? [];
 
   return (
-    <section aria-labelledby="workbook-purchases-title" className="mt-8 space-y-4 rounded-control border border-border bg-surface p-4 sm:p-6">
+    <section aria-labelledby="workbook-purchases-title" className="mt-8 space-y-4 rounded-card border border-border bg-surface p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-1">
-          <h2 id="workbook-purchases-title" className="typo-h3">Prix d’achat datés</h2>
+          <div className="flex items-center gap-2">
+            <h2 id="workbook-purchases-title" className="typo-h3">Prix d’achat datés</h2>
+            <InfoPopover size="sm" label="Comment un prix rejoint son article" title="Prix d’achat datés">
+              Un prix rejoint son article par « ID (nous) », ou par une référence fournisseur déjà connue.
+            </InfoPopover>
+          </div>
           <p className="text-sm text-muted-foreground">
-            {`Ce classeur a ${sources === "" ? "des prix fournisseur" : `les onglets ${sources}`}. `}
-            Chaque prix daté est rattaché à son article par « ID (nous) », ou par la référence fournisseur que le catalogue connaît déjà.
-            Les articles doivent être au catalogue : importez-les d’abord.
+            {sources.length > 0 ? `Prix ${sources.length === 1 ? "de l’onglet" : "des onglets"} ${sources.join(" et ")}. ` : ""}
+            Importez d’abord les articles.
           </p>
         </div>
         <Button variant="outline" disabled={busy} loading={working === "preview"} onClick={() => void preview(sheets)}>
@@ -188,7 +193,7 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
             </Alert>
           ))}
           <ul className="space-y-1 text-sm">
-            <li>{`${formatCount(report.to_import)} ${plural(report.to_import, "prix à importer", "prix à importer")}`}</li>
+            <li>{`${formatCount(report.to_import)} ${"prix à importer"}`}</li>
             {report.already_registered > 0 ? <li className="text-muted-foreground">{`${formatCount(report.already_registered)} déjà au catalogue pour la même date, laissés tels quels`}</li> : null}
             {report.duplicates > 0 ? <li className="text-muted-foreground">{`${formatCount(report.duplicates)} en double dans le classeur (même article, fournisseur et date) : le premier est gardé`}</li> : null}
             {report.not_imported.length > 0 ? <li className="text-warning">{`${formatCount(report.not_imported.length)} non importés, détaillés ci-dessous`}</li> : null}

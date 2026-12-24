@@ -10,9 +10,9 @@ export default async function CompanyTermsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumbs={[{ label: "Mon profil", href: "/dashboard/profile" }, { label: "Entreprise" }]}
+        breadcrumbs={[{ label: "Mon profil", href: "/dashboard/profile" }]}
         title="Conditions générales de vente"
-        description={context.tenantName ?? "Entreprise actuelle"}
+        context={context.tenantName ?? "Entreprise actuelle"}
       />
       {!settings ? <Alert variant="danger">Impossible de charger les CGV. Rechargez la page.</Alert>
         : <TermsEditor key={context.tenantId} tenantId={context.tenantId}

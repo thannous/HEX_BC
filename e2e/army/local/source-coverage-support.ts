@@ -94,7 +94,7 @@ export async function saveEditor(c: Case, totals: number[]) {
         sample.totals = [version.total_ht_cents, version.total_tax_cents, version.total_ttc_cents];
         sample.updatedAt = version.updated_at;
         sample.readSucceeded = true;
-        sample.matched = /Sauvegardé|À jour/.test(sample.status) && JSON.stringify(sample.totals) === JSON.stringify(totals);
+        sample.matched = /Enregistré|À jour/.test(sample.status) && JSON.stringify(sample.totals) === JSON.stringify(totals);
         return sample.matched;
       } finally {
         evidence.samples.push(sample);
@@ -122,7 +122,7 @@ export async function financial(c: Case, label: string, totals = [71000, 14200, 
 export async function editorReady(c: Case, totals: number[]) {
   await expect(c.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
   await expect(c.screen.getByLabel(`Quantité pour ${c.scenario.designation}`, { exact: true })).toBeEnabled();
-  await expect(c.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+  await expect(c.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
   const { version } = await readEstimate(c.browser, c.scenario.versionId);
   const actualTotals = [version.total_ht_cents, version.total_tax_cents, version.total_ttc_cents];
   await recordEvidence(c.army, `editor-ready-${randomUUID()}`, { versionId: c.scenario.versionId, observedAt: new Date().toISOString(), quantityEnabled: true, status: await c.browser.evaluate(() => document.querySelector('[data-testid="estimate-page-toolbar-autosave-status"]')?.textContent ?? ""), expectedTotals: totals, actualTotals });
@@ -210,7 +210,7 @@ export async function prepareEstimate(c: Case) {
     };
     await recordEvidence(c.army, "s0-already-synchronized", synchronization);
     const status = screen.getByTestId("estimate-page-toolbar-autosave-status");
-    await expect(status).toHaveText(/^(Sauvegardé|À jour)$/);
+    await expect(status).toHaveText(/^(Enregistré|À jour)$/);
     synchronization.observationStartedAt = new Date().toISOString();
     // Three seconds without a bulk write are observed once per campaign, on the nominal scenario; every other
     // scenario takes one sample of the same state.
@@ -225,7 +225,7 @@ export async function prepareEstimate(c: Case) {
     synchronization.observationEndedAt = new Date().toISOString();
     await recordEvidence(c.army, "s0-already-synchronized", synchronization);
     expect(synchronization.posts).toHaveLength(0);
-    expect(synchronization.samples.every((sample) => /^(Sauvegardé|À jour)$/.test(sample.status.trim()))).toBe(true);
+    expect(synchronization.samples.every((sample) => /^(Enregistré|À jour)$/.test(sample.status.trim()))).toBe(true);
     expect(synchronization.samples.map((sample) => sample.totals)).toEqual(synchronization.samples.map(() => [71000, 14200, 85200]));
     await browser.reload();
     await editorReady(c, [71000, 14200, 85200]);

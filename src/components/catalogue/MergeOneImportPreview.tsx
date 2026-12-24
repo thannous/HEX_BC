@@ -12,7 +12,6 @@ import {
   type MergeOneImportResult,
   type MergeOneWorkbookImportInput,
 } from "@/lib/catalogue/mergeone-workbook-contract";
-import { MERGEONE_SHEETS } from "@/lib/catalogue/mergeone-workbook-format";
 import type { MergeOneReadIssue, MergeOneReadResult } from "@/lib/catalogue/mergeone-workbook-read";
 import { pluralCount } from "@/lib/text/plural";
 
@@ -67,7 +66,7 @@ export function mergeOneImportSummary(result: MergeOneImportResult) {
   const drafts = result.created_kits > 1
     ? " Les ouvrages créés sont en brouillon : validez-les avant de les placer dans un devis."
     : result.created_kits === 1 ? " L’ouvrage créé est en brouillon : validez-le avant de le placer dans un devis." : "";
-  return `${parts.join(" · ")}. L’import figure dans l’historique, d’où il peut être annulé.${drafts}`;
+  return `${parts.join(" · ")}. Annulable depuis l’historique.${drafts}`;
 }
 
 const STATUS_LABEL = { create: "créé", update: "modifié", unchanged: "inchangé", error: "en erreur" } as const;
@@ -95,8 +94,7 @@ export function MergeOneImportPreview({ file, preview }: Readonly<{ file: MergeO
           {`Classeur MergeOne ${file.version}`}
         </h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          {`Feuilles lues : ${file.present.map((key) => `${MERGEONE_SHEETS[key]} (${pluralCount(file.sheets[key].length, "ligne", "lignes")})`).join(", ")}. `}
-          Une ligne absente du fichier n’est jamais supprimée ; « Archiver » = oui archive la ligne.
+          Une ligne absente du fichier n’est pas supprimée ; « Archiver » = oui l’archive.
         </p>
       </div>
       {preview ? (
@@ -118,14 +116,23 @@ export function MergeOneImportPreview({ file, preview }: Readonly<{ file: MergeO
 function SheetPreview({ sheet }: Readonly<{ sheet: MergeOneImportPreviewData["sheets"][number] }>) {
   const [expanded, setExpanded] = useState(false);
   const rows = expanded ? sheet.rows : sheet.rows.slice(0, ROWS_SHOWN);
+  const counts = [
+    sheet.counts.created > 0 && pluralCount(sheet.counts.created, "créé"),
+    sheet.counts.updated > 0 && pluralCount(sheet.counts.updated, "modifié"),
+    sheet.counts.unchanged > 0 && pluralCount(sheet.counts.unchanged, "inchangé"),
+  ].filter((text): text is string => Boolean(text));
   return (
     <section aria-label={`Aperçu de la feuille ${sheet.name}`} className="rounded-control border border-border p-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <h4 className="text-sm font-semibold">{sheet.name}</h4>
-        <Badge variant="success" size="sm">{pluralCount(sheet.counts.created, "créé", "créés")}</Badge>
-        <Badge variant="info" size="sm">{pluralCount(sheet.counts.updated, "modifié", "modifiés")}</Badge>
-        <Badge variant="neutral" size="sm">{pluralCount(sheet.counts.unchanged, "inchangé", "inchangés")}</Badge>
-        <Badge variant={sheet.counts.errors > 0 ? "danger" : "neutral"} size="sm">{pluralCount(sheet.counts.errors, "en erreur", "en erreur")}</Badge>
+        <p className="text-sm text-muted-foreground">
+          {counts.length > 0
+            ? counts.map((text, index) => <span key={text}>{index > 0 ? " · " : ""}<span>{text}</span></span>)
+            : "Aucune ligne"}
+        </p>
+        {sheet.counts.errors > 0 ? (
+          <Badge variant="danger" size="sm">{pluralCount(sheet.counts.errors, "en erreur", "en erreur")}</Badge>
+        ) : null}
       </div>
       {rows.length > 0 ? (
         <ul className="mt-2 divide-y divide-border text-sm">

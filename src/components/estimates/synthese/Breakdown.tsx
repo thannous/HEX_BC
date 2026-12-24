@@ -113,12 +113,13 @@ function Donut({ data, view, money, base }: Props & { view: View }) {
 }
 
 export function Breakdown(props: Props) {
-  const [view, setView] = useState<View>("Main-d’œuvre");
+  // Without an hour there is no labour to share out: the card opens on what there is.
+  const [view, setView] = useState<View>(props.data.hours ? "Main-d’œuvre" : "Achats par lot");
   return <section className={styles.card}>
     <Tabs value={view} onValueChange={(next) => setView(next as View)} className={styles.breakdown}>
       <div className={styles.row}>
         <h2>Répartition</h2>
-        <TabsList variant="line" aria-label="Répartition" className="group-data-horizontal/tabs:pointer-coarse:h-11">
+        <TabsList variant="line" aria-label="Répartition">
           {views.map(tab => <TabsTrigger key={tab} value={tab}>{tab}</TabsTrigger>)}
         </TabsList>
       </div>

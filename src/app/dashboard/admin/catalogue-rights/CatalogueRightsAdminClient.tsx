@@ -16,13 +16,13 @@ const CHOICES = [
     value: false,
     testId: "catalogue-rights-own-only",
     label: "Leurs ajouts seulement",
-    hint: "Un ingénieur ajoute des fournisseurs et des articles, et modifie ou supprime ceux qu'il a ajoutés. La base commune reste aux administrateurs.",
+    hint: "Ils ajoutent des fiches et ne modifient ou suppriment que les leurs.",
   },
   {
     value: true,
     testId: "catalogue-rights-shared",
     label: "Toute la base commune",
-    hint: "Un ingénieur modifie et supprime aussi les fournisseurs et les articles ajoutés par d'autres.",
+    hint: "Ils modifient et suppriment aussi les fiches des autres.",
   },
 ] as const;
 
@@ -48,12 +48,7 @@ export function CatalogueRightsAdminClient({ initialEngineersCanEditShared }: Re
       }
       setSaved(result.engineersCanEditShared);
       setChoice(result.engineersCanEditShared);
-      setStatus({
-        kind: "success",
-        message: result.engineersCanEditShared
-          ? "Réglage enregistré. Les ingénieurs modifient maintenant toute la base commune."
-          : "Réglage enregistré. Les ingénieurs modifient seulement ce qu'ils ont ajouté.",
-      });
+      setStatus({ kind: "success", message: "Réglage enregistré." });
     });
   }
 
@@ -67,7 +62,7 @@ export function CatalogueRightsAdminClient({ initialEngineersCanEditShared }: Re
         title="Droits du catalogue"
       />
 
-      <div className="flex max-w-3xl flex-col gap-6">
+      <div className="flex max-w-4xl flex-col gap-6">
         {status ? <Alert variant={status.kind}>{status.message}</Alert> : null}
 
         <form
@@ -75,8 +70,8 @@ export function CatalogueRightsAdminClient({ initialEngineersCanEditShared }: Re
           onSubmit={handleSubmit}
           data-slot="card" className="flex min-w-0 flex-col gap-6 rounded-card border border-border bg-surface p-card"
         >
-          <fieldset className="flex min-w-0 flex-col gap-4" disabled={isPending}>
-            <legend id={`${groupId}-legend`} className="text-sm font-semibold text-foreground">
+          <fieldset className="flex min-w-0 flex-col" disabled={isPending}>
+            <legend id={`${groupId}-legend`} className="mb-2 text-lg leading-snug font-semibold text-foreground">
               Les ingénieurs modifient
             </legend>
             {CHOICES.map((option) => {
@@ -85,13 +80,12 @@ export function CatalogueRightsAdminClient({ initialEngineersCanEditShared }: Re
                 <label
                   key={inputId}
                   htmlFor={inputId}
-                  className="flex min-h-11 cursor-pointer items-start gap-4 rounded-control border border-border p-4 has-[:checked]:border-primary has-[:checked]:bg-surface-subtle"
+                  className="flex min-h-11 cursor-pointer items-start gap-4 border-t border-border-subtle py-4 first-of-type:border-t-0 last-of-type:pb-0"
                 >
                   <input
                     id={inputId}
                     type="radio"
                     name={`${groupId}-choice`}
-                    className="mt-1 size-4 accent-primary"
                     data-testid={option.testId}
                     checked={choice === option.value}
                     aria-describedby={`${inputId}-hint`}
@@ -111,14 +105,12 @@ export function CatalogueRightsAdminClient({ initialEngineersCanEditShared }: Re
             })}
           </fieldset>
           <p className="text-sm text-muted-foreground">
-            Dans les deux cas, les administrateurs modifient tout, les ingénieurs ajoutent des fournisseurs et des
-            articles, et la validation d&apos;un prix de référence reste réservée aux administrateurs.
+            Dans les deux cas, seuls les administrateurs valident un prix de référence.
           </p>
           <div>
             <Button
               type="submit"
-              size="lg"
-              className="min-h-11 w-full sm:w-auto"
+              className="w-full sm:w-auto"
               disabled={isPending || choice === saved}
             >
               {isPending ? "Enregistrement…" : "Enregistrer le réglage"}

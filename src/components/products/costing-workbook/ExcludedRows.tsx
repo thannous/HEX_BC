@@ -73,8 +73,8 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, chil
         {hidden > 0 ? (
           <p role="status" className="basis-full text-muted-foreground">
             {hidden === 1
-              ? "1 ligne est masquée ou filtrée dans Excel : elle reste écartée de l’import tant que vous ne la réintégrez pas."
-              : `${formatCount(hidden)} lignes sont masquées ou filtrées dans Excel : elles restent écartées de l’import tant que vous ne les réintégrez pas.`}
+              ? "1 ligne masquée ou filtrée dans Excel, écartée de l’import."
+              : `${formatCount(hidden)} lignes masquées ou filtrées dans Excel, écartées de l’import.`}
           </p>
         ) : null}
       </div>
@@ -98,7 +98,7 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, chil
                     <td className="tabular-nums">{row}</td>
                     <td className="font-mono text-xs">{reference}</td>
                     <td>{designation}</td>
-                    <td className="text-muted-foreground">{fromFile ? "masquée dans Excel" : ""}</td>
+                    <td className="text-muted-foreground">{fromFile ? "Masquée dans Excel" : ""}</td>
                     <td className="w-px text-right">
                       <Button variant="ghost" size="xs" disabled={busy} leftIcon={<Undo2Icon aria-hidden="true" />}
                         aria-label={`Réintégrer la ligne ${row}`} onClick={() => onReinstate([row])}>

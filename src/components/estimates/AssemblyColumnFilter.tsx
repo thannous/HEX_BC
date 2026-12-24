@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { FunnelIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, FunnelIcon, XIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/compone
 import { reviewLabels } from "@/lib/estimates/assembly-review";
 import { localDay } from "@/lib/estimates/kit-price-sources";
 import type { AssemblyLibraryBrowse } from "@/lib/estimates/schemas";
+import { cn } from "@/lib/utils";
 
 export type ColumnFilters = Omit<AssemblyLibraryBrowse, "mode" | "offset">;
 export const columns = {
@@ -67,7 +68,8 @@ export function ActiveColumnFilters({ filters, onFilter }: Props) {
   });
 }
 
-export function AssemblyColumnFilter({ column, filters, onFilter }: Props & { column: Column }) {
+/** `pill`: in the row of filters above the table, drawn as its other filters; without it, in the head of its column. */
+export function AssemblyColumnFilter({ column, filters, onFilter, pill = false }: Props & { column: Column; pill?: boolean }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const label = columns[column];
@@ -101,9 +103,14 @@ export function AssemblyColumnFilter({ column, filters, onFilter }: Props & { co
 
   return <Popover open={open} onOpenChange={value => { setOpen(value); setError(""); }}>
     <PopoverTrigger aria-label={"Filtrer par " + label}
-      className={"inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-control py-1 hover:text-foreground " +
-        (active ? "text-info underline underline-offset-4" : "")}>
-      {label}<FunnelIcon aria-hidden="true" className="size-3" fill={active ? "currentColor" : "none"} />
+      className={pill ? cn("filter-pill", active && "filter-pill--active") : cn(
+        // The head of the column gives its capitals: a button would write its own case.
+        "inline-flex cursor-pointer items-center gap-1 rounded-control py-1 whitespace-nowrap [text-transform:inherit] hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+        active && "text-info underline underline-offset-4",
+      )}>
+      {label}
+      {pill ? <ChevronDownIcon aria-hidden="true" className="filter-pill__chevron" size={14} />
+        : <FunnelIcon aria-hidden="true" className="size-3" fill={active ? "currentColor" : "none"} />}
     </PopoverTrigger>
     <PopoverContent align="start" className="w-64 p-4">
       <PopoverTitle>Filtrer par {label.toLocaleLowerCase("fr")}</PopoverTitle>

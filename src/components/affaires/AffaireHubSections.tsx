@@ -65,7 +65,7 @@ export function FinancialSummaryCard({
             value={marginPct === null || missingPrices > 0 ? null : formatPercent(marginPct)}
             note={[
               missingPrices > 0 ? missingPricesLabel(missingPrices) : marginPct === null ? "Indisponible" : null,
-              currentVersion.marginMultiplier === null ? null : `Coeff. ${formatDecimal(currentVersion.marginMultiplier, 3)}`,
+              currentVersion.marginMultiplier === null || missingPrices > 0 ? null : `Coeff. ${formatDecimal(currentVersion.marginMultiplier, 3)}`,
             ].filter(Boolean).join(" · ") || undefined} />
           <KeyFigure label="Lignes" value={lineCount} />
         </KeyFigureGrid>
@@ -120,7 +120,7 @@ export function VersionTimelineCard({
       {items.length === 0 ? (
         <EmptyState variant="plain" icon={<FileTextIcon aria-hidden="true" />} title="Aucune version"
           action={
-            <Link href={`/dashboard/estimates/new?projectId=${projectId}`} className={buttonVariants({ variant: "primary" })}>
+            <Link href={`/dashboard/estimates/new?projectId=${projectId}`} className={buttonVariants({ variant: "outline" })}>
               <PlusIcon aria-hidden="true" />Démarrer
             </Link>
           } />

@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
 
 import { uiString } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
+import { plural } from "@/lib/text/plural";
 import { downloadBlob } from "@/lib/browser-download";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
@@ -159,17 +160,8 @@ export function RoomOutlineSummary({
                 {squareMetres(group.totalAreaM2)}
               </span>
             </div>
-            <details className="group text-xs">
-              <summary className="flex cursor-pointer list-none items-center gap-1 text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-                <ChevronRight
-                  aria-hidden="true"
-                  className="size-3.5 shrink-0 transition-transform duration-[160ms] group-open:rotate-90 motion-reduce:transition-none"
-                />
-                <span>
-                  {group.roomCount} {group.roomCount > 1 ? "pièces" : "pièce"}
-                </span>
-              </summary>
-              <ul className="mt-1 space-y-1 pl-4">
+            <Disclosure label={plural(group.roomCount, "pièce")} className="text-xs" contentClassName="pt-2">
+              <ul className="space-y-1 pl-4">
                 {group.rooms.map((room) => (
                   <li key={room.itemId} className="space-y-1">
                     <div className="flex items-baseline justify-between gap-2">
@@ -209,7 +201,7 @@ export function RoomOutlineSummary({
                   </li>
                 ))}
               </ul>
-            </details>
+            </Disclosure>
             {reportTarget && (
               <div className="pt-1">
                 <Button

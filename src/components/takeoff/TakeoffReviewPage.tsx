@@ -40,8 +40,9 @@ import {
   TakeoffReviewLoadingBody,
   TakeoffReviewLoadingHeader,
 } from "@/components/takeoff/review/TakeoffReviewChrome";
-import { TAKEOFF_COMPARISON_DEFERRED, TAKEOFF_CROSS_JOB_COMPARISON_LABEL, takeoffApplyReadiness } from "@/lib/takeoff/apply-readiness";
+import { TAKEOFF_CROSS_JOB_COMPARISON_DEFERRED, TAKEOFF_CROSS_JOB_COMPARISON_LABEL, takeoffApplyReadiness } from "@/lib/takeoff/apply-readiness";
 import { itemOnReadingFile } from "@/lib/takeoff/plan-reading-provenance";
+import { plural } from "@/lib/text/plural";
 import { UUID_PATTERN } from "@/lib/value-guards";
 import { readPlanReviewContext } from "@/lib/takeoff/plan-review-navigation";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
@@ -154,7 +155,6 @@ type ViewTab = "tables" | "items" | "compare" | "dpgf";
 type DpgfFetchMode = "summary" | "detail";
 
 const AUTO_SAVE_DEBOUNCE_MS = 500;
-const POSED_NOTICE = "rounded-card border-border bg-surface p-6";
 const DPGF_COMPARE_PAGE_SIZE = 200;
 const DEFAULT_COMPARE_THRESHOLD = 0.8;
 const TAKEOFF_ITEM_PATCH_BATCH_MAX = 100;
@@ -302,7 +302,6 @@ export default function TakeoffReviewPage({
   const [jobLevel, setJobLevel] = useState<string | null>(null);
   const [jobStatus, setJobStatus] = useState<string | null>(null);
   const [jobVersionNumber, setJobVersionNumber] = useState<number | null>(null);
-  const [globalConfidence, setGlobalConfidence] = useState<number | null>(null);
   const [evidencePanelItemId, setEvidencePanelItemId] = useState<string | null>(null);
   const { compareCandidates, compareData, compareLoading, compareError } = useTakeoffReviewCompare({
     jobId, versionId, jobPlanSetId, jobFileName, compareWithJobId, compareThreshold,
@@ -357,7 +356,6 @@ export default function TakeoffReviewPage({
         setJobLevel(detail.job.level);
         setJobStatus(detail.job.status);
         setJobVersionNumber(detail.job.version_number ?? null);
-        setGlobalConfidence(detail.result?.confidence ?? null);
         setUnmeasuredQuantities(takeoffUnmeasuredQuantityMessages(detail.result?.warnings));
 
         const resultTables = detail.result?.tables;
@@ -625,7 +623,7 @@ export default function TakeoffReviewPage({
 
       if (failedCount > 0) {
         toast.warning({
-          title: `Échec de l’enregistrement de ${failedCount} ligne(s)`,
+          title: plural(failedCount, "ligne non enregistrée", "lignes non enregistrées"),
           description: "Vérifiez les lignes en erreur.",
         });
       } else if (savedCount > 0) {
@@ -749,7 +747,7 @@ export default function TakeoffReviewPage({
       setActiveTab("items");
       toast.info({
         title: "Synchronisation des lignes",
-        description: `${itemIds.length} ligne(s) mise(s) à jour dans la revue.`,
+        description: `${plural(itemIds.length, "ligne mise", "lignes mises")} à jour.`,
         durationMs: 2500,
       });
     },
@@ -816,7 +814,7 @@ export default function TakeoffReviewPage({
       if (patchEntries.length === 0) {
         toast.info({
           title: "Aucun changement à appliquer",
-          description: "La sélection correspond déjà à l'état actuel de l'extraction.",
+          description: "La sélection correspond déjà à l’état actuel du métré.",
         });
         return;
       }
@@ -836,7 +834,7 @@ export default function TakeoffReviewPage({
 
         if (failedCount > 0) {
           setApplySelectionError(
-            `${failedCount} ligne(s) n'ont pas pu être mises à jour pendant la sélection.`
+            plural(failedCount, "ligne n’a pas pu être mise à jour.", "lignes n’ont pas pu être mises à jour.")
           );
           toast.warning({
             title: "Sélection partielle",
@@ -845,7 +843,7 @@ export default function TakeoffReviewPage({
         } else {
           toast.success({
             title: "Sélection appliquée",
-            description: `${selectedBaseItemIds.length} ligne(s) gardée(s) pour l'envoi au tableau de chiffrage.`,
+            description: `${plural(selectedBaseItemIds.length, "ligne gardée", "lignes gardées")} pour l’envoi.`,
           });
         }
       } catch (error) {
@@ -879,6 +877,8 @@ export default function TakeoffReviewPage({
   );
 
   const includedItems = useMemo(() => items.filter((i) => !i.is_excluded), [items]);
+  const comparisonDeferred = versionId === null
+    || includedItems.some(item => item.rule_results?.some(result => result.details?.cross_job_comparison === "deferred"));
   const hasDirtyOrSaving = items.some((i) => i._dirty || i._saving);
   const hasSaveErrors = items.some((i) => i._error !== null);
   const hasBlockingAnomalies = includedItems.some(hasBlockingTakeoffAnomaly);
@@ -971,7 +971,6 @@ export default function TakeoffReviewPage({
           fileName={file?.name ?? jobFileName}
           versionNumber={jobVersionNumber}
           status={jobStatus}
-          level={jobLevel}
           tableCount={file ? 0 : tables.length}
           itemCount={visibleItems.length}
           // A reading of the list opens here only as its comparison, read only: another mode would render its old
@@ -1006,14 +1005,14 @@ export default function TakeoffReviewPage({
         className="review-register"
       >
       {file && <p>Plan sélectionné · {file.name ?? "Document de la lecture"} · <Link className="underline" href={takeoffReviewHref({ projectId, jobId, versionId })}>Voir toute la lecture</Link></p>}
-      {!file && <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={hasAlreadyBeenApplied} posed
+      {!file && <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={hasAlreadyBeenApplied}
         jobHref={(earlier) => takeoffReviewHref({ projectId, jobId: earlier.id, versionId: earlier.estimate_version_id })} />}
       {/* Lot 3: a plan sent whose comparison changed since names the lines it sent, to review. */}
-      {/* A shared notice, posée here like the rest of the review: its sign keeps the warning, not its ground. */}
-      {!file && <TakeoffSendContextNotice context={sendReview.context?.send_context} items={items} className={POSED_NOTICE} />}
+      {!file && <TakeoffSendContextNotice context={sendReview.context?.send_context} items={items} />}
 
-      {!versionId && <p className="text-sm text-muted-foreground">
-        <strong>{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>{" · "}{TAKEOFF_COMPARISON_DEFERRED} Les règles portent sur les mesures de ce métré.
+      {/* The one place this screen says a check is still to come. */}
+      {comparisonDeferred && <p className="text-xs text-muted-foreground">
+        <strong>{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>{TAKEOFF_CROSS_JOB_COMPARISON_DEFERRED}
       </p>}
 
       {jobLevel === "C" && <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={jobPlanSetId} projectId={projectId} sourcePlanFileId={file?.id} sourceName={file?.name ?? undefined} attestedPlan={!versionId}
@@ -1045,7 +1044,7 @@ export default function TakeoffReviewPage({
             });
           }} />)}
       {jobLevel === "C" && !file && (
-        <ConfidenceHeader globalConfidence={globalConfidence} items={items} />
+        <ConfidenceHeader items={items} />
       )}
 
       {!file && currentReviewMode === "assisted" ? (
@@ -1100,10 +1099,9 @@ export default function TakeoffReviewPage({
           onApplyDiffSelection={handleApplyDiffSelection}
           compareReadOnlyNote={readsItemList ? (
             <p role="note" aria-label="Comparaison d’une analyse lue contre la liste des postes">
-              Cette analyse a été lue contre la liste des postes : sa comparaison se consulte sans rien modifier. Corrigez ses
-              lignes dans{" "}
+              Analyse lue contre la liste des postes : consultation seule. Corrigez ses lignes dans{" "}
               <Link className="underline" href={takeoffReviewHref({ projectId, jobId, versionId, targeted: true })}>la revue ciblée</Link>
-              {" "}et décidez de ses postes dans{" "}
+              {" "}et ses postes dans{" "}
               <Link className="underline" href={`/dashboard/affaires/${projectId}/takeoff`}>le tableau des postes</Link>.
             </p>
           ) : undefined}

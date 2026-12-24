@@ -40,7 +40,7 @@ export function AffaireVersionsTable({ versions, currentVersionId, acceptedVersi
                   </Link>
                 </th>
                 <td>
-                  <span className="inline-flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-2 whitespace-nowrap">
                     {version.id === acceptedVersionId && version.status === "accepted"
                       ? <Badge variant="success" size="sm">Dernière acceptée</Badge>
                       : <EstimateStatusBadge status={version.status} size="sm" />}
@@ -48,7 +48,7 @@ export function AffaireVersionsTable({ versions, currentVersionId, acceptedVersi
                   </span>
                 </td>
                 <td className="typo-data" data-fold-below="36">{formatDay(version.created_at)}</td>
-                {showAuthor ? <td data-fold-below="48">{version.author_name || <NotFilled />}</td> : null}
+                {showAuthor ? <td data-fold-below="48" className="max-w-48">{version.author_name ? <OneLine>{version.author_name}</OneLine> : <NotFilled />}</td> : null}
                 <td data-figure className="typo-data">{currency ? formatCurrency(version.total_ht_cents, currency) : formatEUR(version.total_ht_cents)}</td>
               </tr>
             );

@@ -57,9 +57,9 @@ export type WorkshopPanel = {
 /** Why the page's scale is not verified, in one sentence: what the member reads over the plan, or in the review's
  *  settings. */
 export function unverifiedScaleWarning(calibrated: boolean, reason: string | null | undefined): string {
-  if (!calibrated) return `Échelle non vérifiée (${reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.`;
-  return reason === "ambiguous_scale" ? "Le détail ne possède pas de cadre d’échelle vérifiable. Les longueurs sont écartées."
-    : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue.";
+  if (!calibrated) return "Échelle non vérifiée : ni longueur ni surface sur cette page.";
+  return reason === "ambiguous_scale" ? "Échelle de ce détail non vérifiable : ses longueurs sont écartées."
+    : "Une cote contredit l’échelle : longueurs et surfaces à vérifier dans la revue.";
 }
 
 /** Why a page whose letters are drawn (page-images.ts hasDrawnLetters) measures nothing, and what gets it read: another

@@ -31,6 +31,12 @@ export const AFFAIRE_PURCHASING = {
   icon: Package,
 } as const;
 
+/** The purchasing page's one name, for its menu entry, its title and the trails that lead to it: while the affaire is
+ *  being estimated it holds the suppliers' consultations. */
+export function affairePurchasingLabel(estimating: boolean | null | undefined) {
+  return estimating ? "Consultations" : AFFAIRE_PURCHASING.label;
+}
+
 export const AFFAIRE_NAVIGATION_LABEL = "Navigation de l'affaire";
 
 export function affaireSectionHref(projectId: string, section: AffaireWorkbenchSection) {
@@ -68,6 +74,8 @@ export function affaireNavigationRoute(pathname: string, search: URLSearchParams
   const route = parseAffaireRoute(pathname);
   if (!route) return null;
   const { projectId, segment, depth } = route;
+  // The documents' own page (`?view=documents`) belongs under the dossier without being the page « Dossier » leads to.
+  if (!segment && search.get("view") === "documents") return { projectId, onHub: true, current: "dossier", currentIsPage: false };
   if (!segment) return { projectId, onHub: true, current: affaireSectionFromLocation(search, ""), currentIsPage: true };
   const page = (current: AffaireNavigationCurrent | null, currentIsPage = false) => ({ projectId, onHub: false, current, currentIsPage });
   switch (segment) {

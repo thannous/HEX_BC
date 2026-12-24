@@ -268,7 +268,7 @@ describe("TakeoffVectorViewer, a page whose letters are drawn", () => {
     fireEvent.change(screen.getByLabelText("Page lue"), { target: { value: pages[1].id } });
     await settle();
     expect(networks).toHaveTextContent("Aucun réseau mesuré sur cette page.");
-    expect(screen.getByText("Échelle non vérifiée (no_scale) : ni longueur ni surface sur cette page.")).toBeInTheDocument();
+    expect(screen.getByText("Échelle non vérifiée : ni longueur ni surface sur cette page.")).toBeInTheDocument();
     expect(screen.queryByText(/non sélectionnable/)).toBeNull();
   });
 });

@@ -74,7 +74,7 @@ armyTest("AUTHSEC02 tenant admin uses exact Auth email without discovering forei
   const exact = await apiRequest<Listing>(browser, "GET", `/api/memberships?search=${encodeURIComponent(ownerA.email.toUpperCase())}`);
   expect(exact.status).toBe(200);
   expect(exact.body.data.candidates).toEqual([{ id: ownerA.userId, email: ownerA.email }]);
-  await screen.getByLabel("Email de connexion", { exact: true }).fill(ownerA.email);
+  await screen.getByLabel("E-mail de connexion", { exact: true }).fill(ownerA.email);
   await expect(screen.getByText("Compte trouvé.", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Ajouter le membre", { exact: true }).click();
   await expect(screen.getByText("Membre ajouté.", { exact: true })).toBeVisible();

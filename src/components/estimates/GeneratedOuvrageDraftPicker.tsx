@@ -127,7 +127,7 @@ function GeneratedOuvrageDraftPickerSession({
           Actualiser la liste
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground">Retrouvez vos propositions sauvegardées pour ce devis.</p>
+      <p className="text-sm text-muted-foreground">Retrouvez vos propositions enregistrées pour ce devis.</p>
       {page.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">Chargement des brouillons…</p> : null}
       {page.status === "error" ? (
         <Alert variant="danger">

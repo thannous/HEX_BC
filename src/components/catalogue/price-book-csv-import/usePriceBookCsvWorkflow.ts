@@ -19,6 +19,7 @@ import {
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { restoreNeutralizedText } from "@/lib/catalogue/mergeone-workbook-format";
 import { toSemicolonCsvLine } from "@/lib/csv-security";
+import { pluralCount } from "@/lib/text/plural";
 
 import type {
   BulkCreatePricesResponse,
@@ -267,18 +268,18 @@ export function usePriceBookCsvWorkflow({
   const refreshPreview = useCallback(async () => {
     if (!canValidate) {
       setError(
-        "Le mapping minimal est incomplet : Fournisseur, Prix unitaire et Référence ou Désignation produit."
+        "Associez au moins le fournisseur, le prix unitaire et la référence ou la désignation."
       );
       return;
     }
 
     if (!detectedProfile) {
-      setError("Le profil du fichier n'a pas été détecté.");
+      setError("Le format du fichier n’a pas été reconnu.");
       return;
     }
 
     if (!sourceImportId) {
-      setError("Le fichier source n'est pas encore rattaché au pipeline canonique.");
+      setError("Le fichier n’est pas encore enregistré. Relancez l’analyse.");
       return;
     }
 
@@ -364,9 +365,12 @@ export function usePriceBookCsvWorkflow({
     const suppliersCount = unknownSuppliers.length;
     const productsCount = unknownProducts.length;
     const shouldCreate = await confirm({
-      title: `Créer ${suppliersCount} fournisseur(s) et ${productsCount} produit(s) ?`,
+      title: `Créer ${[
+        suppliersCount > 0 && pluralCount(suppliersCount, "fournisseur"),
+        productsCount > 0 && pluralCount(productsCount, "produit"),
+      ].filter(Boolean).join(" et ")} ?`,
       description:
-        "Les fournisseurs et produits absents du référentiel seront créés, puis le fichier sera revalidé.",
+        "Ils seront créés au catalogue, puis le fichier sera vérifié à nouveau.",
       confirmLabel: "Créer",
     });
 
@@ -399,7 +403,7 @@ export function usePriceBookCsvWorkflow({
       );
 
       setSuccess(
-        `Création assistée terminée : ${result.createdSuppliers.length} fournisseur(s), ${result.createdProducts.length} produit(s).`
+        `Création assistée terminée : ${pluralCount(result.createdSuppliers.length, "fournisseur")}, ${pluralCount(result.createdProducts.length, "produit")}.`
       );
     } catch (createError) {
       setError(userErrorMessage(createError, "Impossible de créer les éléments manquants.", OUTCOME_UNKNOWN_MESSAGE));
@@ -426,7 +430,7 @@ export function usePriceBookCsvWorkflow({
     }
 
     if (!sourceImportId) {
-      setError("Le fichier source n'est pas encore rattaché au pipeline canonique.");
+      setError("Le fichier n’est pas encore enregistré. Relancez l’analyse.");
       return;
     }
 
@@ -459,7 +463,7 @@ export function usePriceBookCsvWorkflow({
       await onImported();
 
       setSuccess(
-        `Import terminé : ${result.created_count} ligne(s) importée(s), ${validation.ignoredRowsCount} ignorée(s), ${validation.rejectedRowsCount} à corriger, ${duplicatesSkipped} déjà existante(s).`
+        `Import terminé : ${pluralCount(result.created_count, "ligne importée", "lignes importées")}, ${pluralCount(validation.ignoredRowsCount, "ignorée")}, ${validation.rejectedRowsCount} à corriger, ${pluralCount(duplicatesSkipped, "déjà existante", "déjà existantes")}.`
       );
     } catch (submitError) {
       setError(userErrorMessage(submitError, "Impossible d'importer les lignes valides.", OUTCOME_UNKNOWN_MESSAGE));

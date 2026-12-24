@@ -28,7 +28,7 @@ function CopyFacts({ copy }: { copy: SourceReferenceCopy }) {
           <summary className="cursor-pointer text-muted-foreground">Empreinte {copy.sha256.slice(0, 12)}…</summary>
           <p className="mt-2 break-all font-mono text-xs">{copy.sha256}</p>
         </details>
-      </> : <p>Préparation interrompue : cette copie ne peut pas être confirmée.</p>}
+      </> : <p>Préparation interrompue ou en cours : cette copie ne peut pas être confirmée.</p>}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { Check, Pencil, ShoppingCart } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { effectiveLineMaterial } from "@/lib/material-requests/alerts";
 import { MATERIAL_REQUEST_IMPUTATION_LABELS } from "@/lib/material-requests/contracts";
 import { cn } from "@/lib/utils";
@@ -204,11 +205,11 @@ function MaterialRequestLineInspector(props: WorkbenchProps) {
           onChooseTypeSupplier={props.onChooseTypeSupplier} onSave={props.onSave} onRetain={props.onRetainSupplier} onCreateSupplier={props.onCreateSupplier} />
         <dl className="text-sm"><div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4"><dt className="text-muted-foreground">Imputation</dt><dd className="font-medium">{MATERIAL_REQUEST_IMPUTATION_LABELS[line.imputation]}{line.overhead_category ? ` · ${line.overhead_category}` : ""}</dd></div></dl>
         {article && canWrite && (!article.material?.trim() || !article.dimensions?.trim()) ? <div className="rounded-control bg-primary/5 p-4"><IncompleteArticle article={article} canEditCatalogue={props.canEditCatalogue} /></div> : null}
-        {canWrite ? <details><summary role="button" className="cursor-pointer rounded-control border border-border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">Actions sur la ligne</summary><div className="mt-4 space-y-4">
+        {canWrite ? <Disclosure label="Actions sur la ligne">
         <MaterialRequestArticleCell compact line={line} article={article} canWrite={canWrite} canEditCatalogue={props.canEditCatalogue}
           proposals={props.proposals} change={props.change} notice={props.articleNotice} conflict={props.articleConflict}
           onLink={props.onLinkArticle} onUnlink={props.onUnlinkArticle} onOpenPanel={props.onOpenArticles} onRetryProposals={props.onRetryProposals} />
-        </div></details> : null}
+        </Disclosure> : null}
       </div>
     </aside>
   );

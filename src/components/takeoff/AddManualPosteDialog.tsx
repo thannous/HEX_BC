@@ -362,7 +362,7 @@ export function AddManualPosteDialog({
         <DialogHeader>
           <DialogTitle id={titleId}>Ajouter un poste manuel au métré</DialogTitle>
           <DialogDescription>
-            Ajoutez directement un poste à la liste du métré de l’affaire sans attendre une proposition automatique ou un DPGF.
+            Le poste rejoint la liste du métré de l’affaire.
           </DialogDescription>
         </DialogHeader>
 
@@ -393,7 +393,7 @@ export function AddManualPosteDialog({
         ) : (
           <form aria-labelledby={titleId} onSubmit={handleFormSubmit} className="contents">
             <DialogBody className="space-y-4">
-              {!snapshot?.current && <p className="text-sm text-muted-foreground">Ce poste démarre la liste. Les relevés existants sont conservés.</p>}
+              {!snapshot?.current && <p className="text-sm text-muted-foreground">Premier poste de la liste. Les relevés existants sont conservés.</p>}
               <div className="space-y-2">
                 <Label htmlFor={labelId}>Désignation du poste</Label>
                 <Input

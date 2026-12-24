@@ -1,6 +1,7 @@
 "use client";
-import { useContext, useEffect, useId, useRef, useState, useTransition } from "react";
-import { FileText, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { Fragment, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
+import { SlidersHorizontal } from "lucide-react";
+import { EmptyState } from "@/components/layout/empty-state";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import styles from "./TakeoffPlanSheet.module.css";
@@ -25,6 +26,8 @@ import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { objectSheetHref } from "@/lib/takeoff/object-reading/href";
 import { recoveryLabel } from "@/lib/takeoff/reading-recovery";
 import { planReviewRows, visiblePlanRows } from "@/lib/takeoff/plan-sheet-review";
+import { TAKEOFF_API_RESPONSE_LOST_MESSAGE, TAKEOFF_API_RESPONSE_LOST_SHORT } from "@/lib/takeoff/visible-status";
+import { cn } from "@/lib/utils";
 import { useAffaireFinds } from "./item-table/useAffaireFinds";
 import { PlanSheetHeader } from "./PlanSheetHeader";
 import { TakeoffEstimateOutline } from "./TakeoffEstimateOutline";
@@ -110,6 +113,10 @@ export function TakeoffPlanSheet({
   const plans = planReviewRows(sheet, finds.error ? [] : finds.data?.notices ?? []);
   const { filter, sort } = planSheetView(search);
   const displayed = visiblePlanRows(plans, filter, sort);
+  // The place alone cannot tell two sheets apart where their level was not read: every row then leads with its file.
+  const places = plans.map(({ row }) => row.location).filter(Boolean);
+  const fileFirst = new Set(places).size < places.length;
+  const allOutdated = plans.every(({ effective, outdated }) => !effective || outdated);
   const activeButton = useRef<HTMLButtonElement>(null);
   function changeView(next: Partial<ReturnType<typeof planSheetView>>) {
     const url = new URL(window.location.href);
@@ -154,21 +161,21 @@ export function TakeoffPlanSheet({
   }, [returned, returnedFile, filter, finds.isLoading]);
   return (
     <section className="journey-panel @container space-y-4 pt-4 [&>p]:px-cell-edge [&>a]:mx-cell-edge [&>a:last-child]:mb-4 [&>p:last-child]:pb-4" aria-labelledby="plans-metre-titre">
-      <PlanSheetHeader plans={plans} listSize={listRevisionId ? items.length : null} filter={filter} sort={sort}
+      <PlanSheetHeader plans={plans} filter={filter} sort={sort}
         onFilter={(filter) => changeView({ filter })} onSort={(sort) => changeView({ sort })}
         activeButton={activeButton} checking={finds.isLoading} onRetry={finds.error ? () => void finds.mutate() : undefined}
         resume={resume && resumeHref ? { plan: resume, href: resumeHref,
           item: items.find((item) => item.id === last?.itemId)?.label } : undefined}
         onReadAll={canLaunchPrepared
           ? () => setDialog({ openedWith: sheet, rows: sheet.rows, title: "Tout relire", all: true }) : undefined} />
-      {(outlineRequest || sheet.predecessor) && <div className="mx-cell-edge">
+      {(outlineRequest || sheet.predecessor) && <div className="border-t border-border-subtle px-cell-edge">
         <TakeoffEstimateOutline projectId={projectId} viewerKey={viewerKey} revision={sheet.marker ?? undefined} checksOnSheet
           initiallyOpen={search.get("structureDevis") === "1"}
           target={outlineRequest ? { kind: "request", id: outlineRequest } : { kind: "job", id: sheet.predecessor! }} />
       </div>}
-      {!!sheet.automaticChecks?.length && <div className="mx-cell-edge rounded-control border border-warning p-4 text-sm">
+      {!!sheet.automaticChecks?.length && <div className="border-t border-border-subtle px-cell-edge text-sm">
         <Disclosure label="Repères à recouper entre les vues" count={sheet.automaticChecks.length}>
-          <ul className="divide-y">
+          <ul className="divide-y divide-border-subtle">
             {sheet.automaticChecks.map((check, index) => <li key={index} className="space-y-1 py-2 wrap-anywhere">
               <strong>{check.tag} · {check.reasons.join(" · ")}</strong>
               {check.sources.map((source, i) => <p key={i} className="text-xs text-muted-foreground">{source}</p>)}
@@ -186,15 +193,12 @@ export function TakeoffPlanSheet({
       {!waitingForProfile && sheet.rows.length > 0 && (!canLaunch || sheet.rows.some((row) => !row.confirmed)) && (emptyAction ??
         (sheet.canPrepare && <Link className={buttonVariants({ variant: "primary" })}
           href={affaireTakeoffZoneHref(projectId, { openOptions: true })}>Préparer le métré</Link>))}
-      {search.get("reprendre") === "1" && !dialog && !notice && <p role="alert">
-        Reprise indisponible. Vérifiez la dernière lecture et les réglages de ce plan avant de le relire.
-      </p>}
-      {notice && <p role="status">{notice}</p>}
+      {search.get("reprendre") === "1" && !dialog && !notice && <div className="px-cell-edge"><Alert variant="warning" role="alert">
+        Reprise indisponible. Vérifiez les réglages de ce plan avant de le relire.
+      </Alert></div>}
+      {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {!sheet.rows.length ? (
-        <>
-          <p>Aucun plan dans ce jeu.</p>
-          {emptyAction}
-        </>
+        <EmptyState variant="plain" title="Aucun plan dans ce jeu" action={emptyAction} />
       ) : !displayed.length ? (
         <p role="status" className="pb-4 text-sm text-muted-foreground">
           {filter === "pending" ? "Aucun plan avec des postes à vérifier."
@@ -209,21 +213,33 @@ export function TakeoffPlanSheet({
               {sheet.canPrepare || emptyAction ? "La lecture attend la préparation du métré." : "La lecture est réservée aux membres habilités."}
             </p>
           )}
-          <table ref={table} className="sheet-table w-full table-fixed text-left text-sm" aria-labelledby="plans-metre-titre"
+          <table ref={table} className="register-table table-fixed" data-register="synthese" aria-labelledby="plans-metre-titre"
             aria-describedby={showReadingHint ? readingHintId : undefined}>
-            <thead className="border-y border-border-subtle text-xs">
+            <thead>
               <tr>
                 <th scope="col">Plan</th>
-                <th scope="col">État</th>
-                <th className="w-40 text-center" scope="col">Postes à vérifier</th>
-                <th className="w-60 text-right" scope="col">Actions</th>
+                <th className="w-[42%]" scope="col">État</th>
+                <th className="w-44" scope="col" data-figure>Postes à vérifier</th>
+                <th className="w-56" scope="col"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-subtle">
+            <tbody>
               {displayed.map(({ row, effective, failures, running, attempted, mismatch, incomplete, outdated }) => {
                 const send = row.attempts.find((a) => a.sendAction);
                 const recovery = failures[0]?.recovery;
                 const title = attempted ? "Relancer ce plan" : "Analyser ce plan";
+                const [lead, place] = !row.location || row.location === row.name ? [row.name, null]
+                  : fileFirst ? [row.name, row.location] : [row.location, row.name];
+                const failure = running ? undefined : failures[0];
+                const reason = failure && (failure.reason || failure.stage || "Lecture interrompue");
+                const notes: { key: string; text: string; title?: string }[] = [
+                  ...(reason ? [{ key: "failure", title: reason,
+                    text: reason === TAKEOFF_API_RESPONSE_LOST_MESSAGE ? TAKEOFF_API_RESPONSE_LOST_SHORT : reason }] : []),
+                  ...(mismatch ? [{ key: "mismatch", text: `${mismatch.missing}/${mismatch.total} ${
+                    mismatch.missing === 1 ? "poste non trouvé" : "postes non trouvés"} · ${mismatch.outside} hors liste` }] : []),
+                  ...(incomplete ? [{ key: "incomplete", text: "Relevé des ouvrages hors liste incomplet" }] : []),
+                  ...(row.uncertainCoverage ? [{ key: "coverage", text: "Couverture des anciennes lectures inconnue" }] : []),
+                ];
                 const selectionKey = effective ? `job:${effective.id}` : "";
                 const review = effective
                   ? planReviewHref({
@@ -237,55 +253,43 @@ export function TakeoffPlanSheet({
                   : null;
                 return (
                   <tr key={row.id}>
-                    <th scope="row" className="font-normal">
-                      <div className="flex items-start gap-2">
-                        <FileText aria-hidden className="mt-1 size-4 shrink-0 text-muted-foreground" />
-                        <div className="min-w-0">
-                          <span className="font-semibold">{row.location || row.name}</span>
-                          {row.location && row.location !== row.name && <p title={row.name} className="line-clamp-2 text-xs text-muted-foreground">{row.name}</p>}
-                        </div>
-                      </div>
+                    <th scope="row">
+                      <span className="block min-w-0 truncate" title={place ? `${lead} · ${place}` : lead}>
+                        <span className="font-semibold">{lead}</span>
+                        {place && <>{" "}<span className="text-xs text-muted-foreground">{place}</span></>}
+                      </span>
                     </th>
-                    <td className="space-y-1 text-xs text-muted-foreground">
-                      <div className="flex flex-wrap items-center gap-2">
-                      {running && <Badge variant="info">{row.attempts.find(attempt => attempt.state === "running")?.stage ?? "En cours"}</Badge>}
-                      {!running && failures.length > 0 && (
-                        <p className="font-medium text-danger">
-                          {failures[0].reason || failures[0].stage || "Lecture interrompue"}
-                        </p>
-                      )}
-                      {effective ? (
-                        <Badge variant="success">Analysé le {when(effective.endedAt ?? effective.createdAt)}</Badge>
-                      ) : (
-                        !failures.length && !running && !row.uncertainCoverage && <Badge>Jamais analysé</Badge>
-                      )}
-                      {outdated && <span title="Réglages modifiés depuis cette analyse">
-                        <SlidersHorizontal aria-hidden className="size-4" />
-                        <span className="sr-only">Réglages modifiés depuis cette analyse</span>
-                      </span>}
-                      </div>
-                      {row.uncertainCoverage && <p>Couverture des anciennes lectures inconnue</p>}
-                      {mismatch && (
-                        <p className="flex items-start gap-1 font-medium text-warning">
-                          <TriangleAlert className="size-4 shrink-0" aria-hidden />
-                          <span>
-                            <span className="sr-only">Liste à contrôler · </span>
-                            {mismatch.missing}/{mismatch.total} {mismatch.missing === 1 ? "poste non trouvé" : "postes non trouvés"}
-                            {" · "}<span className="inline-block">{mismatch.outside} hors liste</span>
+                    <td className="text-xs text-muted-foreground">
+                      <div className="flex min-w-0 items-center gap-2 @max-[38rem]:flex-wrap">
+                        {running && <Badge variant="info">{row.attempts.find(attempt => attempt.state === "running")?.stage ?? "En cours"}</Badge>}
+                        {failure && <Badge variant="danger">Échec</Badge>}
+                        {effective ? (
+                          <Badge variant="success">Analysé le {when(effective.endedAt ?? effective.createdAt)}</Badge>
+                        ) : (
+                          !failures.length && !running && !row.uncertainCoverage && <Badge>Jamais analysé</Badge>
+                        )}
+                        {outdated && <span title="Réglages modifiés depuis cette analyse" className={allOutdated ? "sr-only" : undefined}>
+                          {!allOutdated && <SlidersHorizontal aria-hidden className="size-4" />}
+                          <span className="sr-only">Réglages modifiés depuis cette analyse</span>
+                        </span>}
+                        {notes.length > 0 && (
+                          <span className={cn(styles.note, "min-w-0 flex-1 truncate font-medium",
+                            failure ? "text-danger" : mismatch || incomplete ? "text-warning" : "text-muted-foreground")}
+                            title={notes.map(({ title, text }) => title ?? text).join(" · ")}>
+                            {notes.map(({ key, text }, index) => <Fragment key={key}>
+                              {index > 0 && " · "}<span>{key === "mismatch" && <span className="sr-only">Liste à contrôler · </span>}{text}</span>
+                            </Fragment>)}
                           </span>
-                        </p>
-                      )}
-                      {incomplete && <p className="font-medium text-warning">Relevé des ouvrages hors liste incomplet</p>}
+                        )}
+                      </div>
                     </td>
-                    <td className="text-center">
-                      <span aria-hidden className="mr-2 text-xs text-muted-foreground @[52rem]:hidden">Postes à vérifier</span>
-                      {effective && row.pending !== null && row.pending > 0 ? (
-                        <Badge variant="info" className="min-w-8 font-semibold tabular-nums">{row.pending}</Badge>
-                      ) : (
-                        <span className="text-muted-foreground">{effective ? (row.pending ?? "Indéterminé") : "—"}</span>
-                      )}
+                    <td data-figure>
+                      <span aria-hidden className="mr-2 font-sans text-xs text-muted-foreground @[52rem]:hidden">Postes à vérifier</span>
+                      <span className={effective && row.pending ? "font-semibold text-foreground" : "text-muted-foreground"}>
+                        {effective ? (row.pending ?? "Indéterminé") : "—"}
+                      </span>
                       {row.proposals.length > 0 && (
-                        <Disclosure label={`Propositions (${row.proposals.length})`} className="mt-1 text-left text-xs [&>button]:text-xs">
+                        <Disclosure label={`Propositions (${row.proposals.length})`} className="mt-1 text-left font-sans text-xs whitespace-normal [&>button]:text-xs">
                           <ul className="divide-y [&>li]:py-2 [&_button]:whitespace-normal">
                             {row.proposals.map((p) => (
                               <PlanReadingProposal
@@ -306,10 +310,10 @@ export function TakeoffPlanSheet({
                       )}
                     </td>
                     <td>
-                      <div className="flex flex-wrap items-center gap-1 @[52rem]:justify-end">
+                      <div className="flex flex-wrap items-center gap-1 @[52rem]:justify-end @[52rem]:py-1">
                         {review && effective && (
                           <Link
-                            className={buttonVariants({ size: "sm", variant: "outline", className: "pointer-coarse:min-h-11" })}
+                            className={buttonVariants({ size: "sm", variant: "outline" })}
                             data-job={effective.id}
                             data-file={effective.anchor?.id}
                             href={review}
@@ -341,14 +345,16 @@ export function TakeoffPlanSheet({
                           </Link>
                         )}
                         {canLaunchPrepared && (!review || recovery) && !running && (
-                          <Button variant="outline" size="sm" className="pointer-coarse:min-h-11"
+                          <Button variant="outline" size="sm"
                             onClick={() => setDialog({ openedWith: sheet, rows: [row], title, all: false })}>
                             {recovery ? recoveryLabel(recovery) : title}
                           </Button>
                         )}
                         {sheet.handOffered && row.hand?.state === "open" && (
-                          <HandAnalysisOpenControl projectId={projectId} className="max-w-full whitespace-normal"
-                            plan={row.hand} onOpened={({ jobId }) => router.push(handReviewHref(jobId))} />
+                          <div className="order-last max-w-full">
+                            <HandAnalysisOpenControl projectId={projectId} className="max-w-full whitespace-normal"
+                              plan={row.hand} onOpened={({ jobId }) => router.push(handReviewHref(jobId))} />
+                          </div>
                         )}
                         <PlanSheetMenu row={row}
                           onLocate={sheet.planSetId ? () => setLocating(row) : undefined}

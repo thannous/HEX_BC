@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { isQuickFilterValueActive, QuickFilterChips } from "@/components/data-table/QuickFilterChips";
 import type { ProductCatalogueCounters } from "@/components/products/product-view";
 
@@ -31,12 +33,15 @@ export function ProductsQuickFilters({
   counters,
   filterValues,
   onToggle,
+  trailing,
 }: {
   /** Absent until the first page is read. */
   counters: ProductCatalogueCounters | undefined;
   filterValues: Record<ProductQuickFilter["key"], readonly string[]>;
   /** Sets the filter to the counter's value, or clears it when the counter is active. */
   onToggle: (filter: ProductQuickFilter, active: boolean) => void;
+  /** The table's controls, at the end of the row. */
+  trailing?: ReactNode;
 }) {
   return (
     <QuickFilterChips
@@ -50,6 +55,7 @@ export function ProductsQuickFilters({
         const filter = QUICK_FILTERS.find((candidate) => `${candidate.key}:${candidate.value}` === id);
         if (filter) onToggle(filter, active);
       }}
+      trailing={trailing}
     />
   );
 }

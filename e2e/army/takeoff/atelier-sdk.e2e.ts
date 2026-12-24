@@ -435,7 +435,8 @@ describe("Atelier TI-772", () => {
     await app.open("/dashboard");
     await locator(`main a[href="/dashboard/affaires/${fixture.projectId}"]`).first().click();
     await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
-    await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+    await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
+    await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
     await expect(screen.getByRole("row", new RegExp(SDK_UNRESOLVED))).toBeVisible();
     await expect(screen.getByRole("row", new RegExp(SDK_BOUNDARY))).toContainText("101 m");
     const resolved = screen.getByRole("row", new RegExp(SDK_RESOLVED));
@@ -553,7 +554,8 @@ describe("Atelier TI-772", () => {
       // before filtering or checking stale references. An interrupted call is not a successful refusal.
       const enterReview = async (projectId: string, affaire: string) => {
         await app.open(`/dashboard/affaires/${projectId}/takeoff`);
-        await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+        await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
+        await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
         await expect(screen.getByRole("heading", "Revue de l’affaire", { exact: true })).toBeVisible();
         await expect(screen.getByRole("row", new RegExp(SDK_UNRESOLVED))).toBeVisible();
         const checks = await nativeChecks(browser);
@@ -582,7 +584,7 @@ describe("Atelier TI-772", () => {
       await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff`);
       // A refused server route may keep a hidden Next streaming segment. Read
       // the actual refusal before checking that Chromium exposes no tools.
-      await expect(screen.getByText("Extractions introuvables ou accès non autorise.", { exact: true })).toBeVisible();
+      await expect(screen.getByText("Métrés introuvables ou accès refusé", { exact: true })).toBeVisible();
       await expect.poll(async () => (await browser.webmcp.tools()).some(tool =>
         tool.name === "filtrer_ecarts_metre" || tool.name === "ouvrir_preuve_ecart")).toBe(false);
     }

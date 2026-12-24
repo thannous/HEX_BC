@@ -95,8 +95,8 @@ armyTest("MAIL01 the office prepares the client mail of a quote from the standar
 
   // 3. The company's template, written by its admin, with its preview on invented data.
   await open("/dashboard/admin");
-  await screen.getByRole("link", /Mail client/).click();
-  await expect(screen.getByRole("heading", "Mail client", { level: 1 })).toBeVisible();
+  await screen.getByRole("link", /E-mail client/).click();
+  await expect(screen.getByRole("heading", "E-mail client", { level: 1 })).toBeVisible();
   await waitForHydration(browser);
   await screen.getByRole("tab", "Devis", { exact: true }).click();
   await screen.getByLabel("Objet", { exact: true }).fill("Société – {affaire}");

@@ -57,6 +57,7 @@ import { Input } from "@/components/ui/input";
 
 import "@/components/takeoff/review/takeoff-review-register.css";
 import "@/components/takeoff/takeoff-dpgf-compare-view/dpgf-compare.css";
+import { plural } from "@/lib/text/plural";
 
 type TakeoffDpgfCompareViewProps = {
   data: TakeoffDpgfComparisonResponse;
@@ -297,7 +298,7 @@ export default function TakeoffDpgfCompareView({
         title: "Lien manuel mis à jour",
         description:
           takeoffItemIds.length > 0
-            ? `${takeoffItemIds.length} item(s) reliés à la ligne DPGF.`
+            ? `${plural(takeoffItemIds.length, "ligne du métré reliée", "lignes du métré reliées")} à la DPGF.`
             : "La ligne repasse sans lien manuel explicite.",
       });
       setManualLinkModalOpen(false);
@@ -442,7 +443,7 @@ export default function TakeoffDpgfCompareView({
           </div>
         </header>
         <p className="review-note">
-          Les suggestions restent visibles mais ne sont jamais appliquées sans validation humaine explicite.
+          Aucune suggestion n’est appliquée sans votre validation.
         </p>
 
         <div className="dpgf-filters">
@@ -524,8 +525,7 @@ export default function TakeoffDpgfCompareView({
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="review-note" aria-live="polite">
-            {filteredRows.length} ligne(s) visibles sur {data.pagination.total} pour la vue{" "}
-            {VIEW_LABELS[currentView]}
+            {filteredRows.length} sur {data.pagination.total} · {VIEW_LABELS[currentView]}
             {isToolbarPending ? " · filtrage…" : ""}
             {refreshing ? " · actualisation…" : ""}
           </p>

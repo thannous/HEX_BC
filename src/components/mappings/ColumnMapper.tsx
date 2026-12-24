@@ -2,9 +2,12 @@
 
 import { useId, useMemo, useState } from "react";
 
+import { EmptyState } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ChoiceChips } from "@/components/ui/chips";
 import { NativeSelect } from "@/components/ui/native-select";
+import { RegisterCard } from "@/components/ui/register-card";
 import { cn } from "@/lib/utils";
 import type {
   MappingConfidenceBand,
@@ -178,12 +181,6 @@ export function ColumnMapper({
     },
     []
   );
-  const filters: Array<{ mode: FilterMode; label: string }> = [
-    { mode: "all", label: `Toutes (${sourceColumns.length})` },
-    { mode: "mapped", label: `Associées (${mappedCount})` },
-    { mode: "unmapped", label: `Ignorées (${sourceColumns.length - mappedCount})` },
-  ];
-
   function setMapping(sourceColumn: string, nextTarget: string) {
     if (disabled) return;
 
@@ -211,58 +208,34 @@ export function ColumnMapper({
   }
 
   return (
-    <section
-      aria-labelledby="column-mapper-title"
-      data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface"
+    <RegisterCard
+      flush
+      title="Correspondance des colonnes"
+      actions={(
+        <ChoiceChips
+          variant="filter"
+          label="Filtrer les colonnes"
+          value={filterMode}
+          onValueChange={(value) => setFilterMode(value as FilterMode)}
+          options={[
+            { value: "all", label: "Toutes", count: sourceColumns.length },
+            { value: "mapped", label: "Associées", count: mappedCount },
+            { value: "unmapped", label: "Ignorées", count: ignoredCount },
+          ]}
+        />
+      )}
     >
       <p className="sr-only" aria-live="polite">
         {conflictAnnouncement}
       </p>
-      <div className="border-b border-border">
-        <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div className="min-w-0">
-            <h2 id="column-mapper-title" className="text-sm font-semibold text-foreground">
-              Correspondance des colonnes
-            </h2>
-            <p className="mt-1 text-xs text-foreground-secondary" role="status">
-              {duplicateTargetMap.size ? "Corrigez les associations en double" :
-                missingRequiredTargets.length ? `À associer · ${missingRequiredTargets.map(getTargetLabel).join(", ")}` :
-                "Champs obligatoires complets"}
-              {ignoredCount > 0 && ` · ${ignoredCount} colonne${ignoredCount > 1 ? "s ignorées" : " ignorée"}`}
-            </p>
-          </div>
-
-          <div
-            role="group"
-            aria-label="Filtrer les colonnes"
-            className="flex max-w-full flex-wrap overflow-hidden rounded-control border border-border text-xs"
-          >
-            {filters.map((filter, index) => (
-              <button
-                key={filter.mode}
-                type="button"
-                aria-pressed={filterMode === filter.mode}
-                className={cn(
-                  "min-h-9 px-2 py-2 font-medium transition-colors focus-visible:relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                  index > 0 && "border-l border-border",
-                  filterMode === filter.mode
-                    ? "bg-foreground text-surface"
-                    : "text-foreground-secondary hover:bg-muted"
-                )}
-                onClick={() => setFilterMode(filter.mode)}
-              >
-                {filter.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-      </div>
+      <p className="px-6 pb-2 text-sm text-muted-foreground" role="status">
+        {duplicateTargetMap.size ? "Corrigez les associations en double" :
+          missingRequiredTargets.length ? `À associer · ${missingRequiredTargets.map(getTargetLabel).join(", ")}` :
+          "Champs obligatoires complets"}
+      </p>
 
       {sourceColumns.length === 0 ? (
-        <div className="px-4 py-8 text-sm text-muted-foreground sm:px-6">
-          Aucune colonne détectée. Sélectionnez un import pour commencer.
-        </div>
+        <EmptyState variant="compact" title="Aucune colonne détectée" />
       ) : (
         <div
           className="table-scroll relative overflow-x-auto"
@@ -292,30 +265,15 @@ export function ColumnMapper({
                 return (
                   <tr
                     key={sourceColumn}
-                    className={
-                      hasDuplicateConflict
-                        ? "bg-warning-light"
-                        : isMapped
-                          ? "bg-success-subtle/60"
-                          : ""
-                    }
+                    className={hasDuplicateConflict ? "bg-warning-light" : undefined}
                   >
                     <td>
-                      <div className="flex items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "inline-block size-2 shrink-0 rounded-full",
-                            isMapped ? "bg-success" : "bg-border-strong"
-                          )}
-                        />
-                        <span className="sr-only">{isMapped ? "Associée · " : "Ignorée · "}</span>
-                        <span className="font-medium text-foreground">{sourceColumn}</span>
-                      </div>
+                      <span className="sr-only">{isMapped ? "Associée · " : "Ignorée · "}</span>
+                      <span className="font-medium text-foreground">{sourceColumn}</span>
                     </td>
                     <td>
                       {samples.length > 0 ? (
-                        <span className="text-xs text-muted-foreground italic">
+                        <span className="text-xs text-muted-foreground">
                           {samples.join(", ")}
                         </span>
                       ) : (
@@ -386,7 +344,6 @@ export function ColumnMapper({
           </table>
         </div>
       )}
-
-    </section>
+    </RegisterCard>
   );
 }

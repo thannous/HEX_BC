@@ -9,14 +9,12 @@ import { describeHandAnalysisPages, HAND_ANALYSIS_NO_READING, HAND_ANALYSIS_REFU
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
 /** Said above the plans the member may open by hand, apart from « Lancer le métré ». */
-export const PREPARATION_HAND_ANALYSIS_NOTE = "Un plan confirmé peut aussi être mesuré à la main, plan par plan, "
-  + `sans attendre de lecture. ${HAND_ANALYSIS_NO_READING}`;
+export const PREPARATION_HAND_ANALYSIS_NOTE = `Un plan confirmé peut être mesuré à la main, sans attendre de lecture. ${HAND_ANALYSIS_NO_READING}`;
 
 /** Said beside « Confirmer sans lancer », for plans the preparation does not confirm yet. */
 export function preparationHandConfirmNote(count: number) {
   return `${count > 1 ? `${count} plans ne sont` : "Un plan n’est"} pas encore confirmé${count > 1 ? "s" : ""}. « Confirmer sans `
-    + "lancer » vérifie et scelle les plans retenus pour les mesurer à la main, sans lancer le métré. "
-    + HAND_ANALYSIS_NO_READING;
+    + `lancer » ${count > 1 ? "les" : "le"} prépare pour la mesure à la main. ${HAND_ANALYSIS_NO_READING}`;
 }
 
 /** « Confirmer sans lancer »: the panel's confirmation without a subscription, a payment or a launch. */

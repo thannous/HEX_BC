@@ -8,6 +8,7 @@ import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-ser
 import { Button } from "@/components/ui/button";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
 import { RegisterCard } from "@/components/ui/register-card";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
 
 type Props = {
   projectId: string;
@@ -19,6 +20,7 @@ type Props = {
 
 /** A pricing schedule is a clue, not proof of what the client wants back. */
 export function AffaireSubmissionSummary({ projectId, deadline, documents, onOpenDossier, pendingChecks }: Props) {
+  const member = useOptionalUserContext()?.profile?.tenant_role;
   const sources = documents?.filter((item) => !item.isBeingDeleted && (!item.uploadStatus || item.uploadStatus === "uploaded"));
   const schedules = sources?.filter((item) => item.detectedCategory === "dpgf" || item.detectedCategory === "bpu_dqe");
   const regulation = sources?.find(isConsultationRule);
@@ -33,12 +35,12 @@ export function AffaireSubmissionSummary({ projectId, deadline, documents, onOpe
     ...(pendingChecks?.length ? [{ term: "Avant envoi", mono: false, value: <ul>
       {pendingChecks.map((flag) => <li key={flag.key}>{describeSubmissionCheck(flag)}</li>)}
     </ul> }] : []),
+    ...(member ? [{ term: "Chargé d’affaires", mono: false, value: <AffaireAssignment projectId={projectId} asValue /> }] : []),
   ];
   return (
     <RegisterCard title="Préparation de l’offre client" className="mb-4"
       actions={<Button size="sm" variant="outline" onClick={onOpenDossier}>Vérifier le dossier</Button>}>
       <DefinitionList items={items} />
-      <AffaireAssignment projectId={projectId} />
     </RegisterCard>
   );
 }

@@ -185,7 +185,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
         <p className="text-sm text-muted-foreground">
           {headerRow === null
             ? "Aucune ligne d’en-têtes n’a été trouvée dans les dix premières lignes."
-            : `En-têtes lus à la ligne ${headerRow}. Une colonne renommée dans le classeur peut être désignée ici : le fichier Excel n’est pas modifié.`}
+            : `En-têtes lus à la ligne ${headerRow}. Le fichier Excel n’est pas modifié.`}
         </p>
       </div>
 

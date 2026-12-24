@@ -194,7 +194,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
       if (lockVersionId) {
         const lock = await ensureTakeoffApplyDraftLock(lockVersionId);
         if (!lock.acquired) {
-          setSubmitError(lock.errorMessage ?? "Impossible d'acquérir le verrou de brouillon de la version cible.");
+          setSubmitError(lock.errorMessage ?? "Le brouillon du devis est déjà ouvert ailleurs. Réessayez dans un instant.");
           return;
         }
         releaseLock = lock.shouldRelease;
@@ -558,7 +558,7 @@ function SendLines({ data }: { data: TakeoffSendPreviewResponse }) {
       {data.estimate_lines ? (
         <>
           <p className="m-0 text-xs text-muted-foreground">
-            Ce que l’envoi écrit, tel quel : une longueur arrondie au mètre, des longueurs identiques réunies en une ligne.
+            L’envoi arrondit les longueurs au mètre et réunit les longueurs identiques en une ligne.
           </p>
           <ul aria-label="Lignes du devis après l’envoi" className="m-0 flex list-none flex-col p-0 text-sm">
             {data.estimate_lines.map((line, index) => (
@@ -650,20 +650,15 @@ function SendLeftOut({ data }: { data: TakeoffSendPreviewResponse }) {
                     <span className="text-muted-foreground"> · {reason}</span></span>
                 </span>
               ) : (
-                <details className="group w-full min-w-0">
-                  <summary className="flex cursor-pointer list-none items-baseline gap-2 [&::-webkit-details-marker]:hidden">
-                    <StateSign kind="manual" />
-                    <span className="min-w-0 flex-1">
-                      <span className="font-medium text-foreground">{plural(lines.length, "ligne", "lignes")}</span>
-                      <span className="text-muted-foreground"> · {reason}</span>
-                    </span>
-                    <span className="text-xs text-muted-foreground group-open:hidden">Voir la liste</span>
-                    <span className="hidden text-xs text-muted-foreground group-open:inline">Masquer</span>
-                  </summary>
-                  <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0 ps-6 text-muted-foreground">
+                <Disclosure className="w-full" contentClassName="pt-2" label={<span className="flex items-baseline gap-2">
+                  <StateSign kind="manual" />
+                  <span><span className="font-medium text-foreground">{plural(lines.length, "ligne", "lignes")}</span>
+                    <span className="text-muted-foreground"> · {reason}</span></span>
+                </span>}>
+                  <ul className="m-0 flex list-none flex-col gap-1 p-0 ps-6 text-muted-foreground">
                     {lines.map((line) => <li key={line.takeoff_item_id}>{line.designation}</li>)}
                   </ul>
-                </details>
+                </Disclosure>
               )}
             </li>
           ))}
@@ -706,7 +701,7 @@ function PlanScope({ scope }: { scope: TakeoffSendPlanScope }) {
     <section aria-labelledby="takeoff-send-plan-scope" className="flex min-w-0 flex-col gap-2 [overflow-wrap:anywhere]">
       <h3 id="takeoff-send-plan-scope" className="m-0 text-xs font-semibold text-foreground">Envoi du plan « {name} »</h3>
       <p className="text-sm text-muted-foreground">
-        Seules les lignes retenues de ce plan partent ; les autres plans de la demande s’envoient chacun depuis leur revue.
+        Seules les lignes retenues de ce plan partent. Les autres plans s’envoient depuis leur revue.
       </p>
       {scope.location && (scope.location.level || scope.location.building) ? (
         <p className="text-sm text-muted-foreground">

@@ -8,7 +8,7 @@
 /* The filters: one row whose selects share the width. Where six cannot hold on it (about 60rem of card), they fold
    behind the « Filtres » button, which counts the active ones; at that width and above the button is not needed. */
 .takeoff-item-filters-frame { container-type: inline-size; }
-.takeoff-item-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); }
+.takeoff-item-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 .takeoff-item-filters > .takeoff-item-filter { flex: 1 1 0; min-inline-size: 7.5rem; }
 .takeoff-item-filters:not([data-open]) { display: none; }
 .takeoff-item-filters[data-open] { margin-block-start: var(--space-4); }

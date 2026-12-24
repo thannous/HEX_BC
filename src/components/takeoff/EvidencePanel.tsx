@@ -298,24 +298,24 @@ export function EvidencePanel({
         <div className="flex items-start justify-between gap-2 border-b border-border px-6 py-4">
           <div className="grid min-w-0 gap-1">
             <div className="review-card-heading justify-start">
-              <SheetTitle className="text-lg font-semibold tracking-section">Preuve de l’item</SheetTitle>
+              <SheetTitle className="text-lg font-semibold tracking-section">Preuve de la ligne</SheetTitle>
               <span className="typo-data text-muted-foreground">
                 {itemIndex + 1}/{totalItems}
               </span>
             </div>
             <SheetDescription className="truncate text-xs">
-              {item.designation || "Item sans désignation"}
+              {item.designation || "Ligne sans désignation"}
             </SheetDescription>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <IconButton
-              label="Item précédent (flèche gauche)"
+              label="Ligne précédente (flèche gauche)"
               icon={<ChevronLeftIcon aria-hidden="true" />}
               onClick={() => onNavigate("prev")}
               disabled={itemIndex === 0}
             />
             <IconButton
-              label="Item suivant (flèche droite)"
+              label="Ligne suivante (flèche droite)"
               icon={<ChevronRightIcon aria-hidden="true" />}
               onClick={() => onNavigate("next")}
               disabled={itemIndex === totalItems - 1}

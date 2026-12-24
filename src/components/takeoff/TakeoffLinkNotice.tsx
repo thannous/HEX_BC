@@ -1,9 +1,13 @@
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
+import { Alert } from "@/components/ui/alert";
+import { buttonVariants } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
 import { readLinkedListAnalysis } from "@/lib/takeoff/earlier-analysis-server";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import { ITEM_TABLE_PARAM_PREFIX } from "@/lib/takeoff/item-detail-address";
 import { readTakeoffLinkNotice, withoutTakeoffLinkNotice } from "@/lib/takeoff/review-link";
+import { plural } from "@/lib/text/plural";
 
 /**
  * Why the table of items opened as it did, after a link to the review of an analysis read against the list (lot 4,
@@ -21,41 +25,38 @@ export async function TakeoffLinkNotice({ projectId, query, pathname = `/dashboa
   if (!analysis) return null;
   const address = readItemTableAddress(query, ITEM_TABLE_PARAM_PREFIX);
   const onPlan = address.scope.kind === "plan";
-  const named = `l’analyse « ${analysis.fileName ?? "sans nom"} » du ${formatTakeoffCompletionDate(analysis.at)}`;
+  const analysisName = `analyse « ${analysis.fileName ?? "sans nom"} » du ${formatTakeoffCompletionDate(analysis.at)}`;
   const sentence = notice.kind === "analyse"
-    ? `Ce lien ouvrait la revue de ${named}, lue contre la liste des postes : ses réponses se revoient dans le tableau des postes, `
-      + (onPlan ? "filtré sur son plan." : "qui montre les postes de l’affaire (elle n’a publié aucune réponse).")
+    ? onPlan ? `Les réponses de l’${analysisName} se revoient maintenant dans le tableau des postes, filtré sur son plan.`
+      : `L’${analysisName} n’a publié aucune réponse : le tableau montre les postes de l’affaire.`
     : notice.kind === "ecarts"
-      ? `Ce lien ouvrait les écarts à trancher de ${named}, lue contre la liste des postes : le tableau des postes est filtré sur `
+      ? `Les écarts à trancher de l’${analysisName} sont dans le tableau des postes, filtré sur `
         + (onPlan ? "son plan et sur les postes « À décider »." : "les postes « À décider ».")
       : notice.kind === "retire"
         // The table and the detail read the latest list: the item withdrawn since its send is in neither.
-        ? `La ligne que nommait ce lien vers ${named} a été alimentée par un poste retiré depuis de la liste des postes : `
-          + "sa lecture est conservée, mais le tableau, qui suit la liste actuelle, ne la montre pas. Le tableau est "
-          + (onPlan ? "filtré sur le plan de cette analyse." : "celui de l’affaire.")
+        ? "Le poste de cette ligne a été retiré de la liste. Sa lecture est conservée, mais n’apparaît plus dans le tableau."
         : address.focusItemId
-          ? `La ligne que nommait ce lien vers ${named} vient d’un poste que cette analyse n’a pas lu : le tableau le montre parmi les postes de l’affaire.`
-          : `La ligne que nommait ce lien vers ${named} n’est rattachée à aucun poste : le tableau des postes est `
-            + (onPlan ? "filtré sur le plan de cette analyse." : "celui de l’affaire.");
+          ? "Cette analyse n’a pas lu le poste de cette ligne : il est affiché avec ceux de l’affaire."
+          : `Cette ligne n’est rattachée à aucun poste. Le tableau montre ${onPlan ? "le plan de cette analyse" : "toute l’affaire"}.`;
   const hidden = withoutTakeoffLinkNotice(query).toString();
   const count = analysis.warnings.length + analysis.unreadableWarnings;
   return (
-    <div role="note" aria-labelledby="metre-lien-explication" className="mb-4 space-y-2 rounded-control border border-slate-200 bg-surface p-4 text-sm">
-      <p id="metre-lien-explication">{sentence}</p>
-      {count > 0 ? (
-        <details>
-          <summary className="cursor-pointer">Avertissements de cette lecture ({count})</summary>
-          <ul className="mt-1 list-disc space-y-1 pl-6">
-            {analysis.warnings.map((warning, index) => <li key={index}>{warning.message}</li>)}
-            {analysis.unreadableWarnings > 0 ? (
-              <li>{analysis.unreadableWarnings} avertissement{analysis.unreadableWarnings > 1 ? "s" : ""} conservé{analysis.unreadableWarnings > 1 ? "s" : ""} dans un format que cette version ne lit pas.</li>
-            ) : null}
-          </ul>
-        </details>
-      ) : null}
-      <Link href={`${pathname}${hidden ? `?${hidden}` : ""}`} replace scroll={false} className="underline">
+    <Alert variant="info" role="note" aria-labelledby="metre-lien-explication" className="mb-4" action={
+      <Link href={`${pathname}${hidden ? `?${hidden}` : ""}`} replace scroll={false} className={buttonVariants({ variant: "ghost", size: "sm" })}>
         Masquer
       </Link>
-    </div>
+    }>
+      <p id="metre-lien-explication">{sentence}</p>
+      {count > 0 ? (
+        <Disclosure label="Avertissements de cette lecture" count={count}>
+          <ul className="list-disc space-y-1 pl-6">
+            {analysis.warnings.map((warning, index) => <li key={index}>{warning.message}</li>)}
+            {analysis.unreadableWarnings > 0 ? (
+              <li>{plural(analysis.unreadableWarnings, "avertissement conservé", "avertissements conservés")} dans un format que cette version ne lit pas.</li>
+            ) : null}
+          </ul>
+        </Disclosure>
+      ) : null}
+    </Alert>
   );
 }

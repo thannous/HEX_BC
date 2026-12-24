@@ -26,7 +26,7 @@ export function EstimateEngineUnavailableNotice({
           { label: projectName ?? "Affaire", href: `/dashboard/affaires/${projectId}` },
           { label: `V${versionNumber}` },
         ]}
-        title={`Chiffrage V${versionNumber}`}
+        title={`Devis V${versionNumber}`}
       />
       <Alert variant="warning">
         <AlertTitle>{ESTIMATE_ENGINE_UNAVAILABLE_MESSAGE}</AlertTitle>

@@ -93,13 +93,13 @@ describe("Produits page, history of the imports", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole("button", { name: "Ouvrir les actions du catalogue" }));
+    await user.click(screen.getByRole("button", { name: "Plus · Actions du catalogue" }));
     await user.click(await screen.findByRole("menuitem", { name: "Historique des imports" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Historique des imports" });
     const [row] = within(await within(dialog).findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
     expect(row).toHaveTextContent("bible-v3.xlsx · 2 400 articles créés, 100 mis à jour · 1 800 tarifs ajoutés");
-    expect(within(row).getByRole("button", { name: "Annuler cet import" })).toBeEnabled();
+    expect(within(row).getByRole("button", { name: "Annuler l’import" })).toBeEnabled();
   });
 
   it("says what the latest import brought and leads to its articles, and to those without a reference price (2)", async () => {
@@ -107,9 +107,9 @@ describe("Produits page, history of the imports", () => {
 
     const banner = await screen.findByRole("region", { name: "Dernier import" });
     expect(banner).toHaveTextContent("2 500 articles importés");
-    expect(within(banner).getByRole("link", { name: "voir ces articles" }))
+    expect(within(banner).getByRole("link", { name: "Voir ces articles" }))
       .toHaveAttribute("href", `/dashboard/products?import_batch=${BATCH}`);
-    expect(within(banner).getByRole("link", { name: "compléter les 37 sans prix" }))
+    expect(within(banner).getByRole("link", { name: "Compléter les 37 sans prix" }))
       .toHaveAttribute("href", `/dashboard/products?import_batch=${BATCH}&reference_price=missing`);
   });
 
@@ -119,11 +119,11 @@ describe("Produits page, history of the imports", () => {
     renderPage();
     const banner = await screen.findByRole("region", { name: "Dernier import" });
 
-    await user.click(within(banner).getByRole("button", { name: "annuler cet import" }));
+    await user.click(within(banner).getByRole("button", { name: "Annuler l’import" }));
     expect(confirm).toHaveBeenCalledWith("Annuler cet import de produits et tarifs ?");
     expect(posts).toEqual([]);
 
-    await user.click(within(banner).getByRole("button", { name: "annuler cet import" }));
+    await user.click(within(banner).getByRole("button", { name: "Annuler l’import" }));
     expect(await screen.findByText(
       "Import annulé : 2 400 articles supprimés, 100 articles remis à leurs valeurs précédentes, 1 800 tarifs supprimés.",
     )).toBeVisible();

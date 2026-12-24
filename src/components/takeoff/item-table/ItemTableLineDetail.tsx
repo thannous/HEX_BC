@@ -104,7 +104,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
           </ul>
         </div>
       ) : null}
-      {(line.entry?.scope === "affaire" || line.wholeEntry) && <p>Le total saisi pour toute l’affaire ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p>}
+      {(line.entry?.scope === "affaire" || line.wholeEntry) && <p>Total pour toute l’affaire : il ne part avec aucun plan. Rattachez-le à un plan ou retirez-le.</p>}
       {line.entry ? (
         <div className="space-y-1">
           <EntryFacts entry={line.entry} names={names} projectId={projectId} />
@@ -117,7 +117,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
       ) : null}
       {line.readings.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Aucun plan n’a encore été lu pour ce poste. Une nouvelle mesure le fera lire sur les plans de l’affaire.
+          Aucun plan lu pour ce poste. Lancez une nouvelle mesure.
         </p>
       ) : (
         <ul className="space-y-4">
@@ -133,7 +133,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
                 {answer && reading.attempt ? (
                   <p className="mt-1 text-sm" data-testid={`poste-reading-attempt-${reading.planKey}`}>
                     {reading.attempt.unit === "queued" || reading.attempt.unit === "running"
-                      ? "Nouvelle mesure en cours sur ce plan : la lecture ci-dessous reste celle retenue tant qu’elle n’a pas abouti."
+                      ? "Nouvelle mesure en cours. La lecture ci-dessous reste retenue en attendant."
                       : `La nouvelle mesure de ce plan n’a pas abouti${reading.attempt.reason ? ` : ${reading.attempt.reason}` : "."}`
                         + " La lecture précédente ci-dessous reste celle retenue."}
                   </p>

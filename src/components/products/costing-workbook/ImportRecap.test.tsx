@@ -21,7 +21,7 @@ describe("articleImportRecap", () => {
     expect(recap.confirmLabel).toBe(`Importer ${NARROW(3000)} articles en brouillon`);
     expect(recap.lines).toEqual(["Doublons possibles : non cherchés"]);
     expect(recap.filters).toBeNull();
-    expect(recap.closing).toBe("Les articles déjà au catalogue ne sont pas modifiés. Vous pourrez annuler cet import depuis « Imports récents ».");
+    expect(recap.closing).toBe("Les articles déjà au catalogue ne sont pas modifiés. Annulable ensuite depuis « Imports récents ».");
   });
 
   it("lists what is left to examine, without family, set aside and corrected, each when it applies", () => {
@@ -81,7 +81,7 @@ describe("supplierImportRecap", () => {
     expect(recap.title).toBe("Importer 25 références fournisseur ?");
     expect(recap.confirmLabel).toBe("Importer 25 références");
     expect(recap.lines).toEqual([]);
-    expect(recap.closing).toBe("Les références déjà enregistrées ne sont pas modifiées. Vous pourrez annuler cet import depuis « Imports récents ».");
+    expect(recap.closing).toBe("Les références déjà enregistrées ne sont pas modifiées. Annulable ensuite depuis « Imports récents ».");
   });
 
   const decisions = [

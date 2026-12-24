@@ -21,10 +21,11 @@ armyTest("PLAN01 plan center uploads, persists and deletes an owned PDF and plan
   await browser.reload();
   await expect(screen.getByRole("heading", name, { exact: true })).toBeVisible();
   await screen.getByRole("heading", name, { exact: true }).click();
-  const removeFile = screen.getByRole("button", "Supprimer sample-plan.pdf", { exact: true });
+  const removeFile = screen.getByRole("button", "Actions pour sample-plan.pdf", { exact: true });
   await expect(removeFile).toBeVisible();
   expect(await readPlanFiles(browser, planSet.id)).toEqual([file]);
   await removeFile.click();
+  await screen.getByRole("menuitem", "Supprimer", { exact: true }).click();
   const fileDialog = screen.getByRole("alertdialog", /Supprimer le fichier/i);
   await expect(fileDialog).toBeVisible();
   await fileDialog.getByRole("button", "Supprimer", { exact: true }).click();
@@ -39,8 +40,9 @@ armyTest("PLAN01 plan center uploads, persists and deletes an owned PDF and plan
   for (const stored of renamed) expect(stored.file_path).toBe(`${planSet.tenant_id}/${planSet.id}/${stored.id}/Plan-R-1.pdf`);
   await browser.reload();
   await screen.getByRole("heading", name, { exact: true }).click();
-  for (const label of names) await expect(screen.getByRole("button", `Supprimer ${label}`, { exact: true })).toBeVisible();
-  await screen.getByRole("button", `Supprimer le jeu "${name}"`, { exact: true }).click();
+  for (const label of names) await expect(screen.getByRole("button", `Actions pour ${label}`, { exact: true })).toBeVisible();
+  await screen.getByRole("button", `Actions du jeu "${name}"`, { exact: true }).click();
+  await screen.getByRole("menuitem", "Supprimer le jeu", { exact: true }).click();
   const setDialog = screen.getByRole("alertdialog", /Supprimer le jeu de plans/i);
   await expect(setDialog).toBeVisible();
   await setDialog.getByRole("button", "Supprimer", { exact: true }).click();

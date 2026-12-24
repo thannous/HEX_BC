@@ -40,13 +40,14 @@ import type { EstimateVersionRow } from "@/lib/estimates/editor-items";
 import { describeV3ConvertedLines } from "@/lib/estimates/v3-converted-lines";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
+import { plural } from "@/lib/text/plural";
 import { uiString } from "@/components/i18n/ui-copy";
 import { PRICE_REUSE_MANY_IMPOSED_LABEL, PRICE_REUSE_ONE_IMPOSED_LABEL } from "@/lib/estimates/imposed-pu-copy";
 
 /** Résumé de l'éditeur : les PU de vente différents de la référence (coefficients, taux horaires) sont nommés. */
 function describePriceReuseResult(result: PriceReuseApplyResult) {
   const applied = `${result.applied_count} prix repris depuis le devis de référence.`;
-  const unchanged = result.unchanged_count > 0 ? ` ${result.unchanged_count} ligne(s) avaient déjà ce prix.` : "";
+  const unchanged = result.unchanged_count > 0 ? ` ${plural(result.unchanged_count, "ligne avait", "lignes avaient")} déjà ce prix.` : "";
   const imposedCount = result.lines.filter((line) => line.pu_imposed).length;
   const imposed = imposedCount > 0
     ? ` ${uiString(imposedCount === 1 ? PRICE_REUSE_ONE_IMPOSED_LABEL : PRICE_REUSE_MANY_IMPOSED_LABEL)
@@ -58,7 +59,7 @@ function describePriceReuseResult(result: PriceReuseApplyResult) {
   const listed = different.slice(0, 5).map((line) =>
     `« ${line.title} » ${formatEUR(line.pu_ht_cents!)} au lieu de ${formatEUR(line.reference_pu_ht_cents!)}`).join(" ; ");
   return `${applied}${unchanged}${imposed} PU de vente différent de la référence (coefficients ou taux horaires de ce devis) : ${listed}` +
-    `${different.length > 5 ? ` et ${different.length - 5} autre(s)` : ""}.`;
+    `${different.length > 5 ? ` et ${plural(different.length - 5, "autre")}` : ""}.`;
 }
 
 const LINKED_DPGF_LOAD_ERROR =
@@ -744,7 +745,7 @@ export function useEstimateEditorImportController({
         buildSummary: (result) => {
           // Sous-lot 2.8b (A7, P-12) : sections v1 entrées dans une v3, lignes dont les heures changent.
           const converted = describeV3ConvertedLines(result.convertedLines);
-          return `${result.importedSectionsCount} section(s) et ${result.importedLinesCount} ligne(s) importées.` +
+          return `${plural(result.importedSectionsCount, "section")} et ${plural(result.importedLinesCount, "ligne importée", "lignes importées")}.` +
             (converted ? ` ${converted}` : "");
         },
       });
@@ -863,7 +864,7 @@ export function useEstimateEditorImportController({
         getResultVersionId: (result) => result.versionId,
         getVersionToken: (result) => result.versionToken,
         buildSummary: (result) =>
-          `${result.createdCount} section(s) créée(s), ${result.mergedCount} fusion(s), ${result.skippedCount} ignoree(s).`,
+          `${plural(result.createdCount, "section créée", "sections créées")}, ${plural(result.mergedCount, "fusion")}, ${plural(result.skippedCount, "ignorée")}.`,
       }),
     [runStructuralMutation]
   );

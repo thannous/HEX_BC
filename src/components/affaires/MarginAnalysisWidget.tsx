@@ -40,7 +40,8 @@ function MarginGlobalSummary({
         <KeyFigure label="Marge globale" tone={TIER_TONE[getMarginTier(global.marginPercent)]}
           value={unknown ? null : formatPercent(global.marginPercent)} note={unknown ? missingPricesLabel(missingPrices) : undefined} />
         <KeyFigure label="Montant de marge" value={unknown ? null : formatEUR(global.marginEurCents)} />
-        <KeyFigure label="Coeff. de marge" value={`×${formatDecimal(global.marginMultiplier, 3)}`} />
+        {/* « ×1,000 » beside missing prices would read as no margin at all. */}
+        {unknown ? null : <KeyFigure label="Coeff. de marge" value={`×${formatDecimal(global.marginMultiplier, 3)}`} />}
       </KeyFigureGrid>
 
       {/*

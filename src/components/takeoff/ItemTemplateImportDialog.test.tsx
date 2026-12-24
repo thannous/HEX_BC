@@ -85,16 +85,16 @@ describe("importing a file into the member's own template", () => {
     expect(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Code" })).toHaveValue("reference");
     expect(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Désignation" })).toHaveValue("label");
     expect(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Qté" })).toHaveValue("");
-    expect(within(dialog).getByText(/un gabarit ne porte ni quantité ni prix\. Ignorées ici : Qté, PU HT\./)).toBeVisible();
+    expect(within(dialog).getByText(/Quantités et prix sont ignorés\. Ignorées ici : Qté, PU HT\./)).toBeVisible();
     expect(within(dialog).getByTestId("item-template-import-reading")).toHaveTextContent(
       "3 postes lus dans 2 familles. 1 ligne en erreur non reprise. 1 doublon regroupé.");
     expect(statusSaying(dialog,
-      "2 postes ajoutés, 1 mis à jour, 0 poste retiré : rien n’est enregistré avant votre enregistrement.")).toHaveLength(1);
+      "2 postes ajoutés, 1 mis à jour, 0 retiré.")).toHaveLength(1);
     expect(within(within(dialog).getByRole("region", { name: /^Lignes non reprises/ })).getByText("Ligne 5 : Désignation manquante.")).toBeVisible();
     expect(within(dialog).getByText("Ligne 8 : Même poste que la ligne 7 : regroupé.")).toBeVisible();
     // A row in error would retire its line: « Remplacer » waits for a file without errors, « Ajouter » stays.
     expect(within(dialog).getByRole("radio", { name: /Remplacer les postes \(indisponible\)/ })).toBeDisabled();
-    expect(within(dialog).getByText(/Indisponible tant que des lignes sont en erreur/)).toBeVisible();
+    expect(within(dialog).getByText(/les postes des lignes en erreur seraient retirés/)).toBeVisible();
     expect(within(dialog).getByRole("radio", { name: /Ajouter aux postes/ })).toBeChecked();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Reprendre 3 postes" }));
@@ -189,7 +189,7 @@ describe("importing a file into the member's own template", () => {
     render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
     fireEvent.click(screen.getByRole("button", { name: "Importer un fichier" }));
     const dialog = await screen.findByRole("dialog", { name: "Importer un fichier" });
-    expect(within(dialog).getByText("Pas encore de fichier ? Téléchargez le fichier à remplir : collez-y votre liste, puis importez-le.")).toBeVisible();
+    expect(within(dialog).getByText("Pas encore de fichier ? Téléchargez le modèle à remplir.")).toBeVisible();
     const skeleton = within(dialog).getByRole("button", { name: "Télécharger le fichier à remplir (.xlsx)" });
     expect(skeleton).toBeVisible();
     fireEvent.click(skeleton);

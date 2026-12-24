@@ -26,4 +26,4 @@ export function awaitsControl(item: { is_excluded: boolean; is_verified: boolean
 }
 
 export const CONTROL_REQUIRED = "Contrôlez et justifiez cet ouvrage dans Suivi des analyses avant de l’inclure.";
-export const CONTROL_PENDING = "Avant de clôturer ce métré, traitez les ouvrages en attente dans Suivi des analyses et validez les quantités corrigées dans la revue.";
+export const CONTROL_PENDING = "À faire avant la clôture : vérifiez les ouvrages en attente (« Suivi des analyses ») et les quantités corrigées.";

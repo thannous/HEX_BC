@@ -156,9 +156,9 @@ export function ClientMailTemplateEditor({
     <div className="flex min-h-8 items-center justify-between gap-2">
       <Label htmlFor={`${ids}-${key}`}>{label}</Label>
       <span className="flex items-center gap-1">
-        <Badge variant={values[key] === inherited[key] ? "outline" : "brand"} size="sm">
-          {values[key] === inherited[key] ? inheritedLabel(key) : "Personnalisé"}
-        </Badge>
+        {values[key] !== inherited[key] ? <Badge variant="brand" size="sm">Personnalisé</Badge>
+          // The usual case needs no word: only a text that comes from the company says so.
+          : inheritedLabel(key) !== "Standard" ? <Badge variant="outline" size="sm">{inheritedLabel(key)}</Badge> : null}
         {values[key] === inherited[key] ? null : (
           <IconButton label={`${label} : revenir au texte ${inheritedLabel(key).toLowerCase()}`} size="icon-xs"
             icon={<RotateCcwIcon aria-hidden="true" />} onClick={() => change(key, inherited[key])} />
@@ -178,14 +178,16 @@ export function ClientMailTemplateEditor({
   });
 
   return (
-    <form noValidate onSubmit={(event) => void save(event)} className="flex min-w-0 flex-col gap-6">
+    <form noValidate onSubmit={(event) => void save(event)} className="@container flex min-w-0 flex-col gap-6">
       <Tabs value={type} onValueChange={(value) => setType(value as ClientMailDocumentType)}>
-        <TabsList aria-label="Type de document">
-          {CLIENT_MAIL_DOCUMENT_TYPES.map((documentType) => (
-            <TabsTrigger key={documentType} value={documentType} className="px-4">{CLIENT_MAIL_DOCUMENT_LABELS[documentType]}</TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value={type} className="mt-4 grid min-w-0 gap-6 lg:grid-cols-2">
+        <div className="border-b border-border-subtle">
+          <TabsList aria-label="Type de document" variant="line">
+            {CLIENT_MAIL_DOCUMENT_TYPES.map((documentType) => (
+              <TabsTrigger key={documentType} value={documentType}>{CLIENT_MAIL_DOCUMENT_LABELS[documentType]}</TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+        <TabsContent value={type} className="mt-4 grid min-w-0 gap-6 @3xl:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-4">
             <div className="flex min-w-0 flex-col gap-1">
               {heading(subjectKey, "Objet")}
@@ -221,7 +223,7 @@ export function ClientMailTemplateEditor({
               Un passage entre crochets disparaît quand son champ est vide : <code className="text-foreground">[ – {"{objet des travaux}"}]</code>
             </p>
           </div>
-          <figure aria-labelledby={`${ids}-preview`} className="min-w-0 self-start rounded-control border border-border bg-surface-subtle p-4">
+          <figure aria-labelledby={`${ids}-preview`} className="min-w-0 self-start border-t border-border-subtle pt-4 @3xl:border-t-0 @3xl:border-l @3xl:pt-0 @3xl:pl-6">
             <figcaption id={`${ids}-preview`} className="mb-4 text-xs font-semibold text-muted-foreground">Aperçu · données fictives</figcaption>
             <p className="mb-4 break-words text-sm font-semibold text-foreground" data-testid="client-mail-preview-subject">{preview.subject}</p>
             <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-relaxed text-foreground" data-testid="client-mail-preview-body">{preview.body}</pre>
@@ -243,7 +245,8 @@ export function ClientMailTemplateEditor({
             {resetLabel}
           </Button>
         ) : null}
-        <Button type="submit" disabled={busy !== null || refusals.length > 0 || Boolean(unavailable) || !dirty}
+        {/* The profile holds several editors: none of them is the page's ink action. */}
+        <Button type="submit" variant={withSignature ? "outline" : "primary"} disabled={busy !== null || refusals.length > 0 || Boolean(unavailable) || !dirty}
           loading={busy === "save"} leftIcon={<SaveIcon aria-hidden="true" />}>
           Enregistrer les modèles
         </Button>

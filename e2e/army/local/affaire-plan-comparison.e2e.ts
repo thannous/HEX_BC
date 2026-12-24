@@ -181,7 +181,8 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   }
 
   await app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-  await screen.getByRole("link", "Plans", { exact: true }).click();
+  await screen.getByRole("button", "Plus · Autres actions du dossier", { exact: true }).click();
+  await screen.getByRole("menuitem", "Plans", { exact: true }).click();
   await screen.getByRole("link", "Comparer les jeux de plans", { exact: true }).click();
   await screen.getByLabel("Jeu à comparer").selectOption({ value: revisedId });
   await screen.getByRole("button", "Afficher la comparaison", { exact: true }).click();
@@ -396,7 +397,7 @@ armyTest("TKPC02 reprendre un devis externe et valoriser un écart sans devis é
   const dir = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
   await mkdir(dir, { recursive: true });
   await app.open(`/dashboard/affaires/${projectId}/plans`);
-  await expect(screen.getByText("Plans par contenu · 2", { exact: true })).toBeVisible();
+  await screen.getByRole("button", "Plans par contenu 2", { exact: true }).click();
   await expect(screen.getByText("Comparer les dessins sans chiffrage", { exact: true })).toBeVisible();
   await screen.getByLabel("Plan de départ").selectOption({ value: plans[0] });
   await screen.getByLabel("Version de travail").selectOption({ value: plans[1] });

@@ -4,8 +4,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { deletePersonalTemplatesAction } from "@/app/dashboard/takeoff/gabarits/actions";
+import { EmptyState } from "@/components/layout/empty-state";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { RegisterCard } from "@/components/ui/register-card";
 import { PERSONAL_ITEM_TEMPLATE_DELETE_MAX } from "@/lib/takeoff/item-template";
 
 const path = "/dashboard/takeoff/gabarits";
@@ -44,7 +56,6 @@ export function PersonalItemTemplateList({ tenantId, templates }: {
   const selected = templates.filter(template => selectedIds.has(template.id));
   const all = templates.length > 0 && selected.length === templates.length;
   const partial = selected.length > 0 && !all;
-  const locked = pending || confirming;
 
   function toggle(id: string, checked: boolean) {
     setSelectedIds(current => {
@@ -92,53 +103,71 @@ export function PersonalItemTemplateList({ tenantId, templates }: {
 
   return (
     <div className="space-y-4">
-      {templates.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-control pr-2 pl-4 text-sm font-medium">
-          <input type="checkbox" className="size-5 accent-primary" checked={all} disabled={locked}
-            aria-checked={partial ? "mixed" : all}
-            ref={input => { if (input) input.indeterminate = partial; }}
-            onChange={event => setSelectedIds(new Set(event.target.checked ? templates.map(({ id }) => id) : []))} />
-          Tout sélectionner
-        </label>
-        <Button type="button" variant="danger" className="min-h-11" disabled={locked || selected.length === 0}
-          data-agent-confirm="Demande la suppression des gabarits personnels sélectionnés"
-          onClick={() => { setReport(null); setError(null); setConfirming(true); }}>
-          {selected.length ? `Supprimer la sélection (${selected.length})` : "Supprimer la sélection"}
-        </Button>
-      </div>}
-      {confirming && <section aria-label="Confirmer la suppression des gabarits" className="space-y-4 rounded-control border p-4">
-        <p className="font-medium">{deletionQuestion(selected.length, all)}</p>
-        {!(all && selected.length > 1) && <ul className="list-disc space-y-1 pl-6 text-sm">
-          {selected.map(template => <li key={template.id} className="break-words">{template.title}</li>)}
-        </ul>}
-        <p className="text-sm">Les listes déjà créées dans les affaires conservent leurs postes.</p>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="danger-solid" className="min-h-11" disabled={pending || selected.length === 0}
-            data-agent-confirm="Supprime les gabarits personnels sélectionnés" onClick={confirmDeletion}>Confirmer la suppression</Button>
-          <Button type="button" variant="outline" className="min-h-11" disabled={pending}
-            onClick={() => setConfirming(false)}>Conserver les gabarits</Button>
-        </div>
-      </section>}
       {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
       {report && <p role="status" className="text-sm">{report}</p>}
-      {templates.length ? (
-        <ul className="divide-y rounded-control border">
-          {templates.map(template => (
-            <li key={template.id} className="flex items-stretch">
-              <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center pl-4">
-                <input type="checkbox" className="size-5 accent-primary" aria-label={`Sélectionner ${quoted(template.title)}`}
-                  checked={selectedIds.has(template.id)} disabled={locked}
-                  onChange={event => toggle(template.id, event.target.checked)} />
-              </label>
-              <Link href={path + "?gabarit=" + template.id}
-                className="flex min-w-0 flex-1 items-center justify-between gap-4 rounded-control px-4 py-4 hover:bg-muted focus-visible:outline-ring">
-                <span className="min-w-0 break-words font-medium">{template.title}</span>
-                <span aria-hidden="true" className="shrink-0 text-sm text-muted-foreground">Version {template.revision}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="rounded-control border p-4 text-sm text-muted-foreground">Vous n’avez pas encore de gabarit personnel.</p>}
+      <RegisterCard flush title="Mes gabarits personnels" fact={templates.length || undefined}
+        actions={selected.length > 0 ? (
+          <Button type="button" variant="danger" size="sm" disabled={pending}
+            data-agent-confirm="Demande la suppression des gabarits personnels sélectionnés"
+            onClick={() => { setReport(null); setError(null); setConfirming(true); }}>
+            Supprimer la sélection ({selected.length})
+          </Button>
+        ) : undefined}>
+        {templates.length ? (
+          <table className="register-table" data-register="synthese" aria-label="Mes gabarits personnels">
+            <thead>
+              <tr>
+                <th scope="col">
+                  <label className="-ms-4 flex size-11 cursor-pointer items-center justify-center">
+                    <input type="checkbox" aria-label="Tout sélectionner" checked={all} disabled={pending}
+                      aria-checked={partial ? "mixed" : all}
+                      ref={input => { if (input) input.indeterminate = partial; }}
+                      onChange={event => setSelectedIds(new Set(event.target.checked ? templates.map(({ id }) => id) : []))} />
+                  </label>
+                </th>
+                <th scope="col">Gabarit</th>
+                <th scope="col" data-figure>Version</th>
+              </tr>
+            </thead>
+            <tbody>
+              {templates.map(template => (
+                <tr key={template.id} data-selected={selectedIds.has(template.id) ? "" : undefined}>
+                  <td>
+                    <label className="-ms-4 flex size-11 cursor-pointer items-center justify-center">
+                      <input type="checkbox" aria-label={`Sélectionner ${quoted(template.title)}`}
+                        checked={selectedIds.has(template.id)} disabled={pending}
+                        onChange={event => toggle(template.id, event.target.checked)} />
+                    </label>
+                  </td>
+                  <th scope="row" className="w-full max-w-0">
+                    <Link href={path + "?gabarit=" + template.id} title={template.title}
+                      className="flex min-h-11 items-center rounded-control font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+                      <span className="min-w-0 truncate">{template.title}</span>
+                    </Link>
+                  </th>
+                  <td data-figure>{template.revision}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <EmptyState variant="plain" title="Aucun gabarit personnel" />}
+      </RegisterCard>
+      <AlertDialog open={confirming} onOpenChange={open => { if (!pending) setConfirming(open); }}>
+        <AlertDialogContent className="data-[size=default]:sm:max-w-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{deletionQuestion(selected.length, all)}</AlertDialogTitle>
+            <AlertDialogDescription>Les listes déjà créées dans les affaires conservent leurs postes.</AlertDialogDescription>
+          </AlertDialogHeader>
+          {!(all && selected.length > 1) && <ul className="max-h-60 list-disc space-y-1 overflow-auto pl-6 text-sm">
+            {selected.map(template => <li key={template.id} className="break-words">{template.title}</li>)}
+          </ul>}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Conserver les gabarits</AlertDialogCancel>
+            <AlertDialogAction variant="danger-solid" disabled={pending || selected.length === 0} loading={pending}
+              data-agent-confirm="Supprime les gabarits personnels sélectionnés" onClick={confirmDeletion}>Confirmer la suppression</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

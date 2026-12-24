@@ -46,7 +46,11 @@ const ROLE_LABELS: Record<Profile["role"], string> = {
 
 const PAGE_TITLE = "Mon profil";
 
-export default function ProfilePageClient({ children }: { children?: ReactNode }) {
+export default function ProfilePageClient({ takeoffEnabled = false, children }: {
+  /** The company has the takeoff: the header leads to the member's own item templates. */
+  takeoffEnabled?: boolean;
+  children?: ReactNode;
+}) {
   const {
     userEmail,
     profile: contextProfile,
@@ -162,7 +166,7 @@ export default function ProfilePageClient({ children }: { children?: ReactNode }
 
   if (isLoading) {
     return (
-      <div className="min-h-svh max-w-6xl">
+      <div className="min-h-svh">
         <PageHeader title={PAGE_TITLE} />
         <LoadingState label="Chargement du profil…" className="min-h-[300px]" />
       </div>
@@ -170,204 +174,217 @@ export default function ProfilePageClient({ children }: { children?: ReactNode }
   }
 
   return (
-    <div className="max-w-6xl">
+    <div>
       <PageHeader
         title={PAGE_TITLE}
         actions={
-          canManageMemberships ? (
-            <Link
-              className={buttonVariants({ variant: "outline", size: "lg" })}
-              href="/dashboard/memberships"
-            >
-              <UsersIcon aria-hidden="true" />
-              Gérer les membres
-            </Link>
+          takeoffEnabled || canManageMemberships ? (
+            <>
+              {takeoffEnabled ? (
+                <Link className={buttonVariants({ variant: "outline" })} href="/dashboard/takeoff/gabarits">
+                  Mes gabarits de postes
+                </Link>
+              ) : null}
+              {canManageMemberships ? (
+                <Link className={buttonVariants({ variant: "outline" })} href="/dashboard/memberships">
+                  <UsersIcon aria-hidden="true" />
+                  Gérer les membres
+                </Link>
+              ) : null}
+            </>
           ) : null
         }
       />
 
-      {children}
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <PageSection
-          title="Informations professionnelles"
-          actions={
-            <InfoPopover
-              label="À quoi servent mes informations ?"
-              title="Votre profil sur les documents"
-            >
-              <p>
-                Votre nom, votre fonction et vos coordonnées apparaissent sur
-                les devis et les bons de commande que vous émettez.
-              </p>
-              <p>
-                L’email de connexion et votre rôle sont gérés par votre
-                organisation.
-              </p>
-            </InfoPopover>
-          }
-        >
-          <form onSubmit={onSubmit}>
-            <dl className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border-subtle pb-6">
-              <div className="min-w-0">
-                <dt className="text-xs text-muted-foreground">
-                  Email de connexion
-                </dt>
-                <dd className="mt-1 break-all text-sm font-medium text-foreground">
-                  {authEmail || "—"}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-xs text-muted-foreground">Rôle système</dt>
-                <dd className="mt-1">
-                  {profile ? (
-                    <Badge variant="info" size="sm">
-                      {ROLE_LABELS[profile.role]}
-                    </Badge>
-                  ) : (
-                    "—"
-                  )}
-                </dd>
-              </div>
-            </dl>
-
-            <div className="grid gap-6 sm:grid-cols-2">
-              <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
-                <FieldLabel htmlFor="profile-name">
-                  Nom complet
-                  <span aria-hidden="true" className="text-danger">
-                    *
-                  </span>
-                </FieldLabel>
-                <Input
-                  id="profile-name"
-                  name="name"
-                  autoComplete="name"
-                  placeholder="Prénom Nom"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                />
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-2">
-                <FieldLabel htmlFor="profile-job">Fonction</FieldLabel>
-                <Input
-                  id="profile-job"
-                  name="job-title"
-                  autoComplete="organization-title"
-                  placeholder="Chargé d’affaires"
-                  value={jobTitle}
-                  onChange={(e) => setJobTitle(e.target.value)}
-                />
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-2">
-                <FieldLabel htmlFor="profile-phone">Téléphone</FieldLabel>
-                <Input
-                  id="profile-phone"
-                  name="phone"
-                  type="tel"
-                  autoComplete="tel"
-                  placeholder="06 00 00 00 00"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
-                <div className="flex items-center justify-between gap-2">
-                  <FieldLabel htmlFor="profile-work-email">
-                    Email professionnel
-                  </FieldLabel>
-                  <InfoPopover
-                    label="À propos de l’email professionnel"
-                    title="Email professionnel"
-                  >
-                    <p>
-                      Cette adresse est affichée sur vos bons de commande. Elle
-                      peut différer de l’email utilisé pour vous connecter.
-                    </p>
-                  </InfoPopover>
-                </div>
-                <Input
-                  id="profile-work-email"
-                  name="work-email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="prenom.nom@hydro-express.fr"
-                  value={workEmail}
-                  onChange={(e) => setWorkEmail(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <Disclosure
-              label={<span id="profile-preview-title">Aperçu sur les bons de commande</span>}
-              className="mt-6 rounded-control border border-border-subtle bg-surface-subtle px-4"
-              contentClassName="pb-4"
-            >
-              <section
-                aria-labelledby="profile-preview-title"
-                className="min-w-0 text-sm"
-              >
-                <p className="break-words text-base font-semibold text-foreground">
-                  {fullName || "Votre nom"}
-                </p>
-                <p className="break-words text-muted-foreground">
-                  {jobTitle || "Votre fonction"}
-                </p>
-                {phone ? (
-                  <p className="mt-2 text-muted-foreground">{phone}</p>
-                ) : null}
-                {workEmail ? (
-                  <p className="break-all text-muted-foreground">{workEmail}</p>
-                ) : null}
-              </section>
-            </Disclosure>
-
-            {error ? (
-              <Alert variant="danger" className="mt-6">
-                {error}
-              </Alert>
-            ) : null}
-
-            {success ? (
-              <Alert variant="success" className="mt-6">
-                Profil mis à jour.
-              </Alert>
-            ) : null}
-
-            <div className="mt-6 flex justify-end">
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full sm:w-auto"
-                loading={isSaving}
-                leftIcon={<SaveIcon aria-hidden="true" />}
-              >
-                Enregistrer
-              </Button>
-            </div>
-          </form>
-        </PageSection>
+      <div className="@container">
+      <div className="grid items-start gap-6 @3xl:grid-cols-2">
         <div className="grid min-w-0 gap-6">
-          {canManageMemberships && <PageSection title="Logo de l’entreprise">
-            <p className="mb-4 text-sm">Les devis et les bons de commande utilisent le même logo et les mêmes coordonnées.</p>
-            <Link className={buttonVariants({ variant: "outline" })} href="/dashboard/orders/templates?identite=1#identite">
-              Modifier l’identité et le logo
-            </Link>
-          </PageSection>}
-          <PageSection title="Conditions générales de vente">
-            <p className="mb-4 text-sm">Les CGV jointes aux devis de votre entreprise.</p>
-            <Link className={buttonVariants({ variant: "outline" })} href="/dashboard/profile/cgv">
-              {canManageMemberships ? "Gérer les CGV" : "Consulter les CGV"}
-            </Link>
+          <PageSection
+            title="Informations professionnelles"
+            actions={
+              <InfoPopover
+                label="À quoi servent mes informations ?"
+                title="Votre profil sur les documents"
+              >
+                <p>
+                  Votre nom, votre fonction et vos coordonnées apparaissent sur
+                  les devis et les bons de commande que vous émettez.
+                </p>
+                <p>
+                  L’e-mail de connexion et votre rôle sont gérés par votre
+                  organisation.
+                </p>
+              </InfoPopover>
+            }
+          >
+            <form onSubmit={onSubmit}>
+              <dl className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border-subtle pb-6">
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">
+                    E-mail de connexion
+                  </dt>
+                  <dd className="mt-1 break-all text-sm font-medium text-foreground">
+                    {authEmail || "—"}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">Rôle système</dt>
+                  <dd className="mt-1">
+                    {profile ? (
+                      <Badge variant="info" size="sm">
+                        {ROLE_LABELS[profile.role]}
+                      </Badge>
+                    ) : (
+                      "—"
+                    )}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="grid gap-6 sm:grid-cols-2">
+                <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
+                  <FieldLabel htmlFor="profile-name">
+                    Nom complet
+                    <span aria-hidden="true" className="text-danger">
+                      *
+                    </span>
+                  </FieldLabel>
+                  <Input
+                    id="profile-name"
+                    name="name"
+                    autoComplete="name"
+                    placeholder="Prénom Nom"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex min-w-0 flex-col gap-2">
+                  <FieldLabel htmlFor="profile-job">Fonction</FieldLabel>
+                  <Input
+                    id="profile-job"
+                    name="job-title"
+                    autoComplete="organization-title"
+                    placeholder="Chargé d’affaires"
+                    value={jobTitle}
+                    onChange={(e) => setJobTitle(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex min-w-0 flex-col gap-2">
+                  <FieldLabel htmlFor="profile-phone">Téléphone</FieldLabel>
+                  <Input
+                    id="profile-phone"
+                    name="phone"
+                    type="tel"
+                    autoComplete="tel"
+                    placeholder="06 00 00 00 00"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <FieldLabel htmlFor="profile-work-email">
+                      E-mail professionnel
+                    </FieldLabel>
+                    <InfoPopover
+                      label="À propos de l’e-mail professionnel"
+                      title="E-mail professionnel"
+                    >
+                      <p>
+                        Affichée sur vos bons de commande. Elle peut différer de l’e-mail de connexion.
+                      </p>
+                    </InfoPopover>
+                  </div>
+                  <Input
+                    id="profile-work-email"
+                    name="work-email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="prenom.nom@entreprise.fr"
+                    value={workEmail}
+                    onChange={(e) => setWorkEmail(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <Disclosure
+                label={<span id="profile-preview-title">Aperçu sur les bons de commande</span>}
+                className="mt-6 border-t border-border-subtle pt-2"
+              >
+                <section
+                  aria-labelledby="profile-preview-title"
+                  className="min-w-0 text-sm"
+                >
+                  <p className="break-words text-base font-semibold text-foreground">
+                    {fullName || "Votre nom"}
+                  </p>
+                  <p className="break-words text-muted-foreground">
+                    {jobTitle || "Votre fonction"}
+                  </p>
+                  {phone ? (
+                    <p className="mt-2 text-muted-foreground">{phone}</p>
+                  ) : null}
+                  {workEmail ? (
+                    <p className="break-all text-muted-foreground">{workEmail}</p>
+                  ) : null}
+                </section>
+              </Disclosure>
+
+              {error ? (
+                <Alert variant="danger" className="mt-6">
+                  {error}
+                </Alert>
+              ) : null}
+
+              {success ? (
+                <Alert variant="success" className="mt-6">
+                  Profil mis à jour.
+                </Alert>
+              ) : null}
+
+              <div className="mt-6 flex justify-end">
+                <Button
+                  type="submit"
+                  className="w-full sm:w-auto"
+                  loading={isSaving}
+                  leftIcon={<SaveIcon aria-hidden="true" />}
+                >
+                  Enregistrer
+                </Button>
+              </div>
+            </form>
+          </PageSection>
+          <PageSection title="Entreprise">
+            <ul className="divide-y divide-border-subtle">
+              {canManageMemberships && (
+                <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-4">
+                  <span className="text-sm font-medium">Logo et coordonnées</span>
+                  <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/dashboard/orders/templates?identite=1#identite">
+                    Modifier l’identité et le logo
+                  </Link>
+                </li>
+              )}
+              <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 not-first:pt-4">
+                <span className="text-sm font-medium">Conditions générales de vente</span>
+                <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/dashboard/profile/cgv">
+                  {canManageMemberships ? "Gérer les CGV" : "Consulter les CGV"}
+                </Link>
+              </li>
+            </ul>
           </PageSection>
           <GoogleDriveConnectionCard key={`${contextProfile?.id}:${contextProfile?.tenant_id}`} />
+        </div>
+        <div className="grid min-w-0 gap-6">
           <AiAccessCard />
           <DecisionsCapabilityCard />
         </div>
       </div>
+      </div>
+      <div className="mt-6">{children}</div>
       <div className="mt-6">
         <ClientMailTemplateSettings key={`${contextProfile?.id}:${contextProfile?.tenant_id}`} />
       </div>

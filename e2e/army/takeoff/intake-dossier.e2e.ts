@@ -376,7 +376,8 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   const layout = drawer.getByRole("row").filter({ hasText: "Implantation.pdf" });
   await expect(layout.getByRole("cell", "PDF", { exact: true })).toBeVisible();
   await expect(layout.getByRole("combobox")).toHaveCount(1);
-  await layout.getByRole("button", "Voir les échelles de Implantation.pdf", { exact: true }).click();
+  await layout.getByRole("button", "Actions pour Implantation.pdf", { exact: true }).click();
+  await screen.getByRole("menuitem", "Voir les échelles", { exact: true }).click();
   const controls = drawer.getByRole("region", "Échelles par zone", { exact: true });
   await expect(controls.getByText("2 échelles · 2 zones", { exact: true })).toBeVisible({ timeout: 30_000 });
   await drawer.getByRole("button", "Agrandir le document", { exact: true }).click();
@@ -503,7 +504,8 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
     ] }] } } });
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
   await drawer.getByRole("button", /^Tous\s*3$/).click();
-  await layout.getByRole("button", "Voir les échelles de Implantation.pdf", { exact: true }).click();
+  await layout.getByRole("button", "Actions pour Implantation.pdf", { exact: true }).click();
+  await screen.getByRole("menuitem", "Voir les échelles", { exact: true }).click();
   await expect(drawer.getByRole("button", "Zone 2 · 1:25", { exact: true })).toBeVisible();
   await expect(controls.getByText("Cadres enregistrés", { exact: true })).toBeVisible();
   for (const file of fixtures.slice(0, 2)) await drawer.getByRole("checkbox", `Sélectionner ${file.name}`, { exact: true }).click();

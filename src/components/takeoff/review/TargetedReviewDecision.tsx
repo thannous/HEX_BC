@@ -11,6 +11,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { OneLine } from "@/components/ui/one-line";
@@ -109,13 +110,13 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
   // The failed rules are shown below with their reason; the confidence lists the others (the doubts of its reading).
   const confidenceReasons = confidence.reasons.filter(reason => !line.rule_failures.some(failure => failure.reason === reason)
     && !item.rule_results?.some(failure => failure.code === "AREA_PRINTED_BASIS_TO_DECLARE" && failure.reason === reason));
-  const state = targetedLineState(line);
+  // The list knows a line by what is left to settle; once accepted, that is what it is here.
+  const state = item.is_verified ? { word: "Acceptée", sign: "validated" as const } : targetedLineState(line);
   const fieldLabel = equipped ? "Surface réellement équipée" : toEnter ? "Quantité à saisir" : "Quantité";
   const facts: DefinitionItem[] = [
     ...(line.arrival ? [{ term: "Catégorie", value: TARGETED_REVIEW_CATEGORY_LABELS[line.arrival.category], mono: false }] : []),
-    ...(item.source_file_name ? [{ term: "Plan", value: <OneLine className="max-w-40">{item.source_file_name}</OneLine> }] : []),
+    ...(item.source_file_name ? [{ term: "Plan", value: <OneLine>{item.source_file_name}</OneLine> }] : []),
     ...(item.source_page !== null ? [{ term: "Page", value: `p. ${item.source_page}` }] : []),
-    { term: "Unité", value: item.unit },
   ];
   return (
     <>
@@ -126,7 +127,6 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
             <span className="inline-flex items-center gap-1"><StateSign kind={state.sign} />{state.word}</span>
             <span aria-hidden="true">·</span>
             <span>Confiance {CONFIDENCE_WORDS[confidence.level]}</span>
-            {item.is_verified ? <Badge size="sm" variant="success">Acceptée</Badge> : null}
           </p>
           {confidenceReasons.length > 0 ? (
             <ul aria-label="Raisons du niveau de confiance" className="m-0 list-disc space-y-1 pl-4 text-sm text-foreground-secondary">
@@ -165,12 +165,12 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
           </div>
           <p id={`targeted-quantity-hint-${item.id}`} className="m-0 text-xs text-muted-foreground">
             {equipped
-              ? "Saisissez la surface réellement équipée, puis indiquez le document ou le calcul qui la justifie."
+              ? "Saisissez la surface équipée et le document ou le calcul qui la justifie."
               : toEnter
-                ? "Le plan ne montre pas cette quantité : saisissez-la ou confirmez celle-ci (Entrée), puis dites ce qui la fonde. Accepter (V) ne la règle pas."
+                ? "Quantité absente du plan : saisissez-la ou confirmez-la (Entrée), puis justifiez-la."
                 : item.rules_stale
-                  ? "Règles à recalculer : Entrée, même sans changer la quantité, relance le calcul."
-                  : "Saisie directe (un chiffre) ou Q, puis Entrée ; Échap annule. Les règles sont recalculées à l’enregistrement."}
+                  ? "Règles à recalculer : appuyez sur Entrée, même sans changement."
+                  : "Entrée enregistre, Échap annule."}
           </p>
         </div>
 
@@ -194,13 +194,12 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
                   </li>
                 ))}
               </ul>
-              <p className="m-0 text-muted-foreground">Vous pouvez poursuivre la revue et appliquer le métré au devis.</p>
             </div>
           ) : null}
           {line.arrival || hypothesis || alternative ? (
             <p className="m-0 text-sm text-foreground-secondary">{line.arrival?.reason ?? (item.exclusion_reason ? exclusionReasonText(item.exclusion_reason) : null)}</p>
           ) : line.tier === "uncertain" && !detailScaleWarnings?.length ? (
-            <p className="m-0 text-sm text-foreground-secondary">Confiance moyenne : contrôlez la ligne, puis acceptez-la (V) ou corrigez-la.</p>
+            <p className="m-0 text-sm text-foreground-secondary">Confiance moyenne : contrôlez, puis acceptez (V) ou corrigez.</p>
           ) : null}
           {otherReasons.map((reason) => (
             <p key={reason} className="m-0 text-sm text-foreground-secondary">{APPLY_GUARD_REASON_LABELS[reason]}</p>
@@ -211,13 +210,12 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
                 <li key={failure.rule}>
                   <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
                     <StateSign kind={failure.acceptable ? "proposed" : "blocking"} />
-                    <span className="font-medium text-foreground">{TAKEOFF_RULE_LABELS[failure.rule]}</span>
-                    {!fromMeasure && <code className="typo-data text-muted-foreground">{failure.code}</code>}
+                    <span className="font-medium text-foreground" title={fromMeasure ? undefined : failure.code}>{TAKEOFF_RULE_LABELS[failure.rule]}</span>
                   </p>
                   <p className="m-0 text-sm text-foreground-secondary">{failure.reason}</p>
                   <p className="m-0 text-xs text-muted-foreground">{alternative ? "Lecture non retenue au devis." : failure.acceptable
                     ? acceptanceReasonRule(failure) ? "Accepter (V) exige un motif." : "Accepter (V) lève cet échec."
-                    : failure.code === "DN_NETWORK_MATERIAL_BLOCKED" ? "Bloqué : V ne lève pas cet échec. Forçage administrateur uniquement."
+                    : failure.code === "DN_NETWORK_MATERIAL_BLOCKED" ? "Bloqué : seul un administrateur peut forcer."
                       : failure.code === "SCALE_DIMENSION_SCOPE_UNLOCATED" ? "Surface à situer sur le plan pour retenir la quantité."
                         : "À saisir : accepter (V) ne lève pas cet échec."}</p>
                 </li>
@@ -242,8 +240,8 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
               <span className="typo-data font-semibold text-foreground">{metres(coverage.uncovered_m)}</span>
             </p>
             <p className="m-0 text-sm text-foreground-secondary">
-              Cette ligne est sur le plan d’ensemble : à indice cohérent, le plan agrandi fait foi dans son périmètre. Retirez cette
-              longueur si le tronçon n’existe pas ; acceptez (V) la ligne s’il existe et manque au plan agrandi.
+              Ligne du plan d’ensemble : à indice cohérent, le plan agrandi fait foi dans son périmètre. Retirez cette longueur si
+              le tronçon n’existe pas ; sinon acceptez la ligne (V).
               {coverage.whole ? " Rien ne resterait de cette ligne : excluez-la si le tronçon n’existe pas." : ""}
             </p>
             {coverage.reduce_to !== null && coverage.reduction_target ? (
@@ -254,12 +252,11 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
           </section>
         ) : null}
 
-        {!fromMeasure && <details className={styles.rules}>
-          <summary className="cursor-pointer text-xs text-muted-foreground">Résultats des règles (JSON)</summary>
-          <pre className="typo-data mt-1 max-h-64 overflow-auto rounded-control border border-border-subtle bg-surface-subtle p-2 leading-snug">
+        {!fromMeasure && <Disclosure label="Données techniques" className={styles.rules} contentClassName="pt-2">
+          <pre className="typo-data max-h-64 overflow-auto rounded-control border border-border-subtle bg-surface-subtle p-2 leading-snug">
             {JSON.stringify({ rule_results: item.rule_results ?? [], rules_stale: item.rules_stale ?? false, rules_evaluated_at: item.rules_evaluated_at ?? null }, null, 2)}
           </pre>
-        </details>}
+        </Disclosure>}
       </div>
 
       {/* Pinned at the panel's foot under what scrolls: the decision stays in view of what it decides. */}
@@ -297,11 +294,11 @@ function DuplicateGuidance({ guidance, unit, alternative, disabled, jobId, onRed
       <h4 className={workspaceContent.sectionTitle}>Doublon entre zones</h4>
       {guidance.stale ? (
         <p role="status" className="m-0 text-sm text-warning">
-          Règles à recalculer : ce doublon a peut-être déjà été réglé (longueur retirée, ligne exclue). Rien n’est proposé avant le nouveau calcul.
+          Règles à recalculer : ce doublon est peut-être déjà réglé.
         </p>
       ) : null}
       {guidance.kind === "unregistered" ? (
-        <p className="m-0 text-sm text-foreground-secondary">Les plans du niveau ne se superposent pas : aucun tronçon commun n’a pu être mesuré. Acceptez la ligne (V) une fois vérifiée, ou excluez-la.</p>
+        <p className="m-0 text-sm text-foreground-secondary">Plans non superposables : tronçon commun non mesuré. Vérifiez, puis acceptez (V) ou excluez.</p>
       ) : (
         <p className="m-0 text-sm text-foreground-secondary">
           {guidance.kind === "candidate" ? "Longueur commune à comparer" : guidance.kind !== "pair" ? "Longueur dessinée par les autres lignes"
@@ -311,21 +308,19 @@ function DuplicateGuidance({ guidance, unit, alternative, disabled, jobId, onRed
       )}
       {guidance.kind !== "unregistered" && guidance.partners.some((partner) => partner.differs) ? (
         <p className="m-0 text-sm text-foreground-secondary">
-          Une autre page dessine ce tronçon au même endroit avec une autre lecture : même tronçon mal lu sur l’une des pages,
-          ou deux tuyaux distincts. {alternative ? "Comparez les tracés avant de retenir cette lecture."
+          Une autre page lit ce tronçon autrement : erreur de lecture, ou deux tuyaux distincts.{" "}
+          {alternative ? "Comparez les tracés avant de retenir cette lecture."
             : "Corrigez ou excluez la ligne mal lue ; si ce sont deux tuyaux, acceptez (V) une fois vérifié."}
         </p>
       ) : null}
       {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && !guidance.reduction_uncertain && guidance.partners.some((partner) => partner.plan === "enlarged") ? (
         <p className="m-0 text-sm text-foreground-secondary">
-          Cette ligne est sur le plan d’ensemble : le plan agrandi fait foi dans son périmètre. La longueur
-          commune se retire de cette ligne, pas de celle du plan agrandi.
+          Le plan agrandi fait foi : retirez ici la longueur commune.
         </p>
       ) : null}
       {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && guidance.partners.some((partner) => partner.plan === "overview") ? (
         <p className="m-0 text-sm text-foreground-secondary">
-          Cette ligne est sur le plan agrandi, qui fait foi dans son périmètre : la correction revient à la
-          ligne du plan d’ensemble.
+          Cette ligne du plan agrandi fait foi : corrigez celle du plan d’ensemble.
         </p>
       ) : null}
       {guidance.kind === "candidate" ? <p className="m-0 text-sm text-foreground-secondary">Lecture non retenue : comparez les plans avant d’inclure cette ligne dans le devis.</p> : null}
@@ -359,12 +354,12 @@ function DuplicateGuidance({ guidance, unit, alternative, disabled, jobId, onRed
         </ul>
       ) : null}
       {guidance.reduction_uncertain ? (
-        <p className="m-0 text-sm text-foreground-secondary">Vérifiez les quantités des lignes concernées : une réduction enregistrée peut déjà couvrir cette longueur.</p>
+        <p className="m-0 text-sm text-foreground-secondary">Vérifiez les lignes concernées : cette longueur est peut-être déjà retirée.</p>
       ) : guidance.kind === "group" ? (
         <p className="m-0 text-sm text-foreground-secondary">
-          Groupe de {guidance.group_size} lignes : une correction de quantité ne règle pas un groupe. Chaque ligne se tranche :
+          Groupe de {guidance.group_size} lignes : décidez ligne par ligne.
           {guidance.remove_line
-            ? " celle-ci est entièrement dessinée sur d’autres zones, retirez-la du métré."
+            ? " Celle-ci est entièrement dessinée sur d’autres zones : retirez-la du métré."
             : ` ${metres(guidance.own_m ?? 0)} de celle-ci ne sont dessinés sur aucune autre zone : ne l’excluez pas, acceptez-la (V) une fois vérifiée.`}
         </p>
       ) : null}

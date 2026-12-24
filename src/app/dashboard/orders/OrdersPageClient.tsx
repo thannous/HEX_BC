@@ -393,10 +393,14 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
         title="Bons de commande"
         actions={
           <>
-            <Link href="/dashboard/orders/new" className={buttonVariants({ variant: "primary", size: "md" })}>
-              <PlusIcon aria-hidden="true" />
-              Nouveau bon de commande
-            </Link>
+            <IconButton
+              variant="outline"
+              size="icon"
+              label={isValidating ? "Actualisation en cours" : "Actualiser les bons de commande"}
+              disabled={isValidating}
+              onClick={() => { void mutate(); void refreshLookups(); }}
+              icon={<RotateCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined} />}
+            />
             <ExportDropdown
               onExportExcel={() => void runExport("excel")}
               onExportCSV={() => void runExport("csv")}
@@ -406,14 +410,10 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
             <Link href="/dashboard/orders/templates" className={buttonVariants({ variant: "outline", size: "md" })}>
               Modèles
             </Link>
-            <IconButton
-              variant="outline"
-              size="icon"
-              label={isValidating ? "Actualisation en cours" : "Actualiser les bons de commande"}
-              disabled={isValidating}
-              onClick={() => { void mutate(); void refreshLookups(); }}
-              icon={<RotateCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined} />}
-            />
+            <Link href="/dashboard/orders/new" className={buttonVariants({ variant: "primary", size: "md" })}>
+              <PlusIcon aria-hidden="true" />
+              Nouveau bon de commande
+            </Link>
           </>
         }
       />

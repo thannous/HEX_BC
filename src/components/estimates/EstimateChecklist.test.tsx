@@ -154,12 +154,12 @@ describe("EstimateChecklist", () => {
   // A director approves requests without writing the quote: the way to the approvals stays, the settings do not open.
   it("keeps for a read-only role what only leads somewhere", () => {
     const writer = renderChecklist({ delivery: blocked(APPROVAL) });
-    expect(writer.delivery.getByRole("link", { name: "Ouvrir les approbations" })).toBeTruthy();
+    expect(writer.delivery.getByRole("link", { name: "Ouvrir la validation" })).toBeTruthy();
     expect(writer.delivery.getByRole("button", { name: "Revoir les prix" })).toBeTruthy();
     cleanup();
 
     const reader = renderChecklist({ delivery: blocked(APPROVAL), readOnly: true });
-    expect(reader.delivery.getByRole("link", { name: "Ouvrir les approbations" }).getAttribute("href"))
+    expect(reader.delivery.getByRole("link", { name: "Ouvrir la validation" }).getAttribute("href"))
       .toBe(`/dashboard/estimates/${VERSION_ID}#approval`);
     expect(reader.delivery.queryByRole("button")).toBeNull();
   });

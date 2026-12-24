@@ -16,7 +16,7 @@ import { readPreparationItemListAction } from "@/app/dashboard/affaires/_actions
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { TakeoffPreparationFields, type PreparationPageEntry } from "@/components/takeoff/TakeoffPreparationFields";
+import { DESTINATION_MISMATCH, TakeoffPreparationFields, type PreparationPageEntry } from "@/components/takeoff/TakeoffPreparationFields";
 import { useTakeoffPreparation } from "@/components/takeoff/useTakeoffPreparation";
 import { TakeoffPreparationProfiles } from "@/components/takeoff/TakeoffPreparationProfiles";
 import { TakeoffPreparationAssistance } from "@/components/takeoff/TakeoffPreparationAssistance";
@@ -206,7 +206,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   }[saveState];
   const readinessLabel = preparationConfirmed
     ? "Préparation confirmée. Les résultats resteront à vérifier."
-    : "Les sources seront vérifiées au lancement. Les résultats resteront à vérifier.";
+    : "Sources vérifiées au lancement.";
   const locked = disabled || confirming || renewing || triaging || Boolean(draft?.provenance && draft.provenance.plan_set_id !== planSetId);
   const hasDraft = draft !== null;
   const saveUnlessPagesRefused = useCallback(async () => {
@@ -483,7 +483,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     {index === 3 && destinationControls}
     {showOptions && index === 3 && draft.destination.kind === "estimate_review" && estimateVersionId && draft.destination.estimate_version_id !== estimateVersionId &&
       <div className="space-y-2 rounded-control border border-border bg-surface-subtle p-4">
-        <p className="text-sm text-muted-foreground">La destination de la préparation diffère de la version cible sélectionnée.</p>
+        <p className="text-sm text-muted-foreground">{DESTINATION_MISMATCH}</p>
         <Button type="button" variant="outline" size="sm" onClick={() => updateDraft({ ...draft, destination: { ...draft.destination, estimate_version_id: estimateVersionId, confirmed: false } })}>Utiliser la version cible sélectionnée</Button>
       </div>}
     <TakeoffPreparationFields showOptions={showOptions}

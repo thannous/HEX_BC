@@ -137,7 +137,7 @@ export function SelectedRowReviewAside({
     return (
       <aside className="dpgf-band-review">
         <div className="dpgf-review-card">
-          <p className="review-note">Sélectionnez une ligne pour afficher les preuves, hypothèses et décisions.</p>
+          <p className="review-note">Sélectionnez une ligne pour voir ses preuves et ses décisions.</p>
         </div>
       </aside>
     );
@@ -185,7 +185,7 @@ export function SelectedRowReviewAside({
             unit={selectedRow.quantity_unit ?? undefined}
             note={
               <>
-                Valeur supérieure retenue. Référence DPGF et métré conservés séparément. Vérification au-delà de 1 % d’écarts cumulés sur cette ligne.
+                Valeur supérieure retenue. À vérifier au-delà de 1 % d’écarts cumulés sur cette ligne.
                 {selectedRow.composition ? " La ligne somme les métrés qu’elle garde : l’écart se lit sur ce total." : ""}
                 {roundingNote ? ` ${roundingNote}` : ""}
               </>
@@ -208,7 +208,7 @@ export function SelectedRowReviewAside({
           <SubTitle>Rapprochement</SubTitle>
           <DefinitionList
             items={[
-              { term: "Matching", value: `${Math.round(selectedRow.matching_score * 100)} %` },
+              { term: "Correspondance", value: `${Math.round(selectedRow.matching_score * 100)} %` },
               // The journey reads the matching mode as written here (« Mode: manual »).
               { term: "Liens", value: `Mode: ${selectedRow.matched_by ?? "aucun"}`, mono: false },
               {
@@ -219,9 +219,9 @@ export function SelectedRowReviewAside({
               { term: "Confiance globale", value: formatConfidence(selectedRow.confidence_score), mono: false },
             ]}
           />
-          <p className="typo-meta mt-4">Items de métré reliés</p>
+          <p className="typo-meta mt-4">Lignes du métré reliées</p>
           {linkedItems.length === 0 ? (
-            <p className="review-note mt-1">Aucun item de métré relié</p>
+            <p className="review-note mt-1">Aucune ligne reliée</p>
           ) : (
             <ul className="mt-1 grid gap-1 text-sm">
               {linkedItems.map((item) => (
@@ -342,8 +342,7 @@ export function SelectedRowReviewAside({
 
         <div className="grid gap-4">
           <div>
-            <h4 className="review-subtitle">Traçabilité persistée</h4>
-            <p className="review-note">Provenance détaillée, historique et remplacements de preuves.</p>
+            <h4 className="review-subtitle">Traçabilité</h4>
             <div className="review-actions mt-2">
               <Button
                 type="button"
@@ -374,7 +373,7 @@ export function SelectedRowReviewAside({
           <div>
             <SubTitle>Arbitrage humain</SubTitle>
             <p className="review-note">
-              Contrôle recommandé avant application ; cet avertissement de quantité ne bloque pas la poursuite.
+              Contrôle recommandé ; l’envoi reste possible.
             </p>
             <Button type="button" size="sm" variant="outline" className="mt-2"
               disabled={draftNotice?.kind === "unlisted"} onClick={onOpenManualLinkModal}>
@@ -435,12 +434,9 @@ export function SelectedRowReviewAside({
             />
           </div>
 
-          <div className="grid gap-2">
-            <Button type="button" size="lg" variant="outline" className="justify-self-start" loading={decisionSaving} onClick={onDecisionSave}>
-              Enregistrer la décision
-            </Button>
-            <p className="review-note">Provenance visible, confiance explicite, aucune application silencieuse.</p>
-          </div>
+          <Button type="button" size="lg" variant="outline" className="justify-self-start" loading={decisionSaving} onClick={onDecisionSave}>
+            Enregistrer la décision
+          </Button>
         </div>
       </div>
     </aside>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { SourceReferenceWorkspace } from "@/components/estimates/source-reference/SourceReferenceWorkspace";
-import { readSourceReferenceDocuments } from "@/components/estimates/source-reference/source-reference-server";
+import { readReviewTrail, readSourceReferenceDocuments } from "@/components/estimates/source-reference/source-reference-server";
 import reading from "@/components/estimates/estimate-reading.module.css";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
@@ -31,15 +31,18 @@ export default async function SourceReferencePage({ params, searchParams }: Read
     if (error instanceof ApiError && [400, 403, 404].includes(error.status)) notFound();
     throw error;
   }
-  const documents = await readSourceReferenceDocuments(context, review, page)
-    .catch(() => ({ items: [], page, hasNext: false, state: "error" as const }));
+  const [documents, trail] = await Promise.all([
+    readSourceReferenceDocuments(context, review, page)
+      .catch(() => ({ items: [], page, hasNext: false, state: "error" as const })),
+    readReviewTrail(context, review),
+  ]);
   const scope = { actorId: context.userId, tenantId: context.tenantId, versionId: review.versionId };
   return (
     <div className={reading.page}>
       <PageHeader className={reading.header}
         breadcrumbs={[
           { label: "Affaires", href: "/dashboard/affaires" },
-          { label: "Devis", href: `/dashboard/estimates/${review.versionId}` },
+          ...trail,
         ]}
         title="Référence CCTP"
         actions={<Link href={`/dashboard/estimates/${review.versionId}/source-review/requirements`} prefetch={false} className={buttonVariants({ variant: "outline" })}>Exigences du CCTP</Link>} />

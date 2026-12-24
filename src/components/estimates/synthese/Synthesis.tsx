@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { ArrowUpRight, ClipboardCheck, Printer, RefreshCw, Sparkles } from "lucide-react";
 import { missingPricesLabel } from "@/components/affaires/missing-prices";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
@@ -79,6 +80,7 @@ function Controls({ versionId, projectId, checks, lines, review, currency, taxIs
   const points = (checks?.blocking.length ?? 0) + (taxIssues.length > 0 ? 1 : 0);
   const details = (flags: Flag[], untitled = false) => <EstimateGateDetails flags={flags} untitled={untitled} versionId={versionId}
     projectId={projectId} lines={lines} refresh={refresh} navigation={{
+      validationShown: true,
       onOpenSettings: section => router.push(base + "/edit?openSettings=" + section),
       onOpenVersionZero: () => router.push(base + "/edit?openVersionZero=1"),
     }}/>;
@@ -198,18 +200,19 @@ export function Synthesis(props: Props) {
         <Printer aria-hidden="true"/>Aperçu et impression<ArrowUpRight aria-hidden="true"/>
       </Link>}
     />
-    {summary && currency ? <div className={styles.top}>
-      <Breakdown data={summary} base={base} money={money} selected={selected} select={select}/>
-      <Workload data={summary} selected={selected} select={select}/>
-    </div> : <p role="alert" className={styles.card}>
+    {(!summary || !currency) && <Alert variant="danger">
       Impossible de rapprocher les coûts du total enregistré. Vérifiez les calculs et la devise dans l’éditeur.
-    </p>}
-    <div className={styles.bottom}>
+    </Alert>}
+    <div className={styles.checks}>
       <Controls {...props}/>
       <div className={styles.stack}>
         {summary && currency && <Finance data={summary} base={base} money={money} missingPrices={missingPrices}/>}
         {children}
       </div>
     </div>
+    {summary && currency && <div className={styles.shares} data-stacked={!summary.hours || undefined}>
+      <Breakdown data={summary} base={base} money={money} selected={selected} select={select}/>
+      <Workload data={summary} selected={selected} select={select}/>
+    </div>}
   </div>;
 }

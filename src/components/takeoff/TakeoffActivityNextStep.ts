@@ -5,7 +5,10 @@ import { describeTakeoffResume, viewerLaunchAction } from "@/lib/takeoff/operato
 import { describeTakeoffRequestActivityCoverage, reviewableTakeoffRequestUnits } from "@/lib/takeoff/request-activity";
 import type { TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { plural } from "@/lib/text/plural";
 import { describeTakeoffJobFailure, isTakeoffKeyStopMessage } from "@/lib/takeoff/visible-status";
+
+const READING_PLANS = "L’IA lit vos plans. Vous pouvez quitter cette page.";
 
 export type TakeoffNextStepAction =
   | { kind: "launch"; label: string }
@@ -61,20 +64,20 @@ export function resolveTakeoffNextStep({
     if (firstUsablePlanSetName) {
       return {
         title: "Préparer le premier métré",
-        description: `Le jeu « ${firstUsablePlanSetName} » contient des plans. Confirmez le périmètre et les conventions : l’IA analyse ensuite les plans et propose les quantités.`,
+        description: `Confirmez le périmètre : l’IA lit ensuite « ${firstUsablePlanSetName} » et propose les quantités.`,
         action: canLaunch ? { kind: "launch", label: "Préparer le métré" } : null,
       };
     }
     if (planSetCount > 0) {
       return {
         title: "Ajouter des PDF aux plans",
-        description: "Les jeux de plans existent, mais ils ne contiennent encore aucun fichier à analyser.",
+        description: "Vos jeux de plans sont vides.",
         action: { kind: "href", label: "Ajouter des plans", href: plansHref },
       };
     }
     return {
       title: "Ajouter les plans de l’affaire",
-      description: "Créez un jeu de plans, ajoutez vos fichiers PDF, puis préparez le premier métré.",
+      description: "Créez un jeu de plans et déposez-y vos PDF.",
       action: { kind: "href", label: "Ajouter un jeu de plans", href: plansHref },
     };
   }
@@ -84,7 +87,7 @@ export function resolveTakeoffNextStep({
   if (RUNNING.has(latestJob.statusRaw)) {
     return {
       title: "Analyse en cours",
-      description: "L’IA lit vos plans. Cette page se met à jour toute seule : vous pouvez la quitter et revenir plus tard.",
+      description: READING_PLANS,
       action: null,
     };
   }
@@ -94,7 +97,7 @@ export function resolveTakeoffNextStep({
     const versionId = context?.reviewVersionId ?? latestJob.estimateVersionId;
     return {
       title: "Vérifier le métré proposé",
-      description: `L’IA a proposé ${latestJob.itemCount} élément${latestJob.itemCount > 1 ? "s" : ""} pour ${source}. Contrôlez-les avant de les reporter au devis.`,
+      description: `${plural(latestJob.itemCount, "élément proposé", "éléments proposés")} pour ${source}, à contrôler avant le devis.`,
       action: {
         kind: "href",
         label: "Ouvrir la revue",
@@ -106,7 +109,7 @@ export function resolveTakeoffNextStep({
   if (latestJob.technicalStatusRaw === "applied") {
     return {
       title: "Métré reporté au devis",
-      description: "Les quantités de la dernière analyse sont dans le devis. Préparez un nouveau métré quand de nouveaux plans arrivent.",
+      description: "Les quantités de la dernière analyse sont dans le devis.",
       action: launchAgain,
     };
   }
@@ -131,7 +134,7 @@ export function resolveTakeoffNextStep({
 
   return {
     title: "Rien à traiter pour l’instant",
-    description: "Aucune analyse n’attend votre revue. Préparez un nouveau métré quand de nouveaux plans arrivent.",
+    description: "Aucune analyse n’attend votre revue.",
     action: launchAgain,
   };
 }
@@ -173,7 +176,7 @@ export function resolveTakeoffRequestStep({
     case "evaluating":
       return {
         title: "Métré en préparation",
-        description: "Le Mac autorisé vérifie le dossier avant de lire les plans. Cette page se met à jour toute seule.",
+        description: "Le Mac autorisé vérifie le dossier avant la lecture des plans.",
         action: null,
       };
     case "not_eligible":
@@ -187,17 +190,17 @@ export function resolveTakeoffRequestStep({
       if (grouped) {
         return review
           ? { title: "Vérifier le métré proposé", description: `${lead}Contrôlez-le avant de le reporter au devis.`, action: review }
-          : { title: "Analyse en cours", description: "L’IA lit vos plans. Cette page se met à jour toute seule : vous pouvez la quitter et revenir plus tard.", action: null };
+          : { title: "Analyse en cours", description: READING_PLANS, action: null };
       }
-      if (review) return { title: "Premiers plans prêts à revoir", description: `${lead}Les autres plans sont encore lus : cette page se met à jour toute seule.`, action: review };
-      return { title: "Analyse en cours", description: `${lead}L’IA lit vos plans un par un. Cette page se met à jour toute seule : vous pouvez la quitter et revenir plus tard.`, action: null };
+      if (review) return { title: "Premiers plans prêts à revoir", description: `${lead}Les autres plans sont encore en lecture.`, action: review };
+      return { title: "Analyse en cours", description: `${lead}L’IA lit vos plans un par un. Vous pouvez quitter cette page.`, action: null };
     case "closed": {
       if (review) return { title: "Vérifier le métré proposé", description: `${lead}Contrôlez chaque plan avant de le reporter au devis.`, action: review };
       if (readable.length > 0) {
         // Only what this member can establish: the plans they review are sent; the others are out of their reach.
         return readable.length === (request.units?.coverage.succeeded ?? 0)
-          ? { title: "Métré reporté au devis", description: "Les plans lus sont dans le devis. Préparez un nouveau métré quand de nouveaux plans arrivent.", action: launchAgain }
-          : { title: "Plans lus", description: `${lead}Les plans que vous pouvez revoir sont reportés au devis ; les autres ne sont pas accessibles avec votre profil.`, action: launchAgain };
+          ? { title: "Métré reporté au devis", description: "Les plans lus sont dans le devis.", action: launchAgain }
+          : { title: "Plans lus", description: `${lead}Les plans que vous pouvez revoir sont au devis ; les autres ne sont pas accessibles avec votre profil.`, action: launchAgain };
       }
       // Read plans whose analyses this member does not read: said as such, never as plans that could not be read.
       if ((request.units?.coverage.succeeded ?? 0) > 0) {

@@ -60,7 +60,7 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
       : "min-w-0 max-w-md space-y-1 text-xs"}>
     {showActions && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       {visibleStatus && <p className="font-medium">{visibleStatus}</p>}
-      {showLaunch && <IntakeAiControls projectId={workspace.projectId} briefOnly={phase === "brief"}
+      {showLaunch && <IntakeAiControls projectId={workspace.projectId} briefOnly={phase === "brief"} quiet={placement !== "panel"}
         disabled={disabled || pending} submitLabel={submitLabel} onSubmit={launch} />}
       {openBrief && <Button type="button" variant="outline" className="text-xs" disabled={disabled || pending} onClick={openBrief}>
         Voir le brief <ChevronRight aria-hidden="true" />

@@ -6,7 +6,8 @@ import Link from "next/link";
 import { XIcon } from "lucide-react";
 
 import { useConfirm } from "@/components/feedback/confirm-provider";
-import { templateUndoSummary } from "@/components/products/costing-workbook/undo-summary";
+import { TEMPLATE_UNDO_WARNING, templateUndoSummary } from "@/components/products/costing-workbook/undo-summary";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { undoCatalogueImport } from "@/lib/catalogue/import-review-client";
@@ -57,7 +58,7 @@ export function TemplateImportBanner({ latest, onUndone, onUndoFailed }: Readonl
   async function undo() {
     const confirmed = await confirm({
       title: "Annuler cet import de produits et tarifs ?",
-      description: "Les articles, références fournisseur et tarifs créés par cet import sont supprimés, et les articles qu’il a mis à jour retrouvent leurs valeurs précédentes. Si un article a été modifié ou utilisé depuis, rien n’est annulé et ces articles vous sont indiqués.",
+      description: TEMPLATE_UNDO_WARNING,
       confirmLabel: "Annuler l’import",
       cancelLabel: "Garder l’import",
       tone: "danger",
@@ -73,45 +74,45 @@ export function TemplateImportBanner({ latest, onUndone, onUndoFailed }: Readonl
     }
   }
 
-  const linkClass = "font-medium text-primary underline-offset-4 hover:underline";
+  const linkClass = "inline-flex items-center font-medium text-primary underline-offset-4 hover:underline pointer-coarse:min-h-11";
   return (
-    <section
-      aria-label="Dernier import"
-      className="flex items-start gap-2 rounded-control border border-info-border bg-info-subtle px-4 py-2 text-sm text-info"
-    >
-      <p className="min-w-0 flex-1 leading-relaxed">
-        <span className="font-semibold">
-          {`${count(latest.imported)} ${latest.imported === 1 ? "article importé" : "articles importés"}`}
-        </span>
-        {latest.source_name ? <span className="wrap-anywhere text-muted-foreground">{` (${latest.source_name})`}</span> : null}
-        {" · "}
-        <Link className={linkClass} href={importedArticlesHref(latest.id)}>voir ces articles</Link>
-        {latest.without_price > 0 ? (
-          <>
-            {" · "}
+    <section aria-label="Dernier import">
+      <Alert
+        variant="info"
+        hideIcon
+        role="none"
+        action={(
+          <IconButton
+            label="Masquer"
+            icon={<XIcon aria-hidden="true" />}
+            onClick={() => {
+              writeDismissed(latest.id);
+              setDismissed(latest.id);
+            }}
+          />
+        )}
+      >
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="min-w-0 wrap-anywhere">
+            <span className="font-semibold">
+              {`${count(latest.imported)} ${latest.imported === 1 ? "article importé" : "articles importés"}`}
+            </span>
+            {latest.source_name ? <span className="text-muted-foreground">{` (${latest.source_name})`}</span> : null}
+          </span>
+          <Link className={linkClass} href={importedArticlesHref(latest.id)}>Voir ces articles</Link>
+          {latest.without_price > 0 ? (
             <Link className={linkClass} href={importedArticlesHref(latest.id, { reference_price: "missing" })}>
-              {`compléter les ${count(latest.without_price)} sans prix`}
+              {`Compléter les ${count(latest.without_price)} sans prix`}
             </Link>
-          </>
-        ) : null}
-        {latest.can_undo ? (
-          <>
-            {" · "}
-            <Button variant="link" size="sm" className="h-auto p-0 align-baseline text-danger" loading={undoing}
+          ) : null}
+          {latest.can_undo ? (
+            <Button variant="link" size="sm" className="h-auto p-0 pointer-coarse:min-h-11" loading={undoing}
               onClick={() => void undo()}>
-              annuler cet import
+              Annuler l’import
             </Button>
-          </>
-        ) : null}
-      </p>
-      <IconButton
-        label="Masquer"
-        icon={<XIcon aria-hidden="true" />}
-        onClick={() => {
-          writeDismissed(latest.id);
-          setDismissed(latest.id);
-        }}
-      />
+          ) : null}
+        </p>
+      </Alert>
     </section>
   );
 }

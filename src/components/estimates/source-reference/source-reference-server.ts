@@ -4,6 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { PRELIMINARY_LABEL, preliminaryOffer } from "@/lib/estimates/preliminary";
+import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import type { SourceReferenceReview } from "@/lib/estimates/source-reference-contracts";
 import type { SourceReferenceDocuments } from "./source-reference-state";
 
@@ -30,6 +32,26 @@ type IntakeReadDatabase = {
     Functions: Record<string, never>;
   };
 };
+
+/** The two steps that lead to a review: its affaire, then its version, as the reader's own rights show them. */
+export async function readReviewTrail(
+  context: AuthenticatedTenantContext,
+  { versionId, projectId }: Readonly<{ versionId: string; projectId: string }>
+) {
+  const version = await context.supabase.from("estimate_versions")
+    .select("version_number, exclusions, estimate_projects ( name )")
+    .eq("id", versionId).eq("tenant_id", context.tenantId).maybeSingle();
+  const name = resolveEmbeddedOne(version.data?.estimate_projects ?? null)?.name;
+  return [
+    ...(name ? [{ label: name, href: `/dashboard/affaires/${projectId}` }] : []),
+    {
+      label: version.data
+        ? `${preliminaryOffer(version.data.exclusions).preliminary ? PRELIMINARY_LABEL : "Devis"} V${version.data.version_number}`
+        : "Devis",
+      href: `/dashboard/estimates/${versionId}`,
+    },
+  ];
+}
 
 export async function readSourceReferenceDocuments(
   context: AuthenticatedTenantContext,

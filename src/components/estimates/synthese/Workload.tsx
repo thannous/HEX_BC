@@ -36,6 +36,12 @@ export function Workload({ data, selected, select }: {
     const divisor = divisors[index];
     return day && divisor ? number(hours / day / divisor / count, precision) : "—";
   }
+  if (!data.hours) return <section className={styles.card}>
+    <div className={styles.row}>
+      <h2>Charge de travail</h2>
+      <p className="text-muted-foreground">Aucune heure de main-d’œuvre renseignée.</p>
+    </div>
+  </section>;
   return <section className={styles.card}>
     <div className={styles.row}>
       <h2>Charge de travail</h2>

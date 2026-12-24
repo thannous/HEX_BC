@@ -186,7 +186,7 @@ function ReviewBody({ projectId, versionId, token, lines, close, focus, settings
         <Button type="button" size="sm" variant="outline" onClick={settings}>Ouvrir les précisions</Button>
       </div>}
       {["detail","reseaux","repetitions"].includes(theme) && <Link className="flex items-center gap-2 underline" href={"/dashboard/affaires/" + projectId + "/takeoff"}><MapPinned size={16}/>Ouvrir les métrés</Link>}
-      {!cards.length && <p>Rien à signaler dans ce périmètre.</p>}
+      {!cards.length && <p>Aucun élément dans ce périmètre. Vérifiez les sources disponibles.</p>}
       {cards.map((card, i) => {
         const href = linkFor(card);
         const supplier = card.fournisseur;

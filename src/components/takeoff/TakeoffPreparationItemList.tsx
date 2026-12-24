@@ -45,7 +45,7 @@ export function TakeoffPreparationItemList({ projectId, state, planSetId, select
       <label className="takeoff-prep-choice">
         <input type="radio" name={id} checked={automatic} onChange={() => onChoose(true)} />
         <span><span className="font-medium">Métré automatique</span>
-          <span className="takeoff-prep-choice-help block">L’IA identifie et mesure les ouvrages sans liste préalable. Une seconde lecture contrôle les écarts, oublis et doublons. Vous validez les quantités avant l’envoi au devis.</span>
+          <span className="takeoff-prep-choice-help block">L’IA cherche et mesure les ouvrages, puis une seconde lecture contrôle les écarts.</span>
         </span>
       </label>
       <label className="takeoff-prep-choice">
@@ -67,7 +67,7 @@ export function TakeoffPreparationItemList({ projectId, state, planSetId, select
         <div className="takeoff-prep-way-text">
           <span className="font-medium">Proposée depuis les plans</span>
           <span className="takeoff-prep-choice-help">{state.canProposeFromPlans
-            ? "Lecture préalable facultative. Vous vérifiez les postes proposés avant de lancer le métré." : plansUnavailable}</span>
+            ? "Facultatif. Vous vérifiez les postes proposés avant le lancement." : plansUnavailable}</span>
         </div>
         {state.canProposeFromPlans && <Button type="button" variant="outline" size="sm" className="pointer-coarse:h-11"
           aria-expanded={proposing} aria-controls={`${id}-propose`} onClick={() => setProposing((open) => !open)}>
@@ -93,8 +93,8 @@ export function TakeoffPreparationItemList({ projectId, state, planSetId, select
     <p className="takeoff-prep-sign-line">
       <StateSign kind={state.ready ? "validated" : "blocking"} />
       <span>{current ? <>Liste retenue : {current.origin} · {plural(current.itemCount, "poste", "postes")} · {" "}
-        <Link href={listHref} className="text-primary underline underline-offset-2">Voir la liste</Link></> : "Choisissez les ouvrages à rechercher en appliquant un gabarit ou en validant une liste de postes."}
-        {current && !state.ready && <span className="block text-warning">Cette liste ne couvre pas le périmètre actuel. Vérifiez les plans et validez une liste adaptée.</span>}</span>
+        <Link href={listHref} className="text-primary underline underline-offset-2">Voir la liste</Link></> : "Appliquez un gabarit ou validez une liste de postes."}
+        {current && !state.ready && <span className="block text-warning">Cette liste ne couvre pas tout le périmètre. Validez une liste adaptée.</span>}</span>
     </p>
     </>}
   </div>;

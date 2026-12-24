@@ -123,3 +123,12 @@ it("compte les points bloquants, pas les lignes, et ne donne ni déboursé ni ma
   expect(screen.getByText("3 prix d’achat manquants")).toBeVisible();
   expect(amount("Main-d’œuvre")).toHaveTextContent("13 600,00 €");
 });
+
+it("dit qu’aucune heure n’est renseignée au lieu d’une charge nulle, et ouvre la répartition sur les achats", () => {
+  show({ summary: { roles: [], net: 100000, lineTotal: 100000, missingRate: false, grossLines: false, lots: 1, hours: 0, labor: 0,
+    supplies: 100000, lines: [{ id: "a", title: "Ouvrage", lot: "Lot test", lotId: "lot", type: "Tube", supplies: 100000, net: 100000, hours: 0 }] } });
+  expect(screen.getByText("Aucune heure de main-d’œuvre renseignée.")).toBeVisible();
+  expect(screen.queryByLabelText("Durée estimée")).toBeNull();
+  expect(screen.getByRole("tab", { name: "Achats par lot", selected: true })).toBeVisible();
+  expect(screen.getByText("Lot test")).toBeVisible();
+});

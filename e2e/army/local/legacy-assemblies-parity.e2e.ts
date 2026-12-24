@@ -166,7 +166,7 @@ armyTest("LEGASM01 a real library creation survives search and inserts its exact
     expect(receipt.data.items.map(item => item.id).sort()).toEqual(inserted.items.map(item => item.id).sort());
     await expect(screen.getByTestId("estimate-section-title-input")).toHaveValue(name);
     await expect(screen.getByTestId("estimate-line-title-input")).toHaveCount(0);
-    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
+    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Enregistré)$/);
     await browser.reload();
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     const reloaded = await readEstimate(browser, ids.versionId);

@@ -628,8 +628,8 @@ export function EstimateSettingsPanel({
                 />
                 {settings.discount_amount_cents == null && (settings.discount_bp ?? 0) > 0 && (
                   <p className="text-sm text-muted-foreground">
-                    Remise historique de {formatPercent((settings.discount_bp ?? 0) / 100, 2)} . Une nouvelle
-                    saisie la fixe en montant.
+                    Remise historique de {formatPercent((settings.discount_bp ?? 0) / 100, 2)} : elle suit
+                    le montant du devis. Une nouvelle saisie la fixe en montant.
                   </p>
                 )}
               </div>

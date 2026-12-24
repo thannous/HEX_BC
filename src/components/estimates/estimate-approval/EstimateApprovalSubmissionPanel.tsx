@@ -193,7 +193,7 @@ export function EstimateApprovalSubmissionPanel({
       <section className={`space-y-2 ${APPROVAL_SECTION_CLASS}`}>
         {alerts}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="primary" disabled={isPending}
+          <Button type="button" size="sm" variant="outline" disabled={isPending}
             aria-describedby={directHintId} onClick={onApproveDirectly}>
             {isPending ? "Validation en cours…" : "Valider directement"}
           </Button>

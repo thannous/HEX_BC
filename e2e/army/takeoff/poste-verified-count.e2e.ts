@@ -32,7 +32,7 @@ describe("Quantité vérifiée d’un poste sur un plan", () => {
       const detail = ui.locator('[data-testid="poste-detail"]');
       await expect(detail.getByTestId("reperes-calque")).toHaveAttribute("data-drawn", "1");
       await expect(detail.getByRole("button", "Conserver la mesure (2 u)", { exact: true })).toBeVisible();
-      await expect(detail.getByTestId("reperes-decompte")).toContainText("Le comptage vérifié peut être retenu pour le devis");
+      await expect(detail.getByTestId("reperes-decompte")).toContainText("Comptage vérifié : repris au devis");
       await detail.getByRole("button", "Retenir le comptage vérifié (1 u)", { exact: true }).click();
       await expect(detail).toContainText("Comptage vérifié retenu");
       const choice = await app.screenshot("poste-comptage-accepte");

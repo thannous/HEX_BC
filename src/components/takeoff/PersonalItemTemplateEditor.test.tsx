@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AssistantDockContext, type RegisteredItemTemplatePage } from "@/components/assistant/dock-context";
@@ -110,10 +111,11 @@ describe("items an agent prepares in the member's own template", () => {
       source: { kind: "company", template_key: "plomberie", template_revision: 1 }, expectedListRevision: 0 })).toBe(false);
     expect(screen.queryByDisplayValue("Tube PVC 100")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Supprimer mon gabarit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Autres actions du gabarit" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Supprimer mon gabarit" }));
     act(() => { registered().run(request); });
     expect(screen.queryByDisplayValue("Tube PVC 100")).toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent("La suppression du gabarit attend votre décision : rien n’a été ajouté.");
+    expect(screen.getByRole("status", { hidden: true })).toHaveTextContent("La suppression du gabarit attend votre décision : rien n’a été ajouté.");
 
     fireEvent.click(screen.getByRole("button", { name: "Conserver le gabarit" }));
     act(() => { registered().run(request); });

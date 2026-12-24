@@ -399,7 +399,7 @@ armyTest("V3P01 a v3 born behind the tenant policy persists the oracle, its sett
   expect(release.status).toBe(200);
   await app.open(`/dashboard/estimates/${oracleId}/edit`);
   await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible({ timeout: 60_000 });
-  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/, { timeout: 30_000 });
+  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/, { timeout: 30_000 });
   const editorBanner = await browser.evaluate((banner) => (document.body.textContent ?? "").includes(banner), BANNER);
   const afterEditor = await readEstimate(browser, oracleId);
   await recordEvidence(army, "v3p-editor-open", { versionId: oracleId, editorBanner, expected: stamp(s1), actual: stamp(afterEditor) });

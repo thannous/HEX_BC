@@ -1,6 +1,7 @@
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { sum } from "@/lib/finance/metrics";
-import { cn } from "@/lib/utils";
+import { formatDay } from "@/lib/format/fr";
 import {
   date,
   eur,
@@ -27,7 +28,26 @@ function Tracking({ numbers, id }: { numbers: View["numbers"]; id: string }) {
     </span>
   );
 }
-export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
+
+const releaseTones = { watch: "warning", blocked: "danger", confirmed: "info", released: "success" } as const;
+
+/** An issued invoice reads by what its client owes: paid, late, or simply issued. */
+function InvoiceState({ invoice: i }: { invoice: View["metrics"]["invoices"][number] }) {
+  if (i.state !== "draft" && !i.outstanding)
+    return (
+      <Badge size="sm" variant="success">
+        Soldée
+      </Badge>
+    );
+  const late = i.overdue && i.state === "issued";
+  return (
+    <Badge size="sm" variant={late || i.state === "dispute" ? "danger" : i.state === "issued" ? "info" : "neutral"}>
+      {late ? "En retard" : stateNames[i.state]}
+    </Badge>
+  );
+}
+
+export function Invoices({ metrics: m, plan, edit, numbers }: View) {
   const credited = sum(m.credits, (c) => c.value);
   const source = "Situations, factures et avoirs saisis dans Finance au " + date(plan.company.day, true) + ".";
   const invoice = (id: string) => edit({ kind: "invoices", item: plan.invoices.find((i) => i.id === id) });
@@ -103,11 +123,8 @@ export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
         }
       >
         <p className={muted}>
-          {numbering
-            ? "Les numéros de suivi SIT, FAC et AVO complètent les références d’origine."
-            : "Les références d’origine sont conservées."}{" "}
-          Finance n’émet aucun document. Seules les factures émises, hors litige, avec une date d’encaissement
-          future alimentent la prévision.
+          Finance n’émet aucun document. La prévision retient les factures émises, hors litige, avec un
+          encaissement à venir.
         </p>
         {m.invoices.length > 0 && (
           <Table
@@ -115,10 +132,11 @@ export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
             headers={[
               "Affaire et référence",
               "État",
-              "HT",
-              "Net à payer",
-              "Solde",
-              "Échéance",
+              { label: "HT", figure: true },
+              { label: "Net à payer", figure: true },
+              { label: "Solde", figure: true },
+              // Clear of the balance, which ends where the date starts.
+              { label: "Échéance", className: "ps-6" },
               "Prévu le",
               "Avoirs",
             ]}
@@ -131,18 +149,15 @@ export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
                   </Button>
                   <Tracking numbers={numbers} id={i.id} />
                 </th>
-                <td className={cn(i.overdue && i.outstanding > 0 && "text-danger")}>
-                  {i.state !== "draft" && !i.outstanding
-                    ? "Soldée"
-                    : i.overdue && i.state === "issued"
-                      ? "En retard"
-                      : stateNames[i.state]}
-                </td>
-                <td>{eur(i.ht)}</td>
                 <td>
+                  <InvoiceState invoice={i} />
+                </td>
+                <td data-figure>{eur(i.ht)}</td>
+                <td data-figure>
                   <span className="inline-flex items-center gap-1">
                     {eur(i.net)}
                     <Explain
+                      size="sm"
                       title={"Net à payer · " + i.reference}
                       meaning="Montant initial dû par le client avant déduction des règlements et des avoirs."
                       formula="HT + TVA − retenue sur le TTC. Chaque montant est arrondi au centime."
@@ -170,9 +185,9 @@ export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
                     />
                   </span>
                 </td>
-                <td>{i.state === "draft" ? "—" : eur(i.outstanding)}</td>
-                <td>{date(i.due, true)}</td>
-                <td>{m.expected.some((e) => e.id === i.id) ? date(i.expected, true) : "—"}</td>
+                <td data-figure>{i.state === "draft" ? "—" : eur(i.outstanding)}</td>
+                <td className="typo-data ps-6">{formatDay(i.due)}</td>
+                <td className="typo-data">{m.expected.some((e) => e.id === i.id) ? formatDay(i.expected) : "—"}</td>
                 <td>
                   {i.state === "draft" ? (
                     "—"
@@ -262,11 +277,11 @@ export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
         }
       >
         <p className={muted}>
-          Les retenues liées à une facture se modifient sur celle-ci. Ajoutez ici les autres garanties. Vérifiez
-          les réserves et la date de libération au contrat.
+          Une retenue liée à une facture se modifie sur la facture. Vérifiez au contrat les réserves et la date de
+          libération.
         </p>
         {m.guarantees.length > 0 && (
-          <Table title="Garanties" headers={["Affaire", "Nature", "Montant", "Libération", "Date", "Origine"]}>
+          <Table title="Garanties" headers={["Affaire", "Nature", { label: "Montant", figure: true }, { label: "Libération", className: "ps-6" }, "Date", "Origine"]}>
             {m.guarantees.map((g) => {
               const i = plan.invoices.find((row) => row.id === g.id);
               return (
@@ -280,9 +295,13 @@ export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
                     </Button>
                   </th>
                   <td>{g.kind === "retention" ? "Retenue" : "Caution"}</td>
-                  <td>{eur(g.value)}</td>
-                  <td className={cn(g.release === "blocked" && "text-danger")}>{releaseNames[g.release]}</td>
-                  <td>{date(g.releaseDay, true)}</td>
+                  <td data-figure>{eur(g.value)}</td>
+                  <td className="ps-6">
+                    <Badge size="sm" variant={releaseTones[g.release]}>
+                      {releaseNames[g.release]}
+                    </Badge>
+                  </td>
+                  <td className="typo-data">{formatDay(g.releaseDay)}</td>
                   <td>
                     {i ? "Facture" : "Saisie"}
                     <Tracking numbers={numbers} id={g.id} />

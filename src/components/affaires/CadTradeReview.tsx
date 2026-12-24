@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
 import { DoorScheduleReview } from "@/components/takeoff/review/DoorScheduleReview";
 import { downloadBlob } from "@/lib/browser-download";
@@ -39,8 +40,7 @@ export function CadTradeReview({
   const openings = useMemo(() => doors ? drawingDoorOpenings(drawing, shown) : [], [doors, drawing, shown]);
   return (
     <>
-      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary>Contrôler les murs et les cloisons</summary>
+      <Disclosure label="Contrôler les murs et les cloisons" open={open} onOpenChange={setOpen}>
         {!metres ? (
           <p>Précisez l’unité du dessin.</p>
         ) : (
@@ -116,9 +116,8 @@ export function CadTradeReview({
             </>
           )
         )}
-      </details>
-      <details onToggle={(e) => setDoors(e.currentTarget.open)}>
-        <summary>Portes et quincaillerie</summary>
+      </Disclosure>
+      <Disclosure label="Portes et quincaillerie" open={doors} onOpenChange={setDoors}>
         {doors && (
           <DoorScheduleReview
             key={openings.map((o) => o.source).join(",")}
@@ -127,7 +126,7 @@ export function CadTradeReview({
             source={name}
           />
         )}
-      </details>
+      </Disclosure>
     </>
   );
 }

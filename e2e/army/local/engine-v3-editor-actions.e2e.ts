@@ -507,7 +507,7 @@ armyTest("V3E07 a labour rate changed in the v3 editor recomputes and stores the
     const dialog = await openSettings(ui, draft.versionId);
 
     // F26-23 : le rôle enregistré, l'éditeur fait recalculer et stocker les lignes et les totaux (D12) ; sinon la fiche,
-    // l'impression, la liste des affaires et les approbations gardent l'ancien HT sous un état « Sauvegardé ».
+    // l'impression, la liste des affaires et les approbations gardent l'ancien HT sous un état « Enregistré ».
     await fillCell(ui, "Taux horaire du rôle Tuyauteur (EUR)", "50");
     const roleRate = async () => {
       const details = await apiRequest<Envelope<{ labor_roles: Array<{ id: string; hourly_rate_cents: number }> }>>(
@@ -624,7 +624,7 @@ armyTest("V3E08 the cost, margin and markup columns of a v3 line read the engine
     await waitForAutoSave(ui, draft.versionId, (snapshot) =>
       Number(snapshot.items.find(item => item.id === lineQ.id)?.h_mo_per_unit) === 2 && sameTotals(snapshot, [22054, 4411, 26465]), army);
     await expect.poll(async () => normalized(await screen.getByTestId("estimate-page-toolbar-autosave-status").textContent()), { timeout: 30_000 })
-      .toMatch(/^(Sauvegardé|À jour)$/);
+      .toMatch(/^(Enregistré|À jour)$/);
     const afterSave = await missingLaborTime();
     await browser.reload();
     await expect(grid(ui)).toBeVisible({ timeout: 60_000 });
@@ -813,7 +813,7 @@ armyTest("V3E11 a 0 % discount saves without a pending state, a stored rounding 
     await clickSaveSettings(ui);
     await expect.poll(settingsOf, { timeout: 30_000 }).toEqual({ discountBp: 0, discountAmountCents: null, rounding: ["none", 1], totals: initial });
     await closeSavedSettings(ui);
-    const settled = await becomes(async () => /^(Sauvegardé|À jour)$/.test(normalized(await status().textContent())));
+    const settled = await becomes(async () => /^(Enregistré|À jour)$/.test(normalized(await status().textContent())));
     await recordEvidence(army, "v3e11-zero-discount", { versionId: draft.versionId, settled, status: normalized(await status().textContent()) });
     expect.soft(settled, "a saved 0 % discount leaves nothing pending").toBe(true);
 
@@ -1167,7 +1167,7 @@ armyTest("V3E14 a v3 settings save that applies its VAT rate to every line close
     await expect(settingsDialog(ui).getByRole("button", "Enregistrer le paramétrage", { exact: true })).toBeEnabled({ timeout: 30_000 });
     await screen.getByTestId("estimate-editor-drawer-close-button").tap();
     await expect(settingsDialog(ui)).toBeHidden({ timeout: 30_000 });
-    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/, { timeout: 30_000 });
+    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/, { timeout: 30_000 });
 
     // Both undos hold A and B as they were at 20 %. Still offered here, each one is run, so that the step fails on the
     // VAT rate it writes back: the evidence of the stale undo.
@@ -1710,7 +1710,7 @@ armyTest("V3E18 restoring a conflicting local draft on a v3 writes its v3 inputs
     await restore.tap();
     // Les lignes restaurées restent en attente : Ctrl+S les enregistre (l'enregistrement automatique attend 60 s).
     await expect(restore).toBeHidden({ timeout: 30_000 });
-    // Revue 2.6b (A14) : aucun réglage historique n'est repris ; sinon l'état passerait à « Non sauvegardé » et Ctrl+S
+    // Revue 2.6b (A14) : aucun réglage historique n'est repris ; sinon l'état passerait à « Non enregistré » et Ctrl+S
     // enregistrerait ce paramétrage (marge × 1,25) au lieu des lignes.
     const textOf = (testId: string) => browser.evaluate((id) =>
       document.querySelector(`[data-testid="${id}"]`)?.textContent?.replace(/\s+/g, " ").trim() ?? null, testId);
@@ -2400,7 +2400,7 @@ armyTest("V3E22 a queued line save cannot clear an undo recovery when its acknow
       await expect(redo).toBeEnabled();
       await expect(quantity).toBeEnabled();
       await expect(quantity).toHaveValue("2");
-      await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
+      await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Enregistré)$/);
       const expectedSiblingIds = before.items.filter(item => item.parent_id === lineB.parent_id)
         .sort((left, right) => left.position - right.position).map(item => item.id === lineB.id ? restoredId : item.id);
       expect(reorderRequests).toEqual([

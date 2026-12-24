@@ -417,6 +417,7 @@ describe("TakeoffPreparationPanel", () => {
     expect(await screen.findByText(/Profil enregistré/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Mes documents/ }));
     await user.click(screen.getByRole("button", { name: /Ce que je veux mesurer/ }));
+    await user.click(screen.getByRole("button", { name: "Réutiliser un profil métier" }));
     expect(screen.getByRole("option", { name: "Plomberie R+1 · version 1" })).toBeInTheDocument();
     expect(actions.profiles).toHaveBeenCalledTimes(1);
   });
@@ -767,7 +768,7 @@ await waitFor(() => expect(actions.triage).toHaveBeenCalledWith(expect.objectCon
     await user.click(await screen.findByRole("button", { name: "Enregistrer maintenant" }));
     expect(actions.save).not.toHaveBeenCalled();
     expect(stored.destination.estimate_version_id).toBe(VERSION_ID);
-    expect(screen.getByText("La destination de la préparation diffère de la version cible sélectionnée.")).toBeInTheDocument();
+    expect(screen.getByText("La destination ne correspond pas à la version de devis choisie.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirmer et lancer le métré" }));
     await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(5, 1));
     expect(actions.confirm).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 5, combineIdenticalPlans: true });

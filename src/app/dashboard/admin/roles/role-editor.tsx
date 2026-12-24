@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { CheckIcon, LockKeyholeIcon, RotateCcwIcon } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
@@ -14,7 +15,7 @@ import {
 import type { PolicyHistory } from "@/lib/auth/role-policy-server";
 import { saveRoles } from "./actions";
 
-const labelCell = "sticky left-0 z-10 bg-surface px-4 py-2 text-left font-medium";
+const labelCell = "py-2 font-medium whitespace-normal";
 const scopeRows = [["open", "Ouvrir les fiches"], ["edit", "Modifier la fiche"]] as const;
 
 function History({ entries }: { entries: PolicyHistory }) {
@@ -73,9 +74,7 @@ export function RoleEditor({ tenantId, policy, history }: {
   }
 
   return <div className="space-y-4">
-    {!policy.installed && <p role="status" className="rounded-control bg-secondary px-4 py-2 text-sm">
-      Aperçu des réglages. Vous pouvez examiner vos changements. L’enregistrement sera disponible après la mise à jour de la base.
-    </p>}
+    {!policy.installed && <Alert variant="info">Aperçu seulement : l’enregistrement attend la mise à jour de la base.</Alert>}
     <section className="rounded-card border border-border bg-surface">
       <label className="block border-b border-border p-4 text-sm font-medium md:hidden">
         Profil à modifier
@@ -86,16 +85,16 @@ export function RoleEditor({ tenantId, policy, history }: {
         </NativeSelect>
       </label>
       <div role="region" aria-labelledby="permissions-title" tabIndex={0} className="overflow-x-auto rounded-t-card focus-visible:outline-ring">
-        <table className="w-full table-fixed text-sm md:min-w-[54rem]">
+        <table className="register-table table-fixed md:min-w-[54rem]" data-register="synthese">
           <caption id="permissions-title" className="sr-only">Droits sur les affaires par profil</caption>
           <thead>
-            <tr className="align-bottom">
-              <th scope="col" className={labelCell + " w-[46%] md:w-[26%]"}>Nom du profil</th>
-              {ROLES.map((role) => <th key={role} scope="col" className={column(role) + " px-2 py-4 text-left"}>
+            <tr>
+              <th scope="col" data-sticky="start" className="w-[46%] whitespace-normal md:w-[26%]">Nom du profil</th>
+              {ROLES.map((role) => <th key={role} scope="col" className={column(role) + " py-2"}>
                 <label className="block">
                   {draft[role].name !== DEFAULT_ROLES[role].name &&
-                    <span className="mb-1 block text-xs font-normal text-muted-foreground">{DEFAULT_ROLES[role].name}</span>}
-                  <Input value={draft[role].name} maxLength={80} disabled={pending}
+                    <span className="mb-1 block font-sans text-xs font-normal tracking-normal text-muted-foreground normal-case">{DEFAULT_ROLES[role].name}</span>}
+                  <Input size="sm" className="font-sans font-medium tracking-normal" value={draft[role].name} maxLength={80} disabled={pending}
                     aria-label={"Nom du profil " + DEFAULT_ROLES[role].name}
                     onChange={(e) => patch(role, { name: e.target.value })}
                     onBlur={(e) => { if (e.target.value !== e.target.value.trim()) patch(role, { name: e.target.value.trim() }); }} />
@@ -103,12 +102,12 @@ export function RoleEditor({ tenantId, policy, history }: {
               </th>)}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border border-t border-border">
+          <tbody>
             {scopeRows.map(([key, title]) => <tr key={key}>
-              <th scope="row" className={labelCell}>{title}</th>
+              <th scope="row" data-sticky="start" className={labelCell}>{title}</th>
               {ROLES.map((role) => {
                 const row = draft[role];
-                return <td key={role} className={column(role) + " p-2"}>
+                return <td key={role} className={column(role)}>
                   <NativeSelect size="sm" aria-label={title + " · " + (row.name || DEFAULT_ROLES[role].name)}
                     disabled={pending || (key === "edit" && row.open === "none")} value={row[key]}
                     onChange={(e) => {
@@ -121,19 +120,19 @@ export function RoleEditor({ tenantId, policy, history }: {
                 </td>;
               })}
             </tr>)}
-            {ACTION_KEYS.map((key) => <tr key={key} className="hover:bg-surface-subtle">
-              <th scope="row" className={labelCell}>{ACTIONS[key]}</th>
+            {ACTION_KEYS.map((key) => <tr key={key}>
+              <th scope="row" data-sticky="start" className={labelCell}>{ACTIONS[key]}</th>
               {ROLES.map((role) => {
                 const row = draft[role];
                 const why = !eligible(role, key) ? "Action réservée à d’autres profils"
                   : row.open === "none" ? "Autorisez d’abord l’ouverture des affaires"
                   : "Nécessite l’accès à toutes les affaires";
-                return <td key={role} className={column(role) + " text-center"}>
+                return <td key={role} className={column(role)}>
                   {available(role, row, key) ? <label className="flex min-h-11 cursor-pointer items-center justify-center">
-                    <input type="checkbox" className="size-4 cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" checked={row[key]}
+                    <input type="checkbox" checked={row[key]}
                       disabled={pending} aria-label={ACTIONS[key] + " · " + (row.name || DEFAULT_ROLES[role].name)}
                       onChange={(e) => patch(role, { [key]: e.target.checked })} />
-                  </label> : <span className="inline-flex text-muted-foreground" title={why}>
+                  </label> : <span className="flex min-h-11 items-center justify-center text-muted-foreground" title={why}>
                     <LockKeyholeIcon aria-hidden="true" size={14} /><span className="sr-only">{why}</span>
                   </span>}
                 </td>;
@@ -142,21 +141,21 @@ export function RoleEditor({ tenantId, policy, history }: {
           </tbody>
         </table>
       </div>
-      <div className="space-y-1 border-t border-border bg-surface-subtle px-4 py-2 text-xs leading-relaxed text-muted-foreground">
-        <p>« Mes affaires » désigne les fiches dont le membre est responsable. Les dépôts comprennent le tri des originaux.</p>
-        <Disclosure label="Que signifient les cadenas et les limites d’accès ?">
-          <p className="mt-2">Les cadenas indiquent les actions réservées à certains profils. Le droit d’ouvrir une fiche concerne le registre des affaires. Les accès propres aux métrés, aux achats et aux coûts restent distincts.</p>
-          <p>L’affectation permet de changer le responsable. Seul le profil administrateur gère ces réglages, même après un changement de nom.</p>
+      <div className="space-y-1 border-t border-border-subtle px-6 py-2 text-xs leading-relaxed text-muted-foreground">
+        <p>« Mes affaires » : celles dont le membre est responsable.</p>
+        <Disclosure label="Cadenas et limites d’accès">
+          <p>Un cadenas : action réservée à d’autres profils, ou à un accès plus large. Métrés, achats et coûts ont leurs propres accès. Les dépôts comprennent le tri des originaux.</p>
+          <p>« Affecter » permet de changer le responsable. Seul le profil administrateur gère ces réglages, même renommé.</p>
         </Disclosure>
       </div>
-      {confirm && <div role="status" className="border-t border-border p-4 text-sm">
+      {confirm && <div role="status" className="border-t border-border-subtle px-6 py-4 text-sm">
         <h2 className="font-semibold">{policy.installed ? "Confirmer les changements pour toute l’organisation" : "Aperçu des changements"}</h2>
         <ul className="mt-2 list-disc space-y-1 pl-6">
           {diff.map((line) => <li key={line}>{line}</li>)}
         </ul>
       </div>}
-      {(error || issue) && <p className="px-4 pt-4 text-sm text-destructive" role="alert">{error || issue}</p>}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-4">
+      {(error || issue) && <Alert variant="danger" className="mx-6 mb-4 w-auto">{error || issue}</Alert>}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle px-6 py-4">
         <Button size="sm" variant="ghost" disabled={pending || !changes(draft, DEFAULT_ROLES).length}
           onClick={() => change(DEFAULT_ROLES)}><RotateCcwIcon /> Rétablir les valeurs par défaut</Button>
         <div className="flex flex-wrap items-center gap-2">

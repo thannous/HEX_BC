@@ -26,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { sameWorkspaceArea, Workspace, workspaceContent, WorkspaceFreeArea, workspaceFreeArea, WorkspaceNote, WorkspacePanel,
+import { sameWorkspaceArea, Workspace, workspaceContent, WorkspaceFreeArea, workspaceFreeArea, WorkspaceNote, WorkspaceNotes, WorkspacePanel, type WorkspaceNotesEntry,
   watchWorkspaceFreeArea, type WorkspaceArea, type WorkspaceEndResize } from "@/components/workspace";
 import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 import { focusOffset, planFrame as readPlanFrame } from "@/lib/takeoff/plan-framing";
@@ -110,6 +110,8 @@ type Workshop = {
   top?: ReactNode;
   topEnd?: ReactNode;
   notice?: ReactNode;
+  /** The host's entries for one note over the plan, which then holds the viewer's own too. */
+  notes?: readonly WorkspaceNotesEntry[];
   vectorViews?: TakeoffVectorViews;
   setVectorViews?: Dispatch<SetStateAction<TakeoffVectorViews>>;
   blocksNavigation?: RefObject<(() => boolean) | null>;
@@ -866,6 +868,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     disabled={trace.active} toggle={toggle} surfacesName={SURFACES} surfaceColor={SURFACE_COLOR} atelier={atelier} />;
   // The workshop chooses the page in its toolbar and says the scale in a note over the plan.
   const scaleWarning = scaleStatus === "unverified" && !(drawnLetters && scaleUnread) ? unverifiedScaleWarning(Boolean(calibration), pageScale?.reason) : null;
+  const shownCount = page?.items.length ? `${shownItems} / ${page.items.length}` : null;
   const pageIndex = reading?.pages.findIndex((entry) => entry.id === pageId) ?? -1;
   const settings = reading && <>
     {page && <MeasuredPlanTools key={"tools-"+page.id} page={page} jobId={jobId} readOnly={readOnly}/>}
@@ -875,14 +878,14 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       if (!fresh) throw new Error("Cette lecture a changé. Rouvrez la feuille retenue.");
       return [fresh];
     }} />}
-    {!workshop && <>
+    {!workshop && <div className="grid gap-1">
       <label className="text-xs font-medium text-muted-foreground" htmlFor={`vector-page-${jobId}`}>Page lue</label>
       <NativeSelect id={`vector-page-${jobId}`} size="sm" disabled={sourcePage !== undefined || roomBusy} value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
         {reading.pages.map((entry) => (
           <option key={entry.id} value={entry.id}>{entry.source_file_name ?? "Plan"} · page {entry.source_page}</option>
         ))}
       </NativeSelect>
-    </>}
+    </div>}
     {measurableOnPage.length > 0 && <div className="grid gap-1">
       <label className="text-xs font-medium text-muted-foreground" htmlFor={`surface-deduction-item-${jobId}`}>Surface du poste</label>
       <NativeSelect id={`surface-deduction-item-${jobId}`} size="sm" value={selectedSurface?.itemId ?? ""}
@@ -934,11 +937,11 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
         roomEditor.startEdit(room, options);
         workshop?.panels.set("settings", true);
       }} />}
-    <div className="flex flex-wrap gap-2">
-      <Badge variant={scaleStatus === "unverified" ? "warning" : "neutral"}>
+    <div className="flex flex-wrap gap-2 empty:hidden">
+      {workshop || !scaleWarning ? <Badge variant={scaleStatus === "unverified" ? "warning" : "neutral"}>
         Échelle {geometryDenominator ? `1/${formatDenominator(geometryDenominator)} ` : ""}{SCALE_LABELS[scaleStatus]}
-      </Badge>
-      {page?.reading.detection != null ? <Badge variant="info">Détection {Math.round(page.reading.detection * 100)} %</Badge> : null}
+      </Badge> : null}
+      {page?.reading.detection ? <Badge variant="info">Détection {Math.round(page.reading.detection * 100)} %</Badge> : null}
     </div>
     {pageScale?.zones && <section aria-label="Échelles des zones" className="grid gap-1 text-xs">
       {pageScale.zones.map((part, i) => <p key={i}>
@@ -1143,12 +1146,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       if (cancelGesture()) event.stopPropagation();
     }} className={fill
       ? "grid h-full min-h-0 grid-cols-[16rem_1fr] gap-4 bg-surface p-4 max-xl:h-96 max-sm:grid-cols-1 max-sm:grid-rows-[8rem_minmax(0,1fr)]"
-      : "grid gap-4 rounded-control border border-border bg-surface p-4 lg:grid-cols-[18rem_1fr]"}>
+      : "grid gap-4 rounded-card border border-border bg-surface p-6 lg:grid-cols-[18rem_1fr]"}>
       {sourcePdf ?? <>
         <div className={fill ? "flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto" : "flex min-w-0 flex-col gap-4"}>
           {settings}
           {toggles(false)}
-          <p className="text-xs text-muted-foreground" aria-live="polite">{shownItems} / {page?.items.length ?? 0} éléments affichés</p>
+          <p className="text-xs text-muted-foreground" aria-live="polite">{shownCount && `${shownCount} éléments affichés`}</p>
         </div>
         <div className={fill ? "flex min-h-0 min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-2"}>
           <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Zoom du plan">
@@ -1168,6 +1171,18 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
     </section>
   );
 
+  const planNotes: WorkspaceNotesEntry[] = [
+    ...(readingStatus && !sourcePdf ? [error && !reading ? { key: "reading", kind: "error" as const, tone: "danger" as const, content: readingStatus }
+      : { key: "reading", kind: "info" as const, content: readingStatus }] : []),
+    ...(!planShown ? [] : [
+      ...(missingLocation && !drawnLetters ? [{ key: "location", kind: "info" as const, content: workshop.noLocation ?? ATELIER_NO_LOCATION }] : []),
+      ...(drawnLetters ? [{ key: "letters", kind: "info" as const, tone: "warning" as const, content: drawnLetters }] : []),
+      ...(scaleWarning ? [{ key: "scale", kind: "info" as const, tone: "warning" as const, content: scaleWarning }] : []),
+      ...(proofStatus ? [{ key: "proof", kind: "info" as const, content: proofStatus }] : []),
+      ...(unlocatedProof ? [{ key: "proof-unlocated", kind: "info" as const, content: unlocatedProof }] : []),
+      ...(planWarning || error ? [{ key: "plan", kind: "info" as const, tone: "warning" as const, content: planWarning || error }] : []),
+    ]),
+  ];
   // The workshop: the plan on the canvas, its posts (then the host's own panels) and settings in the start column, the
   // post and the picked element in the end column, the tools and the page under the plan. Escape cancels a trace, else
   // cancels a room outline draft, else folds the panel it is pressed in, else closes the inspector; while the page is
@@ -1233,15 +1248,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       }
     }}>
       <Workspace canvasLabel="Plan" top={workshop.top} topEnd={workshop.topEnd} endResize={workshop.endResize}
-        notice={<>
+        notice={workshop.notes ? <WorkspaceNotes notes={[...workshop.notes, ...planNotes]} /> : <>
           {workshop.notice}
-          {readingStatus && !sourcePdf && <WorkspaceNote tone={error && !reading ? "danger" : "neutral"}>{readingStatus}</WorkspaceNote>}
-          {planShown && missingLocation && !drawnLetters && <WorkspaceNote role="status">{workshop.noLocation ?? ATELIER_NO_LOCATION}</WorkspaceNote>}
-          {planShown && drawnLetters && <WorkspaceNote tone="warning">{drawnLetters}</WorkspaceNote>}
-          {planShown && scaleWarning && <WorkspaceNote tone="warning">{scaleWarning}</WorkspaceNote>}
-          {planShown && proofStatus && <WorkspaceNote role="status">{proofStatus}</WorkspaceNote>}
-          {planShown && unlocatedProof && <WorkspaceNote role="status">{unlocatedProof}</WorkspaceNote>}
-          {planShown && (planWarning || error) && <WorkspaceNote tone="warning">{planWarning || error}</WorkspaceNote>}
+          {planNotes.map((note) => <WorkspaceNote key={note.key} tone={note.tone}>{note.content}</WorkspaceNote>)}
         </>}
         canvas={sourcePdf ? <WorkspaceFreeArea className={styles.document}>{sourcePdf}</WorkspaceFreeArea>
           : planShown ? <div data-workshop-plan className={styles.plan}>{planFrame}</div> : null}
@@ -1252,7 +1261,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
           {hostPanels.map((entry) => <WorkspacePanel key={entry.panelKey} panelKey={entry.panelKey} title={entry.title} count={entry.count}
             control={entry.control}>{entry.children}</WorkspacePanel>)}
           {planShown && <WorkspacePanel title={titles.networks} {...panelProps("networks")}
-            count={<span aria-live="polite">{shownItems} / {page?.items.length ?? 0} éléments affichés</span>}>
+            count={shownCount ? <span aria-live="polite">{shownCount}<span className="sr-only"> éléments affichés</span></span> : undefined}>
             <div className={workspaceContent.body}>{toggles(true)}</div>
           </WorkspacePanel>}
           {planShown && <WorkspacePanel title={titles.settings} {...panelProps("settings")}>

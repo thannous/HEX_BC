@@ -237,7 +237,7 @@ armyTest("TKF07 an administrator forces each blocked line from the apply wizard 
   await changeRole("engineer");
   for (const mode of ["production", "validation"]) {
     await app.open(`${review}&reviewMode=${mode}`);
-    await expect(screen.getByText(/Le contrôle de 2 ligne\(s\) reste incomplet/).first()).toBeVisible();
+    await expect(screen.getByText(/2 lignes à contrôler avant l’envoi/).first()).toBeVisible();
     await expect(screen.getByRole("button", TAKEOFF_SEND, { exact: true })).toBeDisabled();
   }
   const refused = await applyOwnedTakeoff(browser, ids.versionId, seed.jobId, {
@@ -249,8 +249,8 @@ armyTest("TKF07 an administrator forces each blocked line from the apply wizard 
   await changeRole("admin");
   for (const mode of ["production", "validation"]) {
     await app.open(`${review}&reviewMode=${mode}`);
-    await expect(screen.getByText(/2 lignes restent à trancher.*revue ciblée.*justifier.*une par une.*envoi/i).first()).toBeVisible();
-    await expect(screen.getByText(/Prêt à envoyer|Prêt pour l'envoi|Tous les items sont conformes|L'application n'est pas bloquée/)).toHaveCount(0);
+    await expect(screen.getByText(/2 lignes restent à trancher.*revue ciblée.*motif chacune.*envoi/i).first()).toBeVisible();
+    await expect(screen.getByText(/Prêt à envoyer|puis confirmez l’envoi|Aucune exception à traiter|L’envoi reste possible/)).toHaveCount(0);
     await expect(screen.getByRole("button", TAKEOFF_SEND, { exact: true })).toBeEnabled();
   }
   const dialog = await openTakeoffSend(ui, target.parent_id!, measures[0].designation);
@@ -533,7 +533,7 @@ armyTest("A remembered affaire and bookmarks respect the active engineer's owner
   await ui.app.open("/dashboard/affaires?reprendre=metre");
   await expect(ui.browser).toHaveURL("/dashboard/affaires");
   await ui.app.open(takeoffPath);
-  await expect(ui.screen.getByRole("main").getByText(/Extractions introuvables ou accès non autoris/i)).toBeVisible();
+  await expect(ui.screen.getByRole("main").getByText("Métrés introuvables ou accès refusé")).toBeVisible();
   await expect(ui.browser).toHaveURL(takeoffPath);
   await recordEvidence(ui.army, "metres-affaire-courante", {
     mobileWithoutCookie: true, desktopWithoutCookie: true, paletteWithoutCookie: true,
@@ -630,8 +630,7 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
       await expect(table).toBeVisible();
       await showFilters();
       await expect(screen.getByRole("combobox", "Plan", { exact: true })).toHaveValue(plan);
-      await expect(explanation).toContainText("Ce lien ouvrait la revue de l’analyse « plan-1.pdf »");
-      await expect(explanation).toContainText("lue contre la liste des postes");
+      await expect(explanation).toContainText("Les réponses de l’analyse « plan-1.pdf »");
       await expect(explanation).toContainText("filtré sur son plan");
       landed[from] = await ui.browser.url();
     }
@@ -646,7 +645,7 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     // 3. A line no item was sent from (no estimate version yet): never an invented item, the plan and why.
     await app.open(`${review}?line=${randomUUID()}`);
     await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}&lien=ligne&lienAnalyse=${seeded.jobId}`);
-    await expect(explanation).toContainText("n’est rattachée à aucun poste : le tableau des postes est filtré sur le plan de cette analyse.");
+    await expect(explanation).toContainText("Cette ligne n’est rattachée à aucun poste. Le tableau montre le plan de cette analyse.");
     // « Masquer » leaves the table as it is.
     await screen.getByRole("link", "Masquer", { exact: true }).click();
     await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}`);
@@ -679,10 +678,10 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     const shot = await app.screenshot("tklink-analyse-anterieure");
     await screen.getByRole("link", "Ouvrir sa revue", { exact: true }).click();
     await expect(ui.browser).toHaveURL(`${takeoff}/${earlierJob}/review`);
-    await expect(screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible({ timeout: 30_000 });
     // The way back from the earlier analysis keeps the table's address; a list job named as earlier is the table's.
     await app.open(`${takeoff}?posteLimit=25&anterieure=${earlierJob}`);
-    await screen.getByRole("link", "Revenir aux postes", { exact: true }).click();
+    await screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
     await expect(ui.browser).toHaveURL(`${takeoff}?posteLimit=25`);
     await app.open(`${takeoff}?anterieure=${seeded.jobId}`);
     await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}&lien=analyse&lienAnalyse=${seeded.jobId}`);
@@ -704,7 +703,7 @@ select 'JOBS_ON_VERSION';`);
     await expect(screen.getByRole("heading", "Résumé des changements", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(ui.browser).toHaveURL(comparison);
     // A read of history for a reading of the list: no selection, no apply, and where to act instead.
-    await expect(screen.getByText(/sa comparaison se consulte sans rien modifier/)).toBeVisible();
+    await expect(screen.getByText(/consultation seule/)).toBeVisible();
     await expect(screen.getByRole("button", "Appliquer la sélection", { exact: true })).toHaveCount(0);
     await expect(screen.getByRole("checkbox", "Tout sélectionner (visible)", { exact: true })).toHaveCount(0);
     await expect(screen.getByRole("link", "la revue ciblée", { exact: true }))
@@ -727,7 +726,7 @@ select 'JOBS_ON_VERSION';`);
 on conflict (tenant_id, flag_key) do update set enabled = true;`);
     for (const path of [review, exceptions, `${takeoff}?anterieure=${earlierJob}`]) {
       await app.open(path);
-      await expect(screen.getByText("Extractions introuvables ou accès non autorise.", { exact: true })).toBeVisible();
+      await expect(screen.getByText("Métrés introuvables ou accès refusé", { exact: true })).toBeVisible();
       await expect(ui.browser).toHaveURL(path);
       await expect(table).toHaveCount(0);
     }

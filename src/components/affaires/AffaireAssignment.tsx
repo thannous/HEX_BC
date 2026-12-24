@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import { allows, inScope, policyOf, ROLES, type Role } from "@/lib/auth/role-policy";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -147,7 +148,9 @@ function AccessTable({ ownerRole }: { ownerRole: Role | null }) {
   </table>;
 }
 
-function AssignmentOptions({ label, self, ownerRole, onAssign, onRetry }: {
+function AssignmentOptions({ label, self, ownerRole, asValue = false, onAssign, onRetry }: {
+  /** The value of a « Chargé d’affaires » term: its label is then said by the term, and read out only. */
+  asValue?: boolean;
   label: string;
   self: boolean;
   ownerRole: Role | null;
@@ -167,8 +170,8 @@ function AssignmentOptions({ label, self, ownerRole, onAssign, onRetry }: {
   const shortName = name.includes("@") && self ? "Vous" : name;
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger id="affectation" render={<Button type="button" size="xs" variant="ghost" />}
-      className="-mx-2 max-w-[min(21rem,calc(100vw-4rem))] gap-1 text-xs font-normal">
-      <span>Chargé d’affaires :</span>
+      className={cn("-mx-2 max-w-[min(21rem,calc(100vw-4rem))] gap-1 font-normal", asValue ? "ms-0 text-sm" : "text-xs")}>
+      <span className={asValue ? "sr-only" : undefined}>Chargé d’affaires :</span>
       <span className="min-w-0 truncate font-medium" title={name}>{shortName}</span>
       <ChevronDown aria-hidden="true" className="size-3" />
       <span className="sr-only">Accès à l’affaire</span>
@@ -195,14 +198,14 @@ function AssignmentOptions({ label, self, ownerRole, onAssign, onRetry }: {
   </Popover>;
 }
 
-function ManagerAssignment({ projectId }: Props) {
+function ManagerAssignment({ projectId, asValue }: Props & { asValue?: boolean }) {
   const state = useAssignment(projectId);
   const profile = useOptionalUserContext()?.profile;
   const canAssign = allows(profile, "assign");
   const [open, setOpen] = useState(false);
   const label = state.assignment?.current.label ?? (state.assignment === null ? "Indisponible" : "Chargement…");
   return <>
-    <AssignmentOptions label={label} self={!!profile?.id && state.assignment?.current.userId === profile.id}
+    <AssignmentOptions label={label} asValue={asValue} self={!!profile?.id && state.assignment?.current.userId === profile.id}
       ownerRole={state.assignment?.current.role ?? (profile?.id && state.assignment?.current.userId === profile.id ? profile.tenant_role : null)}
       onAssign={canAssign ? () => setOpen(true) : undefined}
       onRetry={state.assignment === null ? state.reload : undefined} />
@@ -210,11 +213,11 @@ function ManagerAssignment({ projectId }: Props) {
   </>;
 }
 
-export function AffaireAssignment({ projectId }: Props) {
+export function AffaireAssignment({ projectId, asValue }: Props & { asValue?: boolean }) {
   const profile = useOptionalUserContext()?.profile;
   if (!profile?.tenant_role) return null;
   const manager = policyOf(profile)[profile.tenant_role].open === "all";
   return manager
-    ? <ManagerAssignment key={projectId} projectId={projectId} />
-    : <AssignmentOptions key={projectId} label={profile.full_name} ownerRole={profile.tenant_role} self />;
+    ? <ManagerAssignment key={projectId} projectId={projectId} asValue={asValue} />
+    : <AssignmentOptions key={projectId} label={profile.full_name} ownerRole={profile.tenant_role} asValue={asValue} self />;
 }

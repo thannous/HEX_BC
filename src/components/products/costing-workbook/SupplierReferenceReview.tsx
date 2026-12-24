@@ -149,7 +149,7 @@ function DoubtfulCodes({ proposed, sourceByCell }: Readonly<{ proposed: Proposed
       {provider ? (
         <SuggestButton label="Vérifier ces codes" withAi loading={loading} disabled={busy} onClick={() => void check()} />
       ) : (
-        <p className="text-xs text-muted-foreground">Choisissez une source d’IA (« Propositions avec l’IA ») pour les faire vérifier, ou corrigez-les dans le tableau.</p>
+        <p className="text-xs text-muted-foreground">Choisissez une source d’IA pour les vérifier, ou corrigez-les dans le tableau.</p>
       )}
       {currentAnswer && error ? <p role="alert" className="text-xs font-medium text-danger">{error}</p> : null}
       {currentAnswer && outcome ? <SuggestionStatus status={outcome.status} message={outcome.message} /> : null}
@@ -303,7 +303,7 @@ function WorkbookSupplierComparisons({ title, comparisons, onKeep }: Readonly<{
       <h3 className="text-sm font-semibold">{title}</h3>
       {onKeep ? (
         <p className="text-xs text-muted-foreground">
-          Le catalogue garde un seul code par article et par fournisseur : gardez celui du produit, les autres cellules le reprennent dans l’aperçu.
+          Un seul code par article et par fournisseur : gardez celui du produit.
         </p>
       ) : null}
       <ul aria-label={title} className="grid gap-4 2xl:grid-cols-2">
@@ -393,7 +393,7 @@ function ProposedSupplierReferences({ proposed, sourceByCell, confirmed }: Reado
       </div>
       {confirmed ? (
         <p className="text-sm text-muted-foreground">
-          Chaque référence est enregistrée « à vérifier » sur son article : elle sert aux achats une fois validée depuis la fiche.
+          Références à vérifier : utilisées aux achats une fois validées.
         </p>
       ) : null}
       {confirmed ? null : <DoubtfulCodes proposed={proposed} sourceByCell={sourceByCell} />}
@@ -926,8 +926,7 @@ export function SupplierReferenceReview({
               {`${formatCount(toCreate.length)} ${plural(toCreate.length, "référence attend", "références attendent")} ${formatCount(articlesToCreate.length)} ${plural(articlesToCreate.length, "article à créer", "articles à créer")}`}
             </h3>
             <p className="text-sm text-muted-foreground">
-              Ces articles ne sont pas encore au catalogue : l’onglet « Articles en brouillon » les crée. Importez-les d’abord,
-              leurs références seront proposées ici ensuite. Rien n’est à corriger dans le classeur.
+              Importez d’abord ces articles : leurs références seront proposées ici ensuite.
             </p>
             <span className="flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" disabled={busy || waiting} aria-describedby={draftsWait.describedBy} onClick={onShowDrafts}>
@@ -977,7 +976,7 @@ export function SupplierReferenceReview({
               {`${formatCount(aliases.length)} ${plural(aliases.length, "nom associé", "noms associés")} à un fournisseur`}
             </h3>
             <p className="text-sm text-muted-foreground">
-              Un nom que le classeur écrit autrement que le catalogue, lu comme le fournisseur associé dans cet import et les suivants.
+              Associations gardées pour les imports suivants.
             </p>
             {aliasError ? <Alert variant="danger">{aliasError}</Alert> : null}
             {aliasWait.note}
@@ -1211,7 +1210,7 @@ export function SupplierReferenceReview({
         {allViews.length === 0 ? (
           <div className="space-y-2">
             <h3 className="typo-h3">Aucune référence à examiner</h3>
-            <p className="text-sm text-muted-foreground">Vérifiez les colonnes « Fournisseur » et « Référence fournisseur » du classeur. La référence de l’article seule ne suffit pas.</p>
+            <p className="text-sm text-muted-foreground">Vérifiez les colonnes « Fournisseur » et « Référence fournisseur » du classeur.</p>
           </div>
         ) : null}
       </WorkbookReviewLayout>

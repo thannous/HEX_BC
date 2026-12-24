@@ -165,6 +165,8 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
     );
   }
   const saved = state.status === "saved" ? state.connection : null;
+  // The name of the lists; a model no longer offered keeps its own identifier.
+  const lastTestedModel = models.find((entry) => entry.id === saved?.lastTest?.model)?.name ?? saved?.lastTest?.model;
   const keyEntryAllowed = pageAccess?.allowed === true;
   const showForm = keyEntryAllowed && (!saved || replacing);
   const mismatch = saved?.connectionId === mismatchedId;
@@ -176,7 +178,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
 
   return (
     <PageSection variant="plain" headingLevel={3} title={title} actions={<>{badge}{help}</>}>
-      <p className="text-sm text-muted-foreground">La clé API peut servir à toute demande IA de MergeOne, dès qu’elle est la source choisie.</p>
+      <p className="text-sm text-muted-foreground">Utilisée quand la clé API est la source choisie.</p>
       {state.status === "empty" && state.notice ? <Alert variant="warning" className="mt-4">{state.notice}</Alert> : null}
 
       {saved ? (
@@ -185,7 +187,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
             <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">Dernier test</dt>
-              <dd className="mt-1 text-foreground">{saved.lastTest ? `Modèle testé le ${formatAccessDate(saved.lastTest.at)} · ${saved.lastTest.model}` : "Aucun test"}</dd>
+              <dd className="mt-1 text-foreground">{saved.lastTest ? `${formatAccessDate(saved.lastTest.at)} · ${lastTestedModel}` : "Aucun test"}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">Dernière utilisation dans MergeOne</dt>
@@ -217,18 +219,18 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
             </p>
           </div>
           {needsTest ? (
-            <div className="space-y-2 rounded-control border border-border-subtle bg-surface-subtle p-4">
+            <div className="space-y-2 border-t border-border-subtle pt-4">
               <p className="text-sm text-foreground">
-                OpenAI n’a pas autorisé la liste des modèles avec cette clé : elle est peut-être restreinte, ou invalide. Le test annoncé ci-dessous le dira.
+                Cette clé ne donne pas la liste des modèles : elle est peut-être restreinte ou invalide. Testez un modèle.
               </p>
               <FieldLabel htmlFor={`${id}-candidate-model`}>Modèle à tester</FieldLabel>
               <ModelSelect id={`${id}-candidate-model`} models={needsTest} value={model} onChange={setModel} disabled={busy} />
               {model ? <p className="text-xs text-muted-foreground">{testAnnouncement(model, state)}</p> : null}
-              <Button type="button" disabled={busy || !candidate.trim() || !canTest(model, state)} onClick={() => save(model)}>Tester le modèle et enregistrer</Button>
+              <Button type="button" variant="outline" disabled={busy || !candidate.trim() || !canTest(model, state)} onClick={() => save(model)}>Tester le modèle et enregistrer</Button>
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <Button type="button" disabled={busy || !candidate.trim()} loading={busy} onClick={() => save(null)}>Vérifier et enregistrer</Button>
+              <Button type="button" variant="outline" disabled={busy || !candidate.trim()} loading={busy} onClick={() => save(null)}>Vérifier et enregistrer</Button>
               {replacing ? <Button type="button" variant="ghost" disabled={busy} onClick={() => { setReplacing(false); setCandidate(""); }}>Annuler</Button> : null}
             </div>
           )}

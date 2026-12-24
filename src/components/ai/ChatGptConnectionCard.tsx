@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useState } from "react";
-import { ChevronDownIcon, ExternalLinkIcon } from "lucide-react";
+import { ExternalLinkIcon } from "lucide-react";
 
 import {
   chooseChatGptAccount,
@@ -15,6 +15,7 @@ import { PageSection } from "@/components/layout/page-section";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { FieldLabel } from "@/components/ui/field";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -94,7 +95,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
       })
       .catch(() =>
         setError(
-          "Impossible de charger la connexion ChatGPT. Réessayez dans quelques instants.",
+          "Impossible de charger la connexion ChatGPT.",
         ),
       )
       .finally(() => setLoaded(true));
@@ -127,21 +128,20 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
     return (
       <PageSection {...section}>
         {error ? (
-          <div className="space-y-4">
-            <Alert variant="danger">{error}</Alert>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void run(reload)}
-            >
-              Réessayer la connexion
-            </Button>
-          </div>
+          <Alert
+            variant="danger"
+            action={
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run(reload)}>
+                Réessayer la connexion
+              </Button>
+            }
+          >
+            {error}
+          </Alert>
         ) : (
           <p role="status" className="text-sm text-muted-foreground">
             {loaded
-              ? "Connexion ChatGPT indisponible sur cette instance."
+              ? "Connexion ChatGPT indisponible ici."
               : "Chargement de la connexion…"}
           </p>
         )}
@@ -222,6 +222,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
           ) : null}
           <Button
             type="button"
+            variant="outline"
             disabled={busy}
             onClick={() =>
               void run(async () => {
@@ -246,142 +247,137 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
         </Alert>
       ) : null}
 
-      <details className="group mt-6 border-t border-border-subtle pt-4">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 rounded-control text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-          <span>Gestion des comptes</span>
-          <ChevronDownIcon
-            className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
-            aria-hidden="true"
-          />
-        </summary>
-        <div className="space-y-4 pt-4">
-          {connection.profiles.length > 0 ? (
-            <div className="space-y-2">
-              <FieldLabel htmlFor={`${id}-account`}>Compte ChatGPT</FieldLabel>
-              <NativeSelect
-                id={`${id}-account`}
-                disabled={busy}
-                value={connection.selectedId ?? ""}
-                onChange={(event) =>
-                  void run(async () => {
-                    accepted(await chooseChatGptAccount(event.target.value));
-                    await reload();
-                  })
-                }
-              >
-                <option value="" disabled>
-                  Choisir une connexion
+      <Disclosure
+        label="Gestion des comptes"
+        className="mt-6 border-t border-border-subtle pt-2"
+        contentClassName="space-y-4"
+      >
+        {connection.profiles.length > 0 ? (
+          <div className="space-y-2">
+            <FieldLabel htmlFor={`${id}-account`}>Compte ChatGPT</FieldLabel>
+            <NativeSelect
+              id={`${id}-account`}
+              disabled={busy}
+              value={connection.selectedId ?? ""}
+              onChange={(event) =>
+                void run(async () => {
+                  accepted(await chooseChatGptAccount(event.target.value));
+                  await reload();
+                })
+              }
+            >
+              <option value="" disabled>
+                Choisir une connexion
+              </option>
+              {connection.profiles.map((profile) => (
+                <option key={profile.id} value={profile.id}>
+                  {profile.label} ·{" "}
+                  {profile.email || "Inscription à reprendre"}
+                  {profile.connected ? "" : " · déconnectée"}
                 </option>
-                {connection.profiles.map((profile) => (
-                  <option key={profile.id} value={profile.id}>
-                    {profile.label} ·{" "}
-                    {profile.email || "Inscription à reprendre"}
-                    {profile.connected ? "" : " · déconnectée"}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-          ) : null}
+              ))}
+            </NativeSelect>
+          </div>
+        ) : null}
 
-          {connection.sharing ? (
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy || !(selectedModel ?? connection.model)}
-                  onClick={() =>
-                    void run(async () => {
-                      const result = accepted(await testChatGptConnection());
-                      if (result.success)
-                        setMessage(
-                          `Connexion vérifiée avec ${result.model}. Cette vérification a utilisé votre forfait.`,
-                        );
-                    })
-                  }
-                >
-                  Tester la connexion
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => void run(reload)}
-                >
-                  Actualiser les modèles
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Le test de connexion utilise votre forfait.
-              </p>
-            </div>
-          ) : null}
-
-          <div className="flex flex-wrap gap-2">
-            {connection.sharing ? (
+        {connection.sharing ? (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
-                disabled={busy}
+                disabled={busy || !(selectedModel ?? connection.model)}
                 onClick={() =>
                   void run(async () => {
-                    const result = accepted(await connectChatGpt(selected?.id));
-                    window.location.assign(result.url);
+                    const result = accepted(await testChatGptConnection());
+                    if (result.success)
+                      setMessage(
+                        `Connexion vérifiée avec ${result.model}. Cette vérification a utilisé votre forfait.`,
+                      );
                   })
                 }
               >
-                Reconnecter ChatGPT
+                Tester la connexion
               </Button>
-            ) : null}
-            {connection.profiles.length > 0 ? (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    const result = accepted(await connectChatGpt());
-                    window.location.assign(result.url);
-                  })
-                }
-              >
-                Ajouter un compte
-              </Button>
-            ) : null}
-            {selected ? (
               <Button
                 type="button"
                 variant="ghost"
-                className="text-danger hover:text-danger"
                 disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    const result = accepted(await disconnectChatGpt());
-                    await reload();
-                    setWelcome(false);
-                    setMessage(
-                      result.revocationConfirmed
-                        ? "ChatGPT déconnecté. Les fonctions IA reprennent leur configuration habituelle."
-                        : "Connexion supprimée de ce Mac. La révocation distante n’a pas pu être confirmée : déconnectez aussi MergeOne dans les paramètres de sécurité ChatGPT.",
-                    );
-                  })
-                }
+                onClick={() => void run(reload)}
               >
-                Déconnecter ChatGPT
+                Actualiser les modèles
               </Button>
-            ) : null}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Le test de connexion utilise votre forfait.
+            </p>
           </div>
-          <a
-            href="https://chatgpt.com/settings/usage"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex min-h-11 items-center gap-2 rounded-tag text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            Gérer ma consommation
-            <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
-          </a>
+        ) : null}
+
+        <div className="flex flex-wrap gap-2">
+          {connection.sharing ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const result = accepted(await connectChatGpt(selected?.id));
+                  window.location.assign(result.url);
+                })
+              }
+            >
+              Reconnecter ChatGPT
+            </Button>
+          ) : null}
+          {connection.profiles.length > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const result = accepted(await connectChatGpt());
+                  window.location.assign(result.url);
+                })
+              }
+            >
+              Ajouter un compte
+            </Button>
+          ) : null}
+          {selected ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-danger hover:text-danger"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const result = accepted(await disconnectChatGpt());
+                  await reload();
+                  setWelcome(false);
+                  setMessage(
+                    result.revocationConfirmed
+                      ? "ChatGPT déconnecté. Les fonctions IA reprennent leur configuration habituelle."
+                      : "Connexion supprimée de ce Mac. La révocation distante n’a pas pu être confirmée : déconnectez aussi MergeOne dans les paramètres de sécurité ChatGPT.",
+                  );
+                })
+              }
+            >
+              Déconnecter ChatGPT
+            </Button>
+          ) : null}
         </div>
-      </details>
+        <a
+          href="https://chatgpt.com/settings/usage"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-11 items-center gap-2 rounded-tag text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          Gérer ma consommation
+          <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+        </a>
+      </Disclosure>
     </PageSection>
   );
 }

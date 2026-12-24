@@ -5,6 +5,7 @@ import { ItemTemplateReadTools } from "@/components/takeoff/ItemTemplateReadTool
 import { PersonalItemTemplateEditor } from "@/components/takeoff/PersonalItemTemplateEditor";
 import { PersonalItemTemplateList } from "@/components/takeoff/PersonalItemTemplateList";
 import { buttonVariants } from "@/components/ui/button";
+import { RegisterCard } from "@/components/ui/register-card";
 import { UiAgentBridge } from "@/components/webmcp/UiAgentBridge";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
@@ -47,28 +48,19 @@ export default async function PersonalItemTemplatesPage({ searchParams }: {
     readPublishedItemTemplate(context.supabase, context.tenantId, "plomberie"),
   ]);
   return (
-    <div className="max-w-5xl space-y-6">
-      <PageHeader title="Gabarits de postes" breadcrumbs={[{ label: "Mon profil", href: "/dashboard/profile" }]} />
+    <div className="journey-page">
+      <PageHeader title="Gabarits de postes" breadcrumbs={[{ label: "Mon profil", href: "/dashboard/profile" }]}
+        actions={<Link className={buttonVariants()} href={path + "?action=creer"}>Créer un gabarit</Link>} />
       <ItemTemplateReadTools tenantId={context.tenantId} userId={context.userId} enabled={webMcp()} />
       {uiAgent() && <UiAgentBridge />}
-      <section aria-labelledby="mes-gabarits" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 id="mes-gabarits" className="text-lg font-semibold">Mes gabarits personnels</h2>
-          <Link className={buttonVariants()} href={path + "?action=creer"}>Créer un gabarit</Link>
+      <PersonalItemTemplateList tenantId={context.tenantId} templates={templates} />
+      <RegisterCard title="Gabarit de l’entreprise" fact={`${company.definition.title} · version ${company.version}`}>
+        <div className="flex flex-wrap gap-2">
+          <Link href={path + "?action=dupliquer"} className={buttonVariants({ variant: "outline", size: "sm" })}>Dupliquer le gabarit d’entreprise</Link>
+          {context.isTenantAdmin && <Link href="/dashboard/admin/takeoff/item-template"
+            className={buttonVariants({ variant: "outline", size: "sm" })}>Gérer la publication</Link>}
         </div>
-        <PersonalItemTemplateList tenantId={context.tenantId} templates={templates} />
-      </section>
-      <section aria-labelledby="gabarit-entreprise" className="space-y-4">
-        <h2 id="gabarit-entreprise" className="text-lg font-semibold">Gabarit de l’entreprise</h2>
-        <div className="space-y-4 rounded-control border p-4">
-          <p className="font-medium">{company.definition.title} <span className="text-sm font-normal text-muted-foreground">· Version {company.version}</span></p>
-          <div className="flex flex-wrap gap-2">
-            <Link href={path + "?action=dupliquer"} className={buttonVariants({ variant: "outline" })}>Dupliquer le gabarit d’entreprise</Link>
-            {context.isTenantAdmin && <Link href="/dashboard/admin/takeoff/item-template"
-              className={buttonVariants({ variant: "ghost" })}>Gérer la publication</Link>}
-          </div>
-        </div>
-      </section>
+      </RegisterCard>
     </div>
   );
 }

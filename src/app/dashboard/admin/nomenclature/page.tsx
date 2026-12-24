@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 
+import { PageHeader } from "@/components/layout/page-header";
+import { Alert } from "@/components/ui/alert";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { storedNaming, type Entity } from "./model";
@@ -16,7 +18,10 @@ export default async function NomenclaturePage() {
   ]);
   const settings = storedNaming.safeParse(config.data);
   if (!settings.success || projects.error || customers.error || suppliers.error) {
-    return <p role="alert">Impossible de charger la nomenclature de cette entreprise. Rechargez la page.</p>;
+    return <>
+      <PageHeader title="Nomenclature" breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }, { label: "Nomenclature" }]} />
+      <Alert variant="danger">Impossible de charger la nomenclature de cette entreprise. Rechargez la page.</Alert>
+    </>;
   }
   const entities: Entity[] = [
     ...(projects.data ?? []).map(row => ({ ...row, kind: "project" as const })),

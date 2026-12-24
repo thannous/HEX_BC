@@ -142,7 +142,13 @@ export async function openTakeoffPreparation(ui: Ui) {
   await waitForHydration(ui.browser);
   const page = takeoffPreparationPage(ui);
   const options = takeoffZone(ui).getByRole("button", "Options du métré", { exact: true });
-  await expect.poll(async () => await page.isVisible() || await options.isVisible()).toBe(true);
+  // On « Chiffrage », the zone is one line: its options stand under its fold.
+  const fold = takeoffZone(ui).getByRole("button", "Détails et actions du métré", { exact: true });
+  await expect.poll(async () => {
+    if (await page.isVisible() || await options.isVisible()) return true;
+    if (await fold.isVisible() && (await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+    return false;
+  }).toBe(true);
   if (!(await page.isVisible())) await options.click();
   return openTakeoffOptions(ui);
 }

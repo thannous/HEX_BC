@@ -444,7 +444,7 @@ describe("ProductsTable, empty base", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Construisez votre première base articles" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ajouter un produit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ajouter un article" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Télécharger le modèle vide" }))
       .toHaveAttribute("href", "/api/catalogue/mergeone-workbook?scope=template");
     expect(screen.getByRole("button", { name: "Importer le modèle" })).toBeInTheDocument();

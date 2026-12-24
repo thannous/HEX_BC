@@ -112,7 +112,7 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(ui.screen.getByRole("link", "Ouvrir les métrés", { exact: true })).toBeVisible();
   await ui.app.open(targeted);
   await expect(ui.screen.getByRole("heading", "Revue ciblée", { exact: true })).toBeVisible();
-  await expect(ui.screen.getByText(/Comparaison au devis disponible à l’envoi/).first()).toBeVisible();
+  await expect(ui.screen.getByText(/: vérifiés à l’envoi\./).first()).toBeVisible();
   await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
   const targetLine = ui.screen.getByRole("option", /ARMY worker pipe/);
   await expect(targetLine).toContainText(/12[.,]5 m/);
@@ -127,9 +127,9 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(ui.screen.getByText("Ligne incluse", { exact: true })).toBeVisible();
 
   await ui.app.open(full);
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible();
   await expect(ui.screen.getByRole("region", "Lecture vectorielle du plan")).toBeVisible();
-  await expect(ui.screen.getByText(/Comparaison au devis disponible à l’envoi/).first()).toBeVisible();
+  await expect(ui.screen.getByText(/: vérifiés à l’envoi\./).first()).toBeVisible();
   await expect(ui.screen.getByText("Doublons et couverture entre métrés", { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Assisté : Revue guidée carte par carte", { exact: true }).click();
   const quantity = ui.screen.getByRole("article", "ARMY worker pipe", { exact: true });
@@ -182,10 +182,10 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
 
   await ui.app.open(`/dashboard/estimates/${versionId}/takeoff/${legacyJobId}/review`);
   await expect(ui.browser).toHaveURL(takeoffReviewHref({ projectId: anotherProjectId, jobId: legacyJobId, versionId }));
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible();
   await ui.app.open(takeoffReviewHref({ projectId: anotherProjectId, jobId: legacyJobId, versionId: carryOverVersionId }));
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
-  const missing = ui.screen.getByText("Extractions introuvables ou accès non autorise.", { exact: true });
+  await expect(ui.screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible();
+  const missing = ui.screen.getByText("Métrés introuvables ou accès refusé", { exact: true });
   await ui.app.open(takeoffReviewHref({ projectId: anotherProjectId, jobId: legacyJobId, versionId: unrelatedVersionId }));
   await expect(missing).toBeVisible();
   await ui.app.open(takeoffReviewHref({ projectId: anotherProjectId, jobId }));
@@ -202,7 +202,7 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
     insert into public.tenant_memberships (tenant_id,user_id,role,is_default)
     values ('${tenantId}','${reader.userId}','director',true);`);
   await ui.app.open(full);
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Assisté : Revue guidée carte par carte", { exact: true }).click();
   await expect(ui.screen.getByRole("button", "Tout accepter", { exact: false })).toHaveCount(0);
   await expect(ui.screen.getByRole("region", "Lecture vectorielle du plan")).toBeVisible();
@@ -444,7 +444,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   }, { job: jobId, file: planFileId });
   expect(directorPlan).toEqual({ status: 200, sha256: hash });
   await ui.app.open(full);
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible();
   await expect(ui.screen.getByRole("region", "Lecture vectorielle du plan")).toBeVisible();
   expect((await readVectorViewerDrawing(ui)).inked).toBeGreaterThan(0);
   await recordEvidence(ui.army, "TKAW02-affaire-first-draft-send", { projectId, jobId, sent, replay: replay.body.data,

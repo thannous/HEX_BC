@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { Spinner } from "@/components/ui/spinner";
 import {
   Sheet,
   SheetContent,
@@ -183,7 +184,7 @@ function BoundsDisplay({
             onClick={() => onSelectAction(action)}
             disabled={disabled}
             aria-pressed={isSelected}
-            className={`min-w-0 rounded-card border p-4 text-center transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:hover:translate-y-0 ${
+            className={`min-w-0 rounded-card border p-4 text-center transition-colors duration-150 hover:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
               isSelected
                 ? selectedAccent
                 : "border-border bg-surface"
@@ -524,10 +525,7 @@ function PriceSuggestionPanelContent({
         <div className="min-w-0 flex-1 space-y-6 overflow-y-auto px-4 py-4">
           {state.kind === "loading" ? (
             <div className="flex flex-col items-center justify-center gap-4 py-12" role="status">
-              <span
-                aria-hidden="true"
-                className="size-6 animate-spin rounded-full border-2 border-border-strong border-t-foreground-secondary motion-reduce:animate-none"
-              />
+              <Spinner aria-hidden="true" className="size-6" />
               <p className="text-sm text-muted-foreground">
                 Calcul de la suggestion en cours…
               </p>
@@ -580,10 +578,7 @@ function PriceSuggestionPanelContent({
                   className="flex items-center gap-2 rounded-card border border-info-border bg-info-subtle px-4 py-2"
                   role="status"
                 >
-                  <span
-                    aria-hidden="true"
-                    className="size-4 animate-spin rounded-full border-2 border-info-border border-t-info motion-reduce:animate-none"
-                  />
+                  <Spinner aria-hidden="true" className="text-info" />
                   <p className="text-xs text-info">Recalcul en cours…</p>
                 </div>
               ) : null}

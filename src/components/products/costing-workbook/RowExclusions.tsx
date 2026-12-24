@@ -288,10 +288,10 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
     }
   }
 
-  let scopeHelp = "L’IA applique la consigne à chaque ligne à partir d’un extrait de ses cellules.";
+  let scopeHelp: string | null = null;
   if (headerRow === null) scopeHelp = "Associez les colonnes requises pour analyser les lignes.";
   else if (total === 0) scopeHelp = "Aucune ligne à analyser.";
-  else if (useReliabilityFilter) scopeHelp = "Filtre direct sur la fiabilité dans le fichier Excel d’origine.";
+  else if (useReliabilityFilter) scopeHelp = null;
   else if (sourceOptions && !provider) scopeHelp = "Choisissez une source dans Réglages IA pour analyser les lignes.";
   else if (!payerReady) scopeHelp = "Actualisez les sources IA pour vérifier la clé avant de lancer l’analyse.";
   else if (ceiling) {
@@ -434,7 +434,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
       <DialogContent size="lg" finalFocus={() => resultTrigger.current?.isConnected ? resultTrigger.current : criterionInput.current ?? true}>
         <DialogHeader>
           <DialogTitle>{useReliabilityFilter ? "Lignes dont la fiabilité Excel est à zéro" : "Écarter des lignes avec l’IA"}</DialogTitle>
-          <DialogDescription>Vérifiez les propositions puis choisissez les lignes à écarter de cet import.</DialogDescription>
+          <DialogDescription className="sr-only">Vérifiez les propositions puis choisissez les lignes à écarter de cet import.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           {answer?.status === "running" ? (
@@ -460,8 +460,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                     {proposed.slice(start, start + DECISIONS_PER_PAGE).map(({ row, description }) => (
                       <li key={row}>
                         <label className="flex cursor-pointer items-start gap-2 rounded-control px-2 py-2 hover:bg-surface-subtle">
-                          <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary"
-                            checked={selected.has(row)} onChange={(event) => {
+                          <input type="checkbox" checked={selected.has(row)} onChange={(event) => {
                               const checked = event.target.checked;
                               setSelected((current) => {
                                 const next = new Set(current);

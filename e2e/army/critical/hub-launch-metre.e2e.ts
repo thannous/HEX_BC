@@ -32,7 +32,7 @@ async function setup(ui: Ui, caseId: string, fixturePath?: string) {
   await createLineViaApi(ui.browser, estimate.versionId, `${ui.army.runPrefix}-BASE`);
   const planSet = await createPlanSet(ui, ui.army, estimate, `${ui.army.runPrefix} plans`);
   const file = await uploadSamplePlan(ui, ui.army, planSet, fixturePath);
-  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate#metre`);
   await expect(ui.screen.getByRole("heading", "Ajoutez le dossier de consultation", { exact: true })).toHaveCount(0);
   // One access to the takeoff's options, in its zone; no competing « Préparer le métré » on the affaire.
   await expect(ui.screen.getByRole("button", "Options du métré", { exact: true })).toHaveCount(1);

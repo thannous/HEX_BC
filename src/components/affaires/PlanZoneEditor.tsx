@@ -195,7 +195,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
         {combined && !!zones.length && <Button variant="ghost" size="xs" type="button"
           onClick={() => { setSeparate(true); select(active < 0 ? 0 : active); }}>Mesurer par cadre</Button>}
         {!confirmExclusion && canSave &&
-          <Button variant="ghost" size="xs" className="plan-zone-save" disabled={!!pointing}
+          <Button variant="outline" size="xs" className="plan-zone-save" disabled={!!pointing}
             type="button" onClick={() => void save()}>{combined ? "Valider le repérage" : source.onRetain ? "Retenir les vues" : "Enregistrer les cadres"}</Button>}
         {(dirty || separate) && <Button variant="ghost" size="xs" type="button" onClick={cancel}>Annuler</Button>}
       </>}

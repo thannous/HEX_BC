@@ -157,10 +157,9 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
     {!compactReason && <Disclosure label="Détails du tri" contentClassName="space-y-2 text-sm [overflow-wrap:anywhere]">
       {messages.map(({ id, text }) => <p key={id}>{text}</p>)}
       {!messages.length && quota && <p>Vérifiez le plafond du compte ou du modèle avant de reprendre.</p>}
-      <p className="takeoff-prep-note">Decisions propose le type, le niveau et la zone de chaque page des plans actifs.
-        La reprise envoie les pages sans réponse ou modifiées. Les pages incertaines restent sélectionnées.</p>
-      <p className="takeoff-prep-note">Accepter le tri met à jour la sélection et demande de confirmer à nouveau le document.
-        Toute page modifiée ensuite porte la mention « Corrigée ».</p>
+      <p className="takeoff-prep-note">Decisions propose le type, le niveau et la zone de chaque page.
+        La reprise n’envoie que les pages sans réponse ou modifiées. Les pages incertaines restent sélectionnées.</p>
+      <p className="takeoff-prep-note">Accepter change la sélection : le document sera à confirmer de nouveau.</p>
     </Disclosure>}
     {!compact && triaged.map(source => <TriagedPages key={source.document_id} source={source} disabled={disabled || busy}
       onUpdate={next => update(source.document_id, () => next)} />)}

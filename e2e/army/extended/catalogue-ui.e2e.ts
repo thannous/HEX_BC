@@ -84,18 +84,18 @@ armyTest("CAT01 reference suggestion preserves human input and confirms automati
   const { writes } = await catalogue(ui);
   await ui.app.open("/dashboard/products");
   await ui.screen.getByRole("button", "Ajouter", { exact: true }).click();
-  const dialog = ui.screen.getByRole("dialog", "Ajouter un produit", { exact: true });
+  const dialog = ui.screen.getByRole("dialog", "Ajouter un article", { exact: true });
   await expect(dialog.getByText("ART-000002", { exact: true })).toBeVisible();
   await dialog.getByRole("button", "Utiliser", { exact: true }).click();
   await expect(dialog.getByLabel("Référence", { exact: true })).toHaveValue("ART-000002");
   await dialog.getByLabel("Référence", { exact: true }).fill("ARMY-MANUAL-1");
   await dialog.getByLabel("Désignation *", { exact: true }).fill("ARMY manual article");
-  await dialog.getByRole("button", "Ajouter le produit", { exact: true }).click();
+  await dialog.getByRole("button", "Ajouter l’article", { exact: true }).click();
   await expect(dialog).not.toBeVisible();
   expect(writes).toHaveLength(1); expect(writes[0].item.reference).toBe("ARMY-MANUAL-1");
   await ui.screen.getByRole("button", "Ajouter", { exact: true }).click();
   await dialog.getByLabel("Désignation *", { exact: true }).fill("ARMY automatic article");
-  await dialog.getByRole("button", "Ajouter le produit", { exact: true }).click();
+  await dialog.getByRole("button", "Ajouter l’article", { exact: true }).click();
   await expect(dialog).not.toBeVisible();
   expect(writes).toHaveLength(2); expect(writes[1].item.reference).toBeNull();
   await expect(ui.screen.getByText(/Référence : ART-000003/)).toBeVisible();
@@ -112,9 +112,9 @@ armyTest("CAT03 repeated offer-to-product navigation releases scroll and inert s
     await ui.screen.getByRole("menuitem", "Modifier le tarif", { exact: true }).click();
     await ui.screen.getByRole("dialog", "Modifier le tarif", { exact: true }).getByRole("button", "Annuler", { exact: true }).click();
     await ui.screen.getByRole("link", "Ouvrir la fiche article", { exact: true }).click();
-    const dialog = ui.screen.getByRole("dialog", "Modifier le produit", { exact: true });
+    const dialog = ui.screen.getByRole("dialog", "Modifier l’article", { exact: true });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", "Fermer le formulaire produit", { exact: true }).click();
+    await dialog.getByRole("button", "Fermer le formulaire", { exact: true }).click();
     await expect(dialog).not.toBeVisible();
     await expect.poll(() => ui.browser.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
     await expect.poll(() => ui.browser.evaluate(() => Boolean(document.querySelector("main")?.closest("[inert]")))).toBe(false);
@@ -131,7 +131,7 @@ armyTest("CAT04 a new article takes the company's reference format, and an exist
   const { writes } = await catalogue(ui, naming);
   await ui.app.open("/dashboard/products");
   await ui.screen.getByRole("button", "Ajouter", { exact: true }).click();
-  const dialog = ui.screen.getByRole("dialog", "Ajouter un produit", { exact: true });
+  const dialog = ui.screen.getByRole("dialog", "Ajouter un article", { exact: true });
   // No family yet: the automatic number is the only proposal.
   await expect(dialog.getByText("ART-000002", { exact: true })).toBeVisible();
   await dialog.getByLabel("Désignation *", { exact: true }).fill("Tube multicouche");
@@ -142,15 +142,15 @@ armyTest("CAT04 a new article takes the company's reference format, and an exist
   await expect(dialog.getByText(/renseignez/)).toHaveCount(0);
   await dialog.getByRole("button", "Utiliser", { exact: true }).click();
   await expect(dialog.getByLabel("Référence", { exact: true })).toHaveValue("TUB-MEC-D16-E2");
-  await dialog.getByRole("button", "Ajouter le produit", { exact: true }).click();
+  await dialog.getByRole("button", "Ajouter l’article", { exact: true }).click();
   await expect(dialog).not.toBeVisible();
   expect(writes).toHaveLength(1);
   expect(writes[0].item).toMatchObject({ reference: "TUB-MEC-D16-E2", designation: "Tube multicouche", dimensions: "16x2" });
 
   await ui.app.open(`/dashboard/products?product_id=${productId}`);
-  const editing = ui.screen.getByRole("dialog", "Modifier le produit", { exact: true });
+  const editing = ui.screen.getByRole("dialog", "Modifier l’article", { exact: true });
   await expect(editing.getByLabel("Référence", { exact: true })).toHaveValue("ART-000001");
-  await expect(editing.getByText(/Référence interne figée après la création/)).toBeVisible();
+  await expect(editing.getByText(/Figée : devis, demandes et commandes/)).toBeVisible();
   await expect(editing.getByText(/Référence suggérée/)).toHaveCount(0);
   await recordEvidence(ui.army, "catalogue-reference-naming-ui", { writes, scope: "real page, synthetic API; no naming or allocation SQL proof" });
 });

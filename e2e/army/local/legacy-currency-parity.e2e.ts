@@ -39,7 +39,7 @@ armyTest("LEGCUR01 admin creates edits deactivates filters and deletes the exact
     await create.getByLabel("Devise source", { exact: true }).fill("USD");
     await create.getByLabel("Devise cible", { exact: true }).fill("GBP");
     await create.getByLabel("Date d'effet", { exact: true }).fill("2099-12-31");
-    await create.getByLabel("Source", { exact: true }).fill(source);
+    await create.getByLabel("Origine", { exact: true }).fill(source);
     await create.getByLabel("Taux", { exact: true }).fill("0");
     await create.getByRole("button", "Créer", { exact: true }).click();
     await expect(screen.getByRole("alert").filter({ hasText: "Le taux doit être un nombre positif." }))
@@ -72,19 +72,20 @@ armyTest("LEGCUR01 admin creates edits deactivates filters and deletes the exact
     await expect(screen.getByRole("status").filter({ hasText: "Taux USD/GBP mis à jour." })).toBeVisible();
     await expect(row).toHaveCount(0);
     expect(await readRates()).toEqual([]);
-    await screen.getByRole("checkbox", "Inclure inactifs", { exact: true }).check();
+    await screen.getByRole("checkbox", "Afficher les inactifs", { exact: true }).check();
     await expect(row).toHaveCount(1);
-    await expect(row.getByLabel("Taux USD/GBP", { exact: true })).toHaveValue("1.2345");
+    await expect(row.getByLabel("Taux USD/GBP", { exact: true })).toHaveValue("1,2345");
     await expect(row.getByRole("checkbox", "Inactif", { exact: true })).not.toBeChecked();
     const deactivated = await readRates(true);
     expect(deactivated).toHaveLength(1);
     expect(deactivated[0]).toMatchObject({ id: created.id, rate: 1.2345, is_active: false });
     await browser.reload();
-    await expect(screen.getByRole("checkbox", "Inclure inactifs", { exact: true })).not.toBeChecked();
+    await expect(screen.getByRole("checkbox", "Afficher les inactifs", { exact: true })).not.toBeChecked();
     await expect(row).toHaveCount(0);
-    await screen.getByRole("checkbox", "Inclure inactifs", { exact: true }).check();
+    await screen.getByRole("checkbox", "Afficher les inactifs", { exact: true }).check();
     await expect(row).toHaveCount(1);
-    await row.getByRole("button", "Supprimer", { exact: true }).click();
+    await row.getByRole("button", "Actions pour USD/GBP", { exact: true }).click();
+    await screen.getByRole("menuitem", "Supprimer", { exact: true }).click();
     const confirmation = screen.getByRole("alertdialog", "Supprimer le taux USD/GBP ?", { exact: true });
     await expect(confirmation).toBeVisible();
     // Opening confirmation must not remove the persisted row.

@@ -177,7 +177,7 @@ async function waitForObservedAutosave(browser: Browser, scenario: Scenario, ht:
       const totals = [version.total_ht_cents, version.total_tax_cents, version.total_ttc_cents];
       const previous = observations.at(-1);
       if (!previous || previous.status !== status || JSON.stringify(previous.totals) !== JSON.stringify(totals)) observations.push({ at: new Date().toISOString(), status, totals });
-      return /Sauvegardé|À jour/.test(status ?? "") && JSON.stringify(totals) === JSON.stringify(expected);
+      return /Enregistré|À jour/.test(status ?? "") && JSON.stringify(totals) === JSON.stringify(expected);
     }, { timeout: mode === "automatic" ? 90_000 : 30_000, intervals: [2000] }).toBe(true);
   } finally {
     const bulkRequests = JSON.parse(await browser.evaluate(() => {

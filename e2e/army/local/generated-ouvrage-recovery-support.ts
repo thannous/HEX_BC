@@ -104,7 +104,7 @@ export async function prepare(ui: Ui, label: string) {
 }
 
 export type Prepared = Awaited<ReturnType<typeof prepare>>;
-export async function saved(ui: Ui) { await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/); }
+export async function saved(ui: Ui) { await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/); }
 export async function resumeDialog(ui: Ui, s: Scenario) {
   await expect(ui.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
   await expect(ui.screen.getByTestId("estimate-editor-production-ribbon")).toBeVisible();

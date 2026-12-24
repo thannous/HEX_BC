@@ -12,8 +12,9 @@ import {
 } from "@/components/imports/importWizardHistory";
 import { useImportWizardFileStage } from "@/components/imports/useImportWizardFileStage";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { RegisterCard } from "@/components/ui/register-card";
 import { useImportFlow } from "@/hooks/useImportFlow";
 import { ChevronDownIcon, ClockIcon, RotateCwIcon } from "lucide-react";
 
@@ -30,12 +31,8 @@ export function ImportWizard() {
     isLoadingImports,
     isRefreshing,
     isSubmitting,
-    isPolling,
     loadError,
     submitError,
-    workerError,
-    modeMessage,
-    lastMode,
     lastImportId,
     importFile,
     importReviewedPdfFile,
@@ -50,9 +47,6 @@ export function ImportWizard() {
     detectedHeaders,
     fileStage,
     formatError,
-    handleDragLeave,
-    handleDragOver,
-    handleDrop,
     handleFileSelection,
     handleFormSubmit,
     handleHeaderRowInputChange,
@@ -60,7 +54,6 @@ export function ImportWizard() {
     handleTogglePdfTable,
     headerRowError,
     headerRowInput,
-    isDragOver,
     pdfReview,
     pdfReviewError,
     selectedFile,
@@ -105,9 +98,6 @@ export function ImportWizard() {
           fileInputRef={fileInputRef}
           fileStage={fileStage}
           formatError={formatError}
-          handleDragLeave={handleDragLeave}
-          handleDragOver={handleDragOver}
-          handleDrop={handleDrop}
           handleFileSelection={handleFileSelection}
           handleFormSubmit={handleFormSubmit}
           handleHeaderRowInputChange={handleHeaderRowInputChange}
@@ -115,72 +105,41 @@ export function ImportWizard() {
           handleTogglePdfTable={handleTogglePdfTable}
           headerRowError={headerRowError}
           headerRowInput={headerRowInput}
-          isDragOver={isDragOver}
           isSubmitting={isSubmitting}
-          lastMode={lastMode}
-          modeMessage={modeMessage}
           pdfReview={pdfReview}
           pdfReviewError={pdfReviewError}
           selectedFile={selectedFile}
           submitError={submitError}
-          workerError={workerError}
         />
       )}
 
       {canAccessHistory && !shouldShowHistory ? (
-        <div className="text-center">
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-expanded={false}
-            aria-controls="import-history"
-            onClick={() => setShowHistory(true)}
-            leftIcon={<ClockIcon aria-hidden="true" strokeWidth={1.5} />}
-            rightIcon={<ChevronDownIcon aria-hidden="true" />}
-          >
-            {imports.length > 0
-              ? `Voir l’historique (${imports.length} import${imports.length > 1 ? "s" : ""})`
-              : "Voir l’historique"}
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-expanded={false}
+          aria-controls="import-history"
+          onClick={() => setShowHistory(true)}
+          leftIcon={<ClockIcon aria-hidden="true" strokeWidth={1.5} />}
+          rightIcon={<ChevronDownIcon aria-hidden="true" />}
+        >
+          {imports.length > 0
+            ? `Voir l’historique (${imports.length} import${imports.length > 1 ? "s" : ""})`
+            : "Voir l’historique"}
+        </Button>
       ) : null}
 
       {shouldShowHistory ? (
-        <section
+        <RegisterCard
+          flush
           id="import-history"
-          aria-labelledby="import-history-title"
-          data-slot="card" className="animate-fade-in min-w-0 overflow-hidden rounded-card border border-border bg-surface"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-card py-section-y">
-            <div className="flex items-center gap-4">
-              <h2 id="import-history-title" className="text-sm font-semibold text-foreground">
-                Historique
-              </h2>
-              {isPolling ? (
-                <Badge variant="info" size="sm">
-                  <span className="sr-only">Actualisation </span>Auto
-                </Badge>
-              ) : null}
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="md"
-                onClick={() => void refreshImports()}
-                disabled={isLoadingImports || isRefreshing}
-                leftIcon={
-                  <RotateCwIcon
-                    aria-hidden="true"
-                    className={isRefreshing ? "animate-spin motion-reduce:animate-none" : undefined}
-                  />
-                }
-              >
-                Actualiser
-              </Button>
+          title="Historique"
+          actions={(
+            <>
               {showHistory ? (
                 <Button
-                  variant="ghost"
-                  size="md"
+                  variant="outline"
+                  size="sm"
                   aria-expanded
                   aria-controls="import-history"
                   onClick={() => setShowHistory(false)}
@@ -188,9 +147,22 @@ export function ImportWizard() {
                   Masquer
                 </Button>
               ) : null}
-            </div>
-          </div>
-
+              <IconButton
+                variant="outline"
+                size="icon-sm"
+                label="Actualiser l’historique"
+                onClick={() => void refreshImports()}
+                disabled={isLoadingImports || isRefreshing}
+                icon={(
+                  <RotateCwIcon
+                    aria-hidden="true"
+                    className={isRefreshing ? "animate-spin motion-reduce:animate-none" : undefined}
+                  />
+                )}
+              />
+            </>
+          )}
+        >
           <ImportHistoryFilters
             historySearch={historySearch}
             onHistorySearchChange={setHistorySearch}
@@ -199,7 +171,7 @@ export function ImportWizard() {
           />
 
           {loadError ? (
-            <div className="px-4 pt-4 sm:px-6">
+            <div className="px-6 pt-4">
               <Alert variant="danger">{loadError}</Alert>
             </div>
           ) : null}
@@ -210,7 +182,7 @@ export function ImportWizard() {
             items={filteredImports}
             onCopyImportId={handleCopyImportId}
           />
-        </section>
+        </RegisterCard>
       ) : null}
     </div>
   );

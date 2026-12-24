@@ -3,6 +3,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -146,6 +147,19 @@ describe("EstimateCreationWizard", () => {
     await user.clear(taxInput);
     await user.type(taxInput, "5.5");
     expect((taxInput as HTMLInputElement).value).toBe("5.5");
+  });
+
+  it("goes back to a step already done from the trail, and no further than the work", async () => {
+    const { user } = setup();
+    const trail = () => screen.getByRole("list", { name: "Étapes de création" });
+
+    expect(within(trail()).queryByRole("button")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Nom du projet/), "Étude");
+    await user.click(screen.getByRole("button", { name: /Suivant/ }));
+    expect(within(trail()).getAllByRole("button")).toHaveLength(1);
+
+    await user.click(within(trail()).getByRole("button", { name: "Projet" }));
+    expect(screen.getByLabelText(/Nom du projet/)).toHaveValue("Étude");
   });
 
   it("falls back to blank creation and disables template mode when list is empty", async () => {

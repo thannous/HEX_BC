@@ -199,7 +199,7 @@ describe("catalogue page, draft validation", () => {
 
     await validateFromRow(user);
 
-    const dialog = within(await screen.findByRole("dialog", { name: "Modifier le produit" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Modifier l’article" }));
     expect(dialog.getByRole("alert")).toHaveTextContent(INCOMPLETE_MESSAGE);
     expect(dialog.getByLabelText("Désignation *")).toHaveValue(DRAFT.designation);
     // The form is the draft's: it offers the supply types of the list and holds validation back.
@@ -247,7 +247,7 @@ describe("catalogue page, supply type creation in the article form", () => {
   async function openNewArticle(user: ReturnType<typeof userEvent.setup>) {
     await screen.findByText(DRAFT.designation);
     await user.click(screen.getByRole("button", { name: "Ajouter" }));
-    return within(await screen.findByRole("dialog", { name: "Ajouter un produit" }));
+    return within(await screen.findByRole("dialog", { name: "Ajouter un article" }));
   }
 
   it("offers « Nouvelle famille » to an administrator of the active tenant", async () => {

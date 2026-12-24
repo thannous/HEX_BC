@@ -11,6 +11,7 @@ import { COUNT_FORMAT } from "@/lib/format/fr";
 import { compactSearchText, isReadableSheet, PLAN_SEARCH_MIN_LENGTH, type PlanSearchGroup, type PlanSearchHit, type PlanSearchSheet } from "@/lib/takeoff/plan-search";
 
 import type { PlanSearchIndexSnapshot } from "./plan-search-index";
+import { PLAN_SEARCH_HELP } from "./plan-search-help";
 
 /** Hits listed at most: « Précédent » and « Suivant » still go through every one. */
 const LISTED_HITS = 300;
@@ -84,7 +85,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
           </div>
         </> : null}
         {!back?.hint && !openDefinitions && <p id="recherche-plans-aide" className="text-xs text-muted-foreground">
-          Ctrl+F ou ⌘+F. Majuscules, accents et espaces ignorés. Entrée : résultat suivant.
+          {PLAN_SEARCH_HELP}
         </p>}
         <div className="flex flex-wrap items-center gap-2">
           <Button size="xs" variant="outline" disabled={!reachable.length} onClick={() => step(-1)}><ChevronUp aria-hidden="true" />Précédent</Button>

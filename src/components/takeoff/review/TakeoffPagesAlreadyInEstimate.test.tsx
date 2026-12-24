@@ -58,7 +58,7 @@ describe("the review banner", () => {
     const banner = screen.getByRole("region", { name: "Pages déjà au devis" });
     expect(banner).toHaveTextContent("plan-fictif-R+1.pdf, page 1 : déjà au devis par le métré du 10/11/2026 (plan-fictif-R+1.pdf), 3 lignes");
     expect(within(banner).getByRole("link", { name: "Ouvrir le métré" })).toHaveAttribute("href", `/review/${EARLIER_JOB}?versionId=${EARLIER_VERSION}`);
-    expect(banner).toHaveTextContent("À l’envoi au tableau de chiffrage, l’écran dit pour chaque page ce qui est possible : remplacer sa mesure précédente, garder les deux avec un motif ou, avec un DPGF, ce qui débloque la page");
+    expect(banner).toHaveTextContent("À l’envoi, l’écran dit ce que chaque page permet : remplacer la mesure précédente, garder les deux avec un motif, ou ce qui la débloque.");
     expect(banner).toHaveTextContent("1 ligne de ce métré sans plan ni page : non comparée.");
     // Nothing to decide here: the banner holds no button.
     expect(within(banner).queryByRole("button")).toBeNull();
@@ -102,7 +102,7 @@ describe("the review banner", () => {
     render(<TakeoffPagesAlreadyInEstimateBanner read={{ data: READ, error: null }} applied={false} jobHref={href}
       items={[item(1, false, [duplicateOf(EARLIER_JOB)]), item(2)]} />);
     expect(screen.getByRole("region", { name: "Pages déjà au devis" }))
-      .toHaveTextContent("ce n’est pas une autre zone, ne retirez pas la ligne pour le régler");
+      .toHaveTextContent("Un doublon avec le métré précédent vient de la même page : ne retirez pas la ligne.");
   });
 
   it("says nothing of a Z1/Z2 duplicate with a line the earlier takeoff read on another page", () => {
@@ -151,7 +151,7 @@ describe("the review banner", () => {
       return <TakeoffPagesAlreadyInEstimateBanner read={read} items={[item(1)]} applied={applied} jobHref={href} />;
     }
     const { rerender } = render(<Review applied={false} />);
-    expect(await screen.findByRole("region", { name: "Pages déjà au devis" })).toHaveTextContent("À l’envoi au tableau de chiffrage, l’écran dit pour chaque page ce qui est possible : remplacer sa mesure précédente, garder les deux avec un motif ou, avec un DPGF, ce qui débloque la page");
+    expect(await screen.findByRole("region", { name: "Pages déjà au devis" })).toHaveTextContent("À l’envoi, l’écran dit ce que chaque page permet : remplacer la mesure précédente, garder les deux avec un motif, ou ce qui la débloque.");
     rerender(<Review applied />);
     await waitFor(() => expect(screen.getByRole("region", { name: "Pages déjà au devis" })).toHaveTextContent("ces pages sont au devis deux fois"));
     expect(fetchTakeoffJobPageContributions).toHaveBeenCalledTimes(2);
@@ -207,7 +207,7 @@ describe("the launch notice", () => {
     ]} />);
     const notice = await screen.findByRole("region", { name: "Pages déjà au devis" });
     expect(notice).toHaveTextContent("plan-fictif-R+1.pdf, page 1 : déjà au devis par le métré du 10/11/2026");
-    expect(notice).toHaveTextContent("Vous pouvez lancer ce métré ; à l’envoi au tableau de chiffrage, l’écran dira pour chaque page ce qui est possible : remplacer sa mesure précédente, garder les deux, ou ce qui débloque la page.");
+    expect(notice).toHaveTextContent("Vous pouvez lancer ce métré. À l’envoi, l’écran dira ce que chaque page permet : remplacer la mesure précédente, garder les deux, ou ce qui la débloque.");
     expect(fetchLaunchPageContributions).toHaveBeenCalledWith({ estimate_version_id: VERSION_ID, documents: [
       { plan_file_id: PLAN, content_hash: null, logical_document_id: "PLB-R1", file_name: "plan-fictif-R+1.pdf", pages: [1] }] }, expect.anything());
   });

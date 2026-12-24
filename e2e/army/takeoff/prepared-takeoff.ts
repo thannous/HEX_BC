@@ -63,7 +63,7 @@ export async function launchPreparedPlanSet(
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?launch=1&launchPlanSet=${planSet.id}`);
   const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [file.file_name] });
   await dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
-  await expect(dialog.getByRole("link", /Centre d'activit/i)).toBeVisible();
+  await expect(dialog.getByRole("link", "Voir dans Métrés", { exact: true })).toBeVisible();
   const jobs = ownedTakeoffJobs(ui.browser, ids);
   await expect.poll(async () => (await jobs.list()).length, { timeout: 45_000 }).toBe(1);
   const [job] = await jobs.list();

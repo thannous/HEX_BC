@@ -156,16 +156,16 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     expect(screen.getByRole("heading", { name: TITLE })).toBeVisible();
   });
 
-  it("shows the recent imports above the file picker until a file is read, then under the preview (5)", async () => {
+  it("shows the recent imports under the file picker, short until a file is read, whole after (5)", async () => {
     const user = userEvent.setup();
     renderImport();
     const before = (first: HTMLElement, second: HTMLElement) =>
       Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(before(screen.getByRole("region", { name: "Imports récents" }), screen.getByRole("button", { name: "Choisir un fichier Excel" }))).toBe(true);
+    expect(before(screen.getByRole("button", { name: "Choisir un fichier Excel" }), screen.getByRole("region", { name: "Imports récents" }))).toBe(true);
     expect(screen.getByRole("region", { name: "Imports récents" })).toHaveTextContent("Liste des imports (first)");
     const table = await preview(user);
     expect(before(table.getByRole("table", { name: "Articles proposés en brouillon" }), screen.getByRole("region", { name: "Imports récents" }))).toBe(true);
-    // Short above the picker, whole and outside the import's region once a file is read.
+    // Whole and outside the import's region once a file is read.
     expect(screen.getByRole("region", { name: "Imports récents" })).toHaveTextContent("Liste des imports (last)");
     expect(within(importPage()).queryByRole("region", { name: "Imports récents" })).not.toBeInTheDocument();
   });
@@ -181,15 +181,15 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     await user.click(page.getByRole("button", { name: "Voir les lignes écartées" }));
     const excluded = () => within(page.getByRole("table", { name: "Lignes écartées de l’import" }));
     expect(excluded().getAllByRole("row").slice(1).map((row) => row.textContent)).toEqual([
-      "3TUBE-25Tubemasquée dans ExcelRéintégrer",
-      "5COUDE-32Coudemasquée dans ExcelRéintégrer",
+      "3TUBE-25TubeMasquée dans ExcelRéintégrer",
+      "5COUDE-32CoudeMasquée dans ExcelRéintégrer",
     ]);
 
     // One row back: the others stay left out, and the counts follow the rows sent.
     await user.click(excluded().getByRole("button", { name: "Réintégrer la ligne 3" }));
     await waitFor(() => expect(lastSent()).toEqual([ROWS[0], ROWS[1], ROWS[2], ROWS[3], []]));
     expect(page.getByText("1 ligne écartée de l’import")).toBeInTheDocument();
-    expect(page.getByText("1 ligne est masquée ou filtrée dans Excel : elle reste écartée de l’import tant que vous ne la réintégrez pas."))
+    expect(page.getByText("1 ligne masquée ou filtrée dans Excel, écartée de l’import."))
       .toBeInTheDocument();
     expect(await recapLines(user, "Importer 3 articles en brouillon")).toContain("1 ligne écartée, dont 1 masquée ou filtrée dans Excel");
 
@@ -200,7 +200,7 @@ describe("CostingWorkbookImport, the screen on a laptop (lot 4b)", () => {
     expect(page.getByText("2 lignes écartées de l’import")).toBeInTheDocument();
     expect(excluded().getAllByRole("row").slice(1).map((row) => row.textContent)).toEqual([
       "4COUDE-25CoudeRéintégrer",
-      "5COUDE-32Coudemasquée dans ExcelRéintégrer",
+      "5COUDE-32CoudeMasquée dans ExcelRéintégrer",
     ]);
     expect(await recapLines(user, "Importer 2 articles en brouillon")).toContain("2 lignes écartées, dont 1 masquée ou filtrée dans Excel");
 

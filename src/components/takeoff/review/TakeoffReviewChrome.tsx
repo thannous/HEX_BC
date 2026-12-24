@@ -21,7 +21,7 @@ const metres = (href: string) => [{ label: <UiText value="Métrés" />, href }];
 export function TakeoffReviewLoadingHeader({ projectId, takeoffHref, projectName }: { projectId: string; takeoffHref: string; projectName: string | null }) {
   return (
     <AffairePageHead projectId={projectId} projectName={projectName} parents={metres(takeoffHref)}
-      title={TAKEOFF_REVIEW_TITLE} context="Chargement de l’extraction…" />
+      title={TAKEOFF_REVIEW_TITLE} context="Chargement du métré…" />
   );
 }
 
@@ -48,7 +48,7 @@ export function TakeoffReviewErrorHeader({ projectId, takeoffHref, projectName, 
       title={TAKEOFF_REVIEW_TITLE}
       context={<span role="alert">{message}</span>}
       actions={(
-        <Link href={takeoffHref} className={buttonVariants({ variant: "outline", size: "lg" })}>
+        <Link href={takeoffHref} className={buttonVariants({ variant: "outline", size: "md" })}>
           Métrés de l’affaire
         </Link>
       )}

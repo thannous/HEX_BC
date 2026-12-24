@@ -28,7 +28,7 @@ export function ItemListOriginLine({ originLine, listOrigin, hasReferences, list
   return (
     <p className="text-sm text-muted-foreground" data-testid="poste-origine">
       {sentence ? <>{sentence} </> : null}
-      Liste des postes · révision {list.revision}{countSaid ? null : ` · ${count}`} ·{" "}
+      Révision {list.revision}{countSaid ? null : ` · ${count}`} ·{" "}
       <Link className="text-foreground underline underline-offset-2" href={href}>Voir la liste des postes</Link>
     </p>
   );

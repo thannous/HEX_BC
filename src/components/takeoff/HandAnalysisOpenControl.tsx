@@ -84,7 +84,7 @@ export function useOpenHandAnalysis(projectId: string, onOpened: (opened: HandAn
 /** The confirmation's sentence: the plan, its pages, and what opening it by hand is not. */
 export function handAnalysisConfirmation(plan: Pick<HandAnalysisPlan, "name" | "pages" | "page_count">) {
   return `« ${plan.name} » s’ouvre à la mesure à la main sur ${describeHandAnalysisPages(plan.pages, plan.page_count)}, `
-    + "pour chaque poste de la liste : vous y posez repères et tracés, les retenez, les revoyez et les envoyez au devis. "
+    + "pour chaque poste de la liste. "
     + HAND_ANALYSIS_NO_READING;
 }
 

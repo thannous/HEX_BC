@@ -119,7 +119,7 @@ export function SupplyTypeGroups({ articles, companyTypes, chosenRows, onChoose 
           {`${formatCount(articles.length)} ${plural(articles.length, "brouillon", "brouillons")} à classer, en ${formatCount(groups.length)} ${plural(groups.length, "type d’article", "types d’article")}`}
         </h4>
         <p className="text-xs text-muted-foreground">
-          Le classeur ne dit pas de quelle fourniture il s’agit, ou l’entreprise n’a pas de famille pour son code. Un choix vaut pour tous les brouillons du type.
+          Un choix vaut pour tous les brouillons du type.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">

@@ -599,7 +599,7 @@ function LaunchMetreDialogContent({
                 {launchSuccessVersionLabel ?? versionLabel ?? "Brouillon"}
                 {launchPlanFileCount !== null ? ` · ${launchPlanFileCount} plan${launchPlanFileCount > 1 ? "s" : ""}.` : "."}
                 {launchAlreadyRunning
-                  ? " Suivez-la dans l’état du métré."
+                  ? " Aucune autre analyse n’a été lancée. Suivez celle-ci dans l’état du métré."
                   : launchExistingAnalysis
                   ? " Suivez-la dans Métrés."
                   : launchRecoveryUnconfirmed

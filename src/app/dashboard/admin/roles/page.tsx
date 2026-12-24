@@ -16,7 +16,7 @@ export default async function RoleSettingsPage() {
       <PageHeader
         breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }]}
         title="Rôles et permissions"
-        description={`Les changements s’appliquent à tous les membres de ${tenantName || "cette organisation"}.`}
+        description={`S’applique à tous les membres de ${tenantName || "cette organisation"}.`}
         actions={<Link className={buttonVariants({ variant: "outline" })} href="/dashboard/tenants">Gérer les membres</Link>}
       />
       <RoleEditor key={tenantId + "/" + policy.revision} tenantId={tenantId} policy={policy} history={history} />

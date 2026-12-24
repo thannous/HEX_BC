@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { PageLayout } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-header";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { accepted, issues, changeShift, advance, type Week, type Ticket, type Person } from "./model";
@@ -56,10 +57,11 @@ export function PlanningPreview({ initialWeek }: { initialWeek: Week }) {
   const header = (
     <PageHeader
       title="Planning et heures"
-      description="Aperçu à revoir · Données fictives du 7 au 11 décembre 2026. Aucune modification enregistrée."
+      tag={<Badge>Aperçu</Badge>}
+      description="Données fictives du 7 au 11 décembre 2026 · rien n’est enregistré"
       actions={
         <>
-          <Button variant="ghost" onClick={() => reset(false)}>
+          <Button variant="outline" onClick={() => reset(false)}>
             <RotateCcw />
             Rejouer
           </Button>
@@ -85,7 +87,12 @@ export function PlanningPreview({ initialWeek }: { initialWeek: Week }) {
               </TabsTrigger>
               <TabsTrigger value="review">
                 <ClipboardCheck />
-                Contrôle{count > 0 && <span className={styles.count}>{count}</span>}
+                Contrôle{" "}
+                {count > 0 && (
+                  <Badge variant="warning" size="sm">
+                    {count}
+                  </Badge>
+                )}
               </TabsTrigger>
               <TabsTrigger value="tickets">
                 <Handshake />

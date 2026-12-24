@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { previewTemplate } from "@/lib/purchase-orders/template-display";
 import { bankSchema, type CompanyBank, type OrderBank } from "@/lib/purchase-orders/templates";
-import { OrderDocumentViewport } from "../_components/OrderDocumentViewport";
+import { OrderDocumentPreview } from "../_components/OrderDocumentPreview";
 import { publishTemplates } from "./actions";
 
 const fields = {
@@ -53,14 +53,14 @@ function Example({ bank, model, count }: { bank: OrderBank; model: Model; count:
     unit: count === 1 ? "ens" : "u", priceUnit: count === 1 ? "ens" : "u", quantity: 1, unitPriceHtCents: 15000, lineTotalHtCents: 15000, taxRateBp: 2000,
   }));
   return (
-    <OrderDocumentViewport label="Aperçu du modèle de commande">
+    <OrderDocumentPreview label="Aperçu du modèle de commande">
       <PurchaseOrderDocument template={previewTemplate(bank, model.id)} reference="EXEMPLE-001" orderDate="2026-12-11"
         expectedDeliveryDate="2026-12-16" issuerName="Camille Martin" issuerRole="Responsable des achats"
         issuerEmail="camille@example.test" notes="Prévenir le contact sur site avant la livraison."
         supplier={{ name: "Fournisseur exemple", address: "2 rue des Ateliers", city: "Lyon", postal_code: "69003", email: "commandes@example.test" }}
         deliverySite={{ name: "Chantier exemple", address: "5 rue du Moulin", postal_code: "69002", city: "Lyon" }}
         items={items} totalHtCents={15000 * count} totalTaxCents={3000 * count} totalTtcCents={18000 * count} />
-    </OrderDocumentViewport>
+    </OrderDocumentPreview>
   );
 }
 
@@ -101,7 +101,8 @@ export function TemplateLibrary({ initial, admin, showIdentity }: { initial: Com
   }
   return (
     <>
-    <div className="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)] print:block">
+    <div className="@container/templates print:[container-type:normal]">
+    <div className="grid items-start gap-6 @min-[48rem]/templates:grid-cols-[320px_minmax(0,1fr)] print:block">
       <div className="no-print space-y-4 rounded-card border border-border bg-surface p-4 text-sm">
         <p>Les bons existants gardent leur présentation.</p>
         <div className="grid gap-2">
@@ -123,7 +124,7 @@ export function TemplateLibrary({ initial, admin, showIdentity }: { initial: Com
               const id = crypto.randomUUID();
               change({ models: [...bank.models, { ...model, id, title: model.title.slice(0, 39) + " · copie" }] });
               select(id);
-            }}>Dupliquer le modèle</Button>
+            }}>Dupliquer</Button>
             </div>
             <Field>
               <FieldLabel htmlFor="order-template-title">Nom du modèle</FieldLabel>
@@ -177,7 +178,7 @@ export function TemplateLibrary({ initial, admin, showIdentity }: { initial: Com
       <div className="min-w-0">
         <div className="no-print flex flex-wrap items-center justify-between gap-2">
           <label className="flex items-center gap-4 text-sm">Exemple
-            <NativeSelect value={count} onChange={e => setCount(Number(e.target.value))}>
+            <NativeSelect size="sm" value={count} onChange={e => setCount(Number(e.target.value))}>
               <option value="1">1 ligne</option><option value="10">10 lignes</option><option value="44">44 lignes</option>
             </NativeSelect>
           </label>
@@ -185,6 +186,7 @@ export function TemplateLibrary({ initial, admin, showIdentity }: { initial: Com
         </div>
         <Example model={model} bank={bank} count={count} />
       </div>
+    </div>
     </div>
     {admin ? (
       <StickyActionBar className="no-print" label="Enregistrement des modèles" status={status}>

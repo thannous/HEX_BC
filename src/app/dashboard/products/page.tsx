@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import dynamic from "next/dynamic";
 import { CatalogueStart } from "@/components/catalogue/CatalogueStart";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
-import { PlusIcon, RefreshCwIcon, TagsIcon } from "lucide-react";
+import { PlusIcon, RefreshCwIcon, XIcon } from "lucide-react";
 
 import { fetchApi } from "@/components/catalogue/api";
 import { nextSortDirection } from "@/components/data-table/SortableHeader";
@@ -37,10 +36,11 @@ import { ProductsTable } from "@/components/products/ProductsTable";
 import type { ProductCatalogueCounters, ProductView } from "@/components/products/product-view";
 import { useProductColumns } from "@/components/products/useProductColumns";
 import { Alert } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { RegisterCard } from "@/components/ui/register-card";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { canAddToCatalogue } from "@/lib/catalogue/access";
 import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE } from "@/lib/catalogue/import-review-feedback";
@@ -400,7 +400,7 @@ export default function ProductsPage() {
       const assembly = await createEstimateAssembly(input);
       setKitEditor(null);
       setSelectedIds(new Set());
-      setSuccessMessage(`Ouvrage « ${assembly.name} » créé dans la bibliothèque d’ouvrages. Brouillon à valider avant utilisation en devis.`);
+      setSuccessMessage(`Ouvrage « ${assembly.name} » créé. Brouillon à valider avant utilisation en devis.`);
     } catch (error) {
       // The editor stays open with its lines; the page says why.
       setFormError(userErrorMessage(error, "Impossible de créer l’ouvrage.", OUTCOME_UNKNOWN_MESSAGE));
@@ -423,7 +423,7 @@ export default function ProductsPage() {
         const left = selectedProducts.length - updated;
         setSuccessMessage(
           `Famille donnée à ${plural(updated, "article", "articles")}.`
-          + (left > 0 ? ` ${plural(left, "article inchangé", "articles inchangés")} : il la portait déjà, ou vous ne pouvez pas le modifier.` : ""),
+          + (left > 0 ? ` ${plural(left, "article inchangé", "articles inchangés")} : famille déjà en place, ou modification non autorisée.` : ""),
         );
       }
       setSelectedIds(new Set());
@@ -469,7 +469,7 @@ export default function ProductsPage() {
       {
         type: "multi-select",
         key: "reference_price",
-        label: "État du prix",
+        label: "Prix",
         placeholder: "Tous les prix",
         options: REFERENCE_PRICE_OPTIONS,
       },
@@ -492,8 +492,6 @@ export default function ProductsPage() {
   );
 
   const stats = data?.counters ?? EMPTY_COUNTERS;
-  const pageStart = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
-  const pageEnd = Math.min(page * pageSize, totalItems);
   const filterState: FilterState = {
     supply_type: supplyTypeFilters,
     material: materialFilters,
@@ -569,8 +567,8 @@ export default function ProductsPage() {
       } else {
         setSuccessMessage(
           editingProduct
-            ? "Produit mis à jour."
-            : `Produit ajouté à la base.${saved.item.reference ? ` Référence : ${saved.item.reference}.` : ""}`,
+            ? "Article mis à jour."
+            : `Article ajouté.${saved.item.reference ? ` Référence : ${saved.item.reference}.` : ""}`,
         );
       }
     } catch (error) {
@@ -586,7 +584,7 @@ export default function ProductsPage() {
       const confirmed = await confirm({
         title: `Archiver « ${product.designation} » ?`,
         description:
-          "Il ne sera plus proposé dans les nouveaux chiffrages, mais son historique sera conservé. Vous pourrez le restaurer à tout moment.",
+          "Il ne sera plus proposé dans les chiffrages. Il peut être restauré à tout moment.",
         confirmLabel: "Archiver",
         tone: "danger",
       });
@@ -607,7 +605,7 @@ export default function ProductsPage() {
       });
       await mutate();
       setSuccessMessage(
-        nextIsActive ? "Produit restauré." : "Produit archivé.",
+        nextIsActive ? "Article restauré." : "Article archivé.",
       );
     } catch (error) {
       setFormError(userErrorMessage(error, "Mise à jour impossible."));
@@ -649,19 +647,10 @@ export default function ProductsPage() {
     <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
       <PageHeader
         title="Produits & prix de référence"
-        context={data ? `${stats.active.toLocaleString("fr-FR")} produits actifs` : "Chargement…"}
+        context={data ? `${stats.active.toLocaleString("fr-FR")} articles actifs` : "Chargement…"}
         actions={
-          <div className="flex w-full gap-2 sm:w-auto">
-            <Button
-              size="lg"
-              className="min-h-11 flex-1 sm:flex-none"
-              leftIcon={<PlusIcon aria-hidden="true" />}
-              onClick={openCreateForm}
-            >
-              Ajouter
-            </Button>
+          <div className="flex flex-wrap items-center gap-2">
             <ProductCatalogueMenu
-              stats={stats}
               onTemplateImport={openTemplateImport}
               onCsvImport={openCsvImport}
               workbookImportHref={`/dashboard/products/import-workbook${productReturnQuery ? `?${productReturnQuery}` : ""}`}
@@ -671,6 +660,9 @@ export default function ProductsPage() {
               onImportHistory={() => setIsImportHistoryOpen(true)}
               exportUrl={mergeOneExportUrl("articles", apiUrl.split("?")[1] ?? "")}
             />
+            <Button size="md" leftIcon={<PlusIcon aria-hidden="true" />} onClick={openCreateForm}>
+              Ajouter
+            </Button>
           </div>
         }
       />
@@ -678,7 +670,7 @@ export default function ProductsPage() {
 
       <div className="mb-6 space-y-4 empty:hidden">
         {isOpeningProduct ? (
-          <LoadingState label="Ouverture de la fiche produit…" className="justify-start py-0" />
+          <LoadingState label="Ouverture de la fiche article…" className="justify-start py-0" />
         ) : null}
         {latestTemplateImport ? (
           <TemplateImportBanner
@@ -703,14 +695,14 @@ export default function ProductsPage() {
         <div
           role="status"
           aria-label="Filtre d’import"
-          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm"
+          className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
         >
           <span className="min-w-0 wrap-anywhere">
             {latestTemplateImport?.id === importBatchFilter && latestTemplateImport.source_name
               ? `Articles de l’import « ${latestTemplateImport.source_name} »`
               : "Articles d’un import"}
           </span>
-          <Button variant="ghost" size="sm" onClick={() => updateUrl({ import_batch: null })}>
+          <Button variant="outline" size="sm" onClick={() => updateUrl({ import_batch: null })}>
             Retirer ce filtre
           </Button>
         </div>
@@ -720,82 +712,38 @@ export default function ProductsPage() {
         !querySearch && !searchInput && !importBatchFilter && Object.values(filterState).every((values) => Array.isArray(values) && values.length === 0)
         ? <CatalogueStart onTemplate={openTemplateImport} onCreate={openCreateForm}
             workbookHref="/dashboard/products/import-workbook" />
-        : <>
-      <ServerTableFilterBar
-        searchValue={searchInput}
-        searchPlaceholder="Rechercher une référence, une matière, une nuance ou une dimension…"
-        filterState={filterState}
-        filters={productFilters}
-        sortOptions={PRODUCT_SORT_OPTIONS}
-        sortState={{ key: sort, direction }}
-        filteredCount={totalItems}
-        totalCount={globalTotal}
-        totalInHeader={Boolean(data) && stats.active === globalTotal}
-        resultCountLabel="produits"
-        isPending={isValidating || searchInput !== querySearch}
-        onSearchChange={setSearchInput}
-        onFilterChange={handleFilterChange}
-        onSortChange={(key, nextDirection) =>
-          updateUrl({ sort: key, dir: nextDirection ?? "asc" })
-        }
-        onClearAll={() => {
-          setSearchInput("");
-          updateUrl({
-            q: null,
-            supply_type: null,
-            material: null,
-            unit: null,
-            reference_price: null,
-            status: null,
-            catalogue_status: null,
-            import_batch: null,
-          });
-        }}
-      />
-
-      <section
-        aria-label="Base produits"
-        data-slot="card" className={cn(
-          "min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card transition-opacity",
-          isValidating && data && "opacity-70"
-        )}
-        aria-busy={isValidating}
-      >
-        <div className="flex items-center justify-end gap-4 border-b border-border px-card py-2">
-          {totalPages > 1 ? (
-            <p className="mr-auto min-w-0 text-xs text-muted-foreground">
-              Lignes {pageStart}–{pageEnd}
-            </p>
-          ) : null}
-          <div className="flex shrink-0 items-center gap-1">
-            <TableDensityControl value={density} onChange={setDensity} />
-            <Link
-              className={buttonVariants({
-                variant: "ghost",
-                size: "sm",
-                className: "hidden min-h-10 text-primary sm:inline-flex",
-              })}
-              href="/dashboard/prices"
-            >
-              <TagsIcon aria-hidden="true" />
-              Tarifs fournisseurs
-            </Link>
-            <ProductColumnsMenu columns={productColumns} />
-            <IconButton
-              variant="outline"
-              size="icon-lg"
-              label={isValidating ? "Actualisation en cours" : "Actualiser les produits"}
-              disabled={isValidating}
-              onClick={() => void mutate()}
-              icon={
-                <RefreshCwIcon
-                  aria-hidden="true"
-                  className={cn(isValidating && "animate-spin motion-reduce:animate-none")}
-                />
-              }
-            />
-          </div>
-        </div>
+        : <RegisterCard flush aria-label="Base produits" aria-busy={isValidating}>
+        <ServerTableFilterBar
+          searchValue={searchInput}
+          searchPlaceholder="Référence, matière ou dimension…"
+          filterState={filterState}
+          filters={productFilters}
+          sortOptions={PRODUCT_SORT_OPTIONS}
+          sortState={{ key: sort, direction }}
+          filteredCount={totalItems}
+          totalCount={globalTotal}
+          totalInHeader={Boolean(data) && stats.active === globalTotal}
+          resultCountLabel="articles"
+          isPending={isValidating || searchInput !== querySearch}
+          onSearchChange={setSearchInput}
+          onFilterChange={handleFilterChange}
+          onSortChange={(key, nextDirection) =>
+            updateUrl({ sort: key, dir: nextDirection ?? "asc" })
+          }
+          onClearAll={() => {
+            setSearchInput("");
+            updateUrl({
+              q: null,
+              supply_type: null,
+              material: null,
+              unit: null,
+              reference_price: null,
+              status: null,
+              catalogue_status: null,
+              import_batch: null,
+            });
+          }}
+        />
 
         <ProductsQuickFilters
           counters={data?.counters}
@@ -805,19 +753,44 @@ export default function ProductsPage() {
             status: statusFilters,
           }}
           onToggle={(filter, active) => updateUrl({ [filter.key]: active ? null : [filter.value] })}
+          trailing={
+            <>
+              <TableDensityControl value={density} onChange={setDensity} />
+              <ProductColumnsMenu columns={productColumns} />
+              <IconButton
+                variant="outline"
+                size="icon"
+                label={isValidating ? "Actualisation en cours" : "Actualiser les produits"}
+                disabled={isValidating}
+                onClick={() => void mutate()}
+                icon={
+                  <RefreshCwIcon
+                    aria-hidden="true"
+                    className={cn(isValidating && "animate-spin motion-reduce:animate-none")}
+                  />
+                }
+              />
+            </>
+          }
         />
 
         {selectedProducts.length > 0 ? (
           <div
             role="group"
             aria-label="Actions sur les articles sélectionnés"
-            className="flex flex-wrap items-center gap-2 border-b border-border bg-surface-subtle px-card py-2"
+            className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-surface-subtle px-6 py-2"
           >
             <span className="text-sm font-medium">
               {`${selectedProducts.length.toLocaleString("fr-FR")} ${selectedProducts.length === 1 ? "article sélectionné" : "articles sélectionnés"}`}
             </span>
+            <IconButton
+              label="Désélectionner"
+              icon={<XIcon aria-hidden="true" />}
+              disabled={bulkAction !== null}
+              onClick={() => setSelectedIds(new Set())}
+            />
             {tenantRole === "admin" && selectedDrafts.length > 0 ? (
-              <Button size="sm" loading={bulkAction === "validate"} disabled={bulkAction !== null} onClick={() => void runBulk("validate")}>
+              <Button variant="outline" size="sm" loading={bulkAction === "validate"} disabled={bulkAction !== null} onClick={() => void runBulk("validate")}>
                 {`Valider ${selectedDrafts.length.toLocaleString("fr-FR")} ${selectedDrafts.length === 1 ? "brouillon" : "brouillons"}`}
               </Button>
             ) : null}
@@ -825,7 +798,7 @@ export default function ProductsPage() {
               <>
                 <NativeSelect
                   size="sm"
-                  wrapperClassName="w-56"
+                  wrapperClassName="w-44"
                   aria-label="Famille à donner aux articles sélectionnés"
                   value={bulkSupplyTypeId}
                   disabled={bulkAction !== null}
@@ -868,20 +841,18 @@ export default function ProductsPage() {
                 ) : null}
               </>
             ) : null}
-            <Button variant="ghost" size="sm" disabled={bulkAction !== null} onClick={() => setSelectedIds(new Set())}>
-              Désélectionner
-            </Button>
           </div>
         ) : null}
 
         {loadError ? (
           <div className="p-4">
             <Alert variant="danger">
-              {userErrorMessage(loadError, "Impossible de charger la base produits.")}
+              {userErrorMessage(loadError, "Impossible de charger les articles.")}
             </Alert>
           </div>
         ) : null}
 
+        <div className={cn("min-w-0 transition-opacity", isValidating && data && "opacity-70")}>
         <ProductsTable
           products={products}
           isInitialLoading={isLoading && !data}
@@ -907,11 +878,13 @@ export default function ProductsPage() {
           onSelectionChange={tenantRole === "admin" || tenantRole === "engineer" ? setSelectedIds : undefined}
           visibleColumns={productColumns.visible}
         />
+        </div>
 
         {totalItems > 0 ? (
           <ProductsPagination
             page={page}
             totalPages={totalPages}
+            total={totalItems}
             pageSize={pageSize}
             pageSizes={PRODUCT_PAGE_SIZES}
             onPageChange={(nextPage) =>
@@ -920,8 +893,7 @@ export default function ProductsPage() {
             onPageSizeChange={(size) => updateUrl({ size: String(size) })}
           />
         ) : null}
-      </section>
-      </>}
+      </RegisterCard>}
 
       <Dialog
         open={Boolean(referenceProduct)}
@@ -935,6 +907,7 @@ export default function ProductsPage() {
           </DialogHeader>
           {referenceProduct ? (
             <ProductReferencePricePanel
+              bare
               key={referenceProduct.id}
               productId={referenceProduct.id}
               onValidated={() => {
@@ -985,7 +958,7 @@ export default function ProductsPage() {
           onClose={() => setIsImportOpen(false)}
           onImported={async () => {
             await mutate();
-            setSuccessMessage("Base produits importée et actualisée.");
+            setSuccessMessage("Articles importés.");
           }}
         />
       ) : null}

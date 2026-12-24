@@ -121,7 +121,7 @@ for (const label of ["existing", "fallback"]) {
       await app.open(new URL(editorUrl).pathname);
       await expect(screen.getByLabel(`Quantité pour WFC02 ${label} A`, { exact: true })).toBeEnabled();
       await browser.keyboard.press("Control+s");
-      await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+      await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
       await browser.route(bulkUrl, async (route) => {
         repairs.push({ path: new URL(route.request.url).pathname, method: route.request.method });
         await route.fallback();

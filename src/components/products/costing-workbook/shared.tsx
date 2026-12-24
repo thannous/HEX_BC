@@ -30,8 +30,7 @@ export function reviewPageLength(total: number, pageSize: ReviewPageSize): numbe
 export const formatCount = (value: number) => value.toLocaleString("fr-FR");
 
 /** Corrections, excluded rows and families chosen live in the page only: said wherever they are shown. */
-export const PAGE_ONLY_WORK = "Les corrections, lignes écartées et familles choisies ne sont gardées que tant que cette page reste ouverte. "
-  + "Exportez les corrections avant de la quitter.";
+export const PAGE_ONLY_WORK = "Corrections, lignes écartées et familles choisies sont perdues en quittant la page. Exportez les corrections.";
 
 export function plural(count: number, one: string, many: string) {
   return count === 1 ? one : many;
@@ -153,7 +152,7 @@ export function WorkbookReviewLayout({ groups, active, onSelect, children }: Rea
                   size="sm"
                   aria-pressed={id === active}
                   aria-describedby={`${menuId}-${id}`}
-                  className="flex h-auto min-w-0 justify-between gap-4 rounded-control border-0 px-2 py-2 text-left font-normal whitespace-normal text-foreground transition-none focus-visible:outline-offset-0 active:not-aria-[haspopup]:scale-100 aria-pressed:bg-primary/10 aria-pressed:font-semibold aria-pressed:text-primary hover:aria-pressed:text-primary"
+                  className="flex h-auto min-w-0 justify-between gap-4 rounded-control border-0 px-2 py-2 text-left font-normal whitespace-normal text-foreground transition-none focus-visible:outline-offset-0 active:not-aria-[haspopup]:scale-100 aria-pressed:font-semibold"
                   onClick={() => onSelect(id)}
                 >
                   <span>{label}</span>

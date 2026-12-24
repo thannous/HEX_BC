@@ -8,14 +8,16 @@ import { ChevronRightIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { PlanFileRow, formatFileSize, formatRelativeTime } from "@/components/takeoff/PlanFileCard";
 import { PlanFileUploadZone } from "@/components/takeoff/PlanFileUploadZone";
 import { useConfirm } from "@/components/feedback/confirm-provider";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
-import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { OneLine } from "@/components/ui/one-line";
+import { Spinner } from "@/components/ui/spinner";
 import { StateSign } from "@/components/ui/state-sign";
 import { Textarea } from "@/components/ui/textarea";
+import { formatDay, formatLongDay } from "@/lib/format/fr";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   deletePlanFile as apiDeletePlanFile,
@@ -79,16 +81,6 @@ async function updatePlanSetRequest(input: {
       toApiErrorMessage(payload, "Impossible de mettre à jour le jeu de plans.")
     );
   }
-}
-
-const absoluteDateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-
-function formatAbsoluteDate(isoDate: string) {
-  return absoluteDateFormatter.format(new Date(isoDate));
 }
 
 /**
@@ -233,8 +225,6 @@ export function PlanSetRows({
     }
   }, [editDescription, editName, onUpdated, planSet.id]);
 
-  const plans = `${planSet.file_count} ${planSet.file_count === 1 ? "plan" : "plans"}`;
-
   return (
     <>
       <tbody>
@@ -248,30 +238,23 @@ export function PlanSetRows({
               </button>
             </h3>
           </th>
-          <td data-figure>{plans}</td>
+          <td data-figure>{planSet.file_count}</td>
           <td data-figure className="plan-center-optional">
             {planSet.total_size_bytes > 0 ? formatFileSize(planSet.total_size_bytes) : "—"}
           </td>
-          <td className="plan-center-optional plan-center-date">{formatRelativeTime(planSet.updated_at)}</td>
+          <td className="plan-center-optional plan-center-date" title={formatRelativeTime(planSet.updated_at)}>{formatDay(planSet.updated_at)}</td>
           <td>
             {planSet.file_count > 0
               ? <span className="plan-center-state"><StateSign kind="validated" />Prêt</span>
               : <span className="plan-center-state text-muted-foreground"><StateSign kind="manual" />Vide</span>}
           </td>
           <td className="plan-center-actions">
-            <IconButton
-              label={`Modifier le jeu "${planSet.name}"`}
-              icon={<PencilIcon aria-hidden="true" />}
-              className="pointer-coarse:size-11"
-              onClick={handleStartEdit}
-            />
-            <IconButton
-              label={`Supprimer le jeu "${planSet.name}"`}
-              icon={<Trash2Icon aria-hidden="true" />}
-              className="hover:text-danger pointer-coarse:size-11"
-              loading={deletingSet}
-              onClick={() => void handleDeleteSet()}
-            />
+            {deletingSet ? <Spinner aria-label="Suppression…" className="inline-block" /> : (
+              <RowActionsMenu label={`Actions du jeu "${planSet.name}"`} actions={[
+                { label: "Modifier le jeu", icon: <PencilIcon />, onSelect: handleStartEdit },
+                { label: "Supprimer le jeu", icon: <Trash2Icon />, destructive: true, onSelect: () => void handleDeleteSet() },
+              ]} />
+            )}
             <span aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</span>
           </td>
         </tr>
@@ -348,15 +331,15 @@ export function PlanSetRows({
                 )}
                 {!files && !filesError ? <p role="status" className="plan-center-note">Chargement des fichiers…</p> : null}
                 {files && files.length === 0 && !filesError && (
-                  <p className="plan-center-note">Aucun fichier dans ce jeu. Glissez des PDF ci-dessous.</p>
+                  <p className="plan-center-note">Aucun fichier dans ce jeu.</p>
                 )}
                 <PlanFileUploadZone setId={planSet.id} onUploadsComplete={handleUploadsComplete} />
                 <div className="plan-center-detail-foot">
                   {/* The full dates and the description, which the compact row leaves out. */}
                   <p className="plan-center-note">
                     {planSet.description ? <>{planSet.description} · </> : null}
-                    Créé le {formatAbsoluteDate(planSet.created_at)} · mis à jour{" "}
-                    {formatRelativeTime(planSet.updated_at).toLocaleLowerCase("fr-FR")}
+                    Créé le {formatLongDay(planSet.created_at)} · mis à jour{" "}
+                    le {formatLongDay(planSet.updated_at)}
                   </p>
                   {files && files.length > 0 && (
                     <Link href={launchHref} className={buttonVariants({ variant: "link" })}>

@@ -10,7 +10,7 @@ test(
     await app.open("/dashboard/products");
     const add = screen.getByRole("button", "Ajouter", { exact: true });
     await add.tap();
-    await expect(screen.getByRole("heading", "Ajouter un produit", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("heading", "Ajouter un article", { exact: true })).toBeVisible();
     await expect(screen.getByLabel("Désignation *", { exact: true })).toBeVisible();
     await browser.keyboard.press("Escape");
     await expect(screen.getByRole("dialog")).toBeHidden();
@@ -20,7 +20,7 @@ test(
       { action: "Importer un CSV produits", heading: "Importer des produits" },
       { action: "Importer produits et tarifs", heading: "Importer des produits et tarifs" },
     ]) {
-      const menu = screen.getByRole("button", "Ouvrir les actions du catalogue", { exact: true });
+      const menu = screen.getByRole("button", "Plus · Actions du catalogue", { exact: true });
       await menu.tap();
       await screen.getByRole("menuitem", entry.action, { exact: true }).tap();
       await expect(screen.getByRole("heading", entry.heading, { exact: true })).toBeVisible();

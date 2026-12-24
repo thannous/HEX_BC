@@ -48,9 +48,6 @@ type UseImportWizardFileStageResult = {
   detectedHeaders: string[];
   fileStage: FileStage;
   formatError: string | null;
-  handleDragLeave: () => void;
-  handleDragOver: (event: React.DragEvent) => void;
-  handleDrop: (event: React.DragEvent) => void;
   handleFileSelection: (file: File | null) => void;
   handleFormSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   handleHeaderRowInputChange: (value: string) => void;
@@ -58,7 +55,6 @@ type UseImportWizardFileStageResult = {
   handleTogglePdfTable: (table: ApprovedPdfTable) => void;
   headerRowError: string | null;
   headerRowInput: string;
-  isDragOver: boolean;
   pdfReview: TabularPdfReviewPayload | null;
   pdfReviewError: string | null;
   selectedFile: File | null;
@@ -79,7 +75,6 @@ export function useImportWizardFileStage({
   const [formatError, setFormatError] = useState<string | null>(null);
   const [headerRowError, setHeaderRowError] = useState<string | null>(null);
   const [headerRowInput, setHeaderRowInput] = useState("");
-  const [isDragOver, setIsDragOver] = useState(false);
   const [pdfReview, setPdfReview] = useState<TabularPdfReviewPayload | null>(null);
   const [pdfReviewError, setPdfReviewError] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -93,7 +88,6 @@ export function useImportWizardFileStage({
     setFormatError(null);
     setHeaderRowError(null);
     setHeaderRowInput("");
-    setIsDragOver(false);
     setPdfReviewError(null);
     setPdfReview(null);
     setApprovedPdfTables([]);
@@ -151,7 +145,7 @@ export function useImportWizardFileStage({
           if (scanAbortRef.current !== scanId) return;
 
           setFileStage("invalid");
-          setPdfReviewError(userErrorMessage(error, "Analyse du PDF tabulaire impossible."));
+          setPdfReviewError(userErrorMessage(error, "Impossible de lire les tableaux de ce PDF."));
         }
         return;
       }
@@ -191,7 +185,6 @@ export function useImportWizardFileStage({
       }
 
       setSelectedFile(file);
-      setIsDragOver(false);
     },
     [resetFileSelectionState]
   );
@@ -207,7 +200,7 @@ export function useImportWizardFileStage({
       if (trimmedHeaderRow.length > 0) {
         const parsed = Number(trimmedHeaderRow);
         if (!Number.isInteger(parsed) || parsed < 1) {
-          setHeaderRowError("La ligne d'en-tête doit être un entier >= 1.");
+          setHeaderRowError("Indiquez un numéro de ligne à partir de 1.");
           return;
         }
         headerRowNumber = parsed;
@@ -239,7 +232,7 @@ export function useImportWizardFileStage({
     }
 
     if (approvedPdfTables.length === 0 && !zones?.length) {
-      setPdfReviewError("Retenez au moins un tableau avant de rejoindre le mapping standard.");
+      setPdfReviewError("Retenez au moins un tableau.");
       return;
     }
 
@@ -261,28 +254,6 @@ export function useImportWizardFileStage({
     resetFileSelectionState,
     selectedFile,
   ]);
-
-  const handleDragOver = useCallback((event: React.DragEvent) => {
-    event.preventDefault();
-    setIsDragOver(true);
-  }, []);
-
-  const handleDragLeave = useCallback(() => {
-    setIsDragOver(false);
-  }, []);
-
-  const handleDrop = useCallback(
-    (event: React.DragEvent) => {
-      event.preventDefault();
-      setIsDragOver(false);
-
-      const file = event.dataTransfer.files?.[0];
-      if (file) {
-        setSelectedFile(file);
-      }
-    },
-    []
-  );
 
   const handleHeaderRowInputChange = useCallback(
     (value: string) => {
@@ -324,9 +295,6 @@ export function useImportWizardFileStage({
     detectedHeaders,
     fileStage,
     formatError,
-    handleDragLeave,
-    handleDragOver,
-    handleDrop,
     handleFileSelection,
     handleFormSubmit,
     handleHeaderRowInputChange,
@@ -334,7 +302,6 @@ export function useImportWizardFileStage({
     handleTogglePdfTable,
     headerRowError,
     headerRowInput,
-    isDragOver,
     pdfReview,
     pdfReviewError,
     selectedFile,

@@ -1,7 +1,7 @@
 "use client";
 
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
-import { PlanDocumentTools } from "./PlanDocumentTools";
+import { PlanDocumentTools, PlanDocumentToolsDialog } from "./PlanDocumentTools";
 import { scaleSummary, type SheetZone } from "@/lib/takeoff/sheet-zones";
 import { DrawingComparison } from "./DrawingComparison";
 import { detectDrawingKind, drawingKindSchema, drawingLabels, drawingMethod, type DrawingKind } from "@/lib/takeoff/drawing-view";
@@ -21,6 +21,7 @@ import {
   Monitor,
   Play,
   Plus,
+  Ruler,
   Search,
   RotateCw,
   Trash2,
@@ -54,11 +55,12 @@ import {
 } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import { ListPagination } from "@/components/catalogue/ListPagination";
+import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
 import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { ChoiceChips } from "@/components/ui/chips";
 import {
   Dialog,
@@ -260,6 +262,8 @@ function DeskContents({
   const [zoneDrafts] = useState(() => new Map<string, SheetZone[]>());
   const [scaleLabels, setScaleLabels] = useState<Record<string, string>>({});
   const [addFiles, setAddFiles] = useState(initialAddFiles);
+  const [planTools, setPlanTools] = useState(false);
+  const preview = useRef<HTMLElement>(null);
   const addFilesTrigger = useRef<HTMLButtonElement>(null);
   const chosenUploadSource = useRef<"local" | "drive" | null>(null);
   const previousUploadRequest = useRef(uploadRequestId);
@@ -454,6 +458,11 @@ function DeskContents({
       setProgress("");
     }
   }
+  /** Under a narrow list the preview is below the fold: the scales come into view. */
+  function showScales(id: string) {
+    setActiveId(id);
+    window.setTimeout(() => preview.current?.scrollIntoView?.({ block: "nearest" }));
+  }
   function showDepositedFiles() {
     chooseFilter("all");
     setSearch("");
@@ -561,8 +570,25 @@ function DeskContents({
   const pendingCount = canManage && ready > 0
     ? <span role="status"><strong>{ready}</strong> choix à enregistrer</span> : null;
   const validated = <><strong>{counts.valid}</strong> / {documents.length} validés</>;
-  const headerActions = <>
-    {canManage && !embedded && (
+  const planPdfs = documents.filter(d => !d.isBeingDeleted && (!d.uploadStatus || d.uploadStatus === "uploaded") && /\.pdf$/i.test(d.fileName));
+  const analysisLaunch = <IntakeAnalysisLaunch workspace={workspace} canManage={canManage} onReload={onReload} placement="toolbar"
+    onOpenBrief={embedded ? undefined : () => onOverview("brief")} disabled={busy} />;
+  // The dossier already holds the brief above its list: its row keeps the deposit, the rest goes in « Plus ».
+  const headerActions = embedded ? <>
+    {analysisLaunch}
+    {(plansHref || planPdfs.length > 0) && <PageActionsMenu label="Autres actions du dossier" showText>
+      {plansHref && <DropdownMenuItem render={<Link href={plansHref} />}>Plans</DropdownMenuItem>}
+      {planPdfs.length > 0 && <DropdownMenuItem onSelect={() => setPlanTools(true)}>Outils des plans</DropdownMenuItem>}
+    </PageActionsMenu>}
+    {canManage && (
+      <Button ref={addFilesTrigger} type="button" disabled={busy} onClick={() => setAddFiles(true)}>
+        <Plus aria-hidden="true" /> Ajouter des pièces
+      </Button>
+    )}
+  </> : <>
+    <PlanDocumentTools projectId={projectId} canManage={canManage} documents={planPdfs} />
+    {analysisLaunch}
+    {canManage && (
       <DropdownMenu onOpenChangeComplete={(open) => {
         if (open || !chosenUploadSource.current) return;
         const source = chosenUploadSource.current;
@@ -587,9 +613,6 @@ function DeskContents({
         </DropdownMenuContent>
       </DropdownMenu>
     )}
-    <PlanDocumentTools projectId={projectId} canManage={canManage} documents={documents.filter(d=>!d.isBeingDeleted && (!d.uploadStatus || d.uploadStatus==="uploaded") && /\.pdf$/i.test(d.fileName))} />
-    <IntakeAnalysisLaunch workspace={workspace} canManage={canManage} onReload={onReload} placement="toolbar"
-      onOpenBrief={() => onOverview("brief")} disabled={busy} />
   </>;
 
   return (
@@ -612,7 +635,7 @@ function DeskContents({
           context={pendingCount ?? validated} actions={headerActions} />
       ) : <header className="document-desk-header">
         {embedded
-          ? <h2 className="dossier-title" aria-label="Pièces du dossier">Pièces du dossier <span>{documents.length}</span></h2>
+          ? <h2 className="dossier-title">Pièces du dossier</h2>
           : <span className="document-desk-progress">{pendingCount ?? validated}</span>}
         {embedded && <div className="document-desk-progress">
           {awaitingCount > 0 && !workspace.launchRunning ? (
@@ -628,15 +651,11 @@ function DeskContents({
           </>}
         </div>}
         <div className="document-desk-header-actions">
-          {embedded && plansHref && <Link className={buttonVariants({ variant: "outline" })} href={plansHref}>Plans</Link>}
-          {canManage && embedded && (
-            <Button ref={addFilesTrigger} type="button" disabled={busy} onClick={() => setAddFiles(true)}>
-              <Plus aria-hidden="true" /> Ajouter des pièces
-            </Button>
-          )}
           {headerActions}
         </div>
       </header>}
+      {embedded && <PlanDocumentToolsDialog projectId={projectId} canManage={canManage} documents={planPdfs}
+        open={planTools} onOpenChange={setPlanTools} />}
       {!canManage && (
         <p className="document-desk-readonly">Classement réservé au responsable et aux administrateurs.</p>
       )}
@@ -776,6 +795,7 @@ function DeskContents({
                 <tr>
                   {canManage && (
                     <th className="document-desk-check">
+                      <label className="document-desk-check-target">
                       <input
                         type="checkbox"
                         aria-label={embedded ? "Sélectionner les pièces affichées" : "Sélectionner les documents de cette page"}
@@ -811,6 +831,8 @@ function DeskContents({
                           );
                         }}
                       />
+                        {embedded && <span className="dossier-select-all" aria-hidden="true">{lastPage ? "Sélectionner la page" : "Tout sélectionner"}</span>}
+                      </label>
                     </th>
                   )}
                   <th>{embedded ? "Pièce" : "Document"}</th>
@@ -844,7 +866,8 @@ function DeskContents({
                   const indexLabel = plan ? planIndexLabel(document.fileName) : null;
                   const saved = document.extractedMetadata.drawingView?.scaleSheets?.sheets;
                   const scaleLabel = scaleLabels[coverKey(document)] ?? (saved?.length === 1 && saved[0].page === 1
-                    ? scaleSummary(saved[0].zones) : "Échelles");
+                    ? scaleSummary(saved[0].zones) : null);
+                  const hasScales = plan && /\.pdf$/i.test(document.fileName);
                   const viewChanged = category === "plans" && Boolean(viewDrafts[document.documentId]);
                   const changed = category !== savedCategory(document) || viewChanged;
                   const aiConfidence = !changed
@@ -871,13 +894,15 @@ function DeskContents({
                     >
                       {canManage && (
                         <td>
-                          <input
-                            type="checkbox"
-                            aria-label={`Sélectionner ${document.fileName}`}
-                            disabled={busy || !eligible}
-                            checked={selection.includes(document.documentId)}
-                            onChange={() => toggle(document.documentId)}
-                          />
+                          <label className="document-desk-check-target">
+                            <input
+                              type="checkbox"
+                              aria-label={`Sélectionner ${document.fileName}`}
+                              disabled={busy || !eligible}
+                              checked={selection.includes(document.documentId)}
+                              onChange={() => toggle(document.documentId)}
+                            />
+                          </label>
                         </td>
                       )}
                       <td>
@@ -895,10 +920,7 @@ function DeskContents({
                         {document.sizeBytes !== undefined && (
                           <small className="document-desk-file-size">
                             {formatFileSize(document.sizeBytes)}
-                            {plan && /\.pdf$/i.test(document.fileName) && <> · <Button type="button" variant="link" size="xs"
-                              className="max-w-full text-left text-xs font-medium whitespace-normal text-primary hover:underline" title={scaleLabel}
-                              aria-label={`Voir les échelles de ${document.fileName}`}
-                              onClick={() => setActiveId(document.documentId)}>{scaleLabel}</Button></>}
+                            {hasScales && scaleLabel && ` · ${scaleLabel}`}
                           </small>
                         )}
                         {canManage && state === "valid" && document.detectedCategory === "accepted_quote" && (
@@ -980,20 +1002,21 @@ function DeskContents({
                                 <span className={embedded ? "sr-only" : undefined}>{state === "valid" ? "Enregistrer" : "Valider"}</span>
                               </Button>
                             )}
-                          {canManage && <RowActionsMenu name={document.fileName} disabled={busy} actions={[
-                            canRetryDossierDocument(document) && {
+                          <RowActionsMenu name={document.fileName} disabled={busy} actions={[
+                            hasScales && { label: "Voir les échelles", icon: <Ruler />, onSelect: () => showScales(document.documentId) },
+                            canManage && canRetryDossierDocument(document) && {
                               label: hasPreviousAnalysis ? "Relancer l’analyse" : "Analyser",
                               icon: hasPreviousAnalysis ? <RotateCw /> : <Play />,
                               onSelect: () => requestAnalysis([document]),
                             },
-                            embedded && {
+                            canManage && embedded && {
                               label: document.driveSource ? "Retirer le lien de l’affaire" : "Supprimer la copie de l’affaire",
                               icon: <Trash2 />,
                               destructive: true,
                               disabled: document.isBeingDeleted || isAffaireIntakeDocumentProcessing(document),
                               onSelect: () => setRemoveId(document.documentId),
                             },
-                          ]} />}
+                          ]} />
                         </div>
                       </td>
                     </tr>
@@ -1013,6 +1036,7 @@ function DeskContents({
           ) : <footer className="document-desk-list-footer">{plural(filtered.length, "document")}</footer>}
         </div>
         <aside
+          ref={preview}
           className="document-desk-preview"
           aria-label="Aperçu de la pièce sélectionnée"
         >

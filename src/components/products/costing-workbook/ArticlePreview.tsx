@@ -5,10 +5,13 @@ import { useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { DownloadIcon, ExternalLinkIcon } from "lucide-react";
 
+import { FilterRow } from "@/components/TableFilterBar";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Chip, ChipRow, ChoiceChips } from "@/components/ui/chips";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -128,8 +131,8 @@ function shownArticles(selected: number, shown: number) {
 /** Said while a filter or a search narrows the table: the main import still takes every proposed article. */
 export function filterNotice(shown: number, total: number) {
   return `${formatCount(shown)} ${shown > 1 ? "articles affichés" : "article affiché"} sur ${formatCount(total)}. `
-    + `« ${importArticlesLabel(total)} » importe tous les articles proposés, filtres ou non. `
-    + "Pour en laisser de côté, écartez leurs lignes.";
+    + `« ${importArticlesLabel(total)} » prend tous les articles proposés, filtrés ou non. `
+    + "Écartez les lignes à laisser.";
 }
 
 /** The main import's button and its confirmation (« 0 article », as French counts nothing in the singular). */
@@ -384,17 +387,17 @@ export function ArticlePreview({
     <section aria-labelledby="costing-workbook-preview-title" className="min-w-0 space-y-4">
       <h2 id="costing-workbook-preview-title" className="sr-only">Aperçu de l’import</h2>
       {columnWarnings.length > 0 && active !== "columns" ? (
-        <Alert variant="warning">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <span>
-              {columnWarnings.length === 1
-                ? `Colonne « ${columnName(columnWarnings[0].column)} » introuvable : ${columnWarnings[0].effect}.`
-                : `${formatCount(columnWarnings.length)} colonnes introuvables (${columnWarnings.map(({ column: name }) => columnName(name)).join(", ")}) : l’import en tiendrait compte.`}
-            </span>
+        <Alert
+          variant="warning"
+          action={(
             <Button variant="outline" size="sm" onClick={() => onReviewChange({ ...review, page: 0, view: "columns" })}>
               Voir les colonnes
             </Button>
-          </div>
+          )}
+        >
+          {columnWarnings.length === 1
+            ? `Colonne « ${columnName(columnWarnings[0].column)} » introuvable : ${columnWarnings[0].effect}.`
+            : `${formatCount(columnWarnings.length)} colonnes introuvables (${columnWarnings.map(({ column: name }) => columnName(name)).join(", ")}) : l’import en tiendrait compte.`}
         </Alert>
       ) : null}
       <WorkbookReviewLayout
@@ -418,16 +421,11 @@ export function ArticlePreview({
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
               <li>{already === 0 ? "Aucun article déjà au catalogue" : `${formatCount(already)} déjà au catalogue (${plural(already, "inchangé", "inchangés")})`}</li>
               {report.without_supply_type > 0 ? <li>{`${formatCount(report.without_supply_type)} sans famille`}</li> : null}
-              {notImported > 0 ? (
-                <li>
-                  {`${formatCount(notImported)} ${plural(notImported, "référence fournisseur", "références fournisseur")} à traiter séparément.`}
-                </li>
-              ) : null}
             </ul>
             {codeMatches.length > 0 ? (
               <section aria-label="Articles reconnus par leur code d’import" className="space-y-1 rounded-control border border-border px-4 py-2">
                 <p className="text-sm">
-                  {`${formatCount(codeMatches.length)} ${plural(codeMatches.length, "ligne déjà au catalogue l’est", "lignes déjà au catalogue le sont")} par le code d’import d’un article renommé depuis. Un administrateur peut oublier ce code depuis la fiche de l’article.`}
+                  {`${formatCount(codeMatches.length)} ${plural(codeMatches.length, "ligne déjà au catalogue l’est", "lignes déjà au catalogue le sont")} par le code d’import d’un article renommé depuis.`}
                 </p>
                 <ul className="space-y-1">
                   {codeMatches.slice(0, CODE_MATCHES_SHOWN).map(({ row, code, product_id, reference, designation }) => (
@@ -443,7 +441,7 @@ export function ArticlePreview({
             ) : null}
             {notImported > 0 ? (
               <p className="text-xs text-muted-foreground">
-                Les références fournisseur se reprennent après les brouillons, dans l’onglet{" "}
+                {`${formatCount(notImported)} ${plural(notImported, "référence fournisseur", "références fournisseur")} à reprendre dans l’onglet `}
                 <Button variant="link" size="xs" className="align-baseline font-medium" disabled={busy || waiting}
                   aria-describedby={tabWait.describedBy} onClick={onShowSupplierReferences}>
                   Références fournisseur
@@ -452,96 +450,87 @@ export function ArticlePreview({
             ) : null}
             {proposedAll.length > 0 ? (
               <>
-                <div className="flex flex-wrap items-end gap-4">
-                  <label className="grid max-w-full gap-1 text-xs font-medium">
-                    {inspection.layout === "costing" ? "Code famille du classeur" : "Famille du fichier"}
-                    <NativeSelect size="sm" value={family} onChange={(event) => {
+                <FilterRow label="Filtres de l’aperçu">
+                  <Input
+                    type="search"
+                    size="sm"
+                    aria-label="Rechercher un article proposé"
+                    placeholder="Référence, désignation, matière ou dimension"
+                    value={review.search}
+                    onChange={(event) => {
+                      setSourceUnit("");
+                      onReviewChange({ ...review, search: event.currentTarget.value, page: 0 });
+                    }}
+                  />
+                  <NativeSelect size="sm" aria-label={inspection.layout === "costing" ? "Code famille du classeur" : "Famille du fichier"}
+                    value={family} onChange={(event) => {
                       setFamily(event.currentTarget.value);
                       filterBy(undefined);
                     }}>
-                      <option value="">{inspection.layout === "costing" ? "Tous les codes" : "Toutes les familles"}</option>
-                      {family && !familyGroups.has(family) ? <option value={family}>Code sélectionné · 0</option> : null}
-                      {families.map(([key, group]) => (
-                        <option key={key} value={key}>
-                          {`${familyLabel(group.family, [...group.kinds][0])} · ${formatCount(group.rows.length)} · ${formatCount(group.ready)} ${canValidate ? "prêts" : "sans remarque"} · ${formatCount(group.rows.length - group.ready)} à examiner`}
-                        </option>
+                    <option value="">{inspection.layout === "costing" ? "Tous les codes" : "Toutes les familles"}</option>
+                    {family && !familyGroups.has(family) ? <option value={family}>Code sélectionné · 0</option> : null}
+                    {families.map(([key, group]) => (
+                      <option key={key} value={key}>
+                        {`${familyLabel(group.family, [...group.kinds][0])} · ${formatCount(group.rows.length)} · ${formatCount(group.ready)} ${canValidate ? "prêts" : "sans remarque"} · ${formatCount(group.rows.length - group.ready)} à examiner`}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                  {units.size > 0 || unitSourceActive ? (
+                    <NativeSelect size="sm" aria-label="Unité dans le classeur" value={unitSourceActive ? sourceUnit : ""} onChange={(event) => {
+                      setSourceUnit(event.currentTarget.value);
+                      setNewUnit("");
+                      onReviewChange({ ...review, page: 0 });
+                    }}>
+                      <option value="">Toutes les unités</option>
+                      {unitSourceActive && !units.has(sourceUnit.slice(1))
+                        ? <option value={sourceUnit}>{sourceUnit.slice(1) || "Unité absente"} · 0</option>
+                        : null}
+                      {[...units].map(([unit, count]) => (
+                        <option key={unit} value={`:${unit}`}>{`${unit || "Unité absente"} · ${formatCount(count)}`}</option>
                       ))}
                     </NativeSelect>
-                  </label>
-                  <div role="group" aria-label="État des articles" className="flex flex-wrap gap-1 [&>button]:scroll-mt-20">
-                    <Button size="sm" variant="outline" aria-pressed={!review.filter} onClick={() => filterBy(undefined)}>Tous</Button>
-                    <Button size="sm" variant="outline" aria-pressed={review.filter === "ready"} onClick={() => filterBy("ready")}>
-                      {`${canValidate ? "Prêts à valider" : "Sans remarque"} · ${formatCount(ready)}`}
-                    </Button>
-                    <Button size="sm" variant="outline" aria-pressed={review.filter === "exceptions"} onClick={() => filterBy("exceptions")}>
-                      {`À examiner · ${formatCount(toCheck)}`}
-                    </Button>
-                  </div>
+                  ) : null}
+                </FilterRow>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 [&_button]:scroll-mt-20">
+                  <ChoiceChips
+                    variant="filter"
+                    label="État des articles"
+                    value={review.filter === undefined ? "all" : review.filter === "ready" || review.filter === "exceptions" ? review.filter : null}
+                    onValueChange={(value) => filterBy(value === "ready" || value === "exceptions" ? value : undefined)}
+                    options={[
+                      { value: "all", label: "Tous" },
+                      { value: "ready", label: canValidate ? "Prêts à valider" : "Sans remarque", count: ready },
+                      { value: "exceptions", label: "À examiner", count: toCheck },
+                    ]}
+                  />
+                  {availableFindings.length > 0 ? (
+                    <ChipRow label="Articles à vérifier" className="gap-1">
+                      {availableFindings.map((finding) => (
+                        <Chip
+                          key={finding}
+                          variant="filter"
+                          count={findingCounts.get(finding) ?? 0}
+                          aria-pressed={finding === activeFinding}
+                          onClick={() => filterBy(finding === activeFinding ? undefined : finding)}
+                        >
+                          {ARTICLE_FINDINGS[finding].label}
+                        </Chip>
+                      ))}
+                    </ChipRow>
+                  ) : null}
                 </div>
-                {availableFindings.length > 0 ? (
-                  <div role="group" aria-label="Articles à vérifier" className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-muted-foreground">
-                      {`${formatCount(toCheck)} ${plural(toCheck, "article à vérifier", "articles à vérifier")} :`}
-                    </span>
-                    {availableFindings.map((finding) => (
-                      <Button
-                        key={finding}
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        aria-pressed={finding === activeFinding}
-                        className="h-auto rounded-full border-border px-2 py-1 font-normal whitespace-normal text-foreground transition-none focus-visible:outline-offset-0 active:not-aria-[haspopup]:scale-100 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:font-semibold aria-pressed:text-primary hover:aria-pressed:text-primary"
-                        onClick={() => filterBy(finding === activeFinding ? undefined : finding)}
-                      >
-                        {`${ARTICLE_FINDINGS[finding].label} · ${formatCount(findingCounts.get(finding) ?? 0)}`}
-                      </Button>
-                    ))}
-                  </div>
-                ) : null}
-                <Input
-                  type="search"
-                  size="sm"
-                  aria-label="Rechercher un article proposé"
-                  placeholder="Référence, désignation, matière ou dimension"
-                  className="sm:max-w-84"
-                  value={review.search}
-                  onChange={(event) => {
-                    setSourceUnit("");
-                    onReviewChange({ ...review, search: event.currentTarget.value, page: 0 });
-                  }}
-                />
-                {units.size > 0 || unitSourceActive ? (
+                {unitSourceActive ? (
                   <div className="flex flex-wrap items-end gap-4">
                     <label className="grid max-w-full gap-1 text-xs font-medium">
-                      Unité dans le classeur
-                      <NativeSelect size="sm" value={unitSourceActive ? sourceUnit : ""} onChange={(event) => {
-                        setSourceUnit(event.currentTarget.value);
-                        setNewUnit("");
-                        onReviewChange({ ...review, page: 0 });
-                      }}>
-                        <option value="">Toutes les unités</option>
-                        {unitSourceActive && !units.has(sourceUnit.slice(1))
-                          ? <option value={sourceUnit}>{sourceUnit.slice(1) || "Unité absente"} · 0</option>
-                          : null}
-                        {[...units].map(([unit, count]) => (
-                          <option key={unit} value={`:${unit}`}>{`${unit || "Unité absente"} · ${formatCount(count)}`}</option>
-                        ))}
-                      </NativeSelect>
+                      Nouvelle unité pour ces lignes
+                      <Input size="sm" maxLength={50} value={newUnit} onChange={(event) => setNewUnit(event.currentTarget.value)} placeholder="m, u, kg…" />
                     </label>
-                    {unitSourceActive ? (
-                      <>
-                        <label className="grid max-w-full gap-1 text-xs font-medium">
-                          Nouvelle unité pour ces lignes
-                          <Input size="sm" maxLength={50} value={newUnit} onChange={(event) => setNewUnit(event.currentTarget.value)} placeholder="m, u, kg…" />
-                        </label>
-                        <Button size="sm" variant="outline" disabled={validationLocked || !canCorrectUnits}
-                          aria-describedby={unitWait.describedBy} onClick={applyUnitCorrection}>
-                          {`Corriger l’unité de ${formatCount(proposed.length)} ${plural(proposed.length, "ligne", "lignes")}`}
-                        </Button>
-                        {unitWait.note}
-                        <p className="basis-full text-xs text-muted-foreground">Le prix actuel sera appliqué à la nouvelle unité. Vérifiez le conditionnement des lignes affichées.</p>
-                      </>
-                    ) : null}
+                    <Button size="sm" variant="outline" disabled={validationLocked || !canCorrectUnits}
+                      aria-describedby={unitWait.describedBy} onClick={applyUnitCorrection}>
+                      {`Corriger l’unité de ${formatCount(proposed.length)} ${plural(proposed.length, "ligne", "lignes")}`}
+                    </Button>
+                    {unitWait.note}
+                    <p className="basis-full text-xs text-muted-foreground">Le prix actuel sera appliqué à la nouvelle unité. Vérifiez le conditionnement des lignes affichées.</p>
                   </div>
                 ) : null}
                 {onValidate && selectedRows.length > 0 ? (
@@ -578,17 +567,20 @@ export function ArticlePreview({
         {active === "supply-types" ? (
           <section aria-labelledby="costing-workbook-supply-types-title" className="space-y-4">
             <div className="space-y-1">
-              <h3 id="costing-workbook-supply-types-title" className="typo-h3">Familles des brouillons</h3>
+              <div className="flex items-center gap-2">
+                <h3 id="costing-workbook-supply-types-title" className="typo-h3">Familles des brouillons</h3>
+                <InfoPopover size="sm" label="À quoi sert la famille" title="Famille des brouillons">
+                  La famille fixe le coefficient FO des lignes de devis, une fois l’article validé.
+                </InfoPopover>
+              </div>
               {families.some(([, group]) => !group.family) ? familyWait.note : null}
               <p className="text-sm text-muted-foreground">
-                La famille fixe le coefficient FO automatique d’une ligne de devis une fois l’article validé.
-                La famille proposée dépend de chaque article. Vous pouvez choisir ici une même famille pour tout un code du classeur.
+                {`Un choix vaut pour tous les brouillons ${inspection.layout === "costing" ? "du code" : "de la famille du fichier"}.`}
               </p>
             </div>
             {companyTypes.length === 0 ? (
               <Alert variant="warning">
-                L’entreprise n’a aucune famille : les brouillons seraient importés sans famille et ne pourraient pas être validés.
-                Un administrateur les crée depuis la fiche d’un article, avec « Nouvelle famille ».
+                Aucune famille : les brouillons ne pourront pas être validés. Un administrateur en crée depuis la fiche d’un article.
               </Alert>
             ) : null}
             <div className="overflow-x-auto rounded-control border border-border">
@@ -663,8 +655,7 @@ export function ArticlePreview({
               {pager}
             </div>
             <p className="text-sm text-muted-foreground">
-              L’import ne modifie jamais un article déjà au catalogue. Un prix de référence se valide depuis sa fiche
-              (« Examiner le prix »), où la décision est tracée.
+              L’import ne modifie pas ces articles.
             </p>
             <ExportButton label="Exporter les écarts" onExport={exportDifferences} />
             <div className="overflow-x-auto rounded-control border border-border">
@@ -692,7 +683,7 @@ export function ArticlePreview({
                         <td>
                           <p className="font-mono text-xs">{article.reference}</p>
                           <p>{article.designation}</p>
-                          {is_active ? null : <Badge variant="neutral" size="sm">archivé</Badge>}
+                          {is_active ? null : <Badge variant="neutral" size="sm">Archivé</Badge>}
                           {codeMatchOf.has(row) ? (
                             <ImportedCodeMatch
                               code={article.reference}

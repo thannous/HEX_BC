@@ -50,14 +50,14 @@ describe("TakeoffMetricsDashboard", () => {
     expect(names.filter((name) => name === "")).toEqual([]);
     expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([]);
     expect(within(screen.getByRole("region", { name: "Forçages par règle" }))
-      .getByRole("region", { name: "Tableau des forçages par règle" })).toBeInTheDocument();
+      .getByText("Aucune ligne forcée sur la période.")).toBeVisible();
   });
 
   it("titles the decision card by its subject and says the decision beside it", async () => {
     renderDashboard();
-    const card = await screen.findByRole("region", { name: "Décision go/no-go" });
+    const card = await screen.findByRole("region", { name: "Décision du pilote" });
 
-    expect(within(card).getByRole("heading", { name: "Décision go/no-go" })).toBeInTheDocument();
+    expect(within(card).getByRole("heading", { name: "Décision du pilote" })).toBeInTheDocument();
     expect(within(card).getByText(payload.pilot.goNoGo.label, { ignore: "table *, script, style" })).toBeVisible();
     expect(within(screen.getByRole("region", { name: "Chiffres de la période" })).getByText("30 jours")).toBeVisible();
   });

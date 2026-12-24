@@ -6,7 +6,9 @@ import { AffaireSupplyCost } from "@/components/material-requests/AffaireSupplyC
 import { MaterialRequestsList } from "@/components/material-requests/MaterialRequestsList";
 
 import { loadMaterialRequestAffaire } from "./_lib/affaire";
+import { UiText } from "@/components/i18n/ui-copy";
 import { isAffaireId } from "@/lib/affaires/affaire-route";
+import { affairePurchasingLabel } from "@/lib/affaires/sections";
 import { notFound } from "next/navigation";
 
 type Props = {
@@ -25,7 +27,7 @@ export default async function AffaireMaterialRequestsPage({ params, searchParams
 
   return (
     <>
-      <AffairePageHead projectId={projectId} projectName={project.name} title={study ? "Consultations fournisseurs" : "Achats"}
+      <AffairePageHead projectId={projectId} projectName={project.name} title={<UiText value={affairePurchasingLabel(project.consultations?.estimating)} />}
         sections={<AffairePagesSections estimating={project.consultations?.estimating} />}
         actions={!study && project.canEditCatalogue ? <SupplierTariffImportLink /> : undefined}
         facts={study ? "Aucun envoi automatique." : undefined} />

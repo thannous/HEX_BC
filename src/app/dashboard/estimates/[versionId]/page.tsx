@@ -35,7 +35,7 @@ import { getUserContext } from "@/lib/auth/server";
 import { LABOR_SPLIT_FEATURE_FLAG_KEY } from "@/lib/feature-flag-keys";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { EstimateEngineUnavailableNotice } from "@/components/estimates/EstimateEngineUnavailableNotice";
-import { EstimateV3DraftSummary } from "@/components/estimates/v3/EstimateV3DraftSummary";
+import { EstimateV3DraftSummary, EstimateV3DraftTotals } from "@/components/estimates/v3/EstimateV3DraftSummary";
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { resolveEstimateAmountsSource } from "@/lib/estimates/engine/amounts-source";
 import { requireHistoricalEngine, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
@@ -261,6 +261,12 @@ function EstimateHead({ version, versionId, seal, canEditVersion, canCompare, ca
   const title = `${preliminary ? PRELIMINARY_LABEL : "Devis"} V${version.version_number}`;
   const draft = version.status === "draft";
   const expiry = preliminary ? null : computeExpiryInfo(version.date_devis, version.validite_jours);
+  const edit = canEditVersion ? (
+    <NavigationLink className={buttonVariants({ variant: draft ? "primary" : "outline", size: "md" })} href={`/dashboard/estimates/${versionId}/edit`}>
+      <PencilIcon aria-hidden="true" />
+      Éditer
+    </NavigationLink>
+  ) : null;
   return (
     <PageHeader
       className={reading.header}
@@ -286,15 +292,13 @@ function EstimateHead({ version, versionId, seal, canEditVersion, canCompare, ca
       ].filter(Boolean).join(" · ")}
       actions={
         <>
-          <NativePdfActions versionId={versionId} revision={version.content_revision} emphasis={draft ? "outline" : "primary"} />
-          <EstimateDetailActions versionId={versionId} versionStatus={version.status} canEditVersion={canEditVersion}
-            canCompare={canCompare} canPrepareMail={canPrepareMail} hasSourceReference={hasSourceReference} />
-          {canEditVersion ? (
-            <NavigationLink className={buttonVariants({ variant: draft ? "primary" : "outline", size: "md" })} href={`/dashboard/estimates/${versionId}/edit`}>
-              <PencilIcon aria-hidden="true" />
-              Éditer
-            </NavigationLink>
-          ) : null}
+          {/* The one ink action closes the row: « Éditer » on a draft, the PDF once the version is sent. */}
+          {draft ? null : edit}
+          <NativePdfActions versionId={versionId} revision={version.content_revision} emphasis={draft ? "outline" : "primary"}>
+            <EstimateDetailActions versionId={versionId} versionStatus={version.status} canEditVersion={canEditVersion}
+              canCompare={canCompare} canPrepareMail={canPrepareMail} hasSourceReference={hasSourceReference} />
+          </NativePdfActions>
+          {draft ? edit : null}
         </>
       }
     />
@@ -346,9 +350,9 @@ async function renderEstimateV3Detail(input: {
       <EstimateHead version={version} versionId={versionId} seal={seal} canEditVersion={input.canEditVersion}
         canCompare={input.canCompareVersions && versionTimeline.pagination.total_count > 1} canPrepareMail={input.canPrepareClientMail} />
       {preliminaryOffer(version.exclusions).preliminary && <PreliminaryNotice />}
-      <div className={reading.detailColumns}>
-        <EstimateV3DraftSummary summary={summary} items={items} currency={currency} issued={version.status !== "draft"} />
-        <div className={reading.sidebar}>
+      <EstimateV3DraftTotals summary={summary} currency={currency} />
+      <div className={reading.detail}><div className={reading.detailColumns}>
+        <div className={reading.actions}>
           <EstimateDeliveryPanel version={version} approvalSummary={input.approvalSummary} initialBlockers={input.initialBlockers} projectName={project?.name} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
           <EstimateApprovalSection>
             {input.approvalSummary ? (
@@ -373,13 +377,18 @@ async function renderEstimateV3Detail(input: {
               </EstimateApprovalSummaryCard>
             ) : null}
           </EstimateApprovalSection>
+        </div>
+        <div className={reading.lines}>
+          <EstimateV3DraftSummary items={items} currency={currency} issued={version.status !== "draft"} />
+        </div>
+        <div className={reading.sidebar}>
           {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
           <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
           {input.approvalJournal ? (
             <EstimateApprovalDecisionJournalCard versionId={versionId} initialJournal={input.approvalJournal} />
           ) : null}
         </div>
-      </div>
+      </div></div>
     </div>
   );
 }
@@ -529,8 +538,35 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
     <div className={reading.page}>
       <EstimateHead version={version} versionId={versionId} seal={seal} canEditVersion={canEditVersion}
         canCompare={canCompareVersions && versionTimeline.pagination.total_count > 1} canPrepareMail={canPrepareClientMail} hasSourceReference />
-      <div className={reading.detailColumns}>
-        <div className="min-w-0">
+      <div className={reading.detail}><div className={reading.detailColumns}>
+        <div className={reading.actions}>
+          <EstimateDeliveryPanel version={version} approvalSummary={approvalSummary} initialBlockers={initialBlockers} projectName={project?.name} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
+          <EstimateApprovalSection>
+            {approvalSummary ? (
+              <EstimateApprovalSummaryCard summary={approvalSummary}>
+                <EstimateApprovalActions
+                  versionId={versionId}
+                  projectId={version.project_id}
+                  summary={approvalSummary}
+                  isEmpty={lines.length === 0}
+                  submissionOverview={{
+                    coveragePercent: plansSummary?.coveragePercent ?? null,
+                    exceptionCount: plansSummary?.exceptionCount ?? null,
+                    openQuestionsCount: plansSummary?.openQuestionsCount ?? null,
+                    openAssumptionCount: registerSummary?.openAssumptionCount ?? null,
+                    openMissingPieceCount: registerSummary?.openMissingPieceCount ?? null,
+                    clarifyWithClientCount: registerSummary?.clarifyWithClientCount ?? null,
+                    marginPercent:
+                      Number.isFinite(appliedMarginMultiplier) && appliedMarginMultiplier > 0
+                        ? (appliedMarginMultiplier - 1) * 100
+                        : 0,
+                  }}
+                />
+              </EstimateApprovalSummaryCard>
+            ) : null}
+          </EstimateApprovalSection>
+        </div>
+        <div className={reading.lines}>
           <EstimateDocument
             company={await estimatePreviewCompany({ supabase, tenantId: version.tenant_id, versionId, status: version.status, seal_hash: version.seal_hash })}
             deferOffscreenRows
@@ -562,31 +598,6 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
           />
         </div>
         <div className={reading.sidebar}>
-          <EstimateDeliveryPanel version={version} approvalSummary={approvalSummary} initialBlockers={initialBlockers} projectName={project?.name} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
-          <EstimateApprovalSection>
-            {approvalSummary ? (
-              <EstimateApprovalSummaryCard summary={approvalSummary}>
-                <EstimateApprovalActions
-                  versionId={versionId}
-                  projectId={version.project_id}
-                  summary={approvalSummary}
-                  isEmpty={lines.length === 0}
-                  submissionOverview={{
-                    coveragePercent: plansSummary?.coveragePercent ?? null,
-                    exceptionCount: plansSummary?.exceptionCount ?? null,
-                    openQuestionsCount: plansSummary?.openQuestionsCount ?? null,
-                    openAssumptionCount: registerSummary?.openAssumptionCount ?? null,
-                    openMissingPieceCount: registerSummary?.openMissingPieceCount ?? null,
-                    clarifyWithClientCount: registerSummary?.clarifyWithClientCount ?? null,
-                    marginPercent:
-                      Number.isFinite(appliedMarginMultiplier) && appliedMarginMultiplier > 0
-                        ? (appliedMarginMultiplier - 1) * 100
-                        : 0,
-                  }}
-                />
-              </EstimateApprovalSummaryCard>
-            ) : null}
-          </EstimateApprovalSection>
           <EstimateTimeline
             currentVersionId={versionId}
             versions={versionTimeline.items}
@@ -600,7 +611,7 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
             />
           ) : null}
         </div>
-      </div>
+      </div></div>
       <VariantComparisonTable
         currentVersionId={versionId}
         baseVersionId={variantComparison.base_version_id}

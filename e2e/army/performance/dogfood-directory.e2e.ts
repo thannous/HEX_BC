@@ -125,7 +125,7 @@ test(
         seed.slice(0, index + 2).trim()
       ))].slice(0, 7);
       if (terms.length !== 7) throw new Error("The real catalogue designation cannot provide seven distinct search prefixes.");
-      const search = screen.getByRole("searchbox", "Rechercher une référence, une matière, une nuance ou une dimension…", { exact: true });
+      const search = screen.getByRole("searchbox", "Référence, matière ou dimension…", { exact: true });
       const expectedByTerm = new Map<string, string[]>();
       for (const term of terms) {
         const startedAt = await browser.evaluate(() => performance.now());

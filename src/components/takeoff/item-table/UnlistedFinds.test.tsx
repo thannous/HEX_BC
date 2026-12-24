@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { sendFindDecision } from "@/lib/takeoff/item-table-client";
@@ -140,12 +141,15 @@ describe("UnlistedFinds", () => {
   it.each([
     ["Ajouter à la liste", "Ajouter à la liste"],
     ["Écarter", "Écarter l’ouvrage"],
-  ])("repeats where the find was seen and what was read in the « %s » dialog", (gesture, title) => {
+  ])("repeats where the find was seen and what was read in the « %s » dialog", async (gesture, title) => {
     const long = { ...find(0), evidence: "Symbole fictif repéré près de la gaine technique du palier, au droit de la trémie, avec un repère de légende illisible" };
     render(<UnlistedFinds view={{ ...view(1), finds: [long] }} projectId="project" planKey={null}
       refresh={async () => undefined} measure={() => undefined} />);
-    fireEvent.click(within(items()[0]).getByRole("button", { name: gesture }));
-    const dialog = screen.getByRole("dialog", { name: title });
+    if (gesture === "Écarter") {
+      await userEvent.click(within(items()[0]).getByRole("button", { name: `Actions pour ${long.designation}` }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: gesture }));
+    } else fireEvent.click(within(items()[0]).getByRole("button", { name: gesture }));
+    const dialog = await screen.findByRole("dialog", { name: title });
     expect(within(dialog).getByText("Plan fictif niveau 1.pdf · page 1")).toBeVisible();
     expect(within(dialog).getByText(long.evidence)).toBeVisible();
     fireEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));

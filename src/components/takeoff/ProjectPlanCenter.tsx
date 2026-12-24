@@ -1,33 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useState } from "react";
 import useSWR from "swr";
-import { ArrowRight, GitCompareArrows } from "lucide-react";
 
 import {
   createPlanSetAction,
   deletePlanSetAction,
 } from "@/app/dashboard/affaires/[projectId]/plans/_actions/plan-sets";
-import {
-  JourneyFacts,
-  JourneyNext,
-  JourneyPanel,
-  JourneyTextLink,
-} from "@/components/journey/JourneyPage";
+import { JourneyTextLink } from "@/components/journey/JourneyPage";
+import { EmptyState } from "@/components/layout/empty-state";
 import { formatFileSize } from "@/components/takeoff/PlanFileCard";
 import { PlanInventory } from "./PlanInventory";
 import { PlanSetRows } from "@/components/takeoff/PlanSetCard";
 import { PlanDossierSyncNotice } from "@/components/takeoff/PlanDossierSyncNotice";
 import { PlanSetFormModal } from "@/components/takeoff/PlanSetFormModal";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { RegisterCard } from "@/components/ui/register-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDelayedLoadingIndicator } from "@/hooks/useDelayedLoadingIndicator";
 import {
   fetchPlanSetsForProject,
   isTakeoffApiError,
 } from "@/lib/takeoff/client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
 import type { CreatePlanSetInput, PlanSetListItem } from "@/lib/takeoff/types";
 
 import "./plan-center.css";
@@ -161,126 +159,81 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
   const readySet = loaded?.find((set) => set.file_count > 0);
   // As on the hub, a first analysis is launched once; afterwards the métrés page leads.
   const leadsToTakeoff = Boolean(readySet) && hasTakeoffAnalysis;
-  const factValue = (value: ReactNode) => (error ? "Indisponible" : loaded ? value : "…");
 
   return (
     <>
       {unsynchronizedProjectId && <PlanDossierSyncNotice projectId={unsynchronizedProjectId} onSynchronized={() => { setUnsynchronizedProjectId(null); void mutate(); }} />}
 
-      <div className="journey-grid">
-        <JourneyPanel
-          headingId="plan-sets-heading"
-          title="Jeux de plans"
-          actions={
-            loaded?.length ? (
-              <>
-                <span className="typo-meta">
-                  {loaded.length} {loaded.length === 1 ? "jeu" : "jeux"}
-                </span>
-                {loaded.some(set => set.file_count > 0) ? (
-                  <Link href={`/dashboard/affaires/${projectId}/plans/comparer`} className={buttonVariants({ variant: "outline", className: "h-10" })}>
-                    <GitCompareArrows aria-hidden="true" />Comparer les jeux de plans
-                  </Link>
-                ) : null}
-                <Button variant="outline" className="h-10" onClick={openCreateModal}>
-                  Créer un jeu de plans
-                </Button>
-              </>
-            ) : undefined
-          }
-        >
-          {waiting ? (
-            <PlanCenterSkeleton slow={isSlowLoading} />
-          ) : error ? (
-            <div className="journey-panel-body">
-              <Alert variant="danger">
-                <AlertDescription>
-                  {isTakeoffApiError(error)
-                    ? error.message
-                    : "Impossible de charger les jeux de plans."}
-                </AlertDescription>
-                <Button variant="outline" size="sm" className="mt-2" onClick={() => mutate()}>
-                  Réessayer
-                </Button>
-              </Alert>
-            </div>
-          ) : loaded && loaded.length === 0 ? (
-            <JourneyNext
-              title="Aucun jeu de plans"
-              description="Un jeu de plans regroupe vos fichiers PDF pour le métré. Commencez par en créer un."
-              action={
-                <Button variant="primary" className="h-10" onClick={openCreateModal}>
-                  Créer mon premier jeu de plans
-                  <ArrowRight size={14} aria-hidden="true" />
-                </Button>
-              }
-            />
-          ) : loaded ? (
-            <>
-              {readySet && leadsToTakeoff ? (
-                <JourneyNext
-                  title="Suivre le métré"
-                  description="Une analyse existe déjà pour cette affaire : suivez-la et vérifiez ses quantités dans les métrés. Pour analyser un autre jeu, ouvrez-le ci-dessous."
-                  action={
-                    <Link href={takeoffHref} className={buttonVariants({ variant: "primary", className: "h-10" })}>
-                      Ouvrir les métrés
-                      <ArrowRight size={14} aria-hidden="true" />
-                    </Link>
-                  }
-                />
-              ) : readySet ? (
-                <JourneyNext
-                  title="Analyser les plans"
-                  description={`L’IA lit ${readySet.file_count === 1 ? "le plan" : `les ${readySet.file_count} plans`} de « ${readySet.name} » et propose les quantités. Vous les vérifiez avant de les reporter au devis.`}
-                  action={
-                    <Link href={launchHref(readySet.id)} className={buttonVariants({ variant: "primary", className: "h-10" })}>
-                      Préparer le métré
-                      <ArrowRight size={14} aria-hidden="true" />
-                    </Link>
-                  }
-                />
+      <RegisterCard
+        flush
+        title="Jeux de plans"
+        actions={
+          loaded?.length ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {readySet ? (
+                <Link href={`/dashboard/affaires/${projectId}/plans/comparer`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  Comparer les jeux de plans
+                </Link>
+              ) : null}
+              <Button variant="outline" size="sm" onClick={openCreateModal}>Créer un jeu de plans</Button>
+              {readySet ? leadsToTakeoff ? (
+                <Link href={takeoffHref} className={buttonVariants({ variant: "primary", size: "sm" })}>Ouvrir les métrés</Link>
               ) : (
-                <JourneyNext
-                  title="Ajouter les plans PDF"
-                  description="Ouvrez un jeu ci-dessous et glissez-y vos PDF : l’IA s’en servira pour préparer le métré."
-                />
-              )}
-              {totalFiles > 0 && <PlanInventory key={inventoryVersion} projectId={projectId} sets={loaded} version={inventoryVersion} />}
-              <div className="plan-center-table table-scroll">
-                <table className="register-table plan-center" aria-labelledby="plan-sets-heading">
-                  <PlanCenterHead />
-                  {loaded.map((set) => (
-                    <PlanSetRows
-                      key={set.id}
-                      planSet={set}
-                      launchHref={launchHref(set.id)}
-                      deletePlanSetHandler={deletePlanSetAction}
-                      onDeleted={handleSetDeleted}
-                      onFilesChanged={handleFilesChanged}
-                      onUpdated={handleSetUpdated}
-                    />
-                  ))}
-                </table>
-              </div>
-            </>
-          ) : null}
-        </JourneyPanel>
-
-        <JourneyFacts
-          label="Repères des plans"
-          facts={[
-            { label: "Jeux de plans", value: factValue(loaded?.length) },
-            { label: "Fichiers des jeux", value: factValue(totalFiles) },
-            ...(totalSizeBytes > 0 ? [{ label: "Taille totale", value: formatFileSize(totalSizeBytes) }] : []),
-          ]}
-        >
-          {leadsToTakeoff ? null : (
-            <div className="journey-facts-actions">
-              <JourneyTextLink href={takeoffHref}>Suivre les métrés</JourneyTextLink>
+                <Link href={launchHref(readySet.id)} className={buttonVariants({ variant: "primary", size: "sm" })}>Préparer le métré</Link>
+              ) : null}
             </div>
-          )}
-        </JourneyFacts>
-      </div>
+          ) : undefined
+        }
+        footer={
+          <>
+            <span className="typo-meta">
+              {loaded?.length ? [
+                plural(loaded.length, "jeu", "jeux"),
+                plural(totalFiles, "plan"),
+                ...(totalSizeBytes > 0 ? [formatFileSize(totalSizeBytes)] : []),
+              ].join(" · ") : null}
+            </span>
+            {leadsToTakeoff ? null : <JourneyTextLink href={takeoffHref}>Suivre les métrés</JourneyTextLink>}
+          </>
+        }
+      >
+        {waiting ? (
+          <PlanCenterSkeleton slow={isSlowLoading} />
+        ) : error ? (
+          <div className="px-6 pb-4">
+            <Alert variant="danger" action={<Button variant="outline" size="sm" onClick={() => mutate()}>Réessayer</Button>}>
+              {userErrorMessage(error, "Impossible de charger les jeux de plans.", "Connexion interrompue.")}
+            </Alert>
+          </div>
+        ) : loaded && loaded.length === 0 ? (
+          <EmptyState
+            variant="plain"
+            title="Aucun jeu de plans"
+            action={<Button onClick={openCreateModal}>Créer un jeu de plans</Button>}
+          />
+        ) : loaded ? (
+          <>
+            {readySet ? null : <p className="px-6 pb-4 text-sm text-muted-foreground">Ouvrez un jeu et glissez-y vos PDF.</p>}
+            {readySet && <PlanInventory key={inventoryVersion} projectId={projectId} sets={loaded} version={inventoryVersion} />}
+            <div className="plan-center-table table-scroll">
+              <table className="register-table plan-center" aria-label="Jeux de plans">
+                <PlanCenterHead />
+                {loaded.map((set) => (
+                  <PlanSetRows
+                    key={set.id}
+                    planSet={set}
+                    launchHref={launchHref(set.id)}
+                    deletePlanSetHandler={deletePlanSetAction}
+                    onDeleted={handleSetDeleted}
+                    onFilesChanged={handleFilesChanged}
+                    onUpdated={handleSetUpdated}
+                  />
+                ))}
+              </table>
+            </div>
+          </>
+        ) : null}
+      </RegisterCard>
 
       <PlanSetFormModal
         open={modalOpen}

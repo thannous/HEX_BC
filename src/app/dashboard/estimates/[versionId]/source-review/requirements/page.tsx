@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
 import { SourceCoverageWorkspace } from "@/components/estimates/source-coverage/SourceCoverageWorkspace";
+import { readReviewTrail } from "@/components/estimates/source-reference/source-reference-server";
 import reading from "@/components/estimates/estimate-reading.module.css";
 import { PageHeader } from "@/components/layout/page-header";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
@@ -21,10 +22,13 @@ export default async function SourceCoveragePage({ params, searchParams }: Reado
   let context;
   let workspace;
   let proposal;
+  let trail;
   try {
     context = await getAuthenticatedTenantContext();
     workspace = await readSourceCoverage(versionId, query.data);
-    proposal = await readSourceCoverageProposal(context, workspace, preselection);
+    [proposal, trail] = await Promise.all([
+      readSourceCoverageProposal(context, workspace, preselection), readReviewTrail(context, workspace),
+    ]);
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) redirect("/login");
     if (error instanceof ApiError && [400, 403, 404].includes(error.status)) notFound();
@@ -35,7 +39,7 @@ export default async function SourceCoveragePage({ params, searchParams }: Reado
     <PageHeader className={reading.header}
       breadcrumbs={[
         { label: "Affaires", href: "/dashboard/affaires" },
-        { label: "Devis", href: `/dashboard/estimates/${workspace.versionId}` },
+        ...trail,
         { label: "Référence CCTP", href: `/dashboard/estimates/${workspace.versionId}/source-review` },
       ]}
       title="Exigences du CCTP" />

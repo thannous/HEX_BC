@@ -6,8 +6,10 @@ import { takeoffScopeCoverage } from "@/lib/takeoff/scope-coverage";
 import { quantitySourceComparison } from "@/lib/takeoff/quantity-review-policy";
 import { takeoffReviewContextResponseSchema, type TakeoffReviewContext } from "@/lib/takeoff/review-context-contracts";
 import type { TakeoffJobItem } from "@/lib/takeoff/types";
-import { TAKEOFF_COMPARISON_DEFERRED } from "@/lib/takeoff/apply-readiness";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
+import { RegisterTableScroll } from "@/components/ui/register-card";
+import { plural } from "@/lib/text/plural";
 import { formatEUR } from "@/lib/money";
 import { asRecord } from "@/lib/value-guards";
 
@@ -68,9 +70,9 @@ export function TakeoffReviewPolicyPanel({ items, providerMeta, context, error, 
   const highlighted = reviewPostsToCheck(context);
   const sourceGaps = reviewSourceGaps(items);
   return <section aria-label="Contrôle ciblé et couverture" className="min-w-0 space-y-4 break-words text-sm">
-    {hasDestination ? <p>Contrôle recommandé dès 1 000 € HT ou 1 % du lot. Une anomalie reste signalée sous ce seuil. Vous pouvez poursuivre malgré les avertissements de quantité.</p> : <p>{TAKEOFF_COMPARISON_DEFERRED} Les règles portent sur les mesures de ce métré.</p>}
+    {hasDestination ? <p>Contrôle recommandé dès 1 000 € HT ou 1 % du lot, et pour toute anomalie. L’envoi reste possible.</p> : null}
     {error ? <p role="status" className="text-warning">{error}</p> : null}
-    {context?.unlinked_item_ids.length ? <p data-review-policy="unlinked" className="text-warning">{context.unlinked_item_ids.length} élément(s) sans rattachement chiffré : enjeu financier inconnu, contrôle recommandé.</p> : null}
+    {context?.unlinked_item_ids.length ? <p data-review-policy="unlinked" className="text-warning">{plural(context.unlinked_item_ids.length, "ligne")} sans rattachement chiffré : enjeu financier inconnu.</p> : null}
     {sourceGaps.length ? <ul data-coverage-point="gaps" aria-label="Écarts entre les lectures" className="space-y-2">{sourceGaps.map(({ item, comparison }) =>
       <li key={comparison.group}>
         <strong>Écart de lecture : {item.designation}</strong> · vectoriel {comparison.vector} {comparison.unit},
@@ -85,18 +87,19 @@ export function TakeoffReviewPolicyPanel({ items, providerMeta, context, error, 
         {post.item_ids[0] ? <Button size="xs" variant="ghost" onClick={() => onFocusItem(post.item_ids[0])}>Voir sur le plan</Button> : null}
       </li>)}
     </ul> : null}
-    <details>
-      <summary className="cursor-pointer font-medium">Couverture des bâtiments, étages, zones et réseaux</summary>
-      {!coverage.known ? <p className="mt-2 text-warning">Périmètre attendu non renseigné : la complétude ne peut pas être établie.</p> :
-        <table className="sheet-table mt-2 w-full text-left"><caption className="sr-only">Comparaison avec le périmètre attendu</caption>
-          <thead><tr><th>Périmètre</th><th>État</th><th>Éléments repérés</th></tr></thead>
+    <Disclosure label="Couverture des bâtiments, étages, zones et réseaux" contentClassName="space-y-2">
+      {!coverage.known ? <p className="text-warning">Périmètre attendu non renseigné : la complétude ne peut pas être établie.</p> :
+        <RegisterTableScroll label="Comparaison avec le périmètre attendu">
+        <table className="register-table" data-register="atelier"><caption className="sr-only">Comparaison avec le périmètre attendu</caption>
+          <thead><tr><th scope="col">Périmètre</th><th scope="col">État</th><th scope="col" data-figure>Repérés</th></tr></thead>
           <tbody>{coverage.entries.map(entry => <tr key={`${entry.kind}:${entry.label}`}>
             <td>{entry.kind} · {entry.label}</td><td>{entry.status === "not_analysed" ? "Non analysé" : entry.status === "incomplete" ? "Incomplet" : "Analysé — à contrôler"}</td>
-            <td>{entry.item_ids.length}</td>
+            <td data-figure>{entry.item_ids.length}</td>
           </tr>)}</tbody>
-        </table>}
-      <p className="mt-2 text-muted-foreground">Des éléments repérés et des preuves présentes ne garantissent pas à eux seuls l’exhaustivité du métré.</p>
-    </details>
+        </table>
+        </RegisterTableScroll>}
+      <p className="text-muted-foreground">Un poste repéré ne prouve pas que le métré est complet.</p>
+    </Disclosure>
     {hasDestination && <p className="text-muted-foreground">Longueurs vendues : cumul par ligne de devis, puis arrondi unique au mètre supérieur.</p>}
   </section>;
 }

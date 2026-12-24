@@ -8,6 +8,7 @@ import { useConfirm } from "@/components/feedback/confirm-provider";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { RegisterCard } from "@/components/ui/register-card";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { fetchCatalogueImportBatches, undoCatalogueImport, validateDraftProducts } from "@/lib/catalogue/import-review-client";
 import type { CatalogueImportBatch, CatalogueImportBatchPage } from "@/lib/catalogue/import-review-contract";
@@ -17,7 +18,7 @@ import { importedArticlesHref } from "@/lib/catalogue/imported-articles";
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
 
 import { formatCount, plural } from "./shared";
-import { mergeOneUndoSummary, templateUndoSummary } from "./undo-summary";
+import { MERGEONE_UNDO_WARNING, mergeOneUndoSummary, TEMPLATE_UNDO_WARNING, templateUndoSummary } from "./undo-summary";
 
 /**
  * The imports of the costing workbook and what is left to do on each (TI-711): validate the complete
@@ -33,7 +34,7 @@ const MOMENT = new Intl.DateTimeFormat("fr-FR", {
 type Message = { tone: "success" | "danger"; text: string };
 
 /**
- * The list and its actions, apart from where it is drawn (lot 5): the import screen draws it above the file picker,
+ * The list and its actions, apart from where it is drawn (lot 5): the import screen draws it under the file picker,
  * then under the page once a file is read. Held by the page that stays, moving it neither reads the list again nor
  * loses the message of an undo or a validation still running.
  */
@@ -139,8 +140,8 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
     const confirmed = await confirm({
       title: articles ? "Annuler cet import d’articles ?" : "Annuler cet import de références ?",
       description: articles
-        ? "Les brouillons de cet import que personne n’a validés ni utilisés sont supprimés, avec leurs références à vérifier. Les articles validés sont conservés."
-        : "Les références de cet import encore à vérifier sont supprimées. Celles déjà vérifiées sont conservées.",
+        ? "Les brouillons ni validés ni utilisés sont supprimés, avec leurs références à vérifier. Les articles validés restent."
+        : "Les références encore à vérifier sont supprimées. Les autres restent.",
       confirmLabel: "Annuler l’import",
       cancelLabel: "Garder l’import",
       tone: "danger",
@@ -158,7 +159,7 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
   async function undoTemplate(batch: CatalogueImportBatch) {
     const confirmed = await confirm({
       title: "Annuler cet import de produits et tarifs ?",
-      description: "Les articles, références fournisseur et tarifs créés par cet import sont supprimés, et les articles qu’il a mis à jour retrouvent leurs valeurs précédentes. Si un article a été modifié ou utilisé depuis, rien n’est annulé et ces articles vous sont indiqués.",
+      description: TEMPLATE_UNDO_WARNING,
       confirmLabel: "Annuler l’import",
       cancelLabel: "Garder l’import",
       tone: "danger",
@@ -171,7 +172,7 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
   async function undoMergeOne(batch: CatalogueImportBatch) {
     const confirmed = await confirm({
       title: "Annuler cet import du classeur MergeOne ?",
-      description: "Les articles, tarifs et ouvrages créés par cet import sont supprimés, et ceux qu’il a modifiés retrouvent leurs valeurs précédentes. Si l’un d’eux a été modifié ou utilisé depuis, rien n’est annulé et ces lignes vous sont indiquées.",
+      description: MERGEONE_UNDO_WARNING,
       confirmLabel: "Annuler l’import",
       cancelLabel: "Garder l’import",
       tone: "danger",
@@ -197,18 +198,18 @@ function MergeOneBatchRow({ batch, busy, onUndo }: Readonly<{ batch: CatalogueIm
   ].join(" · ") : null;
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 flex-1 basis-64 space-y-1">
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
           <span>Classeur MergeOne</span>
           <span className="font-normal text-muted-foreground">{MOMENT.format(new Date(batch.created_at))}</span>
-          {batch.undone_at ? <Badge variant="neutral" size="sm">annulé</Badge> : null}
+          {batch.undone_at ? <Badge variant="neutral" size="sm">Annulé</Badge> : null}
         </p>
         {summary ? (
           <p className="text-xs text-muted-foreground wrap-anywhere">{batch.source_name ? `${batch.source_name} · ` : ""}{summary}</p>
         ) : null}
       </div>
       {batch.undone_at || !batch.can_undo ? null : (
-        <Button variant="danger" size="sm" disabled={busy} onClick={onUndo}>Annuler cet import</Button>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={onUndo}>Annuler l’import</Button>
       )}
     </li>
   );
@@ -218,11 +219,11 @@ function TemplateBatchRow({ batch, busy, onUndo }: Readonly<{ batch: CatalogueIm
   const counts = batch.template;
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 flex-1 basis-64 space-y-1">
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
           <span>Produits et tarifs</span>
           <span className="font-normal text-muted-foreground">{MOMENT.format(new Date(batch.created_at))}</span>
-          {batch.undone_at ? <Badge variant="neutral" size="sm">annulé</Badge> : null}
+          {batch.undone_at ? <Badge variant="neutral" size="sm">Annulé</Badge> : null}
         </p>
         {counts ? (
           <p className="text-xs text-muted-foreground wrap-anywhere">
@@ -236,10 +237,10 @@ function TemplateBatchRow({ batch, busy, onUndo }: Readonly<{ batch: CatalogueIm
       {batch.undone_at ? null : (
         <div className="flex flex-wrap items-center gap-2">
           {batch.total > 0 ? (
-            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={importedArticlesHref(batch.id)}>Voir ces articles</Link>
+            <Link className={buttonVariants({ variant: "link", size: "sm" })} href={importedArticlesHref(batch.id)}>Voir ces articles</Link>
           ) : null}
           {batch.can_undo ? (
-            <Button variant="danger" size="sm" disabled={busy} onClick={onUndo}>Annuler cet import</Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={onUndo}>Annuler l’import</Button>
           ) : null}
         </div>
       )}
@@ -247,32 +248,32 @@ function TemplateBatchRow({ batch, busy, onUndo }: Readonly<{ batch: CatalogueIm
   );
 }
 
-export function ImportBatchesPanel({ batches, draftsHref, shown }: Readonly<{
+export function ImportBatchesPanel({ batches, draftsHref, shown, bare = false }: Readonly<{
   batches: ImportBatches;
   draftsHref: string;
-  /** How many imports to show before the office asks for the others: above the file picker, the list stays short. */
+  /** How many imports to show before the office asks for the others: under the file picker, the list stays short. */
   shown?: number;
+  /** In a dialog that already names the list: no card, no title. */
+  bare?: boolean;
 }>) {
   const isAdmin = useOptionalUserContext()?.profile?.tenant_role === "admin";
   const { page, expanded, setExpanded, loadingOlder, olderError, working, message, loadError, loadOlder, validate, undo, retry } = batches;
   if (!page?.items.length && !loadError) return null;
 
-  return (
-    <section aria-labelledby="costing-workbook-batches-title" className="space-y-4 rounded-control border border-border bg-surface p-4 sm:p-6">
-      <h2 id="costing-workbook-batches-title" className="typo-h3">Imports récents</h2>
+  const hasDrafts = page?.items.some((batch) => batch.kind === "workbook_articles" && batch.open > 0) ?? false;
+  const content = (
+    <div className="space-y-4">
       {loadError ? (
-        <Alert variant="danger">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <span>{loadError}</span>
-            <Button variant="outline" size="sm" disabled={working !== null} onClick={retry}>
-              Réessayer
-            </Button>
-          </div>
+        <Alert
+          variant="danger"
+          action={<Button variant="outline" size="sm" disabled={working !== null} onClick={retry}>Réessayer</Button>}
+        >
+          {loadError}
         </Alert>
       ) : null}
       {message ? <Alert variant={message.tone}>{message.text}</Alert> : null}
       {page?.items.length ? (
-      <ul aria-label="Imports récents" className="divide-y divide-border">
+      <ul aria-label="Imports récents" className="divide-y divide-border-subtle [&>li:first-child]:pt-0 [&>li:last-child]:pb-0">
         {(shown === undefined || expanded ? page.items : page.items.slice(0, shown)).map((batch) => {
           const articles = batch.kind === "workbook_articles";
           const busy = working !== null || loadingOlder;
@@ -287,27 +288,28 @@ export function ImportBatchesPanel({ batches, draftsHref, shown }: Readonly<{
             : plural(batch.total, "référence gardée", "références gardées");
           return (
             <li key={batch.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
-              <div className="min-w-0 space-y-1">
+              <div className="min-w-0 flex-1 basis-64 space-y-1">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                   <span>{articles ? "Articles en brouillon" : "Références fournisseur"}</span>
                   <span className="font-normal text-muted-foreground">{MOMENT.format(new Date(batch.created_at))}</span>
                   {batch.undone_at ? (
-                    <Badge variant="neutral" size="sm">{batch.total > 0 ? `annulé, ${formatCount(batch.total)} ${kept}` : "annulé"}</Badge>
+                    <Badge variant="neutral" size="sm">{batch.total > 0 ? `Annulé, ${formatCount(batch.total)} ${kept}` : "Annulé"}</Badge>
                   ) : null}
                   {undoInProgress ? <Badge variant="neutral" size="sm">Annulation en cours</Badge> : null}
                 </p>
                 <p className="text-xs text-muted-foreground wrap-anywhere">
                   {batch.source_name ? `${batch.source_name} · ` : ""}
-                  {articles
-                    ? `${formatCount(batch.total)} ${plural(batch.total, "article", "articles")}, dont ${formatCount(batch.open)} encore en brouillon`
-                    : `${formatCount(batch.total)} ${plural(batch.total, "référence", "références")}, dont ${formatCount(batch.open)} à vérifier`}
+                  {`${formatCount(batch.total)} ${articles ? plural(batch.total, "article", "articles") : plural(batch.total, "référence", "références")}`}
+                  {batch.total > 0 && batch.open === batch.total
+                    ? (articles ? " en brouillon" : " à vérifier")
+                    : `, dont ${formatCount(batch.open)} ${articles ? "encore en brouillon" : "à vérifier"}`}
                 </p>
               </div>
               {batch.undone_at && batch.open === 0 ? null : (
                 <div className="flex flex-wrap items-center gap-2">
                   {articles && batch.open > 0 ? (
                     <>
-                      <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={draftsHref}>Voir les brouillons</Link>
+                      <Link className={buttonVariants({ variant: "link", size: "sm" })} href={draftsHref}>Voir les brouillons</Link>
                       {isAdmin && !undoInProgress ? (
                         <Button variant="outline" size="sm" loading={working === batch.id} disabled={busy} onClick={() => void validate(batch)}>
                           Valider les brouillons complets
@@ -317,14 +319,14 @@ export function ImportBatchesPanel({ batches, draftsHref, shown }: Readonly<{
                   ) : null}
                   {!articles && batch.open > 0 ? (
                     <Link
-                      className={buttonVariants({ variant: "outline", size: "sm" })}
+                      className={buttonVariants({ variant: "link", size: "sm" })}
                       href={`/dashboard/products/supplier-references?${new URLSearchParams({ import_batch_id: batch.id })}`}
                     >
                       Vérifier les références
                     </Link>
                   ) : null}
                   {!batch.undone_at && batch.can_undo && (batch.open > 0 || undoInProgress) ? (
-                    <Button variant="danger" size="sm" disabled={busy} onClick={() => void undo(batch)}>Annuler l’import</Button>
+                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => void undo(batch)}>Annuler l’import</Button>
                   ) : null}
                 </div>
               )}
@@ -344,9 +346,10 @@ export function ImportBatchesPanel({ batches, draftsHref, shown }: Readonly<{
           Afficher les imports plus anciens
         </Button>
       ) : null}
-      {isAdmin ? null : (
+      {isAdmin || !hasDrafts ? null : (
         <p className="text-xs text-muted-foreground">La validation des brouillons est réservée aux administrateurs.</p>
       )}
-    </section>
+    </div>
   );
+  return bare ? content : <RegisterCard title="Imports récents">{content}</RegisterCard>;
 }

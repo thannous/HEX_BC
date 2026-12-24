@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { LoadingState } from "@/components/layout/loading-state";
 import { Alert } from "@/components/ui/alert";
@@ -14,11 +14,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { controlSurface } from "@/components/ui/input";
+import { FieldLabel } from "@/components/ui/field";
+import { FilePicker } from "@/components/ui/file-picker";
+import { InfoPopover } from "@/components/ui/info-popover";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
 import { fetchSupplyTypesWithPreferredSupplier } from "@/lib/catalogue/supplier-items-client";
-import { userErrorMessage } from "@/lib/http/user-error-message";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { cn } from "@/lib/utils";
+import { pluralCount } from "@/lib/text/plural";
 
 import { parseProductCsv } from "./product-csv";
 import type { ProductCsvParseResult } from "./product-csv";
@@ -33,8 +37,7 @@ const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 
 export function ProductCsvImport({ open, onClose, onImported }: Readonly<ProductCsvImportProps>) {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<ProductCsvParseResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -58,27 +61,21 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
 
   useEffect(() => {
     if (!open) return;
-    setFileName(null);
+    setFile(null);
     setResult(null);
     setError(null);
     setSuccess(null);
     setIsReading(false);
     setIsImporting(false);
-    if (fileInputRef.current) fileInputRef.current.value = "";
   }, [open]);
 
-  async function onFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  async function onFileChange(file: File | null) {
     setResult(null);
     setSuccess(null);
     setError(null);
 
-    if (!file) {
-      setFileName(null);
-      return;
-    }
-
-    setFileName(file.name);
+    setFile(file);
+    if (!file) return;
     if (!file.name.toLowerCase().endsWith(".csv")) {
       setError("Sélectionnez un fichier au format CSV.");
       return;
@@ -116,17 +113,17 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
       }) as never);
 
     if (insertError) {
-      setError(insertError.message);
+      setError(userErrorMessage(insertError, "Les articles n’ont pas pu être importés.", OUTCOME_UNKNOWN_MESSAGE));
       setIsImporting(false);
       return;
     }
 
     try {
       await onImported();
-      setSuccess(`${result.acceptedRows.length} produit(s) importé(s) avec succès.`);
+      setSuccess(`${pluralCount(result.acceptedRows.length, "article importé", "articles importés")}.`);
     } catch (refreshError) {
       setError(
-        userErrorMessage(refreshError, "Les produits sont importés, mais la liste n’a pas pu être actualisée.")
+        userErrorMessage(refreshError, "Les articles sont importés, mais la liste n’a pas pu être actualisée.")
       );
     } finally {
       setIsImporting(false);
@@ -144,34 +141,25 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
       <DialogContent size="xl" className="sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>Importer des produits</DialogTitle>
-          <DialogDescription>Chargez un CSV séparé par une virgule ou un point-virgule.</DialogDescription>
+          <DialogDescription className="sr-only">Chargez un CSV séparé par une virgule ou un point-virgule.</DialogDescription>
         </DialogHeader>
 
         <DialogBody className="gap-6">
-          <section className="rounded-control border border-dashed border-border-strong bg-surface-subtle p-4">
-            <label className="block text-sm font-semibold text-foreground" htmlFor="product-csv-file">
-              Fichier CSV
-            </label>
-            <p id="product-csv-help" className="mt-1 mb-4 text-xs text-muted-foreground">
-              La désignation est obligatoire. Colonnes reconnues : référence, famille, type,
-              matière, nuance, dimensions, norme, unité et prix unitaire HT. La famille est le nom
-              d’une famille de votre catalogue, par exemple « Raccord » ; le type décrit la pièce,
-              par exemple « Coude 90° ».
-            </p>
-            <input
-              ref={fileInputRef}
+          <section className="space-y-2">
+            <div className="flex items-center gap-2">
+              <FieldLabel htmlFor="product-csv-file">Fichier CSV</FieldLabel>
+              <InfoPopover size="sm" label="Colonnes reconnues" title="Colonnes reconnues">
+                Référence, famille, type, matière, nuance, dimensions, norme, unité, prix unitaire HT.
+              </InfoPopover>
+            </div>
+            <FilePicker
               id="product-csv-file"
-              type="file"
               accept=".csv,text/csv,application/csv,text/plain"
-              aria-describedby="product-csv-help"
+              hint="Désignation obligatoire. 5 Mo maximum."
               disabled={isReading || isImporting || supplyTypes === null}
-              onChange={onFileChange}
-              className={cn(
-                controlSurface,
-                "block w-full px-4 py-2 text-sm file:mr-4 file:rounded-control file:border-0 file:bg-primary file:px-4 file:py-2 file:font-medium file:text-primary-foreground hover:file:brightness-105"
-              )}
+              file={file}
+              onFile={(next) => void onFileChange(next)}
             />
-            {fileName ? <p className="mt-2 break-all text-xs text-muted-foreground">Fichier : {fileName}</p> : null}
           </section>
 
           <div aria-live="polite" className="space-y-4 empty:hidden">
@@ -182,11 +170,14 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
 
           {result ? (
             <>
-              <dl className="grid gap-4 sm:grid-cols-3">
-                <SummaryCard label="Lignes valides" value={result.acceptedRows.length} tone="success" />
-                <SummaryCard label="Lignes rejetées" value={result.rejectedRows.length} tone="danger" />
-                <SummaryCard label="Séparateur détecté" value={result.delimiter === ";" ? "Point-virgule" : "Virgule"} />
-              </dl>
+              <KeyFigureGrid label="Lecture du fichier">
+                <KeyFigure label="Lignes valides" value={result.acceptedRows.length.toLocaleString("fr-FR")} />
+                <KeyFigure
+                  label="Lignes rejetées"
+                  value={result.rejectedRows.length.toLocaleString("fr-FR")}
+                  tone={result.rejectedRows.length > 0 ? "danger" : "default"}
+                />
+              </KeyFigureGrid>
 
               {result.ignoredColumns.length > 0 ? (
                 <p className="text-xs text-muted-foreground">
@@ -293,23 +284,5 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function SummaryCard({
-  label,
-  value,
-  tone = "neutral",
-}: Readonly<{
-  label: string;
-  value: number | string;
-  tone?: "neutral" | "success" | "danger";
-}>) {
-  const valueClass = tone === "success" ? "text-success" : tone === "danger" ? "text-danger" : "text-foreground";
-  return (
-    <div className="rounded-control border border-border bg-surface px-4 py-4">
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className={`mt-1 text-lg font-semibold ${valueClass}`}>{value}</dd>
-    </div>
   );
 }

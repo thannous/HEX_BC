@@ -49,7 +49,7 @@ export const POLISH_ROUTES: PolishRoute[] = [
   {
     id: "affaire-takeoff-review",
     path: "/dashboard/affaires/:takeoffProjectId/takeoff/:takeoffJobId/review?versionId=:takeoffVersionId",
-    heading: "Revue des exceptions & preuves",
+    heading: "Revue du métré",
     tags: ["takeoff"],
   },
 
@@ -119,7 +119,7 @@ export const POLISH_ROUTES: PolishRoute[] = [
   { id: "prices", path: "/dashboard/prices", heading: "Prix fournisseurs", tags: ["tarifs"] },
   { id: "indices", path: "/dashboard/indices", heading: "Indices matière", tags: ["tarifs"] },
   { id: "imports", path: "/dashboard/imports", heading: "Import DPGF", tags: ["dpgf"] },
-  { id: "mappings", path: "/dashboard/mappings", heading: "Mapping DPGF", tags: ["dpgf"] },
+  { id: "mappings", path: "/dashboard/mappings", heading: "Colonnes de la DPGF", tags: ["dpgf"] },
   { id: "catalogue", path: "/dashboard/catalogue", heading: "Catalogue", tags: ["dpgf"] },
 
   { id: "approvals", path: "/dashboard/approvals", heading: "Approbations", tags: ["pilotage"] },
@@ -152,7 +152,7 @@ export const POLISH_ROUTES: PolishRoute[] = [
   {
     id: "admin-mapping-rules",
     path: "/dashboard/admin/takeoff/mapping-rules",
-    heading: "Règles d’enrichissement de l’extraction",
+    heading: "Règles de métrés",
     tags: ["admin", "takeoff"],
   },
   {

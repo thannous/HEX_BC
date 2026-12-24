@@ -563,7 +563,7 @@ armyTest(
     const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
     await navigation.getByRole("link", "Consultations", { exact: true }).tap({ timeout: 60_000 });
     await expect(browser).toHaveURL(new RegExp(`/dashboard/affaires/${ids.projectId}/demandes-materiel\\?consultations=1$`), { timeout: 60_000 });
-    await expect(screen.getByRole("heading", "Consultations fournisseurs", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(screen.getByRole("heading", "Consultations", { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(screen.getByLabel("Désignation", { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toHaveCount(0);
     await expect(screen.getByRole("region", "Coût des fournitures", { exact: true })).toHaveCount(0);

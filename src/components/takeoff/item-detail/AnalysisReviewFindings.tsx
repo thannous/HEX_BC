@@ -484,14 +484,14 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         </Alert>
       ))}
       {notices.some((notice) => notice.truncated)
-        ? <p className="text-sm text-warning">La lecture a vu davantage d’ouvrages que ceux affichés ici.</p> : null}
+        ? <p className="text-sm text-warning">Liste incomplète : la lecture a vu d’autres ouvrages.</p> : null}
       {rows.length > 0 && todo.length === 0 ? (
         <ReviewFindsSummary planName={planName} rows={rows} toMeasure={measuredNext} canWrite={canWrite} busy={busy} headingRef={summaryHeading}
           onMeasure={() => void measure()} onUndo={(decisionId) => void undo(decisionId)} />
       ) : null}
       {todo.length > 0 ? <>
         <p className="text-sm text-muted-foreground">
-          Vus sur ce plan, hors de la liste des postes. Sans quantité : rien n’est ajouté sans vous.
+          Vus sur ce plan, hors de la liste. Rien n’est ajouté sans vous.
         </p>
         {[...pages.values()].map((group) => (
           <section key={group[0].find.page} aria-label={`Page ${group[0].find.page}`} className="flex min-w-0 flex-col gap-1">

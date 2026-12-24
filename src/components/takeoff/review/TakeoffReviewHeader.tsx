@@ -8,7 +8,7 @@ import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { getStatusLabel } from "@/components/takeoff/takeoff-job-list-shared";
-import { getBusinessLevelLabel } from "@/lib/takeoff/job-list-labels";
+import { plural } from "@/lib/text/plural";
 
 import "./takeoff-review-register.css";
 
@@ -21,12 +21,12 @@ const STATUS_VARIANT: Record<string, NonNullable<BadgeProps["variant"]>> = {
   canceled: "neutral",
 };
 
-export const TAKEOFF_REVIEW_TITLE = "Revue des exceptions & preuves";
+export const TAKEOFF_REVIEW_TITLE = "Revue du métré";
 
 /**
  * The review's header in the synthesis register, as the Métrés page has it: the affaire and the plan on the meta
- * line, one title, the job's state and what it read on the context line, and the mode switch with the few ways out
- * as 40 px actions. No ink here: each mode keeps its own apply action as the page's one primary.
+ * line, one title, the job's state and what it read on the context line, and the mode switch with the targeted review;
+ * the way back is the trail's « Métrés ». No ink here: each mode keeps its own apply action as the page's one primary.
  */
 export function TakeoffReviewHeader({
   projectId,
@@ -35,7 +35,6 @@ export function TakeoffReviewHeader({
   fileName,
   versionNumber,
   status,
-  level,
   tableCount,
   itemCount,
   modeSwitch,
@@ -48,7 +47,6 @@ export function TakeoffReviewHeader({
   fileName: string | null;
   versionNumber: number | null;
   status: string | null;
-  level: string | null;
   tableCount: number;
   itemCount: number;
   modeSwitch: ReactNode;
@@ -56,12 +54,11 @@ export function TakeoffReviewHeader({
   /** Shown only when lines wait there and leaving would drop nothing. */
   targetedReview: { href: string; count: number } | null;
 }>) {
-  const plan = fileName ?? "Extraction";
+  const plan = fileName ?? "Plan sans nom";
   const facts = [
-    level ? getBusinessLevelLabel(level) : null,
-    `${tableCount} table${tableCount > 1 ? "s" : ""}`,
-    `${itemCount} élément${itemCount > 1 ? "s" : ""}`,
     versionNumber !== null ? `V${versionNumber}` : null,
+    tableCount > 0 ? plural(tableCount, "tableau", "tableaux") : null,
+    plural(itemCount, "ligne"),
   ].filter(Boolean).join(" · ");
 
   return (
@@ -74,13 +71,10 @@ export function TakeoffReviewHeader({
           {modeSwitch}
           {rulesRecovery}
           {targetedReview ? (
-            <Link href={targetedReview.href} className={buttonVariants({ variant: "outline", size: "lg" })}>
-              Revue ciblée · {targetedReview.count} ligne{targetedReview.count > 1 ? "s" : ""}
+            <Link href={targetedReview.href} className={buttonVariants({ variant: "outline", size: "md" })}>
+              Revue ciblée · {plural(targetedReview.count, "ligne")}
             </Link>
           ) : null}
-          <Link href={takeoffHref} className={buttonVariants({ variant: "ghost", size: "lg" })}>
-            Métrés de l’affaire
-          </Link>
         </>
       )}
     />

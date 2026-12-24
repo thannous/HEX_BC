@@ -52,8 +52,7 @@ export async function TakeoffEarlierAnalysesPanel({ projectId, query }: { projec
         <span className="review-card-fact"><span className="typo-data text-foreground">{earlier.entries.length}</span></span>
       </div>
       <p className="review-note">
-        Ces analyses de l’affaire n’ont pas été lues contre la liste des postes : elles se consultent telles qu’elles ont été
-        conservées, sans couverture des postes.
+        Analyses faites sans la liste des postes : consultables, sans suivi par poste.
       </p>
       <ul className="review-sections" aria-label="Analyses antérieures de l’affaire">
         {earlier.entries.map((entry) => (
@@ -100,18 +99,12 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
       <AffairePageHead projectId={projectId} projectName={projectName} parents={[{ label: <UiText value="Métrés" />, href: back }]}
         title="Analyse antérieure"
         context={name}
-        facts="Une analyse de l’affaire qui n’a pas été lue contre la liste des postes, telle qu’elle a été conservée."
-        actions={(
-          <>
-            {view.reviewable ? (
-              <Link href={takeoffReviewHref({ projectId, jobId: view.jobId, versionId: view.versionId })}
-                className={buttonVariants({ variant: "outline", size: "lg" })}>
-                Ouvrir sa revue
-              </Link>
-            ) : null}
-            <Link href={back} className={buttonVariants({ variant: "ghost", size: "lg" })}>Revenir aux postes</Link>
-          </>
-        )}
+        actions={view.reviewable ? (
+          <Link href={takeoffReviewHref({ projectId, jobId: view.jobId, versionId: view.versionId })}
+            className={buttonVariants({ variant: "outline" })}>
+            Ouvrir sa revue
+          </Link>
+        ) : undefined}
       />
 
       <div className="review-register">
@@ -119,7 +112,8 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
           <div className="review-main">
             <section className="review-card" data-flush="" aria-labelledby="analyse-anterieure-lignes">
               <div className="review-card-heading">
-                <h2 id="analyse-anterieure-lignes">Contributions observées ({view.rowsTotal})</h2>
+                <h2 id="analyse-anterieure-lignes">Contributions observées</h2>
+                <span className="review-card-fact typo-data">{view.rowsTotal}</span>
               </div>
               {view.rows.length === 0 ? <p className="review-note">Cette analyse n’a conservé aucune ligne.</p> : (
                 <div className="review-table-scroll">
@@ -156,14 +150,15 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
               )}
               {view.rowsTotal > view.rows.length ? (
                 <p className="review-note">
-                  Les {view.rows.length} premières lignes sur {view.rowsTotal} : les autres se consultent dans sa revue.
+                  {view.rows.length} premières lignes sur {view.rowsTotal}. La suite est dans sa revue.
                 </p>
               ) : null}
             </section>
 
             <section className="review-card" data-flush="" aria-labelledby="analyse-anterieure-tableaux">
               <div className="review-card-heading">
-                <h2 id="analyse-anterieure-tableaux">Tableaux extraits ({view.tables.length})</h2>
+                <h2 id="analyse-anterieure-tableaux">Tableaux lus</h2>
+                <span className="review-card-fact typo-data">{view.tables.length}</span>
               </div>
               {view.tables.length === 0 ? <p className="review-note">Cette analyse n’a conservé aucun tableau.</p> : view.tables.map((table, index) => (
                 <div key={index} className="review-table-scroll">
@@ -186,16 +181,15 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
               </div>
               <DefinitionList items={facts} />
               <p className="review-note">
-                Cette analyse n’a pas été lue contre la liste des postes : la liste qu’elle devait mesurer n’a pas été enregistrée, et ce
-                qu’elle a couvert n’est pas connu. Rien n’y est complété d’après la liste ou le gabarit d’aujourd’hui, aucun poste n’y
-                est dit non trouvé et aucune ligne n’y est dite vérifiée.
-                {view.reviewable ? " Sa revue, où se fait son envoi au devis, reste ouverte comme avant." : ""}
+                Analyse faite sans la liste des postes : ce qu’elle a couvert n’est pas connu.
+                {view.reviewable ? " Sa revue et son envoi au devis restent ouverts." : ""}
               </p>
             </section>
 
             <section className="review-card" aria-labelledby="analyse-anterieure-avertissements">
               <div className="review-card-heading">
-                <h2 id="analyse-anterieure-avertissements">Avertissements ({warningsCount})</h2>
+                <h2 id="analyse-anterieure-avertissements">Avertissements</h2>
+                <span className="review-card-fact typo-data">{warningsCount}</span>
               </div>
               {warningsCount === 0 ? <p className="review-note">Cette analyse n’a conservé aucun avertissement.</p> : (
                 <ul className="grid gap-2 text-sm">

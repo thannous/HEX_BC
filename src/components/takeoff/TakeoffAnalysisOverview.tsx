@@ -645,7 +645,6 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
                   );
                 })}
               </ul>
-              <p className="takeoff-overview-note">Les réglages affichés correspondent à l’analyse sélectionnée.</p>
             </>
           ) : (
             <>

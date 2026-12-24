@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { DownloadIcon, EyeIcon, PrinterIcon } from "lucide-react";
 
@@ -15,13 +16,21 @@ export function NativePdfPreview(props: Readonly<Required<Props>>) {
   />;
 }
 
-/** `emphasis`: « primary » where the PDF is the page's action, « outline » beside another one. */
-export function NativePdfActions({ versionId, revision, layout, emphasis = "primary" }: Readonly<Props & { emphasis?: Emphasis }>) {
+/**
+ * `emphasis`: « primary » where the PDF is the page's action, « outline » beside another one. The ink action closes its
+ * row, after `children`, the page's other actions.
+ */
+export function NativePdfActions({ versionId, revision, layout, emphasis = "primary", children }: Readonly<
+  Props & { emphasis?: Emphasis; children?: ReactNode }
+>) {
   const pdf = nativePdfUrl({ versionId, revision, layout });
-  return <>
+  const download = (
     <a className={buttonVariants({ variant: emphasis, size: "md" })} href={pdf + "&download=1"}>
       <DownloadIcon aria-hidden="true" />Télécharger le PDF
     </a>
+  );
+  return <>
+    {emphasis === "outline" ? download : null}
     {layout ? (
       <a className={buttonVariants({ variant: "outline", size: "md" })} href={pdf}
         target="_blank" rel="noopener noreferrer" title="Imprimer depuis le lecteur PDF dans un nouvel onglet">
@@ -32,6 +41,8 @@ export function NativePdfActions({ versionId, revision, layout, emphasis = "prim
         <EyeIcon aria-hidden="true" />Aperçu
       </Link>
     )}
+    {children}
+    {emphasis === "primary" ? download : null}
   </>;
 }
 

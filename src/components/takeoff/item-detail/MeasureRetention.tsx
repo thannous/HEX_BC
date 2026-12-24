@@ -126,7 +126,7 @@ export function MeasureRetention({
     {actionable && <>
       <Button variant="outline" size="sm" onClick={() => open(false)}>Retenir cette mesure</Button>
       {canValidate && <p className="text-xs text-muted-foreground">
-        Retenir ouvre le contrôle de cette mesure sur ce plan. Valider accepte la quantité du poste. L’envoi au devis reste séparé.
+        Vous validez la quantité à l’étape suivante. L’envoi au devis reste séparé.
       </p>}
     </>}
     {offeredCount && <Button variant="outline" size="sm" onClick={() => open(true)}>

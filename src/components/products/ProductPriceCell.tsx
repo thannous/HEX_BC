@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { frenchDateOnly } from "@/lib/date-only";
 import { formatEUR } from "@/lib/money";
+import { displayUnit } from "@/lib/units/display";
 import { cn } from "@/lib/utils";
 
 function referencePriceSourceLabel(product: ProductView) {
   if (product.reference_price_validation_id) {
-    return `Référence validée · pour ${product.reference_quantity} ${product.unit || "u"}`;
+    return `Référence validée · pour ${product.reference_quantity} ${displayUnit(product.unit) || "u"}`;
   }
   if (product.unit_price_cents === 0) return "À définir à partir des offres";
   if (!product._referencePriceSourceOrderId) return "Saisie interne";
@@ -25,6 +26,16 @@ function referencePriceSourceLabel(product: ProductView) {
   return `Dernier achat confirmé${source.length > 0 ? ` · ${source.join(" · ")}` : ""}`;
 }
 
+/** « État du prix » says it beside the dash. */
+function MissingPrice() {
+  return (
+    <>
+      <span className="sr-only">Prix manquant</span>
+      <span aria-hidden="true" className="font-normal text-muted-foreground">—</span>
+    </>
+  );
+}
+
 type ProductPriceCellProps = {
   product: ProductView;
   density: TableDensity;
@@ -34,7 +45,7 @@ type ProductPriceCellProps = {
 };
 
 /**
- * The « Prix de référence » cell: the article's reference price (or « Prix manquant »), its source and « Examiner ».
+ * The « Prix de référence » cell: the article's reference price (a dash when missing), its source and « Examiner ».
  * Comfortable: the price, its source and the review link each on a line. Compact: on one line the price and, when
  * there is one, its source (« 5,44 € · Saisie interne »), then « Examiner »; the source is also the description of
  * the review button. Supplier tariffs are on the tarifs page.
@@ -47,9 +58,9 @@ export function ProductPriceCell({ product, density, onReviewPrice, sourceClassN
     return (
       <div className="flex items-baseline justify-end gap-2 whitespace-nowrap">
         <span className="font-mono text-xs font-semibold text-foreground sm:text-sm">
-          {hasReferencePrice ? formatEUR(product.unit_price_cents) : "Prix manquant"}
+          {hasReferencePrice ? formatEUR(product.unit_price_cents) : <MissingPrice />}
           {hasReferencePrice ? (
-            <span className="ml-1 text-micro font-normal text-muted-foreground sm:text-xs">/{product.unit || "u"}</span>
+            <span className="ml-1 text-micro font-normal text-muted-foreground sm:text-xs">/{displayUnit(product.unit) || "u"}</span>
           ) : null}
         </span>
         {hasReferencePrice ? (
@@ -82,25 +93,34 @@ export function ProductPriceCell({ product, density, onReviewPrice, sourceClassN
   return (
     <>
       <div className="font-mono text-xs font-semibold text-foreground sm:whitespace-nowrap sm:text-sm">
-        {hasReferencePrice ? formatEUR(product.unit_price_cents) : "Prix manquant"}
+        {hasReferencePrice ? formatEUR(product.unit_price_cents) : <MissingPrice />}
         {hasReferencePrice ? (
           <span className="ml-1 text-micro font-normal text-muted-foreground sm:text-xs">
-            /{product.unit || "u"}
+            /{displayUnit(product.unit) || "u"}
           </span>
         ) : null}
       </div>
-      <div className={cn("mt-1 hidden text-xs text-muted-foreground md:block", sourceClassName)}>
-        {source}
-      </div>
-      <Button
-        variant="link"
-        size="xs"
-        className="mt-1 h-auto whitespace-normal text-right text-xs underline sm:whitespace-nowrap"
-        aria-label={`Examiner le prix de ${product.designation}`}
-        onClick={() => onReviewPrice(product)}
-      >
-        Examiner le prix
-      </Button>
+      {hasReferencePrice ? (
+        <div className={cn("mt-1 hidden text-xs text-muted-foreground md:block", sourceClassName)}>
+          {source}
+        </div>
+      ) : null}
+      <Tooltip type="description">
+        <TooltipTrigger
+          render={
+            <Button
+              variant="link"
+              size="xs"
+              className="mt-1 h-auto whitespace-normal text-right text-xs underline sm:whitespace-nowrap"
+              aria-label={`Examiner le prix de ${product.designation}`}
+              onClick={() => onReviewPrice(product)}
+            />
+          }
+        >
+          Examiner le prix
+        </TooltipTrigger>
+        <TooltipContent side="left">{`${source}.`}</TooltipContent>
+      </Tooltip>
     </>
   );
 }

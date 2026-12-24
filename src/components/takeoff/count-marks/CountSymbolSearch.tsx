@@ -8,13 +8,13 @@ import {
 } from "react";
 
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
-import { CountMarkSign } from "@/components/takeoff/count-marks/CountMarkSign";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { paintExcerpt, PREVIEW_HEIGHT, PREVIEW_WIDTH } from "@/components/takeoff/count-marks/countSymbolExcerpt";
 import { useCountSymbolTools } from "@/components/takeoff/count-marks/useCountSymbolTools";
 import { isRightRefusal } from "@/components/takeoff/item-detail/useCompletions";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { PlanOutline, PlanRectangle } from "@/components/takeoff/item-detail/PlanRectangle";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
@@ -351,10 +351,7 @@ export function CountSymbolSearchTools() {
       {/* Folded, the bar keeps what it searched for and what is left to look at. */}
       {!expanded && example ? <SymbolExampleThumbnail example={example} /> : null}
       {toReview !== null && toReview > 0 ? (
-        <span role="status" className="inline-flex h-6 items-center gap-1 rounded-full bg-warning/15 px-2 text-xs text-foreground"
-          data-testid="symbol-search-to-review">
-          <CountMarkSign state="proposed" className="size-4" />{toReview} à relire
-        </span>
+        <Badge role="status" variant="warning" size="sm" data-testid="symbol-search-to-review">{toReview} à relire</Badge>
       ) : null}
       <Button size="xs" variant="ghost" className="size-7 p-0 pointer-coarse:size-11" aria-label="Recherche de symboles"
         title={expanded ? "Replier la recherche de symboles" : "Déplier la recherche de symboles"}
@@ -441,7 +438,7 @@ function CountSymbolSearchCommands({ state, source }: { state: SearchContext; so
           <List aria-hidden="true" className="size-4" />Légende
         </SegmentedControlItem>
       </SegmentedControl>
-      <span id={legendHint} className="sr-only">Symbole : l’exemple est un équipement à compter. Légende : l’exemple est une case de légende, encadrez ensuite la zone à exclure.</span>
+      <span id={legendHint} className="sr-only">Symbole : un équipement à compter. Légende : une case de légende, dont vous encadrez ensuite la zone à exclure.</span>
       <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
       <Button size="xs" variant={excluding ? "primary" : "ghost"} aria-pressed={excluding}
         aria-label={excluding ? "Annuler l’exclusion" : "Exclure une zone de légende"}

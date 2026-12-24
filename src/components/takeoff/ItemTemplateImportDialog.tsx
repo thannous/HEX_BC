@@ -57,8 +57,8 @@ export function itemTemplateImportedNotice(imported: ItemTemplateImported, edito
   const key = editor === "personal"
     ? many ? uiText("{lines} postes repris de « {file} » ({changes}) : vérifiez-les, puis enregistrez votre gabarit.")
       : uiText("{lines} poste repris de « {file} » ({changes}) : vérifiez-le, puis enregistrez votre gabarit.")
-    : many ? uiText("{lines} postes repris de « {file} » ({changes}) : vérifiez-les, puis enregistrez le brouillon. L’aperçu de la publication montre l’écart.")
-      : uiText("{lines} poste repris de « {file} » ({changes}) : vérifiez-le, puis enregistrez le brouillon. L’aperçu de la publication montre l’écart.");
+    : many ? uiText("{lines} postes repris de « {file} » ({changes}) : vérifiez-les, puis enregistrez le brouillon.")
+      : uiText("{lines} poste repris de « {file} » ({changes}) : vérifiez-le, puis enregistrez le brouillon.");
   return fill(key, { lines: imported.lines, file: imported.file, changes: imported.changes });
 }
 
@@ -244,19 +244,19 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
   }
 
   const footerNote = reading ? uiText("Lecture du fichier…")
-    : !loaded ? uiText("Rien n’est envoyé : les postes lus remplissent l’éditeur, que vous vérifiez puis enregistrez.")
+    : !loaded ? uiText("Rien n’est envoyé : les postes remplissent l’éditeur, à vérifier puis à enregistrer.")
       : result && "refusal" in result.merged ? <TaskReason kind="blocking">{result.merged.refusal}</TaskReason>
         : merged ? <UiText values={{ added: merged.added, updated: merged.updated, removed: merged.removed }} value={merged.added > 1
-          ? merged.removed > 1 ? "{added} postes ajoutés, {updated} mis à jour, {removed} postes retirés : rien n’est enregistré avant votre enregistrement."
-            : "{added} postes ajoutés, {updated} mis à jour, {removed} poste retiré : rien n’est enregistré avant votre enregistrement."
-          : merged.removed > 1 ? "{added} poste ajouté, {updated} mis à jour, {removed} postes retirés : rien n’est enregistré avant votre enregistrement."
-            : "{added} poste ajouté, {updated} mis à jour, {removed} poste retiré : rien n’est enregistré avant votre enregistrement."} />
+          ? merged.removed > 1 ? "{added} postes ajoutés, {updated} mis à jour, {removed} retirés."
+            : "{added} postes ajoutés, {updated} mis à jour, {removed} retiré."
+          : merged.removed > 1 ? "{added} poste ajouté, {updated} mis à jour, {removed} retirés."
+            : "{added} poste ajouté, {updated} mis à jour, {removed} retiré."} />
           : null;
   return <Dialog open={open} onOpenChange={(next) => {
     setOpen(next);
     if (!next) reset();
   }}>
-    <DialogTrigger render={<Button type="button" variant="outline" size="sm" leftIcon={<FileUp aria-hidden="true" />} disabled={disabled} />}>
+    <DialogTrigger render={<Button type="button" variant="outline" leftIcon={<FileUp aria-hidden="true" />} disabled={disabled} />}>
       Importer un fichier
     </DialogTrigger>
     <TaskDialogContent title={uiText("Importer un fichier")}
@@ -302,7 +302,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
           {/* Outside the picker's field, whose label names its trigger alone. Built on the click, by the export itself: the
               file to fill always has the columns the import reads, and its code stays out of this page. */}
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-            <span>Pas encore de fichier ? Téléchargez le fichier à remplir : collez-y votre liste, puis importez-le.</span>
+            <span>Pas encore de fichier ? Téléchargez le modèle à remplir.</span>
             <Button type="button" variant="outline" size="sm" className="pointer-coarse:h-11" leftIcon={<FileDown aria-hidden="true" />}
               pendingAnnouncement={uiText("Préparation du fichier à remplir…")}
               onClick={async () => {
@@ -360,33 +360,31 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
           <TaskSection id={`${ids}-columns`} title={uiText("Colonnes")} count={fill(columns.filter((column) => column.role).length > 1 ? uiText("{count} reprises") : uiText("{count} reprise"),
             { count: columns.filter((column) => column.role).length })}>
             <p className="text-sm text-muted-foreground">
-              Corrigez au besoin ce que contient chaque colonne. Les colonnes de quantité et de prix sont ignorées : un
-              gabarit ne porte ni quantité ni prix.{priced.length > 0 && <UiText before=" " values={{ list: priced.join(", ") }} value="Ignorées ici : {list}." />}
+              Vérifiez ce que contient chaque colonne. Quantités et prix sont ignorés.{priced.length > 0 && <UiText before=" " values={{ list: priced.join(", ") }} value="Ignorées ici : {list}." />}
             </p>
             <ColumnMapping columns={columns} examples={sheet.matrix.slice(headerIndex + 1, headerIndex + 1 + 20)}
               disabled={reading} onAssign={(index, role) => setColumns((current) => assignItemTemplateColumn(current, index, role))} />
             {result?.read.shape === "headings" && <p className="text-sm text-muted-foreground">
-              Sans colonne Famille : une ligne avec une désignation et sans unité ouvre une famille, les lignes avec une
-              unité sont ses postes.
+              Sans colonne Famille, une ligne sans unité ouvre une famille.
             </p>}
           </TaskSection>
         </>}
 
         {result && <>
-          <fieldset className="space-y-2">
-            <legend className="text-xs font-semibold text-foreground">Postes de l’éditeur</legend>
+          <fieldset>
+            <legend className="mb-2 text-xs font-semibold text-foreground">Postes de l’éditeur</legend>
             {/* Each label and help is a literal of UiText: the catalogue reads them, the member reads them in their language. */}
             {([["add", <UiText key="label" value="Ajouter aux postes" />,
-              <UiText key="help" value="Les postes de l’éditeur sont gardés ; un poste du fichier déjà présent est mis à jour, sa famille prend le titre du fichier." />],
+              <UiText key="help" value="Les postes de l’éditeur sont gardés ; ceux déjà présents sont mis à jour." />],
               ["replace", <UiText key="label" value={result.read.errors.length || result.incomplete ? "Remplacer les postes (indisponible)" : "Remplacer les postes"} />,
                 <UiText key="help" value={result.read.errors.length
-                  ? "Indisponible tant que des lignes sont en erreur : leurs postes seraient retirés du gabarit. Corrigez le fichier, ou ajoutez les postes lus."
+                  ? "Indisponible : les postes des lignes en erreur seraient retirés du gabarit. Corrigez le fichier ou ajoutez les postes lus."
                   : result.incomplete
-                    ? "Indisponible : le fichier n’a peut-être pas été lu en entier, et les postes des lignes non lues seraient retirés du gabarit. Ajoutez les postes lus, ou réduisez le fichier."
-                    : "Seuls les postes du fichier restent ; un poste déjà présent garde son identifiant."} />]] as const)
+                    ? "Indisponible : le fichier n’a peut-être pas été lu en entier, des postes seraient retirés. Ajoutez les postes lus ou réduisez le fichier."
+                    : "Seuls les postes du fichier restent dans le gabarit."} />]] as const)
               .map(([value, label, help]) => <label key={value}
-                className="flex min-h-11 cursor-pointer items-start gap-2 rounded-control border border-border px-4 py-2 has-checked:border-primary has-checked:bg-primary/5 has-disabled:cursor-not-allowed has-disabled:opacity-60">
-                <input type="radio" name={`${ids}-mode`} value={value} checked={result.mode === value} className="mt-1 size-4 accent-primary"
+                className="flex min-h-11 cursor-pointer items-start gap-2 border-t border-border-subtle py-2 has-disabled:cursor-not-allowed has-disabled:opacity-60">
+                <input type="radio" name={`${ids}-mode`} value={value} checked={result.mode === value}
                   disabled={value === "replace" && (result.read.errors.length > 0 || result.incomplete)} onChange={() => setMode(value)} />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium">{label}</span>

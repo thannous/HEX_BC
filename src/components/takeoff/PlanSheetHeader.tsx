@@ -1,15 +1,17 @@
 import Link from "next/link";
-import { ArrowRight, CircleCheck, History, RotateCw, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { ArrowRight, CircleCheck, History, RotateCw } from "lucide-react";
 import { useId, type Ref } from "react";
 
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Chip, ChipRow } from "@/components/ui/chips";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { PlanFilter, PlanSort } from "@/lib/takeoff/plan-review-navigation";
+import { plural } from "@/lib/text/plural";
 import type { ReviewRow } from "@/lib/takeoff/plan-sheet-review";
 
 type Props = {
   plans: ReviewRow[];
-  listSize: number | null;
   filter: PlanFilter;
   sort: PlanSort;
   onFilter: (filter: PlanFilter) => void;
@@ -21,12 +23,11 @@ type Props = {
   resume?: { plan: ReviewRow; href: string; item?: string };
 };
 
-export function PlanSheetHeader({ plans, listSize, filter, sort, onFilter, onSort, activeButton, onReadAll,
+export function PlanSheetHeader({ plans, filter, sort, onFilter, onSort, activeButton, onReadAll,
   checking, onRetry, resume }: Props) {
   const hint = useId();
   const analyzed = plans.filter((plan) => plan.effective).length;
-  const mismatches = plans.filter((plan) => plan.mismatch).length;
-  const outdated = plans.filter((plan) => plan.outdated);
+  const outdated = plans.filter((plan) => plan.outdated).length;
   const controls = [
     { key: "all", text: "Tous", count: plans.length },
     { key: "pending", text: "À vérifier", count: plans.filter((plan) => (plan.remaining ?? 0) > 0).length },
@@ -43,15 +44,10 @@ export function PlanSheetHeader({ plans, listSize, filter, sort, onFilter, onSor
               <strong className="font-semibold tabular-nums text-foreground">{analyzed}/{plans.length}</strong>
               {plans.length === 1 ? "plan analysé" : "plans analysés"}
             </span>
-            {mismatches > 0 && <span className="inline-flex items-center gap-1 font-medium text-warning">
-              <TriangleAlert className="size-4" aria-hidden />
-              {mismatches === 1 ? "1 plan à rapprocher de la liste" : `${mismatches} plans à rapprocher de la liste`}
-            </span>}
-            {listSize !== null && <span>{listSize} {listSize === 1 ? "poste" : "postes"} dans la liste</span>}
           </div>
         )}
         {onReadAll && (
-          <Button className="ml-auto pointer-coarse:min-h-11" leftIcon={<RotateCw aria-hidden />}
+          <Button className="ml-auto" leftIcon={<RotateCw aria-hidden />}
             variant="outline" size="sm" onClick={onReadAll}>
             Tout relire{filter !== "all" && ` (${plans.length})`}
           </Button>
@@ -73,30 +69,25 @@ export function PlanSheetHeader({ plans, listSize, filter, sort, onFilter, onSor
           <ArrowRight aria-hidden className="size-4 shrink-0"/>
         </Link>
       )}
-      {outdated.length > 0 && (
-        <div className="flex items-start gap-2 text-xs text-muted-foreground">
-          <SlidersHorizontal aria-hidden className="size-4 shrink-0" />
-          <p>
-            <strong className="font-medium text-foreground-secondary">
-              {outdated.length === 1 ? "1 plan analysé" : `${outdated.length} plans analysés`} avant la modification des réglages.
-            </strong>{" "}Vérifiez les quantités des plans marqués avant envoi au devis.
-          </p>
-        </div>
+      {outdated > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {plural(outdated, "plan analysé", "plans analysés")} avant le changement des réglages : à vérifier avant l’envoi au devis.
+        </p>
       )}
       {plans.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div role="group" aria-label="Filtrer les plans" className="flex max-w-full flex-wrap gap-1 rounded-control bg-muted p-1">
-            {controls.map(({ key, text, count }) => (
-              <Button key={key} size="sm" variant={filter === key ? "outline" : "ghost"} aria-pressed={filter === key}
-                ref={filter === key ? activeButton : undefined} onClick={() => onFilter(key)}
-                className="gap-1 px-2 text-xs pointer-coarse:min-h-11 @[32rem]:gap-2 @[32rem]:text-sm">
-                {text}{" "}
-                <span className={key === "alerts" && count > 0 ? "font-semibold tabular-nums text-warning" : "tabular-nums"}>
-                  {key === "alerts" && (checking || onRetry) ? (count ? `${count}+` : checking ? "…" : "—") : count}
-                </span>
-              </Button>
-            ))}
-          </div>
+          <ChipRow label="Filtrer les plans">
+            {controls.map(({ key, text, count }) => {
+              const partial = key === "alerts" && (checking || Boolean(onRetry));
+              return (
+                <Chip key={key} variant="filter" aria-pressed={filter === key} ref={filter === key ? activeButton : undefined}
+                  onClick={() => onFilter(key)} count={partial ? undefined : count}>
+                  {text}
+                  {partial && <>{" "}<span className="tabular-nums">{count ? `${count}+` : checking ? "…" : "—"}</span></>}
+                </Chip>
+              );
+            })}
+          </ChipRow>
           <label className="flex max-w-full items-center gap-2 text-xs text-muted-foreground">
             Trier par
             <NativeSelect size="sm" aria-label="Trier les plans" className="text-sm text-foreground pointer-coarse:min-h-11"
@@ -108,10 +99,9 @@ export function PlanSheetHeader({ plans, listSize, filter, sort, onFilter, onSor
           </label>
         </div>
       )}
-      {onRetry && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-warning">
-        <TriangleAlert className="size-4" aria-hidden /> Alertes de correspondance indisponibles.
-        <Button size="sm" variant="link" onClick={onRetry}>Réessayer</Button>
-      </p>}
+      {onRetry && <Alert variant="warning" role="alert" action={<Button size="sm" variant="outline" onClick={onRetry}>Réessayer</Button>}>
+        Alertes de correspondance indisponibles.
+      </Alert>}
     </header>
   );
 }

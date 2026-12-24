@@ -162,7 +162,7 @@ try {
     same(totalHours.after.estimate, totalHours.before.estimate, "GC01-total-hours-keeps-financial-state");
     check(totalHours.individualHours === 600000000 && totalHours.individualCost === 0 && totalHours.combinedHours === 1200000000 && totalHours.local.articles.length === 5 &&
       [1, 2].every((i) => /600000000\s+h/.test(totalHours.local.articles[i].text)) && totalHours.local.articles[2].fields.some((f) => f.label.trim() === "Coût unitaire HT (€)" && typeof f.value === "string" && f.value.trim() && Number(f.value.replace(",", ".")) === 0) &&
-      totalHours.local.text.includes("MO à corriger") && totalHours.local.text.includes("Les heures calculées dépassent la limite de stockage. Corrigez la quantité ou le rendement avant validation.") &&
+      totalHours.local.text.includes("MO à corriger") && totalHours.local.text.includes("Heures au-delà de la limite. Corrigez la quantité ou le rendement.") &&
       totalHours.saveDisabled === true && totalHours.errorHeadings.length === 0 && totalHours.postsBefore === totalHours.postsAfter, "GC01-total-hours-refuses-validation-without-save-or-crash");
     const totalCleared = find("GC01-overflow-total-hours-cleared"); check(totalCleared.local.articles.length === 4 && /MO\s*1\s*h/.test(totalCleared.local.text) &&
       totalCleared.postsBefore === totalCleared.postsAfter, "GC01-total-hours-copy-only-removed-and-original-restored");
@@ -187,7 +187,7 @@ try {
           validateLibraryReuseProvenance(rows.filter((row) => row.item_type === "line"), preview.assemblyId, applied.libraryComponents); check(true, "reuse-exact-source-wrapper-api-and-ordinary-rls");
         }
         const ready = find(`${scenario.label}-reuse-ready`);
-        check(ready.assemblyId === preview.assemblyId && /^(À jour|Sauvegardé)$/.test(ready.statusText), "reuse-is-visibly-synchronized-before-reload");
+        check(ready.assemblyId === preview.assemblyId && /^(À jour|Enregistré)$/.test(ready.statusText), "reuse-is-visibly-synchronized-before-reload");
         same(ready.ready, inserted.immediate, "reuse-needs-no-extra-save-before-reload");
         same([inserted.immediate.version.total_ht_cents, inserted.immediate.version.total_tax_cents, inserted.immediate.version.total_ttc_cents], [8000, 1600, 9600], "reuse-financial-footer-is-persisted-immediately");
         const provenanceUi = find(`${scenario.label}-reuse-provenance-ui-readonly`); same(provenanceUi.before, provenanceUi.after, "reuse-provenance-ui-is-api-readonly");
@@ -196,7 +196,7 @@ try {
         for (const observation of provenanceUi.observations) check(observation.truthText.includes("Bibliothèque d'ouvrages") && observation.truthText.includes("Qté à confirmer") &&
           observation.truthText.includes("Confiance non mesurée") && observation.truthTitle.includes("La provenance d'origine ne mesure pas la confiance dans la quantité du devis actuel.") &&
           !/\d+\s*%/.test(observation.truthTitle) && /bibliothèque/i.test(observation.badgeText) && observation.popoverText.includes("Origine : bibliothèque d'ouvrages") &&
-          observation.popoverText.includes("La provenance d'origine est conservée. Vérifiez la quantité et les exigences du devis actuel.") &&
+          observation.popoverText.includes("Provenance d’origine conservée. Vérifiez la quantité et les exigences de ce devis.") &&
           observation.libraryHref === "/dashboard/estimates/assemblies" && !/[0-9a-f]{8}-[0-9a-f-]{27}|Origine\s*:\s*IA|snapshot|application IA/i.test(observation.popoverText),
         "reuse-provenance-ui-requires-current-quantity-review-without-ai-attribution-or-uuids");
       }

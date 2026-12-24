@@ -27,6 +27,7 @@ type Line = Pick<
   "id" | "item_type" | "title" | "unit_code" | "pricing_status" | "quantity" | "tax_rate_bp" | "pu_ht_cents" | "line_total_ht_cents"
 >;
 
+/** The totals of the version, on their own above its columns: they are read first on every screen. */
 export function EstimateV3DraftTotals({
   summary,
   currency,
@@ -40,31 +41,37 @@ export function EstimateV3DraftTotals({
     ...(discounted ? [{ label: "Remise commerciale", value: money(-summary.discountAppliedCents) }] : []),
     ...(rounded ? [{ label: "Arrondi commercial", value: money(-summary.commercialRoundingCents) }] : []),
     { label: "HT net", value: money(summary.totalHtCents), primary: true },
-    ...summary.taxByRate.map((row) => ({
-      label: `TVA ${formatEstimateV3TaxRate(row.rateBp)} % sur ${money(row.baseCents)}`,
-      value: money(row.taxCents),
-    })),
-    ...(summary.taxByRate.length === 1 ? [] : [{ label: "TVA", value: money(summary.totalTaxCents) }]),
+    // Under reverse charge the lines keep their rates and the client owes the tax: the rates would read as a wrong sum.
+    ...(summary.reverseCharge
+      ? [{ label: "TVA en autoliquidation", value: money(summary.totalTaxCents) }]
+      : [
+        ...summary.taxByRate.map((row) => ({
+          label: `TVA ${formatEstimateV3TaxRate(row.rateBp)} % sur ${money(row.baseCents)}`,
+          value: money(row.taxCents),
+        })),
+        ...(summary.taxByRate.length === 1 ? [] : [{ label: "TVA", value: money(summary.totalTaxCents) }]),
+      ]),
     { label: "TTC à payer", value: money(summary.payableTtcCents) },
   ];
   return (
-    <dl className={reading.totals} data-testid="estimate-v3-draft-totals">
-      {rows.map((row) => (
-        <div key={row.label} className={row.primary ? reading.primaryTotal : undefined}>
-          <dt className={reading.caption}>{row.label}</dt>
-          <dd className={reading.amount}>{row.value}</dd>
-        </div>
-      ))}
-    </dl>
+    <Card>
+      <dl className={reading.totals} aria-label="Totaux du devis" data-testid="estimate-v3-draft-totals">
+        {rows.map((row) => (
+          <div key={row.label} className={row.primary ? reading.primaryTotal : undefined}>
+            <dt className={reading.caption}>{row.label}</dt>
+            <dd className={reading.amount}>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
   );
 }
 
 export function EstimateV3DraftSummary({
-  summary,
   items,
   currency,
   issued = false,
-}: Readonly<{ summary: EstimateV3SummaryView; items: readonly Line[]; currency: SupportedEstimateCurrency; issued?: boolean }>) {
+}: Readonly<{ items: readonly Line[]; currency: SupportedEstimateCurrency; issued?: boolean }>) {
   const money = (cents: number | null) => (cents === null ? "—" : formatCurrency(cents, currency));
   const lines = items.filter((item) => item.item_type === "line").map((line): DraftLineText => ({
     title: line.title,
@@ -110,7 +117,6 @@ export function EstimateV3DraftSummary({
         <h2 className={reading.panelTitle}>Lignes du devis</h2>
         {issued ? <p className={reading.caption}>Montants figés à l’émission.</p> : null}
       </div>
-      <EstimateV3DraftTotals summary={summary} currency={currency} />
       {large ? (
         <div
           className={priceLength + totalLength <= 15 ? `${reading.lineScroll} ${reading.shortAmounts}` : reading.lineScroll}

@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
+import { ErrorState } from "@/components/layout/error-state";
 import { PlanDeReperage } from "@/components/takeoff/reperage/PlanDeReperage";
 import { isAffaireId } from "@/lib/affaires/affaire-route";
+import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { getUserContext } from "@/lib/auth/server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
@@ -26,13 +28,15 @@ export default async function ReperePage({
         projectName={project.name}
         title="Plan de repérage"
         parents={[
+          { label: "Métrés", href: affaireTakeoffZoneHref(projectId) },
           { label: "Liaisons verticales", href: `/dashboard/affaires/${projectId}/takeoff/liaisons-verticales` },
         ]}
       />
       {data ? (
         <PlanDeReperage projectName={project.name} project={projectId} initial={data} vertical={vertical} />
       ) : (
-        <p>Le plan de repérage est temporairement indisponible.</p>
+        <ErrorState headingLevel={2} title="Plan de repérage indisponible" description="Rechargez la page dans un instant."
+          homeHref={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales/reperage`} homeLabel="Recharger" reloadHome />
       )}
     </div>
   );

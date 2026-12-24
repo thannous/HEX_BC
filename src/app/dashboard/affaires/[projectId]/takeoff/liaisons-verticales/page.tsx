@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { TakeoffVerticalRegister } from "@/components/takeoff/TakeoffVerticalRegister";
+import { buttonVariants } from "@/components/ui/button";
 import { isAffaireId } from "@/lib/affaires/affaire-route";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
@@ -37,8 +38,8 @@ export default async function AffaireVerticalLinksPage({ params }: Props) {
     <div className="journey-page">
       <AffairePageHead projectId={projectId} projectName={project.name} title="Liaisons verticales"
         parents={[{ label: "Métrés", href: affaireTakeoffZoneHref(projectId) }]}
-        facts="Chutes, colonnes et gaines techniques : longueurs et dalles traversées, calculées sur les niveaux du bâtiment." />
-      {reperage && <Link className="underline" href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales/reperage`}>Plan de repérage</Link>}
+        actions={reperage ? <Link className={buttonVariants({ variant: "outline" })}
+          href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales/reperage`}>Plan de repérage</Link> : undefined} />
       <TakeoffVerticalRegister projectName={project.name} markCounts={reperage ? counts : undefined} key={`${register.revision}:${register.stack_revision}`} projectId={projectId} initial={register} />
     </div>
   );

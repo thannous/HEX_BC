@@ -95,7 +95,7 @@ describe("SupplierReferenceQueue", () => {
     renderQueue();
     const table = within(await screen.findByRole("table", { name: "Références fournisseur à vérifier" }));
     expect(table.getByRole("checkbox", { name: "Sélectionner BO-3 de Dépôt Boréal pour TUBE-3" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Valider la sélection" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Valider la sélection" })).not.toBeInTheDocument();
 
     await user.click(table.getByRole("checkbox", { name: "Sélectionner les références de cette page" }));
     await user.click(screen.getByRole("button", { name: "Valider la sélection" }));

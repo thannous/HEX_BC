@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { JobsTableSkeleton } from "./takeoff-job-list-shared";
 import { CircleAlertIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 import { NativeSelect } from "@/components/ui/native-select";
 import { FieldLabel } from "@/components/ui/field";
@@ -186,7 +187,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end lg:flex lg:flex-wrap">
           <div className="min-w-0">
             <FieldLabel htmlFor="exceptions-severity-filter" className="mb-2">
-              Severite
+              Sévérité
             </FieldLabel>
             <NativeSelect
               id="exceptions-severity-filter"
@@ -231,7 +232,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
           </div>
 
           <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-1">
-            {radarData.items.length} signal(s)
+            {plural(radarData.items.length, "signal", "signaux")}
             {isFilterPending ? " · filtrage…" : ""}
           </p>
         </div>
@@ -241,7 +242,7 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
         {radarData.items.map((item) => (
           <article
             key={item.alert_id}
-            className="rounded-card border border-border bg-surface p-4 shadow-sm"
+            className="rounded-card border border-border bg-surface p-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
@@ -290,9 +291,9 @@ export default function TakeoffExceptionsTab({ projectId, versionId }: Props) {
           <table className="data-table w-full">
             <thead>
               <tr>
-                <th>Scope</th>
+                <th>Périmètre</th>
                 <th>Cause</th>
-                <th>Severite</th>
+                <th>Sévérité</th>
                 <th>Statut</th>
                 <th>Provenance</th>
                 <th>Actions</th>

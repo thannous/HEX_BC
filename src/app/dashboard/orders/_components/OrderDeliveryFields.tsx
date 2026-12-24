@@ -98,7 +98,7 @@ export function OrderDeliveryFields({ value, change, assignment, sites, addSite 
             assignment.change(id);
             change(projectDelivery(assignment.projects.find(p => p.id === id)));
           }}>
-          <option value="">Choisir une affaire ou les frais généraux</option>
+          <option value="">Affaire ou frais généraux</option>
           <option value="overhead">Frais généraux</option>
           <optgroup label="Affaires">
             {assignment.projects.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}

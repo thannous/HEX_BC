@@ -3,8 +3,11 @@ import { notFound } from "next/navigation";
 
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { Disclosure } from "@/components/ui/disclosure";
-import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/layout/empty-state";
+import { Alert } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { RegisterCard } from "@/components/ui/register-card";
 import { isAffaireId } from "@/lib/affaires/affaire-route";
 import { planComparisonSelectionSchema } from "@/lib/affaires/plan-set-comparison";
 import { listPlanComparisonChoices, loadPlanComparison } from "@/lib/affaires/plan-set-comparison-server";
@@ -62,7 +65,7 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
           <span className="font-medium text-foreground">{context.reference} → {context.revised}</span>
           {" · "}{context.estimate} · Modifier la sélection
         </span>}>
-        <form action={`${plansHref}/comparer`} className="grid gap-4 rounded-card border p-4 md:grid-cols-3">
+        <RegisterCard title="Jeux à comparer"><form action={`${plansHref}/comparer`} className="grid gap-4 md:grid-cols-3">
           {estimateField}
           {!comparingIndices && sets.length >= 2 && <>
           <label className="grid gap-1 text-sm font-medium">Jeu de référence
@@ -77,7 +80,7 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
             {sets.map(set => <option key={set.id} value={set.id}>{set.name} · {set.fileCount} PDF</option>)}
           </NativeSelect>
         </label>
-          {indexSet && <p role="alert" className="text-sm text-warning md:col-span-3">Choisissez deux jeux différents ou un jeu contenant au moins deux PDF.</p>}
+          {indexSet && <Alert variant="warning" role="alert" className="md:col-span-3">Choisissez deux jeux différents ou un jeu contenant au moins deux PDF.</Alert>}
         </>}
         {comparingIndices && indices && <>
           <input type="hidden" name="reference" value={indices.setId} />
@@ -94,7 +97,7 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
               {indices.files.map(file => <option key={file.id} value={file.id}>{labelledPlanFile(file.name)}</option>)}
             </NativeSelect>
           </label>
-          {sameFile && <p role="alert" className="text-sm text-warning md:col-span-3">Choisissez deux PDF distincts.</p>}
+          {sameFile && <Alert variant="warning" role="alert" className="md:col-span-3">Choisissez deux PDF distincts.</Alert>}
         </>}
         <Button type="submit" className="justify-self-start md:col-span-3">Afficher la comparaison</Button>
         {indexChoices.length > 0 && sets.length > 1 && <div className="flex flex-wrap items-end gap-2 border-t pt-2 md:col-span-3">
@@ -107,18 +110,18 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
           {comparingIndices && <Link className="self-center text-sm underline"
             href={`${plansHref}/comparer?devis=${selectedEstimate?.id}`}>Comparer deux jeux</Link>}
         </div>}
-      </form></Disclosure> : <p>{!estimates.length ? "Un devis accepté est nécessaire pour chiffrer les écarts." : "Ajoutez au moins deux PDF dans un même jeu ou dans deux jeux de plans."}</p>}
-      {!estimates.length && sets.length > 0 && <Link className="text-sm text-primary underline" href={plansHref + "#plans-par-contenu"}>
-        Comparer les dessins sans chiffrage
-      </Link>}
-      {!estimates.length && choices.canEdit && <p>Pour une vente réalisée ailleurs, classez la pièce en « Devis accepté » dans le{" "}
-        <Link className="underline" href={affaireSectionHref(projectId, "dossier")}>dossier</Link> puis reprenez ses postes.</p>}
+      </form></RegisterCard></Disclosure> : <EmptyState headingLevel={2}
+        title={!estimates.length ? "Un devis accepté est nécessaire pour chiffrer les écarts." : "Ajoutez au moins deux PDF dans un même jeu ou dans deux jeux de plans."}
+        action={!estimates.length && sets.length > 0 ? (
+          <Link className={buttonVariants({ variant: "outline" })} href={plansHref + "#plans-par-contenu"}>Comparer les dessins sans chiffrage</Link>
+        ) : <Link className={buttonVariants({ variant: "outline" })} href={plansHref}>Gérer les jeux de plans</Link>} />}
+      {!estimates.length && choices.canEdit && <p className="text-sm text-muted-foreground">Vendu ailleurs : classez la pièce en « Devis accepté » dans le{" "}
+        <Link className="underline" href={affaireSectionHref(projectId, "dossier")}>dossier</Link>, puis reprenez ses postes.</p>}
       {selectedEstimate?.documentId && <Link className="text-sm text-primary underline"
         href={`/dashboard/affaires/${projectId}/devis-accepte/${selectedEstimate.documentId}`}>
         Consulter la référence figée · {selectedEstimate.label}
       </Link>}
-      {!ready && estimates.length > 0 && <Link className="text-sm text-primary underline" href={plansHref}>Gérer les jeux de plans</Link>}
-      {comparison && "error" in comparison ? <p role="alert">{comparison.error}</p> : null}
+      {comparison && "error" in comparison ? <Alert variant="danger">{comparison.error}</Alert> : null}
       {parsed.success && comparison && !("error" in comparison) ? (
         <ProjectPlanComparison key={comparison.sourceKey} projectId={projectId} selection={parsed.data}
           data={comparison} canEdit={choices.canEdit} />

@@ -25,9 +25,10 @@
 }
 .row, .load, .team, .actions, .foot { flex-wrap: wrap; }
 .legend a:hover { text-decoration: underline; }
-.top, .bottom, .stack { display: grid; gap: var(--space-4); min-width: 0; }
-.top { grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); }
-.bottom { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }
+.shares, .checks, .stack { display: grid; gap: var(--space-4); min-width: 0; }
+.shares { grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); }
+.shares[data-stacked] { grid-template-columns: minmax(0, 1fr); }
+.checks { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }
 .card {
   display: flex;
   flex-direction: column;
@@ -77,7 +78,7 @@
 .financial > div:nth-child(3) { font-weight: 600; }
 .financial > div:last-child dd:not([data-missing]) { font-size: var(--font-size-lg); }
 @container (max-width: 1030px) {
-  .top, .bottom { grid-template-columns: 1fr; }
+  .shares, .checks { grid-template-columns: minmax(0, 1fr); }
 }
 @container (max-width: 560px) {
   .card { padding: var(--space-4); }

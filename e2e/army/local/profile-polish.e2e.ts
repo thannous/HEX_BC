@@ -184,7 +184,7 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     await screen.getByRole("textbox", "Nom complet", { exact: false }).fill(fields.full_name);
     await screen.getByRole("textbox", "Fonction", { exact: true }).fill(fields.job_title);
     await screen.getByRole("textbox", "Téléphone", { exact: true }).fill(fields.phone);
-    await screen.getByRole("textbox", "Email professionnel", { exact: true }).fill(fields.work_email);
+    await screen.getByRole("textbox", "E-mail professionnel", { exact: true }).fill(fields.work_email);
     await screen.getByText("Aperçu sur les bons de commande", { exact: true }).click();
     const preview = screen.getByRole("region", "Aperçu sur les bons de commande", { exact: true });
     for (const value of Object.values(fields)) await expect(preview.getByText(value, { exact: true })).toBeVisible();
@@ -201,7 +201,7 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     await screen.getByRole("button", "Enregistrer", { exact: true }).tap();
     await expect(screen.getByText("Profil mis à jour.", { exact: true })).toBeVisible();
     await open();
-    for (const [label, value] of [["Nom complet", fields.full_name], ["Fonction", fields.job_title], ["Téléphone", fields.phone], ["Email professionnel", fields.work_email]]) {
+    for (const [label, value] of [["Nom complet", fields.full_name], ["Fonction", fields.job_title], ["Téléphone", fields.phone], ["E-mail professionnel", fields.work_email]]) {
       await expect(screen.getByRole("textbox", label, { exact: false })).toHaveValue(value);
     }
     const storedProfile = await client.from("profiles").select("full_name,job_title,phone,work_email").eq("id", userId).single();
@@ -209,7 +209,7 @@ test("PFL01 profile preserves saved details, AI preferences and accessible accou
     expect(storedProfile.data).toMatchObject(fields);
     await expect(screen.getByRole("link", "Gérer les membres", { exact: true })).toHaveAttribute("href", "/dashboard/memberships");
 
-    for (const [label, title] of [["À quoi servent mes informations ?", "Votre profil sur les documents"], ["À propos de l’email professionnel", "Email professionnel"], ["À propos du forfait ChatGPT", "Forfait ChatGPT dans MergeOne"], ["À propos du modèle ChatGPT", "Modèle ChatGPT"], ["À propos de l’effort de raisonnement", "Effort de raisonnement"]]) {
+    for (const [label, title] of [["À quoi servent mes informations ?", "Votre profil sur les documents"], ["À propos de l’e-mail professionnel", "E-mail professionnel"], ["À propos du forfait ChatGPT", "Forfait ChatGPT dans MergeOne"], ["À propos du modèle ChatGPT", "Modèle ChatGPT"], ["À propos de l’effort de raisonnement", "Effort de raisonnement"]]) {
       const help = screen.getByRole("button", label, { exact: true });
       await help.focus();
       await help.press("Enter");

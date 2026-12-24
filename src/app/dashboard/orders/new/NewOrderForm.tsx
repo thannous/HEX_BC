@@ -232,7 +232,7 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
   }
 
   return (
-    <div className="max-w-5xl animate-fade-in">
+    <div className="animate-fade-in">
       <PageHeader
         breadcrumbs={[
           { label: "Bons de commande", href: "/dashboard/orders" },
@@ -252,8 +252,8 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
       ) : null}
 
       <form noValidate id="order-form" onSubmit={onCreateOrder} aria-label="Nouveau bon de commande">
-        <div className="no-print mx-auto mb-4 max-w-[210mm]">{picker}</div>
-        <OrderDocumentViewport label="Bon de commande à compléter">
+        <div className="no-print mb-4 max-w-[210mm]">{picker}</div>
+        <OrderDocumentViewport className="max-w-[210mm]" label="Bon de commande à compléter">
           <PurchaseOrderDocument
             template={template}
             editable={true}

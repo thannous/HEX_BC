@@ -35,6 +35,9 @@ type PlansMetresCardProps = {
   /** Leads to the takeoff's zone on the affaire, where its options and gestures are: nothing is launched from here. */
   onOpenTakeoffZone?: () => void;
   hideLaunchAction?: boolean;
+  /** Under the fold of the takeoff's zone: a part of its card, without the state its line says. `saidCause` is the failure
+   *  the line already gives. */
+  inZone?: { saidCause: string | null } | null;
   /** The card is on view (the hub keeps it mounted in sections that hide it): it reads nothing while it is not. */
   onView?: boolean;
 };
@@ -94,6 +97,7 @@ export function PlansMetresCard({
   errorMessage,
   onOpenTakeoffZone,
   hideLaunchAction = false,
+  inZone = null,
   onView = true,
 }: PlansMetresCardProps) {
   const continuityPlanSetId =
@@ -185,94 +189,106 @@ export function PlansMetresCard({
 
   const showRegister = plans.openQuestionsCount > 0;
 
-  return (
-    <RegisterCard title="Plans et métrés"
-      fact={`${plans.planSetCount} jeu${plans.planSetCount !== 1 ? "x" : ""} · ${plans.planFileCount} fichier${plans.planFileCount !== 1 ? "s" : ""} · ${formatFileSize(plans.totalSizeBytes)}`}>
-      <div className="space-y-4 text-sm">
-        <div className="space-y-2">
-          <p>{planSetSentence(plans.defaultPlanSetSource, plans.defaultPlanSetFileCount ?? plans.planFileCount)}</p>
-          {latestJob && badgeVariant && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <Badge variant={badgeVariant}>{latestJob.label}</Badge>
-              {needsAction && plans.failureReasonLabel ? <span className="text-muted-foreground">{plans.failureReasonLabel}</span> : null}
-            </div>
-          )}
-          {isCompletedState && !coverageAvailable && summarySegments.length === 0 && (
-            <p className="text-muted-foreground" aria-live="polite">Couverture indisponible</p>
-          )}
-          {summarySegments.length > 0 && (
-            <p className="flex items-center gap-2 text-muted-foreground" aria-live="polite">
-              {exceptionCount !== null && exceptionCount > 0 ? <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-warning" /> : null}
-              <span>{summarySegments.join(" · ")}</span>
-            </p>
-          )}
-        </div>
+  const cause = needsAction && plans.failureReasonLabel && !inZone?.saidCause?.includes(plans.failureReasonLabel) ? plans.failureReasonLabel : null;
+  const fact = `${plans.planSetCount} jeu${plans.planSetCount !== 1 ? "x" : ""} · ${plans.planFileCount} fichier${plans.planFileCount !== 1 ? "s" : ""} · ${formatFileSize(plans.totalSizeBytes)}`;
 
-        {continuitySnapshot && (
-          <div className="space-y-2 border-t border-border-subtle pt-4">
-            <p className="font-medium">{continuitySnapshot.title}</p>
-            <p className="text-muted-foreground">{continuitySnapshot.description}</p>
-            <p>
-              {continuitySnapshot.acquiredCount} acquis · {continuitySnapshot.waitingCount} en attente · {continuitySnapshot.actionRequiredCount} à corriger
-            </p>
-            <ol className="divide-y divide-border-subtle">
-              {continuitySnapshot.history.map((entry) => (
-                <li key={entry.jobId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
-                  <span className="typo-data">{entry.versionLabel}</span>
-                  <span>{entry.statusLabel}</span>
-                  {entry.carriedOverFrom ? <span className="text-muted-foreground">Repris de {entry.carriedOverFrom}</span> : null}
-                </li>
-              ))}
-            </ol>
-            {continuityActionLabel ? (
-              <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={buttonVariants({ variant: "outline" })}>
-                {continuityActionLabel}
-              </Link>
-            ) : null}
+  const content = (
+    <div className="space-y-4 text-sm">
+      <div className="space-y-2">
+        <p>{planSetSentence(plans.defaultPlanSetSource, plans.defaultPlanSetFileCount ?? plans.planFileCount)}</p>
+        {latestJob && badgeVariant && (!inZone || cause) && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {inZone ? null : <Badge variant={badgeVariant}>{latestJob.label}</Badge>}
+            {cause ? <span className="text-muted-foreground">{cause}</span> : null}
           </div>
         )}
+        {isCompletedState && !coverageAvailable && summarySegments.length === 0 && (
+          <p className="text-muted-foreground" aria-live="polite">Couverture indisponible</p>
+        )}
+        {summarySegments.length > 0 && (
+          <p className="flex items-center gap-2 text-muted-foreground" aria-live="polite">
+            {exceptionCount !== null && exceptionCount > 0 ? <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-warning" /> : null}
+            <span>{summarySegments.join(" · ")}</span>
+          </p>
+        )}
+      </div>
 
-        <div className="flex flex-wrap gap-2 border-t border-border-subtle pt-4">
-          <Link href={`/dashboard/affaires/${projectId}/plans`} className={buttonVariants({ variant: "outline" })}>
-            {needsAction && !hideLaunchAction ? "Vérifier les plans" : "Voir les plans"}
-          </Link>
-          {canReview ? (
-            <Link href={takeoffDpgfExceptionsHref({ projectId, jobId: latestJob.jobId, versionId: latestJob.reviewVersionId })}
-              className={buttonVariants({ variant: "outline" })}>
-              Revoir l’analyse
-            </Link>
-          ) : null}
-          {isQueuedOrProcessing ? (
+      {continuitySnapshot && (
+        <div className="space-y-2 border-t border-border-subtle pt-4">
+          <p className="font-medium">{continuitySnapshot.title}</p>
+          <p className="text-muted-foreground">{continuitySnapshot.description}</p>
+          <p>
+            {continuitySnapshot.acquiredCount} acquis · {continuitySnapshot.waitingCount} en attente · {continuitySnapshot.actionRequiredCount} à corriger
+          </p>
+          <ol className="divide-y divide-border-subtle">
+            {continuitySnapshot.history.map((entry) => (
+              <li key={entry.jobId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+                <span className="typo-data">{entry.versionLabel}</span>
+                <span>{entry.statusLabel}</span>
+                {entry.carriedOverFrom ? <span className="text-muted-foreground">Repris de {entry.carriedOverFrom}</span> : null}
+              </li>
+            ))}
+          </ol>
+          {continuityActionLabel ? (
             <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={buttonVariants({ variant: "outline" })}>
-              Suivre l’analyse
+              {continuityActionLabel}
             </Link>
-          ) : null}
-          {showRegister || onOpenTakeoffZone ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" aria-label="Plus · Plans et métrés" />}>
-                <EllipsisIcon aria-hidden="true" />Plus
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-auto min-w-52" finalFocus={() => {
-                if (!takeoffZoneChosen.current) return true;
-                takeoffZoneChosen.current = false;
-                return document.getElementById(AFFAIRE_TAKEOFF_ZONE_ID);
-              }}>
-                {/* A way to the takeoff's zone, never a launch: it stays when the hub's hero holds the next step. */}
-                {onOpenTakeoffZone ? (
-                  <DropdownMenuItem onSelect={() => { takeoffZoneChosen.current = true; onOpenTakeoffZone(); }}>
-                    <PanelsTopLeftIcon aria-hidden="true" />État du métré
-                  </DropdownMenuItem>
-                ) : null}
-                {showRegister ? (
-                  <DropdownMenuItem render={<Link href={affaireSectionHref(projectId, "register")} />}>
-                    <CircleHelpIcon aria-hidden="true" />Ouvrir le registre
-                  </DropdownMenuItem>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
           ) : null}
         </div>
+      )}
+
+      <div className="flex flex-wrap gap-2 border-t border-border-subtle pt-4">
+        <Link href={`/dashboard/affaires/${projectId}/plans`} className={buttonVariants({ variant: "outline" })}>
+          {needsAction && !hideLaunchAction ? "Vérifier les plans" : "Voir les plans"}
+        </Link>
+        {canReview ? (
+          <Link href={takeoffDpgfExceptionsHref({ projectId, jobId: latestJob.jobId, versionId: latestJob.reviewVersionId })}
+            className={buttonVariants({ variant: "outline" })}>
+            {/* The zone's fold already names its own review « Revoir l’analyse »: this one opens on the DPGF's gaps. */}
+            {inZone ? "Revoir les écarts DPGF" : "Revoir l’analyse"}
+          </Link>
+        ) : null}
+        {isQueuedOrProcessing && !inZone ? (
+          <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={buttonVariants({ variant: "outline" })}>
+            Suivre l’analyse
+          </Link>
+        ) : null}
+        {showRegister || onOpenTakeoffZone ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" aria-label="Plus · Plans et métrés" />}>
+              <EllipsisIcon aria-hidden="true" />Plus
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto min-w-52" finalFocus={() => {
+              if (!takeoffZoneChosen.current) return true;
+              takeoffZoneChosen.current = false;
+              return document.getElementById(AFFAIRE_TAKEOFF_ZONE_ID);
+            }}>
+              {/* A way to the takeoff's zone, never a launch: it stays when the hub's hero holds the next step. */}
+              {onOpenTakeoffZone ? (
+                <DropdownMenuItem onSelect={() => { takeoffZoneChosen.current = true; onOpenTakeoffZone(); }}>
+                  <PanelsTopLeftIcon aria-hidden="true" />État du métré
+                </DropdownMenuItem>
+              ) : null}
+              {showRegister ? (
+                <DropdownMenuItem render={<Link href={affaireSectionHref(projectId, "register")} />}>
+                  <CircleHelpIcon aria-hidden="true" />Ouvrir le registre
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
       </div>
-    </RegisterCard>
+    </div>
   );
+
+  if (inZone) return (
+    <div role="group" aria-labelledby="affaire-plans-title" className="border-t border-border-subtle pt-4">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 id="affaire-plans-title" className="text-md font-semibold text-foreground">Plans et métrés</h3>
+        <span className="typo-meta">{fact}</span>
+      </div>
+      {content}
+    </div>
+  );
+  return <RegisterCard title="Plans et métrés" fact={fact}>{content}</RegisterCard>;
 }

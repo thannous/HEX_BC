@@ -64,7 +64,7 @@ function TemplateOptions({ options, selected, onSelect, disabled }: {
       const active = selected && selected.source.kind === option.source.kind && keyOf(selected.source) === key;
       return <li key={key}>
         <Button type="button" variant="outline" aria-pressed={Boolean(active)} aria-label={option.title}
-          className="h-auto min-h-12 w-full justify-start gap-4 whitespace-normal px-4 py-2 text-left aria-pressed:border-primary aria-pressed:bg-primary/5"
+          className="h-auto min-h-12 w-full justify-start gap-4 whitespace-normal px-4 py-2 text-left"
           disabled={disabled} onClick={() => onSelect(option)}>
           <span className="min-w-0 flex-1 break-words">{option.title}</span>
           <span className="shrink-0 text-xs font-normal text-muted-foreground">Version {option.source.template_revision}</span>
@@ -277,7 +277,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
         bodyLabel={preview ? "Postes du gabarit" : "Gabarits proposés"}
         footerNoteId={noteId}
         footerReassurance={preview
-          ? "Vérifiez les postes et les unités avant de confirmer. Les mesures, corrections et preuves de l’affaire sont conservées."
+          ? "Les mesures, corrections et preuves de l’affaire sont conservées."
           : undefined}
         footerAlert={error ? <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert> : undefined}
         actions={<>

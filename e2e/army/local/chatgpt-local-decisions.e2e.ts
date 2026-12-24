@@ -140,10 +140,10 @@ if (!existsSync(liveProbePath)) test("LOCALREV01 a chosen plan revision supplies
     await writeFile(path.join(directory, b), kept);
     await screen.getByRole("heading", set.name, { exact: true }).click();
     await browser.locator("input[type='file'][accept*='pdf']").first().setInputFiles([path.join(directory, a), path.join(directory, b)]);
-    for (const name of [a, b]) await expect(screen.getByRole("button", `Supprimer ${name}`, { exact: true })).toBeVisible({ timeout: 60_000 });
+    for (const name of [a, b]) await expect(screen.getByRole("button", `Actions pour ${name}`, { exact: true })).toBeVisible({ timeout: 60_000 });
     const files = await readPlanFiles(browser, set.id);
     const jobs = ownedTakeoffJobs(browser, estimate);
-    await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+    await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate#metre`);
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
@@ -218,7 +218,7 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   const estimate = await createEstimateViaWizard(ui, { projectName: prefix, title: "Préparation Decisions" }, army);
   const planSet = await createPlanSet(ui, army, estimate, `${prefix} plans`);
   const file = await uploadSamplePlan(ui, army, planSet);
-  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate#metre`);
   await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
   const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
   // The page saves the preparation once the member changes it: a lot gives the journey a stored row to compare.
@@ -301,9 +301,9 @@ async function openTriage(ui: Parameters<typeof createEstimateViaWizard>[0], arm
     browser.locator("input[type='file'][accept*='pdf']").first().setInputFiles(pdfPath),
   ]);
   expect(uploaded.status).toBe(200);
-  await expect(screen.getByRole("button", `Supprimer ${name}`, { exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", `Actions pour ${name}`, { exact: true })).toBeVisible();
   const [planFile] = await readPlanFiles(browser, planSet.id);
-  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate#metre`);
   await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
   const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [name] });
   await saveTakeoffPreparation({ ...ui, army });
@@ -709,9 +709,9 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
   }
   expect(relaunched.status).toBe(201);
   const staleRunId = (relaunched.body as { data: { id: string } }).data.id;
-  await expect(screen.getByText(/Ce classement porte sur une autre sélection/)).toBeVisible();
+  await expect(screen.getByText(/Classement rangé dans l’historique de/)).toBeVisible();
   await expect(documentChoice).toHaveValue(otherDocument);
-  await expect(panel).toContainText("« Classer avec Decisions » demande une classe");
+  await expect(panel).toContainText("Aucun classement lancé.");
   await expect(screen.getByText("Cet essai porte sur une autre page ou un autre document.", { exact: true })).toHaveCount(0);
   const staleRun = JSON.parse(await readFile(path.join(labOutputDir, "runs", `lab-${staleRunId}.json`), "utf8"));
   expect(staleRun).toMatchObject({ status: "complete", document: { id: LAB_VECTOR_DOCUMENT }, configs: [{ status: "ok" }] });

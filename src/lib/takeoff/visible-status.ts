@@ -97,6 +97,9 @@ export const TAKEOFF_API_KEY_LOST_MESSAGE = "La clé API OpenAI du payeur a ét�
 export const TAKEOFF_API_RESPONSE_LOST_MESSAGE = "L’analyse n’a pas pu enregistrer un résultat exploitable pour ce plan. "
   + "L’appel a pu être facturé : vérifiez la consommation de votre projet OpenAI.";
 
+/** The same on one line of a table, whose title and plan history hold the whole sentence. */
+export const TAKEOFF_API_RESPONSE_LOST_SHORT = "Résultat non enregistré, appel peut-être facturé.";
+
 /** One of the three stops of TAKEOFF_KEY_STOP_MESSAGES, compared as written: no other text, stored or not, passes. */
 export function isTakeoffKeyStopMessage(message: string | null | undefined): message is string {
   return Object.values(TAKEOFF_KEY_STOP_MESSAGES).some((stop) => stop === message);

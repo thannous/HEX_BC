@@ -177,7 +177,7 @@ export function SharedBandsLayer({ frame }: { frame: ItemDetailPageFrame }) {
           onPointerDown={(event) => { if (event.pointerType === "pen") event.stopPropagation(); }}>
           <p id={helpId} className="sr-only">
             {drawing?.mode === "rectangle" ? "Touchez deux coins opposés de la bande. Échap annule."
-              : "Touchez chaque sommet de la bande, puis le premier ou Entrée pour la fermer. Retour arrière reprend le dernier sommet, Échap annule."}
+              : "Touchez chaque sommet, puis le premier (ou Entrée) pour fermer. Retour arrière : dernier sommet ; Échap annule."}
           </p>
         </div>
       ) : null}

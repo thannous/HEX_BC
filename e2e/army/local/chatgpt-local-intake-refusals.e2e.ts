@@ -408,7 +408,7 @@ for (const scenario of copyScenarios) {
           expect(await querySql("select public.intake_current_brief_active();")).toContain("t");
           // The page may reread the dossier before or after the press: it then asks for the same update in place of the panel.
           const confirm = dialog.getByRole("button", "Confirmer le brief sans lancer", { exact: true });
-          const updateBrief = /actualiser le brief avant de confirmer|actualisez le brief avant de préparer le métré/;
+          const updateBrief = /actualiser le brief avant de confirmer|[Aa]ctualisez le brief avant de préparer le métré/;
           await expect.poll(async () => {
             if (await confirm.isVisible()) await confirm.click({ timeout: 2_000 }).catch(() => undefined);
             return updateBrief.test(await dialog.textContent() ?? "");

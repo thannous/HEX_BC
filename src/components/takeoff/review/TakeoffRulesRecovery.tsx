@@ -46,7 +46,7 @@ export function useTakeoffRulesRecovery({ jobId, items, disabled, beginRevision,
       const detail = await fetchTakeoffReview(jobId);
       if (getRevision() !== revision) return;
       onRefreshed(detail);
-      if (body.data.pending) setError("Des règles restent à recalculer. L’application reste bloquée.");
+      if (body.data.pending) setError("Des règles restent à recalculer : l’envoi attend.");
     } catch (caught) {
       setError(userErrorMessage(caught, "Impossible de recalculer les règles."));
     } finally {

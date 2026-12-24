@@ -162,7 +162,7 @@ describe("transmission d’une affaire", () => {
     expect(screen.queryByText(/0\/100/)).toBeNull();
     expect(screen.getByText("À renseigner")).toBeVisible();
     expect(screen.getByText(/19 déc. 2026/)).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: /Voir les motifs/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Couverture DPGF à vérifier/ }));
     expect(screen.getByText(/vérifier les prix/)).toBeVisible();
   });
 });

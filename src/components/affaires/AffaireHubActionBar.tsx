@@ -32,8 +32,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 
-const ACTION_CLASS = "max-sm:w-full max-sm:gap-1 max-sm:whitespace-nowrap max-sm:px-2 max-sm:text-xs";
-
+/** The current version's actions, in the head of « Chiffrage »: the outlined ones, « Plus », then the section's one ink. */
 export function AffaireHubActionBar({
   summary,
   versionZeroSummary,
@@ -44,21 +43,18 @@ export function AffaireHubActionBar({
   onDuplicate,
   onCreateVariant,
   onOpenTakeoffZone,
-  quiet = false,
 }: {
   summary: AffaireHubSummaryResult;
   versionZeroSummary?: VersionZeroDraftSummary | null;
   takeoffEnabled?: boolean;
   plansSummary?: AffaireHubPlansSummaryData | null;
-  /** No document, DPGF or line yet: adding the dossier is the page's only primary action. */
+  /** No document, DPGF or line yet: « Page du devis » stands under « Plus ». */
   freshStart?: boolean;
   pendingAction: "duplicate" | "variant" | null;
   onDuplicate: () => void;
   onCreateVariant: () => void;
   /** Leads to the takeoff's zone on the affaire: its state, its options and its gestures. */
   onOpenTakeoffZone: () => void;
-  /** The section shown under the bar carries its own next step in ink: the version's edit steps back to outline. */
-  quiet?: boolean;
 }) {
   const { currentVersion, versionsCount } = summary;
   // A closing menu gives the focus back to its trigger: after « État du métré », the takeoff's zone keeps it.
@@ -78,22 +74,13 @@ export function AffaireHubActionBar({
     isEstimateAiDraftEnabled() &&
     (versionZeroSummary?.activeDraft || versionZeroSummary?.canGenerate);
 
-  // The journey panel below holds the page's single primary action: the bar stays secondary.
   return (
-    <div className="action-bar animate-fade-in stagger-1 max-sm:!grid max-sm:grid-cols-2 max-sm:gap-2 lg:flex-nowrap lg:justify-end">
-      <Link
-        href={`/dashboard/estimates/${currentVersion.id}/edit`}
-        className={buttonVariants({ variant: quiet ? "outline" : "primary", size: "md", className: ACTION_CLASS })}
-      >
-        <PencilIcon aria-hidden="true" />
-        Éditer V{currentVersion.versionNumber}
-      </Link>
-
+    <>
       {freshStart ? null : (
         <Link
           href={estimatePageHref}
           title={estimatePageTitle}
-          className={buttonVariants({ variant: "outline", size: "md", className: ACTION_CLASS })}
+          className={buttonVariants({ variant: "outline" })}
         >
           <FileTextIcon aria-hidden="true" />
           Page du devis
@@ -101,15 +88,7 @@ export function AffaireHubActionBar({
       )}
 
       <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="outline"
-              size="md"
-              className={ACTION_CLASS}
-            />
-          }
-        >
+        <DropdownMenuTrigger render={<Button variant="outline" />}>
           <EllipsisIcon aria-hidden="true" />
           Plus
         </DropdownMenuTrigger>
@@ -190,28 +169,35 @@ export function AffaireHubActionBar({
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+      <Link
+        href={`/dashboard/estimates/${currentVersion.id}/edit`}
+        className={buttonVariants({ variant: "primary" })}
+      >
+        <PencilIcon aria-hidden="true" />
+        Éditer V{currentVersion.versionNumber}
+      </Link>
+    </>
   );
 }
 
-/** Before any version. `quiet` as on the bar above: the section's own step to start is then the ink. */
-export function AffaireHubFirstVersionActionBar({ projectId, quiet = false }: { projectId: string; quiet?: boolean }) {
+/** Before any version. */
+export function AffaireHubFirstVersionActionBar({ projectId }: { projectId: string }) {
   return (
-    <div className="action-bar animate-fade-in stagger-1">
-      <Link
-        href={`/dashboard/estimates/new?projectId=${projectId}`}
-        className={buttonVariants({ variant: quiet ? "outline" : "primary", size: "md" })}
-      >
-        <PlusIcon aria-hidden="true" />
-        Créer un premier devis manuel
-      </Link>
+    <>
       <Link
         href={`/dashboard/affaires/${projectId}/demandes-materiel`}
-        className={buttonVariants({ variant: "outline", size: "md" })}
+        className={buttonVariants({ variant: "outline" })}
       >
         <ClipboardListIcon aria-hidden="true" />
         Demandes de matériel
       </Link>
-    </div>
+      <Link
+        href={`/dashboard/estimates/new?projectId=${projectId}`}
+        className={buttonVariants({ variant: "primary" })}
+      >
+        <PlusIcon aria-hidden="true" />
+        Créer un premier devis manuel
+      </Link>
+    </>
   );
 }

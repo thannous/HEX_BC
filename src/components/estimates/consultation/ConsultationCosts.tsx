@@ -85,7 +85,7 @@ function CostReview({ batch, numbers, supplier, needs, items, versionId, maxOper
       {errors.map((message, i) => <p key={i}>{message}</p>)}
     </div>}
     {!!rows.length && <>
-      <p>Achats HT avant coefficients, hors transport et pose. Les prix manuels ou sans origine confirmée sont conservés.</p>
+      <p>Achats HT avant coefficients, hors transport et pose. Les prix manuels ou sans origine confirmée sont conservés par défaut.</p>
       {[...byKit].map(([id, group]) => {
         const kit = group[0].target.kit;
         const total = costTotals(group, selected);

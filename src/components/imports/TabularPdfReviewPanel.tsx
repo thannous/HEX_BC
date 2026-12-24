@@ -123,7 +123,7 @@ export function TabularPdfReviewPanel({
   return (
     <div
       className={cn(
-        "animate-fade-in rounded-control border-2 p-4 sm:p-6",
+        "animate-fade-in rounded-control border p-4 sm:p-6",
         reviewStateTone(reviewState)
       )}
     >
@@ -138,11 +138,7 @@ export function TabularPdfReviewPanel({
           <p className="mt-1 text-xs font-medium text-foreground-secondary">
             {reviewStateLabel(reviewState)} ·{" "}
             {plural(summary.approvable_tables + zones.length, "tableau proposé", "tableaux proposés")} sur{" "}
-            {summary.total_tables + zones.length}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Le PDF rejoint le mapping standard uniquement après approbation explicite
-            des tableaux retenus.
+            {summary.total_tables + zones.length} · {plural(approvedRows, "ligne retenue", "lignes retenues")}
           </p>
         </div>
         <Button variant="outline" size="md" onClick={onClearFile} disabled={isSubmitting}>
@@ -195,21 +191,8 @@ export function TabularPdfReviewPanel({
           );
         })}
         {zones.length > 0 && pdfReview.tables.some(table => zones.some(zone => zone.page === table.page)) &&
-          <p className="text-sm">Sur une page relue, cochez les tableaux automatiques supplémentaires à importer en plus des zones validées.</p>}
+          <p className="text-sm">Cochez les autres tableaux de la page à importer.</p>}
       </div>
-
-      <dl className="mt-4 grid gap-4 sm:grid-cols-3">
-        {[
-          { label: "Tableaux proposés", value: summary.approvable_tables + zones.length },
-          { label: "Tableaux rejetés", value: summary.rejected_tables },
-          { label: "Lignes retenues", value: approvedRows },
-        ].map((stat) => (
-          <div key={stat.label} className="rounded-control border border-border-subtle bg-surface px-4 py-2">
-            <dt className="text-micro uppercase tracking-wide text-muted-foreground">{stat.label}</dt>
-            <dd className="mt-1 text-lg font-semibold text-foreground">{stat.value}</dd>
-          </div>
-        ))}
-      </dl>
 
       <div className="mt-4 space-y-4">
         {pdfReview.review.tables.map((table) => {
@@ -232,7 +215,6 @@ export function TabularPdfReviewPanel({
               <div className="flex items-start gap-4">
                 <input
                   type="checkbox"
-                  className="mt-1 size-4 accent-primary"
                   checked={selected}
                   disabled={!selectable || isSubmitting}
                   onChange={() =>
@@ -313,7 +295,7 @@ export function TabularPdfReviewPanel({
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-border-subtle pt-4">
         <p className="text-xs text-foreground-secondary">
           {approvedCount > 0
-            ? `${plural(approvedCount, "tableau retenu", "tableaux retenus")} avant mapping canonique.`
+            ? `${plural(approvedCount, "tableau retenu", "tableaux retenus")}`
             : hasSelectableTable
               ? "Sélectionnez au moins un tableau à retenir."
               : "Aucun tableau exploitable n’a été retenu pour ce PDF."}

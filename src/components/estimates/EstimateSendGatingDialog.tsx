@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatEUR } from "@/lib/money";
+import { plural } from "@/lib/text/plural";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
 import { OFFER_PROVISIONAL_QUANTITY_WARNING, OFFER_RESERVE_WARNING } from "@/lib/estimates/offer-choice";
 import { provisionalMentionsOverflowMessage } from "@/lib/estimates/provisional-quantity";
@@ -130,7 +131,7 @@ function renderFlagDetails(flag: EstimateSendGatingFlag) {
   if (typeof stalePriceDays === "number") {
     detailsLines.push({
       key: "stale-price-days",
-      text: `Seuil d'obsolescence : ${stalePriceDays} jour(s).`,
+      text: `Seuil d'obsolescence : ${plural(stalePriceDays, "jour")}.`,
     });
   }
   if (typeof marginMode === "string") {
@@ -167,7 +168,7 @@ function renderFlagDetails(flag: EstimateSendGatingFlag) {
     if (ruleViolations.length > 3) {
       detailsLines.push({
         key: "rule-violation-overflow",
-        text: `…${ruleViolations.length - 3} règle(s) supplémentaire(s).`,
+        text: `… ${plural(ruleViolations.length - 3, "autre règle", "autres règles")}.`,
       });
     }
   }
@@ -183,7 +184,7 @@ function renderFlagDetails(flag: EstimateSendGatingFlag) {
     if (registerEntries.length > 3) {
       detailsLines.push({
         key: "register-entry-overflow",
-        text: `…${registerEntries.length - 3} entrée(s) de registre supplémentaire(s).`,
+        text: `… ${plural(registerEntries.length - 3, "autre entrée", "autres entrées")} de registre.`,
       });
     }
   }

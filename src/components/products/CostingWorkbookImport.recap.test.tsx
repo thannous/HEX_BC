@@ -33,7 +33,7 @@ const SHEET_ROWS = [
   ["TUBE-20", "Tube", "Inox 304L soudé", "DN20", "ml", 12.5, "I4L", "Art"],
   ["COUDE-25", "Coude", "Inox 304L soudé", "DN25", "u", 14, "I4L", "Art"],
 ];
-const CLOSING = "Les articles déjà au catalogue ne sont pas modifiés. Vous pourrez annuler cet import depuis « Imports récents ».";
+const CLOSING = "Les articles déjà au catalogue ne sont pas modifiés. Annulable ensuite depuis « Imports récents ».";
 
 function report(overrides: Partial<CostingWorkbookImportReport> = {}): CostingWorkbookImportReport {
   return {
@@ -163,10 +163,10 @@ describe("CostingWorkbookImport, what will be imported", () => {
     answers = [() => success(report()), () => success({ ...report(), confirmed: true, review_tenant_id: undefined })];
     renderImport();
     const page = await preview(user);
-    const notice = "« Importer 2 articles en brouillon » importe tous les articles proposés, filtres ou non. "
-      + "Pour en laisser de côté, écartez leurs lignes.";
+    const notice = "« Importer 2 articles en brouillon » prend tous les articles proposés, filtrés ou non. "
+      + "Écartez les lignes à laisser.";
 
-    expect(page.queryByText(/articles proposés, filtres ou non/)).not.toBeInTheDocument();
+    expect(page.queryByText(/articles proposés, filtrés ou non/)).not.toBeInTheDocument();
     expect(page.getByRole("button", { name: "Importer et valider les 2 articles affichés" })).toBeVisible();
 
     const search = page.getByRole("searchbox", { name: "Rechercher un article proposé" });
@@ -206,7 +206,7 @@ describe("CostingWorkbookImport, what will be imported", () => {
     await user.upload(fileInput(), workbook());
 
     const dialog = within(await screen.findByRole("dialog", { name: "Colonnes à afficher" }));
-    expect(dialog.getByText(/Les cases ci-dessous règlent uniquement l’affichage/)).toBeVisible();
+    expect(dialog.getByText(/Ces cases règlent l’affichage, pas l’import/)).toBeVisible();
     const sample = within(dialog.getByRole("table", { name: /Colonnes reconnues pour l’import/ }));
     expect(sample.getByRole("cell", { name: "TUBE-20" })).toBeVisible();
     expect(sample.getByRole("cell", { name: "12.5" })).toBeVisible();
@@ -300,7 +300,7 @@ describe("CostingWorkbookImport, what will be imported", () => {
 
     expect(within(importPage()).getByText("Seuls les administrateurs et les ingénieurs peuvent importer un classeur d’articles.")).toBeVisible();
     // The invitation to choose a file is not said to whom the import is refused.
-    expect(within(importPage()).queryByText(/^Choisissez votre classeur d’articles/)).not.toBeInTheDocument();
+    expect(within(importPage()).queryByText(/^L’import crée des brouillons/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Choisir un fichier Excel" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Fichier Excel")).not.toBeInTheDocument();
   });
@@ -310,11 +310,11 @@ describe("CostingWorkbookImport, what will be imported", () => {
     renderImport();
 
     expect(within(importPage()).getByText(
-      "Choisissez votre classeur d’articles (.xlsx ou .xlsm, 20 Mo au plus). L’import crée des articles en brouillon ; "
-      + "les articles déjà au catalogue ne sont pas modifiés. Les références fournisseur se reprennent ensuite, dans le second onglet.",
+      "L’import crée des brouillons, sans toucher aux articles du catalogue.",
     )).toBeVisible();
     expect(within(importPage()).queryByText(/Seuls les administrateurs/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Choisir un fichier Excel" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Choisir un fichier Excel" })).toHaveAccessibleDescription(".xlsx ou .xlsm, 20 Mo max.");
   });
 
   it("offers a member who cannot validate the articles « sans remarque », and no validation (5)", async () => {
@@ -324,7 +324,7 @@ describe("CostingWorkbookImport, what will be imported", () => {
     renderImport();
     const page = await preview(user);
 
-    expect(page.getByRole("button", { name: "Sans remarque · 2" })).toBeVisible();
+    expect(page.getByRole("button", { name: "Sans remarque 2" })).toBeVisible();
     expect(page.getByRole("combobox", { name: "Code famille du classeur" }))
       .toHaveTextContent("I4L · 2 · 2 sans remarque · 0 à examiner");
     expect(page.getByRole("combobox", { name: "Code famille du classeur" })).not.toHaveTextContent(/prêts/);

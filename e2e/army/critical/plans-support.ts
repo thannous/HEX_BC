@@ -52,7 +52,7 @@ export async function createPlanSet(ui: Ui, army: ArmyState, estimate: OwnedEsti
   await dialog.getByRole("button", /Creer|Créer/i).click();
   await expect(dialog).toBeHidden();
   await expect(ui.screen.getByRole("heading", name, { exact: true })).toBeVisible();
-  await expect(ui.screen.getByText("0 plans", { exact: true, visible: true })).toBeVisible();
+  await expect(ui.screen.getByRole("row").filter({ hasText: name })).toContainText("Vide");
   const sets = await readPlanSets(ui.browser, estimate.projectId);
   expect(sets).toHaveLength(1);
   expect(sets[0]).toMatchObject({ project_id: estimate.projectId, name, file_count: 0 });
@@ -71,7 +71,7 @@ export async function uploadSamplePlan(ui: Ui, army: ArmyState, planSet: PlanSet
     ui.browser.locator("input[type='file'][accept*='pdf']").first().setInputFiles(filePath),
   ]);
   expect(uploaded.status).toBe(200);
-  await expect(ui.screen.getByRole("button", `Supprimer ${fileName}`, { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("button", `Actions pour ${fileName}`, { exact: true })).toBeVisible();
   const files = await readPlanFiles(ui.browser, planSet.id);
   expect(files).toHaveLength(1);
   expect(files[0]).toMatchObject({ plan_set_id: planSet.id, file_name: fileName, file_type: "application/pdf", file_size_bytes: size });
@@ -92,7 +92,7 @@ export async function uploadPlansUnderNames(ui: Ui, army: ArmyState, planSet: Pl
     }));
     await ui.browser.locator("input[type='file'][accept*='pdf']").first().setInputFiles(paths);
     for (const name of names) {
-      await expect(ui.screen.getByRole("button", `Supprimer ${name}`, { exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect(ui.screen.getByRole("button", `Actions pour ${name}`, { exact: true })).toBeVisible({ timeout: 60_000 });
     }
   } finally {
     await rm(directory, { recursive: true, force: true });

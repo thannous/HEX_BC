@@ -110,7 +110,7 @@ armyTest("TKW01 a stored CSV publishes one success and applies exact quantities 
   await expect(resultsLink).toHaveAttribute("href", reviewPath);
   await resultsLink.click();
   await expect(ui.browser).toHaveURL(reviewPath);
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Assisté : Revue guidée carte par carte", { exact: true }).click();
   for (const item of completed.items) {
     const card = ui.screen.getByRole("article", item.designation, { exact: true });

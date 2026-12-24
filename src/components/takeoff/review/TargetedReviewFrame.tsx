@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { StateSign } from "@/components/ui/state-sign";
 import {
-  useWorkspacePanels, Workspace, WorkspaceFreeArea, WorkspaceNote, WorkspacePanel, WorkspaceStrip, type WorkspaceEndResize,
+  useWorkspacePanels, Workspace, WorkspaceFreeArea, WorkspacePanel, WorkspaceStrip, type WorkspaceEndResize,
   type WorkspacePanelControl,
 } from "@/components/workspace";
 import { plural } from "@/lib/text/plural";
@@ -85,14 +85,14 @@ export function TargetedReviewSend({ itemList, canSendItems, blocked, statusId, 
 
 /** The top end: back to the métrés, the screen's name and job, its counts, the complete review and the sending. */
 export function TargetedReviewStrip({ job, counts, pendingRetention, reviewHref, metresHref, send }: Readonly<{
-  job: { name: string; version: number | null; level: string | null } | null;
+  job: { name: string; version: number | null } | null;
   counts: { rejected: number; uncertain: number } | null;
   pendingRetention: boolean;
   reviewHref: string;
   metresHref: string;
   send: ReactNode;
 }>) {
-  const meta = job ? `${job.name}${job.version ? ` · V${job.version}` : ""}${job.level ? ` · niveau ${job.level}` : ""}` : null;
+  const meta = job ? `${job.name}${job.version ? ` · V${job.version}` : ""}` : null;
   return (
     <WorkspaceStrip label={<>
       <h1><span className="font-semibold text-foreground">Revue ciblée</span></h1>
@@ -104,8 +104,8 @@ export function TargetedReviewStrip({ job, counts, pendingRetention, reviewHref,
       {/* Under 48rem the lines' panel counts the lines and the send's note what blocks; the post to retain stays named. */}
       {counts ? (
         <span className={styles.counts}>
-          <Badge size="sm" variant={counts.rejected > 0 ? "danger" : "neutral"}>{plural(counts.rejected, "rejetée")}</Badge>
-          <Badge size="sm" variant={counts.uncertain > 0 ? "warning" : "neutral"}>{plural(counts.uncertain, "incertaine")}</Badge>
+          {counts.rejected > 0 ? <Badge size="sm" variant="danger">{plural(counts.rejected, "rejetée")}</Badge> : null}
+          {counts.uncertain > 0 ? <Badge size="sm" variant="warning">{plural(counts.uncertain, "incertaine")}</Badge> : null}
         </span>
       ) : null}
       {pendingRetention ? <Badge size="sm" variant="warning" className="shrink-0">1 poste à retenir</Badge> : null}
@@ -125,22 +125,17 @@ export function targetedCoverageCount(points: readonly TargetedCoveragePoint[]):
 }
 
 /**
- * The coverage's one warning over the plan: its point's own sentence, or how many there are, and « Voir la couverture »
- * (the panel opens, its heading takes the focus, the point named scrolls into view). Mounted before its first message,
- * so a point that arrives later is announced; empty, it takes no room (targeted-review.module.css).
+ * The coverage's one warning in the note over the plan: its point's own sentence, or how many there are, and « Voir la
+ * couverture » (the panel opens, its heading takes the focus, the point named scrolls into view).
  */
-export function TargetedReviewCoverageNote({ points, onShow }: Readonly<{
+export function TargetedReviewCoveragePoint({ points, onShow }: Readonly<{
   points: readonly TargetedCoveragePoint[]; onShow: (target: string) => void;
 }>) {
   const [first] = points;
-  return (
-    <WorkspaceNote tone="warning" className={styles.quiet}>
-      {first ? <>
-        <span className="min-w-0">{points.length > 1 ? `${points.length} points de couverture à voir.` : first.sentence}</span>
-        <Button size="xs" variant="ghost" className="shrink-0" onClick={() => onShow(first.target)}>Voir la couverture</Button>
-      </> : null}
-    </WorkspaceNote>
-  );
+  return first ? <>
+    <span className="min-w-0">{points.length > 1 ? `${points.length} points de couverture à voir.` : first.sentence}</span>
+    <Button size="xs" variant="ghost" className="shrink-0" onClick={() => onShow(first.target)}>Voir la couverture</Button>
+  </> : null;
 }
 
 /** The plan's place when no vector reading lies there: one muted sentence in what the panels leave free. */

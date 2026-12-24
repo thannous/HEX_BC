@@ -3,10 +3,19 @@ import { expect } from "e2e";
 import { apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence } from "../critical/fixtures";
 import { TAKEOFF_SEND_CONFIRM, applyOwnedTakeoff, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
 import { createEmptyTakeoffPreparation } from "../../../src/lib/takeoff/preparation";
-import { launchWorkerVectorUpload, startOwnedWorker } from "./worker-support";
+import { launchWorkerVectorUpload, startOwnedWorker, type WorkerUi } from "./worker-support";
 import { VECTOR_PLAN } from "./vector-plan-fixture";
 
 const options = { session: "army", tags: ["critical", "takeoff", "local"], timeout: 180_000 };
+
+/** The note over the plan shows its most important point; the coverage's may wait behind « n autres points ». */
+async function openCoverageFromNote(ui: WorkerUi) {
+  const open = ui.screen.getByRole("button", "Voir la couverture", { exact: true });
+  const others = ui.screen.getByRole("button", /autres? points?$/);
+  await expect.poll(async () => (await open.isVisible()) || (await others.isVisible())).toBe(true);
+  if (!(await open.isVisible())) await others.click();
+  await open.click();
+}
 
 armyTest("TKQ01 targeted quantity review rounds whole priced lines once and exposes a missing floor", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
@@ -114,7 +123,7 @@ armyTest("TKQ02 usable vector measurement takes priority with a visible gap and 
     .toBe(Math.round(2 * lines[0].line_total_ht_cents! / network.length_m));
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review/targeted?versionId=${ids.versionId}`);
   // The gap is a point of « Couverture », folded on arrival: the note over the plan opens it.
-  await ui.screen.getByRole("button", "Voir la couverture", { exact: true }).click();
+  await openCoverageFromNote(ui);
   const gaps = ui.screen.getByRole("list", "Écarts entre les lectures", { exact: true });
   await expect(gaps).toContainText(`vectoriel ${network.length_m} ml`);
   await expect(gaps).toContainText(`ChatGPT ${network.length_m + 2} ml`);
@@ -132,7 +141,7 @@ armyTest("TKQ02 usable vector measurement takes priority with a visible gap and 
     };
     return null;
   });
-  await screen.getByRole("button", "Voir la couverture", { exact: true }).click();
+  await openCoverageFromNote(ui);
   const coverage = screen.getByRole("button", "Couverture", { exact: true });
   await expect(coverage).toBeFocused();
   await expect(coverage).toHaveAttribute("aria-expanded", "true");
@@ -258,6 +267,9 @@ armyTest("TKQ04 the targeted review filters by large amounts and one network, ke
   const list = ui.screen.getByRole("listbox", "Lignes à trancher", { exact: true });
   const filters = ui.screen.getByRole("group", "Filtrer les lignes", { exact: true });
   await expect(list.getByRole("option")).toHaveCount(5);
+  // The view stays in sight; the amounts and the values fold under « Filtres ».
+  const fold = () => filters.getByRole("button", /^Filtres/).click();
+  await fold();
   for (const name of ["À revoir 5", "Blocages 1", "Incertaines 4", "Gros montants 2", "Hypothèses 0", "Non chiffré 1"]) {
     await expect(filters.getByRole("button", name, { exact: true })).toBeVisible();
   }
@@ -267,7 +279,6 @@ armyTest("TKQ04 the targeted review filters by large amounts and one network, ke
   await expect(filters.getByText(LARGE_AMOUNTS, { exact: true })).toBeVisible();
   await expect(filters).not.toContainText("€");
   await expect(list.getByRole("option")).toHaveCount(2);
-  await filters.getByRole("button", "Réseau ou lot", { exact: true }).click();
   await filters.getByRole("checkbox", "EF · Eau froide 1", { exact: true }).check();
   // Expected after the two filters: one line, and each count read with the other kinds' filters.
   const expected = async () => {
@@ -289,7 +300,10 @@ armyTest("TKQ04 the targeted review filters by large amounts and one network, ke
   const desktop = await ui.app.screenshot("ti701-targeted-filters-1440");
 
   await ui.browser.reload();
+  await expect(filters.getByRole("button", "Filtres 2", { exact: true })).toHaveAttribute("aria-expanded", "false");
+  await fold();
   await expected();
+  await fold();
   await expect(filters.getByText(LARGE_AMOUNTS, { exact: true })).toBeVisible();
 
   // On a phone the plan comes first, every panel folded to its heading; the lines' sheet, opened, holds the filters whole
@@ -304,6 +318,7 @@ armyTest("TKQ04 the targeted review filters by large amounts and one network, ke
     return { left: box.left >= 0, right: box.right <= window.innerWidth, top: box.top >= 0, bottom: box.bottom <= window.innerHeight };
   });
   expect(phoneLayout).toEqual({ left: true, right: true, top: true, bottom: true });
+  await fold();
   await filters.getByRole("checkbox", "EU · Eaux usées 1", { exact: true }).check();
   await expect(list.getByRole("option")).toHaveCount(2);
   const phone = await ui.app.screenshot("ti701-targeted-filters-390");
@@ -334,7 +349,7 @@ armyTest("TKQ05 the targeted review includes only the pending measurements from 
   await expect(measurement).toContainText("À inclure");
 
   const filters = ui.screen.getByRole("group", "Filtrer les lignes", { exact: true });
-  await filters.getByRole("button", "Catégorie", { exact: true }).click();
+  await filters.getByRole("button", "Filtres", { exact: true }).click();
   await filters.getByRole("checkbox", /^Mesure lue par le modèle/).check();
   await expect(list.getByRole("option", /^Vannes du local fictif/)).toHaveCount(0);
   await ui.screen.getByRole("button", "Inclure 1 ligne affichée", { exact: true }).click();

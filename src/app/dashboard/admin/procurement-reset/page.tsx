@@ -3,14 +3,14 @@ import { redirect } from "next/navigation";
 import { Trash2Icon } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { UiText } from "@/components/i18n/ui-copy";
-import { PageSection } from "@/components/layout/page-section";
-import { StatCard, StatGrid } from "@/components/layout/stat-card";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
+import { RegisterCard } from "@/components/ui/register-card";
 import { getUserContext } from "@/lib/auth/server";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
@@ -18,6 +18,7 @@ import {
   type ProcurementStorageCleanupDrainResult,
 } from "@/lib/procurement/storage-cleanup-outbox";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 const RESET_CONFIRMATION = "SUPPRIMER";
@@ -238,7 +239,7 @@ async function resetProcurementData(formData: FormData) {
         failed: resetResult.storage_cleanup_queued,
         skipped: false,
         errors: [
-          userErrorMessage(cleanupError, "Le drain Storage n'a pas pu démarrer."),
+          userErrorMessage(cleanupError, "La suppression des fichiers n’a pas démarré."),
         ],
       };
     }
@@ -292,6 +293,7 @@ export default async function ProcurementResetPage({
   const error = firstParam(params, "error");
   const storagePending = Number(firstParam(params, "storagePending") ?? "0");
   const storageFailed = Number(firstParam(params, "storageFailed") ?? "0");
+  const deleted = (key: string) => Number(firstParam(params, key) ?? "0");
   const storageSkipped = firstParam(params, "storageSkipped") === "1";
 
   return (
@@ -302,43 +304,42 @@ export default async function ProcurementResetPage({
           { label: "Nettoyage des achats" },
         ]}
         title="Nettoyage des achats"
-        description="Supprime les bons de commande, leurs lignes, les documents attachés, les prix fournisseurs et les fournisseurs de l'organisation courante."
       />
 
       <div className="flex flex-col gap-6 sm:gap-8">
         {done ? (
           <Alert variant="success">
-            <UiText value="Suppression terminée : {orders} bon(s) de commande, {suppliers} fournisseur(s) et {prices} prix fournisseur(s) supprimés."
-              values={{ orders: firstParam(params, "orders") ?? "0", suppliers: firstParam(params, "suppliers") ?? "0", prices: firstParam(params, "prices") ?? "0" }} />
+            {`Supprimés : ${plural(deleted("orders"), "bon de commande", "bons de commande")}, ${plural(deleted("suppliers"), "fournisseur")}, ${plural(deleted("prices"), "prix", "prix")}.`}
           </Alert>
         ) : null}
 
         {done && (storagePending > 0 || storageFailed > 0 || storageSkipped) ? (
           <Alert variant="warning">
-            Le nettoyage de la base est terminé. {storagePending} objet(s) Storage
-            restent dans la file durable et seront repris automatiquement.
+            {storagePending > 0
+              ? `${plural(storagePending, "fichier reste", "fichiers restent")} à supprimer ; la reprise est automatique.`
+              : "La suppression des fichiers reprendra automatiquement."}
           </Alert>
         ) : null}
 
         {error ? <Alert variant="danger">{error}</Alert> : null}
 
         <section aria-labelledby="procurement-reset-counts" className="space-y-4">
-          <h2 id="procurement-reset-counts" className="font-semibold text-foreground">
+          <h2 id="procurement-reset-counts" className="text-lg leading-snug font-semibold text-foreground">
             Données qui seront supprimées
           </h2>
-          <StatGrid className="sm:grid-cols-3 lg:grid-cols-5">
-            <StatCard label="Bons de commande" value={counts.orders} />
-            <StatCard label="Lignes" value={counts.orderItems} />
-            <StatCard label="Documents" value={counts.orderDocuments} />
-            <StatCard label="Fournisseurs" value={counts.suppliers} />
-            <StatCard label="Prix fournisseurs" value={counts.supplierPrices} />
-          </StatGrid>
+          <KeyFigureGrid framed label="Données qui seront supprimées" className="grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] *:px-4">
+            <KeyFigure label="Bons de commande" value={counts.orders} />
+            <KeyFigure label="Lignes" value={counts.orderItems} />
+            <KeyFigure label="Documents" value={counts.orderDocuments} />
+            <KeyFigure label="Fournisseurs" value={counts.suppliers} />
+            <KeyFigure label="Prix fournisseurs" value={counts.supplierPrices} />
+          </KeyFigureGrid>
         </section>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <PageSection title="Derniers bons de commande">
+          <RegisterCard title="Derniers bons de commande">
             {preview.orders.length > 0 ? (
-              <ul className="space-y-2 text-sm">
+              <ul className="divide-y divide-border-subtle text-sm">
                 {preview.orders.map((order) => {
                   const status = ORDER_STATUS_BADGES[order.status] ?? {
                     label: order.status,
@@ -347,7 +348,7 @@ export default async function ProcurementResetPage({
                   return (
                     <li
                       key={`${order.reference}-${order.created_at}`}
-                      className="flex items-center justify-between gap-4 rounded-control bg-surface-subtle px-4 py-2"
+                      className="flex min-h-11 items-center justify-between gap-4"
                     >
                       <span className="min-w-0 [overflow-wrap:anywhere] font-medium text-foreground">
                         {order.reference}
@@ -362,15 +363,15 @@ export default async function ProcurementResetPage({
             ) : (
               <p className="text-sm text-muted-foreground">Aucun bon de commande.</p>
             )}
-          </PageSection>
+          </RegisterCard>
 
-          <PageSection title="Derniers fournisseurs">
+          <RegisterCard title="Derniers fournisseurs">
             {preview.suppliers.length > 0 ? (
-              <ul className="space-y-2 text-sm">
+              <ul className="divide-y divide-border-subtle text-sm">
                 {preview.suppliers.map((supplier) => (
                   <li
                     key={`${supplier.name}-${supplier.created_at}`}
-                    className="[overflow-wrap:anywhere] rounded-control bg-surface-subtle px-4 py-2 font-medium text-foreground"
+                    className="flex min-h-11 items-center [overflow-wrap:anywhere] font-medium text-foreground"
                   >
                     {supplier.name}
                   </li>
@@ -379,20 +380,19 @@ export default async function ProcurementResetPage({
             ) : (
               <p className="text-sm text-muted-foreground">Aucun fournisseur.</p>
             )}
-          </PageSection>
+          </RegisterCard>
         </div>
 
         <section
           aria-labelledby="procurement-reset-danger"
-          className="rounded-control border border-danger-border bg-danger-subtle p-4 sm:p-6"
+          className="rounded-card border border-danger-border bg-danger-subtle p-6"
         >
-          <h2 id="procurement-reset-danger" className="font-semibold text-danger">
+          <h2 id="procurement-reset-danger" className="text-lg leading-snug font-semibold text-danger">
             Suppression définitive
           </h2>
           <p className="mt-2 text-sm text-foreground-secondary">
-            Cette action agit sur la base partagée avec la version en ligne. Elle
-            ne supprime pas les chantiers, les affaires, les devis clients, les
-            produits ni les utilisateurs.
+            Supprime ces données de votre entreprise, dans la base de la version en ligne. Chantiers, affaires, devis,
+            produits et utilisateurs sont conservés.
           </p>
           <form action={resetProcurementData} className="mt-6 flex flex-col gap-2">
             <FieldLabel htmlFor="procurement-reset-confirmation">

@@ -478,7 +478,7 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       const expectPageComparison = async () => {
         await expect(comparison.getByText("Lecture précédente · actuelle · Non trouvé · pages 1, 2", { exact: true })).toBeVisible();
         await expect(comparison.getByText("Nouvelle lecture · Non trouvé · pages 1", { exact: true })).toBeVisible();
-        await expect(comparison.getByText("La nouvelle lecture est une comparaison en lecture seule. Vos corrections restent sur la lecture actuelle.",
+        await expect(comparison.getByText("Nouvelle lecture, à comparer seulement : vos corrections restent sur la lecture actuelle.",
           { exact: true })).toBeVisible();
       };
       await expect(comparison).toContainText("En attente de lecture");

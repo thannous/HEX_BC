@@ -6,6 +6,7 @@ import { measurementUnitSymbol } from "@/lib/units/normalize";
 
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { NotFilled } from "@/components/ui/not-filled";
 
 const COLUMN_COUNT = 7;
 
@@ -30,7 +31,7 @@ function unitNote(metadata: PriceBookPreviewRow["metadata"]): string | null {
  * read, in cents, never the file's text read again: what is shown is what is sent.
  */
 function PriceWithUnit({ row }: Readonly<{ row: PriceBookPreviewRow }>) {
-  if (!row.values.unit_price) return <>-</>;
+  if (!row.values.unit_price) return <NotFilled label="Prix absent" />;
   const cents = row.unitPriceCents;
   if (typeof cents !== "number") return <>{row.values.unit_price}</>;
   const currency = normalizeEstimateCurrency(row.values.currency || "EUR");
@@ -51,11 +52,8 @@ export function PriceBookPreviewTable({
   validation: PriceBookValidationResult;
 }>) {
   return (
-    <section data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface">
-      <div className="border-b border-border px-card py-section-y">
-        <h3 className="text-sm font-semibold text-foreground">Aperçu — 10 premières lignes</h3>
-      </div>
-
+    <div className="min-w-0 border-t border-border-subtle pt-4">
+      <h3 className="mb-2 text-sm font-semibold text-foreground">Aperçu — 10 premières lignes</h3>
       <div className="table-scroll relative overflow-x-auto" role="region" aria-label="Aperçu des lignes du fichier" tabIndex={0}>
         <table className="data-table">
           <thead>
@@ -99,7 +97,7 @@ export function PriceBookPreviewTable({
                       ) : supplierCsv ? (
                         <span className="text-danger">{supplierCsv}</span>
                       ) : (
-                        "-"
+                        <NotFilled />
                       )}
                     </td>
                     <td className="text-sm">
@@ -113,7 +111,7 @@ export function PriceBookPreviewTable({
                       ) : productCsv ? (
                         <span className="text-danger">{productCsv}</span>
                       ) : (
-                        "-"
+                        <NotFilled />
                       )}
                     </td>
                     <td><PriceWithUnit row={row} /></td>
@@ -123,7 +121,7 @@ export function PriceBookPreviewTable({
                         {badge.label}
                       </Badge>
                     </td>
-                    <td className="text-sm text-foreground-secondary">{row.reason ?? "-"}</td>
+                    <td className="text-sm text-foreground-secondary">{row.reason ?? <NotFilled label="Aucun motif" />}</td>
                   </tr>
                 );
               })
@@ -131,6 +129,6 @@ export function PriceBookPreviewTable({
           </tbody>
         </table>
       </div>
-    </section>
+    </div>
   );
 }

@@ -1,7 +1,11 @@
 import { useState } from "react";
-import { ChevronRight, ChevronDown, ListFilter } from "lucide-react";
+import { ChevronRight, ChevronDown } from "lucide-react";
+import { FilterRow } from "@/components/TableFilterBar/FilterRow";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CellInput } from "@/components/ui/cell-input";
+import { Chip, ChoiceChips } from "@/components/ui/chips";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -305,14 +309,18 @@ export function WeekGrid({ week, found, count, review, openDay, openTicket, upda
   }
   return (
     <div className={styles.stack}>
-      <div className={styles.toolbar}>
-        <div className={styles.options}>
-          {["Tous", "Salariés", "Régie"].map((f) => (
-            <Button variant="ghost" key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
-              {f} {week.people.filter((p) => f === "Tous" || p.supplier === (f === "Régie")).length}
-            </Button>
-          ))}
-        </div>
+      <FilterRow>
+        <ChoiceChips
+          variant="filter"
+          label="Personnes"
+          options={["Tous", "Salariés", "Régie"].map((f) => ({
+            value: f,
+            label: f,
+            count: week.people.filter((p) => f === "Tous" || p.supplier === (f === "Régie")).length,
+          }))}
+          value={filter}
+          onValueChange={setFilter}
+        />
         <Input
           size="sm"
           type="search"
@@ -336,29 +344,27 @@ export function WeekGrid({ week, found, count, review, openDay, openTicket, upda
             </option>
           ))}
         </NativeSelect>
-        <Button variant="outline" aria-pressed={only} onClick={() => setOnly(!only)}>
-          <ListFilter />À traiter {count}
-        </Button>
-        <div className={styles.options}>
-          {["Prévu", "Réel"].map((label) => (
-            <Button
-              variant="ghost"
-              key={label}
-              aria-pressed={plan === (label === "Prévu")}
-              onClick={() => setPlan(label === "Prévu")}
-            >
-              {label}
-            </Button>
-          ))}
+        <Chip variant="filter" count={count} aria-pressed={only} onClick={() => setOnly(!only)}>
+          À traiter
+        </Chip>
+        {/* What the grid shows, together: on a tablet they take a second row, never one of them alone. */}
+        <div className="flex flex-wrap gap-2">
+          <ChoiceChips
+            variant="filter"
+            label="Relevé"
+            options={["Prévu", "Réel"].map((label) => ({ value: label, label }))}
+            value={plan ? "Prévu" : "Réel"}
+            onValueChange={(label) => setPlan(label === "Prévu")}
+          />
+          <ChoiceChips
+            variant="filter"
+            label="Affichage"
+            options={["Groupes", "Personnes", "Vue 50"].map((m) => ({ value: m, label: m }))}
+            value={mode}
+            onValueChange={setMode}
+          />
         </div>
-        <div className={styles.options}>
-          {["Groupes", "Personnes", "Vue 50"].map((m) => (
-            <Button variant="ghost" key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
-              {m}
-            </Button>
-          ))}
-        </div>
-      </div>
+      </FilterRow>
       <div className={styles.summary}>
         <strong>
           {matches.length} personne{matches.length === 1 ? "" : "s"}
@@ -381,11 +387,9 @@ export function WeekGrid({ week, found, count, review, openDay, openTicket, upda
           </Button>
         )}
       </div>
-      {site && <p>Personnes affectées au site sélectionné · toutes leurs heures sont affichées.</p>}
+      {site && <p>Toutes les heures de ces personnes sont affichées, tous sites compris.</p>}
       {error && (
-        <p role="alert" className={styles.warn}>
-          {error}
-        </p>
+        <Alert variant="danger">{error}</Alert>
       )}
       <div className={styles.dayPicker}>
         {days.map((d, i) => (
@@ -445,14 +449,18 @@ export function WeekGrid({ week, found, count, review, openDay, openTicket, upda
           </span>
         ))}
         <span>A · absence</span>
+        <InfoPopover label="Comment saisir les heures" title="Saisir les heures">
+          <p>
+            Sélectionnez une case pour répartir les heures. En mode Personnes sur ordinateur, saisissez par exemple 4R
+            3P.
+          </p>
+          <p>
+            {plan
+              ? "Modifier le planning ne change pas les heures réalisées."
+              : "Les absences et les pauses sont exclues des heures à imputer."}
+          </p>
+        </InfoPopover>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Sélectionnez une case pour répartir les heures. En mode Personnes sur ordinateur, saisissez par exemple 4R
-        3P.{" "}
-        {plan
-          ? "Modifier le planning ne change pas les heures réalisées."
-          : "Les absences et les pauses sont exclues des heures à imputer."}
-      </p>
     </div>
   );
 }

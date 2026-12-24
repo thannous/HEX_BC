@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { calculate, sum, after, type Metrics } from "@/lib/finance/metrics";
 import type { Company } from "@/lib/finance/plan";
+import { formatDay } from "@/lib/format/fr";
 import { cn } from "@/lib/utils";
 import { companySource, date, eur, Figure, Figures, muted, Panel, signed, Table, type View } from "./shared";
 
@@ -159,7 +161,7 @@ export function Chart({
       }
     >
       {c.balance === null ? (
-        <p className={muted}>Renseignez le solde bancaire dans « Données entreprise » pour voir la prévision.</p>
+        <p className={muted}>Renseignez le solde bancaire dans « Données entreprise ».</p>
       ) : (
         <>
           <div className="flex flex-wrap justify-between gap-1 text-sm text-muted-foreground">
@@ -173,7 +175,9 @@ export function Chart({
           >
             <b className="font-medium">
               {week === m.lowest ? "Minimum · " : ""}
-              {date(week.day, true)} · {eur(week.balance)}
+              {date(week.day, true)}
+              {/* In the cash tab, the figure « Solde minimum » already gives this amount until a week is picked. */}
+              {(more || picked) && " · " + eur(week.balance)}
             </b>
             <span className="text-muted-foreground">
               + {eur(week.income)} / − {eur(week.expense)}
@@ -269,11 +273,7 @@ export function Cash({ plan, metrics, edit }: View) {
               {eur(metrics.lowest.balance)}.
             </p>
           ) : (
-            <p className={muted}>
-              {candidates.length
-                ? "Choisissez une facture pour mesurer l’effet sur le solde minimum."
-                : "Aucune facture émise avec un encaissement prévu sur cette période."}
-            </p>
+            !candidates.length && <p className={muted}>Aucune facture émise à encaisser sur 13 semaines.</p>
           )}
           <p className="mt-4 text-xs text-muted-foreground">
             Factures en litige ou sans prévision future · {metrics.open.length - metrics.expected.length}
@@ -290,13 +290,14 @@ export function Cash({ plan, metrics, edit }: View) {
           source,
         }}
       >
-        <Table title="Soldes hebdomadaires" headers={["Semaine au", "Entrées", "Sorties", "Solde"]}>
+        <Table title="Soldes hebdomadaires" headers={["Semaine au", ...["Entrées", "Sorties", "Solde"].map((label) => ({ label, figure: true as const }))]}>
           {m.weeks.map((w) => (
             <tr key={w.day}>
-              <th scope="row">{date(w.day, true)}</th>
-              <td>{eur(w.income)}</td>
-              <td>{eur(w.expense)}</td>
+              <th scope="row">{formatDay(w.day)}</th>
+              <td data-figure>{eur(w.income)}</td>
+              <td data-figure>{eur(w.expense)}</td>
               <td
+                data-figure
                 className={cn(
                   w === m.lowest && "font-semibold",
                   c.threshold !== null && w.balance !== null && w.balance < c.threshold && "text-danger",
@@ -316,28 +317,29 @@ export function Cash({ plan, metrics, edit }: View) {
           </Button>
         }
       >
-        <p className={muted}>
-          Saisissez les salaires, les échéances fournisseurs et les autres mouvements. Les factures clients et
-          retenues sont déjà traitées à part.
-        </p>
-        {movements.map((f) => (
-          <div
-            key={f.id}
-            className="flex items-center justify-between gap-2 border-b border-border py-2 text-sm last:border-0"
-          >
-            <Button
-              variant="link"
-              className="h-auto whitespace-normal text-left"
-              onClick={() => edit({ kind: "flows", item: f })}
-            >
-              {f.name}
-            </Button>
-            <span className="text-right tabular-nums">
-              {date(f.day, true)}
-              {f.day <= c.day || f.day > after(c.day, 91) ? " · hors période" : ""} · {signed(f.value)}
-            </span>
-          </div>
-        ))}
+        <p className={muted}>Hors factures clients et retenues, déjà comptées.</p>
+        {movements.length > 0 && (
+          <Table title="Mouvements saisis" headers={["Mouvement", "Date", { label: "Montant", figure: true }]}>
+            {movements.map((f) => (
+              <tr key={f.id}>
+                <th scope="row">
+                  <Button variant="link" onClick={() => edit({ kind: "flows", item: f })}>
+                    {f.name}
+                  </Button>
+                </th>
+                <td>
+                  <span className="typo-data">{formatDay(f.day)}</span>
+                  {(f.day <= c.day || f.day > after(c.day, 91)) && (
+                    <Badge size="sm" className="ms-2">
+                      Hors période
+                    </Badge>
+                  )}
+                </td>
+                <td data-figure>{signed(f.value)}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
       </Panel>
     </>
   );

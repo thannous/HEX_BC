@@ -50,9 +50,9 @@ it("imports the door schedule from a CSV and the sets from a workbook, then show
     "P03;Local;1;Q2;1",
     "P04;Archives;3;Q2;1",
   ].join("\r\n")));
-  expect(await screen.findByText("3 ligne(s) retenue(s) · colonnes lues : repère « Repère », vantaux « Nombre de vantaux », "
+  expect(await screen.findByText("3 lignes retenues · colonnes lues : repère « Repère », vantaux « Nombre de vantaux », "
     + "ensemble « Ensemble de quincaillerie », quantité « Qté »")).toBeTruthy();
-  expect(screen.getByText("1 ligne(s) écartée(s)")).toBeTruthy();
+  expect(screen.getByText("1 ligne écartée")).toBeTruthy();
   expect(screen.getByText("portes.csv, ligne 6 · P04 · vantaux « 3 » : 1 ou 2 attendu")).toBeTruthy();
 
   // The schedule alone already sets the plan's repères against it, the line left out included.
@@ -70,10 +70,10 @@ it("imports the door schedule from a CSV and the sets from a workbook, then show
     ["", "Serrure", 1, 0],
     ["Q2", "Paumelle", 0, 3],
   ])));
-  expect(await screen.findByText("Feuille « Quincaillerie » · 3 ligne(s) retenue(s) · colonnes lues : ensemble « Ensemble », "
+  expect(await screen.findByText("Feuille « Quincaillerie » · 3 lignes retenues · colonnes lues : ensemble « Ensemble », "
     + "article « Désignation », par ouverture « Qté par porte », par vantail « Qté par vantail »")).toBeTruthy();
-  expect(screen.getByText("4 ouverture(s) · 5 vantail(aux) identifiés")).toBeTruthy();
-  expect(screen.getByText("3 ouverture(s) sur 4 rapprochée(s) : la quincaillerie des autres n’est pas comptée.")).toBeTruthy();
+  expect(screen.getByText("4 ouvertures · 5 vantaux")).toBeTruthy();
+  expect(screen.getByText("3 ouvertures rapprochées sur 4 : la quincaillerie des autres n’est pas comptée.")).toBeTruthy();
   const parts = screen.getByRole("list", { name: "Quincaillerie comptée" });
   expect(within(parts).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Paumelle · 15", "Serrure · 2"]);
 
@@ -81,7 +81,7 @@ it("imports the door schedule from a CSV and the sets from a workbook, then show
   expect((screen.getByLabelText(/^Nomenclature ·/) as HTMLTextAreaElement).value)
     .toBe("Repère;Vantaux;Ensemble;Quantité\nP01;2;Q1;2\nP02;1;Q2;2\nP03;1;Q2;1");
   reconcile();
-  expect(screen.getByText("4 ouverture(s) · 5 vantail(aux) identifiés")).toBeTruthy();
+  expect(screen.getByText("4 ouvertures · 5 vantaux")).toBeTruthy();
 });
 
 it("keeps a set's line left out in the summary and the CSV, and a spreadsheet cannot run the cells", async () => {
@@ -108,7 +108,7 @@ it("lists the typed lines it cannot read among the gaps", () => {
   const gaps = gapsList();
   expect(within(gaps).getByText("P01 · saisie à la main, ligne 1 écartée (vantaux « 4 » : 1 ou 2 attendu)")).toBeTruthy();
   expect(within(gaps).getByText("Nomenclature · saisie à la main, ligne 2 · repère manquant")).toBeTruthy();
-  expect(screen.getByText("0 ouverture(s) sur 1 rapprochée(s) : la quincaillerie des autres n’est pas comptée. "
+  expect(screen.getByText("0 ouverture rapprochée sur 1 : la quincaillerie des autres n’est pas comptée. "
     + "Vérifiez les repères des ouvertures dessinées.")).toBeTruthy();
 });
 
@@ -123,7 +123,7 @@ it("says why a file is refused and hides the previous summary, and when no headi
   );
   expect(screen.queryByRole("button", { name: "Télécharger le bilan (CSV)" })).toBeNull();
   pick(/^Nomenclature des portes/, fileOf("portes.csv", "P01;2;Q1"));
-  expect(await screen.findByText("1 ligne(s) retenue(s) · aucun en-tête reconnu, colonnes lues dans l’ordre repère, vantaux, "
+  expect(await screen.findByText("1 ligne retenue · aucun en-tête reconnu, colonnes lues dans l’ordre repère, vantaux, "
     + "ensemble, quantité")).toBeTruthy();
   expect(screen.getByText("Aucun écart : chaque repère du plan figure dans la nomenclature, et inversement.")).toBeTruthy();
 });
@@ -200,7 +200,7 @@ it("lets the estimator exclude a sheet and change the selected columns before re
   fireEvent.click(screen.getByRole("button", { name: "Appliquer à l’import" }));
   await within(await screen.findByRole("list", { name: "Écarts entre le plan et la nomenclature" }))
     .findByText("Nomenclature · feuille « Variante » · non lue : feuille non sélectionnée");
-  expect(screen.getByText("1 ouverture(s) · 2 vantail(aux) identifiés")).toBeTruthy();
+  expect(screen.getByText("1 ouverture · 2 vantaux")).toBeTruthy();
   expect(within(gapsList()).getByText("Nomenclature · feuille « Variante » · non lue : feuille non sélectionnée")).toBeTruthy();
   expect(within(gapsList()).queryByText("P08")).toBeNull();
 });

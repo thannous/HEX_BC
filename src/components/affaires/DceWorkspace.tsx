@@ -291,7 +291,7 @@ function ScopedWorkspace({ tracker, version, projectId, projectName = "Dossier d
     <section
       id="dce-workspace"
       aria-label="Dossier complet"
-      className="mb-4 min-w-0 text-sm"
+      className="mb-4 min-w-0 text-sm empty:mb-0"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();

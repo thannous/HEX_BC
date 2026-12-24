@@ -256,7 +256,7 @@ async function prepare(ui: OfferUi, caseId: string) {
   await ui.browser.keyboard.press("Tab");
   await saveTwentyEuroLine(ui, title);
   await expect.poll(async () => totals((await readEstimate(ui.browser, ids.versionId)).version), { timeout: 45000 }).toEqual([2000, 400, 2400]);
-  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
+  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Enregistré)$/);
   // The totals prove quantity and price only. Wait for the typed unit too (a historical line keeps it in
   // description, a v3 line in unit_code), so a lost unit fails here rather than in the PDF text.
   const persistedUnit = (estimate: Awaited<ReturnType<typeof readEstimate>>) => {
@@ -1199,7 +1199,7 @@ offerTest("PDFL6 PDF freeze reconciles editor tokens and real line snapshots bef
     baselineAfterPdf: { updatedAt: afterPdf.version.updated_at, contentRevision: afterPdf.version.content_revision } });
   expect(saved.status).toBe(200);
   await expect.poll(async () => totals((await readEstimate(ui.browser, p.ids.versionId)).version), { timeout: 45000 }).toEqual([4000, 800, 4800]);
-  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
+  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Enregistré)$/);
   const persisted = await readEstimate(ui.browser, p.ids.versionId);
   expect(persisted.items.find((item) => item.id === line.id)).toMatchObject({ title, quantity: 2,
     line_total_ht_cents: 4000, line_tax_cents: 800, line_total_ttc_cents: 4800 });
@@ -2519,7 +2519,7 @@ offerTest("NF03 first Affaire opening after editor PDF sends its original projec
     await ui.screen.getByLabel(`Unité pour ${title}`, { exact: true }).fill("u"); await ui.browser.keyboard.press("Tab");
     await saveTwentyEuroLine(ui, title);
     await expect.poll(async () => totals((await readEstimate(ui.browser, ids.versionId)).version), { timeout: 45000 }).toEqual([2000, 400, 2400]);
-    await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
+    await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Enregistré)$/);
     const beforePdf = await readEstimate(ui.browser, ids.versionId);
     expect(beforePdf.items.find((item) => item.id === line.data.item.id)).toMatchObject({
       quantity: 1, unit_code: "u", unit_price_ht_cents: 2000, k_fo: 1, k_fo_manual: true,

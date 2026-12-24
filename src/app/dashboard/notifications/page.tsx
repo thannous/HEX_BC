@@ -1,12 +1,14 @@
 import {
-  CircleCheckIcon, CircleSlashIcon, CircleXIcon, ClipboardCheckIcon, MailWarningIcon, TriangleAlertIcon,
+  CircleCheckIcon, CircleSlashIcon, CircleXIcon, MailWarningIcon, TriangleAlertIcon,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardAction, CardCollection, CardTitle } from "@/components/ui/card";
+import { RegisterCard } from "@/components/ui/register-card";
 import { ASSEMBLIES_AWAITING_REVIEW_HREF, assemblyReviewWords } from "@/lib/estimates/assembly-review";
 import { countAssembliesAwaitingReview } from "@/lib/estimates/assembly-review-server";
 import { listTakeoffCompletionNotifications } from "@/lib/takeoff/completion-notifications";
@@ -22,7 +24,7 @@ import styles from "./notifications.module.css";
 const deliveryLabels: Partial<Record<string, string>> = {
   unavailable: "Livraison indisponible",
   unknown: "Livraison à vérifier",
-  failed: "Courriel non envoyé",
+  failed: "E-mail non envoyé",
 };
 
 const noticeIcons = {
@@ -44,33 +46,26 @@ export default async function NotificationsPage({
   const [{ notifications, hasOlder, takeoffEnabled }, awaitingReview] = await Promise.all([
     listTakeoffCompletionNotifications(page), countAssembliesAwaitingReview(),
   ]);
-  const linkClassName = cn(buttonVariants({ variant: "link" }), styles.link);
+  const linkClassName = buttonVariants({ variant: "outline", size: "sm" });
   const awaitingWords = assemblyReviewWords(awaitingReview);
 
   return (
-    <section aria-label="Notifications" className={styles.page}>
+    <section aria-label="Notifications">
       <PageHeader title="Notifications" />
       {/* What waits now, not a dated notice: it leaves the page once the ouvrages are validated. */}
       {awaitingReview > 0 && (
-        <Card className={cn(styles.row, styles.standing)} role="status">
-          <div className={styles.content}>
-            <ClipboardCheckIcon aria-hidden="true" size={16} className={cn(styles.outcomeIcon, "text-warning")} />
-            <div>
-              <CardTitle className={styles.outcome}>{awaitingWords.waiting}</CardTitle>
-              <p className={styles.detail}>{awaitingWords.consequence}</p>
-            </div>
-          </div>
-          <CardAction className={styles.actions}>
-            <Link href={ASSEMBLIES_AWAITING_REVIEW_HREF} className={linkClassName}>
-              {awaitingWords.open}
-            </Link>
-          </CardAction>
-        </Card>
+        <Alert variant="warning" className="mb-4" action={
+          <Link href={ASSEMBLIES_AWAITING_REVIEW_HREF} className={linkClassName}>{awaitingWords.open}</Link>
+        }>
+          <p className="font-semibold">{awaitingWords.waiting}</p>
+          <p>{awaitingWords.consequence}</p>
+        </Alert>
       )}
       {notifications.length === 0 ? (
-        <p className={styles.empty}>Vous n’avez aucune notification de métré.</p>
+        <EmptyState headingLevel={2} title="Aucune notification" />
       ) : (
-        <CardCollection aria-label="Notifications de métré" className={styles.list} uniformRows>
+        <RegisterCard flush className="py-0" aria-label="Notifications de métré">
+          <ul className="divide-y divide-border-subtle">
           {notifications.map((notice) => {
             const projectHref = `/dashboard/affaires/${notice.project_id}`;
             // The notice is delivered under the affaire's read rule; its job may be hidden from its requester by the
@@ -94,51 +89,46 @@ export default async function NotificationsPage({
             const pending = notice.pendingControls ?? 0;
             const { Icon, color } = noticeIcons[pending > 0 ? "partial" : notice.outcome === "success" && deliveryLabel ? "delivery" : notice.outcome];
             return (
-              <li key={notice.id} id={notice.id}>
-                <Card className={styles.row}>
-                  <div className={styles.content}>
-                    <Icon aria-hidden="true" size={16} className={cn(styles.outcomeIcon, color)} />
-                    <div>
-                      <CardTitle className={styles.outcome}>
-                        {pending > 0 && notice.outcome === "success" ? "Contrôle partiel"
-                          : notice.outcome === "success" && notice.pendingControls === null ? "Lecture terminée · contrôles à consulter"
-                          : TAKEOFF_COMPLETION_LABELS[notice.outcome]}
-                        {" · "}{notice.project?.name ?? "Affaire"}
-                      </CardTitle>
-                      <p className={styles.metadata}>
-                        <time dateTime={notice.finished_at}>{formatTakeoffCompletionDate(notice.finished_at)}</time>
-                        <Badge variant="neutral" size="sm" className={styles.readStatus}>
-                          {notice.read_at ? "Lue" : "Non lue"}
-                        </Badge>
-                      </p>
-                      {pending > 0 && <p className={styles.detail}>
-                        {pending === 1 ? "1 ouvrage à vérifier" : pending + " ouvrages à vérifier"} dans « Suivi des analyses ».
-                      </p>}
-                      {notice.outcome === "failure" && (
-                        <p className={styles.detail}>
-                          {takeoffCompletionFailureReason(notice.reason_code ?? notice.job?.error_code)}
-                        </p>
-                      )}
-                      {deliveryLabel && <p className={styles.detail}>{deliveryLabel}</p>}
-                    </div>
-                  </div>
-                  <CardAction className={styles.actions}>
-                    <NoticeLink href={reviewHref ?? activityHref ?? zoneHref ?? projectHref} className={linkClassName}>
-                      {reviewHref ? "Ouvrir la revue" : activityHref ? "Ouvrir le suivi du métré"
-                        : zoneHref ? notice.readsList ? "Ouvrir les postes du métré" : "Ouvrir l’état du métré" : "Ouvrir l’affaire"}
-                    </NoticeLink>
-                    {!notice.read_at && (
-                      <form action={markTakeoffCompletionRead}>
-                        <input type="hidden" name="notificationId" value={notice.id} />
-                        <Button variant="outline" size="md" type="submit" className={styles.readButton}>Marquer comme lue</Button>
-                      </form>
-                    )}
-                  </CardAction>
-                </Card>
+              <li key={notice.id} id={notice.id} className={styles.row}>
+                <Icon aria-hidden="true" size={16} className={cn("mt-1 shrink-0", color)} />
+                <div className={styles.content}>
+                  <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                    <span>
+                      {pending > 0 && notice.outcome === "success" ? "Contrôle partiel"
+                        : notice.outcome === "success" && notice.pendingControls === null ? "Lecture terminée · contrôles à consulter"
+                        : TAKEOFF_COMPLETION_LABELS[notice.outcome]}
+                      {" · "}{notice.project?.name ?? "Affaire"}
+                    </span>
+                    {!notice.read_at && <Badge variant="info" size="sm">Non lue</Badge>}
+                  </h2>
+                  {pending > 0 && <p className={styles.detail}>
+                    {pending === 1 ? "1 ouvrage à vérifier" : pending + " ouvrages à vérifier"} dans « Suivi des analyses ».
+                  </p>}
+                  {notice.outcome === "failure" && (
+                    <p className={styles.detail}>
+                      {takeoffCompletionFailureReason(notice.reason_code ?? notice.job?.error_code)}
+                    </p>
+                  )}
+                  {deliveryLabel && <p className={styles.detail}>{deliveryLabel}</p>}
+                  <time dateTime={notice.finished_at} className="text-xs text-muted-foreground">{formatTakeoffCompletionDate(notice.finished_at)}</time>
+                </div>
+                <div className={styles.actions}>
+                  {!notice.read_at && (
+                    <form action={markTakeoffCompletionRead}>
+                      <input type="hidden" name="notificationId" value={notice.id} />
+                      <Button variant="ghost" size="sm" type="submit">Marquer comme lue</Button>
+                    </form>
+                  )}
+                  <NoticeLink href={reviewHref ?? activityHref ?? zoneHref ?? projectHref} className={linkClassName}>
+                    {reviewHref ? "Ouvrir la revue" : activityHref ? "Ouvrir le suivi du métré"
+                      : zoneHref ? notice.readsList ? "Ouvrir les postes du métré" : "Ouvrir l’état du métré" : "Ouvrir l’affaire"}
+                  </NoticeLink>
+                </div>
               </li>
             );
           })}
-        </CardCollection>
+          </ul>
+        </RegisterCard>
       )}
       {(page > 1 || hasOlder) && (
         <nav aria-label="Pages de notifications" className={styles.pagination}>

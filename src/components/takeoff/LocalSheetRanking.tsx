@@ -111,7 +111,7 @@ export function LocalSheetRanking({ projectId, sources, disabled, canEdit, retai
             </optgroup>}
           </NativeSelect>
         </label>
-        <p className="takeoff-prep-note">Le lot change l’ordre des feuilles. Seules vos cases modifient la sélection.</p>
+        <p className="takeoff-prep-note">Le lot change l’ordre des feuilles, pas la sélection.</p>
         {rows.length > PAGE_SIZE && <div className="flex flex-wrap items-center gap-2">
           <Button type="button" disabled={!offset} variant="outline" className="max-w-full whitespace-normal"
             onClick={() => setOffset(offset - PAGE_SIZE)}>Précédentes</Button>
@@ -122,7 +122,7 @@ export function LocalSheetRanking({ projectId, sources, disabled, canEdit, retai
         <ul ref={list} key={offset} aria-label="Classement local des feuilles" className="max-h-80 divide-y divide-border overflow-auto">
           {visible.map(({ source, sheet, count, checked }) => <li key={`${source.document_id}:${sheet.page}`}>
             <label className="flex items-center gap-2 py-2">
-              <input type="checkbox" className="size-5 shrink-0" aria-label={`Classement local · Retenir la page ${sheet.page} de ${source.document_name}`}
+              <input type="checkbox" aria-label={`Classement local · Retenir la page ${sheet.page} de ${source.document_name}`}
                 checked={checked} disabled={disabled || busy || canEdit?.(source.document_id) === false}
                 onChange={(event) => retain(source.document_id, sheet.page, event.target.checked, count)} />
               <span className="min-w-0">

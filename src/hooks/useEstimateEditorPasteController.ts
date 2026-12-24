@@ -29,6 +29,7 @@ import { multiplyToStoredEstimateNumeric } from "@/lib/estimates/stored-item-num
 import { commitEstimateV3Operations, type EstimateV3EditorWriter } from "@/lib/estimates/v3-editor-writer";
 import { interpretClipboardRowForV3 } from "@/lib/estimates/v3-paste";
 import type { EstimateDeletionRecreationOptions } from "@/hooks/estimate-editor-deletion-history";
+import { plural } from "@/lib/text/plural";
 import { isRecord } from "@/lib/value-guards";
 import { type EstimateSettingsState } from "@/lib/estimates/editor-settings-state";
 
@@ -301,7 +302,7 @@ export function useEstimateEditorPasteController({
           triggerVersionReload();
         }
         if (createdItems.length > 0) {
-          reportError(`${createdItems.length} ligne(s) ont été enregistrées. Le collage s'est arrêté ; les lignes enregistrées sont conservées.`);
+          reportError(`${plural(createdItems.length, "ligne a été enregistrée", "lignes ont été enregistrées")}. Le collage s'est arrêté ; les lignes enregistrées sont conservées.`);
           return null;
         }
         if (hasConflict) return null;

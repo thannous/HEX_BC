@@ -20,6 +20,7 @@ import {
   useEstimateEditorMeta,
 } from "@/components/estimates/context/EstimateEditorContext";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
+import { useIsApplePlatform } from "@/hooks/useIsApplePlatform";
 import { usePopover } from "@/hooks/usePopover";
 import type { ColumnKey, ColumnPreset } from "@/hooks/useColumnVisibility";
 import type { EstimateColumnId } from "@/hooks/useEstimateColumnWidths";
@@ -224,6 +225,7 @@ export function EstimateEditorCommandBar({
 }: EstimateEditorCommandBarProps) {
   const { text: uiText } = useUiLanguage();
   const meta = useEstimateEditorMeta();
+  const isApplePlatform = useIsApplePlatform();
   const hideWorkshop = useWorkshopColumnsHidden();
   const { control, view } = useGridView();
   const isSimplifiedMode = uiMode === "simplified";
@@ -257,13 +259,13 @@ export function EstimateEditorCommandBar({
       size="md"
       className="min-h-10 text-foreground-secondary"
       onClick={openCommandPalette}
-      title="Rechercher une action (Ctrl+K)"
-      aria-keyshortcuts="Control+K"
+      title={`Rechercher une action (${isApplePlatform ? "⌘K" : "Ctrl+K"})`}
+      aria-keyshortcuts="Control+K Meta+K"
       data-testid="estimate-editor-command-palette-button"
     >
       Commandes
       <kbd className="rounded-tag border border-border bg-surface-subtle px-2 py-1 text-micro font-semibold text-muted-foreground">
-        Ctrl K
+        {isApplePlatform ? "⌘K" : "Ctrl K"}
       </kbd>
     </Button>
   );

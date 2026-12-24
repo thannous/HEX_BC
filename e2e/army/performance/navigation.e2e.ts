@@ -73,7 +73,7 @@ test(
           }), { timeout: 90_000 }).toBe(true);
           await expect(browser.locator('main [data-slot="alert"][role="alert"]')).not.toBeVisible();
         } else if (step.route === "/dashboard/products") {
-          await expect.poll(() => browser.evaluate(() => /\d[\d\s]* produits actifs/.test(
+          await expect.poll(() => browser.evaluate(() => /\d[\d\s]* articles actifs/.test(
             document.querySelector("main")?.textContent ?? ""
           )), { timeout: 90_000 }).toBe(true);
         }

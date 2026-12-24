@@ -101,7 +101,7 @@ async function openEditor({ app, screen }: Ui, versionId: string) {
   await app.open(`/dashboard/estimates/${versionId}/edit`);
   await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
   await expect(screen.getByTestId("estimate-page-toolbar-autosave-status"))
-    .toHaveText(/^(À jour|Sauvegardé)$/, { timeout: 30_000 });
+    .toHaveText(/^(À jour|Enregistré)$/, { timeout: 30_000 });
 }
 
 // The bulk bar of the selected line, as in bulk-edit-sync (D1).
@@ -159,7 +159,7 @@ async function saveMargin1_2({ screen, browser }: Ui, versionId: string) {
   await expect(save).toBeEnabled({ timeout: 30_000 });
   await screen.getByTestId("estimate-editor-drawer-close-button").click();
   await expect(dialog).toBeHidden();
-  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
 }
 
 armyTest("V1BT02 a margin save on a legacy V1 draft closes the undo of a bulk majoration stored with its totals", options,

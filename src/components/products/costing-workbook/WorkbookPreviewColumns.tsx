@@ -262,7 +262,7 @@ function WorkbookColumnChoice({ column, checked, locked, canMoveUp, canMoveDown,
         </Button>
       ) : <span aria-hidden="true" className="size-6 shrink-0" />}
       <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-        <input type="checkbox" aria-label={name} className="size-4 shrink-0 accent-primary"
+        <input type="checkbox" aria-label={name}
           checked={checked} disabled={locked} onChange={(event) => onToggle(event.currentTarget.checked)} />
         <span className="min-w-0 wrap-anywhere">
           {label}
@@ -343,8 +343,7 @@ export function WorkbookPreviewColumnDialog({ fileName, originalHeader, rows, in
         <DialogHeader>
           <DialogTitle>Colonnes à afficher</DialogTitle>
           <DialogDescription>
-            Les colonnes reconnues alimentent l’import. Les cases ci-dessous règlent uniquement l’affichage.
-            Les articles en brouillon ne constituent pas encore des tarifs applicables.
+            Ces cases règlent l’affichage, pas l’import.
             <span className="mt-1 block wrap-anywhere font-medium">{fileName}</span>
           </DialogDescription>
         </DialogHeader>

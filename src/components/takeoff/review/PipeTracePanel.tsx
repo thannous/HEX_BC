@@ -49,8 +49,8 @@ export function PipeTracePanel({ review, pageNumber, startDisabled, start, cance
       {route && <>
         {review.scaleCoversRoute
           ? <p aria-live="polite"><strong>{seed?.network ?? route.segments[0]?.network} · {metres(route.length_m)}</strong> proposés</p>
-          : <p role="status" className="text-warning">La cote de contrôle ne couvre pas ce chemin. Choisissez une autre branche ou arrêtez le parcours avant la zone.</p>}
-        {review.scopeToReview && <p role="status" className="text-warning">La mention « existant conservé » peut désigner plusieurs conduites de ce réseau. Vérifiez le chemin surligné et précisez dans le motif pourquoi il est retenu.</p>}
+          : <p role="status" className="text-warning">La cote de contrôle ne couvre pas ce chemin : choisissez une autre branche ou arrêtez avant.</p>}
+        {review.scopeToReview && <p role="status" className="text-warning">« Existant conservé » peut désigner plusieurs conduites : vérifiez le chemin et précisez le motif.</p>}
         {seed && <p className="text-xs">Repère de départ · {repere(seed)}</p>}
         {branches(review).map(({ junction, options }) => <FieldSet key={junction.id} className="grid gap-1">
           <FieldLegend className="text-xs font-medium">Choisir la suite à x {metres(junction.point.x)}, y {metres(junction.point.y)}</FieldLegend>

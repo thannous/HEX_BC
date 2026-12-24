@@ -2,7 +2,7 @@
 
 import { ConsultationEntry } from "@/components/estimates/consultation/ConsultationEntry";
 import dynamic from "next/dynamic";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftIcon, BellIcon, SlidersHorizontalIcon } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -37,8 +37,10 @@ import {
 } from "@/lib/takeoff/affaire-takeoff-zone";
 import type { TakeoffLaunchGestureResult } from "@/lib/takeoff/launch-payer-server";
 import { takeoffRequestHold } from "@/lib/takeoff/operator-state";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
+import { factsLine } from "./affaire-page-meta";
 import { useAffaireTakeoffZoneRead } from "./useAffaireTakeoffZoneRead";
 
 // The status card and its focus target are immediately available.
@@ -107,6 +109,14 @@ type AffaireTakeoffZoneProps = {
   onAddDocuments: () => void;
   /** After a gesture or a launch: the rest of the page reads the affaire again. */
   onChanged: () => void;
+  /**
+   * The « Chiffrage » section's zone: one line of state with its cause and « Ouvrir le métré », everything else under one
+   * fold. Each new `revealRequest` (a link to the zone or to the plans) opens that fold.
+   */
+  condensed?: boolean;
+  revealRequest?: number;
+  /** The affaire's plans: in the condensed zone's fold, with the cause its line already says; alone when the zone is empty. */
+  renderPlans?: (zone: { saidCause: string | null } | null) => ReactNode;
 };
 
 
@@ -121,10 +131,10 @@ function ReviewName({ name }: { name: AffaireTakeoffZoneReviewName }) {
   }
 }
 
-function ZoneLink({ link, onReviewBrief, onOpenDocuments, onAddDocuments }: {
-  link: AffaireTakeoffZoneLink; onReviewBrief: () => void; onOpenDocuments: () => void; onAddDocuments: () => void;
+function ZoneLink({ link, className: size, onReviewBrief, onOpenDocuments, onAddDocuments }: {
+  link: AffaireTakeoffZoneLink; className?: string; onReviewBrief: () => void; onOpenDocuments: () => void; onAddDocuments: () => void;
 }) {
-  const className = cn(buttonVariants({ variant: "outline", size: "md" }), ACTION_CLASS);
+  const className = cn(buttonVariants({ variant: "outline", size: "md" }), size);
   if (link.kind === "href" && link.key === "profile") return (
     <Link href={link.href} className={className} target="_blank" rel="noopener noreferrer">
       {link.label}<span className="sr-only"> dans Mon profil (nouvel onglet)</span>
@@ -187,6 +197,13 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   }, [optionsOpen]);
   // The gesture reads « avec ma clé API »: the reason beside it then names no plan to resume with.
   const [gestureViaKey, setGestureViaKey] = useState(false);
+  const revealRequest = props.revealRequest ?? 0;
+  const [unfolded, setUnfolded] = useState(revealRequest > 0);
+  const [seenRequest, setSeenRequest] = useState(revealRequest);
+  if (revealRequest !== seenRequest) {
+    setSeenRequest(revealRequest);
+    if (revealRequest > seenRequest) setUnfolded(true);
+  }
   const zoneOf = useCallback((zoneData: AffaireTakeoffZoneData | null) => buildAffaireTakeoffZone({
     projectId, data: zoneData, dossier: props.dossier, planFileCount: props.planFileCount, receivedPlanCount: props.receivedPlanCount, canOperate,
   }), [canOperate, projectId, props.dossier, props.planFileCount, props.receivedPlanCount]);
@@ -374,7 +391,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       </PreparationHeaderSlot.Provider>
     </section>
   );
-  if (!model) return null;
+  if (!model) return props.renderPlans?.(null) ?? null;
   const waitingReason = model.gesture && model.message && shown?.request?.reason && model.links.some(link => link.key === "profile")
     ? { code: shown.request.reason, message: model.message } : undefined;
   const coverage = shown?.request?.coverage ?? null;
@@ -397,104 +414,112 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     </ul> }] : []),
   ];
   const withheldPassages = (coverage?.referencesWithheld ?? []).filter((piece) => piece.passages > 0);
+  const message = (model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message;
+  // The cause of a failure is said once: the end's reason repeats the one the message already gives.
+  const noticeReason = model.notice?.reason && !message?.includes(model.notice.reason) ? model.notice.reason : null;
   const unreadPages = (coverage?.referencesWithheld ?? []).filter((piece) => piece.unreadPages);
 
-  return (
-    <section
-      id={AFFAIRE_TAKEOFF_ZONE_ID}
-      aria-labelledby="affaire-takeoff-zone-title"
-      tabIndex={-1}
-      data-slot="card" className="scroll-mt-24 rounded-card border border-border bg-surface p-6 outline-none focus-visible:ring-2 focus-visible:ring-primary max-sm:p-4"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="affaire-takeoff-zone-title" className="text-lg font-semibold tracking-tight text-foreground">Métré de l’affaire</h2>
-        {canOperate && <ConsultationEntry key={projectId} projectId={projectId} />}
-        <Badge variant={TONE_BADGE[model.tone]}>{model.status}</Badge>
-      </div>
-      <div aria-live="polite" className="mt-4 space-y-4">
-        {model.message && !waitingReason ? (
-          <p className="text-sm text-foreground-secondary"><TakeoffReasonText message={(model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message} /></p>
-        ) : null}
-        {factLine.length ? <p className="text-xs text-muted-foreground">{factLine}</p> : null}
-        {progress}
-        {request && !shown?.unrequestedRunning && (request.state === "admitted" || request.state === "evaluating") &&
-          <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
-            href={`/dashboard/affaires/${projectId}/takeoff?request=${request.id}&structureDevis=1`}>
-            Voir la structure du devis
-          </Link>}
-        {error && shown && <p className="text-sm text-warning">Dernier état connu. Actualisation interrompue.{" "}
-          <Button type="button" variant="link" onClick={() => void mutate()}>Réessayer</Button>
-        </p>}
-        {/* Values may be lists of file names: their column shrinks and each name keeps one line. */}
-        {facts.length > 0 ? <DefinitionList items={facts} className="border-t border-border-subtle pt-4 [&_dd]:min-w-0" /> : null}
-        {withheldPassages.length > 0 ? (
-          <p className="text-xs text-muted-foreground">
-            Passages chiffrés du CCTP non transmis au lecteur : {withheldPassages
-              .map((piece) => `${piece.name} (${piece.passages})`).join(", ")}.
-          </p>
-        ) : null}
-        {unreadPages.length > 0 ? (
-          <p className="text-xs text-muted-foreground">
-            Pages du CCTP lues en partie, non transmises au lecteur de plans : {unreadPages
-              .map((piece) => `${piece.name} (${piece.unreadPages})`).join(", ")}.
-          </p>
-        ) : null}
-        {model.dossierChange ? (
-          <div className="border-t border-border-subtle pt-4 text-sm">
-            <p className="flex flex-wrap items-center gap-2 font-medium text-foreground"><Badge variant="warning">À noter</Badge>Dossier modifié depuis l’analyse</p>
-            <ul className="mt-2 space-y-1 text-foreground-secondary">
-              {model.dossierChange.added.length > 0 ? <li>Ajoutés : {model.dossierChange.added.map((piece) => piece.name).join(", ")}</li> : null}
-              {model.dossierChange.replaced.length > 0 ? <li>Remplacés : {model.dossierChange.replaced.map((piece) => piece.name).join(", ")}</li> : null}
-              {model.dossierChange.removed.length > 0 ? <li>Retirés : {model.dossierChange.removed.map((piece) => piece.name).join(", ")}</li> : null}
-            </ul>
-            <p className="mt-1 text-xs text-muted-foreground">L’analyse n’en tient pas compte tant que vous ne la relancez pas.</p>
-            {dialogMode ? <Button type="button" variant="link" className="h-auto! min-h-11 px-0 sm:min-h-0"
-              onClick={() => openOptions("relaunch")} loading={checkingOptions === "relaunch"} disabled={checkingOptions !== null}>
-              Relancer depuis les options
-            </Button> : null}
-          </div>
-        ) : null}
-        {model.notice?.title ? (
-          <p className="flex items-start gap-2 text-sm text-foreground-secondary">
-            <BellIcon aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
-            <span>
-              <span className="font-medium text-foreground">{model.notice.title}</span> · {model.notice.at}
-              {model.notice.reason ? <span className="block text-xs text-muted-foreground"><TakeoffReasonText message={model.notice.reason} /></span> : null}
-            </span>
-          </p>
-        ) : model.notice?.reason ? <p className="text-xs text-muted-foreground"><TakeoffReasonText message={model.notice.reason} /></p> : null}
-        {model.awayFromMac ? (
-          <p className="text-sm text-muted-foreground">Pour reprendre avec votre forfait, ouvrez MergeOne sur le Mac connecté.</p>
-        ) : null}
-      </div>
-      {model.gesture || model.reviews.length > 0 || model.links.length > 0 || dialogMode ? (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {model.gesture ? (
-            <TakeoffAssumeControls key={`${model.gesture.requestId}:${model.gesture.revision}`} projectId={projectId}
-              requestId={model.gesture.requestId} revision={model.gesture.revision} action={model.gesture.kind}
-              label={model.gesture.label} busyLabel="Prise en charge…" size="md" className={ACTION_CLASS} wrapperClassName="max-sm:w-full"
-              waitingReason={waitingReason} onSource={setGestureViaKey}
-              onChanged={gestureChanged} />
-          ) : null}
-          {/* One next action in ink: the gesture when there is one, else the first review. */}
-          {model.reviews.map((review, index) => (
-            <Link key={review.key} href={review.href} className={cn(buttonVariants({ variant: model.gesture || index > 0 ? "outline" : "primary", size: "md" }), ACTION_CLASS)}>
-              <ReviewName name={review.name} />
-            </Link>
-          ))}
-          {model.links.filter(link => !waitingReason || link.key !== "profile").map((link) => (
-            <ZoneLink key={link.key} link={link} onReviewBrief={props.onReviewBrief} onOpenDocuments={props.onOpenDocuments}
-              onAddDocuments={props.onAddDocuments} />
-          ))}
-          {dialogMode ? (
-            <Button variant="link" size="md" className="min-h-11 px-2 text-muted-foreground hover:text-foreground sm:min-h-10"
-              onClick={() => openOptions("options")} loading={checkingOptions === "options"} disabled={checkingOptions !== null}>
-              <SlidersHorizontalIcon aria-hidden="true" />
-              Options du métré
-            </Button>
-          ) : null}
+  const condensed = props.condensed === true;
+  const actionClass = condensed ? undefined : ACTION_CLASS;
+  const links = model.links.filter((link) => (!waitingReason || link.key !== "profile") && (!condensed || link.key !== "activity"));
+  const title = <h2 id="affaire-takeoff-zone-title" className="text-lg font-semibold tracking-tight text-foreground">Métré de l’affaire</h2>;
+  const badge = <Badge variant={TONE_BADGE[model.tone]}>{model.status}</Badge>;
+  const messageLine = message ? <p className="text-sm text-foreground-secondary"><TakeoffReasonText message={message} /></p> : null;
+  const factText = factLine.length ? factLine : null;
+  const dossierChanged = model.dossierChange ? (
+    <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground"><Badge variant="warning">À noter</Badge>Dossier modifié depuis l’analyse</p>
+  ) : null;
+  const interrupted = (
+    <>
+      {error && shown && <p className="text-sm text-warning">Dernier état connu. Actualisation interrompue.{" "}
+        <Button type="button" variant="link" onClick={() => void mutate()}>Réessayer</Button>
+      </p>}
+    </>
+  );
+  const details = (
+    <>
+      {progress}
+      {request && !shown?.unrequestedRunning && (request.state === "admitted" || request.state === "evaluating") &&
+        <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary"
+          href={`/dashboard/affaires/${projectId}/takeoff?request=${request.id}&structureDevis=1`}>
+          Voir la structure du devis
+        </Link>}
+      {condensed ? null : interrupted}
+      {/* Values may be lists of file names: their column shrinks and each name keeps one line. */}
+      {facts.length > 0 ? <DefinitionList items={facts} className="border-t border-border-subtle pt-4 [&_dd]:min-w-0" /> : null}
+      {withheldPassages.length > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Passages chiffrés du CCTP non transmis au lecteur : {withheldPassages
+            .map((piece) => `${piece.name} (${piece.passages})`).join(", ")}.
+        </p>
+      ) : null}
+      {unreadPages.length > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Pages du CCTP lues en partie, non transmises au lecteur de plans : {unreadPages
+            .map((piece) => `${piece.name} (${piece.unreadPages})`).join(", ")}.
+        </p>
+      ) : null}
+      {model.dossierChange ? (
+        <div className="border-t border-border-subtle pt-4 text-sm">
+          {condensed ? null : dossierChanged}
+          <ul className="mt-2 space-y-1 text-foreground-secondary">
+            {model.dossierChange.added.length > 0 ? <li>Ajoutés : {model.dossierChange.added.map((piece) => piece.name).join(", ")}</li> : null}
+            {model.dossierChange.replaced.length > 0 ? <li>Remplacés : {model.dossierChange.replaced.map((piece) => piece.name).join(", ")}</li> : null}
+            {model.dossierChange.removed.length > 0 ? <li>Retirés : {model.dossierChange.removed.map((piece) => piece.name).join(", ")}</li> : null}
+          </ul>
+          <p className="mt-1 text-xs text-muted-foreground">L’analyse n’en tient pas compte tant que vous ne la relancez pas.</p>
+          {dialogMode ? <Button type="button" variant="link" className="h-auto! min-h-11 px-0 sm:min-h-0"
+            onClick={() => openOptions("relaunch")} loading={checkingOptions === "relaunch"} disabled={checkingOptions !== null}>
+            Relancer depuis les options
+          </Button> : null}
         </div>
       ) : null}
+      {model.notice?.title ? (
+        <p className="flex items-start gap-2 text-sm text-foreground-secondary">
+          <BellIcon aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
+          <span>
+            <span className="font-medium text-foreground">{model.notice.title}</span> · {model.notice.at}
+            {noticeReason ? <span className="block text-xs text-muted-foreground"><TakeoffReasonText message={noticeReason} /></span> : null}
+          </span>
+        </p>
+      ) : noticeReason ? <p className="text-xs text-muted-foreground"><TakeoffReasonText message={noticeReason} /></p> : null}
+      {model.awayFromMac ? (
+        <p className="text-sm text-muted-foreground">Pour reprendre avec votre forfait, ouvrez MergeOne sur le Mac connecté.</p>
+      ) : null}
+    </>
+  );
+  const hasActions = model.gesture !== null || model.reviews.length > 0 || links.length > 0 || dialogMode !== null;
+  const actions = (
+    <>
+      {model.gesture ? (
+        <TakeoffAssumeControls key={`${model.gesture.requestId}:${model.gesture.revision}`} projectId={projectId}
+          requestId={model.gesture.requestId} revision={model.gesture.revision} action={model.gesture.kind}
+          label={model.gesture.label} busyLabel="Prise en charge…" size="md" className={actionClass} wrapperClassName="max-sm:w-full"
+          waitingReason={waitingReason} onSource={setGestureViaKey}
+          onChanged={gestureChanged} />
+      ) : null}
+      {/* One next action in ink: the gesture when there is one, else the first review; on « Chiffrage », the estimate's. */}
+      {model.reviews.map((review, index) => (
+        <Link key={review.key} href={review.href} className={cn(buttonVariants({ variant: condensed || model.gesture || index > 0 ? "outline" : "primary", size: "md" }), actionClass)}>
+          <ReviewName name={review.name} />
+        </Link>
+      ))}
+      {links.map((link) => (
+        <ZoneLink key={link.key} link={link} className={actionClass} onReviewBrief={props.onReviewBrief} onOpenDocuments={props.onOpenDocuments}
+          onAddDocuments={props.onAddDocuments} />
+      ))}
+      {dialogMode ? (
+        <Button variant={condensed ? "outline" : "link"} size="md"
+          className={condensed ? undefined : "min-h-11 px-2 text-muted-foreground hover:text-foreground sm:min-h-10"}
+          onClick={() => openOptions("options")} loading={checkingOptions === "options"} disabled={checkingOptions !== null}>
+          <SlidersHorizontalIcon aria-hidden="true" />
+          Options du métré
+        </Button>
+      ) : null}
+    </>
+  );
+  const planReviews = (
+    <>
       {/* A reading of several plans: each plan's review under one disclosure, by name, never as many identical buttons. */}
       {model.planReviews.length > 0 ? (
         <Disclosure label="Revoir un plan" count={model.planReviews.length} className="mt-2">
@@ -509,6 +534,57 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
           </ul>
         </Disclosure>
       ) : null}
+    </>
+  );
+  const frame = {
+    id: AFFAIRE_TAKEOFF_ZONE_ID, "aria-labelledby": "affaire-takeoff-zone-title", tabIndex: -1, "data-slot": "card",
+    className: "scroll-mt-24 rounded-card border border-border bg-surface p-6 outline-none focus-visible:ring-2 focus-visible:ring-primary max-sm:p-4",
+  };
+
+  if (condensed) {
+    // What the reading lacks stays on the line; which piece, and why, is under the fold.
+    const line = [factText,
+      omitted.length > 0 ? plural(omitted.length, "pièce non lue", "pièces non lues") : null,
+      unreadPages.length > 0 ? "CCTP lu en partie" : null];
+    return (
+      <section {...frame}>
+        <div className="flex items-start justify-between gap-4">
+          <div aria-live="polite" className="min-w-0 space-y-2">
+            <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1">{title}{badge}<span className="text-xs text-muted-foreground">{factsLine(line)}</span></div>
+            {/* Under the open fold, the gesture says the reason that holds it, and the plan's reading its own failure. */}
+            {unfolded && (waitingReason || readings.some(({ reason }) => reason && message?.includes(reason))) ? null : messageLine}
+            {dossierChanged}
+            {interrupted}
+          </div>
+          <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={buttonVariants({ variant: "outline" })}>Ouvrir le métré</Link>
+        </div>
+        <Disclosure label="Détails et actions du métré" open={unfolded} onOpenChange={setUnfolded} className="mt-2" contentClassName="space-y-4">
+          {details}
+          <div className="flex flex-wrap items-start gap-2">
+            {actions}
+            {canOperate ? <ConsultationEntry key={projectId} projectId={projectId} /> : null}
+          </div>
+          {planReviews}
+          {props.renderPlans?.({ saidCause: message })}
+        </Disclosure>
+      </section>
+    );
+  }
+
+  return (
+    <section {...frame}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {title}
+        {canOperate && <ConsultationEntry key={projectId} projectId={projectId} />}
+        {badge}
+      </div>
+      <div aria-live="polite" className="mt-4 space-y-4">
+        {waitingReason ? null : messageLine}
+        {factText ? <p className="text-xs text-muted-foreground">{factText}</p> : null}
+        {details}
+      </div>
+      {hasActions ? <div className="mt-4 flex flex-wrap gap-2">{actions}</div> : null}
+      {planReviews}
     </section>
   );
 }

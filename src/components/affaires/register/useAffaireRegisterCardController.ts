@@ -437,8 +437,6 @@ export function useAffaireRegisterCardController({
     pendingTransition,
     transitionComment,
     revalidationForm,
-    // Outcomes are announced by the toast alone; the card still reads this slot.
-    inlineFeedback: null as { message: string } | null,
     form,
     isFormExpanded,
     scopeHelpMessage,

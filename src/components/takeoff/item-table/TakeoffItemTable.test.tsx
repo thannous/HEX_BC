@@ -221,7 +221,7 @@ describe("Ouvrages hors liste du tableau", () => {
     await failTable();
     const warning = await screen.findByText(/La liste des postes a changé/);
     expect(screen.queryByRole("button", measure)).toBeNull();
-    fireEvent.click(within(warning).getByRole("button", { name: "Réessayer" }));
+    fireEvent.click(within(warning.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Réessayer" }));
     expect(await screen.findByRole("button", measure)).toBeVisible();
     expect(client.sendFindDecision).toHaveBeenCalledTimes(1);
   });
@@ -284,14 +284,14 @@ describe("TakeoffItemTable", () => {
     }));
     const view = renderTable();
     const section = await screen.findByRole("combobox", { name: "Section" });
-    expect(within(section).getByRole("option", { name: "Toutes" })).toBeInTheDocument();
+    expect(within(section).getByRole("option", { name: "Toutes les sections" })).toBeInTheDocument();
     expect(within(section).getByRole("option", { name: "Plomberie (1)" })).toBeInTheDocument();
     fireEvent.change(section, { target: { value: "Plomberie" } });
     expect(replace).toHaveBeenLastCalledWith("/dashboard/affaires/project/takeoff?tab=jobs&posteSection=Plomberie", { scroll: false });
     searchParams = new URLSearchParams("posteSection=Plomberie&posteOffset=50&tab=jobs");
     view.rerenderWith({});
     const gap = screen.getByRole("combobox", { name: "Quantité à retenir : écart DPGF" });
-    expect(within(gap).getByRole("option", { name: "Tous" })).toBeInTheDocument();
+    expect(within(gap).getByRole("option", { name: "Tous les écarts" })).toBeInTheDocument();
     expect(within(gap).getByRole("option", { name: "À vérifier (> 1 %)" })).toBeInTheDocument();
     fireEvent.change(gap, { target: { value: "review" } });
     expect(replace).toHaveBeenLastCalledWith("/dashboard/affaires/project/takeoff?tab=jobs&posteSection=Plomberie&posteGap=review", { scroll: false });
@@ -307,7 +307,7 @@ describe("TakeoffItemTable", () => {
     searchParams = new URLSearchParams("posteGap=review");
     client.fetchItemTable.mockResolvedValue(table({ filter: { gap: "review" } }));
     renderTable();
-    expect(await screen.findByText("Aucune quantité à retenir en écart à la DPGF à vérifier dans cette vue.")).toBeInTheDocument();
+    expect(await screen.findByText("Aucun écart avec la DPGF à vérifier ici.")).toBeInTheDocument();
   });
 
   it("offers sections after opening an oversized gap search directly, without exposing the unfiltered rows", async () => {
@@ -359,14 +359,15 @@ describe("TakeoffItemTable", () => {
     expect(lavabo).toHaveTextContent("partiel");
     expect(within(lavabo).getByRole("cell", { name: "1/2" })).toBeInTheDocument();
     expect(row("Receveur de douche")).toHaveTextContent("À mesurer");
-    // Not found is an absence observed (« — »); an item no plan read has nothing in its cells, and no message either.
-    expect(within(row("Baignoire")).getByRole("cell", { name: "—" })).toBeInTheDocument();
+    // Not found is an absence observed (« — »), and nothing is retained for it yet (« — » too); an item no plan read has
+    // nothing in its cells, and no message either.
+    expect(within(row("Baignoire")).getAllByRole("cell", { name: "—" })).toHaveLength(2);
     expect(within(row("Receveur de douche")).queryByRole("cell", { name: "—" })).not.toBeInTheDocument();
     expect(row("Receveur de douche")).not.toHaveTextContent("Rien à décider");
     expect(row("Vanne DN32")).toHaveTextContent("Incertain");
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("toolbar", { name: "Gestes sur la sélection" })).not.toBeInTheDocument();
-    expect(screen.getByText("Un opérateur du métré de l’affaire peut revoir ces postes.")).toBeInTheDocument();
+    expect(screen.getByText("Lecture seule : réservé aux opérateurs du métré.")).toBeInTheDocument();
     // The decisions to take come first, the document order after.
     const order = screen.getAllByRole("row").slice(1).map((line) => within(line).getByRole("rowheader").textContent);
     expect(order[order.length - 1]).toMatch(/^Receveur de douche/);
@@ -529,7 +530,7 @@ describe("TakeoffItemTable", () => {
     tick("Receveur de douche");
     fireEvent.click(screen.getByRole("button", { name: "Écarter la sélection (1)" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("1 poste et 2 lectures écartés sur 2 postes sélectionnés");
+    expect(dialog).toHaveTextContent("1 poste sur 2 et 2 lectures écartés");
     fireEvent.click(within(dialog).getByRole("radio", { name: "Autre" }));
     const confirm = within(dialog).getByRole("button", { name: "Écarter 1 poste" });
     expect(confirm).toBeDisabled();
@@ -964,7 +965,7 @@ describe("TakeoffItemTable", () => {
     expect(cell("Canalisation", "Écart")).toHaveTextContent(/^10 m de plus · \+100 %Examiner l’écart$/);
     expect(within(cell("Canalisation", "Écart")).getByRole("link", { name: "Examiner l’écart de « Canalisation PVC DN 40 »" }).getAttribute("href"))
       .toContain(`poste=${fixtureItemId(10)}`);
-    expect(cell("Canalisation", "Quantité retenue")).toHaveTextContent(/^À décider$/);
+    expect(cell("Canalisation", "Quantité retenue")).toHaveTextContent(/^—$/);
     expect(cell("Robinet", "Mesuré sur plan")).toHaveTextContent(/^À vérifier$/);
     expect(cell("Robinet", "Prévu à la DPGF")).toHaveTextContent(/^4 u$/);
     expect(cell("Robinet", "Écart")).toHaveTextContent(/^—$/);
@@ -1109,7 +1110,7 @@ describe("TakeoffItemTable", () => {
     renderTable();
     // Said once, under the table's title, with the list's revision and the way to it.
     const origin = await screen.findByTestId("poste-origine");
-    expect(origin).toHaveTextContent(/^Cette liste ne vient pas d’une DPGF : aucune quantité prévue à comparer\. Liste des postes · révision \d+ · \d+ postes? · Voir la liste des postes$/);
+    expect(origin).toHaveTextContent(/^Cette liste ne vient pas d’une DPGF : aucune quantité prévue à comparer\. Révision \d+ · \d+ postes? · Voir la liste des postes$/);
     expect(within(origin).getByRole("link", { name: "Voir la liste des postes" }).getAttribute("href")).toMatch(/postes=liste.*#postes-a-mesurer$/);
     expect(screen.getAllByText(/ne vient pas d’une DPGF/)).toHaveLength(1);
     await screen.findByRole("row", { name: /Siphon de sol/ });
@@ -1280,7 +1281,7 @@ describe("TakeoffItemTable", () => {
     await screen.findByRole("row", { name: /Baignoire/ });
     tick("Baignoire");
     fireEvent.click(screen.getByRole("button", { name: "Demander une nouvelle mesure (1)" }));
-    expect(await screen.findByTestId("poste-remeasure-preview")).toHaveTextContent("la sélection reste prête");
+    expect(await screen.findByTestId("poste-remeasure-preview")).toHaveTextContent("Une analyse est en cours : confirmez quand elle sera terminée.");
     expect(screen.getByRole("button", { name: "Confirmer la demande sur mon forfait" })).toBeDisabled();
   });
 
@@ -1313,7 +1314,7 @@ describe("TakeoffItemTable", () => {
   it("says the list is not recorded yet instead of an empty table", async () => {
     client.fetchItemTable.mockResolvedValue(fixtureItemTable({ items: [], listed: false }) satisfies ItemTableResponse);
     renderTable();
-    expect(await screen.findByText(/La liste des postes n’est pas encore enregistrée/)).toBeInTheDocument();
+    expect(await screen.findByText(/Acceptez la liste des postes/)).toBeInTheDocument();
     await act(async () => undefined);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });

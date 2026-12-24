@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle } from "lucide-react";
 
+import { Alert } from "@/components/ui/alert";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { launchDocumentsOf, type PageDocumentSource } from "@/lib/takeoff/page-contributions";
 import { fetchLaunchPageContributions, fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
@@ -130,18 +130,15 @@ function PageRows({ data, pages, jobHref }: Readonly<{ data: TakeoffPageContribu
   );
 }
 
-function Frame({ className, posed, headingLevel = 2, children }: Readonly<{ className?: string; posed?: boolean; headingLevel?: 2 | 3;
-  children: React.ReactNode }>) {
+function Frame({ className, headingLevel = 2, children }: Readonly<{ className?: string; headingLevel?: 2 | 3; children: React.ReactNode }>) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
-    <section aria-label={TITLE} className={cn("flex items-start gap-4 rounded-control border border-warning-border bg-warning-subtle px-4 py-4 text-sm",
-      posed && "rounded-card border-border bg-surface p-6", className)}>
-      <AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-warning" />
-      <div className="min-w-0 flex-1 space-y-2">
-        <Heading className="font-semibold text-foreground">{TITLE}</Heading>
+    <Alert variant="warning" role="region" aria-label={TITLE} className={className}>
+      <div className="space-y-2">
+        <Heading className="font-semibold">{TITLE}</Heading>
         {children}
       </div>
-    </section>
+    </Alert>
   );
 }
 
@@ -151,11 +148,10 @@ function NotCompared({ count }: Readonly<{ count: number }>) {
 
 /**
  * Both reviews (targeted and complete): a banner at the head, one row per page, with a link to the earlier takeoff.
- * `posed` lays it as a posée card among the register's cards: its sign keeps the warning, not its ground. Inside a
- * panel whose title is the h2, `headingLevel={3}`.
+ * Inside a panel whose title is the h2, `headingLevel={3}`.
  */
-export function TakeoffPagesAlreadyInEstimateBanner({ read, items, applied, jobHref, className, posed, headingLevel }: Readonly<{
-  read: Read; items: readonly Item[]; applied: boolean; jobHref: (job: Job) => string; className?: string; posed?: boolean;
+export function TakeoffPagesAlreadyInEstimateBanner({ read, items, applied, jobHref, className, headingLevel }: Readonly<{
+  read: Read; items: readonly Item[]; applied: boolean; jobHref: (job: Job) => string; className?: string;
   headingLevel?: 2 | 3;
 }>) {
   const shown = useMemo(() => pagesToShow(read.data, items, applied), [applied, items, read.data]);
@@ -169,19 +165,19 @@ export function TakeoffPagesAlreadyInEstimateBanner({ read, items, applied, jobH
   if (!read.data || (shown.pages.length === 0 && shown.unidentified === 0)) return null;
   if (shown.pages.length === 0) return <div className={className}><NotCompared count={shown.unidentified} /></div>;
   return (
-    <Frame className={className} posed={posed} headingLevel={headingLevel}>
+    <Frame className={className} headingLevel={headingLevel}>
       <PageRows data={read.data} pages={shown.pages} jobHref={jobHref} />
       <p className="text-foreground-secondary">
         {/* TI-682: never a choice a page may not offer (the DPGF dead end, PR #259): the assistant says which, page by page. */}
         {!applied
-          ? "À l’envoi au tableau de chiffrage, l’écran dit pour chaque page ce qui est possible : remplacer sa mesure précédente, garder les deux avec un motif ou, avec un DPGF, ce qui débloque la page quand ni l’un ni l’autre ne l’est. Une page n’entre qu’une fois au devis sans votre choix."
+          ? "À l’envoi, l’écran dit ce que chaque page permet : remplacer la mesure précédente, garder les deux avec un motif, ou ce qui la débloque. Sans votre choix, une page n’entre qu’une fois au devis."
           : keptBoth.length === shown.pages.length
             ? `Mesures gardées toutes les deux à l’application : ${[...new Set(keptBoth)].join(", ")}.`
             : "Ce métré est déjà appliqué : ces pages sont au devis deux fois. Retirez du devis les lignes en double."}
       </p>
       {shown.zoneOverlap ? (
         <p className="text-foreground-secondary">
-          Un doublon entre zones signalé ici avec une ligne du métré précédent compare deux lectures de la même page : ce n’est pas une autre zone, ne retirez pas la ligne pour le régler.
+          Un doublon avec le métré précédent vient de la même page : ne retirez pas la ligne.
         </p>
       ) : null}
       <NotCompared count={shown.unidentified} />
@@ -212,7 +208,7 @@ export function TakeoffLaunchPagesNotice({ versionId, sources }: Readonly<{
   return (
     <Frame>
       <PageRows data={read.data} pages={read.data.pages} />
-      <p className="text-foreground-secondary">Vous pouvez lancer ce métré ; à l’envoi au tableau de chiffrage, l’écran dira pour chaque page ce qui est possible : remplacer sa mesure précédente, garder les deux, ou ce qui débloque la page.</p>
+      <p className="text-foreground-secondary">Vous pouvez lancer ce métré. À l’envoi, l’écran dira ce que chaque page permet : remplacer la mesure précédente, garder les deux, ou ce qui la débloque.</p>
     </Frame>
   );
 }

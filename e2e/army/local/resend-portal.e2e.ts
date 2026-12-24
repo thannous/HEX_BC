@@ -91,7 +91,7 @@ async function prepare(ui: OfferUi, caseId: string) {
   await supplyCoefficient.press("Tab");
   await ui.browser.keyboard.press("Control+s");
   await expect.poll(async () => totals((await readEstimate(ui.browser, ids.versionId)).version), { timeout: 45000 }).toEqual([2000, 400, 2400]);
-  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
+  await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Enregistré)$/);
   const baseline = await readEstimate(ui.browser, ids.versionId);
   // Full owner API rows contain private costs/roles. Retain only the commercial
   // witness here, including when a later public-portal privacy assertion fails.

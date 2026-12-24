@@ -523,7 +523,7 @@ export function readEstimateV3TotalsRecap(summary: EstimateV3SummaryView): Estim
   return {
     htCents: summary.totalHtCents,
     // A single rate names itself; several share the plain « TVA » of their sum.
-    taxLabel: summary.taxByRate.length === 1 ? `TVA ${formatEstimateV3TaxRate(summary.taxByRate[0].rateBp)} %` : "TVA",
+    taxLabel: summary.reverseCharge ? "TVA en autoliquidation" : summary.taxByRate.length === 1 ? `TVA ${formatEstimateV3TaxRate(summary.taxByRate[0].rateBp)} %` : "TVA",
     taxCents: summary.totalTaxCents,
     ttcCents: summary.payableTtcCents,
   };
@@ -551,7 +551,7 @@ export function buildEstimateV3SummaryView(breakdown: EstimateV3Breakdown | null
  * sauvegarde par `estimate_v3_assert_draft`, D12).
  */
 export function readStoredEstimateV3DraftSummary(
-  version: Pick<EstimateVersionRow, "total_ht_cents" | "total_tax_cents" | "total_ttc_cents" | "gross_ht_cents" | "discount_applied_cents" | "commercial_rounding_cents">,
+  version: Pick<EstimateVersionRow, "total_ht_cents" | "total_tax_cents" | "total_ttc_cents" | "gross_ht_cents" | "discount_applied_cents" | "commercial_rounding_cents" | "contractor_role">,
   items: ReadonlyArray<Pick<EstimateItem, "item_type" | "pricing_status" | "tax_rate_bp" | "line_total_ht_cents" | "line_tax_cents">>
 ): EstimateV3SummaryView {
   const byRate = new Map<number, { baseCents: number; taxCents: number }>();
@@ -563,6 +563,7 @@ export function readStoredEstimateV3DraftSummary(
     byRate.set(item.tax_rate_bp, entry);
   }
   return {
+    ...(version.contractor_role === "subcontractor" ? { reverseCharge: true } : {}),
     totalHtCents: version.total_ht_cents ?? 0,
     totalTaxCents: version.total_tax_cents ?? 0,
     payableTtcCents: version.total_ttc_cents ?? 0,

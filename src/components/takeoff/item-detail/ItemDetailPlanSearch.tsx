@@ -8,6 +8,7 @@ import { Search } from "lucide-react";
 import { PlanSearchPanel, readShare } from "@/components/takeoff/review/plan-search/PlanSearchPanel";
 import { planSearchStore, type PlanSearchSource } from "@/components/takeoff/review/plan-search/plan-search-index";
 import { usePlanSearchShortcut } from "@/components/takeoff/review/plan-search/plan-search-shortcut";
+import { PLAN_SEARCH_HELP } from "@/components/takeoff/review/plan-search/plan-search-help";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { WORKSPACE_PANE_ATTRIBUTE } from "@/components/workspace";
@@ -267,7 +268,7 @@ function ItemDetailPlanSearchField({ inputRef, query, count, reading, open, onOp
             step(event.shiftKey ? -1 : 1);
           }} />
         {/* Its help beside it, read whether the card is open or not (the card's own says it again, shown). */}
-        <span id={help} className="sr-only">Ctrl+F ou ⌘+F. Majuscules, accents et espaces ignorés. Entrée : résultat suivant.</span>
+        <span id={help} className="sr-only">{PLAN_SEARCH_HELP}</span>
         {reading && !open ? <span role="status" className={styles.planSearchCount}>{reading}</span>
           : count !== undefined ? <span className={styles.planSearchCount}>{COUNT_FORMAT.format(count)}<span className="sr-only">{count > 1 ? " résultats" : " résultat"}</span></span> : null}
       </div>

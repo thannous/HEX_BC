@@ -224,6 +224,17 @@ describe("the affaire's overview, from the plan to the price", () => {
     expect(within(steps()[5]).getByRole("link", { name: /Devis V1/ })).toBeVisible();
   });
 
+  it("shows no margin on a sent version whose purchase prices are missing either", () => {
+    const sent = overviewProps({ lineCount: 5, totalHtCents: 181191, marginPercent: 0,
+      finishLineSummary: { versionId: "version-1", readyToOrder: { status: "unavailable" }, readyToSend: {
+        status: "warning", blockingFlags: [], warningFlags: [{ key: "missing_price", category: "estimate_quality", count: 2 }],
+      } } as never });
+    render(<AffaireOverview {...sent} currentVersion={{ ...sent.currentVersion!, status: "sent" }} />);
+    const total = within(screen.getByRole("region", { name: "Total HT" }));
+    expect(total.getByText("Total HT · V1 envoyé")).toBeVisible();
+    expect(total.getByText("2 prix d’achat manquants · Marge —")).toBeVisible();
+  });
+
   it("opens the estimate from the current chiffrage step, and splits the total where the margin is shown", () => {
     // Lines the structure cannot carry yet keep the study on the estimate.
     render(<AffaireOverview {...overviewProps({

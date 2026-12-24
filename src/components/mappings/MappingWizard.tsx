@@ -10,22 +10,21 @@ import {
   DataPreview,
   type DuplicatesSummary,
   type MappingPreviewRow,
-  type MappingValidation,
 } from "@/components/mappings/DataPreview";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useUiMode } from "@/hooks/useUiMode";
+import { StickyActionBar } from "@/components/ui/sticky-action-bar";
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { MAPPING_TARGET_FIELD_OPTIONS, filterMappingToSourceColumns } from "@/lib/mappings/target-fields";
 import type {
-  MappingAutoValidation,
   MappingSuggestionConfidence,
   MappingTemplateExactMatch,
 } from "@/lib/mappings/server";
+import { pluralCount } from "@/lib/text/plural";
 import { asRecord } from "@/lib/value-guards";
 
 type ImportListItem = {
@@ -143,12 +142,11 @@ type MappingSuggestionsResponse = {
   sample_values: Record<string, string[]>;
   confidence_by_source: Record<string, MappingSuggestionConfidence>;
   template_exact_match: MappingTemplateExactMatch | null;
-  auto_validation: MappingAutoValidation;
 };
 
 /**
  * Read-only: `suggestions` and `preview` are RPC-style reads on POST /api/mappings (nothing is
- * written until "Enregistrer le mapping"). They stay POST because the preview carries the mapping.
+ * written until "Enregistrer les colonnes"). They stay POST because the preview carries the mapping.
  */
 function fetchMappingSuggestions(importId: string) {
   return fetchApi<MappingSuggestionsResponse>("/api/mappings", {
@@ -164,7 +162,6 @@ function fetchMappingSuggestions(importId: string) {
 }
 
 export function MappingWizard({ initialImportId = null }: { initialImportId?: string | null }) {
-  const { isSimplified } = useUiMode();
   const searchParams = useSearchParams();
   const importIdFromSearchParams = useMemo(
     () => resolveImportIdQueryValue(searchParams.get("import_id")),
@@ -180,7 +177,6 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
   const [sourceColumns, setSourceColumns] = useState<string[]>([]);
   const [previewRows, setPreviewRows] = useState<MappingPreviewRow[]>([]);
   const [previewLimit, setPreviewLimit] = useState(20);
-  const [validation, setValidation] = useState<MappingValidation | null>(null);
   const [duplicates, setDuplicates] = useState<DuplicatesSummary | null>(null);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [templateName, setTemplateName] = useState("");
@@ -200,8 +196,6 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
   >({});
   const [templateExactMatch, setTemplateExactMatch] =
     useState<MappingTemplateExactMatch | null>(null);
-  const [autoValidation, setAutoValidation] =
-    useState<MappingAutoValidation | null>(null);
   // The preview waits for the suggestions of the selected import: previewing the empty
   // mapping first only doubled the read requests on load.
   const [suggestionsImportId, setSuggestionsImportId] = useState<string | null>(null);
@@ -266,7 +260,6 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
     setSampleValues(data.sample_values ?? {});
     setConfidenceBySource(data.confidence_by_source ?? {});
     setTemplateExactMatch(data.template_exact_match ?? null);
-    setAutoValidation(data.auto_validation ?? null);
     setTemplates((previousTemplates) => {
       if (!data.templates || data.templates.length === 0) return previousTemplates;
       return data.templates;
@@ -296,7 +289,6 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
       try {
         const data = await fetchApi<{
           source_columns: string[];
-          validation: MappingValidation;
           rows: MappingPreviewRow[];
           duplicates: DuplicatesSummary;
         }>("/api/mappings", {
@@ -315,12 +307,11 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
         if (requestId !== previewRequestIdRef.current) return;
 
         setSourceColumns(data.source_columns ?? []);
-        setValidation(data.validation ?? null);
         setPreviewRows(data.rows ?? []);
         setDuplicates(data.duplicates ?? null);
       } catch (previewError) {
         if (requestId !== previewRequestIdRef.current) return;
-        setError(userErrorMessage(previewError, "Impossible de charger l'aperçu de mapping."));
+        setError(userErrorMessage(previewError, "Impossible de charger l’aperçu des lignes."));
       } finally {
         if (requestId !== previewRequestIdRef.current) return;
         setIsPreviewLoading(false);
@@ -340,14 +331,12 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
     setSuccess(null);
     setMapping({});
     setPreviewRows([]);
-    setValidation(null);
     setDuplicates(null);
     setAutoMappedCount(0);
     setAutoMappedColumns([]);
     setSampleValues({});
     setConfidenceBySource({});
     setTemplateExactMatch(null);
-    setAutoValidation(null);
     setSuggestionsImportId(null);
 
     let cancelled = false;
@@ -357,7 +346,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
         if (!cancelled) applySuggestions(data);
       } catch (loadError) {
         if (cancelled) return;
-        setError(userErrorMessage(loadError, "Impossible de charger les suggestions de mapping."));
+        setError(userErrorMessage(loadError, "Impossible de charger les colonnes proposées."));
       } finally {
         if (!cancelled) setSuggestionsImportId(selectedImportId);
       }
@@ -378,7 +367,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
     setMapping((current) => filterMappingToSourceColumns(current, sourceColumns));
   }, [sourceColumns]);
 
-  // M-10: Single "Enregistrer le mapping" action
+  // M-10: Single "Enregistrer les colonnes" action
   async function handleCreateMapping() {
     if (!selectedImportId) return;
 
@@ -403,11 +392,11 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
         }),
       });
 
-      setSuccess("Mapping enregistré avec succès. Vous pouvez passer à la liaison catalogue.");
+      setSuccess("Colonnes enregistrées.");
       await loadBaseData();
       await refreshPreview(selectedImportId, visibleMapping, previewLimit);
     } catch (createError) {
-      setError(userErrorMessage(createError, "Impossible de créer le mapping.", OUTCOME_UNKNOWN_MESSAGE));
+      setError(userErrorMessage(createError, "Impossible d’enregistrer les colonnes.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsSubmitting(false);
     }
@@ -428,25 +417,26 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
 
   return (
     <div className="space-y-6">
-      {/* M-15: Auto-mapping notification — compact and collapsible */}
-      {autoMappedCount > 0 ? (
-        <Alert variant="success">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-medium">
-              {autoMappedCount > 1
-                ? `${autoMappedCount} colonnes pré-mappées automatiquement`
-                : "1 colonne pré-mappée automatiquement"}
-            </p>
+      {/* One notice: the template applied, else the columns associated by themselves (M-15, UX2-010). */}
+      {templateExactMatch || autoMappedCount > 0 ? (
+        <Alert
+          variant="success"
+          action={autoMappedCount > 0 ? (
             <Button
-              variant="link"
-              size="xs"
-              className="text-success"
+              variant="outline"
+              size="sm"
               aria-expanded={showAutoMapDetails}
               onClick={() => setShowAutoMapDetails((prev) => !prev)}
             >
               {showAutoMapDetails ? "Masquer le détail" : "Voir le détail"}
             </Button>
-          </div>
+          ) : undefined}
+        >
+          <p className="font-medium">
+            {templateExactMatch
+              ? `Colonnes associées avec le modèle « ${templateExactMatch.name} »${templateExactMatch.supplier_name ? ` (${templateExactMatch.supplier_name})` : ""}`
+              : pluralCount(autoMappedCount, "colonne associée automatiquement", "colonnes associées automatiquement")}
+          </p>
           {showAutoMapDetails ? (
             <ul className="mt-2 grid gap-x-6 gap-y-1 text-xs text-foreground-secondary sm:grid-cols-2 lg:grid-cols-3">
               {autoMappedColumns.map(({ source, target }) => {
@@ -462,31 +452,6 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
               })}
             </ul>
           ) : null}
-        </Alert>
-      ) : null}
-
-      {/* UX2-010: Template exact match banner */}
-      {templateExactMatch ? (
-        <Alert variant="success">
-          <p className="font-medium">
-            Mapping appliqué depuis le modèle « {templateExactMatch.name} »
-            {templateExactMatch.supplier_name ? (
-              <span className="ml-1 font-normal text-foreground-secondary">
-                ({templateExactMatch.supplier_name})
-              </span>
-            ) : null}
-          </p>
-        </Alert>
-      ) : null}
-
-      {/* UX2-010: Auto-validated state (simplified mode) */}
-      {isSimplified && autoValidation?.can_auto_validate ? (
-        <Alert variant="info">
-          <AlertTitle>Mapping validé automatiquement</AlertTitle>
-          <AlertDescription className="text-xs">
-            Tous les champs requis sont mappés avec une confiance élevée. Vérifiez le mapping puis
-            cliquez sur « Enregistrer le mapping ».
-          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -506,7 +471,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
                 ) : (
                   imports.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.filename} — {item.row_count} lignes
+                      {item.filename} — {pluralCount(item.row_count, "ligne")}
                     </option>
                   ))
                 )}
@@ -514,14 +479,14 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
             </div>
 
             <div className="flex min-w-0 flex-col gap-2">
-              <FieldLabel htmlFor="mapping-template-id">Modèle de mapping (optionnel)</FieldLabel>
+              <FieldLabel htmlFor="mapping-template-id">Modèle (facultatif)</FieldLabel>
               <NativeSelect
                 id="mapping-template-id"
                 value={selectedTemplateId}
                 onChange={(event) => applyTemplate(event.target.value)}
                 disabled={isLoading || templates.length === 0}
               >
-                <option value="">Aucun modèle — mapping manuel</option>
+                <option value="">Aucun modèle</option>
                 {templates.map((template) => (
                   <option key={template.id} value={template.id}>
                     {template.name}
@@ -535,14 +500,13 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
 
           {/* M-14: Hide template save fields when checkbox unchecked */}
           <div>
-            <label className="inline-flex min-h-9 items-center gap-2 text-sm text-foreground-secondary">
+            <label className="inline-flex min-h-9 items-center gap-2 text-sm text-foreground-secondary pointer-coarse:min-h-11">
               <input
                 type="checkbox"
-                className="size-4 accent-primary"
                 checked={saveAsTemplate}
                 onChange={(event) => setSaveAsTemplate(event.target.checked)}
               />
-              Enregistrer aussi comme modèle de mapping
+              Enregistrer aussi comme modèle
             </label>
 
             {saveAsTemplate ? (
@@ -557,7 +521,7 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
                   />
                 </div>
                 <div className="flex min-w-0 flex-col gap-2">
-                  <FieldLabel htmlFor="mapping-template-supplier">Fournisseur (optionnel)</FieldLabel>
+                  <FieldLabel htmlFor="mapping-template-supplier">Fournisseur (facultatif)</FieldLabel>
                   <Input
                     id="mapping-template-supplier"
                     placeholder="Ex. Cedeo"
@@ -571,19 +535,19 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
 
           {error ? <Alert variant="danger">{error}</Alert> : null}
           {success ? (
-            <Alert variant="success">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <span>{success}</span>
-                {selectedImportId ? (
-                  <Link
-                    href={`/dashboard/catalogue?import_id=${selectedImportId}`}
-                    className={buttonVariants({ variant: "primary", size: "md" })}
-                  >
-                    Lier au catalogue
-                    <ArrowRightIcon aria-hidden="true" />
-                  </Link>
-                ) : null}
-              </div>
+            <Alert
+              variant="success"
+              action={selectedImportId ? (
+                <Link
+                  href={`/dashboard/catalogue?import_id=${selectedImportId}`}
+                  className={buttonVariants({ variant: "primary" })}
+                >
+                  Lier au catalogue
+                  <ArrowRightIcon aria-hidden="true" />
+                </Link>
+              ) : undefined}
+            >
+              {success}
             </Alert>
           ) : null}
         </CardContent>
@@ -601,40 +565,33 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
 
       <DataPreview
         rows={previewRows}
-        validation={validation}
         duplicates={duplicates}
         isLoading={isPreviewLoading}
         previewLimit={previewLimit}
         onPreviewLimitChange={setPreviewLimit}
       />
 
-      {/* Action bar, kept in view at the bottom of the content column */}
-      <div data-page-bottom-band="" className="sticky bottom-(--shell-bottom-offset) z-20 -mx-4 mt-(--assistant-band-room,0px) border-t border-border bg-surface/90 px-4 py-4 shadow-sm backdrop-blur-sm sm:-mx-6 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <Link
-            href="/dashboard/imports"
-            className={buttonVariants({ variant: "outline", size: "lg" })}
-          >
-            <ArrowLeftIcon aria-hidden="true" />
-            Retour à l’import
-          </Link>
-
-          <Button
-            size="lg"
-            onClick={() => void handleCreateMapping()}
-            disabled={!selectedImportId || !isMappingValid}
-            loading={isSubmitting}
-            aria-describedby={!isMappingValid ? "mapping-save-hint" : undefined}
-          >
-            Enregistrer le mapping
-          </Button>
-        </div>
-        {!isMappingValid ? (
-          <p id="mapping-save-hint" className="mt-2 text-xs text-muted-foreground">
-            Mappez la Désignation et résolvez les conflits avant d’enregistrer.
-          </p>
-        ) : null}
-      </div>
+      <StickyActionBar
+        label="Enregistrement des colonnes"
+        status={isMappingValid ? null : (
+          <span id="mapping-save-hint">Associez la Désignation et corrigez les doublons pour enregistrer.</span>
+        )}
+      >
+        <Link href="/dashboard/imports" className={buttonVariants({ variant: "outline" })}>
+          <ArrowLeftIcon aria-hidden="true" />
+          Retour à l’import
+        </Link>
+        {/* Once saved, the ink goes to the next step. */}
+        <Button
+          variant={success ? "outline" : "primary"}
+          onClick={() => void handleCreateMapping()}
+          disabled={!selectedImportId || !isMappingValid}
+          loading={isSubmitting}
+          aria-describedby={!isMappingValid ? "mapping-save-hint" : undefined}
+        >
+          Enregistrer les colonnes
+        </Button>
+      </StickyActionBar>
     </div>
   );
 }

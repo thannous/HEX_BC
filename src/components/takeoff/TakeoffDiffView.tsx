@@ -18,6 +18,7 @@ import { StateSign } from "@/components/ui/state-sign";
 
 import "./review/takeoff-review-register.css";
 import "./review/takeoff-review-expert.css";
+import { plural } from "@/lib/text/plural";
 
 type TakeoffDiffViewProps = {
   compare: TakeoffJobCompareResponse;
@@ -409,7 +410,7 @@ export default function TakeoffDiffView({
                 Tout sélectionner (visible)
               </label>
               <span className="typo-data text-muted-foreground">
-                Sélection : {selectedIdsArray.length} ligne(s)
+                {plural(selectedIdsArray.length, "ligne sélectionnée", "lignes sélectionnées")}
               </span>
               <Button
                 variant="outline"

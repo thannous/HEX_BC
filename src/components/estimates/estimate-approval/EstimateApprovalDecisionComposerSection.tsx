@@ -40,8 +40,6 @@ export function EstimateApprovalDecisionComposerSection({
   onCancelRequestChanges,
 }: Readonly<{
   activeCycle: EstimateApprovalSummary["activeCycle"];
-  /** The name of the affaire. The page already shows it, so this section does not. */
-  projectLabel?: string;
   draftScopeType: EstimateReviewCommentScope;
   draftScopeId: string | null;
   scopeOptions: ReturnType<

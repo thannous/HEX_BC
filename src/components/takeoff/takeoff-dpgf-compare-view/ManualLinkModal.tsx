@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ChoiceChips } from "@/components/ui/chips";
 import {
   Dialog,
   DialogBody,
@@ -71,14 +72,6 @@ export function ManualLinkModal({
   const conflict = draft !== null &&
     (!sameIds(draft.start, linked) || [...selectedIds].some((id) => !available.has(id)));
 
-  const modeClass = (active: boolean) =>
-    cn(
-      "flex-1 rounded-control px-4 py-2 text-xs font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-ring",
-      active
-        ? "bg-surface text-foreground shadow-sm"
-        : "text-muted-foreground hover:text-foreground-secondary"
-    );
-
   return (
     <Dialog
       closeOnOutsidePress={false}
@@ -102,24 +95,9 @@ export function ManualLinkModal({
             </p>
           </div>
 
-          <div className="flex gap-1 rounded-card bg-muted p-1">
-            <button
-              type="button"
-              aria-pressed={mode === "takeoff_items"}
-              className={modeClass(mode === "takeoff_items")}
-              onClick={() => setMode("takeoff_items")}
-            >
-              Éléments de métré
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === "hypothesis"}
-              className={modeClass(mode === "hypothesis")}
-              onClick={() => setMode("hypothesis")}
-            >
-              Hypothèse manuelle
-            </button>
-          </div>
+          <ChoiceChips variant="filter" label="Origine de la quantité" value={mode}
+            onValueChange={(value) => setMode(value === "hypothesis" ? "hypothesis" : "takeoff_items")}
+            options={[{ value: "takeoff_items", label: "Éléments de métré" }, { value: "hypothesis", label: "Hypothèse manuelle" }]} />
 
           {mode === "takeoff_items" ? (
             <div
@@ -203,9 +181,7 @@ export function ManualLinkModal({
           ) : (
             <div className="space-y-4">
               <p id="manual-link-hypothesis-hint" className="text-sm text-muted-foreground">
-                Décrivez votre hypothèse de quantité ou de périmètre pour cette ligne. Elle sera
-                enregistrée comme décision « corriger manuellement » et apparaîtra dans le panneau
-                de preuves sous forme d’hypothèse après rafraîchissement.
+                Expliquez votre hypothèse de quantité ou de périmètre. Elle est gardée avec les preuves de la ligne.
               </p>
               <Textarea
                 aria-label="Hypothèse manuelle"

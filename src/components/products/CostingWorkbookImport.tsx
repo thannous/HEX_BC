@@ -12,7 +12,6 @@ import { Alert } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   COSTING_WORKBOOK_COLUMN_LABELS,
@@ -104,19 +103,14 @@ export type CostingWorkbookImportProps = {
   /** An import of either kind was confirmed: the list of imports has a new entry. */
   onImportRecorded?: () => void;
   /**
-   * The list of recent imports: short and above the file picker until a file is read (`first`), whole and under the
-   * page after (`last`).
+   * The list of recent imports, under the page: short until a file is read (`first`), whole after (`last`).
    */
   recentImports?: (placement: "first" | "last") => ReactNode;
-  /**
-   * The recent imports are being read. Drawn above the tabs and the file picker, the list arriving would push them
-   * down under the office's click: they wait for it (#738).
-   */
-  recentImportsPending?: boolean;
 };
 
 const ENDPOINT = "/api/catalogue/workbook-import";
 const FILE_INPUT_ID = "costing-workbook-file";
+const FILE_HINT_ID = "costing-workbook-file-hint";
 const SHEET_SELECT_ID = "costing-workbook-sheet";
 const CORRECTIONS_INPUT_ID = "costing-workbook-corrections-file";
 
@@ -177,7 +171,6 @@ export function CostingWorkbookImport({
   onImported,
   onImportRecorded,
   recentImports,
-  recentImportsPending = false,
   visible = true,
   fileTicket,
 }: Readonly<CostingWorkbookImportProps>) {
@@ -897,29 +890,35 @@ export function CostingWorkbookImport({
   const fileWait = usePreviewWait(updating);
   const aiWait = usePreviewWait(updating);
 
+  // One box for all there is to say, in the tone of its most serious line; an error keeps its own.
+  const messages: Array<{ text: string; tone: "warning" | "success" | "info" }> = [];
+  if (unreadColumns?.expected) messages.push({ text: unreadColumns.message, tone: "warning" });
+  for (const { text, failed } of unfinishedValidations) messages.push({ text, tone: failed ? "warning" : "success" });
+  if (articleResult && validationFeedback) {
+    messages.push({ text: validationFeedback.text, tone: validationFeedback.failed ? "warning" : "success" });
+  }
+  if (articleResult) messages.push({
+    text: articleResult.new_articles === 0
+      ? "Import terminé : aucun brouillon créé, rien de nouveau."
+      : `Import terminé : ${formatCount(articleResult.new_articles)} ${plural(articleResult.new_articles, "brouillon créé", "brouillons créés")}.`,
+    tone: "success",
+  });
+  if (notice) messages.push({ text: notice, tone: "info" });
+  const messageTone = (["warning", "success", "info"] as const).find((tone) => messages.some((message) => message.tone === tone));
+
   return (
     <WorkbookAssistantProvider value={assistant}>
     <section aria-labelledby="costing-workbook-title" className="w-full min-w-0">
       <PageHeader
         title={<span id="costing-workbook-title">Importer des articles depuis Excel</span>}
         // Said only to whom may import: the others read the alert below, not an invitation.
-        description={canImport ? `Choisissez votre classeur d’articles (.xlsx ou .xlsm, ${formatCount(COSTING_WORKBOOK_MAX_FILE_BYTES / (1024 * 1024))} Mo au plus). `
-          + "L’import crée des articles en brouillon ; les articles déjà au catalogue ne sont pas modifiés. "
-          + "Les références fournisseur se reprennent ensuite, dans le second onglet." : undefined}
+        description={canImport ? "L’import crée des brouillons, sans toucher aux articles du catalogue." : undefined}
         breadcrumbs={[
           { label: "Produits", href: phase === "importing" ? undefined : catalogueHref },
           { label: "Import du classeur" },
         ]}
       />
-      {/* Before any file, the imports already made come first: the office may come back to one of them. */}
-      {!baseRows && recentImports ? <div className="mb-6">{recentImports("first")}</div> : null}
-      {canImport && !baseRows && recentImportsPending ? (
-        <div role="status" className="space-y-4">
-          <span className="sr-only">Chargement des imports récents…</span>
-          <Skeleton aria-hidden="true" className="h-9 w-80 max-w-full" />
-          <Skeleton aria-hidden="true" className="h-24 w-full" />
-        </div>
-      ) : canImport ? (
+      {canImport ? (
       <>
       <input
         ref={fileInputRef}
@@ -949,26 +948,32 @@ export function CostingWorkbookImport({
         className="min-w-0 gap-4"
       >
         {/* Pinned from a laptop's width: the tabs, the file read, the main action and one line of status. */}
-        <div className="space-y-2 border-b border-border bg-background pb-2 lg:sticky lg:top-(--shell-top-offset) lg:z-10 lg:pt-2">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <TabsList aria-label="Type d’import" variant="line" className="h-auto! max-w-full flex-wrap justify-start p-0">
-              <TabsTrigger value="articles" disabled={locked && supplierMode} aria-describedby={waitingFor} className="min-h-9 px-4">
+        <div className="space-y-2 bg-background pb-2 lg:sticky lg:top-(--shell-top-offset) lg:z-10 lg:pt-2">
+          <div className="flex flex-wrap-reverse items-start justify-between gap-x-4 gap-y-2 border-b border-border-subtle">
+            <TabsList aria-label="Type d’import" variant="line">
+              <TabsTrigger value="articles" disabled={locked && supplierMode} aria-describedby={waitingFor}>
                 Articles en brouillon
               </TabsTrigger>
-              <TabsTrigger value="supplier-references" disabled={locked && !supplierMode} aria-describedby={waitingFor} className="min-h-9 px-4">
+              <TabsTrigger value="supplier-references" disabled={locked && !supplierMode} aria-describedby={waitingFor}>
                 Références fournisseur
               </TabsTrigger>
             </TabsList>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2 pb-2">
               {rows ? null : (
+                <>
+                <span id={FILE_HINT_ID} className="text-xs text-muted-foreground">
+                  {`.xlsx ou .xlsm, ${formatCount(COSTING_WORKBOOK_MAX_FILE_BYTES / (1024 * 1024))} Mo max.`}
+                </span>
                 <Button
-                  variant="outline"
+                  variant={baseRows ? "outline" : "primary"}
+                  aria-describedby={FILE_HINT_ID}
                   disabled={locked || editorDirty}
                   leftIcon={<FileSpreadsheetIcon aria-hidden="true" />}
                   onClick={pickFile}
                 >
                   Choisir un fichier Excel
                 </Button>
+                </>
               )}
               {articleResult ? (
                 <Link className={buttonVariants()} href={draftsHref}>
@@ -1047,7 +1052,6 @@ export function CostingWorkbookImport({
                 disabled={locked}
                 aria-describedby={fileWait.describedBy}
                 leftIcon={<RefreshCwIcon aria-hidden="true" />}
-                title="Comparer à nouveau ce classeur au catalogue, sans le choisir à nouveau"
                 onClick={refresh}
               >
                 Actualiser l’aperçu
@@ -1102,19 +1106,9 @@ export function CostingWorkbookImport({
 
           <div aria-live="polite" className="space-y-4 empty:hidden">
             {error ? <Alert variant="danger">{error}</Alert> : null}
-            {unreadColumns?.expected ? <Alert variant="warning">{unreadColumns.message}</Alert> : null}
-            {unfinishedValidations.map((entry) => (
-              <Alert key={entry.text} variant={entry.failed ? "warning" : "success"}>{entry.text}</Alert>
-            ))}
-            {notice ? <Alert variant="info">{notice}</Alert> : null}
-            {articleResult && validationFeedback ? (
-              <Alert variant={validationFeedback.failed ? "warning" : "success"}>{validationFeedback.text}</Alert>
-            ) : null}
-            {articleResult ? (
-              <Alert variant="success">
-                {articleResult.new_articles === 0
-                  ? "Import terminé : aucun brouillon créé, rien de nouveau."
-                  : `Import terminé : ${formatCount(articleResult.new_articles)} ${plural(articleResult.new_articles, "brouillon créé", "brouillons créés")}.`}
+            {messages.length > 0 ? (
+              <Alert variant={messageTone}>
+                <div className="space-y-1">{messages.map(({ text }) => <p key={text}>{text}</p>)}</div>
               </Alert>
             ) : null}
           </div>
@@ -1122,16 +1116,11 @@ export function CostingWorkbookImport({
           <SkippedCorrections entries={skippedCorrections} />
           <RejectedWorkbookEdits entries={rejectedWorkbookEdits} exportable />
 
-          {articleResult ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <p className="text-sm text-foreground-secondary">
-                Les brouillons à valider sont disponibles dans le catalogue et dans les imports récents.
-              </p>
-              {articleResult.supplier_references_not_imported > 0 ? (
-                <Button variant="outline" size="sm" disabled={locked} aria-describedby={waitingFor} onClick={() => changeMode("supplier-references")}>
-                  Reprendre leurs références fournisseur
-                </Button>
-              ) : null}
+          {articleResult && articleResult.supplier_references_not_imported > 0 ? (
+            <div>
+              <Button variant="outline" size="sm" disabled={locked} aria-describedby={waitingFor} onClick={() => changeMode("supplier-references")}>
+                Reprendre leurs références fournisseur
+              </Button>
             </div>
           ) : null}
         </div>
@@ -1148,11 +1137,7 @@ export function CostingWorkbookImport({
           <WorkbookEditorProvider value={{
             rows, originalRows: originalRows ?? undefined, busy: isBusy, waiting: previewQueue.pending, applyEdits, revision, isCurrentRevision, setEditorDirty,
           }}>
-            {columnsToMap ? (
-              <div className="rounded-control border border-border bg-surface p-4 sm:p-6">
-                <ColumnsPanel inspection={columnsToMap} />
-              </div>
-            ) : null}
+            {columnsToMap ? <ColumnsPanel inspection={columnsToMap} /> : null}
             <TabsContent value="articles">
               {articlePreview ? (
                 <ArticlePreview
@@ -1252,10 +1237,10 @@ export function CostingWorkbookImport({
           <AlertDialogTitle>{replacement?.sheetChange ? "Changer d’onglet ?" : "Changer de classeur ?"}</AlertDialogTitle>
           <AlertDialogDescription>
             {replacement?.replay
-              ? "Des corrections sont en cours. Vous pouvez les reprendre si l’article, la colonne et la valeur d’origine correspondent dans le nouveau classeur."
+              ? "Reprendre les corrections dont l’article, la colonne et la valeur d’origine se retrouvent dans le nouveau classeur ?"
               : replacement?.sheetChange
-                ? "Les corrections et les exclusions de lignes de cet onglet seront effacées. Les familles choisies et les références écartées seront réinitialisées."
-                : "Le changement de classeur effacera les exclusions de lignes de cet aperçu. Les familles choisies, les lignes réintégrées et les références écartées seront réinitialisées."}
+                ? "Corrections et exclusions de lignes de cet onglet seront effacées, comme les familles choisies et les références écartées."
+                : "Lignes écartées ou réintégrées, familles choisies et références écartées seront perdues."}
             {replacement?.replay && ownExclusions > 0 ? " Les exclusions de lignes seront effacées." : null}
           </AlertDialogDescription>
           <RejectedWorkbookEdits entries={replacement?.replay?.skipped ?? []} />
@@ -1275,8 +1260,8 @@ export function CostingWorkbookImport({
         </AlertDialogContent>
       </AlertDialog>
     </section>
-    {/* Out of the import's region once a file is read, as a page of its own below it. */}
-    {baseRows && recentImports ? <div className="mt-6">{recentImports("last")}</div> : null}
+    {/* Out of the import's region, as a page of its own below it: short until a file is read, then whole. */}
+    {recentImports ? <div className={baseRows ? "mt-6" : undefined}>{recentImports(baseRows ? "last" : "first")}</div> : null}
     </WorkbookAssistantProvider>
   );
 }

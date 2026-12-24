@@ -282,8 +282,8 @@ export function TakeoffCalibrationReferencePicker({ workspace, previewOnly, onIn
       {!previewOnly && !multiplePages && <Disclosure label="Aide au pointage"
         className="px-2 text-xs data-open:basis-full" contentClassName="py-1">
         <p className="px-2 py-1 text-muted-foreground">
-          Cliquez pour pointer, glissez pour déplacer la vue. Au clavier, utilisez les flèches puis Entrée. Pour zoomer, pincez le trackpad ou utilisez Ctrl/⌘ et la molette.
-          Sélectionnez un point pour le déplacer avec les flèches ou le faire glisser. Suppr retire le point.
+          Cliquez pour pointer, glissez pour déplacer la vue. Zoom : pincez, ou Ctrl/⌘ et molette. Clavier : flèches puis Entrée.
+          Point sélectionné : flèches ou glissé pour le déplacer, Suppr pour le retirer.
         </p>
       </Disclosure>}
     </div>

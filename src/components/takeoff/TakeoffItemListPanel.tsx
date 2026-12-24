@@ -369,9 +369,10 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
         )}
         {projection && (
           <p className="typo-data m-0 border-t border-border-subtle py-2 text-muted-foreground">
-            {projection.counts.source} lignes sources · {projection.counts.useful} postes ·{" "}
-            {projection.counts.ambiguous} ambiguës · {projection.counts.missing} sans correspondance ·{" "}
-            {projection.counts.omitted} hors liste
+            {plural(projection.counts.useful, "poste tiré", "postes tirés")} de {plural(projection.counts.source, "ligne")}
+            {projection.counts.ambiguous > 0 && ` · ${plural(projection.counts.ambiguous, "ambiguë")}`}
+            {projection.counts.missing > 0 && ` · ${projection.counts.missing} sans correspondance`}
+            {projection.counts.omitted > 0 && ` · ${projection.counts.omitted} hors liste`}
             {projection.counts.orphaned > 0 && ` · ${projection.counts.orphaned} sans ligne source`}
           </p>
         )}

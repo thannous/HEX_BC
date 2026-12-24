@@ -21,12 +21,12 @@ export default async function AdminConsultationMessagePage() {
       <PageHeader
         breadcrumbs={[
           { label: "Administration", href: "/dashboard/admin" },
-          { label: "Message fournisseur" },
+          { label: "Message de consultation" },
         ]}
-        title="Message fournisseur"
-        description="Le modèle du message de consultation pour les membres qui n’ont pas le leur. Chacun peut le remplacer dans son profil."
+        title="Message de consultation"
+        description="Utilisé par les membres sans modèle personnel."
       />
-      <div data-slot="card" className="flex max-w-4xl flex-col gap-6 rounded-card border border-border bg-surface p-card">
+      <div data-slot="card" className="flex max-w-6xl flex-col gap-6 rounded-card border border-border bg-surface p-card">
         <CompanyConsultationTemplateSettings />
       </div>
     </div>

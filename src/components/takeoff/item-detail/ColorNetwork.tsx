@@ -75,7 +75,7 @@ const isArmed = (state: State) => state.kind === "picking" || (state.kind === "r
 type Kept = { page: number; pageId: string; rows: UserCorrespondenceRow[] };
 
 export const COLOR_NETWORK_SENTENCES = {
-  how: "Sur une page sans légende lisible ni étiquettes sur les conduites, dites quelle couleur dessine le réseau : la lecture mesure ses traits.",
+  how: "Sans légende ni étiquettes lisibles, indiquez la couleur du réseau : la lecture mesure ses traits.",
   pick: "Touchez un trait de la couleur du réseau sur le plan.",
   noPage: "Cette page n’a pas de lecture vectorielle : tracez la longueur à la main.",
   failed: "La lecture de la page n’a pas abouti. Réessayez.",

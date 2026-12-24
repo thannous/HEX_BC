@@ -56,17 +56,18 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       }
       const attestedPage = `/api/takeoff/jobs/${initial.id}/vector-plans/${plan.id}#page=2`;
       await expect(row(finds[0].designation).getByRole("link", /Voir le plan/)).toHaveAttribute("href", attestedPage);
-      await row(finds[2].designation).getByRole("button","Écarter",{ exact: true }).click();
+      await row(finds[2].designation).getByRole("button",`Actions pour ${finds[2].designation}`,{ exact: true }).click();
+      await ui.screen.getByRole("menuitem","Écarter",{ exact: true }).click();
       await ui.screen.getByLabel("Motif",{ exact: true }).selectOption({ value: "other" });
       await ui.screen.getByLabel("Précisez le motif").fill("Lot entretien fictif");
       await button("Confirmer la mise à l’écart").click();
-      await expect(block).toContainText("1 écarté");
+      await expect(block).toContainText("Écartés 1");
       const ownerCookies = await ui.browser.cookies();
       const reader = await signUpWorkerOwner(ui,"TF2");
       await querySql(`update public.tenant_memberships set is_default=false where user_id='${reader.userId}';
         insert into public.tenant_memberships(tenant_id,user_id,role,is_default) values ('${owner.tenantId}','${reader.userId}','director',true);`);
       await open();
-      await block.getByText("1 écarté",{ exact: true }).click();
+      await block.getByRole("button","Écartés 1",{ exact: true }).click();
       await expect(block).toContainText("Lot entretien fictif");
       await expect(block).toContainText("Camille Exemple");
       const directorProof = row(finds[0].designation).getByRole("link", /Voir le plan/);
@@ -158,7 +159,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await open();
       await expect(block).toContainText("Ouvrages vus sur le plan, hors liste (1)");
       await expect(block).toContainText(splitFind);
-      await block.getByText("1 écarté",{ exact: true }).click();
+      await block.getByRole("button","Écartés 1",{ exact: true }).click();
       await button("Annuler la mise à l’écart").click();
       await expect(block).toContainText("Ouvrages vus sur le plan, hors liste (2)");
       await expect(block).toContainText(changed[2].designation);
@@ -245,17 +246,18 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await runOwnedPlanDispatch(ui, owner, pieceProject, { itemAnswers: { [pieceJob.id]: { finds: [finds[2]] } } });
       const pieceAddress = `/dashboard/affaires/${pieceProject}/takeoff?postes=liste`;
       await ui.app.open(pieceAddress);
-      await row(finds[2].designation).getByRole("button", "Écarter", { exact: true }).click();
+      await row(finds[2].designation).getByRole("button", `Actions pour ${finds[2].designation}`, { exact: true }).click();
+      await ui.screen.getByRole("menuitem", "Écarter", { exact: true }).click();
       await ui.screen.getByLabel("Motif", { exact: true }).selectOption({ value: "outside_scope" });
       await button("Confirmer la mise à l’écart").click();
-      await expect(block).toContainText("1 écarté");
+      await expect(block).toContainText("Écartés 1");
       const deletion = await pieceDossier.setup.from("takeoff_jobs").delete().eq("id", pieceJob.id).select("id").single();
       expect(deletion.error).toBeNull();
       expect(deletion.data).toEqual({ id: pieceJob.id });
 
       await ui.browser.setCookies(directorCookies);
       await ui.app.open(pieceAddress);
-      await block.getByText("1 écarté", { exact: true }).click();
+      await block.getByRole("button", "Écartés 1", { exact: true }).click();
       await expect(row(finds[2].designation)).toContainText("Hors de mon lot");
       const survivingProof = row(finds[2].designation).getByRole("link", /Voir le plan/);
       await expect(survivingProof).toHaveAttribute("href", /#page=2$/);
@@ -327,7 +329,7 @@ armyTest("TKFIND02 relire une seule page conserve les ouvrages des autres pages 
       await expect(block).toContainText("Nouvelle bouche");
       await expect(block).toContainText("Clapet conservé");
       await expect(block).not.toContainText("Ancienne bouche");
-      await expect(ui.screen.getByText(/cette liste ne correspond probablement pas à ce plan/)).toHaveCount(0);
+      await expect(ui.screen.getByText(/ne correspond probablement pas à cette liste/)).toHaveCount(0);
       await dossier.confirm([{ ...plan, pages: [1, 2], inactive: false }], 3);
       const third = await read(3, [{ designation: "Bouche rectangulaire", page: 1, evidence: "R1" }], second, [2]);
       const publication = await dossier.setup.from("takeoff_item_answer_publications").select("pages,answer_count").eq("job_id", third).single();
@@ -339,7 +341,7 @@ armyTest("TKFIND02 relire une seule page conserve les ouvrages des autres pages 
       await expect(block).toContainText("Clapet conservé");
       await expect(block).not.toContainText("Nouvelle bouche");
       await expect(block).not.toContainText("Ancienne bouche");
-      await expect(ui.screen.getByText(/cette liste ne correspond probablement pas à ce plan/)).toHaveCount(0);
+      await expect(ui.screen.getByText(/ne correspond probablement pas à cette liste/)).toHaveCount(0);
       await recordEvidence(ui.army, "finds-partial-plan", { first, second, third, retainedPages: [1],
         submittedPages: [1, 2], unreadablePages: [2], olderFindPage: 2, visibleFinds: 2 });
     } finally {

@@ -38,7 +38,7 @@ type Props = {
   closeGuard?: { current: () => Promise<boolean> };
   onClose: () => void; onFocus?: (id: string) => void;
 };
-const failure = "Impossible de relire le brouillon et les métrés. Vérifiez vos droits et réessayez.";
+const failure = "Impossible de relire le brouillon et les métrés. Vérifiez votre connexion et vos droits.";
 type Remote = Awaited<ReturnType<typeof loadConsultation>>;
 
 export default function SupplyConsultationDialog(props: Props) {
@@ -60,8 +60,10 @@ export default function SupplyConsultationDialog(props: Props) {
   }, [versionId, attempt, accountScope]);
   const content = snapshot ? <Workshop key={snapshot.data.scope + attempt} {...props} initial={snapshot.data} remote={snapshot.remote}
     beforeClose={beforeClose} reload={() => { setSnapshot(undefined); setAttempt(n => n + 1); }} /> : error ?
-    <p role="alert">{error} <Button type="button" onClick={() => { setError(""); setAttempt(n => n + 1); }}>Réessayer</Button></p>
-    : <p role="status">Lecture des besoins et des tarifs…</p>;
+    <Alert variant="danger" action={
+      <Button type="button" variant="outline" size="sm" onClick={() => { setError(""); setAttempt(n => n + 1); }}>Réessayer</Button>
+    }>{error}</Alert>
+    : <p role="status" className="text-sm text-muted-foreground">Lecture des besoins et des tarifs…</p>;
   if (props.inline) return content;
   return <Dialog open onOpenChange={open => { if (!open) void beforeClose.current().then(ok => { if (ok) onClose(); }); }}>
     <DialogContent size="xl" className="sm:max-w-5xl">

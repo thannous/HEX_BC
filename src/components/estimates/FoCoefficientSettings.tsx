@@ -7,6 +7,7 @@ import {
   type FoCoefficientChange,
 } from "@/app/dashboard/_actions/fo-coefficients";
 import { useUserContext } from "@/lib/auth/user-context";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InfoPopover } from "@/components/ui/info-popover";
@@ -31,7 +32,7 @@ type Cell = {
 };
 
 const INVALID_MESSAGE =
-  "Saisissez un coefficient positif ou nul, avec six décimales au maximum. La base entreprise est obligatoire.";
+  "Coefficient positif ou nul, 6 décimales au plus. La base entreprise est obligatoire.";
 
 function draftKey(scope: Scope, supplyTypeId: string) {
   return `${scope}:${supplyTypeId}`;
@@ -106,7 +107,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
       snapshot.owner.userId !== owner.userId || snapshot.owner.tenantId !== owner.tenantId ||
       snapshot.canManageCompany !== owner.isAdmin
     ))) {
-    return <p role="alert">Votre compte ou votre entreprise a changé. Rechargez la page.</p>;
+    return <Alert variant="danger">Votre compte ou votre entreprise a changé. Rechargez la page.</Alert>;
   }
 
   const rows = settings?.rows ?? [];
@@ -174,41 +175,24 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
   return (
     <PageSection
       title="Coefficients fourniture K FO"
-      className="mb-6"
       flush
       actions={
-        <>
-          <p className="hidden items-center gap-1 text-xs text-muted-foreground md:flex">
-            <span>Priorité :</span>
-            <Badge variant="outline" size="sm">
-              Ligne
-            </Badge>
-            <span aria-hidden="true">›</span>
-            <Badge variant="outline" size="sm">
-              Ma préférence
-            </Badge>
-            <span aria-hidden="true">›</span>
-            <Badge variant="outline" size="sm">
-              Base entreprise
-            </Badge>
+        <InfoPopover
+          label="À quoi sert le coefficient fourniture ?"
+          title="Coefficient fourniture K FO"
+        >
+          <p>{KFO_HELP}</p>
+          <p>
+            Le K FO de base affiché reprend votre préférence si elle est
+            renseignée, puis la base entreprise. Une modification sur la
+            ligne du devis reste prioritaire.
           </p>
-          <InfoPopover
-            label="À quoi sert le coefficient fourniture ?"
-            title="Coefficient fourniture K FO"
-          >
-            <p>{KFO_HELP}</p>
-            <p>
-              Le K FO de base affiché reprend votre préférence si elle est
-              renseignée, puis la base entreprise. Une modification sur la
-              ligne du devis reste prioritaire.
-            </p>
-            <p>
-              Pour un prix transport compris, le réglage Transport compris
-              remplace la base entreprise s’il est renseigné. Votre préférence
-              reste prioritaire.
-            </p>
-          </InfoPopover>
-        </>
+          <p>
+            Pour un prix transport compris, le réglage Transport compris
+            remplace la base entreprise s’il est renseigné. Votre préférence
+            reste prioritaire.
+          </p>
+        </InfoPopover>
       }
     >
       <form onSubmit={(event) => void save(event)} noValidate>
@@ -221,28 +205,26 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
             Aucune famille de fourniture.
           </p>
         ) : (
-          <table className="w-full table-fixed border-collapse text-sm tabular-nums sm:table-auto">
+          <table className="register-table table-fixed tabular-nums sm:table-auto">
             <thead>
-              <tr className="border-b border-border bg-surface-subtle text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                <th scope="col" className="px-cell-x py-cell-y sm:px-cell-edge">
-                  Famille de fourniture
+              <tr>
+                <th scope="col">
+                  <span className="sm:hidden">Famille</span>
+                  <span className="hidden sm:inline">Famille de fourniture</span>
                 </th>
-                <th scope="col" className="w-[3.75rem] px-cell-x py-cell-y text-right sm:w-auto">
+                <th scope="col" data-figure className="w-[3.75rem] sm:w-auto">
                   <span className="sm:hidden">Base</span>
                   <span className="hidden sm:inline">Base entreprise</span>
                 </th>
-                <th scope="col" className="w-[3.75rem] px-cell-x py-cell-y text-right sm:w-auto">
+                <th scope="col" data-figure className="w-[3.75rem] sm:w-auto">
                   <span className="sm:hidden" aria-hidden="true">Port</span>
                   <span className="sr-only sm:not-sr-only">Transport compris</span>
                 </th>
-                <th scope="col" className="w-[3.75rem] px-cell-x py-cell-y text-right sm:w-auto">
-                  <span className="sm:hidden">Ma préf.</span>
+                <th scope="col" data-figure className="w-[3.75rem] sm:w-auto">
+                  <span className="sm:hidden">Préf.</span>
                   <span className="hidden sm:inline">Ma préférence</span>
                 </th>
-                <th
-                  scope="col"
-                  className="hidden px-cell-x py-cell-y text-right sm:table-cell sm:px-cell-edge"
-                >
+                <th scope="col" data-figure className="hidden sm:table-cell">
                   K FO de base
                 </th>
               </tr>
@@ -258,22 +240,14 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
                   personal.invalid;
                 const applied = personal.value ?? company.value;
                 const mine = personal.value !== null;
-                const source = (
-                  <Badge variant={mine ? "info" : "neutral"} size="sm">
-                    {mine ? "Ma préférence" : "Entreprise"}
-                  </Badge>
-                );
                 return (
                   <tr
                     key={row.id}
-                    className={cn(
-                      "border-b border-border-subtle last:border-b-0",
-                      rowChanged && "shadow-[inset_3px_0_0_var(--info)]",
-                    )}
+                    className={rowChanged ? "shadow-[inset_3px_0_0_var(--info)]" : undefined}
                   >
                     <th
                       scope="row"
-                      className="break-words px-cell-x py-cell-y text-left font-medium sm:px-cell-edge"
+                      className="font-medium break-words whitespace-normal"
                     >
                       {row.name}
                       <span className="mt-1 block text-xs font-normal text-muted-foreground sm:hidden">
@@ -281,7 +255,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
                         {mine ? "ma préférence" : "entreprise"}
                       </span>
                     </th>
-                    <td className="px-cell-x py-cell-y text-right">
+                    <td data-figure>
                       {canManageCompany ? (
                         <Input
                           size="sm"
@@ -303,7 +277,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
                         formatDecimalInput(row.company)
                       )}
                     </td>
-                    <td className="px-cell-x py-cell-y text-right">
+                    <td data-figure>
                       {canManageCompany ? (
                         <Input size="sm" aria-label={`Transport compris — ${row.name}`} aria-invalid={transport.invalid || undefined}
                           inputMode="decimal" autoComplete="off" placeholder="Base" value={transport.text}
@@ -311,7 +285,7 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
                           className="ml-auto w-full min-w-0 px-1 text-right sm:w-24 sm:px-2" />
                       ) : formatDecimalInput(row.transport ?? row.company)}
                     </td>
-                    <td className="px-cell-x py-cell-y text-right">
+                    <td data-figure>
                       <Input
                         size="sm"
                         aria-label={`Ma préférence — ${row.name}`}
@@ -330,10 +304,10 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
                         className="ml-auto w-full min-w-0 px-1 text-right sm:w-24 sm:px-2"
                       />
                     </td>
-                    <td className="hidden px-cell-x py-cell-y text-right sm:table-cell sm:px-cell-edge">
+                    <td data-figure className="hidden sm:table-cell">
                       <span className="inline-flex items-center gap-2 font-semibold">
+                        {mine ? <Badge variant="info" size="sm">Ma préférence</Badge> : null}
                         {formatDecimalInput(applied)}
-                        {source}
                       </span>
                     </td>
                   </tr>
@@ -344,10 +318,6 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
         )}
         {unsaved > 0 ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-info/30 bg-info-light/50 px-card py-2 text-sm">
-            <span
-              aria-hidden="true"
-              className="size-2 shrink-0 rounded-full bg-info"
-            />
             <div className="mr-auto min-w-0">
               <span>
                 {plural(unsaved, "modification")} non{" "}
@@ -364,14 +334,14 @@ export function FoCoefficientSettings({ owner, initial }: Props) {
             </div>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
               onClick={cancel}
               disabled={pending}
             >
               Annuler
             </Button>
-            <Button type="submit" size="sm" disabled={pending}>
+            <Button type="submit" variant="outline" size="sm" disabled={pending}>
               {pending ? "Enregistrement…" : "Enregistrer"}
             </Button>
           </div>

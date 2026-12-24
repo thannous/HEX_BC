@@ -785,7 +785,7 @@ armyTest("IO07 sections enter a v3 from a v1 (converted, listed) and from a v3 (
     await expect(importSummary).toBeVisible({ timeout: 60_000 });
     const summaryText = (await importSummary.textContent())?.replace(/\s+/g, " ").trim() ?? null;
     await recordEvidence(army, "io-section-import-v1-ui", { uiTargetId, summaryText });
-    expect(summaryText).toBe(`1 section(s) et 2 ligne(s) importées. Heures converties au moteur de calcul 3 (h / Q au demi ` +
+    expect(summaryText).toBe(`1 section et 2 lignes importées. Heures converties au moteur de calcul 3 (h / Q au demi ` +
       `supérieur) : ${army.runPrefix} collier : 1 h → 0,9 h.`);
 
     // v3 → v3: the inputs are copied as they are, the amounts recomputed by the writer (same coefficients).

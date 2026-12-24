@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -139,7 +140,7 @@ function JobFields({ item: j, source }: Extract<Edit, { kind: "jobs" }>) {
       {source && (
         <p className={muted}>
           {source.origin} · {eur(source.sales)} HT · Déboursé {eur(source.cost)} · Commandes visibles{" "}
-          {eur(source.orders)} HT. Ces repères restent distincts des coûts saisis.
+          {eur(source.orders)} HT
         </p>
       )}
       <Group title="Coûts directs HT · prévision = réalisé + reste à faire">
@@ -256,8 +257,7 @@ function Fields({ edit, plan, numbers }: { edit: Edit; plan: Plan; numbers: Docu
           <Field label="Montant déduit du solde TTC (€)" name="value" value={edit.item?.value} required />
         </Group>
         <p className={muted}>
-          Saisissez le montant net imputé au solde client. L’avoir réduit la créance, sans encaissement. La retenue
-          et le marché signé restent inchangés.
+          Montant net imputé au solde client. La retenue et le marché signé ne changent pas.
         </p>
       </>
     );
@@ -481,42 +481,41 @@ export function Editor({
       <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{titles[edit.kind]}</DialogTitle>
-          <DialogDescription>
-            {example
-              ? "Exemple fictif · Numéros simulés et modifications temporaires."
-              : "Données réservées aux administrateurs de votre société."}{" "}
-            {edit.kind === "company" ? "Laissez vides les données inconnues." : ""}
-          </DialogDescription>
+          {(example || edit.kind === "company") && (
+            <DialogDescription>
+              {example
+                ? "Exemple fictif · Numéros simulés et modifications temporaires."
+                : "Données réservées aux administrateurs de votre société."}{" "}
+              {edit.kind === "company" ? "Laissez vides les données inconnues." : ""}
+            </DialogDescription>
+          )}
         </DialogHeader>
         <form className="space-y-4" onSubmit={submit} autoComplete="off">
           <fieldset className="min-w-0 space-y-4" disabled={busy || removing}>
             {numbering && (edit.kind === "invoices" || edit.kind === "credits") && (
               <p className={muted}>
-                {edit.item && numbers[edit.item.id]
-                  ? "Suivi interne · " + Object.values(numbers[edit.item.id]).join(" · ")
-                  : edit.item
-                    ? "Référence d’origine conservée."
-                    : "Le numéro de suivi interne est attribué à l’enregistrement."}
-                {edit.kind === "invoices" &&
-                  " Une situation à facturer reçoit un numéro SIT. Le suivi d’une facture émise reçoit un numéro FAC."}
+                {edit.item
+                  ? numbers[edit.item.id]
+                    ? "Suivi interne · " + Object.values(numbers[edit.item.id]).join(" · ") + "."
+                    : "Référence d’origine conservée."
+                  : "Numéro attribué à l’enregistrement" + (edit.kind === "invoices" ? " :" : ".")}
+                {edit.kind === "invoices" && " SIT pour une situation, FAC pour une facture."}
               </p>
             )}
             <Fields edit={edit} plan={plan} numbers={numbers} />
           </fieldset>
           <div className="sticky -bottom-6 -mx-1 space-y-2 border-t border-border bg-surface px-1 py-2">
             {error && (
-              <p role="alert" className="text-sm text-danger">
-                {error}
-              </p>
+              <Alert variant="danger">{error}</Alert>
             )}
             {removing && (
-              <p role="alert" className="text-sm">
+              <Alert variant="warning" role="alert">
                 Retirer cette ligne et ses effets du suivi financier ?
                 {edit.kind !== "company" &&
                   edit.item &&
                   numbers[edit.item.id] &&
                   " Son numéro sera définitivement retiré du suivi et ne sera pas réutilisé."}
-              </p>
+              </Alert>
             )}
             <DialogFooter>
               {edit.kind !== "company" && edit.item && !removing && (

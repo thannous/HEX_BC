@@ -40,7 +40,8 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { ListPagination } from "@/components/catalogue/ListPagination";
 import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
-import { ChevronDownIcon, CopyIcon, PlusIcon, PrinterIcon, RefreshCwIcon } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ChevronDownIcon, CopyIcon, EyeIcon, PlusIcon, PrinterIcon, RefreshCwIcon, SquarePenIcon } from "lucide-react";
 import styles from "./estimates-list.module.css";
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
@@ -447,11 +448,6 @@ export default function EstimatesPage() {
             placeholder={SEARCH_LABEL}
             isPending={isSearchPending}
           />
-          <EstimateStatusChips
-            counts={statusCounts}
-            selected={selectedStatuses}
-            onChange={setSelectedStatuses}
-          />
           <div className="flex items-center gap-2">
             <SortControl
               options={SORT_OPTIONS}
@@ -484,6 +480,11 @@ export default function EstimatesPage() {
               Dernière version active de chaque affaire.
             </InfoPopover>
           </div>
+          <EstimateStatusChips
+            counts={statusCounts}
+            selected={selectedStatuses}
+            onChange={setSelectedStatuses}
+          />
           <ResultCount
             filteredCount={filteredCount}
             totalCount={totalCount}
@@ -588,14 +589,9 @@ export default function EstimatesPage() {
                         <td className={`${styles.date} typo-data`}>{formatDay(estimate.updatedAt)}</td>
                         <td>
                           <div className="flex items-center justify-end gap-1">
-                            <Link
-                              href={`/dashboard/estimates/${estimate.versionId}/edit`}
-                              className={buttonVariants({ variant: "outline", size: "sm" })}
-                            >
-                              Éditer
-                            </Link>
+                            <EstimateRowLink estimate={estimate} />
                             <RowActionsMenu
-                              label="Plus d’actions"
+                              name={estimate.projectName}
                               actions={[
                                 {
                                   label: duplicatingId === estimate.versionId ? "Duplication…" : "Dupliquer",
@@ -665,12 +661,7 @@ export default function EstimatesPage() {
                         <span className="typo-data">{formatDay(estimate.updatedAt)}</span>
                         <span className="text-muted-foreground">V{estimate.versionNumber}</span>
                       </div>
-                      <Link
-                        href={`/dashboard/estimates/${estimate.versionId}/edit`}
-                        className={buttonVariants({ variant: "outline" })}
-                      >
-                        Éditer
-                      </Link>
+                      <EstimateRowLink estimate={estimate} />
                     </div>
                   </div>
                 );
@@ -692,6 +683,28 @@ export default function EstimatesPage() {
         />
       </RegisterCard>
     </div>
+  );
+}
+
+/** The row's own action, as on the affaires: a draft is edited, a version that left the draft is read. */
+function EstimateRowLink({ estimate }: Readonly<{ estimate: EstimateListItem }>) {
+  const draft = estimate.status === "draft";
+  const base = `/dashboard/estimates/${estimate.versionId}`;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Link
+            href={draft ? `${base}/edit` : base}
+            aria-label={`${draft ? "Éditer" : "Voir"} le chiffrage de l’affaire ${estimate.projectName}`}
+            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+          />
+        }
+      >
+        {draft ? <SquarePenIcon aria-hidden="true" /> : <EyeIcon aria-hidden="true" />}
+      </TooltipTrigger>
+      <TooltipContent>{draft ? "Éditer le chiffrage" : "Voir le chiffrage"}</TooltipContent>
+    </Tooltip>
   );
 }
 

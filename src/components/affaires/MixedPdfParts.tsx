@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { reclassifyAffaireDocument } from "@/app/dashboard/affaires/_actions/intake";
@@ -192,8 +193,7 @@ export function MixedPdfParts({
           )}
         </>
       )}
-      <details>
-        <summary>Reconstituer un PDF séparé</summary>
+      <Disclosure label="Reconstituer un PDF séparé">
         <label>
           Sélectionner toutes les pièces PDF
           <Input
@@ -225,7 +225,7 @@ export function MixedPdfParts({
             }}
           />
         </label>
-      </details>
+      </Disclosure>
       {message && <p role="status">{message}</p>}
     </section>
   );

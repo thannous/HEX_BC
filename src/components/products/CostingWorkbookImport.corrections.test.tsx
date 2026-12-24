@@ -245,7 +245,7 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     await user.upload(fileInput(), costingWorkbook());
     await showWorkbookPreview(user);
     const findings = within(await screen.findByRole("group", { name: "Articles à vérifier" }));
-    const price = findings.getByRole("button", { name: "Sans prix (0 €) · 1", pressed: false });
+    const price = findings.getByRole("button", { name: "Sans prix (0 €) 1", pressed: false });
     const table = within(screen.getByRole("table", { name: "Articles proposés en brouillon" }));
     expect(table.getAllByRole("row")).toHaveLength(3);
 
@@ -375,8 +375,8 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     expect(supplierPreviews()[1].body?.rows?.[1]).toEqual([]);
     // What is set aside lives in the page only, and the screen says so next to it.
     expect(screen.getByText("1 ligne écartée de l’import").parentElement).toHaveTextContent(
-      "1 ligne écartée de l’import. Les corrections, lignes écartées et familles choisies ne sont gardées que tant que "
-      + "cette page reste ouverte. Exportez les corrections avant de la quitter.",
+      "1 ligne écartée de l’import. Corrections, lignes écartées et familles choisies sont perdues en quittant la page. "
+      + "Exportez les corrections.",
     );
 
     await user.click(screen.getByRole("tab", { name: "Articles en brouillon" }));
@@ -390,9 +390,9 @@ describe("CostingWorkbookImport, corrections in the screen", () => {
     // The journal says the Excel file is unchanged, and that the work lives in the page; that last sentence is said
     // once, even with rows set aside next to it.
     const journal = await screen.findByRole("region", { name: "Corrections appliquées à l’aperçu" });
-    expect(journal).toHaveTextContent("Le fichier Excel n’est pas modifié : exportez-les pour les y reporter.");
-    expect(screen.getAllByText(/ne sont gardées que tant que cette page reste ouverte/)).toHaveLength(1);
-    expect(journal).toHaveTextContent("cette page reste ouverte. Exportez les corrections avant de la quitter.");
+    expect(journal).toHaveTextContent("Le fichier Excel n’est pas modifié.");
+    expect(screen.getAllByText(/sont perdues en quittant la page/)).toHaveLength(1);
+    expect(journal).toHaveTextContent("sont perdues en quittant la page. Exportez les corrections.");
     // The recap counts the row set aside and the correction the import sends.
     await user.click(await screen.findByRole("button", { name: "Importer 1 article en brouillon" }));
     const recap = within(await screen.findByRole("alertdialog", { name: "Importer 1 article en brouillon ?" }));

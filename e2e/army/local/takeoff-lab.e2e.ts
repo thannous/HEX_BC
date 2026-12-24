@@ -361,7 +361,7 @@ test("LAB02 a Decisions choice shows its probabilities and a ChatGPT schema erro
   // Both answers are elements of the campaign: the schema error is judged like any answer.
   await screen.getByRole("link", "Verdicts").click();
   await expect(browser).toHaveURL(/\/dashboard\/admin\/takeoff\/lab\/verdicts$/);
-  const heading = screen.getByRole("heading", "Un résultat. Votre verdict.");
+  const heading = screen.getByRole("heading", "Verdicts", { level: 2, exact: true });
   await expect(heading).toBeVisible();
   await screen.getByRole("combobox", "Campagne", { exact: true }).selectOption({ value: CHOICE_CAMPAIGN });
   // Leave the select: the shortcuts are ignored while a field has the focus.
@@ -501,7 +501,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await expect(accessCard.getByRole("heading", "Abonnement ChatGPT", { exact: true })).toBeVisible();
     await expect(accessCard.getByRole("button", "Continue with ChatGPT", { exact: true })).toBeVisible();
     const keyEntry = accessCard.getByRole("region", "Clé API");
-    await expect(keyEntry.getByText("La clé API peut servir à toute demande IA de MergeOne, dès qu’elle est la source choisie.", { exact: true })).toBeVisible();
+    await expect(keyEntry.getByText("Utilisée quand la clé API est la source choisie.", { exact: true })).toBeVisible();
     const field = keyEntry.getByLabel("Clé API OpenAI", { exact: true });
     // The SDK refuses any locator read of a secure field (value, text, attribute): the page answers for its type.
     expect(await browser.evaluate(() => document.querySelector<HTMLInputElement>("input[name=openai-api-key]")?.type ?? null)).toBe("password");

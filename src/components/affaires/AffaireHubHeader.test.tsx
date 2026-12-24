@@ -29,7 +29,7 @@ function heading({ section, values = KNOWN, readOnlyReview = false, overview = O
   section: AffaireWorkbenchSection; values?: AffaireProjectDetailsValues; readOnlyReview?: boolean; overview?: AffaireOverviewHead;
   interlocutor?: string | null;
 }) {
-  return render(<AffaireHubHeader projectId="project-1" section={section} values={values} stage="Étude"
+  return render(<AffaireHubHeader projectId="project-1" section={section} values={values}
     currentVersion={{ versionNumber: 1, status: "draft" }} readOnlyReview={readOnlyReview} editing={false}
     onEditingChange={() => undefined} editPortalTarget={null} overview={section === "overview" ? overview : undefined}
     interlocutor={interlocutor} />);
@@ -55,7 +55,7 @@ describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyR
     const portal = document.body.appendChild(document.createElement("div"));
     function Hub() {
       const [editing, setEditing] = useState(false);
-      return <AffaireHubHeader projectId="project-1" section="overview" values={{ ...KNOWN, siteContacts: [] }} stage="Étude"
+      return <AffaireHubHeader projectId="project-1" section="overview" values={{ ...KNOWN, siteContacts: [] }}
         currentVersion={{ versionNumber: 1, status: "draft" }} readOnlyReview={readOnlyReview} editing={editing}
         onEditingChange={setEditing} editPortalTarget={portal} overview={OVERVIEW} interlocutor={null} />;
     }
@@ -104,7 +104,7 @@ describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyR
     const { links, title } = trail();
     expect(links).toEqual([["Affaires", "/dashboard/affaires"], [NAME, "/dashboard/affaires/project-1?view=overview"]]);
     expect(title).toHaveTextContent(label);
-    expect(head(container)).toHaveTextContent(`Affaires/${NAME}/${label}ÉtudeV1 · Brouillon · À l’attention de Léa Fictive`);
+    expect(head(container)).toHaveTextContent(`Affaires/${NAME}/${label}V1 · Brouillon · À l’attention de Léa Fictive`);
     expect(screen.getAllByText(NAME)).toHaveLength(1);
     // The fiche, its client and its reference are the overview's.
     expect(screen.queryByRole("button", { name: "Modifier la fiche" })).toBeNull();
@@ -125,7 +125,7 @@ it("offers « Modifier la fiche » on the overview to a member who may edit, nev
 it("stands the hub's sections directly under its head", () => {
   const navigation = { label: "Navigation de l'affaire", items: [{ id: "overview", label: "Vue d’ensemble", href: "/dashboard/affaires/project-1",
     current: true }] } as unknown as PageNavigation;
-  const { container } = render(<AffaireHubHeader projectId="project-1" section="estimate" values={KNOWN} stage="Étude"
+  const { container } = render(<AffaireHubHeader projectId="project-1" section="estimate" values={KNOWN}
     currentVersion={null} readOnlyReview editing={false} onEditingChange={() => undefined} editPortalTarget={null} navigation={navigation} />);
   const sections = screen.getByRole("navigation", { name: "Navigation de l'affaire" });
   expect(head(container).nextElementSibling).toContainElement(sections);

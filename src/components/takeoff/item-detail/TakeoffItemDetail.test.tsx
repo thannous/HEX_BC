@@ -582,7 +582,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     await settle();
     expect(calls.plans).toEqual([{ itemId: ITEMS.toMeasure, planKey: PLAN_RDC, jobId: null, source: null }]);
     expect(loads).toEqual([`https://files.test/dossier/${COPY_RDC}.pdf`]);
-    expect(details("Preuve").getByText(/À mesurer : aucune analyse n’a encore lu ce poste sur ce plan/)).toBeTruthy();
+    expect(details("Preuve").getByText(/À mesurer : ce poste n’a pas encore été lu sur ce plan/)).toBeTruthy();
     expect(planTabs().getAllByRole("tab").map((tab) => tab.textContent))
       .toEqual(["Plan RDC · À mesurer", "Plan R+1 · À mesurer", "Plan scanné R+2 · À mesurer"]);
     // An item of several plans says what the plan shown holds apart from its total, even with nothing measured yet.
@@ -687,7 +687,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     const { calls } = open(address({ planKey: PLAN_RDC, jobId: JOB_EARLIER, page: 2 }));
     await settle();
     expect(calls.plans).toEqual([{ itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_EARLIER, source: null }]);
-    expect(details("Preuve").getByText(/Lecture antérieure du poste sur ce plan/)).toBeTruthy();
+    expect(details("Preuve").getByText(/Lecture antérieure : sa preuve/)).toBeTruthy();
     expect(details("Preuve").queryByRole("table", { name: "Observations" })).toBeNull();
     expect(details("Preuve").queryByText(/Accepté par/)).toBeNull();
     expect(details("Preuve").getByText("Les décisions portent sur la lecture actuelle de ce plan.")).toBeTruthy();
@@ -704,7 +704,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     await settle();
     expect(new URLSearchParams(window.location.search).get("lecture")).toBe(JOB_RDC);
     expect(calls.plans.at(-1)).toEqual({ itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_RDC, source: null });
-    expect(details("Preuve").queryByText(/Lecture antérieure du poste sur ce plan/)).toBeNull();
+    expect(details("Preuve").queryByText(/Lecture antérieure : sa preuve/)).toBeNull();
     expect(details("Preuve").getByRole("table", { name: "Observations" })).toBeTruthy();
   });
 

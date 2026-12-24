@@ -36,3 +36,23 @@ it("shows a title only when it adds information in the table and on mobile", () 
   expect(screen.getAllByText("Plomberie")).toHaveLength(2);
   expect(screen.getByText("D-2")).toBeVisible();
 });
+
+it("edits a draft and reads a version that left the draft", () => {
+  const estimate: EstimateListItem = {
+    projectId: "a", projectName: "Atelier", projectClient: null, projectReference: null,
+    versionId: "v1", versionNumber: 1, title: null, status: "draft",
+    currency: "EUR", totalHtCents: 0, dateDevis: null, validiteJours: null, updatedAt: "2026-01-02",
+  };
+  const items = [estimate, { ...estimate, projectId: "b", projectName: "Dépôt", versionId: "v2", status: "sent" as const }];
+  render(
+    <SWRConfig value={{ provider: () => new Map(), revalidateOnMount: false, fallback: { "estimate-list": items } }}>
+      <EstimatesPage />
+    </SWRConfig>,
+  );
+  for (const link of screen.getAllByRole("link", { name: "Éditer le chiffrage de l’affaire Atelier" })) {
+    expect(link).toHaveAttribute("href", "/dashboard/estimates/v1/edit");
+  }
+  for (const link of screen.getAllByRole("link", { name: "Voir le chiffrage de l’affaire Dépôt" })) {
+    expect(link).toHaveAttribute("href", "/dashboard/estimates/v2");
+  }
+});

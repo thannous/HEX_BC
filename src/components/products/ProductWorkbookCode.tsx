@@ -100,7 +100,7 @@ export function ProductWorkbookCode({ productId, code: known, reference, canForg
             Code d’import : <span className="font-mono text-foreground">{code}</span>
           </p>
           <p className="text-xs text-muted-foreground">
-            Les imports du classeur reconnaissent cet article par ce code, même sous une autre référence.
+            Les imports reconnaissent l’article par ce code.
           </p>
           {canForget ? (
             <div>

@@ -32,8 +32,8 @@ export function useItemListSend(input: { projectId: string; jobId: string; viewe
   const canSend = job?.canSendItems === true;
   const applied = job?.applied === true;
   const openSend = useCallback(() => { if (canSend) setOpen(true); }, [canSend]);
-  const notice = !itemList ? null : applied ? "Ce plan a été lu contre la liste des postes ; ses postes retenus sont envoyés au devis."
-    : "Ce plan a été lu contre la liste des postes : il s’envoie au devis poste par poste, depuis cet écran ou le tableau des postes.";
+  const notice = !itemList ? null : applied ? "Les postes retenus de ce plan sont envoyés au devis."
+    : "Ce plan s’envoie au devis poste par poste, ici ou depuis le tableau des postes.";
   // Withdrawn as soon as a fresh read no longer lets this member send this plan.
   const dialog = itemList && unit && open && canSend ? (
     <TakeoffItemSendDialog open jobId={input.jobId} planName={unit.name} viewerKey={input.viewerKey}

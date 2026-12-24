@@ -76,7 +76,7 @@ describe("catalogue page, filter bar", () => {
     const filters = filterBar.props!.filters;
     expect(filters.map((filter) => filter.key)).not.toContain("price_status");
     expect(filters.find((filter) => filter.key === "reference_price")).toMatchObject({
-      label: "État du prix",
+      label: "Prix",
       options: [{ value: "set", label: "Prix retenu" }, { value: "missing", label: "Sans prix" }],
     });
     expect(filterBar.props!.sortOptions.map((option) => option.key)).not.toContain("best_supplier_price_cents");

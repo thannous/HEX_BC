@@ -310,7 +310,8 @@ export default function EstimateAssembliesPage() {
       <PageHeader
         title="Bibliothèque d'ouvrages"
         actions={
-          <div className="flex items-center gap-2">
+          <>
+            <AssemblyLibraryActionsMenu search={search} filtered={!!Object.keys(filters).length} onChanged={async () => { await mutate(); }} />
             <Button
               variant="primary"
               size="md"
@@ -320,8 +321,7 @@ export default function EstimateAssembliesPage() {
             >
               Nouvel ouvrage
             </Button>
-            <AssemblyLibraryActionsMenu search={search} filtered={!!Object.keys(filters).length} onChanged={async () => { await mutate(); }} />
-          </div>
+          </>
         }
       />
     }>
@@ -361,12 +361,10 @@ export default function EstimateAssembliesPage() {
             onClick={() => setReviewing({ rows: assemblies, series: true })}>Valider par série</Button>
           <IconButton label="Actualiser" variant="outline" size="icon" icon={<RefreshCwIcon aria-hidden="true" />}
             loading={isValidating} onClick={() => void mutate()} />
-          <div className="flex items-center gap-4 text-xs text-foreground-secondary">
-            <AssemblyColumnFilter column="description" filters={filters} onFilter={applyFilters} />
-            {FOLDED_COLUMNS.map(column => <span key={column} className="@min-[60rem]/ouvrages:hidden">
-              <AssemblyColumnFilter column={column} filters={filters} onFilter={applyFilters} />
-            </span>)}
-          </div>
+          <AssemblyColumnFilter pill column="description" filters={filters} onFilter={applyFilters} />
+          {FOLDED_COLUMNS.map(column => <span key={column} className="@min-[60rem]/ouvrages:hidden">
+            <AssemblyColumnFilter pill column={column} filters={filters} onFilter={applyFilters} />
+          </span>)}
           <ActiveColumnFilters filters={filters} onFilter={applyFilters} />
         </FilterRow>
         {isLoading ? (

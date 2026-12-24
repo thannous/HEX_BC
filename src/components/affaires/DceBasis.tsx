@@ -123,7 +123,7 @@ export function DceBasis({
 
   return (
     <div id="references-devis" className="scroll-mt-32 space-y-2">
-      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => run()}>
+      <Button type="button" variant="outline" disabled={busy} onClick={() => run()}>
         Références du devis V{version.number}
       </Button>
       {preview && (

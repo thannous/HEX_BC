@@ -32,10 +32,12 @@ function destinations(flag: Flag) {
 export type SendBlockerNavigation = {
   onOpenSettings?: (section: SettingsSection) => void;
   onOpenVersionZero?: () => void;
+  /** The screen already carries the way to the validation, beside these points: they do not repeat it. */
+  validationShown?: boolean;
 };
 
 export function EstimateSendBlockerActions({
-  flag, versionId, projectId, onOpenSettings, onOpenVersionZero, disabled = false,
+  flag, versionId, projectId, onOpenSettings, onOpenVersionZero, validationShown = false, disabled = false,
 }: SendBlockerNavigation & {
   flag: Flag;
   versionId: string;
@@ -49,7 +51,7 @@ export function EstimateSendBlockerActions({
 
   return (
     <>
-      {targets.has("approval") && link(`/dashboard/estimates/${versionId}#approval`, "Ouvrir les approbations")}
+      {targets.has("approval") && !validationShown && link(`/dashboard/estimates/${versionId}#approval`, "Ouvrir la validation")}
       {targets.has("takeoff") && projectId && link(`/dashboard/affaires/${projectId}?view=takeoff`, "Métrés de l’affaire")}
       {targets.has("margin") && onOpenSettings && (
         <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onOpenSettings("margin")}>
@@ -63,7 +65,7 @@ export function EstimateSendBlockerActions({
       )}
       {targets.has("versionZero") && onOpenVersionZero && (
         <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onOpenVersionZero}>
-          Revoir la V0
+          Revoir la version zéro
         </Button>
       )}
     </>

@@ -45,8 +45,8 @@ export function ProductReferenceSuggestion({ enabled, value, identity, onUse }: 
           <Button variant="outline" size="sm" onClick={() => onUse(suggestion)}>Utiliser</Button>
           <span>
             {proposal?.reference
-              ? "Selon la nomenclature de l’entreprise ; elle sera confirmée à l’enregistrement."
-              : "Suggestion provisoire ; la référence enregistrée sera confirmée."}
+              ? "Selon la nomenclature, confirmée à l’enregistrement."
+              : "Provisoire, confirmée à l’enregistrement."}
           </span>
         </div>
       ) : null}

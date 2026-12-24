@@ -5,6 +5,7 @@ import { aiAccessApi, aiAccessErrorMessage } from "@/components/ai/ai-access-api
 import { PageSection } from "@/components/layout/page-section";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
@@ -62,8 +63,9 @@ export function AiSpendingLimits({ state, onSaved }: {
   }
 
   return <PageSection variant="plain" headingLevel={3} title="Plafonds de ma clé API"
-    description="Fixez en euros les plafonds de vos prochaines demandes sur cette installation. Un lot partage son plafond entre toutes ses pièces. Les traitements en cours gardent leur budget initial.">
-    <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+    description="Plafond par demande, en euros. Un lot partage le sien entre ses pièces ; les traitements en cours gardent le leur.">
+    <div className="@container">
+    <div className="grid grid-cols-2 gap-x-6 gap-y-4 @md:grid-cols-3">
       {kinds.map(kind => {
         const cents = parseCeilingCents(fields[kind]);
         const fieldId = `${id}-${kind}`;
@@ -82,13 +84,19 @@ export function AiSpendingLimits({ state, onSaved }: {
         </div>;
       })}
     </div>
-    <p className="mt-4 text-sm text-muted-foreground">
-      OpenAI facture en dollars US. Taux fixe de la BCE du {AI_EXCHANGE_RATE.date}, 1 € = {(AI_EXCHANGE_RATE.usdPerTenThousandEur / 10_000).toFixed(4).replace(".", ",")} $ US.
-      Le plafond est arrondi au centime inférieur. Le taux de votre banque peut différer. Pour le métré, la limite de l’entreprise reste applicable.
-    </p>
+    </div>
+    <div className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
+      <p>Pour le métré, la limite de l’entreprise reste applicable.</p>
+      <InfoPopover label="À propos de la conversion" title="Conversion en dollars">
+        <p>
+          OpenAI facture en dollars US. Taux fixe de la BCE du {AI_EXCHANGE_RATE.date}, 1 € = {(AI_EXCHANGE_RATE.usdPerTenThousandEur / 10_000).toFixed(4).replace(".", ",")} $ US.
+          Le plafond est arrondi au centime inférieur. Le taux de votre banque peut différer.
+        </p>
+      </InfoPopover>
+    </div>
     <div className="mt-4 flex flex-wrap items-center gap-4">
-      <Button type="button" disabled={!valid || !dirty || busy} loading={busy} onClick={() => void save()}>Enregistrer les plafonds</Button>
-      <Button type="button" variant="outline" disabled={busy || !offerId} onClick={() => change(valuesOf(DEFAULT_AI_CEILINGS))}>Rétablir 5 € partout</Button>
+      <Button type="button" variant="outline" disabled={!valid || !dirty || busy} loading={busy} onClick={() => void save()}>Enregistrer les plafonds</Button>
+      <Button type="button" variant="ghost" disabled={busy || !offerId} onClick={() => change(valuesOf(DEFAULT_AI_CEILINGS))}>Rétablir 5 € partout</Button>
       {dirty && <Button type="button" variant="ghost" disabled={busy} onClick={() => { setDraft(null); setError(null); }}>Annuler</Button>}
       {confirmed && <span role="status" className="text-sm">Plafonds enregistrés.</span>}
       {error && <span role="alert" className="text-sm text-danger">{error}</span>}

@@ -17,6 +17,7 @@ import {
   type AiAnalysisPreferences, type AiAnalysisUsage, type AiBillingSource, type ApiKeyAccessState,
 } from "@/lib/ai/access/contracts";
 import { chatGptDefaultPreferences, DEFAULT_CHATGPT_MODEL, RETIRED_OPENAI_MODEL, type ChatGptAvailableModel, type ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
+import { cn } from "@/lib/utils";
 
 function applyModel(model: ChatGptAvailableModel, previous: ChatGptPreferences | null): ChatGptPreferences {
   const effort = previous?.reasoningEffort;
@@ -99,11 +100,11 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
 
   const modelLabel = source === "chatgpt_plan" ? "Modèle ChatGPT" : "Modèle OpenAI";
   return (
-    <div className="space-y-6">
+    <div className="@container space-y-6">
       <PageSection variant="plain" headingLevel={3} title="Réglages IA par défaut"
-        description="Cette source, ce modèle et cet effort servent par défaut à toute demande IA de MergeOne : assistant, analyse des pièces, devis, métré, demandes de matériel… Certains écrans permettent de les changer pour une demande. « Par usage » les impose pour l’analyse photo et le labo métré.">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="min-w-0 space-y-2">
+        description="Utilisés par défaut pour toute demande IA ; certains écrans permettent d’en changer.">
+        <div className="grid gap-4 @md:grid-cols-2">
+          <div className="min-w-0 space-y-2 @md:col-span-2">
             <FieldLabel htmlFor={`${id}-source`}>Source</FieldLabel>
             <NativeSelect id={`${id}-source`} value={source} disabled={busy || !canSaveKeySettings}
               onChange={(event) => changeSource(event.target.value === "personal_api_key" ? "personal_api_key" : "chatgpt_plan")}>
@@ -155,7 +156,7 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
         ) : null}
       </PageSection>
 
-      <PageSection variant="plain" headingLevel={3} title="Par usage">
+      <PageSection variant="plain" headingLevel={3} title="Par usage" description="Remplace les réglages par défaut.">
         <div className="space-y-4">
           {(Object.keys(AI_ANALYSIS_USAGES) as AiAnalysisUsage[]).map((usage) => {
             const label = AI_ANALYSIS_USAGES[usage];
@@ -163,7 +164,7 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
             const override = savedOverride?.model === RETIRED_OPENAI_MODEL ? undefined : savedOverride;
             const model = models.find((entry) => entry.id === override?.model);
             return (
-              <div key={usage} className="grid gap-4 sm:grid-cols-2">
+              <div key={usage} className={cn("grid gap-4", override && model && "@md:grid-cols-2")}>
                 <div className="min-w-0 space-y-2">
                   <FieldLabel htmlFor={`${id}-${usage}`}>{label}</FieldLabel>
                   <NativeSelect id={`${id}-${usage}`} value={override?.model ?? ""} disabled={busy || !canSaveKeySettings || (!override && models.length === 0)}

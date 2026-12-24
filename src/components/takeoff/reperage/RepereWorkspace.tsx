@@ -478,7 +478,7 @@ export function RepereWorkspace({
             <section aria-label="Repères des verticales" className="space-y-2">
               {detectionPanel}
               <h3 className="font-semibold">Repères des verticales</h3>
-              <table className="data-table sheet-table w-full">
+              <table className="register-table" data-register="atelier">
                 <caption className="sr-only">Verticales à poser sur {level.level}</caption>
                 {[...new Set(data.verticals.map((v) => v.shaft))].map((shaft) => (
                   <tbody key={shaft ?? "none"}>

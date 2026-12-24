@@ -129,9 +129,6 @@ export function AffaireRegisterCard({
             onOpenTransitionDialog={controller.openTransitionDialog}
           />
         )}
-        {controller.inlineFeedback ? (
-          <RegisterCardNote role="status" className="text-foreground-secondary">{controller.inlineFeedback.message}</RegisterCardNote>
-        ) : null}
         {timelineEvents.length > 0 ? <RegisterTimeline timelineEvents={timelineEvents} /> : null}
       </RegisterCard>
       <RegisterTransitionDialog

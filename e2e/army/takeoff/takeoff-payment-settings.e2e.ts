@@ -130,7 +130,7 @@ describe("Paid takeoff request settings", () => {
     await uploadSamplePlan(ui, army, plans);
     await saveProfileKey(ui);
     await ui.browser.setViewport({ width: 375, height: 812 });
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate#metre`);
     await takeoffZone(ui).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
     await openPreparationStep(dialog, "Vérifier et lancer");

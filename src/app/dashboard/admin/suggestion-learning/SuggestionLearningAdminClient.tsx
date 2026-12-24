@@ -1,22 +1,27 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { RefreshCwIcon, SparklesIcon } from "lucide-react";
+import { RefreshCwIcon, RotateCcwIcon, Trash2Icon, XIcon } from "lucide-react";
 import useSWR, { useSWRConfig } from "swr";
 
 import { useConfirm } from "@/components/feedback/confirm-provider";
-import { EmptyTableRow } from "@/components/layout/empty-state";
+import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
+import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageSection } from "@/components/layout/page-section";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import { resolveEnvelopeErrorMessage, type ApiEnvelope } from "@/lib/estimates/client-errors";
 import { normalizeFeatureFlagKey } from "@/lib/feature-flag-keys";
 import { userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
 import {
   allFeatureFlagsKey,
   fetchAllFeatureFlags,
@@ -127,7 +132,7 @@ function parseRequiredIntegerInput(input: {
   const normalized = Math.trunc(parsed);
   if (normalized < input.min || normalized > input.max) {
     throw new Error(
-      `${input.label} doit être compris entre ${input.min} et ${input.max}.`
+      `${input.label} doit aller de ${input.min} à ${input.max}.`
     );
   }
 
@@ -199,7 +204,7 @@ function getStatusBadge(proposal: SuggestionLearningProposal): {
   if (proposal.review_status === "approved") return { label: "Validée", variant: "success" };
   if (proposal.review_status === "rejected") return { label: "Rejetée", variant: "danger" };
   if (!proposal.is_active) return { label: "Inactive", variant: "neutral" };
-  return { label: "À traiter", variant: "accent" };
+  return { label: "À traiter", variant: "warning" };
 }
 
 function formatDateTime(value: string) {
@@ -286,7 +291,7 @@ async function purgeSuggestionLearning(input: { retentionMonths: number }) {
   const payload = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
     throw new Error(
-      resolveEnvelopeErrorMessage(payload, "Impossible de purger les corrections apprises.")
+      resolveEnvelopeErrorMessage(payload, "Impossible de supprimer les corrections apprises.")
     );
   }
 
@@ -466,13 +471,13 @@ export function SuggestionLearningAdminClient({
     try {
       const threshold = parseRequiredIntegerInput({
         value: thresholdDraft,
-        label: "Le seuil",
+        label: "Le nombre de corrections",
         min: MIN_THRESHOLD,
         max: MAX_THRESHOLD,
       });
       const retentionMonths = parseRequiredIntegerInput({
         value: retentionMonthsDraft,
-        label: "La rétention",
+        label: "La durée de conservation",
         min: MIN_RETENTION_MONTHS,
         max: MAX_RETENTION_MONTHS,
       });
@@ -510,19 +515,18 @@ export function SuggestionLearningAdminClient({
     try {
       retentionMonths = parseRequiredIntegerInput({
         value: retentionMonthsDraft,
-        label: "La rétention",
+        label: "La durée de conservation",
         min: MIN_RETENTION_MONTHS,
         max: MAX_RETENTION_MONTHS,
       });
     } catch (error) {
-      setActionError(userErrorMessage(error, "La rétention est invalide."));
+      setActionError(userErrorMessage(error, "La durée de conservation est invalide."));
       return;
     }
 
     const confirmed = await confirm({
       title: `Supprimer définitivement les corrections apprises de plus de ${retentionMonths} mois ?`,
-      description: "Cette action est irréversible.",
-      confirmLabel: "Purger",
+      confirmLabel: "Supprimer",
       tone: "danger",
     });
     if (!confirmed) return;
@@ -532,13 +536,25 @@ export function SuggestionLearningAdminClient({
       const purgeResult = await purgeSuggestionLearning({ retentionMonths });
       await mutateLearning(purgeResult, { revalidate: false });
 
-      setSuccessMessage(`${purgeResult.deleted_count} correction(s) purgée(s).`);
+      setSuccessMessage(`${plural(purgeResult.deleted_count, "correction supprimée", "corrections supprimées")}.`);
     } catch (error) {
-      setActionError(userErrorMessage(error, "Impossible de purger l'historique."));
+      setActionError(userErrorMessage(error, "Impossible de supprimer les anciennes corrections."));
     } finally {
       setIsPurging(false);
     }
   }
+
+  const savingConfig = isConfigSaving || isPurging;
+  const saveConfigButton = (
+    <Button key="save" variant={config.enabled ? "primary" : "outline"} onClick={() => void handleSaveConfig()} disabled={savingConfig}>
+      {isConfigSaving ? "Enregistrement…" : "Enregistrer"}
+    </Button>
+  );
+  const toggleButton = (
+    <Button key="toggle" variant={config.enabled ? "outline" : "primary"} onClick={() => void handleToggleLearning()} disabled={savingConfig}>
+      {config.enabled ? "Désactiver l'apprentissage" : "Activer l'apprentissage"}
+    </Button>
+  );
 
   return (
     <div className="animate-fade-in">
@@ -549,16 +565,8 @@ export function SuggestionLearningAdminClient({
         ]}
         title="Apprentissage des suggestions"
         actions={
-          <Button
-            variant="outline"
-            size="lg"
-            className="w-full sm:w-auto"
-            leftIcon={<RefreshCwIcon aria-hidden="true" />}
-            onClick={() => void handleRefresh()}
-            disabled={isRefreshing}
-          >
-            {isRefreshing ? "Actualisation…" : "Actualiser"}
-          </Button>
+          <IconButton label="Actualiser" variant="outline" size="icon" icon={<RefreshCwIcon aria-hidden="true" />}
+            loading={isRefreshing} onClick={() => void handleRefresh()} />
         }
       />
 
@@ -566,105 +574,64 @@ export function SuggestionLearningAdminClient({
         {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
 
-        <PageSection
-          title="Configuration de l'organisation"
-          description="Les paramètres sont stockés dans les fonctionnalités de l'organisation."
+        <RegisterCard
+          title="Réglages"
+          actions={<Badge variant={config.enabled ? "success" : "neutral"}>{config.enabled ? "Actif" : "Inactif"}</Badge>}
+          footer={
+            <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+              {isPurging ? <span role="status" className="text-sm text-muted-foreground">Suppression…</span> : null}
+              {config.enabled ? toggleButton : saveConfigButton}
+              <PageActionsMenu label="Autres actions des suggestions" showText>
+                <DropdownMenuItem variant="destructive" disabled={savingConfig} onSelect={() => void handlePurge()}>
+                  <Trash2Icon aria-hidden="true" />
+                  Supprimer les anciennes
+                </DropdownMenuItem>
+              </PageActionsMenu>
+              {config.enabled ? saveConfigButton : toggleButton}
+            </div>
+          }
         >
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-control border border-border p-4">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground">
-                    Activer l&apos;apprentissage
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Fonctionnalité{" "}
-                    <code className="[overflow-wrap:anywhere] font-mono">
-                      {FEATURE_FLAG_LEARNING_ENABLED}
-                    </code>
-                  </p>
-                </div>
-                <Badge variant={config.enabled ? "success" : "neutral"}>
-                  {config.enabled ? "Actif" : "Inactif"}
-                </Badge>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel htmlFor={`${fieldId}-threshold`}>Seuil N</FieldLabel>
-                  <Input
-                    id={`${fieldId}-threshold`}
-                    type="number"
-                    min={MIN_THRESHOLD}
-                    max={MAX_THRESHOLD}
-                    value={thresholdDraft}
-                    onChange={(event) => setThresholdDraft(event.target.value)}
-                    disabled={isConfigSaving}
-                  />
-                </Field>
-
-                <Field>
-                  <FieldLabel htmlFor={`${fieldId}-retention`}>Rétention (mois)</FieldLabel>
-                  <Input
-                    id={`${fieldId}-retention`}
-                    type="number"
-                    min={MIN_RETENTION_MONTHS}
-                    max={MAX_RETENTION_MONTHS}
-                    value={retentionMonthsDraft}
-                    onChange={(event) => setRetentionMonthsDraft(event.target.value)}
-                    disabled={isConfigSaving}
-                  />
-                </Field>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <Button
-                variant={config.enabled ? "danger" : "primary"}
-                size="lg"
-                onClick={() => void handleToggleLearning()}
-                disabled={isConfigSaving || isPurging}
-              >
-                {config.enabled
-                  ? "Désactiver l'apprentissage"
-                  : "Activer l'apprentissage"}
-              </Button>
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={() => void handleSaveConfig()}
-                disabled={isConfigSaving || isPurging}
-              >
-                {isConfigSaving
-                  ? "Enregistrement…"
-                  : "Enregistrer le seuil et la rétention"}
-              </Button>
-              <Button
-                variant="danger"
-                size="lg"
-                onClick={() => void handlePurge()}
-                disabled={isConfigSaving || isPurging}
-              >
-                {isPurging ? "Purge…" : "Purger"}
-              </Button>
-            </div>
+          <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor={`${fieldId}-threshold`}>Corrections avant suggestion</FieldLabel>
+              <Input
+                id={`${fieldId}-threshold`}
+                type="number"
+                min={MIN_THRESHOLD}
+                max={MAX_THRESHOLD}
+                value={thresholdDraft}
+                onChange={(event) => setThresholdDraft(event.target.value)}
+                disabled={isConfigSaving}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${fieldId}-retention`}>Conservation (mois)</FieldLabel>
+              <Input
+                id={`${fieldId}-retention`}
+                type="number"
+                min={MIN_RETENTION_MONTHS}
+                max={MAX_RETENTION_MONTHS}
+                value={retentionMonthsDraft}
+                onChange={(event) => setRetentionMonthsDraft(event.target.value)}
+                disabled={isConfigSaving}
+              />
+            </Field>
           </div>
-        </PageSection>
+        </RegisterCard>
 
-        <PageSection title="Corrections apprises" flush>
+        <RegisterCard flush title="Corrections apprises">
           {isLoading ? (
             <LoadingState label="Chargement des corrections apprises…" className="min-h-60" />
           ) : loadError ? (
-            <div className="p-4 sm:p-6">
-              <Alert variant="danger">{loadError}</Alert>
+            <div className="px-6 pb-4">
+              <Alert variant="danger" action={<Button variant="outline" size="sm" onClick={() => void handleRefresh()}>Réessayer</Button>}>
+                {loadError}
+              </Alert>
             </div>
+          ) : proposals.length === 0 ? (
+            <EmptyState variant="plain" title="Aucune suggestion apprise" />
           ) : (
-            <div
-              role="region"
-              aria-label="Corrections apprises"
-              tabIndex={0}
-              className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-            >
+            <RegisterTableScroll label="Corrections apprises">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -672,22 +639,14 @@ export function SuggestionLearningAdminClient({
                     <th scope="col">Champ</th>
                     <th scope="col">Valeur originale (exemple)</th>
                     <th scope="col">Valeur corrigée</th>
-                    <th scope="col">Occurrences</th>
+                    <th scope="col" className="text-right">Occurrences</th>
                     <th scope="col">Statut</th>
                     <th scope="col">Dernière occurrence</th>
-                    <th scope="col" className="text-right">Actions</th>
+                    <th scope="col"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {proposals.length === 0 ? (
-                    <EmptyTableRow
-                      colSpan={8}
-                      icon={<SparklesIcon />}
-                      title="Aucune suggestion apprise"
-                      description="Les corrections répétées des chiffreurs de l'organisation apparaîtront ici."
-                    />
-                  ) : (
-                    proposals.map((proposal) => {
+                  {proposals.map((proposal) => {
                       const proposalKey = getProposalKey(proposal);
                       const isUpdatingRow = activeRowKey === proposalKey;
                       const status = getStatusBadge(proposal);
@@ -709,7 +668,7 @@ export function SuggestionLearningAdminClient({
                             </div>
                           </td>
                           <td>{proposal.corrected_value ?? "(vide)"}</td>
-                          <td className="tabular-nums">{proposal.correction_count}</td>
+                          <td className="text-right tabular-nums">{proposal.correction_count}</td>
                           <td>
                             <Badge variant={status.variant}>
                               {status.label}
@@ -717,42 +676,33 @@ export function SuggestionLearningAdminClient({
                           </td>
                           <td className="whitespace-nowrap">{formatDateTime(proposal.last_seen_at)}</td>
                           <td>
-                            <div className="flex justify-end gap-2">
+                            <div className="flex items-center justify-end gap-2">
                               <Button
-                                variant="primary"
-                                size="md"
+                                variant="outline"
+                                size="sm"
                                 onClick={() => void handleReview(proposal, "approve")}
                                 disabled={isUpdatingRow}
                               >
                                 Valider
                               </Button>
-                              <Button
-                                variant="danger"
-                                size="md"
-                                onClick={() => void handleReview(proposal, "reject")}
+                              <RowActionsMenu
+                                name={`${FIELD_LABELS[proposal.field_name]} · ${proposal.corrected_value ?? "(vide)"}`}
                                 disabled={isUpdatingRow}
-                              >
-                                Rejeter
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="md"
-                                onClick={() => void handleReview(proposal, "reset")}
-                                disabled={isUpdatingRow}
-                              >
-                                Réinitialiser
-                              </Button>
+                                actions={[
+                                  { label: "Rejeter", icon: <XIcon />, onSelect: () => void handleReview(proposal, "reject") },
+                                  { label: "Réinitialiser", icon: <RotateCcwIcon />, onSelect: () => void handleReview(proposal, "reset") },
+                                ]}
+                              />
                             </div>
                           </td>
                         </tr>
                       );
-                    })
-                  )}
+                    })}
                 </tbody>
               </table>
-            </div>
+            </RegisterTableScroll>
           )}
-        </PageSection>
+        </RegisterCard>
       </div>
     </div>
   );

@@ -5,7 +5,6 @@ import {
   ArchiveIcon,
   CircleCheckIcon,
   DownloadIcon,
-  EllipsisIcon,
   FileSpreadsheetIcon,
   PackageIcon,
   PencilIcon,
@@ -16,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { EditCellButton } from "@/components/data-table/EditCellButton";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
 import { SortableHeader, type TableSort } from "@/components/data-table/SortableHeader";
 import { TableScrollRegion } from "@/components/data-table/TableScrollRegion";
 import type { TableDensity } from "@/components/data-table/table-density";
@@ -32,13 +32,7 @@ import {
 import type { ProductView } from "@/components/products/product-view";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { NotFilled } from "@/components/ui/not-filled";
 import { formatTimestampDay } from "@/components/catalogue/prices-manager/utils";
 import { MERGEONE_TEMPLATE_URL } from "@/lib/catalogue/mergeone-workbook-urls";
 import { cn } from "@/lib/utils";
@@ -61,15 +55,6 @@ const COMPACT_HEADER_CLASS: Partial<Record<ProductColumnId, string>> = {
 
 /** Columns read as amounts, aligned on the right. */
 const RIGHT_ALIGNED = new Set<ProductColumnId>(["price", "suppliers"]);
-
-function NotFilled({ label = "Non renseigné" }: { label?: string }) {
-  return (
-    <>
-      <span aria-hidden="true" className="text-muted-foreground">—</span>
-      <span className="sr-only">{label}</span>
-    </>
-  );
-}
 
 function TextValue({ value }: { value: string | null | undefined }) {
   return value ? <span className="text-foreground">{value}</span> : <NotFilled />;
@@ -175,7 +160,6 @@ export function ProductsTable({
               <th className="w-10" scope="col">
                 <input
                   type="checkbox"
-                  className="size-4 accent-primary"
                   aria-label="Sélectionner les articles de cette page"
                   checked={allSelected}
                   disabled={products.length === 0}
@@ -211,7 +195,7 @@ export function ProductsTable({
           {isInitialLoading ? (
             <tr>
               <td colSpan={COLUMN_COUNT} className="p-0">
-                <LoadingState label="Chargement de la base produits…" />
+                <LoadingState label="Chargement des articles…" />
               </td>
             </tr>
           ) : isCatalogueEmpty ? (
@@ -219,7 +203,6 @@ export function ProductsTable({
               colSpan={COLUMN_COUNT}
               icon={<PackageIcon />}
               title="Construisez votre première base articles"
-              description="Le modèle permet d’importer des produits et leurs tarifs ensemble."
               action={
                 <>
                   <a
@@ -253,8 +236,7 @@ export function ProductsTable({
               colSpan={COLUMN_COUNT}
               variant="compact"
               icon={<SearchIcon />}
-              title="Aucun produit ne correspond aux filtres"
-              description="Modifiez la recherche ou les filtres pour voir plus de résultats."
+              title="Aucun article ne correspond aux filtres"
             />
           ) : (
             products.map((product) => {
@@ -273,7 +255,7 @@ export function ProductsTable({
               const marks = showDraft || showNew || showArchived ? (
                 <>
                   {showDraft ? (
-                    <Badge variant="warning" size="sm">
+                    <Badge variant="neutral" size="sm">
                       Brouillon
                     </Badge>
                   ) : null}
@@ -292,7 +274,6 @@ export function ProductsTable({
                     <td>
                       <input
                         type="checkbox"
-                        className="size-4 accent-primary"
                         aria-label={`Sélectionner ${product.designation}`}
                         checked={selection.has(product.id)}
                         onChange={(event) => {
@@ -383,13 +364,7 @@ export function ProductsTable({
                       case "freshness":
                         return (
                           <td key={column.id}>
-                            <Badge
-                              variant={priceStateVariant(product)}
-                              className={cn(
-                                "h-auto max-w-full rounded-control py-1 text-micro leading-tight sm:rounded-full sm:whitespace-nowrap sm:text-xs",
-                                dense ? "whitespace-nowrap py-1" : "whitespace-normal",
-                              )}
-                            >
+                            <Badge variant={priceStateVariant(product)} size="sm">
                               {priceStateLabel(product)}
                             </Badge>
                           </td>
@@ -408,10 +383,7 @@ export function ProductsTable({
                                 {count.toLocaleString("fr-FR")}
                               </Link>
                             ) : (
-                              <>
-                                <span aria-hidden="true" className="text-muted-foreground">—</span>
-                                <span className="sr-only">Aucun fournisseur</span>
-                              </>
+                              <NotFilled label="Aucun fournisseur" />
                             )}
                           </td>
                         );
@@ -419,7 +391,7 @@ export function ProductsTable({
                       case "validation":
                         return (
                           <td key={column.id} className="whitespace-nowrap">
-                            <Badge variant={isDraft ? "warning" : "success"} size="sm">
+                            <Badge variant={isDraft ? "neutral" : "success"} size="sm">
                               {isDraft ? "Brouillon" : "Validé"}
                             </Badge>
                           </td>
@@ -441,65 +413,34 @@ export function ProductsTable({
                     }
                   })}
                   <td className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        aria-label={`Actions pour ${product.designation}`}
-                        className={buttonVariants({ variant: "ghost", size: "icon", className: dense ? "size-8" : "size-11" })}
-                      >
-                        <EllipsisIcon aria-hidden="true" className="size-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48! p-2" sideOffset={4}>
-                        <DropdownMenuItem className="min-h-10 px-2" onSelect={edit}>
-                          <PencilIcon aria-hidden="true" />
-                          Modifier
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          className="min-h-10 px-2"
-                          render={
-                            <Link
-                              href={`/dashboard/prices?product_id=${encodeURIComponent(product.id)}`}
-                            />
-                          }
-                        >
-                          <TagsIcon aria-hidden="true" />
-                          Voir les tarifs
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          className="min-h-10 px-2"
-                          render={
-                            <Link
-                              href={`/dashboard/prices?product_id=${encodeURIComponent(product.id)}&new_tariff=1`}
-                            />
-                          }
-                        >
-                          <PlusIcon aria-hidden="true" />
-                          Ajouter un tarif
-                        </DropdownMenuItem>
-                        {isDraft ? (
-                          <DropdownMenuItem
-                            className="min-h-10 px-2"
-                            disabled={isUpdating}
-                            onSelect={() => onValidate(product)}
-                          >
-                            <CircleCheckIcon aria-hidden="true" />
-                            Valider
-                          </DropdownMenuItem>
-                        ) : null}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          className="min-h-10 px-2"
-                          disabled={isUpdating}
-                          onSelect={() => onToggleArchive(product)}
-                        >
-                          {product.is_active ? (
-                            <ArchiveIcon aria-hidden="true" />
-                          ) : (
-                            <RotateCcwIcon aria-hidden="true" />
-                          )}
-                          {isUpdating ? "Mise à jour…" : product.is_active ? "Archiver" : "Restaurer"}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <RowActionsMenu
+                      name={product.designation}
+                      actions={[
+                        { label: "Modifier", icon: <PencilIcon />, onSelect: edit },
+                        {
+                          label: "Voir les tarifs",
+                          icon: <TagsIcon />,
+                          href: `/dashboard/prices?product_id=${encodeURIComponent(product.id)}`,
+                        },
+                        {
+                          label: "Ajouter un tarif",
+                          icon: <PlusIcon />,
+                          href: `/dashboard/prices?product_id=${encodeURIComponent(product.id)}&new_tariff=1`,
+                        },
+                        isDraft && {
+                          label: "Valider",
+                          icon: <CircleCheckIcon />,
+                          disabled: isUpdating,
+                          onSelect: () => onValidate(product),
+                        },
+                        {
+                          label: isUpdating ? "Mise à jour…" : product.is_active ? "Archiver" : "Restaurer",
+                          icon: product.is_active ? <ArchiveIcon /> : <RotateCcwIcon />,
+                          disabled: isUpdating,
+                          onSelect: () => onToggleArchive(product),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               );

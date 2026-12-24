@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { formatPercent } from "@/lib/format/fr";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
@@ -407,11 +409,11 @@ export function PlanFileUploadZone({
       )}
 
       {dossierWarning && (
-        <div role="alert" className="mt-4 text-sm text-warning">
-          {dossierWarning}{" "}
-          <button
+        <Alert role="alert" variant="warning" className="mt-4" action={
+          <Button
             type="button"
-            className="font-semibold underline"
+            variant="outline"
+            size="sm"
             disabled={hasActiveUploads}
             onClick={() => {
               setIsReconciling(true);
@@ -421,9 +423,11 @@ export function PlanFileUploadZone({
                 .finally(() => setIsReconciling(false));
             }}
           >
-            Réessayer l&apos;actualisation
-          </button>
-        </div>
+            Réessayer
+          </Button>
+        }>
+          {dossierWarning}
+        </Alert>
       )}
 
       <div aria-live="polite" aria-atomic="true" className="sr-only">

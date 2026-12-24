@@ -382,7 +382,7 @@ armyTest("V3C08 v3 takeoff remains available and requires a local ChatGPT plan b
         return preparation;
       };
       // Les options du métré restent accessibles sur une v3, avant toute ligne de devis, depuis la zone du métré.
-      await app.open(`/dashboard/affaires/${anchor.projectId}?view=estimate`);
+      await app.open(`/dashboard/affaires/${anchor.projectId}?view=estimate#metre`);
       const zone = takeoffZone({ screen });
       await expect(zone).toBeVisible({ timeout: 60_000 });
       const prepare = zone.getByRole("button", "Options du métré", { exact: true });
@@ -556,7 +556,7 @@ armyTest("V3C09 the AI structure opens on a v3 without a reason, by its button a
     await captureScreen(ui, army, "v3c09-structure-applied");
     await dialog.getByRole("button", "Fermer", { exact: true }).first().tap();
     await expect(dialog).toBeHidden({ timeout: 30_000 });
-    const summary = (await screen.getByText("1 section(s) créée(s), 0 fusion(s), 0 ignoree(s).", { exact: true }).count()) > 0;
+    const summary = (await screen.getByText("1 section créée, 0 fusion, 0 ignorée.", { exact: true }).count()) > 0;
     const stored = await readEstimate(browser, versionId);
     const created = stored.items.filter((item) => item.title === historic);
     // TI-582 : la version zéro n'a aucune entrée d'interface, sur aucun moteur (refus d'API : IO08).

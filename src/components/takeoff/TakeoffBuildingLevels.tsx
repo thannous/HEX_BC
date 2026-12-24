@@ -12,6 +12,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { RegisterTableScroll } from "@/components/ui/register-card";
+import { plural } from "@/lib/text/plural";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import type { LevelAltitudeNature } from "@/lib/takeoff/level-altitudes";
@@ -111,9 +112,9 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
         setNotice({ tone: "alert", text: outcome.unread.length ? "Aucune feuille n’a pu être lue. Vérifiez les plans listés ci-dessous, ou saisissez les niveaux à la main."
           : "Aucune feuille de plan à lire : retenez des plans à l’étape « Documents », ou saisissez les niveaux à la main." });
       } else if (!outcome.sheets_with_altitude) {
-        setNotice({ tone: "alert", text: `${outcome.sheets} feuille(s) lue(s), aucune altitude de niveau trouvée. Saisissez les altitudes relevées sur une coupe ou un autre plan.` });
+        setNotice({ tone: "alert", text: `${plural(outcome.sheets, "feuille lue", "feuilles lues")}, aucune altitude trouvée. Saisissez celles d’une coupe ou d’un autre plan.` });
       } else {
-        setNotice({ tone: "status", text: `${outcome.sheets} feuille(s) lue(s), ${outcome.sheets_with_altitude} avec une altitude. Vérifiez les niveaux, puis enregistrez-les.` });
+        setNotice({ tone: "status", text: `${plural(outcome.sheets, "feuille lue", "feuilles lues")}, ${outcome.sheets_with_altitude} avec une altitude. Vérifiez puis enregistrez.` });
       }
     } catch (error) {
       setNotice({ tone: "alert", text: userErrorMessage(error, "Impossible de lire les niveaux du dossier.") });
@@ -199,7 +200,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
   return (
     <details className="space-y-2 text-sm" onToggle={(event) => { if (event.currentTarget.open && !loaded && busy === null) void load(); }}>
       <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-0">Niveaux du bâtiment</summary>
-      <p className="takeoff-prep-note">Les altitudes lues sur les plans, du niveau le plus haut au plus bas. Vérifiez-les, complétez les niveaux sans plan, puis enregistrez : la pile sert aux liaisons verticales, pas au lancement du métré.</p>
+      <p className="takeoff-prep-note">Altitudes lues sur les plans, à vérifier et à compléter. Elles servent aux liaisons verticales, pas au lancement du métré.</p>
       {/* One live region, always present, for what loading, reading and saving say. */}
       <p role="status" className={cn(!status && "sr-only")}>{status}</p>
       {loaded && <>
@@ -216,7 +217,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
         {notice?.tone === "alert" && <div role="alert" className="space-y-2 text-warning">
           <p>{notice.text}</p>
           {notice.reload && <>
-            <p>Vos modifications restent affichées tant que vous ne rechargez pas : recharger la pile enregistrée les abandonne.</p>
+            <p>Recharger abandonne vos modifications.</p>
             <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void load()}>Abandonner mes modifications et recharger</Button>
           </>}
           {notice.expired && <div className="flex flex-wrap gap-2">
@@ -225,7 +226,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
               setLevels(keepReadingsAsValues(levels, loaded.stored));
               setTexts({});
               setReading(null);
-              setNotice({ tone: "status", text: "Les altitudes lues sont gardées comme valeurs saisies ; les plans que la pile enregistrée ne liait pas sont retirés. Enregistrez les niveaux." });
+              setNotice({ tone: "status", text: "Altitudes gardées comme valeurs saisies ; les plans non liés sont retirés. Enregistrez les niveaux." });
             }}>Garder ces altitudes comme valeurs saisies</Button>
           </div>}
         </div>}
@@ -346,7 +347,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
           </fieldset>
           <fieldset className="space-y-2">
             <legend className="font-medium">Ajouter des étages courants</legend>
-            <p className="takeoff-prep-note">Les niveaux sans feuille de plan, de R+2 à R+6 par exemple. Leur altitude reste à saisir : la feuille qui vaut pour eux ne la leur donne pas.</p>
+            <p className="takeoff-prep-note">Niveaux sans feuille de plan, par exemple R+2 à R+6. Leur altitude reste à saisir.</p>
             <div className="flex flex-wrap items-end gap-2">
               <label className="space-y-1"><span className="block">De</span>
                 <Input id={`${id}-run-from`} size="sm" className="w-20" disabled={locked} value={run.from} placeholder="R+2" onChange={(event) => setRun({ ...run, from: event.target.value })} /></label>

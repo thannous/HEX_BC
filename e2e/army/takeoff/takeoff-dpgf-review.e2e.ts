@@ -471,10 +471,10 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     );
 
     await expect(
-      page.getByRole("heading", { name: "Revue des exceptions & preuves" })
+      page.getByRole("heading", { name: "Revue du métré" })
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Métrés de l’affaire" })
+      page.getByRole("main").getByRole("link", { name: "Métrés", exact: true })
     ).toHaveAttribute("href", `/dashboard/affaires/${projectId}/takeoff`);
     const reviewAddress = `/dashboard/affaires/${projectId}/takeoff/${seededJob.jobId}/review?versionId=${versionId}`;
     await page.goto(`/dashboard/affaires/${projectId}?view=takeoff`);
@@ -484,7 +484,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
       page.getByRole("tab", { name: "Validation : Exceptions et couverture" })
     ).toHaveAttribute("aria-selected", "true");
     await expect(
-      page.getByText("Traitez d'abord les exceptions qui peuvent biaiser le chiffrage")
+      page.getByRole("heading", { name: "Exceptions à traiter" })
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Revue détaillée" }).first()).toBeVisible();
     await expect(page.getByText("Cloison BA13")).toBeVisible();
@@ -680,7 +680,7 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
 
     // Risk cards repeat these labels; assert the persisted proof groups of the selected line.
     const persistedProofs = page.locator("aside > div > div").filter({
-      has: page.getByText("Traçabilité persistée", { exact: true }),
+      has: page.getByText("Traçabilité", { exact: true }),
     });
     await expect(persistedProofs).toHaveCount(1);
     await expect(persistedProofs.getByText("Faits", { exact: true })).toBeVisible();

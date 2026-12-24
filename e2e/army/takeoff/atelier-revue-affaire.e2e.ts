@@ -122,7 +122,8 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(browser).toHaveURL(dossierHref);
     await waitForHydration(browser);
     await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
-    await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+    await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
+    await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
     await expect(browser).toHaveURL(/revue=affaire/);
     const lot = screen.getByLabel("Lot", { exact: true });
     const filter = screen.getByLabel("Quantités", { exact: true });
@@ -832,7 +833,8 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     const missingRoute = `**/api/takeoff/jobs/${missingJob}/vector-pages`;
     await browser.setViewport({ width: 1440, height: 960 });
     await app.open(`/dashboard/affaires/${affaire.projectId}/takeoff`);
-    await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+    await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
+    await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
     await expect(browser).toHaveURL(/revue=affaire/);
     const pins = screen.getByRole("button", "Liste des postes", { exact: true });
     const posts = screen.getByRole("table", "Postes affichés dans l’atelier", { exact: true });
@@ -967,7 +969,8 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     expect(before.find(line => line.id === quote.line)).toMatchObject({ title: collars, quantity: 12 });
     await browser.setViewport({ width: 1440, height: 960 });
     await app.open(`/dashboard/affaires/${affaire.projectId}/takeoff`);
-    await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+    await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
+    await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
     await expect(browser).toHaveURL(/revue=affaire/);
     const lot = screen.getByLabel("Lot", { exact: true });
     const filter = screen.getByLabel("Quantités", { exact: true });

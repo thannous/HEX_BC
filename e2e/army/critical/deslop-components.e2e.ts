@@ -243,8 +243,8 @@ armyTest("DES05 tout accepter réintègre la ligne exclue et conserve le marquag
     await expect(screen.getByRole("button", { name: "Marqué à revoir", exact: true })).toHaveCount(1);
     await expectNotStruckThrough(ui, "Tube PVC");
     await expect(screen.getByRole("button", { name: "Rejeté", exact: true })).toHaveCount(0);
-    await screen.getByRole("button", { name: "Tout accepter (2 items)", exact: true }).click();
-    await expect(ui.browser.locator('[data-slot="toast"]').filter({ hasText: "2 items acceptés" })).toBeVisible();
+    await screen.getByRole("button", { name: "Tout accepter (2)", exact: true }).click();
+    await expect(ui.browser.locator('[data-slot="toast"]').filter({ hasText: "2 lignes acceptées" })).toBeVisible();
     await expect(screen.getByRole("button", { name: "Accepté", exact: true })).toHaveCount(2);
     await expect(screen.getByRole("button", { name: "Marqué à revoir", exact: true })).toHaveCount(1);
     await expectNotStruckThrough(ui, "Tube PVC");

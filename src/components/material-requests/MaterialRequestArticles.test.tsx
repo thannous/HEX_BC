@@ -913,6 +913,7 @@ describe("linking request lines to catalogue articles", () => {
 
     // A validated line is one row of the sheet: what can still be done to it is read under the row, on request.
     await user.click(await screen.findByRole("button", { name: "Afficher les détails de la ligne 1" }));
+    await user.click(await screen.findByRole("button", { name: "Actions sur la ligne" }));
     const link = await screen.findByRole("button", { name: "Rattacher l’article proposé à la ligne 1" });
     expect(link).toHaveAccessibleDescription(expect.stringContaining("La ligne repassera en brouillon."));
     // A validated line is never part of the bulk link: it would leave the validated lines without a word. With

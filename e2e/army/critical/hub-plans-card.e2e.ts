@@ -301,7 +301,6 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
 
   // Plans: the only primary action opens the preparation of the set that holds the PDF.
   await app.open(plansPath);
-  await expect(screen.getByRole("heading", "Analyser les plans", { exact: true })).toBeVisible();
   const prepare = screen.getByRole("link", "Préparer le métré", { exact: true });
   await expect(prepare).toHaveCount(1);
   await expect(prepare).toHaveAttribute("href", `${takeoffPath}?launch=1&launchPlanSet=${set.id}`);
@@ -354,7 +353,7 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
 
   // Once an analysis exists, the plans lead to the métrés instead of a second launch.
   await app.open(plansPath);
-  await expect(screen.getByRole("heading", "Suivre le métré", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("link", "Ouvrir les métrés", { exact: true })).toBeVisible();
   await expect(screen.getByRole("link", "Préparer le métré", { exact: true })).toHaveCount(0);
   await screen.getByRole("link", "Ouvrir les métrés", { exact: true }).click();
   await expect(browser).toHaveURL(takeoffPath);
@@ -367,6 +366,6 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await expect(review).toHaveAttribute("href", reviewPath);
   await review.click();
   await expect(browser).toHaveURL(reviewPath);
-  await expect(screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true, level: 1 })).toBeVisible();
+  await expect(screen.getByRole("heading", "Revue du métré", { exact: true, level: 1 })).toBeVisible();
   await recordEvidence(army, "HUB12-next-steps", { estimate, planSetId: set.id, jobId: job.jobId, resultId: job.resultId, reviewPath });
 });

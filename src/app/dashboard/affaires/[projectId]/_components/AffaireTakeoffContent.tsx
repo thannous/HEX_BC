@@ -3,14 +3,14 @@ import { Suspense } from "react";
 import { Disclosure } from "@/components/ui/disclosure";
 
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
-import { JourneySectionHeader } from "@/components/journey/JourneyPage";
+import { JourneyPanel, JourneySectionHeader } from "@/components/journey/JourneyPage";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { AffaireAddManualPosteButton } from "@/components/takeoff/AddManualPosteDialog";
-import { ModelCheckButton, PlanSheetItemsLink, TakeoffActivityCenter, TakeoffItemTable, TakeoffPlanSheet } from "./TakeoffScreens";
+import { PlanSheetItemsLink, TakeoffActivityCenter, TakeoffItemTable, TakeoffMoreActions, TakeoffPlanSheet } from "./TakeoffScreens";
 import { TakeoffEarlierAnalysesPanel } from "@/components/takeoff/TakeoffEarlierAnalysis";
-import { TakeoffFlowHierarchyPanel } from "@/components/takeoff/TakeoffFlowHierarchyPanel";
 import { TakeoffItemListPanel } from "@/components/takeoff/TakeoffItemListPanel";
 import { TakeoffLinkNotice } from "@/components/takeoff/TakeoffLinkNotice";
+import { EmptyState } from "@/components/layout/empty-state";
 import { buttonVariants } from "@/components/ui/button";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import {
@@ -99,36 +99,6 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const takeoffOptionsHref = affaireTakeoffZoneHref(projectId, { openOptions: true });
   const canOpenOptions = embedded ? canPrepareTakeoff : viewerRole !== "director";
   const canAddManualPoste = canAddPoste ?? (embedded ? canPrepareTakeoff : viewerRole === "admin");
-  // Once the affaire has an estimate, the whole list shows only when asked for: the way to it stays on the section
-  // whatever the table of items says (loading, failed, refused).
-  const listAsked = query.postes === "liste";
-  const listAddress = new URLSearchParams(search);
-  listAddress.set("postes", "liste");
-  const listLink = (overviewOnly || (versionsResult.status === "fulfilled" && versions.length > 0)) && !listAsked ? (
-    <PlanSheetItemsLink href={`${pathname ?? `/dashboard/affaires/${projectId}/takeoff`}?${listAddress}#postes-a-mesurer`}
-      className={buttonVariants({ variant: "primary", size: "sm" })}>
-      Liste des postes
-    </PlanSheetItemsLink>
-  ) : null;
-  const parameters = launchRequestsActive ? (
-    <Link href={canOpenOptions ? takeoffOptionsHref : affaireTakeoffZoneHref(projectId)}
-      className={buttonVariants({ variant: "outline", size: "sm" })}>
-      {canOpenOptions ? <><SlidersHorizontal aria-hidden="true" /> Paramètres du métré</> : "État du métré"}
-    </Link>
-  ) : null;
-
-  const actions = (
-    <>
-      {listLink}
-      {canAddManualPoste ? <AffaireAddManualPosteButton projectId={projectId} size="sm" /> : null}
-      <Link href={`/dashboard/affaires/${projectId}/takeoff?revue=affaire`} className={buttonVariants({ variant: "outline", size: "sm" })}>Revue de l’affaire</Link>
-      {/* After measuring: the BIM model's quantities, read in the browser only, beside what the list retains. */}
-      <ModelCheckButton projectId={projectId} loadComparisonAreas={loadTakeoffComparisonAreasAction} />
-      <Link href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Liaisons verticales</Link>
-      {parameters}
-    </>
-  );
-
   const hasPlans = (plansSummary?.planFileCount ?? 0) > 0;
   const emptyAction = overviewOnly && canPrepareTakeoff && plansSummary ? (
     <Link href={hasPlans ? takeoffOptionsHref : `${affairePath}/plans`}
@@ -136,6 +106,37 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       {hasPlans ? "Préparer le métré" : "Ajouter des plans"}
     </Link>
   ) : null;
+
+  // Once the affaire has an estimate, the whole list shows only when asked for: the way to it stays on the section
+  // whatever the table of items says (loading, failed, refused).
+  const listAsked = query.postes === "liste";
+  const listAddress = new URLSearchParams(search);
+  listAddress.set("postes", "liste");
+  const listLink = (overviewOnly || (versionsResult.status === "fulfilled" && versions.length > 0)) && !listAsked ? (
+    <PlanSheetItemsLink href={`${pathname ?? `/dashboard/affaires/${projectId}/takeoff`}?${listAddress}#postes-a-mesurer`}
+      className={buttonVariants({ variant: emptyAction && !plansSummary?.latestJob ? "outline" : "primary" })}>
+      Liste des postes
+    </PlanSheetItemsLink>
+  ) : null;
+  const parameters = launchRequestsActive ? (
+    <Link href={canOpenOptions ? takeoffOptionsHref : affaireTakeoffZoneHref(projectId)}
+      className={buttonVariants({ variant: "outline" })}>
+      {canOpenOptions ? <><SlidersHorizontal aria-hidden="true" /> Paramètres du métré</> : "État du métré"}
+    </Link>
+  ) : null;
+
+  const actions = (
+    <>
+      {canAddManualPoste ? <AffaireAddManualPosteButton projectId={projectId} /> : null}
+      {parameters}
+      {/* After measuring: the BIM model's quantities, read in the browser only, beside what the list retains. */}
+      <TakeoffMoreActions projectId={projectId} loadComparisonAreas={loadTakeoffComparisonAreasAction} links={[
+        { label: "Revue de l’affaire", href: `/dashboard/affaires/${projectId}/takeoff?revue=affaire` },
+        { label: "Liaisons verticales", href: `/dashboard/affaires/${projectId}/takeoff/liaisons-verticales` },
+      ]} />
+      {listLink}
+    </>
+  );
 
   const viewerKey = `${tenantId}:${profileId ?? ""}`;
   const header = (<>
@@ -172,7 +173,6 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     <TakeoffActivityCenter projectId={projectId} planDispatch={planDispatch} viewerKey={viewerKey}
       header={header} analysisOverview={{ canManageTemplate: viewerRole === "admin", only: overviewOnly, emptyAction }}
       itemList={itemList}
-      help={overviewOnly ? null : <TakeoffFlowHierarchyPanel />}
       earlier={overviewOnly ? null : (
         <Suspense>
           {/* Beside the table, once the affaire has a list: its analyses that were not read against it. */}
@@ -206,7 +206,7 @@ async function AffairePlanOverview({projectId,viewerKey,header,itemList,embedded
   query:string;defaultSet:string|null;dossierOrder:boolean;canLaunch:boolean;emptyAction:React.ReactNode;
 }) {
   const sheet = await readPlanSheet(projectId,defaultSet,dossierOrder);
-  if (!sheet) return <div className="journey-page">{header}<p>Le métré est désactivé pour votre entreprise.</p></div>;
+  if (!sheet) return <div className="journey-page">{header}<EmptyState headingLevel={2} title="Métré désactivé pour votre entreprise" /></div>;
   const search = new URLSearchParams(query);
   // Before any reading, the editable register is in Préparation. Keep the location tools within reach.
   const beforeFirstReading = embedded && !!emptyAction && !listAsked && !sheet.predecessor && !sheet.outlineRequestId
@@ -216,14 +216,10 @@ async function AffairePlanOverview({projectId,viewerKey,header,itemList,embedded
   const history = <TakeoffPlanSheet key={viewerKey + (search.get("relirePlan") ?? "")} projectId={projectId}
     viewerKey={viewerKey} sheet={sheet} canLaunch={canLaunch && sheet.canPrepare} emptyAction={beforeFirstReading ? false : emptyAction}/>;
   return <div className="journey-page">{header}
-    {beforeFirstReading ? <section className="journey-panel space-y-2 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h2 className="font-semibold">Aucun métré lancé sur ces plans</h2>
-          <p className="text-sm text-muted-foreground">Le suivi des lectures et des résultats apparaîtra ici.</p></div>
-        {emptyAction}
-      </div>
+    {beforeFirstReading ? <>
+      <JourneyPanel headingId="metre-non-lance" title="Aucun métré lancé sur ces plans" actions={emptyAction}>{null}</JourneyPanel>
       <Disclosure label="Localisation et historique des plans" count={sheet.rows.length}>{history}</Disclosure>
-    </section> : history}
+    </> : history}
     {(!embedded || listAsked) && <>
       <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={sheet.marker ?? sheet.predecessor ?? ""}/>
       <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey}/>

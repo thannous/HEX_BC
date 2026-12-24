@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { AlertTriangleIcon, ChevronDownIcon, XIcon } from "lucide-react";
+import { AlertTriangleIcon, XIcon } from "lucide-react";
 
 import {
   NewSupplyTypeButton,
@@ -26,6 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -291,7 +292,7 @@ export function ProductFormModal({
   });
 
   const title = useMemo(
-    () => (isEditing ? "Modifier le produit" : "Ajouter un produit"),
+    () => (isEditing ? "Modifier l’article" : "Ajouter un article"),
     [isEditing],
   );
 
@@ -387,18 +388,20 @@ export function ProductFormModal({
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  const hasReferenceHint = referenceLocked || (isEditing && hasReference);
+
   const fields = (
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <DialogBody className="min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-6 sm:px-6">
             {isDraft ? (
               <Alert variant="warning" id={DRAFT_STATUS_ID}>
                 <p className="font-semibold">
-                  Brouillon : cet article n’est pas proposé dans les chiffrages tant qu’il n’est pas validé.
+                  Brouillon : absent des chiffrages tant qu’il n’est pas validé.
                 </p>
                 <p className="mt-1">
                   {missingForValidation.length > 0
                     ? productValidationMessage(missingForValidation)
-                    : "La famille, le type, la matière et l’unité sont renseignés : l’article peut être validé."}
+                    : "Tout est renseigné : il peut être validé."}
                 </p>
               </Alert>
             ) : null}
@@ -413,18 +416,18 @@ export function ProductFormModal({
                     id="product-reference"
                     autoComplete="off"
                     placeholder="Ex. Tub.I4S.50"
-                    aria-describedby="product-reference-hint"
+                    aria-describedby={hasReferenceHint ? "product-reference-hint" : undefined}
                     readOnly={referenceLocked}
                     value={form.reference}
                     onChange={(event) => setField("reference", event.target.value)}
                   />
-                  <FieldDescription id="product-reference-hint" className="text-xs">
-                    {referenceLocked
-                      ? "Référence interne figée après la création : devis, demandes et commandes s’y rattachent."
-                      : isEditing && hasReference
-                        ? "L’ancienne référence ne retrouvera plus cet article. Changez-la seulement pour corriger une erreur."
-                        : "Référence interne de l’article, distincte des références fournisseur."}
-                  </FieldDescription>
+                  {hasReferenceHint ? (
+                    <FieldDescription id="product-reference-hint" className="text-xs">
+                      {referenceLocked
+                        ? "Figée : devis, demandes et commandes s’y rattachent."
+                        : "L’ancienne référence ne retrouvera plus cet article. Changez-la seulement pour corriger une erreur."}
+                    </FieldDescription>
+                  ) : null}
                   {referenceLocked && canChangeReference ? (
                     <div>
                       <Button variant="outline" size="sm" onClick={() => setReferenceUnlocked(true)}>
@@ -465,7 +468,7 @@ export function ProductFormModal({
             <fieldset>
               <legend className="text-sm font-semibold text-foreground">Classement</legend>
               <p className="mt-1 text-xs text-muted-foreground">
-                La famille fixe le coefficient FO des lignes de devis. Elle filtre le référentiel, comme la matière.
+                La famille fixe le coefficient FO des lignes de devis.
               </p>
 
               <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -604,13 +607,13 @@ export function ProductFormModal({
                       aria-hidden="true"
                       className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-sm text-subtle-foreground"
                     >
-                      EUR
+                      €
                     </span>
                   </div>
                   <FieldDescription id="product-price-hint" className="text-xs">
                     {isEditing
-                      ? "Utilisez « Examiner le prix » dans le catalogue pour valider une moyenne fournisseur ou justifier un autre prix."
-                      : "Prix initial facultatif. Les offres fournisseurs permettront ensuite de proposer une référence à valider."}
+                      ? "Se modifie avec « Examiner le prix », dans la liste."
+                      : "Facultatif."}
                   </FieldDescription>
                 </div>
               </div>
@@ -619,7 +622,7 @@ export function ProductFormModal({
             <fieldset>
               <legend className="text-sm font-semibold text-foreground">Pose</legend>
               <p id="product-laying-hint" className="mt-1 text-xs text-muted-foreground">
-                Repris par une ligne d’ouvrage liée à l’article, où ils restent modifiables. Vide : non renseigné.
+                Repris par les lignes d’ouvrage liées à l’article, modifiables ensuite.
               </p>
 
               <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -689,27 +692,14 @@ export function ProductFormModal({
               <ProductPackagings productId={product.id} unit={form.unit} savedUnit={product.unit ?? null} />
             ) : null}
 
-            <details
-              className="group border-t border-border pt-4"
+            <Disclosure
+              label="Détails techniques (optionnel)"
               open={showTechnicalDetails}
-              onToggle={(event) => setShowTechnicalDetails(event.currentTarget.open)}
+              onOpenChange={setShowTechnicalDetails}
+              className="border-t border-border pt-2"
+              contentClassName="border-t-0 pt-2"
             >
-              <summary className="flex cursor-pointer list-none items-start justify-between gap-4 rounded-control text-left outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-foreground">
-                    Détails techniques (optionnel)
-                  </span>
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    Améliorent la recherche et les suggestions de tarifs.
-                  </span>
-                </span>
-                <ChevronDownIcon
-                  aria-hidden="true"
-                  className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
-                />
-              </summary>
-
-              <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div className="grid gap-4 md:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-2">
                   <FieldLabel htmlFor="product-grade">Nuance</FieldLabel>
                   <Input
@@ -740,21 +730,20 @@ export function ProductFormModal({
                   />
                 </div>
               </div>
-            </details>
+            </Disclosure>
 
             {product && !inKit ? <ProductSuppliers productId={product.id} onChanged={onSuppliersChanged} /> : null}
 
             {product && !inKit ? <ProductAliases productId={product.id} /> : null}
 
             {isEditing && !inKit ? (
-              <label className="flex items-center gap-4 rounded-control border border-border bg-surface-subtle px-4 py-4 text-sm text-foreground-secondary">
+              <label className="flex min-h-11 items-center gap-2 border-t border-border pt-4 text-sm text-foreground-secondary">
                 <input
                   type="checkbox"
-                  className="size-4 accent-primary"
                   checked={form.is_active}
                   onChange={(event) => setField("is_active", event.target.checked)}
                 />
-                Produit actif et proposé dans les recherches et chiffrages
+                Article actif, proposé dans les chiffrages
               </label>
             ) : null}
 
@@ -800,7 +789,7 @@ export function ProductFormModal({
               </>
             ) : (
               <Button type="submit" size="lg" loading={isSaving}>
-                {isEditing ? "Enregistrer" : "Ajouter le produit"}
+                {isEditing ? "Enregistrer" : "Ajouter l’article"}
               </Button>
             )}
           </DialogFooter>
@@ -812,16 +801,16 @@ export function ProductFormModal({
   return (
     <Dialog closeOnOutsidePress={false} open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg" showCloseButton={false} className="gap-0 p-0 sm:p-0">
-        <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4 sm:px-6 sm:py-6">
+        <div className="flex items-center justify-between gap-4 border-b border-border px-6 py-4">
           <DialogHeader className="pr-0">
             <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>
-              Une désignation suffit pour créer l’article. Tout le reste peut être complété plus tard.
+            <DialogDescription className={isEditing ? "sr-only" : undefined}>
+              Seule la désignation est obligatoire.
             </DialogDescription>
           </DialogHeader>
           <DialogClose
             disabled={isSaving}
-            aria-label="Fermer le formulaire produit"
+            aria-label="Fermer le formulaire"
             render={<Button variant="ghost" size="icon-sm" className="shrink-0" />}
           >
             <XIcon aria-hidden="true" />

@@ -7,6 +7,7 @@ import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 
+import { plural } from "@/lib/text/plural";
 import type { EstimateAssemblySummary } from "@/lib/estimates/assemblies-client";
 import type {
   CreateTakeoffMappingRuleInput,
@@ -24,49 +25,48 @@ const MATCH_TYPE_OPTIONS: Array<{
   {
     value: "contains",
     label: "Contient",
-    description: "Le pattern peut apparaître n'importe où dans la désignation.",
+    description: "Le texte apparaît n’importe où dans la désignation.",
   },
   {
     value: "exact",
     label: "Exact",
-    description: "La désignation doit correspondre exactement au pattern.",
+    description: "La désignation est identique au texte.",
   },
   {
     value: "regex",
     label: "Expression régulière",
-    description: "Utilise une expression régulière (mode insensible à la casse).",
+    description: "Majuscules et minuscules sont confondues.",
   },
 ];
 
 const ACTION_OPTIONS: Array<{
   value: TakeoffMappingRuleAction;
   label: string;
-  description: string;
+  description?: string;
 }> = [
   {
     value: "rename",
     label: "Renommer",
-    description: "Remplace la désignation source par la désignation cible.",
+    description: "Remplace la désignation lue.",
   },
   {
     value: "set_price",
     label: "Fixer le prix",
-    description: "Force le prix unitaire en centimes.",
+    description: "Impose le prix unitaire.",
   },
   {
     value: "set_category",
     label: "Fixer la catégorie",
-    description: "Assigne une catégorie via son UUID.",
+    description: "Range la ligne dans une catégorie.",
   },
   {
     value: "apply_assembly",
     label: "Appliquer un ouvrage",
-    description: "Applique un ouvrage prédéfini.",
   },
   {
     value: "skip",
     label: "Ignorer",
-    description: "Ignore l'item (aucune transformation).",
+    description: "La ligne n’est pas reprise.",
   },
 ];
 
@@ -117,7 +117,8 @@ function errorIdOf(key: keyof MappingRuleEditorErrors) {
 
 type PreviewResult = {
   state: "idle" | "match" | "no-match" | "invalid";
-  message: string;
+  /** Nothing to say while the field is empty. */
+  message: string | null;
 };
 
 export type MappingRuleEditorSubmitPayload =
@@ -128,6 +129,7 @@ export type MappingRuleEditorProps = {
   mode: MappingRuleEditorMode;
   initialRule?: TakeoffMappingRule | null;
   assemblies?: EstimateAssemblySummary[];
+  assembliesLoading?: boolean;
   defaultPriority?: number;
   isSubmitting?: boolean;
   onCancel?: () => void;
@@ -218,20 +220,20 @@ function validateFormState(
   }
 
   if (!state.matchPattern.trim()) {
-    errors.matchPattern = "Le pattern est obligatoire.";
+    errors.matchPattern = "Le texte à chercher est obligatoire.";
   } else if (state.matchPattern.trim().length > 500) {
-    errors.matchPattern = "Le pattern doit contenir au maximum 500 caractères.";
+    errors.matchPattern = "Le texte à chercher doit contenir au maximum 500 caractères.";
   } else if (state.matchType === "regex") {
     try {
       new RegExp(state.matchPattern.trim());
     } catch {
-      errors.matchPattern = "Le pattern regex est invalide.";
+      errors.matchPattern = "Expression régulière invalide.";
     }
   }
 
   const parsedPriority = parsePriorityOrNull(state.priority);
   if (parsedPriority === null) {
-    errors.priority = "La priorité doit être un entier entre 0 et 100000.";
+    errors.priority = "La priorité doit être un nombre de 0 à 100 000.";
   }
 
   if (state.action === "rename") {
@@ -253,9 +255,9 @@ function validateFormState(
   if (state.action === "set_category") {
     const normalizedCategoryId = state.setCategoryId.trim();
     if (!normalizedCategoryId) {
-      errors.setCategoryId = "L'UUID de catégorie est obligatoire.";
+      errors.setCategoryId = "L’identifiant de la catégorie est obligatoire.";
     } else if (!UUID_PATTERN.test(normalizedCategoryId)) {
-      errors.setCategoryId = "UUID de catégorie invalide.";
+      errors.setCategoryId = "Identifiant invalide.";
     }
   }
 
@@ -266,7 +268,7 @@ function validateFormState(
     if (!normalizedAssemblyId) {
       errors.applyAssemblyId = "Sélectionnez un ouvrage valide.";
     } else if (!UUID_PATTERN.test(normalizedAssemblyId)) {
-      errors.applyAssemblyId = "UUID d'ouvrage invalide.";
+      errors.applyAssemblyId = "Identifiant invalide.";
     } else if (
       assemblies.length > 0 &&
       !assemblies.some((assembly) => assembly.id === normalizedAssemblyId) &&
@@ -291,14 +293,14 @@ function evaluatePreview(
   if (!normalizedDesignation) {
     return {
       state: "idle",
-      message: "Saisissez une désignation de test pour vérifier la règle.",
+      message: null,
     };
   }
 
   if (!normalizedPattern) {
     return {
       state: "invalid",
-      message: "Le pattern est vide : impossible de calculer une correspondance.",
+      message: "Saisissez d’abord le texte à chercher.",
     };
   }
 
@@ -308,8 +310,8 @@ function evaluatePreview(
     return {
       state: isMatch ? "match" : "no-match",
       message: isMatch
-        ? "Correspondance détectée (exacte)."
-        : "Aucune correspondance (exacte).",
+        ? "La règle s’applique."
+        : "La règle ne s’applique pas.",
     };
   }
 
@@ -320,8 +322,8 @@ function evaluatePreview(
     return {
       state: isMatch ? "match" : "no-match",
       message: isMatch
-        ? "Correspondance détectée (contient)."
-        : "Aucune correspondance (contient).",
+        ? "La règle s’applique."
+        : "La règle ne s’applique pas.",
     };
   }
 
@@ -330,13 +332,13 @@ function evaluatePreview(
     return {
       state: isMatch ? "match" : "no-match",
       message: isMatch
-        ? "Correspondance détectée (regex)."
-        : "Aucune correspondance (regex).",
+        ? "La règle s’applique."
+        : "La règle ne s’applique pas.",
     };
   } catch {
     return {
       state: "invalid",
-      message: "Regex invalide : corrigez le pattern pour activer l'aperçu.",
+      message: "Expression régulière invalide.",
     };
   }
 }
@@ -402,6 +404,7 @@ export function MappingRuleEditor({
   mode,
   initialRule = null,
   assemblies = [],
+  assembliesLoading = false,
   defaultPriority = 100,
   isSubmitting = false,
   onCancel,
@@ -511,7 +514,7 @@ export function MappingRuleEditor({
 
         <div>
           <FieldLabel className="mb-2" htmlFor="mapping-rule-match-type">
-            Type de match
+            Correspondance
           </FieldLabel>
           <NativeSelect
             id="mapping-rule-match-type"
@@ -535,7 +538,7 @@ export function MappingRuleEditor({
 
         <div>
           <FieldLabel className="mb-2" htmlFor="mapping-rule-match-pattern">
-            Pattern de correspondance
+            Texte à chercher
           </FieldLabel>
           <Input
             id="mapping-rule-match-pattern"
@@ -557,9 +560,9 @@ export function MappingRuleEditor({
         </div>
       </div>
 
-      <div className="rounded-control border border-border-subtle bg-surface-subtle p-4">
+      <div className="border-t border-border-subtle pt-4">
         <FieldLabel className="mb-2" htmlFor="mapping-rule-preview-designation">
-          Test de désignation (aperçu)
+          Essayer sur une désignation
         </FieldLabel>
         <Input
           id="mapping-rule-preview-designation"
@@ -568,7 +571,7 @@ export function MappingRuleEditor({
           placeholder="Ex. : Tube PVC DN40"
           disabled={isSubmitting}
         />
-        <p className={`mt-2 text-sm ${previewClassName}`}>{previewResult.message}</p>
+        <p role="status" className={`mt-2 text-sm empty:hidden ${previewClassName}`}>{previewResult.message}</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -678,7 +681,7 @@ export function MappingRuleEditor({
       {state.action === "set_category" ? (
         <div>
           <FieldLabel className="mb-2" htmlFor="mapping-rule-action-category">
-            UUID catégorie
+            Identifiant de la catégorie
           </FieldLabel>
           <Input
             id="mapping-rule-action-category"
@@ -717,7 +720,9 @@ export function MappingRuleEditor({
             }
           >
             <option value="">
-              {assemblies.length === 0
+              {assembliesLoading
+                ? "Chargement des ouvrages…"
+                : assemblies.length === 0
                 ? "Aucun ouvrage disponible"
                 : "Sélectionner un ouvrage"}
             </option>
@@ -728,30 +733,23 @@ export function MappingRuleEditor({
             ) : null}
             {assemblies.map((assembly) => (
               <option key={assembly.id} value={assembly.id}>
-                {assembly.name} ({assembly.itemCount} ligne(s))
+                {assembly.name} ({plural(assembly.itemCount, "ligne")})
               </option>
             ))}
           </NativeSelect>
           {errors.applyAssemblyId ? (
             <p id={errorIdOf("applyAssemblyId")} className="mt-1 text-xs text-danger">{errors.applyAssemblyId}</p>
           ) : (
-            <p className="mt-1 text-xs text-muted-foreground">
-              Chargé depuis la bibliothèque d&apos;ouvrages de l&apos;organisation (limite 100).
-            </p>
+            assemblies.length >= 100
+              ? <p className="mt-1 text-xs text-muted-foreground">Les 100 ouvrages les plus récents de la bibliothèque.</p>
+              : null
           )}
-        </div>
-      ) : null}
-
-      {state.action === "skip" ? (
-        <div className="rounded-control border border-border-subtle bg-surface-subtle p-4 text-sm text-muted-foreground">
-          Cette action ignore l&apos;item source : aucun paramètre supplémentaire requis.
         </div>
       ) : null}
 
       <label className="flex items-center gap-2">
         <input
           type="checkbox"
-          className="size-4 accent-(--brand-ink)"
           checked={state.isActive}
           onChange={(event) => setField("isActive", event.target.checked)}
           disabled={isSubmitting}

@@ -293,10 +293,8 @@ it("distingue la liste actuelle des alertes par plan et suit la fin de la relanc
     sheet={{ ...fresh, marker, rows: [a, b], listRevisionId: "actuelle", items: [{ id: itemId, label: "Évier" }] }} />;
   const view = render(list("en-cours"));
   expect(await screen.findByText(/22\/23 postes non trouvés/)).toHaveTextContent("8 hors liste");
-  expect(screen.getByText("1 plan à rapprocher de la liste")).toBeVisible();
-  expect(screen.getByText("1 poste dans la liste")).toBeVisible();
   expect(screen.getByText("Aile Ouest · R+1")).toBeVisible();
-  expect(screen.getByText(/1 plan analysé avant la modification/)).toBeVisible();
+  expect(screen.getByText(/1 plan analysé avant le changement des réglages/)).toBeVisible();
   fireEvent.change(screen.getByRole("combobox", { name: "Trier les plans" }), { target: { value: "remaining" } });
   view.rerender(list("en-cours"));
   expect(screen.getAllByRole("rowheader")[0]).toHaveTextContent("RDC.pdf");

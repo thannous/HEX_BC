@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { useState } from "react";
+import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { posts, postKeys, simulate, type Metrics } from "@/lib/finance/metrics";
@@ -111,15 +112,15 @@ function Details({
           source: "Budget et coûts à terminaison saisis pour cette affaire.",
         }}
       >
-        <Table title="Explication de la marge" headers={["Poste", "Budget", "Prévision", "Impact"]}>
+        <Table title="Explication de la marge" headers={["Poste", ...(["Budget", "Prévision", "Impact"].map((label) => ({ label, figure: true as const })))]}>
           {postKeys.map((key) => {
             const pair = job[key];
             return (
               <tr key={key}>
                 <th scope="row">{posts[key]}</th>
-                <td>{eur(pair.budget)}</td>
-                <td>{eur(pair.forecast)}</td>
-                <td className={cn(pair.forecast > pair.budget && "text-danger")}>
+                <td data-figure>{eur(pair.budget)}</td>
+                <td data-figure>{eur(pair.forecast)}</td>
+                <td data-figure className={cn(pair.forecast > pair.budget && "text-danger")}>
                   {signed(pair.budget - pair.forecast)}
                 </td>
               </tr>
@@ -127,9 +128,9 @@ function Details({
           })}
           <tr className="font-medium">
             <th scope="row">Marge HT</th>
-            <td>{eur(budget)}</td>
-            <td>{eur(forecast)}</td>
-            <td>{signed(delta)}</td>
+            <td data-figure>{eur(budget)}</td>
+            <td data-figure>{eur(forecast)}</td>
+            <td data-figure>{signed(delta)}</td>
           </tr>
         </Table>
         {job.comment && <p className={cn(muted, "mt-4 break-words")}>{job.comment}</p>}
@@ -152,7 +153,7 @@ function Details({
       ) : (
         <Panel title="Rendement de pose">
           <p className={muted}>
-            Complétez la quantité réalisée, les heures et le reste à poser pour tester un changement de cadence.
+            Renseignez la production pour simuler une autre cadence.
           </p>
           <Button variant="link" className="mt-4" onClick={() => edit({ kind: "jobs", item: job, source })}>
             Renseigner la production
@@ -226,26 +227,31 @@ export function Jobs({ metrics: m, edit, sources }: View & { sources: ProjectSou
         {m.jobs.length ? (
           <Table
             title="Rentabilité des affaires"
-            headers={["Affaire", "Marché HT", "Taux initial", "Taux prévu", "Écart", "Marge prévue", "Variation"]}
+            headers={[
+              "Affaire",
+              ...["Marché HT", "Taux initial", "Taux prévu", "Écart", "Marge prévue", "Variation"].map(
+                (label) => ({ label, figure: true as const }),
+              ),
+            ]}
           >
             {m.jobs.map((l) => (
-              <tr key={l.job.id} className={cn(l === selected && "bg-muted")}>
+              <tr key={l.job.id} data-selected={l === selected || undefined}>
                 <th scope="row">
                   <Button variant="link" aria-pressed={l === selected} onClick={() => setActive(l.job.id)}>
                     {l.job.name}
                   </Button>
                 </th>
-                <td>{eur(l.job.sales)}</td>
-                <td>{percent(l.budget / l.job.sales)}</td>
-                <td>{percent(l.forecast / l.job.sales)}</td>
-                <td>{num((l.delta * 100) / l.job.sales, 1)} pt</td>
-                <td>{eur(l.forecast)}</td>
-                <td className={cn(l.delta < 0 && "text-danger")}>{signed(l.delta)}</td>
+                <td data-figure>{eur(l.job.sales)}</td>
+                <td data-figure>{percent(l.budget / l.job.sales)}</td>
+                <td data-figure>{percent(l.forecast / l.job.sales)}</td>
+                <td data-figure>{num((l.delta * 100) / l.job.sales, 1)} pt</td>
+                <td data-figure>{eur(l.forecast)}</td>
+                <td data-figure className={cn(l.delta < 0 && "text-danger")}>{signed(l.delta)}</td>
               </tr>
             ))}
           </Table>
         ) : (
-          <p className={muted}>Reprenez une affaire ci-dessous ou ajoutez un suivi manuel.</p>
+          <p className={muted}>Aucune affaire suivie.{sources?.length ? " Reprenez-en une ci-dessous." : ""}</p>
         )}
       </Panel>
       {selected && (
@@ -257,7 +263,7 @@ export function Jobs({ metrics: m, edit, sources }: View & { sources: ProjectSou
         />
       )}
       {sources === null ? (
-        <p role="alert">Lecture des devis et commandes indisponible. Réessayez en rechargeant la page.</p>
+        <Alert variant="danger">Devis et commandes indisponibles. Rechargez la page.</Alert>
       ) : (
         sources.length > 0 && (
           <Panel
@@ -266,7 +272,7 @@ export function Jobs({ metrics: m, edit, sources }: View & { sources: ProjectSou
               meaning:
                 "Sources MergeOne accessibles à votre compte. Le suivi conserve les montants validés au moment de la saisie.",
               formula:
-                "Dernière version acceptée par numéro, sinon devis externe unique. Déboursé uniquement sur chiffrage V3 figé et à jour. Bons visibles en euros confirmés ou reçus. Une commande ne constitue pas un coût réalisé.",
+                "Dernière version acceptée par numéro, sinon devis externe unique. Déboursé repris d’un chiffrage figé et à jour seulement. Bons visibles en euros confirmés ou reçus. Une commande ne constitue pas un coût réalisé.",
               source:
                 "Affaires actives de la société. Les autres devises et les sources ambiguës restent sans montant.",
             }}
@@ -274,21 +280,26 @@ export function Jobs({ metrics: m, edit, sources }: View & { sources: ProjectSou
             <Input
               aria-label="Rechercher une affaire"
               placeholder="Rechercher une affaire"
-              className="max-w-sm"
+              className="mb-4 max-w-sm"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
             <Table
               title="Données disponibles"
-              headers={["Affaire", "Source", "Vendu HT", "Déboursé", "Commandes visibles", "Suivi"]}
+              headers={[
+                "Affaire",
+                "Source",
+                ...["Vendu HT", "Déboursé", "Commandes visibles"].map((label) => ({ label, figure: true as const })),
+                "Suivi",
+              ]}
             >
               {options?.map((s) => (
                 <tr key={s.id}>
                   <th scope="row">{s.name}</th>
                   <td>{s.origin}</td>
-                  <td>{eur(s.sales)}</td>
-                  <td>{eur(s.cost)}</td>
-                  <td>{eur(s.orders)}</td>
+                  <td data-figure>{eur(s.sales)}</td>
+                  <td data-figure>{eur(s.cost)}</td>
+                  <td data-figure>{eur(s.orders)}</td>
                   <td>
                     <Button variant="link" onClick={() => edit({ kind: "jobs", source: s })}>
                       Reprendre

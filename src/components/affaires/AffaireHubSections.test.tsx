@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 
 import type { AffaireHubSummaryResult } from "@/lib/affaires/server";
 import { FinancialSummaryCard } from "./AffaireHubSections";
+import { MarginAnalysisWidget } from "./MarginAnalysisWidget";
 
 it("regroupe le total seulement quand la même version est à la fois courante et acceptée", () => {
   const accepted = {
@@ -38,7 +39,21 @@ it("shows no margin while purchase prices are missing, and says how many", () =>
   const view = render(<FinancialSummaryCard summary={summary} canEditMargin missingPrices={3} />);
   expect(screen.queryByText(/27,4/)).toBeNull();
   expect(screen.getByText(/3 prix d’achat manquants/)).toBeVisible();
+  // Nor its coefficient, which would read as a margin.
+  expect(screen.queryByText(/1,300/)).toBeNull();
   expect(screen.getByRole("link", { name: "Modifier la marge" })).toBeVisible();
   view.rerender(<FinancialSummaryCard summary={summary} canEditMargin />);
   expect(screen.getByText(/27,4\s*%/)).toBeVisible();
+  expect(screen.getByText(/1,300/)).toBeVisible();
+});
+
+it("leaves the margin and its coefficient out of the analysis while purchase prices are missing", () => {
+  const data = { currentVersionId: "version-1", sections: [], versionEvolution: [], global: {
+    marginPercent: 0, marginEurCents: 0, marginMultiplier: 1, globalCoefficient: 1, discountCents: 0, costCents: 5000, saleCents: 5000,
+  } } as unknown as Parameters<typeof MarginAnalysisWidget>[0]["data"];
+  const view = render(<MarginAnalysisWidget data={data} missingPrices={3} />);
+  expect(screen.getByText("3 prix d’achat manquants")).toBeVisible();
+  expect(screen.queryByText("×1,000")).toBeNull();
+  view.rerender(<MarginAnalysisWidget data={data} />);
+  expect(screen.getByText("×1,000")).toBeVisible();
 });

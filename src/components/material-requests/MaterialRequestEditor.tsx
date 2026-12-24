@@ -11,6 +11,7 @@ import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { affairePurchasingLabel } from "@/lib/affaires/sections";
 import {
   deleteMaterialRequest,
   fetchMaterialRequestTechnicians,
@@ -36,12 +37,12 @@ import { useMaterialRequestQuotes } from "./useMaterialRequestQuotes";
 import "./material-request-workbench.css";
 
 const STEP_PARAM = "etape";
-/** The affaire's page frame around the request: its trail goes through « Achats », the affaire's list of requests. */
-type RequestPageHeader = { projectId: string; projectName: string; listHref: string };
+/** The affaire's page frame around the request: its trail goes through the affaire's list of requests, as its menu names it. */
+type RequestPageHeader = { projectId: string; projectName: string; listHref: string; estimating?: boolean };
 
 function requestHeader(pageHeader: RequestPageHeader, actions?: ReactNode, tag?: ReactNode) {
   return <AffairePageHead projectId={pageHeader.projectId} projectName={pageHeader.projectName}
-    parents={[{ label: <UiText value="Achats" />, href: pageHeader.listHref }]} title="Demande de matériel" tag={tag} actions={actions} />;
+    parents={[{ label: <UiText value={affairePurchasingLabel(pageHeader.estimating)} />, href: pageHeader.listHref }]} title="Demande de matériel" tag={tag} actions={actions} />;
 }
 
 /** The step named in the address, when it names one: a reload or a shared link opens the same step. */

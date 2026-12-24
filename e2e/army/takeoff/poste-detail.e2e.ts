@@ -109,7 +109,8 @@ describe("Détail du poste", () => {
     await screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Métrés", { exact: true }).press("Enter");
     await expect(post(notFound)).toBeFocused();
 
-    await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+    await screen.getByRole("button", /^Plus · Autres actions du métré$/).click();
+    await screen.getByRole("menuitem", "Revue de l’affaire", { exact: true }).click();
     const choices = screen.getByRole("table", "Quantités par lot et poste", { exact: true }).getByRole("row", /Deux feuilles témoins/);
     // At 1280 px the sheets' column folds: the row's « Vue du plan » names them, then the workshop's tabs choose one.
     const planView = choices.getByRole("button", "Vue du plan", { exact: true });
@@ -447,7 +448,7 @@ describe("Détail du poste", () => {
 update public.takeoff_jobs set status = 'applied' where id = '${sent.jobId}'; commit;`);
       await app.open(`/dashboard/affaires/${sent.projectId}/takeoff?postePlan=${sent.planId}`);
       await detailLink("Lavabo envoyé").click();
-      await expect(ui.locator('[data-testid="poste-detail-sent"]')).toContainText("Ce plan est envoyé au devis");
+      await expect(ui.locator('[data-testid="poste-detail-sent"]')).toContainText("Plan envoyé au devis");
       await expect(evidence.getByRole("group", "Décider du poste", { exact: true })).toHaveCount(0);
       await expect(evidence.getByRole("textbox", "Quantité retenue", { exact: true })).toHaveCount(0);
       await expect(evidence).toContainText("Aucune décision ne s’applique à ce poste : plan déjà envoyé au devis.");

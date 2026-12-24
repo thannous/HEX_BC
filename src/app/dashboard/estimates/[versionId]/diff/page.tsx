@@ -185,7 +185,7 @@ function VersionAmountsTable({ reference, compared }: Readonly<{ reference: Comp
   return (
     <RegisterCard flush aria-label="Montants par version" className="pt-2">
       <RegisterTableScroll label="Montants des deux versions">
-        <table className="register-table" data-register="atelier">
+        <table className="register-table" data-register="synthese">
           <thead>
             <tr>
               <th scope="col">Montant</th>

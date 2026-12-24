@@ -237,7 +237,7 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
         setRunId(result.id);
         results.set("results", true);
       } else {
-        setLaunchNotice(`Ce classement porte sur une autre sélection (${result.document.id}, page ${result.crop?.page ?? 1}) : retrouvez-le dans l’historique de ce document.`);
+        setLaunchNotice(`Classement rangé dans l’historique de ${result.document.id}, page ${result.crop?.page ?? 1}.`);
       }
       await Promise.all([refresh(), loadHistory()]);
     } catch (error) {
@@ -332,7 +332,7 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
         <LabSideHints hints={reading?.side_hints} />
         {(reading?.mode !== "raster" || reading.flow?.vector_overlay) && <LabFlowPoints reading={reading?.flow} />}
       </LabStep>
-      <LabStep index={2} title="Groupes affichés" fact={reading ? `${shownGroups.length} / ${groups.length}` : undefined}>
+      <LabStep index={2} title="Groupes affichés">
         <div role="toolbar" aria-label="Sélection des groupes" className="-mx-2 flex flex-wrap gap-1">
           <Button size="xs" variant="ghost" leftIcon={<EyeOff />} disabled={!reading} onClick={() => setHidden(new Set(groups.map((group) => group.id)))}>Tout masquer</Button>
           <Button size="xs" variant="ghost" leftIcon={<Eye />} disabled={!reading} onClick={() => setHidden(new Set())}>Tout afficher</Button>
@@ -429,14 +429,14 @@ export function LabVectorsScreen({ webMcp = false }: { webMcp?: boolean }) {
             ) : null}
             {reading?.run ? (
               <p className="m-0 border-b border-border-subtle px-4 py-2 text-xs text-muted-foreground">
-                {reading.run.applied} / {reading.run.answers} réponse{reading.run.answers > 1 ? "s" : ""} appliquée{reading.run.applied > 1 ? "s" : ""} à la lecture (réseau Decisions mesuré à 80 % et plus).
+                {reading.run.applied} / {reading.run.answers} réponse{reading.run.answers > 1 ? "s" : ""} appliquée{reading.run.applied > 1 ? "s" : ""}. Seuil du réseau : 80 %.
               </p>
             ) : null}
             {config ? (
               <div className="flex min-w-0"><LabResultColumn config={config} /></div>
             ) : (
               <p className="m-0 p-4 text-xs text-muted-foreground">
-                « Classer avec Decisions » demande une classe pour chaque groupe que les mots-clés laissent : latence, jetons, probabilités et JSON brut ici.
+                Aucun classement lancé.
               </p>
             )}
           </WorkspacePanel>

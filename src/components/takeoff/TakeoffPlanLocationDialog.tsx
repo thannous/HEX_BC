@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
@@ -210,12 +211,13 @@ function LocationForm({ data, onSaved, onConflict }: {
           </fieldset>
         );
       })}
-      <FieldDescription>
-        Enregistrer fixe, pour cette version du plan, le choix de chaque champ : la lecture du plan (toujours à vérifier), la valeur
-        saisie, ou « À préciser » (ni la lecture ni une valeur ne s’appliquent). Un champ que vous ne modifiez pas reste sur la lecture
-        du plan ; pour confirmer la valeur lue, choisissez « Valeur saisie ». Le choix s’affiche dans les plans, la revue et toute
-        relance sur le même fichier.
-      </FieldDescription>
+      <div className="flex items-center gap-1">
+        <FieldDescription>Valable pour cette version du plan.</FieldDescription>
+        <InfoPopover size="sm" label="Ce que change ce choix" title="Ce que change ce choix">
+          « Lecture du plan » garde la valeur lue, toujours à vérifier. « Valeur saisie » la confirme ou la remplace.
+          « À préciser » n’applique ni l’une ni l’autre. Le choix suit ce fichier dans les plans, la revue et les relances.
+        </InfoPopover>
+      </div>
       {changed.length ? (
         <Alert variant="warning" data-testid="plan-location-proposal-changed">
           <AlertDescription>

@@ -1,28 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-import { ChevronDownIcon, PackageIcon, PencilIcon, SearchIcon, TrashIcon } from "lucide-react";
+import { PackageIcon, PencilIcon, PlusIcon, TrashIcon } from "lucide-react";
 
 import { fetchApi } from "@/components/catalogue/api";
+import { formatTimestampDay } from "@/components/catalogue/prices-manager/utils";
 import type { CatalogueItem } from "@/components/catalogue/types";
+import { EditCellButton } from "@/components/data-table/EditCellButton";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
+import { TableScrollRegion } from "@/components/data-table/TableScrollRegion";
 import { useConfirm } from "@/components/feedback/confirm-provider";
-import { useUiLanguage } from "@/components/i18n/ui-copy";
+import { isImportRead, statusLabel } from "@/components/imports/ImportHistoryTable";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
-import { PageSection } from "@/components/layout/page-section";
+import { FilterRow, FilterSearch } from "@/components/TableFilterBar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
+import { FieldLabel } from "@/components/ui/field";
 import { Input, controlSizes, controlSurface } from "@/components/ui/input";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
 import { NativeSelect } from "@/components/ui/native-select";
+import { NotFilled } from "@/components/ui/not-filled";
+import { RegisterCard } from "@/components/ui/register-card";
+import { registerColumnTells } from "@/components/ui/register-columns";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NumberInput, parseLocalizedNumberInput } from "@/components/ui-legacy/NumberInput";
 import { formatPercent } from "@/lib/format/fr";
-import { userErrorMessage } from "@/lib/http/user-error-message";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR, parseEuroToCents } from "@/lib/money";
+import { pluralCount } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 type CatalogueListResponse = {
@@ -55,7 +67,8 @@ type CatalogueFormState = {
   reference: string;
   designation: string;
   unit_price_euros: string;
-  tax_rate_bp: string;
+  /** In percent, as typed: « 5,5 ». */
+  tax_rate: string;
   is_active: boolean;
 };
 
@@ -63,7 +76,7 @@ const EMPTY_FORM: CatalogueFormState = {
   reference: "",
   designation: "",
   unit_price_euros: "0,00",
-  tax_rate_bp: "2000",
+  tax_rate: "20",
   is_active: true,
 };
 
@@ -72,30 +85,30 @@ function toEuroInput(unitPriceCents: number | undefined | null) {
   return (unitPriceCents / 100).toFixed(2).replace(".", ",");
 }
 
-function formatDateTime(value: string | undefined) {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
-
-  return new Intl.DateTimeFormat("fr-FR", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(date);
+/** A stored rate in basis points as it is typed: 550 is « 5,5 ». */
+function toTaxInput(basisPoints: number) {
+  return String(basisPoints / 100).replace(".", ",");
 }
 
-// M-20: Display TVA as percentage
-function formatTaxRate(bp: number | undefined | null): string {
-  if (typeof bp !== "number" || !Number.isFinite(bp)) return "-";
-  return formatPercent(bp / 100, 2);
+/** A typed rate in basis points; null outside 0 to 100 %. */
+function parseTaxRate(value: string) {
+  const text = value.replace(/[\s%]/g, "").replace(",", ".");
+  const percent = text === "" ? Number.NaN : Number(text);
+  return Number.isFinite(percent) && percent >= 0 && percent <= 100 ? Math.round(percent * 100) : null;
+}
+
+function importOptionLabel({ filename, row_count: rows, status }: ImportListItem) {
+  const label = `${filename} — ${pluralCount(rows, "ligne")}`;
+  return !status || isImportRead(status) ? label : `${label} (${statusLabel(status).toLowerCase()})`;
 }
 
 // M-17: Tab state for catalogue sections
 type CatalogueTab = "catalogue" | "liaison";
 
-const CATALOGUE_COLUMNS = 6;
+/** The rows one reading returns at most. */
+const CATALOGUE_LIMIT = 300;
 
 export function CatalogueManager() {
-  const { text: uiText } = useUiLanguage();
   // M-16: Accept ?import_id= query param
   const searchParams = useSearchParams();
   const importIdFromUrl = searchParams.get("import_id");
@@ -120,8 +133,8 @@ export function CatalogueManager() {
   const [linkUpdatePayload, setLinkUpdatePayload] = useState(true);
   const [linkDryRun, setLinkDryRun] = useState(false);
   const [linkSummary, setLinkSummary] = useState<LinkMappedRowsResponse | null>(null);
-  // M-21: Advanced options toggle
-  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -132,7 +145,7 @@ export function CatalogueManager() {
     try {
       const search = searchTerm.trim();
       const query = new URLSearchParams();
-      query.set("limit", "300");
+      query.set("limit", String(CATALOGUE_LIMIT));
       if (search.length > 0) {
         query.set("search", search);
       }
@@ -178,29 +191,46 @@ export function CatalogueManager() {
     void loadImports();
   }, [loadImports]);
 
-  const editingItem = useMemo(
-    () => items.find((item) => item.id === editingId) ?? null,
-    [items, editingId]
-  );
+  useEffect(() => {
+    const next = searchInput.trim();
+    if (next === searchTerm) return;
+    const timeout = window.setTimeout(() => setSearchTerm(next), 300);
+    return () => window.clearTimeout(timeout);
+  }, [searchInput, searchTerm]);
 
-  function resetForm() {
+  const showTax = registerColumnTells(items.map((item) => item.tax_rate_bp));
+  const columnCount = showTax ? 6 : 5;
+
+  function closeForm() {
+    setIsFormOpen(false);
     setEditingId(null);
     setFormState(EMPTY_FORM);
+    setFormError(null);
+  }
+
+  function openCreateForm() {
+    setError(null);
+    setSuccess(null);
+    setIsFormOpen(true);
+  }
+
+  function setField<K extends keyof CatalogueFormState>(key: K, value: CatalogueFormState[K]) {
+    setFormState((current) => ({ ...current, [key]: value }));
   }
 
   function onEdit(item: CatalogueItem) {
     setError(null);
     setSuccess(null);
     setEditingId(item.id);
-    document.getElementById("catalogue-reference")?.focus();
+    setIsFormOpen(true);
     setFormState({
       reference: item.reference ?? item.hex_code ?? "",
       designation: item.designation ?? "",
       unit_price_euros: toEuroInput(item.unit_price_cents),
-      tax_rate_bp:
+      tax_rate:
         typeof item.tax_rate_bp === "number" && Number.isFinite(item.tax_rate_bp)
-          ? String(item.tax_rate_bp)
-          : "2000",
+          ? toTaxInput(item.tax_rate_bp)
+          : EMPTY_FORM.tax_rate,
       is_active: item.is_active ?? true,
     });
   }
@@ -210,23 +240,23 @@ export function CatalogueManager() {
 
     const unitPriceCents = parseEuroToCents(formState.unit_price_euros);
     if (unitPriceCents === null || unitPriceCents < 0) {
-      setError("Prix unitaire invalide.");
+      setFormError("Prix unitaire invalide.");
       return;
     }
 
-    const taxRateBp = Number.parseInt(formState.tax_rate_bp, 10);
-    if (!Number.isFinite(taxRateBp) || taxRateBp < 0 || taxRateBp > 10000) {
-      setError("Taux TVA invalide.");
+    const taxRateBp = parseTaxRate(formState.tax_rate);
+    if (taxRateBp === null) {
+      setFormError("Indiquez un taux de TVA entre 0 et 100 %.");
       return;
     }
 
     if (!formState.reference.trim() || !formState.designation.trim()) {
-      setError("Référence et désignation sont requises.");
+      setFormError("Référence et désignation sont requises.");
       return;
     }
 
     setIsSaving(true);
-    setError(null);
+    setFormError(null);
     setSuccess(null);
 
     try {
@@ -249,7 +279,7 @@ export function CatalogueManager() {
           }),
         });
 
-        setSuccess("Ligne catalogue mise à jour.");
+        setSuccess("Article mis à jour.");
       } else {
         await fetchApi<{ item: CatalogueItem }>("/api/catalogue", {
           method: "POST",
@@ -268,13 +298,13 @@ export function CatalogueManager() {
           }),
         });
 
-        setSuccess("Ligne catalogue créée.");
+        setSuccess("Article ajouté.");
       }
 
-      resetForm();
+      closeForm();
       await loadItems();
     } catch (saveError) {
-      setError(userErrorMessage(saveError, "Impossible d'enregistrer la ligne catalogue."));
+      setFormError(userErrorMessage(saveError, "Impossible d’enregistrer l’article.", OUTCOME_UNKNOWN_MESSAGE));
     } finally {
       setIsSaving(false);
     }
@@ -304,14 +334,10 @@ export function CatalogueManager() {
         }),
       });
 
-      if (editingId === item.id) {
-        resetForm();
-      }
-
-      setSuccess("Ligne catalogue supprimée.");
+      setSuccess("Article supprimé.");
       await loadItems();
     } catch (deleteError) {
-      setError(userErrorMessage(deleteError, "Impossible de supprimer la ligne catalogue."));
+      setError(userErrorMessage(deleteError, "Impossible de supprimer l’article."));
     }
   }
 
@@ -346,7 +372,7 @@ export function CatalogueManager() {
       setSuccess(linkDryRun ? "Simulation de liaison terminée." : "Liaison terminée.");
       await loadItems();
     } catch (linkError) {
-      setError(userErrorMessage(linkError, "Impossible de lier les lignes mappées."));
+      setError(userErrorMessage(linkError, "Impossible de lier les lignes importées."));
     } finally {
       setIsLinking(false);
     }
@@ -363,129 +389,95 @@ export function CatalogueManager() {
       {success && !linkSummary ? <Alert variant="success">{success}</Alert> : null}
 
       {/* M-17: Tabs separate the catalogue CRUD from the liaison */}
-      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as CatalogueTab)}>
-        <TabsList className="grid w-full grid-cols-2 items-stretch group-data-horizontal/tabs:h-auto">
-          <TabsTrigger value="catalogue" className="h-auto min-h-9 min-w-0 px-2 whitespace-normal wrap-anywhere sm:px-4">
-            Catalogue articles
-          </TabsTrigger>
-          <TabsTrigger value="liaison" className="h-auto min-h-9 min-w-0 px-2 whitespace-normal wrap-anywhere sm:px-4">
-            Liaison lignes importées
-          </TabsTrigger>
-        </TabsList>
+      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as CatalogueTab)} className="gap-4">
+        <div className="flex flex-wrap-reverse items-start justify-between gap-x-4 gap-y-2 border-b border-border-subtle">
+          <TabsList variant="line" aria-label="Catalogue et liaison">
+            <TabsTrigger value="catalogue">Catalogue articles</TabsTrigger>
+            <TabsTrigger value="liaison">Liaison lignes importées</TabsTrigger>
+          </TabsList>
+          {activeTab === "catalogue" ? (
+            <Button className="mb-2" leftIcon={<PlusIcon aria-hidden="true" />} onClick={openCreateForm}>
+              Ajouter un article
+            </Button>
+          ) : null}
+        </div>
 
-        <TabsContent value="catalogue" className="mt-4 space-y-6">
-          <PageSection
-            title="Catalogue articles"
-            headingContent={<span className="sr-only">Catalogue articles</span>}
-            flush
-            actions={
-              <form
-                role="search"
-                className="flex w-full min-w-0 items-center gap-2 sm:w-auto"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setSearchTerm(searchInput.trim());
-                }}
-              >
-                <Input
-                  type="search"
-                  size="sm"
-                  aria-label="Rechercher un article par référence ou désignation"
-                  className="sm:w-64"
-                  placeholder="Référence ou désignation…"
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
-                />
-                <Button
-                  type="submit"
-                  variant="outline"
-                  size="md"
-                  leftIcon={<SearchIcon aria-hidden="true" />}
-                >
-                  Rechercher
-                </Button>
-              </form>
-            }
-          >
-            <div
-              className="table-scroll relative overflow-x-auto"
-              role="region"
-              aria-label="Articles du catalogue"
-              tabIndex={0}
+        <TabsContent value="catalogue">
+          <RegisterCard flush aria-label="Catalogue articles" aria-busy={isLoading}>
+            <FilterRow
+              count={isLoading ? undefined : items.length < CATALOGUE_LIMIT ? pluralCount(items.length, "article")
+                : `${CATALOGUE_LIMIT} premiers articles : précisez la recherche`}
+              onClear={searchInput ? () => setSearchInput("") : undefined}
             >
+              <FilterSearch
+                value={searchInput}
+                onChange={setSearchInput}
+                placeholder="Référence ou désignation…"
+                isPending={isLoading || searchInput.trim() !== searchTerm}
+              />
+            </FilterRow>
+            <TableScrollRegion label="Articles du catalogue">
               <table className="data-table">
-                <thead>
+                <thead className="sticky top-0 z-10">
                   <tr>
                     <th scope="col">Référence</th>
                     <th scope="col">Désignation</th>
                     <th scope="col" className="text-right">Prix HT</th>
-                    {/* M-20: Display TVA as % */}
-                    <th scope="col" className="text-right">TVA</th>
-                    <th scope="col">Mise à jour</th>
-                    <th scope="col" className="text-right">
+                    {showTax ? <th scope="col" className="text-right">TVA</th> : null}
+                    <th scope="col" className="whitespace-nowrap">Mise à jour</th>
+                    <th scope="col" className="w-12 text-right">
                       <span className="sr-only">Actions</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {isLoading ? (
+                  {isLoading && items.length === 0 ? (
                     <tr>
-                      <td colSpan={CATALOGUE_COLUMNS} className="p-0">
+                      <td colSpan={columnCount} className="p-0">
                         <LoadingState label="Chargement du catalogue…" className="py-8" />
                       </td>
                     </tr>
                   ) : items.length === 0 ? (
                     <EmptyTableRow
-                      colSpan={CATALOGUE_COLUMNS}
+                      colSpan={columnCount}
                       variant="compact"
                       icon={<PackageIcon />}
-                      title={searchTerm ? "Aucun article ne correspond à la recherche" : "Aucun article catalogue"}
-                      description={
-                        searchTerm
-                          ? "Modifiez la recherche pour voir plus de résultats."
-                          : "Ajoutez un article avec le formulaire ci-dessous ou liez les lignes d’un import."
-                      }
+                      title={searchTerm ? "Aucun article ne correspond à la recherche" : "Aucun article au catalogue"}
                     />
                   ) : (
                     items.map((item) => {
-                      const itemLabel = item.reference ?? item.hex_code ?? item.designation;
+                      const reference = item.reference ?? item.hex_code;
                       return (
                         <tr key={item.id}>
-                          <td className="font-medium text-foreground">
-                            {item.reference ?? item.hex_code ?? "-"}
+                          <td className="whitespace-nowrap">
+                            {reference ? (
+                              <EditCellButton className="whitespace-nowrap font-mono text-xs" disabled={isSaving} onClick={() => onEdit(item)}>
+                                {reference}
+                              </EditCellButton>
+                            ) : <NotFilled label="Sans référence" />}
                           </td>
-                          <td>{item.designation || "-"}</td>
-                          <td className="text-right font-mono">
-                            {typeof item.unit_price_cents === "number"
-                              ? formatEUR(item.unit_price_cents)
-                              : "-"}
+                          <td>{item.designation || <NotFilled />}</td>
+                          <td className="whitespace-nowrap text-right font-mono tabular-nums">
+                            {item.unit_price_cents || item.reference_price_validation_id
+                              ? formatEUR(item.unit_price_cents ?? 0)
+                              : <NotFilled label="Prix manquant" />}
                           </td>
-                          {/* M-20: TVA in percentage */}
-                          <td className="text-right">{formatTaxRate(item.tax_rate_bp)}</td>
+                          {showTax ? (
+                            <td className="whitespace-nowrap text-right tabular-nums">
+                              {typeof item.tax_rate_bp === "number" ? formatPercent(item.tax_rate_bp / 100, 2) : <NotFilled />}
+                            </td>
+                          ) : null}
                           <td className="whitespace-nowrap text-muted-foreground">
-                            {formatDateTime(item.updated_at ?? item.created_at)}
+                            {formatTimestampDay(item.updated_at ?? item.created_at) ?? <NotFilled />}
                           </td>
-                          <td>
-                            <div className="flex items-center justify-end gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                aria-label={uiText("Modifier l’article {name}").replace("{name}", () => itemLabel)}
-                                leftIcon={<PencilIcon aria-hidden="true" />}
-                                onClick={() => onEdit(item)}
-                              >
-                                Modifier
-                              </Button>
-                              <Button
-                                variant="danger"
-                                size="sm"
-                                aria-label={uiText("Supprimer l’article {name}").replace("{name}", () => itemLabel)}
-                                leftIcon={<TrashIcon aria-hidden="true" />}
-                                onClick={() => void onDelete(item)}
-                              >
-                                Supprimer
-                              </Button>
-                            </div>
+                          <td className="text-right">
+                            <RowActionsMenu
+                              name={reference ?? item.designation}
+                              actions={[
+                                { label: "Modifier", icon: <PencilIcon />, onSelect: () => onEdit(item) },
+                                { label: "Supprimer", icon: <TrashIcon />, destructive: true, onSelect: () => void onDelete(item) },
+                              ]}
+                            />
                           </td>
                         </tr>
                       );
@@ -493,105 +485,14 @@ export function CatalogueManager() {
                   )}
                 </tbody>
               </table>
-            </div>
-          </PageSection>
-
-          <PageSection
-            id="catalogue-form-title"
-            title={editingItem ? "Modifier un article" : "Ajouter un article"}
-            headingContent={editingItem ? uiText("Modifier un article") : uiText("Ajouter un article")}
-          >
-            <form className="grid gap-4 lg:grid-cols-2" onSubmit={onSubmit}>
-              <div className="flex min-w-0 flex-col gap-2">
-                <FieldLabel htmlFor="catalogue-reference">Référence *</FieldLabel>
-                <Input
-                  id="catalogue-reference"
-                  autoComplete="off"
-                  value={formState.reference}
-                  onChange={(event) =>
-                    setFormState((prev) => ({ ...prev, reference: event.target.value }))
-                  }
-                  required
-                />
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-2">
-                <FieldLabel htmlFor="catalogue-designation">Désignation *</FieldLabel>
-                <Input
-                  id="catalogue-designation"
-                  value={formState.designation}
-                  onChange={(event) =>
-                    setFormState((prev) => ({ ...prev, designation: event.target.value }))
-                  }
-                  required
-                />
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-2">
-                <FieldLabel htmlFor="catalogue-unit-price">Prix unitaire HT (EUR)</FieldLabel>
-                <Input
-                  id="catalogue-unit-price"
-                  inputMode="decimal"
-                  value={formState.unit_price_euros}
-                  onChange={(event) =>
-                    setFormState((prev) => ({ ...prev, unit_price_euros: event.target.value }))
-                  }
-                  placeholder="0,00"
-                />
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-2">
-                <FieldLabel htmlFor="catalogue-tax-rate-bp">Taux de TVA</FieldLabel>
-                <Input
-                  id="catalogue-tax-rate-bp"
-                  aria-describedby="catalogue-tax-rate-hint"
-                  value={formState.tax_rate_bp}
-                  onChange={(event) =>
-                    setFormState((prev) => ({ ...prev, tax_rate_bp: event.target.value }))
-                  }
-                  inputMode="numeric"
-                />
-                {/* M-20: Helper text explaining bp */}
-                <FieldDescription id="catalogue-tax-rate-hint" className="text-xs">
-                  En points de base (ex. 2000 = 20 %, 550 = 5,5 %).
-                </FieldDescription>
-              </div>
-
-              <label className="inline-flex min-h-9 items-center gap-2 text-sm text-foreground-secondary lg:col-span-2">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-primary"
-                  checked={formState.is_active}
-                  onChange={(event) =>
-                    setFormState((prev) => ({ ...prev, is_active: event.target.checked }))
-                  }
-                />
-                Article actif
-              </label>
-
-              <div className="flex flex-wrap items-center gap-2 lg:col-span-2">
-                <Button type="submit" size="lg" loading={isSaving}>
-                  {editingItem ? "Mettre à jour" : "Ajouter l’article"}
-                </Button>
-
-                {editingItem ? (
-                  <Button variant="outline" size="lg" onClick={resetForm} disabled={isSaving}>
-                    Annuler
-                  </Button>
-                ) : null}
-              </div>
-            </form>
-          </PageSection>
+            </TableScrollRegion>
+          </RegisterCard>
         </TabsContent>
 
-        <TabsContent value="liaison" className="mt-4">
-          <PageSection
-            title="Liaison des lignes importées au catalogue"
-            headingContent="Associer les articles par référence et désignation"
-          >
-            <div className="grid gap-4 lg:grid-cols-3">
+        <TabsContent value="liaison">
+          <RegisterCard title="Associer les articles par référence et désignation">
               {/* M-16: Dropdown instead of UUID input */}
-              <div className="flex min-w-0 flex-col gap-2 lg:col-span-2">
+              <div className="flex min-w-0 max-w-3xl flex-col gap-2">
                 <FieldLabel htmlFor="catalogue-link-import-id">Import source</FieldLabel>
                 <NativeSelect
                   id="catalogue-link-import-id"
@@ -601,37 +502,15 @@ export function CatalogueManager() {
                   <option value="">Sélectionnez un import…</option>
                   {availableImports.map((imp) => (
                     <option key={imp.id} value={imp.id}>
-                      {imp.filename} — {imp.row_count} lignes ({imp.status})
+                      {importOptionLabel(imp)}
                     </option>
                   ))}
                 </NativeSelect>
               </div>
 
-              {/* M-21: Advanced options */}
-              <div className="flex items-end">
-                <Button
-                  variant="outline"
-                  size="lg"
-                  aria-expanded={showAdvancedOptions}
-                  aria-controls="catalogue-link-advanced"
-                  onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}
-                  rightIcon={
-                    <ChevronDownIcon
-                      aria-hidden="true"
-                      className={showAdvancedOptions ? "rotate-180 transition-transform" : "transition-transform"}
-                    />
-                  }
-                >
-                  Options avancées
-                </Button>
-              </div>
-            </div>
-
-            {showAdvancedOptions ? (
-              <div
-                id="catalogue-link-advanced"
-                className="mt-4 grid gap-4 rounded-control border border-border bg-surface-subtle p-4 lg:grid-cols-2"
-              >
+            {/* M-21: Advanced options */}
+            <Disclosure label="Options avancées" className="mt-2">
+              <div className="grid gap-4 lg:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-2">
                   {/* M-21: Renamed "Limite scan" */}
                   <FieldLabel htmlFor="catalogue-link-limit">Nombre max de lignes à analyser</FieldLabel>
@@ -653,7 +532,6 @@ export function CatalogueManager() {
                   <label className="inline-flex min-h-9 items-center gap-2 text-sm text-foreground-secondary">
                     <input
                       type="checkbox"
-                      className="size-4 accent-primary"
                       checked={linkCreateMissing}
                       onChange={(event) => setLinkCreateMissing(event.target.checked)}
                     />
@@ -662,22 +540,20 @@ export function CatalogueManager() {
                   <label className="inline-flex min-h-9 items-center gap-2 text-sm text-foreground-secondary">
                     <input
                       type="checkbox"
-                      className="size-4 accent-primary"
                       checked={linkUpdatePayload}
                       onChange={(event) => setLinkUpdatePayload(event.target.checked)}
                     />
-                    Mettre à jour le payload mappé
+                    Mettre à jour les lignes importées
                   </label>
                 </div>
               </div>
-            ) : null}
+            </Disclosure>
 
-            <div className="mt-4">
+            <div className="mt-2">
               {/* M-21: Renamed "Dry run" */}
               <label className="inline-flex min-h-9 items-center gap-2 text-sm text-foreground-secondary">
                 <input
                   type="checkbox"
-                  className="size-4 accent-primary"
                   checked={linkDryRun}
                   onChange={(event) => setLinkDryRun(event.target.checked)}
                 />
@@ -685,23 +561,22 @@ export function CatalogueManager() {
               </label>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center gap-4">
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <Link
+                href={linkImportId ? `/dashboard/mappings?import_id=${encodeURIComponent(linkImportId)}` : "/dashboard/mappings"}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                Retour aux colonnes
+              </Link>
+              {/* Once the rows are linked, the ink goes to the next step. */}
               <Button
-                variant="primary"
-                size="lg"
+                variant={linkSummary && !linkSummary.dry_run && linkSummary.linked_count > 0 ? "outline" : "primary"}
                 onClick={() => void onRunLinking()}
                 disabled={!linkImportId}
                 loading={isLinking}
               >
                 Lancer la liaison
               </Button>
-
-              <Link
-                href="/dashboard/mappings"
-                className={buttonVariants({ variant: "outline", size: "lg" })}
-              >
-                Retour au mapping
-              </Link>
             </div>
 
             {/* M-18 + M-19: Detailed linking results */}
@@ -713,69 +588,99 @@ export function CatalogueManager() {
                     {linkSummary.dry_run ? "Simulation terminée" : "Liaison terminée"}
                   </AlertTitle>
                   <AlertDescription>
-                    {linkRate !== null ? `Taux de liaison : ${linkRate} %` : "Aucune ligne analysée"}
+                    {linkRate !== null ? `${linkRate} % des lignes liées` : "Aucune ligne analysée"}
                   </AlertDescription>
                 </Alert>
 
-                <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="rounded-control border border-border bg-surface-subtle px-4 py-4 text-center">
-                    <dt className="text-micro uppercase tracking-wide text-muted-foreground">Analysées</dt>
-                    <dd className="mt-1 text-lg font-bold text-foreground">{linkSummary.scanned_rows}</dd>
-                  </div>
-                  <div className="rounded-control border border-success-border bg-success-subtle px-4 py-4 text-center">
-                    <dt className="text-micro uppercase tracking-wide text-success">Liées</dt>
-                    <dd className="mt-1 text-lg font-bold text-success">{linkSummary.linked_count}</dd>
-                  </div>
-                  <div className="rounded-control border border-info-border bg-info-subtle px-4 py-4 text-center">
-                    <dt className="text-micro uppercase tracking-wide text-info">Créées au catalogue</dt>
-                    <dd className="mt-1 text-lg font-bold text-info">{linkSummary.created_catalogue_count}</dd>
-                  </div>
-                  <div
-                    className={cn(
-                      "rounded-control border px-4 py-4 text-center",
-                      linkSummary.unmatched_count > 0
-                        ? "border-danger-border bg-danger-subtle"
-                        : "border-border bg-surface-subtle"
-                    )}
-                  >
-                    <dt
-                      className={cn(
-                        "text-micro uppercase tracking-wide",
-                        linkSummary.unmatched_count > 0 ? "text-danger" : "text-muted-foreground"
-                      )}
-                    >
-                      Sans correspondance
-                    </dt>
-                    <dd
-                      className={cn(
-                        "mt-1 text-lg font-bold",
-                        linkSummary.unmatched_count > 0 ? "text-danger" : "text-foreground"
-                      )}
-                    >
-                      {linkSummary.unmatched_count}
-                    </dd>
-                  </div>
-                </dl>
+                <KeyFigureGrid label="Résultat de la liaison">
+                  <KeyFigure label="Analysées" value={linkSummary.scanned_rows.toLocaleString("fr-FR")} />
+                  <KeyFigure label="Liées" value={linkSummary.linked_count.toLocaleString("fr-FR")} />
+                  <KeyFigure label="Créées au catalogue" value={linkSummary.created_catalogue_count.toLocaleString("fr-FR")} />
+                  <KeyFigure
+                    label="Sans correspondance"
+                    value={linkSummary.unmatched_count.toLocaleString("fr-FR")}
+                    tone={linkSummary.unmatched_count > 0 ? "danger" : "default"}
+                  />
+                </KeyFigureGrid>
 
                 {/* M-19: Next step link */}
                 {!linkSummary.dry_run && linkSummary.linked_count > 0 ? (
-                  <div className="flex flex-wrap items-center gap-4">
-                    <Link
-                      href="/dashboard/imports"
-                      className={buttonVariants({ variant: "primary", size: "lg" })}
-                    >
-                      Retour aux imports
-                    </Link>
-                    <p className="text-sm text-muted-foreground">
-                      Flux terminé. Vous pouvez lancer un nouvel import ou consulter le catalogue.
-                    </p>
-                  </div>
+                  <Link href="/dashboard/imports" className={buttonVariants({ variant: "primary" })}>
+                    Retour aux imports
+                  </Link>
                 ) : null}
               </div>
             ) : null}
-          </PageSection>
+          </RegisterCard>
         </TabsContent>
       </Tabs>
+
+      <Dialog closeOnOutsidePress={false} open={isFormOpen} onOpenChange={(open) => { if (!open && !isSaving) closeForm(); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingId ? "Modifier un article" : "Ajouter un article"}</DialogTitle>
+          </DialogHeader>
+          <form className="grid gap-4 sm:grid-cols-2" onSubmit={onSubmit}>
+            <div className="flex min-w-0 flex-col gap-2">
+              <FieldLabel htmlFor="catalogue-reference">Référence *</FieldLabel>
+              <Input
+                id="catalogue-reference"
+                autoComplete="off"
+                value={formState.reference}
+                onChange={(event) => setField("reference", event.target.value)}
+                required
+              />
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-2">
+              <FieldLabel htmlFor="catalogue-designation">Désignation *</FieldLabel>
+              <Input
+                id="catalogue-designation"
+                value={formState.designation}
+                onChange={(event) => setField("designation", event.target.value)}
+                required
+              />
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-2">
+              <FieldLabel htmlFor="catalogue-unit-price">Prix unitaire HT (€)</FieldLabel>
+              <Input
+                id="catalogue-unit-price"
+                inputMode="decimal"
+                value={formState.unit_price_euros}
+                onChange={(event) => setField("unit_price_euros", event.target.value)}
+                placeholder="0,00"
+              />
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-2">
+              <FieldLabel htmlFor="catalogue-tax-rate">Taux de TVA (%)</FieldLabel>
+              <Input
+                id="catalogue-tax-rate"
+                inputMode="decimal"
+                value={formState.tax_rate}
+                onChange={(event) => setField("tax_rate", event.target.value)}
+              />
+            </div>
+
+            <label className="inline-flex w-fit items-center gap-2 text-sm text-foreground-secondary pointer-coarse:min-h-11 sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={formState.is_active}
+                onChange={(event) => setField("is_active", event.target.checked)}
+              />
+              Article actif
+            </label>
+
+            {formError ? <Alert variant="danger" className="sm:col-span-2">{formError}</Alert> : null}
+
+            <DialogFooter className="sm:col-span-2">
+              <Button variant="outline" onClick={closeForm} disabled={isSaving}>Annuler</Button>
+              <Button type="submit" loading={isSaving}>{editingId ? "Mettre à jour" : "Ajouter l’article"}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

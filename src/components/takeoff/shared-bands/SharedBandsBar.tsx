@@ -179,7 +179,7 @@ function DrawnForm({ bands }: { bands: SharedBandsContextValue }) {
         </label>
       </div>
       <p className="text-xs text-foreground-secondary">
-        Sur la feuille qui ne la compte pas, la part des tracés du poste dans la bande sort du total, qui le dit ; rien n’est supprimé.
+        Sur la feuille qui ne la compte pas, les tracés dans la bande sortent du total. Rien n’est supprimé.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="xs" className={touch}>Enregistrer la bande</Button>

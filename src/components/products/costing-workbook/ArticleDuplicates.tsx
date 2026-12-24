@@ -122,8 +122,7 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
         <ReviewPager page={current} total={found.length} onSelect={setPage} />
       </div>
       <p className="text-sm text-muted-foreground">
-        L’import compare les références. Un article déjà saisi au catalogue sous une autre référence serait créé une
-        seconde fois : la recherche le rapproche par son type, sa matière et sa dimension.
+        Repère les articles déjà au catalogue sous une autre référence.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <SuggestButton
@@ -151,7 +150,7 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
         </p>
       ) : null}
       {provider === "decisions" && requestCount > 1 ? (
-        <p className="text-xs text-muted-foreground">{`Cette recherche peut envoyer jusqu’à ${requestCount} appels Decisions.`}</p>
+        <p className="text-xs text-muted-foreground">{`Cette recherche peut envoyer jusqu’à ${requestCount} demandes.`}</p>
       ) : null}
       {error ? <p role="alert" className="text-xs font-medium text-danger">{error}</p> : null}
       {search ? <SuggestionStatus status={search.status} message={search.message} /> : null}
@@ -186,7 +185,7 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
                             <span className="font-mono text-xs">{candidate.reference ?? "Sans référence"}</span> {candidate.designation}
                             {suggested ? (
                               <Badge variant={sure ? "success" : "info"} size="sm" className="ml-2">
-                                {item.suggestion?.source === "ai" ? `IA · ${confidenceLabel(item.suggestion.confidence)}` : "même article"}
+                                {item.suggestion?.source === "ai" ? `IA · ${confidenceLabel(item.suggestion.confidence)}` : "Même article"}
                               </Badge>
                             ) : null}
                           </p>

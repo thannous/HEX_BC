@@ -4,6 +4,7 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { formatAiCeiling } from "@/lib/ai/request-ceilings";
 import { CHATGPT_REASONING_EFFORT_LABELS } from "@/lib/ai/chatgpt-model-preferences";
+import { COUNT_FORMAT } from "@/lib/format/fr";
 import { TAKEOFF_NANO_USD_PER_CENT } from "@/lib/takeoff/payment-choice";
 import { TakeoffPaymentFields } from "../TakeoffPaymentFields";
 import { TakeoffReasonText } from "../TakeoffReasonText";
@@ -101,9 +102,8 @@ export function SetAsideDialog({ scopeLabel, busy, onClose, total, eligible, ans
         <DialogHeader>
           <DialogTitle {...start.title}>Écarter la sélection</DialogTitle>
           <DialogDescription>
-            {scopeLabel} · {formatItemCount(eligible, "poste", "postes")} et {formatItemCount(answers, "lecture", "lectures")} écartés
-            sur {formatItemCount(total, "poste sélectionné", "postes sélectionnés")}. Le motif est écrit sur chacun ; une
-            réintégration reste possible et garde la trace. Une ligne déjà au devis n’est pas modifiée.
+            {scopeLabel} · {formatItemCount(eligible, "poste", "postes")} sur {COUNT_FORMAT.format(total)} et{" "}
+            {formatItemCount(answers, "lecture", "lectures")} écartés. Vous pourrez les réintégrer. Une ligne déjà au devis n’est pas modifiée.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4" onKeyDown={confirmOnEnter(confirm)}>
@@ -143,8 +143,8 @@ export function ReinstateDialog({ scopeLabel, busy, onClose, eligible, onConfirm
         <DialogHeader>
           <DialogTitle>Réintégrer les postes écartés</DialogTitle>
           <DialogDescription>
-            {scopeLabel} · {formatItemCount(eligible, "poste réintégré", "postes réintégrés")}. Leur mise à l’écart reste dans
-            l’historique ; ils redeviennent à vérifier.
+            {scopeLabel} · {formatItemCount(eligible, "poste réintégré", "postes réintégrés")}. Ils redeviennent à vérifier ;
+            l’historique est gardé.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -176,8 +176,8 @@ export function RemeasureDialog({ scopeLabel, busy, onClose, preview, loadError,
         <DialogHeader>
           <DialogTitle>Demander à l’IA de mesurer de nouveau la sélection</DialogTitle>
           <DialogDescription>
-            {scopeLabel}. Une nouvelle demande d’analyse, à votre nom et {viaKey ? "avec votre clé API OpenAI" : "sur votre forfait ChatGPT"}, lit seulement ces postes
-            sur ces plans. Les résultats précédents restent consultables ; leur acceptation ne passe pas à la nouvelle mesure.
+            {scopeLabel}. Nouvelle analyse de ces postes sur ces plans, {viaKey ? "avec votre clé API OpenAI" : "sur votre forfait ChatGPT"}.
+            Leur acceptation ne passe pas à la nouvelle mesure.
           </DialogDescription>
         </DialogHeader>
         <TakeoffPaymentFields settings={payment} disabled={busy} stale={paymentStale} onReload={onReloadPayment} />
@@ -224,7 +224,7 @@ export function RemeasureDialog({ scopeLabel, busy, onClose, preview, loadError,
               </p>
             ) : null}
             {preview.running ? (
-              <p role="status">Une analyse de l’affaire est en cours : la sélection reste prête, confirmez quand elle sera terminée.</p>
+              <p role="status">Une analyse est en cours : confirmez quand elle sera terminée.</p>
             ) : null}
           </div>
         ) : null}

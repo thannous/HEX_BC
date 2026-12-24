@@ -724,7 +724,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
       )
     );
     await expect(
-      page.getByRole("heading", { name: /Revue des exceptions & preuves/i })
+      page.getByRole("heading", { name: /Revue du métré/i })
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /Revoir les écarts DPGF/i })).toBeVisible();
     // The validation mode offers the DPGF gaps once, beside its summary, and the detailed review once.

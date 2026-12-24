@@ -116,7 +116,7 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
               : uiText("Discriminants et synonymes du poste {id} : {count} synonyme"), { id: line.id, count: synonyms })}
           className="gap-1 rounded-tag px-2 font-normal whitespace-nowrap pointer-coarse:h-11">
           <span><UiText values={{ count: synonyms }}
-            value={synonyms === 0 ? "Aucun synonyme" : synonyms > 1 ? "{count} synonymes" : "{count} synonyme"} /></span>
+            value={synonyms === 0 ? "Détails" : synonyms > 1 ? "{count} synonymes" : "{count} synonyme"} /></span>
           <ChevronDown aria-hidden="true" className={cn("motion-safe:transition-transform motion-safe:duration-180", open && "rotate-180")} />
         </Button>
       </td>
@@ -203,9 +203,9 @@ export function ItemTemplateFamilies({ definition, setDefinition, usedLineIds, p
         input.value = "";
       }}>
         <Input className="flex-[1_1_12rem]" size="sm" name="label" aria-label={`Nouveau poste de ${family.title}`} placeholder="Désignation du nouveau poste" />
-        <Button type="submit" variant="outline">Ajouter à {family.title}</Button>
+        <Button type="submit" variant="outline" size="sm" aria-label={`Ajouter à ${family.title}`}>Ajouter</Button>
       </form>}>
-      {family.lines.length === 0 ? <RegisterCardNote>Aucun poste : ajoutez le premier ci-dessous.</RegisterCardNote> : (
+      {family.lines.length === 0 ? <RegisterCardNote>Aucun poste</RegisterCardNote> : (
         <RegisterTableScroll label={`Postes de ${family.title}`}>
           {/* Auto layout: Poste and Base de mesure share the width; a long designation wraps rather than squeezing its
               neighbours. Référence keeps the width of a typical bible code, Unité, the synonyms and the removal theirs. */}

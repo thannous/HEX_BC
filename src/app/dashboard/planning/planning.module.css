@@ -6,40 +6,26 @@
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
   scrollbar-width: none;
-  min-height: 2.75rem;
 }
-.tabs [role="tablist"] {
-  height: 2.75rem;
-}
-.count {
-  color: var(--danger);
-  background: var(--danger-subtle);
-  border-radius: var(--radius-pill);
-  min-width: 1.25rem;
-  font-size: var(--type-caption);
-}
-.stack,
-.panel {
+.stack {
   display: grid;
   min-width: 0;
-  gap: var(--space-2);
+  gap: var(--space-4);
   grid-template-columns: minmax(0, 1fr);
 }
-.panel {
-  padding: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  gap: var(--space-4);
+.stack:has(.week) {
+  gap: var(--space-2);
 }
-.panel small,
+.stack > :global(.table-filter-bar) {
+  margin: 0;
+}
+.row small,
 .legend {
   color: var(--muted-foreground);
 }
 .row,
 .toolbar,
 .summary,
-.options,
 .legend,
 .fold,
 .open,
@@ -55,42 +41,24 @@
   flex-wrap: wrap;
 }
 .row,
+.toolbar,
 .summary {
   justify-content: space-between;
 }
 .row {
   border-top: 1px solid var(--border);
-  padding-top: var(--space-4);
+  padding-block: var(--space-4);
+}
+.row:last-child {
+  padding-bottom: 0;
 }
 .row div:first-child {
   margin-right: auto;
 }
-.options {
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: calc(var(--space-1) / 2);
-  gap: calc(var(--space-1) / 2);
-}
-.toolbar button {
-  font-size: var(--type-caption);
-  height: 2rem;
-  padding-inline: var(--space-2);
-}
-.toolbar button[aria-pressed="true"],
-.dayPicker button[aria-pressed="true"] {
-  background: var(--surface);
-  color: var(--primary);
-  box-shadow: 0 0 0 1px var(--border-strong);
-}
-.toolbar .query {
-  width: auto;
-  min-width: 9rem;
-  flex: 1 1 9rem;
-  font-size: var(--type-caption);
-}
-.toolbar .query select {
-  font-size: var(--type-caption);
+/* The search and the site give up their width first, so the row of filters holds on a tablet. */
+.query.query {
+  flex: 1 1 8rem;
+  min-width: 7rem;
 }
 .summary {
   background: var(--surface-subtle);
@@ -105,7 +73,7 @@
 }
 .summary .warn,
 .warn {
-  color: var(--danger);
+  color: var(--warning);
 }
 .good {
   color: var(--success);
@@ -125,28 +93,17 @@
   background: var(--surface);
   scroll-padding-top: 2.5rem;
 }
-.week,
-.report {
+.week {
   width: 100%;
   border-spacing: 0;
   border-collapse: separate;
   font-size: var(--type-caption);
   text-align: center;
 }
-.report {
-  font-size: var(--type-body);
-  text-align: right;
-}
-.report :is(td, th) {
-  padding: var(--space-2);
-  white-space: nowrap;
-}
-.week th,
-.report th {
+.week th {
   font-weight: var(--font-weight-medium);
 }
-.week tr > th:first-child,
-.report tr > th:first-child {
+.week tr > th:first-child {
   text-align: left;
   padding-left: var(--space-2);
 }
@@ -158,26 +115,27 @@
 .week .day {
   width: 10%;
 }
-.week thead th,
-.report thead th {
+.week thead th {
   position: sticky;
   top: 0;
   z-index: 2;
   color: var(--muted-foreground);
   background: var(--surface-subtle);
 }
-.week :is(th, td),
-.report :is(th, td) {
+.week :is(th, td) {
   border-bottom: 1px solid var(--border-subtle);
 }
-.report tfoot,
+.report tfoot :is(th, td) {
+  height: var(--workspace-row-block-size);
+  border-top: 1px solid var(--border);
+  font-weight: var(--font-weight-semibold);
+}
 .team {
   background: color-mix(in srgb, var(--primary) 7%, var(--surface));
   color: var(--primary);
   font-weight: var(--font-weight-semibold);
 }
-.week .team th,
-.report tfoot th {
+.week .team th {
   font-weight: var(--font-weight-semibold);
 }
 .week [data-supplier] .team {
@@ -212,8 +170,8 @@
   color: var(--brand-accent-dark);
 }
 .slot[data-alert] {
-  background: var(--danger-subtle);
-  color: var(--danger);
+  background: var(--warning-subtle);
+  color: var(--warning);
 }
 .open {
   flex: 1;
@@ -372,24 +330,9 @@
   .scroll {
     max-height: none;
   }
-  .toolbar .options {
-    flex-grow: 1;
-  }
-  .options button {
-    flex: 1;
-  }
   .summary {
     font-size: var(--type-caption);
     padding: var(--space-2);
-  }
-  .panel {
-    padding: var(--space-2);
-  }
-  .toolbar button {
-    min-height: 2.5rem;
-  }
-  .toolbar .query {
-    min-width: 7rem;
   }
 }
 
@@ -406,7 +349,7 @@
   gap: 0;
 }
 .week button.warn {
-  color: var(--danger);
+  color: var(--warning);
 }
 .week button.good {
   color: var(--success);
@@ -433,21 +376,6 @@
 @media (min-width: 1024px) and (max-height: 840px) {
   .page {
     gap: var(--space-2);
-    margin-block-start: calc(-1 * var(--space-4));
-  }
-  .page > div:first-child {
-    gap: var(--space-1);
-  }
-  .page h1 {
-    font-size: var(--font-size-xl);
-  }
-  .page header p {
-    margin-top: calc(var(--space-1) / 2);
-  }
-  .tabs,
-  .tabs [role="tablist"] {
-    height: 2.25rem;
-    min-height: 2.25rem;
   }
   .summary {
     padding-block: var(--space-1);

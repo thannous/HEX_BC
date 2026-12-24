@@ -204,11 +204,10 @@ export function PosteProof({ projectId, title, line, choice, earlier, historical
       ) : earlier && proof !== "proven" ? (
         <p className="text-muted-foreground">Cette lecture n’a pas pu être vérifiée pour ce poste.</p>
       ) : earlier ? (
-        <p>Lecture antérieure du poste sur ce plan : sa preuve n’est pas celle de la lecture actuelle, qui est montrée
-          depuis les autres plans du poste.</p>
+        <p>Lecture antérieure : sa preuve n’est pas celle de la lecture actuelle.</p>
       ) : choice.kind === "dossier" || choice.kind === "source" ? (
         <>
-          <p>À mesurer : aucune analyse n’a encore lu ce poste sur ce plan. Le plan affiché est celui du dossier.</p>
+          <p>À mesurer : ce poste n’a pas encore été lu sur ce plan.</p>
           {choice.kind === "dossier" ? handAnalysis : null}
         </>
       ) : choice.kind === "none" ? (

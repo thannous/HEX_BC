@@ -264,7 +264,7 @@ armyTest("TKPL01 a plan's building and level show their source, are corrected on
   await ui.app.open(takeoffReviewHref({ projectId, jobId }));
   const panel = ui.screen.getByTestId("takeoff-plan-locations");
   await expect(panel).toBeVisible({ timeout: 60_000 });
-  const showLocations = () => ui.screen.getByRole("button", "Afficher le bâtiment et le niveau des plans", { exact: true }).click();
+  const showLocations = () => ui.screen.getByRole("button", "Bâtiment et niveau des plans", { exact: true }).click();
   await showLocations();
   const reviewRow = (name: string) => ui.browser.locator("[data-testid='takeoff-plan-location']").filter({ hasText: name });
   await expect(reviewRow(A_NAME)).toContainText("L02");
@@ -544,7 +544,7 @@ armyTest("TKPL02 a dossier plan replaced while its location is open: the member 
     annotation: { revision: 2, level: { choice: "value", value: "L02" } }, location: { level: { value: "L02", state: "corrected" } } }] });
   await ui.app.open(takeoffReviewHref({ projectId, jobId }));
   await expect(ui.screen.getByTestId("takeoff-plan-locations")).toBeVisible({ timeout: 60_000 });
-  await ui.screen.getByRole("button", "Afficher le bâtiment et le niveau des plans", { exact: true }).click();
+  await ui.screen.getByRole("button", "Bâtiment et niveau des plans", { exact: true }).click();
   const reviewRow = ui.browser.locator("[data-testid='takeoff-plan-location']").filter({ hasText: PIECE_NAME });
   await expect(reviewRow).toContainText("L02");
   await expect(reviewRow).toContainText("Ce plan a été remplacé dans le dossier depuis cette analyse");

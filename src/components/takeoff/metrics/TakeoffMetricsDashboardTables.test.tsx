@@ -26,15 +26,15 @@ describe("RuleForcingTable", () => {
 
     const table = screen.getByRole("table");
     const header = within(table).getAllByRole("columnheader").map((cell) => cell.textContent);
-    expect(header).toEqual(["Règle", "Lignes en échec appliquées", "Forcées", "Faux positifs déclarés au forçage",
+    expect(header).toEqual(["Règle", "Lignes en échec appliquées", "Forcées", "Faux positifs",
       "Taux observé (n/N)"]);
     const cells = (label: string) => within(screen.getByRole("row", { name: new RegExp(label) }))
       .getAllByRole("cell").map((cell) => cell.textContent);
     expect(cells("DN et réseau")).toEqual(["DN et réseau", "11", "5", "3", "27,3\u00a0% (3/11)"]);
     expect(cells("Échelle et cotes")).toEqual(["Échelle et cotes", "5", "0", "0", "Sans objet"]);
     expect(cells("Pièces qui se chevauchent")).toEqual(["Pièces qui se chevauchent", "0", "0", "0", "Sans objet"]);
-    expect(cells("Doublon entre zones")).toEqual(["Doublon entre zones", "0", "0", "0", "-"]);
-    expect(screen.getByText("Taux observé sur l’effectif affiché : un indicateur, pas une borne de fiabilité."))
+    expect(cells("Doublon entre zones")).toEqual(["Doublon entre zones", "0", "0", "0", "—"]);
+    expect(screen.getByText("Taux indicatif, sur l’effectif affiché."))
       .toBeTruthy();
   });
 
@@ -42,6 +42,6 @@ describe("RuleForcingTable", () => {
     render(<RuleForcingTable data={{ forcedLines: 0, rows: [row("dn_network", "DN et réseau", 2, 0, 0, 0)] }} />);
 
     expect(screen.getByText("Aucune ligne forcée sur la période.")).toBeTruthy();
-    expect(screen.getByRole("row", { name: /DN et réseau/ })).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 });

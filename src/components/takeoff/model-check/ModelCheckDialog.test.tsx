@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fixtureAnswer, fixtureItemTable, fixturePoste, fixtureReading, FIXTURE_MEMBER } from "@/lib/takeoff/item-table.test-fixtures";
@@ -6,7 +7,7 @@ import * as comparison from "@/lib/takeoff/model-check/model-comparison";
 import { REGISTERED_AXES_HEADINGS } from "@/lib/takeoff/model-check/registered-axes";
 import { rectangleOutline } from "@/lib/takeoff/shared-bands/geometry";
 
-import { ModelCheckButton } from "./ModelCheckButton";
+import { TakeoffMoreActions } from "../TakeoffMoreActions";
 import { ModelCheckTable } from "./ModelCheckTable";
 
 const PROJECT_ID = "7c1e0000-0000-4000-8000-000000000020";
@@ -24,6 +25,12 @@ function table() {
 
 const MODEL_CSV = "﻿niveau;perimetre;categorie_ou_reseau;diametre_ou_epaisseur_mm;nombre;longueur_etage_m\r\n"
   + "RDC;oui;Tube EUH;100;8;10\r\nRDC;oui;Tube SPK;50;3;40\r\n";
+
+/** « Plus », then « Comparer à la maquette ». */
+async function openComparison() {
+  await userEvent.click(screen.getByRole("button", { name: /^Plus/ }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Comparer à la maquette" }));
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -80,7 +87,7 @@ it("keeps all quantities, a focused note and the last partial group in a large c
   expect(element.tBodies).toHaveLength(1);
 });
 
-describe("ModelCheckButton", () => {
+describe("ModelCheckDialog", () => {
   it("shows aggregate exports as gross and compares clipped axes only after the scopes are verified", async () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
       new Response(JSON.stringify({ ok: true, data: table() }), { status: 200, headers: { "Content-Type": "application/json" } })));
@@ -89,8 +96,8 @@ describe("ModelCheckButton", () => {
       id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: "plan-rdc", source_sha256: hash, page: 1,
       label: "Local fictif", mode: "exclude" as const, outline: rectangleOutline({ x: 0.4, y: 0.1 }, { x: 0.6, y: 0.9 }),
     }], sheets: [{ hash, pages: [1], count: 1 }] } });
-    render(<ModelCheckButton projectId={PROJECT_ID} loadComparisonAreas={load} />);
-    fireEvent.click(screen.getByRole("button", { name: /Comparer à la maquette/ }));
+    render(<TakeoffMoreActions links={[]} projectId={PROJECT_ID} loadComparisonAreas={load} />);
+    await openComparison();
     const dialog = await screen.findByRole("dialog");
     const input = dialog.querySelector<HTMLInputElement>("input[type=file]")!;
     fireEvent.change(input, { target: { files: [new File([MODEL_CSV], "totaux.csv")] } });
@@ -111,9 +118,9 @@ describe("ModelCheckButton", () => {
     const fetchMock = vi.fn<typeof fetch>(async () =>
       new Response(JSON.stringify({ ok: true, data: table() }), { status: 200, headers: { "Content-Type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<ModelCheckButton projectId={PROJECT_ID} />);
+    render(<TakeoffMoreActions links={[]} projectId={PROJECT_ID} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Comparer à la maquette/ }));
+    await openComparison();
     const dialog = await screen.findByRole("dialog");
     expect(dialog.hasAttribute("data-agent-hidden")).toBe(true);
     expect(dialog.hasAttribute("data-agent-secret")).toBe(true);
@@ -144,8 +151,8 @@ describe("ModelCheckButton", () => {
   it("reuses the matched postes across edits, and keeps notes when the flagged row is hidden", async () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
       new Response(JSON.stringify({ ok: true, data: table() }), { status: 200, headers: { "Content-Type": "application/json" } })));
-    render(<ModelCheckButton projectId={PROJECT_ID} />);
-    fireEvent.click(screen.getByRole("button", { name: /Comparer à la maquette/ }));
+    render(<TakeoffMoreActions links={[]} projectId={PROJECT_ID} />);
+    await openComparison();
     const element = await screen.findByRole("dialog");
     const dialog = within(element);
     fireEvent.change(element.querySelector("input[type=file]")!, { target: { files: [new File([MODEL_CSV], "mesure.csv")] } });
@@ -177,8 +184,8 @@ describe("ModelCheckButton", () => {
 
   it("names a file that is not a model export", async () => {
     vi.stubGlobal("fetch", vi.fn());
-    render(<ModelCheckButton projectId={PROJECT_ID} />);
-    fireEvent.click(screen.getByRole("button", { name: /Comparer à la maquette/ }));
+    render(<TakeoffMoreActions links={[]} projectId={PROJECT_ID} />);
+    await openComparison();
     const dialog = await screen.findByRole("dialog");
 
     fireEvent.change(dialog.querySelector("input[type=file]")!, { target: { files: [new File(["designation;quantite\nTube;3\n"], "autre.csv")] } });
@@ -190,8 +197,8 @@ describe("ModelCheckButton", () => {
   it("mounts a poste's list of model lines only when the estimator changes it", async () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
       new Response(JSON.stringify({ ok: true, data: table() }), { status: 200, headers: { "Content-Type": "application/json" } })));
-    render(<ModelCheckButton projectId={PROJECT_ID} />);
-    fireEvent.click(screen.getByRole("button", { name: /Comparer à la maquette/ }));
+    render(<TakeoffMoreActions links={[]} projectId={PROJECT_ID} />);
+    await openComparison();
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(dialog.querySelector("input[type=file]")!, {
       target: { files: [new File([MODEL_CSV], "maquette-fictive.csv", { type: "text/csv" })] } });

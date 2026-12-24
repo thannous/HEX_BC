@@ -20,7 +20,7 @@ import { signUpWorkerOwner, type WorkerUi } from "./worker-support";
 // appear by chance. The table sets the plan's 27,4 ml (the reader's metres, in the list's linear unit) and its page beside
 // the DPGF's 13,7 ml and the gap « 13,7 ml de plus »; « Voir page 2 » opens the proof. A reload shows the same. The
 // estimator then maps the same import's other quantity column (15,3 m, the DPGF's index B) on screen: « Imports »,
-// « Voir l’historique », « Continuer » on that import, « Mapping DPGF », its quantity read from « Qte_indice_B », « Enregistrer le mapping ». The
+// « Voir l’historique », « Continuer » on that import, « Colonnes de la DPGF », its quantity read from « Qte_indice_B », « Enregistrer les colonnes ». The
 // list's next revision is accepted: the gap moves, the reading and its proof stay; the member's decision leaves the reading
 // and the gap on screen.
 
@@ -50,15 +50,15 @@ async function mapDpgf(ui: WorkerUi, importId: string) {
 
 /**
  * The estimator maps the already mapped import again on screen, its quantity read from the index B column: on « Imports »,
- * « Voir l’historique » then that import's « Continuer » opens « Mapping DPGF » on it, where each source column gets its field (the column
- * « Qte indice B » is stored, and shown, as `Qte_indice_B`), then « Enregistrer le mapping ».
+ * « Voir l’historique » then that import's « Continuer » opens « Colonnes de la DPGF » on it, where each source column gets its field (the column
+ * « Qte indice B » is stored, and shown, as `Qte_indice_B`), then « Enregistrer les colonnes ».
  */
 async function remapQuantityOnScreen(ui: WorkerUi, importId: string) {
   await ui.app.open("/dashboard/imports");
   const history = ui.screen.getByRole("button", /^Voir l’historique/);
   await expect(history).toBeVisible({ timeout: 30_000 });
   await history.click();
-  await ui.screen.getByRole("link", "Continuer le mapping de dpgf-c6-fictive.csv", { exact: true }).click();
+  await ui.screen.getByRole("link", "Continuer avec les colonnes de dpgf-c6-fictive.csv", { exact: true }).click();
   await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/mappings\\?import_id=${importId}`));
   await waitForHydration(ui.browser);
   const field = (column: string) => ui.screen.getByLabel(`Champ cible pour ${column}`, { exact: true });
@@ -67,8 +67,8 @@ async function remapQuantityOnScreen(ui: WorkerUi, importId: string) {
     ["Qte_indice_B", "quantity"]] as const) {
     await field(column).selectOption({ value: target });
   }
-  await ui.screen.getByRole("button", "Enregistrer le mapping", { exact: true }).click();
-  await expect(ui.screen.getByText(/^Mapping enregistré avec succès/)).toBeVisible({ timeout: 60_000 });
+  await ui.screen.getByRole("button", "Enregistrer les colonnes", { exact: true }).click();
+  await expect(ui.screen.getByText(/^Colonnes enregistrées/)).toBeVisible({ timeout: 60_000 });
   // The import's latest mapping is the one the screen recorded.
   expect(await querySql(`select column_mapping ->> 'Qte_indice_B', column_mapping ? 'Qte' from public.dpgf_mappings
     where import_id = '${importId}' order by created_at desc limit 1;`)).toContain("quantity|f");

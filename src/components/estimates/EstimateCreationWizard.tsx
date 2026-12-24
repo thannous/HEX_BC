@@ -139,7 +139,7 @@ export function EstimateCreationWizard({
   const isLastStep = currentStep === STEPS.length - 1;
 
   return (
-    <div>
+    <div className="grid min-w-0 gap-4">
       <StepIndicator
         currentStep={currentStep}
         validatedSteps={validatedSteps}
@@ -150,13 +150,13 @@ export function EstimateCreationWizard({
       />
 
       {submitError && (
-        <Alert variant="danger" className="mb-6">
+        <Alert variant="danger">
           {submitError}
         </Alert>
       )}
 
       {errors._root && (
-        <Alert variant="danger" className="mb-6">
+        <Alert variant="danger">
           {errors._root}
         </Alert>
       )}
@@ -211,7 +211,7 @@ export function EstimateCreationWizard({
                   <TooltipTrigger
                     render={
                       <Button
-                        variant="ghost"
+                        variant="outline"
                         onClick={handleQuickCreate}
                         disabled={isSubmitting}
                         aria-describedby={quickCreateHintId}

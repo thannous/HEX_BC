@@ -84,7 +84,7 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
   ];
   return (
     <>
-      <Figures four>
+      <Figures>
         <Figure
           label="Trésorerie minimale"
           value={eur(min)}
@@ -94,7 +94,7 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
           help={cashHelp(c, m)}
         />
         <Figure
-          label="Résultat à la clôture"
+          label="Résultat de clôture"
           value={eur(m.result)}
           onClick={company}
           note={
@@ -204,7 +204,7 @@ export function Overview({ plan, metrics: m, edit, go }: View & { go: (tab: Tab)
         </Panel>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="typo-h2">Activité de l’entreprise</h2>
+        <h2 className="text-lg font-semibold">Activité de l’entreprise</h2>
         <Benchmarks />
       </div>
       <Figures>

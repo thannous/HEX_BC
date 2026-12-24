@@ -58,9 +58,6 @@ function createFlowState(overrides?: Partial<{
   isPolling: boolean;
   loadError: string | null;
   submitError: string | null;
-  workerError: string | null;
-  modeMessage: string | null;
-  lastMode: "worker" | "server" | "unknown" | null;
   lastImportId: string | null;
 }>) {
   return {
@@ -71,9 +68,6 @@ function createFlowState(overrides?: Partial<{
     isPolling: false,
     loadError: null,
     submitError: null,
-    workerError: null,
-    modeMessage: null,
-    lastMode: null,
     lastImportId: null,
     importFile: importFileMock,
     importReviewedPdfFile: importReviewedPdfFileMock,
@@ -205,7 +199,7 @@ describe("ImportWizard", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("link", { name: /mapper les colonnes/i })
+        screen.getByRole("link", { name: /associer les colonnes/i })
       ).toHaveAttribute("href", "/dashboard/mappings?import_id=import-2");
     });
   });
@@ -217,12 +211,11 @@ describe("the header row of a workbook", () => {
     render(
       <ImportWizardFileStageSection
         approvedPdfTables={[]} clearSelectedFile={noop} detectedHeaderRow={null} detectedHeaders={[]}
-        fileInputRef={{ current: null }} fileStage="header_needed" formatError={null} handleDragLeave={noop}
-        handleDragOver={noop} handleDrop={noop} handleFileSelection={noop} handleFormSubmit={async () => undefined}
+        fileInputRef={{ current: null }} fileStage="header_needed" formatError={null}
+        handleFileSelection={noop} handleFormSubmit={async () => undefined}
         handleHeaderRowInputChange={noop} handlePdfReviewSubmit={async () => undefined} handleTogglePdfTable={noop}
-        headerRowError={null} headerRowInput="" isDragOver={false} isSubmitting={false} lastMode={null} modeMessage={null}
+        headerRowError={null} headerRowInput="" isSubmitting={false}
         pdfReview={null} pdfReviewError={null} selectedFile={new File(["x"], "dpgf.xlsx")} submitError={null}
-        workerError={null}
       />,
     );
     expect(screen.getByLabelText("Ligne d’en-tête (ligne du tableau)")).toBeInTheDocument();

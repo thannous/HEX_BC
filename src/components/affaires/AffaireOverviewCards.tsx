@@ -38,6 +38,9 @@ const VISIBLE_PIECES = 8;
 /** The register's points the overview lists one by one; the register holds the others. */
 const VISIBLE_POINTS = 5;
 
+/** A name without its case, accents and punctuation: « plb-01-rdc » is already said by « PLB-01-RDC.pdf ». */
+const plainName = (value: string) => value.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
+
 const plainClick = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
 /** A link to a section of the affaire: a real address, switched in place by a plain click. */
@@ -237,7 +240,7 @@ export function OverviewPiecesCard({ projectId, documents, onSelectSection, onIm
                 <tr key={document.documentId}>
                   <th scope="row">
                     <a className="affaire-overview-piece" href={pieceHref(projectId, document.documentId)}>
-                      {reference && !document.fileName.includes(reference) ? <span className="typo-data">{reference}</span> : null}
+                      {reference && !plainName(document.fileName).includes(plainName(reference)) ? <span className="typo-data">{reference}</span> : null}
                       <OneLine>{document.fileName}</OneLine>
                     </a>
                   </th>

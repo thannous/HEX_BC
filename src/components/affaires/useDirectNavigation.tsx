@@ -76,7 +76,7 @@ export function useDirectNavigation({ projectId, activeSection, takeoffEnabled, 
       />
     );
   return { directNavigation, directChoices, setTracking, takeoffOptionsRequested,
-    takeoffOptionsPlanSetId, showTakeoffZone, takeoffZoneOnPage, needsTakeoffContent, openTakeoffPreparation };
+    takeoffOptionsPlanSetId, takeoffZoneOnPage, needsTakeoffContent, openTakeoffPreparation };
 }
 
 // As with the status panel, check an ongoing reading before freezing the options for this member.

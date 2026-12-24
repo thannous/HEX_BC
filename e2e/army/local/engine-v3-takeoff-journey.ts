@@ -47,7 +47,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
         return preparation;
       };
       // Les options du métré restent accessibles sur une v3, avant toute ligne de devis, depuis la zone du métré.
-      await app.open(`/dashboard/affaires/${anchor.projectId}?view=estimate`);
+      await app.open(`/dashboard/affaires/${anchor.projectId}?view=estimate#metre`);
       const zone = takeoffZone({ screen });
       await expect(zone).toBeVisible({ timeout: 60_000 });
       const prepare = zone.getByRole("button", "Options du métré", { exact: true });
@@ -154,7 +154,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
       expect(await preparationProcessing()).toEqual(savedProcessing);
       await expect(reopenedDialog.getByRole("button", LAUNCH_TAKEOFF)).toBeEnabled();
       await reopenedDialog.getByRole("button", LAUNCH_TAKEOFF).click();
-      await expect(reopenedDialog.getByRole("link", /Centre d'activit/i)).toBeVisible();
+      await expect(reopenedDialog.getByRole("link", "Voir dans Métrés", { exact: true })).toBeVisible();
       const replayedForkJobs = await copyJobs.list();
       const reopen = { targetIsCopy: reopenedTarget === copy.id,
         preparationRevisionPreserved: await preparationRevision() === beforeReopenRevision,

@@ -79,7 +79,7 @@ it("describes the choice by what it asks, the preview by what the list becomes, 
   const confirm = await screen.findByRole("button", { name: "Confirmer l’application" });
   expect(confirm).toBeEnabled();
   expect(confirm).toHaveAccessibleDescription(
-    "Vérifiez les postes et les unités avant de confirmer. Les mesures, corrections et preuves de l’affaire sont conservées.");
+    "Les mesures, corrections et preuves de l’affaire sont conservées.");
   expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/^Liste après application 1\s*poste .*Gabarit Sanitaires/);
 });
 

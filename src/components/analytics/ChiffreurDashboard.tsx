@@ -10,9 +10,13 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { useRefreshWhileVisible } from "@/hooks/useRefreshWhileVisible";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageSection } from "@/components/layout/page-section";
-import { StatCard, StatGrid } from "@/components/layout/stat-card";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
 import { NativeSelect } from "@/components/ui/native-select";
+import { NotFilled } from "@/components/ui/not-filled";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StackedBarSwatch } from "@/components/ui/stacked-bar";
+import { formatDay, formatLongDay, formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import type {
   AnalyticsPayload,
@@ -21,24 +25,7 @@ import type {
   AnalyticsTrendPoint,
 } from "@/lib/analytics/server";
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-function StatValue({ value, suffix }: { value: string; suffix?: string }) {
-  return (
-    <span className="break-words [overflow-wrap:anywhere]">
-      {value}
-      {suffix ? (
-        <span className="ml-1 text-sm font-medium text-muted-foreground">{suffix}</span>
-      ) : null}
-    </span>
-  );
-}
+const UPDATED_AT = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
 
 function TrendChart({ trend }: { trend: AnalyticsTrendPoint[] }) {
   const maxCount = Math.max(
@@ -59,11 +46,11 @@ function TrendChart({ trend }: { trend: AnalyticsTrendPoint[] }) {
       actions={
         <div aria-hidden="true" className="flex items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-2">
-            <span className="inline-block size-3 rounded-tag bg-brand-blue" />
+            <StackedBarSwatch tone="ink" />
             Créés
           </span>
           <span className="flex items-center gap-2">
-            <span className="inline-block size-3 rounded-tag bg-success" />
+            <StackedBarSwatch tone="success" />
             Acceptés
           </span>
         </div>
@@ -81,14 +68,14 @@ function TrendChart({ trend }: { trend: AnalyticsTrendPoint[] }) {
           >
             <div className="flex h-32 w-full items-end gap-1">
               <div
-                className="flex-1 rounded-t-tag bg-brand-blue transition-all duration-300 motion-reduce:transition-none"
+                className="flex-1 rounded-t-tag bg-brand-ink transition-[height] duration-200 ease-out motion-reduce:transition-none"
                 style={{
                   height: `${(point.createdCount / maxCount) * 100}%`,
                   minHeight: point.createdCount > 0 ? 4 : 0,
                 }}
               />
               <div
-                className="flex-1 rounded-t-tag bg-success transition-all duration-300 motion-reduce:transition-none"
+                className="flex-1 rounded-t-tag bg-success transition-[height] duration-200 ease-out motion-reduce:transition-none"
                 style={{
                   height: `${(point.acceptedCount / maxCount) * 100}%`,
                   minHeight: point.acceptedCount > 0 ? 4 : 0,
@@ -112,7 +99,6 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
         icon={<FolderOpenIcon aria-hidden="true" />}
         headingLevel={2}
         title="Aucune affaire récente"
-        description="Les affaires créées ou mises à jour apparaîtront ici."
       />
     );
   }
@@ -160,10 +146,10 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
                   <span className="font-semibold tabular-nums text-foreground-secondary">
                     {item.currentTotalHtCents != null
                       ? formatEUR(item.currentTotalHtCents)
-                      : "Montant non renseigné"}
+                      : <NotFilled label="Montant non renseigné" />}
                   </span>
                   <span className="text-muted-foreground">
-                    Mis à jour le {formatDate(item.currentUpdatedAt)}
+                    Mis à jour le {formatLongDay(item.currentUpdatedAt)}
                   </span>
                 </div>
               </Link>
@@ -179,66 +165,43 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
         className="relative hidden overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:block"
         data-testid="analytics-top-affaires-desktop"
       >
-        <table className="sheet-table w-full text-sm">
+        <table className="register-table">
           <thead>
-            <tr className="border-b border-border bg-surface-subtle">
-              <th scope="col" className="px-cell-x py-cell-y text-left text-xs font-semibold text-muted-foreground">
-                Affaire
-              </th>
-              <th scope="col" className="px-cell-x py-cell-y text-left text-xs font-semibold text-muted-foreground">
-                Client
-              </th>
-              <th scope="col" className="px-cell-x py-cell-y text-left text-xs font-semibold text-muted-foreground">
-                Statut
-              </th>
-              <th scope="col" className="px-cell-x py-cell-y text-right text-xs font-semibold text-muted-foreground">
-                Total HT
-              </th>
-              <th scope="col" className="px-cell-x py-cell-y text-right text-xs font-semibold text-muted-foreground">
-                Mise à jour
-              </th>
+            <tr>
+              <th scope="col">Affaire</th>
+              <th scope="col">Client</th>
+              <th scope="col">Statut</th>
+              <th scope="col" data-figure>Total HT</th>
+              <th scope="col" className="ps-6">Mise à jour</th>
             </tr>
           </thead>
           <tbody>
-            {items.map((item) => {
-              const targetHref = resolveTargetHref(item);
-
-              return (
-                <tr
-                  key={item.projectId}
-                  className="border-b border-border-subtle transition-colors last:border-b-0 hover:bg-surface-subtle"
-                >
-                  <td className="max-w-[200px] truncate px-cell-x py-cell-y font-medium text-foreground">
-                    <Link
-                      href={targetHref}
-                      className="rounded-tag text-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    >
-                      {item.projectName}
-                    </Link>
-                  </td>
-                  <td className="max-w-[160px] truncate px-cell-x py-cell-y text-foreground-secondary">
-                    {item.projectClient ?? "—"}
-                  </td>
-                  <td className="px-cell-x py-cell-y">
-                    {item.currentStatus ? (
-                      <span className="inline-flex items-center gap-2 text-xs text-foreground-secondary">
-                        V{item.currentVersionNumber} <EstimateStatusBadge status={item.currentStatus} size="sm" />
-                      </span>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap px-cell-x py-cell-y text-right font-medium tabular-nums text-foreground-secondary">
-                    {item.currentTotalHtCents != null
-                      ? formatEUR(item.currentTotalHtCents)
-                      : "—"}
-                  </td>
-                  <td className="whitespace-nowrap px-cell-x py-cell-y text-right text-muted-foreground">
-                    {formatDate(item.currentUpdatedAt)}
-                  </td>
-                </tr>
-              );
-            })}
+            {items.map((item) => (
+              <tr key={item.projectId}>
+                <td className="w-2/5 max-w-0 min-w-48 truncate font-medium">
+                  <Link
+                    href={resolveTargetHref(item)}
+                    className="inline-flex max-w-full items-center rounded-tag text-foreground hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+                  >
+                    <span className="truncate">{item.projectName}</span>
+                  </Link>
+                </td>
+                <td className="w-1/4 max-w-0 min-w-40 truncate text-foreground-secondary">
+                  {item.projectClient ?? <NotFilled label="Client non renseigné" />}
+                </td>
+                <td>
+                  {item.currentStatus ? (
+                    <span className="inline-flex items-center gap-2 text-xs text-foreground-secondary">
+                      V{item.currentVersionNumber} <EstimateStatusBadge status={item.currentStatus} size="sm" />
+                    </span>
+                  ) : <NotFilled label="Sans devis" />}
+                </td>
+                <td data-figure>
+                  {item.currentTotalHtCents != null ? formatEUR(item.currentTotalHtCents) : <NotFilled />}
+                </td>
+                <td className="typo-data ps-6 text-muted-foreground">{formatDay(item.currentUpdatedAt)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -318,45 +281,29 @@ export function ChiffreurDashboard({ initialData }: Readonly<Props>) {
     <div className="space-y-6">
       <PageHeader
         title="Performances"
-        description={showSelector ? undefined : scopeLabel}
+        context={
+          <>
+            {showSelector ? null : <><span>{scopeLabel}</span> · </>}
+            <span>Mis à jour à {UPDATED_AT.format(new Date(initialData.generatedAt))}</span>
+          </>
+        }
         actions={showSelector ? <OwnerSelector owners={owners} ownerUserId={scope.ownerUserId} /> : null}
       />
 
-      <StatGrid label="Indicateurs clés">
-        <StatCard
-          label="Affaires actives"
-          value={<StatValue value={String(kpis.activeAffaires)} />}
-        />
-        <StatCard
-          label="CA accepté"
-          value={<StatValue value={formatEUR(kpis.acceptedRevenueCents)} />}
-        />
-        <StatCard
-          label="Taux d’acceptation"
-          value={<StatValue value={String(kpis.acceptanceRate)} suffix="%" />}
-        />
-        <StatCard
+      <KeyFigureGrid framed label="Indicateurs clés">
+        <KeyFigure label="Affaires actives" value={kpis.activeAffaires} />
+        <KeyFigure label="CA accepté" value={formatEUR(kpis.acceptedRevenueCents)} />
+        <KeyFigure label="Taux d’acceptation" value={formatPercent(kpis.acceptanceRate)} />
+        <KeyFigure
           label="Délai avant 1re acceptation"
-          value={
-            <StatValue
-              value={
-                kpis.avgDaysToFirstAcceptance != null
-                  ? String(kpis.avgDaysToFirstAcceptance)
-                  : "—"
-              }
-              suffix={kpis.avgDaysToFirstAcceptance != null ? "jours" : undefined}
-            />
-          }
+          value={kpis.avgDaysToFirstAcceptance}
+          unit={kpis.avgDaysToFirstAcceptance != null ? "jours" : undefined}
         />
-      </StatGrid>
+      </KeyFigureGrid>
 
       <TrendChart trend={trend} />
 
       <TopAffairesTable items={topAffaires} />
-
-      <p className="text-right text-xs text-muted-foreground">
-        Mis à jour : {new Date(initialData.generatedAt).toLocaleString("fr-FR")}
-      </p>
     </div>
   );
 }

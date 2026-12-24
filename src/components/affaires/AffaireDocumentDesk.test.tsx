@@ -15,7 +15,10 @@ import { addressOpensDocuments } from "./useAffaireDocumentsDrawer";
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), usePathname: () => "/", useRouter: () => ({}) }));
 vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ readAffaireIntakeAiOptions: vi.fn(), retryAffaireDocumentAnalysis: vi.fn(), deleteAffaireIntakeDocument: vi.fn() }));
 vi.mock("@/components/ai/useProfileKeyCeiling", () => ({ useProfileKeyCeiling: vi.fn() }));
-vi.mock("./PlanDocumentTools", () => ({ PlanDocumentTools: () => null }));
+vi.mock("./PlanDocumentTools", () => ({
+  PlanDocumentTools: () => null,
+  PlanDocumentToolsDialog: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="Outils des plans" /> : null,
+}));
 vi.mock("./DrawingComparison", () => ({ DrawingComparison: () => null }));
 vi.mock("./GoogleDriveImport", () => ({ GoogleDriveImport: () => null }));
 vi.mock("./IntakeDropzone", () => ({ IntakeDropzone: () => null }));
@@ -299,6 +302,24 @@ it("keeps details available without a trash action in read-only mode", async () 
   expect(screen.queryByRole("button", { name: "Actions pour A.pdf" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Détails de A.pdf" }));
   expect(await screen.findByRole("dialog", { name: "Document et détails" })).toBeVisible();
+});
+
+it("keeps the plans, their tools and the scales of a plan in the dossier's menus", async () => {
+  const plan: DossierDocument = { ...row("plan", "Plan RDC.pdf"), detectedCategory: "plans", sizeBytes: 2048 };
+  render(<AffaireDocumentDesk embedded canManage projectId={projectId} projectName="Les Tilleuls" plansHref="/plans"
+    workspace={{ projectId, uploadId: null, documents: [row("dpgf", "DPGF.xlsx"), plan], canManageDocuments: true, missingPieces: [], briefDraft: null }}
+    onReload={vi.fn()} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
+  const more = screen.getByRole("button", { name: "Plus · Autres actions du dossier" });
+  await userEvent.click(more);
+  expect(await screen.findByRole("menuitem", { name: "Plans" })).toHaveAttribute("href", "/plans");
+  await userEvent.click(screen.getByRole("menuitem", { name: "Outils des plans" }));
+  expect(await screen.findByRole("dialog", { name: "Outils des plans" })).toBeVisible();
+
+  const preview = within(screen.getByRole("complementary", { name: "Aperçu de la pièce sélectionnée" }));
+  fireEvent.click(screen.getByRole("button", { name: "DPGF.xlsx" }));
+  expect(preview.getByRole("heading", { name: "DPGF.xlsx" })).toBeVisible();
+  await choose("Plan RDC.pdf", "Voir les échelles");
+  expect(preview.getByRole("heading", { name: "Plan RDC.pdf" })).toBeVisible();
 });
 
 const retryFile = (id: string) => ({ ...row(id, id + ".pdf"), analysisLaunched: true });

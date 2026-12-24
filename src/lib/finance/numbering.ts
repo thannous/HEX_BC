@@ -3,15 +3,15 @@ import type { DocumentNumbers, Plan } from "./plan";
 export const financeSeries = {
   SIT: {
     title: "Situation de travaux",
-    rule: "Une situation à facturer reçoit son numéro au premier enregistrement. Il reste visible lorsque la facture est saisie.",
+    rule: "Numéro donné au premier enregistrement.",
   },
   FAC: {
     title: "Facture",
-    rule: "Le suivi d’une facture émise reçoit un numéro distinct de celui de la situation. Un règlement ou un litige conserve ce numéro.",
+    rule: "Numéro distinct de celui de la situation.",
   },
   AVO: {
     title: "Avoir",
-    rule: "Chaque avoir imputé à une facture émise reçoit son propre numéro. Il réduit le solde de la facture sans créer d’encaissement.",
+    rule: "Un numéro par avoir ; il réduit le solde sans encaissement.",
   },
 } as const;
 export type FinanceSeries = keyof typeof financeSeries;

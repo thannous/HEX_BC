@@ -93,7 +93,7 @@ armyTest("local reference price excludes zero while preserving human validation 
   const panel = screen.getByRole("region", "Prix de référence", { exact: true });
   await expect(panel.getByText("10,50 € / m", { exact: true })).toBeVisible();
   await expect(panel.getByText("2 fournisseurs retenus", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("alert").filter({ hasText: "clarifier" })).toBeVisible();
+  await expect(panel.getByRole("alert").filter({ hasText: "prix nul" })).toBeVisible();
   const zeroRow = panel.getByRole("row").filter({ hasText: `${army.runPrefix} supplier 3` });
   await expect(zeroRow.getByRole("cell", /Prix nul exclu · à clarifier/)).toBeVisible();
   await expect(zeroRow.getByRole("link", "Examiner l’offre à corriger", { exact: true })).toHaveAttribute(
@@ -108,7 +108,7 @@ armyTest("local reference price excludes zero while preserving human validation 
   expect(validated.latest_validation?.validated_by).toBe(localOwner.userId);
   expect(Number.isFinite(Date.parse(validated.latest_validation!.validated_at))).toBe(true);
   await openPanel();
-  await expect(panel.getByRole("alert").filter({ hasText: "clarifier" })).toBeVisible();
+  await expect(panel.getByRole("alert").filter({ hasText: "prix nul" })).toBeVisible();
   await expect(panel.getByText(/Moyenne validée le/)).toBeVisible();
   expect((await readEstimate(browser, estimate.versionId)).items).toEqual(estimateBefore.items);
   expect((await readEstimate(browser, estimate.versionId)).version).toEqual(estimateBefore.version);
@@ -122,7 +122,7 @@ armyTest("local reference price excludes zero while preserving human validation 
   await expect(panel.getByText("Aucune offre comparable", { exact: true })).toBeVisible();
   await expect(panel.getByText("Référence actuelle · à actualiser", { exact: true })).toBeVisible();
   await expect(panel.getByText("10,50 € / m", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("alert").filter({ hasText: "clarifier" })).toBeVisible();
+  await expect(panel.getByRole("alert").filter({ hasText: "prix nul" })).toBeVisible();
   await expect(screen.getByRole("button", "Valider la moyenne comme référence", { exact: true })).toBeDisabled();
   const zeroOnly = await proposal();
   expect(zeroOnly.proposal).toMatchObject({ proposed_price_cents: null, current_price_cents: 1050, offer_count: 0, zero_price_requires_review: true });

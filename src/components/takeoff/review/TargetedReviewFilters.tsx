@@ -1,9 +1,7 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
-import { useState } from "react";
-
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NETWORKS, NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import {
   EMPTY_TARGETED_REVIEW_FILTERS,
@@ -23,8 +21,9 @@ import { cn } from "@/lib/utils";
 
 // TI-701 (D13): the targeted review's filters, above its lines. The view is one choice, as before (« À revoir »,
 // « Blocages », « Règle en échec », « Incertaines »); « Gros montants », « Hypothèses » and « Non chiffré » are toggles;
-// « Réseau ou lot », « Niveau ou zone » and « Plan et indice » open on the values the lines hold, checkboxes that a
-// keyboard reaches and the review's shortcuts leave alone. Every choice shows its count.
+// « Réseau ou lot », « Niveau ou zone » and « Plan et indice » are the values the lines hold, checkboxes that a keyboard
+// reaches and the review's shortcuts leave alone. The view stays in sight; the rest folds under « Filtres », with the
+// number applied, so the lines keep the panel. Every choice shows its count.
 
 const VIEWS: ReadonlyArray<[TargetedReviewView, string]> = [
   ["all", "À revoir"], ["blocked", "Blocages"], ["rule_failed", "Règle en échec"], ["uncertain", "Incertaines"],
@@ -72,31 +71,20 @@ export function TargetedReviewFilterBar({ filters, result, available, pricingPen
   const ignoredFlags = result.ignored.filter((kind): kind is TargetedReviewFlag => kind in FLAG_LABELS);
   const ignoredFacets = result.ignored.filter((kind): kind is TargetedReviewFacet => kind in TARGETED_REVIEW_FACET_LABELS);
   const facets = TARGETED_REVIEW_FACETS.filter((facet) => result.counts.facets[facet].length > 0);
-  // A kind opens on its values when the address chose some; then the reviewer opens and closes it (unchecking its last
-  // value never folds it under the pointer). A button with aria-expanded, so that the shortcuts and every browser
-  // read it the same way.
-  const [open, setOpen] = useState<ReadonlySet<TargetedReviewFacet>>(() => new Set(TARGETED_REVIEW_FACETS.filter((facet) => filters[facet].length > 0)));
+  const flags = FLAGS.filter(([flag]) => available[flag]);
+  const applied = flags.filter(([flag]) => filters[flag]).length + facets.reduce((total, facet) => total + filters[facet].length, 0);
   const toggle = (facet: TargetedReviewFacet, value: string, checked: boolean) =>
     onChange({ ...filters, [facet]: checked ? [...filters[facet], value] : filters[facet].filter((entry) => entry !== value) });
   return (
-    <div role="group" aria-label="Filtrer les lignes" className="space-y-2">
-      {/* The view (one choice) then the toggles, quiet words in one hairline frame that wraps, the chosen ones on sand;
-          what they say and the reset follow at once. */}
-      <div className="flex flex-wrap items-center gap-1 rounded-control border border-border-subtle p-1">
+    <div role="group" aria-label="Filtrer les lignes" className="space-y-1">
+      <div className="flex flex-wrap items-center gap-1">
         {VIEWS.map(([value, label]) => (
-          <Button key={value} size="xs" variant="ghost" aria-pressed={filters.view === value}
-            className="aria-pressed:bg-secondary aria-pressed:text-foreground" onClick={() => onChange({ ...filters, view: value })}>
+          <Button key={value} size="xs" variant="ghost" aria-pressed={filters.view === value} onClick={() => onChange({ ...filters, view: value })}>
             {label} {count(result.counts.view[value])}
           </Button>
         ))}
-        {FLAGS.filter(([flag]) => available[flag]).map(([flag, label]) => (
-          <Button key={flag} size="xs" variant="ghost" aria-pressed={filters[flag]}
-            className="aria-pressed:bg-secondary aria-pressed:text-foreground" onClick={() => onChange({ ...filters, [flag]: !filters[flag] })}>
-            {label} {count(result.counts[flag])}
-          </Button>
-        ))}
         {hasTargetedReviewFilters(filters) ? (
-          <Button size="xs" variant="link" className="px-1" onClick={() => onChange(EMPTY_TARGETED_REVIEW_FILTERS)}>
+          <Button size="xs" variant="link" className="px-2" onClick={() => onChange(EMPTY_TARGETED_REVIEW_FILTERS)}>
             Effacer les filtres
           </Button>
         ) : null}
@@ -115,43 +103,36 @@ export function TargetedReviewFilterBar({ filters, result, available, pricingPen
           {`Aucune ligne ne porte ${ignoredFacets.map((facet) => `« ${TARGETED_REVIEW_FACET_LABELS[facet]} »`).join(" ni ")} : ${ignoredFacets.length > 1 ? "ces filtres sont ignorés" : "ce filtre est ignoré"}.`}
         </p>
       ) : null}
-      {facets.map((facet) => {
-        const chosen = filters[facet];
-        const label = TARGETED_REVIEW_FACET_LABELS[facet];
-        return (
-          <div key={facet} className="rounded-control border border-border-subtle">
-            <button type="button" aria-expanded={open.has(facet)} aria-controls={open.has(facet) ? `targeted-review-${facet}` : undefined}
-              className="flex min-h-7 w-full items-center gap-2 rounded-control px-2 py-1 text-left text-xs font-medium text-foreground-secondary
-                hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-ring"
-              onClick={() => setOpen((previous) => new Set(previous.has(facet) ? [...previous].filter((entry) => entry !== facet) : [...previous, facet]))}>
-              <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 transition-transform motion-reduce:transition-none", open.has(facet) && "rotate-90")} />
-              <span className="shrink-0">{label}</span>{" "}
-              {chosen.length > 0 ? (
-                <span className="min-w-0 truncate font-normal text-primary">
-                  {chosen.map((value) => targetedReviewValueLabel(facet, value, lots, subNetworks)).join(", ")}
-                </span>
-              ) : null}
-            </button>
-            {open.has(facet) ? (
-              <fieldset id={`targeted-review-${facet}`} className="space-y-1 px-2 pb-2">
-                <legend className="sr-only">{label}</legend>
-                {result.counts.facets[facet].map(({ value, count: lines }) => {
-                  const checked = chosen.includes(value);
-                  return (
-                    <label key={value} className={cn("flex min-h-7 cursor-pointer items-center gap-2 rounded-tag px-1 text-xs",
-                      lines === 0 && !checked ? "text-muted-foreground" : "text-foreground")}>
-                      <input type="checkbox" className="size-3.5 shrink-0 accent-primary" checked={checked}
-                        onChange={(event) => toggle(facet, value, event.currentTarget.checked)} />
-                      <span className="min-w-0 flex-1 truncate">{targetedReviewValueLabel(facet, value, lots, subNetworks)}</span>{" "}
-                      {count(lines)}
-                    </label>
-                  );
-                })}
-              </fieldset>
-            ) : null}
-          </div>
-        );
-      })}
+      {flags.length > 0 || facets.length > 0 ? (
+        <Disclosure label="Filtres" count={applied > 0 ? applied : undefined} contentClassName="space-y-4 pt-2">
+          {flags.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1">
+              {flags.map(([flag, label]) => (
+                <Button key={flag} size="xs" variant="ghost" aria-pressed={filters[flag]} onClick={() => onChange({ ...filters, [flag]: !filters[flag] })}>
+                  {label} {count(result.counts[flag])}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+          {facets.map((facet) => (
+            <fieldset key={facet} className="min-w-0">
+              <legend className="px-2 pb-1 text-xs font-semibold text-foreground">{TARGETED_REVIEW_FACET_LABELS[facet]}</legend>
+              {result.counts.facets[facet].map(({ value, count: lines }) => {
+                const checked = filters[facet].includes(value);
+                const label = targetedReviewValueLabel(facet, value, lots, subNetworks);
+                return (
+                  <label key={value} className={cn("flex min-h-7 cursor-pointer items-center gap-2 rounded-tag px-2 text-xs pointer-coarse:min-h-11",
+                    lines === 0 && !checked ? "text-muted-foreground" : "text-foreground")}>
+                    <input type="checkbox" checked={checked} onChange={(event) => toggle(facet, value, event.currentTarget.checked)} />
+                    <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>{" "}
+                    {count(lines)}
+                  </label>
+                );
+              })}
+            </fieldset>
+          ))}
+        </Disclosure>
+      ) : null}
     </div>
   );
 }

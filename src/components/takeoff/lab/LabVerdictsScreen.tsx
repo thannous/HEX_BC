@@ -25,9 +25,6 @@ import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 
 type StateFilter = "todo" | "all" | "good" | "bad";
 
-/** What the line beside the decisions says until one is recorded: their keys, which the bar's hints hide on a phone. */
-const KEYS_HELP = "B : pas bon · S : passer · G : bon · Échap : annuler le dernier verdict";
-
 /** « 78 / 156 évalués · 17 bons · 61 pas bons · 77 à parcourir »: évalués = bons + pas bons; « Passer » only leaves « à parcourir ». */
 /** The one panel this screen shows: the model's answer to judge. */
 const ANSWER_PANEL = ["answer"] as const;
@@ -266,7 +263,7 @@ export function LabVerdictsScreen() {
         notice={(
           <>
             <LabShellNote />
-            <WorkspaceStrip label={<h2>Un résultat. Votre verdict.</h2>} className="flex-wrap">
+            <WorkspaceStrip label={<h2>Verdicts</h2>} className="flex-wrap">
               <p role="status" className="typo-data m-0 px-2 text-foreground">{progressText(counts)}</p>
               <StackedBar className="w-32" label="Avancement des verdicts" segments={[
                 { value: counts.good, tone: "ink", label: "Bons" },
@@ -328,7 +325,7 @@ export function LabVerdictsScreen() {
                 </p>
                 <p className="m-0 text-xs text-muted-foreground">
                   Source : {current.crop?.box ? "zone recadrée" : `page ${shownPage}`}
-                  {current.source_page ? ` · source_page ${current.source_page}` : ""}
+                  {current.source_page ? ` · page annoncée ${current.source_page}` : ""}
                 </p>
               </header>
               <div className="flex flex-col gap-4 p-4">
@@ -352,7 +349,7 @@ export function LabVerdictsScreen() {
         ) : undefined}
         bottom={(
           <VerdictToolbar actions={actions} plan={current ? { view: pdfView, url, page: shownPage } : null}
-            status={<WorkspaceNote>{notice ?? KEYS_HELP}</WorkspaceNote>} />
+            status={<WorkspaceNote>{notice}</WorkspaceNote>} />
         )}
       />
     </div>

@@ -11,7 +11,7 @@ const options = { session: "army", tags: ["critical", "local", "fo-provision"], 
 // an editor with a save in flight refuses to be left (beforeunload): the reload then never starts and
 // the navigation is aborted. Leave the editor once its toolbar reports the save.
 const saveSettled = (ui: Ui) =>
-  expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/, { timeout: 30_000 });
+  expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/, { timeout: 30_000 });
 
 armyTest("FO53401 catalogue families and transport are retained once before margin, then manual price clears the origin", options,
   async ({ app, screen, browser, army }) => {

@@ -38,7 +38,7 @@ describe("ItemTemplateFamilies", () => {
     expect(details).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("textbox", { name: "Synonymes du poste cu-22" })).toHaveValue("Cuivre 22");
     expect(screen.getByRole("textbox", { name: "Réseau du poste cu-22" })).toHaveValue("EF");
-    expect(within(screen.getByRole("region", { name: "Appareils" })).getByText("Aucun poste : ajoutez le premier ci-dessous.")).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Appareils" })).getByText("Aucun poste")).toBeVisible();
   });
 
   it("shows a line's discriminants as chips under its designation, read with the row, and none when it has none", () => {

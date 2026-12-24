@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCwIcon, UserPlusIcon } from "lucide-react";
+import { RefreshCwIcon, UserMinusIcon, UserPlusIcon } from "lucide-react";
 
 import { useUserContext } from "@/lib/auth/user-context";
 import { useConfirm } from "@/components/feedback/confirm-provider";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -18,10 +19,12 @@ import {
   type TenantRole,
 } from "@/components/memberships/membership-shared";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { NotFilled } from "@/components/ui/not-filled";
+import { registerColumnTells } from "@/components/ui/register-columns";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { membershipCandidateEmailSchema } from "@/lib/memberships/schemas";
 import { useToast } from "@/components/feedback/toast-provider";
@@ -257,7 +260,7 @@ export function MembershipsManager() {
 
   if (!tenantId) {
     return (
-      <div className="animate-fade-in">
+      <div>
         <PageHeader title={PAGE_TITLE} />
         <Alert variant="info">Aucune organisation active détectée.</Alert>
       </div>
@@ -266,7 +269,7 @@ export function MembershipsManager() {
 
   if (!canManageMemberships) {
     return (
-      <div className="animate-fade-in">
+      <div>
         <PageHeader title={PAGE_TITLE} />
         <Alert variant="info">
           Vous n’avez pas les droits administrateur pour gérer les membres.
@@ -277,39 +280,39 @@ export function MembershipsManager() {
 
   if (isLoading) {
     return (
-      <div className="animate-fade-in">
+      <div>
         <PageHeader title={PAGE_TITLE} />
         <LoadingState label="Chargement des membres…" className="min-h-[300px]" />
       </div>
     );
   }
 
-  const searchHint = !exactEmail ? "Saisissez l’adresse de connexion complète d’un compte existant."
+  const showsJobTitle = registerColumnTells(memberships.map((membership) => membership.user_job_title));
+  const searchHint = !exactEmail ? "Le compte doit déjà exister."
     : !result ? "Recherche du compte…" : result.failed ? "Recherche indisponible."
-      : result.member ? "Compte trouvé." : "Aucun compte disponible à cette adresse. Vérifiez aussi les membres existants.";
+      : result.member ? "Compte trouvé." : "Aucun compte disponible à cette adresse.";
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title={PAGE_TITLE}
         description={tenantName}
         actions={<>
-          <Link className="text-sm font-medium text-primary underline-offset-4 hover:underline" href="/dashboard/admin/roles">
+          <Link className={buttonVariants({ variant: "outline" })} href="/dashboard/admin/roles">
             Rôles et permissions
           </Link>
           {ownMembership && !ownMembership.is_default &&
             <Button variant="outline" loading={isSettingDefault} onClick={() => void handleSetDefault()}>
               Définir par défaut
             </Button>}
-          <Button
+          <IconButton
+            label="Actualiser"
+            icon={<RefreshCwIcon aria-hidden="true" />}
             variant="outline"
-            size="lg"
-            leftIcon={<RefreshCwIcon aria-hidden="true" />}
+            size="icon"
             loading={isRefreshing}
             onClick={() => void loadMemberships()}
-          >
-            Actualiser
-          </Button>
+          />
         </>}
       />
 
@@ -319,17 +322,13 @@ export function MembershipsManager() {
         </Alert>
       ) : null}
 
-      <PageSection title="Ajouter à l’organisation" className="mb-8">
-        <p className="mb-4 text-sm text-muted-foreground">
-          Pour confier un dossier à un ingénieur, utilisez « Affecter le chiffrage » dans sa fiche après l’ajout.
-        </p>
-        <form className="grid gap-4 sm:grid-cols-4" onSubmit={handleAddMembership}>
-          <div className="flex min-w-0 flex-col gap-2 sm:col-span-3">
-            <FieldLabel htmlFor="membership-search">Email de connexion</FieldLabel>
+      <PageSection title="Ajouter à l’organisation" className="mb-6">
+        <form className="grid items-end gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto]" onSubmit={handleAddMembership}>
+          <div className="flex min-w-0 flex-col gap-2">
+            <FieldLabel htmlFor="membership-search">E-mail de connexion</FieldLabel>
             <Input
               id="membership-search"
               type="email"
-              size="lg"
               autoComplete="off"
               placeholder="prenom.nom@entreprise.fr"
               aria-describedby="membership-search-hint"
@@ -342,43 +341,40 @@ export function MembershipsManager() {
             />
           </div>
 
-
           <div className="flex min-w-0 flex-col gap-2">
             <FieldLabel htmlFor="membership-role">Rôle</FieldLabel>
             <TenantRoleSelect
               id="membership-role"
-              size="lg"
               value={selectedRole}
               disabled={isSubmitting}
               onValueChange={setSelectedRole}
             />
           </div>
 
-          <div className="flex flex-col gap-4 sm:col-span-4 sm:flex-row sm:items-center sm:justify-between">
-            <p
-              id="membership-search-hint"
-              className="text-xs text-muted-foreground"
-              aria-live="polite"
-            >
-              {searchHint}
-              {result?.failed && <Button variant="ghost" size="sm" type="button"
-                onClick={() => { setLookup(undefined); setAttempt((n) => n + 1); }}>Réessayer</Button>}
-            </p>
-            <Button
-              type="submit"
-              size="lg"
-              leftIcon={<UserPlusIcon aria-hidden="true" />}
-              loading={isSubmitting}
-              disabled={!result?.member}
-            >
-              Ajouter le membre
-            </Button>
-          </div>
-        </form>
+          <Button
+            type="submit"
+            size="lg"
+            leftIcon={<UserPlusIcon aria-hidden="true" />}
+            loading={isSubmitting}
+            disabled={!result?.member}
+          >
+            Ajouter le membre
+          </Button>
 
+          <p
+            id="membership-search-hint"
+            className="text-xs text-muted-foreground sm:col-span-3"
+            aria-live="polite"
+          >
+            {searchHint}
+            {result?.failed && <Button variant="ghost" size="sm" type="button"
+              onClick={() => { setLookup(undefined); setAttempt((n) => n + 1); }}>Réessayer</Button>}
+          </p>
+        </form>
       </PageSection>
 
-      <PageSection title="Membres existants" flush>
+      <PageSection title="Membres existants" flush
+        actions={<span className="typo-meta">{memberships.length} {memberships.length === 1 ? "membre" : "membres"}</span>}>
         <div
           role="region"
           aria-label="Liste des membres de l’organisation"
@@ -389,9 +385,8 @@ export function MembershipsManager() {
             <thead>
               <tr>
                 <th scope="col">Membre</th>
-                <th scope="col">Fonction</th>
+                {showsJobTitle ? <th scope="col">Fonction</th> : null}
                 <th scope="col">Rôle</th>
-                <th scope="col">Par défaut</th>
                 <th scope="col">Depuis</th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>
@@ -400,16 +395,11 @@ export function MembershipsManager() {
             </thead>
             <tbody>
               {memberships.length === 0 ? (
-                <EmptyTableRow
-                  colSpan={6}
-                  title="Aucun membre"
-                  description="Recherchez un utilisateur ci-dessus pour l’ajouter à l’organisation."
-                />
+                <EmptyTableRow colSpan={showsJobTitle ? 5 : 4} title="Aucun membre" />
               ) : (
                 memberships.map((membership) => {
                   const isSelf = membership.user_id === currentUserId;
                   const isUpdating = updatingMembershipId === membership.id;
-                  const isDeleting = deletingMembershipId === membership.id;
 
                   return (
                     <tr key={membership.id}>
@@ -418,9 +408,10 @@ export function MembershipsManager() {
                           fullName={membership.user_full_name}
                           email={membership.user_work_email}
                           isSelf={isSelf}
+                          isDefault={membership.is_default}
                         />
                       </td>
-                      <td>{membership.user_job_title || "—"}</td>
+                      {showsJobTitle ? <td>{membership.user_job_title || <NotFilled />}</td> : null}
                       <td>
                         <TenantRoleSelect
                           size="sm"
@@ -432,32 +423,20 @@ export function MembershipsManager() {
                           onValueChange={(role) => void handleChangeRole(membership, role)}
                         />
                       </td>
-                      <td>
-                        {membership.is_default ? (
-                          <Badge variant="success" size="sm">
-                            Oui
-                          </Badge>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Non</span>
-                        )}
-                      </td>
                       <td className="whitespace-nowrap text-sm text-muted-foreground">
                         {formatMembershipDate(membership.created_at)}
                       </td>
                       <td className="text-right">
-                        {isSelf ? (
-                          <span className="text-xs text-muted-foreground">Votre accès</span>
-                        ) : (
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            loading={isDeleting}
-                            aria-label={`Retirer ${membership.user_full_name} de l’organisation`}
-                            onClick={() => void handleDeleteMembership(membership)}
-                          >
-                            Retirer
-                          </Button>
-                        )}
+                        <RowActionsMenu
+                          name={membership.user_full_name}
+                          disabled={deletingMembershipId === membership.id}
+                          actions={[!isSelf && {
+                            label: "Retirer de l’organisation",
+                            icon: <UserMinusIcon />,
+                            destructive: true,
+                            onSelect: () => void handleDeleteMembership(membership),
+                          }]}
+                        />
                       </td>
                     </tr>
                   );

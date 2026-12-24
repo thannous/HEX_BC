@@ -7,9 +7,12 @@ import { fetchApi } from "@/components/catalogue/api";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
+import { FilePicker } from "@/components/ui/file-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import type {
   SupplierBaseGap, SupplierBaseGroup, SupplierBasePlannedRow, SupplierBasePreview, SupplierBaseRow,
 } from "@/lib/catalogue/supplier-base-contract";
@@ -17,6 +20,7 @@ import { SUPPLIER_BASE_FILE_TOO_LARGE, SUPPLIER_BASE_MAX_FILE_BYTES } from "@/li
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import { SUPPLIER_PDF_CURRENCIES } from "@/lib/imports/supplier-pdf-columns";
+import { pluralCount } from "@/lib/text/plural";
 
 const TabularPdfRegionEditor = dynamic(() => import("@/components/imports/TabularPdfRegionEditor").then((module) => module.TabularPdfRegionEditor));
 const SUPPLIER_PDF_PREVIEW = "/api/catalogue/supplier-base/pdf-preview";
@@ -67,8 +71,8 @@ const GAP_LABELS = {
   ambiguous_reference: "Plusieurs articles portent déjà cette référence chez ce fournisseur",
   supplier_reference_exists: "Ce fournisseur a déjà une référence pour cet article",
   supplier_reference_inactive: "La référence de ce fournisseur est inactive",
-  packaging_differs: "Conditionnements différents. Le conditionnement habituel sera à choisir.",
-  same_supplier_same_article: "Plusieurs lignes de ce fournisseur visent le même article. Une seule référence est possible.",
+  packaging_differs: "Conditionnements différents",
+  same_supplier_same_article: "Plusieurs lignes pour le même article, une seule référence possible",
 } satisfies Record<SupplierBaseGap, string>;
 const FRAGILE_LABELS = {
   old_version_missing_document: "Ancienne version, document manquant",
@@ -120,7 +124,7 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
   const article = known_reference ? lookup.articles.get(known_reference.article_id) : undefined;
   const action = PRICE_ACTION_LABELS[price_action];
   return (
-    <tr className="border-t border-border align-top [&>td]:px-4 [&>td]:py-2 [&>th]:px-4 [&>th]:py-2">
+    <tr className="border-t border-border align-top [&>td]:px-4 [&>td]:py-2 [&>th]:px-4 [&>th]:py-2 [&>:first-child]:pl-6 [&>:last-child]:pr-6">
       <th scope="row" className="w-[30%] text-left font-normal">
         <div className="break-words font-medium">{row.designation ?? "Désignation manquante"}</div>
         {row.supplier_reference && <div className="break-all font-mono text-xs">{row.supplier_reference}</div>}
@@ -193,7 +197,7 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
             {unit_mismatch && <div className="text-xs text-muted-foreground">Unité différente de celle du tarif</div>}
           </li>)}
         </ul> : null}
-        {row.fragile && <Badge variant="outline" className="my-1">À vérifier</Badge>}
+        {row.fragile && <Badge variant="warning" size="sm" className="my-1">À vérifier</Badge>}
         {(gaps.length > 0 || row.issues.length > 0 || row.fragile) && (
           <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
             {row.fragile_reasons.map((reason) => <li key={reason}>{FRAGILE_LABELS[reason]}</li>)}
@@ -215,25 +219,20 @@ function PreviewRow({ item, lookup }: { item: SupplierBasePlannedRow; lookup: Pr
 
 function PreviewGroup({ label, rows, lookup }: { label: string; rows: SupplierBasePlannedRow[]; lookup: PreviewLookup }) {
   return (
-    <section className="overflow-hidden rounded-control border border-border bg-surface">
-      <h2 className="flex items-center gap-2 px-4 py-4 font-semibold">
-        {label} <Badge variant="outline">{number(rows.length)}</Badge>
-      </h2>
-      {rows.length > 0 && (
-        <div className="overflow-x-auto">
-          <table aria-label={label} className="sheet-table w-full min-w-[42rem] table-fixed border-collapse text-sm">
-            <thead className="text-left">
-              <tr className="[&>th]:px-4 [&>th]:py-2">
-                <th scope="col">Ligne source</th>
-                <th scope="col">Prix et conditionnement</th>
-                <th scope="col">Rapprochement et points à vérifier</th>
-              </tr>
-            </thead>
-            <tbody>{rows.map((row) => <PreviewRow key={sourceKey(row.row.sheet, row.row.row)} item={row} lookup={lookup} />)}</tbody>
-          </table>
-        </div>
-      )}
-    </section>
+    <RegisterCard flush title={label} fact={pluralCount(rows.length, "ligne")}>
+      <RegisterTableScroll label={label}>
+        <table aria-label={label} className="sheet-table w-full min-w-[42rem] table-fixed border-collapse text-sm">
+          <thead className="text-left">
+            <tr className="[&>th]:px-4 [&>th]:py-2 [&>:first-child]:pl-6 [&>:last-child]:pr-6">
+              <th scope="col">Ligne source</th>
+              <th scope="col">Prix et conditionnement</th>
+              <th scope="col">Rapprochement et points à vérifier</th>
+            </tr>
+          </thead>
+          <tbody>{rows.map((row) => <PreviewRow key={sourceKey(row.row.sheet, row.row.row)} item={row} lookup={lookup} />)}</tbody>
+        </table>
+      </RegisterTableScroll>
+    </RegisterCard>
   );
 }
 
@@ -301,20 +300,21 @@ export function SupplierBasePreviewForm() {
   const supplier = preview?.suppliers.find(({ key }) => key === selectedKey);
   const unresolved = preview?.suppliers.flatMap((entry) => entry.resolution === "recognized"
     ? [] : [{ entry, reason: UNRESOLVED_LABELS[entry.resolution] }]) ?? [];
+  const readingNotes = preview ? preview.sheet_warnings.length + preview.skipped_sheets.length : 0;
   return (
     <div className="space-y-6">
       <form action={pdfFile ? SUPPLIER_PDF_PREVIEW : SUPPLIER_EXCEL_PREVIEW} method="post" encType="multipart/form-data"
-        onSubmit={upload} className="flex flex-wrap items-end gap-4 rounded-control border border-border bg-surface p-4">
-        <div className="w-full space-y-1 sm:max-w-md">
+        onSubmit={upload} className="flex flex-wrap items-end gap-4 rounded-card border border-border bg-surface p-6">
+        <div className="min-w-0 space-y-1">
           <Label htmlFor="supplier-base-file">Classeur Excel ou tarif PDF (4 Mo max.)</Label>
-          <Input
+          <FilePicker
             id="supplier-base-file"
             name={pdfFile ? undefined : "file"}
-            type="file"
             accept=".xlsx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             disabled={pending}
-            onChange={(event) => {
-              setFile(event.target.files?.[0] ?? null);
+            file={file}
+            onFile={(next) => {
+              setFile(next);
               setZones([]);
               setPdfSupplierName("");
               setEffectiveDate("");
@@ -369,25 +369,7 @@ export function SupplierBasePreviewForm() {
       {error && <Alert variant="danger" role="alert">{error}</Alert>}
       {preview && supplier && (
         <>
-          <p role="status" className="text-sm text-muted-foreground">{number(preview.row_count)} lignes lues.</p>
-          {preview.skipped_sheets.length > 0 && (
-            <div className="text-sm text-muted-foreground">
-              <p className="font-medium">Feuilles ignorées</p>
-              <ul className="list-disc pl-4">
-                {preview.skipped_sheets.map(({ name, reason }) => <li key={name}>{name} · {SKIPPED_SHEET_LABELS[reason]}</li>)}
-              </ul>
-            </div>
-          )}
-          {preview.sheet_warnings.length > 0 && (
-            <Alert variant="warning">
-              <p className="font-semibold">Colonnes facultatives absentes</p>
-              <ul className="mt-1 list-disc space-y-1 pl-4">
-                {preview.sheet_warnings.map(({ sheet, missing_optional_columns }) => (
-                  <li key={sheet}>{sheet} · {missing_optional_columns.join(", ")}</li>
-                ))}
-              </ul>
-            </Alert>
-          )}
+          <p role="status" className="text-sm text-muted-foreground">{pluralCount(preview.row_count, "ligne lue", "lignes lues")}</p>
           {unresolved.length > 0 && (
             <Alert variant="warning" hideIcon>
               <p className="font-semibold">Fournisseurs à associer</p>
@@ -409,7 +391,19 @@ export function SupplierBasePreviewForm() {
               ))}
             </NativeSelect>
           </div>
-          {GROUPS.map(({ key, label }) => <PreviewGroup key={key} label={label} rows={supplier[key]} lookup={lookup} />)}
+          {readingNotes > 0 ? (
+            <Disclosure label="Lecture du fichier" count={number(readingNotes)}>
+              <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
+                {preview.sheet_warnings.map(({ sheet, missing_optional_columns }) => (
+                  <li key={`columns-${sheet}`}>{sheet} · colonnes facultatives absentes : {missing_optional_columns.join(", ")}</li>
+                ))}
+                {preview.skipped_sheets.map(({ name, reason }) => (
+                  <li key={`skipped-${name}`}>{name} · feuille ignorée ({SKIPPED_SHEET_LABELS[reason].toLowerCase()})</li>
+                ))}
+              </ul>
+            </Disclosure>
+          ) : null}
+          {GROUPS.filter(({ key }) => supplier[key].length > 0).map(({ key, label }) => <PreviewGroup key={key} label={label} rows={supplier[key]} lookup={lookup} />)}
         </>
       )}
     </div>

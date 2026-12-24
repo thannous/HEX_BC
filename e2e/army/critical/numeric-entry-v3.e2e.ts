@@ -344,7 +344,7 @@ armyTest("NUMNAV01 invalid estimate numbers release focus without saving and rec
     await saveLineEditsWithShortcut(ui, draft.versionId, title, army);
     await expect.poll(async () => { const saved = await savedLine(); return [saved.unit_price_ht_cents, saved.k_fo]; })
       .toEqual([8025, 1.5]);
-    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
     for (const [field, label] of [[price, priceLabel], [coefficient, coefficientLabel]] as const) {
       await field.fill("invalid");
       await field.press("Escape");

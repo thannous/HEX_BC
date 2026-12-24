@@ -30,7 +30,7 @@ const FIELD_ORDER: readonly { field: TenantCalcDefaultsField; suffix: string }[]
   { field: "changeReason", suffix: "reason" },
 ];
 
-const SAVED_MESSAGE = "Réglages enregistrés. Les coefficients valent pour les prochains devis, les taux de TVA dès le prochain gel d'un devis v3.";
+const SAVED_MESSAGE = "Réglages enregistrés. Coefficients : prochains devis ; TVA : dès le prochain gel.";
 
 const LAST_CHANGE_FORMAT = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "short",
@@ -42,7 +42,7 @@ type TextFieldProps = {
   id: string;
   field: TenantCalcDefaultsField;
   label: string;
-  hint: string;
+  hint?: string;
   value: string;
   error?: string;
   disabled: boolean;
@@ -51,7 +51,7 @@ type TextFieldProps = {
 };
 
 function TextField({ id, field, label, hint, value, error, disabled, multiline = false, onChange }: Readonly<TextFieldProps>) {
-  const describedBy = [`${id}-hint`, error ? `${id}-error` : null].filter(Boolean).join(" ");
+  const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
   const shared = {
     id,
     value,
@@ -62,7 +62,6 @@ function TextField({ id, field, label, hint, value, error, disabled, multiline =
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <FieldDescription id={`${id}-hint`} className="text-xs">{hint}</FieldDescription>
       {multiline ? (
         <Textarea {...shared} rows={2} maxLength={500} onChange={(event) => onChange(field, event.currentTarget.value)} />
       ) : (
@@ -74,6 +73,7 @@ function TextField({ id, field, label, hint, value, error, disabled, multiline =
           onChange={(event) => onChange(field, event.currentTarget.value)}
         />
       )}
+      {hint ? <FieldDescription id={`${id}-hint`} className="text-xs">{hint}</FieldDescription> : null}
       {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
     </div>
   );
@@ -138,21 +138,6 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
       <div className="flex max-w-3xl flex-col gap-6">
         {status ? <Alert variant={status.kind}>{status.message}</Alert> : null}
 
-        <section
-          aria-labelledby={`${fieldId}-engine`}
-          data-slot="card" className="min-w-0 rounded-card border border-border bg-surface p-card"
-        >
-          <h2 id={`${fieldId}-engine`} className="text-sm font-semibold text-foreground">
-            Moteur de calcul des nouveaux devis
-          </h2>
-          <p className="mt-1 text-base font-medium text-foreground" data-testid="tenant-calc-policy-engine">
-            Moteur 3 (coefficients de vente)
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Il est réglé par l&apos;équipe produit et ne se change pas ici.
-          </p>
-        </section>
-
         <form
           noValidate
           aria-labelledby={`${fieldId}-defaults`}
@@ -160,11 +145,11 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
           data-slot="card" className="flex min-w-0 flex-col gap-6 rounded-card border border-border bg-surface p-card"
         >
           <div>
-            <h2 id={`${fieldId}-defaults`} className="text-sm font-semibold text-foreground">
+            <h2 id={`${fieldId}-defaults`} className="text-lg leading-snug font-semibold text-foreground">
               Coefficients par défaut et TVA autorisée
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Ces coefficients s’appliquent aux nouveaux devis. Les devis existants gardent les leurs.
+              Pour les nouveaux devis ; les devis existants gardent leurs coefficients.
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -172,7 +157,7 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
               id={`${fieldId}-fo`}
               field="saleCoefficientFo"
               label="Coefficient de vente FO par défaut"
-              hint="Fournitures : nombre supérieur à 0 et au plus 10, 4 décimales au plus."
+              hint="Supérieur à 0, 10 au plus, 4 décimales au plus."
               value={form.saleCoefficientFo}
               error={errors.saleCoefficientFo}
               disabled={isPending}
@@ -182,7 +167,7 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
               id={`${fieldId}-mo`}
               field="saleCoefficientMo"
               label="Coefficient de vente MO par défaut"
-              hint="Main-d'œuvre : même règle."
+              hint="Supérieur à 0, 10 au plus, 4 décimales au plus."
               value={form.saleCoefficientMo}
               error={errors.saleCoefficientMo}
               disabled={isPending}
@@ -193,7 +178,7 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
             id={`${fieldId}-rates`}
             field="allowedTaxRates"
             label="Taux de TVA autorisés"
-            hint="En pourcentage, séparés par « ; », par exemple 20 ; 10 ; 5,5 ; 2,1. Vérifiés à chaque gel d'un devis v3, brouillons en cours compris : un taux retiré bloque le gel des lignes qui l'utilisent."
+            hint="En %, séparés par « ; ». Un taux retiré bloque le gel des lignes qui l’utilisent, brouillons compris."
             value={form.allowedTaxRates}
             error={errors.allowedTaxRates}
             disabled={isPending}
@@ -203,20 +188,22 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
             id={`${fieldId}-reason`}
             field="changeReason"
             label="Motif du changement"
-            hint="Gardé dans le journal des réglages de l'entreprise."
             value={form.changeReason}
             error={errors.changeReason}
             disabled={isPending}
             multiline
             onChange={updateField}
           />
-          {lastChange ? (
-            <p className="text-xs text-muted-foreground">
-              Dernier changement le {LAST_CHANGE_FORMAT.format(new Date(lastChange.updatedAt))} : « {lastChange.reason} »
+          <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+            {lastChange ? (
+              <p>Dernier changement le {LAST_CHANGE_FORMAT.format(new Date(lastChange.updatedAt))} : « {lastChange.reason} »</p>
+            ) : null}
+            <p>
+              Calcul des nouveaux devis : <span data-testid="tenant-calc-policy-engine">Moteur 3 (coefficients de vente)</span>
             </p>
-          ) : null}
+          </div>
           <div>
-            <Button type="submit" size="lg" className="min-h-11 w-full sm:w-auto" disabled={isPending}>
+            <Button type="submit" className="w-full sm:w-auto" disabled={isPending}>
               {isPending ? "Enregistrement…" : "Enregistrer les réglages"}
             </Button>
           </div>

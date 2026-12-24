@@ -13,7 +13,6 @@ vi.mock("@/lib/takeoff/plans", () => ({ fetchPlanSetsForProject: vi.fn() }));
 vi.mock("@/components/takeoff/TakeoffActivityCenter", () => ({ default: function TakeoffActivityCenter() { return null; } }));
 vi.mock("@/components/takeoff/TakeoffItemListPanel", () => ({ TakeoffItemListPanel: function TakeoffItemListPanel() { return null; } }));
 vi.mock("@/components/takeoff/TakeoffEarlierAnalysis", () => ({ TakeoffEarlierAnalysesPanel: () => null }));
-vi.mock("@/components/takeoff/TakeoffFlowHierarchyPanel", () => ({ TakeoffFlowHierarchyPanel: () => null }));
 vi.mock("@/components/takeoff/TakeoffLinkNotice", () => ({ TakeoffLinkNotice: () => null }));
 vi.mock("@/components/navigation/NavigationFeedback", () => ({ NavigationLink: function NavigationLink() { return null; } }));
 

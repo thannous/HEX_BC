@@ -654,9 +654,9 @@ it("names every poste that stays under its reason, folding the names only beyond
   const holding = screen.getByTestId(`item-send-not-sent-${notAccepted[0].item_id}`).parentElement!.closest("li");
   expect(holding?.parentElement).toBe(groups);
   expect(holding).toHaveTextContent(/3 postes · Mesure à accepter/);
-  // Nine fold under « Voir la liste ».
+  // Nine fold under their reason.
   expect(screen.getByTestId(`item-send-not-sent-${notFound[0].item_id}`)).not.toBeVisible();
-  expect(screen.getByText("Voir la liste")).toBeVisible();
+  expect(screen.getByRole("button", { name: /9 postes/ })).toHaveAttribute("aria-expanded", "false");
 });
 
 it("tags a page « Tranché » only once its decision is complete, as the confirmation reads it", async () => {

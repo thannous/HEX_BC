@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RegisterCard } from "@/components/ui/register-card";
@@ -98,7 +99,8 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
     router.refresh();
   });
 
-  const draftState = revision > 0 ? `Brouillon enregistré (révision ${revision}).` : "Aucun brouillon enregistré.";
+  // While a change is not saved, « Publier » waits for it: the bar says so.
+  const draftState = dirty ? "Modifications non enregistrées." : revision > 0 ? "Brouillon enregistré." : null;
   const changes = diff.added.length + diff.removed.length + diff.changed.length;
   return (
     <div className="space-y-6">
@@ -109,36 +111,31 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
           <Badge variant="neutral">Version {published.version} · publiée</Badge>
           {revision > 0 && <Badge variant="warning">Brouillon en cours</Badge>}
         </span>}
-        description="Les postes proposés aux affaires sans DPGF. Une nouvelle version vaut pour les prochaines affaires ; une affaire existante se voit proposer l’écart."
-      />
-      <div className="space-y-2">
-        <ItemTemplateFileActions definition={definition} company={companyIds} disabled={pending} onImport={(file) => {
-          const imported = file.definition;
-          setDefinition(imported);
+        description="Proposés aux affaires sans DPGF. Une affaire en cours se voit proposer l’écart."
+        actions={<ItemTemplateFileActions definition={definition} company={companyIds} disabled={pending} onImport={(file) => {
+          setDefinition(file.definition);
           setFormReset((reset) => reset + 1);
           setNotice(itemTemplateImportedNotice(file, "company", uiText));
-        }} />
-        {notice && <p role="status" className="text-sm">{notice}</p>}
-      </div>
+        }} />}
+      />
+      {notice && <Alert variant="info">{notice}</Alert>}
       <ItemTemplateFamilies key={formReset} definition={definition} setDefinition={setDefinition} usedLineIds={published.usedLineIds} />
-      <RegisterCard title="Aperçu de la publication" fact={`Version ${published.version + 1}`}>
+      {changes > 0 && <RegisterCard title="Aperçu de la publication" fact={`Version ${published.version + 1}`}>
         <p className="text-sm">
           Par rapport à la version {published.version} : {diff.added.length} ajouté{diff.added.length > 1 ? "s" : ""},{" "}
           {diff.removed.length} retiré{diff.removed.length > 1 ? "s" : ""}, {diff.changed.length} modifié
           {diff.changed.length > 1 ? "s" : ""}
         </p>
-        {changes > 0 && <ul className="mt-2 divide-y divide-border-subtle border-t border-border-subtle text-sm">
+        <ul className="mt-2 divide-y divide-border-subtle border-t border-border-subtle text-sm">
           {diff.added.map(({ line }) => <li className="py-2" key={`a-${line.id}`}>Ajouté : {line.label}</li>)}
           {diff.removed.map(({ line }) => <li className="py-2" key={`r-${line.id}`}>Retiré : {line.label}</li>)}
           {diff.changed.map(({ before, after }) => (
             <li className="py-2" key={`c-${after.id}`}>Modifié : {before.label === after.label ? after.label : `${before.label} → ${after.label}`}</li>
           ))}
-        </ul>}
-      </RegisterCard>
+        </ul>
+      </RegisterCard>}
       <StickyActionBar label="Publication du gabarit" status={<>
-        <p>
-          Version publiée : {published.version}{published.publishedAt ? "" : " (livrée avec l’application)"}.{" "}{draftState}
-        </p>
+        <p>{draftState}</p>
         {!validation.success && <p className="mt-1 flex items-center gap-2 text-foreground">
           <StateSign kind="proposed" /><span>{validation.error.issues[0]?.message}</span>
         </p>}

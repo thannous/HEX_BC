@@ -13,11 +13,13 @@ import { INTAKE_TRANSCRIPTION_MODEL, INTAKE_TRANSCRIPTION_REASONING_EFFORT } fro
 
 const batchCeiling = (ceiling: string) => `Plafond de ${ceiling} pour tout le lot, facturé sur votre compte OpenAI.`;
 
-export function IntakeAiControls({ projectId, retry = false, driveOnly = false, briefOnly = false, disabled, submitLabel, onSubmit }: {
+export function IntakeAiControls({ projectId, retry = false, driveOnly = false, briefOnly = false, quiet = false, disabled, submitLabel, onSubmit }: {
   projectId: string;
   retry?: boolean;
   driveOnly?: boolean;
   briefOnly?: boolean;
+  /** Beside a screen's own main action. */
+  quiet?: boolean;
   disabled?: boolean;
   submitLabel: string;
   onSubmit: (choice: IntakeAiChoice) => void;
@@ -41,7 +43,7 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
     <Button type="button" variant="link" onClick={() => setRetryLoad(value => value + 1)}>Réessayer</Button>
   </p>;
   if (!data) return retry ? <p role="status">Chargement des réglages IA…</p>
-    : <Button type="button" loading>{submitLabel}</Button>;
+    : <Button type="button" variant={quiet ? "outline" : "primary"} loading>{submitLabel}</Button>;
 
   const reviewByRules = driveOnly && retry && !data.decisionsSelected;
   const allowRules = !retry || data.decisionsSelected || reviewByRules;
@@ -60,7 +62,7 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
   if (!retry) {
     return (
       <>
-        <Button type="button" disabled={!choice} loading={disabled}
+        <Button type="button" variant={quiet ? "outline" : "primary"} disabled={!choice} loading={disabled}
           onClick={() => { if (choice) onSubmit(choice); }}>{submitLabel}</Button>
         {choice?.source === "personal_api_key" && <p className="basis-full text-xs text-muted-foreground">
           {!briefOnly && transcriptionNotice} {batchCeiling(formatAiCeiling(aiCeiling("documentBatch", data.sources.personal_api_key)))}

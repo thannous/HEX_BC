@@ -101,7 +101,7 @@ armyTest(
     });
     await expect(
       ui.screen.getByTestId("estimate-page-toolbar-autosave-status"),
-    ).toHaveText(/^(Sauvegardé|À jour)$/);
+    ).toHaveText(/^(Enregistré|À jour)$/);
     const secondSaveResponse = ui.browser.waitForResponse(
       new URL(`/api/estimates/${draft.versionId}/batch`, ui.app.baseUrl!).href,
     );
@@ -132,7 +132,7 @@ armyTest(
     });
     await expect(
       ui.screen.getByTestId("estimate-page-toolbar-autosave-status"),
-    ).toHaveText(/^(Sauvegardé|À jour)$/);
+    ).toHaveText(/^(Enregistré|À jour)$/);
     await ui.browser.reload();
     await waitForDraftLease(ui);
     expect(
@@ -209,7 +209,7 @@ armyTest(
       .toBe(1);
     await expect(
       ui.screen.getByTestId("estimate-page-toolbar-autosave-status"),
-    ).toHaveText(/^(Sauvegardé|À jour)$/);
+    ).toHaveText(/^(Enregistré|À jour)$/);
     await ui.app.open("/dashboard/profile");
     const company = ui.screen.getByLabel("Base entreprise — Tube", {
       exact: true,

@@ -34,7 +34,7 @@ type AffairePersistedProjectDetailsProps = {
    * The compact form's page head, drawn from the saved values (a rename shows at once). `edit` is « Modifier la fiche »:
    * the head places it, or leaves it out where the fiche is not the page's subject.
    */
-  heading?: (values: AffaireProjectDetailsValues, edit: (variant: "ghost" | "outline") => React.ReactNode) => React.ReactNode;
+  heading?: (values: AffaireProjectDetailsValues, edit: () => React.ReactNode) => React.ReactNode;
 };
 
 function validateProjectName(value: string) {
@@ -321,8 +321,8 @@ export function AffairePersistedProjectDetails({
 
   if (!compact) return card;
 
-  const edit = (variant: "ghost" | "outline") => (
-    <Button className={mode === "edit" ? "invisible" : undefined} variant={variant} onClick={startEditing}>
+  const edit = () => (
+    <Button className={mode === "edit" ? "invisible" : undefined} variant="outline" onClick={startEditing}>
       <Pencil aria-hidden="true" />Modifier la fiche
     </Button>
   );

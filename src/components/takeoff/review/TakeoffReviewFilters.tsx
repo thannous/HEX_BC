@@ -93,7 +93,7 @@ export function TakeoffReviewFilters({
   return (
     <div
       role="search"
-      aria-label="Filtres des items extraits"
+      aria-label="Filtres des lignes"
       className="flex flex-wrap items-end gap-4"
     >
       <div className="w-full min-w-0 sm:w-64">

@@ -3,10 +3,23 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Trash2 } from "lucide-react";
 import { deletePersonalTemplateAction, savePersonalTemplateAction } from "@/app/dashboard/takeoff/gabarits/actions";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
+import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { itemTemplateEditorFamilies, prepareItemTemplateLines, type ItemTemplateAgentLine } from "@/lib/assistant/item-template-contract";
@@ -131,23 +144,33 @@ export function PersonalItemTemplateEditor({ tenantId, userId, target, initialDe
       {!validation.success && definition.title.trim() && <p className="text-sm text-muted-foreground" role="status">
         {validation.error.issues[0]?.message}
       </p>}
-      {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && !confirmDelete && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href={path} className={buttonVariants({ variant: "outline" })}>Annuler</Link>
+        {target && <PageActionsMenu label="Autres actions du gabarit">
+          <DropdownMenuItem variant="destructive" disabled={pending}
+            data-agent-confirm="Demande la suppression du gabarit personnel" onSelect={() => setConfirmDelete(true)}>
+            <Trash2 aria-hidden="true" />Supprimer mon gabarit
+          </DropdownMenuItem>
+        </PageActionsMenu>}
         <Button type="button" disabled={pending || !dirty || !validation.success || confirmDelete}
           data-agent-confirm="Enregistre le gabarit personnel" onClick={() => submit("save")}>Enregistrer mon gabarit</Button>
-        <Link href={path} className={buttonVariants({ variant: "ghost" })}>Annuler</Link>
-        {target && !confirmDelete && <Button type="button" variant="danger" disabled={pending}
-          data-agent-confirm="Demande la suppression du gabarit personnel" onClick={() => setConfirmDelete(true)}>Supprimer mon gabarit</Button>}
       </div>
-      {confirmDelete && <section aria-label="Confirmer la suppression du gabarit" className="space-y-4 rounded-control border p-4">
-        <p>Supprimer « {initialDefinition.title} » de vos gabarits ? Les listes déjà créées dans les affaires conservent leurs postes.</p>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="danger-solid" disabled={pending} data-agent-confirm="Supprime le gabarit personnel"
-            onClick={() => submit("delete")}>Confirmer la suppression</Button>
-          <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirmDelete(false)}>Conserver le gabarit</Button>
-        </div>
-      </section>}
+      <AlertDialog open={confirmDelete} onOpenChange={open => { if (!pending) setConfirmDelete(open); }}>
+        <AlertDialogContent className="data-[size=default]:sm:max-w-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Supprimer « {initialDefinition.title} » de vos gabarits ?</AlertDialogTitle>
+            <AlertDialogDescription>Les listes déjà créées dans les affaires conservent leurs postes.</AlertDialogDescription>
+          </AlertDialogHeader>
+          {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Conserver le gabarit</AlertDialogCancel>
+            <AlertDialogAction variant="danger-solid" disabled={pending} loading={pending} data-agent-confirm="Supprime le gabarit personnel"
+              onClick={() => submit("delete")}>Confirmer la suppression</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

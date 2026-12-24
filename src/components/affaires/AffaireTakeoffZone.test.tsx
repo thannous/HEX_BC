@@ -365,6 +365,45 @@ describe("AffaireTakeoffZone", () => {
     expect(within(plans).getByRole("link", { name: "Plan 5" })).toHaveAttribute("href", "/review/job-5");
   });
 
+  // « Chiffrage »: the estimate comes first, so the zone is one line; what it does stays under its fold.
+  it("condenses to one line that says a failure's cause once, and keeps every action under one fold", async () => {
+    const cause = "Aucun résultat exploitable n’a été enregistré.";
+    const job = { id: "job-1", name: "Plan RDC.pdf", status: "action_required" as const, statusLabel: "Échec", failure: cause,
+      reviewHref: null, createdAt: "2026-12-07T20:00:00.000Z", finishedAt: "2026-12-07T22:10:00.000Z" };
+    const data = { ...blocked({ state: "closed", reason: null, outcome: "failure", action: "none", closedAt: "2026-12-07T22:53:00.000Z",
+      units: { expected: 1, succeeded: 0, failed: 1, canceled: 0 }, jobs: [job], completionEventId: "event-1" }),
+    latestReview: { ...job, id: "job-0", status: "completed" as const, reviewHref: "/review/job-0" },
+    dossierChangedSinceAnalysis: { added: [{ id: "piece-1", name: "Plan ajouté.pdf" }], replaced: [], removed: [] },
+    latestEnd: { eventId: "event-1", outcome: "failure" as const, finishedAt: "2026-12-07T22:53:00.000Z", reason: cause } };
+    read.mockImplementation(async () => ({ ok: true, data }));
+    const user = userEvent.setup();
+    const zone = (revealRequest: number) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+      <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate
+        currentVersion={null} availableVersions={[]} plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
+        onAddDocuments={vi.fn()} onChanged={vi.fn()} condensed revealRequest={revealRequest}
+        renderPlans={(inZone) => <p>{inZone?.saidCause?.includes(cause) ? "Plans, cause déjà dite" : "Plans seuls"}</p>} />
+    </SWRConfig>;
+    const { rerender } = render(zone(0));
+    const region = screen.getByRole("region", { name: "Métré de l’affaire" });
+    expect(within(region).getByText("Échoué")).toBeVisible();
+    expect(within(region).getAllByText(new RegExp(cause))).toHaveLength(1);
+    expect(within(region).getByText("Dossier modifié depuis l’analyse")).toBeVisible();
+    expect(within(region).getByRole("link", { name: "Ouvrir le métré" })).toHaveAttribute("href", `/dashboard/affaires/${projectId}/takeoff`);
+    expect(within(region).queryByRole("button", { name: "Options du métré" })).not.toBeInTheDocument();
+    const fold = within(region).getByRole("button", { name: "Détails et actions du métré" });
+    await user.click(fold);
+    expect(within(region).getByRole("link", { name: "Revoir l’analyse précédente" })).toBeVisible();
+    expect(within(region).getByRole("button", { name: "Options du métré" })).toBeVisible();
+    expect(within(region).getByRole("link", { name: "Consultations fournisseurs" })).toBeVisible();
+    expect(within(region).getByText("Ajoutés : Plan ajouté.pdf")).toBeVisible();
+    expect(within(region).getByText("Plans, cause déjà dite")).toBeVisible();
+    // A link to the zone opens a fold the member had closed.
+    await user.click(fold);
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    rerender(zone(1));
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("opens the options in the mode the zone decided, and offers a reader neither gesture nor options", async () => {
     show(blocked());
     await openPreparation();

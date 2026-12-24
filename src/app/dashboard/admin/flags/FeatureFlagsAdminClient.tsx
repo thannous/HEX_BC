@@ -1,19 +1,24 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
-import { FlagIcon, RefreshCwIcon } from "lucide-react";
+import { useMemo, useState, type ChangeEvent } from "react";
+import { RefreshCwIcon } from "lucide-react";
 import useSWR, { useSWRConfig } from "swr";
 
 import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
+import { FilterRow, FilterSearch } from "@/components/TableFilterBar";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { FieldLabel } from "@/components/ui/field";
+import { CellInput } from "@/components/ui/cell-input";
+import { ChoiceChips } from "@/components/ui/chips";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { OneLine } from "@/components/ui/one-line";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import { userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 import { normalizeFeatureFlagKey } from "@/lib/feature-flag-keys";
 import {
@@ -36,13 +41,12 @@ function FlagStatus({ enabled }: { enabled: boolean }) {
 }
 
 const STATUS_FILTERS = [
-  ["all", "Tous"],
-  ["enabled", "Actifs"],
-  ["disabled", "Inactifs"],
+  { value: "all", label: "Tous" },
+  { value: "enabled", label: "Actifs" },
+  { value: "disabled", label: "Inactifs" },
 ] as const;
 
 export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: string }>) {
-  const fieldId = useId();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [updatingKeys, setUpdatingKeys] = useState<Set<string>>(() => new Set());
@@ -158,49 +162,52 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
     }
   }
 
-  function renderValueEditor(flag: FeatureFlagRecord) {
+  const hasFilters = search.trim().length > 0 || statusFilter !== "all";
+  function resetFilters() {
+    setSearch("");
+    setStatusFilter("all");
+  }
+
+  /** The value's field: a cell of the table, or a boxed field in the phone's list. */
+  function renderValueEditor(flag: FeatureFlagRecord, inTable: boolean) {
     const isUpdating = updatingKeys.has(flag.flag_key);
     const valueDraft = valueDrafts[flag.flag_key] ?? flag.value ?? "";
     const hasChanged = valueDraft !== (flag.value ?? "");
+    const field = {
+      type: "text",
+      "aria-label": `Valeur de ${flag.flag_key}`,
+      value: valueDraft,
+      onChange: (event: ChangeEvent<HTMLInputElement>) =>
+        setValueDrafts((current) => ({ ...current, [flag.flag_key]: event.target.value })),
+      placeholder: "Valeur facultative",
+      disabled: isUpdating,
+    };
 
     return (
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-        <Input
-          type="text"
-          aria-label={`Valeur de ${flag.flag_key}`}
-          className="min-h-11 flex-1 text-sm md:min-h-0"
-          value={valueDraft}
-          onChange={(event) =>
-            setValueDrafts((current) => ({
-              ...current,
-              [flag.flag_key]: event.target.value,
-            }))
-          }
-          placeholder="Valeur optionnelle"
-          disabled={isUpdating}
-        />
-        <Button
-          variant="outline"
-          size="lg"
-          aria-label={`Enregistrer la valeur de ${flag.flag_key}`}
-          className="min-h-11 md:min-h-0"
-          disabled={isUpdating || !hasChanged}
-          onClick={() => void handleSaveValue(flag)}
-        >
-          {isUpdating ? "Mise à jour…" : "Enregistrer"}
-        </Button>
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="min-w-0 flex-1">{inTable ? <CellInput {...field} /> : <Input {...field} />}</div>
+        {hasChanged || isUpdating ? (
+          <Button
+            variant="outline"
+            size={inTable ? "xs" : "sm"}
+            aria-label={`Enregistrer la valeur de ${flag.flag_key}`}
+            disabled={isUpdating || !hasChanged}
+            onClick={() => void handleSaveValue(flag)}
+          >
+            {isUpdating ? "Mise à jour…" : "Enregistrer"}
+          </Button>
+        ) : null}
       </div>
     );
   }
 
-  function renderToggle(flag: FeatureFlagRecord) {
+  function renderToggle(flag: FeatureFlagRecord, inTable: boolean) {
     const isUpdating = updatingKeys.has(flag.flag_key);
     return (
       <Button
-        variant={flag.enabled ? "outline" : "primary"}
-        size="lg"
+        variant="outline"
+        size={inTable ? "xs" : "sm"}
         aria-label={`${flag.enabled ? "Désactiver" : "Activer"} ${flag.flag_key}`}
-        className="min-h-11 md:min-h-0"
         disabled={isUpdating}
         onClick={() => void handleToggle(flag)}
       >
@@ -220,16 +227,8 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
         ]}
         title="Fonctionnalités"
         actions={
-          <Button
-            variant="outline"
-            size="lg"
-            className="min-h-11 w-full sm:w-auto"
-            leftIcon={<RefreshCwIcon aria-hidden="true" />}
-            onClick={() => void mutate()}
-            disabled={isValidating}
-          >
-            {isValidating ? "Actualisation…" : "Actualiser"}
-          </Button>
+          <IconButton label="Actualiser" variant="outline" size="icon" icon={<RefreshCwIcon aria-hidden="true" />}
+            loading={isValidating} onClick={() => void mutate()} />
         }
       />
 
@@ -238,126 +237,79 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
         {dirtyDraftCount > 0 ? (
           <Alert variant="warning">
-            {dirtyDraftCount} modification{dirtyDraftCount > 1 ? "s" : ""} non enregistrée{dirtyDraftCount > 1 ? "s" : ""}. Les brouillons sont conservés pendant l&apos;actualisation.
+            {dirtyDraftCount} modification{dirtyDraftCount > 1 ? "s" : ""} non enregistrée{dirtyDraftCount > 1 ? "s" : ""}.
           </Alert>
         ) : null}
-
-        <section
-          data-slot="card" className="min-w-0 rounded-card border border-border bg-surface p-card"
-          aria-labelledby={`${fieldId}-filters`}
-        >
-          <h2 id={`${fieldId}-filters`} className="sr-only">Filtres des fonctionnalités</h2>
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-            <div className="flex flex-col gap-2">
-              <FieldLabel htmlFor="feature-flag-search-input">
-                Rechercher une fonctionnalité
-              </FieldLabel>
-              <Input
-                id="feature-flag-search-input"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Ex. STALE_PRICE_DAYS"
-                className="min-h-11"
-                type="search"
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <span id={`${fieldId}-status`} className="text-sm font-medium text-foreground">
-                État
-              </span>
-              <div className="flex flex-wrap gap-2" role="group" aria-labelledby={`${fieldId}-status`}>
-                {STATUS_FILTERS.map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={statusFilter === value}
-                    className={cn(
-                      "min-h-11 rounded-control border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                      statusFilter === value
-                        ? "border-primary bg-info-subtle text-primary"
-                        : "border-border bg-surface text-foreground-secondary hover:bg-surface-subtle"
-                    )}
-                    onClick={() => setStatusFilter(value)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-          <p className="mt-4 text-sm text-muted-foreground" aria-live="polite">
-            {filteredFlags.length} résultat{filteredFlags.length > 1 ? "s" : ""}
-          </p>
-        </section>
 
         {isLoading ? (
           <LoadingState label="Chargement des fonctionnalités…" className="min-h-60" />
         ) : error ? (
-          <Alert variant="danger">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <span>{loadError}</span>
-              <Button variant="outline" size="lg" className="min-h-11" onClick={() => void mutate()}>
-                Réessayer
-              </Button>
-            </div>
+          <Alert variant="danger" action={<Button variant="outline" size="sm" onClick={() => void mutate()}>Réessayer</Button>}>
+            {loadError}
           </Alert>
-        ) : filteredFlags.length === 0 ? (
-          <EmptyState
-            icon={<FlagIcon />}
-            headingLevel={2}
-            title="Aucune fonctionnalité trouvée"
-            description="Modifiez la recherche ou le filtre d'état."
-          />
         ) : (
-          <div aria-busy={isValidating} className={cn("transition-opacity", isValidating && "opacity-60")}>
-            <div className="space-y-4 md:hidden">
-              {filteredFlags.map((flag) => (
-                <Card key={flag.flag_key} className="p-card">
-                  <div className="flex items-start justify-between gap-4">
-                    <code className="min-w-0 [overflow-wrap:anywhere] text-sm font-semibold text-foreground">{flag.flag_key}</code>
-                    <FlagStatus enabled={flag.enabled} />
-                  </div>
-                  <div className="mt-4">
-                    <span className="mb-1 block text-xs font-medium text-muted-foreground">Valeur</span>
-                    {renderValueEditor(flag)}
-                  </div>
-                  <div className="mt-4 flex justify-end">{renderToggle(flag)}</div>
-                </Card>
-              ))}
-            </div>
-
-            <Card className="hidden overflow-hidden md:block">
-              <div
-                role="region"
-                aria-label="Liste des fonctionnalités"
-                tabIndex={0}
-                className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-              >
-                <table className="data-table table-fixed">
-                  <thead>
-                    <tr>
-                      <th scope="col" className="w-[28%]">Clé</th>
-                      <th scope="col" className="w-[42%]">Valeur</th>
-                      <th scope="col" className="w-[12%]">État</th>
-                      <th scope="col" className="w-[18%] text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredFlags.map((flag) => (
-                      <tr key={flag.flag_key}>
-                        <td className="align-top">
-                          <code className="block [overflow-wrap:anywhere] text-sm text-foreground">{flag.flag_key}</code>
-                        </td>
-                        <td className="align-top">{renderValueEditor(flag)}</td>
-                        <td className="align-top"><FlagStatus enabled={flag.enabled} /></td>
-                        <td className="align-top text-right">{renderToggle(flag)}</td>
+          <RegisterCard
+            flush
+            aria-label="Fonctionnalités"
+            aria-busy={isValidating}
+            className={cn("transition-opacity", isValidating && "opacity-60")}
+          >
+            <FilterRow
+              label="Filtres des fonctionnalités"
+              count={plural(filteredFlags.length, "résultat")}
+              // An empty result has the same way out in its place.
+              onClear={hasFilters && filteredFlags.length > 0 ? resetFilters : undefined}
+            >
+              <FilterSearch value={search} onChange={setSearch} placeholder="Rechercher une fonctionnalité" />
+              <ChoiceChips variant="filter" label="État" options={STATUS_FILTERS} value={statusFilter}
+                onValueChange={(value) => setStatusFilter(value as StatusFilter)} />
+            </FilterRow>
+            {filteredFlags.length === 0 ? (
+              <EmptyState
+                variant="plain"
+                headingLevel={2}
+                title="Aucune fonctionnalité trouvée"
+                action={hasFilters ? <Button variant="outline" onClick={resetFilters}>Réinitialiser les filtres</Button> : undefined}
+              />
+            ) : (
+              <>
+                <div className="md:hidden">
+                  {filteredFlags.map((flag) => (
+                    <div key={flag.flag_key} className="flex flex-col gap-4 border-t border-border-subtle px-6 py-4 first:border-t-0">
+                      <div className="flex items-start justify-between gap-4">
+                        <code className="min-w-0 [overflow-wrap:anywhere] text-sm font-semibold text-foreground">{flag.flag_key}</code>
+                        <FlagStatus enabled={flag.enabled} />
+                      </div>
+                      {renderValueEditor(flag, false)}
+                      <div className="flex justify-end">{renderToggle(flag, false)}</div>
+                    </div>
+                  ))}
+                </div>
+                <RegisterTableScroll label="Liste des fonctionnalités" className="hidden md:block">
+                  <table className="register-table [--register-table-edge:var(--space-6)]" data-register="atelier">
+                    <thead>
+                      <tr>
+                        <th scope="col">Clé</th>
+                        <th scope="col" className="w-full">Valeur</th>
+                        <th scope="col">État</th>
+                        <th scope="col"><span className="sr-only">Action</span></th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          </div>
+                    </thead>
+                    <tbody>
+                      {filteredFlags.map((flag) => (
+                        <tr key={flag.flag_key}>
+                          <td className="max-w-[26rem] pr-4"><OneLine className="font-mono">{flag.flag_key}</OneLine></td>
+                          <td className="min-w-48">{renderValueEditor(flag, true)}</td>
+                          <td><FlagStatus enabled={flag.enabled} /></td>
+                          <td className="text-end">{renderToggle(flag, true)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </RegisterTableScroll>
+              </>
+            )}
+          </RegisterCard>
         )}
       </div>
     </div>

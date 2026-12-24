@@ -57,7 +57,7 @@ export async function waitForAutoSave(
   if (army) await recordEvidence(army, `save-ui-before-${versionId}`, {
     versionId, status: await syncStatus.textContent(),
   });
-  await expect(syncStatus).toHaveText(/^(Sauvegardé|À jour)$/);
+  await expect(syncStatus).toHaveText(/^(Enregistré|À jour)$/);
   if (army) await recordEvidence(army, `save-ui-after-${versionId}`, {
     versionId, status: await syncStatus.textContent(),
   });

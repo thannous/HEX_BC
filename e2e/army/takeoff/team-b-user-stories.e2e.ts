@@ -427,7 +427,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await uploadInput.setInputFiles(fixturePath);
     await page.getByRole("button", { name: /^(Importer|Lancer l['’]import)$/i }).first().click();
 
-    const mapLink = page.getByRole("link", { name: /Mapper les colonnes/i });
+    const mapLink = page.getByRole("link", { name: /Associer les colonnes/i });
     await expect(mapLink).toBeVisible({ timeout: 30_000 });
     await mapLink.click();
 
@@ -449,7 +449,6 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await expect(previewSection.getByRole("columnheader", { name: "Désignation" })).toBeVisible();
     await expect(previewSection.getByRole("columnheader", { name: "Quantité" })).toBeVisible();
     await expect(previewSection.getByRole("columnheader", { name: "Prix fourniture" })).toBeVisible();
-    await expect(previewSection.getByText("Champs à associer")).toHaveCount(0);
   });
 
   test("US-2.2 reviews tabular PDF imports before entering the canonical flow", async ({ ui: page }) => {
@@ -466,21 +465,16 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await expect(page.getByText("Colonnes : Code article · Description · Qt · PU HT")).toBeVisible();
     await expect(page.getByRole("cell", { name: "450.00", exact: true })).toBeVisible();
     await expect(
-      page.getByText(
-        /Le PDF rejoint le mapping standard uniquement après approbation explicite/i
-      )
-    ).toBeVisible();
-    await expect(
       page.getByRole("button", { name: /Valider les tableaux et lancer l'import/i })
     ).toBeVisible();
 
     await page.getByRole("button", { name: /Valider les tableaux et lancer l'import/i }).click();
-    const mapLink = page.getByRole("link", { name: /Mapper les colonnes/i });
+    const mapLink = page.getByRole("link", { name: /Associer les colonnes/i });
     await expect(mapLink).toBeVisible({ timeout: 30_000 });
     await mapLink.click();
 
     await expect(page.browser).toHaveURL(/\/dashboard\/mappings\?import_id=/i);
-    await expect(page.getByRole("heading", { name: /Mapping DPGF/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Colonnes de la DPGF/i })).toBeVisible();
   });
 
   test("US-2.3 materializes imported DPGF rows into a new estimate version with totals", async ({ ui: page }) => {
@@ -734,7 +728,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     const createMissing = page.browser.waitForResponse(/\/api\/prices\/import\/create-missing$/, { timeout: 60_000 });
     const reloadedLookups = lookupReads();
     await page.getByRole("button", { name: "Créer les inconnus" }).click();
-    const confirmation = page.getByRole("alertdialog", { name: "Créer 1 fournisseur(s) et 1 produit(s) ?" });
+    const confirmation = page.getByRole("alertdialog", { name: "Créer 1 fournisseur et 1 produit ?" });
     await expect(confirmation).toBeVisible();
     await confirmation.getByRole("button", { name: "Créer", exact: true }).click();
     const createResponse = await createMissing;
@@ -748,7 +742,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     for (const response of await reloadedLookups) expect(response.status).toBe(200);
 
     // Same file, mapping, canonical trace and preview, revalidated against the reloaded lookups.
-    await expect(page.getByText("Création assistée terminée : 1 fournisseur(s), 1 produit(s).", { exact: true })).toBeVisible();
+    await expect(page.getByText("Création assistée terminée : 1 fournisseur, 1 produit.", { exact: true })).toBeVisible();
     await expect(page.getByText(/^us41-create-missing\.csv/)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Colonnes", exact: true })).toBeVisible();
     await expect(page.getByText("1 ligne · 4 colonnes associées", { exact: true })).toBeVisible();
@@ -757,7 +751,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await expect(page.getByRole("button", { name: /Importer les lignes prêtes/i })).toBeEnabled();
 
     await page.getByRole("button", { name: /Importer les lignes prêtes/i }).click();
-    await expect(page.getByText(/^Import terminé : 1 ligne\(s\) importée\(s\)/)).toBeVisible();
+    await expect(page.getByText(/^Import terminé : 1 ligne importée/)).toBeVisible();
     const persisted = await fixture.client.from("supplier_pricebook")
       .select("supplier_id, product_id, unit_price_cents, currency, source_import_id")
       .eq("supplier_id", created.createdSuppliers[0].id);

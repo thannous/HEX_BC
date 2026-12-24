@@ -7,6 +7,7 @@ import {
   APPLY_GUARD_REASON_LABELS,
   type ApplyGuardResult,
   type GuardBlockedItem,
+  type GuardMediumItem,
 } from "@/lib/takeoff/guards";
 import { FORCE_REASON_CODES, type ForceReason } from "@/lib/takeoff/force-reason-codes";
 import { FORCE_REASONS } from "@/lib/takeoff/force-reason-labels";
@@ -22,12 +23,23 @@ import {
   type ForcedDraft,
   type ForcedDrafts,
 } from "./forced-drafts";
-import { confidenceColor, formatConfidencePercent } from "./shared";
-import { buttonVariants } from "@/components/ui/button";
+import { RecommendedControl } from "./RecommendedControl";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
+import { RegisterTableScroll } from "@/components/ui/register-card";
 import { StateSign } from "@/components/ui/state-sign";
+import { CONFIDENCE_LEVEL_LABELS, CONFIDENCE_LEVEL_VARIANTS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
+
+/** A line's confidence as the review says it: a level, never a percentage. */
+function ConfidenceBadge({ line }: Readonly<{ line: GuardMediumItem }>) {
+  const level = quantityConfidence(line.confidence, (line.rule_failures ?? []).map((failure) => failure.reason));
+  return <Badge size="sm" variant={CONFIDENCE_LEVEL_VARIANTS[level]}>{CONFIDENCE_LEVEL_LABELS[level]}</Badge>;
+}
 
 /** A justification counted as the server counts it (code points, without the blanks at its ends). */
 function JustificationCount({ id, value }: Readonly<{ id: string; value: string }>) {
@@ -158,49 +170,37 @@ export function GuardPanel({
           <StateSign kind="blocking" /> Lignes à trancher
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
-          {guardResult.blocked_items.length} item
-          {guardResult.blocked_items.length > 1 ? "s sont bloqués" : " est bloqué"} :
-          preuve absente, page source introuvable, restriction technique
-          ou règles à recalculer.
-          Revenez à la revue pour trancher chaque ligne avant application.
+          {plural(guardResult.blocked_items.length, "ligne bloquée", "lignes bloquées")} : preuve absente, page introuvable,
+          restriction technique ou règles à recalculer.
         </p>
-        {onReturnToReview ? (
-          <button
-            type="button"
-            className={cn(buttonVariants({ variant: "outline" }), "mt-4")}
-            onClick={onReturnToReview}
-            disabled={disabled}
-          >
-            Retour à la revue
-          </button>
-        ) : null}
-        {targetedReviewHref ? (
-          <ReviewLink href={targetedReviewHref} disabled={disabled}
-            className={cn(buttonVariants({ variant: "outline" }), "ml-2 mt-4 inline-flex")}>
-            Trancher dans la revue ciblée
-          </ReviewLink>
+        {onReturnToReview || targetedReviewHref ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {onReturnToReview ? (
+              <Button type="button" variant="outline" size="sm" onClick={onReturnToReview} disabled={disabled}>Retour à la revue</Button>
+            ) : null}
+            {targetedReviewHref ? (
+              <ReviewLink href={targetedReviewHref} disabled={disabled} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Trancher dans la revue ciblée
+              </ReviewLink>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
-      <div className="max-h-[200px] overflow-auto rounded-card border border-border">
-        <table className="sheet-table min-w-full text-sm">
-          <thead className="bg-surface-subtle text-left text-xs text-muted-foreground">
+      <RegisterTableScroll label="Lignes à trancher" className="max-h-64 overflow-y-auto">
+        <table className="register-table" data-register="atelier">
+          <thead>
             <tr>
-              <th className="px-cell-x py-cell-y">Désignation</th>
-              <th className="px-cell-x py-cell-y">Blocage</th>
-              <th className="px-cell-x py-cell-y text-center">Confiance</th>
+              <th scope="col">Désignation</th>
+              <th scope="col">Blocage</th>
+              <th scope="col">Confiance</th>
             </tr>
           </thead>
           <tbody>
             {guardResult.blocked_items.map((blocked) => (
-              <tr
-                key={blocked.item_id}
-                className="border-t border-border"
-              >
-                <td className="px-cell-x py-cell-y text-foreground">
-                  {blocked.designation}
-                </td>
-                <td className="px-cell-x py-cell-y text-xs text-muted-foreground">
+              <tr key={blocked.item_id}>
+                <td>{blocked.designation}</td>
+                <td className="text-xs text-muted-foreground">
                   {blocked.reasons
                     .map((reason) => APPLY_GUARD_REASON_LABELS[reason])
                     .join(" · ")}
@@ -216,41 +216,27 @@ export function GuardPanel({
                     </ul>
                   ) : null}
                 </td>
-                <td
-                  className={`px-cell-x py-cell-y text-center font-semibold ${confidenceColor(blocked.confidence)}`}
-                >
-                  {formatConfidencePercent(blocked.confidence)}
-                </td>
+                <td><ConfidenceBadge line={blocked} /></td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </RegisterTableScroll>
 
       {guardResult.medium_items.length > 0 && (
         <div className="border-t border-border-subtle pt-4">
-          <p className="m-0 text-xs font-semibold text-foreground">
-            Contrôle recommandé (non bloquant)
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {guardResult.medium_items.length} élément(s) présentent une confiance à confirmer ou un avertissement de quantité.
-            Un contrôle humain reste recommandé, sans acquittement individuel.
-          </p>
-          <details className="mt-2">
-            <summary className="cursor-pointer text-xs text-info">
-              Voir les items ({guardResult.medium_items.length})
-            </summary>
-            <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
-              {guardResult.medium_items.map((medium) => (
-                <li key={medium.item_id} className="flex items-center justify-between">
-                  <span>{medium.designation}</span>
-                  <span className={`font-semibold ${confidenceColor(medium.confidence)}`}>
-                    {formatConfidencePercent(medium.confidence)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
+          <RecommendedControl items={guardResult.medium_items}>
+            <Disclosure label="Voir les lignes" contentClassName="pt-2">
+              <ul className="space-y-1 text-xs text-muted-foreground">
+                {guardResult.medium_items.map((medium) => (
+                  <li key={medium.item_id} className="flex items-center justify-between gap-2">
+                    <span className="min-w-0">{medium.designation}</span>
+                    <ConfidenceBadge line={medium} />
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
+          </RecommendedControl>
         </div>
       )}
 
@@ -260,10 +246,8 @@ export function GuardPanel({
             Forcer l&apos;application
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Chaque ligne forcée reçoit un motif codé et une justification ({ACCEPTANCE_NOTE.min} à {ACCEPTANCE_NOTE.max}{" "}
-            caractères), enregistrés dans le journal d&apos;audit. Le forçage contourne les blocages ci-dessus sans
-            remplacer les preuves manquantes. Chaque ligne levée entre au devis comme provision interne ; le forçage
-            n&apos;apparaît jamais dans le devis client.
+            Chaque ligne forcée demande un motif et une justification ({ACCEPTANCE_NOTE.min} à {ACCEPTANCE_NOTE.max}{" "}
+            caractères), gardés au journal. Elle entre au devis comme provision interne ; le client ne voit pas le forçage.
           </p>
 
           <fieldset className="mt-4 space-y-2 rounded-control border border-border bg-surface p-4">

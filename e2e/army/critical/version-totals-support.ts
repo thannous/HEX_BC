@@ -97,7 +97,7 @@ export async function reconcileStoredTotals(
   expect(read.fromLines, "persisted lines").toEqual(expected);
   // The API can observe the commit before the editor receives its acknowledgement (waitForAutoSave):
   // the next action starts only once the editor reports the save as done.
-  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
 }
 
 /**

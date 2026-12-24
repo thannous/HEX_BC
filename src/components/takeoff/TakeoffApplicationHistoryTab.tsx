@@ -44,8 +44,7 @@ export default function TakeoffApplicationHistoryTab({
     return (
       <EmptyState
         icon={<ClockIcon aria-hidden="true" />}
-        title="Aucune application"
-        description="Aucune extraction n’a encore été appliquée au devis."
+        title="Aucun métré envoyé au devis"
       />
     );
   }
@@ -56,7 +55,7 @@ export default function TakeoffApplicationHistoryTab({
         {jobs.map((job) => (
           <article
             key={job.id}
-            className="rounded-card border border-border bg-surface p-4 shadow-sm"
+            className="rounded-card border border-border bg-surface p-4"
           >
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">

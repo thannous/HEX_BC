@@ -18,10 +18,11 @@ function FilterSelect({ id, label, value, options, onChange }: {
   id: string; label: string; value: string; options: Array<{ value: string; label: string }>; onChange: (value: string) => void;
 }) {
   return (
-    <div className="takeoff-item-filter flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="truncate text-xs font-medium text-muted-foreground">{label}</label>
+    <div className="takeoff-item-filter min-w-0">
+      {/* Read out only: the first option says what the list filters. */}
+      <label htmlFor={id} className="sr-only">{label}</label>
       {/* The selects share the row's width rather than each taking the width of its longest option. */}
-      <NativeSelect id={id} size="sm" wrapperClassName="w-full" className="min-w-0 pointer-coarse:h-11" value={value}
+      <NativeSelect id={id} size="sm" wrapperClassName="w-full" className="min-w-0 pr-6 pl-2 text-xs" value={value}
         onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </NativeSelect>
@@ -38,7 +39,7 @@ export function activeItemFilterCount(address: Pick<ItemTableAddress, "scope" | 
 }
 
 /**
- * The filters of the table of items: one row of labelled selects sharing the width, then « Réinitialiser » once one is
+ * The filters of the table of items: one row of selects sharing the width, each saying what it filters, then « Réinitialiser » once one is
  * set. Where they cannot hold on one row they fold behind a « Filtres » button that counts the active ones, so a filter
  * never works unseen. The gap to the DPGF is always offered, and filtering on it brings the DPGF's columns
  * (itemTableShowsDpgf).
@@ -74,7 +75,7 @@ export function ItemTableFilters({ data, address, hasFilter, navigate }: {
             ({ value: state, label: `${ITEM_STATE_LABELS[state]} (${data.facets.states[state] ?? 0})` }))]}
           onChange={(value) => navigate({ filter: { ...filter, states: value === "all" ? undefined : [value as typeof ITEM_AGGREGATE_STATES[number]] }, offset: 0 })} />
         <FilterSelect id="poste-filtre-section" label="Section" value={filter.sections?.[0] ?? ""}
-          options={[{ value: "", label: "Toutes" }, ...(data.facets.sections ?? []).map(({ value, count }) =>
+          options={[{ value: "", label: "Toutes les sections" }, ...(data.facets.sections ?? []).map(({ value, count }) =>
             ({ value, label: `${value} (${count})` }))]}
           onChange={(value) => navigate({ filter: { ...filter, sections: value ? [value] : undefined }, offset: 0 })} />
         <FilterSelect id="poste-filtre-famille" label="Famille" value={filter.families?.[0] ?? "all"}
@@ -82,15 +83,15 @@ export function ItemTableFilters({ data, address, hasFilter, navigate }: {
             ({ value, label: `${value} (${count})` }))]}
           onChange={(value) => navigate({ filter: { ...filter, families: value === "all" ? undefined : [value] }, offset: 0 })} />
         <FilterSelect id="poste-filtre-lieu" label="Localisation" value={filter.locations?.[0] ?? "all"}
-          options={[{ value: "all", label: "Toutes les localisations" }, ...data.facets.locations.map(({ value, label, count }) =>
+          options={[{ value: "all", label: "Tous les lieux" }, ...data.facets.locations.map(({ value, label, count }) =>
             ({ value, label: `${label} (${count})` }))]}
           onChange={(value) => navigate({ filter: { ...filter, locations: value === "all" ? undefined : [value] }, offset: 0 })} />
         <FilterSelect id="poste-filtre-decision" label="Décision" value={filter.decisions?.[0] ?? "all"}
-          options={[{ value: "all", label: "Toutes les décisions" }, ...ITEM_LINE_DECISIONS.map((decision) =>
+          options={[{ value: "all", label: "Toute décision" }, ...ITEM_LINE_DECISIONS.map((decision) =>
             ({ value: decision, label: `${ITEM_DECISION_LABELS[decision]} (${data.facets.decisions[decision] ?? 0})` }))]}
           onChange={(value) => navigate({ filter: { ...filter, decisions: value === "all" ? undefined : [value as typeof ITEM_LINE_DECISIONS[number]] }, offset: 0 })} />
         <FilterSelect id="poste-filtre-ecart" label={ITEM_RETAINED_GAP_FILTER.label} value={filter.gap ?? ""}
-          options={[{ value: "", label: "Tous" }, { value: "review", label: ITEM_RETAINED_GAP_FILTER.review }]}
+          options={[{ value: "", label: "Tous les écarts" }, { value: "review", label: ITEM_RETAINED_GAP_FILTER.review }]}
           onChange={(value) => navigate({ filter: { ...filter, gap: value === "review" ? value : undefined }, offset: 0 })} />
         {hasFilter ? (
           <Button variant="ghost" size="sm" className="shrink-0 pointer-coarse:h-11"

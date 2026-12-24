@@ -138,7 +138,7 @@ export function EstimateEditorDrawer({
             </DialogHeader>
             {saveError && (
               <Alert variant="danger">
-                Enregistrement impossible : corrigez les champs signalés.
+                Enregistrement impossible. Vérifiez les erreurs, puis réessayez.
               </Alert>
             )}
             <DialogFooter>

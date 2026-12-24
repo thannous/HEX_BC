@@ -477,7 +477,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       expect([await readOwnedVersions(seeded.projectId), await countOwnedReceipts(seeded.projectId)]).toEqual([[], 0]);
       await app.open(`${takeoff}/${seeded.plans[0].jobId}/review/targeted`);
       const notice = ui.locator('[data-testid="item-send-review-notice"]');
-      await expect(notice).toContainText("Ce plan a été lu contre la liste des postes", { timeout: 30_000 });
+      await expect(notice).toContainText("Ce plan s’envoie au devis poste par poste", { timeout: 30_000 });
       // The note says why; the sending is the review strip's one action.
       await screen.getByRole("button", "Envoyer ce plan au devis", { exact: true }).click();
       await expect(screen.getByRole("dialog")).toHaveAccessibleName("Envoyer le plan « plan-a.pdf » au devis");

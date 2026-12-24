@@ -222,7 +222,7 @@ armyTest("CA01 each API creation immediately persists exact historical totals, t
       if (phase === "reloaded") await ui.browser.reload({ timeout: 15_000 });
       await expect(ui.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
       await expect(ui.screen.getByLabel(`Quantité pour ${firstLine.title}`, { exact: true })).toBeEnabled();
-      await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+      await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
       const state = await readEstimate(ui.browser, owned.versionId);
       await recordEvidence(ui.army, `ca01-${phase}`, { state, writes, dialogs });
       expect(totals(state.version)).toEqual([71000, 14200, 85200]);

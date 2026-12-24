@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
+import { Spinner } from "@/components/ui/spinner";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { EditableCell } from "@/components/estimates/EditableCell";
 import {
@@ -27,6 +28,7 @@ import { EmptyState } from "@/components/layout/empty-state";
 
 import "./review/takeoff-review-register.css";
 import "./review/takeoff-review-expert.css";
+import { plural } from "@/lib/text/plural";
 
 export type TakeoffTableViewProps = {
   readOnly?: boolean;
@@ -317,11 +319,7 @@ function TableCard({
                               inputClassName="review-cell-input"
                             />
                             {item._saving && (
-                              <span
-                                role="status"
-                                aria-label="Sauvegarde en cours"
-                                className="ml-1 inline-block size-3 animate-spin rounded-full border border-info border-t-transparent motion-reduce:animate-none"
-                              />
+                              <Spinner aria-label="Enregistrement en cours" className="ml-1 inline-block size-3 text-info" />
                             )}
                           </td>
                         );
@@ -722,14 +720,14 @@ export function TakeoffTableView({
         </div>
 
         <span className="typo-data text-muted-foreground">
-          {filteredCards.length} / {cards.length} table(s)
+          {filteredCards.length} sur {plural(cards.length, "tableau", "tableaux")}
         </span>
       </div>
 
       {filteredCards.length === 0 ? (
         <EmptyState
           variant="compact"
-          title="Aucune table ne correspond aux filtres"
+          title="Aucun tableau pour ces filtres"
         />
       ) : (
         groupedByPage.map(([page, pageCards]) => (
