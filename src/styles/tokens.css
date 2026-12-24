@@ -352,6 +352,13 @@
    inset-card   24 px, 16 px compact or on a phone
    section      16 px block: the header band of a section (inline: the card inset)
    page         24 px gutter, 16 px on a phone */
+/* A workspace panel folded to its heading keeps the 44 px its button takes under a finger. */
+@media (pointer: coarse) {
+  :root {
+    --workspace-panel-heading-block-size: 2.75rem;
+  }
+}
+
 :root,
 [data-density] {
   --inset-cell-y: var(--density-cell-py);

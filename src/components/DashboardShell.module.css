@@ -763,6 +763,8 @@
     inline-size: var(--shell-fold-size);
     min-inline-size: 0;
     block-size: var(--shell-fold-size);
+    /* The kit's 44 px of a finger is this button's own hit area (::after): its box stays in the band. */
+    min-block-size: 0;
     padding: 0;
     border-radius: var(--radius-tag);
     color: var(--muted-foreground);
