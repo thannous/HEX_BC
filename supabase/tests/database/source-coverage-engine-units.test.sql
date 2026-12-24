@@ -38,6 +38,7 @@ insert into public.estimate_items (id, version_id, parent_id, item_type, title, 
 values
   (pg_temp.cu(111), pg_temp.cu(101), pg_temp.cu(110), 'line', 'Calorifuge', 'm', 4, 1000, 1, 1, 1, 2000, 1, 'supply_and_labor', pg_temp.cu(3), 0, 0, 0, 0),
   (pg_temp.cu(112), pg_temp.cu(101), pg_temp.cu(110), 'line', 'Sans unité', '  ', 4, 1000, 1, 1, 1, 2000, 2, 'supply_and_labor', pg_temp.cu(3), 0, 0, 0, 0),
+  (pg_temp.cu(114), pg_temp.cu(101), pg_temp.cu(110), 'line', 'Mise en service', 'compris', 0, 0, 1, 0, 1, 2000, 4, 'supply_only', null, 0, 0, 0, 0),
   (pg_temp.cu(113), pg_temp.cu(101), pg_temp.cu(110), 'line', 'Essais', 'compris', 1, 0, 1, 0, 1, 2000, 3, 'supply_only', null, 0, 0, 0, 0),
   (pg_temp.cu(115), pg_temp.cu(101), pg_temp.cu(110), 'line', 'Ouvrage appliqué', 'm', 120, 1000, 1, 7, 1, 2000, 5, 'supply_and_labor', pg_temp.cu(3), 0, 0, 0, 0);
 -- Engine 3: no description, a free one, no unit beside a description that looks like one, and a status in place of the unit.
@@ -49,7 +50,10 @@ values
   (pg_temp.cu(313), pg_temp.cu(301), pg_temp.cu(310), 'line', 'Sans unité', 'm', null, 'priced', 4, 1000, 1, 0.25, 1, 2000, 3, 'supply_and_labor', pg_temp.cu(3), 0, 0, 0, 0),
   (pg_temp.cu(314), pg_temp.cu(301), pg_temp.cu(310), 'line', 'Essais', null, null, 'included', 1, 0, 1, 0, 1, 2000, 4, 'supply_only', null, 0, 0, 0, 0),
   (pg_temp.cu(315), pg_temp.cu(301), pg_temp.cu(310), 'line', 'Ouvrage appliqué', 'm', 'ml', 'priced', 120, 1000, 1, 0.0583, 1, 2000, 5, 'supply_and_labor', pg_temp.cu(3), 0, 0, 0, 0),
-  (pg_temp.cu(316), pg_temp.cu(301), pg_temp.cu(310), 'line', 'Vanne', null, 'u', 'priced', 2, 1000, 1, 0, 1, 2000, 6, 'supply_only', null, 0, 0, 0, 0);
+  (pg_temp.cu(316), pg_temp.cu(301), pg_temp.cu(310), 'line', 'Vanne', null, 'u', 'priced', 2, 1000, 1, 0, 1, 2000, 6, 'supply_only', null, 0, 0, 0, 0),
+  (pg_temp.cu(317), pg_temp.cu(301), pg_temp.cu(310), 'line', 'Raccords', 'ml', 'ml', 'included', 4, 0, 1, 0, 1, 2000, 7, 'supply_only', null, 0, 0, 0, 0),
+  (pg_temp.cu(318), pg_temp.cu(301), pg_temp.cu(310), 'line', 'Mise en service', null, null, 'included', 0, 0, 1, 0, 1, 2000, 8, 'supply_only', null, 0, 0, 0, 0),
+  (pg_temp.cu(319), pg_temp.cu(301), pg_temp.cu(310), 'line', 'Sans quantité', null, 'ml', 'priced', 0, 1000, 1, 0, 1, 2000, 9, 'supply_only', null, 0, 0, 0, 0);
 
 -- One applied composition per engine: 7 h over 120 m, which engine 3 keeps as 0,0583 h a metre (6,996 h).
 insert into public.estimate_generated_ouvrage_drafts (id, tenant_id, project_id, target_version_id, created_by, source_kind, status)
@@ -145,6 +149,7 @@ select is(pg_temp.cu_listed(311), '"ml"', 'engine 3: the picker shows the unit o
 select is(pg_temp.cu_listed(312), '"m²"', 'engine 3: a free description is never shown as the unit');
 select is(pg_temp.cu_listed(313), 'null', 'engine 3: a line without a unit has none, whatever its description says');
 select is(pg_temp.cu_listed(314), '"inclus"', 'engine 3: the status of a line set aside stands in place of its unit');
+select is(pg_temp.cu_listed(317), '"inclus"', 'engine 3: the status of a line set aside is shown before the unit that it keeps');
 select is(pg_temp.cu_listed(111), '"m"', 'engine 1: the description is the unit');
 select is(pg_temp.cu_listed(112), 'null', 'engine 1: a blank description is no unit');
 
@@ -153,16 +158,21 @@ select lives_ok('select pg_temp.cu_require(312)', 'engine 3: a requirement links
 select throws_ok('select pg_temp.cu_require(313)', 'SOURCE_COVERAGE_INVALID_TARGET', 'engine 3: a priced line without a unit is incomplete');
 select lives_ok('select pg_temp.cu_require(314)', 'engine 3: a line set aside is complete without a unit');
 select lives_ok('select pg_temp.cu_require(316)', 'engine 3: a requirement links a line of supply alone');
+select lives_ok('select pg_temp.cu_require(317)', 'engine 3: a requirement links a line set aside that keeps its unit');
+select lives_ok('select pg_temp.cu_require(318)', 'engine 3: a line set aside is complete without a quantity');
+select throws_ok('select pg_temp.cu_require(319)', 'SOURCE_COVERAGE_INVALID_TARGET', 'engine 3: a priced line without a quantity is incomplete');
+select throws_ok('select pg_temp.cu_require(114)', 'SOURCE_COVERAGE_INVALID_TARGET', 'engine 1: a mention without a quantity stays incomplete');
 select lives_ok('select pg_temp.cu_require(111)', 'engine 1: a requirement links a line with its unit');
 select throws_ok('select pg_temp.cu_require(112)', 'SOURCE_COVERAGE_INVALID_TARGET', 'engine 1: a line without a unit stays incomplete');
 select lives_ok('select pg_temp.cu_require(113)', 'engine 1: a mention in place of the unit stays accepted');
 
 -- 2. What invalidates a decision -------------------------------------------------------------
 
-select pg_temp.cu_decide(n) from unnest(array[311, 312, 314, 316, 111, 113]) n;
+select pg_temp.cu_decide(n) from unnest(array[311, 312, 314, 316, 317, 318, 111, 113]) n;
 select is(pg_temp.cu_state(311), 'current | available | ml', 'engine 3: the decision is current');
 select is(pg_temp.cu_state(312), 'current | available | m²', 'engine 3: the decision is current beside a free description');
 select is(pg_temp.cu_state(314), 'current | available | inclus', 'engine 3: the decision is current on a line set aside');
+select is(pg_temp.cu_state(318), 'current | available | inclus', 'engine 3: the decision is current on a line set aside without a quantity');
 select is(pg_temp.cu_state(111), 'current | available | m', 'engine 1: the decision is current');
 
 update public.estimate_items set unit_price_ht_cents = 1200, k_fo = 0.9 where id in (pg_temp.cu(311), pg_temp.cu(111));
@@ -178,8 +188,10 @@ select pg_temp.cu_decide(311);
 select is(pg_temp.cu_state(311), 'current | available | ml', 'engine 3: a new decision is current');
 update public.estimate_items set pricing_status = 'out_of_scope' where id = pg_temp.cu(314);
 select is(pg_temp.cu_state(314), 'needs_review | available | hors lot', 'engine 3: another status sends the decision back to review');
+update public.estimate_items set pricing_status = 'included' where id = pg_temp.cu(314);
+select is(pg_temp.cu_state(314), 'needs_review | available | inclus', 'engine 3: putting the status back does not restore the decision');
 update public.estimate_items set pricing_status = 'out_of_scope', unit_price_ht_cents = 0 where id = pg_temp.cu(316);
-select is(pg_temp.cu_state(316), 'needs_review | available | u', 'engine 3: so does a status set on a line that keeps its unit');
+select is(pg_temp.cu_state(316), 'needs_review | available | hors lot', 'engine 3: so does a status set on a line that keeps its unit, and it is shown');
 update public.estimate_items set description = 'u' where id = pg_temp.cu(111);
 select is(pg_temp.cu_state(111), 'needs_review | available | u', 'engine 1: a new unit still sends the decision back to review');
 select pg_temp.cu_decide(111);
@@ -206,6 +218,10 @@ select is(pg_temp.cu_state(315), 'needs_review | incompatible | ml', 'engine 3: 
 update public.estimate_items set h_mo_per_unit = 0.0583, description = null where id = pg_temp.cu(315);
 select is(pg_temp.cu_state(315), 'needs_review | available | ml', 'engine 3: its free description plays no part');
 
+update public.estimate_items set pricing_status = 'out_of_scope', unit_price_ht_cents = 0, h_mo_per_unit = 0 where id = pg_temp.cu(315);
+select is(pg_temp.cu_state(315), 'needs_review | incompatible | hors lot', 'engine 3: a line set aside no longer matches the composition applied as priced');
+update public.estimate_items set pricing_status = 'priced', unit_price_ht_cents = 1000, h_mo_per_unit = 0.0583 where id = pg_temp.cu(315);
+
 -- 4. Decisions recorded before the correction ------------------------------------------------
 
 -- They kept the description as the unit of an engine 3 line. The events are immutable: only this test rewrites them.
@@ -226,7 +242,22 @@ select is(pg_temp.cu_recorded(312, 'Deux couches, teinte au choix'), 'needs_revi
   'a recorded free text never said the unit: the decision goes back to review');
 select is(pg_temp.cu_recorded(315, 'm'), 'current | available | ml', 'recorded « m » for the line of a component: the decision stays current');
 select is(pg_temp.cu_recorded(315, 'u'), 'needs_review | available | ml', 'recorded « u » for the line of a component: the unseen change is caught');
+-- The status of a supply line then raised no revision either: « Chiffré » must not outlive a line set aside since.
+select is(pg_temp.cu_recorded(317, 'ml'), 'needs_review | available | inclus', 'recorded « ml » on a line now included: the unseen status is caught');
+select is(pg_temp.cu_recorded(317, 'compris'), 'current | available | inclus', 'recorded « compris » on an included line: the decision stays current');
 select is(pg_temp.cu_state(111), 'current | available | u', 'engine 1: a recorded decision keeps its validity');
+
+-- 5. A composition applied with a status ----------------------------------------------------
+
+-- The work of section 3 as if it had been applied with a status in place of its unit, and no quantity.
+update public.estimate_generated_ouvrage_applications set applied_payload = applied_payload
+  || '{"unit":"compris","quantity":0,"estimate_item_mapping":{"hMo":0,"unitPriceHtCents":0}}' where id = pg_temp.cu(322);
+update public.estimate_generated_ouvrage_work_snapshots set metadata = '{"estimate_item_mapping":{"hMo":0,"unitPriceHtCents":0}}' where id = pg_temp.cu(323);
+update public.estimate_items set unit_code = null, pricing_status = 'included', quantity = 0, unit_price_ht_cents = 0, h_mo_per_unit = 0,
+  line_nature = 'supply_only', labor_role_id = null where id = pg_temp.cu(315);
+select is(pg_temp.cu_state(315), 'needs_review | available | inclus', 'engine 3: a work applied with a status in place of its unit matches its line');
+update public.estimate_items set pricing_status = 'out_of_scope' where id = pg_temp.cu(315);
+select is(pg_temp.cu_state(315), 'needs_review | incompatible | hors lot', 'engine 3: but not a line with another status');
 
 select * from finish();
 rollback;

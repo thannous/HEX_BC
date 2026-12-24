@@ -4,14 +4,16 @@
 begin;
 set local lock_timeout = '5s';
 
--- Copied from 20261011233527; only the unit changes, and « stable » with it. On engine 3: the symbol of the unit code, else
--- the status that takes its place (« inclus », « hors lot »…), in the words that normalize_unit reads back, else none.
+-- Copied from 20261011233527; only the unit changes, and « stable » with it. A line set aside shows its status first
+-- (« inclus », « hors lot »…), as engine 1 wrote it over the unit: the grid of engine 3 leaves the unit code beside it, and
+-- « 4 ml » would pass for a priced line. The words are those that normalize_unit reads back. Else the symbol of the unit
+-- code, else the text of engine 1. Engines 1 and 2 only hold priced lines.
 create or replace function private.source_coverage_line_fact(i public.estimate_items) returns jsonb language sql stable set search_path='' as $$
 select jsonb_build_object('itemId',i.id,'title',i.title,'unit',coalesce(
-    (select symbol from public.measurement_units where code=i.unit_code),
-    (select nullif(btrim(private.estimate_supplier_line_unit(calc_engine_version,i.unit_code,i.description)),'') from public.estimate_versions where id=i.version_id),
     case i.pricing_status when 'included' then 'inclus' when 'for_memory' then 'pour mémoire' when 'not_priced' then 'non chiffré'
-      when 'out_of_scope' then 'hors lot' when 'not_applicable' then 'sans objet' end),
+      when 'out_of_scope' then 'hors lot' when 'not_applicable' then 'sans objet' end,
+    (select symbol from public.measurement_units where code=i.unit_code),
+    (select nullif(btrim(private.estimate_supplier_line_unit(calc_engine_version,i.unit_code,i.description)),'') from public.estimate_versions where id=i.version_id)),
   'quantity',case when i.quantity::text not in('NaN','Infinity','-Infinity') then i.quantity end,'hours',case when i.h_mo::text not in('NaN','Infinity','-Infinity') then i.h_mo end,
   'nature',i.line_nature,'productId',i.product_id,'parentId',i.parent_id)
 $$;
@@ -41,8 +43,9 @@ begin
     elsif i.item_type<>'line' then state:='incompatible'; why:='Une section ne traite pas une prestation';
     else
       fact:=private.source_coverage_line_fact(i)||jsonb_build_object('kind','line');
-      -- A priced line needs its unit, as for the freeze; a line set aside has its status in place of one.
-      if i.quantity is null or i.quantity<=0 or i.quantity::text in('NaN','Infinity','-Infinity') or fact->>'unit' is null or nullif(btrim(i.title),'') is null then state:='incompatible'; why:='Données techniques de ligne incomplètes'; end if;
+      -- A priced line needs its quantity and its unit. A line set aside has its status in place of a unit, and the DPGF
+      -- import stores it with a quantity of 0 when the cell is blank (« Essais — compris »).
+      if(i.pricing_status='priced' and(i.quantity is null or i.quantity<=0)) or i.quantity::text in('NaN','Infinity','-Infinity') or fact->>'unit' is null or nullif(btrim(i.title),'') is null then state:='incompatible'; why:='Données techniques de ligne incomplètes'; end if;
       if lot is not null then
         with recursive parents as(select id,parent_id from public.estimate_items where id=i.parent_id and version_id=version union all select x.id,x.parent_id from public.estimate_items x join parents p on x.id=p.parent_id where x.version_id=version)
           select exists(select 1 from parents where id=lot) into found_parent;
@@ -72,12 +75,12 @@ begin
               fact:=jsonb_build_object('kind','component','itemId',i.id,'applicationId',a.id,'snapshotId',s.id,'componentId',l.component_id,'title',comp->>'designation','unit',comp->>'unit','quantity',comp->'quantity','componentType',comp->>'costType','parent',private.source_coverage_line_fact(i));
               if a.applied_payload->>'designation' is distinct from i.title
                 -- Engine 3 holds what applying the composition wrote: the applied unit resolved to a code or a status,
-                -- and its hours per unit (estimate_v3_complete_entry_for_writer, commit_generated_ouvrages).
+                -- and its hours per unit, 0 without a quantity (estimate_v3_complete_entry_for_writer, commit_generated_ouvrages).
                 or(engine is distinct from 3 and a.applied_payload->>'unit' is distinct from i.description)
                 or(engine=3 and(select(n.unit_code,coalesce(n.pricing_status,'priced'))is distinct from(i.unit_code,i.pricing_status) from private.normalize_unit(a.applied_payload->>'unit')n))
                 or a.applied_payload->'quantity' is distinct from to_jsonb(i.quantity)
                 or(engine is distinct from 3 and coalesce(s.metadata->'estimate_item_mapping'->'hMo',a.applied_payload->'estimate_item_mapping'->'hMo') is distinct from to_jsonb(i.h_mo))
-                or(engine=3 and round((coalesce(s.metadata->'estimate_item_mapping'->>'hMo',a.applied_payload->'estimate_item_mapping'->>'hMo'))::numeric/nullif(i.quantity,0),4) is distinct from i.h_mo_per_unit)
+                or(engine=3 and case when i.quantity=0 then 0 else round((coalesce(s.metadata->'estimate_item_mapping'->>'hMo',a.applied_payload->'estimate_item_mapping'->>'hMo'))::numeric/i.quantity,4) end is distinct from i.h_mo_per_unit)
                 or i.line_nature is distinct from expected_nature or i.product_id is not null or i.supply_type_id is not null
                 or i.labor_role_id is distinct from (mapping->>'laborRoleId')::uuid
                 or coalesce(i.h_mo_atelier,0)<>0 or coalesce(i.h_mo_chantier,0)<>0
@@ -140,8 +143,8 @@ begin
     validity:='current';
     if (d->>'requirementRevision')::bigint<>q.revision then reasons:=reasons||'"Exigence modifiée depuis la décision"'::jsonb; end if;
     if (d->>'technicalRevision')::bigint<>q.technical_revision
-      -- Before this migration, an engine 3 decision recorded the description as the unit, and a change of the unit raised
-      -- no technical revision. It stays valid only if what it recorded names the unit that the line has now.
+      -- Before this migration, an engine 3 decision recorded the description as the unit, and a change of the unit or of
+      -- the status raised no technical revision. It stays valid only if what it recorded names what the line shows now.
       or exists(select 1 from jsonb_array_elements(d->'facts'->'targets')reviewed join jsonb_array_elements(f->'targets')present on present->'linkId'=reviewed->'linkId'
         cross join lateral(select coalesce(reviewed->'fact'->'parent',reviewed->'fact')->>'unit' as was,coalesce(present->'fact'->'parent',present->'fact')->>'unit' as is_now)unit
         where jsonb_typeof(reviewed->'fact')='object' and jsonb_typeof(present->'fact')='object'
