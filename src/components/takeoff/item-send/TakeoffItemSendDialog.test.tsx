@@ -181,7 +181,7 @@ it("releases a lease granted to an acquisition whose response was lost, at once"
   render(view());
   await waitFor(() => expect(sendButton()).toBeEnabled());
   fireEvent.click(sendButton());
-  await screen.findByText(/Failed to fetch/);
+  await screen.findByText(/Impossible d'acquérir le verrou de brouillon/);
   expect({ confirmed: network.confirm.mock.calls.length, serverLease }).toEqual({ confirmed: 0, serverLease: false });
   fireEvent.click(sendButton());
   await screen.findByText(/Aperçu périmé/);
@@ -205,7 +205,7 @@ it("releases after the next confirmation a lease it took when that release itsel
   render(view());
   await waitFor(() => expect(sendButton()).toBeEnabled());
   fireEvent.click(sendButton());
-  await screen.findByText(/Failed to fetch/);
+  await screen.findByText(/Impossible d'acquérir le verrou de brouillon/);
   expect(serverLease).toBe(true);
   // The lease found again is this send's own: renewed, used, then released.
   fireEvent.click(sendButton());

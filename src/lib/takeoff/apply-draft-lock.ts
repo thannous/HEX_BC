@@ -24,6 +24,7 @@ function resolveLockedByOtherMessage(lock: EstimateDraftLock | null) {
   return `La version cible est verrouillée par ${holder}.`;
 }
 
+/** Only the API writes its messages for a person: a lost connection carries the browser's own text, in English. */
 export async function ensureTakeoffApplyDraftLock(
   versionId: string
 ): Promise<EnsureTakeoffApplyDraftLockResult> {
@@ -53,7 +54,7 @@ export async function ensureTakeoffApplyDraftLock(
         acquired: false,
         shouldRelease: false,
         errorMessage:
-          renewError instanceof Error
+          isEstimateApiError(renewError)
             ? renewError.message
             : "Impossible de vérifier le verrou de brouillon de la version cible.",
       };
@@ -89,7 +90,7 @@ export async function ensureTakeoffApplyDraftLock(
       acquired: false,
       shouldRelease: false,
       errorMessage:
-        acquireError instanceof Error
+        isEstimateApiError(acquireError)
           ? acquireError.message
           : "Impossible d'acquérir le verrou de brouillon.",
       acquireAttempted: true,

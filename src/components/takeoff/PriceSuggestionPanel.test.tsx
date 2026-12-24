@@ -107,6 +107,48 @@ describe("PriceSuggestionPanel write recovery and scope", () => {
     expect(releaseEstimateDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION);
   });
 
+  it("stays open while the price is written, so that the lock is given back before any editor takes it", async () => {
+    const user = userEvent.setup();
+    const input = props();
+    const pending = deferred<ReturnType<typeof reviewed>>();
+    vi.mocked(reviewTakeoffPriceSuggestion).mockReturnValueOnce(pending.promise);
+    render(<PriceSuggestionPanel {...input} />);
+    await selectTarget(user);
+    await waitFor(() => expect(reviewTakeoffPriceSuggestion).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Fermer le panneau (Échap)" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(input.onOpenChange).not.toHaveBeenCalled();
+
+    await act(async () => pending.resolve(reviewed()));
+    await screen.findByText("Décision enregistrée : Appliquer prix cible");
+    expect(releaseEstimateDraftLock).toHaveBeenCalledExactlyOnceWith(VERSION);
+    await user.keyboard("{Escape}");
+    expect(input.onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+    expect(input.onReviewComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("recalculates at once after a refusal, but applies again only when the lock has been given back", async () => {
+    const user = userEvent.setup();
+    const release = deferred<{ released: boolean }>();
+    vi.mocked(releaseEstimateDraftLock).mockReturnValueOnce(release.promise);
+    vi.mocked(reviewTakeoffPriceSuggestion).mockRejectedValueOnce({ status: 409, code: "CONFLICT", message: "Le prix a changé." });
+    vi.mocked(requestTakeoffPriceSuggestion).mockResolvedValue({ suggestion: suggestion({ justification: "Suggestion recalculée" }) });
+    render(<PriceSuggestionPanel {...props()} />);
+    await selectTarget(user);
+    await screen.findByText("Le prix a changé.");
+    await user.click(screen.getByRole("button", { name: "Recalculer" }));
+    await screen.findByText("Suggestion recalculée");
+
+    vi.mocked(reviewTakeoffPriceSuggestion).mockResolvedValueOnce(reviewed());
+    await user.click(screen.getByRole("button", { name: /Prix cible/ }));
+    await user.type(screen.getByLabelText("Note de revue (obligatoire)"), "Prix vérifié");
+    await user.click(screen.getByRole("button", { name: "Appliquer prix cible" }));
+    expect(ensureTakeoffApplyDraftLock).toHaveBeenCalledTimes(1);
+    await act(async () => release.resolve({ released: true }));
+    await screen.findByText("Décision enregistrée : Appliquer prix cible");
+    expect(ensureTakeoffApplyDraftLock).toHaveBeenCalledTimes(2);
+  });
+
   it("names who holds the draft instead of sending the price, and leaves their lock alone", async () => {
     const user = userEvent.setup();
     vi.mocked(ensureTakeoffApplyDraftLock).mockResolvedValue({ acquired: false, shouldRelease: false, acquireAttempted: true,

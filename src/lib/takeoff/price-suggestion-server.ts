@@ -6,7 +6,7 @@ import { z } from "zod";
 import { suggestEstimateCataloguePrices } from "@/lib/estimates/supplier-comparison-server";
 import { updateItemThroughBatch } from "@/lib/estimates/item-update-server";
 import { fetchEstimateVersionToken } from "@/lib/estimates/item-write-context";
-import { mapSupabaseError } from "@/lib/http/api-response";
+import { ApiError, mapSupabaseError } from "@/lib/http/api-response";
 import {
   TakeoffError,
   TakeoffErrorCode,
@@ -525,16 +525,18 @@ export async function reviewTakeoffPriceSuggestion(
     suggestion: suggestionRow,
   });
   const appliesPrice = payload.action === "apply_low" || payload.action === "apply_target" || payload.action === "apply_high";
-  if (appliesPrice) {
-    // A suggestion can wait for days: the price typed since then is not replaced by one that was compared with another.
-    const line = await getTakeoffPriceSuggestionLineOrThrow({
-      supabase, tenantId, versionId: payload.version_id, estimateItemId: suggestionRow.estimate_item_id,
-    });
+  const readLine = () => getTakeoffPriceSuggestionLineOrThrow({
+    supabase, tenantId, versionId: payload.version_id, estimateItemId: suggestionRow.estimate_item_id,
+  });
+  if (payload.action !== "reject") {
+    // A suggestion can wait for days: the price typed since then is neither replaced by one that was compared with
+    // another, nor recorded as the old price the person would have kept.
+    const line = await readLine();
     if ((line.unit_price_ht_cents ?? null) !== suggestionRow.current_price_cents) {
       throw new TakeoffError({
         status: 409,
         code: TakeoffErrorCode.CONFLICT,
-        message: "Le prix de cette ligne a changé depuis cette suggestion. Recalculez-la avant de l’appliquer.",
+        message: "Le prix de cette ligne a changé depuis cette suggestion. Recalculez-la avant de décider.",
         details: { suggestion_id: normalizedSuggestionId },
         retryable: false,
         jobId: normalizedJobId,
@@ -600,19 +602,26 @@ export async function reviewTakeoffPriceSuggestion(
         updated_at: updateResult.item.updated_at,
       };
     } catch (error) {
-      await updateTakeoffPriceSuggestionRecord({
-        supabase, tenantId, suggestionId: normalizedSuggestionId,
-        patch: {
-          status: suggestionRow.status,
-          selected_action: suggestionRow.selected_action,
-          selected_price_cents: suggestionRow.selected_price_cents,
-          review_note: suggestionRow.review_note,
-          reviewed_at: suggestionRow.reviewed_at,
-          reviewed_by: suggestionRow.reviewed_by,
-        },
-      });
+      // An unknown outcome may be a written price: only the line tells, and a decision that took effect stays.
+      const line = error instanceof ApiError && error.code === "BATCH_OUTCOME_UNKNOWN"
+        ? await readLine().catch(() => null) : null;
+      if (!line || line.unit_price_ht_cents !== selectedPriceCents) {
+        await updateTakeoffPriceSuggestionRecord({
+          supabase, tenantId, suggestionId: normalizedSuggestionId,
+          patch: {
+            status: suggestionRow.status,
+            selected_action: suggestionRow.selected_action,
+            selected_price_cents: suggestionRow.selected_price_cents,
+            review_note: suggestionRow.review_note,
+            reviewed_at: suggestionRow.reviewed_at,
+            reviewed_by: suggestionRow.reviewed_by,
+          },
+        });
 
-      throw error;
+        throw error;
+      }
+
+      appliedItem = { id: line.id, unit_price_ht_cents: line.unit_price_ht_cents, updated_at: line.updated_at };
     }
   }
 

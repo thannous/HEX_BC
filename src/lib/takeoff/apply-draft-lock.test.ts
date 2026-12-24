@@ -80,6 +80,20 @@ describe("ensureTakeoffApplyDraftLock", () => {
     expect(acquireEstimateDraftLockMock).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the browser's English text out of the message, and shows the one the API wrote", async () => {
+    renewEstimateDraftLockMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(ensureTakeoffApplyDraftLock(VERSION_ID)).resolves.toMatchObject({
+      acquired: false, errorMessage: "Impossible de vérifier le verrou de brouillon de la version cible.",
+    });
+    const refused = Object.assign(new Error("Cette version est en lecture seule."), { status: 409 });
+    isEstimateApiErrorMock.mockImplementation((error) => error === refused);
+    renewEstimateDraftLockMock.mockRejectedValue(refused);
+    await expect(ensureTakeoffApplyDraftLock(VERSION_ID)).resolves.toMatchObject({
+      acquired: false, errorMessage: "Cette version est en lecture seule.",
+    });
+    expect(acquireEstimateDraftLockMock).not.toHaveBeenCalled();
+  });
+
   // Review of #499, point 3: an acquisition whose answer was lost may have granted the lease; the caller must know.
   it("says an acquisition was sent when its answer is lost, apart from a lock another member holds", async () => {
     const notFoundError = Object.assign(new Error("Lock absent"), { status: 404 });
@@ -87,7 +101,7 @@ describe("ensureTakeoffApplyDraftLock", () => {
     isEstimateApiErrorMock.mockImplementation((error) => error === notFoundError);
     acquireEstimateDraftLockMock.mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(ensureTakeoffApplyDraftLock(VERSION_ID)).resolves.toEqual({
-      acquired: false, shouldRelease: false, errorMessage: "Failed to fetch", acquireAttempted: true,
+      acquired: false, shouldRelease: false, errorMessage: "Impossible d'acquérir le verrou de brouillon.", acquireAttempted: true,
     });
     acquireEstimateDraftLockMock.mockResolvedValue({ acquired: false, lock: { isOwnedByCurrentUser: false, holderName: "Membre B" } });
     await expect(ensureTakeoffApplyDraftLock(VERSION_ID)).resolves.toEqual({

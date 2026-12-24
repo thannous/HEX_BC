@@ -128,6 +128,8 @@ function isNoSourceAvailableError(error: unknown): boolean {
   );
 }
 
+const LOCK_RELEASE_WAIT_MS = 5_000;
+
 function isUncertainPriceWrite(error: unknown): boolean {
   return !isTakeoffApiError(error) || error.status >= 500 || error.status === 408;
 }
@@ -263,6 +265,7 @@ function PriceSuggestionPanelContent({
   const generationRef = useRef(0);
   const operationRef = useRef<symbol | null>(null);
   const readAbortRef = useRef<AbortController | null>(null);
+  const lockReleaseRef = useRef<Promise<unknown> | null>(null);
   const [state, setState] = useState<PanelState>({ kind: "loading" });
   const [selectedAction, setSelectedAction] = useState<TakeoffPriceSuggestionAction | null>(null);
   const [reviewNote, setReviewNote] = useState("");
@@ -367,14 +370,17 @@ function PriceSuggestionPanelContent({
     };
   }, [open]);
 
+  const isSubmitting = state.kind === "submitting";
   // Escape, overlay click and the close buttons all go through the Sheet.
   const handleClose = useCallback(() => {
+    // The draft is held while the price is written: an editor opened meanwhile would lose the lock this panel gives back.
+    if (isSubmitting) return;
     if (reviewCompletedRef.current) {
       reviewCompletedRef.current = false;
       onReviewComplete();
     }
     onOpenChange(false);
-  }, [onOpenChange, onReviewComplete]);
+  }, [isSubmitting, onOpenChange, onReviewComplete]);
 
   // Every write is tied to this visit and admits only one in-flight action.
   const handleRecalculate = useCallback(async () => {
@@ -426,7 +432,9 @@ function PriceSuggestionPanelContent({
 
     try {
       if (selectedAction.startsWith("apply_")) {
-        // The price goes into the draft, which only the page that holds it may write.
+        // The price goes into the draft, which only the page that holds it may write. A lock still being given back
+        // could be found again, then lost during the write.
+        await lockReleaseRef.current;
         const lock = await ensureTakeoffApplyDraftLock(versionId);
         releaseLock = lock.shouldRelease || (lock.acquireAttempted === true && !lock.lockedByOther);
         if (!lock.acquired) {
@@ -453,7 +461,13 @@ function PriceSuggestionPanelContent({
         setSubmitError(message);
       }
     } finally {
-      if (releaseLock) await releaseEstimateDraftLock(versionId).catch(() => false);
+      // The panel does not wait for the release, nor a next price more than a few seconds.
+      if (releaseLock) {
+        lockReleaseRef.current = Promise.race([
+          releaseEstimateDraftLock(versionId).catch(() => false),
+          new Promise((resolve) => setTimeout(resolve, LOCK_RELEASE_WAIT_MS)),
+        ]);
+      }
       if (operationRef.current === operation) operationRef.current = null;
     }
   }, [selectedAction, reviewNote, state, jobId, versionId, estimateItemId]);
@@ -506,7 +520,6 @@ function PriceSuggestionPanelContent({
       : null;
 
   const isReviewed = state.kind === "reviewed";
-  const isSubmitting = state.kind === "submitting";
   const isRecalculating = state.kind === "recalculating";
   const isReadBlocked = state.kind === "read-required" || state.kind === "recovering";
   const canSubmit =
@@ -532,6 +545,7 @@ function PriceSuggestionPanelContent({
             label="Fermer le panneau (Échap)"
             icon={<XIcon aria-hidden="true" />}
             onClick={handleClose}
+            disabled={isSubmitting}
           />
         </div>
 

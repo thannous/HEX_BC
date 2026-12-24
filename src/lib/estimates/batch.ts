@@ -73,7 +73,7 @@ function readUnavailable() {
 }
 
 const RPC_ERRORS: Record<string, [ApiError["status"], string]> = {
-  ESTIMATE_BATCH_INVALID_INPUT: [400, "Demande de batch invalide."],
+  ESTIMATE_BATCH_INVALID_INPUT: [400, "Cette modification n’a pas pu être enregistrée. Rien n’a été écrit."],
   ESTIMATE_BATCH_OPERATION_KEY_REQUIRED: [400, "Rechargez l’application avant d’enregistrer ce batch : sa clé d’opération est absente."],
   ESTIMATE_BATCH_FORBIDDEN: [403, "Cette modification du devis n’est pas autorisée."],
   ESTIMATE_BATCH_NOT_FOUND: [404, "Version de chiffrage introuvable."],
@@ -90,13 +90,14 @@ const RPC_ERRORS: Record<string, [ApiError["status"], string]> = {
 
 /**
  * The error of a batch the transaction refused (committed: false), from its failed operation, for a caller that answers
- * one request with it: the status of the refusal code, never a 500, because nothing was written.
+ * one request with it: the status of the refusal code, never a 500, because nothing was written. The transaction gives
+ * every refusal the same message (« Le lot a été annulé. »), so the sentence is that of the code.
  */
 export function estimateBatchRefusalError(results: ReadonlyArray<{ status: string; code?: string; message?: string }>) {
   const failure = results.find((result) => result.status === "error");
   const known = failure?.code ? RPC_ERRORS[failure.code] : undefined;
   if (!failure?.code || !known) return internalError("Impossible de mettre à jour l'élément.");
-  return new ApiError({ status: known[0], code: failure.code, message: failure.message ?? known[1] });
+  return new ApiError({ status: known[0], code: failure.code, message: known[1] });
 }
 
 function rpcError(error: SupabaseErrorLike, mutation: boolean) {

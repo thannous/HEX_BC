@@ -39205,6 +39205,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Resultat de l'ecriture du prix inconnu (BATCH_OUTCOME_UNKNOWN) ou lecture prealable indisponible : relire la suggestion avant toute nouvelle decision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
           }
         }
       }

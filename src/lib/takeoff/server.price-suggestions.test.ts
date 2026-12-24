@@ -24,6 +24,7 @@ vi.mock("@/lib/takeoff/version-links", () => ({
 import { suggestEstimateCataloguePrices } from "@/lib/estimates/supplier-comparison-server";
 import { updateItemThroughBatch } from "@/lib/estimates/item-update-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { ApiError } from "@/lib/http/api-response";
 import { assertTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { requestTakeoffPriceSuggestion, reviewTakeoffPriceSuggestion } from "@/lib/takeoff/server";
 import { listAccessibleTakeoffJobsForVersion } from "@/lib/takeoff/version-links";
@@ -210,6 +211,7 @@ function createSupabaseMock(input: { failSuggestionInsertAt?: number } = {}) {
     suggestions: SuggestionRow[];
     suggestionSources: SuggestionSourceRow[];
     failedInsertSupersededIds: string[];
+    beforeSuggestionUpdate?: () => void;
   } = {
     estimateItems: [
       {
@@ -362,6 +364,7 @@ function createSupabaseMock(input: { failSuggestionInsertAt?: number } = {}) {
             })),
           })),
           update: vi.fn((payload: Record<string, unknown>) => {
+            state.beforeSuggestionUpdate?.();
             const filters: Record<string, string> = {};
             const builder = {
               eq: vi.fn((column: unknown, value: unknown) => {
@@ -369,7 +372,7 @@ function createSupabaseMock(input: { failSuggestionInsertAt?: number } = {}) {
                 return builder;
               }),
               select: vi.fn(() => ({
-                single: vi.fn(async () => {
+                maybeSingle: vi.fn(async () => {
                   const row = state.suggestions.find((entry) => {
                     return Object.entries(filters).every(([column, value]) => {
                       return String((entry as Record<string, unknown>)[column]) === value;
@@ -750,7 +753,48 @@ describe("takeoff price suggestion server helpers", () => {
     });
   });
 
-  it("refuses to replace a price typed since the suggestion, and leaves the suggestion pending", async () => {
+  it.each([
+    { outcome: "written", linePrice: "target", kept: true },
+    { outcome: "not written", linePrice: "current", kept: false },
+  ] as const)("reads the line again when the outcome of the write is unknown: price $outcome", async ({ linePrice, kept }) => {
+    const mock = createSupabaseMock();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      supabase: mock.supabase, tenantId: TENANT_ID, userId: USER_ID, tenantRole: "admin",
+    } as never);
+    const { suggestion } = await requestTakeoffPriceSuggestion(JOB_ID, { version_id: VERSION_ID, estimate_item_id: LINE_ID });
+    expect(suggestion.target_cents).not.toBe(suggestion.current_price_cents);
+    const unknown = new ApiError({ status: 503, code: "BATCH_OUTCOME_UNKNOWN", message: "Résultat à vérifier." });
+    vi.mocked(updateItemThroughBatch).mockImplementationOnce(async () => {
+      if (linePrice === "target") mock.state.estimateItems[0].unit_price_ht_cents = suggestion.target_cents;
+      throw unknown;
+    });
+    const review = reviewTakeoffPriceSuggestion(JOB_ID, suggestion.suggestion_id, {
+      version_id: VERSION_ID, action: "apply_target", review_note: "Prix cible retenu.",
+    });
+    if (kept) {
+      await expect(review).resolves.toMatchObject({
+        suggestion: { status: "applied", selected_price_cents: suggestion.target_cents },
+        applied_item: { id: LINE_ID, unit_price_ht_cents: suggestion.target_cents },
+      });
+    } else await expect(review).rejects.toBe(unknown);
+    expect(mock.state.suggestions[0].status).toBe(kept ? "applied" : "pending");
+  });
+
+  it("answers a conflict to the second of two people deciding at once", async () => {
+    const mock = createSupabaseMock();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      supabase: mock.supabase, tenantId: TENANT_ID, userId: USER_ID, tenantRole: "admin",
+    } as never);
+    const { suggestion } = await requestTakeoffPriceSuggestion(JOB_ID, { version_id: VERSION_ID, estimate_item_id: LINE_ID });
+    // The other decision lands between this one's read of the pending suggestion and its write.
+    mock.state.beforeSuggestionUpdate = () => { mock.state.suggestions[0].status = "applied"; };
+    await expect(reviewTakeoffPriceSuggestion(JOB_ID, suggestion.suggestion_id, {
+      version_id: VERSION_ID, action: "reject", review_note: "Hors sujet.",
+    })).rejects.toMatchObject({ status: 409, message: "La suggestion de prix cible n'est plus en attente de revue." });
+    expect(mock.state.suggestions[0]).toMatchObject({ status: "applied", review_note: null });
+  });
+
+  it.each(["apply_low", "keep_current"] as const)("refuses %s once the price has been typed again, and leaves the suggestion pending", async (action) => {
     const mock = createSupabaseMock();
     vi.mocked(getAuthenticatedContext).mockResolvedValue({
       supabase: mock.supabase, tenantId: TENANT_ID, userId: USER_ID, tenantRole: "admin",
@@ -759,9 +803,9 @@ describe("takeoff price suggestion server helpers", () => {
     mock.state.estimateItems[0].unit_price_ht_cents = 1900;
 
     await expect(reviewTakeoffPriceSuggestion(JOB_ID, created.suggestion.suggestion_id, {
-      version_id: VERSION_ID, action: "apply_low", review_note: "Borne basse retenue.",
+      version_id: VERSION_ID, action, review_note: "Décision prise sur l’ancien prix.",
     })).rejects.toMatchObject({
-      status: 409, message: "Le prix de cette ligne a changé depuis cette suggestion. Recalculez-la avant de l’appliquer.",
+      status: 409, message: "Le prix de cette ligne a changé depuis cette suggestion. Recalculez-la avant de décider.",
     });
 
     expect(updateItemThroughBatch).not.toHaveBeenCalled();
