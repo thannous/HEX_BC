@@ -89,6 +89,12 @@ function isEmailAccount(value) {
         /^[A-Z_]{1,64}$/.test(code) && Number.isSafeInteger(count) && count > 0)));
 }
 
+// The steps outside the drains that failed. Absent from a deployment older than this check, which answered 500 instead.
+function isStepList(value) {
+  return Array.isArray(value) && value.length <= 20 &&
+    value.every((step) => typeof step === "string" && /^[a-z]+(?:-[a-z]+)*$/.test(step) && step.length <= 64);
+}
+
 const givenUpCount = (account) => Object.values(account?.givenUp ?? {}).reduce((total, count) => total + count, 0);
 
 // One reason per kind of e-mail, without a count: ci-night-alert tells each distinct reason once.
@@ -113,7 +119,8 @@ function checkResult(body) {
     ("takeoffCompletionEmail" in body && (!hasCounters(body.takeoffCompletionEmail, ["claimed"]) ||
       typeof body.takeoffCompletionEmail.failed !== "boolean" || !isEmailAccount(body.takeoffCompletionEmail))) ||
     ("assemblyReviewEmail" in body && (!hasCounters(body.assemblyReviewEmail, ["queued", "claimed"]) ||
-      typeof body.assemblyReviewEmail.failed !== "boolean" || !isEmailAccount(body.assemblyReviewEmail)))) {
+      typeof body.assemblyReviewEmail.failed !== "boolean" || !isEmailAccount(body.assemblyReviewEmail))) ||
+    ("failedSteps" in body && !isStepList(body.failedSteps))) {
     reject("invalid-response");
   }
   const storage = body.procurementStorageCleanup;
@@ -152,6 +159,7 @@ function checkResult(body) {
     ...emailReasons("estimate", email),
     ...emailReasons("takeoff-completion", body.takeoffCompletionEmail),
     ...emailReasons("assembly-review", body.assemblyReviewEmail),
+    ...(body.failedSteps ?? []).map((step) => `recovery-step-failed ${step}`),
   ];
   if (body.takeoffCompletionEmail?.failed) reasons.push("takeoff-email-drain-unavailable");
   if (body.assemblyReviewEmail?.failed) reasons.push("assembly-review-email-drain-unavailable");

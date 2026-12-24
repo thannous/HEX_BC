@@ -39,8 +39,8 @@ jobs:
           node-version-file: .nvmrc
 
       # HTTP 200 alone is insufficient. Emit counters only, never the response body.
-      # Individual failures warn; unavailable drains, exhausted retries, an e-mail given up
-      # and a missing e-mail configuration fail, one reason per line.
+      # Individual failures warn; unavailable drains, a failed step, exhausted retries, an e-mail
+      # given up and a missing e-mail configuration fail, one reason per line.
       # Contract: supabase/README.md, section "Reprise des tâches et emails".
       - name: Recover and check durable workflows
         env:

@@ -191,6 +191,11 @@ describe("alert of a red TesterArmy campaign of main", () => {
     expect(givenUp).toMatchObject({ action: "comment", issue: 412 });
     if (givenUp.action !== "comment") throw new Error("unreachable");
     expect(givenUp.body).toContain("IDEMPOTENCY_WINDOW_EXPIRED");
+    // An e-mail given up is an event: the same code in another run is another loss, the same run is told once.
+    const both = { ...open, told: `${opened.body}\n${givenUp.body}` };
+    const abandoned = [missing, "email-given-up assembly-review IDEMPOTENCY_WINDOW_EXPIRED"];
+    expect(sweep(abandoned, both)).toEqual({ action: "none" });
+    expect(sweep(abandoned, { ...both, runUrl: `${RUN}1` })).toMatchObject({ action: "comment", issue: 412 });
     // A reason that cannot be read is told once as well, never taken for a known one.
     const unread = sweep(null, open);
     expect(unread).toMatchObject({ action: "comment", issue: 412 });
@@ -243,9 +248,10 @@ describe("alert of a red TesterArmy campaign of main", () => {
       expect(group(name, "pull_request", 3), name).toBe("ci-night-alert-3");
     }
     expect(group("E2E RLS Matrix", "pull_request", 5)).toBe("ci-night-alert-5");
-    // Quality Gate runs once per push too, in parallel; the sweeps run one at a time, so their alerts queue.
+    // Quality Gate runs once per push too, in parallel. A sweep alone knows the e-mails it gave up: were its alert
+    // pending in a queue, the next one would cancel it.
     expect(group("Quality Gate", "push", 6)).not.toBe(group("Quality Gate", "push", 7));
-    expect(group("Recover Durable Fallback", "schedule", 8)).toBe(group("Recover Durable Fallback", "schedule", 9));
+    expect(group("Recover Durable Fallback", "schedule", 8)).not.toBe(group("Recover Durable Fallback", "schedule", 9));
 
     // The review's scenario. A's alert runs, B (red, newest revision) completes, then C (green, older revision).
     // B's alert is never cancelled; C's alert, run in parallel, writes nothing, and B's red reaches the issue.
@@ -364,6 +370,73 @@ process.stdout.write(outs[Math.min(seen, outs.length - 1)]);
       expect(lines.some((line) => /^issue (comment|close) /u.test(line))).toBe(false);
     });
 
+    // An abandoned e-mail is known by one run only: a later verdict must not silence it, whatever else it silences.
+    describe("a red sweep whose alert comes after a later sweep", () => {
+      const reason = "email-given-up estimate ESTIMATE_EMAIL_PROVIDER_REJECTED";
+      const at = (run: ReturnType<typeof runOf>, time: string) => ({ ...run, run_started_at: `2026-11-24T${time}:00Z` });
+      const old = at(runOf(56, "Recover Durable Fallback", "schedule", "failure", "b".repeat(40)), "02:00");
+      // On the same revision: main did not move between the two sweeps.
+      const later = at(runOf(57, "Recover Durable Fallback", "schedule", "success", "b".repeat(40)), "09:00");
+      const annotations = (id: number, reasons: string[]): Response => ({ match: `api repos/${REPOSITORY}/check-runs/${id}0/annotations`,
+        out: JSON.stringify(reasons.map((message) => ({ annotation_level: "failure", message: `Recovery failed: ${message}` }))) });
+      const everyIssue = (all: { number: number; title: string; body: string }[]): Response => ({ match: `issue list --repo ${REPOSITORY} --state all`,
+        out: JSON.stringify(all.map((issue) => ({ ...issue, author: bot, comments: [] }))) });
+      const title = alertTitle("Recover Durable Fallback");
+      const wrote = (lines: string[]) => lines.filter((line) => /^issue (create|comment|close) /u.test(line));
+      const sweeps = listed("recover-durable-fallback.yml", [later, old]);
+
+      it("opens the issue for the abandoned e-mails alone", () => {
+        const { calls } = alert(old, [sweeps, jobs(56, ["recover"]), annotations(56, ["email-configuration-missing estimate", reason]),
+          everyIssue([]), issues([])]);
+        const created = calls.find((call) => call.line.startsWith("issue create"));
+        expect(created?.body).toContain(`- \`${reason}\``);
+        expect(created?.body).toContain("Un run plus récent a déjà rendu son verdict");
+        // The later sweep already spoke for what lasts.
+        expect(created?.body).not.toContain("- `email-configuration-missing estimate`");
+      });
+
+      it("comments the issue that is already open", () => {
+        const { lines } = alert(old, [sweeps, jobs(56, ["recover"]), annotations(56, [reason]),
+          everyIssue([{ number: 412, title, body: "Autre run." }]), issues([{ number: 412, title }]),
+          { match: "issue view 412", out: JSON.stringify({ body: `Autre run. - \`${reason}\``, comments: [] }) }]);
+        expect(wrote(lines)).toEqual([expect.stringMatching(/^issue comment 412 /u)]);
+      });
+
+      it("does not open again what an issue, now closed, told of that run", () => {
+        const { stdout, lines } = alert(old, [sweeps, jobs(56, ["recover"]), annotations(56, [reason]),
+          everyIssue([{ number: 400, title, body: `Run : ${old.html_url}\n\n- \`${reason}\`` }]), issues([])]);
+        expect(stdout).toContain("résultat dépassé");
+        expect(wrote(lines)).toEqual([]);
+      });
+
+      it("stays silent for any other reason, and for a run that gives none", () => {
+        for (const reasons of [["email-configuration-missing estimate", "http-error"], []]) {
+          const { stdout, lines } = alert(old, [sweeps, jobs(56, ["recover"]), annotations(56, reasons), issues([])]);
+          expect(stdout).toContain("résultat dépassé");
+          expect(wrote(lines)).toEqual([]);
+        }
+      });
+
+      it("speaks when the annotations cannot be read, since they may name an abandoned e-mail", () => {
+        const { calls } = alert(old, [sweeps, jobs(56, ["recover"]), { match: `api repos/${REPOSITORY}/check-runs/560/annotations`, out: "indisponible" },
+          everyIssue([]), issues([])]);
+        expect(calls.find((call) => call.line.startsWith("issue create"))?.body).toContain("Le motif n'a pas pu être lu");
+      });
+
+      it("writes it when the later verdict arrives while the alert is running", () => {
+        const { lines } = alert(old, [{ ...sweeps, out: [listed("recover-durable-fallback.yml", [old]).out as string, sweeps.out as string] },
+          jobs(56, ["recover"]), annotations(56, [reason]), issues([])]);
+        expect(wrote(lines)).toHaveLength(1);
+      });
+
+      it("is closed by the next green sweep, and never by an older one", () => {
+        const next = at(runOf(58, "Recover Durable Fallback", "schedule", "success", "b".repeat(40)), "16:00");
+        const all = listed("recover-durable-fallback.yml", [next, later, old]);
+        expect(wrote(alert(next, [all, issues([{ number: 412, title }])]).lines).at(-1)).toMatch(/^issue close 412 /u);
+        expect(wrote(alert(later, [all, issues([{ number: 412, title }])]).lines)).toEqual([]);
+      });
+    });
+
     it("reads the reasons of a red sweep, and stays silent once its open issue tells them", () => {
       const sweep = runOf(55, "Recover Durable Fallback", "schedule", "failure", "b".repeat(40));
       const reason = "email-given-up takeoff-completion DELIVERY_CONFIGURATION_UNAVAILABLE";
@@ -380,9 +453,9 @@ process.stdout.write(outs[Math.min(seen, outs.length - 1)]);
 
       const open = [{ number: 412, title: alertTitle("Recover Durable Fallback") }];
       const wrote = (lines: string[]) => lines.filter((line) => /^issue (create|comment|close) /u.test(line));
-      expect(wrote(alert(sweep, responses(open, [{ author: { login: "github-actions" }, body: `- \`${reason}\`` }])).lines)).toEqual([]);
+      expect(wrote(alert(sweep, responses(open, [{ author: { login: "github-actions" }, body: `Run : ${sweep.html_url}\n- \`${reason}\`` }])).lines)).toEqual([]);
       // Someone else's comment does not silence the alert.
-      expect(wrote(alert(sweep, responses(open, [{ author: { login: "someone" }, body: `- \`${reason}\`` }])).lines)).toHaveLength(1);
+      expect(wrote(alert(sweep, responses(open, [{ author: { login: "someone" }, body: `Run : ${sweep.html_url}\n- \`${reason}\`` }])).lines)).toHaveLength(1);
     });
 
     it("closes every open alert of the workflow on a green run, duplicates included", () => {

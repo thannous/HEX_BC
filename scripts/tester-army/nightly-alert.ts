@@ -30,6 +30,10 @@ type WatchedWorkflow = {
   tellsOnce?: boolean;
   /** Its job prints why it fails, as error annotations that start with this text (scripts/check-durable-recovery.mjs). */
   reasonPrefix?: string;
+  /** The reasons that are an event only that run knows, not a state a later run tells again: they start with this text. */
+  eventReason?: string;
+  /** Its runs speak of a moment, not of a revision: the one started later supersedes, on the same revision too. */
+  byTime?: boolean;
 };
 
 /**
@@ -46,12 +50,13 @@ export const ALERT_WORKFLOWS: Record<string, WatchedWorkflow> = {
   "Quality Gate": { file: ".github/workflows/quality-gate.yml", artifact: null, events: ["push"], tellsOnce: true,
     meaning: "Ce workflow exécute sur main les contrôles statiques, TypeScript, tous les tests unitaires et le build ; une PR n'en lance qu'une partie. Tant qu'il est rouge, une autre PR peut échouer pour une raison qui n'est pas la sienne." },
   "Recover Durable Fallback": { file: ".github/workflows/recover-durable-fallback.yml", artifact: null, events: ["schedule"], tellsOnce: true,
-    reasonPrefix: "Recovery failed: ",
+    reasonPrefix: "Recovery failed: ", eventReason: "email-given-up ", byTime: true,
     meaning: [
       "Ce passage envoie les e-mails en attente de la production et reprend les tâches interrompues.",
       "",
       "- `email-configuration-missing` : des e-mails de ce type attendent et le déploiement ne peut pas les écrire. Vérifier `EMAIL_FROM`, `RESEND_API_KEY`, `MERGEONE_TAKEOFF_EMAIL_ORIGIN`, et `EMAIL_REDIRECT_TO` ou `EMAIL_DELIVERY_MODE`.",
       "- `email-given-up` : des e-mails de ce type sont abandonnés, avec le code de la cause. Ils ne seront pas renvoyés, même quand ce ticket se ferme.",
+      "- `recovery-step-failed` : cette étape de la reprise a échoué ou n'a pas fini à temps ; les autres ont eu lieu.",
     ].join("\n") },
 };
 /**
@@ -81,6 +86,8 @@ export type AlertInput = {
   openIssue: number | null;
   /** What that issue already tells: its text and the comments of this alert. */
   told?: string;
+  /** A later run already gave its verdict: only what this one alone knows is told, and its reasons hold nothing else. */
+  late?: boolean;
 };
 export type AlertPlan =
   | { action: "none" }
@@ -133,8 +140,12 @@ export function planAlert(input: AlertInput): AlertPlan {
   const reasons = input.reasons === undefined ? [] : input.reasons?.length ? input.reasons.map(code) : [REASON_UNREAD];
   // What fails: the reasons when the workflow gives them, else its failed jobs. An issue that tells it all is enough.
   const facts = reasons.length ? reasons : jobs.length ? jobs : [NO_FAILED_JOB];
-  if (watched?.tellsOnce && input.openIssue !== null && facts.every((fact) => input.told?.includes(fact))) return { action: "none" };
-  const lines = [`**${input.workflow}** est rouge sur ${revision} (${day}).`, "", `Run : ${input.runUrl}`, "",
+  // An event is told once per run: the same code in a later run is another loss.
+  const isEvent = (fact: string) => watched?.eventReason !== undefined && fact.startsWith(`\`${watched.eventReason}`);
+  const told = (fact: string) => input.told?.includes(fact) && (!isEvent(fact) || tellsRun(input.told, input.runUrl));
+  if (watched?.tellsOnce && input.openIssue !== null && facts.every(told)) return { action: "none" };
+  const lines = [`**${input.workflow}** ${input.late ? "était" : "est"} rouge sur ${revision} (${day}).`, "", `Run : ${input.runUrl}`, "",
+    ...(input.late ? ["Un run plus récent a déjà rendu son verdict. Celui-ci est signalé parce qu'il est le seul à savoir ce qui suit.", ""] : []),
     ...(cancelled ? ["Ce run de push a été annulé : pgTAP, les plafonds de requêtes et la matrice RLS de cette révision n'ont pas tous été exécutés, alors que les jobs Army de ce push les lui ont délégués. Relancer le run, ou attendre le run d'un push plus récent.", ""] : []),
     input.failedJobs.length
       ? `Jobs ${cancelled ? "annulés ou en échec" : "en échec"} : ${jobs.join(", ")}`
@@ -157,6 +168,9 @@ export function planAlert(input: AlertInput): AlertPlan {
   const body = lines.join("\n");
   return input.openIssue === null ? { action: "create", title: alertTitle(input.workflow), body } : { action: "comment", issue: input.openIssue, body };
 }
+
+/** Whether a text of this alert names the run. */
+export const tellsRun = (text: string, runUrl: string) => text.split(/\s+/u).includes(runUrl);
 
 function gh(args: string[]): string {
   const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -191,14 +205,14 @@ function readNotPassed(repository: string, runId: string, artifact: string): str
   }
 }
 
-/** The reasons a run's failed jobs printed as error annotations; null when none can be read. */
-function readReasons(repository: string, jobIds: string[], prefix: string): string[] | null {
+/** The reasons a run's failed jobs printed as error annotations: null when they printed none, undefined when the annotations could not be read. */
+function readReasons(repository: string, jobIds: string[], prefix: string): string[] | null | undefined {
   try {
-    const messages = jobIds.flatMap((id) => (JSON.parse(gh(["api", `repos/${repository}/check-runs/${id}/annotations`])) as
+    const messages = jobIds.flatMap((id) => (JSON.parse(gh(["api", `repos/${repository}/check-runs/${id}/annotations?per_page=100`])) as
       { annotation_level: string; message: string }[]).filter((entry) => entry.annotation_level === "failure").map((entry) => entry.message));
     return failureReasons(messages, prefix);
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -211,11 +225,19 @@ export function failureReasons(messages: string[], prefix: string): string[] | n
 
 const ALERT_AUTHORS = ["app/github-actions", "github-actions", "github-actions[bot]"];
 
-/** What the open issue tells: its text and this alert's own comments, since anyone may comment on a public repository. */
-function readTold(repository: string, issue: number): string {
-  const { body, comments } = JSON.parse(gh(["issue", "view", String(issue), "--repo", repository, "--json", "body,comments"])) as
-    { body: string; comments: { author?: { login?: string }; body: string }[] };
+type IssueText = { body: string; comments: { author?: { login?: string }; body: string }[] };
+
+/** What an issue tells: its text and this alert's own comments, since anyone may comment on a public repository. */
+function toldBy({ body, comments }: IssueText): string {
   return [body, ...comments.filter((comment) => ALERT_AUTHORS.includes(comment.author?.login ?? "")).map((comment) => comment.body)].join("\n");
+}
+
+/** Whether an issue of the workflow, closed ones included, already names the run: a replay must not open it again. */
+function alreadyTold(repository: string, workflow: string, runUrl: string): boolean {
+  const issues = JSON.parse(gh(["issue", "list", "--repo", repository, "--state", "all", "--search", `in:title "${workflow}"`,
+    "--json", "number,title,author,body,comments", "--limit", "50"])) as (IssueText & Parameters<typeof alertIssues>[0][number])[];
+  const own = alertIssues(issues, alertTitles(workflow));
+  return issues.some((issue) => own.includes(issue.number) && tellsRun(toldBy(issue), runUrl));
 }
 
 export type Campaign = { id: number; head_sha: string; html_url: string };
@@ -249,32 +271,34 @@ function main() {
   const runId = process.env.ALERT_RUN_ID ?? "";
   if (!/^[\w.-]+\/[\w.-]+$/u.test(repository) || !/^\d+$/u.test(runId)) throw new Error("ALERT_REPOSITORY (owner/name) and a numeric ALERT_RUN_ID are required.");
   const run = JSON.parse(gh(["api", `repos/${repository}/actions/runs/${runId}`])) as {
-    id: number; name: string; event: string; conclusion: string | null; html_url: string; head_sha: string; head_branch: string; run_started_at: string;
+    id: number; name: string; event: string; conclusion: string | null; html_url: string; head_sha: string; head_branch: string; run_started_at: string; run_attempt?: number;
   };
+  // A re-run keeps its run's address: the attempt tells its own losses from those of the first.
+  const runUrl = (run.run_attempt ?? 1) > 1 ? `${run.html_url}/attempts/${run.run_attempt}` : run.html_url;
   const watched = ALERT_WORKFLOWS[run.name];
   if (!watched) throw new Error(`Run ${runId} belongs to « ${run.name} », which this alert does not watch.`);
   const conclusion = run.conclusion ?? "";
   const verdict = alertVerdict(run.name, run.event, conclusion);
   /**
-   * Reports and returns true when a run of main on a later revision already gave its verdict. Asked once before the
-   * work and again right before writing: the alerts of E2E RLS Matrix run in parallel, so a newer verdict may arrive
-   * while this one runs, and an older green must then not close the issue that newer red has just written to.
+   * The run of main that already gave its verdict on a later revision, or later in time for the sweep. Asked once
+   * before the work and again right before writing: the alerts of E2E RLS Matrix run in parallel, so a newer verdict may
+   * arrive while this one runs, and an older green must then not close the issue that newer red has just written to.
    */
-  const superseded = () => {
-    if (!ALERT_EVENTS.includes(run.event) || verdict === null) return false;
+  const newerVerdict = () => {
+    if (!ALERT_EVENTS.includes(run.event) || verdict === null) return null;
     // The latest runs of main that gave a verdict, newest first; a revision is compared once.
     const concluded = (JSON.parse(gh(["api", `repos/${repository}/actions/workflows/${path.basename(watched.file)}/runs?branch=${encodeURIComponent(run.head_branch)}&status=completed&per_page=30`])) as
-      { workflow_runs: (Campaign & { event: string; conclusion: string | null })[] }).workflow_runs
+      { workflow_runs: (Campaign & { event: string; conclusion: string | null; run_started_at: string })[] }).workflow_runs
       .filter((other) => ALERT_EVENTS.includes(other.event) && alertVerdict(run.name, other.event, other.conclusion ?? "") !== null);
-    const newer = supersededBy(run, concluded, (base, head) =>
+    if (watched.byTime) return concluded.find((other) => other.id !== run.id && other.run_started_at > run.run_started_at) ?? null;
+    return supersededBy(run, concluded, (base, head) =>
       gh(["api", `repos/${repository}/compare/${base}...${head}`, "--jq", ".status"]).trim() === "ahead");
-    if (!newer) return false;
-    const report = [`### Alerte ${run.name}`, "", `Run ${run.html_url} : résultat dépassé, rien n'est écrit. Le run ${newer.html_url} a déjà rendu son verdict sur une révision plus récente (\`${newer.head_sha.slice(0, 8)}\`).`, ""].join("\n");
+  };
+  const reportSuperseded = (newer: Campaign) => {
+    const report = [`### Alerte ${run.name}`, "", `Run ${run.html_url} : résultat dépassé, rien n'est écrit. Le run ${newer.html_url} a déjà rendu son verdict ${watched.byTime ? "plus tard" : "sur une révision plus récente"} (\`${newer.head_sha.slice(0, 8)}\`).`, ""].join("\n");
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`);
     console.log(report);
-    return true;
   };
-  if (superseded()) return;
   // Only a campaign of main speaks for main: a pull request's or a dispatched (maybe filtered) run is simulated.
   const simulated = process.env.ALERT_WRITE !== "true" ? "simulation, rien n'est écrit"
     : !ALERT_EVENTS.includes(run.event) ? `simulation : run « ${run.event} », seule une campagne de main (planifiée ou après un push) écrit` : null;
@@ -284,20 +308,29 @@ function main() {
       '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | "\\(.id) \\(.name)"']).split("\n").filter(Boolean)
       .map((line) => ({ id: line.slice(0, line.indexOf(" ")), name: line.slice(line.indexOf(" ") + 1) }))
     : [];
+  const read = verdict === "red" && watched.reasonPrefix ? readReasons(repository, failed.map((job) => job.id), watched.reasonPrefix) : null;
+  // What only this run knows outlives a newer verdict. Annotations that could not be read may hold some.
+  const events = watched.eventReason ? (read ?? []).filter((reason) => reason.startsWith(watched.eventReason!)) : [];
+  const outlives = events.length > 0 || read === undefined;
+  const newer = newerVerdict();
+  if (newer && (!outlives || alreadyTold(repository, run.name, runUrl))) return reportSuperseded(newer);
   // One search on the workflow's name, which every title of its alert ends with; the exact titles decide.
   const open = alertIssues(JSON.parse(gh(["issue", "list", "--repo", repository, "--state", "open", "--search", `in:title "${run.name}"`,
     "--json", "number,title,author", "--limit", "50"])), alertTitles(run.name));
-  const plan = planAlert({ workflow: run.name, event: run.event, conclusion, runUrl: run.html_url, revision: run.head_sha, date: run.run_started_at,
+  const plan = planAlert({ workflow: run.name, event: run.event, conclusion, runUrl, revision: run.head_sha, date: run.run_started_at,
     failedJobs: failed.map((job) => job.name), notPassed: verdict === "red" && watched.artifact !== null ? readNotPassed(repository, runId, watched.artifact) : [],
     journeys: watched.artifact !== null,
-    ...(verdict === "red" && watched.reasonPrefix ? { reasons: readReasons(repository, failed.map((job) => job.id), watched.reasonPrefix) } : {}),
-    openIssue: open[0] ?? null, ...(verdict === "red" && watched.tellsOnce && open.length ? { told: readTold(repository, open[0]) } : {}) });
+    ...(verdict === "red" && watched.reasonPrefix ? { reasons: (newer ? events : read) ?? null } : {}), late: newer !== null,
+    openIssue: open[0] ?? null, ...(verdict === "red" && watched.tellsOnce && open.length
+      ? { told: toldBy(JSON.parse(gh(["issue", "view", String(open[0]), "--repo", repository, "--json", "body,comments"])) as IssueText) } : {}) });
 
   const report = [`### Alerte ${run.name}`, "", `Run ${run.html_url} : ${conclusion || "sans conclusion"}. Décision : ${plan.action}${simulated ? ` (${simulated})` : ""}.`, "",
     ...("body" in plan ? ["title" in plan ? `Titre : ${plan.title}` : `Ticket : #${plan.issue}`, "", plan.body] : [])].join("\n");
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`);
   console.log(report);
-  if (simulated || plan.action === "none" || superseded()) return;
+  if (simulated || plan.action === "none") return;
+  const newest = outlives ? null : newerVerdict();
+  if (newest) return reportSuperseded(newest);
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "army-alert-body-")), "body.md");
   fs.writeFileSync(file, plan.body);
   if (plan.action === "create") {

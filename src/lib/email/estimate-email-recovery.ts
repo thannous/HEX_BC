@@ -49,6 +49,12 @@ const TERMINAL_ESTIMATE_EMAIL_STATUSES = new Set([
   "failed",
 ]);
 
+/** Logged at once, as the two notice drains do: the sweep that settles it is the only one that knows. */
+function giveUp(result: EmailOutboxDrainResult, code: string) {
+  countGivenUp(result.givenUp, code);
+  console.error("estimate.email.given_up", { code });
+}
+
 /**
  * Replays due dispatches. The DB contract (`assert_estimate_email_dispatch_actor`)
  * requires a real admin/engineer actor of the tenant, so each row is replayed
@@ -121,7 +127,7 @@ export async function drainEstimateEmailOutbox(
           // The claim itself ends a dispatch whose idempotency window has passed.
           if (claimed.status === "unknown") {
             result.failed += 1;
-            countGivenUp(result.givenUp, DELIVERY_UNKNOWN);
+            giveUp(result, DELIVERY_UNKNOWN);
           }
           continue;
         }
@@ -134,7 +140,7 @@ export async function drainEstimateEmailOutbox(
           errorMessage: `Plafond de ${maxAttempts} tentatives atteint.`,
         });
         result.dead += 1;
-        countGivenUp(result.givenUp, "ESTIMATE_EMAIL_RETRY_CAP");
+        giveUp(result, "ESTIMATE_EMAIL_RETRY_CAP");
         result.failed += 1;
       } catch (error) {
         result.errors.push(
@@ -167,7 +173,7 @@ export async function drainEstimateEmailOutbox(
       result.sent += 1;
     } catch (error) {
       const code = (error as { code?: string } | null)?.code ?? "";
-      if (GIVEN_UP_CODES.has(code)) countGivenUp(result.givenUp, code);
+      if (GIVEN_UP_CODES.has(code)) giveUp(result, code);
       if (CONFIGURATION_CODES.has(code)) result.configurationMissing = true;
       result.failed += 1;
       result.errors.push(

@@ -84,6 +84,64 @@ describe("durable workflow recovery", () => {
     vi.mocked(console.error).mockRestore();
   });
 
+  // The answer was a bare 500 when a step after the drains failed: what they had given up was known nowhere else.
+  it.each<[string, string, string]>([
+    ["recover_stale_local_takeoff_jobs", "stale-takeoff-jobs", "answers an error"],
+    ["list_due_affaire_intake_workflows", "intake-due-list", "answers an error"],
+    ...([["recover_stale_local_takeoff_jobs", "stale-takeoff-jobs"], ["recover_takeoff_payment_jobs", "takeoff-payment-queue"],
+      ["reconcile_takeoff_launch_requests", "takeoff-launch-requests"], ["list_due_affaire_intake_workflows", "intake-due-list"],
+    ] as const).map(([rpc, step]): [string, string, string] => [rpc, step, "is interrupted"]),
+  ])("still tells what the drains gave up when %s fails (%s, %s)", async (failing, step, how) => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const client = { rpc: vi.fn(async (name: string) => {
+      if (name !== failing) return { data: [], error: null };
+      if (how === "is interrupted") throw new Error("socket");
+      return { data: null, error: { code: "57014" } };
+    }) };
+    const processLaunch = vi.fn().mockResolvedValue(null);
+    const emailOutbox = { ...EMAIL_OUTBOX_RESULT, sent: 0, failed: 1, givenUp: { ESTIMATE_EMAIL_PROVIDER_REJECTED: 1 } };
+    const takeoffCompletionEmail = { claimed: 1, failed: false, configurationMissing: false, givenUp: { PROVIDER_REJECTED: 1 } };
+    const assemblyReviewEmail = { queued: 0, claimed: 1, failed: false, configurationMissing: false, givenUp: { RECIPIENT_UNAVAILABLE: 1 } };
+    expect(await recoverDurableWorkflows({ client, processLaunch, drainStorageCleanup: async () => STORAGE_CLEANUP_RESULT,
+      drainEmailOutbox: async () => emailOutbox, drainCompletionEmails: async () => takeoffCompletionEmail,
+      drainReviewEmails: async () => assemblyReviewEmail,
+    })).toMatchObject({ emailOutbox, takeoffCompletionEmail, assemblyReviewEmail, failedSteps: [step] });
+    // The rest of the sweep went on.
+    expect(client.rpc).toHaveBeenCalledTimes(4);
+    expect(processLaunch).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalledWith("durable_recovery.step_failed", expect.objectContaining({ step }));
+    error.mockRestore();
+  });
+
+  // An intake reads many documents, minutes a page: the check stops waiting at 280 s and would lose the account.
+  it("answers before the check stops waiting, and lets the intake under way go on", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    let finish!: () => void;
+    const processIntake = vi.fn(async () => undefined as never)
+      .mockImplementationOnce(() => new Promise<never>((_resolve, reject) => { finish = () => reject(new Error("late")); }));
+    const store = createRetryStore();
+    const keepAlive = vi.fn();
+    const emailOutbox = { ...EMAIL_OUTBOX_RESULT, givenUp: { ESTIMATE_EMAIL_RETRY_CAP: 1 } };
+    const due = (work_id: string) => ({ workflow_kind: "affaire_intake", work_id, trigger_kind: "process" });
+    const answer = recoverDurableWorkflows({ client: createClient([due(INTAKE_ID), due(TAKEOFF_ID)]), processIntake, keepAlive,
+      drainStorageCleanup: async () => STORAGE_CLEANUP_RESULT, drainEmailOutbox: async () => emailOutbox, ...store });
+    // Well under the 280 s after which the check gives up.
+    await vi.advanceTimersByTimeAsync(250_000);
+    const result = await Promise.race([answer, Promise.resolve(null)]);
+    vi.useRealTimers();
+    expect(result).toMatchObject({ emailOutbox, failedSteps: ["intake-analyses-over-time"], failures: [], failedCount: 0, dueCount: 2 });
+
+    // It ends after the answer: its failure is recorded, the answer given does not change, and no other intake starts.
+    expect(keepAlive).toHaveBeenCalledOnce();
+    finish();
+    await keepAlive.mock.calls[0][0];
+    expect(store.counts.get(INTAKE_ID)).toBe(1);
+    expect(processIntake).toHaveBeenCalledOnce();
+    expect(result?.failures).toEqual([]);
+    error.mockRestore();
+  });
+
   it("skips historic takeoff work and caps expensive intake work per run", async () => {
     const client = createClient([
       {

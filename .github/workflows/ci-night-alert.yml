@@ -34,14 +34,15 @@ permissions:
   contents: read
 
 concurrency:
-  # One alert at a time per Army campaign workflow and for the recovery sweep, in
-  # the order their runs of main complete: they run one at a time. E2E RLS Matrix
-  # and Quality Gate run once per push, in parallel, and a queue keeps a single
-  # pending run, so a newer pending alert would cancel an older one and could
-  # lose a red: each of their alerts gets its own group, and nightly-alert.ts checks again right before writing that no
+  # One alert at a time per Army campaign workflow, in the order its campaigns
+  # of main complete: they run one at a time. E2E RLS Matrix and Quality Gate run
+  # once per push, in parallel, and a queue keeps a single pending run, so a newer
+  # pending alert would cancel an older one and could lose a red. The recovery
+  # sweep is the only run that knows which e-mails it gave up: no alert of it may
+  # be cancelled either. Each alert of these three gets its own group, and nightly-alert.ts checks again right before writing that no
   # later revision has had its verdict. The skipped runs that pull-request
   # completions of the watched workflows start stay out of every queue.
-  group: ci-night-alert-${{ (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'push') && github.event.workflow_run.name != 'E2E RLS Matrix' && github.event.workflow_run.name != 'Quality Gate' && github.event.workflow_run.name || github.run_id }}
+  group: ci-night-alert-${{ (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'push') && github.event.workflow_run.name != 'E2E RLS Matrix' && github.event.workflow_run.name != 'Quality Gate' && github.event.workflow_run.name != 'Recover Durable Fallback' && github.event.workflow_run.name || github.run_id }}
   cancel-in-progress: false
 
 jobs:

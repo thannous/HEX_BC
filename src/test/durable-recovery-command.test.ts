@@ -161,6 +161,30 @@ describe("durable recovery workflow command (local HTTP boundary)", () => {
     });
   });
 
+  it("names each failed step beside what the drains gave up", async () => {
+    const body = { ...healthyResult(), failedSteps: ["stale-takeoff-jobs", "intake-analyses-over-time"] };
+    Object.assign(body.emailOutbox, { claimed: 1, failed: 1, skipped: false, givenUp: { ESTIMATE_EMAIL_PROVIDER_REJECTED: 1 } });
+    await withFixture((_request, response) => response.end(JSON.stringify(body)), async (origin) => {
+      const { code, output } = await runGate(origin);
+      expect(code).toBe(1);
+      expect(output.split("\n").filter((line) => line.startsWith("::error::"))).toEqual([
+        "email-given-up estimate ESTIMATE_EMAIL_PROVIDER_REJECTED",
+        "recovery-step-failed stale-takeoff-jobs",
+        "recovery-step-failed intake-analyses-over-time",
+      ].map((reason) => `::error::Recovery failed: ${reason}`));
+    });
+  });
+
+  it("accepts the answer of a deployment that names no step, and one where none failed", async () => {
+    await expectBody(healthyResult(), 0, "Recovery healthy");
+    await expectBody({ ...healthyResult(), failedSteps: [] }, 0, "Recovery healthy");
+  });
+
+  it.each([[privatePayload], ["Nom Client"], [1], "intake-due-list", null].map((failedSteps) => ({ failedSteps })))(
+    "refuses a malformed list of steps without echoing it (%#)", async (steps) => {
+      await expectBody({ ...healthyResult(), ...steps }, 1, "::error::Recovery failed: invalid-response");
+    });
+
   it.each([
     { givenUp: { [privatePayload]: 1 } }, { givenUp: { PROVIDER_REJECTED: 0 } }, { givenUp: { PROVIDER_REJECTED: "1" } },
     { givenUp: ["PROVIDER_REJECTED"] }, { givenUp: null }, { configurationMissing: "true" },
