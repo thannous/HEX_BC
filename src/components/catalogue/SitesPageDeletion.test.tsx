@@ -1,0 +1,178 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SWRConfig } from "swr";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Failure modes: the browser deletes the draft orders of a chantier itself; the question or the message says something
+ * else than what the server does; an archived chantier looks like the others, cannot be restored, or comes back by
+ * being corrected; a member who may not write a chantier is offered the buttons.
+ */
+
+type Site = { id: string; name: string; is_active: boolean };
+
+const { confirm, database, context } = vi.hoisted(() => ({
+  confirm: vi.fn(),
+  database: { sites: [] as Site[], linkedOrders: 0, updates: [] as unknown[], updatedRows: 1 },
+  context: { role: "admin" },
+}));
+vi.mock("@/components/feedback/confirm-provider", () => ({ useConfirm: () => confirm }));
+vi.mock("@/lib/auth/user-context", () => ({
+  useUserContext: () => ({ tenantId: "tenant", profile: { tenant_role: context.role } }),
+  useOptionalUserContext: () => null,
+}));
+vi.mock("@/lib/supabase/client", () => ({
+  createSupabaseBrowserClient: () => ({
+    // No delete: the browser has none to make.
+    from: (table: string) => table === "purchase_orders"
+      ? { select: () => ({ eq: async () => ({ count: database.linkedOrders, error: null }) }) }
+      : {
+        select: () => ({ eq: () => ({ order: async () => ({ data: database.sites, error: null }) }) }),
+        update: (values: unknown) => ({ eq: () => ({ select: async () => {
+          database.updates.push(values);
+          return { data: Array.from({ length: database.updatedRows }, () => ({ id: "x" })), error: null };
+        } }) }),
+      },
+  }),
+}));
+
+import SitesPage from "@/app/dashboard/sites/page";
+
+const ACTIVE: Site = { id: "a1", name: "Résidence des Tilleuls", is_active: true };
+const ARCHIVED: Site = { id: "a2", name: "École des Lilas", is_active: false };
+
+/** The server: it answers `mode`, and the directory read afterwards shows it. */
+function serve(mode: "deleted" | "archived" | "restored" | "refused") {
+  const sent: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) !== "/api/delivery-sites" || init?.method !== "POST") throw new Error(`Appel inattendu : ${String(input)}`);
+    const body = JSON.parse(String(init.body)) as { id: string };
+    sent.push(body);
+    if (mode === "refused") {
+      return { ok: false, status: 404, json: async () => ({ ok: false, error: { message: "Chantier introuvable." } }) };
+    }
+    database.sites = mode === "deleted"
+      ? database.sites.filter((site) => site.id !== body.id)
+      : database.sites.map((site) => site.id === body.id ? { ...site, is_active: mode === "restored" } : site);
+    return { ok: true, status: 200, json: async () => ({ ok: true, data: { id: body.id, mode } }) };
+  }));
+  return sent;
+}
+
+async function openPage() {
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <SitesPage />
+    </SWRConfig>,
+  );
+  await screen.findAllByText(ACTIVE.name);
+  return userEvent.setup();
+}
+
+const press = async (user: ReturnType<typeof userEvent.setup>, name: string) =>
+  user.click((await screen.findAllByRole("button", { name }))[0]!);
+
+describe("chantier deletion", () => {
+  beforeEach(() => {
+    confirm.mockReset().mockResolvedValue(true);
+    Object.assign(database, { sites: [ACTIVE, ARCHIVED], linkedOrders: 0, updates: [], updatedRows: 1 });
+    context.role = "admin";
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("asks to archive a chantier with orders, says they are kept, and moves it to the archived ones", async () => {
+    database.linkedOrders = 3;
+    const sent = serve("archived");
+    const user = await openPage();
+    await press(user, `Supprimer ${ACTIVE.name}`);
+
+    expect(await screen.findByText(`Chantier « ${ACTIVE.name} » archivé. Ses bons de commande sont conservés.`)).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledWith({
+      title: `Archiver le chantier « ${ACTIVE.name} » ?`,
+      description: "3 bons de commande y sont liés : ils sont conservés, brouillons compris. Le chantier ne sera plus proposé dans les nouveaux bons. Vous pourrez le restaurer.",
+      confirmLabel: "Archiver",
+    });
+    expect(sent).toEqual([{ action: "delete", id: ACTIVE.id }]);
+    await waitFor(() => expect(screen.queryByRole("button", { name: `Supprimer ${ACTIVE.name}` })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Archivés 2" })).toBeInTheDocument();
+  });
+
+  it("says it deleted an unused chantier, and says why it archived one it found used", async () => {
+    serve("deleted");
+    let user = await openPage();
+    await press(user, `Supprimer ${ACTIVE.name}`);
+    expect(await screen.findByText(`Chantier « ${ACTIVE.name} » supprimé.`)).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+      title: `Supprimer le chantier « ${ACTIVE.name} » ?`,
+      description: "Aucun bon de commande trouvé pour ce chantier. Il sera supprimé définitivement, ou archivé s’il est encore utilisé.",
+    }));
+
+    cleanup();
+    database.sites = [ACTIVE];
+    serve("archived");
+    user = await openPage();
+    await press(user, `Supprimer ${ACTIVE.name}`);
+    expect(await screen.findByText(
+      `Chantier « ${ACTIVE.name} » archivé, et non supprimé : un bon de commande l’utilise encore.`,
+    )).toBeInTheDocument();
+  });
+
+  it("shows the server's refusal, and sends nothing when the question is declined", async () => {
+    const sent = serve("refused");
+    const user = await openPage();
+    await press(user, `Supprimer ${ACTIVE.name}`);
+    expect(await screen.findByText("Chantier introuvable.")).toBeInTheDocument();
+    expect(screen.queryByText(/ (supprimé|archivé)\./)).not.toBeInTheDocument();
+
+    confirm.mockResolvedValue(false);
+    await press(user, `Supprimer ${ACTIVE.name}`);
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
+    await confirm.mock.results[1]!.value;
+    expect(sent).toHaveLength(1);
+  });
+
+  it("keeps archived chantiers apart, marked, and restores one", async () => {
+    const sent = serve("restored");
+    const user = await openPage();
+    expect(screen.queryByText(ARCHIVED.name)).not.toBeInTheDocument();
+
+    await press(user, "Archivés 1");
+    const [title] = await screen.findAllByRole("heading", { name: ARCHIVED.name });
+    expect(within(title!.closest("li")!).getByText("Archivé")).toBeInTheDocument();
+    expect(screen.queryByText(ACTIVE.name)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `Supprimer ${ARCHIVED.name}` })).not.toBeInTheDocument();
+
+    await press(user, `Restaurer ${ARCHIVED.name}`);
+    expect(await screen.findByText(`Chantier « ${ARCHIVED.name} » restauré.`)).toBeInTheDocument();
+    expect(sent).toEqual([{ action: "restore", id: ARCHIVED.id }]);
+    // None left archived: the directory comes back, with the restored one.
+    expect((await screen.findAllByRole("button", { name: `Supprimer ${ARCHIVED.name}` })).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /^Archivés/ })).not.toBeInTheDocument();
+  });
+
+  it("corrects an archived chantier without restoring it, and does not call a write that reached nothing a success", async () => {
+    const user = await openPage();
+    await press(user, "Archivés 1");
+    await press(user, `Modifier ${ARCHIVED.name}`);
+    await user.type(await screen.findByLabelText("Ville"), "Grenoble");
+    database.updatedRows = 0;
+    await user.click(screen.getByRole("button", { name: "Mettre à jour" }));
+
+    expect(await screen.findByText("Rien n’a été enregistré : ce chantier n’existe plus ou vous ne pouvez pas le modifier.")).toBeInTheDocument();
+    expect(database.updates).toEqual([expect.objectContaining({ city: "Grenoble" })]);
+    expect(database.updates[0]).not.toHaveProperty("is_active");
+  });
+
+  it.each(["engineer", "director", "viewer"])("offers no write to a member who is %s", async (role) => {
+    context.role = role;
+    const user = await openPage();
+    await press(user, "Archivés 1");
+    await screen.findAllByText(ARCHIVED.name);
+
+    expect(screen.queryByRole("button", { name: /^(Ajouter|Modifier|Supprimer|Restaurer)/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Actualiser les chantiers" })).toBeEnabled();
+  });
+});

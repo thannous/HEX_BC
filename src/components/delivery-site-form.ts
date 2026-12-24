@@ -19,7 +19,7 @@ export const EMPTY_DELIVERY_SITE_FORM: DeliverySiteFormState = {
   contact_phone: "",
 };
 
-/** The columns written: trimmed, null when left empty. */
+/** The columns written: trimmed, null when left empty. Not is_active: correcting an archived site must not restore it. */
 export function deliverySiteFormPayload(form: DeliverySiteFormState) {
   return {
     name: form.name.trim(),
@@ -29,6 +29,5 @@ export function deliverySiteFormPayload(form: DeliverySiteFormState) {
     postal_code: form.postal_code.trim() || null,
     contact_name: form.contact_name.trim() || null,
     contact_phone: form.contact_phone.trim() || null,
-    is_active: true,
   };
 }

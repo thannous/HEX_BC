@@ -55,6 +55,8 @@ export type FakeSupabaseOptions = {
    * message (a foreign key, 23503).
    */
   refuseInsert?: (table: string, values: unknown) => string | { code: string; message: string } | false;
+  /** Deletes the database refuses, as a foreign key would: the SQLSTATE and message it raises. Nothing is deleted. */
+  refuseDelete?: (table: string, rows: FakeRow[], tables: FakeTables) => { code: string; message: string } | false;
   /**
    * The download stream delivers its bytes but its cancellation never settles, as the runtime's response
    * body does once it has been read to its end.
@@ -282,6 +284,8 @@ export function createFakeSupabase(options: FakeSupabaseOptions) {
         return { data: returning ? updated.map((row) => project(row, columns)) : null, error: null };
       }
       if (operation === "delete") {
+        const refusal = options.refuseDelete?.(table, matching, tables);
+        if (refusal) return { data: null, error: { ...refusal, details: null, hint: null } };
         tables[table] = tables[table].filter((row) => !matching.includes(row));
         const cascade: Array<[string, string]> =
           table === "material_requests" ? [["material_request_lines", "request_id"], ["material_request_files", "request_id"]] : [];

@@ -2,10 +2,12 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
-import { MapPinIcon, PencilIcon, PlusIcon, RotateCwIcon, SearchIcon, TrashIcon } from "lucide-react";
+import { MapPinIcon, PencilIcon, PlusIcon, RotateCcwIcon, RotateCwIcon, SearchIcon, TrashIcon } from "lucide-react";
 
 import { EMPTY_DELIVERY_SITE_FORM, deliverySiteFormPayload, type DeliverySiteFormState } from "@/components/delivery-site-form";
+import { fetchApi } from "@/components/catalogue/api";
 import { ReferentielFormField } from "@/components/catalogue/ReferentielFormField";
+import { QuickFilterChips } from "@/components/data-table/QuickFilterChips";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { EmptyState, EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
@@ -33,6 +35,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUserContext } from "@/lib/auth/user-context";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
+import { siteDeletionOutcome, siteDeletionPrompt, type SiteDeletionMode } from "./site-deletion";
+
 type DeliverySite = {
   id: string;
   created_at: string;
@@ -56,17 +60,29 @@ const TABLE_COLUMNS = 6;
 
 const NO_ACTIVE_COMPANY_MESSAGE = "Aucune entreprise active : les chantiers ne peuvent pas être chargés.";
 
+function writeSite<Mode extends string>(action: "delete" | "restore", id: string) {
+  return fetchApi<{ id: string; mode: Mode }>("/api/delivery-sites", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, id }),
+  });
+}
+
 export default function SitesPage() {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const confirm = useConfirm();
   // The directory of the active company. Row policies show a member of several companies the sites of all of them (#620).
-  const { tenantId } = useUserContext();
+  const { tenantId, profile } = useUserContext();
+  // Row policies let only an admin write a site: another member reads the directory.
+  const canWrite = Boolean(tenantId) && profile?.tenant_role === "admin";
 
   const [formState, setFormState] = useState<DeliverySiteFormState>(EMPTY_DELIVERY_SITE_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [pageNotice, setPageNotice] = useState<string | null>(null);
+  const [archivedAsked, setArchivedAsked] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const nameFieldRef = useRef<HTMLInputElement | null>(null);
 
@@ -97,6 +113,11 @@ export default function SitesPage() {
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
   });
+
+  const archivedCount = sites.filter((site) => !site.is_active).length;
+  // Restoring the last archived site leads back to the active ones.
+  const showArchived = archivedAsked && archivedCount > 0;
+  const listedSites = useMemo(() => sites.filter((site) => site.is_active !== showArchived), [sites, showArchived]);
 
   const closeForm = useCallback(() => {
     setIsFormOpen(false);
@@ -144,17 +165,22 @@ export default function SitesPage() {
 
     const payload = deliverySiteFormPayload(formState);
 
-    const { error } = editingId
+    const { data: written, error } = editingId
       ? await supabase
           .from("delivery_sites")
           .update(payload)
           .eq("id", editingId)
-      : await supabase.from("delivery_sites").insert(payload);
+          .select("id")
+      : await supabase.from("delivery_sites").insert(payload).select("id");
 
     setIsSubmitting(false);
 
     if (error) {
       setFormError(error.message);
+      return;
+    }
+    if (!written?.length) {
+      setFormError("Rien n’a été enregistré : ce chantier n’existe plus ou vous ne pouvez pas le modifier.");
       return;
     }
 
@@ -164,75 +190,65 @@ export default function SitesPage() {
 
   async function onDelete(site: DeliverySite) {
     setPageError(null);
+    setPageNotice(null);
     const { count, error: countError } = await supabase
       .from("purchase_orders")
       .select("id", { count: "exact", head: true })
       .eq("delivery_site_id", site.id);
 
     if (countError) {
-      setPageError(countError.message);
+      setPageError("Impossible de vérifier les bons de commande du chantier. Réessayez.");
       return;
     }
 
     const linkedOrdersCount = count ?? 0;
-    const isPlural = linkedOrdersCount > 1;
-    const confirmed = await confirm({
-      title: `Supprimer le chantier « ${site.name} » ?`,
-      description:
-        linkedOrdersCount > 0
-          ? `Attention : ${linkedOrdersCount} bon${isPlural ? "s" : ""} de commande lié${isPlural ? "s" : ""} ser${isPlural ? "ont" : "a"} également supprimé${isPlural ? "s" : ""}. Cette suppression est définitive.`
-          : "Ce chantier n’est lié à aucun bon de commande. Cette suppression est définitive.",
-      confirmLabel: linkedOrdersCount > 0 ? "Supprimer le chantier et ses bons" : "Supprimer",
-      tone: "danger",
-    });
-    if (!confirmed) return;
+    if (!(await confirm(siteDeletionPrompt(site.name, linkedOrdersCount)))) return;
 
-    if (linkedOrdersCount > 0) {
-      const { error: linkedOrdersError } = await supabase
-        .from("purchase_orders")
-        .delete()
-        .eq("delivery_site_id", site.id);
-
-      if (linkedOrdersError) {
-        setPageError(linkedOrdersError.message);
-        return;
-      }
+    try {
+      const { mode } = await writeSite<SiteDeletionMode>("delete", site.id);
+      setPageNotice(siteDeletionOutcome(site.name, mode, linkedOrdersCount > 0 ? "archive" : "delete"));
+      await mutate();
+    } catch (error) {
+      setPageError(error instanceof Error ? error.message : "Suppression impossible.");
     }
+  }
 
-    const { error } = await supabase
-      .from("delivery_sites")
-      .delete()
-      .eq("id", site.id);
-
-    if (error) {
-      setPageError(error.message);
-      return;
+  async function onRestore(site: DeliverySite) {
+    setPageError(null);
+    setPageNotice(null);
+    try {
+      await writeSite("restore", site.id);
+      setPageNotice(`Chantier « ${site.name} » restauré.`);
+      await mutate();
+    } catch (error) {
+      setPageError(error instanceof Error ? error.message : "Restauration impossible.");
     }
-
-    await mutate();
   }
 
   // Without an active company nothing is read and nothing could be saved: say so instead of an empty directory.
   const noActiveCompany = !tenantId;
-  const emptyTitle = sites.length === 0 ? "Aucun chantier" : "Aucun résultat";
-  const emptyDescription = sites.length === 0 ? undefined : "Modifiez vos filtres pour voir plus de résultats.";
-  const emptyIcon = sites.length === 0 ? <MapPinIcon /> : <SearchIcon />;
+  const emptyTitle = listedSites.length === 0 ? "Aucun chantier" : "Aucun résultat";
+  const emptyDescription = listedSites.length > 0
+    ? "Modifiez vos filtres pour voir plus de résultats."
+    : canWrite ? undefined : "Un administrateur peut en ajouter.";
+  const emptyIcon = listedSites.length === 0 ? <MapPinIcon /> : <SearchIcon />;
 
   const header = (
     <PageHeader
       title="Chantiers"
       actions={
         <>
-          <Button
-            variant="accent"
-            size="lg"
-            className="min-h-11 flex-1 sm:flex-none"
-            leftIcon={<PlusIcon aria-hidden="true" />}
-            onClick={openCreateForm}
-            disabled={noActiveCompany}
-          >
-            Ajouter un chantier
-          </Button>
+          {canWrite ? (
+            <Button
+              variant="accent"
+              size="lg"
+              className="min-h-11 flex-1 sm:flex-none"
+              leftIcon={<PlusIcon aria-hidden="true" />}
+              onClick={openCreateForm}
+            >
+              Ajouter un chantier
+            </Button>
+          ) : null}
           <IconButton
             variant="outline"
             size="icon-lg"
@@ -261,6 +277,11 @@ export default function SitesPage() {
       {pageError ? (
         <Alert variant="danger" className="mb-6">
           {pageError}
+        </Alert>
+      ) : null}
+      {pageNotice ? (
+        <Alert variant="success" className="mb-6">
+          {pageNotice}
         </Alert>
       ) : null}
 
@@ -370,7 +391,7 @@ export default function SitesPage() {
       </Dialog>
 
       <TableFilterBar
-        data={sites}
+        data={listedSites}
         onDataChange={setDisplayedSites}
         search={{
           placeholder: "Rechercher par nom, code projet ou ville…",
@@ -383,6 +404,12 @@ export default function SitesPage() {
 
       <Card className="overflow-hidden">
         <h2 className="sr-only" id="section-liste-des-chantiers">Liste des chantiers</h2>
+        {archivedCount > 0 ? (
+          <QuickFilterChips
+            chips={[{ id: "archived", label: "Archivés", count: archivedCount, active: showArchived }]}
+            onToggle={(_id, active) => setArchivedAsked(!active)}
+          />
+        ) : null}
         {loadError ? (
           <div className="p-4">
             <Alert variant="danger">{loadError.message}</Alert>
@@ -406,6 +433,7 @@ export default function SitesPage() {
                   <div className="flex min-w-0 items-start justify-between gap-4">
                     <div className="min-w-0">
                       <h3 className="break-words font-semibold text-foreground">{site.name}</h3>
+                      {site.is_active ? null : <Badge size="sm" className="mt-1">Archivé</Badge>}
                       {site.city ? <p className="mt-1 text-sm text-muted-foreground">{site.city}</p> : null}
                     </div>
                     {site.project_code ? (
@@ -432,24 +460,37 @@ export default function SitesPage() {
                     ) : null}
                   </div>
 
-                  <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle pt-4">
-                    <Button
-                      variant="outline"
-                      size="md"
-                      aria-label={`Modifier ${site.name}`}
-                      onClick={() => openEditForm(site)}
-                    >
-                      Modifier
-                    </Button>
-                    <Button
-                      variant="danger"
-                      size="md"
-                      aria-label={`Supprimer ${site.name}`}
-                      onClick={() => void onDelete(site)}
-                    >
-                      Supprimer
-                    </Button>
-                  </div>
+                  {canWrite ? (
+                    <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle pt-4">
+                      <Button
+                        variant="outline"
+                        size="md"
+                        aria-label={`Modifier ${site.name}`}
+                        onClick={() => openEditForm(site)}
+                      >
+                        Modifier
+                      </Button>
+                      {site.is_active ? (
+                        <Button
+                          variant="danger"
+                          size="md"
+                          aria-label={`Supprimer ${site.name}`}
+                          onClick={() => void onDelete(site)}
+                        >
+                          Supprimer
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="md"
+                          aria-label={`Restaurer ${site.name}`}
+                          onClick={() => void onRestore(site)}
+                        >
+                          Restaurer
+                        </Button>
+                      )}
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -492,7 +533,10 @@ export default function SitesPage() {
               ) : (
                 displayedSites.map((site) => (
                   <tr key={site.id}>
-                    <td className="font-semibold text-foreground">{site.name}</td>
+                    <td className="font-semibold text-foreground">
+                      {site.name}
+                      {site.is_active ? null : <Badge size="sm" className="ml-2">Archivé</Badge>}
+                    </td>
                     <td>
                       {site.project_code ? (
                         <Badge variant="accent">{site.project_code}</Badge>
@@ -512,26 +556,40 @@ export default function SitesPage() {
                       )}
                     </td>
                     <td className="text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          aria-label={`Modifier ${site.name}`}
-                          leftIcon={<PencilIcon aria-hidden="true" />}
-                          onClick={() => openEditForm(site)}
-                        >
-                          Modifier
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          aria-label={`Supprimer ${site.name}`}
-                          leftIcon={<TrashIcon aria-hidden="true" />}
-                          onClick={() => void onDelete(site)}
-                        >
-                          Supprimer
-                        </Button>
-                      </div>
+                      {canWrite ? (
+                        <div className="flex items-center justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Modifier ${site.name}`}
+                            leftIcon={<PencilIcon aria-hidden="true" />}
+                            onClick={() => openEditForm(site)}
+                          >
+                            Modifier
+                          </Button>
+                          {site.is_active ? (
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              aria-label={`Supprimer ${site.name}`}
+                              leftIcon={<TrashIcon aria-hidden="true" />}
+                              onClick={() => void onDelete(site)}
+                            >
+                              Supprimer
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Restaurer ${site.name}`}
+                              leftIcon={<RotateCcwIcon aria-hidden="true" />}
+                              onClick={() => void onRestore(site)}
+                            >
+                              Restaurer
+                            </Button>
+                          )}
+                        </div>
+                      ) : null}
                     </td>
                   </tr>
                 ))
