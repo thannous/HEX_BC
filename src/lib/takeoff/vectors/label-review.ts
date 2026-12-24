@@ -4,6 +4,7 @@ import type { SegmentIndex } from "@/lib/takeoff/vectors/geometry";
 import { inlineLabelStrokes, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, type LegendReviewReason } from "@/lib/takeoff/vectors/legend";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import { ON_LINE_PT } from "@/lib/takeoff/vectors/pipe-edges";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 /** A detached tint can claim a label's position when the label actually touches its ink. */
@@ -34,7 +35,8 @@ export function pointsAtHeldInlineStroke(block: LabelBlock, index: SegmentIndex,
     const held = heldGroups.get(group);
     if (held) {
       if (heldNetworkFits(entry, network) && (held === "non_project" || distance <= DIRECT_TINT_LABEL_DISTANCE_PT)) {
-        nearestHeld = Math.min(nearestHeld, distance);
+        // On the route of the pipe its layer sets aside, the label is that of the new one.
+        nearestHeld = Math.min(nearestHeld, model.groups[group].layer === null ? distance : distance + ON_LINE_PT);
       }
       continue;
     }

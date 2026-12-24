@@ -344,19 +344,21 @@ export function saysNotToLay(label: string) {
   const words = normalizeToken(label);
   return saysStatus(words) || NOT_TO_LAY_BESIDE.test(words);
 }
-/** Words that can only speak of a pipe, besides the codes, the full names (FULL_NAMES), the materials and what carries the fluid. */
-const PIPE_WORDS = new Set(["RES", "PLB", "PLO", "CVC", "CVP", "VRD", "PIPE", "PIPES", "TUBE", "TUBES", "TUYAU", "TUYAUX", "CONDUITE", "CONDUITES", "COLONNE", "COLONNES", "CHUTE", "CHUTES",
-  "DESCENTE", "DESCENTES", "GRAVITAIRE", "PRESSION", "PRINCIPAL", "PRINCIPALE", "SOUFFLAGE", "EXTRACTION", "ALIM", "ALLER", "RETOUR", "BOUCLAGE", "EAU", "EAUX", "FROIDE", "CHAUDE", "POTABLE",
-  "ADOUCIE", "USEE", "USEES", "PLUVIALE", "PLUVIALES", "GLACEE", "ENTERRE", "ENTERREE", "ENCASTRE", "ENCASTREE", "APPARENT", "APPARENTE"]);
-const ofPipe = (word: string) => NETWORK_TOKENS[word] !== undefined || AIR_NETWORK_TOKENS[word] !== undefined || MATERIAL_WORD.test(word) || NAME_CARRIERS.has(word) || PIPE_WORDS.has(word);
+/** Words that can only speak of a pipe, in the singular, besides the codes, the full names (FULL_NAMES), the materials and what carries the fluid. */
+const PIPE_WORDS = new Set(["RES", "PLB", "PLO", "CVC", "CVP", "VRD", "PIPE", "TUBE", "TUYAU", "TUYAUX", "CONDUITE", "COLONNE", "CHUTE", "DESCENTE", "GRAVITAIRE", "PRESSION", "PRINCIPAL", "PRINCIPALE", "PRINCIPAUX",
+  "SOUFFLAGE", "EXTRACTION", "ALIM", "ALLER", "RETOUR", "BOUCLAGE", "EAU", "EAUX", "FROIDE", "CHAUDE", "POTABLE", "ADOUCIE", "USEE", "PLUVIALE", "GLACEE", "ENTERRE", "ENTERREE", "ENCASTRE", "ENCASTREE",
+  "APPARENT", "APPARENTE"]);
+const ofPipe = (word: string) => NETWORK_TOKENS[word] !== undefined || AIR_NETWORK_TOKENS[word] !== undefined || MATERIAL_WORD.test(word) || NAME_CARRIERS.has(word) || PIPE_WORDS.has(word) || PIPE_WORDS.has(word.replace(/S$/, ""));
+/** « Alimentation EF du réseau existant »: the network that supplies the pipe is no name of it. */
+const SUPPLIED_BY = /\b(ALIM(?:ENTATIONS?)?\b.*) RES(?:EAUX?)?\b/;
 /** « Sanitaire » names the fluid only after its name: « les sanitaires » are a room. */
 const SANITARY = /\b(EFS?|ECS|FROIDE|CHAUDE|PLOMBERIE) SANITAIRE\b/g;
 /**
  * What a legend row, or the name of a layer, says of its network (pipe-status.ts pipeStatus). Where the pipe runs, said last,
- * says nothing against it (« EU existant sous dallage »); a level is a place (« R+1 existant »).
+ * says nothing against it (« EU existant sous dallage »); a level is a place (« R+1 existant »), and so is what supplies it.
  */
 export const statusOfText = (text: string) =>
-  pipeStatus(nameWords(text.replace(/\bR ?[+-] ?\d+\b/gi, " niveau ")).join(" ").replace(NAME_PLACE, "").replace(SANITARY, "$1").replace(FULL_NAMES, "EAU"), ofPipe);
+  pipeStatus(nameWords(text.replace(/\bR ?[+-] ?\d+\b/gi, " niveau ")).join(" ").replace(NAME_PLACE, "").replace(SANITARY, "$1").replace(FULL_NAMES, "EAU").replace(SUPPLIED_BY, "$1 SOURCE"), ofPipe);
 
 /** A layer's own name, in words: its last segment, past the drawing it is referenced from. */
 export const ownLayer = (name: string) => normalizeToken(name.split(/[|]|\$\d+\$/).at(-1) ?? name).replace(/[_\-./]+/g, " ").replace(/\s+/g, " ").trim();

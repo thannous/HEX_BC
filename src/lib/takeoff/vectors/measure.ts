@@ -410,7 +410,7 @@ export function measureNetworks(input: {
   const bundled = held.size ? cutBackgroundRuns(ended, joined, held) : ended;
   const attached = attachLabels(bundled, leaders, readLabels, width, model.groupOf);
   // A size printed without its network, along a pipe whose network is read (bare-sizes.ts).
-  const bareSizes = attachBareSizes({ model, allStrokes, runs: bundled, labels: input.labels, leaders, sized: attached.labels, denominator: input.denominator });
+  const bareSizes = attachBareSizes({ model, allStrokes, classes, runs: bundled, labels: input.labels, leaders, sized: attached.labels, denominator: input.denominator });
   for (const { id, entry } of bareSizes.attached) attached.labels[id].push(entry);
   attached.count += bareSizes.blocks.size;
   const pieces = splitAtLabelChanges(bundled, attached.labels, attached.crossings);

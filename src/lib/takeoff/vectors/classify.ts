@@ -188,6 +188,8 @@ export function isMeasuredNetwork(entry: GroupClass): entry is GroupClass & { cl
 
 /** What the legend or the layer says nobody has to lay. */
 export const isMarked = (entry: Pick<GroupClass, "legendReview">) => entry.legendReview === "non_project";
+/** A mark that names its network: the lines of this network alone wait for a person. Under any other, the whole sheet does. */
+export const marksNetwork = (entry: Pick<GroupClass, "legendReview" | "legendReviewNetworks">) => isMarked(entry) && (entry.legendReviewNetworks?.length ?? 0) > 0;
 
 /** True when the class counts as « classé » in the detection badge. */
 export function isClassified(entry: GroupClass) {
@@ -272,9 +274,8 @@ export function applyDecisions(model: PageModel, classes: readonly GroupClass[],
 /**
  * Groups the review must still decide (TI-662 L3d): visible (neither hidden nor near-white), without legend candidates
  * (the labels decide them per run), of at least DECISIONS_MIN_SHARE of the page's visible stroke length, with no class
- * or a Decisions class under its accepted margin. A mark is asked (review-questions.ts), but the page does not wait for
- * it: only the lines of its network do (worker-server.ts). Counted on the whole page, before the page record keeps its
- * longest groups.
+ * or a Decisions class under its accepted margin. The page does not wait for a mark that names its network: only the lines
+ * of this network do (worker-server.ts). Counted on the whole page, before the page record keeps its longest groups.
  */
 export function groupsToReview(model: PageModel, classes: readonly GroupClass[]) {
   return undecidedGroups(model, classes).length;
@@ -285,7 +286,7 @@ export function undecidedGroups(model: PageModel, classes: readonly GroupClass[]
   if (model.visibleLength_pt <= 0) return [];
   return model.groups.flatMap((group, index) => {
     const entry = classes[index];
-    if (group.hidden || group.nearWhite || isMarked(entry) || (entry.candidates.length > 0 && !entry.sharedLabelStyle)) return [];
+    if (group.hidden || group.nearWhite || marksNetwork(entry) || (entry.candidates.length > 0 && !entry.sharedLabelStyle)) return [];
     if (group.visibleLength_pt / model.visibleLength_pt < DECISIONS_MIN_SHARE) return [];
     return entry.class === null || !accepted(entry) ? [index] : [];
   });

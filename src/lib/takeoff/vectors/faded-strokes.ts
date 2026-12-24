@@ -1,3 +1,4 @@
+import { isAirNetwork } from "@/lib/takeoff/trade-keys";
 import { isMarked, isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isGrey, isMidGrey } from "@/lib/takeoff/vectors/colors";
 import { distanceToSegment, segmentLength, SegmentIndex, type Point } from "@/lib/takeoff/vectors/geometry";
@@ -45,7 +46,7 @@ function marksOf(model: PageModel, ids: readonly number[]): number[] {
  * The mid-grey styles of the layers drawn in colour: in its own layer, a sheet greys the networks of another lot, or those
  * that are there already, behind the ones it draws. Never pipe, as its near-white strokes. A grey network with coloured
  * symbols or labels is no such layer: where another layer of the sheet proves that grey, its length is held, to be checked
- * by a person, never dropped (an office may draw a new network in that grey).
+ * by a person, never dropped (an office may draw a new network in that grey). A pen whose network a member says is counted.
  */
 export function fadedStyles(model: PageModel, classes: readonly GroupClass[]): { faded: Set<number>; held: Set<number> } {
   const { groups } = model.extraction, faded = new Set<number>(), held = new Set<number>();
@@ -65,13 +66,18 @@ export function fadedStyles(model: PageModel, classes: readonly GroupClass[]): {
     return [group, { colour, lines: colour && drawn - lengthOf(marksOf(model, coloured)) >= Math.max(least, 1) }];
   }));
   const of = (style: number) => drawnIn.get(model.groupOf[style])!;
-  // The proof is a network's layer, to lay or not: the grey of the furniture, the dimensions or the electricity says nothing of the pipes.
-  const ofNetwork = (style: number) => { const entry = classes[model.groupOf[style]]; return isMeasuredNetwork(entry) || isMarked(entry); };
+  // The proof is the layer of a network of pipes, to lay or not: the grey of the walls, the dimensions, the ducts or the electricity
+  // says nothing of the pipes, nor does that of a layer « démolition » or « existant » that names none.
+  const ofNetwork = (style: number) => {
+    const entry = classes[model.groupOf[style]], named = isMeasuredNetwork(entry) ? [entry.class] : isMarked(entry) ? entry.legendReviewNetworks ?? [] : [];
+    return named.some((network) => !isAirNetwork(network));
+  };
   const proven = new Set([...faded].filter((style) => of(style).lines && ofNetwork(style)).map((style) => groups[style].color));
   for (const style of faded) {
     if (of(style).lines) continue;
     faded.delete(style);
-    if (of(style).colour && proven.has(groups[style].color)) held.add(style);
+    // What a member says of a pen goes for its grey too: they pointed at it.
+    if (of(style).colour && proven.has(groups[style].color) && classes[model.groupOf[style]].source !== "user") held.add(style);
   }
   return { faded, held };
 }

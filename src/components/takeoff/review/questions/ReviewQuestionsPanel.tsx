@@ -189,6 +189,8 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
   // Where the plan names the network of strokes it does not say to lay, the member only says whether they count.
   const count = entry && entry.kind !== "answered" ? entry.named : undefined;
   const choices = entry && entry.kind !== "answered" && !count ? entry.choices : [];
+  // A question that only asks whether the strokes count is as tall as the others.
+  const full = can && (choices.length > 0 || (count !== undefined && entry?.kind === "question"));
   const offered: readonly string[] = entry?.kind === "answered" ? [entry.answer] : count ? [count] : choices;
   const elsewhere = sending?.answer != null && sending.answer !== "autre" && sending.answer !== count && !choices.some((code) => code === sending.answer);
   const entries = questionEntries(view), tabbed = (tab: QuestionEntry["kind"]) => entries.filter(({ kind }) => kind === tab);
@@ -261,9 +263,9 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
   return (
     // The height of a full question is kept from one to the next, so that neither the plan nor the list jumps. An answer given
     // is shorter: no hole is left in it.
-    <div data-review-questions="" className={cn("flex min-h-0 flex-auto flex-col @max-xl:overflow-y-auto @xl:grid", picks ? null : "@xl:grid-cols-[minmax(0,1fr)_18rem]", entry && view.can_answer && "@3xl:min-h-45", can && choices.length > 0 && "@xl:min-h-81")}>
+    <div data-review-questions="" className={cn("flex min-h-0 flex-auto flex-col @max-xl:overflow-y-auto @xl:grid", picks ? null : "@xl:grid-cols-[minmax(0,1fr)_18rem]", entry && view.can_answer && "@3xl:min-h-45", full && "@xl:min-h-81")}>
       <p role="status" className="sr-only">{kept ? `${capital(answerWord(kept.answer))}, enregistré pour ${sheets(kept.targets.length)}.` : answered > 0 ? "Réponse annulée." : ""}</p>
-      <section aria-labelledby={named} className={cn("flex min-w-0 shrink-0 flex-col p-4 @xl:relative @xl:min-h-0 @xl:overflow-y-auto", can && choices.length > 0 && "@max-xl:min-h-81", picks && "@max-xl:shrink")}
+      <section aria-labelledby={named} className={cn("flex min-w-0 shrink-0 flex-col p-4 @xl:relative @xl:min-h-0 @xl:overflow-y-auto", full && "@max-xl:min-h-81", picks && "@max-xl:shrink")}
         onKeyDown={picks ? (event) => {
           if (event.key !== "Escape" || event.defaultPrevented) return;
           event.preventDefault();
@@ -296,7 +298,7 @@ export function ReviewQuestionsPanel({ view, unread, open, entry, nameOf, pageId
                   <span className="min-w-24 text-center text-sm tabular-nums" aria-live="polite">{here ? `Page ${numberOf(here)} · ${at + 1} sur ${pages.length}` : "Autre feuille"}</span>
                   <Button variant="ghost" size="icon-lg" className="size-11" aria-label="Feuille suivante" disabled={!turnTo} onClick={() => step(1)}><ChevronRight /></Button>
                   {can && entry.kind !== "answered" ? <Button variant="outline" size="lg" aria-pressed={here !== null && spared.has(here)}
-                    className="ml-auto h-11 px-3 text-sm aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
+                    className="ml-auto h-11 px-2 text-sm aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
                     disabled={busy || !here || (!spared.has(here) && out.length === pages.length - 1)} onClick={() => here && spare(here)}>
                     {here && spared.has(here) ? "Feuille exclue" : "Exclure cette feuille"}</Button> : null}
                 </div>

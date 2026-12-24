@@ -244,6 +244,34 @@ describe("previewUserCorrespondence", () => {
     expect(result.segments.some(([, y0, , y1]) => y0 === y1 && Math.abs(y0 - 300 / 841.89) < 1e-3)).toBe(false);
   });
 
+  it("never takes from a pen's length what its answer moves to the grey of the background", () => {
+    // Nothing proves the grey of the EF layer, until the member names the pen that draws its own pipe over a grey line.
+    const across = (layer: string, color: string, y: number, x1 = 667): Drawn => ({ layer, color, lines: [[100, y, x1, y]] });
+    const drains: Drawn = { color: BLUE, layer: "EF", lines: [210, 270, 330, 390, 450].flatMap((x): Line[] =>
+      [[x, 500, x + 12, 500], [x + 12, 500, x + 12, 512], [x + 12, 512, x, 512], [x, 512, x, 500]]) };
+    for (const [x1, metres] of [[383.46, 5], [950.4, 15]]) {
+      const extraction = sheet([across("EF", "#a0a0a0", 300), drains, across("LOT 7", RED, 650, x1), across("LOT 7", "#a0a0a0", 700, 157)]);
+      const result = previewUserCorrespondence(extraction, { kept: new Map(), network: "EF", target: { point: { x: 300, y: 650 }, tolerancePt: 4 } });
+      if (result.kind !== "preview") throw new Error(result.message);
+      expect(correspondenceMetres(result.added_pt, 50)).toBeCloseTo(metres, 1);
+      expect(correspondenceMetres(result.network_pt, 50)).toBeCloseTo(metres + 4.23, 1);
+      expect(correspondenceMetres(result.background_pt, 50)).toBeCloseTo(10, 1);
+    }
+  });
+
+  it("counts the grey pipe the member points at, whatever proves that grey to be the background", () => {
+    const across = (layer: string, color: string, y: number): Drawn => ({ layer, color, lines: [[100, y, 667, y]] });
+    for (const layer of ["LOT 7", "EF"]) {
+      const symbols: Drawn = { color: BLUE, layer, lines: [210, 270, 330].flatMap((x): Line[] => [[x, 500, x + 12, 500], [x + 12, 500, x + 12, 512], [x + 12, 512, x, 512], [x, 512, x, 500]]) };
+      const extraction = sheet([across("EU", "#ff8000", 100), across("EU", "#a0a0a0", 140), across(layer, "#a0a0a0", 300), symbols]);
+      const result = previewUserCorrespondence(extraction, { kept: new Map(), network: "EF", target: { point: { x: 300, y: 300 }, tolerancePt: 4 } });
+      if (result.kind !== "preview") throw new Error(result.message);
+      expect(result.background_pt).toBe(0);
+      expect(result.runs_pt.filter(([, y0, , y1]) => y0 === 300 && y1 === 300)).toHaveLength(1);
+      expect(correspondenceMetres(result.added_pt, 50)).toBeGreaterThan(9.9);
+    }
+  });
+
   it("picks the coloured pen over the wall it runs along", () => {
     const extraction = page([...SHEET, { color: BLUE, points: [150, 102, 400, 102] }]);
     expect(penAtPoint(extraction, { x: 300, y: 101 }, 4)?.id).toBe(BLUE_ID);

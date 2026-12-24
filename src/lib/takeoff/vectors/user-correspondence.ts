@@ -158,9 +158,10 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
   // A colour the legend gives to several networks: the answer is for its strokes no label names (classify.ts `rest`).
   if (!said || (said.class ?? said.rest) !== input.network || said.source !== "user") return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.shared };
 
-  const { counted: runs, background } = networkRuns(after, input.network);
+  const { counted: runs, background } = networkRuns(after, input.network), former = networkRuns(before, input.network);
   const network_pt = totalLength(runs);
-  const added_pt = network_pt - totalLength(networkRuns(before, input.network).counted);
+  // The answer may prove a grey to be the background's: what it takes from the network's other pens is no part of this one's length.
+  const added_pt = network_pt - totalLength(former.counted) + Math.max(0, totalLength(background) - totalLength(former.background));
   if (!(added_pt > 0.005)) return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.nothingAdded };
 
   const was = input.stored?.get(group.id) ?? before.groups.find((entry) => entry.id === group.id)?.class ?? null;

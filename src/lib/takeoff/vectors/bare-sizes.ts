@@ -1,7 +1,8 @@
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isAirDuct } from "@/lib/takeoff/vectors/air-ducts";
+import { isMarked, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isPen } from "@/lib/takeoff/vectors/colors";
-import { distanceToSegment, orientation, orientationGap, SegmentIndex, textFrame, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { distanceToSegment, orientation, orientationGap, segmentLength, SegmentIndex, textFrame, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { holeSizes, isByBranch, isContradicted } from "@/lib/takeoff/vectors/hole-sizes";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { traceLeaderTips, type LeaderIndex } from "@/lib/takeoff/vectors/label-leaders";
@@ -11,9 +12,10 @@ import { networksJoin } from "@/lib/takeoff/vectors/legend";
 import { BAND_MAX_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import { pathsOfSegments, readStrokes, type PageModel, type PageStrokes } from "@/lib/takeoff/vectors/page-model";
 import { specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
+import { ON_LINE_PT } from "@/lib/takeoff/vectors/pipe-edges";
 import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 import type { Attachment } from "@/lib/takeoff/vectors/run-labels";
-import type { Run } from "@/lib/takeoff/vectors/run-bundling";
+import { bundle, type RawSegment, type Run } from "@/lib/takeoff/vectors/run-bundling";
 import { isDuctSizeAlone, type PipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // A size printed without its network (« Ø200 », « DN 25 », « Ø200 PVC SN8 3 % ») along a pipe whose network is read is that
@@ -25,6 +27,7 @@ import { isDuctSizeAlone, type PipeLabel } from "@/lib/takeoff/vectors/vocabular
 //   beside a red pipe is the green duct's;
 // - written in another ink, it goes to the pipe its leader ends on, or to the nearest one along it, clearly nearer than any
 //   other pipe or coloured line, with no wall nor dimension line between them;
+// - that pipe is one to measure: the size printed on one its layer or the legend sets aside is not its neighbour's;
 // - it is a size such a pipe is made in, and no other than its drawn width where the page draws its pipes at their width.
 // - it is not the size of a hole the pipe goes through, nor one the complete labels of the pipe rule out, nor that of a branch
 //   printed at its foot (hole-sizes.ts).
@@ -64,23 +67,35 @@ function plausible(network: NetworkCode, { dn, notation, material }: Pick<PipeLa
   return DRAINED.has(network) || network === "COND" || notation === "DN" || material !== null || dn < DUCT_FROM;
 }
 
+/** The pipes nobody has to lay (classify.ts isMarked), by their strokes: they keep their sizes from the ones beside them. */
+function pipesAside(model: PageModel, classes: readonly GroupClass[], at: (id: number) => Segment): Run[] {
+  const strokes: RawSegment[] = [];
+  if (classes.some(isMarked)) model.segmentGroup.forEach((group, id) => {
+    if (isMarked(classes[group]) && !model.segmentNearWhite[id] && segmentLength(at(id)) > 1e-6) strokes.push({ segment: at(id), network: null, candidates: [], style: model.segmentStyle[id] });
+  });
+  return bundle(strokes);
+}
+
 export type BareSizes = { attached: Array<{ id: number; entry: Attachment }>; blocks: ReadonlySet<LabelBlock> };
 
 /**
  * The sizes printed without a network, each on the run of the pipe it is written along (see the header). `sized`: the labels
  * already attached to each run, which speak first; a size that repeats one of them is that label printed again.
  */
-export function attachBareSizes({ model, allStrokes, runs, labels, leaders, sized, denominator }: {
-  model: PageModel; allStrokes: PageStrokes; runs: readonly Run[]; labels: readonly LabelBlock[]; leaders: LeaderIndex;
+export function attachBareSizes({ model, classes, allStrokes, runs: measured, labels, leaders, sized, denominator }: {
+  model: PageModel; classes: readonly GroupClass[]; allStrokes: PageStrokes; runs: readonly Run[]; labels: readonly LabelBlock[]; leaders: LeaderIndex;
   sized: ReadonlyArray<readonly Attachment[]>; denominator: number | null;
 }): BareSizes {
   const taken = new Set(sized.flat().map(({ block }) => block));
   const bare = labels.filter((block) => block.label.network === null && !block.unlistedTarget && !block.superposed && !taken.has(block) && isPipeSizeAlone(block.text));
   const found: BareSizes = { attached: [], blocks: new Set() };
-  if (!bare.length || !runs.some((run) => run.network !== null)) return found;
+  if (!bare.length || !measured.some((run) => run.network !== null)) return found;
+  const at = readStrokes(model), runs = [...measured, ...pipesAside(model, classes, at)], isAside = (id: number) => id >= measured.length;
+  // A new pipe may follow the route of the one it replaces: their size is the new one's.
+  const behind = (id: number) => (isAside(id) ? ON_LINE_PT : 0);
   const { groups, width } = model.extraction, colorOf = (style: number) => groups[style].color;
   const segments = runs.map(runSegment), axes = new SegmentIndex(segments, width);
-  const page = allStrokes(), at = readStrokes(model);
+  const page = allStrokes();
   const pens = new Set(runs.flatMap((run) => run.styles));
   const strokes = strokesBeside(model, page), inks = provenPens(model, labels.filter((block) => block.label.network !== null || bare.includes(block)), strokes);
 
@@ -93,7 +108,7 @@ export function attachBareSizes({ model, allStrokes, runs, labels, leaders, size
 
   /** The run a leader's tip ends on. */
   const landing = (tip: Point, accepts: (id: number) => boolean) => axes.near(tip, TIP_PT + BAND_MAX_PT / 2)
-    .map((id) => ({ id, distance: distanceToSegment(tip, segments[id]) - runs[id].width / 2 }))
+    .map((id) => ({ id, distance: distanceToSegment(tip, segments[id]) - runs[id].width / 2 + behind(id) }))
     .filter(({ id, distance }) => distance <= TIP_PT && accepts(id)).sort((left, right) => left.distance - right.distance)[0]?.id ?? null;
   /** The run the arrowhead of a leader ends on, when its line stops short of it: the first one straight ahead, across it. */
   const pastArrow = (tip: Point, leg: Segment, reach: number, accepts: (id: number) => boolean) => {
@@ -140,7 +155,7 @@ export function attachBareSizes({ model, allStrokes, runs, labels, leaders, size
     const inInk = (id: number) => own === null || drawnIn(id, own);
     const inline = axes.near(block.centre, REACH * block.height).flatMap((id) => {
       const place = beside(block, segments[id], own === null ? REACH_PLAIN : REACH);
-      return place && inInk(id) ? [{ id, ...place }] : [];
+      return place && inInk(id) ? [{ id, ...place, distance: place.distance + behind(id) / block.height }] : [];
     }).sort((left, right) => left.distance - right.distance || Math.abs(left.place) - Math.abs(right.place));
     const [nearest] = inline;
     if (own !== null) {
@@ -168,7 +183,7 @@ export function attachBareSizes({ model, allStrokes, runs, labels, leaders, size
     for (const { id, distance, across } of inline.slice(1)) {
       if (inTube(block, nearest.across, across) && networksJoin(runs[id].network, axis.network)) continue;
       const sameAxis = Math.abs(runs[id].u.x * axis.u.x + runs[id].u.y * axis.u.y) > 0.99 && Math.abs(distance - nearest.distance) * block.height <= TIP_PT
-        && networksJoin(runs[id].network, axis.network);
+        && (isAside(id) || networksJoin(runs[id].network, axis.network));
       if (!sameAxis && distance < nearest.distance + MARGIN) return null;
     }
     const around = strokes(block);
@@ -186,14 +201,14 @@ export function attachBareSizes({ model, allStrokes, runs, labels, leaders, size
 
   const laid = bare.flatMap((block) => {
     const pipe = pipeOf(block);
-    if (!pipe) return [];
+    if (!pipe || isAside(pipe.id)) return [];
     const run = runs[pipe.id], { label } = block;
     if (isAirDuct(run.network, run.candidates) || isAirNetwork(run.network)) return [];
     if (run.network === null ? isDuctSizeAlone(block) || run.candidates.length === 0 : !plausible(run.network, label)) return [];
     // The size is the pipe's: each line drawn of it, edge or axis, takes it.
     const across = beside(block, segments[pipe.id], REACH)?.across;
     const lines = across === undefined ? [] : axes.near(block.centre, (REACH + 1) * block.height).filter((id) => {
-      const place = id !== pipe.id && networksJoin(runs[id].network, run.network) ? beside(block, segments[id], REACH + 1) : null;
+      const place = id !== pipe.id && !isAside(id) && networksJoin(runs[id].network, run.network) ? beside(block, segments[id], REACH + 1) : null;
       return place && inTube(block, across, place.across);
     });
     return [pipe.id, ...lines].map((id) => ({ block, id, at: pipe.at }));

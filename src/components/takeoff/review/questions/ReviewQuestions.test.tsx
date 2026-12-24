@@ -589,6 +589,18 @@ describe("« Réseaux à nommer » : what is set aside, read only, nothing left"
     await waitFor(() => expect(sent).toEqual([{ answer: "EU", seen: null, targets: on("oc:L1", 1) }]));
   });
 
+  it("keeps the height of one question to the next, whether it asks for a network or only if it counts", async () => {
+    const unclear = { id: `${sheetId(1)}|oc:L1`, pen: pen("#a05000", null, "EU BATIMENT EXISTANT"), targets: on("oc:L1", 1), named: "EU", choices: ["EU", "EUV", "EF"], shared: false, evidence: [] };
+    state = reviewQuestionsSchema.parse({ ...LIST, questions: [unclear, ...LIST.questions] });
+    show();
+    const heights = () => [document.querySelector("[data-review-questions]")!, screen.getByRole("heading", { level: 3 }).closest("section")!].map(({ className }) => className.split(" ").filter((name) => name.includes("min-h-")));
+    await asked("Ce réseau est-il à compter \\? Marron calque EU BATIMENT EXISTANT");
+    const counted = heights();
+    fireEvent.click(button("Ne pas compter"));
+    await asked("Magenta tireté");
+    expect(counted).toEqual(heights());
+  });
+
   it("asks whether a layer whose words are unclear counts, and quotes it", async () => {
     const unclear = { id: `${sheetId(1)}|oc:L1`, pen: pen("#a05000", null, "EU BATIMENT EXISTANT"), targets: on("oc:L1", 1), named: "EU", choices: ["EU", "EUV", "EF"], shared: false,
       evidence: [{ text: "Le nom du calque ne dit pas clairement si ce réseau est à poser", pages: [sheetId(1)] }] };

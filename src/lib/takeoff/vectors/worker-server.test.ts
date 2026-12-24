@@ -545,6 +545,22 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     expect(await read("EU")).toEqual({ marked: undefined, dismissed: undefined, left: 0, lines: [["EU", 21], ["EF", 11]] });
   });
 
+  it.each(["EXISTANT", "A DEMOLIR", "RESEAUX EXISTANTS", "PLAN|EXISTANT"])("holds back the whole sheet for the layer %s, which names no network", async (existing) => {
+    const y = [300, 500], drawn: VectorPageExtraction = { ...page(1, 0, { scale: true }), layers: ["EF", existing].map((name, at) => ({ id: `L${at}`, name, visible: true })),
+      groups: ["#0000ff", "#a05000"].map((color, at) => ({ layer: `L${at}`, color, width: 0.5, dash: null })),
+      points: Float32Array.from(y.flatMap((at) => [100, at, 700, at])), paths: y.map((_, group) => ({ group, start: 2 * group, count: 2, closed: false })),
+      texts: [...cartouche(), text("EF cuivre DN 40", 300, 296)] };
+    const { source, extract } = job([[drawn]]);
+    for (const answer of [undefined, "autre"] as const) {
+      const outcomes = await readTakeoffVectorPages(source, { extract, ...(answer && { correspondences: new Map([["plan-fixture-1", new Map([[1, new Map([["oc:L1", answer]])]])]]) }) });
+      // The scale is proven here: only the layer holds the line back, then the member's word on it, which nobody checked.
+      Object.assign(outcomes[0].record!.scale, { status: "verified" });
+      const { items: [line], choices } = buildTakeoffVectorPersistence(outcomes, [], { arrivalPolicy: true });
+      expect(line).toMatchObject({ designation: "EF cuivre DN 40", metadata: { quantity_source: { exploitable: false }, arrival_evidence: false } });
+      expect(choices).toEqual([]);
+    }
+  });
+
   // A colour the legend gives to two networks: 500 pt labelled ECS, 200 pt no label names, on a sheet at one scale or beyond
   // the only frame that has one. A member's word on these strokes moves no length towards the estimate: the ECS line was held
   // back before the answer, and still is.

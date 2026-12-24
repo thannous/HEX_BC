@@ -16,7 +16,7 @@ const CONNECTS = words(String.raw`(?:RACCORD\w*|(?:RE)?PIQU\w+|BRANCH\w*|CONNE[C
 /** What a pipe leads to, up to the words read last. */
 const LEADS_TO = /(?<![A-Z0-9])(?:SUR|VERS) ((?:\w+ )*)$/;
 /** Numbers, sizes and link words: « lot 2 », « DN 100 ». */
-const SAYS_NOTHING = /^(?:(?:DN|D)?\d+|DN|LOT|DU|LA|LE|ET)$/;
+const SAYS_NOTHING = /^(?:(?:DN|D)?\d+|DN|LOT|LA|LE|ET)$/;
 
 /** Whether a text holds a word of status, or of work to do, whatever it speaks of. */
 export const saysStatus = (text: string) => SAYS_STATUS.test(text);

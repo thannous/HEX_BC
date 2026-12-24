@@ -16,7 +16,7 @@ import { takeoffScopeFreeLevels } from "@/lib/takeoff/page-triage";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
 import { sha256Hex } from "@/lib/takeoff/sha256";
-import { isClassified, isMarked } from "@/lib/takeoff/vectors/classify";
+import { isClassified, isMarked, marksNetwork } from "@/lib/takeoff/vectors/classify";
 import { createVectorDocumentReader, extractVectorPage, VectorExtractionError, type VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { GROUP_DECISIONS_PROMPT_VERSION, GROUP_DECISIONS_VERSION } from "@/lib/takeoff/vectors/group-decisions";
 import {
@@ -217,7 +217,7 @@ export type VectorPageOutcome = {
  * shared colour's unnamed strokes were hesitating between. From the groups as measured, whatever else the page is asked.
  */
 function memberWord({ groups, networks }: VectorPageReading): Pick<VectorPageOutcome, "dismissed" | "settled"> {
-  const dismissed = groups.filter((group) => group.source === "user" && group.class === "autre" && !isMarked(group)).length;
+  const dismissed = groups.filter((group) => group.source === "user" && group.class === "autre" && !marksNetwork(group)).length;
   return { ...(dismissed > 0 && { dismissed }), ...(networks?.settledNetworks && { settled: networks.settledNetworks }) };
 }
 function markedNetworks({ groups }: VectorPageReading): Pick<VectorPageOutcome, "marked"> {

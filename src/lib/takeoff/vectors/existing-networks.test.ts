@@ -46,7 +46,7 @@ describe("a network drawn in the grey of the background", () => {
   });
 
   it("proves nothing where the layer in colour is no network: its grey is any drawing's", () => {
-    for (const layer of ["ELEC", "COTES", "MOBILIER"]) {
+    for (const layer of ["ELEC", "COTES", "MOBILIER", "EXISTANT", "DEMOLITION", "A CONSERVER", "HORS LOT", "RESEAUX EXISTANTS", "VMC"]) {
       const other = proof.map((drawn) => ({ ...drawn, layer }));
       expect(measured(read([...other, grey, symbols("EF", 500)], sizes)).filter(([network]) => network === "EF")).toEqual([["EF", 40, 10], ["EF", 20, 5], DRAINS]);
     }
@@ -88,6 +88,35 @@ describe("a network drawn in the grey of the background", () => {
     });
   });
 
+  describe("under a new pipe drawn in pieces", () => {
+    const over = (lines: Line[]): Drawn[] => [...proof, { ...grey, lines: [[100, 300, 667, 300]] }, symbols("EF", 500), { color: "#0060c0", layer: "EF NEUF", lines }];
+    const metres = (reading: VectorPageReading) => Object.fromEntries((["new", "background"] as const).map((part) =>
+      [part, reading.networks!.runs.filter(({ network, segment, reviewExtent }) => network === "EF" && segment.y0 === 300 && segment.y1 === 300 && (reviewExtent === "background") === (part === "background"))
+        .reduce((sum, { length_pt }) => sum + length_pt, 0)]));
+    /** Dashes drawn one by one, the last one at the end of the grey line. */
+    const dashes = (count: number, dash: number, blank: number): Line[] => Array.from({ length: count }, (_, at): Line => [667 - dash - at * (dash + blank), 300, 667 - at * (dash + blank), 300]).reverse();
+
+    it.each([[36, 18], [18, 13], [24, 14], [39, 14], [42, 14], [12, 18]])("counts dashes of %d pt %d pt apart as one pipe, its blanks with it", (dash, blank) => {
+      for (const count of [3, 7]) {
+        const drawn = dashes(count, dash, blank), long = 667 - drawn[0][0];
+        expect(metres(read(over(drawn), [written("EF DN 40", 560, 296)]))).toEqual({ new: expect.closeTo(long, 0), background: expect.closeTo(567 - long, 0) });
+      }
+    });
+
+    it("counts the short sections replaced in colour, and no valve", () => {
+      for (const at of [[150, 250, 370, 450, 570], [150, 250, 350, 450, 550]]) {
+        expect(metres(read(over(at.map((x): Line => [x, 300, x + 38, 300]))))).toEqual({ new: expect.closeTo(5 * 38, 0), background: expect.closeTo(567 - 5 * 38, 0) });
+        expect(metres(read(over(at.map((x): Line => [x, 300, x + 20, 300]))))).toEqual({ new: 0, background: expect.closeTo(567, 0) });
+      }
+    });
+  });
+
+  it("counts it once the member names the pen that draws it, and it alone", () => {
+    const drawings = [...proof, { ...grey, layer: "LOT 7", lines: lines(300) }, symbols("LOT 7", 500), { ...grey, lines: lines(400) }, symbols("EF", 600)];
+    const { id } = groupOf(read(drawings), "LOT 7");
+    expect(measured(read(drawings, sizes, { correspondences: new Map([[id, "EF"]]), correspondenceSource: "user" })).filter(([, dn, , extent]) => dn !== null || extent)).toEqual([["EF", 40, 10], ["EF", 20, 10, "background"]]);
+  });
+
   it("holds back no new pipe whose line is broken by its letters, for the grey axes of the symbols on it", () => {
     const dashes = Array.from({ length: 6 }, (_, at) => 100 + 33 * at), axes = (x: number): Line[] => [[x - 2, 300, x + 2, 300], [x, 298, x, 302]];
     const letters = dashes.slice(1).map((x) => ({ ...written("EF", x - 16, 303), width: 15, height: 6 }));
@@ -120,7 +149,8 @@ describe("a layer that says its network is not to lay", () => {
   };
 
   it.each([["EU HORS PROJET", "EU"], ["2-ZZ-RES-EU EXISTANT", "EU"], ["ZZ_EU_EXISTANT", "EU"], ["EAU FROIDE EXISTANTE", "EF"], ["PLB_EU_EXISTANT", "EU"], ["EU A DEPOSER", "EU"], ["EU CONSERVE", "EU"], ["XREF$0$EU HORS LOT 2", "EU"],
-    ["EAU CHAUDE SANITAIRE EXISTANTE", "ECS"], ["EU PVC DN100 EXISTANT", "EU"], ["EU ENTERRE EXISTANT", "EU"], ["EU EXISTANT SOUS DALLAGE", "EU"]])(
+    ["EAU CHAUDE SANITAIRE EXISTANTE", "ECS"], ["EU PVC DN100 EXISTANT", "EU"], ["EU ENTERRE EXISTANT", "EU"], ["EU EXISTANT SOUS DALLAGE", "EU"],
+    ["EU ENTERREES EXISTANTES", "EU"], ["EU GRAVITAIRES EXISTANTES", "EU"], ["RESEAU ALIMENTATION EF EXISTANT", "EF"], ["ALIMENTATIONS EF EXISTANTES", "EF"]])(
     "sets %s aside, with its reason and the network it names", (layer, network) => {
       expect(measured(read([pipe("EF", 200), pipe(layer, 400, "#a05000")]))).toEqual([["EF", null, 10]]);
       const { questions, aside } = plan(layer);
@@ -132,7 +162,7 @@ describe("a layer that says its network is not to lay", () => {
   it.each(["EU BATIMENT EXISTANT", "DEV EU EXISTANT", "EU ZZ EXISTANT", "EU EXISTANT BATIMENT B", "EF DEPOSE-REPOSE", "EF DEPOSE & REPOSE", "EF DEPOSE PUIS REPOSE", "EF DEPOSE POUR REPOSE", "EU EXTENSION EXISTANT",
     "EF REPRISE EXISTANT", "EU NIVEAU EXISTANT", "EU R+1 EXISTANT", "EU SOUS DALLAGE EXISTANT", "EU DEVIATION EXISTANT", "DEVIATION EU EXISTANT", "EU PROLONGEMENT EXISTANT", "PROLONGEMENT EU EXISTANT",
     "EU REFECTION EXISTANT", "REFECTION EU EXISTANT", "EU EXISTANT A REFAIRE", "EU SANITAIRES EXISTANTS", "SANITAIRES EXISTANTS EU", "EF ALIMENTATION SANITAIRES EXISTANTS", "EF VANNES EXISTANTES",
-    "EU BRANCHEMENT EXISTANT", "BRANCHEMENT EU EXISTANT", "EF LIAISON EXISTANTE", "EU EXISTANT VERS REGARD", "EU EXISTANT SUR RUE", "EU RACCORDEMENT A CONSERVER"])("asks about %s, which may be to lay", (layer) => {
+    "ALIMENTATION EF DU RESEAU EXISTANT", "EF ALIMENTATION RESEAU EXISTANT", "EU BRANCHEMENT EXISTANT", "BRANCHEMENT EU EXISTANT", "EF LIAISON EXISTANTE", "EU EXISTANT VERS REGARD", "EU EXISTANT SUR RUE", "EU RACCORDEMENT A CONSERVER"])("asks about %s, which may be to lay", (layer) => {
     expect(measured(read([pipe("EF", 200), pipe(layer, 400, "#a05000")]))).toEqual([["EF", null, 10]]);
     const { questions, aside } = plan(layer);
     expect(aside).toEqual([]);
@@ -153,6 +183,35 @@ describe("a layer that says its network is not to lay", () => {
     expect(measured(read([pipe("EU", 200), pipe("EU EXISTANT", 195, "#a05000"), led(195)], [written("EU DN 100", 300, 158)]))).toEqual([["EU", null, 10]]);
   });
 
+  describe("under the new pipe that replaces it, on its route", () => {
+    const route: Line[] = [[100, 200, 667, 200], [400, 200, 400, 483.5]];
+    const replaced = (layer: string, aside = 0): Drawn => ({ color: "#a05000", layer, lines: route.map(([x0, y0, x1, y1]): Line => [x0 - aside, y0 - aside, x1 - aside, y1 - aside]) }), laid: Drawn = { color: "#0060c0", layer: "EF", lines: route };
+    const leaders: Drawn = { color: "#000000", layer: "ANNO", lines: [[200, 160, 220, 200], [440, 340, 400, 350]] };
+    const named = [written("EF cuivre DN 40", 200, 158), written("EF cuivre DN 20", 440, 338)], along = [written("EF cuivre DN 40", 200, 198), written("EF cuivre DN 20", 402, 350)];
+    const sizes = (drawings: readonly Drawn[], texts: readonly VectorText[]) => measured(read(drawings, texts)).filter(([, dn]) => dn !== null);
+
+    it.each(["EF A DEPOSER", "EF EXISTANT", "PLAN|EF EXISTANT"])("leaves the new one its sizes, whichever is drawn first (%s)", (layer) => {
+      for (const drawn of [[replaced(layer), laid], [laid, replaced(layer)], [replaced(layer, 0.3), laid]]) {
+        expect(sizes([...drawn, leaders], named)).toEqual([["EF", 40, 10], ["EF", 20, 5]]);
+        expect(sizes(drawn, along.slice(0, 1))).toContainEqual(["EF", 40, 15]);
+      }
+    });
+
+    it("leaves it the size whose leader ends where it goes on from the old one", () => {
+      expect(sizes([{ color: "#a05000", layer: "EF EXISTANT", lines: [[100, 200, 400, 200]] }, { ...laid, lines: [[400, 200, 667, 200]] }, { ...leaders, lines: [[380, 160, 400, 200]] }], [written("EF cuivre DN 40", 380, 158)])).toEqual([["EF", 40, 5]]);
+      // Where the two only cross, nothing says which one it names.
+      expect(sizes([{ color: "#a05000", layer: "EF EXISTANT", lines: [[400, 100, 400, 400]] }, { ...laid, lines: lines(200) }, { ...leaders, lines: [[380, 160, 400, 200]] }], [written("EF cuivre DN 40", 380, 158)])).toEqual([]);
+    });
+  });
+
+  it.each(["EU EXISTANT", "EF EXISTANT", "EF A DEPOSER"])("keeps from the pipe beside it the size its own leader names, printed without its network (%s)", (layer) => {
+    for (const [text, apart] of [["PVC Ø100", 3], ["PVC Ø100", 5], ["DN 100", 6], ["DN 100", 7]] as const) {
+      expect(measured(read([pipe(layer, 200 - apart, "#a05000"), pipe("EF", 200), led(200 - apart)], [written(text, 300, 158)]))).toEqual([["EF", null, 10]]);
+    }
+    // A size whose leader ends on the new pipe, or on both, is the new one's.
+    for (const apart of [0, 5]) expect(measured(read([pipe(layer, 200 - apart, "#a05000"), pipe("EF", 200), led(200)], [written("DN 100", 300, 158)]))).toEqual([["EF", 100, 10]]);
+  });
+
   it.each(["EXISTANT", "A DEMOLIR", "DEMOLITION", "PLAN|EXISTANT", "EU EXISTANT", "EU BATIMENT EXISTANT"])("takes no size from the pipe of another network whose leader ends near %s", (layer) => {
     const label = [written("EF DN 40", 300, 158)], crossing: Drawn = { color: "#a05000", layer, lines: [[320, 100, 320, 400]] };
     expect(measured(read([pipe("EF", 200), crossing, led(199.7)], label))).toEqual([["EF", 40, 10]]);
@@ -171,7 +230,7 @@ describe("a layer that says its network is not to lay", () => {
     expect(reading.counts.to_review).toBe(0);
     // A layer whose words are not clear is asked too, and holds back its network alone; one that names no network holds back all of it.
     expect(read([pipe("EF", 200), pipe("EU BATIMENT EXISTANT", 400, "#a05000")]).counts.to_review).toBe(0);
-    expect(read([pipe("EF", 200), pipe("RESEAUX BATIMENT EXISTANT", 400, "#a05000")]).counts.to_review).toBe(1);
+    for (const layer of ["RESEAUX BATIMENT EXISTANT", "EXISTANT", "A DEMOLIR", "RESEAUX EXISTANTS", "PLAN|EXISTANT"]) expect(read([pipe("EF", 200), pipe(layer, 400, "#a05000")]).counts.to_review).toBe(1);
   });
 });
 
