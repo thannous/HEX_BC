@@ -72,7 +72,8 @@ export function assertSourceReferenceQueryEmpty(request: Request) {
 export function createSourceReferenceDeadline(request: Pick<Request, "signal">, milliseconds: number) {
   const controller = new AbortController();
   const deadline = performance.now() + milliseconds;
-  const timer = setTimeout(() => controller.abort(), milliseconds);
+  // Named, so that a database that does not answer is reported; without a reason it would read as a person who left.
+  const timer = setTimeout(() => controller.abort(new DOMException("The review ran out of time", "TimeoutError")), milliseconds);
   const signal = AbortSignal.any([request.signal, controller.signal]);
   const check = () => {
     if (signal.aborted || performance.now() >= deadline) throw sourceReferenceError("SOURCE_REVIEW_TEMPORARILY_UNAVAILABLE");

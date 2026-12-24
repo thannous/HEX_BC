@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { onRequestError } from "@/instrumentation";
 import { installProcessErrorHooks, reportErrorAndWait } from "@/lib/observability/error-reporter";
+import { redactText } from "@/lib/observability/redaction";
 
 async function withCollector(
   handler: (request: IncomingMessage, response: ServerResponse) => void,
@@ -106,12 +107,31 @@ describe("error reporting network boundary", () => {
     ["the stack of a script in the page", Object.assign(new Error("x"), {
       stack: "Error: x\n    at f (https://app.test/portal/TOKEN:1:234)\n    at g (/src/app/portal/[token]/page.tsx:3:1)\n    at h (/src/components/portal/Quote.tsx:9:2)" })],
     ["a stack of Firefox", Object.assign(new Error("x"), { stack: "f@https://app.test/dashboard/catalogue?q=Jean%20Martin:1:2" })],
+    // Legal in an address, and left as they are by encodeURIComponent.
+    ["a search with a parenthesis", new Error("Cannot read /dashboard/catalogue?q=Martin%20(Jean)")],
+    ["a search with an apostrophe", new Error("Cannot read '/dashboard/catalogue?q=d'Jean'")],
+    ["a signed link to « Plan (1).pdf »", new Error("Cannot read https://db.test/storage/v1/object/sign/devis/a/Plan%20(1).pdf?token=eyJhbGciOi.TOKEN.sig&q=Jean")],
+    ["a signed link to « l'offre.pdf »", new Error("Cannot read (https://db.test/storage/v1/object/sign/devis/a/l'offre.pdf?token=TOKEN)")],
   ])("never sends the address of the page, found in %s", async (_name, error) => {
     vi.stubEnv("ERROR_REPORTING_DSN", "");
     await reportErrorAndWait({ error, source: "app.global-error", context: { from: "https://app.test/portal/TOKEN?q=Jean" } });
     const event = JSON.stringify(vi.mocked(console.error).mock.calls);
     expect(event).not.toMatch(/TOKEN|Jean/);
     if (_name.includes("script")) expect(event).toContain("Quote.tsx:9:2");
+  });
+
+  it("keeps the position of a frame whose script's address has a query", async () => {
+    vi.stubEnv("ERROR_REPORTING_DSN", "");
+    const stack = "Error: x\n    at s (https://app.test/_next/static/page-7adf.js?dpl=dpl_test:1:247)\n    at webpack-internal:///./src/lib/a.ts?abcd:12:3";
+    await reportErrorAndWait({ error: Object.assign(new Error("x"), { stack }), source: "app.global-error" });
+    expect(vi.mocked(console.error).mock.calls[0][1]).toMatchObject({
+      stack: "Error: x\n    at s (https://app.test/_next/static/page-7adf.js:1:247)\n    at webpack-internal:///./src/lib/a.ts:12:3" });
+  });
+
+  it("masks a session token and the database's service key wherever a text quotes them", () => {
+    const [token, key] = [["eyJhbGciOi", "eyJzdWIiOi", "c2ln_-"].join("."), ["sb", "secret", "Ab3-7K2F_x"].join("_")];
+    expect(redactText(`cookie=${token}; apikey ${key}, /files/${token}/a.pdf`))
+      .toBe("cookie=[clé masquée]; apikey [clé masquée], /files/[clé masquée]/a.pdf");
   });
 
   it("names the page Next failed to render, never its address", async () => {

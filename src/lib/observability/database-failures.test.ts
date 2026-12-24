@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => [], set: () => undefined }) }));
 
+import { createSourceReferenceDeadline } from "@/lib/estimates/source-reference-http";
 import { answerRefusal } from "@/lib/http/action-refusal";
 import { mapSupabaseError, toErrorResponse } from "@/lib/http/api-response";
 import { getAccessiblePurchaseOrderOrNull } from "@/lib/purchase-orders/access";
@@ -173,12 +174,23 @@ describe("a failure of the database", () => {
     expect(signal.aborted).toBe(true);
     await settled();
     expect(reports()).toEqual([]);
-
-    await read(AbortSignal.timeout(1));
+    // Nor a review that ended before its time, and stops what it was still reading.
+    const review = createSourceReferenceDeadline(new Request("http://app.test"), 60_000);
+    const left = read(review.signal);
+    review.dispose();
+    await left;
     await settled();
+    expect(reports()).toEqual([]);
+
+    for (const deadline of [AbortSignal.timeout(1), createSourceReferenceDeadline(new Request("http://app.test"), 1).signal]) {
+      vi.stubGlobal(Symbol.for("mergeone.repeated-reports") as never, undefined);
+      log.mockClear();
+      await read(deadline);
+      await settled();
+      expect(reports().map((report) => report.context)).toEqual([{ call: "GET estimate_projects", cause: "TimeoutError" }]);
+    }
     silent.closeAllConnections();
     silent.close();
-    expect(reports().map((report) => report.context)).toEqual([{ call: "GET estimate_projects", cause: "TimeoutError" }]);
   });
 
   it("is a missing grant for a member, not a request that is signed out", async () => {

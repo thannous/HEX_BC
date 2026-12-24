@@ -1,3 +1,6 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { forbidden, internalError, toErrorResponse } from "@/lib/http/api-response";
@@ -58,20 +61,31 @@ it("names the cause of an error, and keeps its full detail in the server's log, 
   expect(JSON.stringify(log.mock.calls)).not.toContain("secret");
 });
 
-it("tells apart two failures that share a message: by their cause, their route's kind or their caller", async () => {
-  const failed = (code: string) => { const error = new TypeError("fetch failed", { cause: { code } }); error.stack = "TypeError: fetch failed"; return error; };
-  toErrorResponse(failed("ENOTFOUND"));
-  toErrorResponse(failed("UND_ERR_SOCKET"));
-  toMembershipsErrorResponse(failed("ENOTFOUND"));
-  toErrorResponse(failed("ENOTFOUND"));
-  expect(reports()).toHaveLength(3);
+it("tells apart two failures that share a message by where they were thrown", () => {
+  const thrownBy = (read: () => never) => { try { read(); } catch (error) { toErrorResponse(error); } };
+  const quote = () => { throw new Error("Unexpected answer"); };
+  const order = () => { throw new Error("Unexpected answer"); };
+  for (const read of [quote, order, quote]) thrownBy(read);
+  expect(reports()).toHaveLength(2);
+});
 
-  // The first frame is the library's for both.
-  const thrownBy = (caller: string) => { const error = new Error("handleError"); error.stack = `Error: handleError
-    at handleError (/app/node_modules/@supabase/storage-js/dist/index.mjs:1:1)
-    at ${caller} (/app/src/${caller}.ts:10:5)`; return error; };
-  for (const caller of ["download", "upload", "download"]) toErrorResponse(thrownBy(caller));
-  expect(reports()).toHaveLength(5);
+it("tells apart two network failures by their reason or their route's kind, but not by their caller", async () => {
+  // A service that hangs up, then one that is stopped.
+  const service = createServer((request) => request.socket.destroy());
+  await new Promise<void>((resolve) => service.listen(0, "127.0.0.1", resolve));
+  const address = `http://127.0.0.1:${(service.address() as AddressInfo).port}`;
+  const failure = () => fetch(address).then(() => { throw new Error("The service answered"); }, (error: unknown) => error);
+  const quote = async () => await failure();
+  const order = async () => await failure();
+  toErrorResponse(await quote());
+  await new Promise((resolve) => service.close(resolve));
+  toErrorResponse(await quote());
+  toMembershipsErrorResponse(await quote());
+  expect(reports().map((report) => [report.message, report.cause])).toEqual([
+    ["fetch failed", "UND_ERR_SOCKET"], ["fetch failed", "ECONNREFUSED"], ["fetch failed", "ECONNREFUSED"]]);
+  // Its stack has no frame, so nothing says that another function failed.
+  toErrorResponse(await order());
+  expect(reports()).toHaveLength(3);
 });
 
 it("never repeats what a request's body holds when it is not JSON", async () => {

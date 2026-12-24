@@ -15,7 +15,7 @@ export function reportUnexpectedError(error: unknown, where: string): void {
   console.error(where, ...detailsForLog(error));
   if (error instanceof ApiError || errorChain(error).some(isDatabaseError) || isDeliberateStop(error)) return;
   const { name, message, stack } = normalizeReportedError(error);
-  // The same message from another caller, or for another reason, is another failure.
+  // The same message for another reason, or from another caller when the stack names one, is another failure.
   const key = [name, safeCause(error), where, ...applicationFrames(stack), message].join(" ");
   keepAlive(reportRepeatedError(key, { error, source: "unexpected", context: { where } }));
 }
@@ -23,6 +23,10 @@ export function reportUnexpectedError(error: unknown, where: string): void {
 /**
  * Where the application was, « file:line:column » from the innermost call. All its frames, not the first alone: a
  * production bundle may put a library in the same file as our code, and its frame would come first for every caller.
+ *
+ * The limit: a network failure (« fetch failed ») has no frame at all, and in a production build one of the storage has
+ * the library's only. Two routes that share `where` and fail for the same reason then make one report a minute, which
+ * names neither: the second is only counted in `held_back`. The server's log has both.
  */
 function applicationFrames(stack = ""): string[] {
   return stack.split("\n").filter((line) => /^\s+at /.test(line) && !/node_modules|node:|<anonymous>/.test(line))
