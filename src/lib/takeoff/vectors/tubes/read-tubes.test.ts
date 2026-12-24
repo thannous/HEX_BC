@@ -254,6 +254,23 @@ describe("pipes drawn at their true width", () => {
     expect(unknown[0].candidates).toEqual(["EU", "EP"]);
   });
 
+  it("gives what a member says of a shared colour to the pipe nothing else names, and to no other", () => {
+    const pair = (code: string, y: number) => [tube(ORANGE, 110, [0, y], [8_000, y]), label(`${code} - PVC Ø 110`, [2_000, y]), tube(ORANGE, 110, [0, y + 2_000], [7_000, y + 2_000]), label(`${code} - PVC Ø 110`, [2_000, y + 2_000])];
+    const drawing = sheet([titleBlock("1/50"), legend(["EU", ORANGE], ["EP", ORANGE]), ...pair("EU", 1_000), ...pair("EP", 6_000), tube(ORANGE, 50, [0, 12_000], [4_000, 12_000]), label("EU - PVC Ø 50", [2_000, 12_000]),
+      tube(ORANGE, 160, [0, 14_000], [5_000, 14_000]), label("EP - PVC Ø 160", [2_000, 14_000]), tube(ORANGE, 110, [14_000, 0], [17_000, 0])]);
+    const answered = (answer?: "EU" | "EV" | "autre") => readVectorPage(drawing, { clock: () => 0, ...(answer && { correspondences: new Map([[`c:${ORANGE}|w:0.25|d:`, answer]]), correspondenceSource: "user" }) });
+    const unnamed = (reading: Reading) => reading.networks!.runs.filter((run) => !run.network).map((run) => metres(run.length_pt));
+    const before = answered(), labels = pipes(before);
+    expect(labels).toEqual(["EP Ø 110: 7", "EP Ø 110: 8", "EP Ø 160: 5", "EU Ø 110: 7", "EU Ø 110: 8", "EU Ø 50: 4"]);
+    expect(unnamed(before)).toEqual([3]);
+    for (const network of ["EU", "EV"] as const) {
+      expect(pipes(answered(network))).toEqual([...labels, `${network} Ø 110: 3`].sort());
+      expect(unnamed(answered(network))).toEqual([]);
+    }
+    expect(pipes(answered("autre"))).toEqual(labels);
+    expect(unnamed(answered("autre"))).toEqual([]);
+  });
+
   it("believes the label of a pipe before the colour's network, and before the other labels of its size", () => {
     const drain = (code: string, y: number) => [tube(ORANGE, 110, [0, y], [6_000, y]), label(`${code} - PVC Ø 110`, [3_000, y])];
     for (const [waste, soil] of [[2, 3], [3, 2]]) {

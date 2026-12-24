@@ -318,7 +318,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
   // A model's groups first (Decisions, the local plan's), the least sure first: past the 64 named, the review still reads how the class was given.
   const decisionsFirst = (group: VectorPageReading["groups"][number]) => (isModelSource(group.source) ? group.confidence ?? 0 : 2);
   const groupsOf = (network: NetworkCode) => reading.groups
-    .filter((group) => (group.class === network && isMeasuredNetwork(group)) || group.candidates.includes(network))
+    .filter((group) => (group.class === network && isMeasuredNetwork(group)) || group.candidates.includes(network) || group.rest === network)
     .sort((left, right) => decisionsFirst(left) - decisionsFirst(right))
     .map((group) => cutToCodeUnits(group.id, 120)).slice(0, 64);
   const records: VectorItemRecord[] = [];

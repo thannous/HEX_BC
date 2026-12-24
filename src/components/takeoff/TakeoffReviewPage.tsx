@@ -25,6 +25,7 @@ import { listenForControlUpdates } from "@/lib/affaires/analysis-progress-wake";
 import { useUserContext } from "@/lib/auth/user-context";
 import { ConfidenceHeader } from "@/components/takeoff/ConfidenceHeader";
 import { requiresAcceptanceReason } from "@/lib/takeoff/rules/verification";
+import { QuestionsWaiting } from "@/components/takeoff/review/questions/QuestionsWaiting";
 import { TakeoffRulesRecovery } from "@/components/takeoff/review/TakeoffRulesRecovery";
 import { TakeoffPagesAlreadyInEstimateBanner, useTakeoffJobPageContributions } from "@/components/takeoff/review/TakeoffPagesAlreadyInEstimate";
 import { TakeoffSendContextNotice } from "@/components/takeoff/review/TakeoffSendContextNotice";
@@ -933,7 +934,9 @@ export default function TakeoffReviewPage({
   } = useTakeoffApplyConfirm({ jobId, versionId, onApplied: handleApplied });
 
   // A plan read against the list of items is sent item by item (lot 4): today's send refuses it, so it is not offered.
-  const itemListSend = useItemListSend({ projectId, jobId, viewerKey, onSent: handleApplied });
+  const reminder = jobLevel === "C" ? <QuestionsWaiting jobId={jobId} projectId={projectId} /> : null;
+  const itemListSend = useItemListSend({ projectId, jobId, viewerKey, onSent: handleApplied,
+    reminder: jobLevel === "C" ? <QuestionsWaiting jobId={jobId} projectId={projectId} postsHref={takeoffReviewHref({ projectId, jobId, versionId })} /> : null });
   useEffect(() => { if (itemListSend.itemList) setApplyWizardOpen(false); }, [itemListSend.itemList]);
   const handleOpenApplyWizard = useCallback(() => {
     if (itemListSend.itemList) { itemListSend.open(); return; }
@@ -1017,6 +1020,7 @@ export default function TakeoffReviewPage({
       </p>}
 
       {jobLevel === "C" && <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={jobPlanSetId} projectId={projectId} sourcePlanFileId={file?.id} sourceName={file?.name ?? undefined} attestedPlan={!versionId}
+        questionsHref={takeoffReviewHref({ projectId, jobId, versionId, targeted: true, questions: true })}
         editDeductions={canEdit && jobStatus === "completed"} reviewQuery={searchParams.toString()} surfaceLabels={visibleItems}
         calibrationDisabled={hasDirtyOrSaving}
         onCalibrationSaved={canEdit && jobStatus === "completed" ? readLinesAgain : undefined}
@@ -1161,10 +1165,11 @@ export default function TakeoffReviewPage({
         onReturnToReview={() => setApplyWizardOpen(false)}
         targetedReviewHref={targetedReviewHref}
         onOpenDpgfReview={() => openProductionReview("dpgf")}
+        reminder={reminder}
       /> : null}
 
       {applyWizardOpen && !versionId ? <TakeoffSendDialog open={applyWizardOpen} jobId={jobId} isAdmin={isAdmin} jobLevel={jobLevel}
-        targetedReviewHref={targetedReviewHref} onOpenChange={setApplyWizardOpen} onSent={handleApplied}
+        targetedReviewHref={targetedReviewHref} onOpenChange={setApplyWizardOpen} onSent={handleApplied} reminder={reminder}
         onLinesChanged={() => void readLinesAgain().catch(() => setItems((previous) => previous.map((item) => item.rules_evaluated_at ? { ...item, rules_stale: true } : item)))} /> : null}
 
       {evidencePanelItemId != null && (() => {

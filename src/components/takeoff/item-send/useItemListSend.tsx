@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 
 import { useTakeoffRequestActivity } from "@/components/takeoff/useTakeoffRequestActivity";
 import { Alert } from "@/components/ui/alert";
@@ -21,7 +21,7 @@ const TakeoffItemSendDialog = dynamic(
  * `element` is the complete review's banner (its sentence, its button and the dialog); a screen that lays them apart
  * (the targeted review: the sentence in a note, the button in its strip) takes `notice`, `canSend`, `open` and `dialog`.
  */
-export function useItemListSend(input: { projectId: string; jobId: string; viewerKey: string; onSent?: () => void }) {
+export function useItemListSend(input: { projectId: string; jobId: string; viewerKey: string; onSent?: () => void; reminder?: ReactNode }) {
   const { data } = useTakeoffRequestActivity({ viewerKey: input.viewerKey, projectId: input.projectId, view: "job",
     target: input.jobId, poll: false, ownRequestOnly: true });
   const request = data?.current ?? null;
@@ -37,7 +37,7 @@ export function useItemListSend(input: { projectId: string; jobId: string; viewe
   // Withdrawn as soon as a fresh read no longer lets this member send this plan.
   const dialog = itemList && unit && open && canSend ? (
     <TakeoffItemSendDialog open jobId={input.jobId} planName={unit.name} viewerKey={input.viewerKey}
-      onOpenChange={(next) => { if (!next) setOpen(false); }} onSent={input.onSent} />
+      onOpenChange={(next) => { if (!next) setOpen(false); }} onSent={input.onSent} reminder={input.reminder} />
   ) : null;
   const element = itemList && unit ? (
     <>

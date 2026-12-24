@@ -22,7 +22,8 @@ import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-se
 import { savedSurfaceDeductionReport, surfaceDeductionRecordSchema, type SurfaceDeductionRecord } from "@/lib/takeoff/surface-deduction-contracts";
 import { surfaceDeductionScaleUsable } from "@/lib/takeoff/surface-deduction-scale";
 import { retainedSurfaceLabels, type VisibleSurface } from "@/lib/takeoff/retained-surface-labels-server";
-import { getVectorReviewPermissions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
+import { readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
+import { getVectorReviewPermissions } from "@/lib/takeoff/vector-review-permissions-server";
 import { surfacePolygon } from "@/lib/takeoff/vectors/surface-deductions";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";

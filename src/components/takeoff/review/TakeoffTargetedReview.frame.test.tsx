@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The targeted review's frame, round 2 of its review, as the member meets it. Ways it fails, written before the code:
@@ -7,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // - F3: the line an address names, on a cold load of a vector reading, is not scrolled into view;
 // - F4: the decision's column cannot be widened as main's could (« Largeur du détail »), nor keep its width;
 // - F7: the rules' recompute offered twice, once in the loading frame and once in the reading's;
-// - F8: Escape on « Enregistrer » folds the decision over a quantity being typed.
+// - F8: Escape on « Enregistrer » folds the decision over a quantity being typed;
+// - a key meant for « Réseaux à nommer » (« E », « V ») decides the line it hides, or the screen's keys stay dead once it is gone.
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }) }));
@@ -440,5 +442,47 @@ describe("TakeoffTargetedReview in the vector reading's frame (level C)", () => 
     expect(screen.getByText("Recalcul en cours…")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Recalculer les règles" }));
     expect(recompute).toHaveBeenCalledTimes(1);
+  });
+
+  it("decides no line while the questions hide them, and answers the keys again once they are folded or gone", async () => {
+    const sheet = "77777771-7777-4777-8777-777777777777", pen = "c:#c000c0|w:0.5|d:";
+    const asked = { can_answer: true, sheets: [{ id: sheet, file: "plan-fictif.pdf", page: 1, sorted: true }], answered: [], aside: [], left_out: 0, waiting: 0,
+      questions: [{ id: `${sheet}|${pen}`, pen: { colors: ["#c000c0"], width: 0.5, dash: null, layer: null }, targets: [{ page: sheet, groups: [pen] }],
+        evidence: [], choices: ["EF", "ECS", "EU"], shared: false }] };
+    let questions = asked, listed: Promise<void> | null = null;
+    job("C");
+    stubFetch(CONTEXT, async (url) => {
+      if (!url.endsWith("/questions")) return new Response(null, { status: 404 });
+      await listed;
+      return new Response(JSON.stringify({ ok: true, data: questions }), { status: 200 });
+    });
+    window.history.replaceState(null, "", "/?questions=1");
+    const arrive = () => render(<SWRConfig value={{ provider: () => new Map() }}>
+      <TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId={PROJECT_ID} />
+    </SWRConfig>);
+    const first = arrive();
+    await screen.findByRole("button", { name: "EU — Eaux usées" });
+    for (const key of ["e", "v", "q", "7", "ArrowDown", "Enter"]) fireEvent.keyDown(document.body, { key });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(patchTakeoffItems).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Revenir aux lignes" }));
+    // Folded, they are counted in the strip, beside the lines.
+    expect(screen.getByRole("button", { name: "1 réseau à nommer" })).toHaveTextContent("1 réseau à nommer");
+    fireEvent.keyDown(document.body, { key: "e" });
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+
+    // The address asks for questions that are gone: the lines show, with their keys, before the list has said so.
+    first.unmount();
+    questions = { ...asked, questions: [] };
+    let list = () => undefined as void;
+    listed = new Promise((resolve) => { list = resolve; });
+    arrive();
+    const frame = await screen.findByRole("region", { name: "Lecture vectorielle du plan" });
+    await within(within(frame).getByRole("listbox", { name: "Lignes à trancher" })).findByText("Réseau fictif A");
+    expect(screen.queryByRole("button", { name: /à nommer$/ })).toBeNull();
+    fireEvent.keyDown(document.body, { key: "e" });
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await act(async () => list());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 });

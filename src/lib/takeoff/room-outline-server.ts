@@ -31,11 +31,8 @@ import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-se
 import { recomputeTakeoffRulesQuietly } from "@/lib/takeoff/rules/recompute-server";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { assertTakeoffOperatorActionRole, parseWithSchema } from "@/lib/takeoff/server-helpers";
-import {
-  getVectorReviewPermissions,
-  readSurfaceDeductionSources,
-  surfaceDeductionSource,
-} from "@/lib/takeoff/surface-deduction-source-server";
+import { readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
+import { getVectorReviewPermissions } from "@/lib/takeoff/vector-review-permissions-server";
 import { extractVectorPage, VectorExtractionError } from "@/lib/takeoff/vectors/extraction";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { StoredVectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";

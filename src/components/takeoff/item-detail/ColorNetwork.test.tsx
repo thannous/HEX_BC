@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // « Couleur du réseau » in the « Poste » window. Ways it could mislead, written with it:
@@ -193,6 +193,27 @@ describe("useColorNetwork", () => {
     expect(calls.find((call) => call.body?.action === "remove")!.body).toEqual({ action: "remove", id: ROW });
   });
 
+  it("says that a member answered « pas du tuyau », and keeps the pen only as one who saw it", async () => {
+    render(<Harness onRetain={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
+    answers.push({ status: 200, body: { data: { ...PREVIEW, previous: "pas du tuyau" } } }, { status: 200, body: { data: SAVED } });
+    await act(async () => tapPlan(119, 168.4));
+    expect(await screen.findByRole("note")).toHaveTextContent("Un membre a répondu que ce n’est pas du tuyau : retenir cette longueur remplace sa réponse.");
+    fireEvent.click(screen.getByTestId("couleur-reseau-retenir"));
+    await waitFor(() => expect(calls.find((call) => call.body?.action === "save")?.body).toEqual({ action: "save", network: "EF",
+      group_id: "c:#0000ff|w:0.7|d:", expected_length_m: 42.1, dismissed: true }));
+  });
+
+  it("lists only the network's own kept pens, a layer without a width", async () => {
+    const said = (n: number, network: string, group_id: string) => ({ ...SAVED.correspondence, id: `b0000000-0000-4000-8000-00000000001${n}`, network, group_id });
+    kept = [said(1, "EF", "oc:6R"), said(2, "EF", "c:#0000ff|w:0.7|d:"), said(3, "ECS", "c:#ff0000|w:0.7|d:")];
+    render(<Harness onRetain={vi.fn()} />);
+    const list = await screen.findByTestId("couleur-reseau-associees");
+    expect(within(list).getAllByRole("listitem").map((row) => row.textContent)).toEqual([expect.stringMatching(/^calque = EF/), expect.stringMatching(/^#0000ff · 0,70 pt = EF/)]);
+    fireEvent.change(screen.getByLabelText("Réseau"), { target: { value: "ECS" } });
+    expect(within(list).getByRole("listitem")).toHaveTextContent("#ff0000 · 0,70 pt = ECS");
+  });
+
   it("opens the entry at the length less a shared band this sheet does not count, the note saying what was left out", async () => {
     // A band on this sheet's page 2 (x 0.2 to 0.3 of the page), counted on Z1: a third of the run (0.1 to 0.4) lies in it.
     writeSharedBands(PROJECT, (state) => ({ ...state, bands: [{ id: "6f1c1c55-4b7a-4a43-9a3c-2d3c3d4e5f60",
@@ -265,10 +286,19 @@ describe("useColorNetwork", () => {
     const view = render(<Harness onRetain={vi.fn()} target={{ ...TARGET, keptOnly: true }} />);
     await waitFor(() => expect(calls.some((call) => call.method === "GET")).toBe(true));
     expect(screen.queryByTestId("couleur-reseau")).toBeNull();
-    kept = [{ ...SAVED.correspondence, mine: false }];
+    // Another network's pens are the page's « Questions » to change, not this poste's.
+    const others = { ...SAVED.correspondence, id: "b0000000-0000-4000-8000-000000000021", network: "ECS", mine: false };
+    kept = [others];
+    view.rerender(<Harness onRetain={vi.fn()} target={{ ...TARGET, keptOnly: true, itemId: "item-ef-bis" }} />);
+    await waitFor(() => expect(calls.filter((call) => call.method === "GET").length).toBeGreaterThan(1));
+    expect(screen.queryByTestId("couleur-reseau")).toBeNull();
+    kept = [{ ...SAVED.correspondence, mine: false }, others];
     view.rerender(<Harness onRetain={vi.fn()} target={{ ...TARGET, keptOnly: true, itemId: "item-ef-ter" }} />);
     await screen.findByText(/saisi par un membre le 10\/12\/2026/);
     expect(screen.getByRole("button", { name: "Retirer" })).toBeTruthy();
+    // Looking at another network never takes the tool away from under the member.
+    fireEvent.change(screen.getByLabelText("Réseau"), { target: { value: "EU" } });
+    expect(screen.getByTestId("couleur-reseau")).toBeTruthy();
   });
 
   it("shows nothing without a target", () => {

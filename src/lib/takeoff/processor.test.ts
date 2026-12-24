@@ -205,6 +205,8 @@ type SupabaseMockOptions = {
   featureFlags?: Record<string, string | null>;
   /** Kept pens of the plan files' pages (« Couleur du réseau »), as takeoff_vector_correspondences answers them. */
   correspondences?: Array<{ id: string; plan_file_id: string; source_page: number; group_id: string; network: string }>;
+  /** Their « pas du tuyau », as takeoff_vector_dismissals answers them. */
+  dismissals?: Array<{ id: string; plan_file_id: string; source_page: number; group_id: string }>;
   /** The read of the kept pens fails (a database without their migration). */
   correspondencesFail?: boolean;
   planFiles?: Array<{
@@ -1328,8 +1330,9 @@ function createTakeoffProcessorSupabaseMock(
         };
       }
 
-      if (table === "takeoff_vector_correspondences") {
-        if (options.correspondencesFail) throw new Error("relation takeoff_vector_correspondences does not exist");
+      if (table === "takeoff_vector_correspondences" || table === "takeoff_vector_dismissals") {
+        if (options.correspondencesFail) throw new Error(`relation ${table} does not exist`);
+        const rows = (table === "takeoff_vector_dismissals" ? options.dismissals : options.correspondences) ?? [];
         const filters: Array<[string, unknown]> = [];
         state.correspondenceReads.push(filters);
         const builder: Record<string, unknown> = {
@@ -1338,7 +1341,7 @@ function createTakeoffProcessorSupabaseMock(
           in: (column: string, value: unknown) => { filters.push([column, value]); return builder; },
           is: (column: string, value: unknown) => { filters.push([column, value]); return builder; },
           then: (resolve: (value: unknown) => void) =>
-            resolve({ data: deepClone(options.correspondences ?? []), error: null, count: options.correspondences?.length ?? 0 }),
+            resolve({ data: deepClone(rows), error: null, count: rows.length }),
         };
         return builder;
       }
@@ -2883,6 +2886,8 @@ describe("processLevelC", () => {
         planFileDownloads: { [planPath]: { bytes: await createPdfArrayBuffer(1), mimeType: "application/pdf" } },
         correspondences: [{ id: "99999999-9999-4999-8999-999999999991", plan_file_id: "88888888-8888-4888-8888-888888888881",
           source_page: 1, group_id: "c:#0000ff|w:0.7|d:", network: "EF" }],
+        dismissals: [{ id: "99999999-9999-4999-8999-999999999992", plan_file_id: "88888888-8888-4888-8888-888888888881",
+          source_page: 1, group_id: "c:#808080|w:0.7|d:" }],
       });
       const exchange = buildTakeoffExchange([{ designation: "Tube cuivre", quantity: 12, unit: "m" }]);
       const call = vi.fn().mockResolvedValue(buildProviderResult(exchange));
@@ -2891,10 +2896,10 @@ describe("processLevelC", () => {
       expect(call).toHaveBeenCalled();
       expect(takeoffVectorLocalGroupsHook).toHaveBeenCalledTimes(1);
       // The pens members kept on this plan file's pages are read in the job's company, for this file, and given to the reading.
-      expect(mock.state.correspondenceReads).toEqual([[["tenant_id", TENANT_ID], ["plan_file_id", ["88888888-8888-4888-8888-888888888881"]],
-        ["removed_at", null]]]);
-      expect(vi.mocked(readTakeoffVectorPages).mock.calls[0]?.[1]?.correspondences?.get("88888888-8888-4888-8888-888888888881")
-        ?.get(1)?.get("c:#0000ff|w:0.7|d:")).toBe("EF");
+      const read = [["tenant_id", TENANT_ID], ["plan_file_id", ["88888888-8888-4888-8888-888888888881"]], ["removed_at", null]];
+      expect(mock.state.correspondenceReads).toEqual([read, read]);
+      expect([...vi.mocked(readTakeoffVectorPages).mock.calls[0]?.[1]?.correspondences?.get("88888888-8888-4888-8888-888888888881")
+        ?.get(1) ?? []]).toEqual([["c:#0000ff|w:0.7|d:", "EF"], ["c:#808080|w:0.7|d:", "autre"]]);
       expect(vi.mocked(readTakeoffVectorPages).mock.calls[0]?.[1]?.decisions).toMatchObject({ owner: { tenantId: TENANT_ID, userId: USER_ID },
         local: { selection: { profileId: "profile", model: PROVIDER_MODEL, reasoningEffort: null } } });
     } finally {

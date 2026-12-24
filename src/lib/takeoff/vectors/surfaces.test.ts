@@ -465,6 +465,15 @@ describe("readRoomSurfaces, fill between walls (TI-662 L3c)", () => {
     expect(pick(read(layered(texts, walls)))).toEqual([{ room: "Bureau", polygon_m2: null, method: null, fill_rejected: "border" }]);
   });
 
+  it("keeps the rooms closed when a member says of the walls and the joinery that they are no pipe", () => {
+    const left = box(X0, Y0, X1, Y1).filter((_, index) => index !== 3), [W0, W1] = [at(70), at(104)];
+    const drawn = layered([line("Bureau 13.97 m²", X0 + 60, Y0 + 90)], [...left, { layer: WALLS, points: [X0, Y1, X0, W1] }, { layer: WALLS, points: [X0, W0, X0, Y0] }, { layer: JOINERY, points: [X0, W0, X0, W1] }]);
+    const said = readVectorPage(drawn, { calibration: { page: 1, denominator: 50, source: "test" }, clock: () => 0, correspondenceSource: "user",
+      correspondences: new Map([WALLS, JOINERY].map((layer) => [`oc:${layer}`, "autre" as const])) });
+    expect(said.surfaces).toEqual(read(drawn).surfaces);
+    expect(said.surfaces[0]).toMatchObject({ method: "fill", fill_rejected: null });
+  });
+
   it("never measures a fill far from its printed surface, nor one along the sheet frame: they are reported", () => {
     const walls = box(X0, Y0, X1, Y1);
     for (const printed of ["7.00", "30.00"]) {

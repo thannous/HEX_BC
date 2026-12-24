@@ -12,6 +12,8 @@ import { LoadingState } from "@/components/layout/loading-state";
 import type { TakeoffApplyWizardSubmitPayload } from "@/components/takeoff/TakeoffApplyWizard";
 import { ExclusionReasonDialog } from "@/components/takeoff/review/ExclusionReasonDialog";
 import { QuantityEntryDialog } from "@/components/takeoff/review/QuantityEntryDialog";
+import { QuestionsWaiting } from "@/components/takeoff/review/questions/QuestionsWaiting";
+import { useQuestionList } from "@/components/takeoff/review/questions/useQuestionList";
 import { TakeoffPageSurfaceBases } from "@/components/takeoff/review/TakeoffPageSurfaceBases";
 import { TakeoffPagesAlreadyInEstimateBanner, pagesToShow, useTakeoffJobPageContributions } from "@/components/takeoff/review/TakeoffPagesAlreadyInEstimate";
 import { TakeoffReviewPolicyPanel, importantReviewItemIds, reviewPostsToCheck, reviewSourceGaps, useTakeoffReviewContext,
@@ -23,7 +25,7 @@ import { TargetedReviewBulkInclude, type IncludeReviewResult } from "@/component
 import { TargetedReviewDecision } from "@/components/takeoff/review/TargetedReviewDecision";
 import { TargetedReviewFilterBar } from "@/components/takeoff/review/TargetedReviewFilters";
 import {
-  useTargetedPanelTitles, TargetedReviewCoverageNote, TargetedReviewSend, TargetedReviewStrip,
+  useTargetedPanelTitles, TargetedReviewCoverageNote, TargetedReviewQuestions, TargetedReviewSend, TargetedReviewStrip,
   TargetedReviewWorkspace, targetedCoverageCount, useTargetedPanels, type TargetedCoveragePoint,
 } from "@/components/takeoff/review/TargetedReviewFrame";
 import { TargetedReviewLines } from "@/components/takeoff/review/TargetedReviewLines";
@@ -187,8 +189,12 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   } | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null, selectedId !== null);
+  const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null, selectedId !== null,
+    searchParams.get("questions") !== null);
   const setPanel = panels.set;
+  // What the plan leaves to name, counted in the strip: the same reading as the panel's (questions/useReviewQuestions.tsx).
+  const { data: questions, error: questionsError } = useQuestionList(jobId, job?.level === "C");
+  const hasQuestions = questions ? questions.questions.length + questions.answered.length + questions.aside.length > 0 : Boolean(questionsError);
   // The decision column's width, kept from line to line (main's « Largeur du détail »).
   const [decisionWidth, setDecisionWidth] = useState(DECISION_WIDTH.initial);
   const endResize = { label: "Largeur du détail", value: decisionWidth, min: DECISION_WIDTH.min, max: DECISION_WIDTH.max, onChange: setDecisionWidth };
@@ -587,7 +593,9 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // E, V, Q (or F2), a digit and the arrows act on the line in focus, from the work of this screen (or a focus lost to the page
   // after a decision removed its button): the frame's rule for bare keys says from where, as on every tool screen.
   const onKeyDown = (event: KeyboardEvent) => {
-    if (exclusion || justifiedItem || enteredItem || wizardOpen || !bareKeyMayDecide(event, rootRef.current)) return;
+    // While the questions are asked, no line shows: no key decides one unseen. Asked by the address, they hide nothing
+    // before their list is read, nor when it holds none.
+    if ((level === "C" && panels.open.questions && hasQuestions) || exclusion || justifiedItem || enteredItem || wizardOpen || !bareKeyMayDecide(event, rootRef.current)) return;
     const target = event.target as HTMLElement;
     const key = event.key;
     const entry = current && draft?.itemId === current.item.id && entryFocus.current !== null
@@ -656,7 +664,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   }, []);
   const apply = useTakeoffApplyConfirm({ jobId, versionId, onApplied: handleApplied });
   // A plan read against the list of items is sent item by item (lot 4): today's send refuses it, so it is not offered.
-  const itemListSend = useItemListSend({ projectId, jobId, viewerKey, onSent: handleApplied });
+  const reviewHref = takeoffReviewHref({ projectId, jobId, versionId });
+  const reminder = level === "C" ? <QuestionsWaiting jobId={jobId} projectId={projectId} /> : null;
+  const itemListSend = useItemListSend({ projectId, jobId, viewerKey, onSent: handleApplied,
+    reminder: level === "C" ? <QuestionsWaiting jobId={jobId} projectId={projectId} postsHref={reviewHref} /> : null });
   // One recovery for the screen, above the reading's Suspense: the loading frame's note and the reading's are the same
   // state, so a recompute under way is never offered a second time (F7).
   const recovery = useTakeoffRulesRecovery({ jobId, items, disabled: readOnly || busy,
@@ -681,7 +692,6 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                   : dpgf.error ? "Rapprochement DPGF indisponible : rechargez la revue avant l’application."
                     : dpgf.blocking ? "Des rapprochements DPGF restent à trancher dans la revue complète." : null;
 
-  const reviewHref = takeoffReviewHref({ projectId, jobId, versionId });
   const targetedHref = (otherJobId: string, itemId: string) =>
     takeoffReviewHref({ projectId, jobId: otherJobId, versionId, targeted: true, line: itemId });
   const focusIds = current ? [current.item.id, ...(guidance?.partners ?? []).filter((partner) => partner.job_id === jobId).map((partner) => partner.item_id)] : [];
@@ -712,6 +722,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     <TargetedReviewStrip job={job ? { name: job.source_file_name ?? "Métré", version: job.version_number ?? null, level } : null}
       counts={job ? { rejected: counts.all - counts.uncertain, uncertain: counts.uncertain } : null} pendingRetention={Boolean(pendingRetention)}
       reviewHref={reviewHref} metresHref={`/dashboard/affaires/${projectId}/takeoff`}
+      questions={hasQuestions ? <TargetedReviewQuestions count={questions?.questions.length ?? null} open={panels.open.questions}
+        onOpen={() => setPanel("questions", true)} /> : null}
       send={<TargetedReviewSend itemList={itemListSend.itemList} canSendItems={itemListSend.canSend} blocked={applyBlocker !== null}
         statusId={SEND_STATUS_ID} onSendItems={itemListSend.open} onSendTable={() => { apply.setError(null); setWizardOpen(true); }} />} />
   );
@@ -943,7 +955,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               names: { posts: { title: titles.posts, count: linesCount ?? undefined },
                 poste: { title: titles.poste, landmark: "complementary" } },
               startPanels: [{ panelKey: "coverage", title: titles.coverage, count: coverageCount, control: panels.control("coverage"),
-                children: coverage }] }} />
+                children: coverage }],
+              questions: { open: panels.open.questions, control: panels.control("questions"), postsHref: itemListSend.itemList ? reviewHref : null } }} />
         </Suspense>
       ) : ownFrame(job ? "Pas de lecture vectorielle pour ce niveau : la preuve se trouve dans le panneau de décision." : null, true)}
 
@@ -986,7 +999,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
 
       {itemListSend.dialog}
       {wizardOpen && job && !versionId ? (
-        <TakeoffSendDialog open={wizardOpen} jobId={jobId} isAdmin={isAdmin} jobLevel={level} onOpenChange={setWizardOpen}
+        <TakeoffSendDialog open={wizardOpen} jobId={jobId} isAdmin={isAdmin} jobLevel={level} onOpenChange={setWizardOpen} reminder={reminder}
           onSent={handleApplied} onLinesChanged={() => void fetchTakeoffReview(jobId).then((detail) => setItems(detail.items.data),
             () => setItems((previous) => previous.map((line) => line.rules_evaluated_at ? { ...line, rules_stale: true } : line)))} />
       ) : null}
@@ -997,7 +1010,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           isSubmitting={apply.submitting} submitError={apply.error} submitErrorGuard={apply.errorGuard} onOpenChange={setWizardOpen}
           onConfirm={(payload: TakeoffApplyWizardSubmitPayload) => apply.confirm(payload)} items={items}
           sourceFileName={job.source_file_name} jobLevel={level} confidenceThreshold={threshold} isAdmin={isAdmin}
-          onReturnToReview={() => setWizardOpen(false)} dpgfReviewHref={takeoffReviewHref({ projectId, jobId, versionId, reviewMode: "production", view: "dpgf" })} />
+          reminder={reminder} onReturnToReview={() => setWizardOpen(false)} dpgfReviewHref={takeoffReviewHref({ projectId, jobId, versionId, reviewMode: "production", view: "dpgf" })} />
       ) : null}
     </div>
   );

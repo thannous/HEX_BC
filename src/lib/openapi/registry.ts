@@ -16,6 +16,7 @@ import { kitPriceChoicesSchema } from "@/lib/estimates/schemas";
 import { estimateEmailReceiptSchema } from "@/lib/email/send-estimate-contract";
 import { pipeTraceCommandSchema, pipeTraceHistorySchema, pipeTraceValidationSchema } from "@/lib/takeoff/pipe-trace-contracts";
 import { userCorrespondenceAnswerSchema, userCorrespondenceCommandSchema, userCorrespondenceListSchema } from "@/lib/takeoff/vectors/user-correspondence-contracts";
+import { questionPageStrokesSchema, reviewAnswerCommandSchema, reviewQuestionsSchema } from "@/lib/takeoff/vectors/review-questions-contracts";
 import { roomOutlineCommandSchema, roomOutlineResponseSchema } from "@/lib/takeoff/room-outline-contracts";
 import { surfaceDeductionCommandSchema, surfaceDeductionResponseSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { saveCalibrationCheckInputSchema, saveCalibrationCheckResultSchema } from "@/lib/takeoff/vectors/calibration-check";
@@ -3412,6 +3413,35 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       schemaName: "TakeoffVectorPageIdPathParameter", schema: uuidSchema })],
     requestBody: jsonBody({ name: "TakeoffVectorCorrespondenceCommand", description: "Aperçu, enregistrement ou retrait d’une association.", schema: userCorrespondenceCommandSchema }),
     responses: { "200": jsonResponse("Aperçu, refus motivé, association enregistrée ou retirée.", successResponseSchemaDefinition("ApiTakeoffVectorCorrespondenceAnswer", userCorrespondenceAnswerSchema)), ...takeoffJobsErrorResponses },
+  },
+  {
+    method: "get",
+    path: "/api/takeoff/jobs/{jobId}/questions",
+    summary: "Relire les questions d’un métré sur ses tracés",
+    description: "Donne une question par convention de dessin et par document, la plus utile d’abord, avec les feuilles concernées, les réponses en cours et ce qui est écarté avec sa raison.",
+    tags: ["Takeoff"],
+    parameters: [takeoffJobIdPathParameter],
+    responses: { "200": jsonResponse("Questions, réponses et tracés écartés.", successResponseSchemaDefinition("ApiTakeoffQuestions", reviewQuestionsSchema)), ...takeoffJobsErrorResponses },
+  },
+  {
+    method: "post",
+    path: "/api/takeoff/jobs/{jobId}/questions",
+    summary: "Répondre à une question sur les tracés",
+    description: "Associe des tracés à un réseau, ou dit que ce n’est pas du tuyau, sur toutes les feuilles nommées ou sur aucune. Sans réponse (null), rouvre la question. La réponse sert à la prochaine analyse et ne change aucune quantité.",
+    tags: ["Takeoff"],
+    parameters: [takeoffJobIdPathParameter],
+    requestBody: jsonBody({ name: "TakeoffQuestionAnswer", description: "Réponse, réponse vue avant, feuilles et tracés.", schema: reviewAnswerCommandSchema }),
+    responses: { "200": jsonResponse("Questions, réponses et tracés écartés après la réponse.", successResponseSchemaDefinition("ApiTakeoffQuestions", reviewQuestionsSchema)), ...takeoffJobsErrorResponses },
+  },
+  {
+    method: "get",
+    path: "/api/takeoff/jobs/{jobId}/vector-pages/{pageId}/questions",
+    summary: "Relire les tracés des questions d’une feuille",
+    description: "Donne les traits à dessiner de chaque question et de chaque tracé écarté de la feuille, en part de la page visible (0 à 100 000).",
+    tags: ["Takeoff"],
+    parameters: [takeoffJobIdPathParameter, pathParameter({ name: "pageId", description: "Identifiant de la feuille lue.",
+      schemaName: "TakeoffVectorPageIdPathParameter", schema: uuidSchema })],
+    responses: { "200": jsonResponse("Traits par tracé.", successResponseSchemaDefinition("ApiTakeoffQuestionStrokes", questionPageStrokesSchema)), ...takeoffJobsErrorResponses },
   },
   {
     method: "post",
