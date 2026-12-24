@@ -787,7 +787,9 @@ export async function confirmTakeoffPreparation(input: {
     }
     // Keep the member’s plan-set options on the rows. Only active sources are opened, attested and admitted.
     for (const source of draft.sources) {
-      if (source.kind === "plan" && source.plan_set_id === draft.provenance.plan_set_id && !checked.has(source.document_id)) {
+      // A legacy upload is outside the dossier and is shown as excluded from this selection.
+      if (source.document_id.startsWith("upload:")) source.active = false;
+      else if (source.kind === "plan" && source.plan_set_id === draft.provenance.plan_set_id && !checked.has(source.document_id)) {
         source.selected_in_plan_set = source.active;
         source.active = false;
       }
