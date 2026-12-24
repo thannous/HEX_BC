@@ -299,7 +299,7 @@ async function loadSendGatingSources<T extends GatingItem>(
       .eq("version_id", version.id)
       .limit(1),
     fetchAffaireRegisterGateSummary({
-      supabase: supabase as never,
+      supabase: supabase,
       projectId: project.id,
       versionId: version.id,
     }),

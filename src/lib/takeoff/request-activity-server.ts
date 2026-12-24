@@ -53,8 +53,7 @@ const MAX_JOBS_READ = 1_000;
 const ACTION_REREAD_MS = 30_000;
 
 /** The columns of a request its readers may read (migration 20261121170448: the grant to authenticated). */
-const REQUEST_COLUMNS = "id, origin, intent, state, reason_code, reason_details, outcome, mandate_revision, units_expected, "
-  + "created_at, admitted_at, closed_at";
+const REQUEST_COLUMNS = "id, origin, intent, state, reason_code, reason_details, outcome, mandate_revision, units_expected, created_at, admitted_at, closed_at";
 /** What the resume policy reads, as the list and the detail read it: read by the server, never returned. */
 const POLICY_COLUMNS = "status, processing_strategy, provider_batch_id, provider_batch_state, provider_reconcile_due_at, "
   + "provider_reconcile_lease_expires_at, level, error_code, retry_count, execution_provider, execution_host_id, analysis_outcome, "
@@ -66,7 +65,6 @@ const UNIT_JOB_COLUMNS = "id, launch_request_id, launch_unit_key, status, starte
 
 type Supabase = Awaited<ReturnType<typeof requireAffaireAccess>>["context"]["supabase"];
 type Service = ReturnType<typeof createServiceRoleClient>;
-type MemberJobRead = Omit<TakeoffRequestJobRow, "item_count">;
 type DatabaseError = { code?: string; message: string };
 
 /**
@@ -157,7 +155,7 @@ export async function readTakeoffRequestActivity(input: ReadTakeoffRequestActivi
   const now = new Date();
   const limit = Math.min(Math.max(Math.trunc(input.limit ?? TAKEOFF_REQUEST_HISTORY_DEFAULT_LIMIT), 1), TAKEOFF_REQUEST_HISTORY_MAX_LIMIT);
   const offset = view === "history" ? Math.min(Math.max(Math.trunc(input.offset ?? 0), 0), 100_000) : 0;
-  const requests = () => supabase.from("takeoff_launch_requests").select(REQUEST_COLUMNS as never)
+  const requests = () => supabase.from("takeoff_launch_requests").select(REQUEST_COLUMNS)
     .eq("tenant_id", tenantId).eq("project_id", input.projectId).or("reason_code.is.null,reason_code.neq.ANALYSIS_NOT_REQUESTED");
   const rowsOf = ({ data, error }: { data: unknown; error: DatabaseError | null }) => {
     if (error) readError(error, "Impossible de lire le métré de l’affaire.");
@@ -369,10 +367,9 @@ async function readUnitSources(service: Service, tenantId: string, projectId: st
   if (requestIds.length === 0) return { manifests, jobs: [] as TakeoffRequestUnitJobRow[], unknownCalls };
   const [manifestRows, jobRows, unknownRows] = await Promise.all([
     service.from("takeoff_launch_requests")
-      .select("id, format_version:manifest->format_version, order_kind:manifest->order->>kind, units:manifest->units, "
-        + "plans:manifest->plans, coverage:manifest->coverage" as never)
+      .select("id, format_version:manifest->format_version, order_kind:manifest->order->>kind, units:manifest->units, plans:manifest->plans, coverage:manifest->coverage")
       .eq("tenant_id", tenantId).eq("project_id", projectId).in("id", requestIds),
-    service.from("takeoff_jobs").select(UNIT_JOB_COLUMNS as never)
+    service.from("takeoff_jobs").select(UNIT_JOB_COLUMNS)
       .eq("tenant_id", tenantId).eq("project_id", projectId).in("launch_request_id", requestIds).order("id").limit(MAX_JOBS_READ),
     // The calls whose consumption stayed unknown (each freezes its request's paid calls), for all the requests at once.
     service.rpc("read_takeoff_launch_unknown_calls", { p_tenant_id: tenantId, p_project_id: projectId, p_request_ids: requestIds }),
@@ -383,11 +380,11 @@ async function readUnitSources(service: Service, tenantId: string, projectId: st
   for (const row of (unknownRows.data ?? []) as Array<{ request_id: string; unknown_calls: number | string }>) {
     unknownCalls.set(row.request_id, Number(row.unknown_calls));
   }
-  for (const row of (manifestRows.data ?? []) as unknown as Array<{ id: string } & Record<string, unknown>>) {
+  for (const row of manifestRows.data ?? []) {
     const { id, ...manifest } = row;
     manifests.set(id, parseTakeoffRequestManifest(manifest));
   }
-  return { manifests, jobs: (jobRows.data ?? []) as unknown as TakeoffRequestUnitJobRow[], unknownCalls };
+  return { manifests, jobs: jobRows.data ?? [], unknownCalls };
 }
 
 /**
@@ -398,18 +395,18 @@ async function readUnitSources(service: Service, tenantId: string, projectId: st
 async function readMemberJobs(supabase: Supabase, service: Service, tenantId: string, projectId: string,
   requestIds: string[]): Promise<TakeoffRequestJobRow[]> {
   if (requestIds.length === 0) return [];
-  const { data, error } = await supabase.from("takeoff_jobs").select(MEMBER_JOB_COLUMNS as never)
+  const { data, error } = await supabase.from("takeoff_jobs").select(MEMBER_JOB_COLUMNS)
     .eq("tenant_id", tenantId).eq("project_id", projectId).in("launch_request_id", requestIds).order("id").limit(MAX_JOBS_READ);
   if (error) readError(error, "Impossible de lire les analyses du métré.");
-  const jobs = (data ?? []) as unknown as MemberJobRead[];
+  const jobs = data ?? [];
   const read = jobs.filter((job) => job.status === "completed" || job.status === "applied").map((job) => job.id);
   const counts = new Map<string, number>();
   if (read.length > 0) {
     const { data: rows, error: countError } = await service.from("takeoff_jobs")
-      .select("id, items:takeoff_items!takeoff_items_job_id_fkey(count)" as never)
-      .eq("tenant_id", tenantId).eq("project_id", projectId).in("id", read).eq("items.is_excluded" as never, false as never);
+      .select("id, items:takeoff_items!takeoff_items_job_id_fkey(count)")
+      .eq("tenant_id", tenantId).eq("project_id", projectId).in("id", read).eq("items.is_excluded", false);
     if (countError) readError(countError, "Impossible de compter les lignes des analyses.");
-    for (const row of (rows ?? []) as unknown as Array<{ id: string; items?: Array<{ count?: number | null }> | null }>) {
+    for (const row of rows ?? []) {
       counts.set(row.id, row.items?.[0]?.count ?? 0);
     }
   }
@@ -436,12 +433,12 @@ type StandaloneJob = TakeoffOperatorStateRow & { id: string; updated_at: string 
 
 /** The affaire's analyses without a request that may still change by themselves: queued, running, or awaiting a retry. */
 async function readStandaloneJobsInFlight(supabase: Supabase, tenantId: string, projectId: string): Promise<StandaloneJob[]> {
-  const { data, error } = await supabase.from("takeoff_jobs").select(`id, updated_at, ${POLICY_COLUMNS}` as never)
+  const { data, error } = await supabase.from("takeoff_jobs").select(`id, updated_at, ${POLICY_COLUMNS}`)
     .eq("tenant_id", tenantId).eq("project_id", projectId).is("launch_request_id", null)
     .in("status", ["pending", "processing", "failed"]).or("status.neq.failed,next_retry_at.not.is.null")
     .order("id").limit(MAX_JOBS_READ);
   if (error) readError(error, "Impossible de lire les analyses de l’affaire.");
-  return (data ?? []) as unknown as StandaloneJob[];
+  return data ?? [];
 }
 
 function isStandaloneInFlight(job: StandaloneJob, viewer: TakeoffResumeViewer, now: Date) {

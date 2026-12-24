@@ -1,11 +1,8 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
-
 import type { AffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
-import type { Database } from "@/types/database";
 
 /** `listed`: the entry was found in the latest revision of the list (the poste is in the current list). */
 export type ItemLabelEntry = { label: string; expectedUnit: string | null; listed: boolean };
@@ -22,20 +19,20 @@ export async function readItemLabels(access: AffaireAccess, itemIds: readonly st
   const uniqueIds = [...new Set(itemIds.map((id) => id.toLowerCase()))];
   if (!uniqueIds.length) return labels;
 
-  const client = access.context.supabase as unknown as SupabaseClient<Database>;
+  const client = access.context.supabase;
   const { context, project } = access;
-  const revisionsResult = await readAllRows<{ id: string; revision: number }, unknown>(() =>
+  const revisionsResult = await readAllRows(() =>
     client
       .from("takeoff_list_revisions")
       .select("id, revision", { count: "exact" })
       .eq("tenant_id", context.tenantId)
-      .eq("project_id", project.id) as never,
+      .eq("project_id", project.id),
   );
-  if (revisionsResult.error) throw mapSupabaseError(revisionsResult.error as never, failureMessage);
+  if (revisionsResult.error) throw mapSupabaseError(revisionsResult.error, failureMessage);
 
   const orderedRevisions = [...(revisionsResult.data ?? [])].sort((a, b) => b.revision - a.revision);
   const readRevision = (revisionId: string, ids: readonly string[]) =>
-    readAllRowsInChunks<{ item_id: string; label: string; expected_unit: string | null }, unknown>(
+    readAllRowsInChunks(
       ids,
       (chunk) =>
         client
@@ -44,7 +41,7 @@ export async function readItemLabels(access: AffaireAccess, itemIds: readonly st
           .eq("tenant_id", context.tenantId)
           .eq("project_id", project.id)
           .eq("revision_id", revisionId)
-          .in("item_id", chunk) as never,
+          .in("item_id", chunk),
       { primaryKey: "item_id" },
     );
 
@@ -59,7 +56,7 @@ export async function readItemLabels(access: AffaireAccess, itemIds: readonly st
     const results = await Promise.all(batch.map((rev) => readRevision(rev.id, asked)));
     // Newest revision first: an item keeps the label of the newest one that holds it.
     for (const entriesResult of results) {
-      if (entriesResult.error) throw mapSupabaseError(entriesResult.error as never, failureMessage);
+      if (entriesResult.error) throw mapSupabaseError(entriesResult.error, failureMessage);
       for (const entry of entriesResult.data ?? []) {
         const key = entry.item_id.toLowerCase();
         if (!labels.has(key)) {

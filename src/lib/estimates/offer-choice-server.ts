@@ -21,6 +21,7 @@ import { assertVersionConcurrencyToken, normalizeConcurrencyToken } from "@/lib/
 import { getServiceRoleSupabaseClient } from "@/lib/estimates/version-workflow-client-server";
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import { UUID_PATTERN as UUID } from "@/lib/value-guards";
+import type { Json } from "@/types/database";
 
 // TI-682, lot C, PR 4 (D10, D28): the declaration of a written reserve. The route checks what TypeScript can (tenant
 // administrator, draft, engine 3, version token, draft lock of this page), then public.set_estimate_line_offer_choice
@@ -94,7 +95,7 @@ export async function setEstimateLineOfferChoice(input: {
     p_item_id: input.itemId,
     p_actor_user_id: userId,
     // The RPC's jsonb argument: null withdraws the reserve.
-    p_choice: (input.choice ?? null) as never,
+    p_choice: (input.choice ?? null) as Json,
     p_expected_updated_at: version.updated_at,
     p_draft_lock_session_id: draftLockSessionId,
   });

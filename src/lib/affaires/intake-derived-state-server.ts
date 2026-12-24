@@ -19,7 +19,6 @@ import {
   type AffaireIntakeSupabaseClient,
   DOCUMENT_SELECT,
   resolveSupabaseQuery,
-  getAffaireIntakeSelectTable,
   normalizeDocumentRow,
 } from "@/lib/affaires/intake-rows";
 import { generateAffaireBriefDraft } from "@/lib/affaires/intake-brief-generation";
@@ -78,7 +77,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
   let planSync: Awaited<ReturnType<typeof syncTakeoffPlanSetFromAffaireIntake>> | null = null;
   try {
     if (!input.briefOnly) planSync = await syncTakeoffPlanSetFromAffaireIntake({
-      supabase: input.supabase as never,
+      supabase: input.supabase,
       project: {
         id: input.project.id,
         tenant_id: input.project.tenant_id,
@@ -109,7 +108,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
     absent.has(piece.code) && (piece.code !== "missing_bpu_dqe" || absent.has("missing_dpgf")));
 
   const syncGaps = async () => {
-    await syncAffaireRegisterMissingPieces({ supabase: input.supabase as never, project, missingPieces, actorUserId: input.actorUserId });
+    await syncAffaireRegisterMissingPieces({ supabase: input.supabase, project, missingPieces, actorUserId: input.actorUserId });
     await syncAffairePlanGap({ projectId: project.id, actorUserId: input.actorUserId });
   };
   if (input.reconcileOnly) return syncGaps();
@@ -178,7 +177,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
       expectedBriefUpdatedAt: snapshot.brief_updated_at, leaseToken: input.claim?.leaseToken ?? null,
     });
   }
-  await syncAffaireRegisterMissingPieces({ supabase: input.supabase as never, project, missingPieces, actorUserId: input.actorUserId });
+  await syncAffaireRegisterMissingPieces({ supabase: input.supabase, project, missingPieces, actorUserId: input.actorUserId });
   await syncAffairePlanGap({ projectId: project.id, actorUserId: input.actorUserId });
   return published;
 }
@@ -208,8 +207,8 @@ export async function reconcileAffairePlanPresence(projectId: string) {
 
   // Revisit unfinished intake-to-plan copies before reconciling the plan gap.
   // Other document categories are deliberately outside this operation.
-  const { data, error } = await readAllRows(() => getAffaireIntakeSelectTable(context.supabase, "affaire_intake_documents")
-    .select(DOCUMENT_SELECT as never, { count: "exact" })
+  const { data, error } = await readAllRows(() => context.supabase.from("affaire_intake_documents")
+    .select(DOCUMENT_SELECT, { count: "exact" })
     .eq("project_id", project.id).eq("tenant_id", context.tenantId)
     .is("deleted_at", null).is("deletion_token", null));
   if (error) throw internalError("Impossible de charger les pièces du dossier.", error);
@@ -218,7 +217,7 @@ export async function reconcileAffairePlanPresence(projectId: string) {
   let planCopiesChanged = false;
   try {
     const planSync = await syncTakeoffPlanSetFromAffaireIntake({
-      supabase: context.supabase as never,
+      supabase: context.supabase,
       project: { id: project.id, tenant_id: project.tenant_id },
       documents,
       selectedDocumentIds,
@@ -255,8 +254,8 @@ export async function refreshAffaireIntakeFromActiveDocuments(input: {
     data: unknown[];
     error: unknown;
   }>(
-    readAllRows(() => getAffaireIntakeSelectTable(input.supabase, "affaire_intake_documents")
-      .select(DOCUMENT_SELECT as never, { count: "exact" })
+    readAllRows(() => input.supabase.from("affaire_intake_documents")
+      .select(DOCUMENT_SELECT, { count: "exact" })
       .eq("project_id", input.project.id).is("deleted_at", null).is("deletion_token", null)
       .order("created_at", { ascending: true }).order("id", { ascending: true }))
   );

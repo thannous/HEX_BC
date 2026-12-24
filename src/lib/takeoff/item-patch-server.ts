@@ -36,6 +36,7 @@ import type {
   TakeoffJobItem,
 } from "@/lib/takeoff/types";
 import { asRecord } from "@/lib/value-guards";
+import { selectColumns } from "@/lib/supabase/select-columns";
 
 /** The saved lines as they stand after the rules ran; a line that cannot be read back keeps its saved answer. */
 async function readTakeoffItemsAfterRules(input: {
@@ -44,9 +45,12 @@ async function readTakeoffItemsAfterRules(input: {
   jobId: string;
   itemIds: readonly string[];
 }) {
-  const { data, error } = await input.supabase.from("takeoff_items" as never).select(TAKEOFF_ITEMS_SELECT as never)
-    .eq("tenant_id" as never, input.tenantId as never).eq("job_id" as never, input.jobId as never).in("id" as never, input.itemIds as never);
-  if (error) return new Map<string, unknown>();
+  const { data, error } = await input.supabase.from("takeoff_items").select(TAKEOFF_ITEMS_SELECT)
+    .eq("tenant_id", input.tenantId).eq("job_id", input.jobId).in("id", input.itemIds);
+  if (error) {
+    console.error("takeoff.item_patch.items_after_rules_failed", { job_id: input.jobId, code: error.code ?? null });
+    return new Map<string, unknown>();
+  }
   return new Map(((data ?? []) as Array<{ id: string }>).map((row) => [row.id, row as unknown]));
 }
 
@@ -72,10 +76,11 @@ async function readTakeoffRuleStates(input: {
   let rows: Row[];
   try {
     // Every page, checked against the exact count (a short page of the server's max_rows never ends the read).
-    const { data, error, count } = await input.supabase.from("takeoff_items" as never)
-      .select(["id", "rule_results", "rules_evaluated_at", "rules_stale", ...TAKEOFF_RULE_STATE_LINE].join(", ") as never, { count: "exact" })
-      .eq("tenant_id" as never, input.tenantId as never).eq("job_id" as never, input.jobId as never)
+    const { data, error, count } = await input.supabase.from("takeoff_items")
+      .select(selectColumns("id", "rule_results", "rules_evaluated_at", "rules_stale", ...TAKEOFF_RULE_STATE_LINE), { count: "exact" })
+      .eq("tenant_id", input.tenantId).eq("job_id", input.jobId)
       .range(0, RULE_STATE_INLINE_MAX);
+    if (error) console.error("takeoff.item_patch.rule_states_failed", { job_id: input.jobId, code: error.code ?? null });
     if (error || !Array.isArray(data)) return null;
     if (typeof count !== "number" || count !== data.length || data.length > RULE_STATE_INLINE_MAX) return null;
     rows = data as Row[];

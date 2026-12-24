@@ -246,26 +246,26 @@ async function jobUploadUrl(context: AuthenticatedTakeoffContext, job: TakeoffJo
 export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVectorReadingResponse> {
   const context = await getAuthenticatedTakeoffContext();
   const job = await getTakeoffJobDetailByIdOrThrow({ supabase: context.supabase, tenantId: context.tenantId, jobId });
-  const { data: pages, error: pagesError } = await context.supabase.from("takeoff_vector_pages" as never)
-    .select("id,plan_file_id,source_file_name,source_page,reading" as never)
-    .eq("tenant_id" as never, context.tenantId as never).eq("job_id" as never, jobId as never)
-    .order("source_file_name" as never).order("source_page" as never).range(0, TAKEOFF_VECTOR_READ_LIMITS.pages);
+  const { data: pages, error: pagesError } = await context.supabase.from("takeoff_vector_pages")
+    .select("id,plan_file_id,source_file_name,source_page,reading")
+    .eq("tenant_id", context.tenantId).eq("job_id", jobId)
+    .order("source_file_name").order("source_page").range(0, TAKEOFF_VECTOR_READ_LIMITS.pages);
   if (pagesError) readError(pagesError, "Impossible de charger la lecture vectorielle du métré.", jobId);
-  const pageRows = (pages ?? []) as unknown as PageRow[];
+  const pageRows = pages ?? [];
   if (pageRows.length > TAKEOFF_VECTOR_READ_LIMITS.pages) tooLarge(jobId);
   const geometryRows: GeometryRow[] = [];
   let segments = 0;
   const surfacePages = new Set<string>();
   const networkPages = new Set<string>();
   for (let start = 0; ; start += GEOMETRY_PAGE_ROWS) {
-    const { data, error, count } = await context.supabase.from("takeoff_item_geometries" as never)
-      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions,item:takeoff_items(designation,exclusion_reason,is_excluded,metadata,updated_at,quantity,unit)" as never, { count: "exact" })
-      .eq("tenant_id" as never, context.tenantId as never).eq("job_id" as never, jobId as never)
-      .order("takeoff_item_id" as never).range(start, start + GEOMETRY_PAGE_ROWS - 1);
+    const { data, error, count } = await context.supabase.from("takeoff_item_geometries")
+      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions,item:takeoff_items(designation,exclusion_reason,is_excluded,metadata,updated_at,quantity,unit)", { count: "exact" })
+      .eq("tenant_id", context.tenantId).eq("job_id", jobId)
+      .order("takeoff_item_id").range(start, start + GEOMETRY_PAGE_ROWS - 1);
     if (error) readError(error, "Impossible de charger la géométrie du métré.", jobId);
     if (count === null || count === undefined) readError(null, "Impossible de compter la géométrie du métré.", jobId);
     if (count > TAKEOFF_VECTOR_READ_LIMITS.geometries) tooLarge(jobId);
-    const batch = (data ?? []) as unknown as GeometryRow[];
+    const batch = data ?? [];
     for (const row of batch) {
       // A room polygon counts one edge per x, y pair against the same budget as the centrelines (geometryWeight, as the worker's budget).
       const geometry = row.geometry as { kind?: string; segments_m?: unknown; polygon_m?: unknown; holes_m?: unknown } | null;

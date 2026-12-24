@@ -81,14 +81,14 @@ export async function readStoredItemList(client: Client, scope: PosteListScope):
   const [row] = (history ?? []) as StoredItemListRevisionRow[];
   if (!row) return null;
   const [entries, continuities] = await Promise.all([
-    readOrdered<StoredItemListEntry>((from, to) => client.from("takeoff_list_revision_entries")
+    readOrdered((from, to) => client.from("takeoff_list_revision_entries")
       .select("item_id, source_key, label, expected_unit, measurement_basis, qualifiers, sections, synonyms, origin, reference_quantity",
         { count: "exact" })
-      .eq("revision_id", row.id).order("position").range(from, to) as never),
-    readOrdered<StoredItemList["continuities"][number] & { kind: "origin" | "continuity" }>((from, to) =>
+      .eq("revision_id", row.id).order("position").range(from, to)) as Promise<StoredItemListEntry[]>,
+    readOrdered((from, to) =>
       client.from("takeoff_list_item_sources")
         .select("source_key, item_id, kind, accepted_in_revision, accepted_by, accepted_at", { count: "exact" })
-        .eq("tenant_id", scope.tenantId).eq("project_id", scope.projectId).order("source_key").range(from, to) as never),
+        .eq("tenant_id", scope.tenantId).eq("project_id", scope.projectId).order("source_key").range(from, to)),
   ]);
   if (entries.length !== row.item_count) throw internalError("La liste des postes enregistrée est incomplète.");
   const accepted = continuities.filter(({ kind }) => kind === "continuity")
@@ -115,15 +115,16 @@ export async function readSealedItemListItems(client: Client, input: {
     .eq("id", input.revisionId).eq("tenant_id", input.tenantId).eq("project_id", input.projectId).maybeSingle();
   if (error) throw mapSupabaseError(error, "Impossible de lire la liste des postes de cette analyse.");
   if (!row || row.item_count !== input.itemCount) throw internalError("La liste des postes scellée par cette analyse est introuvable.");
-  const entries = await readOrdered<StoredItemListEntry & { position: number }>((from, to) => client.from("takeoff_list_revision_entries")
+  const entries = await readOrdered((from, to) => client.from("takeoff_list_revision_entries")
     .select("item_id, position, source_key, label, expected_unit, measurement_basis, qualifiers, sections, synonyms, origin, reference_quantity",
       { count: "exact" })
     .eq("revision_id", input.revisionId).eq("tenant_id", input.tenantId).eq("project_id", input.projectId)
-    .order("position").range(from, to) as never);
+    .order("position").range(from, to));
   if (entries.length !== input.itemCount || entries.some((entry, index) => entry.position !== index)) {
     throw internalError("La liste des postes scellée par cette analyse est incomplète.");
   }
-  return entries.map(posteFromStoredEntry);
+  // The jsonb columns were written from this shape when the list was sealed.
+  return (entries as unknown as StoredItemListEntry[]).map(posteFromStoredEntry);
 }
 
 /**
@@ -161,6 +162,7 @@ export async function readManualAnswerItems(client: Client, input: {
     const answer = answers?.find(({ id }) => id.toLowerCase() === answerId.toLowerCase());
     const entry = answer && entries.find((row) => row.revision_id === answer.list_revision_id && row.item_id === answer.item_id);
     if (!entry) throw internalError(failure);
+    // The jsonb columns were written from this shape when the list was sealed.
     return posteFromStoredEntry(entry as unknown as StoredItemListEntry);
   });
 }
@@ -404,7 +406,7 @@ export async function loadAffaireItemList(projectId: string, { includePersonalTe
   const service = createServiceRoleClient();
   const [sources, stored, mayWrite] = await Promise.all([
     resolveItemListSources(scope, service),
-    readStoredItemList(context.supabase as unknown as Client, scope),
+    readStoredItemList(context.supabase, scope),
     service.rpc("takeoff_item_list_may_write", { p_tenant_id: scope.tenantId, p_project_id: scope.projectId,
       p_actor: context.userId }),
   ]);
@@ -436,7 +438,7 @@ export async function loadAffaireItemList(projectId: string, { includePersonalTe
   const [originLine, names, templateOptions] = await Promise.all([
     stored ? itemListOriginLine(service, scope, stored.row.sources,
       { title: template?.[0]?.sections[0]?.title, count: template?.length ?? 0 }, sources.kind === "template") : null,
-    memberNames(context.supabase as unknown as Client, authors),
+    memberNames(context.supabase, authors),
     includePersonalTemplates && canWrite && canProposeFromPlans ? loadItemListTemplateOptions(context, service, sources) : undefined,
   ]);
   return {

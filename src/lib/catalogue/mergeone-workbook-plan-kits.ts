@@ -50,7 +50,8 @@ export type KitSnapshotKit = {
   id: string;
   name: string;
   reference_code: string | null;
-  unit: string;
+  /** An ouvrage may be saved without a unit. */
+  unit: string | null;
   description: string | null;
   updated_at: string;
 };
@@ -122,7 +123,7 @@ export type KitPayload = {
   expected_updated_at?: string;
   name: string;
   reference_code: string | null;
-  unit: string;
+  unit: string | null;
   description: string | null;
   replace_contents: boolean;
   items: KitItemPayload[];
@@ -193,7 +194,7 @@ type KitTarget = {
   id: string;
   label: string;
   existing: KitSnapshotKit | null;
-  header: { name: string; reference_code: string | null; unit: string; description: string | null };
+  header: { name: string; reference_code: string | null; unit: string | null; description: string | null };
   /** Shared with the Kits preview until the composition is validated. Absent for a lines-only import. */
   kitRow: MergeOnePreviewRow | null;
 };
@@ -265,7 +266,7 @@ export function planKitSheets(
         if (matches.length > 1) errors.push(`Plusieurs ouvrages portent le code « ${code} » : renseignez l’ID MergeOne de celui à modifier.`);
         existing = matches.length === 1 ? matches[0] : null;
       }
-      const unit = existing?.unit === "" ? read.text("unit", 50) : read.required("unit", 50);
+      const unit = existing && !existing.unit ? read.text("unit", 50) : read.required("unit", 50);
       if (existing) {
         const earlier = seenIds.get(existing.id);
         if (earlier !== undefined) errors.push(`Cet ouvrage figure déjà ligne ${earlier}.`);
@@ -292,11 +293,11 @@ export function planKitSheets(
         if (earlier) errors.push(`Le code « ${code} » figure déjà ligne ${earlier.row}.`);
       }
 
-      const header = { name: name ?? "", reference_code: code, unit: unit ?? "", description };
+      const header = { name: name ?? "", reference_code: code, unit: unit ?? (existing ? existing.unit : ""), description };
       const changes = existing ? diffFields([
         { header: read.header("code"), before: existing.reference_code ?? "", after: code ?? "" },
         { header: read.header("name"), before: existing.name, after: name ?? "" },
-        { header: read.header("unit"), before: existing.unit, after: unit ?? "" },
+        { header: read.header("unit"), before: existing.unit ?? "", after: unit ?? "" },
         { header: read.header("description"), before: existing.description ?? "", after: description ?? "" },
       ]) : [];
       const kitRow: MergeOnePreviewRow = {

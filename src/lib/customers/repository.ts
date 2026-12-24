@@ -41,9 +41,12 @@ type ContactRow = {
 type CustomerRow = { id: string; name: string; customer_contacts: ContactRow[] | null };
 
 const CONTACT_COLUMNS = "id, customer_id, last_name, first_name, job_title, phone, email, position";
-const customerColumns = (contactColumns: string) => `id, name, customer_contacts!customer_contacts_customer_tenant_fkey(${contactColumns})`;
-const CUSTOMER_COLUMNS = customerColumns(`${CONTACT_COLUMNS}, civility`);
-const CUSTOMER_COLUMNS_BEFORE_CIVILITY = customerColumns(CONTACT_COLUMNS);
+const customerColumns = <Columns extends string>(contactColumns: Columns) =>
+  `id, name, customer_contacts!customer_contacts_customer_tenant_fkey(${contactColumns})` as const;
+const CUSTOMER_COLUMNS = customerColumns(`${CONTACT_COLUMNS}, civility` as const);
+type CustomerColumns = typeof CUSTOMER_COLUMNS;
+// The same list, one column shorter: typed as the full one, which the schema checks. `civility` is optional in ContactRow.
+const CUSTOMER_COLUMNS_BEFORE_CIVILITY = customerColumns<string>(CONTACT_COLUMNS) as CustomerColumns;
 
 type ReadError = { code?: string; message?: string } | null;
 
@@ -55,7 +58,7 @@ function civilityNotInstalled(error: ReadError): boolean {
   return ["42703", "PGRST204"].includes(error?.code ?? "") && (error?.message ?? "").includes("civility");
 }
 
-async function withCivility<Result extends { error: ReadError }>(request: (columns: string) => PromiseLike<Result>): Promise<Result> {
+async function withCivility<Result extends { error: ReadError }>(request: (columns: CustomerColumns) => PromiseLike<Result>): Promise<Result> {
   const result = await request(CUSTOMER_COLUMNS);
   return civilityNotInstalled(result.error) ? request(CUSTOMER_COLUMNS_BEFORE_CIVILITY) : result;
 }
@@ -151,14 +154,14 @@ export async function searchCustomers(scope: CustomerScope, query: string): Prom
     return request.order("name", { ascending: true }).order("id", { ascending: true }).limit(CUSTOMER_SEARCH_LIMIT);
   });
   if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible de rechercher les fiches clients."));
-  return ((data ?? []) as unknown as CustomerRow[]).map(toCustomer);
+  return (data ?? []).map(toCustomer);
 }
 
 export async function readCustomer(scope: CustomerScope, customerId: string): Promise<Customer | null> {
   const { data, error } = await withCivility((columns) => scope.supabase.from("customers").select(columns)
     .eq("tenant_id", scope.tenantId).eq("id", customerId).maybeSingle());
   if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible de charger la fiche client."));
-  return data ? toCustomer(data as unknown as CustomerRow) : null;
+  return data ? toCustomer(data) : null;
 }
 
 async function requireCustomer(scope: CustomerScope, customerId: string): Promise<Customer> {
@@ -260,7 +263,7 @@ export async function readAffaireContactEmail(scope: CustomerScope, projectId: s
       return null;
     }
     if (!data) return null;
-    const row = data as unknown as { customer_contact?: AffaireCustomerContactRow | AffaireCustomerContactRow[] | null };
+    const row = data;
     return toAffaireCustomerContact(row.customer_contact)?.email?.trim() || null;
   } catch (error) {
     logRecipientReadFailure("affaire_contact", error);

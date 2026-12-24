@@ -219,6 +219,21 @@ export abstract class SegmentGrid {
     for (const id of found) seen[id] = 0;
     return found;
   }
+
+  /** Ids of the segments whose cells meet the strip `reach` wide on each side of a line (each once): a long line reads its own surroundings, not a disc as wide as it is long. */
+  along({ x0, y0, x1, y1 }: Segment, reach: number): number[] {
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) / this.cell));
+    const found: number[] = [], seen = new Set<number>();
+    for (let step = 0; step < steps; step += 1) {
+      const t = (step + 0.5) / steps, half = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) / steps / 2;
+      for (const id of this.near({ x: x0 + t * (x1 - x0), y: y0 + t * (y1 - y0) }, reach + half)) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        found.push(id);
+      }
+    }
+    return found;
+  }
 }
 
 export class SegmentIndex extends SegmentGrid {

@@ -210,7 +210,7 @@ export function readDeterministic(sheet: Sheet) {
           const length = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
           return length > radius * 1.8 && Math.abs(Math.sin(Math.atan2(s.y1 - s.y0, s.x1 - s.x0) - axis)) > 0.3;
         })
-        .map((segment) => ({ ...nearby[0], segment }));
+        .map((segment) => ({ ...nearby[0], segment, bridges: undefined }));
       if (!attachedSize(pin, [...nearby, ...blockers])) dn = null;
     }
     const evidence = dn

@@ -1,5 +1,5 @@
 import { resolveNetworkSize } from "../../rules/network-diameters";
-import { distanceToSegment, type Point } from "../../vectors/geometry";
+import { distanceToSegment, segmentLength, type Point } from "../../vectors/geometry";
 import type { NetworkRun } from "../../vectors/measure";
 import { printedSize } from "../../vectors/vocabulary";
 import { distance } from "./types";
@@ -14,12 +14,36 @@ function nominal(run: NetworkRun) {
   return size.status === "resolved" && size.size.nominal_dn !== null ? "DN " + size.size.nominal_dn : null;
 }
 
-export function attachedSize(pin: Point & { ports?: Point[] }, runs: NetworkRun[]) {
+/**
+ * The reader measures a pipe through the devices of its line when its pen repeats their blank (vectors/pipe-own-blank.ts).
+ * The device that fills the blank still has one end of the pipe on each side: the run is cut there again.
+ */
+function cutAtDevice(run: NetworkRun, [a, b]: Point[]): NetworkRun[] {
+  const filled = run.bridges?.some(
+    ({ kind, from, to }) =>
+      kind === "dash" &&
+      ((distance(from, a) <= CONTACT && distance(to, b) <= CONTACT) ||
+        (distance(from, b) <= CONTACT && distance(to, a) <= CONTACT)),
+  );
+  if (!filled) return [run];
+  const { x0, y0, x1, y1 } = run.segment,
+    start = { x: x0, y: y0 };
+  const [near, far] = distance(start, a) <= distance(start, b) ? [a, b] : [b, a];
+  return [
+    { x0, y0, x1: near.x, y1: near.y },
+    { x0: far.x, y0: far.y, x1, y1 },
+  ]
+    .filter((segment) => segmentLength(segment) > CONTACT)
+    .map((segment) => ({ ...run, segment }));
+}
+
+export function attachedSize(pin: Point & { ports?: Point[] }, measured: NetworkRun[]) {
   const ports = pin.ports;
   if (!ports || ports.length !== 2) return null;
   const [a, b] = ports,
     span = distance(a, b);
   if (span < 1) return null;
+  const runs = measured.flatMap((run) => cutAtDevice(run, ports));
   const ends: NetworkRun[][] = [[], []];
   for (const run of runs) {
     const s = run.segment;

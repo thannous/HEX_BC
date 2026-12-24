@@ -11,13 +11,11 @@ import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { readAffaireItemLine } from "@/lib/takeoff/item-table-server";
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
-import type { Database } from "@/types/database";
-import type { SupabaseClient } from "@supabase/supabase-js";
 
 const dpgfOrigin = z.object({ import_id: z.uuid(), mapped_row_id: z.uuid() });
 
 export async function estimateLineTakeoffPlan(member: AuthenticatedTenantContext, version: string, lineId: string) {
-  const client = member.supabase as unknown as SupabaseClient<Database>;
+  const client = member.supabase;
   const { data: estimate } = await client.from("estimate_versions").select("project_id")
     .eq("tenant_id", member.tenantId).eq("id", version).maybeSingle();
   if (!estimate?.project_id) throw conflict("Le devis n’est plus disponible.");

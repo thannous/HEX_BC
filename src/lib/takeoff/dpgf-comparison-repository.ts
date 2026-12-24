@@ -17,8 +17,9 @@ import {
   buildDpgfUnitByRowIndex,
   getCarriedOverVersionIds,
 } from "@/lib/takeoff/dpgf-comparison-preparation";
+import { selectColumns } from "@/lib/supabase/select-columns";
 
-export const TAKEOFF_DPGF_LINKS_SELECT = [
+export const TAKEOFF_DPGF_LINKS_SELECT = selectColumns(
   "id",
   "tenant_id",
   "version_id",
@@ -28,8 +29,8 @@ export const TAKEOFF_DPGF_LINKS_SELECT = [
   "created_at",
   "updated_at",
   "linked_by",
-].join(", ");
-export const TAKEOFF_DPGF_REVIEW_DECISIONS_SELECT = [
+);
+export const TAKEOFF_DPGF_REVIEW_DECISIONS_SELECT = selectColumns(
   "id",
   "tenant_id",
   "version_id",
@@ -48,7 +49,7 @@ export const TAKEOFF_DPGF_REVIEW_DECISIONS_SELECT = [
   "quantity_snapshot",
   "updated_at",
   "decided_by",
-].join(", ");
+);
 export async function getEstimateVersionNumbersById(input: {
   supabase: AuthenticatedTakeoffContext["supabase"];
   tenantId: string;
@@ -60,10 +61,10 @@ export async function getEstimateVersionNumbersById(input: {
   }
 
   const { data, error } = await input.supabase
-    .from("estimate_versions" as never)
-    .select("id, version_number" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .in("id" as never, uniqueVersionIds as never);
+    .from("estimate_versions")
+    .select("id, version_number")
+    .eq("tenant_id", input.tenantId)
+    .in("id", uniqueVersionIds);
 
   if (error) {
     throw toTakeoffError(
@@ -94,13 +95,13 @@ export async function listTakeoffDpgfEstimateItems(input: {
   // One access check per statement, not one per item: supabase/migrations/20261024130000_read_estimate_version_items.sql.
   // PostgREST orders a function's rows by the selected columns only: created_at is selected for the order.
   const { data, error } = await readAllRows(() => input.supabase
-    .rpc("read_estimate_version_items" as never,
-      { p_tenant_id: input.tenantId, p_version_id: input.versionId } as never, { count: "exact", get: true })
-    .select(`${ESTIMATE_DPGF_COMPARE_SELECT}, created_at` as never)
-    .eq("item_type" as never, "line" as never)
-    .order("position" as never, { ascending: true })
-    .order("created_at" as never, { ascending: true })
-    .order("id" as never, { ascending: true }), { pageSize: 1000 });
+    .rpc("read_estimate_version_items",
+      { p_tenant_id: input.tenantId, p_version_id: input.versionId }, { count: "exact", get: true })
+    .select(`${ESTIMATE_DPGF_COMPARE_SELECT}, created_at`)
+    .eq("item_type", "line")
+    .order("position", { ascending: true })
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true }), { pageSize: 1000 });
 
   if (error) {
     throw toTakeoffError(
@@ -122,12 +123,12 @@ export async function hasTakeoffDpgfTargetLines(input: {
   versionId: string;
 }) {
   const { data, error } = await input.supabase
-    .from("estimate_items" as never)
-    .select("id" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("version_id" as never, input.versionId as never)
-    .eq("item_type" as never, "line" as never)
-    .eq("source_provider" as never, "dpgf" as never)
+    .from("estimate_items")
+    .select("id")
+    .eq("tenant_id", input.tenantId)
+    .eq("version_id", input.versionId)
+    .eq("item_type", "line")
+    .eq("source_provider", "dpgf")
     .limit(1)
     .maybeSingle();
 
@@ -154,13 +155,13 @@ export async function listTakeoffDpgfManualLinks(input: {
   jobId: string;
 }) {
   const { data, error } = await readAllRows(() => input.supabase
-    .from("takeoff_dpgf_links" as never)
-    .select(TAKEOFF_DPGF_LINKS_SELECT as never, { count: "exact" })
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("version_id" as never, input.versionId as never)
-    .eq("takeoff_job_id" as never, input.jobId as never)
-    .order("created_at" as never, { ascending: true })
-    .order("id" as never, { ascending: true }));
+    .from("takeoff_dpgf_links")
+    .select(TAKEOFF_DPGF_LINKS_SELECT, { count: "exact" })
+    .eq("tenant_id", input.tenantId)
+    .eq("version_id", input.versionId)
+    .eq("takeoff_job_id", input.jobId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true }));
 
   if (error) {
     throw toTakeoffError(
@@ -183,13 +184,13 @@ export async function listTakeoffDpgfReviewDecisions(input: {
   jobId: string;
 }) {
   const { data, error } = await readAllRows(() => input.supabase
-    .from("takeoff_dpgf_review_decisions" as never)
-    .select(TAKEOFF_DPGF_REVIEW_DECISIONS_SELECT as never, { count: "exact" })
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("version_id" as never, input.versionId as never)
-    .eq("takeoff_job_id" as never, input.jobId as never)
-    .order("updated_at" as never, { ascending: false })
-    .order("id" as never, { ascending: false }));
+    .from("takeoff_dpgf_review_decisions")
+    .select(TAKEOFF_DPGF_REVIEW_DECISIONS_SELECT, { count: "exact" })
+    .eq("tenant_id", input.tenantId)
+    .eq("version_id", input.versionId)
+    .eq("takeoff_job_id", input.jobId)
+    .order("updated_at", { ascending: false })
+    .order("id", { ascending: false }));
 
   if (error) {
     throw toTakeoffError(
@@ -245,17 +246,17 @@ export async function resolveDpgfUnitByRowIndex(input: {
   sourceFileName: string | null;
 }) {
   let importQuery = input.supabase
-    .from("dpgf_imports" as never)
-    .select("id" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("project_id" as never, input.projectId as never);
+    .from("dpgf_imports")
+    .select("id")
+    .eq("tenant_id", input.tenantId)
+    .eq("project_id", input.projectId);
 
   if (input.sourceFileName) {
-    importQuery = importQuery.eq("filename" as never, input.sourceFileName as never);
+    importQuery = importQuery.eq("filename", input.sourceFileName);
   }
 
   const { data: importData, error: importError } = await importQuery
-    .order("created_at" as never, { ascending: false })
+    .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
 
@@ -276,12 +277,12 @@ export async function resolveDpgfUnitByRowIndex(input: {
   }
 
   const { data, error } = await readAllRows(() => input.supabase
-    .from("dpgf_rows_mapped" as never)
-    .select("id, payload" as never, { count: "exact" })
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("import_id" as never, importRow.id as never)
-    .order("created_at" as never, { ascending: true })
-    .order("id" as never, { ascending: true }));
+    .from("dpgf_rows_mapped")
+    .select("id, payload", { count: "exact" })
+    .eq("tenant_id", input.tenantId)
+    .eq("import_id", importRow.id)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true }));
 
   if (error) {
     throw toTakeoffError(

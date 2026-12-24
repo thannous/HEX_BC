@@ -1,6 +1,8 @@
 import { distance, distanceToSegment, orientation, orientationGap, segmentLength, SegmentIndex, textCentre, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
+import { BAND_MAX_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
+import { wideLines } from "@/lib/takeoff/vectors/pipe-outlines";
 
 // A riser is often drawn as a slanted arrow leaving its pipe, in the pen of its network: « EU » at 60° beside a drain. It
 // is a symbol, as long as its author wished, never a length of pipe. An arrow is a short slanted stroke with, at an end,
@@ -59,6 +61,8 @@ function headOf(tip: Point, a: Point, b: Point): Head | null {
 }
 
 type Stroke = { id: number; segment: Segment; ink: string };
+/** An end of a short stroke, and its other end. */
+type Tip = { stroke: Stroke; end: Point; far: Point };
 
 /** The corners of the triangles that strokes of one ink, drawn apart, close three by three. */
 function looseTriangles(strokes: readonly Stroke[]) {
@@ -109,7 +113,10 @@ const slanted = (angle: number) => Math.min(orientationGap(angle, 0), orientatio
 /** The strokes, among `read`, of the slanted arrows a sheet draws at its risers, and those of them that are shafts. */
 export function riserArrowStrokes(model: PageModel, read: readonly number[], labels: readonly LabelBlock[]): { strokes: Set<number>; shafts: Set<number> } {
   const strokes = new Set<number>(), shafts = new Set<number>();
-  const at = readStrokes(model), width = Math.max(model.extraction.width, 1), styles = model.extraction.groups;
+  const drawn = readStrokes(model), width = Math.max(model.extraction.width, 1), styles = model.extraction.groups;
+  // A shaft printed as a wide line is read on its axis, and needs its head: a wide line that ends by a name is a pipe.
+  const wide = new Map(wideLines(model, BAND_MAX_PT).flatMap((line) => line.sides.map((id) => [id, line] as const)));
+  const at = (id: number) => wide.get(id)?.axis ?? drawn(id);
   const inks = styles.map(({ color, layer }) => `${color}:${layer}`), inkOf = (style: number) => inks[style];
   const slants = read.filter((id) => segmentLength(at(id)) >= ARROW_MIN_PT && slanted(orientation(at(id))));
   if (slants.length < ARROW_TWINS) return { strokes, shafts };
@@ -124,7 +131,7 @@ export function riserArrowStrokes(model: PageModel, read: readonly number[], lab
     return segmentLength(at(id)) >= SHAFT_HEAD_RATIO * long && along >= -1 && along <= long + 1 && across <= Math.min(head.half, 1) + 0.5;
   });
   /** The ends of the short strokes, by square point of the sheet. */
-  const tips = new Map<string, Array<{ stroke: Stroke; end: Point; far: Point }>>();
+  const tips = new Map<string, Tip[]>();
   for (const stroke of short) {
     const [start, stop] = endsOf(stroke.segment);
     for (const [end, far] of [[start, stop], [stop, start]]) {
@@ -133,18 +140,24 @@ export function riserArrowStrokes(model: PageModel, read: readonly number[], lab
       else tips.set(key, [{ stroke, end, far }]);
     }
   }
-  /** Two strokes of the shaft's ink leaving its end backwards, evenly on each side of it. */
-  const barbsAt = (id: number, end: Point): Head | undefined => {
-    const own = inkOf(model.segmentStyle[id]), far: Point[] = [];
+  /** The short strokes of a shaft's ink that leave a point, one drawn several times over counted once: none where too many meet. */
+  const leaving = (id: number, end: Point): Tip[] => {
+    const own = inkOf(model.segmentStyle[id]), found: Tip[] = [];
     for (const x of new Set([-0.5, 0.5].map((step) => Math.floor(end.x + step)))) for (const y of new Set([-0.5, 0.5].map((step) => Math.floor(end.y + step)))) {
       for (const tip of tips.get(`${x}:${y}`) ?? []) {
-        if (tip.stroke.id === id || tip.stroke.ink !== own || distance(tip.end, end) > 0.5) continue;
-        if (far.push(tip.far) > TIP_STROKES) return undefined;
+        if (tip.stroke.id === id || tip.stroke.ink !== own || distance(tip.end, end) > 0.5 || distance(tip.far, end) < HEAD_MIN_PT * (1 - HEAD_SKEW)) continue;
+        if (found.some(({ far }) => distance(far, tip.far) < 0.02)) continue;
+        if (found.push(tip) > TIP_STROKES) return [];
       }
     }
+    return found;
+  };
+  /** Two strokes of the shaft's ink leaving its end backwards, evenly on each side of it; `base`: where they must meet the shaft. */
+  const barbsAt = (id: number, end: Point, base?: Point): Head | undefined => {
+    const far = leaving(id, end).map((tip) => tip.far);
     for (let one = 0; one < far.length; one += 1) for (let two = one + 1; two < far.length; two += 1) {
       const head = headOf(end, far[one], far[two]);
-      if (!head || segmentLength(at(id)) < SHAFT_HEAD_RATIO * distance(head.base, end)) continue;
+      if (!head || (base && distance(head.base, base) > 0.5) || segmentLength(at(id)) < SHAFT_HEAD_RATIO * distance(head.base, end)) continue;
       if (orientationGap(orientation(axisOf(head)), orientation(at(id))) > HEAD_ANGLE) continue;
       // The head lies on its shaft, not beyond it.
       const middle = { x: (at(id).x0 + at(id).x1) / 2, y: (at(id).y0 + at(id).y1) / 2 };
@@ -195,21 +208,39 @@ export function riserArrowStrokes(model: PageModel, read: readonly number[], lab
         point.along > 0.5 && point.along <= past && point.across <= 0.6 * height));
   });
 
-  const arrows: Shaft[] = [], others: Array<{ angle: number; length: number }> = [];
+  /** A head outlined by halves, on the end of the shaft: the stroke they share goes on along the shaft, from its base to its tip. */
+  const halvesAt = (id: number, end: Point): Head | undefined => {
+    for (const { stroke, far: tip } of leaving(id, end)) {
+      if (orientationGap(orientation(stroke.segment), orientation(at(id))) > HEAD_ANGLE) continue;
+      const head = barbsAt(id, tip, end);
+      if (head) return head;
+    }
+    return undefined;
+  };
+
+  const arrows: Shaft[] = [], slanting: Array<{ id: number; angle: number; length: number }> = [];
   for (const id of slants) {
     const segment = at(id), length = segmentLength(segment), angle = orientation(segment), [a, b] = endsOf(segment);
     const tipped = length > ARROW_MAX_PT ? [] : ([[a, b], [b, a]] as const).flatMap(([end, start]) => {
-      const head = triangleAt(id, end) ?? barbsAt(id, end);
+      const head = halvesAt(id, end) ?? triangleAt(id, end) ?? barbsAt(id, end);
       return head ? [{ head, end, start }] : [];
     });
     const heads = tipped.map(({ head }) => head);
     // The head of a riser may point at its pipe too, but then its shaft is a few heads long: on a longer one it tells the flow.
     const flows = tipped.every(({ head, end, start }) => resumes(id, head, end, start)
       || (length >= FLOW_SHAFT_RATIO * distance(head.base, head.tip) && goesOn(id, end, start, false, heads)));
-    if (heads.length > 0 ? !flows && !(goesOn(id, a, b, false, heads) && goesOn(id, b, a, false, heads)) : length <= ARROW_MAX_PT && (namedAt(id, a, b) || namedAt(id, b, a))) {
+    if (heads.length > 0 ? !flows && !(goesOn(id, a, b, false, heads) && goesOn(id, b, a, false, heads)) : length <= ARROW_MAX_PT && !wide.has(id) && (namedAt(id, a, b) || namedAt(id, b, a))) {
       arrows.push({ id, middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, angle, length, heads });
-    } else others.push({ angle, length });
+    } else slanting.push({ id, angle, length });
   }
+  /** The strokes of an arrow's head: those that lie in its triangle. */
+  const headStrokes = ({ id, heads }: Shaft) => heads.flatMap((head) => ink.near(head.base, HEAD_MAX_PT).filter((other) =>
+    inkAt(other) === inkOf(model.segmentStyle[id]) && endsOf(ink.segments[other]).every((point) => {
+      const { along, across, long } = inHead(head, point);
+      return along >= -0.5 && along <= long + 0.5 && across <= head.half * (1 - along / long) + 0.5;
+    })).map((other) => read[other]));
+  // The stroke two half heads share runs the way of their shaft, and is no pipe that does.
+  const inHeads = new Set(arrows.flatMap(headStrokes)), others = slanting.filter(({ id }) => !inHeads.has(id));
   // A direction is judged once: its arrows with twins, against its other arrows and the other strokes running that way.
   const total = (entries: readonly { length: number }[]) => entries.reduce((sum, { length }) => sum + length, 0);
   const habits = new Map<number, ReadonlySet<Shaft>>();
@@ -233,15 +264,8 @@ export function riserArrowStrokes(model: PageModel, read: readonly number[], lab
     habits.set(key, habit);
     if (!habit.has(arrow)) continue;
     shafts.add(arrow.id);
-    strokes.add(arrow.id);
-    const own = inkOf(model.segmentStyle[arrow.id]);
-    for (const head of arrow.heads) for (const other of ink.near(head.base, HEAD_MAX_PT)) {
-      // The head's own strokes lie in its triangle.
-      if (inkAt(other) === own && endsOf(ink.segments[other]).every((point) => {
-        const { along, across, long } = inHead(head, point);
-        return along >= -0.5 && along <= long + 0.5 && across <= head.half * (1 - along / long) + 0.5;
-      })) strokes.add(read[other]);
-    }
+    for (const id of wide.get(arrow.id)?.segments ?? [arrow.id]) strokes.add(id);
+    for (const id of headStrokes(arrow)) strokes.add(id);
   }
   return { strokes, shafts };
 }

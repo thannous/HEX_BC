@@ -23,7 +23,7 @@ export type DriveMember = {
 };
 type Query = SupabaseClient<Database>;
 const db = (member: DriveMember) => member.supabase as Query;
-const service = () => createServiceRoleClient() as unknown as Query;
+const service = () => createServiceRoleClient();
 const connectionSchema = z.object({
   id: z.string(),
   email: z.string(),

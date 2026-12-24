@@ -2,8 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
-import { renderDatabaseTypes, TYPE_FILE, writeDatabaseTypes } from "@/test/database-types";
-import { planSupabaseDerivedFiles, type SupabaseDerivedFiles } from "@/test/supabase-derived-files";
+import { type FunctionFiles, FUNCTIONS_DIRECTORY } from "@/test/database-functions";
+import { renderDatabaseTypes, TYPE_FILE, writeDatabaseFiles } from "@/test/database-types";
+import { mergedUnderAnotherName, planSupabaseDerivedFiles, type SupabaseDerivedFiles } from "@/test/supabase-derived-files";
 import {
   requireGitSuccess,
   runSupabaseMigrationGitGuard,
@@ -37,9 +38,11 @@ Usage:
 Merge the base into the branch first. Each file must be added by this branch,
 tracked and recorded in the manifest. It is renamed with git mv after the newest
 base migration, in its original order; its manifest key and every textual
-reference to its old name or timestamp in tracked files are updated. The types
-do not depend on a name: only their receipt is computed again, without a
-database, when they were those of the migrations before the rename. Then the Git
+reference to its old name or timestamp in tracked files are updated. A migration
+that moves past those of the base runs after them: the generated types and
+function files are kept, without a database, only when the last merge brought
+them and both sides changed different functions. Otherwise run
+npm run supabase:types after the restamp, not before. Then the Git
 guard (pull_request against the base) and the manifest validation run. Only
 restamp a migration that no shared or remote Supabase project has applied.`;
 
@@ -415,12 +418,15 @@ export function runSupabaseMigrationRestamp(
       throw new Error(`Restamp destination already exists: ${entry.to}`);
     }
   }
-  // Read before the rename, while the receipt of the types can still be checked. Types that are not those of the
-  // migrations do not refuse the restamp: generating them once, after it, is enough.
+  const [twice] = mergedUnderAnotherName(rootDirectory, named, [...baseNames]);
+  if (twice) throw new Error(`${twice.name} is already on ${options.base} as ${twice.other} and would run twice; delete it instead`);
+  const overtaken = [...baseNames].filter((name) => renames.some((entry) => entry.from < name && name < entry.to)).sort();
+  // Read before the rename, while the receipt of the types can still be checked. Files that are not those of the
+  // migrations, or may not be in their new order, do not refuse the restamp: generating them once, after it, is enough.
   let derived: SupabaseDerivedFiles | null = null;
   const typesErrors: string[] = [];
   try {
-    derived = planSupabaseDerivedFiles(rootDirectory);
+    derived = planSupabaseDerivedFiles(rootDirectory, overtaken);
   } catch (error) {
     typesErrors.push(error instanceof Error ? error.message : String(error));
   }
@@ -433,6 +439,7 @@ export function runSupabaseMigrationRestamp(
   const rewrites: Array<{ contents: Buffer; path: string }> = [];
   const rehashed: MigrationRestampResult["rehashed"] = [];
   let typesBody = derived?.typesBody ?? "";
+  let functions: FunctionFiles = derived?.functions ?? new Map();
   if (timestamps.size > 0) {
     const grep = executeGit([
       "grep",
@@ -449,8 +456,9 @@ export function runSupabaseMigrationRestamp(
     const pattern = new RegExp(`(?<![0-9])(?:${[...timestamps.keys()].join("|")})(?![0-9])`, "g");
     const restamped = (text: string) => text.replace(pattern, (timestamp) => timestamps.get(timestamp) ?? timestamp);
     typesBody = restamped(typesBody);
+    functions = new Map([...functions].map(([file, contents]) => [file, restamped(contents)]));
     for (const filePath of grep.stdout.split("\0").filter(Boolean).sort()) {
-      if (filePath === MANIFEST_PATH || (derived && filePath === TYPE_FILE)) {
+      if (filePath === MANIFEST_PATH || (derived && (filePath === TYPE_FILE || filePath.startsWith(`${FUNCTIONS_DIRECTORY}/`)))) {
         continue;
       }
       const absolutePath = path.join(rootDirectory, ...filePath.split("/"));
@@ -548,7 +556,7 @@ export function runSupabaseMigrationRestamp(
   }
   if (derived) {
     try {
-      writeDatabaseTypes(renderDatabaseTypes(typesBody, rootDirectory), rootDirectory);
+      writeDatabaseFiles({ types: renderDatabaseTypes(typesBody, rootDirectory, functions), functions }, rootDirectory);
     } catch (error) {
       typesErrors.push(...listErrors(error));
     }

@@ -32,6 +32,7 @@ import { listActivityCenterJobs } from "@/lib/takeoff/activity-center";
 import { readTakeoffActivityMarker } from "@/lib/takeoff/activity-marker-server";
 import { takeoffActivityCenterResponseSchema } from "@/lib/takeoff/activity-center-contracts";
 import { getTakeoffJobDetails } from "@/lib/takeoff/job-read-server";
+import type { Database } from "@/types/database";
 
 const TENANT_ID = "11111111-1111-4111-8111-111111111111";
 const PROJECT_ID = "22222222-2222-4222-8222-222222222222";
@@ -45,6 +46,8 @@ const EVENT_ID = "99999999-9999-4999-8999-999999999999";
 const FINISHED_AT = "2026-11-20T08:00:00.000Z";
 
 type QueryRow = Record<string, unknown>;
+/** A stored row of the fixture: a column the table does not have must not compile, as the generated types refuse it in a query. */
+type StoredRow<Table extends keyof Database["public"]["Tables"]> = Partial<Database["public"]["Tables"][Table]["Row"]>;
 type SelectOptions = {
   count?: "exact";
   head?: boolean;
@@ -157,21 +160,15 @@ function createSelectBuilder<T extends QueryRow>(
 }
 
 function createSupabaseMock(input?: {
-  estimateItems?: Array<{
-    id: string;
-    version_id: string;
-    item_type: "line" | "section";
-    tenant_id: string;
-    source_provider?: string | null;
-  }>;
-  jobPatches?: Record<string, QueryRow>;
-  planFilePatches?: Record<string, QueryRow>;
+  estimateItems?: Array<StoredRow<"estimate_items">>;
+  jobPatches?: Record<string, StoredRow<"takeoff_jobs">>;
+  planFilePatches?: Record<string, StoredRow<"plan_files">>;
   archived?: boolean;
   director?: boolean;
   /** The affaire's shared ends, newest first, with the job each one ended. */
   completions?: Array<{ event_id: string; outcome: string; finished_at: string; reason_code: string | null; job_id: string }>;
   /** Replaces the three default jobs. */
-  jobs?: QueryRow[];
+  jobs?: Array<StoredRow<"takeoff_jobs">>;
   /** The count of lines each job has in the grouped read, when it differs from the fixture's line rows. */
   itemCounts?: Record<string, number>;
   projectOwner?: string;
@@ -183,7 +180,7 @@ function createSupabaseMock(input?: {
       project_id: PROJECT_ID,
       tenant_id: TENANT_ID,
     },
-  ];
+  ] satisfies Array<StoredRow<"estimate_versions">>;
 
   const takeoffJobs = [
     {
@@ -240,7 +237,7 @@ function createSupabaseMock(input?: {
       retry_count: 0,
       tenant_id: TENANT_ID,
     },
-  ];
+  ] satisfies Array<StoredRow<"takeoff_jobs">>;
 
   const planSets = [
     {
@@ -261,7 +258,7 @@ function createSupabaseMock(input?: {
       project_id: PROJECT_ID,
       tenant_id: TENANT_ID,
     },
-  ];
+  ] satisfies Array<StoredRow<"plan_sets">>;
 
   const planFiles = [
     {
@@ -276,22 +273,22 @@ function createSupabaseMock(input?: {
       created_at: "2026-03-04T10:00:00.000Z",
       tenant_id: TENANT_ID,
     },
-  ];
+  ] satisfies Array<StoredRow<"plan_files">>;
 
   for (const job of takeoffJobs) Object.assign(job, input?.jobPatches?.[job.id]);
-  const jobs: QueryRow[] = input?.jobs ?? takeoffJobs;
+  const jobs: Array<StoredRow<"takeoff_jobs">> = input?.jobs ?? takeoffJobs;
   for (const file of planFiles) Object.assign(file, input?.planFilePatches?.[file.plan_set_id]);
 
   const reviewDecisions = [
     { takeoff_job_id: JOB_A_ID, tenant_id: TENANT_ID },
     { takeoff_job_id: JOB_B_ID, tenant_id: TENANT_ID },
-  ];
+  ] satisfies Array<StoredRow<"takeoff_dpgf_review_decisions">>;
 
   const takeoffItems = [
     { id: "item-a1", job_id: JOB_A_ID, tenant_id: TENANT_ID, confidence: 0.92 },
     { id: "item-a2", job_id: JOB_A_ID, tenant_id: TENANT_ID, confidence: 0.88 },
     { id: "item-b1", job_id: JOB_B_ID, tenant_id: TENANT_ID, confidence: 0.74 },
-  ];
+  ] satisfies Array<StoredRow<"takeoff_items">>;
 
   const dpgfLinks = [
     {
@@ -312,9 +309,9 @@ function createSupabaseMock(input?: {
       estimate_item_id: "estimate-line-2",
       tenant_id: TENANT_ID,
     },
-  ];
+  ] satisfies Array<StoredRow<"takeoff_dpgf_links">>;
 
-  const estimateItems = input?.estimateItems ?? [
+  const estimateItems: Array<StoredRow<"estimate_items">> = input?.estimateItems ?? [
     {
       id: "estimate-line-1",
       version_id: VERSION_ID,
@@ -650,7 +647,7 @@ describe("listActivityCenterJobs", () => {
   });
 
   // A refused enrichment looked like « none » and nothing said it: the list still loads, and the server's log names it.
-  it("loads the list and logs each enrichment the database refuses", async () => {
+  it("loads the list and logs each read the database refuses", async () => {
     const supabase = createSupabaseMock();
     const answer = supabase.from.getMockImplementation()!;
     const refused = ["takeoff_dpgf_review_decisions", "takeoff_dpgf_links", "estimate_items"];
@@ -665,7 +662,10 @@ describe("listActivityCenterJobs", () => {
     try {
       const { jobs } = await listActivityCenterJobs({ project_id: PROJECT_ID });
       expect(jobs.find((job) => job.jobId === JOB_A_ID)).toMatchObject({ coveragePercent: null, exceptionCount: 0, itemCount: 2 });
-      expect(logged.mock.calls).toEqual(["review_decisions", "dpgf_links", "dpgf_target_lines"].map((enrichment, index) => [
+      const [blocking, ...enrichments] = logged.mock.calls;
+      expect(blocking).toEqual(["takeoff.review_exceptions.read_failed",
+        { tenant_id: TENANT_ID, code: "42703", message: `column ${refused[0]}.fictive does not exist` }]);
+      expect(enrichments).toEqual(["review_decisions", "dpgf_links", "dpgf_target_lines"].map((enrichment, index) => [
         "takeoff.activity_center.enrichment_failed", { enrichment, tenant_id: TENANT_ID, code: "42703", message: `column ${refused[index]}.fictive does not exist` }]));
     } finally {
       logged.mockRestore();

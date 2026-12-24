@@ -1,14 +1,17 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork, isNetworkClass, LABEL_AGREEMENT, soleFluidBands, strayLeaderLanding, type GroupClass } from "@/lib/takeoff/vectors/classify";
-import { isDarkColor as isDark, isGrey, isPaleColor } from "@/lib/takeoff/vectors/colors";
+import { isDarkColor as isDark, isGrey, isPaleColor, isPen } from "@/lib/takeoff/vectors/colors";
 import { SegmentIndex, distanceToSegment, orientation, orientationGap } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { darkLeaderIndex, traceLeaderTips, type LeaderTrace } from "@/lib/takeoff/vectors/label-leaders";
+import { inkOf } from "@/lib/takeoff/vectors/label-pens";
 import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, pointsAtHeldInlineStroke } from "@/lib/takeoff/vectors/label-review";
+import { labelledLines } from "@/lib/takeoff/vectors/labelled-lines";
 import { isTintOrShade } from "@/lib/takeoff/vectors/legend";
 import { BAND_GAP_PT, LEADER_REACH_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { besideName } from "@/lib/takeoff/vectors/pipe-names";
+import { buildingPens } from "@/lib/takeoff/vectors/symbol-strokes";
 import { printedSize, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // A change to the label votes changes the classes of a page's groups: it moves VECTOR_READING_VERSION (pipeline.ts),
@@ -136,6 +139,7 @@ function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHi
  * - no colour of the family has another network by its own votes (one outline colour would border pipes of
  *   two networks: it stays « à revoir », however many votes the first one has), and
  * - the votes of the group and of its whole family, counted together, reach the agreement for that network.
+ * A pen that draws the rooms and their furniture (buildingPens) takes no vote but that of a name in its own gaps.
  * A group with a single vote of its own, or none, is never classified by its family; near-white, grey and dark
  * groups get no vote, so they never are either.
  */
@@ -162,20 +166,23 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   const heldLabels = new Set<LabelBlock>();
   // Of them, those held only because their leader's tip touches a detached tint, with that tip (TI-788).
   const tintHeld = new Map<LabelBlock, LeaderHit["tip"]>();
-  const heldGroups = heldLegendGroups(model, classes, correspondences);
+  const heldGroups = heldLegendGroups(model, classes, correspondences), building = buildingPens(model);
   const bandOf = (block: LabelBlock) => (at: LeaderHit) => (at.distance <= BAND_GAP_PT && !block.superposed ? pipeBandAtTip(model, candidates, at) : null);
   const landings = new Map(labels.map((block) => {
     const neutralTraces = block.label.unlistedFluid && neutralLeaders ? traceLeaderTips(block, neutralLeaders, "group") : [];
     return [block, landingHit(model, candidates, neutralTraces.length > 0 ? neutralTraces : traceLeaderTips(block, leaders, "group"))] as const;
   }));
   const fluidBands = soleFluidBands(model, [...landings], (block, at) => bandOf(block)(at));
+  // A label written on a line of its own black ink names that line: the strokes that start beside it, a house's connection
+  // or a dimension, lead to the coloured edge of a ditch as well as to a pipe.
+  const onBlack = new Set([...labelledLines(model, classes, labels).labels].filter((block) => !isPen(inkOf(block))));
   // Network labels first: a tie of a fluid's leader weighs the labels anchored on each band (classify.ts strayLeaderLanding).
   [...labels.filter((block) => !block.label.unlistedFluid), ...labels.filter((block) => block.label.unlistedFluid)].forEach((block) => {
     const { network, unlistedFluid } = block.label, hit = landings.get(block) ?? null, bandAt = bandOf(block);
-    if (!network && !unlistedFluid) return;
+    if ((!network && !unlistedFluid) || onBlack.has(block)) return;
     const vote = (member: number, voted: NetworkCode, inGap = false) => {
       if (model.groups[member].layer !== null || classes[member].class !== null || classes[member].candidates.length > 0
-        || (!inGap && (classes[member].legendReview || isDark(model.groups[member].key.color)))) return;
+        || (!inGap && (building.has(member) || classes[member].legendReview || isDark(model.groups[member].key.color)))) return;
       const tally = votes.get(member) ?? new Map<NetworkCode, number>();
       tally.set(voted, (tally.get(voted) ?? 0) + 1);
       votes.set(member, tally);

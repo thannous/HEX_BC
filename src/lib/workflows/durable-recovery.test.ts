@@ -291,7 +291,7 @@ describe("durable workflow recovery", () => {
       .mockResolvedValue(STORAGE_CLEANUP_RESULT);
     const deps = {
       client,
-      tableClient,
+      tableClient: tableClient as never,
       processIntake: vi.fn().mockRejectedValue(new Error("poisoned item")),
       drainStorageCleanup,
       drainEmailOutbox: async () => EMAIL_OUTBOX_RESULT,

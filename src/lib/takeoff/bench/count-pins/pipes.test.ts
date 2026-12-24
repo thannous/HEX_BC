@@ -35,3 +35,16 @@ it("requires two distinct outward run ends on opposite drawing ports", () => {
   expect(attachedSize(pin, [left, right, run(5, 0, 5, 30)])).toBeNull();
   expect(attachedSize(pin, [left, right, run(0, -30, 0, 30)])).toBeNull();
 });
+
+it("keeps the size of a pipe measured through the device", () => {
+  const blank = { kind: "dash" as const, from: { x: -5, y: 0 }, to: { x: 5, y: 0 } };
+  const through = { ...run(-45, 0, 45, 0), bridges: [blank] };
+  expect(attachedSize(pin, [through])).toBe("DN 20");
+  // The same line drawn without a blank there passes behind the device, or belongs to another pipe.
+  expect(attachedSize(pin, [run(-45, 0, 45, 0)])).toBeNull();
+  // The pipe changes size at the device: the blank went to one side, the other starts at the port.
+  const upToTheDevice = { ...run(-45, 0, 5, 0), bridges: [blank] };
+  expect(attachedSize(pin, [upToTheDevice, run(5, 0, 45, 0, 32)])).toBeNull();
+  // A branch leaves at the device.
+  expect(attachedSize(pin, [through, run(5, 0, 5, 30)])).toBeNull();
+});

@@ -17,6 +17,7 @@ import { readTakeoffLaunchUnit } from "@/lib/takeoff/launch-request";
 import type { buildLevelCRunMetricRows } from "@/lib/takeoff/level-c-chunk-metrics";
 import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
 import { rejectedTakeoffAnswerMetrics } from "@/lib/takeoff/rejected-provider-answer";
+import type { Json } from "@/types/database";
 
 const TAKEOFF_PROCESSING_LEASE_TTL_MS = TAKEOFF_PROCESSING_LEASE_TTL_SECONDS * 1000;
 
@@ -50,10 +51,10 @@ export async function fetchCurrentTakeoffJobStatus(input: {
   job: Pick<TakeoffJobProcessingRow, "id" | "tenant_id">;
 }) {
   const { data, error } = await input.supabase
-    .from("takeoff_jobs" as never)
-    .select("status" as never)
-    .eq("id" as never, input.job.id as never)
-    .eq("tenant_id" as never, input.job.tenant_id as never)
+    .from("takeoff_jobs")
+    .select("status")
+    .eq("id", input.job.id)
+    .eq("tenant_id", input.job.tenant_id)
     .maybeSingle();
 
   if (error) {
@@ -121,12 +122,12 @@ export async function getTakeoffJobForProcessing(input: {
   tenantId: string | null;
 }): Promise<TakeoffJobProcessingRow> {
   let query = input.supabase
-    .from("takeoff_jobs" as never)
-    .select(TAKEOFF_JOB_PROCESSING_SELECT as never)
-    .eq("id" as never, input.jobId as never);
+    .from("takeoff_jobs")
+    .select(TAKEOFF_JOB_PROCESSING_SELECT)
+    .eq("id", input.jobId);
 
   if (input.tenantId) {
-    query = query.eq("tenant_id" as never, input.tenantId as never);
+    query = query.eq("tenant_id", input.tenantId);
   }
 
   const { data, error } = await query.maybeSingle();
@@ -171,13 +172,13 @@ export async function markJobAsProcessing(input: {
   ).toISOString();
 
   const { data, error } = await input.supabase.rpc((usesExplicitTakeoffPayment(input.job.preparation_snapshot)
-    ? "claim_explicit_takeoff_payment_job" : "claim_observed_local_takeoff_job") as never, {
+    ? "claim_explicit_takeoff_payment_job" : "claim_observed_local_takeoff_job"), {
     p_job_id: input.job.id, p_tenant_id: input.job.tenant_id, p_host_id: input.hostId,
     p_started_at: input.startedAtIso, p_lease_token: processingLeaseToken,
     p_lease_expires_at: processingLeaseExpiresAt, p_model: input.model,
     p_prompt_version: input.promptVersion,
     p_observed_status: input.observed.status, p_observed_retry_count: input.observed.retryCount,
-  } as never).maybeSingle();
+  }).maybeSingle();
 
   if (error) {
     throw toTakeoffError(
@@ -223,7 +224,7 @@ export async function recordLocalTakeoffFailure(input: {
   diagnostic: Record<string, unknown> | null;
   runMetrics: ReturnType<typeof buildLevelCRunMetricRows>;
 }) {
-  const { data, error } = await input.supabase.rpc("record_local_takeoff_failure" as never, {
+  const { data, error } = await input.supabase.rpc("record_local_takeoff_failure", {
     p_job_id: input.job.id,
     p_tenant_id: input.job.tenant_id,
     p_lease_token: input.job.processing_lease_token,
@@ -238,9 +239,9 @@ export async function recordLocalTakeoffFailure(input: {
         completedAtIso: input.completedAtIso,
       }),
     },
-    p_diagnostic: input.diagnostic,
-    p_run_metrics: input.runMetrics,
-  } as never);
+    p_diagnostic: input.diagnostic as Json,
+    p_run_metrics: input.runMetrics as Json,
+  });
 
   if (error) {
     console.error("Impossible de marquer le job takeoff en échec.", {
@@ -266,8 +267,8 @@ export async function recordLocalTakeoffFailure(input: {
  */
 export async function releaseTakeoffHostSlot(supabase: Supabase, input: { hostId: string; leaseToken: string }) {
   try {
-    const { error } = await supabase.rpc("release_takeoff_host_slot" as never,
-      { p_host_id: input.hostId, p_lease_token: input.leaseToken } as never);
+    const { error } = await supabase.rpc("release_takeoff_host_slot",
+      { p_host_id: input.hostId, p_lease_token: input.leaseToken });
     if (error) console.error("takeoff.host_slot.release_failed", { host_id: input.hostId, code: error.code });
   } catch {
     console.error("takeoff.host_slot.release_failed", { host_id: input.hostId });

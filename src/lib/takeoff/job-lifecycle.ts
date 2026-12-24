@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { selectColumns } from "@/lib/supabase/select-columns";
 
-export const TAKEOFF_JOB_PROCESSING_SELECT = [
+export const TAKEOFF_JOB_PROCESSING_SELECT = selectColumns(
   "id",
   "tenant_id",
   "estimate_version_id",
@@ -22,7 +23,7 @@ export const TAKEOFF_JOB_PROCESSING_SELECT = [
   "execution_provider",
   "execution_host_id",
   "preparation_snapshot",
-].join(", ");
+);
 
 const takeoffJobProcessingSchema = z.object({
   id: z.string().uuid(),

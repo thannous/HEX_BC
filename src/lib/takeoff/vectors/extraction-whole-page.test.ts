@@ -341,6 +341,31 @@ describe("texts read without the drawing around them", () => {
     expect(counts.strokePaths).toBe(1 + 1 + 2 * 2);
   });
 
+  it("gives a text the colour it is filled with, without cutting it otherwise", SPAWN, async () => {
+    const font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", at = (y: number, text: string, x = 10) => `BT /F1 9 Tf ${x} ${y} Td (${text}) Tj ET`;
+    const content = [
+      at(190, "aucune"), "1 0 0 rg 0 0 1 RG", at(170, "rouge"), "q 0 g", at(150, "noir"), "Q", at(130, "rouge encore"),
+      // The colour a form is drawn under is that of its text; its own ends with it.
+      "/Fm1 Do 0 1 0 0 k", at(90, "encre"), "/Pattern cs /P1 scn", at(70, "motif"),
+      // A name in the colour of its pipe, its size in black: one text, as without the colours.
+      "0 0 1 rg", at(50, "EF"), "0 g", at(50, "DN 20", 24), "0 0 1 rg", at(30, "EC"), "0 0 1 rg", at(30, "DN 25", 24),
+    ].join("\n");
+    const bytes = pdfOf(content, [font, stream(`${at(110, "du bloc")} 0 1 0 rg ${at(110, "vert", 60)}`,
+      "/Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >>"),
+      stream("0 0 5 5 re f", "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /Resources << >>")],
+    { resources: "/Font << /F1 5 0 R >> /XObject << /Fm1 6 0 R >> /Pattern << /P1 7 0 R >>" });
+    const { texts } = await extractVectorPage(bytes, 1);
+    expect(texts.map(({ str, color }) => [str, color])).toEqual([["aucune", undefined], ["rouge", "#ff0000"], ["noir", "#000000"], ["rouge encore", "#ff0000"],
+      ["du bloc", "#ff0000"], ["vert", "#00ff00"], ["encre", expect.stringMatching(/^#[0-9a-f]{6}$/)], ["motif", undefined], ["EF DN 20", "#0000ff"], ["EC DN 25", "#0000ff"]]);
+  });
+
+  it("gives no colour to the text of a form without resources that sets its own, rather than the one it is drawn under", SPAWN, async () => {
+    const font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", at = (y: number, text: string) => `BT /F1 9 Tf 10 ${y} Td (${text}) Tj ET`, form = "/Type /XObject /Subtype /Form /BBox [0 0 200 200]";
+    const bytes = pdfOf(["1 0 0 rg", at(170, "rouge"), "/Fm1 Do", at(130, "rouge encore"), "/Fm2 Do"].join("\n"),
+      [font, stream(`0 0 1 rg ${at(150, "bleu")}`, form), stream(at(110, "du bloc"), form)], { resources: "/Font << /F1 5 0 R >> /XObject << /Fm1 6 0 R /Fm2 7 0 R >>" });
+    expect((await extractVectorPage(bytes, 1)).texts.map(({ str, color }) => [str, color])).toEqual([["rouge", "#ff0000"], ["bleu", undefined], ["rouge encore", "#ff0000"], ["du bloc", "#ff0000"]]);
+  });
+
   it("reads the texts of a page that names a content stream more than once", SPAWN, async () => {
     const font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", label = (text: string, y: number) => `BT /F1 9 Tf 10 ${y} Td (${text}) Tj ET 0 ${y} m 100 ${y} l S`;
     const own = { resources: "/Font << /F1 5 0 R >>" };

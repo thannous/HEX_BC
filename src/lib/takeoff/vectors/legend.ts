@@ -51,10 +51,13 @@ import { airDuctOfLegendCode, legendPipeSpecification, networkOfLegendCode, netw
 //   ducts, doors or radiators in several colours are no block. A code printed alone still counts on its own only when it
 //   stands apart from the drawing (standsApart). A row may name the trade before its network and where the pipe runs after it.
 //   Its sample ends at the first wide blank (sampleOf): a pipe of the plan on the same row is no part of it.
+// - Version 9: a legend may show what is there with its sample before the text, and what is to lay in the column beside with
+//   its sample after (besideLegend). « À créer », « à poser » or « projeté » no longer hide the network, and the width of the
+//   line tells an existing pipe from a new one of the same colour (networksOfWidth).
 // - The legend box (entries and samples, plus 2 text heights) is excluded from
 //   the measure.
 
-export const LEGEND_RULE_VERSION = 8;
+export const LEGEND_RULE_VERSION = 9;
 /** Longest legend sample, in text heights: a longer run after a code is a pipe tagged inline, not a sample. */
 export const LEGEND_SAMPLE_MAX_HEIGHTS = 25;
 
@@ -100,7 +103,7 @@ function readingAxis(texts: readonly VectorText[]) {
   return characters[1] > characters[0] ? 1 : 0;
 }
 
-type LegendStroke = { color: string; dashPattern: string | null };
+type LegendStroke = { color: string; dashPattern: string | null; width?: number };
 type NonProjectStroke = LegendStroke & { network: NetworkCode };
 export type LegendEntry = { text: string; network: NetworkCode; colors: string[]; strokes: LegendStroke[]; box: Box; sampleLength_pt: number };
 export type LegendColor = { color: string; network: NetworkCode | null; candidates: NetworkCode[] };
@@ -153,12 +156,16 @@ export function readLegend(model: PageModel, candidates?: ReadonlySet<VectorText
     [readLegendAlong(model, preferred, side, candidates), readLegendAlong(model, 1 - preferred, side, candidates)]);
   const better = (left: LegendReading, right: LegendReading) =>
     (left.networks - right.networks || left.different - right.different || left.rows - right.rows) > 0;
-  return readings.reduce((best, reading) => (better(reading, best) ? reading : best)).legend;
+  const best = readings.reduce((left, reading) => (better(reading, left) ? reading : left));
+  const other = readings.find(({ axis, side }) => axis === best.axis && side !== best.side);
+  return legendOf([...best.kept, ...(other ? besideLegend(best.kept, other.kept) : [])], best.axis);
 }
 
 /** A row of a legend: a code text, what it names, and the colours drawn on its row after it (or before it). */
 type LegendRow<T> = {
   text: VectorText; value: T; description?: string; colors: string[]; strokes: LegendStroke[]; box: Box; sampleLength_pt: number;
+  /** The segments of its sample. */
+  sample: readonly number[];
   /** In the text's own frame: its reading direction along the sheet's axis, its start along its row, its row's centre line across it, its height. */
   sign: number; start: number; centre: number; height: number;
   /** Whether the sample's line goes on across the text: the pipe the code is written on (goesOnAcross). */
@@ -306,7 +313,7 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     const sample = { styles: new Map<number, LegendStroke>(), box: emptyBox(), first: Infinity, last: -Infinity, strokes: [] as number[] };
     for (const { id, first, last, color } of sampleOf(drawn[index], side, SAMPLE_GAP_HEIGHTS * code.h, repeatedOn(index))) {
       const { x0, y0, x1, y1 } = model.segments[id], style = model.segmentStyle[id];
-      if (!sample.styles.has(style)) sample.styles.set(style, { color, dashPattern: dashPattern(extraction.groups[style].dash) });
+      if (!sample.styles.has(style)) sample.styles.set(style, { color, dashPattern: dashPattern(extraction.groups[style].dash), width: extraction.groups[style].width });
       extendBox(sample.box, x0, y0);
       extendBox(sample.box, x1, y1);
       sample.first = Math.min(sample.first, first);
@@ -345,7 +352,7 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     }
     for (const id of freeExtent(model, sample.strokes, code.text, side) ? strokesAcross(model, sample.strokes, code.text, side) : []) for (const { x, y } of endsOf(model.segments[id])) extendBox(box, x, y);
     const strokes = [...sample.styles.values()];
-    rows.push({ text: code.text, value: code.value, description: fragments.join(" "), strokes,
+    rows.push({ text: code.text, value: code.value, description: fragments.join(" "), strokes, sample: sample.strokes,
       colors: [...new Set(strokes.map((stroke) => stroke.color))].sort(), box, sampleLength_pt: sample.last - sample.first,
       sign: code.sign, start: code.start, centre: code.cu, height: code.h,
       written: () => goesOnAcross(model, sample.strokes, code.text, side), free: () => freeExtent(model, sample.strokes, code.text, side), apart: () => standsApart(model, sample.strokes, code.text, side),
@@ -525,9 +532,18 @@ function nonProjectOf(text: string): { network: NetworkCode | null } | null {
   return network === null ? null : { network };
 }
 
+/** What a legend says of the pipes to lay, after their network (« Réseau EU à créer »): the plan's own work. */
+const TO_LAY_STATUS = /\b(?:A\s+(?:CREER|POSER|REALISER|CONSTRUIRE|INSTALLER)|PROJETE?E?S?|NEU(?:F|FS|VE|VES)|NOUVEAUX?|NOUVELLES?|FUTURE?S?|PREVUE?S?)\b\.?/g;
+
+function networkToLay(text: string) {
+  const normalized = normalizeToken(text).trim();
+  if (normalized.search(NON_PROJECT_STATUS) >= 0 || normalized.search(TO_LAY_STATUS) < 0) return null;
+  return networkOfLegendText(normalized.replace(TO_LAY_STATUS, "").replace(/\(\s*\)/g, "").replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, ""));
+}
+
 function legendValue(text: string): { network: NetworkCode; nonProject: boolean } | null {
   const nonProject = nonProjectOf(text);
-  const network = nonProject?.network ?? networkOfLegendText(text);
+  const network = nonProject?.network ?? networkOfLegendText(text) ?? networkToLay(text);
   return network === null ? null : { network, nonProject: nonProject !== null };
 }
 
@@ -535,12 +551,31 @@ function legendColor(color: string, networks: readonly NetworkCode[]): LegendCol
   return { color, network: commonNetwork(networks), candidates: [...new Set(networks)].sort() };
 }
 
+type NetworkRow = LegendRow<{ network: NetworkCode; nonProject: boolean }>;
 /** `networks` and `different`: the networks and the different rows of its legend found (columnRows), 0 without one. */
-type LegendReading = { networks: number; different: number; rows: number; legend: PageLegend };
+type LegendReading = { networks: number; different: number; rows: number; axis: number; side: SampleSide; kept: NetworkRow[] };
 
 /** The legend read with the sheet's horizontal along page x (axis 0) or page y (axis 1), its samples after or before its texts. */
 function readLegendAlong(model: PageModel, axis: number, side: SampleSide, candidates?: ReadonlySet<VectorText>): LegendReading {
   const { rows, found } = columnRows(model, legendRowsAlong(model, axis, legendValue, side, candidates), side === "after");
+  return { networks: networksOf(found).size, different: differentRows(found), rows: rows.length, axis, side, kept: rows };
+}
+
+/**
+ * The rows a legend draws on the other side of their texts, in a column beside it (« ——— Réseau EU existant » then
+ * « Réseau EU à créer ——— »): a column with a row on one of its lines, no sample read twice.
+ */
+function besideLegend(legend: readonly NetworkRow[], others: readonly NetworkRow[]) {
+  const read = new Set(legend.flatMap(({ sample }) => sample)), texts = new Set(legend.map(({ text }) => text));
+  const free = others.filter((row) => !texts.has(row.text) && row.sample.every((id) => !read.has(id)));
+  const level = free.filter((row) => legend.some((other) => {
+    const height = Math.max(row.height, other.height);
+    return other.sign === row.sign && Math.abs(other.centre - row.centre) <= 0.6 * height && Math.abs(other.start - row.start) <= LEGEND_LINE_GAP_HEIGHTS * height;
+  }));
+  return free.filter((row) => level.some((other) => other.sign === row.sign && Math.abs(other.start - row.start) <= Math.max(row.height, other.height)));
+}
+
+function legendOf(rows: readonly NetworkRow[], axis: number): PageLegend {
   const entries: LegendEntry[] = [];
   const nonProject: NonProjectStroke[] = [];
   for (const row of rows) {
@@ -559,8 +594,7 @@ function readLegendAlong(model: PageModel, axis: number, side: SampleSide, candi
   }
   const colors = [...byColor.entries()].map(([color, networks]) => legendColor(color, networks))
     .sort((left, right) => (left.color < right.color ? -1 : 1));
-  return { networks: networksOf(found).size, different: differentRows(found), rows: rows.length,
-    legend: { version: LEGEND_RULE_VERSION, entries, colors, nonProject, boxes: legendBoxes(rows, axis) } };
+  return { version: LEGEND_RULE_VERSION, entries, colors, nonProject, boxes: legendBoxes(rows, axis) };
 }
 
 /** The air-duct rows of a page's legend (TI-704): their codes and the colours of their samples, sorted. */
@@ -649,6 +683,8 @@ function exactLegendMatch(legend: PageLegend, group: GroupStats): LegendMatch | 
   const networks = legend.entries.filter((entry) => entry.strokes.some((stroke) => stroke.color === color && stroke.dashPattern === pattern))
     .map((entry) => entry.network);
   const excludedPattern = excluded.filter((stroke) => stroke.dashPattern === pattern);
+  const toLay = excluded.length > 0 ? networksOfWidth(legend, group, excluded) : [];
+  if (toLay.length > 0) return legendColor(color, toLay);
   if (excludedPattern.length > 0) {
     return heldLegendMatch(color, "non_project", [...networks, ...excludedPattern.map(({ network }) => network)]);
   }
@@ -657,6 +693,17 @@ function exactLegendMatch(legend: PageLegend, group: GroupStats): LegendMatch | 
     return heldLegendMatch(color, "non_project", [...(exact?.candidates ?? []), ...excluded.map(({ network }) => network)]);
   }
   return exact ? { ...exact, network: null } : null;
+}
+
+/** Largest ratio between a pen and the sample drawn with it. */
+const SAMPLE_WIDTH_RATIO = 1.15;
+
+/** One colour and dash for pipes to lay and existing ones: the networks whose sample alone has the group's width. */
+function networksOfWidth(legend: PageLegend, group: GroupStats, excluded: readonly NonProjectStroke[]) {
+  const pattern = dashPattern(group.dash);
+  const drawn = (stroke: LegendStroke) => stroke.color === group.key.color && stroke.dashPattern === pattern && stroke.width !== undefined && group.width > 0
+    && Math.max(stroke.width, group.width) <= SAMPLE_WIDTH_RATIO * Math.min(stroke.width, group.width);
+  return excluded.some(drawn) ? [] : legend.entries.filter((entry) => entry.strokes.some(drawn)).map((entry) => entry.network);
 }
 
 const TINT_BAND_GAP_PT = 2.5;

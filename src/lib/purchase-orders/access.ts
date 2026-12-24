@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { SelectList } from "@/lib/supabase/select-columns";
 import type { Database } from "@/types/database";
 
 type Supabase = SupabaseClient<Database>;
@@ -33,11 +34,11 @@ export async function getAccessiblePurchaseOrderOrNull<
 >(
   supabase: Supabase,
   orderId: string,
-  selectColumns: string
+  columns: SelectList<"purchase_orders">
 ): Promise<T | null> {
   const { data, error } = await supabase
     .from("purchase_orders")
-    .select(selectColumns)
+    .select(columns)
     .eq("id", orderId)
     .single();
 

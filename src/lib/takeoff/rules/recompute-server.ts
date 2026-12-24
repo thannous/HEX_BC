@@ -63,8 +63,6 @@ type ItemRow = {
   rules_evaluated_at: string | null; quantity_entry_category: string | null; quantity_entry_note: string | null;
   is_verified: boolean; verification_justification: unknown;
 };
-type PageRow = { id: string; job_id: string; plan_file_id: string | null; source_file_name: string | null; source_page: number; reading: unknown;
-  rule_anchors: unknown; surface_basis: unknown };
 type GeometryRow = { takeoff_item_id: string; job_id: string; vector_page_id: string; geometry: unknown; surface_deductions: unknown };
 
 /** The documents of a takeoff's preparation (content hash, plan reference), as the page decision reads them. */
@@ -87,12 +85,12 @@ async function readGeometries(supabase: ServiceClient, tenantId: string, jobIds:
   for (let start = 0; start < jobIds.length; start += IN_FILTER_CHUNK_SIZE) {
     const chunk = jobIds.slice(start, start + IN_FILTER_CHUNK_SIZE);
     for (let offset = 0; ; offset += GEOMETRY_PAGE) {
-      const { data, error } = await supabase.from("takeoff_item_geometries" as never)
-        .select("takeoff_item_id, job_id, vector_page_id, geometry, surface_deductions" as never)
-        .eq("tenant_id" as never, tenantId as never).in("job_id" as never, chunk as never)
-        .order("takeoff_item_id" as never, { ascending: true }).range(offset, offset + GEOMETRY_PAGE - 1);
+      const { data, error } = await supabase.from("takeoff_item_geometries")
+        .select("takeoff_item_id, job_id, vector_page_id, geometry, surface_deductions")
+        .eq("tenant_id", tenantId).in("job_id", chunk)
+        .order("takeoff_item_id", { ascending: true }).range(offset, offset + GEOMETRY_PAGE - 1);
       if (error) failed("Impossible de lire la géométrie des lignes pour les règles.", error);
-      rows.push(...((data ?? []) as unknown as GeometryRow[]));
+      rows.push(...data ?? []);
       if ((data ?? []).length < GEOMETRY_PAGE) break;
     }
   }
@@ -162,17 +160,16 @@ const EMPTY_RECOMPUTATION = { lines: 0, written: 0, skipped: 0, reopened: 0 };
 async function recomputeTakeoffRules(input: TakeoffRuleRecomputeInput): Promise<TakeoffRulesRecomputation> {
   const supabase = input.supabase ?? createServiceRoleClient();
   const { tenantId, estimateVersionId } = input;
-  const scope = estimateVersionId === undefined
-    ? { p_tenant_id: tenantId, p_project_id: input.projectId, p_job_id: input.jobId }
-    : { p_tenant_id: tenantId, p_estimate_version_id: estimateVersionId };
   if (estimateVersionId !== undefined) {
     // Existing inputs stay protected after the worker flag is off.
-    const { data: hasInputs, error } = await supabase.rpc("takeoff_rule_version_has_inputs" as never, scope as never);
+    const { data: hasInputs, error } = await supabase.rpc("takeoff_rule_version_has_inputs",
+      { p_tenant_id: tenantId, p_estimate_version_id: estimateVersionId });
     if (error || typeof hasInputs !== "boolean") failed("Impossible de vérifier la présence de règles.", error);
     if (!hasInputs) return EMPTY_RECOMPUTATION;
   }
-  const { data: stamp, error: stampError } = await supabase.rpc(
-    (estimateVersionId === undefined ? "takeoff_rule_job_stamp" : "takeoff_rule_version_stamp") as never, scope as never);
+  const { data: stamp, error: stampError } = await (estimateVersionId === undefined
+    ? supabase.rpc("takeoff_rule_job_stamp", { p_tenant_id: tenantId, p_project_id: input.projectId, p_job_id: input.jobId })
+    : supabase.rpc("takeoff_rule_version_stamp", { p_tenant_id: tenantId, p_estimate_version_id: estimateVersionId }));
   if (stampError) failed("Impossible de lire l’état du métré pour les règles.", stampError);
   if (estimateVersionId === undefined && stamp === null) return EMPTY_RECOMPUTATION;
   if (typeof stamp !== "string") failed("Impossible de lire l’état du métré pour les règles.", null);
@@ -180,12 +177,12 @@ async function recomputeTakeoffRules(input: TakeoffRuleRecomputeInput): Promise<
   let jobs: JobRow[];
   let carried = new Set<string>();
   if (estimateVersionId === undefined) {
-    const { data: jobData, error: jobError } = await supabase.from("takeoff_jobs" as never).select(JOB_SELECT as never)
-      .eq("tenant_id" as never, tenantId as never).eq("id" as never, input.jobId as never)
-      .eq("project_id" as never, input.projectId as never).is("estimate_version_id" as never, null)
-      .in("status" as never, ["completed", "applied"] as never).order("created_at" as never, { ascending: true });
+    const { data: jobData, error: jobError } = await supabase.from("takeoff_jobs").select(JOB_SELECT)
+      .eq("tenant_id", tenantId).eq("id", input.jobId)
+      .eq("project_id", input.projectId).is("estimate_version_id", null)
+      .in("status", ["completed", "applied"]).order("created_at", { ascending: true });
     if (jobError) failed("Impossible de lire les jobs de la version pour les règles.", jobError);
-    jobs = (jobData ?? []) as unknown as JobRow[];
+    jobs = jobData ?? [];
   } else {
     ({ jobs, carried } = await readVersionPeerJobs(supabase, tenantId, estimateVersionId));
   }
@@ -334,23 +331,23 @@ const JOB_SELECT = "id, status, created_at, project_id, sources:preparation_snap
 async function readVersionPeerJobs(supabase: ServiceClient, tenantId: string, versionId: string) {
   // Read in full, page by page: beyond PostgREST's ceiling of rows a peer left out would never be compared, while the
   // send's stamp (takeoff_send_peers_stamp) covers them all.
-  const attached = await readAllRows(() => supabase.from("takeoff_jobs" as never).select(JOB_SELECT as never, { count: "exact" })
-    .eq("tenant_id" as never, tenantId as never).eq("estimate_version_id" as never, versionId as never)
-    .in("status" as never, ["completed", "applied"] as never));
+  const attached = await readAllRows(() => supabase.from("takeoff_jobs").select(JOB_SELECT, { count: "exact" })
+    .eq("tenant_id", tenantId).eq("estimate_version_id", versionId)
+    .in("status", ["completed", "applied"]));
   if (attached.error) failed("Impossible de lire les métrés du devis pour les règles.", attached.error);
-  const links = await readAllRows(() => supabase.from("takeoff_version_links" as never).select("id, takeoff_job_id" as never, { count: "exact" })
-    .eq("tenant_id" as never, tenantId as never).eq("target_version_id" as never, versionId as never));
+  const links = await readAllRows(() => supabase.from("takeoff_version_links").select("id, takeoff_job_id", { count: "exact" })
+    .eq("tenant_id", tenantId).eq("target_version_id", versionId));
   if (links.error) failed("Impossible de lire les métrés reportés sur le devis.", links.error);
-  const own = (attached.data ?? []) as unknown as JobRow[];
-  const linkedIds = [...new Set(((links.data ?? []) as unknown as Array<{ takeoff_job_id: string }>).map((link) => link.takeoff_job_id))]
+  const own = attached.data ?? [];
+  const linkedIds = [...new Set((links.data ?? []).map((link) => link.takeoff_job_id))]
     .filter((id) => !own.some((job) => job.id === id));
   let linked: JobRow[] = [];
   if (linkedIds.length > 0) {
-    const read = await readAllRowsInChunks(linkedIds, (chunk) => supabase.from("takeoff_jobs" as never)
-      .select(JOB_SELECT as never, { count: "exact" }).eq("tenant_id" as never, tenantId as never).in("id" as never, chunk as never)
-      .in("status" as never, ["completed", "applied"] as never));
+    const read = await readAllRowsInChunks(linkedIds, (chunk) => supabase.from("takeoff_jobs")
+      .select(JOB_SELECT, { count: "exact" }).eq("tenant_id", tenantId).in("id", chunk)
+      .in("status", ["completed", "applied"]));
     if (read.error) failed("Impossible de lire les métrés reportés sur le devis.", read.error);
-    linked = (read.data ?? []) as unknown as JobRow[];
+    linked = read.data ?? [];
   }
   const jobs = [...own, ...linked].sort((left, right) => (left.created_at < right.created_at ? -1 : left.created_at > right.created_at ? 1
     : left.id < right.id ? -1 : 1));
@@ -375,13 +372,11 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
   const jobIds = jobs.map((job) => job.id);
 
   // By chunks of identifiers: the peers of a destination can be a thousand, more than one request's URL holds.
-  const { data: itemData, error: itemError } = await readAllRowsInChunks(jobIds, (chunk) => supabase.from("takeoff_items" as never)
-    .select(("id, job_id, designation, unit, quantity, is_excluded, exclusion_reason, updated_at, metadata, source_file_name, source_page, "
-      + "rule_results, rules_stale, rules_stale_at, rules_evaluated_at, quantity_entry_category, quantity_entry_note, "
-      + "is_verified, verification_justification, quantity_reductions") as never, { count: "exact" })
-    .eq("tenant_id" as never, tenantId as never).in("job_id" as never, chunk as never));
+  const { data: itemData, error: itemError } = await readAllRowsInChunks(jobIds, (chunk) => supabase.from("takeoff_items")
+    .select("id, job_id, designation, unit, quantity, is_excluded, exclusion_reason, updated_at, metadata, source_file_name, source_page, rule_results, rules_stale, rules_stale_at, rules_evaluated_at, quantity_entry_category, quantity_entry_note, is_verified, verification_justification, quantity_reductions", { count: "exact" })
+    .eq("tenant_id", tenantId).in("job_id", chunk));
   if (itemError) failed("Impossible de lire les lignes de la version pour les règles.", itemError as { message?: string });
-  const items = ((itemData ?? []) as unknown as ItemRow[]).map((item) => ({ item, inputs: readRuleInputs(item.metadata) }));
+  const items = ((itemData ?? []) as ItemRow[]).map((item) => ({ item, inputs: readRuleInputs(item.metadata) }));
   const arrivalCandidateIds = input.arrivalCandidates?.(items.filter(({ inputs }) => inputs !== null).map(({ item }) => item));
   if (arrivalCandidateIds?.size === 0) return null;
   const vectorJobs = [...new Set(items.filter(({ item, inputs }) => inputs !== null ||
@@ -395,9 +390,9 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
     const parsed = SourcesSchema.safeParse(job.sources);
     return [job.id, parsed.success ? parsed.data : null] as const;
   }));
-  const { data: pageData, error: pageError } = await readAllRowsInChunks(vectorJobs, (chunk) => supabase.from("takeoff_vector_pages" as never)
-    .select("id, job_id, plan_file_id, source_file_name, source_page, reading, rule_anchors, surface_basis" as never, { count: "exact" })
-    .eq("tenant_id" as never, tenantId as never).in("job_id" as never, chunk as never));
+  const { data: pageData, error: pageError } = await readAllRowsInChunks(vectorJobs, (chunk) => supabase.from("takeoff_vector_pages")
+    .select("id, job_id, plan_file_id, source_file_name, source_page, reading, rule_anchors, surface_basis", { count: "exact" })
+    .eq("tenant_id", tenantId).in("job_id", chunk));
   if (pageError) failed("Impossible de lire les pages vectorielles pour les règles.", pageError as { message?: string });
   const geometries = new Map((await readGeometries(supabase, tenantId, vectorJobs)).flatMap((row) => {
     const geometry = StoredVectorItemGeometrySchema.safeParse(row.geometry);
@@ -406,7 +401,7 @@ async function evaluateRulesOfJobs(input: { supabase: ServiceClient; tenantId: s
   }));
 
   const jobsById = new Map(jobs.map((job) => [job.id, job]));
-  const pageRows = (pageData ?? []) as unknown as PageRow[];
+  const pageRows = pageData ?? [];
   const canCompareZones = pageRows.length > 1 && items.some(({ inputs }) => inputs?.kind === "network" || inputs?.kind === "insulation");
   const pageSources = pageRows.map((row) => {
     const jobSources = sources.get(row.job_id);
@@ -542,12 +537,12 @@ export type TakeoffPageLevelContradiction = { source_file_name: string | null; s
 async function readPageLevelContradictions(supabase: ServiceClient, tenantId: string, jobId: string,
   planLevels: ReadonlyMap<string, string>): Promise<TakeoffPageLevelContradiction[]> {
   if (planLevels.size === 0) return [];
-  const { data, error } = await supabase.from("takeoff_vector_pages" as never)
-    .select("id, job_id, plan_file_id, source_file_name, source_page, reading" as never)
-    .eq("tenant_id" as never, tenantId as never).eq("job_id" as never, jobId as never);
+  const { data, error } = await supabase.from("takeoff_vector_pages")
+    .select("id, job_id, plan_file_id, source_file_name, source_page, reading")
+    .eq("tenant_id", tenantId).eq("job_id", jobId);
   if (error) failed("Impossible de lire les pages vectorielles pour les règles.", error as { message?: string });
   const contradictions: TakeoffPageLevelContradiction[] = [];
-  for (const row of (data ?? []) as unknown as PageRow[]) {
+  for (const row of data ?? []) {
     const planLevel = takeoffPlanLevel(row, planLevels);
     const reading = VectorPageRecordSchema.safeParse(row.reading);
     const readLevel = reading.success ? reading.data.location.level : null;
@@ -599,10 +594,10 @@ export async function writeTakeoffRuleResultChunks(input: TakeoffRuleScope & {
       proofBytes += bytes;
       end++;
     }
-    const { data, error } = await input.supabase.rpc((forJob ? "write_takeoff_job_rule_results" : "write_takeoff_rule_results") as never, {
+    const { data, error } = await input.supabase.rpc(forJob ? "write_takeoff_job_rule_results" : "write_takeoff_rule_results", {
       ...scope,
       p_items: input.writes.slice(offset, end), p_transforms: input.transforms.slice(transformOffset, transformOffset + size), p_stamp: stamp,
-    } as never);
+    });
     if (error) failed("Impossible d’enregistrer les résultats des règles.", error);
     const rows = Array.isArray(data) ? (data as Array<{ version_stamp?: unknown; reopened?: boolean }>) : [];
     written += rows.length;
@@ -722,21 +717,21 @@ export async function evaluateTakeoffRulesForDestination(input: {
   levelContradictions: TakeoffPageLevelContradiction[];
 }> {
   const supabase = input.supabase ?? createServiceRoleClient();
-  const { data: jobStamp, error: jobStampError } = await supabase.rpc("takeoff_rule_job_stamp" as never,
-    { p_tenant_id: input.tenantId, p_project_id: input.projectId, p_job_id: input.jobId } as never);
+  const { data: jobStamp, error: jobStampError } = await supabase.rpc("takeoff_rule_job_stamp",
+    { p_tenant_id: input.tenantId, p_project_id: input.projectId, p_job_id: input.jobId });
   if (jobStampError || (jobStamp !== null && typeof jobStamp !== "string")) {
     failed("Impossible de lire l’état du métré pour les règles.", jobStampError);
   }
   let peersStamp: string | null = null;
   if (input.destinationVersionId) {
-    const { data, error } = await supabase.rpc("takeoff_send_peers_stamp" as never,
-      { p_tenant_id: input.tenantId, p_version_id: input.destinationVersionId } as never);
+    const { data, error } = await supabase.rpc("takeoff_send_peers_stamp",
+      { p_tenant_id: input.tenantId, p_version_id: input.destinationVersionId });
     if (error || typeof data !== "string") failed("Impossible de lire l’état du devis pour les règles.", error);
     peersStamp = data;
   }
-  const { data: contextData, error: contextError } = await supabase.rpc("read_takeoff_send_context" as never, {
+  const { data: contextData, error: contextError } = await supabase.rpc("read_takeoff_send_context", {
     p_tenant_id: input.tenantId, p_project_id: input.projectId, p_job_id: input.jobId,
-    p_version_id: input.destinationVersionId } as never);
+    p_version_id: input.destinationVersionId });
   const parsedContext = TakeoffSendContextSchema.safeParse(contextData);
   if (contextError || !parsedContext.success) failed("Impossible de lire les autres plans de l’affaire pour les règles.", contextError);
   const context = parsedContext.data;
@@ -746,10 +741,10 @@ export async function evaluateTakeoffRulesForDestination(input: {
   const planLevels = takeoffSendPlanLevels(context);
   const levelContradictions = await readPageLevelContradictions(supabase, input.tenantId, input.jobId, planLevels);
 
-  const own = await supabase.from("takeoff_jobs" as never).select(JOB_SELECT as never)
-    .eq("tenant_id" as never, input.tenantId as never).eq("id" as never, input.jobId as never)
-    .eq("project_id" as never, input.projectId as never).is("estimate_version_id" as never, null)
-    .eq("status" as never, "completed" as never);
+  const own = await supabase.from("takeoff_jobs").select(JOB_SELECT)
+    .eq("tenant_id", input.tenantId).eq("id", input.jobId)
+    .eq("project_id", input.projectId).is("estimate_version_id", null)
+    .eq("status", "completed");
   if (own.error) failed("Impossible de lire le métré pour les règles.", own.error);
   // The destination's peers: the takeoffs its lines come from, attached to it or carried over by the copy it is (or will
   // be, for a copy: those of the version it copies).
@@ -759,15 +754,15 @@ export async function evaluateTakeoffRulesForDestination(input: {
   const planPeerIds = context.peers.map((peer) => peer.job_id);
   let planPeers: JobRow[] = [];
   if (planPeerIds.length > 0) {
-    const read = await readAllRowsInChunks(planPeerIds, (chunk) => supabase.from("takeoff_jobs" as never)
-      .select(JOB_SELECT as never, { count: "exact" }).eq("tenant_id" as never, input.tenantId as never)
-      .eq("project_id" as never, input.projectId as never).in("id" as never, chunk as never)
-      .is("estimate_version_id" as never, null).eq("status" as never, "completed" as never));
+    const read = await readAllRowsInChunks(planPeerIds, (chunk) => supabase.from("takeoff_jobs")
+      .select(JOB_SELECT, { count: "exact" }).eq("tenant_id", input.tenantId)
+      .eq("project_id", input.projectId).in("id", chunk)
+      .is("estimate_version_id", null).eq("status", "completed"));
     if (read.error) failed("Impossible de lire les autres plans de l’affaire pour les règles.", read.error);
-    planPeers = ((read.data ?? []) as unknown as JobRow[]).sort((left, right) => (left.created_at < right.created_at ? -1
+    planPeers = (read.data ?? []).sort((left, right) => (left.created_at < right.created_at ? -1
       : left.created_at > right.created_at ? 1 : left.id < right.id ? -1 : 1));
   }
-  const jobs = [...peers, ...planPeers, ...((own.data ?? []) as unknown as JobRow[])];
+  const jobs = [...peers, ...planPeers, ...own.data ?? []];
   const evaluated = await evaluateRulesOfJobs({ supabase, tenantId: input.tenantId, jobs, surfaceVersionId: input.destinationVersionId,
     planLevels, ...(input.counted ? { counted: { ...input.counted, jobId: input.jobId } } : {}) });
   if (!evaluated) return { ...empty, levelContradictions };

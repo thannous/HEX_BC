@@ -165,14 +165,14 @@ export async function loadTakeoffSource(input: {
   }
   if (planSetId) {
     const { data: planFilesData, error: planFilesError } = await readAllRows(() => input.supabase
-      .from("plan_files" as never)
+      .from("plan_files")
       .select(
-        "file_path, file_name, file_type, file_size_bytes, page_count, id, metadata" as never,
+        "file_path, file_name, file_type, file_size_bytes, page_count, id, metadata",
         { count: "exact" }
       )
-      .eq("tenant_id" as never, input.job.tenant_id as never)
-      .eq("plan_set_id" as never, planSetId as never)
-      .order("created_at" as never, { ascending: true }));
+      .eq("tenant_id", input.job.tenant_id)
+      .eq("plan_set_id", planSetId)
+      .order("created_at", { ascending: true }));
 
     if (planFilesError) {
       throw toTakeoffError(

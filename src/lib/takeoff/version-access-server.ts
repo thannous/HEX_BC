@@ -17,10 +17,10 @@ export async function getEstimateVersionProjectIdOrThrow(input: {
   versionId: string;
 }): Promise<string> {
   const { data, error } = await input.supabase
-    .from("estimate_versions" as never)
-    .select("id, project_id" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("id" as never, input.versionId as never)
+    .from("estimate_versions")
+    .select("id, project_id")
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.versionId)
     .maybeSingle();
 
   if (error) {

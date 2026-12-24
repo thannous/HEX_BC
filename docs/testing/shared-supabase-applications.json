@@ -2465,6 +2465,51 @@
         "Avis de sécurité inchangés à 245, mêmes objets avant et après.",
         "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-24",
+      "title": "Base partagée · questions posées au métreur sur les réseaux d’un plan (#1741)",
+      "migrations": [
+        "20261224041620_takeoff_vector_questions"
+      ],
+      "checks": [
+        "Après fusion dans main (c59f159d8). Appliquée seule, du premier coup, sous le nom complet du fichier.",
+        "Version distante 20261224044004. SQL enregistré identique au fichier Git sans son enveloppe begin/commit : 10630 octets, SHA-256 a60756e462aa4f96d209cda92cf5d310e7193537d1a4eb1b85606bbfe8a341b0.",
+        "Corps de answer_takeoff_vector_question et de save_takeoff_vector_correspondence identiques à Git par MD5 ; exécution réservée à service_role.",
+        "Colonne questions présente et contrainte validée. Vues en security_invoker, lisibles par authenticated et service_role.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
+    },
+    {
+      "date": "2026-12-24",
+      "title": "Base partagée · réglages de lancement du métré et reprise d’un plan ignoré (#1746)",
+      "migrations": [
+        "20261224050900_takeoff_activation_as_production",
+        "20261224051000_takeoff_relaunch_skipped_plan_confirmed"
+      ],
+      "checks": [
+        "Après fusion dans main (d6e8dcb02). Appliquées dans l’ordre, avec leur SQL exact et le nom complet des fichiers. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 639 à 641 entrées, versions distantes 20261224080806 et 20261224080819. Taille et SHA-256 du SQL enregistré identiques aux fichiers Git : 1382 octets, a8973fc3a9a9f765ad8033934a60ee1b4c33987c9cc6bdb9cb372b535acf34e9 ; 5146 octets, 24c84760584c9d5b216abbe6638c064f42edc874b0fc3ead5a8384d3e02e9c60. Empreinte des 639 autres entrées inchangée.",
+        "Les quatre réglages de lancement existaient déjà avec les mêmes dates du 23 novembre 2026 : relus avant et après, inchangés.",
+        "public.read_takeoff_plan_preparation était celle du dépôt juste avant. Son nouveau texte est celui du fichier ; elle garde ses droits (postgres et service_role) et son search_path vide.",
+        "Avis de sécurité inchangés, mêmes objets avant et après.",
+        "Fonction non exécutée sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
+    },
+    {
+      "date": "2026-12-24",
+      "title": "Base partagée · unité des lignes du moteur 3 dans les exigences CCTP (#1751)",
+      "migrations": [
+        "20261224061800_source_coverage_engine_3_unit"
+      ],
+      "checks": [
+        "Après fusion dans main (e359d0f92). Appliquée seule, avec son SQL exact et le nom complet du fichier. Aucune erreur, aucune autre migration appliquée.",
+        "Le registre passe de 641 à 642 entrées, version distante 20261224082845. Taille et SHA-256 du SQL enregistré identiques au fichier Git : 17284 octets, 6ee9c379ed9d3aae99343fdbc5a7f30efe1ea02dae8c0c01454d63ced73095a7. Empreinte des 641 autres entrées inchangée.",
+        "Les quatre fonctions source_coverage modifiées étaient celles du dépôt juste avant. Leur nouveau texte est celui du fichier ; elles restent réservées à postgres, search_path vide. source_coverage_line_fact passe de immutable à stable, comme prévu.",
+        "Aucune ligne réécrite : la base ne contenait aucune exigence CCTP ni aucun rattachement.",
+        "Avis de sécurité inchangés, mêmes objets avant et après.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
     }
   ]
 }

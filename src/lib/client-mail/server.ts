@@ -11,6 +11,7 @@ import { badRequest, conflict, forbidden, internalError } from "@/lib/http/api-e
 import { mapSupabaseError, type SupabaseErrorLike } from "@/lib/http/api-response";
 import { tableNotInstalled } from "@/lib/material-requests/consultation-templates-server";
 import { readBank } from "@/lib/purchase-orders/templates";
+import { selectColumns } from "@/lib/supabase/select-columns";
 import { isRecord, toNonEmptyString as text } from "@/lib/value-guards";
 
 import {
@@ -45,8 +46,8 @@ import type { ClientMailContact } from "./template";
 const PERSONAL = "client_mail_personal_templates";
 const COMPANY = "tenant_client_mail_templates";
 /** Explicit columns: members are granted these only on the company table, never its author. */
-const COMPANY_COLUMNS = CLIENT_MAIL_TEMPLATE_KEYS.join(", ");
-const PERSONAL_COLUMNS = `${COMPANY_COLUMNS}, signature`;
+const COMPANY_COLUMNS = selectColumns(...CLIENT_MAIL_TEMPLATE_KEYS);
+const PERSONAL_COLUMNS = selectColumns(...CLIENT_MAIL_TEMPLATE_KEYS, "signature");
 const ADMIN_ONLY = "Seuls les administrateurs de l’entreprise modifient ses modèles de mail.";
 const ADMIN_ONLY_CODE = "TENANT_CLIENT_MAIL_TEMPLATES_ADMIN_ONLY";
 

@@ -96,8 +96,8 @@ export async function launchTakeoffRelaunch(input: {
   const intent: TakeoffLaunchManifest["intent"] = input.predecessorJobId ? "reread_plans" : "initial";
   const command = { p_tenant_id: context.tenantId, p_project_id: input.projectId, p_actor: context.userId,
     p_intent_key: input.intentKey, p_intent: intent,
-    // None for a first analysis (the database's arguments carry no nullability in their generated type).
-    p_predecessor_job_id: (input.predecessorJobId ?? null) as string,
+    // None for a first analysis.
+    p_predecessor_job_id: input.predecessorJobId ?? null,
     p_plan_set_id: input.planSetId, p_preparation_revision: input.preparationRevision };
   // The command's receipt first, before any read of the plan set: a double click or a replay gets what it answered
   // whatever changed since, the activation included. A command naming its plans has one identity, scoped to them; one
@@ -276,6 +276,9 @@ async function relaunchCommandPlans(service: Service, input: RelaunchInput): Pro
   return { ids: [...new Set(read.map((id) => id.toLowerCase()))].sort(), derived: true, names, predecessorUsedKey };
 }
 
+type LaunchCommand = Pick<Database["public"]["Functions"]["launch_manual_takeoff_request"]["Args"],
+  "p_tenant_id" | "p_project_id" | "p_actor" | "p_intent_key" | "p_intent" | "p_predecessor_job_id" | "p_plan_set_id" | "p_preparation_revision">;
+
 /**
  * A command of one analysis per plan, after its receipt was looked up (none): the plans it names (`scope`), or every plan
  * its preparation retains for a first analysis that names none. A command names the analysis it replaces or extends (a
@@ -283,7 +286,7 @@ async function relaunchCommandPlans(service: Service, input: RelaunchInput): Pro
  * refusals, in its own order (an automatic start that can still begin, then an affaire that has an analysis).
  */
 async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
-  command: Record<string, unknown>, named: string[] | null, current: CurrentPlanCopies | null = null,
+  command: LaunchCommand, named: string[] | null, current: CurrentPlanCopies | null = null,
   names: ReadonlyMap<string, string> = new Map()): Promise<TakeoffRelaunchResult> {
   const { context } = input;
   if (input.predecessorJobId && !named) {
@@ -433,8 +436,8 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
   // command naming plans, its own.
   const { data, error } = input.choices
     ? await customPlanCommand(service, input, { ...admission, p_jobs: units.jobs }) : named
-    ? await service.rpc("launch_manual_takeoff_plan_request", { ...admission, p_plan_file_ids: named, p_jobs: units.jobs as unknown as Json } as never)
-    : await service.rpc("launch_manual_takeoff_request", { ...admission, p_job: units.jobs as unknown as Json } as never);
+    ? await service.rpc("launch_manual_takeoff_plan_request", { ...admission, p_plan_file_ids: named, p_jobs: units.jobs as unknown as Json })
+    : await service.rpc("launch_manual_takeoff_request", { ...admission, p_job: units.jobs as unknown as Json });
   if (error?.message === "TAKEOFF_LAUNCH_PLAN_COPY_STALE") await checkCopies();
   if (error) launchError(error, "Impossible de relancer le métré.");
   const row = (data as Array<{ outcome: string; request_id: string; job_id: string | null }> | null)?.[0];

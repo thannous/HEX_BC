@@ -38,6 +38,10 @@ export type Run = {
   labelRails?: (RawSegment & { source?: Segment })[];
   /** Bores met by each explicit size on this axis, shared by its split pieces. */
   labelledWidths?: BoreHints;
+  /** A pipe drawn by its two edges (pipe-edges.ts): the size its width proves, null where only the drawing tells the edges. */
+  drawnSize?: number | null;
+  /** The second of two lines a printed size apart: a pipe, or the other edge of the first one, nothing says (side-by-side.ts). */
+  second?: true;
   /** Exact ink styles (including layer, width and dash) of the strokes forming the band. */
   styles: number[];
   /** Printed strokes supporting this band, before its label or bore cuts. */
@@ -201,9 +205,10 @@ export function bundle(raw: readonly RawSegment[], independentlyMarked?: Indepen
 /**
  * Short runs lying across a longer run of their bundle (caps, fittings). In a duct's bundle (`duct`, its band), a joint
  * spans the duct within its width, a flange overhanging its edges by a quarter of it at most: a duct crossing it from
- * beyond both its edges stays.
+ * beyond both its edges stays. `wide`: the bands of the lines filled at their width (wideLineBands), whose caps are out
+ * already: what comes out of their ink is a pipe, such as the last dash of one that enters a radiator.
  */
-export function dropCapsAndFittings(runs: Run[], duct?: Pick<BandTolerance, "width">): Run[] {
+export function dropCapsAndFittings(runs: Run[], duct?: Pick<BandTolerance, "width">, wide?: Pick<ReadonlyMap<number, unknown>, "has">): Run[] {
   const bandWidth = duct?.width ?? BAND_MAX_PT;
   const segments = runs.map(runSegment);
   const width = segments.reduce((max, segment) => Math.max(max, segment.x0, segment.x1), 1);
@@ -219,8 +224,9 @@ export function dropCapsAndFittings(runs: Run[], duct?: Pick<BandTolerance, "wid
       if (host.b - host.a <= length) return false;
       if (orientationGap(orientation(segments[other]), orientation(segment)) < Math.PI / 6) return false;
       if (distanceToSegment(mid, segments[other]) > host.width / 2 + 1) return false;
-      if (!duct) return true;
-      const reach = host.width / 2 + RUN_GAP_PT + 0.25 * host.width;
+      const inked = !duct && !!wide && host.printed.some(({ band }) => band !== undefined && wide.has(band));
+      if (!duct && !inked) return true;
+      const reach = host.width / 2 + (inked ? 1 : RUN_GAP_PT + 0.25 * host.width);
       const fromAxis = (x: number, y: number) => Math.abs(x * host.n.x + y * host.n.y - host.offset);
       return fromAxis(segment.x0, segment.y0) <= reach && fromAxis(segment.x1, segment.y1) <= reach;
     });

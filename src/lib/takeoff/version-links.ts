@@ -151,16 +151,16 @@ export async function linkTakeoffJobsFromSourceVersionToTargetVersion(input: {
   }
 
   const sourceJobsPromise = input.supabase
-    .from("takeoff_jobs" as never)
-    .select("id" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("estimate_version_id" as never, sourceVersionId as never);
+    .from("takeoff_jobs")
+    .select("id")
+    .eq("tenant_id", input.tenantId)
+    .eq("estimate_version_id", sourceVersionId);
 
   const inheritedLinksPromise = input.supabase
-    .from("takeoff_version_links" as never)
-    .select("takeoff_job_id, source_version_id, target_version_id, linked_at" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("target_version_id" as never, sourceVersionId as never);
+    .from("takeoff_version_links")
+    .select("takeoff_job_id, source_version_id, target_version_id, linked_at")
+    .eq("tenant_id", input.tenantId)
+    .eq("target_version_id", sourceVersionId);
 
   const [
     { data: sourceJobsData, error: sourceJobsError },
@@ -217,12 +217,12 @@ export async function linkTakeoffJobsFromSourceVersionToTargetVersion(input: {
 
   for (const batch of chunk(payload, CHUNK_SIZE)) {
     const { data, error } = await input.supabase
-      .from("takeoff_version_links" as never)
-      .upsert(batch as never, {
+      .from("takeoff_version_links")
+      .upsert(batch, {
         onConflict: "takeoff_job_id,target_version_id",
         ignoreDuplicates: true,
       })
-      .select("id" as never);
+      .select("id");
 
     if (error) {
       throw mapSupabaseError(
@@ -250,10 +250,10 @@ async function getVersionNumberById(input: {
   }
 
   const { data, error } = await input.supabase
-    .from("estimate_versions" as never)
-    .select("id, version_number" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .in("id" as never, input.versionIds as never);
+    .from("estimate_versions")
+    .select("id, version_number")
+    .eq("tenant_id", input.tenantId)
+    .in("id", input.versionIds);
 
   if (error) {
     throw mapSupabaseError(error, "Impossible de charger les versions sources des liens.");
@@ -406,11 +406,11 @@ export async function getTakeoffLinkedSourceVersionByJobId(input: {
   }
 
   const { data, error } = await input.supabase
-    .from("takeoff_version_links" as never)
-    .select("takeoff_job_id, source_version_id, target_version_id, linked_at" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("target_version_id" as never, targetVersionId as never)
-    .in("takeoff_job_id" as never, uniqueJobIds as never);
+    .from("takeoff_version_links")
+    .select("takeoff_job_id, source_version_id, target_version_id, linked_at")
+    .eq("tenant_id", input.tenantId)
+    .eq("target_version_id", targetVersionId)
+    .in("takeoff_job_id", uniqueJobIds);
 
   if (error) {
     throw mapSupabaseError(
@@ -452,18 +452,18 @@ export async function listAccessibleTakeoffJobsForVersion(input: {
   const versionId = parseVersionId(input.versionId);
 
   const directJobsPromise = input.supabase
-    .from("takeoff_jobs" as never)
+    .from("takeoff_jobs")
     .select(
-      "id, estimate_version_id, status, level, source_file_name, source_file_type, source_file_size_bytes, created_at, updated_at" as never
+      "id, estimate_version_id, status, level, source_file_name, source_file_type, source_file_size_bytes, created_at, updated_at"
     )
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("estimate_version_id" as never, versionId as never);
+    .eq("tenant_id", input.tenantId)
+    .eq("estimate_version_id", versionId);
 
   const linkedJobsPromise = input.supabase
-    .from("takeoff_version_links" as never)
-    .select("takeoff_job_id, source_version_id, target_version_id, linked_at" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("target_version_id" as never, versionId as never);
+    .from("takeoff_version_links")
+    .select("takeoff_job_id, source_version_id, target_version_id, linked_at")
+    .eq("tenant_id", input.tenantId)
+    .eq("target_version_id", versionId);
 
   const [{ data: directJobsData, error: directJobsError }, { data: linksData, error: linksError }] =
     await Promise.all([directJobsPromise, linkedJobsPromise]);
@@ -487,12 +487,12 @@ export async function listAccessibleTakeoffJobsForVersion(input: {
 
   if (linkedJobIds.length > 0) {
     const { data, error } = await input.supabase
-      .from("takeoff_jobs" as never)
+      .from("takeoff_jobs")
       .select(
-        "id, estimate_version_id, status, level, source_file_name, source_file_type, source_file_size_bytes, created_at, updated_at" as never
+        "id, estimate_version_id, status, level, source_file_name, source_file_type, source_file_size_bytes, created_at, updated_at"
       )
-      .eq("tenant_id" as never, input.tenantId as never)
-      .in("id" as never, linkedJobIds as never);
+      .eq("tenant_id", input.tenantId)
+      .in("id", linkedJobIds);
 
     if (error) {
       throw mapSupabaseError(error, "Impossible de charger les jobs takeoff lies.");

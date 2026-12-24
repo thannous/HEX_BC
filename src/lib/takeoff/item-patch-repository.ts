@@ -27,11 +27,11 @@ export async function readTakeoffItemForPatch(
   input: TakeoffItemPatchScope
 ): Promise<TakeoffItemPatchRowResult> {
   const { data, error } = await input.supabase
-    .from("takeoff_items" as never)
-    .select(TAKEOFF_ITEMS_SELECT as never)
-    .eq("id" as never, input.itemId as never)
-    .eq("job_id" as never, input.jobId as never)
-    .eq("tenant_id" as never, input.tenantId as never)
+    .from("takeoff_items")
+    .select(TAKEOFF_ITEMS_SELECT)
+    .eq("id", input.itemId)
+    .eq("job_id", input.jobId)
+    .eq("tenant_id", input.tenantId)
     .maybeSingle();
 
   if (error) return { success: false, error: "Impossible de charger l'item." };
@@ -54,14 +54,14 @@ export async function updateTakeoffItemWithExpectedTimestamp(
     updatePayload: TakeoffItemPatchUpdate;
   }
 ): Promise<TakeoffItemPatchRowResult> {
-  const { data, error } = await input.supabase.rpc("update_takeoff_item_for_review" as never, {
+  const { data, error } = await input.supabase.rpc("update_takeoff_item_for_review", {
     p_tenant_id: input.tenantId,
     p_job_id: input.jobId,
     p_item_id: input.itemId,
     p_expected_updated_at: input.expectedUpdatedAt,
     p_fields: input.selection ? { ...input.updatePayload, bulk_selection: input.selection } : input.updatePayload,
     ...(input.expectedRulesEvaluatedAt ? { p_expected_rules_evaluated_at: input.expectedRulesEvaluatedAt } : {}),
-  } as never);
+  });
 
   if (error?.code === "22023" && error.message === "TAKEOFF_REDUCTION_INVALID") {
     return { success: false, error: "Ce retrait ne correspond plus à la longueur ou à la cible affichée. Rechargez la revue." };

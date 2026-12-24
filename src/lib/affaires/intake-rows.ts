@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { internalError } from "@/lib/http/api-response";
 import {
   affaireIntakeClassificationSourceSchema,
@@ -18,6 +19,8 @@ import {
   type AffaireIntakeUploadStatus,
 } from "@/lib/affaires/intake";
 import { isRecord, toStringOrNull } from "@/lib/value-guards";
+import { selectColumns } from "@/lib/supabase/select-columns";
+import type { Database, Json } from "@/types/database";
 
 type AffaireIntakeUploadRow = {
   id: string;
@@ -78,34 +81,9 @@ export function areAffaireIntakeDocumentsValidated(documents: readonly AffaireIn
     !isAffaireIntakeReanalysisPending(document));
 }
 
-type AffaireIntakeSupabaseMutationQuery = PromiseLike<unknown> & {
-  eq: (column: string, value: string) => AffaireIntakeSupabaseMutationQuery;
-};
+export type AffaireIntakeSupabaseClient = SupabaseClient<Database>;
 
-type AffaireIntakeSupabaseInsertTable = {
-  insert: (values: unknown) => PromiseLike<unknown>;
-};
-
-type AffaireIntakeSupabaseSelectQuery = PromiseLike<{ data: unknown[] | null; error: unknown; count?: number | null }> & {
-  order(column: string, options?: { ascending?: boolean }): AffaireIntakeSupabaseSelectQuery;
-  range(from: number, to: number): AffaireIntakeSupabaseSelectQuery;
-  eq: (column: string, value: string) => AffaireIntakeSupabaseSelectQuery;
-  is: (column: string, value: null) => AffaireIntakeSupabaseSelectQuery;
-};
-
-type AffaireIntakeSupabaseSelectTable = {
-  select: (columns: string, options?: { count: "exact" }) => AffaireIntakeSupabaseSelectQuery;
-};
-
-type AffaireIntakeSupabaseUpdateTable = {
-  update: (values: unknown) => AffaireIntakeSupabaseMutationQuery;
-};
-
-export type AffaireIntakeSupabaseClient = {
-  from: (table: string) => unknown;
-};
-
-export const UPLOAD_SELECT = [
+export const UPLOAD_SELECT = selectColumns(
   "id",
   "tenant_id",
   "project_id",
@@ -117,8 +95,8 @@ export const UPLOAD_SELECT = [
   "completed_at",
   "created_at",
   "updated_at",
-].join(", ");
-export const DOCUMENT_SELECT = [
+);
+export const DOCUMENT_SELECT = selectColumns(
   "id",
   "tenant_id",
   "project_id",
@@ -153,7 +131,7 @@ export const DOCUMENT_SELECT = [
   "drive_revision",
   "created_at",
   "updated_at",
-].join(", ");
+);
 
 export function toNumberOrZero(value: unknown) {
   const parsed = Number(value);
@@ -172,27 +150,6 @@ function toTextArray(value: unknown) {
 
 export async function resolveSupabaseQuery<T>(query: unknown): Promise<T> {
   return (await (query as PromiseLike<T>)) as T;
-}
-
-export function getAffaireIntakeInsertTable(
-  supabase: AffaireIntakeSupabaseClient,
-  table: string
-) {
-  return supabase.from(table) as AffaireIntakeSupabaseInsertTable;
-}
-
-export function getAffaireIntakeSelectTable(
-  supabase: AffaireIntakeSupabaseClient,
-  table: string
-) {
-  return supabase.from(table) as AffaireIntakeSupabaseSelectTable;
-}
-
-export function getAffaireIntakeUpdateTable(
-  supabase: AffaireIntakeSupabaseClient,
-  table: string
-) {
-  return supabase.from(table) as AffaireIntakeSupabaseUpdateTable;
 }
 
 export function normalizeUploadRow(row: unknown): AffaireIntakeUploadRow | null {
@@ -326,12 +283,12 @@ export async function insertAffaireIntakeEvent(input: {
     | "brief.updated"
     | "brief.confirmed";
   reason?: string | null;
-  beforePayload?: unknown;
-  afterPayload?: unknown;
+  beforePayload?: Json;
+  afterPayload?: Json;
   receiptId?: string;
 }) {
   const { error } = await resolveSupabaseQuery<{ error: unknown }>(
-    getAffaireIntakeInsertTable(input.supabase, "affaire_intake_events")
+    input.supabase.from("affaire_intake_events")
       .insert({
         ...(input.receiptId && { id: input.receiptId }),
         upload_id: input.uploadId ?? null,
@@ -341,7 +298,7 @@ export async function insertAffaireIntakeEvent(input: {
         reason: input.reason ?? null,
         before_payload: input.beforePayload ?? null,
         after_payload: input.afterPayload ?? null,
-      } as never)
+      })
   );
 
   if (error) {
@@ -366,7 +323,7 @@ export async function updateUploadStatusFromStoredDocuments(input: {
     data: unknown[];
     error: unknown;
   }>(
-    getAffaireIntakeSelectTable(input.supabase, "affaire_intake_documents")
+    input.supabase.from("affaire_intake_documents")
       .select("upload_status, classification_status, document_kind")
       .eq("upload_id", input.uploadId)
       .order("created_at", { ascending: true })

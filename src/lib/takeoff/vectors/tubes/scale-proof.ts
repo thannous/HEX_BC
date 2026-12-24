@@ -2,6 +2,7 @@ import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { Strokes } from "@/lib/takeoff/vectors/tubes/rails";
+import { parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 import { chooseSizeSystems, DENOMINATOR_MIN, matchingPairs, readPipeDrawing, roundingOf, type SizedLabel } from "@/lib/takeoff/vectors/tubes/tube-labels";
 
 // The scale a plan's own pipes prove: at the right one, the edges a size label points at are spaced by the outer
@@ -14,8 +15,13 @@ const DENOMINATORS = [DENOMINATOR_MIN, 25, 50, 75, 100, 125, 150, 200] as const;
 const LEAD = 2;
 /** Walls, texts and fittings in black or grey are of any width: a label matched by them alone proves half as much. */
 const NEUTRAL_WEIGHT = 0.5;
-/** Nearly every label of a page of tubes agrees with its scale; among single lines side by side, less than half do by chance. */
+/**
+ * Nearly every label of a page of tubes agrees with its scale; among single lines side by side, less than half do by chance.
+ * A size without a sign (« PVC 125 ») may be something else, and is read since label-writings.ts only: it speaks for a
+ * scale it agrees with, not against one.
+ */
 const SHARE_MIN = 0.6;
+const isSure = ({ block }: SizedLabel) => parsePipeLabel(block.text).dn !== null;
 /**
  * A sheet printed « to fit » is a few percent smaller than its title block says, still within the rounding of each width.
  * All of them together tell: how far their mean may be from the scale, and how well it must be known.
@@ -41,24 +47,26 @@ export function proveScale(labels: readonly SizedLabel[], printed: number | null
   const others = DENOMINATORS.filter((denominator) => printed === null || Math.abs(denominator / printed - 1) > SAME_SCALE);
   const read = [...(printed === null ? [] : [printed]), ...others].map((denominator) => {
     const { systems } = chooseSizeSystems(pointed, denominator, grid);
+    let heard = 0;
     const found = pointed.flatMap((label) => {
       const match = matchingPairs(label, systems.of(label), denominator, grid);
+      if (match?.pairs.length || isSure(label)) heard += 1;
       if (!match?.pairs.length) return [];
       const drawn = match.pairs.map(({ gap }) => gap * MM_PER_POINT * denominator);
       return [{ dn: label.dn, outer: match.outer, drawn: drawn.reduce((best, width) => Math.abs(width - match.outer) < Math.abs(best - match.outer) ? width : best),
         weight: match.pairs.some(({ pen }) => !pens[pen].neutral) ? 1 : NEUTRAL_WEIGHT }];
     });
-    return { denominator, found, matched: found.length, weight: found.reduce((sum, { weight }) => sum + weight, 0) };
+    return { denominator, found, heard, matched: found.length, weight: found.reduce((sum, { weight }) => sum + weight, 0) };
   }).sort((left, right) => right.weight - left.weight);
   const [best, next] = read;
   if (best.matched < (printed === null ? UNPRINTED_LABELS_MIN : PRINTED_LABELS_MIN) || best.weight < LEAD * next.weight) return null;
   if (printed !== null && best.denominator !== printed) return null;
   // One size alone may be a habit of the drawing, not a pipe.
-  if (new Set(best.found.map(({ dn }) => dn)).size < 2 || best.matched < SHARE_MIN * pointed.length) return null;
+  if (new Set(best.found.map(({ dn }) => dn)).size < 2 || best.matched < SHARE_MIN * best.heard) return null;
   const squares = best.found.reduce((sum, { outer }) => sum + outer ** 2, 0);
   const ratio = best.found.reduce((sum, { outer, drawn }) => sum + outer * drawn, 0) / squares;
   const error = roundingOf(best.denominator, grid) / Math.sqrt(6 * squares);
-  return Math.abs(ratio - 1) > RATIO.aside || error > RATIO.error ? null : { denominator: best.denominator, matched: best.matched, runner_up: next.matched, labels: pointed.length };
+  return Math.abs(ratio - 1) > RATIO.aside || error > RATIO.error ? null : { denominator: best.denominator, matched: best.matched, runner_up: next.matched, labels: best.heard };
 }
 
 /** The same proof from the page itself, before anything tells what its strokes draw. */

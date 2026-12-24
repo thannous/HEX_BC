@@ -51,9 +51,9 @@ export async function assertPreparationProjectAccess(context: Context, projectId
 }
 
 export async function readPreparationRecord(context: ReadContext, projectId: string): Promise<PreparationRecordRow | null> {
-  const { data, error } = await context.supabase.from("takeoff_preparations" as never)
-    .select(PREPARATION_SELECT as never).eq("tenant_id" as never, context.tenantId as never)
-    .eq("project_id" as never, projectId as never).abortSignal(new AbortController().signal).maybeSingle();
+  const { data, error } = await context.supabase.from("takeoff_preparations")
+    .select(PREPARATION_SELECT).eq("tenant_id", context.tenantId)
+    .eq("project_id", projectId).abortSignal(new AbortController().signal).maybeSingle();
   if (error) throwPreparationDatabaseError(error);
   return data as PreparationRecordRow | null;
 }
@@ -94,11 +94,11 @@ export async function readPreparationPlanFiles(context: ReadContext, projectId: 
 }
 
 export async function readPreparationIntakeDocuments(context: ReadContext, projectId: string) {
-  const intake = await readAllRows(() => context.supabase.from("affaire_intake_documents" as never)
-    .select("id,upload_id,file_name,storage_path,size_bytes,mime_type,document_kind,updated_at,revision:extracted_metadata->revision,drawing_view:extracted_metadata->drawingView" as never, { count: "exact" })
-    .eq("tenant_id" as never, context.tenantId as never).eq("project_id" as never, projectId as never)
-    .eq("upload_status" as never, "uploaded" as never).is("deleted_at" as never, null).is("deletion_token" as never, null)
-    .order("id" as never).abortSignal(new AbortController().signal));
+  const intake = await readAllRows(() => context.supabase.from("affaire_intake_documents")
+    .select("id,upload_id,file_name,storage_path,size_bytes,mime_type,document_kind,updated_at,revision:extracted_metadata->revision,drawing_view:extracted_metadata->drawingView", { count: "exact" })
+    .eq("tenant_id", context.tenantId).eq("project_id", projectId)
+    .eq("upload_status", "uploaded").is("deleted_at", null).is("deletion_token", null)
+    .order("id").abortSignal(new AbortController().signal));
   if (intake.error) throw mapSupabaseError(intake.error, "Impossible de charger les pièces de référence du métré.");
   return (intake.data as PreparationIntakeDocument[] ?? []);
 }
@@ -144,19 +144,19 @@ export async function persistPreparationRecord(input: {
   }
   const row = {
     tenant_id: input.context.tenantId, project_id: input.projectId,
-    revision: input.revision, draft: input.draft, confirmed_snapshot: input.snapshot,
+    revision: input.revision, draft: input.draft as NonNullable<Json>, confirmed_snapshot: input.snapshot,
     confirmed_at: input.confirmedAt, confirmed_by: input.confirmedAt ? input.context.userId : null,
     updated_by: input.context.userId,
   };
   const query = input.expectedRevision === null
-    ? server.from("takeoff_preparations" as never).insert(row as never)
-    : server.from("takeoff_preparations" as never).update(row as never)
-      .eq("tenant_id" as never, input.context.tenantId as never).eq("project_id" as never, input.projectId as never)
-      .eq("revision" as never, input.expectedRevision as never);
-  const { data, error } = await query.select(PREPARATION_SELECT as never).maybeSingle();
+    ? server.from("takeoff_preparations").insert(row)
+    : server.from("takeoff_preparations").update(row)
+      .eq("tenant_id", input.context.tenantId).eq("project_id", input.projectId)
+      .eq("revision", input.expectedRevision);
+  const { data, error } = await query.select(PREPARATION_SELECT).maybeSingle();
   if (error?.code === "23505" || (!error && !data)) {
     preparationConflict("La préparation a changé dans une autre fenêtre. Rechargez-la avant de continuer.");
   }
   if (error) throwPreparationDatabaseError(error);
-  return data as unknown as PreparationRecordRow;
+  return data;
 }

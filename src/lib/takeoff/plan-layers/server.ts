@@ -1,4 +1,5 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError } from "@/lib/http/api-response";
@@ -16,6 +17,7 @@ import {
   roomOutlineScaleUsable,
   roomOutlineSheetScaleUsable,
 } from "@/lib/takeoff/vectors/room-outlines";
+import type { Database } from "@/types/database";
 
 import {
   PLAN_LAYERS_LIMITS,
@@ -32,22 +34,9 @@ const READ_FAILURE = "Impossible de lire les calques de cette feuille.";
 const ROOM_OUTLINE_PROPOSAL_SOURCE = "room_outline_proposal";
 const COUNT_MARKS_PAGE_SIZE = 500;
 
-type QueryBuilder = {
-  eq: (column: string, value: unknown) => QueryBuilder;
-  in: (column: string, values: readonly unknown[]) => QueryBuilder;
-  order: (column: string, options?: { ascending?: boolean }) => QueryBuilder;
-  range: (from: number, to: number) => Promise<{ data: unknown; error: unknown }>;
-  limit: (count: number) => Promise<{ data: unknown; error: unknown }>;
-  maybeSingle: () => Promise<{ data: unknown; error: unknown }>;
-};
+type Client = SupabaseClient<Database>;
 
-type Client = {
-  from: (table: string) => {
-    select: (columns: string, options?: { count?: "exact" }) => QueryBuilder;
-  };
-};
-
-const clientOf = (access: AffaireAccess) => access.context.supabase as unknown as Client;
+const clientOf = (access: AffaireAccess) => access.context.supabase;
 
 type CountPageRow = {
   id: string;
@@ -98,19 +87,19 @@ async function readSheetCountMarks(
       .eq("plan_content_sha256", digest)
       .eq("page", page)
       .maybeSingle(),
-    readAllRows<AnswerRow, unknown>(() =>
+    readAllRows(() =>
       client
         .from("takeoff_item_answers")
         .select("id, item_id, plan_file_id, plan_content_sha256, reading_revision", { count: "exact" })
         .eq("tenant_id", context.tenantId)
         .eq("project_id", project.id)
         .eq("plan_logical_id", planLogicalId)
-        .eq("comparison_only", false) as never,
+        .eq("comparison_only", false),
     ),
   ]);
 
-  if (pageResult.error) throw mapSupabaseError(pageResult.error as never, READ_FAILURE);
-  if (answersResult.error) throw mapSupabaseError(answersResult.error as never, READ_FAILURE);
+  if (pageResult.error) throw mapSupabaseError(pageResult.error, READ_FAILURE);
+  if (answersResult.error) throw mapSupabaseError(answersResult.error, READ_FAILURE);
 
   const countPage = (pageResult.data as CountPageRow | null) ?? null;
   const answers = answersResult.data ?? [];
@@ -197,7 +186,7 @@ async function readAttributions(client: Client, access: AffaireAccess, pageId: s
         .order("answer_id", { ascending: true })
         .range(rangeFrom, rangeFrom + pageSize - 1);
 
-      if (error) throw mapSupabaseError(error as never, READ_FAILURE);
+      if (error) throw mapSupabaseError(error, READ_FAILURE);
       const rows = (data ?? []) as AttributionRow[];
       for (const row of rows) {
         const mark = row.mark;
@@ -228,16 +217,6 @@ async function readAttributions(client: Client, access: AffaireAccess, pageId: s
   return { collected, truncated };
 }
 
-type VectorPageRow = {
-  id: string;
-  job_id: string;
-  plan_file_id: string | null;
-  source_page: number;
-  size_pt: unknown;
-  rotate: unknown;
-  scale: unknown;
-};
-
 /** The three fields of a page's reading the rooms use (its size, rotation and scale), validated as the whole reading's. */
 const roomPageGeometrySchema = VectorPageRecordSchema.pick({ size_pt: true, rotate: true, scale: true });
 
@@ -247,18 +226,6 @@ type JobRow = {
   status: string;
   created_at: string;
   sources: unknown;
-};
-
-type RoomGeometryRow = {
-  takeoff_item_id: string;
-  geometry: unknown;
-  item: {
-    id: string;
-    designation: string;
-    quantity: number | null;
-    is_excluded: boolean;
-    metadata: unknown;
-  } | null;
 };
 
 function readMetadataText(metadata: unknown, key: string): string | null {
@@ -313,7 +280,7 @@ async function readSheetRoomOutlines(
   const client = clientOf(access);
   const { context, project } = access;
 
-  const vpResult = await readAllRowsInChunks<VectorPageRow, unknown>(
+  const vpResult = await readAllRowsInChunks(
     uniqueFileIds,
     (ids) =>
       client
@@ -323,15 +290,15 @@ async function readSheetRoomOutlines(
           { count: "exact" })
         .eq("tenant_id", context.tenantId)
         .in("plan_file_id", ids)
-        .eq("source_page", page) as never,
+        .eq("source_page", page),
   );
-  if (vpResult.error) throw mapSupabaseError(vpResult.error as never, READ_FAILURE);
+  if (vpResult.error) throw mapSupabaseError(vpResult.error, READ_FAILURE);
 
   const vectorPages = vpResult.data ?? [];
   if (!vectorPages.length) return { rooms: [], truncated: false };
 
   const jobIds = [...new Set(vectorPages.map((row) => row.job_id.toLowerCase()))];
-  const jobsResult = await readAllRowsInChunks<JobRow, unknown>(
+  const jobsResult = await readAllRowsInChunks(
     jobIds,
     (ids) =>
       client
@@ -342,9 +309,9 @@ async function readSheetRoomOutlines(
         .eq("tenant_id", context.tenantId)
         .eq("project_id", project.id)
         .in("status", ["completed", "applied"])
-        .in("id", ids) as never,
+        .in("id", ids),
   );
-  if (jobsResult.error) throw mapSupabaseError(jobsResult.error as never, READ_FAILURE);
+  if (jobsResult.error) throw mapSupabaseError(jobsResult.error, READ_FAILURE);
 
   const jobsById = new Map<string, JobRow>();
   for (const job of jobsResult.data ?? []) jobsById.set(job.id.toLowerCase(), job);
@@ -400,7 +367,7 @@ async function readSheetRoomOutlines(
   if (!matched) return { rooms: [], truncated: false };
 
   const limit = PLAN_LAYERS_LIMITS.roomsPerPage;
-  const geomResult = await readAllRows<RoomGeometryRow, unknown>(
+  const geomResult = await readAllRows(
     () =>
       client
         .from("takeoff_item_geometries")
@@ -409,10 +376,10 @@ async function readSheetRoomOutlines(
         })
         .eq("tenant_id", context.tenantId)
         .eq("job_id", matched.jobId)
-        .eq("vector_page_id", matched.vectorPageId) as never,
+        .eq("vector_page_id", matched.vectorPageId),
     { primaryKey: "takeoff_item_id" },
   );
-  if (geomResult.error) throw mapSupabaseError(geomResult.error as never, READ_FAILURE);
+  if (geomResult.error) throw mapSupabaseError(geomResult.error, READ_FAILURE);
 
   const zones = matched.scale.zones ?? [];
   const rooms: PlanLayerRoom[] = [];
@@ -486,8 +453,6 @@ async function readSheetRoomOutlines(
   return { rooms, truncated };
 }
 
-type DecisionRow = { answer_id: string; kind: string; marks_revision: number | null };
-
 /**
  * What the answers holding marks on the page decided, read as the item table reads it (item-table-server.ts,
  * markedQuantities): an acceptance stands for the marks it was taken on, its marks revision (none recorded: 0) being the
@@ -502,7 +467,7 @@ async function readCountDecisions(access: AffaireAccess, answerIds: readonly str
   if (!answerIds.length) return { acceptedAnswerIds, retainedTotals, acceptedTotals };
   const client = clientOf(access);
   const { context, project } = access;
-  const decisions = await readAllRowsInChunks<DecisionRow, unknown>(
+  const decisions = await readAllRowsInChunks(
     answerIds,
     (ids) =>
       client
@@ -511,10 +476,10 @@ async function readCountDecisions(access: AffaireAccess, answerIds: readonly str
         .eq("tenant_id", context.tenantId)
         .eq("project_id", project.id)
         .eq("kind", "accepted")
-        .in("answer_id", ids) as never,
+        .in("answer_id", ids),
     { primaryKey: "answer_id" },
   );
-  if (decisions.error) throw mapSupabaseError(decisions.error as never, READ_FAILURE);
+  if (decisions.error) throw mapSupabaseError(decisions.error, READ_FAILURE);
   const summaries = await readCountMarkSummariesForAccess(access, answerIds);
   const summaryOf = (answerId: string) => Object.entries(summaries).find(([id]) => id.toLowerCase() === answerId)?.[1];
   for (const row of decisions.data ?? []) {

@@ -16,6 +16,7 @@ import type { ApplyGuardItem } from "@/lib/takeoff/guards";
 import { takeoffApplyOverrideItemState, type TakeoffApplyOverrideItemState } from "@/lib/takeoff/apply-override-state";
 import { TakeoffRuleResultsSchema } from "@/lib/takeoff/rules/contracts";
 import type { DpgfApplyComposition, DpgfApplyQuantityLine } from "@/lib/takeoff/dpgf-apply-quantities";
+import type { Json } from "@/types/database";
 
 /** A line the apply guard reads, with the state an admin override records when it lifts it (TI-677 PR D). */
 export type TakeoffApplyGuardRow = ApplyGuardItem & {
@@ -32,15 +33,15 @@ export async function invokeApplyTakeoffRpc(input: {
   args: ApplyTakeoffRpcArgs;
 }) {
   return input.supabase.rpc(
-    "apply_takeoff_job_with_page_decisions" as never,
+    "apply_takeoff_job_with_page_decisions",
     {
       p_job_id: input.args.job_id,
       p_strategy: input.args.strategy,
       p_target_section_id: input.args.target_section_id,
       p_mapping_plan: input.args.mapping_plan,
-      p_page_decisions: input.args.page_decisions ?? [],
+      p_page_decisions: (input.args.page_decisions ?? []) as unknown as Json,
       p_dpgf_authorization_token: input.args.dpgf_authorization_token ?? null,
-    } as never
+    }
   );
 }
 
@@ -59,8 +60,8 @@ export async function issueTakeoffDpgfApplyAuthorization(input: {
 }) {
   const serviceRoleClient = createServiceRoleClient();
   const { error } = await serviceRoleClient
-    .from("takeoff_apply_authorizations" as never)
-    .insert(buildTakeoffDpgfApplyAuthorizationRecord(input) as never);
+    .from("takeoff_apply_authorizations")
+    .insert(buildTakeoffDpgfApplyAuthorizationRecord(input));
 
   if (error) {
     throw toTakeoffError(
@@ -94,12 +95,12 @@ export async function revokeTakeoffDpgfApplyAuthorization(input: {
   try {
     const serviceRoleClient = createServiceRoleClient();
     const { error } = await serviceRoleClient
-      .from("takeoff_apply_authorizations" as never)
+      .from("takeoff_apply_authorizations")
       .delete()
-      .eq("job_id" as never, input.jobId as never)
+      .eq("job_id", input.jobId)
       .eq(
-        "authorization_token_hash" as never,
-        hashTakeoffApplyAuthorizationToken(input.authorizationToken) as never
+        "authorization_token_hash",
+        hashTakeoffApplyAuthorizationToken(input.authorizationToken)
       );
 
     if (error) {
@@ -122,10 +123,10 @@ export async function loadTakeoffApplyConcurrencyToken(input: {
   estimateVersionId: string;
 }) {
   const { data, error } = await input.supabase
-    .from("estimate_versions" as never)
-    .select("id, updated_at" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("id" as never, input.estimateVersionId as never)
+    .from("estimate_versions")
+    .select("id, updated_at")
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.estimateVersionId)
     .maybeSingle();
 
   if (error) {
@@ -182,10 +183,10 @@ export async function listTakeoffRulePartnerExclusions(input: {
   const states = new Map<string, boolean>();
   for (let offset = 0; offset < input.itemIds.length; offset += 200) {
     const { data, error } = await input.supabase
-      .from("takeoff_items" as never)
-      .select("id, is_excluded" as never)
-      .eq("tenant_id" as never, input.tenantId as never)
-      .in("id" as never, input.itemIds.slice(offset, offset + 200) as never);
+      .from("takeoff_items")
+      .select("id, is_excluded")
+      .eq("tenant_id", input.tenantId)
+      .in("id", input.itemIds.slice(offset, offset + 200));
     if (error) {
       throw toTakeoffError(mapSupabaseError(error, "Impossible de vérifier les lignes partenaires pour le guard."), {});
     }
@@ -212,11 +213,11 @@ export async function listTakeoffApplyGuardItems(input: {
 
   // Rule results are written by the server (TI-664); one that no longer parses blocks as stale results would. The
   // override's state is read from the stored row, as the apply trigger reads it.
-  return (data as Array<Record<string, unknown> & { id: string }>).map((row) => {
+  return data!.map((row) => {
     const results = TakeoffRuleResultsSchema.safeParse(row.rule_results ?? []);
     return { ...row, rule_results: results.success ? results.data : [], rules_stale: row.rules_stale === true || !results.success,
       override_state: takeoffApplyOverrideItemState(row as Parameters<typeof takeoffApplyOverrideItemState>[0]) };
-  }) as unknown as TakeoffApplyGuardRow[];
+  }) as TakeoffApplyGuardRow[];
 }
 
 export async function logTakeoffMappingApplyAuditEvents(input: {
