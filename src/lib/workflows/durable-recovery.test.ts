@@ -86,11 +86,9 @@ describe("durable workflow recovery", () => {
 
   // The answer was a bare 500 when a step after the drains failed: what they had given up was known nowhere else.
   it.each<[string, string, string]>([
-    ["recover_stale_local_takeoff_jobs", "stale-takeoff-jobs", "answers an error"],
-    ["list_due_affaire_intake_workflows", "intake-due-list", "answers an error"],
     ...([["recover_stale_local_takeoff_jobs", "stale-takeoff-jobs"], ["recover_takeoff_payment_jobs", "takeoff-payment-queue"],
       ["reconcile_takeoff_launch_requests", "takeoff-launch-requests"], ["list_due_affaire_intake_workflows", "intake-due-list"],
-    ] as const).map(([rpc, step]): [string, string, string] => [rpc, step, "is interrupted"]),
+    ] as const).flatMap(([rpc, step]) => ["answers an error", "is interrupted"].map((how): [string, string, string] => [rpc, step, how])),
   ])("still tells what the drains gave up when %s fails (%s, %s)", async (failing, step, how) => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const client = { rpc: vi.fn(async (name: string) => {

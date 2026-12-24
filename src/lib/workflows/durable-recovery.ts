@@ -330,15 +330,14 @@ export async function recoverDurableWorkflows(
 
   await step("takeoff-payment-queue", async () => {
     const { error } = await client.rpc("recover_takeoff_payment_jobs", { p_now: now().toISOString() });
-    if (error && (error as { code?: string }).code !== "PGRST202") console.error("takeoff.api_queue.recovery_failed");
+    if (error && (error as { code?: string }).code !== "PGRST202") throw new Error("Impossible de reprendre les analyses de plan payées.", { cause: error });
   });
 
   // A launch request whose units have all ended but which is still open is closed, with its one notice, from what was
-  // recorded, without any AI call (migration 20261121231238_takeoff_plan_dispatcher.sql). Best effort: its failure never
-  // stops the recovery of the rest.
+  // recorded, without any AI call (migration 20261121231238_takeoff_plan_dispatcher.sql).
   await step("takeoff-launch-requests", async () => {
     const { error } = await client.rpc("reconcile_takeoff_launch_requests", { p_limit: 20 });
-    if (error) console.error("takeoff.launch_request.reconcile_failed");
+    if (error) throw new Error("Impossible de clore les demandes d'analyse terminées.", { cause: error });
   });
 
   let takeoffCompletionEmail = emptyNoticeEmailDrain();
