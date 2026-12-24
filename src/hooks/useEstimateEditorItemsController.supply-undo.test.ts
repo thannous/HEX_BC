@@ -17,7 +17,7 @@ import type { EstimateEditorHistoryCommand } from "@/hooks/useEstimateEditorHist
 import type { EstimateBatchOperationResult } from "@/lib/estimates/batch-contracts";
 import { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
 import type { EditorEstimateItem } from "@/lib/estimates/editor-items";
-import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
+import { readFoPriceOrigin, selectedFoPriceOrigin, siteFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 import { createFoPriceResolver } from "@/lib/estimates/fo-price-origin-server";
 import { projectUnifiedKfo, storedSupplyUpdates, withBufferedFoProvision, withRederivedFoProvision } from "@/lib/estimates/fo-provision";
 import { buildEstimateV3ItemUpdatePayload } from "@/lib/estimates/v3-editor";
@@ -100,7 +100,7 @@ function open(overrides: Partial<EditorEstimateItem>) {
     buildItemUpdatePayload: buildEstimateV3ItemUpdatePayload, v3Writer: ESTIMATE_V3_EDITOR_WRITER,
   }));
   return {
-    history,
+    document, history,
     shown: () => supply(items()[0]),
     stored: () => supply(stored),
     patch: (patch: EstimateEditorItemPatch) => act(async () => { await hook.result.current.actions.patchItem(items()[0].id, patch, { persist: true }); }),
@@ -182,6 +182,74 @@ describe("undo of an article chosen on an engine 3 line", () => {
     expect(editor.shown()).toEqual(before);
     // Nothing is left to send.
     expect(await editor.save()).toEqual({});
+  });
+});
+
+describe("undo of an article detached from an engine 3 line with a site cost", () => {
+  const site = siteFoPriceOrigin({ supplier: "Négoce Fictif", offerReference: "OF-12", offerDate: "2026-12-01", transportIncluded: false });
+  // Only the selection token may differ: the site cost is named again when its article comes back.
+  const known = (line: ReturnType<typeof supply>) => {
+    const origin = readFoPriceOrigin(line?.origin);
+    return line && { ...line, origin: origin && { ...origin, selection_id: null, source_id: null } };
+  };
+  const withSite = (line: Partial<EditorEstimateItem>) => open({ product_id: CARRIED, unit_price_ht_cents: 6_600, fo_price_origin: site, ...line });
+
+  it.each([["a family set by hand", { supply_type_id: BY_HAND, k_fo: 1.4 }], lines[1], lines[2]])(
+    "gives back the article, the price, the family and the source, with %s", async (_label, line) => {
+      const editor = withSite(line);
+      const before = known(editor.stored());
+      await editor.patch({ product_id: null });
+      expect(await editor.save()).toEqual({ product_id: null });
+      const detached = known(editor.stored());
+      expect(detached).toEqual({ ...before, article: null });
+      for (let round = 0; round < 2; round += 1) {
+        await editor.undo();
+        await editor.save();
+        expect(known(editor.stored())).toEqual(before);
+        expect(editor.shown()).toEqual(editor.stored());
+        expect(await editor.save()).toEqual({});
+        await editor.redo();
+        await editor.save();
+        expect(known(editor.stored())).toEqual(detached);
+        expect(editor.shown()).toEqual(editor.stored());
+      }
+    });
+
+  it("sends nothing when the undo comes before the save", async () => {
+    const editor = withSite({ supply_type_id: BY_HAND, k_fo: 1.4 });
+    const before = editor.stored();
+    await editor.patch({ product_id: null });
+    await editor.undo();
+    expect(await editor.save()).toEqual({});
+    expect(editor.shown()).toEqual(before);
+  });
+
+  it("names the site cost again when the save of a choice, undone meanwhile, is refused", async () => {
+    const editor = withSite({ supply_type_id: BY_HAND, k_fo: 1.4 });
+    const before = known(editor.stored());
+    await editor.patch({ product_id: null });
+    await editor.save();
+    // Same price and family as the site cost: the article and the origin are all that changes.
+    await editor.patch({ product_id: PLAIN, fo_price_origin: reference(PLAIN, "excluded") });
+    const refused = editor.document.captureSave();
+    await editor.undo(1);
+    await editor.undo(0);
+    act(() => { editor.document.rejectSave(refused); });
+    await editor.save();
+    expect(known(editor.stored())).toEqual(before);
+    expect(editor.shown()).toEqual(editor.stored());
+  });
+
+  it("lets a new article replace the site cost, the same article included", async () => {
+    const editor = withSite({ supply_type_id: BY_HAND, k_fo: 1.4 });
+    await editor.patch({ product_id: null });
+    await editor.save();
+    await editor.patch({ product_id: CARRIED, supply_type_id: DECLARED, unit_price_ht_cents: 10_000, fo_price_origin: reference(CARRIED, "included") });
+    await editor.save();
+    expect(editor.stored()).toMatchObject({ family: DECLARED, k_fo: 1.08, price: 10_000, origin: { kind: "reference", source_id: CARRIED } });
+    await editor.undo();
+    await editor.save();
+    expect(editor.stored()).toMatchObject({ family: BY_HAND, k_fo: 1.4, price: 6_600, article: null, origin: site });
   });
 });
 

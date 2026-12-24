@@ -107,6 +107,14 @@ export function siteFoPriceOrigin(input: { supplier: string; offerReference?: st
     site: { supplier: input.supplier.trim(), offer_reference: text(input.offerReference), offer_date: input.offerDate,
       document: text(input.document) } });
 }
+/**
+ * The same site cost named again, under a new selection. The writers read an origin equal to the stored one as not
+ * mentioned: a new article sent with it would replace it by the catalogue's. Its source and its transport do not change.
+ */
+export function restatedSiteOrigin(origin: Extract<FoPriceOrigin, { kind: "site" }>): FoPriceOrigin {
+  const id = crypto.randomUUID();
+  return { ...origin, selection_id: id, source_id: id };
+}
 export function readSiteCostSource(origin: unknown): SiteCostSource | null {
   const read = readFoPriceOrigin(origin);
   return read?.kind === "site" ? read.site : null;
