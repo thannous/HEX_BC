@@ -182,11 +182,14 @@ function numericBands(columns: Column[], lines: VisualLine[]) {
   // Only complete rows, anchored by an explicit unit. A missing amount or a split
   // number must not move its neighbours on that row or establish a separator.
   const rows: ZoneToken[][] = [];
+  let precedingRight = columns[unit - 1].right;
   for (const line of lines) {
     const tokens = line.tokens.slice(-tail.length);
-    if (line.tokens.length <= tail.length || !UNIT.test(tokens[0].str.trim()) || tokens[0].x < tail[0].min) continue;
+    if (line.tokens.length <= tail.length || !UNIT.test(tokens[0].str.trim())) continue;
     if (tokens.some((token, i) => token.clipped || (token.confidence ?? 1) < 0.93 ||
-      (i > 0 && (!NUMBER.test(token.str.trim()) || token.x - tokens[i - 1].x - tokens[i - 1].w <= line.height * 0.9)))) continue;
+      (i > 0 && (!NUMBER.test(token.str.trim()) || token.x - tokens[i - 1].x - tokens[i - 1].w <= line.height * (i === 1 ? 0.35 : 0.9))))) continue;
+    const preceding = line.tokens[line.tokens.length - tail.length - 1];
+    precedingRight = Math.max(precedingRight, preceding.x + preceding.w);
     rows.push(tokens);
   }
   if (rows.length < 2) return null;
@@ -197,6 +200,12 @@ function numericBands(columns: Column[], lines: VisualLine[]) {
   });
   // A separator must fit between the printed headings AND between the numbers.
   const aligned = columns.map(column => ({ ...column }));
+  // A right-aligned designation heading can push the initial midpoint past a left-aligned unit.
+  // Move it only where both headings and every complete row leave a gap.
+  if (bands[0].left < tail[0].min) {
+    if (columns[unit - 1].role !== "description" || precedingRight >= bands[0].left) return null;
+    aligned[unit - 1].max = aligned[unit].min = (precedingRight + bands[0].left) / 2;
+  }
   for (let i = 1; i < bands.length; i++) {
     const left = Math.max(bands[i - 1].right, tail[i - 1].right);
     const right = Math.min(bands[i].left, tail[i].left);
@@ -246,6 +255,19 @@ export function readDpgfZoneTable(tokens: readonly ZoneToken[], range: Span, kin
       } else {
         cells[column].push(token);
       }
+    }
+    // An incomplete row may align its only price differently. The new separator alone
+    // cannot move a number into a different field outside the observed band.
+    if (columns !== original && cells.some((cell, i) => isNumeric(columns[i]) && !cell.length)) {
+      cells.forEach((cell, i) => {
+        if (!isNumeric(columns[i])) return;
+        for (const { str, x, w } of cell) {
+          if (!/\d/u.test(str) || (x < columns[i].right && x + w > columns[i].left)) continue;
+          if (x < original[i].min || x + w > original[i].max) {
+            uncertainty.push({ row: rows.length, column: i, reason: "boundary", text: cleaned(str) });
+          }
+        }
+      });
     }
     const row = cells.map((cell, column) => {
       const text = cleaned(cell.map(({ str }) => str).join(" "));

@@ -190,6 +190,16 @@ describe("DPGF headings and values on opposite sides", () => {
     expect(read?.uncertainCells).toContainEqual({ row: 0, column: 2, reason: "boundary", text: "25" });
   });
 
+  it("flags a lone price outside both bands instead of promoting it to quantity", () => {
+    const read = readDpgfZoneTable([
+      ...cells([["Désignation", 10, 60], ["U", 200, 6], ["Qté", 235, 16], ["PU", 320, 15], ["Total HT", 407, 38]], 10),
+      ...[30, 50].flatMap(y => cells([["Tube", 10, 30], ["ml", 200, 10], ["12", 290, 11], ["25", 383, 11], ["300", 474, 17]], y)),
+      ...cells([["Coude", 10, 30], ["ml", 200, 10], ["5", 304, 5.5]], 70),
+    ], { left: 0, right: 510 });
+    expect(read?.rows[2]).toEqual(["Coude", "ml", "", "", ""]);
+    expect(read?.uncertainCells).toContainEqual({ row: 2, column: 2, reason: "boundary", text: "5" });
+  });
+
   it("keeps a lone price in its proven band even without a quantity", () => {
     const read = readDpgfZoneTable([
       ...cells([["Désignation", 10, 60], ["U", 220, 6], ["Qté", 290, 16], ["PU", 370, 15], ["Total HT", 460, 38]], 10),
@@ -212,3 +222,36 @@ describe("DPGF headings and values on opposite sides", () => {
     expect(read?.uncertainCells ?? []).toEqual([]);
   });
 });
+
+it("keeps the exact native columns on 243 fictional A4 layouts, including a price without quantity", async () => {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const headers = ["Désignation", "U", "Qté", "PU", "Total HT"];
+  const rows = [["Tube", "ml", "12", "24,50", "294,00"], ["Coude", "u", "5", "3,20", "16,00"], ["Vanne", "u", "", "17,45", ""]];
+  const layouts: number[][] = [];
+  for (const heading of [0, 0.5, 1]) for (const body of [0, 0.5, 1]) {
+    for (const unit of [22, 36, 55]) for (const quantity of [42, 67, 110]) for (const size of [8, 10, 12]) {
+      const page = pdf.addPage([595, 842]);
+      const edges = [30, 235, 235 + unit, 235 + unit + quantity, 315 + unit + quantity, 565];
+      [headers, ...rows].forEach((row, i) => row.forEach((text, j) => {
+        if (!text) return;
+        const space = edges[j + 1] - edges[j] - 6 - font.widthOfTextAtSize(text, size);
+        const align = i === 0 ? heading : j === 0 ? 0 : body;
+        page.drawText(text, { font, size, x: edges[j] + 3 + space * align, y: 740 - i * 24 });
+      }));
+      layouts.push([heading, body, unit, quantity, size]);
+    }
+  }
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const file = getDocument({ data: await pdf.save(), useSystemFonts: true });
+  try {
+    const document = await file.promise;
+    for (const [i, layout] of layouts.entries()) {
+      const page = await document.getPage(i + 1);
+      expect(await readDpgfZone(page, { x: 0, y: 0, width: 1, height: 1 }), JSON.stringify(layout))
+        .toEqual({ method: "text", headers, rows });
+    }
+  } finally {
+    await file.destroy();
+  }
+}, 20_000);
