@@ -146,9 +146,7 @@ export function AffairesPageClient({
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
 
   const [pageSize, setPageSize] = useState<AffairePageSize>(initialSize);
-  const [cursorStack, setCursorStack] = useState<string[]>(
-    initialCursor ? [] : []
-  );
+  const [cursorStack, setCursorStack] = useState<string[]>([]);
   const [currentCursor, setCurrentCursor] = useState<string | null>(
     initialCursor
   );
@@ -584,7 +582,7 @@ export function AffairesPageClient({
     (managerQueueSummary?.incompleteCount ?? 0) > 0 ||
     (followUps ? followUps.followUp + followUps.reservations + followUps.revalidation > 0 : false));
 
-  const hasPrevPage = cursorStack.length > 0;
+  const hasPrevPage = cursorStack.length > 0 || Boolean(currentCursor);
   const hasNextPage = data.list.hasNextPage;
   const emptyVariant = data.counters.totalCount === 0 ? "no-data" : "filtered";
 
@@ -746,6 +744,7 @@ export function AffairesPageClient({
           pageSizes={PAGE_SIZE_OPTIONS}
           onPageSizeChange={handlePageSizeChange}
           hasPrevious={hasPrevPage}
+          previousLabel={cursorStack.length ? "Précédent" : "Première page"}
           hasNext={hasNextPage}
           pending={isFiltering}
           onPrevious={handlePrevPage}
