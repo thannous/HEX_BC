@@ -15,11 +15,10 @@ import {
 } from "@/lib/takeoff/job-lifecycle";
 import { readTakeoffLaunchUnit } from "@/lib/takeoff/launch-request";
 import type { buildLevelCRunMetricRows } from "@/lib/takeoff/level-c-chunk-metrics";
-import type { ProcessableTakeoffLevel, Supabase } from "@/lib/takeoff/processing-context";
+import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
 import { rejectedTakeoffAnswerMetrics } from "@/lib/takeoff/rejected-provider-answer";
 
 const TAKEOFF_PROCESSING_LEASE_TTL_MS = TAKEOFF_PROCESSING_LEASE_TTL_SECONDS * 1000;
-const ATOMIC_PERSISTENCE_ROLLBACK_MARKER = "atomic_persistence_rollback_applied";
 
 export type TakeoffClaimObservation = { status: string; retryCount: number };
 
@@ -27,11 +26,10 @@ export type TakeoffClaimObservation = { status: string; retryCount: number };
  * A grouped request or a job we did not claim must keep its original conflict. */
 export function mapProcessingError(error: unknown, input: {
   jobId: string;
-  level: ProcessableTakeoffLevel;
   claimedJob: TakeoffJobProcessingRow | null;
 }) {
-  const { jobId, level, claimedJob } = input;
-  const raised = toTakeoffError(error, { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, jobId, level });
+  const { jobId, claimedJob } = input;
+  const raised = toTakeoffError(error, { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, jobId, level: TAKEOFF_LEVEL_C });
   if (!claimedJob || raised.code !== TakeoffErrorCode.CONFLICT ||
     (raised.details as { reason?: unknown } | undefined)?.reason !== "PREPARATION_SOURCE_CHANGED" ||
     !readTakeoffLaunchUnit(claimedJob.preparation_snapshot)?.key.startsWith("plan:")) return raised;
@@ -43,14 +41,13 @@ export function mapProcessingError(error: unknown, input: {
     details: raised.details,
     retryable: false,
     jobId,
-    level,
+    level: TAKEOFF_LEVEL_C,
   });
 }
 
 export async function fetchCurrentTakeoffJobStatus(input: {
   supabase: Supabase;
   job: Pick<TakeoffJobProcessingRow, "id" | "tenant_id">;
-  level: ProcessableTakeoffLevel;
 }) {
   const { data, error } = await input.supabase
     .from("takeoff_jobs" as never)
@@ -69,7 +66,7 @@ export async function fetchCurrentTakeoffJobStatus(input: {
         fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
         retryable: false,
         jobId: input.job.id,
-        level: input.level,
+        level: TAKEOFF_LEVEL_C,
       }
     );
   }
@@ -86,7 +83,6 @@ export function buildProcessingStatusConflictError(input: {
   jobId: string;
   currentStatus: string | null;
   operation: string;
-  level: ProcessableTakeoffLevel;
 }) {
   return new TakeoffError({
     status: 409,
@@ -102,7 +98,7 @@ export function buildProcessingStatusConflictError(input: {
     },
     retryable: false,
     jobId: input.jobId,
-    level: input.level,
+    level: TAKEOFF_LEVEL_C,
   });
 }
 
@@ -123,7 +119,6 @@ export async function getTakeoffJobForProcessing(input: {
   supabase: Supabase;
   jobId: string;
   tenantId: string | null;
-  level: ProcessableTakeoffLevel;
 }): Promise<TakeoffJobProcessingRow> {
   let query = input.supabase
     .from("takeoff_jobs" as never)
@@ -143,7 +138,7 @@ export async function getTakeoffJobForProcessing(input: {
         fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
         retryable: false,
         jobId: input.jobId,
-        level: input.level,
+        level: TAKEOFF_LEVEL_C,
       }
     );
   }
@@ -154,7 +149,7 @@ export async function getTakeoffJobForProcessing(input: {
       message: "Job takeoff introuvable.",
       retryable: false,
       jobId: input.jobId,
-      level: input.level,
+      level: TAKEOFF_LEVEL_C,
     });
   }
 
@@ -168,7 +163,6 @@ export async function markJobAsProcessing(input: {
   startedAtIso: string;
   model: string;
   promptVersion: string;
-  level: ProcessableTakeoffLevel;
   observed: TakeoffClaimObservation;
 }): Promise<TakeoffJobProcessingRow> {
   const processingLeaseToken = crypto.randomUUID();
@@ -195,7 +189,7 @@ export async function markJobAsProcessing(input: {
         fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
         retryable: false,
         jobId: input.job.id,
-        level: input.level,
+        level: TAKEOFF_LEVEL_C,
       }
     );
   }
@@ -209,7 +203,7 @@ export async function markJobAsProcessing(input: {
       },
       retryable: false,
       jobId: input.job.id,
-      level: input.level,
+      level: TAKEOFF_LEVEL_C,
     });
   }
 
@@ -278,35 +272,6 @@ export async function releaseTakeoffHostSlot(supabase: Supabase, input: { hostId
   } catch {
     console.error("takeoff.host_slot.release_failed", { host_id: input.hostId });
   }
-}
-
-export function annotateAtomicPersistenceRollbackError(error: TakeoffError) {
-  const details: Record<string, unknown> =
-    error.details && typeof error.details === "object" && !Array.isArray(error.details)
-      ? { ...(error.details as Record<string, unknown>) }
-      : { cause: error.details };
-
-  details[ATOMIC_PERSISTENCE_ROLLBACK_MARKER] = true;
-
-  return new TakeoffError({
-    code: error.code,
-    status: error.status,
-    message: error.message,
-    details,
-    retryable: error.retryable,
-    jobId: error.jobId,
-    level: error.level,
-  });
-}
-
-export function hasAtomicPersistenceRollbackError(error: TakeoffError) {
-  if (!error.details || typeof error.details !== "object" || Array.isArray(error.details)) {
-    return false;
-  }
-
-  return (
-    (error.details as Record<string, unknown>)[ATOMIC_PERSISTENCE_ROLLBACK_MARKER] === true
-  );
 }
 
 function extractRawResponseFromTakeoffError(error: TakeoffError): unknown {

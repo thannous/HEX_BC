@@ -15,7 +15,7 @@ describe("brief worksheet", () => {
         { designation: "Tronçon B", unit: "m", quantity: 6, source_page: 1, hypothesis: "Même portée que A", evidence: "Travée voisine", confidence: 0.6 },
       ] };
     snapshot.preparation.conventions.uncertainty_policy = "allow_estimates";
-    const read = () => normalizeTakeoffExchange({ exchange, preparationSnapshot: snapshot, sourceFileName: "plan-fictif.pdf", parseWarnings: [] });
+    const read = () => normalizeTakeoffExchange({ exchange, preparationSnapshot: snapshot, sourceFileName: "plan-fictif.pdf" });
     const [measured, inferred] = read().itemsForInsert;
     expect(hypothesisPreselection(measured)).toBeNull();
     expect(hypothesisPreselection(inferred)?.is_excluded).toBe(true);
@@ -40,7 +40,7 @@ describe("brief worksheet", () => {
         { designation: "Réseau fictif", unit: "ml", quantity: 1234.5, source_page: 1, hypothesis: "Même tracé qu’au niveau bas", confidence: 0.4 },
         { designation: longName, unit: "m", quantity: 3, source_page: 1, hypothesis: "Portée supposée", confidence: 0.4 },
       ] };
-    const { exchange: read, itemsForInsert } = normalizeTakeoffExchange({ exchange, preparationSnapshot: snapshot, sourceFileName: "plan-fictif.pdf", parseWarnings: [] });
+    const { exchange: read, itemsForInsert } = normalizeTakeoffExchange({ exchange, preparationSnapshot: snapshot, sourceFileName: "plan-fictif.pdf" });
 
     expect(itemsForInsert).toEqual([]);
     const messages = read.warnings.filter((entry) => entry.code === "QUANTITE_A_VERIFIER").map((entry) => entry.message);

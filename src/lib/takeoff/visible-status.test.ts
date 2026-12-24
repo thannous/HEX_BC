@@ -8,7 +8,7 @@ import {
 } from "@/lib/takeoff/visible-status";
 
 const CODES = ["AI_PROVIDER", "AI_RATE_LIMIT", "FORBIDDEN", "INTERNAL_ERROR", "TAKEOFF_WORKER_NOT_STARTED", "TAKEOFF_WORKER_OUTCOME_UNKNOWN",
-  "TAKEOFF_FILE_TYPE_INVALID", "TAKEOFF_PDF_CORRUPTED", "TAKEOFF_PDF_NOT_INTERPRETABLE", "TAKEOFF_FILE_TOO_LARGE", "AI_SCHEMA",
+  "TAKEOFF_LEVEL_UNSUPPORTED", "TAKEOFF_FILE_TYPE_INVALID", "TAKEOFF_PDF_CORRUPTED", "TAKEOFF_PDF_NOT_INTERPRETABLE", "TAKEOFF_FILE_TOO_LARGE", "AI_SCHEMA",
   "TAKEOFF_LEVEL_C_INVALID_SCHEMA", "AI_TIMEOUT", "TAKEOFF_LEVEL_C_TIMEOUT", "AI_SAFETY", "TAKEOFF_LEVEL_C_BUDGET_EXCEEDED", "SOME_FUTURE_CODE", null];
 const INSTRUCTION = /Relancez|relancer|Réexportez|Importez|Restreignez|Vérifiez|Changez|Essayez|Préparez|Découpez|découpez/;
 
@@ -27,6 +27,10 @@ describe("failure texts", () => {
     expect(getTakeoffFailureReasonLabel({ errorCode: "AI_PROVIDER" })).toBe("Le service d’analyse n’a pas pu terminer le métré.");
     expect(takeoffCompletionFailureReason("AI_SAFETY")).toBe("Document bloqué pendant l'analyse.");
     expect(getTakeoffFailureReasonLabel({ errorCode: "AI_TIMEOUT" })).toBe("Délai dépassé.");
+  });
+
+  it("names why an analysis no reading takes ended, a former level's among them", () => {
+    expect(describeTakeoffJobFailure("TAKEOFF_LEVEL_UNSUPPORTED")).toBe("Aucun mode de lecture disponible ne correspond à cette analyse.");
   });
 
   it("shows only the fixed message for a plan whose provider answer was rejected", () => {

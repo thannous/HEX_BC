@@ -22,7 +22,6 @@ vi.mock("@/lib/supabase/service-role", () => ({
 vi.mock("@/lib/takeoff/feature-flags", () => ({
   assertTakeoffEnabled: vi.fn(),
   isTakeoffEnabled: vi.fn(),
-  getTakeoffChunkingConfigForTenant: vi.fn(),
   getTakeoffLevelCProcessingConfigForTenant: vi.fn(),
 }));
 
@@ -30,7 +29,6 @@ import { syncTakeoffPlanSetFromAffaireIntake } from "@/lib/affaires/intake-plan-
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import {
   assertTakeoffEnabled,
-  getTakeoffChunkingConfigForTenant,
   getTakeoffLevelCProcessingConfigForTenant,
   isTakeoffEnabled,
 } from "@/lib/takeoff/feature-flags";
@@ -141,7 +139,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(assertTakeoffEnabled).mockResolvedValue(undefined);
   vi.mocked(isTakeoffEnabled).mockResolvedValue(true);
-  vi.mocked(getTakeoffChunkingConfigForTenant).mockResolvedValue({ maxPdfPages: 50 } as never);
   vi.mocked(getTakeoffLevelCProcessingConfigForTenant).mockResolvedValue({ maxPdfPages: 50 } as never);
 });
 
@@ -220,7 +217,7 @@ describe("M1b — chargeur de source du traitement (loadTakeoffSource)", () => {
       storage: { "takeoff-files": async () => ({ data: await createPdfBlob(), error: null }) },
     });
 
-    const source = await loadTakeoffSource({ supabase: fake.client as never, job: job as never, level: "B" });
+    const source = await loadTakeoffSource({ supabase: fake.client as never, job: job as never });
 
     expect(source.fileName).toBe("Plan R+1.pdf");
     expect(source.fileName).not.toContain(uuid);
@@ -232,19 +229,18 @@ describe("M1b — chargeur de source du traitement (loadTakeoffSource)", () => {
     const uuid = "0f0e0d0c-0b0a-4908-8706-050403020100";
     const job = takeoffJobRow({
       status: "processing",
-      level: "A",
-      source_file_name: "Métré R+1",
+      source_file_name: "Plan R+1",
       source_file_type: null,
-      source_file_path: `${M3_TENANT_ID}/${M3_JOB_ID}/${"a".repeat(64)}-${uuid}-Metre-R-1.csv`,
+      source_file_path: `${M3_TENANT_ID}/${M3_JOB_ID}/${"a".repeat(64)}-${uuid}-Plan-R-1.pdf`,
     });
     const fake = createSupabaseFake({
-      storage: { "takeoff-files": async () => ({ data: new Blob(["designation;quantite\n"]), error: null }) },
+      storage: { "takeoff-files": async () => ({ data: await createPdfBlob(), error: null }) },
     });
 
-    const source = await loadTakeoffSource({ supabase: fake.client as never, job: job as never, level: "A" });
+    const source = await loadTakeoffSource({ supabase: fake.client as never, job: job as never });
 
-    expect(source.mimeType).toBe("text/csv");
-    expect(source.fileName).toBe("Métré R+1");
+    expect(source.mimeType).toBe("application/pdf");
+    expect(source.fileName).toBe("Plan R+1");
     expect(source.sourceDocument).toEqual({ kind: "job_upload", job_id: M3_JOB_ID });
   });
 
@@ -261,7 +257,7 @@ describe("M1b — chargeur de source du traitement (loadTakeoffSource)", () => {
     });
     const job = takeoffJobRow({ status: "processing", plan_set_id: M3_PLAN_SET_ID, source_file_path: null });
 
-    const source = await loadTakeoffSource({ supabase: fake.client as never, job: job as never, level: "B" });
+    const source = await loadTakeoffSource({ supabase: fake.client as never, job: job as never });
 
     expect(source.fileName).toBe(`plan-set-${M3_PLAN_SET_ID}.pdf`);
     expect(source.sourceFileNamesByPage).toEqual(["Plan R+1.pdf", "Plan R-1.pdf"]);
@@ -282,7 +278,7 @@ describe("M1b — chargeur de source du traitement (loadTakeoffSource)", () => {
     });
     const job = takeoffJobRow({ status: "processing", plan_set_id: M3_PLAN_SET_ID, source_file_path: null });
 
-    const source = await loadTakeoffSource({ supabase: fake.client as never, job: job as never, level: "B" });
+    const source = await loadTakeoffSource({ supabase: fake.client as never, job: job as never });
 
     expect(source.fileName).toBe("PLB R+1 indice B.pdf");
     expect(source.sourceDocument).toEqual({ kind: "plan_file", plan_file_id: "f1" });
@@ -320,7 +316,7 @@ describe("M1b — identité de document", () => {
     });
     const job = takeoffJobRow({ status: "processing", plan_set_id: M3_PLAN_SET_ID, source_file_path: null });
 
-    const source = await loadTakeoffSource({ supabase: fake.client as never, job: job as never, level: "B" });
+    const source = await loadTakeoffSource({ supabase: fake.client as never, job: job as never });
 
     expect(source.sourceFileNamesByPage).toEqual(["Plan R+1.pdf", "Plan R+1.pdf"]);
     expect(source.sourceDocumentsByPage).toEqual([

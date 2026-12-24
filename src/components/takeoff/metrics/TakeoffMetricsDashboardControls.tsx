@@ -1,8 +1,7 @@
 "use client";
 
-import type { TakeoffLevel, TakeoffMetricsPeriod } from "@/lib/takeoff/types";
+import type { TakeoffMetricsPeriod } from "@/lib/takeoff/types";
 import { TAKEOFF_METRICS_PERIODS } from "@/lib/takeoff/types";
-import { NativeSelect } from "@/components/ui/native-select";
 
 const PERIOD_LABELS: Record<TakeoffMetricsPeriod, { short: string; long: string }> = {
   "7d": { short: "7j", long: "7 jours" },
@@ -14,13 +13,6 @@ const PERIOD_LABELS: Record<TakeoffMetricsPeriod, { short: string; long: string 
 export function periodName(period: TakeoffMetricsPeriod) {
   return PERIOD_LABELS[period].long;
 }
-
-const LEVEL_FILTER_OPTIONS: Array<{ value: "all" | TakeoffLevel; label: string }> = [
-  { value: "all", label: "Tous niveaux" },
-  { value: "A", label: "Niveau A" },
-  { value: "B", label: "Niveau B" },
-  { value: "C", label: "Niveau C" },
-];
 
 export function PeriodSelector({
   value,
@@ -49,32 +41,5 @@ export function PeriodSelector({
         </button>
       ))}
     </div>
-  );
-}
-
-export function LevelSelector({
-  value,
-  onChange,
-}: {
-  value: "all" | TakeoffLevel;
-  onChange: (value: "all" | TakeoffLevel) => void;
-}) {
-  return (
-    <label className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-      Niveau
-      <NativeSelect
-        size="sm"
-        wrapperClassName="w-auto"
-        className="text-sm"
-        value={value}
-        onChange={(event) => onChange(event.target.value as "all" | TakeoffLevel)}
-      >
-        {LEVEL_FILTER_OPTIONS.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </NativeSelect>
-    </label>
   );
 }

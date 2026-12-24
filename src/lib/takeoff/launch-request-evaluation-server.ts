@@ -141,7 +141,7 @@ async function sealAutomaticSnapshot(service: Service, input: {
   }
   try {
     // Read plan by plan, the page limit of a reading is each plan's; a grouped analysis reads all the pages in one job.
-    sealed.assertReadPlans(resolved, { maxPages: await getPlanSetMaxPdfPages({ supabase: service, tenantId: input.tenantId, level: "C" }),
+    sealed.assertReadPlans(resolved, { maxPages: await getPlanSetMaxPdfPages({ supabase: service, tenantId: input.tenantId }),
       perPlan: input.perPlan });
   } catch (error) {
     return planRefusal(error);

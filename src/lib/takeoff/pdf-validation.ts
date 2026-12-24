@@ -162,10 +162,5 @@ export async function inspectTakeoffPdfBytes(
   }
 }
 
-export function buildTakeoffPdfNotInterpretableMessage(level: "B" | "C") {
-  if (level === "C") {
-    return "Le PDF est lisible mais ne contient pas assez d'éléments exploitables pour une pre-estimation. Importez un plan plus lisible ou un autre document.";
-  }
-
-  return "Le PDF est lisible mais aucun tableau exploitable n'a été détecté. Importez un PDF mieux exporte ou essayez un autre document.";
-}
+export const TAKEOFF_PDF_NOT_INTERPRETABLE_MESSAGE =
+  "Le PDF est lisible mais ne contient pas assez d'éléments exploitables pour une pre-estimation. Importez un plan plus lisible ou un autre document.";

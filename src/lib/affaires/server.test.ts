@@ -1031,8 +1031,8 @@ describe("affaires hub server", () => {
     expect(summary.defaultPlanSetId).toBe("set-current-default");
     expect(summary.launchRecommendation).toMatchObject({
       documentClass: "tabular_pdf",
-      recommendedLevel: "B",
-      compatibleLevels: ["B", "C"],
+      recommendedLevel: "C",
+      compatibleLevels: ["C"],
     });
   });
 

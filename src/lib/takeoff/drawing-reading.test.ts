@@ -82,7 +82,7 @@ describe("méthodes de lecture", () => {
       const exchange: TakeoffExchange = { items: [{ designation: "Tube fictif", unit, quantity: 12, source_page: 1, confidence: 0.9,
         evidence: "Cote écrite 12" }], warnings: [], confidence: 0.9,
       metadata: { level: "C", file_type: "application/pdf", prompt_version: "v1", schema_version: "v1" } };
-      const { itemsForInsert } = normalizeTakeoffExchange({ exchange, fileName: "plan-fictif.pdf", parseWarnings: [], sourceFileName: "plan-fictif.pdf" } as never);
+      const { itemsForInsert } = normalizeTakeoffExchange({ exchange, fileName: "plan-fictif.pdf", sourceFileName: "plan-fictif.pdf" } as never);
       expect(itemsForInsert.map((item) => [item.quantity, item.unit])).toEqual([[12, stored]]);
     });
 

@@ -5,7 +5,6 @@ import { extractQuote } from "@/lib/affaires/accepted-quote-extraction";
 import { buildClassificationFilePayload } from "@/lib/affaires/intake-file-payload";
 import { withReadableCsvEncoding } from "@/lib/imports/csv-encoding";
 import { parseImportFile } from "@/lib/imports/parser";
-import { parseTakeoffWorkbook } from "@/lib/takeoff/workbook-parsing";
 import { decodeTextFile } from "@/lib/text/delimited";
 
 const TABLE = [
@@ -89,13 +88,9 @@ describe("the encoding of an imported CSV", () => {
   it.each([
     ["UTF-8", utf8(TABLE)],
     ["Windows-1252", windows1252(TABLE)],
-  ])("keeps the texts of a %s table in an accepted quote, a takeoff source and a classified piece", async (_encoding, bytes) => {
+  ])("keeps the texts of a %s table in an accepted quote and a classified piece", async (_encoding, bytes) => {
     const quote = await extractQuote(new File([new Uint8Array(bytes)], "devis.xls"));
     expect(quote.rows.map((row) => row.title)).toEqual(ROWS.map((row) => row.Designation));
-
-    const [sheet] = parseTakeoffWorkbook({ bytes: arrayBuffer(bytes), fileName: "metre.csv" }).sheets;
-    expect(sheet!.headers).toEqual(Object.keys(ROWS[0]!));
-    expect(sheet!.rows.flat()).toContain("Robinet d’arrêt");
 
     // Windows announces a .csv as an Excel file once Excel is installed.
     const piece = await buildClassificationFilePayload({

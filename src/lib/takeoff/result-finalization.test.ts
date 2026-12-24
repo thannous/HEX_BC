@@ -20,7 +20,7 @@ const questions = { version: 1 as const, list: { pens: [], questions: [], aside:
 const outcome: VectorPageOutcome = { document: { kind: "plan_file", plan_file_id: PLAN }, fileName: "Plan RDC.pdf", page: 1,
   record: { scale: { status: "verified" }, mode: "vector", to_review: 1 } as never, items: [], error: null, questions };
 
-async function finalize(level: "A" | "C", published: unknown, page: () => { data: unknown; error: unknown }, vector: VectorPageOutcome = outcome) {
+async function finalize(published: unknown, page: () => { data: unknown; error: unknown }, vector: VectorPageOutcome = outcome) {
   const order: string[] = [];
   vi.mocked(applyTakeoffArrivalSelection).mockImplementation(async () => { order.push("arrival"); return undefined as never; });
   vi.mocked(recomputeTakeoffRulesQuietly).mockImplementation(async () => { order.push("rules"); return undefined as never; });
@@ -32,7 +32,7 @@ async function finalize(level: "A" | "C", published: unknown, page: () => { data
   const done = finalizeTakeoffResult({ supabase: fake.client as never,
     job: { id: JOB, tenant_id: TENANT, project_id: PROJECT, estimate_version_id: null, processing_lease_token: id(6), preparation_snapshot: null } as never,
     exchange: { warnings: [], items: [] } as never, itemsForInsert: [], tokenCount: 0, costCents: 0, durationMs: 1, totalDurationMs: 1,
-    completedAt: new Date("2026-12-23T09:00:00Z"), model: "controlled", promptVersion: "v", providerMeta: {}, level: level as never, vector: [vector] });
+    completedAt: new Date("2026-12-23T09:00:00Z"), model: "controlled", promptVersion: "v", providerMeta: {}, vector: [vector] });
   return { done, order, fake };
 }
 
@@ -40,7 +40,7 @@ beforeEach(() => { vi.clearAllMocks(); });
 
 describe("finalizeTakeoffResult", () => {
   it("writes the questions of the sheets once the reading is published, before its rules", async () => {
-    const { done, order, fake } = await finalize("C", RESULT, () => ({ data: [{ id: id(9) }], error: null }));
+    const { done, order, fake } = await finalize(RESULT, () => ({ data: [{ id: id(9) }], error: null }));
     await expect(done).resolves.toMatchObject({ resultId: RESULT });
     expect(order).toEqual(["published", "questions", "rules"]);
     expect(fake.queries[0]).toMatchObject({ operation: "update", payload: { questions } });
@@ -51,7 +51,7 @@ describe("finalizeTakeoffResult", () => {
     const ready = { ...outcome, record: { location: null, mode: "layers", to_review: 0, scale: { status: "verified" }, labels: { incomplete: 0 } } as never, items: [{ doubts: [],
       item: { designation: "ECS cuivre DN 16", quantity: 17, unit: "ml", confidence: 0.9, evidence: "Lecture vectorielle", category: "réseau (lecture vectorielle)" },
       geometry: { kind: "network", network: "ECS", material: "cuivre", dn: 16, segments_m: [[0, 0, 17, 0]], groups: [], length_m: 17 } } as never] };
-    const { done, order } = await finalize("C", RESULT, () => ({ data: [{ id: id(9) }], error: null }), ready);
+    const { done, order } = await finalize(RESULT, () => ({ data: [{ id: id(9) }], error: null }), ready);
     await done;
     vi.mocked(isTakeoffRulesEnabled).mockReturnValue(false);
     expect(order).toEqual(["published", "arrival", "questions", "rules"]);
@@ -59,7 +59,7 @@ describe("finalizeTakeoffResult", () => {
 
   it("keeps the reading, and computes its rules, when its questions cannot be written", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { done, order } = await finalize("C", RESULT, () => { throw new Error("fetch failed"); });
+    const { done, order } = await finalize(RESULT, () => { throw new Error("fetch failed"); });
     await expect(done).resolves.toMatchObject({ resultId: RESULT });
     expect(order.at(-1)).toBe("rules");
     expect(logged).toHaveBeenCalledWith("takeoff.vector.questions_unsaved", expect.objectContaining({ job_id: JOB, pages: [{ plan_file_id: PLAN, page: 1 }] }));
@@ -67,7 +67,7 @@ describe("finalizeTakeoffResult", () => {
   });
 
   it("writes no question for a reading the job no longer takes", async () => {
-    const { done, order } = await finalize("C", null, () => ({ data: [], error: null }));
+    const { done, order } = await finalize(null, () => ({ data: [], error: null }));
     await expect(done).rejects.toMatchObject({ status: 409 });
     expect(order).toEqual(["published"]);
   });

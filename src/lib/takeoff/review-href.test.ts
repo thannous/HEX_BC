@@ -53,6 +53,13 @@ describe("takeoffDpgfExceptionsHref", () => {
 describe("contextual plan review", () => {
   const selectionKey = `request:${VERSION_ID}`;
 
+  it("returns to the activity with its filters, without the level an old link still names", () => {
+    const url = new URL(planReviewHref({ ...ids, selectionKey, returnQuery: "tab=jobs&status=done&level=A" }), "http://localhost");
+    const back = new URL(readPlanReviewContext(PROJECT_ID, JOB_ID, url.searchParams)!.returnHref, "http://localhost");
+    expect(back.searchParams.get("status")).toBe("done");
+    expect(back.searchParams.has("level")).toBe(false);
+  });
+
   it("keeps the PDF selected when opening and returning from a grouped reading", () => {
     const url = new URL(planReviewHref({...ids, selectionKey, returnQuery:"view=takeoff", file:{id:LINE_ID,name:"Feuille Ouest.pdf"}}), "http://localhost");
     expect(url.searchParams.get("planLu")).toBe(LINE_ID);
