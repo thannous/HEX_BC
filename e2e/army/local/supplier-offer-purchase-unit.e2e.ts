@@ -27,7 +27,7 @@ type Fixture = {
   offers: Record<"p4Bar" | "p5Bar", Offer>;
   deliverySite: { id: string; updatedAt: string };
   estimates: Record<"pu" | "pu04" | "pu05", { projectId: string; versionId: string; sectionId: string }>;
-  lines: Record<"puPopover" | "puSmall" | "puNegotiated" | "puBarSheet" | "puBarOrdered" | "puUiConverted" | "puV3",
+  lines: Record<"puPopover" | "puSmall" | "puNegotiated" | "puSheet" | "puUiConverted" | "puV3",
     { id: string; title: string; unit: string }>;
 };
 type Envelope<T> = { ok: boolean; data: T; error?: { code: string; message: string } };
@@ -117,7 +117,7 @@ armyTest("PU02 a line of 282 ml is priced 87,48 €/ml from the bar and ordered 
     const priced = await waitForAutoSave({ screen, browser }, estimate.versionId, (snapshot) =>
       lineOf(snapshot, lines.puPopover.id).selected_supplier_price_id === offers.p4Bar.id, army, { flush: true });
     const line = lineOf(priced, lines.puPopover.id);
-    expect({ unit: line.description, price: line.unit_price_ht_cents, product: line.product_id })
+    expect({ unit: line.unit_code, price: line.unit_price_ht_cents, product: line.product_id })
       .toEqual({ unit: "ml", price: 8748, product: products.p4.id });
 
     const ordered = await orderLines(browser, fixture, [lines.puPopover.id]);
@@ -127,7 +127,7 @@ armyTest("PU02 a line of 282 ml is priced 87,48 €/ml from the bar and ordered 
       unit_price_ht_cents: 26245, line_total_ht_cents: 2467030 })]);
   });
 
-armyTest("PU04 a converted offer serves both units, the comparison and purchase review show bars, the catalogue compares per metre",
+armyTest("PU04 a converted offer is applied from the article sheet, the purchase review shows bars, the catalogue and the comparison count per metre",
   options, async ({ app, screen, browser, army }) => {
     const fixture = await loadFixture();
     const estimate = fixture.estimates.pu04;
@@ -141,20 +141,20 @@ armyTest("PU04 a converted offer serves both units, the comparison and purchase 
     expect(catalogue.status).toBe(200);
     expect(catalogue.body.data.items.find((item) => item.id === products.p4.id)?._bestSupplierPriceCents).toBe(8748);
 
-    // Article sheet on a line written in bars: it keeps its bars at the bar price.
+    // Article sheet on a line in metres: the bar of 3 m is applied at its price per metre.
     await app.open(`/dashboard/estimates/${estimate.versionId}/edit`);
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
-    await screen.getByRole("button", `Plus d'actions pour ${lines.puBarSheet.title}`, { exact: true }).tap();
+    await screen.getByRole("button", `Plus d'actions pour ${lines.puSheet.title}`, { exact: true }).tap();
     const associate = screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true });
     await expect(associate).toBeEnabled({ timeout: 30_000 });
     await associate.tap();
     await screen.getByLabel("Rechercher dans le catalogue", { exact: true }).fill(products.p4.designation);
     await screen.getByRole("dialog").getByText(products.p4.designation, { exact: true }).first().tap();
     const associated = await waitForAutoSave({ screen, browser }, estimate.versionId, (snapshot) =>
-      lineOf(snapshot, lines.puBarSheet.id).product_id === products.p4.id, army, { flush: true });
-    const barLine = lineOf(associated, lines.puBarSheet.id);
-    expect({ unit: barLine.description, quantity: barLine.quantity, price: barLine.unit_price_ht_cents, offer: barLine.selected_supplier_price_id })
-      .toEqual({ unit: "barre", quantity: 94, price: 26245, offer: offers.p4Bar.id });
+      lineOf(snapshot, lines.puSheet.id).product_id === products.p4.id, army, { flush: true });
+    const line = lineOf(associated, lines.puSheet.id);
+    expect({ unit: line.unit_code, quantity: line.quantity, price: line.unit_price_ht_cents, offer: line.selected_supplier_price_id })
+      .toEqual({ unit: "ml", quantity: 282, price: 8748, offer: offers.p4Bar.id });
 
     // Comparison panel on a line in metres: the converted price is labelled per metre.
     await browser.reload();
@@ -175,10 +175,4 @@ armyTest("PU04 a converted offer serves both units, the comparison and purchase 
     await expect(convertedLine.getByText("10 barre", { exact: true })).toBeVisible({ timeout: 60_000 });
     // fr-FR separators (U+202F, U+00A0) match \s.
     await expect(convertedLine).toContainText(/262,45\s€/);
-
-    // A line written in bars is ordered as such.
-    const ordered = await orderLines(browser, fixture, [lines.puBarOrdered.id], estimate);
-    await recordEvidence(army, "pu04-order", ordered);
-    expect(ordered.items).toEqual([expect.objectContaining({ quantity: 94, unit: "barre", price_unit: "barre",
-      unit_price_ht_cents: 26245, line_total_ht_cents: 2467030 })]);
   });

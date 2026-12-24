@@ -200,6 +200,8 @@ try {
           observation.libraryHref === "/dashboard/estimates/assemblies" && !/[0-9a-f]{8}-[0-9a-f-]{27}|Origine\s*:\s*IA|snapshot|application IA/i.test(observation.popoverText),
         "reuse-provenance-ui-requires-current-quantity-review-without-ai-attribution-or-uuids");
       }
+      // « Données »: quantity, unit, purchase price, K FO, hours per unit, K MO, labour increase in percent.
+      const dpgfColumns = [3, 4, 7, 9, 10, 11, 12];
       const expectedTotals = [8000, 1600, 9600], lines = expectedApi.items.filter((r) => r.item_type === "line");
       for (const mode of ["standard", "dpgf"]) {
         const data = find(`${scenario.label}-${prefix}-${mode}`), declared = data.sheets;
@@ -211,18 +213,18 @@ try {
         if (mode === "standard") {
           for (const line of lines) {
             const rows = declared.Devis.filter((r) => String(r[1]).trim() === line.title); check(rows.length === 1, "standard-own-line-once");
-            same(rows[0].slice(2, 8), [line.description, line.quantity, Number(line.pu_ht_cents) / 100, Number(line.line_total_ht_cents) / 100, Number(line.line_tax_cents) / 100, Number(line.line_total_ttc_cents) / 100], "standard-own-api-cells");
+            same(rows[0].slice(2, 8), [line.unit_code, line.quantity, "Chiffrée", Number(line.tax_rate_bp) / 100, Number(line.pu_ht_cents) / 100, Math.round(line.pu_ht_cents * line.quantity) / 100], "standard-own-api-cells");
           }
-          for (const [i, label] of ["Total HT", "Total TVA", "Total TTC"].entries()) same(declared.Resume.filter((r) => r[0] === label).map((r) => r[1]), [expectedTotals[i] / 100], "standard-total-cell");
+          for (const [i, label] of [/^Total HT net$/, /^TVA 20 % sur /, /^Total TTC$/].entries()) same(declared.Resume.filter((r) => label.test(String(r[0]))).map((r) => r[1]), [expectedTotals[i] / 100], "standard-total-cell");
         } else {
           for (const line of lines) {
             const rows = declared.Données.filter((r) => r[1] === line.id); check(rows.length === 1, "dpgf-own-line-once");
-            same([rows[0][3], rows[0][4], rows[0][5], rows[0][7], rows[0][8], rows[0][9], rows[0][10]], [line.quantity, line.description,
-              Number(line.unit_price_ht_cents) / 100, line.k_fo ?? 1, line.h_mo ?? 0, line.k_mo ?? 1, line.h_mo_majoration ?? 1], "dpgf-own-api-base-and-allocation-cells");
+            same(dpgfColumns.map((column) => rows[0][column]), [line.quantity, line.unit_code, Number(line.unit_price_ht_cents) / 100, (line.k_fo ?? 1) * (line.fo_provision ?? 1),
+              line.h_mo_per_unit ?? null, line.k_mo ?? 1, Math.round((line.h_mo_majoration ?? 1) * 10000) / 100], "dpgf-own-api-base-and-allocation-cells");
           }
           if (prefix === "exports" && scenario.label === "GC01") {
             const row = declared.Données.find((r) => r[1] === lines[0].id);
-            same([row[3], row[4], row[5], row[7], row[8], row[9], row[10]], [1, "u", 80, 0.5, 1, 1, 1], "dpgf-primary-exact-allocation");
+            same(dpgfColumns.map((column) => row[column]), [1, "u", 80, 0.5, 1, 1, 100], "dpgf-primary-exact-allocation");
           }
         }
         workbooks.push({ scenario: scenario.label, prefix, mode, sha256: data.sha256 });

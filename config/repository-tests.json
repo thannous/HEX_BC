@@ -42,6 +42,7 @@
       "src/test/army-profile-takeoff-isolation.test.ts",
       "src/test/army-shard-aggregate.test.ts",
       "src/test/chatgpt-live-probe.test.ts",
+      "src/test/engine-one-seeds.test.ts",
       "src/test/metre-gestes.test.ts"
     ],
     "supabase/": [
@@ -79,6 +80,9 @@
     ],
     "openapi.json": [
       "src/app/api/catalogue/import-batches/route.test.ts"
+    ],
+    "scripts/tester-army/": [
+      "src/test/engine-one-seeds.test.ts"
     ]
   },
   "unaffected": {
