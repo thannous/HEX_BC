@@ -81,7 +81,7 @@ describe("error reporting network boundary", () => {
 
   // Personal API keys (lot « Accès IA »): a provider error or a stack that quotes a key or an Authorization header
   // must not carry it to the collector or the log, whatever code raised it.
-  it("redacts API keys and bearer credentials from the message, the stack and the context", async () => {
+  it("keeps API keys and bearer credentials out of the report, and masks them in the log", async () => {
     const key = `sk-proj-${"Ab3_".repeat(10)}7K2F`;
     let delivered = "";
     await withCollector((request, response) => {
@@ -91,10 +91,12 @@ describe("error reporting network boundary", () => {
       vi.stubEnv("ERROR_REPORTING_DSN", origin);
       const error = new Error(`Incorrect API key provided: ${key}`);
       error.stack = `Error: request failed with authorization: Bearer ${key}\n    at send (openai.ts:1:1)`;
-      await reportErrorAndWait({ error, source: "fixture", context: { headers: { authorization: `Bearer opaque-token-123` }, nested: [key] } });
+      await reportErrorAndWait({ error, source: "fixture", context: { where: `Bearer opaque-token-123` } });
       expect(delivered).not.toContain(key);
       expect(delivered).not.toContain("opaque-token-123");
-      expect(JSON.parse(delivered)).toMatchObject({ message: "Incorrect API key provided: [clé masquée]", context: { nested: ["[clé masquée]"] } });
+      expect(JSON.parse(delivered)).toMatchObject({ message: "Message withheld", context: { where: "withheld" } });
+      expect(console.error).toHaveBeenCalledExactlyOnceWith("[error-reporter]", "message withheld from the report",
+        expect.objectContaining({ message: "Incorrect API key provided: [clé masquée]", context: { where: "Bearer [clé masquée]" } }));
     });
     vi.stubEnv("ERROR_REPORTING_DSN", "");
     await reportErrorAndWait({ error: new Error(`fetch failed for ${key}`), source: "fixture" });
@@ -114,7 +116,7 @@ describe("error reporting network boundary", () => {
     ["a signed link to « l'offre.pdf »", new Error("Cannot read (https://db.test/storage/v1/object/sign/devis/a/l'offre.pdf?token=TOKEN)")],
   ])("never sends the address of the page, found in %s", async (_name, error) => {
     vi.stubEnv("ERROR_REPORTING_DSN", "");
-    await reportErrorAndWait({ error, source: "app.global-error", context: { from: "https://app.test/portal/TOKEN?q=Jean" } });
+    await reportErrorAndWait({ error, source: "app.global-error", context: { where: "https://app.test/portal/TOKEN?q=Jean" } });
     const event = JSON.stringify(vi.mocked(console.error).mock.calls);
     expect(event).not.toMatch(/TOKEN|Jean/);
     if (_name.includes("script")) expect(event).toContain("Quote.tsx:9:2");
@@ -151,8 +153,8 @@ describe("error reporting network boundary", () => {
       request.on("end", () => { event = JSON.parse(body); response.end("ok"); });
     }, async (origin) => {
       vi.stubEnv("ERROR_REPORTING_DSN", origin);
-      await reportErrorAndWait({ error: new Error("fixture"), source: "fixture", context: { route: "/fixture" } });
-      expect(event).toMatchObject({ name: "Error", message: "fixture", source: "fixture", context: { route: "/fixture" } });
+      await reportErrorAndWait({ error: new Error("fetch failed"), source: "fixture", context: { routePath: "/fixture" } });
+      expect(event).toMatchObject({ name: "Error", message: "fetch failed", source: "fixture", context: { routePath: "/fixture" } });
       expect(console.error).not.toHaveBeenCalled();
     });
   });

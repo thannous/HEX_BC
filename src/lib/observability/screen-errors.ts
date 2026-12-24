@@ -6,35 +6,11 @@ import {
   publicErrorReportingDsn,
   type ReportedErrorEvent,
 } from "@/lib/observability/collector";
+import { KNOWN_FAILURES, MESSAGE_WITHHELD } from "@/lib/observability/known-failures";
 
 const DELIVERY_TIMEOUT_MS = 10_000;
 
-/**
- * The fixed words of the failures a browser, React and Next name themselves. A report repeats these words and nothing
- * around them: a message may hold a client, an amount or the address of the page, which no list of patterns finds
- * reliably (the server's redaction.ts masks keys and addresses, not a name). The frames say where it happened.
- */
-const KNOWN_FAILURE = new RegExp([
-  "Cannot (?:read|set) properties of (?:undefined|null)",
-  "(?:undefined|null) is not an object",
-  "is not (?:a function|a constructor|iterable|defined)",
-  "Can't find variable",
-  "can't access property",
-  "is (?:undefined|null)$",
-  "before initialization",
-  "Assignment to constant variable",
-  "Maximum call stack size exceeded",
-  "too much recursion",
-  "Invalid (?:array length|time value)",
-  "Failed to execute '[A-Za-z]{1,40}' on '[A-Za-z]{1,40}'",
-  "Failed to fetch",
-  "Load failed",
-  "NetworkError when attempting to fetch resource",
-  "Failed to load chunk",
-  "Loading (?:CSS )?chunk",
-  "An unexpected response was received from the server",
-  "Minified React error #\\d{1,4}",
-].join("|"));
+const KNOWN_FAILURE = new RegExp(KNOWN_FAILURES.join("|"));
 
 // A script of the build. The page's own address, which an inline script gives, is not one.
 const BUILD_FRAME = /(\/_next\/static\/[\w./~%()[\]-]+\.js)(?:\?[^\s:]*)?(:\d+:\d+)/g;
@@ -48,7 +24,7 @@ export function screenErrorEvent(error: unknown, source: string): ReportedErrorE
   return {
     source,
     name: /^(?:[A-Z][A-Za-z]{0,60})?(?:Error|Exception)$/.test(textOf(name)) ? textOf(name) : "Error",
-    message: KNOWN_FAILURE.exec(textOf(message))?.[0] ?? "Message withheld",
+    message: KNOWN_FAILURE.exec(textOf(message))?.[0] ?? MESSAGE_WITHHELD,
     ...(frames.length > 0 ? { stack: frames.join("\n") } : {}),
     // Next's own reference for an error of the server: a number.
     ...(/^\d{1,20}$/.test(textOf(digest)) ? { digest: textOf(digest) } : {}),
