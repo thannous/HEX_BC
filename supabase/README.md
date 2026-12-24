@@ -9,10 +9,13 @@ Métrés sans quota de volume, budgets conservés.
 
 ## Ajouter une migration et régénérer les types
 
-Enregistrer la migration avec `npm run supabase:manifest:add`, puis lancer `npm run supabase:types`. Cette commande migre une base locale complète : elle seule donne les types d'un nouveau schéma.
+Enregistrer la migration avec `npm run supabase:manifest:add`, puis lancer `npm run supabase:types`. Cette commande migre une base locale complète : elle seule donne les types d'un nouveau schéma et le texte de ses fonctions.
 
-Deux branches qui ajoutent chacune une migration entrent toujours en conflit sur `migrations.manifest.json` et `database.generated.ts`. Après `git merge origin/main`, lancer `npm run supabase:migrations:sync` : la commande réunit les deux fichiers sans base et les indexe. Elle refuse et renvoie à `supabase:types` si les deux côtés changent les mêmes types, si une migration n'a pas encore les siens ou si un côté a modifié ou supprimé une migration que les deux avaient, même rétablie depuis.
-Valider la fusion. Si `main` a dépassé la migration de la branche, la commande le dit : la redater avec `npm run supabase:migrations:restamp`, qui garde les types valides.
+`current/functions/<schéma>/<fonction>.sql` contient le texte actuel de chaque fonction SQL, avec ses droits et son commentaire. Partir de ce fichier pour modifier une fonction : une ancienne migration peut avoir été corrigée depuis. Exception signalée en tête de neuf fichiers : Postgres a reconstruit un corps `BEGIN ATOMIC` ou `RETURN` sans ses commentaires et avec `select *` développé ; partir alors de la dernière migration qui crée la fonction. Après `supabase:types`, relire le diff : une ligne perdue y apparaît supprimée. Rien n'exécute ces fichiers, et le contrôle refuse une modification à la main ou un autre fichier dans ce dossier.
+
+Deux branches qui ajoutent chacune une migration entrent toujours en conflit sur `migrations.manifest.json` et `database.generated.ts`. Après `git merge origin/main`, lancer `npm run supabase:migrations:sync` : la commande réunit ces deux fichiers et ceux des fonctions sans base et les indexe. Valider la fusion. Si `main` a dépassé la migration de la branche, la commande le dit : la redater avec `npm run supabase:migrations:restamp`.
+
+`sync` refuse si les deux côtés changent les mêmes types ou la même fonction, si une migration n'a pas encore les siens ou si un côté a modifié ou supprimé une migration que les deux avaient, même rétablie depuis. Suivre alors les commandes affichées, dans l'ordre : `supabase:types` vient après `restamp`, car redater change l'ordre des migrations, donc le texte d'une fonction que les deux côtés remplacent. Relire ensuite le diff des fonctions avec `main`.
 
 ## Appliquer sur une base partagée
 

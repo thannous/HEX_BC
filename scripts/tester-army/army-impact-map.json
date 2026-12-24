@@ -33,6 +33,7 @@
     "scripts/generate-fake-plan.py",
     "supabase/.gitignore",
     "supabase/benchmarks/**",
+    "supabase/current/**",
     "supabase/maintenance/**",
     "supabase/schema.sql",
     "skills-lock.json",
