@@ -1172,7 +1172,7 @@ export async function assertConfirmedTakeoffPreparation(input: {
   }
   const saved = record.confirmed_snapshot as TakeoffPreparationSnapshot | null;
   const scoped = input.planReading && (!record.confirmed_at || hasSkippedPlan(saved))
-    ? await readPlanPreparationSnapshot(input.context.tenantId, projectId, record.revision) : null;
+    ? await readPlanPreparationSnapshot(input.context.tenantId, projectId, record.revision, saved) : null;
   const seal = scoped ?? saved;
   if (!seal || (!scoped && (!record.confirmed_at || !record.confirmed_by))) {
     preparationConflict("Vérifiez et confirmez la préparation du métré avant de lancer l'analyse.");
