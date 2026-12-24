@@ -67,10 +67,11 @@ import dynamic from "next/dynamic";
 import { isKitArticleLine } from "@/lib/estimates/kit-price-sources";
 import { V3PuCell } from "@/components/estimates/v3/V3PuCell";
 import { isPoseOnlyLine } from "@/lib/estimates/line-nature";
-import type { EstimateV3LineResult } from "@/lib/estimates/engine-v3";
+import type { EstimateV3ShownLine } from "@/lib/estimates/v3-frozen-amounts";
 import { readEstimateV3LineMargin } from "@/lib/estimates/v3-editor";
 import {
   useEstimateV3IsActive,
+  useEstimateV3IsFrozen,
   V3LineStateControls,
   V3UnitCell,
 } from "@/components/estimates/v3/V3LineCells";
@@ -104,7 +105,7 @@ type LineRowProps = {
   projectId?: string;
   versionId: string;
   item: EstimateItem;
-  v3Line: EstimateV3LineResult | null;
+  v3Line: EstimateV3ShownLine | null;
   linePath?: string | null;
   titleValue: string;
   onTitleDraftChange: (value: string) => void;
@@ -348,6 +349,7 @@ export function LineRow({
     useState<HTMLDivElement | null>(null);
   const [siteCostOpen, setSiteCostOpen] = useState(false); // TI-541 : formulaire du coût chantier, hors du menu « … ».
   const isV3 = useEstimateV3IsActive(); // Lot 2, sous-lot 2.6 : cellules v3 déléguées (V3LineCells).
+  const isV3Frozen = useEstimateV3IsFrozen();
 
   const referenceWarning = selectedReferenceWarning(item, isV3 ? 3 : 1, item.selected_reference_price);
   const treeConnectorSegments = buildTreeConnectorSegments(treeConnectorMeta);
@@ -412,15 +414,16 @@ export function LineRow({
       isPriceBreakdownVisible("ds") ||
       isPriceBreakdownVisible("marge") ||
       isPriceBreakdownVisible("marque")
-        ? isV3 ? readEstimateV3LineMargin(v3Line) : computeEstimateLineMargin({
+        ? isV3 ? readEstimateV3LineMargin(v3Line, isV3Frozen) : computeEstimateLineMargin({
             item,
             laborRoles,
             isLaborSplitEnabled,
           })
         : { costCents: 0, saleCents: 0, marginCents: 0, markupRatio: null },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [item, laborRoles, isLaborSplitEnabled, visibleColumns, isV3, v3Line]
+    [item, laborRoles, isLaborSplitEnabled, visibleColumns, isV3, isV3Frozen, v3Line]
   );
+  const isSoldAtLoss = lineMargin !== null && lineMargin.marginCents < 0;
   const dismissedOutlierSet = new Set(dismissedOutlierFlags);
   const quantityOutlierActive =
     detectedOutlierFlags.includes("quantity_outlier") &&
@@ -1021,7 +1024,7 @@ export function LineRow({
           role="gridcell"
           className="estimate-cell estimate-cell--readonly estimate-col--margin"
         >
-          <span>{formatCurrency(lineMargin.costCents, estimateCurrency)}</span>
+          <span>{lineMargin ? formatCurrency(lineMargin.costCents, estimateCurrency) : "-"}</span>
         </div>
       ) : null}
       {isPriceBreakdownVisible("marge") ? (
@@ -1029,15 +1032,15 @@ export function LineRow({
           data-estimate-column="marge"
           role="gridcell"
           className={`estimate-cell estimate-cell--readonly estimate-col--margin${
-            lineMargin.marginCents < 0 ? " estimate-cell--margin-negative" : ""
+            isSoldAtLoss ? " estimate-cell--margin-negative" : ""
           }`}
           title={
-            lineMargin.marginCents < 0
+            isSoldAtLoss
               ? "Ligne vendue en dessous de son deboursé sec."
               : undefined
           }
         >
-          <span>{formatCurrency(lineMargin.marginCents, estimateCurrency)}</span>
+          <span>{lineMargin ? formatCurrency(lineMargin.marginCents, estimateCurrency) : "-"}</span>
         </div>
       ) : null}
       {isPriceBreakdownVisible("marque") ? (
@@ -1045,11 +1048,11 @@ export function LineRow({
           data-estimate-column="marque"
           role="gridcell"
           className={`estimate-cell estimate-cell--readonly estimate-col--margin${
-            lineMargin.marginCents < 0 ? " estimate-cell--margin-negative" : ""
+            isSoldAtLoss ? " estimate-cell--margin-negative" : ""
           }`}
           title="Taux de marque : marge / prix de vente."
         >
-          <span>{formatMarkupRatio(lineMargin.markupRatio)}</span>
+          <span>{formatMarkupRatio(lineMargin?.markupRatio ?? null)}</span>
         </div>
       ) : null}
       {isV3 && puEditorProps ? <V3PuCell cell={puCell} cellProps={puCellProps} editorProps={puEditorProps} navigation={navigation}

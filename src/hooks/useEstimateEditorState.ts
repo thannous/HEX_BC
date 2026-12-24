@@ -83,6 +83,7 @@ import {
 import { useUiMode } from "@/hooks/useUiMode";
 import { useFeatureFlag } from "@/hooks/useFeatureFlag";
 import { LABOR_SPLIT_FEATURE_FLAG_KEY } from "@/lib/feature-flag-keys";
+import { useEstimateStatusPublication } from "@/hooks/useEstimateStatusPublication";
 import { useEstimateV3Settings } from "@/hooks/useEstimateV3Settings";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import type { EstimateTotals } from "@/lib/estimate-calculations";
@@ -109,7 +110,6 @@ import {
   buildVersionTotalsPatch,
   resolveLaborRoleHourlyRate,
   type EditorEstimateItem,
-  type EstimateVersionRow,
   type EstimateVersionTotalsPatch,
 } from "@/lib/estimates/editor-items";
 import {
@@ -242,7 +242,7 @@ export function useEstimateEditorState({
   const { isLoading, loadError } = readState;
   const {
     document: editorDocument, scope: documentScope, version, settings, savedSettings, items,
-    setVersion, setSettings, setItems,
+    setSettings, setItems,
     categories, supplyTypes, laborRoles, setLaborRoles, allowedTaxRatesBp,
     versionRef, itemsRef,
   } = useEstimateEditorDocument({ actorId: readActorId, tenantId: readTenantId, versionId: resolvedVersionId });
@@ -418,6 +418,9 @@ export function useEstimateEditorState({
     version, items, laborRoles, laborSplitEnabled: isLaborSplitEnabled, marginTiers: settings?.margin_tiers,
   });
   const v3Breakdown = isV3 ? (v3Settings?.preview?.breakdown ?? null) : undefined;
+  const isV3Frozen = v3Settings?.isFrozen ?? false;
+  // An issued version keeps the labour columns it was priced with, whatever the option is today.
+  const shownLaborSplit = isV3Frozen && v3Breakdown ? v3Breakdown.params.labor_split_enabled : isLaborSplitEnabled;
   const hasUnsavedSettings = useMemo(
     () => haveEstimateSettingsChanged(settings, savedSettings) || Boolean(v3Settings?.isDirty),
     [savedSettings, settings, v3Settings?.isDirty]
@@ -1233,18 +1236,9 @@ export function useEstimateEditorState({
     });
   }, [hydrateSuggestions, suggestionsHydration]);
 
-  const applyStatusVersion = useCallback((updatedVersion: EstimateVersionRow) => {
-    setVersion((previous) =>
-      previous?.id === updatedVersion.id
-        ? {
-            ...previous,
-            status: updatedVersion.status,
-            updated_at: updatedVersion.updated_at,
-            seal_hash: updatedVersion.seal_hash ?? previous.seal_hash,
-          }
-        : previous
-    );
-  }, [setVersion]);
+  const applyStatusVersion = useEstimateStatusPublication({
+    document: editorDocument, scope: documentScope, rereadDocument: reloadItemsForStructuralMutation, reportError: setActionError,
+  });
 
   // A PDF generated from the send-blocked alert lifts « PDF absent »: the gating is read again (TI-691).
   const [pdfGatingNonce, setPdfGatingNonce] = useState(0);
@@ -1470,7 +1464,7 @@ export function useEstimateEditorState({
       sectionCalculation,
       currency: settings?.currency ?? DEFAULT_ESTIMATE_CURRENCY,
       laborRateById,
-      isLaborSplitEnabled,
+      isLaborSplitEnabled: shownLaborSplit,
       isReadOnly: editorTableBaseConfig.isReadOnly,
       isViewerMode: isViewerReadOnly,
       maxSectionDepth: version?.max_section_depth ?? undefined,
@@ -1577,7 +1571,7 @@ export function useEstimateEditorState({
       canUndo,
       canRedo,
       isUndoRedoBusy,
-      isLaborSplitEnabled,
+      shownLaborSplit,
       isV3,
       isViewerReadOnly,
       laborRateById,
@@ -1696,11 +1690,11 @@ export function useEstimateEditorState({
   const reverseCharge = v3Breakdown?.params.reverse_charge ?? (v3Settings?.draft?.contractor_role === "subcontractor");
   const v3Grid = useMemo<EstimateV3GridModel | null>(
     () => (v3Breakdown === undefined ? null : {
-      lines: v3Lines, allowedTaxRatesBp, reverseCharge,
+      lines: v3Lines, allowedTaxRatesBp, reverseCharge, isFrozen: isV3Frozen,
       saleCoefficientFo: v3Breakdown?.params.sale_coefficient_fo ?? null,
       offerReserve: { canDeclare: canDeclareOfferReserve, save: saveOfferChoice, suggestEstablishedOn },
     }),
-    [v3Breakdown, v3Lines, allowedTaxRatesBp, reverseCharge, canDeclareOfferReserve, saveOfferChoice, suggestEstablishedOn]
+    [v3Breakdown, v3Lines, allowedTaxRatesBp, reverseCharge, isV3Frozen, canDeclareOfferReserve, saveOfferChoice, suggestEstablishedOn]
   );
   const closeEstimateStructureDraftDialog = useCallback(
     (result?: { createdItemIds?: string[]; mergedItemIds?: string[] }) => {
@@ -1955,10 +1949,11 @@ export function useEstimateEditorState({
             isExpert,
             onOpenSettings: handleOpenSettingsDrawer,
             v3Summary: v3Breakdown === undefined ? undefined : buildEstimateV3SummaryView(v3Breakdown),
+            isFrozen: isV3Frozen,
             missingSupplyCostCount: qualityCounts.byFlag.missing_price,
           }
         : null,
-    [handleOpenSettingsDrawer, isExpert, qualityCounts.byFlag.missing_price, settings, totals, v3Breakdown]
+    [handleOpenSettingsDrawer, isExpert, isV3Frozen, qualityCounts.byFlag.missing_price, settings, totals, v3Breakdown]
   );
 
   const storedMarginMultiplier = resolveEditorStoredMarginMultiplier({ isV3, settings });

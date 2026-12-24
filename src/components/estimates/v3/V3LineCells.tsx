@@ -22,7 +22,7 @@ import {
   toCellKeyDownHandler,
 } from "@/components/estimates/components/estimate-editor-row/shared";
 import type { SpreadsheetCellProps, SpreadsheetEditorProps } from "@/hooks/useSpreadsheetNavigation";
-import type { EstimateV3LineResult } from "@/lib/estimates/engine-v3";
+import type { EstimateV3ShownLine } from "@/lib/estimates/v3-frozen-amounts";
 import {
   ESTIMATE_V3_PRICING_STATUS_OPTIONS,
   formatEstimateV3TaxRate,
@@ -77,8 +77,8 @@ function areNumberArraysEqual(left: readonly number[], right: readonly number[])
 }
 
 function areV3LineResultsEqual(
-  left: EstimateV3LineResult | undefined,
-  right: EstimateV3LineResult
+  left: EstimateV3ShownLine | undefined,
+  right: EstimateV3ShownLine
 ): boolean {
   if (!left) return false;
   if (left === right) return true;
@@ -88,8 +88,6 @@ function areV3LineResultsEqual(
     left.gross_ht_cents === right.gross_ht_cents &&
     left.gross_fo_ht_cents === right.gross_fo_ht_cents &&
     left.gross_mo_ht_cents === right.gross_mo_ht_cents &&
-    left.gross_mo_atelier_ht_cents === right.gross_mo_atelier_ht_cents &&
-    left.gross_mo_chantier_ht_cents === right.gross_mo_chantier_ht_cents &&
     left.cost_ht_cents === right.cost_ht_cents &&
     left.reduction_cents === right.reduction_cents &&
     left.line_total_ht_cents === right.line_total_ht_cents &&
@@ -114,7 +112,7 @@ type EstimateV3GridStore = {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => EstimateV3GridModel | null;
   getIsActive: () => boolean;
-  getLine: (itemId: string) => EstimateV3LineResult | null;
+  getLine: (itemId: string) => EstimateV3ShownLine | null;
   getSaleCoefficientFo: () => string | null;
   getLineStateConfig: () => V3LineStateConfig;
   setSnapshot: (next: EstimateV3GridModel | null) => void;
@@ -123,7 +121,7 @@ type EstimateV3GridStore = {
 
 function createEstimateV3GridStore(initialValue: EstimateV3GridModel | null): EstimateV3GridStore {
   let snapshot: EstimateV3GridModel | null = null;
-  let stableLines = new Map<string, EstimateV3LineResult>();
+  let stableLines = new Map<string, EstimateV3ShownLine>();
   let lineStateConfig: V3LineStateConfig = EMPTY_LINE_STATE_CONFIG;
   const listeners = new Set<() => void>();
 
@@ -136,7 +134,7 @@ function createEstimateV3GridStore(initialValue: EstimateV3GridModel | null): Es
       return;
     }
 
-    const nextStableLines = new Map<string, EstimateV3LineResult>();
+    const nextStableLines = new Map<string, EstimateV3ShownLine>();
     next.lines.forEach((line, key) => {
       const normalizedKey = key.toLowerCase();
       const previous = stableLines.get(normalizedKey);
@@ -310,6 +308,7 @@ function useEstimateV3StoreSelector<T>(
 
 const selectV3Snapshot = (store: EstimateV3GridStore) => store.getSnapshot();
 const selectV3IsActive = (store: EstimateV3GridStore) => store.getIsActive();
+const selectV3IsFrozen = (store: EstimateV3GridStore) => store.getSnapshot()?.isFrozen === true;
 const selectReverseCharge = (store: EstimateV3GridStore) => store.getSnapshot()?.reverseCharge === true;
 const selectV3SaleCoefficientFo = (store: EstimateV3GridStore) => store.getSaleCoefficientFo();
 const selectV3LineStateConfig = (store: EstimateV3GridStore) => store.getLineStateConfig();
@@ -322,6 +321,11 @@ export function useEstimateV3Grid(): EstimateV3GridModel | null {
 /** Vrai quand la grille est sur une version moteur 3, sans souscrire aux recalculs de lignes. */
 export function useEstimateV3IsActive(): boolean {
   return useEstimateV3StoreSelector(selectV3IsActive, false);
+}
+
+/** Vrai quand la grille montre les montants figés d'une version émise. */
+export function useEstimateV3IsFrozen(): boolean {
+  return useEstimateV3StoreSelector(selectV3IsFrozen, false);
 }
 
 export function useEstimateV3ReverseCharge(): boolean {
@@ -338,7 +342,7 @@ function useEstimateV3LineStateConfig(): V3LineStateConfig {
 }
 
 /** Ligne calculée par le moteur pour un élément de la grille, ou nulle (référence stable si inchangée). */
-export function useEstimateV3Line(itemId: string): EstimateV3LineResult | null {
+export function useEstimateV3Line(itemId: string): EstimateV3ShownLine | null {
   return useEstimateV3StoreSelector((store) => store.getLine(itemId), null);
 }
 

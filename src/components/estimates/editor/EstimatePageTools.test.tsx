@@ -721,6 +721,15 @@ it("vérifie le droit de lire le journal au retour du serveur", async () => {
   expect(await pending).toHaveProperty("erreur");
 });
 
+it("ne filtre pas sur la marque d’un devis émis dont le déboursé figé est inconnu", async () => {
+  const frozenLine = { gross_ht_cents: 10_000, cost_ht_cents: 9_800 as number | null };
+  const lines = new Map(meta.editorTableProps.items.map((item: { id: string }) => [item.id, frozenLine]));
+  Object.assign(meta, { v3Grid: { lines, allowedTaxRatesBp: [], isFrozen: true } });
+  expect(await run("filtrer_lignes_devis", { marge_sous: 5 })).not.toHaveProperty("erreur");
+  frozenLine.cost_ht_cents = null;
+  expect(await run("filtrer_lignes_devis", { marge_sous: 5 })).toHaveProperty("erreur");
+});
+
 it("respecte les colonnes Essentiel puis les valeurs par défaut d’une ligne historique figée", async () => {
   gridColumns.current = new Set();
   Object.assign(meta.editorTableProps, { isReadOnly: true, isViewerMode: true });

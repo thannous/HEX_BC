@@ -6,14 +6,15 @@ import { multiplyToStoredEstimateNumeric } from "@/lib/estimates/stored-item-num
  *
  * Module pur, sans React ni Supabase, chargeable par le navigateur. Aucun montant n'est calculé
  * ici : la grille et le pied lisent l'aperçu du moteur pur de 2.4 que `useEstimateV3Settings`
- * calcule avec les mêmes entrées que le serveur (`buildEstimateV3PreviewInput`). L'aperçu ne part
+ * calcule avec les mêmes entrées que le serveur (`buildEstimateV3PreviewInput`), ou, sur une version émise, ses
+ * montants figés (`readFrozenEstimateV3Preview`). L'aperçu ne part
  * jamais comme total : le serveur recalcule chaque écriture (2.5). Les charges de ligne v3 ne
  * portent que des saisies (D4, D12).
  */
 import { formatEstimateV3TaxRate } from "./v3-tax-policy";
 export { formatEstimateV3TaxRate };
 import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggestions";
-import { computeEstimateV3NetMarginBp, type EstimateV3Breakdown, type EstimateV3LineResult } from "@/lib/estimates/engine-v3";
+import { computeEstimateV3NetMarginBp } from "@/lib/estimates/engine-v3";
 import {
   buildEstimateItemInsertPayload,
   buildEstimateItemUpdatePayload,
@@ -28,6 +29,7 @@ import type { EstimateOfferChoiceInput } from "@/lib/estimates/offer-choice";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { areSupplierUnitsCompatible } from "@/lib/estimates/supplier-offer-units";
 import { ESTIMATE_V3_STATUS_DOCUMENT_LABELS } from "@/lib/estimates/v3-document-presentation";
+import type { EstimateV3ShownBreakdown, EstimateV3ShownLine } from "@/lib/estimates/v3-frozen-amounts";
 import {
   ESTIMATE_LINE_PRICING_STATUSES,
   MEASUREMENT_UNITS,
@@ -36,7 +38,7 @@ import {
 } from "@/lib/units/normalize";
 
 /** Lignes du moteur v3 par identifiant (minuscules, comme le départage D13). */
-export type EstimateV3LineIndex = ReadonlyMap<string, EstimateV3LineResult>;
+export type EstimateV3LineIndex = ReadonlyMap<string, EstimateV3ShownLine>;
 
 export type EstimateV3GridModel = {
   reverseCharge?: boolean;
@@ -55,6 +57,8 @@ export type EstimateV3GridModel = {
   };
   /** Coefficient de vente FO de l'aperçu courant, pour le détail du coût de fourniture d'une ligne (TI-541). */
   saleCoefficientFo?: string | null;
+  /** Version émise : les lignes portent ses montants figés ; une ligne absente est indisponible, pas en création. */
+  isFrozen?: boolean;
 };
 
 const EMPTY_LINES: EstimateV3LineIndex = new Map();
@@ -97,15 +101,15 @@ export function isEstimateV3PricingStatus(value: unknown): value is EstimateLine
 }
 
 /** Index des lignes calculées par le moteur pur (aperçu de `useEstimateV3Settings`). */
-export function indexEstimateV3Lines(breakdown: EstimateV3Breakdown | null | undefined): EstimateV3LineIndex {
+export function indexEstimateV3Lines(breakdown: EstimateV3ShownBreakdown | null | undefined): EstimateV3LineIndex {
   if (!breakdown) return EMPTY_LINES;
-  const index = new Map<string, EstimateV3LineResult>();
+  const index = new Map<string, EstimateV3ShownLine>();
   for (const line of breakdown.lines) index.set(line.id, line);
   return index;
 }
 
 /** Ligne calculée d'un élément de la grille, ou nulle (section, ligne en cours de création). */
-export function findEstimateV3Line(index: EstimateV3LineIndex, itemId: string): EstimateV3LineResult | null {
+export function findEstimateV3Line(index: EstimateV3LineIndex, itemId: string): EstimateV3ShownLine | null {
   return index.get(itemId.toLowerCase()) ?? null;
 }
 
@@ -253,9 +257,11 @@ const NO_MARGIN: EstimateLineMargin = { costCents: 0, saleCents: 0, marginCents:
  * `cost_ht_cents`, vente = brut `gross_ht_cents` (avant la remise et l'arrondi commercial du pied, comme le dit
  * l'aide de la colonne), marge = brut − déboursé, marque = marge / brut (nulle sans brut). Une ligne non chiffrée
  * a un brut et un déboursé nuls ; une ligne encore inconnue du moteur (en création) n'affiche rien.
+ * Sur une version émise, nul (indisponible) si ses montants figés ou le déboursé de la ligne sont inconnus.
  */
-export function readEstimateV3LineMargin(line: EstimateV3LineResult | null): EstimateLineMargin {
-  if (!line) return NO_MARGIN;
+export function readEstimateV3LineMargin(line: EstimateV3ShownLine | null, isFrozen = false): EstimateLineMargin | null {
+  if (!line) return isFrozen ? null : NO_MARGIN;
+  if (line.cost_ht_cents === null) return null;
   const marginCents = line.gross_ht_cents - line.cost_ht_cents;
   return {
     costCents: line.cost_ht_cents,
@@ -529,7 +535,7 @@ export function readEstimateV3TotalsRecap(summary: EstimateV3SummaryView): Estim
   };
 }
 
-export function buildEstimateV3SummaryView(breakdown: EstimateV3Breakdown | null): EstimateV3SummaryView | null {
+export function buildEstimateV3SummaryView(breakdown: EstimateV3ShownBreakdown | null): EstimateV3SummaryView | null {
   if (!breakdown) return null;
   const { totals } = breakdown;
   return {

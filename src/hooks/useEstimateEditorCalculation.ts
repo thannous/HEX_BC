@@ -13,7 +13,7 @@ import {
   type SectionTotals,
 } from "@/lib/estimate-calculations";
 import { type CalcEngineVersion } from "@/lib/estimates/engine/capabilities";
-import type { EstimateV3Breakdown } from "@/lib/estimates/engine-v3";
+import type { EstimateV3ShownBreakdown } from "@/lib/estimates/v3-frozen-amounts";
 import { createEstimateV3Projection, indexEstimateV3Lines, type EstimateV3LineIndex } from "@/lib/estimates/v3-editor";
 import type {
   EditorEstimateItem,
@@ -205,10 +205,11 @@ type EstimateEditorCalculationInput = {
   laborRateAtelierById: Map<string, number>;
   laborRateChantierById: Map<string, number>;
   /**
-   * Lot 2, sous-lot 2.6 : présent (même nul) seulement sur une v3. L'aperçu du moteur pur
-   * (`useEstimateV3Settings`) remplace alors tout calcul historique : aucun total v1.
+   * Lot 2, sous-lot 2.6 : présent (même nul) seulement sur une v3. Les montants de
+   * `useEstimateV3Settings` (aperçu d'un brouillon, montants figés d'une version émise) remplacent alors tout calcul
+   * historique : aucun total v1.
    */
-  v3Breakdown?: EstimateV3Breakdown | null;
+  v3Breakdown?: EstimateV3ShownBreakdown | null;
 };
 
 type EstimateEditorCalculationResult = {
