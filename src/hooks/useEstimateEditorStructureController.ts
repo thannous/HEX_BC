@@ -9,9 +9,10 @@ import {
   type SetStateAction,
 } from "react";
 
-import type {
-  EstimateEditorHistoryCommand,
-  EstimateEditorHistoryCommandContext,
+import {
+  takeHistoryPlace,
+  type EstimateEditorHistoryCommand,
+  type EstimateEditorHistoryCommandContext,
 } from "@/hooks/useEstimateEditorHistoryController";
 import { currentRowId } from "@/hooks/estimate-editor-deletion-history";
 import { useEstimateEditorItemsOperation } from "@/hooks/useEstimateEditorItemsOperation";
@@ -39,7 +40,7 @@ import type { EstimateV3ItemConversionTarget } from "@/lib/estimates/v3-editor";
 import type { convertEstimateV3Items, undoEstimateV3Insertion } from "@/lib/estimates/v3-editor-writer";
 import {
   applyOptimisticTemplateInsertion,
-  isInsertionIntact,
+  insertionUndoRefusal,
   orderedChildIds,
   placeInOrder,
   resolveTopLevelItemIds,
@@ -197,8 +198,9 @@ export function useEstimateEditorStructureController({
         return null;
       }
 
+      // « Annuler » pressed meanwhile waits for this very gesture: only what blocks every write refuses it now.
       const currentGuard = mutationGuardRef.current;
-      if (history ? currentGuard.isHistoryBlocked : currentGuard.isBlocked) {
+      if (currentGuard.isHistoryBlocked) {
         reportError(currentGuard.message);
         return null;
       }
@@ -335,12 +337,10 @@ export function useEstimateEditorStructureController({
         const rootIds = topLevelIds.map(currentId).filter((id) => snapshot.some((item) => item.id === id));
         // Deleting a root takes everything under it. Both views of the rows count: a move just answered may still be in
         // the displayed rows only, a refused one in the confirmed rows only. The write then requires this very version.
-        const isIntact = [snapshot, document?.getSnapshot().confirmedItems ?? []].every((rows) =>
-          isInsertionIntact(rows, idsToRemove, new Set(rootIds), parentId ? currentId(parentId) : null));
-        if (!isIntact || rootIds.length === 0) {
-          (context?.reportError ?? reportError)(isIntact
-            ? "Insertion non annulée : ses lignes ne sont plus dans le devis."
-            : "Insertion non annulée : ses lignes ont été déplacées ou d'autres y ont été ajoutées.");
+        const refusal = insertionUndoRefusal(
+          [snapshot, document?.getSnapshot().confirmedItems ?? []], idsToRemove, new Set(rootIds), parentId ? currentId(parentId) : null);
+        if (refusal) {
+          (context?.reportError ?? reportError)(refusal);
           return "obsolete";
         }
         if (undoV3Insertion) {
@@ -425,6 +425,7 @@ export function useEstimateEditorStructureController({
       const mutationScope = await beginMutation("insérer l'assemblage");
       if (!mutationScope) return false;
       const targetVersionId = mutationScope.version.id;
+      const place = takeHistoryPlace();
 
       try {
         const snapshot = getItemsSnapshot();
@@ -479,6 +480,7 @@ export function useEstimateEditorStructureController({
         const insertion = { rows: insertedItems };
         pushHistoryCommand({
           label: "insert-assembly",
+          place,
           undo: (context) => undoInsertion("annuler l'insertion de l'assemblage", insertion, context),
           redo: async (context) => {
             const historyScope = await beginHistoryMutation(
@@ -571,6 +573,7 @@ export function useEstimateEditorStructureController({
       const mutationScope = await beginMutation("insérer le template");
       if (!mutationScope) return;
       const targetVersionId = mutationScope.version.id;
+      const place = takeHistoryPlace();
 
       try {
         const snapshot = getItemsSnapshot();
@@ -614,6 +617,7 @@ export function useEstimateEditorStructureController({
         const insertion = { rows: insertedItems };
         pushHistoryCommand({
           label: "insert-template",
+          place,
           undo: (context) => undoInsertion("annuler l'insertion du template", insertion, context),
           redo: async (context) => {
             const historyScope = await beginHistoryMutation(

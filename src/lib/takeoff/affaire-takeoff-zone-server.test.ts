@@ -4,14 +4,14 @@ vi.mock("@/lib/takeoff/activity-marker-server", () => ({ readTakeoffActivityMark
   facts: { unrequestedRunning: null, shown: null } })) }));
 vi.mock("@/lib/takeoff/local-dispatcher", () => ({ isTakeoffPlanDispatchActive: vi.fn(async () => true) }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
-vi.mock("@/lib/takeoff/launch-request-server", () => ({ readAffaireTakeoffLaunchState: vi.fn(), isTakeoffLaunchActive: vi.fn(async () => true) }));
+vi.mock("@/lib/takeoff/launch-request-server", () => ({ readAffaireTakeoffLaunchState: vi.fn() }));
 vi.mock("@/lib/takeoff/preparation-repository", () => ({ assertPreparationProjectAccess: vi.fn() }));
 
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readTakeoffActivityMarker } from "@/lib/takeoff/activity-marker-server";
 import { buildAffaireTakeoffZone, describeAffaireTakeoffRequest } from "@/lib/takeoff/affaire-takeoff-zone";
 import { readAffaireTakeoffZone, toAffaireTakeoffCoverage } from "@/lib/takeoff/affaire-takeoff-zone-server";
-import { isTakeoffLaunchActive, readAffaireTakeoffLaunchState } from "@/lib/takeoff/launch-request-server";
+import { readAffaireTakeoffLaunchState } from "@/lib/takeoff/launch-request-server";
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { assertPreparationProjectAccess } from "@/lib/takeoff/preparation-repository";
 import { createSupabaseFake, filterValue, type FakeQuery } from "@/lib/takeoff/metre-m3.test-utils";
@@ -79,7 +79,7 @@ describe("readAffaireTakeoffZone", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(assertPreparationProjectAccess).mockResolvedValue(undefined as never);
-    vi.mocked(readAffaireTakeoffLaunchState).mockResolvedValue({ active: true, confirmedWithoutRequest: false,
+    vi.mocked(readAffaireTakeoffLaunchState).mockResolvedValue({ confirmedWithoutRequest: false,
       request: { id: REQUEST, origin: "automatic", state: "closed", mandateRevision: 1, reason: null, message: null, pieces: [],
         hasPayer: true, payerIsViewer: false, createdAt: "2026-11-21T08:00:00Z", admittedAt: "2026-11-21T08:05:00Z",
         closedAt: "2026-11-21T08:30:00Z", outcome: "success", jobId: null,
@@ -151,34 +151,24 @@ describe("readAffaireTakeoffZone", () => {
       .toBeLessThan(vi.mocked(readAffaireTakeoffLaunchState).mock.invocationCallOrder[0]!);
   });
 
-  // The zone reads the two activations for itself, once: the marker takes them instead of reading them again, and hands
+  // The zone reads the dispatch's activation for itself, once: the marker takes it instead of reading it again, and hands
   // back what it read that the zone would read again (an analysis outside a request running, the request's start).
-  it("reads the activations once for itself and the marker, and takes what the marker read without reading it again", async () => {
+  it("reads the activation once for itself and the marker, and takes what the marker read without reading it again", async () => {
     vi.mocked(readTakeoffActivityMarker).mockResolvedValueOnce({ marker: "marker-fictif", pace: null,
       facts: { unrequestedRunning: true, shown: { requestId: REQUEST, action: "none", canStart: true } } } as never);
-    vi.mocked(readAffaireTakeoffLaunchState).mockResolvedValueOnce({ active: true, confirmedWithoutRequest: false,
+    vi.mocked(readAffaireTakeoffLaunchState).mockResolvedValueOnce({ confirmedWithoutRequest: false,
       request: { id: REQUEST, origin: "automatic", state: "evaluating", mandateRevision: 1, reason: null, message: null, pieces: [],
         hasPayer: true, payerIsViewer: true, createdAt: "2026-11-21T08:00:00Z", admittedAt: null, closedAt: null, outcome: null,
         jobId: null, units: { expected: null, succeeded: 0, failed: 0, canceled: 0 }, action: "none", actionLabel: null },
       dossierChangedSinceAnalysis: null } as never);
     const zone = await read({ owner: true });
-    expect([vi.mocked(isTakeoffLaunchActive).mock.calls.length, vi.mocked(isTakeoffPlanDispatchActive).mock.calls.length]).toEqual([1, 1]);
+    expect(vi.mocked(isTakeoffPlanDispatchActive)).toHaveBeenCalledOnce();
     const known = vi.mocked(readTakeoffActivityMarker).mock.calls[0]![2]!;
-    expect([known.launchActive, await known.dispatchActive]).toEqual([true, true]);
+    expect(await known.dispatchActive).toBe(true);
     expect(vi.mocked(readAffaireTakeoffLaunchState)).toHaveBeenCalledWith(expect.objectContaining({ tenantId: TENANT }), PROJECT,
-      { active: true, shown: { requestId: REQUEST, action: "none", canStart: true } });
+      { shown: { requestId: REQUEST, action: "none", canStart: true } });
     expect([zone.unrequestedRunning, zone.request?.canStart, zone.planDispatch]).toEqual([true, true, true]);
     expect([runningAsked, canStartAsked]).toEqual([[], []]);
-  });
-
-  // Plans are dispatched one by one only once the launch is active (takeoff_plan_dispatch_active requires it): while it is
-  // not, the dispatch is not asked, as before the marker, and the marker takes it as off.
-  it("does not ask for the dispatch while the launch is not active", async () => {
-    vi.mocked(isTakeoffLaunchActive).mockResolvedValueOnce(false);
-    const zone = await read({ owner: true });
-    expect(vi.mocked(isTakeoffPlanDispatchActive)).not.toHaveBeenCalled();
-    expect(zone.planDispatch).toBe(false);
-    expect(await vi.mocked(readTakeoffActivityMarker).mock.calls[0]![2]!.dispatchActive).toBe(false);
   });
 
   it("counts as running the analysis outside any request the database counts", async () => {

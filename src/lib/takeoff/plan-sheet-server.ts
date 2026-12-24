@@ -71,7 +71,7 @@ export async function readPlanSheet(
         .order("created_at", { ascending: false }),
     ),
     shown && (shown.action === "take_on" || shown.action === "resume")
-      ? readAffaireTakeoffLaunchState(context, projectId, { active: true, shown }) : null,
+      ? readAffaireTakeoffLaunchState(context, projectId, { shown }) : null,
   ]);
   if (record.error || history.error) throw mapSupabaseError((record.error ?? history.error)!, READ_ERROR);
   const prepared = record.data;

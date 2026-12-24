@@ -5,9 +5,10 @@ import { useEstimateEditorItemsOperation } from "@/hooks/useEstimateEditorItemsO
 
 import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
 
-import type {
-  EstimateEditorHistoryCommand,
-  EstimateEditorHistoryCommandContext,
+import {
+  takeHistoryPlace,
+  type EstimateEditorHistoryCommand,
+  type EstimateEditorHistoryCommandContext,
 } from "@/hooks/useEstimateEditorHistoryController";
 import { moveEstimateItem, reorderEstimateItems } from "@/lib/estimates/items-client";
 import {
@@ -113,6 +114,7 @@ export function useEstimateEditorOrderingController({
         return;
       }
 
+      const place = takeHistoryPlace();
       const snapshot = getItemsSnapshot();
       if (hasPendingCreation(snapshot, orderedIds)) {
         reportError(
@@ -147,6 +149,7 @@ export function useEstimateEditorOrderingController({
         );
         pushHistoryCommand({
           label: "reorder",
+          place,
           undo: replayOrder(previousOrderedIds),
           redo: replayOrder(orderedIds),
         });
@@ -188,6 +191,7 @@ export function useEstimateEditorOrderingController({
         return;
       }
 
+      const place = takeHistoryPlace();
       const snapshot = getItemsSnapshot();
       if (hasPendingCreation(snapshot, [itemId, ...orderedSourceIds, ...orderedTargetIds])) {
         reportError(
@@ -260,6 +264,7 @@ export function useEstimateEditorOrderingController({
         );
         pushHistoryCommand({
           label: "move-item",
+          place,
           undo: replayMove(undoMovePayload),
           redo: replayMove(movePayload),
         });

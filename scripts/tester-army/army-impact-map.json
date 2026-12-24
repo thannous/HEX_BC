@@ -2010,7 +2010,6 @@
       "note": "Une page de plan n'entre qu'une fois au devis (TI-682, lot D) : pages déjà au devis par un autre métré, lues dans les lignes du devis ; bandeau des deux revues et notice du lancement (TKD01) ; remplacer la mesure précédente ou garder les deux à la confirmation, refus sans décision (TKD02) ; contrat de l'écran avec la base, chaque confirmation permise acceptée, sur une matrice de situations (TKD03) ; somme d'une ligne DPGF alimentée par deux métrés (TKD04) ; part DPGF de part par page inconnue, ses issues nommées et ses pages remplacées ensemble (TKD05, TI-716) ; « Fusionner » sur une ligne DPGF que l'application ne compose pas, nommé avant l'envoi et refusé, puis le lien du rapprochement qui l'alimente (TKD06, TI-723) ; « Remplacer la section » sur des lignes DPGF refusé par la route, les lignes nommées et gardées (TKD07, TI-726) ; contrôle négatif de deux plans de zone (TKR01, TKR02).",
       "paths": [
         "src/lib/takeoff/page-contributions*.ts",
-        "src/app/api/takeoff/page-contributions/**",
         "src/app/api/takeoff/jobs/**/page-contributions/**",
         "src/lib/takeoff/page-replacement*.ts",
         "src/app/api/takeoff/jobs/**/page-replacement/**",

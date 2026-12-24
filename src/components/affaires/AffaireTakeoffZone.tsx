@@ -81,9 +81,6 @@ type AffaireTakeoffZoneProps = {
   planFileCount: number;
   receivedPlanCount?: number;
   canOperate: boolean;
-  /** For the options of a launch on a version, while the automatic start is off. */
-  currentVersion: { id: string; status: string; versionNumber: number } | null;
-  availableVersions: Array<{ id: string; versionNumber: number }>;
   plansContext: AffaireHubPlansSummaryData | null;
   /** A deep link opened the options (`metreOptions=1`): opening them launches nothing. */
   initialOptionsOpen?: boolean;
@@ -251,8 +248,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   // The request waiting can be resumed: the last step offers it with the source chosen now, as the zone does (#1577).
   const recovery = options?.mode === "save_only" && !shown?.unrequestedRunning && model?.gesture?.kind === "resume" ? model.gesture : null;
   const keyReplaced = recovery && shown?.request?.reason === "API_KEY_CONNECTION_CHANGED";
-  const dialogMode: LaunchMetreDialogMode | null = !options ? null : options.mode === "version" ? { kind: "version" }
-    : options.mode === "request" ? { kind: "request", predecessorJobId: options.predecessorJobId, planDispatch: shown?.planDispatch }
+  const dialogMode: LaunchMetreDialogMode | null = !options ? null : options.mode === "request" ? { kind: "request", predecessorJobId: options.predecessorJobId, planDispatch: shown?.planDispatch }
     : { kind: "save_only", reason: !recovery ? options.reason : keyReplaced && model?.message ? takeoffReason(model.message)
       : "La demande de métré est en attente : reprenez-la dans « Vérifier et lancer ».",
       // Launched and not started yet (no analysis runs): the page names it and says why it waits, from the request.
@@ -322,8 +318,8 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         brief={props.briefDraft}
         reviewedSections={props.reviewedBriefSections ?? []}
         planSetId={props.plansContext?.defaultPlanSetId ?? null}
-        analysisAvailable={Boolean(shown?.active && options && !shown.unrequestedRunning && shown.request?.state !== "admitted")}
-        launchHold={briefLaunchHold(shown ? { active: shown.active, hasOptions: Boolean(options),
+        analysisAvailable={Boolean(shown && options && !shown.unrequestedRunning && shown.request?.state !== "admitted")}
+        launchHold={briefLaunchHold(shown ? { hasOptions: Boolean(options),
           analysisRunning: shown.unrequestedRunning || shown.request?.state === "admitted" } : null)}
         waitingPieces={props.waitingPieces}
         onOpenDocuments={() => void leavePreparation(props.onOpenDocuments)}
@@ -337,7 +333,6 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
           else props.onReviewBrief();
         }}
       /> : dialogMode ? <LaunchMetreDialog
-        asPage
         pageNavigating={leaving || resuming}
         onRegisterSave={registerSave}
         onBusyChange={setPreparing}
@@ -358,19 +353,14 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
               if (result) props.onOptionsClose?.();
             }} />
         </div>}
-        open
-        onOpenChange={(open) => {
-          if (!open) {
-            setLaunchedJob(null);
-            props.onOptionsClose?.();
-            void mutate();
-          }
+        onClose={() => {
+          setLaunchedJob(null);
+          props.onOptionsClose?.();
+          void mutate();
         }}
         projectId={projectId}
         launchMode={dialogMode}
-        currentVersion={props.currentVersion}
         plansContext={props.plansContext}
-        availableVersions={props.availableVersions}
         initialPlanSetId={props.initialPlanSetId ?? null}
         onLaunched={(jobId) => { setLaunchedJob(jobId); refresh(); }}
         launchTracking={launchedJob && <div className="w-full space-y-4">

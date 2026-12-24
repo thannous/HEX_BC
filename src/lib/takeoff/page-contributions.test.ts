@@ -4,7 +4,6 @@ import {
   estimateLineTakeoffItemIds,
   findPagesAlreadyInEstimate,
   isSamePage,
-  launchDocumentsOf,
   takeoffLinePageIdentity,
   type EarlierTakeoffLine,
   type EstimateLineProvenance,
@@ -385,19 +384,5 @@ describe("findPagesAlreadyInEstimate — one row per document, not per file name
     });
     expect(result.pages).toEqual([{ file_name: "ind A.pdf", page: 1, item_ids: [id(101), id(102)],
       earlier: [{ job_id: JOB_EARLIER, estimate_item_ids: [id(201)], takeoff_item_ids: [id(1)] }], own_estimate_item_ids: [] }]);
-  });
-});
-
-describe("launchDocumentsOf — what a launch is about to read", () => {
-  it("keeps the active plan sources with their identity and pages", () => {
-    expect(launchDocumentsOf([
-      { document_id: PLAN_A, document_name: "Plan R+1.pdf", kind: "plan", active: true, content_hash: null, logical_document_id: "PLB-R1", pages: [2, 3] },
-      { document_id: `upload:${HASH}`, document_name: "plan.pdf", kind: "plan", active: true, content_hash: null, logical_document_id: null, pages: [] },
-      { document_id: PLAN_B, document_name: "CCTP.pdf", kind: "cctp", active: true, content_hash: null, logical_document_id: null, pages: [] },
-      { document_id: PLAN_B, document_name: "Plan R+2.pdf", kind: "plan", active: false, content_hash: null, logical_document_id: null, pages: [] },
-    ])).toEqual([
-      { plan_file_id: PLAN_A, content_hash: null, logical_document_id: "PLB-R1", file_name: "Plan R+1.pdf", pages: [2, 3] },
-      { plan_file_id: null, content_hash: HASH, logical_document_id: null, file_name: "plan.pdf", pages: [] },
-    ]);
   });
 });

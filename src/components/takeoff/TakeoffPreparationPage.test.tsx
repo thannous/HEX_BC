@@ -79,10 +79,6 @@ vi.mock("next/navigation", async (importOriginal) => ({
   ...await importOriginal<typeof import("next/navigation")>(),
   useRouter: () => ({ refresh: vi.fn() }),
 }));
-vi.mock("@/lib/takeoff/page-contributions-client", () => ({
-  fetchTakeoffJobPageContributions: vi.fn(),
-  fetchLaunchPageContributions: vi.fn().mockResolvedValue({ version_id: null, pages: [], jobs: [], unidentified_item_ids: [], other_takeoff_line_count: 0 }),
-}));
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const VERSION_ID = "22222222-2222-4222-8222-222222222222";
@@ -161,7 +157,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const props = { projectId: PROJECT_ID, planSetId: PLAN_SET_ID, estimateVersionId: null, asPage: true, analysisOnly: true };
+const props = { projectId: PROJECT_ID, planSetId: PLAN_SET_ID };
 /** The step shown: every step stays mounted, the others hidden. */
 const openStep = () => screen.getByRole("region", { name: /^\d\. / });
 const advancedRow = () => within(openStep()).getByRole("button", { name: "Réglages avancés" });
@@ -1452,45 +1448,6 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(paymentChoice).not.toHaveProperty("source");
     await user.click(screen.getByRole("button", { name: "Lancer le métré" }));
     await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(storedRevision, "measure_all", [{ id: plan.id, version: plan.version }], keyNotice.digest, paymentChoice));
-  });
-
-  it("shows the target version among the advanced settings of a launch on a version, and names it beside the launch", async () => {
-    stored.destination = { kind: "estimate_review", estimate_version_id: VERSION_ID, reviewer: null, confirmed: false };
-    render(<TakeoffPreparationPanel {...props} analysisOnly={false} estimateVersionId={VERSION_ID} onLaunch={vi.fn()}
-      destinationSummary="Un nouveau brouillon sera créé depuis V1 avant lancement."
-      destinationControls={<label>Version cible<select defaultValue={VERSION_ID}><option value={VERSION_ID}>V2</option></select></label>} />);
-    await steps();
-    fireEvent.click(step("Vérifier et lancer"));
-    expect(screen.queryByText("Réglages du métré")).toBeNull();
-    expect(within(recap()).getByText("Devis").nextElementSibling).toHaveTextContent("Lié au lancement · destinataire confirmé à l’envoi");
-    expect(screen.getByRole("combobox", { name: "Version cible", hidden: true })).not.toBeVisible();
-    expect(within(screen.getByRole("region", { name: "Lancement" })).getByText("Devis lié : Un nouveau brouillon sera créé depuis V1 avant lancement.")).toBeVisible();
-    fireEvent.click(row("Devis"));
-    expect(screen.getByRole("combobox", { name: "Version cible" })).toBeVisible();
-    expect(screen.getByRole("combobox", { name: "Destination des résultats" })).toHaveValue("estimate_review");
-    fireEvent.click(recapConfirmation());
-    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
-  });
-
-  it("reopens the destination confirmation when the target version changes", async () => {
-    stored.destination = { kind: "estimate_review", estimate_version_id: VERSION_ID, reviewer: null, confirmed: true };
-    const user = userEvent.setup();
-    const onLaunch = vi.fn();
-    const panel = (estimateVersionId: string) => <TakeoffPreparationPanel {...props} analysisOnly={false} estimateVersionId={estimateVersionId} onLaunch={onLaunch} />;
-    const { rerender } = render(panel(VERSION_ID));
-    await steps();
-    await user.click(step("Vérifier et lancer"));
-    const launch = await screen.findByRole("button", { name: "Lancer le métré" });
-    expect(launch).toBeEnabled();
-    rerender(panel("44444444-4444-4444-8444-444444444444"));
-    const confirmation = recapConfirmation();
-    expect(confirmation).not.toBeChecked();
-    expect(launch).toBeDisabled();
-    if (row("Devis").getAttribute("aria-expanded") === "false") await user.click(row("Devis"));
-    await user.click(screen.getByRole("button", { name: "Utiliser la version cible sélectionnée" }));
-    expect(launch).toBeDisabled();
-    await user.click(confirmation);
-    expect(launch).toBeEnabled();
   });
 });
 

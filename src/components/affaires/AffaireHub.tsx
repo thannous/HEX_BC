@@ -159,10 +159,6 @@ type AffaireHubProps = {
   canCreateEstimate?: boolean;
   plansSummary?: AffaireHubPlansSummaryData | null;
   takeoffEnabled?: boolean;
-  projectVersions?: Array<{
-    id: string;
-    versionNumber: number;
-  }>;
   sectionErrors?: {
     timeline?: string;
     dpgfSource?: string;
@@ -492,7 +488,6 @@ export function AffaireHub({
   canCreateEstimate = false,
   plansSummary: serverPlansSummary,
   takeoffEnabled = false,
-  projectVersions = [],
   sectionErrors,
   justCreated,
   intakeWorkspace: serverIntakeWorkspace,
@@ -1161,10 +1156,6 @@ export function AffaireHub({
         receivedPlanCount={receivedPlanCount}
         planFileCount={plansSummary?.planFileCount ?? 0}
         canOperate={!isReadOnlyReview}
-        currentVersion={summary.currentVersion
-          ? { id: summary.currentVersion.id, status: summary.currentVersion.status, versionNumber: summary.currentVersion.versionNumber }
-          : null}
-        availableVersions={projectVersions}
         plansContext={plansSummary ?? null}
         initialOptionsOpen={takeoffOptionsRequested}
         initialPlanSetId={takeoffOptionsPlanSetId}
@@ -1379,7 +1370,6 @@ export function AffaireHub({
           projectId={summary.project.id}
           intakeDpgfCandidates={intakeDpgfCandidates}
           takeoffEnabled={takeoffEnabled}
-          takeoffLaunchActive={takeoffZone ? takeoffZone.active : null}
           onCancel={() => setShowImportFlow(false)}
           onComplete={handleImportComplete}
         />

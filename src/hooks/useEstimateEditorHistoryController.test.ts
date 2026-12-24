@@ -3,7 +3,7 @@
 import { act,cleanup,renderHook,waitFor } from "@testing-library/react";
 import { afterEach,describe,expect,it,vi } from "vitest";
 
-import { useEstimateEditorHistoryController } from "@/hooks/useEstimateEditorHistoryController";
+import { takeHistoryPlace,useEstimateEditorHistoryController } from "@/hooks/useEstimateEditorHistoryController";
 
 function createDeferred() {
   let resolve!: () => void;
@@ -161,6 +161,57 @@ describe("useEstimateEditorHistoryController", () => {
       });
       expect(typed.undo).toHaveBeenCalledOnce();
       expect(older.undo).not.toHaveBeenCalled();
+    });
+
+    it("undoes a command given meanwhile before the gesture, whose own command arrives after it", async () => {
+      const { result, answer } = setUp();
+      const [gesture, typed] = [command(), command()];
+      const place = takeHistoryPlace();
+      act(() => result.current.actions.push(typed));
+      await act(async () => { result.current.actions.push({ ...gesture, place }); answer.resolve(); });
+      await act(async () => { await result.current.actions.undo(); });
+      expect([typed.undo.mock.calls.length, gesture.undo.mock.calls.length]).toEqual([1, 0]);
+      await act(async () => { await result.current.actions.undo(); });
+      expect(gesture.undo).toHaveBeenCalledOnce();
+    });
+
+    it.each([["undo", "annulé"], ["redo", "rétabli"]] as const)("says that the %s did nothing when the gesture gives no command", async (direction, word) => {
+      const { result, older, answer } = setUp();
+      if (direction === "redo") {
+        await act(async () => { const undo = result.current.actions.undo(); answer.resolve(); await undo; });
+        await act(async () => { await result.current.actions.undo(); });
+      }
+      const late = createDeferred();
+      act(() => { void result.current.actions.trackGesture(() => late.promise); });
+      let request!: Promise<void>;
+      act(() => { request = result.current.actions[direction](); });
+      await act(async () => { answer.resolve(); late.resolve(); await request; });
+      expect(older[direction]).not.toHaveBeenCalled();
+      expect(result.current.state.feedback).toEqual({
+        kind: "success", message: `Rien n'a été ${word} : la dernière modification a été refusée ou ne s'annule pas.`,
+      });
+    });
+
+    it("undoes in the next estimate without waiting for the gesture left behind", async () => {
+      const { result, rerender } = renderHook(({ scopeKey }) => useEstimateEditorHistoryController({ scopeKey, reportError: vi.fn() }),
+        { initialProps: { scopeKey: "version-1" } });
+      const left = createDeferred();
+      let request!: Promise<void>;
+      act(() => { result.current.actions.push(command()); void result.current.actions.trackGesture(() => left.promise); });
+      act(() => { request = result.current.actions.undo(); });
+      rerender({ scopeKey: "version-2" });
+
+      const first = command();
+      const running = createDeferred();
+      const second = command(vi.fn(() => running.promise));
+      act(() => { result.current.actions.push(first); result.current.actions.push(second); });
+      let undo!: Promise<void>;
+      act(() => { undo = result.current.actions.undo(); });
+      // The end of the request left behind gives nothing back: this one is still running.
+      await act(async () => { left.resolve(); await request; await result.current.actions.undo(); });
+      expect(result.current.state.isExecuting).toBe(true);
+      await act(async () => { running.resolve(); await undo; });
+      expect([second.undo.mock.calls.length, first.undo.mock.calls.length]).toEqual([1, 0]);
     });
 
     it("undoes nothing when the gesture empties the history, as a conversion does", async () => {

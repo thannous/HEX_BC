@@ -19,7 +19,6 @@ import { generateTakeoffPreparationAssistance } from "@/lib/takeoff/preparation-
 import { assertConfirmedTakeoffPreparation as assertConfirmedTakeoffPreparationServer, assistTakeoffPreparation, confirmTakeoffPreparation, confirmTakeoffPreparationForHandMeasure, loadTakeoffExecutionPreview, loadTakeoffPreparation, proposeTakeoffPlanArea, readPlanAreaOffer, rankTakeoffSheets, saveTakeoffPreparation } from "@/lib/takeoff/preparation-server";
 import type { PreparationRecordRow } from "@/lib/takeoff/preparation-repository";
 import { toPreparationPlanSource, toPreparationIntakeSource, type PreparationPlanFile, type PreparationIntakeDocument } from "@/lib/takeoff/preparation-sources";
-import { hasTakeoffPreparationCopyReceipt } from "@/lib/takeoff/preparation-copy-provenance-server";
 import { authenticatedContext, createSupabaseFake, filterValue, M3_PLAN_SET_ID, M3_PROJECT_ID, M3_TENANT_ID, M3_USER_ID, M3_VERSION_ID } from "@/lib/takeoff/metre-m3.test-utils";
 
 vi.mock("@/lib/ai/api-key-structured-call", () => ({ callApiKeyStructured: vi.fn() }));
@@ -38,7 +37,6 @@ vi.mock("@/lib/takeoff/preparation-assistance-server", () => ({ generateTakeoffP
 vi.mock("@/lib/takeoff/payment-server", async (original) => ({
   ...await original<typeof import("@/lib/takeoff/payment-server")>(), resolveTakeoffPayment: vi.fn(), sealTakeoffPayment: vi.fn(),
 }));
-vi.mock("@/lib/takeoff/preparation-copy-provenance-server", () => ({ hasTakeoffPreparationCopyReceipt: vi.fn().mockResolvedValue(false) }));
 
 function assertConfirmedTakeoffPreparation(input: Omit<Parameters<typeof assertConfirmedTakeoffPreparationServer>[0], "level" | "provider"> & Partial<Pick<Parameters<typeof assertConfirmedTakeoffPreparationServer>[0], "level" | "provider">>) {
   return assertConfirmedTakeoffPreparationServer({ level: "B", provider: "auto", ...input });
@@ -47,7 +45,6 @@ function assertConfirmedTakeoffPreparation(input: Omit<Parameters<typeof assertC
 function fixture() {
   let record: PreparationRecordRow | null = null;
   const metadata: Record<string, unknown> = {};
-  let targetProjectId = M3_PROJECT_ID;
   let missingMigration = false;
   let onDownload = () => {};
   const intake: PreparationIntakeDocument[] = [];
@@ -63,7 +60,7 @@ function fixture() {
   const user = createSupabaseFake({
     tables: {
       estimate_projects: (query) => ({ data: filterValue(query, "id") === M3_PROJECT_ID && filterValue(query, "tenant_id") === M3_TENANT_ID ? { id: M3_PROJECT_ID } : null, error: null }),
-      estimate_versions: () => ({ data: { id: M3_VERSION_ID, project_id: targetProjectId, parent_version_id: null }, error: null }),
+      estimate_versions: () => ({ data: { id: M3_VERSION_ID, project_id: M3_PROJECT_ID, parent_version_id: null }, error: null }),
       plan_sets: () => {
         const ids = [...new Set(files.map(({ plan_set_id }) => plan_set_id))];
         return { data: ids.map((id) => ({ id })), error: null, count: ids.length };
@@ -109,7 +106,6 @@ function fixture() {
     user, server, context, metadata, file, files, contents, intakeContents, ready, content, intake, getRecord: () => record,
     seedRecord: (row: PreparationRecordRow) => { record = row; },
     setPlanDispatch: (active: boolean | "unreadable") => { planDispatch = active; },
-    setTargetProject: (id: string) => { targetProjectId = id; },
     setMissingMigration: () => { missingMigration = true; },
     onDownload: (callback: () => void) => { onDownload = callback; },
   };
@@ -148,8 +144,8 @@ async function confirmPlanSet(planSetId: string) {
   return confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision! });
 }
 
-function launchPlanSet(f: ReturnType<typeof fixture>, planSetId: string, preparationRevision: number | null) {
-  return assertConfirmedTakeoffPreparation({ context: f.context, estimateVersionId: M3_VERSION_ID, planSetId,
+function launchPlanSet(f: ReturnType<typeof fixture>, planSetId: string, preparationRevision: number) {
+  return assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, planSetId,
     preparationRevision, level: "C", provider: "chatgpt" });
 }
 
@@ -265,7 +261,7 @@ describe("persisted preparation server boundary", () => {
     expect(updated.confirmedAt).toBeNull();
     expect(updated.draft.scope).toMatchObject({ instruction: rule, confirmed: false });
     expect(updated.readiness.blockers).toContainEqual(expect.objectContaining({ code: "scope_confirmation_required" }));
-    await expect(launchPlanSet(f, M3_PLAN_SET_ID, previous.revision)).rejects.toThrow("consigne");
+    await expect(launchPlanSet(f, M3_PLAN_SET_ID, previous.revision!)).rejects.toThrow("consigne");
     await expect(saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: previous.draft, expectedRevision: updated.revision }))
       .rejects.toThrow("consigne");
     updated.draft.scope.confirmed = true;
@@ -279,10 +275,10 @@ describe("persisted preparation server boundary", () => {
     }];
     const bounded = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: saved.draft, expectedRevision: whole.revision });
     const confirmed = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: bounded.revision! });
-    const snapshot = await launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision);
+    const snapshot = await launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision!);
     expect(snapshot.preparation.scope.instruction).toEqual(rule);
     f.metadata.scope_instruction = null;
-    await expect(launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision)).rejects.toThrow("consigne");
+    await expect(launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision!)).rejects.toThrow("consigne");
   });
 
   it("rejects a brief instruction changed while checking the PDF", async () => {
@@ -311,11 +307,9 @@ describe("persisted preparation server boundary", () => {
     }, expectedRevision: revision });
 
     const selection = { ...confirmation, expectedRevision: saved.revision! };
-    for (const options of [{}, { combineIdenticalPlans: true as const }]) {
-      await expect(confirmTakeoffPreparationAction({ ...selection, ...options })).resolves.toMatchObject({
-        ok: false, error: { status: 409, message: expect.stringContaining(message) },
-      });
-    }
+    await expect(confirmTakeoffPreparationAction(selection)).resolves.toMatchObject({
+      ok: false, error: { status: 409, message: expect.stringContaining(message) },
+    });
     expect(download).not.toHaveBeenCalled();
     expect(f.getRecord()?.confirmed_snapshot).toBeNull();
   });
@@ -467,8 +461,8 @@ describe("persisted preparation server boundary", () => {
     expect(draft.sources.find(({ document_id }) => document_id === attachment.id)).toMatchObject({ kind: "other", active: false });
     const saved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft, expectedRevision: null });
     const confirmed = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision! });
-    const launch = { context: f.context, estimateVersionId: M3_VERSION_ID, planSetId: M3_PLAN_SET_ID,
-      preparationRevision: confirmed.revision, level: "C", provider: "chatgpt" } as const;
+    const launch = { context: f.context, projectId: M3_PROJECT_ID, planSetId: M3_PLAN_SET_ID,
+      preparationRevision: confirmed.revision!, level: "C", provider: "chatgpt" } as const;
     await expect(assertConfirmedTakeoffPreparation(launch)).resolves.toBeTruthy();
     attachment.document_kind = kind;
     await expect(assertConfirmedTakeoffPreparation(launch)).rejects.toMatchObject({ status: 409 });
@@ -495,8 +489,8 @@ describe("persisted preparation server boundary", () => {
     expect(opened.changedSourceIds).toContain(attachment.id);
     const saved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: opened.draft, expectedRevision: opened.revision });
     const confirmed = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision! });
-    const snapshot = await assertConfirmedTakeoffPreparation({ context: f.context, estimateVersionId: M3_VERSION_ID, planSetId: M3_PLAN_SET_ID,
-      preparationRevision: confirmed.revision, level: "C", provider: "chatgpt" });
+    const snapshot = await assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, planSetId: M3_PLAN_SET_ID,
+      preparationRevision: confirmed.revision!, level: "C", provider: "chatgpt" });
     expect(snapshot.preparation.sources.find(({ document_id }) => document_id === attachment.id)).toMatchObject({ kind, active: true });
   });
 
@@ -517,13 +511,13 @@ describe("persisted preparation server boundary", () => {
     delete candidate.selected_in_plan_set;
     Object.assign(candidate, { active: true, confirmed: true, content_hash: hash });
     vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: vi.fn().mockResolvedValue({ data: restored, error: null }) } as never);
-    const result = await assertConfirmedTakeoffPreparation({ context: f.context, estimateVersionId: M3_VERSION_ID, preparationRevision: 2,
+    const result = await assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, preparationRevision: 2,
       planReading: true, planSetId: M3_PLAN_SET_ID });
     expect(result.preparation.sources[0]).toEqual(saved.preparation.sources[0]);
     expect(result.preparation.sources[1]).toEqual(name.startsWith("Coupe") ? saved.preparation.sources[1] : candidate);
   });
 
-  it("reads and admits the historic upload format before adapting it to a dossier", async () => {
+  it("reads the historic upload format before adapting it to a dossier", async () => {
     const f = fixture();
     const hash = "a".repeat(64);
     const upload = { ...f.ready.sources[0], document_id: `upload:${hash}`, document_name: "Plan téléversé.pdf",
@@ -537,11 +531,6 @@ describe("persisted preparation server boundary", () => {
     const legacyDraft = JSON.parse(JSON.stringify(snapshot.preparation));
     f.seedRecord({ revision: 2, draft: legacyDraft, confirmed_at: timestamp, confirmed_by: M3_USER_ID,
       confirmed_snapshot: JSON.parse(JSON.stringify(snapshot)) });
-    const original = { context: f.context, estimateVersionId: M3_VERSION_ID, preparationRevision: 2,
-      upload: { hash, fileName: upload.document_name } };
-    await expect(assertConfirmedTakeoffPreparation(original)).resolves.toMatchObject({
-      preparation: { sources: [{ document_id: upload.document_id, active: true, pages: [3] }] },
-    });
     delete legacyDraft.processing;
     f.seedRecord({ revision: 3, draft: legacyDraft, confirmed_at: null, confirmed_by: null, confirmed_snapshot: null });
     expect((await loadTakeoffPreparation(M3_PROJECT_ID)).draft.processing).toEqual({ level: null, provider: "auto" });
@@ -681,8 +670,8 @@ describe("persisted preparation server boundary", () => {
     }];
     const saved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: unresolved.draft, expectedRevision: unresolved.revision });
     const confirmed = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision! });
-    const launch = { context: f.context, estimateVersionId: M3_VERSION_ID, planSetId: M3_PLAN_SET_ID,
-      preparationRevision: confirmed.revision, level: "C", provider: "chatgpt" } as const;
+    const launch = { context: f.context, projectId: M3_PROJECT_ID, planSetId: M3_PLAN_SET_ID,
+      preparationRevision: confirmed.revision!, level: "C", provider: "chatgpt" } as const;
     expect(confirmed.draft.sources.filter(({ active }) => active)).toHaveLength(1);
     await expect(assertConfirmedTakeoffPreparation(launch)).resolves.toMatchObject({ preparation_revision: confirmed.revision });
     f.contents.set(alternative.file_path, fictionalPlanPdf("replacement bytes"));
@@ -703,8 +692,8 @@ describe("persisted preparation server boundary", () => {
     const resaved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: removed, expectedRevision: saved.revision });
     const confirmed = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: resaved.revision! });
     expect(confirmed.confirmedAt).not.toBeNull();
-    await expect(assertConfirmedTakeoffPreparation({ context: f.context, estimateVersionId: M3_VERSION_ID, planSetId: M3_PLAN_SET_ID,
-      preparationRevision: confirmed.revision, level: "C", provider: "chatgpt" })).resolves.toBeTruthy();
+    await expect(assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, planSetId: M3_PLAN_SET_ID,
+      preparationRevision: confirmed.revision!, level: "C", provider: "chatgpt" })).resolves.toBeTruthy();
   });
 
   it("refuses launch when a deduplicated identical copy later differs", async () => {
@@ -718,12 +707,11 @@ describe("persisted preparation server boundary", () => {
       sources: draft.sources.map((source) => ({ ...source, confirmed: true })),
       conventions: { ...draft.conventions, confirmed: true }, destination: { ...draft.destination, confirmed: true },
     }, expectedRevision: null });
-    const confirmed = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision!,
-      requireExplicitConfirmations: true, combineIdenticalPlans: true });
+    const confirmed = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision! });
     expect(confirmed.draft.sources.filter(({ active }) => active)).toHaveLength(1);
     expect(confirmed.draft.sources.filter(({ alternate_of }) => alternate_of)).toHaveLength(1);
-    const launch = { context: f.context, estimateVersionId: M3_VERSION_ID, planSetId: M3_PLAN_SET_ID,
-      preparationRevision: confirmed.revision, level: "C", provider: "chatgpt" } as const;
+    const launch = { context: f.context, projectId: M3_PROJECT_ID, planSetId: M3_PLAN_SET_ID,
+      preparationRevision: confirmed.revision!, level: "C", provider: "chatgpt" } as const;
     await expect(assertConfirmedTakeoffPreparation(launch)).resolves.toBeTruthy();
     const alternate = confirmed.draft.sources.find(({ alternate_of }) => alternate_of)!;
     f.contents.set(alternate.file_path!, fictionalPlanPdf("different bytes"));
@@ -738,20 +726,20 @@ describe("persisted preparation server boundary", () => {
     const other = addOtherPlanSet(f);
     const first = await confirmPlanSet(M3_PLAN_SET_ID);
     expect(first.draft.sources.find(({ document_id }) => document_id === copy.id)).toMatchObject({ active: false, alternate_of: f.file.id });
-    await expect(launchPlanSet(f, M3_PLAN_SET_ID, first.revision)).resolves.toBeTruthy();
+    await expect(launchPlanSet(f, M3_PLAN_SET_ID, first.revision!)).resolves.toBeTruthy();
 
     const switched = await confirmPlanSet(OTHER_PLAN_SET_ID);
     expect(switched.confirmedAt).not.toBeNull();
     expect(switched.draft.sources.filter(({ active, kind }) => active && kind === "plan").map(({ document_id }) => document_id)).toEqual([other.id]);
     // The former set keeps what it set aside, so that coming back to it restores the member's selection.
     expect(switched.draft.sources.find(({ document_id }) => document_id === copy.id)).toMatchObject({ active: false, alternate_of: f.file.id });
-    await expect(launchPlanSet(f, OTHER_PLAN_SET_ID, switched.revision)).resolves.toMatchObject({ preparation_revision: switched.revision });
+    await expect(launchPlanSet(f, OTHER_PLAN_SET_ID, switched.revision!)).resolves.toMatchObject({ preparation_revision: switched.revision });
 
     const back = await confirmPlanSet(M3_PLAN_SET_ID);
     expect(back.draft.sources.filter(({ active, kind }) => active && kind === "plan").map(({ document_id }) => document_id)).toEqual([f.file.id]);
-    await expect(launchPlanSet(f, M3_PLAN_SET_ID, back.revision)).resolves.toMatchObject({ preparation_revision: back.revision });
+    await expect(launchPlanSet(f, M3_PLAN_SET_ID, back.revision!)).resolves.toMatchObject({ preparation_revision: back.revision });
     f.contents.set(copy.file_path, fictionalPlanPdf("different bytes"));
-    await expect(launchPlanSet(f, M3_PLAN_SET_ID, back.revision)).rejects.toMatchObject({ status: 409 });
+    await expect(launchPlanSet(f, M3_PLAN_SET_ID, back.revision!)).rejects.toMatchObject({ status: 409 });
   });
 
   it("admits another plan set after a revision was discarded in the former one, and asks again on return", async () => {
@@ -771,15 +759,15 @@ describe("persisted preparation server boundary", () => {
     const chosen = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: unresolved.draft, expectedRevision: unresolved.revision });
     const first = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: chosen.revision! });
     expect(first.draft.sources.find(({ document_id }) => document_id === alternative.id)).toMatchObject({ active: false, alternate_of: f.file.id });
-    await expect(launchPlanSet(f, M3_PLAN_SET_ID, first.revision)).resolves.toBeTruthy();
+    await expect(launchPlanSet(f, M3_PLAN_SET_ID, first.revision!)).resolves.toBeTruthy();
 
     const switched = await confirmPlanSet(OTHER_PLAN_SET_ID);
     expect(switched.confirmedAt).not.toBeNull();
     expect(switched.draft.sources.filter(({ active, kind }) => active && kind === "plan").map(({ document_id }) => document_id)).toEqual([other.id]);
-    await expect(launchPlanSet(f, OTHER_PLAN_SET_ID, switched.revision)).resolves.toMatchObject({ preparation_revision: switched.revision });
+    await expect(launchPlanSet(f, OTHER_PLAN_SET_ID, switched.revision!)).resolves.toMatchObject({ preparation_revision: switched.revision });
     // The discarded revision is no longer part of what this launch measures.
     f.contents.set(alternative.file_path, fictionalPlanPdf("replacement bytes"));
-    await expect(launchPlanSet(f, OTHER_PLAN_SET_ID, switched.revision)).resolves.toMatchObject({ preparation_revision: switched.revision });
+    await expect(launchPlanSet(f, OTHER_PLAN_SET_ID, switched.revision!)).resolves.toMatchObject({ preparation_revision: switched.revision });
 
     // Back on the former set, both revisions are candidates again: nothing is left out unseen.
     const back = await confirmPlanSet(M3_PLAN_SET_ID);
@@ -793,9 +781,9 @@ describe("persisted preparation server boundary", () => {
     }];
     const rechosen = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: back.draft, expectedRevision: back.revision });
     const reconfirmed = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: rechosen.revision! });
-    await expect(launchPlanSet(f, M3_PLAN_SET_ID, reconfirmed.revision)).resolves.toMatchObject({ preparation_revision: reconfirmed.revision });
+    await expect(launchPlanSet(f, M3_PLAN_SET_ID, reconfirmed.revision!)).resolves.toMatchObject({ preparation_revision: reconfirmed.revision });
     f.contents.set(alternative.file_path, fictionalPlanPdf("third bytes"));
-    await expect(launchPlanSet(f, M3_PLAN_SET_ID, reconfirmed.revision)).rejects.toMatchObject({ status: 409 });
+    await expect(launchPlanSet(f, M3_PLAN_SET_ID, reconfirmed.revision!)).rejects.toMatchObject({ status: 409 });
   });
 
   it("autosaves incomplete values, survives reload, and uses a tenant/project compare-and-swap", async () => {
@@ -827,12 +815,12 @@ describe("persisted preparation server boundary", () => {
     expect((await confirmTakeoffPreparation({ projectId: M3_PROJECT_ID, expectedRevision: 1 })).revision).toBe(2);
     expect(confirmed.confirmedBy).toBe(M3_USER_ID);
     expect(confirmed.draft.sources[0].content_hash).toBe(createHash("sha256").update(f.content).digest("hex"));
-    const snapshot = await assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, estimateVersionId: M3_VERSION_ID, planSetId: M3_PLAN_SET_ID, preparationRevision: 2 });
+    const snapshot = await assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, planSetId: M3_PLAN_SET_ID, preparationRevision: 2 });
     expect(snapshot.preparation.scope.exclusions).toEqual(["Variantes non retenues"]);
     expect(snapshot.preparation_revision).toBe(2);
-    await expect(assertConfirmedTakeoffPreparation({ context: f.context, estimateVersionId: M3_VERSION_ID, preparationRevision: 1 })).rejects.toMatchObject({ status: 409 });
+    await expect(assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, preparationRevision: 1 })).rejects.toMatchObject({ status: 409 });
     await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: confirmed.draft, expectedRevision: 2 });
-    await expect(assertConfirmedTakeoffPreparation({ context: f.context, estimateVersionId: M3_VERSION_ID, preparationRevision: 3 })).rejects.toMatchObject({ status: 409 });
+    await expect(assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, preparationRevision: 3 })).rejects.toMatchObject({ status: 409 });
   });
 
   it("never confirms a geometric measure without dimensions or calibration", async () => {
@@ -850,7 +838,7 @@ describe("persisted preparation server boundary", () => {
     await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: f.ready, expectedRevision: null });
     await confirmTakeoffPreparation({ projectId: M3_PROJECT_ID, expectedRevision: 1 });
     f.getRecord()!.confirmed_at = "2026-10-28T00:00:00+00:00";
-    await expect(assertConfirmedTakeoffPreparation({ context: f.context, estimateVersionId: M3_VERSION_ID, preparationRevision: 2 })).rejects.toMatchObject({ status: 409 });
+    await expect(assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, preparationRevision: 2 })).rejects.toMatchObject({ status: 409 });
   });
 
   it("reopens changed sources on reload and rejects source changes both during confirmation and before launch", async () => {
@@ -863,29 +851,14 @@ describe("persisted preparation server boundary", () => {
     expect(state.changedSourceIds).toEqual([f.file.id]);
     expect(state.draft.sources[0].confirmed).toBe(false);
     expect(state.draft.scope).toEqual(f.ready.scope);
-    await expect(assertConfirmedTakeoffPreparation({ context: f.context, estimateVersionId: M3_VERSION_ID, preparationRevision: 1 })).rejects.toMatchObject({ status: 409 });
+    await expect(assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, preparationRevision: 1 })).rejects.toMatchObject({ status: 409 });
   });
 
-  it("binds target version, project and actual selected plan set", async () => {
+  it("binds the actual selected plan set", async () => {
     const f = fixture();
     await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: f.ready, expectedRevision: null });
     await confirmTakeoffPreparation({ projectId: M3_PROJECT_ID, expectedRevision: 1 });
-    await expect(assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, estimateVersionId: M3_VERSION_ID, planSetId: "different-set", preparationRevision: 2 })).rejects.toMatchObject({ status: 409 });
-    f.setTargetProject("99999999-9999-4999-8999-999999999999");
-    await expect(assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, estimateVersionId: M3_VERSION_ID, preparationRevision: 2 })).rejects.toMatchObject({ status: 409 });
-  });
-
-  it("accepts an ordinary copied target with parent NULL only through its exact server receipt", async () => {
-    const f = fixture();
-    await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: f.ready, expectedRevision: null });
-    await confirmTakeoffPreparation({ projectId: M3_PROJECT_ID, expectedRevision: 1 });
-    const input = { context: f.context, projectId: M3_PROJECT_ID, estimateVersionId: M3_VERSION_ID,
-      planSetId: M3_PLAN_SET_ID, sourceVersionId: "99999999-9999-4999-8999-999999999999", preparationRevision: 2 };
-    await expect(assertConfirmedTakeoffPreparation(input)).rejects.toMatchObject({ status: 409 });
-    vi.mocked(hasTakeoffPreparationCopyReceipt).mockResolvedValueOnce(true);
-    await expect(assertConfirmedTakeoffPreparation(input)).resolves.toMatchObject({ preparation_revision: 2 });
-    expect(hasTakeoffPreparationCopyReceipt).toHaveBeenCalledWith({ context: f.context, projectId: M3_PROJECT_ID,
-      sourceVersionId: input.sourceVersionId, targetVersionId: M3_VERSION_ID, preparationRevision: 2 });
+    await expect(assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID, planSetId: "different-set", preparationRevision: 2 })).rejects.toMatchObject({ status: 409 });
   });
 
   it.each(["valid", "stale", "wrong size"])("confirme le repérage sur le PDF et les dimensions d’origine (%s)", async scenario => {
@@ -984,9 +957,9 @@ describe("persisted preparation server boundary", () => {
     expect(saved.draft.scope).toEqual(confirmed.draft.scope);
     const reconfirmed = await confirmTakeoffPreparation({ projectId: M3_PROJECT_ID, expectedRevision: 3 });
     expect(reconfirmed.revision).toBe(4);
-    await expect(assertConfirmedTakeoffPreparation({ context: f.context, estimateVersionId: M3_VERSION_ID,
+    await expect(assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID,
       planSetId: M3_PLAN_SET_ID, preparationRevision: 4, level: "B", provider: "auto" })).rejects.toMatchObject({ status: 409, message: expect.stringContaining("réglages de traitement") });
-    await expect(assertConfirmedTakeoffPreparation({ context: f.context, estimateVersionId: M3_VERSION_ID,
+    await expect(assertConfirmedTakeoffPreparation({ context: f.context, projectId: M3_PROJECT_ID,
       planSetId: M3_PLAN_SET_ID, preparationRevision: 4, level: "C", provider: "chatgpt" })).resolves.toMatchObject({ preparation: { processing: { level: "C", provider: "chatgpt" } } });
   });
 });
@@ -1191,7 +1164,7 @@ describe("the sealing of a member's confirmation", () => {
     // The scan stays a retained source of the member's preparation, and the snapshot passes the launch gate as recorded.
     expect(confirmed.draft.sources.filter((source) => source.kind === "cctp").map(({ document_name, active }) => [document_name, active]))
       .toEqual([["CCTP numérisé.pdf", true], ["CCTP chiffré.txt", true]]);
-    await expect(launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision)).resolves.toMatchObject({
+    await expect(launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision!)).resolves.toMatchObject({
       reference_coverage: (stored as { reference_coverage: unknown }).reference_coverage });
   });
 
@@ -1208,7 +1181,7 @@ describe("the sealing of a member's confirmation", () => {
     const f = fixture();
     addReference(f, { name: "CCTP.txt", mime: "text/plain", bytes: Buffer.from(CCTP_TEXT) });
     const confirmed = await confirmPlanSet(M3_PLAN_SET_ID);
-    const snapshot = await launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision);
+    const snapshot = await launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision!);
     expect(snapshot.preparation.provenance).toBeDefined();
     expect(snapshot.preparation.sources.filter((source) => source.active)
       .map(({ document_name, confirmed: attested, content_hash }) => ({ document_name, attested, hashed: Boolean(content_hash) })))
@@ -1416,7 +1389,7 @@ describe("the sealing of a member's confirmation", () => {
       ...confirmation, expectedRevision: revision, planFileIds: [id],
     });
     const confirmed = await choose(f.file.id, saved.revision!);
-    const snapshot = await launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision);
+    const snapshot = await launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision!);
     expect(snapshot.preparation.sources.filter(s => s.kind === "plan" && s.active).map(s => s.document_id)).toEqual([f.file.id]);
     expect(f.user.storageCalls.some(call => call.paths.includes(extra.file_path))).toBe(false);
     const options = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);

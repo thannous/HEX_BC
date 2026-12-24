@@ -479,7 +479,6 @@ function createPlansSummary(input: {
     defaultPlanSetSource: "affaire-intake",
     defaultPlanSetFileCount: 3,
     defaultPlanSetUpdatedAt: FIXED_NOW_ISO,
-    launchRecommendation: null,
     defaultPlanSetLatestJob: input.latestJobStatus
       ? {
           status: input.latestJobStatus,

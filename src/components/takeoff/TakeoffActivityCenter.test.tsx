@@ -34,21 +34,6 @@ vi.mock("@/lib/takeoff/client", () => ({
   resubmitTakeoffJob: vi.fn(),
 }));
 
-vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
-  LaunchMetreDialog: ({
-    open,
-    initialPlanSetId,
-  }: {
-    open: boolean;
-    initialPlanSetId?: string | null;
-  }) =>
-    open ? (
-      <div role="dialog">
-        Lancement du premier métré · {initialPlanSetId ?? "défaut"}
-      </div>
-    ) : null,
-}));
-
 vi.mock("./TakeoffExceptionsTab", () => ({
   default: () => <div>Exceptions</div>,
 }));
@@ -99,8 +84,6 @@ type CenterInput = {
   /** The list request's answer, when it differs from the summary's. */
   listResponse?: TakeoffActivityCenterResponse;
   withPlanSet?: boolean;
-  secondaryPlanFileCount?: number;
-  defaultPlanSetId?: string | null;
   requestActivity?: TakeoffRequestActivityResponse;
   /** The synthesis page's reading card above the activity (its own tests: TakeoffAnalysisOverview.test.tsx). */
   analysisOverview?: boolean;
@@ -144,38 +127,8 @@ function centerElement(input?: CenterInput) {
               metadata: {},
               fileCount: 2,
             },
-            ...(input?.secondaryPlanFileCount === undefined
-              ? []
-              : [
-                  {
-                    id: "plan-set-2",
-                    name: "Plans plomberie",
-                    metadata: {},
-                    fileCount: input.secondaryPlanFileCount,
-                  },
-                ]),
           ]
         : []}
-      launchContext={
-        withPlanSet
-          ? {
-              currentVersion: {
-                id: "version-1",
-                status: "draft",
-                versionNumber: 1,
-              },
-              plansContext: {
-                defaultPlanSetId:
-                  input?.defaultPlanSetId === undefined
-                    ? "plan-set-1"
-                    : input.defaultPlanSetId,
-                defaultPlanSetName: "Plans architecte",
-                defaultPlanSetFileCount: 2,
-              },
-              availableVersions: [{ id: "version-1", versionNumber: 1 }],
-            }
-          : null
-      }
       analysisOverview={input?.analysisOverview ? { canManageTemplate: false } : undefined}
       itemList={input?.itemList}
       latestJobContext={input?.latestJobContext}
@@ -324,20 +277,6 @@ describe("TakeoffActivityCenter", () => {
     expect(screen.getByText(matching.jobId)).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Fins d’analyse de l’affaire" })).toHaveTextContent("Analyse terminée");
     expect(screen.getByRole("button", { name: "Plus anciennes" })).toBeInTheDocument();
-  });
-
-  it("opens a usable non-default plan set from a deep link", () => {
-    searchParams = new URLSearchParams(
-      "launch=1&launchPlanSet=plan-set-2"
-    );
-
-    renderCenter({
-      withPlanSet: true,
-      defaultPlanSetId: null,
-      secondaryPlanFileCount: 3,
-    });
-
-    expect(screen.getByRole("dialog")).toHaveTextContent("plan-set-2");
   });
 
   // Fix round 1, point 4: a link to a job of the latest request keeps the step on that request's plans.
