@@ -24,7 +24,6 @@ type NumberedPages = {
 /** A list read from cursor to cursor, whose total nobody knows. */
 type CursorPages = {
   hasPrevious: boolean;
-  previousLabel?: string;
   hasNext: boolean;
   onPrevious: () => void;
   onNext: () => void;
@@ -103,7 +102,7 @@ export function ListPagination<Size extends number>(props: AnyListPagination<Siz
             leftIcon={<ChevronLeftIcon aria-hidden="true" />}
             onClick={() => (numbered ? props.onPageChange(Math.max(1, props.page - 1)) : props.onPrevious())}
           >
-            {numbered ? "Précédent" : props.previousLabel ?? "Précédent"}
+            Précédent
           </Button>
           <Button
             variant="outline"

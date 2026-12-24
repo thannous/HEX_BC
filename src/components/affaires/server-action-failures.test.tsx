@@ -134,13 +134,13 @@ describe("a favourite", () => {
     counters: { totalCount: 1, filteredCount: 1, statusCounts: { draft: 1, sent: 0, accepted: 0, archived: 0 } },
   } as unknown as AffairePageDataResult;
 
-  it("offers a return to the first filtered page when a link supplies only a cursor", async () => {
+  it("returns to the exact preceding filtered page when a link supplies only a cursor", async () => {
     history.replaceState(null, "", "?q=tube&cursor=direct");
     try {
-      render(<AffairesPageClient initialData={data} initialQ="tube" initialStatuses={[]} initialFavoritesOnly={false} initialManager="all"
+      render(<AffairesPageClient initialData={{ ...data, list: { ...data.list, previousCursor: "prior" } }} initialQ="tube" initialStatuses={[]} initialFavoritesOnly={false} initialManager="all"
         initialCursor="direct" initialSize={20} initialSort="updatedAt" initialDir="desc" />);
-      fireEvent.click(screen.getByRole("button", { name: "Première page" }));
-      await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/dashboard/affaires?q=tube", { scroll: false }));
+      fireEvent.click(screen.getByRole("button", { name: "Précédent" }));
+      await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/dashboard/affaires?q=tube&cursor=prior", { scroll: false }));
     } finally {
       history.replaceState(null, "", "/");
     }

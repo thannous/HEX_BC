@@ -146,7 +146,6 @@ export function AffairesPageClient({
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
 
   const [pageSize, setPageSize] = useState<AffairePageSize>(initialSize);
-  const [cursorStack, setCursorStack] = useState<string[]>([]);
   const [currentCursor, setCurrentCursor] = useState<string | null>(
     initialCursor
   );
@@ -318,7 +317,6 @@ export function AffairesPageClient({
     prevSearchRef.current = initialQ;
     prevCursorRef.current = initialCursor;
     setCurrentCursor(initialCursor);
-    setCursorStack([]);
     setSearchValue(initialQ);
     setDebouncedSearch(initialQ);
     setSelectedProjectIds([]);
@@ -364,7 +362,6 @@ export function AffairesPageClient({
       sortChanged ||
       sizeChanged
     ) {
-      setCursorStack([]);
       setCurrentCursor(null);
     }
 
@@ -424,7 +421,6 @@ export function AffairesPageClient({
     (size: AffairePageSize) => {
       setPageSize(size);
       writeStoredPageSize(size);
-      setCursorStack([]);
       setCurrentCursor(null);
     },
     []
@@ -432,28 +428,18 @@ export function AffairesPageClient({
 
   const handleNextPage = useCallback(() => {
     if (!data.list.nextCursor) return;
-    setCursorStack((prev) => [
-      ...prev,
-      ...(currentCursor ? [currentCursor] : [""]),
-    ]);
     setCurrentCursor(data.list.nextCursor);
-  }, [data.list.nextCursor, currentCursor]);
+  }, [data.list.nextCursor]);
 
   const handlePrevPage = useCallback(() => {
-    setCursorStack((prev) => {
-      const next = [...prev];
-      const prevCursor = next.pop();
-      setCurrentCursor(prevCursor === "" ? null : prevCursor ?? null);
-      return next;
-    });
-  }, []);
+    setCurrentCursor(data.list.previousCursor ?? null);
+  }, [data.list.previousCursor]);
 
   const handleClearAll = useCallback(() => {
     setSearchValue("");
     setSelectedStatuses([]);
     setFavoritesOnly(false);
     setManagerFilter("all");
-    setCursorStack([]);
     setCurrentCursor(null);
   }, []);
 
@@ -464,7 +450,6 @@ export function AffairesPageClient({
   const handleManagerFilterChange = useCallback(
     (nextFilter: AffaireManagerQueueFilter) => {
       setManagerFilter(nextFilter);
-      setCursorStack([]);
       setCurrentCursor(null);
     },
     []
@@ -582,7 +567,7 @@ export function AffairesPageClient({
     (managerQueueSummary?.incompleteCount ?? 0) > 0 ||
     (followUps ? followUps.followUp + followUps.reservations + followUps.revalidation > 0 : false));
 
-  const hasPrevPage = cursorStack.length > 0 || Boolean(currentCursor);
+  const hasPrevPage = Boolean(currentCursor);
   const hasNextPage = data.list.hasNextPage;
   const emptyVariant = data.counters.totalCount === 0 ? "no-data" : "filtered";
 
@@ -744,7 +729,6 @@ export function AffairesPageClient({
           pageSizes={PAGE_SIZE_OPTIONS}
           onPageSizeChange={handlePageSizeChange}
           hasPrevious={hasPrevPage}
-          previousLabel={cursorStack.length ? "Précédent" : "Première page"}
           hasNext={hasNextPage}
           pending={isFiltering}
           onPrevious={handlePrevPage}
