@@ -91,7 +91,7 @@ import {
   resolveEditorEngineContext, resolveEditorStoredMarginMultiplier,
 } from "@/lib/estimates/editor-engine";
 import {
-  convertEstimateV3Items, ESTIMATE_V3_EDITOR_WRITER,
+  convertEstimateV3Items, ESTIMATE_V3_EDITOR_WRITER, undoEstimateV3Insertion,
 } from "@/lib/estimates/v3-editor-writer";
 import {
   buildEstimateV3ItemUpdatePayload, buildEstimateV3SummaryView,
@@ -1403,6 +1403,7 @@ export function useEstimateEditorState({
     reloadItems: reloadItemsForStructuralMutation,
     onResizeConfirmed: reconcileEditorData,
     convertV3Items: isV3 ? convertEstimateV3Items : undefined,
+    undoV3Insertion: isV3 ? undoEstimateV3Insertion : undefined,
     clearHistory: clearUndoRedoHistory,
   });
   const {

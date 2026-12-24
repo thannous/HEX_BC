@@ -35,11 +35,13 @@ import { resolveActionError } from "@/lib/estimates/editor-presentation";
 import { waitForEstimateEditorMutations } from "@/lib/estimates/editor-mutations";
 import { refreshVersionTokenAfterAssemblyInsert } from "@/lib/estimates/editor-version-refresh";
 import type { EstimateV3ItemConversionTarget } from "@/lib/estimates/v3-editor";
-import type { convertEstimateV3Items } from "@/lib/estimates/v3-editor-writer";
+import type { convertEstimateV3Items, undoEstimateV3Insertion } from "@/lib/estimates/v3-editor-writer";
 import {
   applyOptimisticTemplateInsertion,
   collectSubtreeItemIds,
   createTopLevelItemIdsTracker,
+  orderedChildIds,
+  placeInOrder,
   resolveTopLevelItemIds,
 } from "@/lib/estimates/editor-item-tree";
 
@@ -76,6 +78,8 @@ type EstimateEditorStructureControllerInput = {
   onResizeConfirmed?: (data: EstimateEditorData) => void;
   /** Lot 3.2, entrée 1 : conversion ligne ↔ section d'une v3 par l'écrivain de lot ; absent en v1. */
   convertV3Items?: typeof convertEstimateV3Items;
+  /** Annulation d'une insertion sur une v3 : un seul lot ; absent en v1, qui supprime racine par racine. */
+  undoV3Insertion?: typeof undoEstimateV3Insertion;
   /** Vide l'historique d'annulation, dont les commandes visent les anciens identifiants d'une conversion. */
   clearHistory?: () => void;
 };
@@ -100,6 +104,7 @@ export function useEstimateEditorStructureController({
   reloadItems,
   onResizeConfirmed,
   convertV3Items,
+  undoV3Insertion,
   clearHistory,
 }: EstimateEditorStructureControllerInput) {
   // Stable, so the structure actions (and the editor table props built from them) survive unrelated renders.
@@ -322,14 +327,40 @@ export function useEstimateEditorStructureController({
       if (!historyScope) return false;
       try {
         const snapshot = getItemsSnapshot();
-        const idsToRemove = new Set(insertedRoots.getCurrent().flatMap((rootId) => [...collectSubtreeItemIds(snapshot, rootId)]));
+        const rootIds = insertedRoots.getCurrent();
+        const idsToRemove = new Set(rootIds.flatMap((rootId) => [...collectSubtreeItemIds(snapshot, rootId)]));
+        if (undoV3Insertion) {
+          const root = snapshot.find((item) => item.id === rootIds[0]);
+          if (!root) return false;
+          // The insertion moved down the items that follow it: they take their places back in the same batch.
+          const orderedSiblingIds = snapshot.some((item) =>
+            item.parent_id === root.parent_id && !idsToRemove.has(item.id) && item.position > root.position)
+            ? orderedChildIds(snapshot, root.parent_id).filter((id) => !idsToRemove.has(id)) : undefined;
+          const operation = beginItemsOperation((previous) =>
+            placeInOrder(orderedSiblingIds ?? [])(previous.filter((item) => !idsToRemove.has(item.id))));
+          if (!isItemsOperationCurrent(operation)) return false;
+          try {
+            const versionToken = await undoV3Insertion(
+              historyScope.version.id, historyScope.version.updated_at, rootIds, root.parent_id, orderedSiblingIds);
+            if (!isCurrentHistoryMutation(historyScope, context)) return false;
+            if (!acceptItemsReceipt(operation, { version: versionToken })) return false;
+            setTotalsOutOfSync(false);
+          } catch (error) {
+            if (!isCurrentHistoryMutation(historyScope, context)) return false;
+            rollbackItems(operation);
+            // The reason can be one the person settles: a line left unpriced must be classified before it is removed.
+            context?.reportError?.(resolveActionError(error, "Impossible d'annuler l'insertion.", resolveErrorMessage));
+            throw error;
+          }
+          return;
+        }
         const operation = beginItemsOperation((previous) =>
           previous.filter((item) => !idsToRemove.has(item.id))
         );
         if (!isItemsOperationCurrent(operation)) return false;
         let latestReceipt: Awaited<ReturnType<typeof deleteEstimateItem>> | null = null;
         try {
-          for (const rootId of insertedRoots.getCurrent()) {
+          for (const rootId of rootIds) {
             if (!isCurrentHistoryMutation(historyScope, context)) return false;
             const receipt = await deleteEstimateItem(historyScope.version.id, rootId);
             if (!isCurrentHistoryMutation(historyScope, context)) return false;
@@ -362,8 +393,10 @@ export function useEstimateEditorStructureController({
       isCurrentHistoryMutation,
       isItemsOperationCurrent,
       releaseItemsOperation,
+      resolveErrorMessage,
       rollbackItems,
       setTotalsOutOfSync,
+      undoV3Insertion,
     ]
   );
 

@@ -60,6 +60,18 @@ export function deleteEstimateV3Items(versionId: string, updatedAt: string, item
     itemIds.length > 1 ? "Impossible de supprimer les lignes sélectionnées." : "Impossible de supprimer la ligne.");
 }
 
+/**
+ * Annulation d'une insertion d'ouvrage ou de modèle : un seul lot retire toutes ses racines, puis rend leur place aux
+ * éléments qu'elle avait décalés (`orderedSiblingIds`, absent si aucun ne la suivait). Tout est écrit, ou rien.
+ */
+export function undoEstimateV3Insertion(versionId: string, updatedAt: string, rootIds: readonly string[],
+  parentId: string | null, orderedSiblingIds?: readonly string[]) {
+  return commitEstimateV3Operations(versionId, updatedAt, [
+    ...rootIds.map((id) => ({ op: "delete" as const, id })),
+    ...(orderedSiblingIds ? [{ op: "reorder" as const, data: { parent_id: parentId, ordered_ids: [...orderedSiblingIds] } }] : []),
+  ], "Impossible d'annuler l'insertion.");
+}
+
 /** Mises à jour de lignes en un seul lot : saisies seulement, jamais d'heures totales ni de projection (D4, D12). */
 export function writeEstimateV3ItemUpdates(
   versionId: string,
