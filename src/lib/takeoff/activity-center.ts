@@ -364,8 +364,13 @@ type EnrichmentResult = {
   confidence: Map<string, number | null>;
   exceptions: Map<string, number>;
   coverage: Map<string, number | null>;
-  carryOver: Map<string, string | null>;
 };
+
+/** The list still loads without this enrichment; the failure is told in the server's log, never read as « none ». */
+function logEnrichmentFailure(enrichment: "review_decisions" | "dpgf_links" | "dpgf_target_lines", tenantId: string,
+  error: { code?: string; message: string }) {
+  console.error("takeoff.activity_center.enrichment_failed", { enrichment, tenant_id: tenantId, code: error.code ?? null, message: error.message.slice(0, 500) });
+}
 
 async function batchEnrich(
   supabase: SupabaseClient,
@@ -378,13 +383,12 @@ async function batchEnrich(
       confidence: new Map(),
       exceptions: new Map(),
       coverage: new Map(),
-      carryOver: new Map(),
     };
   }
 
   const jobIds = jobs.map((j) => j.id);
 
-  const [confidenceRows, exceptionRows, linkRows, carryOverRows, totalItemRows] =
+  const [confidenceRows, exceptionRows, linkRows, totalItemRows] =
     await Promise.all([
       (async () => {
         const { data, error } = await readAllRowsInChunks(jobIds, (pageIds) => supabase
@@ -409,7 +413,7 @@ async function batchEnrich(
           .eq("tenant_id" as never, tenantId as never)
           .in("takeoff_job_id" as never, pageIds as never));
         if (error) {
-          // Table may not exist yet in dev — degrade gracefully for enrichment
+          logEnrichmentFailure("review_decisions", tenantId, error);
           return [] as Array<{ takeoff_job_id: string }>;
         }
         return (data ?? []) as Array<{ takeoff_job_id: string }>;
@@ -422,6 +426,7 @@ async function batchEnrich(
           .eq("tenant_id" as never, tenantId as never)
           .in("takeoff_job_id" as never, pageIds as never));
         if (error) {
+          logEnrichmentFailure("dpgf_links", tenantId, error);
           return [] as Array<{
             takeoff_job_id: string;
             version_id: string;
@@ -432,24 +437,6 @@ async function batchEnrich(
           takeoff_job_id: string;
           version_id: string;
           estimate_item_id: string;
-        }>;
-      })(),
-
-      (async () => {
-        const { data, error } = await readAllRowsInChunks(jobIds, (pageIds) => supabase
-          .from("takeoff_version_links" as never)
-          .select("takeoff_job_id, linked_from_version_id, id" as never, { count: "exact" })
-          .eq("tenant_id" as never, tenantId as never)
-          .in("takeoff_job_id" as never, pageIds as never));
-        if (error) {
-          return [] as Array<{
-            takeoff_job_id: string;
-            linked_from_version_id: string | null;
-          }>;
-        }
-        return (data ?? []) as Array<{
-          takeoff_job_id: string;
-          linked_from_version_id: string | null;
         }>;
       })(),
 
@@ -465,6 +452,7 @@ async function batchEnrich(
           return tracking ? lines.eq("source_provider" as never, "dpgf" as never) : lines;
         });
         if (error) {
+          logEnrichmentFailure("dpgf_target_lines", tenantId, error);
           return [] as unknown as Array<{ id: string; version_id: string }>;
         }
         return (data ?? []) as unknown as Array<{
@@ -536,16 +524,7 @@ async function batchEnrich(
     );
   }
 
-  // Build carry-over map: first linked version per job
-  const carryOver = new Map<string, string | null>();
-  for (const jobId of jobIds) carryOver.set(jobId, null);
-  for (const row of carryOverRows) {
-    if (!carryOver.get(row.takeoff_job_id)) {
-      carryOver.set(row.takeoff_job_id, row.linked_from_version_id);
-    }
-  }
-
-  return { confidence, exceptions, coverage, carryOver };
+  return { confidence, exceptions, coverage };
 }
 
 export async function listActivityCenterJobs(
@@ -682,7 +661,7 @@ export async function listActivityCenterJobs(
   );
 
   const [
-    { confidence: confidenceMap, exceptions: exceptionMap, coverage: coverageMap, carryOver: carryOverMap },
+    { confidence: confidenceMap, exceptions: exceptionMap, coverage: coverageMap },
     itemCountMap,
   ] = await Promise.all([
     batchEnrich(supabase, tenantId, enrichableJobs, input.tracking === true),
@@ -752,7 +731,6 @@ export async function listActivityCenterJobs(
       confidenceLabel: getConfidenceLabel(avgConfidence) as TakeoffActivityCenterConfidenceLabel,
       appliedCount: row.status === "applied" ? 1 : 0,
       createdAt: row.created_at,
-      carriedOverFrom: isEnrichable ? (carryOverMap.get(row.id) ?? null) : null,
       neverApplied: row.status === "completed",
       retryCount: row.retry_count,
       dispatchStatus: row.dispatch_status ?? null,

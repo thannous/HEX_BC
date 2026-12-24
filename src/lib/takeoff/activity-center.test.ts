@@ -314,14 +314,6 @@ function createSupabaseMock(input?: {
     },
   ];
 
-  const versionLinks = [
-    {
-      takeoff_job_id: JOB_B_ID,
-      linked_from_version_id: "99999999-9999-4999-8999-999999999999",
-      tenant_id: TENANT_ID,
-    },
-  ];
-
   const estimateItems = input?.estimateItems ?? [
     {
       id: "estimate-line-1",
@@ -432,14 +424,6 @@ function createSupabaseMock(input?: {
         return {
           select: vi.fn((_columns?: string, options?: SelectOptions) =>
             createSelectBuilder(dpgfLinks, options)
-          ),
-        };
-      }
-
-      if (table === "takeoff_version_links") {
-        return {
-          select: vi.fn((_columns?: string, options?: SelectOptions) =>
-            createSelectBuilder(versionLinks, options)
           ),
         };
       }
@@ -663,6 +647,29 @@ describe("listActivityCenterJobs", () => {
     expect(await list(estimateItems, true)).toBe(100);
     expect(await list(estimateItems.slice(1), true)).toBeNull();
     expect(await list(estimateItems, false)).toBe(50);
+  });
+
+  // A refused enrichment looked like « none » and nothing said it: the list still loads, and the server's log names it.
+  it("loads the list and logs each enrichment the database refuses", async () => {
+    const supabase = createSupabaseMock();
+    const answer = supabase.from.getMockImplementation()!;
+    const refused = ["takeoff_dpgf_review_decisions", "takeoff_dpgf_links", "estimate_items"];
+    supabase.from.mockImplementation(((table: string) => {
+      if (!refused.includes(table)) return answer(table);
+      const builder = Object.assign(Promise.resolve({ data: null, count: null, error: { code: "42703", message: `column ${table}.fictive does not exist` } }),
+        { eq: () => builder, in: () => builder });
+      return { select: () => builder };
+    }) as never);
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ tenantId: TENANT_ID, tenantRole: "admin", supabase } as never);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const { jobs } = await listActivityCenterJobs({ project_id: PROJECT_ID });
+      expect(jobs.find((job) => job.jobId === JOB_A_ID)).toMatchObject({ coveragePercent: null, exceptionCount: 0, itemCount: 2 });
+      expect(logged.mock.calls).toEqual(["review_decisions", "dpgf_links", "dpgf_target_lines"].map((enrichment, index) => [
+        "takeoff.activity_center.enrichment_failed", { enrichment, tenant_id: TENANT_ID, code: "42703", message: `column ${refused[index]}.fictive does not exist` }]));
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("returns no coverage when the target version has no DPGF line", async () => {

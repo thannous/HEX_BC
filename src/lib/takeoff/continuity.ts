@@ -11,7 +11,6 @@ export type TakeoffContinuityHistoryEntry = {
   statusLabel: string;
   statusRaw: string;
   createdAt: string;
-  carriedOverFrom: string | null;
 };
 
 export type TakeoffContinuitySnapshot = {
@@ -142,7 +141,6 @@ export function buildTakeoffContinuitySnapshot(input: {
       statusLabel: job.statusLabel,
       statusRaw: job.statusRaw,
       createdAt: job.createdAt,
-      carriedOverFrom: job.carriedOverFrom,
     })),
   };
 }

@@ -73,11 +73,23 @@ describe("the manifest of one analysis per plan (format 2)", () => {
     expect(splitTakeoffRequestBudget({ tokens: 400_000, cost_cents: 0 }, [3, 1]).map((share) => share.cost_cents)).toEqual([0, 0]);
   });
 
+  // A plan kept as a reference is read but never measured on its strokes: it takes its share of the budget, no vector page.
+  it("gives the vector pages to the plans that are measured, never to a reference", () => {
+    const large = { ...plan("90000000-0000-4000-8000-00000000000a", "Plan 0 - Référence", [], 60), plan_scope: "reference" as const };
+    const measured = [plan("90000000-0000-4000-8000-00000000000b", "Plan 1", [], 40), plan("90000000-0000-4000-8000-00000000000c", "Plan 2", [], 30)];
+    const manifest = buildTakeoffPlanLaunchManifest({ ...input, sources: [large, ...measured] });
+    expect(manifest.units.map((unit) => unit.vector_pages)).toEqual([0, 40, 20]);
+    const whole = buildTakeoffPlanLaunchManifest({ ...input, sources: [{ ...large, plan_scope: undefined }, ...measured] });
+    expect(whole.units.map((unit) => unit.vector_pages)).toEqual([60, 0, 0]);
+    expect(manifest.units.map((unit) => unit.budget)).toEqual(whole.units.map((unit) => unit.budget));
+    expect(manifest.plans).toEqual(whole.plans);
+  });
+
   // A whole plan whose stored page count is unknown weighs its pages as the sealing counted them on its bytes, never one.
   it("weighs a whole plan by the pages its sealing counted when none was stored", () => {
     const grouped = buildTakeoffLaunchManifest(input);
     const counted = new Map([["90000000-0000-4000-8000-00000000000c", 40]]);
-    const manifest = splitTakeoffLaunchManifest(grouped, counted);
+    const manifest = splitTakeoffLaunchManifest(grouped, sources, counted);
     const unit = manifest.units.find((entry) => entry.plans[0] === "90000000-0000-4000-8000-00000000000c")!;
     expect(unit).toMatchObject({ page_count: 40, vector_pages: 40 });
     expect(manifest.plans.find((entry) => entry.plan_file_id === "90000000-0000-4000-8000-00000000000c")?.page_count).toBe(40);

@@ -415,7 +415,7 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
     }
   }
   const { manifest: split, refusal: tooLarge } = await sealItemListReading(splitTakeoffLaunchManifest({ ...grouped,
-    coverage: { ...grouped.coverage, plans_omitted: [...omitted.values()] } }, countedPages), async () => config, order.items);
+    coverage: { ...grouped.coverage, plans_omitted: [...omitted.values()] } }, snapshot.preparation.sources, countedPages), async () => config, order.items);
   if (tooLarge) throw itemListReadingTooLarge(tooLarge);
   const units = await planUnitJobs(service, { tenantId: context.tenantId, planSetId: input.planSetId, jobKey,
     hostId: owner.execution_host_id, manifest: split });
