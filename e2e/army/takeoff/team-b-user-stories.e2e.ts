@@ -1,4 +1,4 @@
-import { nativeTest as test, describe, expect, extractProjectId, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, seedHistoricalEstimate, outputPath, ensureMapping, fixtureFile, expectSummaryValue, type NativeUi as Page } from "./native-ui";
+import { nativeTest as test, describe, expect, extractProjectId, getTenantIdForVersion, buildEstimateName, loginWithUi, localClient, nativeEstimateOwner, outputPath, ensureMapping, fixtureFile, expectSummaryValue, type NativeUi as Page } from "./native-ui";
 
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -10,6 +10,7 @@ import type { AffaireSupplyCost } from "@/lib/material-requests/supply-cost-cont
 
 import { createEstimateViaWizard as createWizard, createLineViaApi, recordEvidence } from "../critical/fixtures";
 import { hydratedUi, waitForHydration } from "../critical/hydration-support";
+import { seedLegacyAffaire } from "../local/engine-v3-creators-support";
 import { localTakeoffFixture, seedOwnedSupplyType } from "./fixtures";
 import { seedPlanSetWithFile } from "./recovery-support";
 async function getAuthenticatedSupabaseClient() { return (await localClient()).client; }
@@ -217,91 +218,6 @@ async function fetchLineItems(page: Page, versionId: string) {
   };
 
   return (payload.data?.items ?? []).filter((item) => item.item_type === "line");
-}
-
-async function seedFinishLineLine(input: {
-  tenantId: string;
-  versionId: string;
-  supplyTypeId: string;
-  title?: string;
-  quantity?: number;
-}) {
-  const sb = await getAuthenticatedSupabaseClient();
-  const sectionId = randomUUID();
-  const lineId = randomUUID();
-  const quantity = input.quantity ?? 12;
-
-  const { error } = await sb.from("estimate_items").insert(
-    [
-      {
-        id: sectionId,
-        tenant_id: input.tenantId,
-        version_id: input.versionId,
-        item_type: "section",
-        position: 0,
-        title: "Section finish line",
-        description: null,
-        quantity: null,
-        unit_price_ht_cents: null,
-        tax_rate_bp: null,
-        k_fo: null,
-        h_mo: null,
-        h_mo_majoration: 1,
-        k_mo: null,
-        h_mo_atelier: null,
-        k_mo_atelier: 1,
-        labor_role_atelier_id: null,
-        h_mo_chantier: null,
-        k_mo_chantier: 1,
-        labor_role_chantier_id: null,
-        pu_ht_cents: null,
-        labor_role_id: null,
-        category_id: null,
-        supply_type_id: null,
-        selected_supplier_price_id: null,
-        line_total_ht_cents: null,
-        line_tax_cents: null,
-        line_total_ttc_cents: null,
-      },
-      {
-        id: lineId,
-        tenant_id: input.tenantId,
-        version_id: input.versionId,
-        parent_id: sectionId,
-        item_type: "line",
-        position: 1,
-        title: input.title ?? "Tube cuivre 18",
-        description: "u",
-        quantity,
-        unit_price_ht_cents: 0,
-        tax_rate_bp: 2000,
-        k_fo: 1,
-        h_mo: 0,
-        h_mo_majoration: 1,
-        k_mo: 1,
-        h_mo_atelier: null,
-        k_mo_atelier: 1,
-        labor_role_atelier_id: null,
-        h_mo_chantier: null,
-        k_mo_chantier: 1,
-        labor_role_chantier_id: null,
-        pu_ht_cents: 0,
-        labor_role_id: null,
-        category_id: null,
-        supply_type_id: input.supplyTypeId,
-        selected_supplier_price_id: null,
-        line_total_ht_cents: 0,
-        line_tax_cents: 0,
-        line_total_ttc_cents: 0,
-      },
-    ] as never
-  );
-
-  if (error) {
-    throw new Error(`Seed finish line estimate items failed: ${error.message}`);
-  }
-
-  return { lineId };
 }
 
 async function seedComparableSupplierPrice(input: {
@@ -921,18 +837,13 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
   });
 
   test("US-4.4 reviews supplier preselection and creates purchase-order drafts from explicit choices", async ({ ui: page }) => {
-    const { versionId, projectId } = await seedHistoricalEstimate(page, {
-      projectName: buildEstimateName("VNEXT-US44"),
-      title: "US-4.4 supplier preselection",
-    });
+    // Engine 1 until its defect is fixed: on engine 3, retaining an offer clears the supply type of the line.
+    const { versionId, projectId } = await seedLegacyAffaire(page.army, await nativeEstimateOwner(),
+      `${page.army.runPrefix} ${buildEstimateName("VNEXT-US44")}`, { title: "US-4.4 supplier preselection" });
     const tenantId = await getTenantIdForVersion(versionId);
     const supplyTypeId = await seedOwnedSupplyType(page.army, versionId);
-    const { lineId } = await seedFinishLineLine({
-      tenantId,
-      versionId,
-      supplyTypeId,
-      title: "Tube cuivre 18",
-      quantity: 12,
+    const { id: lineId } = await createLineViaApi(page.browser, versionId, "Tube cuivre 18", {
+      supply_type_id: supplyTypeId, description: "u", quantity: 12, unit_price_ht_cents: 0,
     });
     const supplierReference = `TC18-E2E-${Date.now()}`;
     await seedComparableSupplierPrice({

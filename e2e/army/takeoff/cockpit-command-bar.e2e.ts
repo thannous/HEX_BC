@@ -1,4 +1,4 @@
-import { nativeTest as test, describe, expect, extractProjectId, buildEstimateName, createEstimateViaWizard, loginWithUi, localClient, seedHistoricalEstimate, type NativeUi as Page } from "./native-ui";
+import { nativeTest as test, describe, expect, extractProjectId, buildEstimateName, createEstimateViaWizard, loginWithUi, localClient, seedEstimate, type NativeUi as Page } from "./native-ui";
 
 import { createLineViaApi } from "../critical/fixtures";
 import { randomUUID } from "node:crypto";
@@ -186,7 +186,7 @@ describe("EST-374 — Command bar contextuelle du cockpit affaire", { session: "
   });
 
   test("ouvre le meme preview Prepare validation depuis le strip inline et Ctrl+K", async ({ ui: page }) => {
-    const { versionId } = await seedHistoricalEstimate(page, {
+    const { versionId } = await seedEstimate(page, {
       projectName: buildEstimateName("EST374-PREVIEW"),
       title: "EST-374 Preview",
     });
