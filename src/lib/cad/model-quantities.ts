@@ -3,8 +3,9 @@
 // object and its dimensions. Nothing is computed from a shape: a dimension is
 // a number the software saved with the object.
 
+import { csvTextCell } from "@/lib/csv-security";
+
 import type { CadModel, CadModelDimension } from "./fcstd";
-import { cadCsvCell } from "./quantities";
 import { byName } from "@/lib/cad/quantities";
 
 export type CadModelKindRow = {
@@ -69,11 +70,11 @@ export function cadDimensionNumber(value: number, grouped: boolean): string {
 export function cadModelCsv(model: CadModel): string {
   const lines = ["Objet;Nature;Type FreeCAD;Dimension;Valeur;Unité"];
   for (const entry of model.objects) {
-    const head = `${cadCsvCell(entry.label)};${cadCsvCell(entry.kind)};${cadCsvCell(entry.type)}`;
+    const head = `${csvTextCell(entry.label)};${csvTextCell(entry.kind)};${csvTextCell(entry.type)}`;
     if (entry.dimensions.length === 0) lines.push(`${head};;;`);
     for (const dimension of entry.dimensions) {
       const { value, unit } = cadDimensionValue(dimension);
-      lines.push(`${head};${cadCsvCell(cadDimensionLabel(dimension.name))};${cadDimensionNumber(value, false)};${unit}`);
+      lines.push(`${head};${csvTextCell(cadDimensionLabel(dimension.name))};${cadDimensionNumber(value, false)};${unit}`);
     }
   }
   return `﻿${lines.join("\r\n")}\r\n`;

@@ -102,4 +102,8 @@ describe("parseProductCsv", () => {
   it("requires a designation-compatible column", () => {
     expect(() => parseProductCsv("reference;prix\nA-1;12")).toThrow(/colonne obligatoire désignation/i);
   });
+
+  it("reads the designation of an exported file as it was before the export", () => {
+    expect(parseProductCsv("Désignation;Unité\n'- Vanne;u").acceptedRows[0]?.designation).toBe("- Vanne");
+  });
 });

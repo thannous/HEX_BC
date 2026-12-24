@@ -2,9 +2,10 @@
 // narrowed to a storey and to the classes that are shown, added up over the
 // storeys, and written as on a site.
 
+import { csvTextCell } from "@/lib/csv-security";
+
 import type { IfcModel, IfcRow, IfcSection } from "./ifc";
 import { formatCadQuantity } from "./messages";
-import { cadCsvCell } from "./quantities";
 
 /** `storey`: its place in the model, -1 for what is in none, null for every storey. `shown`: by class; a class without a say is shown. */
 export type IfcFilter = { storey: number | null; shown: readonly boolean[]; networks?: readonly boolean[] };
@@ -115,9 +116,9 @@ export function ifcQuantitiesCsv(model: IfcModel, filter: IfcFilter): string {
     const name = model.classes[row.cls] ?? "";
     const network = model.networks?.items[row.network ?? -1];
     lines.push([
-      cadCsvCell(name), cadCsvCell(ifcClassLabel(name)), cadCsvCell(row.type), ifcSectionLabel(row.section, row.nominal), cadCsvCell(ifcStoreyLabel(model, row.storey)), row.count,
+      csvTextCell(name), csvTextCell(ifcClassLabel(name)), csvTextCell(row.type), ifcSectionLabel(row.section, row.nominal), csvTextCell(ifcStoreyLabel(model, row.storey)), row.count,
       row.lengths > 0 ? decimal(row.length) : "", row.approximate > 0 ? row.approximate : "", row.areas > 0 ? decimal(row.area) : "", row.volumes > 0 ? decimal(row.volume) : "",
-      ...(withNetworks ? [cadCsvCell(network?.name ?? ""), cadCsvCell(network?.abbreviation ?? ""), cadCsvCell(network?.source ?? ""), network?.group ?? ""] : []),
+      ...(withNetworks ? [csvTextCell(network?.name ?? ""), csvTextCell(network?.abbreviation ?? ""), csvTextCell(network?.source ?? ""), network?.group ?? ""] : []),
     ].join(";"));
   }
   return `\uFEFF${lines.join("\r\n")}\r\n`;

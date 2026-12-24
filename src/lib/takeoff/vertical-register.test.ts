@@ -364,10 +364,12 @@ describe("registerTableText", () => {
     const register: EditableRegister = { shafts: [], verticals: [
       { key: "eu1", id: null, nature: "EU", number: "1", shaft: null, note: "", runs: [
         run(end("RDC"), end("R+2"), { material: "-1+2", diameter: "-100", extra_length_m: 0.5, extra_note: "+SUM(A1)" }),
-        run(end("R+2"), end("R+3"), { material: "@cmd", diameter: "-1,5*2" })] },
+        run(end("R+2"), end("R+3"), { material: "@cmd", diameter: "-1,5*2" }),
+        run(end("R+2"), end("R+3"), { material: "\u200b-Fonte", diameter: "\"100\" ext." })] },
     ] };
     const detail = registerTableText(register, levels).split("\n").filter((line) => line.startsWith("Hors gaine\tEU.1")).map((line) => line.split("\t"));
-    expect(detail.map((cells) => [cells[8], cells[9], cells[10]])).toEqual([["'+SUM(A1)", "'-1+2", "-100"], ["", "'@cmd", "'-1,5*2"]]);
+    expect(detail.map((cells) => [cells[8], cells[9], cells[10]])).toEqual([["'+SUM(A1)", "'-1+2", "-100"], ["", "'@cmd", "'-1,5*2"],
+      ["", "'\u200b-Fonte", "\"\"\"100\"\" ext.\""]]);
   });
 });
 

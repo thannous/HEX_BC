@@ -4,6 +4,7 @@
  * read are bounded before any cell is converted, whatever range it declares, so that a crafted file cannot exhaust a
  * tablet's tab.
  */
+import { restoreNeutralizedText } from "@/lib/catalogue/mergeone-workbook-format";
 import { resolveSheetMatrixOrigin } from "@/lib/imports/sheet-matrix-origin";
 import { selectDpgfSheetIndex } from "@/lib/imports/sheet-selection";
 
@@ -204,7 +205,7 @@ function sheetMatrix(xlsx: Xlsx, sheet: import("xlsx").WorkSheet, rows: number) 
   range.e.r = Math.min(range.e.r, lastRow < 0 ? range.s.r : lastRow, range.s.r + rows - 1);
   range.e.c = Math.min(range.e.c, lastColumn < 0 ? range.s.c : lastColumn, range.s.c + ITEM_TEMPLATE_SHEET_COLUMNS - 1);
   const matrix = xlsx.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, blankrows: true, defval: "", range })
-    .map((cells) => cells.map((cell) => cell === null || cell === undefined ? "" : String(cell)));
+    .map((cells) => cells.map((cell) => cell === null || cell === undefined ? "" : restoreNeutralizedText(String(cell))));
   const readNumber = (row: number, column: number) => {
     const cell = data[range.s.r + row]?.[range.s.c + column];
     return cell?.t === "n" && typeof cell.v === "number" ? cell.v : null;
@@ -235,7 +236,7 @@ export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "a
         refusal: say(t, "csvUnclosedQuote", { row: unclosedQuoteRow }) };
     }
     if (!rows.some((row) => row.some((cell) => cell.trim()))) return { refusal: say(t, "noRows") };
-    const sheet = { name: file.name, matrix: rows, firstRow: 1, truncatedRows, truncatedColumns };
+    const sheet = { name: file.name, matrix: rows.map((row) => row.map(restoreNeutralizedText)), firstRow: 1, truncatedRows, truncatedColumns };
     return { kind: "sheets", names: [file.name], omitted: 0, selected: 0, sheet, read: () => sheet };
   }
 

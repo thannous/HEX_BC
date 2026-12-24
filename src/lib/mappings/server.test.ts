@@ -14,7 +14,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
   createServiceRoleClient: () => ({ rpc: serviceRpc }),
 }));
 
-import { parseImportFile } from "@/lib/imports/parser";
+import { normalizeRowsFromJson, parseImportFile } from "@/lib/imports/parser";
 import { normalizeHeaderValue } from "@/lib/imports/tabular-normalization";
 import { parseWorkbook } from "@/workers/xlsx-parser.worker";
 import {
@@ -833,6 +833,19 @@ describe("2.3 percent-formatted cells through both upload parsers", () => {
     for (const row of [server.rows[0], worker[0]]) {
       expect(Object.fromEntries(Object.keys(expected).map((key) => [key, row?.[key]]))).toEqual(expected);
     }
+  });
+});
+
+describe("an exported file imported again", () => {
+  it("gives its texts as they were before the export, read by the server, the browser or posted as rows", async () => {
+    const rows = [["Désignation", "Unité"], ["' - Vanne", "u"]];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), "Lignes");
+    const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
+    const server = await parseImportFile(new File(["\uFEFF", rows.map((row) => row.join(";")).join("\n")], "lignes.csv", { type: "text/csv" }), { headerRowNumber: 1 });
+    const worker = await parseWorkbook(buffer, 1);
+    const posted = normalizeRowsFromJson([{ Designation: "' - Vanne", Unite: "u" }]);
+    for (const row of [server.rows[0], worker[0], posted[0]]) expect(row?.Designation).toBe("- Vanne");
   });
 });
 

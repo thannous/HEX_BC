@@ -1,3 +1,4 @@
+import { restoreNeutralizedText } from "@/lib/catalogue/mergeone-workbook-format";
 import { parseKfoDraft } from "@/lib/estimates/editor-values";
 import {
   formatMajorationPercent,
@@ -897,7 +898,7 @@ export function buildClipboardPreviewRows(
         continue;
       }
 
-      values[field] = toNullableText(rawCell);
+      values[field] = toNullableText(restoreNeutralizedText(rawCell));
     }
 
     if (values.h_mo !== null && values.h_mo_per_unit !== null) {

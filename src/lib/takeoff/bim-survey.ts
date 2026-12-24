@@ -1,4 +1,4 @@
-import { cadCsvCell } from "@/lib/cad/quantities";
+import { csvCell } from "@/lib/csv-security";
 import { formatDecimalInput, normalizeDecimalInputText } from "@/lib/numeric-input/parsers";
 import { stripAccents } from "@/lib/text/fold";
 import { measurementUnitToken, normalizeMeasurementUnit } from "@/lib/units/normalize";
@@ -117,7 +117,7 @@ export function makeBimSurveyCsv(input: {
     return [source, sheet, String(row.number), heading, String(value.scaled / QUANTITY_SCALE).replace(".", ","), value.unit, view ?? "",
       ...Array.from({ length: columnCount }, (_, at) => row.cells[at] ?? "")];
   })];
-  return `\uFEFF${lines.map(cells => cells.map(cell => cadCsvCell(cell.trim())).join(";")).join("\r\n")}\r\n`;
+  return `\uFEFF${lines.map(cells => cells.map(cell => csvCell(cell.trim())).join(";")).join("\r\n")}\r\n`;
 }
 
 export function bimSurveyEntryNote(documentId: string) {

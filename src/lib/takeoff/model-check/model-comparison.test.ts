@@ -444,6 +444,14 @@ describe("export", () => {
     expect(pasted.slice(3, 7)).toEqual(["40", "50", "-10", "-20"]);
     expect(pasted.at(-1)).toBe("'@note sur deux colonnes");
   });
+
+  it("writes texts as text and negative gaps as numbers in both formats", () => {
+    const rows = buildModelCheck(MODEL, TAKEOFF, settings()).rows.filter(({ levelLabel }) => levelLabel === "SS3")
+      .map((row) => ({ ...row, levelLabel: "\u200b-SS3" }));
+    const line = ["'\u200b-SS3", "Tube EUH · Ø 100", "m", "40", "50", "-10", "-20", "Écart au-delà du seuil", "Chute EUH PVC Ø100", ""];
+    expect(modelCheckCsv(rows, {}).split("\r\n")[1]).toBe(line.join(";"));
+    expect(modelCheckTsv(rows, {}).split("\n")[1]).toBe(line.join("\t"));
+  });
 });
 
 describe("A comparison across repeated model keys and levels", () => {
