@@ -2,7 +2,8 @@ import { CONFIDENCE_DOUBT_CODES, type ConfidenceDoubtCode } from "@/lib/takeoff/
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
-import { BAND_MAX_PT, type MeasuredNetwork, type NetworkRun } from "@/lib/takeoff/vectors/measure";
+import type { MeasuredNetwork, NetworkRun } from "@/lib/takeoff/vectors/measure";
+import { BAND_MAX_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { foldSubNetwork, subNetworkOfLabel } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -55,8 +56,8 @@ const TWIN_SINE = Math.sin((TWIN_ANGLE_DEG * Math.PI) / 180);
 export function totalRuns(runs: readonly NetworkRun[],
   total: Pick<MeasuredNetwork, "network" | "material" | "dn" | "notation" | "reviewExtent" | "scale_zone" | "subNetwork">) {
   const subNetwork = total.subNetwork === undefined ? null : foldSubNetwork(total.subNetwork);
-  // The background's grey makes one total for each network, whatever its sizes (measure.ts rule 31).
-  const sameSize = (run: NetworkRun) => total.reviewExtent === "background" || (run.material === total.material && run.dn === total.dn
+  // What is held for one reason makes one total for each network, whatever its sizes (measure.ts ReviewExtent).
+  const sameSize = (run: NetworkRun) => typeof total.reviewExtent === "string" || (run.material === total.material && run.dn === total.dn
     && (run.notation ?? null) === (total.notation ?? null));
   return runs.filter((run) => run.network === total.network && sameSize(run)
     && run.reviewExtent === total.reviewExtent && run.scale_zone === total.scale_zone

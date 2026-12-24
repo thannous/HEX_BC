@@ -11,7 +11,9 @@ import type { sizePrintedAlong } from "@/lib/takeoff/vectors/sized-strokes";
 // - a small closed shape as wide as long, a square, a hexagon: a floor drain, a valve. A smaller one is a dot of a line.
 //   What the pen draws whole inside a square is the symbol's too: the cross of a floor drain;
 // - filled shapes laid edge to edge, wider than a pipe and without the size of one along them: a surface, an air duct in the
-//   colour of a pipe.
+//   colour of a pipe. With a size along it, or the narrow slices of a round elbow in it, it may as well be a drain filled at
+//   its width: its two edges are not symbols, they stay in the measure (`surfaces`, measure.ts), to be checked unless a
+//   label names the pipe, it is read on its axis, or its pen is a duct's.
 
 /** Round: how far its corners lie from its radius, how many they are and how far apart around its centre. */
 const ROUND = 0.08, ROUND_CORNERS = 6, ROUND_STEP = (75 * Math.PI) / 180;
@@ -52,12 +54,12 @@ export function buildingPens({ extraction, groupOf, groups, pathSegment }: PageM
   return new Set(groups.flatMap(({ length_pt }, id) => (shapes[id] >= BUILDING_SHAPES && drawn[id] >= BUILDING_SHARE * length_pt ? [id] : [])));
 }
 
-/** The strokes among `read` that draw a symbol, by segment of the page model. */
-export function symbolStrokes(model: PageModel, read: readonly number[], sized: ReturnType<typeof sizePrintedAlong>): Set<number> {
+/** The strokes among `read` that draw a symbol, by segment of the page model, and the edges of the surfaces to be checked. */
+export function symbolStrokes(model: PageModel, read: readonly number[], sized: ReturnType<typeof sizePrintedAlong>): { symbols: Set<number>; surfaces: Set<number> } {
   const { extraction, pathSegment } = model, { points, paths } = extraction, at = readStrokes(model);
-  const symbols = new Set<number>(), measured = new Set(read), wide = new Set(wideLines(model, BAND_MAX_PT).flatMap(({ segments }) => segments));
+  const symbols = new Set<number>(), surfaces = new Set<number>(), measured = new Set(read), wide = new Set(wideLines(model, BAND_MAX_PT).flatMap(({ segments }) => segments));
   const cornersOf = (start: number, count: number) => Array.from({ length: count }, (_, k): Point => ({ x: points[2 * (start + k)], y: points[2 * (start + k) + 1] }));
-  const surfaces = new Map<string, Set<number>>();
+  const edges = new Map<string, Set<number>>();
   // The ends of the longer strokes: a head that two of them reach is drawn along their pipe.
   const ends = read.flatMap((id) => {
     const segment = at(id);
@@ -82,7 +84,7 @@ export function symbolStrokes(model: PageModel, read: readonly number[], sized: 
     return inkIndex.near(centre, half).map((k) => read[k]).filter((id) => colorOf(id) === colorOf(first) && inside(at(id).x0, at(id).y0) && inside(at(id).x1, at(id).y1));
   };
   const colorOf = (id: number) => { const { color, layer } = extraction.groups[model.segmentStyle[id]]; return `${color}|${layer}`; };
-  const take = (id: number) => { for (let k = 0; k < paths[id].count - 1; k += 1) symbols.add(pathSegment[id] + k); };
+  const take = (id: number, set = symbols) => { for (let k = 0; k < paths[id].count - 1; k += 1) set.add(pathSegment[id] + k); };
   paths.forEach((path, id) => {
     const first = pathSegment[id];
     if (first < 0 || !drawn(first, path.count - 1) || wide.has(first) || path.count < 4 || path.count > MOST_CORNERS || !(path.closed || returnsToStart(points, path.start, path.count))) return;
@@ -107,18 +109,20 @@ export function symbolStrokes(model: PageModel, read: readonly number[], sized: 
     }
     if (path.filled) corners.forEach((corner, k) => {
       const key = `${path.group}|${[corner, corners[(k + 1) % sides]].map(({ x, y }) => `${Math.round(20 * x)},${Math.round(20 * y)}`).sort().join("|")}`;
-      surfaces.set(key, (surfaces.get(key) ?? new Set()).add(id));
+      edges.set(key, (edges.get(key) ?? new Set()).add(id));
     });
   });
-  for (const group of joined([...surfaces.values()].filter(({ size }) => size > 1).map((shapes) => [...shapes]))) {
+  for (const group of joined([...edges.values()].filter(({ size }) => size > 1).map((shapes) => [...shapes]))) {
     const shapes = group.map((id) => cornersOf(paths[id].start, paths[id].count - 1));
-    if (shapes.length < SURFACE || shapes.some((corners) => widthOf(corners) <= BAND_MAX_PT)) continue;
+    // The slices of a round elbow are narrow, but each goes across the whole surface.
+    const wide = shapes.map((corners) => widthOf(corners) > BAND_MAX_PT), whole = wide.every(Boolean);
+    if (shapes.length < SURFACE || (!whole && (!wide.some(Boolean) || shapes.some((corners) => acrossOf(corners) <= BAND_MAX_PT)))) continue;
     // The size of a pipe printed along one of its long sides: a drain filled at its width, piece by piece.
     const named = shapes.some((corners) => corners.some((from, k) => {
       const to = corners[(k + 1) % corners.length];
       return distance(from, to) > widthOf(corners) && sized({ x0: from.x, y0: from.y, x1: to.x, y1: to.y }, 0);
     }));
-    if (!named) group.forEach(take);
+    for (const id of group) take(id, whole && !named ? symbols : surfaces);
   }
   for (const { triangles } of triangleEdges(model).values()) {
     if (triangles.size !== 2) continue;
@@ -139,7 +143,7 @@ export function symbolStrokes(model: PageModel, read: readonly number[], sized: 
     const across = acrossOf(corners), paint = group.reduce((sum, _, k) => sum + areaOf(corners[3 * k], corners[3 * k + 1], corners[3 * k + 2]), 0);
     if (across <= ROUND_MAX_PT || paint >= (DISC * Math.PI * across ** 2) / 4) group.forEach((first) => [0, 1, 2].forEach((side) => symbols.add(first + side)));
   }
-  return symbols;
+  return { symbols, surfaces };
 }
 
 /** How far the corners of a round shape go from the first: near its diameter. */
@@ -156,7 +160,7 @@ function isRound(corners: readonly Point[]) {
 }
 
 /** The groups that links make of the ids they join. */
-function joined(links: ReadonlyArray<readonly number[]>): number[][] {
+export function joined(links: ReadonlyArray<readonly number[]>): number[][] {
   const parent = new Map<number, number>();
   const root = (id: number) => {
     let top = id;

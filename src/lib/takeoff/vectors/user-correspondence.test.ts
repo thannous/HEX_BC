@@ -12,7 +12,7 @@ import {
   correspondenceMetres, penAtPoint, previewUserCorrespondence, USER_CORRESPONDENCE_NETWORKS, USER_CORRESPONDENCE_SENTENCES,
 } from "@/lib/takeoff/vectors/user-correspondence";
 import { userCorrespondenceCommandSchema } from "@/lib/takeoff/vectors/user-correspondence-contracts";
-import { sheet, type Drawn, type Line } from "@/lib/takeoff/vectors/review-questions.test-utils";
+import { sheet, written, type Drawn, type Line } from "@/lib/takeoff/vectors/review-questions.test-utils";
 
 // A fictional A3 page without legend nor labels: two pipes in blue, one in red, walls in black. Lengths read at 1/50,
 // where 283.46 pt of sheet are 5 m on site. Nothing here comes from a real plan.
@@ -21,16 +21,16 @@ const BLUE = "#0000ff";
 const RED = "#e00000";
 const BLACK = "#000000";
 
-type Stroke = { color: string; width?: number; points: readonly number[] };
+type Stroke = { color: string; width?: number; points: readonly number[]; filled?: true };
 
 function page(strokes: readonly Stroke[], imageCoverage = 0): VectorPageExtraction {
   const groups: VectorGroupKey[] = [];
   const paths: VectorPath[] = [];
   const coordinates: number[] = [];
-  for (const { color, points, width = 0.7 } of strokes) {
+  for (const { color, points, width = 0.7, filled } of strokes) {
     let group = groups.findIndex((key) => key.color === color && key.width === width);
     if (group < 0) group = groups.push({ layer: null, color, width, dash: null }) - 1;
-    paths.push({ group, start: coordinates.length / 2, count: points.length / 2, closed: false });
+    paths.push({ group, start: coordinates.length / 2, count: points.length / 2, closed: false, ...(filled && { closed: true, filled }) });
     coordinates.push(...points);
   }
   return {
@@ -244,6 +244,50 @@ describe("previewUserCorrespondence", () => {
     expect(result.segments.some(([, y0, , y1]) => y0 === y1 && Math.abs(y0 - 300 / 841.89) < 1e-3)).toBe(false);
   });
 
+  it("counts what the next reading counts of a pen: the branches of each room, and never the marks it leaves away from its pipes", () => {
+    // 2.8 m of drain in twelve rooms at 1/100, joined to nothing.
+    const calibration = { page: 1, denominator: 100, source: "test" } as const;
+    const rooms = Array.from({ length: 12 }, (_, k): Line[] => { const x = 120 + 170 * (k % 6), y = 150 + 220 * Math.floor(k / 6); return [[x, y, x + 57, y], [x + 57, y, x + 57, y + 22.37]]; }).flat();
+    const marks = Array.from({ length: 12 }, (_, k): Line => [120 + 80 * k, 600, 129 + 80 * k, 600]), collectors: Line[] = [[100, 700, 900, 700], [100, 740, 900, 740]];
+    for (const [lines, counted, waiting] of [[rooms, 33.6, 0], [[...marks, ...collectors], 56.44, 3.81]] as const) {
+      const extraction = sheet([{ layer: "LOT 7", color: RED, lines: [...lines] }]);
+      const result = previewUserCorrespondence(extraction, { kept: new Map(), network: "EU", target: { point: { x: lines[0][0] + 5, y: lines[0][1] }, tolerancePt: 4 }, calibration });
+      if (result.kind !== "preview") throw new Error(result.message);
+      const totals = readVectorPage(extraction, { calibration, correspondences: new Map([[result.pen.group_id, "EU"]]), correspondenceSource: "user" }).networks!.totals;
+      expect(totals.map(({ length_m, reviewExtent }) => [length_m, reviewExtent])).toEqual([[expect.closeTo(counted, 1), undefined], ...(waiting ? [[expect.closeTo(waiting, 1), "loose"]] : [])]);
+      expect([result.network_pt, result.added_pt, result.background_pt].map((length) => correspondenceMetres(length, 100))).toEqual([counted, counted, waiting].map((metres) => expect.closeTo(metres, 1)));
+    }
+  });
+
+  /** Pieces of a drain filled at its width, edge to edge. */
+  const filled = (y0: number, y1: number, ...xs: number[]): Stroke[] => xs.slice(1).map((x, k) =>
+    ({ color: BLUE, width: 0, filled: true, points: [xs[k], y0, x, y0, x, y1, xs[k], y1, xs[k], y0] }));
+
+  it("counts nothing of a drain the next reading holds, whatever the reason: the edges of a surface, the second edge of a pipe", () => {
+    const calibration = { page: 1, denominator: 50, source: "test" } as const, surface = filled(300, 311.34, 100, 300, 450, 700, 820);
+    // One drain filled in two pieces, and one drawn as two edges, their size printed without a network: two ways to draw Ø200.
+    const edges: Stroke[] = [...filled(160, 172, 158, 184, 220), ...[210, 221].map((y) => ({ color: BLUE, width: 0, points: [221, y, 571, y] }))];
+    for (const [strokes, texts] of [[surface, [written("Ø200", 250, 297)]], [edges, [written("Ø200", 166, 158), written("Ø200", 261, 208)]]] as const) {
+      const extraction = { ...page(strokes), texts: [...texts] };
+      const result = previewUserCorrespondence(extraction, { kept: new Map(), network: "EU", target: { point: { x: strokes[0].points[0] + 20, y: strokes[0].points[1] }, tolerancePt: 2 }, calibration });
+      if (result.kind !== "preview") throw new Error(result.message);
+      const totals = readVectorPage(extraction, { calibration, correspondences: new Map([[result.pen.group_id, "EU"]]), correspondenceSource: "user" }).networks!.totals;
+      const lengthOf = (held: boolean) => totals.filter(({ reviewExtent }) => Boolean(reviewExtent) === held).reduce((sum, { length_pt }) => sum + length_pt, 0);
+      expect(lengthOf(true)).toBeGreaterThan(300);
+      expect([result.network_pt, result.background_pt]).toEqual([lengthOf(false), lengthOf(true)].map((length) => expect.closeTo(length, 1)));
+    }
+  });
+
+  it("never says that a pen adds less than nothing: the surface it names takes a stroke of another pen in its edge", () => {
+    const calibration = { page: 1, denominator: 200, source: "test" } as const, pen: Stroke = { color: BLUE, width: 1.4, points: [175, 190, 184.9, 190, 184.9, 197.1] };
+    const extraction = { ...page([pen, ...filled(160, 195, 180, 265.4, 320.2, 426.8)]), texts: [written("EV Ø110", 202, 158)] };
+    const result = previewUserCorrespondence(extraction, { kept: new Map([[groupId({ layer: null, color: BLUE, width: 1.4, dash: null }), "EU"]]), network: "EU",
+      target: { groupId: groupId({ layer: null, color: BLUE, width: 0, dash: null }) }, calibration });
+    if (result.kind !== "preview") throw new Error(result.message);
+    expect([result.network_pt, result.added_pt]).toEqual([expect.closeTo(7.1, 1), 0]);
+    expect(result.background_pt).toBeGreaterThan(500);
+  });
+
   it("never takes from a pen's length what its answer moves to the grey of the background", () => {
     // Nothing proves the grey of the EF layer, until the member names the pen that draws its own pipe over a grey line.
     const across = (layer: string, color: string, y: number, x1 = 667): Drawn => ({ layer, color, lines: [[100, y, x1, y]] });
@@ -257,6 +301,15 @@ describe("previewUserCorrespondence", () => {
       expect(correspondenceMetres(result.network_pt, 50)).toBeCloseTo(metres + 4.23, 1);
       expect(correspondenceMetres(result.background_pt, 50)).toBeCloseTo(10, 1);
     }
+  });
+
+  it("never takes from a pen's length the marks of the network's other pens, which wait once it draws a pipe", () => {
+    // Alone in their network, the ends in the EU layer are its pipes; beside the 20 m of the pen, they may be marks.
+    const ends = Array.from({ length: 8 }, (_, k): Line => [120 + 80 * k, 300, 134 + 80 * k, 300]);
+    const extraction = sheet([{ layer: "EU", color: BLUE, lines: ends }, { layer: "LOT 7", color: RED, lines: [[100, 650, 667, 650], [100, 700, 667, 700]] }]);
+    const result = previewUserCorrespondence(extraction, { kept: new Map(), network: "EU", target: { point: { x: 300, y: 650 }, tolerancePt: 4 } });
+    if (result.kind !== "preview") throw new Error(result.message);
+    expect([result.network_pt, result.added_pt, result.background_pt]).toEqual([1134, 1134, 112]);
   });
 
   it("counts the grey pipe the member points at, whatever proves that grey to be the background", () => {

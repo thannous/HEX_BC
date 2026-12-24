@@ -203,16 +203,26 @@ describe("useColorNetwork", () => {
       group_id: "c:#0000ff|w:0.7|d:", expected_length_m: 42.1, dismissed: true }));
   });
 
-  it("says in one line what the length leaves out: the network's strokes in the grey of the background", async () => {
+  it("says in one line what the length leaves out: what waits for a person, whatever the reason", async () => {
     render(<Harness onRetain={vi.fn()} />);
-    for (const [answer, said] of [[{ ...PREVIEW, background_m: 10 }, ["10,00 m en gris, comme l’existant, non comptés."]], [PREVIEW, []]] as const) {
+    for (const [answer, said] of [[{ ...PREVIEW, background_m: 10 }, ["10,00 m à vérifier, non comptés."]], [PREVIEW, []]] as const) {
       fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
       answers.push({ status: 200, body: { data: answer } });
       await act(async () => tapPlan(119, 168.4));
       const shown = await screen.findByTestId("couleur-reseau-apercu");
-      expect([...shown.querySelectorAll("p")].map((line) => line.textContent).filter((line) => /en gris/.test(line ?? ""))).toEqual(said);
+      expect([...shown.querySelectorAll("p")].map((line) => line.textContent).filter((line) => /non comptés/.test(line ?? ""))).toEqual(said);
       expect(screen.getByTestId("couleur-reseau-retenir")).toHaveTextContent("Retenir 42,10 ml pour ce poste");
     }
+  });
+
+  it("proposes no length where all of it waits for a person", async () => {
+    render(<Harness onRetain={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
+    answers.push({ status: 200, body: { data: { ...PREVIEW, length_m: 0, added_m: 0, background_m: 26.4, segments: [] } } });
+    await act(async () => tapPlan(119, 168.4));
+    expect(await screen.findByTestId("couleur-reseau-apercu")).toHaveTextContent("26,40 m à vérifier, non comptés : tracez la longueur à la main.");
+    expect(screen.queryByTestId("couleur-reseau-retenir")).toBeNull();
+    expect(screen.getByRole("button", { name: "Annuler" })).toBeEnabled();
   });
 
   it("lists only the network's own kept pens, a layer without a width", async () => {
