@@ -1,6 +1,5 @@
 import type { ParsedImportRow } from "@/hooks/useFileParser";
 import {
-  priceBookSourceCell,
   type PriceBookColumnMapping,
   type PriceBookProfile,
   type PriceBookValidationProgress,
@@ -76,32 +75,20 @@ export function buildTargetSources(mapping: PriceBookColumnMapping) {
   return targetToSource;
 }
 
-/** Writes a catalogue article over a column, whose own text stays beside it: the first one, whatever is written after. */
-function writeArticle(row: ParsedImportRow, column: string, article: string) {
-  const kept = priceBookSourceCell(column);
-  if (!(kept in row)) row[kept] = row[column] ?? "";
-  row[column] = article;
-}
-
-export function applyAutomaticResolutions(input: {
+export function applySupplierResolutions(input: {
   rows: ParsedImportRow[];
   detectedProfile: PriceBookProfile;
   mapping: PriceBookColumnMapping;
   supplierReplacements: Map<string, string>;
-  productReplacements: Map<string, string>;
 }): ParsedImportRow[] {
   const {
     rows,
     detectedProfile,
     mapping,
     supplierReplacements,
-    productReplacements,
   } = input;
   const targetSources = buildTargetSources(mapping);
   const supplierSource = targetSources.get("supplier_name") ?? null;
-  const productRefSource = targetSources.get("product_reference") ?? null;
-  const productDesignationSource = targetSources.get("product_designation") ?? null;
-
   return rows.map((row) => {
     const nextRow = { ...row };
 
@@ -114,12 +101,6 @@ export function applyAutomaticResolutions(input: {
         }
       });
 
-      const currentProduct = String(nextRow.ID ?? "").trim();
-      const replacementProduct = productReplacements.get(currentProduct);
-      if (replacementProduct) {
-        writeArticle(nextRow, "ID", replacementProduct);
-      }
-
       return nextRow;
     }
 
@@ -128,22 +109,6 @@ export function applyAutomaticResolutions(input: {
       const replacementSupplier = supplierReplacements.get(currentSupplier);
       if (replacementSupplier) {
         nextRow[supplierSource] = replacementSupplier;
-      }
-    }
-
-    if (productRefSource) {
-      const currentProductRef = String(nextRow[productRefSource] ?? "").trim();
-      const replacementRef = productReplacements.get(currentProductRef);
-      if (replacementRef) {
-        writeArticle(nextRow, productRefSource, replacementRef);
-      }
-    }
-
-    if (productDesignationSource) {
-      const currentProductDesignation = String(nextRow[productDesignationSource] ?? "").trim();
-      const replacementDesignation = productReplacements.get(currentProductDesignation);
-      if (replacementDesignation) {
-        writeArticle(nextRow, productDesignationSource, replacementDesignation);
       }
     }
 
