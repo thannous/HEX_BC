@@ -1,4 +1,4 @@
-import { cadCsvCell } from "@/lib/cad/quantities";
+import { clipboardCell, csvCell } from "@/lib/csv-security";
 import { normalizeTakeoffLevel, takeoffLevelRank } from "@/lib/takeoff/page-triage";
 
 import type { ModelRow } from "./model-csv";
@@ -412,9 +412,7 @@ function tableOf(rows: readonly ModelCheckRow[], notes: Readonly<Record<string, 
 
 /** The table as a CSV file a spreadsheet opens as is: semicolons, decimal commas, UTF-8 with its mark. */
 export function modelCheckCsv(rows: readonly ModelCheckRow[], notes: Readonly<Record<string, string>>) {
-  // A number is written as is (a negative gap is no formula); any text is escaped against formulas and delimiters.
-  const cell = (value: string) => /^-?\d+(?:,\d+)?$/.test(value) ? value : cadCsvCell(value);
-  return `${BYTE_ORDER_MARK}${tableOf(rows, notes).map((cells) => cells.map(cell).join(";")).join("\r\n")}\r\n`;
+  return `${BYTE_ORDER_MARK}${tableOf(rows, notes).map((cells) => cells.map(csvCell).join(";")).join("\r\n")}\r\n`;
 }
 
 /**
@@ -422,9 +420,5 @@ export function modelCheckCsv(rows: readonly ModelCheckRow[], notes: Readonly<Re
  * gap is no formula); a text that a spreadsheet would run (« =1+1 », « @… ») is kept as text.
  */
 export function modelCheckTsv(rows: readonly ModelCheckRow[], notes: Readonly<Record<string, string>>) {
-  const cell = (value: string) => {
-    const flat = value.replace(/[\t\r\n]+/g, " ");
-    return /^-?\d+(?:,\d+)?$/.test(flat) || !/^[=+\-@]/.test(flat) ? flat : `'${flat}`;
-  };
-  return tableOf(rows, notes).map((cells) => cells.map(cell).join("\t")).join("\n");
+  return tableOf(rows, notes).map((cells) => cells.map(clipboardCell).join("\t")).join("\n");
 }

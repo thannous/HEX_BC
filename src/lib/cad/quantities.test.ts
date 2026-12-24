@@ -200,6 +200,15 @@ describe("cadQuantitiesCsv", () => {
   });
 });
 
+it("writes a layer and a block as text cells whatever precedes their sign", () => {
+  const csv = cadQuantitiesCsv(measureCadDrawing(read({
+    blocks: [{ name: "-Vanne", entities: [] }],
+    entities: [line("\u200b+EF", 0, 0, 10, 0), insert("EFS", "-Vanne", 0, 0)],
+  })));
+  expect(csv).toContain("Longueur;'\u200b+EF;Tracé direct;");
+  expect(csv).toContain("Bloc;EFS;'-Vanne;1;u");
+});
+
 describe("French order of CAD quantities", () => {
   const historical = (a: string, b: string) =>
     a.localeCompare(b, "fr", { numeric: true, sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);

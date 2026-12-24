@@ -1,4 +1,5 @@
 import { getUserContext } from "@/lib/auth/server";
+import { toSemicolonCsvLine } from "@/lib/csv-security";
 import {
   getCurrentAnomalySummary,
   getAnomalyTrend,
@@ -48,12 +49,6 @@ function parsePageSize(value: string | null): AnomalyPageSize {
   return 25;
 }
 
-function escapeCsvField(value: string): string {
-  const neutralized = /^[\t\r\n ]*[=+\-@]/u.test(value) ? `'${value}` : value;
-  if (!/[;"\r\n]/u.test(neutralized)) return neutralized;
-  return `"${neutralized.replaceAll('"', '""')}"`;
-}
-
 function buildCsvContent(anomalies: CurrentAnomalyRow[]): string {
   const SEP = ";";
   const headers = [
@@ -67,7 +62,7 @@ function buildCsvContent(anomalies: CurrentAnomalyRow[]): string {
   ];
 
   const rows = anomalies.map((row) =>
-    [
+    toSemicolonCsvLine([
       row.versionId,
       row.versionLabel,
       row.projectName,
@@ -75,7 +70,7 @@ function buildCsvContent(anomalies: CurrentAnomalyRow[]): string {
       row.flagLabel,
       row.severity,
       String(row.itemCount),
-    ].map(escapeCsvField).join(SEP)
+    ])
   );
 
   return "\ufeff" + [headers.join(SEP), ...rows].join("\n");

@@ -6,6 +6,7 @@ import { bimSurveyDocumentId, bimSurveyEntryNote, bimSurveyUnitFromHeading, dalu
 import { readIfc } from "@/lib/cad/ifc";
 import { networksIfc } from "@/lib/cad/ifc.test-utils";
 import { ifcQuantitiesCsv } from "@/lib/cad/ifc-quantities";
+import { surveyCsv } from "@/lib/cad/survey";
 import { readItemTemplateFile } from "./item-template-file-read";
 
 async function sheetFrom(csv: string, unit: string | null, headingRow?: number) {
@@ -88,6 +89,29 @@ describe("BIM survey quantities", () => {
     expect(totalBimSurvey(data.rows, columns, "u")).toEqual({ quantity: 3, unit: "u" });
     expect(makeBimSurveyCsv({ source: sheet.name, sheet: sheet.name, heading: "Nombre", headings: data.headings,
       rows: data.rows, columns, view: null })).toContain(";3;u;;'=somme(2);3");
+  });
+
+  it("reads back the names of the surveys the application exports, and its own evidence", async () => {
+    const model = await readIfc(networksIfc());
+    model.rows = [{ ...model.rows[0], type: " -Tube; 1" }];
+    const exports = [
+      { csv: surveyCsv({ objects: [{ name: "\u200b+Vanne", kind: "object", nature: "-Robinet", count: 3 }], runs: [] }), names: ["\u200b+Vanne", "-Robinet"], cells: "'\u200b+Vanne;'-Robinet;" },
+      { csv: ifcQuantitiesCsv(model, { storey: null, shown: [] }), names: ["-Tube; 1"], cells: ";\"' -Tube; 1\";" },
+    ];
+    for (const { csv, names, cells } of exports) {
+      expect(csv).toContain(cells);
+      const { data, columns, sheet } = await sheetFrom(csv, "u");
+      expect(data.rows[0].cells.map(cell => cell.trim())).toEqual(expect.arrayContaining(names));
+      const evidence = makeBimSurveyCsv({ source: sheet.name, sheet: sheet.name, heading: "Quantité", headings: data.headings, rows: data.rows, columns, view: null });
+      const again = await sheetFrom(evidence, "u");
+      expect(again.data.rows[0].cells.slice(7)).toEqual(data.rows[0].cells.map(cell => cell.trim()));
+    }
+  });
+
+  it("keeps a source number as a number in the evidence, beside the source texts", async () => {
+    const { data, columns, sheet } = await sheetFrom("Désignation;Altitude;Nombre\n\u200b-Tube;-3,50;2", "u");
+    expect(makeBimSurveyCsv({ source: sheet.name, sheet: sheet.name, heading: "Nombre", headings: data.headings,
+      rows: data.rows, columns, view: null })).toContain(";2;u;;'\u200b-Tube;-3,50;2\r\n");
   });
 
   it("keeps safe Dalux URLs and only turns a dossier UUID into an evidence reference", () => {

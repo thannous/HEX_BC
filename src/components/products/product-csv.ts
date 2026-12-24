@@ -1,3 +1,4 @@
+import { restoreNeutralizedText } from "@/lib/catalogue/mergeone-workbook-format";
 import { matchSupplyTypeByName } from "@/lib/catalogue/supply-types";
 import { stripAccents } from "@/lib/text/fold";
 
@@ -220,7 +221,7 @@ export function parseProductCsv(
 
     const getValue = (field: ProductField) => {
       const index = mappedHeaders.get(field);
-      return index === undefined ? "" : (record[index] ?? "");
+      return index === undefined ? "" : restoreNeutralizedText(record[index] ?? "");
     };
     const line = rowIndex + 2;
     const designation = getValue("designation").trim();

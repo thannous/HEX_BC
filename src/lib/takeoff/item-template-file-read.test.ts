@@ -60,6 +60,12 @@ describe("reading an imported template file", () => {
     expect(content.sheet.matrix[1]).toEqual(["Réseaux", "Tube cuivre, écroui,\nposé en apparent, en gaine,\ncompris colliers, fixations,\nraccords, coudes, tés,\nmanchons, réductions,\nessais, rinçage,\net désinfection", "m"]);
   });
 
+  it("reads the text cells of an exported file as they were before the export, from a CSV or a workbook", async () => {
+    const rows = [["Désignation", "Repère"], ["'- Vanne", "'apostrophe gardée"]];
+    const files = [picked("releve.csv", text(rows.map((row) => row.join(";")).join("\n"))), picked("releve.xlsx", workbook([["Relevé", rows]]))];
+    for (const file of files) expect((await sheetOf(file)).sheet.matrix[1]).toEqual(["- Vanne", "'apostrophe gardée"]);
+  });
+
   it("refuses a CSV whose quote is never closed, and reads none of it", async () => {
     expect(await readItemTemplateFile(picked("ouvert.csv", text("Famille;Désignation;Unité\nRéseaux;Tube;m\nRéseaux;\"Vanne;u\nRéseaux;Coude;u\n"))))
       .toEqual({ unclosedQuoteRow: 3,

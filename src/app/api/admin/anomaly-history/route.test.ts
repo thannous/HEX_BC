@@ -126,7 +126,7 @@ describe("/api/admin/anomaly-history", () => {
           ownerUserId: "u1",
           ownerName: "  @SUM(1,1)",
           flagKey: "missing_price" as const,
-          flagLabel: "-2+3",
+          flagLabel: "\u200b-2+3",
           severity: "blocking" as const,
           itemCount: 3,
         },
@@ -142,6 +142,6 @@ describe("/api/admin/anomaly-history", () => {
     expect(text).toContain("'+1+1");
     expect(text).toContain("'=HYPERLINK");
     expect(text).toContain("'  @SUM");
-    expect(text).toContain("'-2+3");
+    expect(text).toContain("'\u200b-2+3;blocking;3");
   });
 });
