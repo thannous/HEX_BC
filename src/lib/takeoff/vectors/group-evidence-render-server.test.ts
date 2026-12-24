@@ -20,6 +20,7 @@ import {
 //   drawing of the page (2.8 s a group on the heaviest development page);
 // - a raster above maxEmbeddedImagePixels stops the drawing, and what is
 //   painted after it (texts, strokes) is lost (TI-715);
+// - a window over the page's edge shows what the file draws past it (a title block cropped off the sheet);
 // - no canvas module, a JPEG over budget, a child past its deadline or bytes
 //   that are not a PDF throw (or hang) instead of returning the reason.
 // TI-704 latency (the page under 15 s):
@@ -105,6 +106,31 @@ describe("images of the v2 group questions (group-evidence-render-server.ts)", (
     expect((await pixels(legend!.data)).share({ x0: 0, y0: 0, x1: 1000, y1: 175 }, dark)).toBeGreaterThan(0.03);
     expect(result.render_ms.page).not.toBeNull();
     expect(result.render_ms.groups[0]).not.toBeNull();
+  });
+
+  it("shows nothing of what the sheet was cropped of, and all of what it kept", SPAWN, async () => {
+    const doc = await PDFDocument.load(await plan()), page = doc.getPage(0);
+    // The sheet keeps y 100 to 700 and x 100 to 1000 of the drawing; a name stands past each of its edges.
+    page.setCropBox(100, 141.89, 900, 600);
+    for (const [x, y] of [[560, 80], [560, 720], [25, 400], [1010, 400]]) page.drawText("CLIENT", { x, y: 841.89 - y, size: 20 });
+    const cropped = await doc.save(), views = [["top", 420, -40], ["bottom", 420, 560], ["left", -80, 220], ["right", 820, 220]] as const;
+    const { issue, groups } = await renderGroupEvidence(cropped, { page: 1, legends: [], groups: views.map(([alias, x0, y0]) => ({ alias, detail: { x0, y0, x1: x0 + 160, y1: y0 + 160 },
+      context: { x0: x0 - 320, y0: y0 - 320, x1: x0 + 480, y1: y0 + 480 }, paths: [], points: { drawn: 0, total: 0 } })) });
+    expect(issue).toBeNull();
+    // Black, faded in C; never the frame of A drawn there, whose magenta has no green.
+    const ink = (r: number, g: number, b: number) => Math.max(r, g, b) < 215 && g > Math.min(r, b) - 20;
+    for (const [index, [alias, x0, y0]] of views.entries()) {
+      const { share } = await pixels(groups[index]!.data);
+      // A and C: their window, and the scale it is drawn at. A panel is a little wider than its window, centred on it.
+      for (const [row, from, side] of [[0, { x: x0, y: y0 }, GROUP_EVIDENCE_IMAGES.detailPt], [P, { x: x0 - 320, y: y0 - 320 }, GROUP_EVIDENCE_IMAGES.contextPt]] as const) {
+        const scale = (P - C) / side, left = from.x + (side - P / scale) / 2;
+        const at = (x: number, y: number) => ({ x: Math.min(P - 4, Math.max(4, Math.round((x - left) * scale))), y: row + Math.min(P - 4, Math.max(C + 2, Math.round(C + (y - from.y) * scale))) });
+        const past = { top: [at(-1e4, -1e4), at(1e4, -2)], bottom: [at(-1e4, 602), at(1e4, 1e4)], left: [at(-1e4, -1e4), at(-2, 1e4)], right: [at(902, -1e4), at(1e4, 1e4)] }[alias];
+        expect([alias, row, share({ x0: past[0].x, y0: past[0].y, x1: past[1].x, y1: past[1].y }, ink)]).toEqual([alias, row, 0]);
+      }
+      // C of each view holds the pipe, at y 300 of the sheet.
+      expect(share({ x0: 4, y0: P + C + 2, x1: P - 4, y1: 2 * P - 4 }, (red, green, blue) => red > 215 && Math.max(green, blue) < 240)).toBeGreaterThan(0.0005);
+    }
   });
 
   it("analyses a heavy page once: each window drawn costs a fraction of the page", SPAWN, async () => {

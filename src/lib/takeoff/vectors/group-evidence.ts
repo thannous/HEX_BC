@@ -76,8 +76,8 @@ export type CandidateEvidence = {
   leader_labels: Array<{ text: string; count: number }>;
   /**
    * The labels whose leader points at the group, all of them: as leader_labels, but never taken by the leader's own
-   * strokes (they end at its tip) nor by a grey group. Internal to the rules (group-rules.ts unlistedFluidOf), never
-   * sent: the models keep the evidence they were measured with (TI-704).
+   * strokes (they end at its tip) nor by a grey group. Read by the rules (group-rules.ts unlistedFluidOf) and by a
+   * sheet's card (sheet-look): the models asked pen by pen keep the evidence they were measured with (TI-704).
    */
   pointed_labels: Array<{ text: string; count: number }>;
   rules: { same_colour: NetworkHint; tint_family: NetworkHint; band: BandHint };

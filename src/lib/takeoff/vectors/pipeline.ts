@@ -155,7 +155,7 @@ export function prepareVectorPage(extraction: VectorPageExtraction, options: Rea
   const index = pageStrokes(model);
   const context = pageContext(model, options, index), page = classifyPage(context, options);
   // Count both local passes before rounding, leaving the classifier's wait out.
-  const { reading, elapsedMs } = measurePage(page, options, index, clock, startedAt);
+  const { reading, elapsedMs, spoken } = measurePage(page, options, index, clock, startedAt);
   return {
     model, reading,
     withDecisions: (decisions: ReadonlyMap<string, DecisionsAnswer>) =>
@@ -170,6 +170,8 @@ export function prepareVectorPage(extraction: VectorPageExtraction, options: Rea
       return { model: withoutOmittedViews(model, options.sheet),
         reading: { mode: page.mode, legend: page.legend, groups: groupReadings(model, answeredClasses(drawn, kept)) } };
     },
+    /** The test a card's names are put to, so that a pen is only asked for what the reader would take (openToCard). */
+    openToCard: () => openToCard(page, answeredClasses(page, options), spoken, pageStrokes(model)).takes,
   };
 }
 
@@ -274,27 +276,35 @@ function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOpti
       console.error("takeoff.vector.card_failed", { page: extraction.page, message: (error instanceof Error ? error.message : String(error)).slice(0, 500) });
     }
   }
-  return { classes, local, scale, measurementDenominator, networks, groups: groupReadings(model, classes) };
+  return { classes, local, scale, measurementDenominator, networks, spoken, groups: groupReadings(model, classes) };
+}
+
+/**
+ * Whether a card may name a pen, by its index, for a network, and the labels that say so. A pen the plan speaks of is left as it is:
+ * one whose pipes the first measure read by their labels (`spoken`), or near a label that says its pipe is not to lay, though it
+ * names neither its network nor its size (« Conduite existante »).
+ */
+function openToCard({ model, mergedLines }: ReturnType<typeof classifyPage>, classes: readonly GroupClass[], spoken: ReadonlySet<number>, index: () => SegmentGrid) {
+  const isStatus = (text: string) => statusOfText(text) === "out";
+  const labels = readMergedLabelBlocks(mergedLines ?? [], { air: true, writings: true, alsoKeeps: isStatus });
+  let staying: ReadonlySet<number> | undefined;
+  const readStaying = () => groupsNearLabels(model, classes, labels.filter(({ label, text }) => (label.network === null ? isStatus(text) : saysNotToLay(text))), index());
+  return { labels, takes: (position: number, network: NetworkCode) => openToProposal(model, classes, position, network) && !spoken.has(position) && !(staying ??= readStaying()).has(position) };
 }
 
 /**
  * The reading with what a card proposes. The page is measured once more with the pens the card names, and only what they draw by
  * themselves is added, in runs and totals of its own (« proposed »): with or without a card, everything else of the page is the same.
- * A pen the plan speaks of is left as it is: one whose pipes the first measure read by their labels (`spoken`), or near a label
- * that says its pipe is not to lay, though it names neither its network nor its size (« Conduite existante »); or under a complete
- * label, of any ink, that gives it another network.
+ * A pen under a complete label, of any ink, that gives it another network than the card is left as it is too.
  */
-function withProposed({ model, mergedLines }: ReturnType<typeof classifyPage>, classes: readonly GroupClass[], card: ReadonlyMap<string, NetworkCode>,
+function withProposed(page: ReturnType<typeof classifyPage>, classes: readonly GroupClass[], card: ReadonlyMap<string, NetworkCode>,
   spoken: ReadonlySet<number>, index: () => SegmentGrid, drawn: NetworkMeasure, again: (classes: GroupClass[], proposed: ReadonlySet<number>) => NetworkMeasure | undefined): NetworkMeasure {
-  const open = model.groups.flatMap(({ id }, position) => {
+  const { model } = page, { labels, takes } = openToCard(page, classes, spoken, index);
+  const named = new Map(model.groups.flatMap(({ id }, position) => {
     const network = card.get(id);
-    return network && openToProposal(model, classes, position, network) ? [[position, network] as const] : [];
-  });
-  if (!open.length) return drawn;
-  const isStatus = (text: string) => statusOfText(text) === "out";
-  const labels = readMergedLabelBlocks(mergedLines ?? [], { air: true, writings: true, alsoKeeps: isStatus });
-  const staying = groupsNearLabels(model, classes, labels.filter(({ label, text }) => (label.network === null ? isStatus(text) : saysNotToLay(text))), index());
-  const named = new Map(open.filter(([position]) => !spoken.has(position) && !staying.has(position)));
+    return network && takes(position, network) ? [[position, network] as const] : [];
+  }));
+  if (!named.size) return drawn;
   const withNames = () => classes.map((entry, position): GroupClass => {
     const network = named.get(position);
     return network ? { class: network, source: "rule", confidence: null, candidates: [] } : entry;
@@ -315,7 +325,7 @@ function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions
   clock: () => number, startedAt: number, previousMs = 0) {
   const { model, mode, legend } = page;
   const { extraction } = model;
-  const { classes, local, scale, measurementDenominator, networks, groups } = measureDrawing(page, options, index);
+  const { classes, local, scale, measurementDenominator, networks, spoken, groups } = measureDrawing(page, options, index);
   // The walls of a page covered by images are in the images: none to fill between, even where its pipes are strokes.
   const surfaces = local?.surfaces ?? readRoomSurfaces(extraction, measurementDenominator, isRasterExtraction(extraction) ? undefined : { model, classes, mergedLines: page.mergedLines });
   const reading: VectorPageReading = {
@@ -329,5 +339,5 @@ function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions
   };
   const elapsedMs = previousMs + (clock() - startedAt);
   reading.timings.reading_ms = Math.round(elapsedMs);
-  return { reading, elapsedMs };
+  return { reading, elapsedMs, spoken };
 }
