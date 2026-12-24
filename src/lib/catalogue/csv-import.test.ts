@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  PRICE_BOOK_SOURCE_DESIGNATION,
+  priceBookSourceCell,
   suggestPriceBookColumnMapping,
   UNIT_CONFLICT_MESSAGE,
   validatePriceBookRows,
@@ -392,11 +392,23 @@ describe("price book csv import validation with lookups", () => {
     const lookups: PriceBookLookups = { ...TEST_LOOKUPS, products: [{ id: PRODUCT_ID_1, reference: null, designation: "Tube acier (ml)" }] };
     // As applyAutomaticResolutions leaves the row: the catalogue's name over the column, the file's designation kept.
     const result = await validatePriceBookRows(
-      [{ fournisseur: "CEDEO", libelle: "Tube acier (ml)", prix: "24,00", [PRICE_BOOK_SOURCE_DESIGNATION]: "Tube acier galva" }],
+      [{ fournisseur: "CEDEO", libelle: "Tube acier (ml)", prix: "24,00", [priceBookSourceCell("libelle")]: "Tube acier galva" }],
       mapping,
       { lookups },
     );
     expect(result.acceptedItems.map((item) => [item.product_id, item.unit])).toEqual([[PRODUCT_ID_1, null]]);
+  });
+
+  it("names in the rows to fix the article of the mapped column as the file has it, whatever a resolution wrote there", async () => {
+    // As applyAutomaticResolutions leaves the rows, « NF-1 » and « NF-2 » resolved to the same article.
+    const row = (reference: string, unite: string) => ({ fournisseur: "CEDEO", ref_fournisseur: "TUBE-INOX-28",
+      [priceBookSourceCell("ref_fournisseur")]: reference, ref_interne: "INT-7", unite, prix: "24,00" });
+    const rows = [row("NF-1", "u"), row("NF-2", "ml")];
+    const read = async (column: string) => (await validatePriceBookRows(rows,
+      { fournisseur: "supplier_name", [column]: "product_reference", unite: "unit", prix: "unit_price" }, { lookups: TEST_LOOKUPS }))
+      .rejectedRows.map((rejected) => [rejected.errorCode, rejected.rawReference]);
+    expect(await read("ref_fournisseur")).toEqual([["UNIT_CONFLICT", "NF-1"], ["UNIT_CONFLICT", "NF-2"]]);
+    expect(await read("ref_interne")).toEqual([["PRODUCT_UNKNOWN", "INT-7"], ["PRODUCT_UNKNOWN", "INT-7"]]);
   });
 
   it("holds back the same offer at two units, and says so on each, instead of keeping the first as a duplicate", async () => {

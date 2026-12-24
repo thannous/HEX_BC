@@ -346,23 +346,67 @@ describe("the corrections file, loaded again in the same screen", () => {
     expect(kept(corrections).map((row) => row.slice(row.indexOf(";") + 1))).toEqual(rows);
   });
 
+  const SHIFTED = [
+    "fournisseur;reference;designation;conditionnement;prix;unite",
+    'Négoce Fictif;TUBE-28;"Tube 1/2"; inox";10;12,50;ml',
+    "Négoce Fictif;TUBE-28;Tube inox 28;10;3,00;ml",
+  ];
+
   it("never prices a shifted row with the value of another column, until its values were checked", async () => {
-    await load([
-      "fournisseur;reference;designation;conditionnement;prix;unite",
-      'Négoce Fictif;TUBE-28;"Tube 1/2"; inox";10;12,50;ml',
-      "Négoce Fictif;TUBE-28;Tube inox 28;10;3,00;ml",
-    ]);
+    await load(SHIFTED);
     const corrections = await exportCorrections();
-    expect(kept(corrections)).toEqual(["ROW_PAST_HEADINGS;Négoce Fictif;TUBE-28;Tube 1/2;10;12,50;EUR"]);
+    // « 10 » stood under the price: the file leaves it out and says what to do.
+    expect(kept(corrections)).toEqual(["ROW_PAST_HEADINGS;Négoce Fictif;TUBE-28;Tube 1/2;;12,50;EUR"]);
+    expect(corrections[1]).toContain("saisir le prix et vider la case error_code.");
     await expectSameRejectedRows(corrections);
 
     // The values alone do not say that the others were checked.
-    const corrected = edit(corrections, ";Tube 1/2;10;12,50;", ";Tube 1/2;12,50;ml;");
+    const corrected = edit(corrections, ";Tube 1/2;;12,50;", ";Tube 1/2;12,50;ml;");
     await load(corrected);
+    const refused = screen.getByText(/puis videz sa case error_code/).closest("tr")!;
+    expect(refused).not.toHaveTextContent(/Donner un titre/);
     expect(kept(await exportCorrections())).toEqual(["ROW_PAST_HEADINGS;Négoce Fictif;TUBE-28;Tube 1/2;12,50;ml;EUR"]);
-    expect(screen.getByText(/puis videz sa case error_code/)).toBeInTheDocument();
     await load(edit(corrected, "ROW_PAST_HEADINGS", ""));
     expect(await importedOffers()).toEqual([[SUPPLIER, TUBE, 1250, "ml", "EUR"]]);
+  });
+
+  it("asks for the price of a shifted row once its error_code column was deleted", async () => {
+    await load(SHIFTED);
+    const columns = (line: string) => line.split(";").slice(3, 9).join(";");
+    await load((await exportCorrections()).map(columns));
+    expect(screen.getByRole("button", IMPORT_BUTTON)).toBeDisabled();
+    expect(kept(await exportCorrections())).toEqual(["PRICE_REQUIRED;Négoce Fictif;TUBE-28;Tube 1/2;;12,50;EUR"]);
+  });
+
+  it("chooses no offer of a conflict because a note without a title shifted the other one", async () => {
+    await load(["fournisseur;reference;prix;unite", "Négoce Fictif;TUBE-28;10,00;ml", "Négoce Fictif;TUBE-28;10,00;kg"]);
+    const [header, ml, kg] = await exportCorrections();
+    await load([header!, ml!, `${kg};la bonne`]);
+    expect(screen.getByRole("button", IMPORT_BUTTON)).toBeDisabled();
+    const corrections = await exportCorrections();
+    expect(kept(corrections)).toEqual([
+      "UNIT_CONFLICT;Négoce Fictif;TUBE-28;;10,00;ml;EUR",
+      "ROW_PAST_HEADINGS;Négoce Fictif;TUBE-28;;;kg;EUR",
+    ]);
+    await expectSameRejectedRows(corrections);
+    await load([header!, kg!]);
+    expect(await importedOffers()).toEqual([[SUPPLIER, TUBE, 1000, "kg", "EUR"]]);
+  });
+
+  it("asks for the unit of the offers in conflict once the raw_unit column was deleted", async () => {
+    await load(["fournisseur;designation;prix;unite", "Négoce Fictif;Vanne fictive (kg);10,00;ml", "Négoce Fictif;Vanne fictive (kg);10,00;barre"]);
+    const withoutUnit = (await exportCorrections()).map((line) => line.split(";").toSpliced(7, 1).join(";"));
+    await load(withoutUnit);
+    expect(screen.getByRole("button", IMPORT_BUTTON)).toBeDisabled();
+    expect(kept(await exportCorrections())).toEqual(Array(2).fill("UNIT_REQUIRED;Négoce Fictif;;Vanne fictive (kg);10,00;;EUR"));
+  });
+
+  it("counts the unknown supplier of an offer whose unit is missing", async () => {
+    await load([
+      "line_number;error_code;error_message;raw_supplier;raw_product;raw_price;suggested_fix",
+      "2;UNIT_CONFLICT;Même article à deux unités;Négoce Renommé;Tube inox 28;10,00;Garder une seule des offres",
+    ]);
+    expect(document.body).toHaveTextContent(/Fournisseurs inconnus ?: ?1/);
   });
 
   it("reads a file exported before the unit and the currency, and refuses its offers in conflict", async () => {

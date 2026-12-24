@@ -157,6 +157,8 @@ type NormalizedCandidate = {
   source: FileArticle;
   /** Why a row of a corrections file is refused again: what the file lost, or may have wrong, was not settled in it. */
   unsettled?: PriceBookRowIssue;
+  /** An offer in conflict in the corrections file: a shifted row of the same article may be the other one. */
+  onceInConflict?: boolean;
   metadata?: {
     supplierSource?: "F1" | "F2" | "F3" | null;
     autofilledSupplier?: boolean;
@@ -183,19 +185,20 @@ function priceUnitOf(cell: string, designation: string): PriceUnit {
 }
 
 /**
- * The cell a resolution keeps the file's own designation in, when it writes a catalogue article's name over the
- * designation column (applyAutomaticResolutions): the unit is read in the file's designation, never in the name of the
- * article it was resolved to.
+ * The cell a resolution keeps the file's own text of a column in, when it writes a catalogue article over it
+ * (applyAutomaticResolutions): the unit is read in the file's designation, never in the name of the article it was
+ * resolved to, and the corrections file never names another article than the file did.
  */
-export const PRICE_BOOK_SOURCE_DESIGNATION = "\u0000source_designation";
-/** The same for the reference column, so that the corrections file never names another article than the file did. */
-export const PRICE_BOOK_SOURCE_REFERENCE = "\u0000source_reference";
+export const priceBookSourceCell = (column: string) => `\u0000source:${column}`;
 
-function fileArticleOf(row: CsvImportRow, values: PriceBookMappedValues): FileArticle {
-  const read = (cell: string, value: string) => (cell in row ? coerceCellToString(row[cell]) : value);
+function fileArticleOf(row: CsvImportRow, values: PriceBookMappedValues, columns: { reference?: string; designation?: string }): FileArticle {
+  const read = (column: string | undefined, value: string) => {
+    const kept = column && priceBookSourceCell(column);
+    return kept && kept in row ? coerceCellToString(row[kept]) : value;
+  };
   return {
-    reference: read(PRICE_BOOK_SOURCE_REFERENCE, values.product_reference),
-    designation: read(PRICE_BOOK_SOURCE_DESIGNATION, values.product_designation),
+    reference: read(columns.reference, values.product_reference),
+    designation: read(columns.designation, values.product_designation),
   };
 }
 
@@ -468,6 +471,8 @@ function buildIssueRow(input: {
   values: PriceBookMappedValues;
   source: FileArticle;
   unit?: string | null;
+  /** The reason already says what to do. */
+  fixSaid?: boolean;
 }): PriceBookIssueRow {
   const uniqueIssues = input.issues.filter(
     (issue, index, list) => list.findIndex((entry) => entry.code === issue.code) === index
@@ -486,7 +491,7 @@ function buildIssueRow(input: {
     rawPrice: input.values.unit_price,
     rawUnit: input.unit ?? "",
     rawCurrency: input.values.currency,
-    suggestedFix: firstIssue ? suggestFixForIssue(firstIssue.code) : null,
+    suggestedFix: firstIssue && !input.fixSaid ? suggestFixForIssue(firstIssue.code) : null,
     issues: uniqueIssues,
   };
 }
@@ -665,7 +670,7 @@ function normalizeMMBdcRows(
       candidates.push({
         lineNumber,
         values,
-        source: fileArticleOf(row, values),
+        source: fileArticleOf(row, values, { reference: "ID" }),
         metadata: {
           supplierSource: offer.prefix,
           autofilledSupplier,
@@ -689,7 +694,7 @@ function normalizeMMBdcRows(
           message: "Ligne ignorée : aucun prix fournisseur renseigné.",
         }],
         values,
-        source: fileArticleOf(row, values),
+        source: fileArticleOf(row, values, { reference: "ID" }),
       });
 
       ignoredRows.push(ignored);
@@ -739,13 +744,13 @@ function normalizeGenericRows(
     }
 
     // The file's own designation, even once a resolution wrote an article's name over it.
-    const source = fileArticleOf(row, values);
+    const source = fileArticleOf(row, values, { reference: targetToSource.product_reference, designation: targetToSource.product_designation });
     const unitCell = readMappedCell(row, targetToSource, "unit");
     const errorCode = isCorrectionsFile ? coerceCellToString(row.error_code) : "";
     const unitRequired = !unitCell && (errorCode === "UNIT_REQUIRED" || (errorCode === "UNIT_CONFLICT" && !givesEveryUnit));
     let unsettled: PriceBookRowIssue | undefined;
     if (errorCode === "ROW_PAST_HEADINGS") {
-      unsettled = { code: errorCode, message: "Ligne décalée dans le fichier d’origine : corrigez-la dans ce fichier, ou vérifiez ici chaque valeur puis videz sa case error_code." };
+      unsettled = { code: errorCode, message: "Ligne décalée dans le fichier d’origine : corrigez-la dans ce fichier d’origine, ou vérifiez ses valeurs dans le fichier des corrections puis videz sa case error_code." };
     } else if (unitRequired) {
       unsettled = { code: "UNIT_REQUIRED", message: "Unité du prix manquante : cette offre était en conflit d’unités." };
     }
@@ -755,6 +760,7 @@ function normalizeGenericRows(
       values,
       source,
       unsettled,
+      onceInConflict: errorCode === "UNIT_CONFLICT",
       metadata: {
         supplierSource: null,
         autofilledSupplier: shouldAutofill,
@@ -929,6 +935,8 @@ export async function validatePriceBookRows(
     units: Set<string>;
     entries: Array<{ item: BulkCreateSupplierPricesInput[number]; candidate: NormalizedCandidate; values: PriceBookMappedValues; preview: PriceBookPreviewRow | null }>;
   }>();
+  /** The supplier and article of the rows refused as shifted. */
+  const shiftedArticles = new Set<string>();
   const lookupIndex = options.lookups
     ? buildPriceBookLookupIndex(options.lookups)
     : null;
@@ -1048,10 +1056,12 @@ export async function validatePriceBookRows(
         issues.push({ code: "PRICE_NON_POSITIVE", message: "Prix doit être strictement positif." });
       }
 
-      if (pastHeadings.has(candidate.lineNumber)) {
-        issues.splice(0, issues.length, { code: "ROW_PAST_HEADINGS", message: `${ROW_PAST_HEADINGS}.` });
-      } else if (candidate.unsettled?.code === "ROW_PAST_HEADINGS") {
-        issues.splice(0, issues.length, candidate.unsettled);
+      const isPastHeadings = pastHeadings.has(candidate.lineNumber);
+      const shifted = isPastHeadings ? { code: "ROW_PAST_HEADINGS" as const, message: `${ROW_PAST_HEADINGS}.` }
+        : candidate.unsettled?.code === "ROW_PAST_HEADINGS" ? candidate.unsettled : null;
+      if (shifted) {
+        issues.splice(0, issues.length, shifted);
+        shiftedArticles.add(`${resolvedSupplierId}|${resolvedProductId}`);
       }
 
       const rowCurrency = ensureCurrency(mappedValues.currency);
@@ -1111,9 +1121,12 @@ export async function validatePriceBookRows(
             values: {
               ...mappedValues,
               currency: rowCurrency,
+              // It may be the value of another column: whoever corrects the row writes the price.
+              ...(isPastHeadings && { unit_price: "" }),
             },
             source: candidate.source,
             unit: item.unit,
+            fixSaid: shifted !== null && !isPastHeadings,
           })
         : null;
 
@@ -1174,7 +1187,9 @@ export async function validatePriceBookRows(
   // The same offer at two units: none is sent until the office keeps one.
   const conflicting = new Set<BulkCreateSupplierPricesInput[number]>();
   for (const { units, entries } of offersByPrice.values()) {
-    if (units.size < 2) continue;
+    const maybeInConflict = entries.some(({ item, candidate }) =>
+      candidate.onceInConflict && shiftedArticles.has(`${item.supplier_id}|${item.product_id}`));
+    if (units.size < 2 && !maybeInConflict) continue;
     for (const { item, candidate, values, preview } of entries) {
       conflicting.add(item);
       const issueRow = buildIssueRow({

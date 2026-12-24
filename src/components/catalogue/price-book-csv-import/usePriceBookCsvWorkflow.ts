@@ -93,7 +93,7 @@ export function usePriceBookCsvWorkflow({
     if (!validation) return [];
     return buildUniqueValues(
       validation.rejectedRows
-        .filter((row) => row.errorCode === "SUPPLIER_UNKNOWN")
+        .filter((row) => row.issues.some((issue) => issue.code === "SUPPLIER_UNKNOWN"))
         .map((row) => row.rawSupplier)
     );
   }, [validation]);
