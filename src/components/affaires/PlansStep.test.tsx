@@ -18,15 +18,6 @@ vi.mock("@/lib/takeoff/client", () => ({
   fetchPlanSetsForProject: fetchPlanSetsForProjectMock,
 }));
 
-vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
-  launchPreparedTakeoffFromPlanSetAction: vi.fn(),
-  launchPreparedTakeoffFromSourceVersionPlanSetAction: vi.fn(),
-}));
-
-vi.mock("@/components/feedback/toast-provider", () => ({
-  useToast: () => ({ success: vi.fn(), error: vi.fn() }),
-}));
-
 vi.mock("@/components/takeoff/PlanFileUploadZone", () => ({
   PlanFileUploadZone: ({ setId, onUploadsComplete }: { setId: string; onUploadsComplete?: (summary: { uploadedCount: number; uploadedSizeBytes: number }) => void }) => (
     <div data-testid="plan-upload-zone">
@@ -34,14 +25,6 @@ vi.mock("@/components/takeoff/PlanFileUploadZone", () => ({
       <button type="button" onClick={() => onUploadsComplete?.({ uploadedCount: 1, uploadedSizeBytes: 2048 })}>Envoi terminé</button>
     </div>
   ),
-}));
-
-const { launchDialogMock } = vi.hoisted(() => ({ launchDialogMock: vi.fn() }));
-vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
-  LaunchMetreDialog: (props: { open: boolean }) => {
-    launchDialogMock(props);
-    return props.open ? <div role="dialog" aria-label="Préparer le métré" /> : null;
-  },
 }));
 
 vi.mock("@/components/navigation/NavigationFeedback", () => ({
@@ -149,45 +132,16 @@ describe("PlansStep", () => {
     expect(createPlanSetMock).not.toHaveBeenCalled();
   });
 
-  // After the plans of the import are sent: before the automatic start is active, the step launches on the draft the
-  // import just created and the plan set that received the files, as it always did; once active (or when the activation
-  // could not be read), it leads to the affaire's takeoff zone and launches nothing.
-  describe("after the plans are sent", () => {
-    const PLAN_FILE = { id: "plan-file-1", file_name: "Plan RDC.pdf", file_type: "application/pdf", page_count: 1, file_size_bytes: 2048 };
-    async function sendPlans(takeoffLaunchActive: boolean | null) {
-      fetchPlanSetsForProjectMock.mockResolvedValue([{ ...EXISTING_PLAN_SET, file_count: 0, total_size_bytes: 0,
-        metadata: { source: "import-flow", default_import_plan_set: true } }]);
-      fetchPlanFilesMock.mockResolvedValue([PLAN_FILE]);
-      render(<PlansStep projectId={PROJECT_ID} versionId={VERSION_ID} onSkip={vi.fn()} onContinue={vi.fn()}
-        takeoffLaunchActive={takeoffLaunchActive} />);
-      await userEvent.setup().click(await screen.findByRole("button", { name: "Envoi terminé" }));
-      await screen.findByText(/1 fichier envoyé/);
-    }
-
-    it("launches on the import's own draft and plan set before the automatic start is active", async () => {
-      await sendPlans(false);
-      await userEvent.setup().click(screen.getByRole("button", { name: "Préparer le métré" }));
-      expect(screen.getByRole("dialog", { name: "Préparer le métré" })).toBeInTheDocument();
-      const props = launchDialogMock.mock.lastCall?.[0] as Record<string, unknown>;
-      expect(props).toMatchObject({
-        open: true, projectId: PROJECT_ID,
-        currentVersion: { id: VERSION_ID, status: "draft", versionNumber: 0 },
-        availableVersions: [{ id: VERSION_ID, versionNumber: 0 }],
-        availablePlanSets: [{ id: EXISTING_PLAN_SET.id, name: "Plans import", fileCount: 1 }],
-        initialPlanSetId: EXISTING_PLAN_SET.id,
-        plansContext: expect.objectContaining({ defaultPlanSetId: EXISTING_PLAN_SET.id, defaultPlanSetFileCount: 1 }),
-      });
-      // A launch on that draft: never the mode of a request, never a copy of another version.
-      expect(props.launchMode).toBeUndefined();
-      expect(screen.queryByRole("link", { name: "Voir l’état du métré" })).not.toBeInTheDocument();
-    });
-
-    it.each([["once the automatic start is active", true], ["when the activation could not be read", null]] as const)(
-      "leads to the affaire's takeoff zone and launches nothing %s", async (_case, active) => {
-        await sendPlans(active);
-        expect(screen.getByRole("link", { name: "Voir l’état du métré" })).toHaveAttribute("href",
-          `/dashboard/affaires/${PROJECT_ID}?view=takeoff#metre`);
-        expect(screen.queryByRole("button", { name: "Préparer le métré" })).not.toBeInTheDocument();
-      });
+  it("leads to the affaire's takeoff zone once the plans are sent, and launches nothing", async () => {
+    fetchPlanSetsForProjectMock.mockResolvedValue([{ ...EXISTING_PLAN_SET, file_count: 0, total_size_bytes: 0,
+      metadata: { source: "import-flow", default_import_plan_set: true } }]);
+    fetchPlanFilesMock.mockResolvedValue([
+      { id: "plan-file-1", file_name: "Plan RDC.pdf", file_type: "application/pdf", page_count: 1, file_size_bytes: 2048 }]);
+    render(<PlansStep projectId={PROJECT_ID} versionId={VERSION_ID} onSkip={vi.fn()} onContinue={vi.fn()} />);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Envoi terminé" }));
+    await screen.findByText(/1 fichier envoyé/);
+    expect(screen.getByRole("link", { name: "Voir l’état du métré" })).toHaveAttribute("href",
+      `/dashboard/affaires/${PROJECT_ID}?view=takeoff#metre`);
+    expect(screen.queryByRole("button", { name: "Préparer le métré" })).not.toBeInTheDocument();
   });
 });

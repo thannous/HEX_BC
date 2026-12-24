@@ -1011,11 +1011,7 @@ describe("affaires hub server", () => {
           {
             limit: {
               data: [
-                {
-                  file_name: "lot-cvc-dpgf.pdf",
-                  file_type: "application/pdf",
-                  page_count: 2,
-                },
+                { created_at: "2026-03-05T09:00:00+00:00" },
               ],
               error: null,
             },
@@ -1029,11 +1025,7 @@ describe("affaires hub server", () => {
     const summary = await fetchAffaireHubPlansSummary(PROJECT_ID);
 
     expect(summary.defaultPlanSetId).toBe("set-current-default");
-    expect(summary.launchRecommendation).toMatchObject({
-      documentClass: "tabular_pdf",
-      recommendedLevel: "C",
-      compatibleLevels: ["C"],
-    });
+    expect(summary.defaultPlanSetFileCount).toBe(1);
   });
 
   it("returns null coverage when compare engine fails (degraded state)", async () => {

@@ -40,7 +40,7 @@ function isTriageable(source: TakeoffPreparationSource) {
  * selection afterwards is a correction. `availability` is read by the panel when
  * it opens (TI-720), null when it could not be checked.
  */
-export function TakeoffPageTriage({ projectId, draft, selectedIds, availability, onChange, save, adopt, disabled, onBusyChange, compact = false }: {
+export function TakeoffPageTriage({ projectId, draft, selectedIds, availability, onChange, save, adopt, disabled, onBusyChange }: {
   projectId: string;
   draft: TakeoffPreparation;
   /** A relaunch can leave plans active in the draft while skipping them for this request. */
@@ -51,8 +51,6 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
   adopt: (state: Proposal["state"]) => void;
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
-  /** One line when the triage cannot be proposed and none is shown (the page's advanced settings). */
-  compact?: boolean;
 }) {
   const [progress, setProgress] = useState<{ index: number; total: number; name: string } | null>(null);
   const billingId = useId();
@@ -113,7 +111,8 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
     }
   }
 
-  const compactReason = compact && blocked && !triaged.length && !error && !messages.length ? blocked : null;
+  // One line when the triage cannot be proposed and none is shown.
+  const compactReason = blocked && !triaged.length && !error && !messages.length ? blocked : null;
 
   const update = (documentId: string, change: (source: TakeoffPreparationSource) => TakeoffPreparationSource) =>
     onChange({ ...draft, sources: draft.sources.map((source) => source.document_id === documentId ? change(source) : source) });
@@ -159,25 +158,21 @@ export function TakeoffPageTriage({ projectId, draft, selectedIds, availability,
       <p className="takeoff-prep-note">Decisions propose le type, le niveau et la zone de chaque page.
         La reprise n’envoie que les pages sans réponse ou modifiées. Les pages incertaines restent sélectionnées.</p>
     </Disclosure>}
-    {!compact && triaged.map(source => <TriagedPages key={source.document_id} source={source} disabled={disabled || busy}
-      onUpdate={next => update(source.document_id, () => next)} />)}
   </section>;
 }
 
-/** The legacy dialog and the plan row both edit the actual draft selection. */
-export function TriagedPages({ source, disabled, inline, onUpdate }: {
+/** The proposed pages of one plan, in its row: they edit the actual draft selection. */
+export function TriagedPages({ source, disabled, onUpdate }: {
   source: TakeoffPreparationSource;
   disabled: boolean;
-  inline?: boolean;
   onUpdate: (next: TakeoffPreparationSource) => void;
 }) {
   const triage = source.page_triage;
   if (!triage) return null;
   const retained = takeoffSourceRetainedPages(source);
   const remaining = triage.pages.filter(canResumeTriagePage).map((page) => page.page);
-  return <div key={source.document_id} className="takeoff-triage-source min-w-0 grid-cols-1">
+  return <div className="takeoff-triage-source min-w-0 grid-cols-1">
     <div className="takeoff-triage-source-head">
-      {!inline && <OneLine as="p" className="flex-1 text-sm font-medium">{source.document_name}</OneLine>}
       <Badge variant={triage.accepted ? "success" : "warning"}>{triage.accepted ? "Tri accepté" : "Proposition à accepter"}</Badge>
     </div>
     <Disclosure defaultOpen={triage.pages.length <= 3} contentClassName="space-y-2 text-sm"

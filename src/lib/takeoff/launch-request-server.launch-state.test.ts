@@ -44,7 +44,6 @@ function member(data: unknown) {
 
 beforeEach(() => {
   service = createSupabaseFake({ rpc: {
-    takeoff_launch_is_active: () => ({ data: true, error: null }),
     takeoff_launch_request_action: () => ({ data: "take_on", error: null }),
   } });
   fakes.service = service.client;
@@ -54,16 +53,16 @@ beforeEach(() => {
 const read = (known?: Parameters<typeof readAffaireTakeoffLaunchState>[2]) => readAffaireTakeoffLaunchState(
   { supabase: fakes.member, tenantId: TENANT, userId: VIEWER, tenantRole: "engineer" } as never, PROJECT, known);
 
-// The zone reads the activation for itself and the marker reads the gesture of the request it shows, a moment before:
-// handed over, neither is asked of the database again, and the view is the same.
-it("takes the activation and the gesture handed over instead of reading them again, with the same view", async () => {
+// The marker reads the gesture of the request it shows, a moment before: handed over, it is not asked of the database
+// again, and the view is the same.
+it("takes the gesture handed over instead of reading it again, with the same view", async () => {
   const own = await read();
-  expect(service.rpcCalls.map(({ fn }) => fn).sort()).toEqual(["takeoff_launch_is_active", "takeoff_launch_request_action"]);
+  expect(service.rpcCalls.map(({ fn }) => fn)).toEqual(["takeoff_launch_request_action"]);
   service.rpcCalls.length = 0;
-  const handed = await read({ active: true, shown: { requestId: REQUEST, action: "take_on" } });
+  const handed = await read({ shown: { requestId: REQUEST, action: "take_on" } });
   expect(service.rpcCalls).toEqual([]);
   expect(handed).toEqual(own);
   // The marker showed another request: its gesture is not this one's.
-  await read({ active: true, shown: { requestId: "cccccccc-0000-4000-8000-000000000099", action: "none" } });
+  await read({ shown: { requestId: "cccccccc-0000-4000-8000-000000000099", action: "none" } });
   expect(service.rpcCalls.map(({ fn }) => fn)).toEqual(["takeoff_launch_request_action"]);
 });

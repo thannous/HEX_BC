@@ -13,7 +13,7 @@ import { prepareEstimate } from "../local/estimate-prerequisite";
 import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd, VECTOR_PLAN } from "../takeoff/vector-plan-fixture";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { confirmPreparationStep, expectLaunchWithoutVersion, fillTakeoffPreparation, NO_VERSION, RECAP_CONFIRMATION, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
+import { expectLaunchWithoutVersion, fillTakeoffPreparation, NO_VERSION, RECAP_CONFIRMATION, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, retainPlan, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 type PreparationRow = {
@@ -200,12 +200,12 @@ armyTest("PRE05 dossier defaults stay unsaved, retain no plan and require the re
   await expect(plansRow).toContainText("1 plan");
   expect(await stored()).toEqual(kept);
   await expect(launch).toBeDisabled();
-  await confirmPreparationStep(reopened, "Vérifier et lancer");
+  await validateTakeoffPreparation(reopened);
   await expect(launch).toBeEnabled();
   // Unticked, the recap holds the launch again.
   await reopened.getByLabel(RECAP_CONFIRMATION, { exact: true }).uncheck();
   await expect(launch).toBeDisabled();
-  await confirmPreparationStep(reopened, "Vérifier et lancer");
+  await validateTakeoffPreparation(reopened);
   await expect(launch).toBeEnabled();
   expect(await jobs.list()).toEqual([]);
   await recordEvidence(ui.army, "PRE05-dossier-defaults", { estimate, stored: before, screenshot: await ui.app.screenshot("PRE05-dossier-defaults") });
@@ -218,12 +218,17 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
   const held: string[] = [];
   const forwarded: Promise<void>[] = [];
   let holding = false;
+  let waitingForSave = false;
   let release: () => void = () => undefined;
   const released = new Promise<void>((resolve) => { release = resolve; });
   await ui.browser.route(serverActions, async (route) => {
     const action = Object.entries(route.request.headers).find(([name]) => name.toLowerCase() === "next-action")?.[1];
     // An autosave is the person's own write (its arguments carry the draft): it goes through.
     const save = route.request.postData?.includes('"draft":') ?? false;
+    if (waitingForSave && action && save && route.request.postData?.includes("Bouclage ECS")) {
+      waitingForSave = false;
+      holding = false;
+    }
     if (!holding || route.request.method !== "POST" || !action || save) return route.fallback();
     held.push(route.request.postData?.slice(0, 80) ?? "");
     // The campaign's own route (restrictCriticalBrowser) still decides once the request is released.
@@ -266,11 +271,13 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     await openScopeFilters(dialog);
     const exclusions = dialog.getByLabel("Exclusions", { exact: true });
     holding = true;
+    waitingForSave = true;
     await exclusions.fill("Bouclage ECS");
     await expect(exclusions).toHaveValue("Bouclage ECS");
     expect(held).toEqual([]);
-    holding = false;
     await saveTakeoffPreparation(ui);
+    expect(waitingForSave).toBe(false);
+    expect(held).toEqual([]);
     expect((await read()).draft.scope.exclusions).toEqual(["Bouclage ECS"]);
     await recordEvidence(ui.army, "PRE07-steps-send-no-request", { estimate, savedRevision: saved.revision, heldStepRequests: held.length, assistanceVisibleInPreparation: true,
       screenshot: await ui.app.screenshot("PRE07-scope-assistance"),

@@ -26,13 +26,11 @@ import {
   fetchAffaireHubPlansSummary,
   fetchAffaireHubPlansSummaryWithItemDecisions,
   fetchAffaireHubTimeline,
-  fetchProjectVersionList,
 } from "@/lib/affaires/server";
 import { readApprovalSummaryForPage } from "@/lib/estimates/approval-summary-page";
 import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 import { fetchCockpitCommandPreferences } from "@/lib/cockpit/preferences";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
-import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 import { readAffaireTakeoffZone } from "@/lib/takeoff/affaire-takeoff-zone-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { logRecipientReadFailure, readIssuedOfferContactEmail } from "@/lib/customers/repository";
@@ -72,10 +70,8 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   const hasOverviewQuery = search.view !== "documents" || devHubScenario !== null;
   if (!hasOverviewQuery) {
     // Document triage does not need approval projections, estimate calculations or the register.
-    const [workspace, access, takeoffEnabled, takeoffLaunchActive, consultations, version] = await Promise.all([
+    const [workspace, access, takeoffEnabled, consultations, version] = await Promise.all([
       fetchAffaireIntakeWorkspace(projectId), requireAffaireAccess(projectId, "read"), isTakeoffEnabled(tenantId).catch(() => false),
-      // The import's plans step launches on its own draft only before the automatic start is active (null: unknown).
-      isTakeoffLaunchActive().catch(() => null),
       // What the affaire's column says beside its sections: a failed read leaves it out, never the page.
       affaireConsultations(projectId).catch(() => null), fetchAffaireHubCurrentVersion(projectId).catch(() => null),
     ]).catch(notFoundOrRethrow);
@@ -83,8 +79,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       documentCount={workspace.documents.filter((document) => !document.isBeingDeleted).length}
       versionNumber={version?.version_number ?? null} estimating={consultations?.estimating ?? false} />
     <AffaireDocumentPage projectId={projectId} projectName={access.project.name} workspace={workspace}
-      canManage={Boolean(workspace.canManageDocuments && profile?.tenant_role !== "director")} takeoffEnabled={takeoffEnabled}
-      takeoffLaunchActive={takeoffLaunchActive} /></>;
+      canManage={Boolean(workspace.canManageDocuments && profile?.tenant_role !== "director")} takeoffEnabled={takeoffEnabled} /></>;
   }
 
   const query = parseAffaireHubPanelQuery(search);
@@ -119,19 +114,11 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   const timelinePromise = readsPanel("timeline") ? fetchAffaireHubTimeline(projectId, query.timelinePage) : null;
   const marginAnalysisPromise = readsMargin ? fetchAffaireHubMarginCardData(projectId) : null;
   const takeoffEnabledPromise = isTakeoffEnabled(tenantId);
-  const takeoffDataPromise = takeoffEnabledPromise.then(
-    (enabled) =>
-      enabled
-        ? Promise.allSettled([
-            // The overview's review step says the list's decisions: read here only when the page opens on the overview;
-            // another section leaves them to the overview's own reload, once it is shown.
-            initialSection === "overview"
-              ? fetchAffaireHubPlansSummaryWithItemDecisions(projectId) : fetchAffaireHubPlansSummary(projectId),
-            fetchProjectVersionList(projectId),
-          ])
-        : null,
-    () => null
-  );
+  // The overview's review step says the list's decisions: read here only when the page opens on the overview; another
+  // section leaves them to the overview's own reload, once it is shown. Null: not read, said on the page.
+  const plansSummaryPromise = takeoffEnabledPromise.then((enabled) => !enabled ? null
+    : initialSection === "overview" ? fetchAffaireHubPlansSummaryWithItemDecisions(projectId)
+      : fetchAffaireHubPlansSummary(projectId)).catch(() => null);
   // The takeoff's zone for this member (lot 2): read in parallel; its failure leaves the zone saying so, never the page.
   const takeoffZonePromise = devHubScenario ? Promise.resolve(null) : takeoffEnabledPromise.then((enabled) => enabled
     ? getAuthenticatedContext().then((context) => readAffaireTakeoffZone(context, projectId)) : null).catch(() => null);
@@ -227,7 +214,6 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
 
   let plansSummary: Awaited<ReturnType<typeof fetchAffaireHubPlansSummary>> | null =
     null;
-  let projectVersions: Awaited<ReturnType<typeof fetchProjectVersionList>> = [];
   const registerPage =
     registerPageResult.status === "fulfilled" ? registerPageResult.value : null;
   const registerScopeOptions =
@@ -288,19 +274,8 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   }
 
   if (takeoffEnabled) {
-    const takeoffData = await takeoffDataPromise;
-    const [plansSummaryResult, projectVersionsResult] = takeoffData ?? [];
-
-    if (plansSummaryResult?.status === "fulfilled") {
-      plansSummary = plansSummaryResult.value;
-    } else {
-      sectionErrors.plansSummary =
-        "Plans et métrés non chargés. Rechargez la page.";
-    }
-
-    if (projectVersionsResult?.status === "fulfilled") {
-      projectVersions = projectVersionsResult.value;
-    }
+    plansSummary = await plansSummaryPromise;
+    if (!plansSummary) sectionErrors.plansSummary = "Plans et métrés non chargés. Rechargez la page.";
   }
 
   let effectiveSummary = summary;
@@ -380,10 +355,6 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       canCreateEstimate={!isReadOnlyReview && canWriteEstimateWorkflows(viewerRole)}
       plansSummary={effectivePlansSummary}
       takeoffEnabled={takeoffEnabled}
-      projectVersions={projectVersions.map((version) => ({
-        id: version.id,
-        versionNumber: version.version_number,
-      }))}
       sectionErrors={sectionErrors}
       justCreated={justCreated}
       intakeWorkspace={effectiveIntakeWorkspace}

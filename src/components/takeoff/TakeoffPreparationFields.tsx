@@ -1,11 +1,8 @@
 "use client";
 
 import { useEffect, useId, useState, type ChangeEvent } from "react";
-import Link from "next/link";
 
-import { TakeoffCalibrationReferencePicker } from "@/components/takeoff/TakeoffCalibrationReferencePicker";
 import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPreparationSourcePreview";
-import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPreparationQuestionInput";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,15 +10,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatPageSelection, parsePageSelection } from "@/lib/takeoff/page-selection";
 import { reconcileTakeoffPageTriageStatuses } from "@/lib/takeoff/page-triage";
-import { findPlanRevisionConflicts, getDeclaredPlanReference, hasCyclicPlanRevisionDecisions, type PlanRevisionDecision } from "@/lib/takeoff/plan-revision-identity";
-import { DEFAULT_DOSSIER_SCOPE_INCLUSION, getDeducedPlanCandidates } from "@/lib/takeoff/preparation-from-dossier";
-import { orderTakeoffPreparationQuestions } from "@/lib/takeoff/preparation-assistance";
-import { changeTakeoffObjective, getTakeoffObjectives, getUnresolvedRevisionReading,
-  TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_OBJECTIVE_QUALIFICATIONS, TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES,
-  TAKEOFF_PREPARATION_OBJECTIVES, TAKEOFF_SPECIFIC_OBJECTIVES, type TakeoffObjective, type TakeoffPreparation } from "@/lib/takeoff/preparation";
-import { planReadingReservationReach, planReadingRole, type PlanReadingReservationReach } from "@/lib/takeoff/plan-reading-inputs";
+import { findPlanRevisionConflicts, hasCyclicPlanRevisionDecisions, type PlanRevisionDecision } from "@/lib/takeoff/plan-revision-identity";
+import { getDeducedPlanCandidates } from "@/lib/takeoff/preparation-from-dossier";
+import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
+import { planReadingRole, type PlanReadingReservationReach } from "@/lib/takeoff/plan-reading-inputs";
 import { hasUnsupportedReferenceFormat } from "@/lib/takeoff/preparation-reference-format";
-import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
 
 /**
  * What a piece is for in the takeoff (TI-775), from the reading rule (M653-02): a piece a reading measures is used to
@@ -41,8 +34,6 @@ export function sourceRole(source: TakeoffPreparation["sources"][number]) {
   return role === null && kind === "dpgf" ? "Utilisée après la mesure pour comparer, une fois importée. Non transmise au lecteur de plans." : null;
 }
 
-export const DESTINATION_MISMATCH = "La destination ne correspond pas à la version de devis choisie.";
-
 /** Under a reservation the reader of plans is not told (`planReadingReservationReach`), why. */
 export const RESERVATION_NOT_TOLD: Record<Exclude<PlanReadingReservationReach, "told">, string> = {
   piece_not_read: "Non transmise, réponse comprise : sa pièce (DPGF ou annexe) n’est pas lue.",
@@ -54,23 +45,6 @@ export type PreparationSourceOption = TakeoffPreparation["sources"][number] & {
   plan_set_id?: string | null;
   file_path?: string | null;
   page_count?: number | null;
-};
-
-type Props = {
-  draft: TakeoffPreparation;
-  onChange: (draft: TakeoffPreparation) => void;
-  step: number;
-  projectId: string;
-  availableSources: PreparationSourceOption[];
-  effectiveSources?: PreparationSourceOption[];
-  orderedQuestionIds?: string[];
-  showOptions?: boolean;
-  estimateVersionId?: string | null;
-  /** No version before the send: only « Analyse et revue uniquement » can be chosen. */
-  analysisOnly?: boolean;
-  /** Page entries refused by their field, by piece: held by the panel, which holds the launch while one is left. */
-  pageEntries: Readonly<Record<string, PreparationPageEntry>>;
-  onPageEntry: (documentId: string, entry: PreparationPageEntry | null) => void;
 };
 
 export function ListField({ label, values, onChange, multiline = false, placeholder = "Séparez les valeurs par une virgule" }: {
@@ -132,14 +106,7 @@ export function PagesField({ name, pages, pageCount = null, entry, onChange, onE
   </label>;
 }
 
-export function PreparationConfirmation({ label, accessibleLabel, checked, onChange }: { label: string; accessibleLabel?: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return <label className="flex items-start gap-2 rounded-control border border-border bg-surface-subtle p-4 text-sm">
-    <input type="checkbox" aria-label={accessibleLabel} className="mt-1 size-4" checked={checked} onChange={(event) => onChange(event.target.checked)} />
-    <span>{label}</span>
-  </label>;
-}
-
-export function OptionalNumber({ label, value, onChange, min = 0 }: { label: string; value: number | null; min?: number; onChange: (value: number | null) => void }) {
+function OptionalNumber({ label, value, onChange, min = 0 }: { label: string; value: number | null; min?: number; onChange: (value: number | null) => void }) {
   const id = useId();
   return <label htmlFor={id} className="block space-y-1 text-sm font-medium"><span>{label}</span>
     <Input id={id} type="number" step="any" min={min} value={value ?? ""} onChange={(event) => onChange(event.target.value === "" ? null : Number(event.target.value))} placeholder="Inconnu" />
@@ -285,220 +252,6 @@ export function PurchaseConventionsFields({ draft, onChange, focusId }: { draft:
   </fieldset>;
 }
 
-/** Each open question of the preparation with its answer, owner and decision. */
-export function PreparationUnknownFields({ draft, onChange, projectId, availableSources, orderedQuestionIds, effectiveSources = draft.sources }: {
-  draft: TakeoffPreparation; onChange: (draft: TakeoffPreparation) => void; projectId: string;
-  availableSources: PreparationSourceOption[]; orderedQuestionIds: string[];
-  /** The sources the launch sends: a piece kept out of them tells the reader nothing. */
-  effectiveSources?: TakeoffPreparation["sources"];
-}) {
-  const update = (id: string, patch: Partial<TakeoffPreparation["unknowns"][number]>) =>
-    onChange({ ...draft, unknowns: draft.unknowns.map((item) => item.id === id ? { ...item, ...patch } : item) });
-  return <>{orderTakeoffPreparationQuestions(draft.unknowns, orderedQuestionIds).map((unknown) => <fieldset key={unknown.id} className="space-y-2 rounded-control border border-border p-4"><legend className="px-1 text-sm font-medium">{unknown.question}</legend>
-    <p className="text-xs text-muted-foreground">{unknown.impact === "blocking" ? "Réponse requise pour l'objectif choisi." : "Une réserve motivée et attribuée peut être conservée."}{unknown.source_document_id ? ` Source : ${draft.sources.find((source) => source.document_id === unknown.source_document_id)?.document_name ?? unknown.source_document_id}${unknown.page ? `, page ${unknown.page}` : ""}.` : ""}</p>
-    {(() => {
-      const reach = planReadingReservationReach(effectiveSources, unknown);
-      return reach === "told" ? null : <p className="text-xs text-warning">{RESERVATION_NOT_TOLD[reach]}</p>;
-    })()}
-    <label className="block space-y-1 text-sm"><span>Réponse à {unknown.question}</span><Textarea value={unknown.answer ?? ""} onChange={(event) => update(unknown.id, { answer: event.target.value || null, status: "open" })} /></label>
-    <label className="block space-y-1 text-sm"><span>Responsable de {unknown.question}</span><Input value={unknown.responsible ?? ""} onChange={(event) => update(unknown.id, { responsible: event.target.value || null, status: "open" })} /></label>
-    <label className="block space-y-1 text-sm"><span>Décision pour {unknown.question}</span><NativeSelect value={unknown.status} onChange={(event) => update(unknown.id, { status: event.target.value as typeof unknown.status })}><option value="open">À préciser</option><option value="answered">Réponse confirmée</option>{unknown.impact === "reservation" && <option value="accepted">Réserve acceptée</option>}<option value="excluded">Exclu explicitement du périmètre</option></NativeSelect></label>
-    {unknown.source_document_id && availableSources.some((source) => source.document_id === unknown.source_document_id) && <TakeoffPreparationSourcePreview projectId={projectId} documentId={unknown.source_document_id} name={draft.sources.find((source) => source.document_id === unknown.source_document_id)?.document_name ?? "la pièce concernée"} page={unknown.page} />}
-  </fieldset>)}</>;
-}
-
-/** The four steps of the preparation dialog (the affaire's page lays the preparation out in TakeoffPreparationPage). */
-export function TakeoffPreparationFields({ draft, onChange, step, projectId, availableSources, effectiveSources = draft.sources, orderedQuestionIds = [], showOptions = true, estimateVersionId = null, analysisOnly = false, pageEntries, onPageEntry }: Props) {
-  const id = useId();
-  const [pointingCalibration, setPointingCalibration] = useState(false);
-  const changeSource = (documentId: string, patch: Partial<TakeoffPreparation["sources"][number]>) => onChange(changePreparationSource(draft, documentId, patch));
-  const objectives = getTakeoffObjectives(draft.objective);
-  const chooseObjective = (objective: TakeoffObjective) => onChange(changeTakeoffObjective(draft, objective));
-  const changeScope = (key: "buildings" | "lots" | "networks" | "levels" | "zones" | "inclusions" | "exclusions", values: string[]) => {
-    onChange({ ...draft, scope: { ...draft.scope, [key]: values, confirmed: false } });
-  };
-  const changeConventions = (patch: Partial<TakeoffPreparation["conventions"]>) => {
-    onChange({ ...draft, conventions: { ...draft.conventions, ...patch, confirmed: false } });
-  };
-
-  const calibration = draft.conventions.calibration;
-  const pinnedSource = draft.sources.find(source => source.active && source.kind === "plan" && source.document_id === calibration?.document_id);
-  const calibrationPage = calibration?.page;
-  const canPointCalibration = pinnedSource && !pinnedSource.document_id.startsWith("upload:") &&
-    typeof calibrationPage === "number" && Number.isInteger(calibrationPage) && calibrationPage > 0;
-
-  const availableIds = new Set(availableSources.map((source) => source.document_id));
-  const retainedSources = effectiveSources.filter((source) => source.active);
-  if (step === 0) {
-    const unresolved = getUnresolvedPlanRevisionIds(draft);
-    return <div className="space-y-4">
-      <PlanRevisionChoices draft={draft} onChange={onChange} projectId={projectId} />
-      {draft.sources.map((source) => <div key={source.document_id} className="space-y-4 rounded-control border border-border p-4">
-        <label className="flex items-start gap-2 text-sm font-medium">
-          <input type="checkbox" className="mt-1 size-4" checked={source.active} disabled={unresolved.has(source.document_id)} onChange={(event) => changeSource(source.document_id, { active: event.target.checked })} aria-label={`Utiliser ${source.document_name}`} />
-          <span className="min-w-0 break-words">{source.document_name}{source.revision && <span className="ml-2 text-xs font-normal text-muted-foreground">Indice {source.revision}</span>}</span>
-        </label>
-        {source.active && sourceRole(source) && <p className="pl-6 text-xs text-muted-foreground">{sourceRole(source)}</p>}
-        {draft.provenance && getUnresolvedRevisionReading(source) && <RevisionReadingChoice source={source} onChange={(patch) => changeSource(source.document_id, patch)} />}
-        {source.active && <PagesField name={source.document_name} pages={source.pages_before_deduplication ?? source.pages} pageCount={source.page_count ?? null}
-          entry={pageEntries[source.document_id] ?? null} onEntry={(entry) => onPageEntry(source.document_id, entry)} onChange={(pages) => changeSource(source.document_id, { pages })} />}
-        {source.active && source.kind === "plan" && <label className="block space-y-1 text-sm"><span>Référence du plan (facultative)</span>
-          <Input aria-label={`Référence du plan de ${source.document_name}`} value={getDeclaredPlanReference(source) ?? ""}
-            placeholder="Référence commune à plusieurs indices" onChange={(event) => {
-              const reference = event.target.value.trim() || null;
-              changeSource(source.document_id, { declared_logical_document_id: reference, logical_document_id: reference, inferred_logical_reference: false });
-            }} />
-        </label>}
-        {isPreparationSourceOutOfDossier(draft, source, availableIds)
-          ? <SourceOutOfDossier source={source} onRemove={() => onChange(removePreparationSource(draft, source.document_id))} />
-          : <TakeoffPreparationSourcePreview projectId={projectId} documentId={source.document_id} name={source.document_name} page={source.pages[0]} kind={source.kind} />}
-      </div>)}
-      {draft.sources.length === 0 && <p className="text-sm text-muted-foreground">Aucune pièce disponible.</p>}
-      {retainedSources.length > 0 && <PreparationConfirmation label="Je confirme les documents et les pages à analyser"
-        checked={retainedSources.every((source) => source.confirmed)} onChange={(confirmed) => {
-          const ids = new Set(retainedSources.map((source) => source.document_id));
-          onChange({ ...draft, sources: draft.sources.map((source) => ids.has(source.document_id) ? { ...source, confirmed } : source) });
-        }} />}
-      <Link href={`/dashboard/affaires/${projectId}/plans`} className="text-sm text-primary underline">Consulter les plans du dossier</Link>
-    </div>;
-  }
-
-  const { scope } = draft;
-  const measureAll = draft.objective === "measure_all";
-  const defaultScope = scope.inclusions.length === 1 && scope.inclusions[0] === DEFAULT_DOSSIER_SCOPE_INCLUSION;
-
-  if (step === 1) return <div className="space-y-4">
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">Objectifs du métré</legend>
-      <div className="flex flex-wrap gap-2">
-        {(["measure_all", "estimate"] as const).map((value) => <div key={value}>
-          <Button type="button" variant="outline"
-            size="sm"
-            aria-pressed={draft.objective === value} aria-describedby={`${id}-objective-${value}-help`}
-            className="h-auto min-h-8 whitespace-normal text-left"
-            onClick={() => {
-              if (draft.objective !== value) chooseObjective(value);
-            }}>
-            {TAKEOFF_PREPARATION_OBJECTIVES[value]}
-          </Button>
-          <span id={`${id}-objective-${value}-help`} className="sr-only">{TAKEOFF_OBJECTIVE_DETAILS[value]}</span>
-        </div>)}
-      </div>
-      <div className="grid gap-x-4 sm:grid-cols-2">
-        {TAKEOFF_SPECIFIC_OBJECTIVES.map((value) => {
-          const checked = objectives.includes(value);
-          const choiceId = `${id}-objective-${value}`;
-          const qualification = TAKEOFF_OBJECTIVE_QUALIFICATIONS[value];
-          return <label key={value} htmlFor={choiceId} className="flex cursor-pointer items-start gap-2 py-2 text-sm has-checked:font-medium">
-            <input id={choiceId} type="checkbox" className="mt-1 size-4 shrink-0" checked={checked}
-              aria-labelledby={`${choiceId}-label`} aria-describedby={`${choiceId}-help`}
-              onChange={(event) => {
-                const next = TAKEOFF_SPECIFIC_OBJECTIVES.filter((candidate) =>
-                  candidate === value ? event.target.checked : objectives.includes(candidate));
-                chooseObjective(next.length > 1 ? next : next[0] ?? null);
-              }} />
-            <span className="min-w-0 flex-1 space-y-1">
-              <span id={`${choiceId}-label`} className="block font-medium">{TAKEOFF_PREPARATION_OBJECTIVES[value]}</span>
-              <span id={`${choiceId}-help`} className="sr-only">
-                <span className="block">{TAKEOFF_OBJECTIVE_DETAILS[value]}</span>
-                {qualification && <span className="block font-medium">{qualification}</span>}
-              </span>
-              {checked && qualification && <span className="block text-xs font-normal text-muted-foreground" aria-hidden="true">{qualification}</span>}
-            </span>
-          </label>;
-        })}
-      </div>
-      {scope.instruction && <p className="wrap-anywhere text-sm"><strong>Consigne prioritaire du brief</strong> · {scope.instruction.text}</p>}
-    </fieldset>
-    <div className="grid gap-4 sm:grid-cols-2">
-      <ListField label="Réseaux" values={scope.networks} onChange={(values) => changeScope("networks", values)} placeholder="Ex. Eau froide, Eau chaude sanitaire" />
-      <ListField label="Éléments à relever" values={defaultScope ? [] : scope.inclusions} onChange={(values) => changeScope("inclusions", values)} placeholder="Ex. Vannes d’arrêt, Conduites Ø 20" multiline />
-    </div>
-    <details className="text-sm">
-      <summary className="min-h-8 cursor-pointer py-1 font-medium text-primary">
-        <span>Préciser le périmètre</span>
-        {[scope.levels, scope.zones, scope.exclusions, scope.lots, scope.buildings ?? []].some((values) => values.length > 0) &&
-          <span className="font-normal text-muted-foreground"> · filtres renseignés</span>}
-      </summary>
-      <ScopeFilterFields scope={scope} onChange={changeScope} />
-    </details>
-    <div className="grid gap-2 sm:grid-cols-2">
-      <PreparationConfirmation label={objectives.length > 1 ? "Je confirme ces objectifs" : "Je confirme cet objectif"} checked={draft.objective_confirmed} onChange={(checked) => onChange({ ...draft, objective_confirmed: checked })} />
-      <PreparationConfirmation label="Je confirme ce périmètre" checked={scope.confirmed} onChange={(checked) => onChange({ ...draft, scope: { ...scope, confirmed: checked } })} />
-    </div>
-  </div>;
-
-  if (step === 2) return <div className="space-y-4">
-    {draft.conventions.unit_mode === "per_item" && <p className="text-sm text-muted-foreground">L’unité est déterminée par ouvrage à partir des preuves du dossier.</p>}
-    {draft.objective !== "measure_all" && <div className="grid gap-4 sm:grid-cols-2">
-      {draft.conventions.unit_mode !== "per_item" && <label htmlFor={`${id}-unit`} className="space-y-1 text-sm font-medium"><span>Unité de restitution</span><Input id={`${id}-unit`} value={draft.conventions.unit ?? ""} onChange={(event) => changeConventions({ unit: event.target.value || null })} placeholder="u, m, m²…" /></label>}
-      <label htmlFor={`${id}-basis`} className="space-y-1 text-sm font-medium"><span>Base de mesure</span><NativeSelect id={`${id}-basis`} value={draft.conventions.measurement_basis} onChange={(event) => changeConventions({ measurement_basis: event.target.value as TakeoffPreparation["conventions"]["measurement_basis"], calibration: null })}>
-        <option value="unknown">Inconnue</option><option value="documented">Quantités ou comptage documentaire</option><option value="dimensioned">Cotes explicites sur le plan</option><option value="calibrated">Échelle par calibration</option>
-      </NativeSelect></label>
-    </div>}
-    {draft.conventions.measurement_basis === "calibrated" && <fieldset className="space-y-4 rounded-control border border-border p-4"><legend className="px-1 text-sm font-medium">Calibration du plan</legend>
-      <ManualCalibrationFields draft={draft} onChange={onChange} onSourceChange={() => setPointingCalibration(false)} />
-      {calibration?.reference_line && <p role="status" className="text-xs">Première cote pointée sur cette révision. Portée de {Number(calibration.measured_span).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} points PDF.</p>}
-      {canPointCalibration && !pointingCalibration && <Button type="button" size="sm" variant="outline" onClick={() => setPointingCalibration(true)}>
-        {calibration?.reference_line ? "Modifier le pointage de la première cote" : "Pointer la première cote"}
-      </Button>}
-      {canPointCalibration && pointingCalibration && <TakeoffCalibrationReferencePicker key={`${pinnedSource.document_id}:${calibrationPage}:${pinnedSource.content_hash}`}
-        projectId={projectId} documentId={pinnedSource.document_id} page={calibrationPage}
-        onUse={reference_line => {
-          const base = { document_id: null, page: null, reference_length: null, reference_unit: null, measured_span: null, measured_span_unit: null, ...calibration };
-          onChange({ ...draft, conventions: { ...draft.conventions, confirmed: false,
-            calibration: { ...base, reference_line, measured_span: dimensionSpan(reference_line.points), measured_span_unit: "pdf_points" } } });
-          setPointingCalibration(false);
-        }} onClose={() => setPointingCalibration(false)} />}
-      <p className="text-xs text-muted-foreground">Vaut pour cette page et cette révision.</p>
-    </fieldset>}
-    {objectives.includes("prepare_purchase") && <PurchaseConventionsFields draft={draft} onChange={onChange} />}
-    <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />
-    <PreparationUnknownFields draft={draft} onChange={onChange} projectId={projectId} availableSources={availableSources} orderedQuestionIds={orderedQuestionIds} effectiveSources={effectiveSources} />
-    <PreparationConfirmation label="Je confirme l’unité, la base de mesure et les réponses ci-dessus" checked={draft.conventions.confirmed} onChange={(checked) => onChange({ ...draft, conventions: { ...draft.conventions, confirmed: checked } })} />
-  </div>;
-
-  const summarizedObjectives = measureAll ? TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES : objectives;
-  const scopeDetails = [...(scope.instruction ? [scope.instruction.text] : []), ...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones];
-  const scopeSummary = defaultScope
-    ? scopeDetails.join(" · ") || "Tous les ouvrages des plans retenus"
-    : [...scopeDetails, ...scope.inclusions].join(" · ") || "À préciser";
-
-  return <div className="space-y-4">
-    {showOptions && <DestinationField draft={draft} onChange={onChange} estimateVersionId={estimateVersionId} analysisOnly={analysisOnly} />}
-    {analysisOnly && draft.destination.kind === "estimate_review" && <AnalysisOnlyDestinationNotice draft={draft} onChange={onChange} />}
-    {draft.provenance && <p className="text-sm text-muted-foreground">Préparation déduite du dossier.</p>}
-    <dl className="grid gap-4 rounded-control border border-border bg-surface-subtle p-4 text-sm sm:grid-cols-2">
-      <div>
-        <dt className="text-muted-foreground">Résultat attendu</dt>
-        <dd className="mt-1">
-          {measureAll && <p className="font-medium">{TAKEOFF_PREPARATION_OBJECTIVES.measure_all}</p>}
-          {summarizedObjectives.length ? (
-            <ul aria-label="Objectifs retenus" className={`space-y-1 ${measureAll ? "mt-1" : ""}`}>
-              {summarizedObjectives.map((value) => (
-                <li key={value}>
-                  <span className="font-medium">{TAKEOFF_PREPARATION_OBJECTIVES[value]}</span>
-                  {TAKEOFF_OBJECTIVE_QUALIFICATIONS[value] && (
-                    <span className="block text-xs text-muted-foreground">{TAKEOFF_OBJECTIVE_QUALIFICATIONS[value]}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : <p className="font-medium">À préciser</p>}
-        </dd>
-      </div>
-      <div><dt className="text-muted-foreground">Sources actives</dt><dd className="mt-1">{effectiveSources.filter((source) => source.active).map((source) => `${source.document_name} · ${source.revision ?? "indice inconnu"}${source.pages.length ? ` · pages ${formatPageSelection(source.pages)}` : " · toutes les pages"}${sourceRole(source) ? ` · ${sourceRole(source)}` : ""}`).join(" ; ") || "Aucune"}</dd></div>
-      <div><dt className="text-muted-foreground">Périmètre</dt><dd className="mt-1">{scopeSummary}</dd></div>
-      <div><dt className="text-muted-foreground">Exclusions</dt><dd className="mt-1">{draft.scope.exclusions.join(" · ") || "Aucune exclusion déclarée"}</dd></div>
-      <div><dt className="text-muted-foreground">Conventions</dt><dd className="mt-1">{({ unknown: "Base inconnue", documented: "Comptage ou quantités documentaires", dimensioned: "Cotes explicites", calibrated: "Échelle par calibration", documentary_evidence: "Cotes et preuves du dossier" })[draft.conventions.measurement_basis]} · {draft.conventions.unit_mode === "per_item" ? "Unité par ouvrage" : draft.conventions.unit ?? "unité inconnue"}</dd></div>
-      {draft.profile && <div><dt className="text-muted-foreground">Profil</dt><dd className="mt-1">{draft.profile.name} · version {draft.profile.version}</dd></div>}
-    </dl>
-    {showOptions && <><ReviewerField draft={draft} onChange={onChange} />
-    <PreparationConfirmation label={draft.destination.kind === "estimate_review" ? "Je confirme : résultats proposés au devis après ma revue" : "Je confirme : résultats en analyse, relus avant tout envoi au devis"} checked={draft.destination.confirmed} onChange={(checked) => onChange({ ...draft, destination: { ...draft.destination, confirmed: checked } })} /></>}
-    <p className="text-sm text-muted-foreground">Quantités à vérifier avant l’envoi au devis. Une estimation reste une hypothèse, même confirmée.</p>
-  </div>;
-}
-
 type ScopeKey = "buildings" | "lots" | "networks" | "levels" | "zones" | "inclusions" | "exclusions";
 
 /** Levels, zones, lots, buildings and exclusions: the filters that restrict the scope. */
@@ -511,18 +264,6 @@ export function ScopeFilterFields({ scope, onChange }: { scope: TakeoffPreparati
     <ListField label="Exclusions" values={scope.exclusions} onChange={(values) => onChange("exclusions", values)} placeholder="Ex. Bouclage ECS" multiline />
     <p className="text-xs text-muted-foreground sm:col-span-2">Vide : inconnu. « Tous » : tout le périmètre du champ.</p>
   </div>;
-}
-
-export function DestinationField({ draft, onChange, estimateVersionId, analysisOnly }: {
-  draft: TakeoffPreparation; onChange: (draft: TakeoffPreparation) => void; estimateVersionId: string | null; analysisOnly: boolean;
-}) {
-  const id = useId();
-  return <label htmlFor={`${id}-destination`} className="block space-y-1 text-sm font-medium"><span>Destination des résultats</span><NativeSelect id={`${id}-destination`} value={draft.destination.kind} onChange={(event) => onChange({ ...draft, destination: { ...draft.destination, kind: event.target.value as TakeoffPreparation["destination"]["kind"], estimate_version_id: event.target.value === "estimate_review" ? estimateVersionId : null, confirmed: false } })}><option value="analysis_only">Analyse et revue uniquement</option>{(!analysisOnly || draft.destination.kind === "estimate_review") && <option value="estimate_review" disabled={analysisOnly}>Propositions pour le devis après revue</option>}</NativeSelect></label>;
-}
-
-export function ReviewerField({ draft, onChange }: { draft: TakeoffPreparation; onChange: (draft: TakeoffPreparation) => void }) {
-  const id = useId();
-  return <label htmlFor={`${id}-reviewer`} className="block space-y-1 text-sm font-medium"><span>Responsable de la revue</span><Input id={`${id}-reviewer`} value={draft.destination.reviewer ?? ""} onChange={(event) => onChange({ ...draft, destination: { ...draft.destination, reviewer: event.target.value || null, confirmed: false } })} /></label>;
 }
 
 /** A preparation made for an estimate version, opened where the analysis has no version until its send. */

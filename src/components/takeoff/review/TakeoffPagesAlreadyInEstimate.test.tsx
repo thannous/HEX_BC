@@ -3,15 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/takeoff/page-contributions-client", () => ({
   fetchTakeoffJobPageContributions: vi.fn(),
-  fetchLaunchPageContributions: vi.fn(),
 }));
 
 import {
-  TakeoffLaunchPagesNotice,
   TakeoffPagesAlreadyInEstimateBanner,
   useTakeoffJobPageContributions,
 } from "@/components/takeoff/review/TakeoffPagesAlreadyInEstimate";
-import { fetchLaunchPageContributions, fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
+import { fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
 import type { TakeoffPageContributionsResponse } from "@/lib/takeoff/page-contributions-contracts";
 
 // TI-682 lot D, PR 1: the estimator sees, before the last click, that a page of this takeoff is already in the
@@ -19,7 +17,6 @@ import type { TakeoffPageContributionsResponse } from "@/lib/takeoff/page-contri
 // - nothing is shown at all (today: two takeoffs of one page are never compared);
 // - the page is shown without the earlier takeoff, or without how many lines it brought;
 // - a page whose lines the estimator has all excluded is still reported (a false alarm teaches to ignore it);
-// - the launch reads every source, not the active plans the takeoff will read;
 // - once this takeoff is applied on screen, the banner keeps the read taken before, which holds none of its lines,
 //   and hides the page just added a second time;
 // - a Z1/Z2 duplicate with a line of the earlier takeoff on another of its pages is called « the same page read
@@ -32,7 +29,6 @@ import type { TakeoffPageContributionsResponse } from "@/lib/takeoff/page-contri
 const VERSION_ID = "22222222-2222-4222-8222-222222222222";
 const EARLIER_JOB = "11111111-1111-4111-8111-111111111111";
 const EARLIER_VERSION = "44444444-4444-4444-8444-444444444444";
-const PLAN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const line = (n: number) => `33333333-3333-4333-8333-${String(n).padStart(12, "0")}`;
 
 const READ: TakeoffPageContributionsResponse = {
@@ -47,7 +43,6 @@ const duplicateOf = (jobId: string, partnerId = line(50)) => ({ rule: "zone_over
 const href = (job: { id: string; estimate_version_id: string }) => `/review/${job.id}?versionId=${job.estimate_version_id}`;
 
 beforeEach(() => {
-  vi.mocked(fetchLaunchPageContributions).mockReset();
   vi.mocked(fetchTakeoffJobPageContributions).mockReset();
 });
 afterEach(() => cleanup());
@@ -195,26 +190,5 @@ describe("the review banner", () => {
     render(<TakeoffPagesAlreadyInEstimateBanner read={{ data: READ, error: null }} applied={false} jobHref={href}
       items={[item(1, false, [duplicateOf("55555555-5555-4555-8555-555555555555"), { rule: "zone_overlap", status: "fail" }]), item(2)]} />);
     expect(screen.getByRole("region", { name: "Pages déjà au devis" })).not.toHaveTextContent("ne retirez pas la ligne");
-  });
-});
-
-describe("the launch notice", () => {
-  it("asks about the active plans to read, then names their pages already in the estimate", async () => {
-    vi.mocked(fetchLaunchPageContributions).mockResolvedValue({ ...READ, pages: [{ ...READ.pages[0], item_ids: [] }], unidentified_item_ids: [] });
-    render(<TakeoffLaunchPagesNotice versionId={VERSION_ID} sources={[
-      { document_id: PLAN, document_name: "plan-fictif-R+1.pdf", kind: "plan", active: true, content_hash: null, logical_document_id: "PLB-R1", pages: [1] },
-      { document_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", document_name: "CCTP.pdf", kind: "cctp", active: true, content_hash: null, logical_document_id: null, pages: [] },
-    ]} />);
-    const notice = await screen.findByRole("region", { name: "Pages déjà au devis" });
-    expect(notice).toHaveTextContent("plan-fictif-R+1.pdf, page 1 : déjà au devis par le métré du 10/11/2026");
-    expect(notice).toHaveTextContent("Vous pouvez lancer ce métré. Sans votre choix à l’envoi, une page n’entre qu’une fois au devis.");
-    expect(fetchLaunchPageContributions).toHaveBeenCalledWith({ estimate_version_id: VERSION_ID, documents: [
-      { plan_file_id: PLAN, content_hash: null, logical_document_id: "PLB-R1", file_name: "plan-fictif-R+1.pdf", pages: [1] }] }, expect.anything());
-  });
-
-  it("asks nothing without a target version or a plan to read", async () => {
-    render(<TakeoffLaunchPagesNotice versionId={null} sources={[{ document_id: PLAN, document_name: "plan.pdf", kind: "plan", active: true, pages: [] }]} />);
-    render(<TakeoffLaunchPagesNotice versionId={VERSION_ID} sources={[]} />);
-    await waitFor(() => expect(fetchLaunchPageContributions).not.toHaveBeenCalled());
   });
 });

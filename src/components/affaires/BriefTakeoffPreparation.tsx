@@ -131,9 +131,6 @@ export function BriefTakeoffPreparation({
       key={dossierPlanSetId}
       projectId={projectId}
       planSetId={dossierPlanSetId}
-      estimateVersionId={null}
-      analysisOnly
-      asPage
       itemListOrder
       disabled={pageNavigating || confirming}
       launchDisabled={!canConfirm || !eligiblePlans || Boolean(choicesError)}

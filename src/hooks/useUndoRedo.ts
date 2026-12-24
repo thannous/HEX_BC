@@ -8,6 +8,8 @@ export type UndoRedoCommand = {
   /** "obsolete": nothing was undone and nothing ever will be; the command leaves the history, the older ones stay. */
   undo: () => Promise<void | boolean | "obsolete">;
   redo: () => Promise<void | boolean>;
+  /** Where the command stands among the others, whatever the order they arrive in. Last without one. */
+  place?: number;
 };
 
 export type UndoRedoState<TCommand extends UndoRedoCommand = UndoRedoCommand> = {
@@ -30,7 +32,8 @@ export type UseUndoRedoResult<TCommand extends UndoRedoCommand = UndoRedoCommand
   push: (command: TCommand) => void;
   undo: () => Promise<boolean>;
   redo: () => Promise<boolean>;
-  clear: () => void;
+  /** Forgets every command, or only those up to a place. */
+  clear: (upToPlace?: number) => void;
   canUndo: boolean;
   canRedo: boolean;
   isExecuting: boolean;
@@ -40,7 +43,7 @@ export type UndoRedoStore<TCommand extends UndoRedoCommand = UndoRedoCommand> = 
   push: (command: TCommand) => void;
   undo: () => Promise<boolean>;
   redo: () => Promise<boolean>;
-  clear: () => void;
+  clear: (upToPlace?: number) => void;
   getState: () => UndoRedoState<TCommand>;
   getSnapshot: () => UndoRedoSnapshot;
   subscribe: (listener: () => void) => () => void;
@@ -87,7 +90,9 @@ export function pushUndoRedoCommand<TCommand extends UndoRedoCommand>(
 ): UndoRedoState<TCommand> {
   const resolvedMaxStackSize = normalizeUndoRedoMaxStackSize(maxStackSize);
   const committedStack = state.stack.slice(0, state.pointer);
-  committedStack.push(command);
+  let index = committedStack.length;
+  while (index > 0 && (committedStack[index - 1].place ?? 0) > (command.place ?? Infinity)) index -= 1;
+  committedStack.splice(index, 0, command);
 
   if (committedStack.length > resolvedMaxStackSize) {
     const overflowCount = committedStack.length - resolvedMaxStackSize;
@@ -184,7 +189,7 @@ export function createUndoRedoStore<
     setState(pushUndoRedoCommand(state, command, maxStackSize));
   };
 
-  const clear = () => {
+  const clear = (upToPlace = Infinity) => {
     if (state.isExecuting) {
       return;
     }
@@ -193,10 +198,11 @@ export function createUndoRedoStore<
       return;
     }
 
+    const isKept = (command: TCommand) => (command.place ?? 0) > upToPlace;
     setState({
       ...state,
-      stack: [],
-      pointer: 0,
+      stack: state.stack.filter(isKept),
+      pointer: state.stack.slice(0, state.pointer).filter(isKept).length,
     });
   };
 
@@ -303,8 +309,8 @@ export function useUndoRedo<
     return store.redo();
   }, [store]);
 
-  const clear = useCallback(() => {
-    store.clear();
+  const clear = useCallback((upToPlace?: number) => {
+    store.clear(upToPlace);
   }, [store]);
 
   return {
