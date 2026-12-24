@@ -55,11 +55,13 @@ beforeEach(() => {
     job: { id: JOB_ID, status: "completed", level: "C", source_file_name: "plan-fictif.pdf", plan_set_id: null, version_number: 1 },
     items: { data: [weld], pagination: { total: 1, offset: 0, limit: 200 } },
   } as never);
-  vi.mocked(fetchTakeoffDpgfSummary).mockResolvedValue({ summary: { total_lines: 0, to_confirm: 0, significant_gaps: 0,
-    lines_without_proof: 0, forced_manual: 0, unused_takeoff_items: 0 } } as never);
+  vi.mocked(fetchTakeoffDpgfSummary).mockRejectedValue(new Error("Rapprochement indisponible."));
   vi.mocked(fetchTakeoffJobPageContributions).mockResolvedValue({ version_id: VERSION_ID, pages: [], jobs: [],
     unidentified_item_ids: [], other_takeoff_line_count: 0 });
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+  // Two points in the note: the DPGF check that stops the send, then a line without a price in « Couverture ».
+  const context = { version_id: VERSION_ID, item_pricing: [], unlinked_item_ids: [WELD], posts: [] };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).endsWith("/review-context")
+    ? new Response(JSON.stringify({ ok: true, data: context }), { status: 200 }) : new Response(null, { status: 404 })));
   window.history.replaceState(null, "", `/?line=${WELD}`);
 });
 afterEach(() => {
@@ -77,9 +79,15 @@ describe("TakeoffTargetedReview while the reading's frame loads (level C)", () =
     await waitFor(() => expect(fetchTakeoffReview).toHaveBeenCalled());
     expect(screen.getByText("Chargement de la décision…")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Corriger l’unité (kg)" })).toBeNull();
+    // The other points of the note, unfolded while the plan loads: they used to fold again under the member's finger.
+    const others = await screen.findByRole("button", { name: /autres? points?$/ });
+    fireEvent.click(others);
+    expect(others).toHaveAttribute("aria-expanded", "true");
 
     viewerChunk.release();
     const frame = await screen.findByRole("region", { name: "Lecture vectorielle du plan" });
+    expect(others).not.toBeInTheDocument();
+    expect(await within(frame).findByRole("button", { name: /autres? points?$/ })).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(await within(frame).findByRole("button", { name: "Corriger l’unité (kg)" }));
     const dialog = await screen.findByRole("dialog", { name: "Corriger l’unité" });
     fireEvent.change(within(dialog).getByLabelText("Unité"), { target: { value: "u" } });

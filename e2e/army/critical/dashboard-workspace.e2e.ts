@@ -227,7 +227,8 @@ armyTest("DASH04 a populated portfolio keeps filters and creation when a tab is 
   });
   try {
     await screen.getByRole("navigation", "Filtrer les affaires", { exact: true }).getByRole("link", "Envoyées", { exact: true }).press("Enter");
-    await expect(screen.getByRole("status")).toContainText("Chargement");
+    // Drawn in small capitals: the runner reads the text as shown.
+    await expect(screen.getByRole("status")).toContainText(/^chargement/i);
     await expect(browser.locator('[aria-busy="true"]')).toBeVisible();
   } finally {
     release();

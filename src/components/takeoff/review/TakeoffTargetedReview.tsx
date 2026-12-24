@@ -187,6 +187,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     key?: string;
   } | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
+  // The note over the plan is drawn by the loading frame, then by the reading's: unfolded in the one, it is in the other.
+  const notesUnfolded = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null, selectedId !== null);
   const setPanel = panels.set;
@@ -868,7 +870,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // for that frame rather than mount twice: what was begun in the loading frame (the unit's dialog, a quantity being
   // typed, the focus) would vanish when the reading's frame took over.
   const ownFrame = (canvas: string | null, withWork: boolean) => (
-    <TargetedReviewWorkspace panels={panels} strip={strip} notice={<WorkspaceNotes notes={notes} />} linesCount={linesCount} endResize={endResize}
+    <TargetedReviewWorkspace panels={panels} strip={strip} notice={<WorkspaceNotes notes={notes} unfolded={notesUnfolded} />} linesCount={linesCount} endResize={endResize}
       lines={withWork ? lines : <p className="m-0 text-sm text-muted-foreground">Chargement des lignes…</p>}
       coverage={coverage} coverageCount={coverageCount} canvas={canvas}
       decision={withWork ? decision : <p className="m-0 text-sm text-muted-foreground">Chargement de la décision…</p>} />
@@ -930,7 +932,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               setItems(detail.items.data);
               setDpgfRead(value => value + 1);
             } : undefined}
-            workshop={{ root: rootRef, postLabel: current?.item.designation ?? "", panels, topEnd: strip, notes,
+            workshop={{ root: rootRef, postLabel: current?.item.designation ?? "", panels, topEnd: strip, notes, notesUnfolded,
               posts: lines, poste: decision, endResize, noLocation: current ? NO_LOCATION : null,
               names: { posts: { title: titles.posts, count: linesCount ?? undefined },
                 poste: { title: titles.poste, landmark: "complementary" } },

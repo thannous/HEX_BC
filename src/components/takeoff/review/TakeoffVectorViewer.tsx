@@ -26,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { sameWorkspaceArea, Workspace, workspaceContent, WorkspaceFreeArea, workspaceFreeArea, WorkspaceNote, WorkspaceNotes, WorkspacePanel, type WorkspaceNotesEntry,
+import { sameWorkspaceArea, Workspace, workspaceContent, WorkspaceFreeArea, workspaceFreeArea, WorkspaceNote, WorkspaceNotes, WorkspacePanel, type WorkspaceNotesEntry, type WorkspaceNotesUnfolded,
   watchWorkspaceFreeArea, type WorkspaceArea, type WorkspaceEndResize } from "@/components/workspace";
 import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 import { focusOffset, planFrame as readPlanFrame } from "@/lib/takeoff/plan-framing";
@@ -112,6 +112,8 @@ type Workshop = {
   notice?: ReactNode;
   /** The host's entries for one note over the plan, which then holds the viewer's own too. */
   notes?: readonly WorkspaceNotesEntry[];
+  /** Held by the host, whose own frame shows the same note while this one loads. */
+  notesUnfolded?: WorkspaceNotesUnfolded;
   vectorViews?: TakeoffVectorViews;
   setVectorViews?: Dispatch<SetStateAction<TakeoffVectorViews>>;
   blocksNavigation?: RefObject<(() => boolean) | null>;
@@ -1251,7 +1253,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
       }
     }}>
       <Workspace canvasLabel="Plan" top={workshop.top} topEnd={workshop.topEnd} endResize={workshop.endResize}
-        notice={workshop.notes ? <WorkspaceNotes notes={[...workshop.notes, ...planNotes]} /> : <>
+        notice={workshop.notes ? <WorkspaceNotes notes={[...workshop.notes, ...planNotes]} unfolded={workshop.notesUnfolded} /> : <>
           {workshop.notice}
           {planNotes.map((note) => <WorkspaceNote key={note.key} tone={note.tone}>{note.content}</WorkspaceNote>)}
         </>}

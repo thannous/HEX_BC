@@ -78,18 +78,24 @@ export type WorkspaceNotesEntry = {
   content: React.ReactNode;
 };
 
+/** Whether the note's other points are open, and the way to change it: a `useState(false)`. */
+export type WorkspaceNotesUnfolded = readonly [boolean, (open: boolean) => void];
+
 /**
  * Everything a screen has to say over its canvas, in one floating note: the most important entry shows, « 2 autres
  * points » opens the others under it. The order is the piece's, by `kind`, then as given. Keep it mounted, with no entry
  * when there is nothing to say: it takes no room, and the next entry is announced. Errors are read in an alert, the rest
  * in a status beside it, so nothing is read twice. In « Plan seul » it stays while one of its entries is toned.
  */
-export function WorkspaceNotes({ notes, className }: Readonly<{
+export function WorkspaceNotes({ notes, unfolded, className }: Readonly<{
   /** An entry that does not apply is `false` or `null`. */
   notes: ReadonlyArray<WorkspaceNotesEntry | false | null | undefined>;
+  /** Held by a screen that draws its note in one frame, then in another: what the member unfolded stays so. */
+  unfolded?: WorkspaceNotesUnfolded;
   className?: string;
 }>) {
-  const [open, setOpen] = React.useState(false);
+  const own = React.useState(false);
+  const [open, setOpen] = unfolded ?? own;
   const listId = React.useId();
   const entries = notes.filter((note): note is WorkspaceNotesEntry => Boolean(note))
     .sort((one, other) => NOTE_KINDS.indexOf(one.kind) - NOTE_KINDS.indexOf(other.kind))
