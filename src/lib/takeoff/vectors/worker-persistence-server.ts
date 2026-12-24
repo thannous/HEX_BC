@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { relatedNetworks } from "./doubts";
 import { confidenceMetadata, hasRetainedDoubt } from "@/lib/takeoff/confidence-doubts";
 import { withUndecidedHypothesesAsAlternatives } from "@/lib/takeoff/hypothesis";
+import { TAKEOFF_LAUNCH_VECTOR_PAGES } from "@/lib/takeoff/launch-request";
 import { selectQuantitySources, type QuantitySourceItem } from "@/lib/takeoff/quantity-source-selection";
 import { writableRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { ruleInputsFromVectorRecord } from "@/lib/takeoff/rules/inputs";
@@ -41,15 +42,36 @@ function hasArrivalEvidence(record: VectorPageOutcome["items"][number]) {
       || doubt === "CLASS_FROM_RULE" || doubt === "CLASS_FROM_MEMBER");
 }
 
+/** Past so many runs of pages, their number is said instead of their list. */
+const UNREAD_RUNS_SHOWN = 6;
+
+/** The pages left unread, in French: « la page 61 », « les pages 3 et 61 à 90 », « 24 pages » when they are too scattered. */
+function describeUnreadPages(pages: readonly number[]) {
+  const runs: { from: number; to: number }[] = [];
+  for (const page of [...pages].sort((left, right) => left - right)) {
+    const last = runs.at(-1);
+    if (last && page === last.to + 1) last.to = page;
+    else runs.push({ from: page, to: page });
+  }
+  if (pages.length === 1) return `la page ${pages[0]}`;
+  if (runs.length > UNREAD_RUNS_SHOWN) return `${pages.length} pages`;
+  const said = runs.flatMap(({ from, to }) => to > from + 1 ? [`${from} à ${to}`] : to > from ? [`${from}`, `${to}`] : [`${from}`]);
+  return `les pages ${said.length > 1 ? `${said.slice(0, -1).join(", ")} et ${said.at(-1)}` : said[0]}`;
+}
+
 /**
- * What a page's reading leaves out: a page refused because the file does not hold it whole, a drawing rendered in part.
+ * What a page's reading leaves out: a page refused because the file does not hold it whole, a drawing rendered in part,
+ * the pages of a file past those a job reads (one warning per file).
  * Result warnings use the existing exchange channel so older clients can still open the vector page.
  */
 export function vectorPageWarnings(outcomes: readonly VectorPageOutcome[]) {
-  return outcomes.flatMap(({ renderOmissions, refusal, fileName, page }) => {
+  return outcomes.flatMap(({ renderOmissions, refusal, unreadPages, fileName, page }) => {
     const name = cutToCodeUnits(fileName.replaceAll("\0", ""), 255) || "Plan";
     if (refusal) return [{ code: "PAGE_VECTEUR_REFUSEE", severity: "warning" as const,
       message: `${name} — ${refusal} Ses tracés ne sont pas mesurés : exportez de nouveau le plan ou mesurez cette page à la main.` }];
+    if (unreadPages?.length) return [{ code: "PAGE_VECTEUR_NON_LUE", severity: "warning" as const,
+      message: `${name} — Les tracés ne sont pas mesurés sur ${describeUnreadPages(unreadPages)} : une analyse en mesure ${TAKEOFF_LAUNCH_VECTOR_PAGES} pages au plus. `
+        + `Relancez l’analyse sur ${unreadPages.length === 1 ? "cette page" : "ces pages"} ou mesurez à la main.` }];
     if (!renderOmissions) return [];
     const { dropped_images: count, annotations_omitted: annotations } = renderOmissions;
     const missing = [];

@@ -323,16 +323,19 @@ export function allotTakeoffVectorPages(weights: ReadonlyArray<number>, total = 
 
 /** The manifest of format 2 (lot 3): one unit per active plan of the snapshot the request seals, in the recorded order. */
 export function buildTakeoffPlanLaunchManifest(input: TakeoffLaunchManifestInput): TakeoffPlanLaunchManifest {
-  return splitTakeoffLaunchManifest(buildTakeoffLaunchManifest(input));
+  return splitTakeoffLaunchManifest(buildTakeoffLaunchManifest(input), input.sources);
 }
 
 /**
  * The same seal, one unit per plan: the grouped manifest's plans, references and coverage, its plans in the recorded
  * order, each with its share of the envelope and of the dossier's vector pages, weighed by its retained pages, else its
  * page count (stored, or counted by the sealing on its bytes). Nothing is read again: the plans are those the request's
- * one seal verified.
+ * one seal verified. A plan kept as a reference is read, and paid, but none of its strokes are measured: it takes none of
+ * the vector pages, which go to the plans that need them.
  */
 export function splitTakeoffLaunchManifest(grouped: TakeoffLaunchManifest,
+  /** The sources of the sealed preparation, which say the plans kept as a reference. */
+  sources: ReadonlyArray<Pick<TakeoffPreparationSource, "document_id" | "plan_scope">>,
   /** The pages of each plan counted on its bytes (as the worker counts them), before the count its row stores. */
   countedPages: ReadonlyMap<string, number> = new Map()): TakeoffPlanLaunchManifest {
   const plans = [...grouped.plans].map((plan) => ({ ...plan, page_count: countedPages.get(plan.plan_file_id) ?? plan.page_count }))
@@ -342,7 +345,8 @@ export function splitTakeoffLaunchManifest(grouped: TakeoffLaunchManifest,
   }
   const weights = takeoffPlanWeights(plans);
   const shares = splitTakeoffRequestBudget(grouped.budget, weights);
-  const vectors = allotTakeoffVectorPages(weights);
+  const references = new Set(sources.filter((source) => source.plan_scope === "reference").map((source) => source.document_id));
+  const vectors = allotTakeoffVectorPages(weights.map((weight, index) => references.has(plans[index].plan_file_id) ? 0 : weight));
   return {
     ...grouped,
     format_version: 2,

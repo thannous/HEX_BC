@@ -32,7 +32,7 @@ const job = (jobId: string, createdAt: string) => ({
   providerBatchState: null, providerBatchUpdatedAt: null, statusLabel: "Terminé", statusRaw: "completed", technicalStatusRaw: "completed",
   canCancel: false, canResubmit: false, resume: { action: "none", reason: "not_stopped", availableAt: null }, errorCode: null,
   nextRetryAt: null, itemCount: 1, coveragePercent: null, exceptionCount: 0, confidenceLabel: "Bonne", appliedCount: 0, createdAt,
-  carriedOverFrom: null, neverApplied: false, retryCount: 0,
+  neverApplied: false, retryCount: 0,
 }) as unknown as TakeoffActivityCenterJobRow;
 const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 

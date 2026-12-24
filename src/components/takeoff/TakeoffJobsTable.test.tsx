@@ -30,7 +30,7 @@ function job(patch: Partial<TakeoffActivityCenterJobRow>): TakeoffActivityCenter
     providerBatchUpdatedAt: null, statusLabel: "Échec à corriger", statusRaw: "action_required", technicalStatusRaw: "failed",
     canCancel: false, canResubmit: false, resume: { action: "none", reason: "read_only", availableAt: null }, errorCode: "AI_PROVIDER",
     nextRetryAt: null, itemCount: 0, coveragePercent: null, exceptionCount: 0, confidenceLabel: "Faible", appliedCount: 0,
-    createdAt: "2026-11-20T07:00:00.000Z", carriedOverFrom: null, neverApplied: false, retryCount: 0,
+    createdAt: "2026-11-20T07:00:00.000Z", neverApplied: false, retryCount: 0,
     ...patch,
   };
 }

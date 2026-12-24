@@ -73,7 +73,6 @@ function TakeoffTrackingRow({ job, projectId, pendingAction, onAction, onRelaunc
             {plans.length > 0 ? plans.map(formatActivityPlan).join(" · ") : "Fichier non renseigné"}
           </OneLine>
           {job.estimateVersionId ? <p className="text-xs text-muted-foreground">Devis {job.versionLabel}</p> : null}
-          {job.carriedOverFrom ? <p className="text-xs text-muted-foreground">Repris de {job.carriedOverFrom}</p> : null}
           <details className="text-xs text-muted-foreground">
             <summary className={disclosure}>Détails</summary>
             <div className="mt-2 space-y-1 pb-1">
