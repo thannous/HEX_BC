@@ -124,6 +124,74 @@ describe("useEstimateEditorHistoryController", () => {
     });
   });
 
+  describe("with a gesture the server has not answered", () => {
+    const command = (undo = vi.fn().mockResolvedValue(undefined)) => ({ undo, redo: vi.fn().mockResolvedValue(undefined) });
+    function setUp() {
+      const reportError = vi.fn();
+      const { result } = renderHook(() => useEstimateEditorHistoryController({ scopeKey: "version-1", reportError }));
+      const older = command();
+      const answer = createDeferred();
+      act(() => {
+        result.current.actions.push(older);
+        void result.current.actions.trackGesture(() => answer.promise);
+      });
+      return { result, reportError, older, answer };
+    }
+
+    it("shows the undo as running, ignores a second request, then undoes that gesture only", async () => {
+      const { result, older, answer } = setUp();
+      let undo!: Promise<unknown>;
+      act(() => { undo = Promise.all([result.current.actions.undo(), result.current.actions.undo()]); });
+      expect(result.current.state).toMatchObject({ isExecuting: true, feedback: { kind: "pending", message: "Annulation…" } });
+
+      const last = command();
+      await act(async () => { result.current.actions.push(last); answer.resolve(); await undo; });
+      expect(last.undo).toHaveBeenCalledOnce();
+      expect(older.undo).not.toHaveBeenCalled();
+      expect(result.current.state).toMatchObject({ isExecuting: false, canUndo: true, canRedo: true, feedback: null });
+    });
+
+    it("undoes a value written in the same instant, whose gesture has given its command already", async () => {
+      const { result } = renderHook(() => useEstimateEditorHistoryController({ scopeKey: "version-1", reportError: vi.fn() }));
+      const [older, typed] = [command(), command()];
+      act(() => result.current.actions.push(older));
+      await act(async () => {
+        void result.current.actions.trackGesture(async () => { result.current.actions.push(typed); });
+        await result.current.actions.undo();
+      });
+      expect(typed.undo).toHaveBeenCalledOnce();
+      expect(older.undo).not.toHaveBeenCalled();
+    });
+
+    it("undoes nothing when the gesture empties the history, as a conversion does", async () => {
+      const { result, older, answer } = setUp();
+      let undo!: Promise<void>;
+      act(() => { undo = result.current.actions.undo(); });
+      await act(async () => { result.current.actions.clear(); answer.resolve(); await undo; });
+      expect(older.undo).not.toHaveBeenCalled();
+      expect(result.current.state).toMatchObject({ isExecuting: false, canUndo: false });
+    });
+
+    it("gives the page back when no answer comes, and undoes the gesture once it is answered", async () => {
+      vi.useFakeTimers();
+      try {
+        const { result, reportError, older, answer } = setUp();
+        act(() => { void result.current.actions.undo(); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+        expect(result.current.state.isExecuting).toBe(false);
+        expect(reportError).toHaveBeenCalledExactlyOnceWith("La dernière modification n'est pas encore enregistrée. Réessayez dans un instant.");
+
+        const last = command();
+        await act(async () => { result.current.actions.push(last); answer.resolve(); });
+        await act(async () => { await result.current.actions.undo(); });
+        expect(last.undo).toHaveBeenCalledOnce();
+        expect(older.undo).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it("ignores a late command from the previous version scope", () => {
     const { result, rerender } = renderHook(
       ({ scopeKey }: { scopeKey: string }) =>

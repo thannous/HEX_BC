@@ -5,7 +5,6 @@ import type { Database } from "@/types/database";
 import {
   applyOptimisticTemplateInsertion,
   collectSubtreeItemIds,
-  createTopLevelItemIdsTracker,
   sortItemsForTreeRecreation,
 } from "@/lib/estimates/editor-item-tree";
 
@@ -162,25 +161,5 @@ describe("item-tree template insertion regressions", () => {
     expect(byId.get("p-child-2")?.position).toBe(4);
     expect(byId.get("root-1")?.position).toBe(1);
     expect(byId.get("root-2")?.position).toBe(2);
-  });
-
-  it("refreshes tracked root ids after redo recreation", () => {
-    const firstInsert = [
-      item({ id: "old-root", item_type: "section", position: 2 }),
-      item({ id: "old-line", parent_id: "old-root", item_type: "line", position: 1 }),
-    ];
-    const tracker = createTopLevelItemIdsTracker(firstInsert);
-
-    expect(tracker.getCurrent()).toEqual(["old-root"]);
-
-    const recreated = [
-      item({ id: "new-root-a", item_type: "section", position: 2 }),
-      item({ id: "new-line-a", parent_id: "new-root-a", item_type: "line", position: 1 }),
-      item({ id: "new-root-b", item_type: "section", position: 3 }),
-    ];
-    tracker.replace(recreated);
-
-    expect(tracker.getCurrent()).toEqual(["new-root-a", "new-root-b"]);
-    expect(tracker.getCurrent()).not.toContain("old-root");
   });
 });

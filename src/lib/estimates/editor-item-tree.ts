@@ -92,18 +92,16 @@ export function resolveTopLevelItemIds(sourceItems: EstimateItem[]): string[] {
     .map((item) => item.id);
 }
 
-export function createTopLevelItemIdsTracker(sourceItems: EstimateItem[]) {
-  let currentRootIds = resolveTopLevelItemIds(sourceItems);
-
-  return {
-    getCurrent() {
-      return currentRootIds;
-    },
-    replace(sourceItemsSnapshot: EstimateItem[]) {
-      currentRootIds = resolveTopLevelItemIds(sourceItemsSnapshot);
-      return currentRootIds;
-    },
-  };
+/** False once a row the insertion brought has left its place, or once a row it did not bring stands under one of them. */
+export function isInsertionIntact(
+  sourceItems: readonly EstimateItem[],
+  broughtIds: ReadonlySet<string>,
+  rootIds: ReadonlySet<string>,
+  parentId: string | null
+) {
+  return sourceItems.every((item) => rootIds.has(item.id)
+    ? (item.parent_id ?? null) === parentId
+    : broughtIds.has(item.id) === broughtIds.has(item.parent_id ?? ""));
 }
 
 export function applyOptimisticTemplateInsertion(
