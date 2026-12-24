@@ -59,7 +59,7 @@ export function ApprovalQueueStateActions({
           <Button
             variant="outline"
             size="icon-sm"
-            className="size-11 text-muted-foreground sm:size-8"
+            className="text-muted-foreground"
             aria-label="Actions de triage"
           />
         }

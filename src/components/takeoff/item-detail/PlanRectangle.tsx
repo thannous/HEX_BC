@@ -102,7 +102,7 @@ export function PlanRectangle({ frame, label, exclusion = false, testId = "plan-
         else if (start) onAdd(planRectangle(start, to), start, to);
         else setStart(to);
       }}>
-      <p id={help} className="sr-only">Glissez ou cliquez sur deux coins. Au clavier, déplacez la cible avec les flèches et confirmez chaque coin avec Entrée. Échap annule.</p>
+      <p id={help} className="sr-only">Glissez, ou cliquez sur deux coins. Clavier : flèches puis Entrée à chaque coin ; Échap annule.</p>
       {start || drag.current ? <PlanOutline box={planRectangle(start ?? drag.current!.point, point)} exclusion={exclusion} /> : null}
       {byKey ? (
         <span aria-hidden="true" data-testid="plan-rectangle-target" style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}

@@ -161,7 +161,7 @@ describe("PlansStep", () => {
       render(<PlansStep projectId={PROJECT_ID} versionId={VERSION_ID} onSkip={vi.fn()} onContinue={vi.fn()}
         takeoffLaunchActive={takeoffLaunchActive} />);
       await userEvent.setup().click(await screen.findByRole("button", { name: "Envoi terminé" }));
-      await screen.findByText(/1 fichier uploade/);
+      await screen.findByText(/1 fichier envoyé/);
     }
 
     it("launches on the import's own draft and plan set before the automatic start is active", async () => {

@@ -172,7 +172,6 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
             {canSplit && <option value="individual">Chaque valeur sur son plan</option>}
             <option value="affaire" disabled={!canEnterWhole}>Total de toute l’affaire</option>
           </NativeSelect>
-          {selected === "individual" && <FieldDescription>Les valeurs sont enregistrées plan par plan.</FieldDescription>}
           {embedded && selected === "affaire" && <FieldDescription>Ce total reste à l’échelle de l’affaire.</FieldDescription>}
           {embedded && readingScopes && <FieldDescription role="status">Lecture des portées…</FieldDescription>}
           {loadError && <FieldDescription role="alert">{loadError}</FieldDescription>}
@@ -207,7 +206,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
               {replacesVertical && <p>{part
                 ? `Ce total remplace aussi la part des liaisons verticales (${formatEntryQuantity(part.quantity, part.unit)}) : elle ne sera plus comptée.`
                 : "Si ce poste porte une part de liaisons verticales, ce total la remplace aussi : elle ne sera plus comptée."}</p>}
-              {keepsWhole && <p>Le total de l’affaire garde la priorité. Ce poste ne part avec aucun plan tant que ce total n’est pas rattaché à un plan ou retiré.</p>}
+              {keepsWhole && <p>Le total de l’affaire garde la priorité : ce poste ne part qu’une fois ce total rattaché à un plan ou retiré.</p>}
             </li>;
           })}
         </ul>
@@ -229,7 +228,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
             {`${HYPOTHESIS_NOTE.min} à ${HYPOTHESIS_NOTE.max} caractères. Une hypothèse saisie ne compte qu’une fois incluse${seen.length > 1 ? ", poste par poste" : ""}.`}
           </FieldDescription>}
           {!dpgf && category !== "hypothesis" && seen.length > 1 && <FieldDescription>
-            La même note est écrite sur chaque poste : ne la donnez que si elle vaut pour chacun.
+            Cette note sera écrite sur chaque poste.
           </FieldDescription>}
           {invalid && <p role="alert">{invalid}</p>}
         </Field>}
@@ -261,7 +260,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
     <DialogContent size="md">
       <DialogHeader>
         <DialogTitle>Enregistrer les quantités saisies</DialogTitle>
-        <DialogDescription>{formatItemCount(pending?.rows.length ?? seen.length, "valeur", "valeurs")}. Une saisie sur un plan peut être envoyée avec ce plan si l’aperçu la retient. Un total de toute l’affaire ne part avec aucun plan.</DialogDescription>
+        <DialogDescription>{formatItemCount(pending?.rows.length ?? seen.length, "valeur", "valeurs")}. Un total pour toute l’affaire ne part avec aucun plan.</DialogDescription>
       </DialogHeader>
       {fields}
       <DialogFooter>

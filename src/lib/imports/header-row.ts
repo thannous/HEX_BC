@@ -1,5 +1,7 @@
 import { stripAccents } from "@/lib/text/fold";
 
+import { isPriceCorrectionsHeader } from "./price-corrections-header";
+
 const HEADER_KEYWORDS = new Set([
   "description",
   "designation",
@@ -195,6 +197,10 @@ export function resolveHeaderRowIndex(
 
     return manualIndex;
   }
+
+  // The messages of our own corrections file hold more header words than its header does.
+  const correctionsIndex = matrix.findIndex(isPriceCorrectionsHeader);
+  if (correctionsIndex >= 0) return correctionsIndex;
 
   return detectHeaderRowIndex(matrix);
 }

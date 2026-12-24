@@ -8,16 +8,18 @@ import { ChevronRightIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { PlanFileRow, formatFileSize, formatRelativeTime } from "@/components/takeoff/PlanFileCard";
 import { PlanFileUploadZone } from "@/components/takeoff/PlanFileUploadZone";
 import { useConfirm } from "@/components/feedback/confirm-provider";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
 import { useToast } from "@/components/feedback/toast-provider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
-import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { OneLine } from "@/components/ui/one-line";
-import { StateSign } from "@/components/ui/state-sign";
+import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
+import { formatDay, formatLongDay } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
+import { accepted } from "@/lib/http/action-refusal";
 import {
   deletePlanFile as apiDeletePlanFile,
   deletePlanSet as apiDeletePlanSet,
@@ -37,7 +39,7 @@ type PlanSetRowsProps = {
 };
 
 /** Columns of the plan center's table: name, plans or pages, size, date, state, gestures. */
-export const PLAN_CENTER_COLUMNS = 6;
+export const PLAN_CENTER_COLUMNS = 5;
 
 function toApiErrorMessage(payload: unknown, fallback: string) {
   if (isRecord(payload)) {
@@ -80,16 +82,6 @@ async function updatePlanSetRequest(input: {
       toApiErrorMessage(payload, "Impossible de mettre à jour le jeu de plans.")
     );
   }
-}
-
-const absoluteDateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-
-function formatAbsoluteDate(isoDate: string) {
-  return absoluteDateFormatter.format(new Date(isoDate));
 }
 
 /**
@@ -148,7 +140,7 @@ export function PlanSetRows({
       if (isRecord(result) && result.dossier_synchronized === false && planSet.project_id) onDeleted(planSet.project_id);
       else onDeleted();
     } catch (err) {
-      toast.error({ title: "Suppression impossible", description: actionErrorMessage(err, "Impossible de supprimer le jeu de plans.") });
+      toast.error({ title: "Suppression impossible", description: userErrorMessage(err, "Impossible de supprimer le jeu de plans.") });
     } finally {
       setDeletingSet(false);
     }
@@ -221,18 +213,13 @@ export function PlanSetRows({
       setAnnouncement(`Jeu "${normalizedName}" mis à jour.`);
       onUpdated();
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Impossible de mettre à jour le jeu de plans.";
+      const message = userErrorMessage(error, "Impossible de mettre à jour le jeu de plans.");
       setEditError(message);
       setAnnouncement(message);
     } finally {
       setSavingSet(false);
     }
   }, [editDescription, editName, onUpdated, planSet.id]);
-
-  const plans = `${planSet.file_count} ${planSet.file_count === 1 ? "plan" : "plans"}`;
 
   return (
     <>
@@ -247,30 +234,18 @@ export function PlanSetRows({
               </button>
             </h3>
           </th>
-          <td data-figure>{plans}</td>
+          <td data-figure>{planSet.file_count}</td>
           <td data-figure className="plan-center-optional">
             {planSet.total_size_bytes > 0 ? formatFileSize(planSet.total_size_bytes) : "—"}
           </td>
-          <td className="plan-center-optional plan-center-date">{formatRelativeTime(planSet.updated_at)}</td>
-          <td>
-            {planSet.file_count > 0
-              ? <span className="plan-center-state"><StateSign kind="validated" />Prêt</span>
-              : <span className="plan-center-state text-muted-foreground"><StateSign kind="manual" />Vide</span>}
-          </td>
+          <td className="plan-center-optional plan-center-date" title={formatRelativeTime(planSet.updated_at)}>{formatDay(planSet.updated_at)}</td>
           <td className="plan-center-actions">
-            <IconButton
-              label={`Modifier le jeu "${planSet.name}"`}
-              icon={<PencilIcon aria-hidden="true" />}
-              className="pointer-coarse:size-11"
-              onClick={handleStartEdit}
-            />
-            <IconButton
-              label={`Supprimer le jeu "${planSet.name}"`}
-              icon={<Trash2Icon aria-hidden="true" />}
-              className="hover:text-danger pointer-coarse:size-11"
-              loading={deletingSet}
-              onClick={() => void handleDeleteSet()}
-            />
+            {deletingSet ? <Spinner aria-label="Suppression…" className="inline-block" /> : (
+              <RowActionsMenu label={`Actions du jeu "${planSet.name}"`} actions={[
+                { label: "Modifier le jeu", icon: <PencilIcon />, onSelect: handleStartEdit },
+                { label: "Supprimer le jeu", icon: <Trash2Icon />, destructive: true, onSelect: () => void handleDeleteSet() },
+              ]} />
+            )}
             <span aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</span>
           </td>
         </tr>
@@ -346,16 +321,13 @@ export function PlanSetRows({
                   </Alert>
                 )}
                 {!files && !filesError ? <p role="status" className="plan-center-note">Chargement des fichiers…</p> : null}
-                {files && files.length === 0 && !filesError && (
-                  <p className="plan-center-note">Aucun fichier dans ce jeu. Glissez des PDF ci-dessous.</p>
-                )}
                 <PlanFileUploadZone setId={planSet.id} onUploadsComplete={handleUploadsComplete} />
                 <div className="plan-center-detail-foot">
                   {/* The full dates and the description, which the compact row leaves out. */}
                   <p className="plan-center-note">
                     {planSet.description ? <>{planSet.description} · </> : null}
-                    Créé le {formatAbsoluteDate(planSet.created_at)} · mis à jour{" "}
-                    {formatRelativeTime(planSet.updated_at).toLocaleLowerCase("fr-FR")}
+                    Créé le {formatLongDay(planSet.created_at)} · mis à jour{" "}
+                    le {formatLongDay(planSet.updated_at)}
                   </p>
                   {files && files.length > 0 && (
                     <Link href={launchHref} className={buttonVariants({ variant: "link" })}>

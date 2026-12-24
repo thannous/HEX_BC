@@ -22,7 +22,7 @@ export async function suggestCockpitNextActionAction(input: { projectId: string;
   if (capability.status !== "available") return { status: "unavailable", action_id: null, message: capability.message, request_fingerprint: null };
   const before = await readCockpitDecisionFingerprint(context, parsed.projectId);
   const stale = (): CockpitDecisionSuggestion => ({ status: "to_review", action_id: null, request_fingerprint: null,
-    message: "Le dossier, la version ou vos préférences ont changé. Rechargez le cockpit avant de demander un nouveau conseil." });
+    message: "Le dossier ou vos préférences ont changé. Rechargez la page avant de demander un conseil." });
   if (!before) return stale();
   const [summary, intakeWorkspace, preferences, takeoffEnabled] = await Promise.all([
     fetchAffaireHubSummary(parsed.projectId), fetchAffaireIntakeWorkspace(parsed.projectId),

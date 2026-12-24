@@ -234,9 +234,9 @@ describe("AssemblyEditorDialog", () => {
     render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item] }}
       supplyTypes={SUPPLY_TYPES} laborRoles={LABOR_ROLES} onClose={vi.fn()} onSubmit={save} />);
     await user.click(screen.getByRole("button", { name: "Détail de la ligne 1" }));
-    expect(screen.getByText(/Article à choisir/)).toBeVisible();
+    expect(screen.getByText(/^Choisissez un article du catalogue/)).toBeVisible();
     await user.selectOptions(screen.getByLabelText("Fourniture de la ligne 1"), reason);
-    expect(screen.queryByText(/Article à choisir/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Choisissez un article du catalogue/)).not.toBeInTheDocument();
     expect(within(screen.getByTestId("assembly-item-row")).queryByText("À vérifier")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     const metadata = save.mock.calls[0][0].items[0].sourceMetadata;
@@ -552,7 +552,7 @@ describe("AssemblyEditorDialog", () => {
       />
     );
 
-    const note = "Article à choisir : liez la ligne à un article du catalogue ou saisissez son coût.";
+    const note = "Choisissez un article du catalogue ou saisissez un coût.";
     expect(screen.getByText(note)).toBeInTheDocument();
     expect(screen.getByText(/1 prix manquant/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Prix de revient FO (€)"), "2");

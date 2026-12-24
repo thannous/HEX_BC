@@ -24,11 +24,10 @@ export function DrawingComparison({ documents, selection, onOpen }: {
   const list = [...differences, ...pending, ...shared];
   const totals = checks.length === 0 ? "Rapprochement à faire" :
     `${differences.length} écart${differences.length === 1 ? "" : "s"} possible${differences.length === 1 ? "" : "s"} · ${pending.length} à vérifier · ${shared.length} en commun`;
-  return <Disclosure className="shrink-0 border-b border-border bg-surface-subtle px-4 text-xs"
+  return <Disclosure className="shrink-0 border-b border-border px-4 text-xs"
     label={(chosen ? "Vues sélectionnées" : "Vues du dossier") + " · " + totals}>
     <div className="max-h-[32dvh] space-y-2 overflow-auto pb-2">
-      <p>Comparaison des repères lisibles sur les vues enregistrées. Vérifiez la zone et l’indice avant de conclure.
-        Aucune quantité n’est ajoutée. {chosen ? "" : "Cochez au moins deux vues pour limiter la comparaison."}</p>
+      <p>Repères lisibles seulement : vérifiez la zone et l’indice. Aucune quantité n’est ajoutée. {chosen ? "" : "Cochez au moins deux vues pour limiter la comparaison."}</p>
       {partial && <p>Lecture partielle. Certaines pages ou annotations restent à vérifier sur les originaux.</p>}
       {!list.length && <p>Aucun repère exploitable. Comparez les vues à la main.</p>}
       <ul className="space-y-2">

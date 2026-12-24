@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PurchaseOrderDraftLinesTable } from "@/components/affaires/PurchaseOrderDraftLinesTable";
 import { Badge } from "@/components/ui/badge";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useToast } from "@/components/feedback/toast-provider";
 import {
   createEstimatePurchaseOrderDrafts,
   fetchEstimatePurchaseOrderDraftPreparation,
@@ -18,10 +17,14 @@ import type {
   EstimatePurchaseOrderDraftCreationResult,
   EstimatePurchaseOrderDraftPreparation,
 } from "@/lib/estimates/purchase-order-draft-contracts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatEUR } from "@/lib/money";
 import { useUserContext } from "@/lib/auth/user-context";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { plural } from "@/lib/text/plural";
 import {
   buildPurchaseOrderReadiness,
   formatPurchaseOrderReadinessSummary,
@@ -78,13 +81,6 @@ function normalizeNullableText(value: string) {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function toSafeErrorMessage(error: unknown, fallback: string) {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-  return fallback;
-}
-
 export function AffaireOrderDraftsPanel({
   projectId,
   allowCreate = true,
@@ -94,7 +90,6 @@ export function AffaireOrderDraftsPanel({
 }: Readonly<AffaireOrderDraftsPanelProps>) {
   const router = useRouter();
   const { tenantId } = useUserContext();
-  const toast = useToast();
   const versionId = currentVersion?.id ?? null;
   const activeVersionRef = useRef(versionId);
   const viewEpochRef = useRef(0);
@@ -194,7 +189,7 @@ export function AffaireOrderDraftsPanel({
       setPreparation(null);
       setSelectedGroupKeys([]);
       setLoadError(
-        toSafeErrorMessage(
+        userErrorMessage(
           error,
           "Impossible de préparer les brouillons de commandes.",
         ),
@@ -255,7 +250,7 @@ export function AffaireOrderDraftsPanel({
         } catch (error) {
           if (!canceled)
             setRecoveryNotice(
-              toSafeErrorMessage(
+              userErrorMessage(
                 error,
                 "Impossible de vérifier la préparation précédente.",
               ),
@@ -365,15 +360,6 @@ export function AffaireOrderDraftsPanel({
         setRecoveryKey(null);
         setRecoveryNotice(null);
         setReviewConfirmed(false);
-        toast.success({
-          title: result.replayed
-            ? "Préparation déjà enregistrée"
-            : "Brouillons créés",
-          description:
-            result.summary.draftOrdersCreated > 1
-              ? `${result.summary.draftOrdersCreated} brouillons commandes sont prêts.`
-              : "Le brouillon commande est prêt.",
-        });
         router.refresh();
         await refreshPreparation();
       } catch (error) {
@@ -399,7 +385,7 @@ export function AffaireOrderDraftsPanel({
           setCreateError(
             error.code === "ORDER_DRAFT_PREPARATION_STALE"
               ? "Les regroupements ont changé. Rechargez la préparation avant de créer les brouillons."
-              : `${toSafeErrorMessage(error, "La préparation a été refusée.")} Rechargez puis relisez la préparation.`,
+              : `${userErrorMessage(error, "La préparation a été refusée.")} Rechargez puis relisez la préparation.`,
           );
         } else {
           setRequiresRefresh(true);
@@ -416,7 +402,7 @@ export function AffaireOrderDraftsPanel({
           setIsCreating(false);
       }
     },
-    [versionId, refreshPreparation, router, toast],
+    [versionId, refreshPreparation, router],
   );
 
   const handleCreateDrafts = async () => {
@@ -507,7 +493,7 @@ export function AffaireOrderDraftsPanel({
         viewEpochRef.current === viewEpoch
       ) {
         setRecoveryNotice(
-          toSafeErrorMessage(
+          userErrorMessage(
             error,
             "Impossible de vérifier le résultat de la préparation.",
           ),
@@ -528,138 +514,60 @@ export function AffaireOrderDraftsPanel({
     return null;
   }
 
+  // One message at a time: a request still to verify first, then a refusal, then what was done.
+  const creation = creationResult && creationResult.sourceVersionId === versionId && creationResult.orders.length > 0
+    ? creationResult : null;
+  const recovering = isCheckingReceipt || recoveryKey !== null;
+  const message = recovering || (recoveryNotice && !createError) ? (
+    <Alert variant="warning" action={recoveryKey ? (
+      <Button variant="outline" onClick={() => void handleRecover()} disabled={isCreating || isCheckingReceipt}>
+        Vérifier et reprendre la préparation
+      </Button>
+    ) : undefined}>
+      {isCheckingReceipt ? "Vérification de la préparation précédente…" : recoveryNotice}
+    </Alert>
+  ) : createError ? (
+    <Alert variant="danger">{createError}</Alert>
+  ) : creation ? (
+    <Alert variant="success">
+      {creation.replayed && "Préparation déjà enregistrée · "}
+      {plural(creation.summary.draftOrdersCreated, "brouillon créé", "brouillons créés")} pour {plural(creation.summary.draftLinesCreated, "ligne")}.
+    </Alert>
+  ) : null;
+
   return (
-    <div
-      id="finish-line-orders"
-      className="mt-4 rounded-card border border-border bg-surface p-4 scroll-mt-24"
-    >
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Préparation des achats
-          </p>
-          <h3 className="mt-2 text-sm font-semibold text-foreground">
-            Brouillons par fournisseur, sans ressaisie
-          </h3>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Relisez les lignes et les montants issus des choix fournisseur
-            retenus, puis confirmez la préparation des brouillons.
-          </p>
-        </div>
-        <Badge
-          variant={getReadyBadgeVariant(readiness.status)}
-          dot
-          className="self-start"
-        >
-          {getReadyBadgeLabel(readiness.status)}
-        </Badge>
+    <section id="finish-line-orders" aria-labelledby="finish-line-orders-title"
+      className="mt-4 scroll-mt-24 border-t border-border-subtle pt-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h3 id="finish-line-orders-title" className="text-lg font-semibold">Préparation des achats</h3>
+        <Badge variant={getReadyBadgeVariant(readiness.status)}>{getReadyBadgeLabel(readiness.status)}</Badge>
       </div>
+      <p role={readiness.status === "checking" ? "status" : undefined} className="mt-2 text-sm text-muted-foreground">{formatPurchaseOrderReadinessSummary(readiness)}</p>
 
-      <div className="mt-4 rounded-card border border-border bg-surface-subtle px-4 py-4 text-sm text-muted-foreground">
-        <p>{formatPurchaseOrderReadinessSummary(readiness)}</p>
-        {readiness.status === "prepared" ? (
-          <p className="mt-2">
-            Toutes les lignes fournisseur ont déjà été transférées. Consultez les commandes existantes.
-          </p>
-        ) : null}
-      </div>
+      {message ? <div className="mt-4">{message}</div> : null}
 
-      {isCheckingReceipt || recoveryKey || recoveryNotice ? (
-        <div
-          className="mt-4 rounded-card border border-warning-border bg-warning-subtle/70 px-4 py-4"
-          role="status"
-        >
-          <p className="text-sm font-medium text-foreground">
-            {isCheckingReceipt
-              ? "Vérification de la préparation précédente…"
-              : recoveryNotice}
-          </p>
-          {recoveryKey ? (
-            <button
-              type="button"
-              className={cn(
-                buttonVariants({ variant: "outline", size: "md" }),
-                "mt-4",
-              )}
-              onClick={() => void handleRecover()}
-              disabled={isCreating || isCheckingReceipt}
-            >
-              Vérifier et reprendre la préparation
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {createError ? (
-        <p className="mt-4 text-sm font-medium text-danger" role="alert">
-          {createError}
-        </p>
-      ) : null}
-
-      {creationResult &&
-      creationResult.sourceVersionId === versionId &&
-      creationResult.orders.length > 0 ? (
-        <article className="mt-4 rounded-card border border-success-border bg-success-subtle/70 p-4">
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
-            <div>
-              <p className="text-sm font-semibold text-foreground">
-                {creationResult.replayed
-                  ? "Préparation déjà enregistrée"
-                  : "Brouillons créés"}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {creationResult.summary.draftOrdersCreated} brouillon
-                {creationResult.summary.draftOrdersCreated > 1 ? "s" : ""} créé
-                {creationResult.summary.draftOrdersCreated > 1
-                  ? "s"
-                  : ""} pour {creationResult.summary.draftLinesCreated} ligne
-                {creationResult.summary.draftLinesCreated > 1 ? "s" : ""}. Les
-                montants ci-dessous sont ceux enregistrés lors de cette
-                préparation.
-              </p>
-            </div>
-            <button
-              type="button"
-              className={cn(buttonVariants({ variant: "outline", size: "md" }))}
-              onClick={() => void refreshPreparation()}
-              disabled={isLoading || formLocked}
-            >
+      {creation ? (
+        <article className="mt-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h4 className="text-sm font-semibold">Commandes créées</h4>
+            <Button variant="outline" onClick={() => void refreshPreparation()} disabled={isLoading || formLocked}>
               Relire la préparation
-            </button>
+            </Button>
           </div>
-
-          {renderCreatedOrders(creationResult)}
+          {renderCreatedOrders(creation)}
         </article>
       ) : null}
 
       {readiness.status === "unavailable" ? (
-        <div className="mt-4 rounded-card border border-danger-border bg-danger-subtle px-4 py-4">
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
           {loadError && loadError !== readiness.errorMessage ? (
             <p className="text-sm font-medium text-danger">{loadError}</p>
           ) : null}
-          <button
-            type="button"
-            className={cn(
-              buttonVariants({ variant: "outline", size: "md" }),
-              "mt-4",
-            )}
-            onClick={() => void refreshPreparation()}
-            disabled={isLoading || formLocked}
-          >
+          <Button variant="outline" onClick={() => void refreshPreparation()} disabled={isLoading || formLocked}>
             Recharger la préparation
-          </button>
+          </Button>
         </div>
-      ) : readiness.status === "checking" ? (
-        <div className="mt-4 rounded-card border border-border bg-surface-subtle px-4 py-4">
-          <p className="text-sm font-medium text-foreground-secondary">
-            Préparation des brouillons fournisseurs…
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            TIMAX relit les lignes préparables et isole les exceptions avant
-            création.
-          </p>
-        </div>
-      ) : preparation && preparation.versionId === versionId ? (
+      ) : readiness.status !== "checking" && preparation && preparation.versionId === versionId ? (
         <>
           {preparation.blockedLines.length > 0 ? (
             renderBlockedLines({
@@ -669,49 +577,24 @@ export function AffaireOrderDraftsPanel({
               projectId,
               versionHref,
             })
-          ) : (
-            <article className="mt-4 rounded-card border border-success-border bg-success-subtle/70 p-4">
-              <p className="text-sm font-semibold text-foreground">
-                Aucune ligne bloquante
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                La sélection fournisseur actuelle suffit pour préparer les
-                brouillons de commandes.
-              </p>
-            </article>
-          )}
+          ) : null}
 
           {preparation.transferredLines.length > 0 ? (
             renderTransferredLines(preparation)
           ) : null}
 
           {allowCreate && preparation.groups.length > 0 ? (
-            <article className="mt-4 rounded-card border border-border bg-surface-subtle/70 p-4">
-              <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-foreground">
-                    Brouillons proposés
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {preparation.summary.supplierGroups} regroupement
-                    {preparation.summary.supplierGroups > 1 ? "s" : ""}{" "}
-                    fournisseur
-                    {preparation.summary.supplierGroups > 1 ? "s" : ""} sont
-                    prêts à être confirmés.
-                  </p>
-                </div>
-                <Badge variant="info">
-                  {selectedGroups.length} sélectionné
-                  {selectedGroups.length > 1 ? "s" : ""}
-                </Badge>
+            <article className="mt-4 border-t border-border-subtle pt-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h4 className="text-md font-semibold">Brouillons proposés · {plural(preparation.summary.supplierGroups, "fournisseur")}</h4>
+                <span className="typo-meta">{plural(selectedGroups.length, "sélectionné")}</span>
               </div>
 
               <fieldset disabled={formLocked}>
-                <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                  <label className="flex flex-col gap-2 text-sm text-foreground-secondary">
+                <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                  <label className="flex flex-col gap-2 text-sm">
                     <span className="font-medium">Chantier de livraison</span>
                     <NativeSelect
-                      className="rounded-card"
                       value={deliverySiteId}
                       onChange={(event) => {
                         setDeliverySiteId(event.target.value);
@@ -729,13 +612,24 @@ export function AffaireOrderDraftsPanel({
                     </NativeSelect>
                   </label>
 
-                  <div className="flex flex-col gap-2 text-sm text-foreground-secondary">
+                  <div className="flex flex-col gap-2 text-sm">
                     <span className="font-medium">Livraison cible</span>
-                    <div className="rounded-card border border-border-strong bg-surface px-4 py-4">
-                      <label className="flex items-center gap-2 text-sm text-foreground-secondary">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                      {expectedDeliveryDate !== "TBD" ? (
+                        <Input
+                          type="date"
+                          aria-label="Livraison cible"
+                          className="w-48"
+                          value={expectedDeliveryDate}
+                          onChange={(event) => {
+                            setExpectedDeliveryDate(event.target.value);
+                            setReviewConfirmed(false);
+                          }}
+                        />
+                      ) : null}
+                      <label className="flex min-h-11 items-center gap-2">
                         <input
                           type="checkbox"
-                          className="h-4 w-4"
                           checked={expectedDeliveryDate === "TBD"}
                           onChange={(event) => {
                             setExpectedDeliveryDate(
@@ -746,40 +640,20 @@ export function AffaireOrderDraftsPanel({
                         />
                         <span>À déterminer</span>
                       </label>
-                      {expectedDeliveryDate !== "TBD" ? (
-                        <input
-                          type="date"
-                          aria-label="Livraison cible"
-                          className="mt-4 w-full rounded-card border border-border-strong bg-surface px-4 py-2"
-                          value={expectedDeliveryDate}
-                          onChange={(event) => {
-                            setExpectedDeliveryDate(event.target.value);
-                            setReviewConfirmed(false);
-                          }}
-                        />
-                      ) : null}
                     </div>
                   </div>
                 </div>
 
                 {selectedSite ? (
-                  <div className="mt-4 rounded-card border border-border bg-surface px-4 py-4 text-sm text-muted-foreground">
-                    <p className="font-medium text-foreground">
-                      {formatSiteLabel(selectedSite)}
-                    </p>
-                    {selectedSite.address ? (
-                      <p>{selectedSite.address}</p>
-                    ) : null}
-                    {selectedSite.postalCode || selectedSite.city ? (
+                  <div className="mt-2 text-sm text-muted-foreground">
+                    {[selectedSite.address, [selectedSite.postalCode, selectedSite.city].filter(Boolean).join(" ")].some(Boolean) ? (
                       <p>
-                        {[selectedSite.postalCode, selectedSite.city]
-                          .filter((value): value is string => Boolean(value))
-                          .join(" ")}
+                        {[selectedSite.address, [selectedSite.postalCode, selectedSite.city].filter(Boolean).join(" ")].filter(Boolean).join(", ")}
                       </p>
                     ) : null}
                     {selectedSite.contactName ? (
                       <p>
-                        Contact: {selectedSite.contactName}
+                        Contact : {selectedSite.contactName}
                         {selectedSite.contactPhone
                           ? ` · ${selectedSite.contactPhone}`
                           : ""}
@@ -788,60 +662,45 @@ export function AffaireOrderDraftsPanel({
                   </div>
                 ) : null}
 
-                <label className="mt-4 flex flex-col gap-2 text-sm text-foreground-secondary">
+                <label className="mt-4 flex flex-col gap-2 text-sm">
                   <span className="font-medium">
                     Note reprise sur chaque brouillon (optionnel)
                   </span>
-                  <textarea
-                    className="min-h-24 rounded-card border border-border-strong bg-surface px-4 py-2"
+                  <Textarea
                     value={notes}
                     onChange={(event) => {
                       setNotes(event.target.value);
                       setReviewConfirmed(false);
                     }}
-                    placeholder="Exemple: livraison à planifier avec le chef de chantier."
+                    placeholder="Exemple : livraison à planifier avec le chef de chantier."
                   />
                 </label>
 
-                <div className="mt-4 grid gap-4">
+                <div className="mt-4 divide-y divide-border-subtle border-y border-border-subtle">
                   {preparation.groups.map((group) => {
                     const isSelected = selectedGroupKeys.includes(
                       group.groupKey,
                     );
                     return (
-                      <article
-                        key={group.groupKey}
-                        className={`rounded-card border px-4 py-4 ${
-                          isSelected
-                            ? "border-primary bg-surface"
-                            : "border-border bg-surface/70"
-                        }`}
-                      >
-                        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                          <div className="flex items-start gap-4">
+                      <article key={group.groupKey} className="py-4">
+                        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                          <label className="flex min-w-0 items-start gap-2 pointer-coarse:min-h-11">
                             <input
                               type="checkbox"
-                              className="mt-1 h-4 w-4"
                               checked={isSelected}
                               aria-label={`Inclure ${group.supplierName}`}
                               onChange={() => handleToggleGroup(group.groupKey)}
                             />
-                            <div>
-                              <p className="text-sm font-semibold text-foreground">
-                                {group.supplierName}
-                              </p>
-                              <p className="mt-1 text-sm text-muted-foreground">
-                                {group.lineCount} ligne
-                                {group.lineCount > 1 ? "s" : ""} · HT{" "}
+                            <span className="min-w-0">
+                              <span className="block text-sm font-semibold">{group.supplierName}</span>
+                              <span className="block text-sm text-muted-foreground">
+                                {plural(group.lineCount, "ligne")} · HT{" "}
                                 {formatEUR(group.totalHtCents)} · TVA{" "}
                                 {formatEUR(group.totalTaxCents)} · TTC{" "}
                                 {formatEUR(group.totalTtcCents)}
-                              </p>
-                            </div>
-                          </div>
-                          <Badge variant={isSelected ? "info" : "neutral"}>
-                            {isSelected ? "Inclus" : "Hors création"}
-                          </Badge>
+                              </span>
+                            </span>
+                          </label>
                         </div>
 
                         <PurchaseOrderDraftLinesTable supplierName={group.supplierName} lines={group.lines} />
@@ -850,28 +709,21 @@ export function AffaireOrderDraftsPanel({
                   })}
                 </div>
 
-                <div
-                  className="mt-4 rounded-card border border-border bg-surface px-4 py-4"
-                  aria-label="Montants de la sélection"
-                >
-                  <p className="font-semibold text-foreground">
-                    Total de la sélection
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
+                <div className="mt-4 text-sm" aria-label="Montants de la sélection">
+                  <p className="font-semibold">Total de la sélection</p>
+                  <p className="mt-1">
                     HT {formatEUR(selectedTotals.ht)} · TVA{" "}
                     {formatEUR(selectedTotals.tax)} · TTC{" "}
                     {formatEUR(selectedTotals.ttc)}
                   </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Les coûts négociés du devis sont conservés. Cette action
-                    prépare uniquement des brouillons.
+                  <p className="mt-1 text-muted-foreground">
+                    Les coûts du devis restent inchangés.
                   </p>
                 </div>
 
-                <label className="mt-4 flex items-start gap-2 text-sm text-foreground">
+                <label className="mt-4 flex items-start gap-2 text-sm pointer-coarse:min-h-11">
                   <input
                     type="checkbox"
-                    className="mt-1 h-4 w-4"
                     checked={reviewConfirmed}
                     disabled={
                       requiresRefresh || isLoading || Boolean(loadError)
@@ -885,46 +737,23 @@ export function AffaireOrderDraftsPanel({
                   </span>
                 </label>
 
-                <div className="mt-4 flex flex-wrap gap-4">
-                  <button
-                    type="button"
-                    className={buttonVariants({
-                      variant: "primary",
-                      size: "md",
-                    })}
-                    onClick={() => void handleCreateDrafts()}
-                    disabled={!canCreateDrafts}
-                  >
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button onClick={() => void handleCreateDrafts()} disabled={!canCreateDrafts}>
                     {isCreating
                       ? "Création des brouillons…"
                       : selectedGroups.length > 1
                         ? `Créer ${selectedGroups.length} brouillons`
                         : "Créer le brouillon"}
-                  </button>
-                  <button
-                    type="button"
-                    className={buttonVariants({ variant: "ghost", size: "md" })}
-                    onClick={() => void refreshPreparation()}
-                    disabled={isLoading || isCreating}
-                  >
+                  </Button>
+                  <Button variant="ghost" onClick={() => void refreshPreparation()} disabled={isLoading || isCreating}>
                     Relire les regroupements
-                  </button>
+                  </Button>
                 </div>
               </fieldset>
             </article>
-          ) : (
-            <article className="mt-4 rounded-card border border-border bg-surface-subtle px-4 py-4">
-              <p className="text-sm font-semibold text-foreground">
-                Aucun brouillon à créer pour l&apos;instant
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Les lignes déjà transférées et celles à corriger restent
-                visibles dans cette préparation.
-              </p>
-            </article>
-          )}
+          ) : null}
         </>
       ) : null}
-    </div>
+    </section>
   );
 }

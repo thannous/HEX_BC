@@ -42,9 +42,9 @@ export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, o
     <fieldset className="grid min-w-0 gap-2" disabled={pending}>
       <legend className="sr-only">Périmètre prioritaire</legend>
       <label className="font-semibold" htmlFor={id}>Ma consigne de chiffrage</label>
-      <p className="text-muted-foreground" id={id + "-help"}>Elle prime sur les constats du dossier. Décrivez le périmètre sans prix ni quantité.</p>
+      <p className="text-muted-foreground" id={id + "-help"}>Prime sur le dossier. Sans prix ni quantité.</p>
       {staleProposal && <p role="alert" className="text-sm text-danger">
-        Le dossier a changé. Votre texte est conservé ici. Actualisez le brief avant de reprendre la synthèse.
+        Le dossier a changé. Actualisez le brief ; votre texte est conservé.
       </p>}
       {proposal && !separation && <div className="grid gap-2 rounded-control border border-border p-4">
         <p className="font-medium">Synthèse IA des notes de chiffrage à valider</p>
@@ -72,7 +72,7 @@ export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, o
         <p>Cette consigne bloquerait le métré. {separation
           ? "Gardez uniquement le périmètre dans ce champ."
           : hasRoom ? "Dans la consigne, sélectionnez le passage à déplacer en note d’équipe."
-          : "Les 12 points de vigilance sont déjà utilisés. Modifiez un point existant pour y ajouter la note."}</p>
+          : "12 points de vigilance au maximum : ajoutez la note à un point existant."}</p>
         {flagged.length > 0 && <p className="wrap-anywhere">Vérifiez {flagged.map((token, index) =>
           <span key={token}>{index > 0 && ", "}« <mark>{token}</mark> »</span>)}.</p>}
         {!separation && hasRoom && (selected && remaining ? (
@@ -97,7 +97,7 @@ export function ScopeInstructionEditor({ draft, briefOutdated, pending, error, o
           {!hasRoom ? "Les 12 points de vigilance sont déjà utilisés."
             : !note ? "Renseignez la note ou annulez la séparation."
             : note.length > 280 ? "Raccourcissez la note à 280 caractères maximum."
-            : "Vérifiez les deux textes. La note sera ajoutée aux points de vigilance et ne sera pas transmise au métré."}
+            : "La note ira aux points de vigilance, pas au métré."}
         </p>
         <Button type="button" variant="link" size="sm" className="justify-self-start" onClick={() => {
           setText(separation.original);

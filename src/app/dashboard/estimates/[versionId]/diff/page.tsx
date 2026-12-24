@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRightIcon, GitCompareArrowsIcon, PencilIcon } from "lucide-react";
+import { GitCompareArrowsIcon, PencilIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
+import layout from "@/components/layout/page-layout.module.css";
 import { EstimateChangelogView } from "@/components/estimates/EstimateChangelogView";
 import { EstimateDiffView } from "@/components/estimates/EstimateDiffView";
 import { getOrBuildEstimateChangelog } from "@/lib/estimates/changelog";
@@ -22,6 +22,8 @@ import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-eng
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
 import { ApiError } from "@/lib/http/api-error";
+import { estimateStatusLabel } from "@/lib/estimates/status";
+import { formatDay } from "@/lib/format/fr";
 import { formatCurrency, normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
@@ -31,7 +33,6 @@ import reading from "@/components/estimates/estimate-reading.module.css";
 
 type EstimateVersionRow =
   Database["public"]["Tables"]["estimate_versions"]["Row"];
-type EstimateStatus = Database["public"]["Enums"]["estimate_status"];
 
 type DiffPageProps = {
   params?: Promise<{ versionId: string }>;
@@ -95,24 +96,6 @@ function isUuidLike(value: string) {
   return UUID_LIKE_REGEX.test(value.trim());
 }
 
-function statusLabel(status: EstimateStatus) {
-  if (status === "draft") return "Brouillon";
-  if (status === "sent") return "Envoyé";
-  if (status === "accepted") return "Accepté";
-  if (status === "archived") return "Archivé";
-  return status;
-}
-
-function formatDate(dateValue: string) {
-  const date = new Date(dateValue);
-  if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
-
 function formatVersionLabel(input: {
   version_number: number;
   title: string | null;
@@ -158,54 +141,80 @@ function readComparisonVersion(versionId: string) {
   });
 }
 
-function VersionAmounts({
-  version,
-  label,
-  direction,
-  currency,
-}: Readonly<{
-  version: EstimateVersionRow;
-  label: string;
-  direction: "Référence" | "Version comparée";
-  currency: SupportedEstimateCurrency;
-}>) {
+/** The stored totals of a version. Its gross, discount and rounding exist only where the engine stores them. */
+function versionAmounts(version: EstimateVersionRow) {
   const engine = resolveEstimateEngineVersionForDisplay(version);
   const hasStoredBreakdown = engine !== null && usesSaleCoefficients(engine);
-  const rows = [
-    { label: "HT brut", cents: hasStoredBreakdown ? version.gross_ht_cents : null },
-    {
-      label: "Remise commerciale",
-      cents: hasStoredBreakdown && version.discount_applied_cents !== null
-        ? 0 - version.discount_applied_cents
-        : null,
-    },
-    {
-      label: "Arrondi commercial",
-      cents: hasStoredBreakdown && (version.commercial_rounding_cents ?? 0) > 0
-        ? 0 - (version.commercial_rounding_cents ?? 0)
-        : null,
-    },
-    { label: "HT net", cents: version.total_ht_cents },
-    { label: "TTC à payer", cents: version.total_ttc_cents },
-  ];
+  return {
+    gross: hasStoredBreakdown ? version.gross_ht_cents : null,
+    discount: hasStoredBreakdown && version.discount_applied_cents !== null ? 0 - version.discount_applied_cents : null,
+    rounding: hasStoredBreakdown && (version.commercial_rounding_cents ?? 0) > 0
+      ? 0 - (version.commercial_rounding_cents ?? 0)
+      : null,
+    net: version.total_ht_cents,
+    ttc: version.total_ttc_cents,
+  };
+}
 
+const AMOUNT_ROWS = [
+  { key: "gross", label: "HT brut" },
+  { key: "discount", label: "Remise commerciale" },
+  { key: "rounding", label: "Arrondi commercial" },
+  { key: "net", label: "HT net" },
+  { key: "ttc", label: "TTC à payer" },
+] as const;
+
+type ComparedVersion = { version: EstimateVersionRow; label: string; currency: SupportedEstimateCurrency };
+
+/** The two versions side by side, and what separates them: the reason of the page. No difference between two currencies. */
+function VersionAmountsTable({ reference, compared }: Readonly<{ reference: ComparedVersion; compared: ComparedVersion }>) {
+  const before = versionAmounts(reference.version);
+  const after = versionAmounts(compared.version);
+  const sameCurrency = reference.currency === compared.currency;
+  const rows = AMOUNT_ROWS.filter(({ key }) => before[key] !== null || after[key] !== null);
+  const amount = (cents: number | null, currency: SupportedEstimateCurrency) =>
+    cents === null ? "—" : formatCurrency(cents, currency);
+  const head = (role: string, { version, label, currency }: ComparedVersion) => (
+    <th scope="col" data-figure>
+      {role}{sameCurrency ? "" : ` · ${currency}`}{" "}
+      <Link className="font-medium text-primary underline-offset-2 hover:underline" href={`/dashboard/estimates/${version.id}`}>
+        {label}
+      </Link>
+    </th>
+  );
   return (
-    <Card className={reading.versionCard}>
-      <p className={reading.caption}>{direction} · {currency}</p>
-      <h2 className={reading.panelTitle}>
-        <Link className="text-primary underline-offset-2 hover:underline" href={`/dashboard/estimates/${version.id}`}>
-          {label}
-        </Link>
-      </h2>
-      <dl className={reading.versionAmounts}>
-        {rows.map((row) => row.cents === null ? null : (
-          <div key={row.label}>
-            <dt className={reading.caption}>{row.label}</dt>
-            <dd className={reading.amount}>{formatCurrency(row.cents, currency)}</dd>
-          </div>
-        ))}
-      </dl>
-    </Card>
+    <RegisterCard flush aria-label="Montants par version" className="pt-2">
+      <RegisterTableScroll label="Montants des deux versions">
+        <table className="register-table" data-register="synthese">
+          <thead>
+            <tr>
+              <th scope="col">Montant</th>
+              {head("Référence", reference)}
+              {head("Version comparée", compared)}
+              {sameCurrency ? <th scope="col" data-figure>Écart</th> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ key, label }) => {
+              const from = before[key];
+              const to = after[key];
+              return (
+                <tr key={key}>
+                  <th scope="row">{label}</th>
+                  <td data-figure>{amount(from, reference.currency)}</td>
+                  <td data-figure>{amount(to, compared.currency)}</td>
+                  {sameCurrency ? (
+                    <td data-figure className="font-semibold">
+                      {from === null || to === null ? "—" : `${to > from ? "+" : ""}${formatCurrency(to - from, compared.currency)}`}
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </RegisterTableScroll>
+    </RegisterCard>
   );
 }
 
@@ -387,8 +396,28 @@ export default async function EstimateDiffPage({
   const diffProjectName = resolveEmbeddedOne(currentDetails.version.estimate_projects)?.name ?? null;
   const canEditVersion = tenantRole === "admin" || tenantRole === "engineer";
 
-  const segmentClass = (active: boolean) =>
-    buttonVariants({ variant: active ? "primary" : "outline", size: "sm" });
+  const pageHref = (change: Partial<{ mode: EstimateDiffMode; tab: DiffPageTab; comparePage: number }>) =>
+    buildDiffPageHref({ versionId, compareId, mode, tab: activeTab, comparePage, compareSearch, ...change });
+  // A select holds one page of versions: the search is for the affaires that have more.
+  const canSearchVersions = compareSearch !== null || compareTotalCount > COMPARE_OPTIONS_PAGE_SIZE;
+  const modes = (
+    <div className="flex items-center gap-1" role="group" aria-label="Mode">
+      {([["inline", "En ligne"], ["side-by-side", "Côte à côte"]] as const).map(([value, label]) => (
+        <Link
+          key={value}
+          className={buttonVariants({
+            variant: "ghost",
+            size: "xs",
+            className: "aria-[current=true]:bg-secondary aria-[current=true]:text-foreground",
+          })}
+          aria-current={mode === value ? "true" : undefined}
+          href={pageHref({ mode: value })}
+        >
+          {label}
+        </Link>
+      ))}
+    </div>
+  );
   const pagerClass = buttonVariants({ variant: "outline", size: "sm" });
 
   return (
@@ -412,14 +441,6 @@ export default async function EstimateDiffPage({
           { label: "Comparaison" },
         ]}
         title="Comparaison de versions"
-        description={previousDetails ? (
-          <>
-            {previousVersionLabel}
-            <ArrowRightIcon aria-hidden="true" className="mx-2 inline size-3.5 align-[-2px]" />
-            <span className="sr-only">vers</span>
-            {currentVersionLabel}
-          </>
-        ) : currentVersionLabel}
         actions={canEditVersion ? (
           <Link
             className={buttonVariants({ variant: "outline", size: "md" })}
@@ -431,197 +452,78 @@ export default async function EstimateDiffPage({
         ) : null}
       />
 
+      {hasCompareOptions && !hasDifferentCurrencies ? (
+        <nav aria-label="Vue" className={layout.tabsFrame}>
+          <ul className={layout.tabList}>
+            {([["diff", "Différences"], ["changelog", "Journal des modifications"]] as const).map(([tab, label]) => (
+              <li key={tab}>
+                <Link className={layout.tab} aria-current={activeTab === tab ? "page" : undefined} href={pageHref({ tab })}>
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : null}
+
       {hasCompareOptions || compareSearch ? (
-        <Card className={reading.comparisonControls}>
-          <div className={reading.comparisonTools}>
-            <form className={reading.comparisonForm} aria-label="Choisir la version de référence" method="get">
-              <div className="min-w-0">
-                <FieldLabel className="mb-2" htmlFor="compareSearch">
-                  Recherche
-                </FieldLabel>
-                <Input
-                  size="sm"
-                  defaultValue={compareSearch ?? ""}
-                  id="compareSearch"
-                  name="compareSearch"
-                  placeholder="Titre ou V12"
-                  type="search"
-                />
-              </div>
-              <div className="min-w-0">
-                <FieldLabel className="mb-2" htmlFor="compare">
-                  Version à comparer
-                </FieldLabel>
-                <NativeSelect
-                  id="compare"
-                  name="compare"
-                  wrapperClassName="w-full"
-                  size="sm"
-                  defaultValue={compareId ?? ""}
-                  disabled={!hasCompareOptions}
-                >
-                  {hasCompareOptions ? null : (
-                    <option value="">Aucune autre version disponible</option>
-                  )}
-                  {compareOptions.map((version) => (
-                    <option key={version.id} value={version.id}>
-                      {formatVersionLabel(version)} · {statusLabel(version.status)} ·{" "}
-                      {formatDate(version.updated_at)}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-
-              <input type="hidden" name="mode" value={mode} />
-              <input type="hidden" name="tab" value={activeTab} />
-              <input type="hidden" name="comparePage" value="1" />
-              <Button
-                variant="outline"
-                size="md"
-                type="submit"
-              >
-                Comparer
-              </Button>
-            </form>
-
-            <div className={reading.comparisonOptions}>
-              {activeTab === "diff" && !hasDifferentCurrencies ? (
-                <div className="flex flex-wrap items-center gap-2" role="group" aria-labelledby="diff-mode-label">
-                  <span id="diff-mode-label" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Mode
-                  </span>
-                  <Link
-                    className={segmentClass(mode === "inline")}
-                    aria-current={mode === "inline" ? "true" : undefined}
-                    href={buildDiffPageHref({
-                      versionId,
-                      compareId,
-                      mode: "inline",
-                      tab: activeTab,
-                      comparePage,
-                      compareSearch,
-                    })}
-                  >
-                    En ligne
-                  </Link>
-                  <Link
-                    className={segmentClass(mode === "side-by-side")}
-                    aria-current={mode === "side-by-side" ? "true" : undefined}
-                    href={buildDiffPageHref({
-                      versionId,
-                      compareId,
-                      mode: "side-by-side",
-                      tab: activeTab,
-                      comparePage,
-                      compareSearch,
-                    })}
-                  >
-                    Côte à côte
-                  </Link>
-                </div>
-              ) : null}
-
-              {!hasDifferentCurrencies ? (
-                <div className="flex flex-wrap items-center gap-2" role="group" aria-labelledby="diff-view-label">
-                  <span id="diff-view-label" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Vue
-                  </span>
-                  <Link
-                    className={segmentClass(activeTab === "diff")}
-                    aria-current={activeTab === "diff" ? "true" : undefined}
-                    href={buildDiffPageHref({
-                      versionId,
-                      compareId,
-                      mode,
-                      tab: "diff",
-                      comparePage,
-                      compareSearch,
-                    })}
-                  >
-                    Différences
-                  </Link>
-                  <Link
-                    className={segmentClass(activeTab === "changelog")}
-                    aria-current={activeTab === "changelog" ? "true" : undefined}
-                    href={buildDiffPageHref({
-                      versionId,
-                      compareId,
-                      mode,
-                      tab: "changelog",
-                      comparePage,
-                      compareSearch,
-                    })}
-                  >
-                    Journal des modifications
-                  </Link>
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-          {compareSearch && compareTotalCount === 0 && hasCompareOptions ? (
-            <p className={reading.caption}>Aucune autre version ne correspond à « {compareSearch} ».</p>
-          ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <form className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label="Choisir la version de référence" method="get">
+            {canSearchVersions ? (
+              <Input
+                size="sm"
+                className="w-48"
+                defaultValue={compareSearch ?? ""}
+                name="compareSearch"
+                aria-label="Rechercher une version"
+                placeholder="Titre ou V12"
+                type="search"
+              />
+            ) : null}
+            <NativeSelect
+              name="compare"
+              aria-label="Version à comparer"
+              wrapperClassName="min-w-0 max-w-md flex-1"
+              size="sm"
+              defaultValue={compareId ?? ""}
+              disabled={!hasCompareOptions}
+            >
+              {hasCompareOptions ? null : <option value="">Aucune autre version disponible</option>}
+              {compareOptions.map((version) => (
+                <option key={version.id} value={version.id}>
+                  {formatVersionLabel(version)} · {estimateStatusLabel(version.status)} · {formatDay(version.updated_at)}
+                </option>
+              ))}
+            </NativeSelect>
+            <input type="hidden" name="mode" value={mode} />
+            <input type="hidden" name="tab" value={activeTab} />
+            <input type="hidden" name="comparePage" value="1" />
+            <Button variant="outline" type="submit">Comparer</Button>
+          </form>
 
           {compareTotalCount > COMPARE_OPTIONS_PAGE_SIZE ? (
-            <nav
-              aria-label="Pages des versions à comparer"
-              className="mt-4 flex flex-wrap items-center justify-between gap-2"
-            >
-              <p className="text-xs text-muted-foreground">
-                Versions {compareVisibleStart}–{compareVisibleEnd} sur{" "}
-                {compareTotalCount}
-              </p>
-              <div className="flex items-center gap-2">
-                {comparePage > 1 ? (
-                  <Link
-                    className={pagerClass}
-                    href={buildDiffPageHref({
-                      versionId,
-                      compareId,
-                      mode,
-                      tab: activeTab,
-                      comparePage: comparePage - 1,
-                      compareSearch,
-                    })}
-                  >
-                    Précédent
-                  </Link>
-                ) : (
-                  <span aria-disabled="true" className={pagerClass}>
-                    Précédent
-                  </span>
-                )}
-                {comparePage < compareTotalPages ? (
-                  <Link
-                    className={pagerClass}
-                    href={buildDiffPageHref({
-                      versionId,
-                      compareId,
-                      mode,
-                      tab: activeTab,
-                      comparePage: comparePage + 1,
-                      compareSearch,
-                    })}
-                  >
-                    Suivant
-                  </Link>
-                ) : (
-                  <span aria-disabled="true" className={pagerClass}>
-                    Suivant
-                  </span>
-                )}
-              </div>
+            <nav aria-label="Pages des versions à comparer" className="flex flex-wrap items-center gap-2">
+              <span className="typo-meta">Versions {compareVisibleStart}–{compareVisibleEnd} sur {compareTotalCount}</span>
+              {comparePage > 1 ? (
+                <Link className={pagerClass} href={pageHref({ comparePage: comparePage - 1 })}>Précédent</Link>
+              ) : (
+                <span aria-disabled="true" className={pagerClass}>Précédent</span>
+              )}
+              {comparePage < compareTotalPages ? (
+                <Link className={pagerClass} href={pageHref({ comparePage: comparePage + 1 })}>Suivant</Link>
+              ) : (
+                <span aria-disabled="true" className={pagerClass}>Suivant</span>
+              )}
             </nav>
           ) : null}
+        </div>
+      ) : null}
 
-          {compareParamIsInvalid ? (
-            <Alert variant="warning" className="mt-4">
-              La version demandée est invalide ou inaccessible : la comparaison porte sur la
-              version disponible la plus récente.
-            </Alert>
-          ) : null}
-        </Card>
+      {compareSearch && compareTotalCount === 0 && hasCompareOptions ? (
+        <p className="text-sm text-muted-foreground">Aucune autre version ne correspond à « {compareSearch} ».</p>
+      ) : null}
+      {compareParamIsInvalid ? (
+        <Alert variant="warning">Version demandée introuvable : la plus récente est comparée.</Alert>
       ) : null}
 
       {!hasCompareOptions ? (
@@ -631,7 +533,7 @@ export default async function EstimateDiffPage({
           description={
             compareSearch
               ? `Aucune autre version de l’affaire ne correspond à « ${compareSearch} ».`
-              : "Cette affaire ne compte qu’une seule version. Créez une nouvelle version ou une variante pour la comparer à celle-ci."
+              : "Créez une version ou une variante pour comparer."
           }
           action={
             <Link
@@ -645,19 +547,19 @@ export default async function EstimateDiffPage({
       ) : null}
 
       {previousDetails ? (
-        <section aria-label="Montants par version" className={reading.compareVersions}>
-          <VersionAmounts version={previousDetails.version} label={previousVersionLabel} direction="Référence" currency={previousCurrency} />
-          <VersionAmounts version={currentDetails.version} label={currentVersionLabel} direction="Version comparée" currency={currency} />
-        </section>
+        <VersionAmountsTable
+          reference={{ version: previousDetails.version, label: previousVersionLabel, currency: previousCurrency }}
+          compared={{ version: currentDetails.version, label: currentVersionLabel, currency }}
+        />
       ) : null}
 
       {hasDifferentCurrencies ? (
         <Alert variant="warning">
-          Les montants sont présentés dans la devise de chaque version. Choisissez deux versions dans la même devise pour consulter les écarts et le journal.
+          Devises différentes : choisissez deux versions dans la même devise.
         </Alert>
       ) : null}
 
-      {planEvidence === null && <Alert variant="warning">Les preuves sur le plan sont momentanément indisponibles. Rechargez la comparaison.</Alert>}
+      {planEvidence === null && <Alert variant="warning">Preuves sur le plan indisponibles. Rechargez la page.</Alert>}
       {hasCompareOptions && activeTab === "diff" && diff ? (
         <EstimateDiffView
           diff={diff}
@@ -668,6 +570,7 @@ export default async function EstimateDiffPage({
           previousVersionLabel={previousVersionLabel}
           currentVersionLabel={currentVersionLabel}
           currency={currency}
+          modes={modes}
         />
       ) : null}
 

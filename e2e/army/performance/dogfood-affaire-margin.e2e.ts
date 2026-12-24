@@ -63,7 +63,8 @@ armyTest("dogfood remaining margin: an empty v3 keeps its exact notice and histo
     await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).toBeVisible();
     const notice = `Marge indisponible pour V${Number(version.version_number)} : aucun déboursé calculable.`;
     await expect(screen.getByTestId("margin-evolution-v3-notice")).toHaveText(notice);
-    await expect(browser.locator("#financial")).toContainText(/0,00\s*€/);
+    // Without a line there is no total yet: said in words, not as an amount.
+    await expect(browser.locator("#financial")).toContainText("Aucune ligne chiffrée");
     const after = await readEstimate(browser, version.id);
     expect([after.version.calc_engine_version, after.version.status, after.items.filter((item) => item.item_type === "line").length,
       after.version.total_ht_cents, after.version.total_tax_cents, after.version.total_ttc_cents]).toEqual([3, "draft", 0, 0, 0, 0]);

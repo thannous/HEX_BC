@@ -865,43 +865,43 @@ function decidePilotGoNoGo(input: {
     (criterion) => criterion.status === "inconclusive"
   );
   let goNoGoStatus: TakeoffPilotGoNoGoStatus = "go";
-  let goNoGoLabel = "GO";
+  let goNoGoLabel = "Favorable";
   let goNoGoSummary =
-    "Les indicateurs restent compatibles avec une poursuite du pilote pour ce client.";
+    "Tous les critères sont tenus.";
 
   if (totalJobs === 0) {
     goNoGoStatus = "inconclusive";
-    goNoGoLabel = "Inconclusif";
+    goNoGoLabel = "À compléter";
     goNoGoSummary =
-      "Aucun dossier mesuré sur la période. Le pilote n’est pas encore concluant.";
+      "Aucun dossier mesuré sur la période.";
   } else if (!hasSuccessfulJobs) {
     goNoGoStatus = "inconclusive";
-    goNoGoLabel = "Inconclusif";
+    goNoGoLabel = "À compléter";
     goNoGoSummary =
-      "Aucun dossier exploitable n’a encore abouti. Le pilote reste trop immature pour conclure.";
+      "Aucun dossier exploitable n’a encore abouti.";
   } else if (hasInconclusiveCriteria) {
     goNoGoStatus = "inconclusive";
-    goNoGoLabel = "Inconclusif";
+    goNoGoLabel = "À compléter";
     goNoGoSummary =
-      "Certaines mesures pilote manquent encore. Complétez les dossiers mesurés avant de décider.";
+      "Des mesures manquent encore pour décider.";
   } else if (totalJobs < pilotMinVolumeJobs) {
     goNoGoStatus = "watch";
     goNoGoLabel = "À surveiller";
     goNoGoSummary =
-      "Le volume terrain reste insuffisant pour conclure un go/no-go robuste.";
+      "Trop peu de dossiers pour décider.";
   } else if (failedCriteriaCount === 0) {
     goNoGoStatus = "go";
-    goNoGoLabel = "GO";
+    goNoGoLabel = "Favorable";
   } else if (failedCriteriaCount === 1) {
     goNoGoStatus = "watch";
     goNoGoLabel = "À surveiller";
     goNoGoSummary =
-      "Un critère pilote reste fragile. Poursuivez le pilote client avant la décision finale.";
+      "Un critère est hors cible : poursuivre le pilote avant de décider.";
   } else {
     goNoGoStatus = "no_go";
-    goNoGoLabel = "NO-GO";
+    goNoGoLabel = "Défavorable";
     goNoGoSummary =
-      "Plusieurs critères pilote sont hors cible. La généralisation doit rester bloquée.";
+      "Plusieurs critères sont hors cible : ne pas généraliser.";
   }
 
   return {

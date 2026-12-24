@@ -95,7 +95,7 @@ export function EstimateEditorBody({
           </div>
         ) : !hasVisibleRows ? (
           <div className="estimate-empty" data-testid="estimate-editor-empty-filtered-state">
-            <p>Aucune ligne ne correspond au filtre qualite actif.</p>
+            <p>Aucune ligne ne correspond au filtre.</p>
             <button
               className="btn btn-secondary btn-sm"
               type="button"

@@ -74,7 +74,7 @@ export type StepsProps = StepsBase & (
 )
 
 /** The circle. Its number stays readable behind a sign, and a hidden full stop makes a row's name « 1. Titre ». */
-function Marker({ id, number, state }: { id: string; number: number; state: StepState }) {
+export function StepMarker({ id, number, state }: { id?: string; number: number; state: StepState }) {
   const sign = state === "done" ? "validated" : state === "blocked" ? "blocking" : null
   return (
     <span id={id} className={styles.marker} data-state={state}>
@@ -156,7 +156,7 @@ export function Steps(props: Readonly<StepsProps>) {
         }
         const body = (
           <>
-            <Marker id={`${id}-number`} number={number} state={step.state} />
+            <StepMarker id={`${id}-number`} number={number} state={step.state} />
             <span className={styles.text}>
               <span id={`${id}-title`} className={styles.title}>{step.title}</span>
               {step.description ? <span id={`${id}-description`} className={styles.description}>{step.description}</span> : null}

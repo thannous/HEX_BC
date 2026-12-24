@@ -99,6 +99,9 @@ async function open() {
   return list;
 }
 
+/** The amounts cannot be read here: that failure shows first over the plan, the rest one touch away. */
+const unfoldNotes = () => fireEvent.click(screen.getByRole("button", { name: /autres? points?$/ }));
+
 function choose(list: HTMLElement, designation: string) {
   fireEvent.click(within(list).getByText(designation));
 }
@@ -259,12 +262,13 @@ describe("TakeoffTargetedReview", () => {
     const user = userEvent.setup();
     const list = await open();
     const option = within(list).getByRole("option", { name: /Soudures des réseaux/ });
-    expect(within(option).getByText("Hypothèse")).toBeInTheDocument();
+    expect(option).toHaveTextContent(/Hypothèse/);
     choose(list, "Soudures des réseaux");
 
     expect(within(screen.getByRole("region", { name: "Décision sur la ligne" }))
       .getByText(TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Accepter/ })).toBeDisabled();
+    // Nothing to accept on a line still to include.
+    expect(screen.queryByRole("button", { name: /^Accepter/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Inclure/ })).not.toBeInTheDocument();
     fireEvent.keyDown(list, { key: "i" });
     expect(patchTakeoffItems).not.toHaveBeenCalled();
@@ -331,7 +335,7 @@ describe("TakeoffTargetedReview", () => {
 
     expect(within(screen.getByRole("region", { name: "Décision sur la ligne" }))
       .getByText(TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.estimated)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Accepter/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Accepter/ })).toBeNull();
     fireEvent.keyDown(list, { key: "v" });
     expect(patchTakeoffItems).not.toHaveBeenCalled();
     expect(within(screen.getByRole("toolbar", { name: "Décisions" })).getByRole("button", { name: /^Inclure/ })).toBeEnabled();
@@ -403,7 +407,7 @@ describe("TakeoffTargetedReview", () => {
     fireEvent.keyDown(quantity, { key: "Escape" });
     await waitFor(() => expect(list).toHaveFocus());
     fireEvent.keyDown(list, { key: "e" });
-    expect(await screen.findByRole("dialog", { name: "Exclure 1 item" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Exclure 1 ligne" })).toBeInTheDocument();
     expect(patchTakeoffItems).not.toHaveBeenCalled();
   });
 
@@ -421,7 +425,7 @@ describe("TakeoffTargetedReview", () => {
     expect(within(section).getByText(/Longueur dessinée au même endroit/)).toHaveTextContent("1,00 m");
     expect(within(section).queryByText(/Longueur comptée deux fois/)).toBeNull();
     expect(within(within(section).getByRole("list", { name: "Lignes des autres zones" })).getByText("Lu autrement : réseau, diamètre")).toBeInTheDocument();
-    expect(within(section).getByText(/même tronçon mal lu.*ou deux tuyaux distincts/)).toBeInTheDocument();
+    expect(within(section).getByText(/erreur de lecture, ou deux tuyaux distincts/)).toBeInTheDocument();
     // The same correction settles it when it is one run.
     expect(within(section).getByRole("button", { name: /^Retirer 1,00 m/ })).toBeInTheDocument();
     // A copy of the same reading keeps the plain wording.
@@ -442,11 +446,11 @@ describe("TakeoffTargetedReview", () => {
     const list = await open();
     choose(list, "EF Z1");
     const section = screen.getByRole("region", { name: "Doublon entre zones" });
-    expect(within(section).getByText(/le plan agrandi fait foi/)).toBeInTheDocument();
+    expect(within(section).getByText("Le plan agrandi fait foi : retirez ici la longueur commune.")).toBeInTheDocument();
     expect(within(within(section).getByRole("list", { name: "Lignes des autres zones" })).getByText("Plan agrandi")).toBeInTheDocument();
     expect(within(section).getByRole("button", { name: /^Retirer 1,00 m/ })).toBeInTheDocument();
     choose(list, "EF Z2");
-    expect(screen.queryByText(/le plan agrandi fait foi/)).toBeNull();
+    expect(screen.queryByText(/le plan agrandi fait foi/i)).toBeNull();
   });
 
   it("offers no reduction on the enlarged plan's line and sends to the overview's line", async () => {
@@ -459,7 +463,7 @@ describe("TakeoffTargetedReview", () => {
     const list = await open();
     choose(list, "EF Z1");
     const section = screen.getByRole("region", { name: "Doublon entre zones" });
-    expect(within(section).getByText(/la correction revient à la ligne du plan d’ensemble/)).toBeInTheDocument();
+    expect(within(section).getByText(/corrigez celle du plan d’ensemble/)).toBeInTheDocument();
     expect(within(within(section).getByRole("list", { name: "Lignes des autres zones" })).getByText("Plan d’ensemble")).toBeInTheDocument();
     expect(within(section).queryByRole("button", { name: /^Retirer/ })).toBeNull();
   });
@@ -497,7 +501,7 @@ describe("TakeoffTargetedReview", () => {
     choose(list, "EF Z1");
     const section = screen.getByRole("region", { name: "Couverture des plans agrandis" });
     expect(within(section).getByText(/Longueur encore comptée que le plan agrandi ne dessine pas/)).toHaveTextContent("2,00 m");
-    expect(within(section).getByText(/acceptez \(V\)/)).toBeInTheDocument();
+    expect(within(section).getByText(/sinon acceptez la ligne \(V\)/)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Doublon entre zones" })).toBeNull();
     await act(async () => {
       fireEvent.click(within(section).getByRole("button", { name: /^Retirer 2,00 m/ }));
@@ -517,6 +521,7 @@ describe("TakeoffTargetedReview", () => {
       items: { data: [ITEMS[0], line, ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
     choose(await open(), "EF Z1");
+    unfoldNotes();
     expect(screen.getByRole("button", { name: "Recalculer les règles" })).toBeEnabled();
     expect(screen.queryByText("Règles à recalculer")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Retirer [0-9]/ })).toBeNull();
@@ -537,6 +542,7 @@ describe("TakeoffTargetedReview", () => {
     vi.mocked(patchTakeoffItems).mockResolvedValueOnce({ results: [{ item_id: ids.z1, success: false,
       error: "Conflit de concurrence" }], succeeded: 0, failed: 1 });
     await act(async () => { fireEvent.click(within(section).getByRole("button", { name: /^Retirer 2,00 m/ })); });
+    unfoldNotes();
     expect(screen.getByRole("button", { name: "Recalculer les règles" })).toBeEnabled();
     expect(within(section).queryByRole("button", { name: /^Retirer/ })).toBeNull();
   });
@@ -773,7 +779,7 @@ describe("TakeoffTargetedReview", () => {
     const sendable = render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
     await screen.findByRole("listbox", { name: "Lignes à trancher" });
     expect(screen.getByTestId("item-send-review-notice")).toHaveTextContent(
-      "Ce plan a été lu contre la liste des postes : il s’envoie au devis poste par poste, depuis cet écran ou le tableau des postes.");
+      "Ce plan s’envoie au devis poste par poste, ici ou depuis le tableau des postes.");
     expect(screen.getByRole("button", { name: "Envoyer ce plan au devis" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Envoyer au tableau de chiffrage" })).not.toBeInTheDocument();
     sendable.unmount();
@@ -810,6 +816,7 @@ describe("TakeoffTargetedReview", () => {
     await screen.findByRole("listbox", { name: "Lignes à trancher" });
     expect(screen.queryByRole("button", { name: /^Envoyer/ })).not.toBeInTheDocument();
     expect(screen.getByText("Ce métré est accessible en lecture seule.").closest("[role='status']")).not.toBeNull();
+    unfoldNotes();
     expect(screen.getByRole("link", { name: "Ouvrir la revue complète" })).toBeInTheDocument();
   });
 
@@ -825,6 +832,7 @@ describe("TakeoffTargetedReview", () => {
     await open();
     const note = (await screen.findByText("1 page de ce métré est déjà au devis.")).closest<HTMLElement>("[role='status']")!;
     expect(screen.getByRole("region", { name: "Pages déjà au devis", hidden: true })).not.toBeVisible();
+    unfoldNotes();
     fireEvent.click(within(note).getByRole("button", { name: "Voir la couverture" }));
     const banner = screen.getByRole("region", { name: "Pages déjà au devis" });
     expect(banner).toBeVisible();
@@ -877,25 +885,26 @@ describe("TakeoffTargetedReview", () => {
     // A row reads its designation first.
     const names = (list: HTMLElement) => within(list).queryAllByRole("option").map((option) => option.firstElementChild?.textContent);
     const group = () => screen.getByRole("group", { name: "Filtrer les lignes" });
+    /** The amounts and the values fold under « Filtres »; the view stays in sight. */
+    const unfold = async () => fireEvent.click(await within(group()).findByRole("button", { name: /^Filtres/ }));
 
     it("keeps « gros montants » and a network through a reload, with the same lines and counts", async () => {
       window.history.replaceState(null, "", `/review/targeted?versionId=${VERSION_ID}&line=${NET.ef2}`);
       serve();
       const user = userEvent.setup();
       let list = await openFiltered(4);
+      await unfold();
       await user.click(await within(group()).findByRole("button", { name: "Gros montants 2" }));
       expect(names(list)).toEqual(["EF cuivre DN 22", "EF cuivre DN 28", "EU PVC DN 100"]);
       // The line the address opened stays listed while in focus; another one chosen, it leaves.
-      expect(screen.getByText("« EF cuivre DN 28 » ne correspond pas aux filtres : elle reste affichée tant qu’elle est ouverte.")).toBeInTheDocument();
+      expect(screen.getByText("« EF cuivre DN 28 » est hors filtres, affichée tant qu’elle est ouverte.")).toBeInTheDocument();
       choose(list, "EU PVC DN 100");
       await waitFor(() => expect(names(list)).toEqual(["EF cuivre DN 22", "EU PVC DN 100"]));
       // An estimate to rank the lines, never an HT total (owner review): no euro figure.
       expect(within(group()).getByText("Gros montants : 2 lignes du métré, 97 % du montant estimé (quantité × prix unitaire), dont 2 à revoir."))
         .toBeInTheDocument();
       expect(group().textContent).not.toMatch(/€|\bHT\b/);
-      await user.click(within(group()).getByRole("button", { name: "Réseau ou lot" }));
-      expect(within(group()).getByRole("button", { name: "Réseau ou lot" })).toHaveAttribute("aria-expanded", "true");
-      await user.click(within(group()).getByRole("checkbox", { name: "EF · Eau froide 1" }));
+      await user.click(within(within(group()).getByRole("group", { name: "Réseau ou lot" })).getByRole("checkbox", { name: "EF · Eau froide 1" }));
       expect(names(list)).toEqual(["EF cuivre DN 22"]);
       const search = new URLSearchParams(window.location.search);
       expect([search.get("versionId"), search.get("large"), search.getAll("network")]).toEqual([VERSION_ID, "1", ["EF"]]);
@@ -907,9 +916,10 @@ describe("TakeoffTargetedReview", () => {
       cleanup();
       list = await openFiltered(1);
       expect(names(list)).toEqual(["EF cuivre DN 22"]);
+      // Folded, the filters say how many apply.
+      expect(within(group()).getByRole("button", { name: "Filtres 2" })).toHaveAttribute("aria-expanded", "false");
+      await unfold();
       expect(within(group()).getByRole("button", { name: "Gros montants 1" })).toHaveAttribute("aria-pressed", "true");
-      // Chosen values open their kind and name it.
-      expect(within(group()).getByRole("button", { name: "Réseau ou lot EF · Eau froide" })).toHaveAttribute("aria-expanded", "true");
       expect(within(group()).getByRole("checkbox", { name: "EF · Eau froide 1" })).toBeChecked();
       expect(group().textContent).toBe(counts);
     });
@@ -939,10 +949,11 @@ describe("TakeoffTargetedReview", () => {
       fireEvent.keyDown(list, { key: "4" });
       const quantity = await screen.findByLabelText("Quantité");
       await waitFor(() => expect(quantity).toHaveFocus());
+      await unfold();
       await user.click(await within(group()).findByRole("button", { name: "Gros montants 2" }));
       expect(names(list)).toEqual(["EF cuivre DN 22", "EF cuivre DN 28", "EU PVC DN 100"]);
       expect(within(within(list).getByRole("option", { name: /EF cuivre DN 28/ })).getByText("Hors filtres")).toBeInTheDocument();
-      expect(screen.getByText("« EF cuivre DN 28 » ne correspond pas aux filtres : elle reste affichée pendant sa modification.")).toBeInTheDocument();
+      expect(screen.getByText("« EF cuivre DN 28 » est hors filtres, affichée pendant sa modification.")).toBeInTheDocument();
       expect(screen.getByLabelText("Quantité")).toHaveValue("4");
       fireEvent.keyDown(screen.getByLabelText("Quantité"), { key: "Escape" });
       await waitFor(() => expect(names(list)).toEqual(["EF cuivre DN 22", "EU PVC DN 100"]));
@@ -955,6 +966,7 @@ describe("TakeoffTargetedReview", () => {
       const user = userEvent.setup();
       const list = await openFiltered(1);
       expect(names(list)).toEqual(["Tube sans réseau"]);
+      await unfold();
       expect(within(group()).getByRole("button", { name: "Non chiffré 1" })).toHaveAttribute("aria-pressed", "true");
       // No line names a level or a zone: that filter is not offered.
       expect(within(group()).queryAllByText("Niveau ou zone")).toHaveLength(0);
@@ -995,6 +1007,7 @@ describe("TakeoffTargetedReview", () => {
       serve();
       const user = userEvent.setup();
       await openFiltered(4);
+      await unfold();
       await user.click(await within(group()).findByRole("button", { name: "Gros montants 2" }));
       expect(new URLSearchParams(window.location.search).get("large")).toBe("1");
       expect(window.history.state).toEqual(routerState);
@@ -1004,6 +1017,7 @@ describe("TakeoffTargetedReview", () => {
       window.history.replaceState(null, "", `/review/targeted?versionId=${VERSION_ID}&large=1`);
       serve({ version_id: VERSION_ID, unlinked_item_ids: [], posts: CONTEXT.posts, item_pricing: [] });
       const list = await openFiltered(4);
+      await unfold();
       expect(within(group()).queryByRole("button", { name: /^Gros montants/ })).not.toBeInTheDocument();
       expect(within(group()).queryByRole("button", { name: /^Non chiffré/ })).not.toBeInTheDocument();
       expect(within(group()).getByText("Montants indisponibles pour ce métré : « Gros montants » est ignoré.")).toBeInTheDocument();

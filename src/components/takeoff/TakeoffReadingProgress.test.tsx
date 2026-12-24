@@ -73,7 +73,7 @@ it.each(["access", "uncertain", "document", "changed", "unavailable"] as const)(
 
 it("annonce la relecture complète en absence de sauvegarde et respecte les droits du lecteur", () => {
   const view = render(<TakeoffReadingProgress projectId="affaire" readings={[{ ...failure, rereadJobId: "lecture" }]} />);
-  expect(screen.getByText(/Aucune reprise partielle/)).toBeTruthy();
+  expect(screen.getByText(/recommencera au début de ce plan/)).toBeTruthy();
   expect(screen.getByRole("link", { name: "Relire ce plan" }).getAttribute("href"))
     .toBe("/dashboard/affaires/affaire/takeoff?relirePlan=lecture");
   view.rerender(<TakeoffReadingProgress projectId="affaire" readings={[failure]} />);

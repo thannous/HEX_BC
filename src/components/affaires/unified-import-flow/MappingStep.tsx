@@ -4,8 +4,8 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 
 import type { ColumnMapping } from "@/components/mappings/ColumnMapper";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type {
-  MappingAutoValidation,
   MappingSuggestionConfidence,
   MappingTemplateExactMatch,
 } from "@/lib/mappings/server";
@@ -17,9 +17,9 @@ import {
   type SuggestionsData,
 } from "./types";
 import { ArrowRightIcon } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { LoadingState } from "@/components/layout/loading-state";
+import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { cn } from "@/lib/utils";
 
 const LazyColumnMapper = dynamic(
   () =>
@@ -29,7 +29,7 @@ const LazyColumnMapper = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-8 text-center text-sm text-muted-foreground">
+      <div data-slot="card" className="rounded-card border border-border bg-surface p-8 text-center text-sm text-muted-foreground">
         Chargement des colonnes…
       </div>
     ),
@@ -61,7 +61,6 @@ export function MappingStep({
   >({});
   const [templateExactMatch, setTemplateExactMatch] =
     useState<MappingTemplateExactMatch | null>(null);
-  const [autoValidation, setAutoValidation] = useState<MappingAutoValidation | null>(null);
   const [autoAdvanced, setAutoAdvanced] = useState(false);
   const [showMapping] = useState(forceShowMapping ?? false);
   const [isLoading, setIsLoading] = useState(true);
@@ -109,7 +108,6 @@ export function MappingStep({
         setMapping(hasInitialMapping ? (initialMapping ?? {}) : (data.suggestions ?? {}));
         setConfidenceBySource(data.confidence_by_source ?? {});
         setTemplateExactMatch(data.template_exact_match ?? null);
-        setAutoValidation(data.auto_validation ?? null);
 
         if (isSimplified && data.auto_validation?.can_auto_validate === true) {
           setAutoAdvanced(true);
@@ -120,11 +118,7 @@ export function MappingStep({
           return;
         }
 
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Impossible de charger les suggestions.",
-        );
+        setError(userErrorMessage(err, "Impossible de charger les suggestions."));
       })
       .finally(() => {
         if (!cancelled) {
@@ -149,13 +143,8 @@ export function MappingStep({
 
   if (isLoading) {
     return (
-      <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-8 text-center">
-        <div className="mx-auto flex items-center justify-center gap-2">
-          <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-primary" />
-          <span className="text-sm text-muted-foreground">
-            Analyse des colonnes…
-          </span>
-        </div>
+      <div data-slot="card" className="rounded-card border border-border bg-surface p-card">
+        <LoadingState label="Analyse des colonnes…" />
       </div>
     );
   }
@@ -191,19 +180,6 @@ export function MappingStep({
         </div>
       )}
 
-      {autoAdvanced && showMapping && autoValidation?.can_auto_validate && (
-        <div
-          className="rounded-card border border-info/20 bg-info/5 px-4 py-4 text-sm text-foreground-secondary"
-          role="status"
-          aria-label="Colonnes associées automatiquement"
-        >
-          <p className="font-medium">Colonnes associées automatiquement</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Ajustez les correspondances si nécessaire.
-          </p>
-        </div>
-      )}
-
       <LazyColumnMapper
         sourceColumns={sourceColumns}
         mapping={mapping}
@@ -215,15 +191,11 @@ export function MappingStep({
 
       <div className="flex items-center justify-between">
         {onBack ? (
-          <button type="button" className={cn(buttonVariants({ variant: "outline", size: "md" }))} onClick={onBack}>
-            Retour
-          </button>
+          <Button variant="outline" onClick={onBack}>Retour</Button>
         ) : (
           <div />
         )}
-        <button
-          type="button"
-          className={buttonVariants({ variant: "primary", size: "lg" })}
+        <Button
           disabled={!isMappingValid}
           onClick={() =>
             onNext({
@@ -232,11 +204,9 @@ export function MappingStep({
             })
           }
         >
-          <span className="flex items-center gap-2">
-            Suivant : Aperçu
-            <ArrowRightIcon aria-hidden="true" size={16} />
-          </span>
-        </button>
+          Suivant : Aperçu
+          <ArrowRightIcon aria-hidden="true" size={16} />
+        </Button>
       </div>
     </div>
   );

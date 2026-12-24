@@ -63,7 +63,7 @@ armyTest("TI-753 ouvre les six métrés à leur échelle et repère la conduite 
   expect((await inspect()).x0).toBeCloseTo(850, 1);
   await app.open(href);
   await expect(regions).toContainText("1 tracé");
-  await expect(browser.locator('label:has(input[aria-label="Afficher EF"])')).toContainText("53.20 m");
+  await expect(browser.locator('label:has(input[aria-label="Afficher EF"])')).toContainText("53,20 m");
   await button.click();
   await expect(drawn).toBeVisible();
   await expect.poll(async () => (await inspect()).pdfInk, { timeout: 30_000 }).toBe(true);

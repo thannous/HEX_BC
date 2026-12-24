@@ -180,7 +180,7 @@ try {
     check(immediate.explicitSaveAfterCreates === false && immediate.immediate.length === 3 && immediate.immediate.every((entry, index) => entry.status === 201 &&
       isDeepStrictEqual(entry.actualTotals, steps[index]) && isDeepStrictEqual(entry.expectedTotals, steps[index]) && s0.items.some((item) => item.id === entry.itemId)), `atomic-s0-creations-${name}`);
     check(synchronized.explicitSaveAfterCreates === false && synchronized.posts.length === 0 && synchronized.samples.length >= 3 &&
-      Date.parse(synchronized.observationEndedAt) - Date.parse(synchronized.observationStartedAt) >= 3000 && synchronized.samples.every((sample) => /^(Sauvegardé|À jour)$/.test(sample.status.trim()) && isDeepStrictEqual(sample.totals, [71000,14200,85200])), `already-synchronized-s0-without-repair-${name}`);
+      Date.parse(synchronized.observationEndedAt) - Date.parse(synchronized.observationStartedAt) >= 3000 && synchronized.samples.every((sample) => /^(Enregistré|À jour)$/.test(sample.status.trim()) && isDeepStrictEqual(sample.totals, [71000,14200,85200])), `already-synchronized-s0-without-repair-${name}`);
     const applied = find(name, "applied-work"), register = find(name, "canonical-register");
     check(applied.applications.length === 1 && applied.snapshots.length === 1 && applied.line.description === "m" && applied.line.h_mo === 5 && register.length === 2 && register.every((entry) => entry.origin_kind === "manual" && entry.status === "open"), `real-provenance-and-register-${name}`);
   }

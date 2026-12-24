@@ -19,6 +19,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PastePreviewRowsTable } from "@/components/estimates/PastePreviewRowsTable";
 import type { PasteLaborRoleField } from "@/components/estimates/hooks/useEstimateClipboard";
+import { plural } from "@/lib/text/plural";
 
 export type PastePreviewDetectedFormat = "bdc" | "optima" | "generic" | null;
 
@@ -65,24 +66,24 @@ export type PastePreviewDialogProps = {
 
 function getDetectedFormatBadge(
   detectedFormat: PastePreviewDetectedFormat
-): { label: "BDC" | "OPTIMA" | "Générique"; className: string } {
+): { label: "BDC" | "OPTIMA" | "Générique"; variant: "success" | "info" | "neutral" } {
   if (detectedFormat === "bdc") {
     return {
       label: "BDC",
-      className: "status-badge status-confirmed",
+      variant: "success",
     };
   }
 
   if (detectedFormat === "optima") {
     return {
       label: "OPTIMA",
-      className: "status-badge status-sent",
+      variant: "info",
     };
   }
 
   return {
     label: "Générique",
-    className: "status-badge status-draft",
+    variant: "neutral",
   };
 }
 
@@ -203,9 +204,9 @@ export function PastePreviewDialog({
           <DialogTitle>Aperçu du collage</DialogTitle>
           {proposalDestination && <p>Destination : {proposalDestination}</p>}
           <div className="flex flex-wrap items-center gap-2">
-            <span className={formatBadge.className}>{formatBadge.label}</span>
+            <Badge variant={formatBadge.variant} size="sm">{formatBadge.label}</Badge>
             <DialogDescription className="text-xs">
-              {includedRowsCount}/{rows.length} ligne(s) incluse(s)
+              {includedRowsCount}/{plural(rows.length, "ligne incluse", "lignes incluses")}
             </DialogDescription>
           </div>
         </DialogHeader>
@@ -230,7 +231,7 @@ export function PastePreviewDialog({
 
         {hasDuplicateMapping ? (
           <Alert variant="danger" data-testid="paste-preview-dialog-duplicate-mapping-error">
-            Plusieurs colonnes pointent vers le même champ cible. Corrigez le mapping avant de confirmer.
+            Deux colonnes visent le même champ. Corrigez la correspondance.
           </Alert>
         ) : null}
 
@@ -270,9 +271,6 @@ export function PastePreviewDialog({
               <h3 id="paste-preview-mapping-title" className="text-sm font-semibold text-foreground">
                 Mapping des colonnes
               </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Associez chaque colonne source à un champ cible.
-              </p>
             </div>
 
             {mapping.length === 0 ? (
@@ -287,12 +285,12 @@ export function PastePreviewDialog({
                 aria-labelledby="paste-preview-mapping-title"
                 tabIndex={0}
               >
-                <table className="data-table">
+                <table className="register-table">
                   <thead>
                     <tr>
-                      <th>Source</th>
-                      <th>Cible</th>
-                      <th>État</th>
+                      <th scope="col">Source</th>
+                      <th scope="col">Cible</th>
+                      <th scope="col">État</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -304,7 +302,7 @@ export function PastePreviewDialog({
 
                       return (
                         <tr key={entry.sourceColumn}>
-                          <td>
+                          <td className="whitespace-normal">
                             <span className="font-medium text-foreground">
                               {entry.sourceColumn}
                             </span>
@@ -334,11 +332,11 @@ export function PastePreviewDialog({
                           </td>
                           <td>
                             {currentTarget.trim().length === 0 ? (
-                              <Badge variant="neutral" size="sm" dot>Ignorée</Badge>
+                              <Badge variant="neutral" size="sm">Ignorée</Badge>
                             ) : hasDuplicate ? (
-                              <Badge variant="danger" size="sm" dot>Doublon</Badge>
+                              <Badge variant="danger" size="sm">Doublon</Badge>
                             ) : (
-                              <Badge variant="success" size="sm" dot>Associée</Badge>
+                              <Badge variant="success" size="sm">Associée</Badge>
                             )}
                           </td>
                         </tr>
@@ -359,9 +357,6 @@ export function PastePreviewDialog({
               <h3 id="paste-preview-rows-title" className="text-sm font-semibold text-foreground">
                 Aperçu des lignes
               </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Incluez ou excluez les lignes avant import.
-              </p>
             </div>
 
             {rows.length === 0 ? (
@@ -382,7 +377,7 @@ export function PastePreviewDialog({
             <div className="border-t border-border px-4 py-4 text-xs text-muted-foreground">
               {allRowsErrors.size === 0
                 ? "Aucune erreur de validation détectée dans l'aperçu."
-                : `${allRowsErrors.size} type(s) d'erreur détecté(s) dans cet aperçu.`}
+                : `${plural(allRowsErrors.size, "type d’erreur détecté", "types d’erreur détectés")} dans cet aperçu.`}
             </div>
           </section>
         </div>
@@ -390,7 +385,7 @@ export function PastePreviewDialog({
         <DialogFooter className="sm:justify-between">
           <p className="text-sm text-muted-foreground">
             {includedInvalidRowsCount > 0
-              ? `${includedInvalidRowsCount} ligne(s) invalide(s) sont encore incluses.`
+              ? `${plural(includedInvalidRowsCount, "ligne invalide encore incluse", "lignes invalides encore incluses")}.`
               : "Toutes les lignes incluses sont valides."}
           </p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">

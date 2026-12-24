@@ -27,7 +27,7 @@ export type ImportRecap = {
 };
 
 const count = (value: number, one: string, many: string) => `${formatCount(value)} ${plural(value, one, many)}`;
-const UNDO = "Vous pourrez annuler cet import depuis « Imports récents ».";
+const UNDO = "Annulable ensuite depuis « Imports récents ».";
 const notImported = (value: number) => `non ${plural(value, "importée", "importées")}`;
 /** The rows set aside, with those the file itself hid or filtered out in Excel. */
 const excludedLine = (excluded: number, hidden: number) => count(excluded, "ligne écartée", "lignes écartées")
@@ -67,8 +67,7 @@ export function articleImportRecap({ articles, withoutFamily, excludedRows, hidd
     confirmLabel: label,
     lines,
     filters: summary?.shown === null || summary?.shown === undefined ? null
-      : `Les filtres de l’aperçu ne changent pas l’import : ${articles === 1
-        ? "l’article proposé est importé" : `les ${formatCount(articles)} articles proposés sont importés`}.`,
+      : "Les filtres de l’aperçu ne changent pas l’import.",
     closing: `Les articles déjà au catalogue ne sont pas modifiés. ${UNDO}`,
   };
 }

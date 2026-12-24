@@ -181,7 +181,7 @@ describe("EstimateStructureDraftDialog", () => {
     await user.click(screen.getByRole("button", { name: "Continuer" }));
     await screen.findByText("Lots à retenir");
     await user.click(screen.getByRole("button", { name: "Continuer" }));
-    await screen.findByText("Ajustements par nœud");
+    await screen.findByText("Ajustements par lot");
 
     const rootNodeCard = screen.getByTestId(
       "estimate-structure-draft-node-root-node"
@@ -192,7 +192,7 @@ describe("EstimateStructureDraftDialog", () => {
 
     expect(
       screen.queryByText(
-        /Corrigez les nœuds signalés avant d'appliquer la structure/i
+        /Corrigez les lots signalés avant d’appliquer/i
       )
     ).not.toBeInTheDocument();
     expect(

@@ -53,7 +53,7 @@ import { admitCollectedResendDecision, allowOfferLifecycleTransition, offerTest,
 //         changement de statut ou de version.
 // Ajoutés à la fusion de 2.6 (docs/testing/estimate-engine-v3-2.7.md §13), la fiche et l'éditeur v3 de 2.6
 // ayant fermé jusqu'en 2.7 ce que 2.7 ouvre :
-//  V3M-12 La fiche d'un brouillon v3 garde « Préparer le PDF » désactivé (raison de 2.6), ou le PDF préparé par
+//  V3M-12 La fiche d'un brouillon v3 garde « Générer le PDF » désactivé (raison de 2.6), ou le PDF préparé par
 //         sa fenêtre n'est pas le document client v3 (« 1 u 13,13 € 13,13 € », TVA 20 % 13,13 / 2,63, TTC 15,76).
 //  V3M-13 L'éditeur d'une v3 n'offre pas « Envoyer », ou son émission manuelle ne scelle pas la v3 (marqueur 5,
 //         contrat 2, charge 6).
@@ -357,7 +357,8 @@ async function printedLayout(ui: Ui, versionId: string, query: string) {
       .find((row) => text(row.querySelector("dt")) === "Total HT brut");
     const buttons = Array.from(document.querySelectorAll("button")).map(text);
     return {
-      configuration: Array.from(document.querySelectorAll("span")).map(text).find((value) => value.startsWith("Configuration :")) ?? null,
+      // The line under the page's title, outside the printed copy.
+      configuration: Array.from(document.querySelectorAll(".no-print .page-head-facts")).map(text).find((value) => value.startsWith("Configuration :")) ?? null,
       headings: Array.from(table?.querySelectorAll("thead th") ?? []).map(text),
       rows: Array.from(table?.querySelectorAll("tbody tr") ?? []).map((row) => {
         const cells = Array.from(row.querySelectorAll("td"));
@@ -640,7 +641,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
         return { heading: (card?.querySelector("h2")?.textContent ?? "").trim(), closedClaim: /pas encore disponibles/u.test(card?.textContent ?? "") };
       });
 
-      // Observées d'abord, pour que le rouge les enregistre toutes deux : « Préparer le PDF » de la fiche (V3M-12) et
+      // Observées d'abord, pour que le rouge les enregistre toutes deux : « Générer le PDF » de la fiche (V3M-12) et
       // « Envoyer » de l'éditeur (V3M-13) d'un brouillon v3.
       await app.open(`/dashboard/estimates/${ids.versionId}`);
       // Only the isolated emission profile may try a status change. A first
@@ -664,10 +665,10 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       await expect(missingPdf).toBeVisible({ timeout: 30_000 });
       await record("refused-without-pdf", { status: refusal.status, draft: true, liftedByFreeze: false });
       const draftActions = await detailActions();
-      const draftMenu = { prepare: await presence(draftActions.getByRole("button", "Préparer le PDF pour l'envoi", { exact: true })),
+      const draftMenu = { prepare: await presence(draftActions.getByRole("button", "Générer le PDF", { exact: true })),
         ...await templateOffer(draftActions), summary: await summaryCard() };
       const expectedDraftMenu = { prepare: { present: true, enabled: true }, template: { present: true, enabled: true }, reason: false,
-        summary: { heading: "Brouillon au moteur de calcul 3", closedClaim: false } };
+        summary: { heading: "Lignes du devis", closedClaim: false } };
       await record("draft-detail-actions", { versionId: ids.versionId, expected: expectedDraftMenu, actual: draftMenu });
       expect.soft(draftMenu, "the v3 draft detail page opens the PDF and the template").toEqual(expectedDraftMenu);
       await editorReady();
@@ -677,7 +678,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
 
       // V3M-12 : la fenêtre de la fiche prépare le document client v3 ; le brouillon reste un brouillon.
       await app.open(`/dashboard/estimates/${ids.versionId}`);
-      const prepare = (await detailActions()).getByRole("button", "Préparer le PDF pour l'envoi", { exact: true });
+      const prepare = (await detailActions()).getByRole("button", "Générer le PDF", { exact: true });
       await expect(prepare).toBeEnabled({ timeout: 30_000 });
       await prepare.click();
       const layout = screen.getByRole("dialog", "Préparer le devis PDF", { exact: true });
@@ -724,9 +725,8 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       const sealOf = () => browser.evaluate(() => Array.from(document.querySelectorAll("[data-seal-state]"))
         .map((node) => node.getAttribute("data-seal-state")));
       const statusOf = () => browser.evaluate(() => {
-        const term = Array.from(document.querySelectorAll("dt")).find((node) => (node.textContent ?? "").trim() === "Statut");
-        // The status badge is the first span of the « Statut » value (as in offer-emission's expectEstimateSummaryStatus).
-        return (term?.parentElement?.querySelector(":scope > dd > span")?.textContent ?? "").replace(/[\s  ]+/g, " ").trim();
+        // The status badge stands beside the page's title (as in offer-emission's expectEstimateSummaryStatus).
+        return (document.querySelector("[data-testid=\"estimate-status\"]")?.textContent ?? "").replace(/[\s  ]+/g, " ").trim();
       });
       await app.open(`/dashboard/estimates/${ids.versionId}`);
       await expect(browser.locator("[data-seal-state]")).toHaveCount(1, { timeout: 30_000 });
@@ -741,7 +741,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       const issuedDetail = { seal: await sealOf(), status: await statusOf(), accept: acceptBefore, summary: await summaryCard(),
         download: issuedDownload, ...await templateOffer(issuedActions) };
       const expectedIssuedDetail = { seal: ["valid"], status: "Envoyé", accept: { present: true, enabled: true },
-        summary: { heading: "Devis émis au moteur de calcul 3", closedClaim: false },
+        summary: { heading: "Lignes du devis", closedClaim: false },
         download: { present: true, enabled: true }, template: { present: true, enabled: true }, reason: false };
       await record("issued-detail", { versionId: ids.versionId, expected: expectedIssuedDetail, actual: issuedDetail });
       expect(issuedDetail).toEqual(expectedIssuedDetail);
@@ -1310,7 +1310,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
         await waitForHydration(browser);
         await expect(open).toBeEnabled({ timeout: 30_000 });
         await open.click();
-        const modal = screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
+        const modal = screen.getByRole("dialog", /^(Envoyer|Renvoyer) le devis par e-mail$/);
         const field = modal.getByLabel("Destinataire *", { exact: true });
         await expect(field).toBeVisible({ timeout: 30_000 });
         const recipient = await field.inputValue();
@@ -1370,7 +1370,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
         resendA: await submissionRecipient(affaires.a.projectId),
         draftB: await readAffaire(affaires.b),
         estimateB: await proposedRecipient(`/dashboard/estimates/${affaires.b.versionId}`,
-          screen.getByRole("button", "Envoyer par email", { exact: true })),
+          screen.getByRole("button", "Envoyer par e-mail", { exact: true })),
       };
       const expectedAfter = { issued: [name, ...printedContact(lea)], pdf: storedBefore.sha256, resendA: lea.email,
         draftB: { overview: [`À l’attention de ${contactName(marcAfter)}`], recipient: marcAfter.email,

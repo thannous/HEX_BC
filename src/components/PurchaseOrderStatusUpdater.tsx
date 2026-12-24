@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { useUserContext } from "@/lib/auth/user-context";
 import { loadActionClient, SESSION_CHANGED } from "@/lib/supabase/action-client";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -101,6 +102,7 @@ export function PurchaseOrderStatusUpdater({
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
       <NativeSelect
         id={selectId}
+        size="sm"
         name="order-status"
         aria-label={selectId ? undefined : "Statut de la commande"}
         wrapperClassName="w-auto min-w-40"
@@ -114,14 +116,13 @@ export function PurchaseOrderStatusUpdater({
         ))}
       </NativeSelect>
       {hasChanged ? (
-        <Button variant="primary" size="lg" loading={saving} onClick={onSave} type="button">
+        // Beside the page's own actions it stays an outline: the ink is the order's next step.
+        <Button variant={selectId ? "primary" : "outline"} loading={saving} onClick={onSave} type="button">
           Mettre à jour
         </Button>
       ) : null}
       {error ? (
-        <p role="alert" className="w-full text-sm text-danger">
-          {error}
-        </p>
+        <Alert variant="danger" className="w-full">{error}</Alert>
       ) : null}
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { RefreshCwIcon } from "lucide-react";
 import { z } from "zod";
 import { PageSection } from "@/components/layout/page-section";
 import {
@@ -9,6 +10,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { FieldLabel } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   driveConnectionStateSchema,
   driveGrantReleaseSchema,
@@ -17,6 +22,7 @@ import {
   type DriveOAuthOutcome,
   type DriveConnectionRequest,
 } from "@/lib/affaires/google-drive/contracts";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { openGooglePicker } from "./google-picker";
 
 type State = z.infer<typeof driveConnectionStateSchema>;
@@ -36,6 +42,7 @@ async function result(response: Response) {
   return payload.data;
 }
 export function GoogleDriveConnectionCard() {
+  const id = useId();
   const [state, setState] = useState<State>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -77,11 +84,7 @@ export function GoogleDriveConnectionCard() {
     }
     void load(controller.signal).catch((cause) => {
       if (!controller.signal.aborted)
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : "Impossible de lire la connexion Drive.",
-        );
+        setError(userErrorMessage(cause, "Impossible de lire la connexion Drive."));
     });
     return () => controller.abort();
   }, [load]);
@@ -103,9 +106,7 @@ export function GoogleDriveConnectionCard() {
       await work();
     } catch (cause) {
       if (!lifetime.current?.signal.aborted) {
-        setError(
-          cause instanceof Error ? cause.message : "Action interrompue.",
-        );
+        setError(userErrorMessage(cause, "Action interrompue."));
         await load(lifetime.current?.signal).catch(() => undefined);
       }
     } finally {
@@ -117,6 +118,7 @@ export function GoogleDriveConnectionCard() {
   const grant = account && `${account.id}:${account.grantVersion}`;
   const pickerRead = state?.pickerRead === true;
   const writingEnabled = Boolean(account?.writeEnabled && !pickerRead);
+  const canEnableWriting = Boolean(state?.writingAvailable && account?.status === "active" && !writingEnabled);
   const own = account
     ? { connectionId: account.id, grantVersion: account.grantVersion }
     : undefined;
@@ -155,7 +157,7 @@ export function GoogleDriveConnectionCard() {
       );
     } catch (cause) {
       throw new Error(
-        `${cause instanceof Error ? cause.message : "Réponse interrompue."} Vérifiez le fichier dans Google Drive avant de réessayer.`,
+        `${userErrorMessage(cause, "Réponse interrompue.", "Réponse interrompue.")} Vérifiez le fichier dans Google Drive avant de réessayer.`,
         { cause },
       );
     }
@@ -164,20 +166,33 @@ export function GoogleDriveConnectionCard() {
     if (action === "comment") setContent("");
   }
   return (
-    <PageSection title="Google Drive">
-      <p className="mb-4 text-sm text-muted-foreground">
-        Un seul compte Google pour votre profil dans cette entreprise.
-      </p>
-      {error && <Alert variant="danger">{error}</Alert>}
+    <PageSection
+      title="Google Drive"
+      actions={
+        state && (
+          <IconButton
+            label="Actualiser"
+            icon={<RefreshCwIcon aria-hidden="true" />}
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await load(lifetime.current?.signal);
+              })
+            }
+          />
+        )
+      }
+    >
+      {error && <Alert variant="danger" className="mb-4">{error}</Alert>}
       {state?.enabled && (
         <p className="mb-4 text-sm leading-normal text-muted-foreground">
           {pickerRead
             ? "Google autorise la gestion des fichiers que vous ouvrez avec MergeOne. Dans ce mode, MergeOne les consulte et les lie à vos affaires."
             : "La lecture autorisée par Google porte sur tout le Drive accessible au compte."}{" "}
-          Les pièces choisies pour une affaire peuvent être partagées avec ses membres,
-          copiées pour l’import ou le métré, et analysées par le fournisseur d’IA configuré.
-          Consultez la <a className="text-primary underline" href="/confidentialite">politique de confidentialité</a>{" "}
-          et les <a className="text-primary underline" href="/suppression-des-donnees">options de suppression</a>.
+          Les pièces choisies peuvent être partagées avec les membres de l’affaire, copiées pour l’import ou le
+          métré, et analysées par le fournisseur d’IA configuré.{" "}
+          <a className="text-primary underline" href="/confidentialite">Politique de confidentialité</a>{" · "}
+          <a className="text-primary underline" href="/suppression-des-donnees">Options de suppression</a>
         </p>
       )}
       {notice && (
@@ -191,8 +206,7 @@ export function GoogleDriveConnectionCard() {
         <>
           {!state.enabled && (
             <p className="mb-4 text-sm text-muted-foreground">
-              La connexion Google Drive attend la configuration de cet
-              environnement.
+              Google Drive n’est pas encore configuré. Contactez un administrateur.
             </p>
           )}
           {!account ? (
@@ -206,77 +220,25 @@ export function GoogleDriveConnectionCard() {
             )
           ) : (
             <div className="space-y-4">
-              <div className="rounded-card border border-border p-4">
-                <p className="break-all font-medium">{account.email}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {account.status === "reconnect_required"
-                    ? "À reconnecter"
-                    : pickerRead
-                      ? "Fichiers sélectionnés"
-                      : writingEnabled
-                        ? "Lecture et écriture"
-                        : "Lecture seule"}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Connecté le{" "}
-                  {new Date(account.connectedAt).toLocaleDateString("fr-FR")}
-                </p>
-              </div>
-              {!pickerRead && (
-                <p className="text-sm text-muted-foreground">
-                  La lecture permet de parcourir et importer les fichiers dans les
-                  affaires. Google autorise la gestion des fichiers que vous
-                  choisissez, y compris leur modification et leur suppression
-                  selon vos droits. MergeOne propose ici de les commenter ou de
-                  les renommer.
-                </p>
-              )}
-              {writingEnabled && (
-                <p className="text-sm text-muted-foreground">
-                  La reconnexion conserve l’écriture déjà activée. Pour la désactiver,
-                  choisissez « Revenir à la lecture seule ».
-                </p>
-              )}
-              <div className="flex flex-wrap gap-4">
-                {state.enabled && (
-                  <a
-                    className={buttonVariants({ variant: "outline" })}
-                    aria-disabled={busy}
-                    href={busy ? undefined : connect("read")}
-                  >
-                    {pickerRead ? "Reconnecter Google Drive" : "Reconnecter la lecture"}
-                  </a>
-                )}
-                {writingEnabled ? (
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        await post({ action: "disable_write", ...own! });
-                        await load(lifetime.current?.signal);
-                        setNotice(
-                          "Écriture désactivée dans MergeOne. La lecture reste disponible.",
-                        );
-                      })
-                    }
-                  >
-                    Revenir à la lecture seule
-                  </Button>
-                ) : (
-                  state.writingAvailable &&
-                  account.status === "active" && (
-                    <a
-                      className={buttonVariants({ variant: "outline" })}
-                      aria-disabled={busy}
-                      href={busy ? undefined : connect("write")}
-                    >
-                      Activer l’écriture
-                    </a>
-                  )
-                )}
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="break-all text-sm font-medium">{account.email}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {account.status === "reconnect_required"
+                      ? "À reconnecter"
+                      : pickerRead
+                        ? "Fichiers sélectionnés"
+                        : writingEnabled
+                          ? "Lecture et écriture"
+                          : "Lecture seule"}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Connecté le{" "}
+                    {new Date(account.connectedAt).toLocaleDateString("fr-FR")}
+                  </p>
+                </div>
                 <AlertDialog open={removeTarget === grant} onOpenChange={open => setRemoveTarget(open ? grant! : null)}>
-                  <AlertDialogTrigger render={<Button variant="outline" disabled={busy} />}>
+                  <AlertDialogTrigger render={<Button variant="ghost" size="sm" className="text-danger hover:text-danger" disabled={busy} />}>
                     Retirer le compte Google
                   </AlertDialogTrigger>
                   <AlertDialogContent>
@@ -303,19 +265,57 @@ export function GoogleDriveConnectionCard() {
                   </AlertDialogContent>
                 </AlertDialog>
               </div>
-              {!pickerRead && !writingEnabled && !state.writingAvailable && (
+              {!pickerRead && (writingEnabled || canEnableWriting) && (
                 <p className="text-sm text-muted-foreground">
-                  L’écriture sera disponible après configuration du sélecteur
-                  Google.
+                  Avec l’écriture, Google autorise aussi à modifier et supprimer les fichiers choisis, selon vos
+                  droits. MergeOne se limite à les commenter et à les renommer.
                 </p>
               )}
+              {writingEnabled && (
+                <p className="text-sm text-muted-foreground">
+                  Se reconnecter conserve l’écriture.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {state.enabled && (
+                  <a
+                    className={buttonVariants({ variant: "outline" })}
+                    aria-disabled={busy}
+                    href={busy ? undefined : connect("read")}
+                  >
+                    {pickerRead ? "Reconnecter Google Drive" : "Reconnecter la lecture"}
+                  </a>
+                )}
+                {writingEnabled ? (
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        await post({ action: "disable_write", ...own! });
+                        await load(lifetime.current?.signal);
+                        setNotice(
+                          "Écriture désactivée dans MergeOne. La lecture reste disponible.",
+                        );
+                      })
+                    }
+                  >
+                    Revenir à la lecture seule
+                  </Button>
+                ) : (
+                  canEnableWriting && (
+                    <a
+                      className={buttonVariants({ variant: "outline" })}
+                      aria-disabled={busy}
+                      href={busy ? undefined : connect("write")}
+                    >
+                      Activer l’écriture
+                    </a>
+                  )
+                )}
+              </div>
               {writingEnabled && state.enabled && (
-                <div className="space-y-4 rounded-card border border-border p-4">
-                  <p className="text-sm text-muted-foreground">
-                    Google autorise la gestion des fichiers choisis. MergeOne
-                    propose ici des opérations explicites de commentaire et de
-                    renommage.
-                  </p>
+                <div className="space-y-4 border-t border-border-subtle pt-4">
                   <Button
                     variant="outline"
                     disabled={busy}
@@ -326,32 +326,33 @@ export function GoogleDriveConnectionCard() {
                   {file && (
                     <>
                       <p className="break-all font-medium">{file.name}</p>
-                      <label className="block text-sm">
-                        Commentaire
-                        <textarea
-                          className="mt-1 w-full rounded-tag border border-border bg-background p-2"
+                      <div className="space-y-2">
+                        <FieldLabel htmlFor={`${id}-comment`}>Commentaire</FieldLabel>
+                        <Textarea
+                          id={`${id}-comment`}
                           value={content}
                           maxLength={4000}
                           onChange={(event) => setContent(event.target.value)}
                           disabled={busy}
                         />
-                      </label>
+                      </div>
                       <Button
+                        variant="outline"
                         disabled={busy || !content.trim()}
                         onClick={() => void run(() => write("comment"))}
                       >
                         Ajouter le commentaire
                       </Button>
-                      <label className="block text-sm">
-                        Nouveau nom
-                        <input
-                          className="mt-1 w-full rounded-tag border border-border bg-background p-2"
+                      <div className="space-y-2">
+                        <FieldLabel htmlFor={`${id}-name`}>Nouveau nom</FieldLabel>
+                        <Input
+                          id={`${id}-name`}
                           value={newName}
                           maxLength={255}
                           onChange={(event) => setNewName(event.target.value)}
                           disabled={busy}
                         />
-                      </label>
+                      </div>
                       <Button
                         variant="outline"
                         disabled={
@@ -376,18 +377,6 @@ export function GoogleDriveConnectionCard() {
               <p className="text-xs text-muted-foreground">Révoquer MergeOne dans Google peut aussi couper les autres connexions de ce compte à l’application.</p>
             </div>
           )}
-          <Button
-            variant="ghost"
-            className="mt-4"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await load(lifetime.current?.signal);
-              })
-            }
-          >
-            Actualiser
-          </Button>
         </>
       )}
     </PageSection>

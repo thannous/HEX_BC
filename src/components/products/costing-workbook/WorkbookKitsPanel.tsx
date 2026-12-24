@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
 import { WORKBOOK_KIT_CODE_HEADERS, WORKBOOK_KIT_HEADERS, WORKBOOK_KIT_LINES_SHEET, WORKBOOK_KITS_SHEET } from "@/lib/catalogue/costing-workbook-kits";
 import {
@@ -14,6 +15,7 @@ import {
 import { readWorkbookCompanionSheets } from "@/lib/catalogue/costing-workbook-companion-file";
 import { CostingWorkbookFileError, type CostingWorkbookRows } from "@/lib/catalogue/costing-workbook-file";
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 import { filledRows, formatCount, plural, postWorkbookSheets, reasonGroups } from "./shared";
 
@@ -101,7 +103,7 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
       setReport(await requestKits(current, nextChoices, false, { source_name: fileName.slice(0, 255) }));
       setResult(null);
     } catch (failure) {
-      setError(catalogueErrorMessage(failure, failure instanceof Error ? failure.message : "Les kits n’ont pas pu être comparés."));
+      setError(catalogueErrorMessage(failure, userErrorMessage(failure, "Les kits n’ont pas pu être comparés.")));
     } finally {
       setWorking(null);
     }
@@ -133,16 +135,17 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
   const lineCount = filledRows(sheets.kitLines);
   const failed = result?.not_imported.filter(({ reason }) => reason === "write_failed" || reason === "name_taken") ?? [];
   const renamed = report?.proposed.filter((entry) => entry.renamed) ?? [];
+  const hasDetails = report !== null && report.already_in_library + renamed.length + report.linked_lines + report.linked_price_differs + report.rounded_prices > 0;
   const zeroQuantityLines = report?.hours_inexact.filter((entry) => entry.quantity === 0) ?? [];
 
   return (
-    <section aria-labelledby="workbook-kits-title" className="mt-8 space-y-4 rounded-control border border-border bg-surface p-4 sm:p-6">
+    <section aria-labelledby="workbook-kits-title" className="mt-4 space-y-4 rounded-card border border-border bg-surface p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-1">
           <h2 id="workbook-kits-title" className="typo-h3">Ouvrages (kits)</h2>
           <p className="text-sm text-muted-foreground">
-            {`Ce classeur a ${formatCount(kitCount)} ${plural(kitCount, "kit", "kits")} et ${formatCount(lineCount)} ${plural(lineCount, "ligne de kit", "lignes de kit")}. `}
-            Chaque kit devient un ouvrage de la bibliothèque ; ses lignes sont rattachées aux articles par leur code. Importez d’abord les articles.
+            {`${formatCount(kitCount)} ${plural(kitCount, "kit", "kits")}, ${formatCount(lineCount)} ${plural(lineCount, "ligne", "lignes")}.`}
+            {report ? "" : " Importez d’abord les articles."}
           </p>
         </div>
         <Button variant="outline" disabled={busy} loading={working === "preview"} onClick={() => void preview(sheets, choices)}>
@@ -171,20 +174,25 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
           ))}
           <ul className="space-y-1 text-sm">
             <li>{`${formatCount(report.to_create)} ${plural(report.to_create, "ouvrage à créer", "ouvrages à créer")}, ${formatCount(report.lines)} ${plural(report.lines, "ligne", "lignes")}`}</li>
-            {report.already_in_library > 0 ? <li className="text-muted-foreground">{`${formatCount(report.already_in_library)} déjà dans la bibliothèque (même code de kit), laissés tels quels`}</li> : null}
-            {renamed.length > 0 ? <li className="text-muted-foreground">{`${formatCount(renamed.length)} ${plural(renamed.length, "nom déjà pris : le code du kit y est ajouté", "noms déjà pris : le code du kit y est ajouté")}`}</li> : null}
-            {report.linked_lines > 0 ? <li className="text-muted-foreground">{`${formatCount(report.linked_lines)} ${plural(report.linked_lines, "ligne liée à son article : chiffrée au prix de référence de l’article, qu’elle suit", "lignes liées à leur article : chiffrées au prix de référence de l’article, qu’elles suivent")}`}</li> : null}
-            {report.linked_price_differs > 0 ? <li className="text-muted-foreground">{`${formatCount(report.linked_price_differs)} ${plural(report.linked_price_differs, "ligne dont le PR FO du classeur diffère du prix de référence (gardé pour mémoire)", "lignes dont le PR FO du classeur diffère du prix de référence (gardé pour mémoire)")}`}</li> : null}
             {report.linked_without_reference_price.articles > 0 ? <li className="text-warning">{`${formatCount(report.linked_without_reference_price.articles)} ${plural(report.linked_without_reference_price.articles, "article sans prix de référence", "articles sans prix de référence")} : ${formatCount(report.linked_without_reference_price.lines)} ${plural(report.linked_without_reference_price.lines, "ligne à 0 € jusqu’à sa validation", "lignes à 0 € jusqu’à leur validation")}`}</li> : null}
-            {report.lines_without_price > 0 ? <li className="text-muted-foreground">{`${formatCount(report.lines_without_price)} ${plural(report.lines_without_price, "ligne sans article ni prix fournisseur", "lignes sans article ni prix fournisseur")}`}</li> : null}
-            {report.rounded_prices > 0 ? <li className="text-muted-foreground">{`${formatCount(report.rounded_prices)} ${plural(report.rounded_prices, "prix plus fin que le centime, arrondi", "prix plus fins que le centime, arrondis")}`}</li> : null}
-            {report.not_imported.length > 0 ? <li className="text-warning">{`${formatCount(report.not_imported.length)} ${plural(report.not_imported.length, "kit ou ligne non importé", "kits ou lignes non importés")}, détaillés ci-dessous`}</li> : null}
+            {report.lines_without_price > 0 ? <li className="text-warning">{`${formatCount(report.lines_without_price)} ${plural(report.lines_without_price, "ligne sans article ni prix fournisseur", "lignes sans article ni prix fournisseur")}`}</li> : null}
+            {report.not_imported.length > 0 ? <li className="text-warning">{`${formatCount(report.not_imported.length)} ${plural(report.not_imported.length, "kit ou ligne non importé", "kits ou lignes non importés")}`}</li> : null}
           </ul>
+          {hasDetails ? (
+            <Disclosure label="Détail de la comparaison">
+              <ul className="space-y-1 text-sm text-muted-foreground">
+              {report.already_in_library > 0 ? <li>{`${formatCount(report.already_in_library)} déjà dans la bibliothèque (même code de kit), laissés tels quels`}</li> : null}
+              {renamed.length > 0 ? <li>{`${formatCount(renamed.length)} ${plural(renamed.length, "nom déjà pris : le code du kit y est ajouté", "noms déjà pris : le code du kit y est ajouté")}`}</li> : null}
+              {report.linked_lines > 0 ? <li>{`${formatCount(report.linked_lines)} ${plural(report.linked_lines, "ligne au prix de référence de son article", "lignes au prix de référence de leur article")}`}</li> : null}
+              {report.linked_price_differs > 0 ? <li>{`${formatCount(report.linked_price_differs)} ${plural(report.linked_price_differs, "ligne à un autre prix dans le classeur", "lignes à un autre prix dans le classeur")}`}</li> : null}
+              {report.rounded_prices > 0 ? <li>{`${formatCount(report.rounded_prices)} ${plural(report.rounded_prices, "prix plus fin que le centime, arrondi", "prix plus fins que le centime, arrondis")}`}</li> : null}
+              </ul>
+            </Disclosure>
+          ) : null}
 
           {report.labor_types.length > 0 ? (
             <div className="space-y-2">
               <h3 className="font-medium">Main-d’œuvre des kits</h3>
-              <p className="text-sm text-muted-foreground">Les heures de chaque type sont payées au taux de l’un de vos rôles de main-d’œuvre.</p>
               <ul className="divide-y divide-border">
                 {report.labor_types.map((entry) => (
                   <li key={entry.code} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">

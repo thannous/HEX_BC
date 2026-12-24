@@ -117,7 +117,7 @@ export function resolveAutoSaveStatusLabel(status: AutoSaveStatus) {
     case "blocked":
       return "Synchronisation bloquée";
     case "saved":
-      return "Sauvegardé";
+      return "Enregistré";
     case "idle":
     default:
       return "À jour";

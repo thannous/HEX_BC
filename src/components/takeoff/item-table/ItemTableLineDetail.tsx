@@ -19,9 +19,10 @@ import { QUANTITY_ENTRY_CATEGORIES } from "@/lib/takeoff/quantity-entry";
 import { takeoffReviewHref, takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { describeItemUncertainty } from "@/lib/takeoff/item-uncertainty";
 import { isHandAnswer, itemDetailOutcomeLabel } from "@/lib/takeoff/item-detail-labels";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ItemTableHistory } from "./ItemTableHistory";
-import { itemLineReasons } from "./ItemTableRow";
+import { atelierProofHref } from "@/lib/takeoff/atelier-proof";
+import { itemLineProof, itemLineReasons, leaveForItemScreen } from "./ItemTableRow";
 import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 import { BimSurveyEvidenceLink } from "./BimSurveyEvidenceLink";
@@ -72,12 +73,14 @@ function ContributionReviewLink({ projectId, viewerKey, itemId, planKey, answer,
  * The detail of an item: each plan it was asked about, the answer of that plan (the model's raw result, kept as read),
  * its pages, sources and reasons, its positive rows as they are once reviewed, the decision taken and who took it, the
  * quantity entered, and the review's history (who accepted, set aside or reinstated it, and why). The targeted proof and
- * correction of the existing review stays one link away.
+ * correction of the existing review stays one link away, and so does the affaire's review, on the line's proof.
  */
-export function ItemTableLineDetail({ line, projectId, viewerKey, names, canReview, busy, onIncludeEntry, onChooseQuantity, historyVersion, onRefused }: {
+export function ItemTableLineDetail({ line, projectId, viewerKey, planKey, names, canReview, busy, onIncludeEntry, onChooseQuantity, historyVersion, onRefused }: {
   line: ItemTableResponseLine;
   viewerKey: string;
   projectId: string;
+  /** The plan the table is filtered on, if any: the review opens on that plan's proof. */
+  planKey: string | null;
   names: Record<string, string>;
   canReview: boolean;
   busy: boolean;
@@ -89,10 +92,19 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
   onRefused: (caught: unknown) => boolean;
 }) {
   const reasons = itemLineReasons(line);
+  const query = new URLSearchParams(useSearchParams().toString());
+  const proof = itemLineProof(line, planKey);
+  const reviewHref = proof && atelierProofHref(projectId, proof, query.toString());
   return (
     <div className="space-y-4 py-2" data-testid={`poste-detail-${line.itemId}`}>
       {/* The row cuts a long designation at two lines; here it is whole. */}
       <p className="text-sm [overflow-wrap:anywhere]"><span className="font-medium">Désignation</span> · {line.label}</p>
+      {reviewHref ? (
+        <Link href={reviewHref} prefetch={false} className={buttonVariants({ variant: "outline", size: "sm" })}
+          onNavigate={() => leaveForItemScreen({ projectId, viewerKey, query, itemId: line.itemId, href: reviewHref, from: "label" })}>
+          Ouvrir dans la revue de l’affaire
+        </Link>
+      ) : null}
       {/* The row cuts its reasons to one line; here they are whole, those that block first in orange. */}
       {reasons.length ? (
         <div className="text-sm">
@@ -104,7 +116,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
           </ul>
         </div>
       ) : null}
-      {(line.entry?.scope === "affaire" || line.wholeEntry) && <p>Le total saisi pour toute l’affaire ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p>}
+      {(line.entry?.scope === "affaire" || line.wholeEntry) && <p>Total pour toute l’affaire : il ne part avec aucun plan.</p>}
       {line.entry ? (
         <div className="space-y-1">
           <EntryFacts entry={line.entry} names={names} projectId={projectId} />
@@ -117,7 +129,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
       ) : null}
       {line.readings.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Aucun plan n’a encore été lu pour ce poste. Une nouvelle mesure le fera lire sur les plans de l’affaire.
+          Aucun plan lu pour ce poste. Lancez une nouvelle mesure.
         </p>
       ) : (
         <ul className="space-y-4">
@@ -133,7 +145,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
                 {answer && reading.attempt ? (
                   <p className="mt-1 text-sm" data-testid={`poste-reading-attempt-${reading.planKey}`}>
                     {reading.attempt.unit === "queued" || reading.attempt.unit === "running"
-                      ? "Nouvelle mesure en cours sur ce plan : la lecture ci-dessous reste celle retenue tant qu’elle n’a pas abouti."
+                      ? "Nouvelle mesure en cours. La lecture ci-dessous reste retenue en attendant."
                       : `La nouvelle mesure de ce plan n’a pas abouti${reading.attempt.reason ? ` : ${reading.attempt.reason}` : "."}`
                         + " La lecture précédente ci-dessous reste celle retenue."}
                   </p>

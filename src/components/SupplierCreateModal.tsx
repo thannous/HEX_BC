@@ -18,6 +18,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export type SupplierCreateResult = {
@@ -89,7 +90,7 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
     setIsSubmitting(false);
 
     if (error || !data) {
-      setFormError(error?.message ?? "Impossible de créer le fournisseur.");
+      setFormError(userErrorMessage(error, "Impossible de créer le fournisseur.", OUTCOME_UNKNOWN_MESSAGE));
       return;
     }
 
@@ -110,10 +111,10 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
       <DialogContent size="xl" initialFocus={nameRef}>
         <DialogHeader>
           <DialogTitle>Nouveau fournisseur</DialogTitle>
-          <DialogDescription>Ajoutez un fournisseur sans quitter le bon de commande.</DialogDescription>
+          <DialogDescription className="sr-only">Ajoutez un fournisseur sans quitter le bon de commande.</DialogDescription>
         </DialogHeader>
 
-        <form className="flex min-h-0 flex-col gap-6" onSubmit={onSubmit}>
+        <form className="flex min-h-0 flex-col gap-4" onSubmit={onSubmit}>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field className="sm:col-span-2 lg:col-span-3">
               <FieldLabel htmlFor="modal-supplier-name">
@@ -158,7 +159,7 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="modal-supplier-email">Email</FieldLabel>
+              <FieldLabel htmlFor="modal-supplier-email">E-mail</FieldLabel>
               <Input
                 id="modal-supplier-email"
                 name="email"

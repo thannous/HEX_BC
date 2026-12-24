@@ -117,7 +117,7 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
           {review.unimported.length} {review.unimported.length === 1 ? "ligne non importée" : "lignes non importées"}
         </Button>}
       </div>
-      {!review.rows.length && <p className="text-sm text-warning">Aucun tableau exploitable. Recopiez les postes ou déposez un fichier Excel avec les colonnes Poste, Unité, Quantité et PU HT.</p>}
+      {!review.rows.length && <p className="text-sm text-warning">Aucun tableau lu. Recopiez les postes ou déposez un Excel : Poste, Unité, Quantité, PU HT.</p>}
       <div id="sources-devis" hidden={sourceList === null}>
         <ul className="mt-2 max-h-72 divide-y overflow-auto rounded-card border px-4 text-sm">
           {sources.map((item, index) => <li key={`${item.source}-${index}`} className="break-words py-2">
@@ -223,7 +223,7 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
         </strong></p>
       </div>
       <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-1" checked={confirmed} disabled={!matches || pending.size > 0} onChange={event => setConfirmed(event.target.checked)} />
+        <input type="checkbox" className="shrink-0" checked={confirmed} disabled={!matches || pending.size > 0} onChange={event => setConfirmed(event.target.checked)} />
         Je confirme que le client a accepté ce devis et que les postes correspondent à la vente. La référence sera définitive.
       </label>
       {error && <p role="alert" className="text-danger">{error}</p>}

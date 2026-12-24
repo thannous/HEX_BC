@@ -115,7 +115,7 @@ export function VectorLengthRetainAction({ offer, run, primary, onRetain, onShow
     <div className="flex min-w-0 flex-1 flex-col gap-1" data-testid="poste-retenir-longueur">
       <p id={describedBy} className="text-xs text-foreground-secondary">
         <span className="font-medium text-foreground">Longueur lue sur le plan : {formatHandQuantity(offer.quantity, offer.unit)}</span>
-        {run.label ? ` · ${run.label}` : ""} · page {offer.page}. Seule longueur du plan pour ce poste, surlignée sur le plan.
+        {run.label ? ` · ${run.label}` : ""} · page {offer.page}. Seule longueur du plan pour ce poste.
       </p>
       {doubtful ? (
         <div role="note" aria-label="À vérifier avant de retenir cette longueur" className="text-xs text-warning">

@@ -24,6 +24,25 @@ export const FolderInput = createContext<{
   drop: (data: DataTransfer) => void;
 } | null>(null);
 
+/**
+ * What a dossier that already holds pieces does with a whole folder or a ZIP, and with the estimate's references: the
+ * desk of the pieces offers both, their panel and their messages stand above it (DceWorkspace).
+ */
+export const DossierDeposits = createContext<{
+  open: () => void;
+  drop: (data: DataTransfer) => void;
+  /** The draft whose references can be chosen from the desk's menu; null when they are offered elsewhere or not at all. */
+  referencesVersion: number | null;
+  openReferences: () => void;
+} | null>(null);
+
+/** A drop that is a folder or one ZIP, which the dossier takes whole. */
+export function holdsWholeDossier(data: DataTransfer) {
+  const files = Array.from(data.files ?? []);
+  return Array.from(data.items ?? []).some(item => item.webkitGetAsEntry?.()?.isDirectory) ||
+    (files.length === 1 && /\.zip$/i.test(files[0].name));
+}
+
 export function useAffairePieceSources(projectId: string) {
   const folder = useContext(FolderInput);
   const [dragActive, setDragActive] = useState(false);
@@ -52,8 +71,7 @@ export function useAffairePieceSources(projectId: string) {
       event.stopPropagation();
       setDragActive(false);
       const files = Array.from(event.dataTransfer.files ?? []);
-      if (folder && (Array.from(event.dataTransfer.items ?? []).some(item => item.webkitGetAsEntry?.()?.isDirectory) ||
-        (files.length === 1 && /\.zip$/i.test(files[0].name)))) {
+      if (folder && holdsWholeDossier(event.dataTransfer)) {
         folder.drop(event.dataTransfer);
       } else if (files.length > 0) request(files);
     },

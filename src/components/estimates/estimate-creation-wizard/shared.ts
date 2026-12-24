@@ -58,9 +58,9 @@ export const PROJECT_FAMILY_OPTIONS = [
 ] as const;
 
 export const STEPS = [
-  { label: "Projet", description: "Informations projet" },
-  { label: "Paramètres", description: "Coefficients de vente, TVA, arrondi" },
-  { label: "Import", description: "Import optionnel" },
+  { label: "Projet" },
+  { label: "Paramètres" },
+  { label: "Import" },
 ] as const;
 
 export type WizardData = {
@@ -194,7 +194,7 @@ export function buildProjectNotes(projectFamily: string) {
 
 export function formatDateLabel(isoValue: string) {
   const parsed = new Date(isoValue);
-  if (Number.isNaN(parsed.getTime())) return "-";
+  if (Number.isNaN(parsed.getTime())) return "—";
   const day = String(parsed.getDate()).padStart(2, "0");
   const month = String(parsed.getMonth() + 1).padStart(2, "0");
   const year = parsed.getFullYear();
@@ -231,7 +231,7 @@ function getV3PricingErrors(data: WizardData): StepErrors | null {
   const errors: StepErrors = {};
   for (const [field, label] of SALE_COEFFICIENT_FIELDS) {
     if (parseWizardSaleCoefficient(data[field]) === null) {
-      errors[field] = `Coefficient de vente ${label} invalide : nombre supérieur à 0 et au plus 10, 4 décimales au plus.`;
+      errors[field] = `Coefficient ${label} : supérieur à 0, 10 au plus, 4 décimales au plus.`;
     }
   }
   return Object.keys(errors).length > 0 ? errors : null;

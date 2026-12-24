@@ -121,7 +121,7 @@ armyTest("V3FC01 a v3 draft opens in the v3 editor and on its detail page withou
   const editorText = await visibleText(browser);
   // La fiche relit les montants stockés (nuls pour cette fixture insérée en SQL), sans recalcul.
   await app.open(`/dashboard/estimates/${fixture.versionId}`);
-  await expect.poll(async () => (await visibleText(browser)).includes("Brouillon au moteur de calcul 3"), { timeout: 30_000 }).toBe(true);
+  await expect.poll(async () => (await visibleText(browser)).includes("Lignes du devis"), { timeout: 30_000 }).toBe(true);
   const detailText = await visibleText(browser);
 
   const after = await readV3State(fixture.versionId);

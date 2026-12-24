@@ -20,6 +20,7 @@ import { ITEM_REVIEW_COMMAND_VERSION, type ItemMeasureReadings, type ItemRemeasu
 import { formatAiCeiling } from "@/lib/ai/request-ceilings";
 import { TAKEOFF_NANO_USD_PER_CENT, TAKEOFF_PAYMENT_SETTINGS_CHANGED } from "@/lib/takeoff/payment-choice";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
+import { plural } from "@/lib/text/plural";
 
 type Props = { projectId: string; line: ItemDetailLine; plan: ItemDetailPlanView["plan"]; page: number; listRevisionId: string | null;
   receipt: ItemDetailAddress["receipt"]; onFollow: (receipt: NonNullable<ItemDetailAddress["receipt"]>) => void;
@@ -50,6 +51,8 @@ function Reading({ title, reading }: { title: string; reading: NonNullable<ItemM
     </details>}
   </div>;
 }
+
+const ALREADY_RUNNING = "Un métré est déjà en cours sur cette affaire. Votre sélection est conservée.";
 
 export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId, receipt, onFollow, onRefresh, onOpenCurrent, onOpenComparison, onRefused, ask = null }: Props) {
   const [open, setOpen] = useState(false);
@@ -184,7 +187,7 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
       if (id !== operation.current) return;
       setUnsure(false);
       if (result.outcome === "already_running") {
-        setMessage("Une demande de métré est déjà active sur cette affaire. Votre sélection est conservée.");
+        setMessage(ALREADY_RUNNING);
         setNeedsPreview(true);
       } else {
         // A new request reads the plans: the affaire's takeoff check follows it at once.
@@ -233,7 +236,7 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
       {readings.latest ? <><div className="grid gap-2 sm:grid-cols-2">
         <Reading title={readings.previous && line.readings.some((r) => r.answer?.answerId === readings.previous!.answerId) ? "Lecture précédente · actuelle" : "Lecture précédente"} reading={readings.previous} /><Reading title="Nouvelle lecture" reading={readings.latest} /></div>
         {readings.latest.comparisonOnly && <div>
-          <p>La nouvelle lecture est une comparaison en lecture seule. Vos corrections restent sur la lecture actuelle.</p>
+          <p>Nouvelle lecture, à comparer seulement : vos corrections restent sur la lecture actuelle.</p>
           {readings.latest.coverage?.length ? <>
             <Button size="xs" variant="outline" onClick={() => onOpenComparison(readings.latest!.jobId, readings.latest!.coverage![0].page)}>
               Voir les propositions de la comparaison
@@ -256,12 +259,11 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
         <label><input type="checkbox" checked={proposeMarks} disabled={busy || unsure}
           onChange={(e) => void show(singlePage, true, e.target.checked)} /> Proposer des repères à vérifier</label>
         {proposeMarks && preview?.detail?.markSchedule && <p>
-          {preview.detail.markSchedule.tile_calls} appels de repérage en série et {preview.detail.markSchedule.other_calls} autres appels,
-          soit {preview.detail.markSchedule.total_calls} appels au maximum. Lecteurs non qualifiés.
-          {" "}Un appel par bloc sanitaire du type cité là où les schémas « TYPE » du poste sont repérés sur le plan, dans cette limite.
+          Au plus {plural(preview.detail.markSchedule.total_calls, "appel")}, dont {preview.detail.markSchedule.tile_calls} pour le repérage.
+          Lecture à l’essai, résultat à vérifier.
         </p>}
         {proposeMarks && preview?.detail?.effect === "compare" && <p>
-          Ces repères seront en lecture seule. Vous pourrez les consulter et retenir la quantité du poste dans les propositions du plan.
+          Repères en lecture seule. La quantité se retient dans les propositions du plan.
         </p>}
         {preview ? <>
           <p>Indice du document · {preview.detail?.revision ?? "Non renseigné"}</p>
@@ -282,7 +284,7 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
             : viaKey ? "Plafond de cette demande · celui de votre clé API OpenAI."
             : `Budget réservé · ${preview.reading.budgetTokens.toLocaleString("fr-FR")} jetons.`}</p>
             : <p role="alert">{preview.reading.reason}</p>}
-          {preview.running ? <p>Une demande de métré est déjà active sur cette affaire. Votre sélection est conservée.</p> : null}
+          {preview.running ? <p>{ALREADY_RUNNING}</p> : null}
         </> : !message ? <p role="status">Préparation du récapitulatif…</p> : null}
         {message ? <p role="alert">{message}</p> : null}
         <DialogFooter><Button variant="outline" disabled={busy || unsure} onClick={() => { operation.current++; setOpen(false); }}>Fermer</Button>

@@ -331,9 +331,9 @@ armyTest("V3E01 the v3 editor types the oracle through the grid and sets coeffic
     await clickSaveSettings(ui);
     await waitSettingsSaved(ui, army, "back-to-s2", draft.versionId, { version: { ...s2Version, saleCoefficients: [1.3, 1.2] } });
 
-    // V3E-05 : TVA par défaut 20 → 10 : dialogue ; « Non » garde les 7 lignes à 20 % (récapitulatif 20 %).
+    // V3E-05 : TVA par défaut 20 → 10 : dialogue ; « Nouvelles lignes seulement » garde les 7 lignes à 20 % (récapitulatif 20 %).
     const propagation = () => screen.getByRole("alertdialog", /^Appliquer ce taux à toutes les lignes\s?\?$/);
-    const setDefaultVat = async (value: string, answer: "Oui" | "Non" | null) => {
+    const setDefaultVat = async (value: string, answer: "Appliquer à toutes les lignes" | "Nouvelles lignes seulement" | null) => {
       await openSettings(ui, draft.versionId);
       await fillCell(ui, "TVA par défaut des nouvelles lignes", value);
       await clickSaveSettings(ui);
@@ -343,7 +343,7 @@ armyTest("V3E01 the v3 editor types the oracle through the grid and sets coeffic
       await expect(propagation()).toBeHidden({ timeout: 30_000 });
     };
     const ratesOf = (rate: number) => Object.fromEntries(placed.map(({ id }) => [id, { taxRateBp: rate }]));
-    await setDefaultVat("10", "Non");
+    await setDefaultVat("10", "Nouvelles lignes seulement");
     await waitSettingsSaved(ui, army, "vat-no", draft.versionId, { version: { taxRateBp: 1000, totals: S2.totals }, lines: ratesOf(2000) });
     await checkpoint(ui, army, "vat-no", draft.versionId, {
       api: { version: { taxRateBp: 1000, totals: S2.totals, taxByRate: [{ rateBp: 2000, baseCents: 6947253, taxCents: 1389451 }] }, lines: ratesOf(2000) },
@@ -356,8 +356,8 @@ armyTest("V3E01 the v3 editor types the oracle through the grid and sets coeffic
     const silentDialog = await propagation().isVisible();
     await recordEvidence(army, "v3e-vat-back-20-dialog", { visible: silentDialog });
     expect(silentDialog, "no propagation dialog when every line already has the new default").toBe(false);
-    // 20 → 10, « Oui » : les 7 lignes passent à 10 % dans la même sauvegarde.
-    await setDefaultVat("10", "Oui");
+    // 20 → 10, « Appliquer à toutes les lignes » : les 7 lignes passent à 10 % dans la même sauvegarde.
+    await setDefaultVat("10", "Appliquer à toutes les lignes");
     await waitSettingsSaved(ui, army, "vat-yes", draft.versionId, { version: { taxRateBp: 1000, totals: S2_VAT10.totals }, lines: ratesOf(1000) });
     await checkpoint(ui, army, "vat-yes", draft.versionId, {
       api: { version: { taxRateBp: 1000, totals: S2_VAT10.totals, taxByRate: [{ rateBp: 1000, baseCents: 6947253, taxCents: 694725 }] }, lines: ratesOf(1000) },
@@ -387,10 +387,10 @@ armyTest("V3E01 the v3 editor types the oracle through the grid and sets coeffic
     await app.open(`/dashboard/estimates/${draft.versionId}`);
     const readDetail = () => browser.evaluate((banner) => {
       const valueOf = (label: string) => {
-        const term = Array.from(document.querySelectorAll("dt")).find(node => (node.textContent ?? "").trim() === label);
+        const term = Array.from(document.querySelectorAll("[data-testid=\"estimate-v3-draft-totals\"] dt")).find(node => (node.textContent ?? "").trim() === label);
         return term?.nextElementSibling ? (term.nextElementSibling.textContent ?? "").replace(/[\s  ]+/g, " ").trim() : null;
       };
-      return { banner: (document.body.textContent ?? "").includes(banner), ht: valueOf("Total HT"), ttc: valueOf("Total TTC") };
+      return { banner: (document.body.textContent ?? "").includes(banner), ht: valueOf("HT net"), ttc: valueOf("TTC à payer") };
     }, BANNER);
     const expectedDetail = { banner: false, ht: eur(S5.totals[0]), ttc: eur(S5.totals[2]) };
     await expect.poll(readDetail, { timeout: 30_000 }).toEqual(expectedDetail);

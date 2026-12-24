@@ -21,8 +21,7 @@ type RegisterEntryFormProps = {
   versionId: string | null;
   isMutationPending: boolean;
   canCreateEntry: boolean;
-  formHint: string;
-  formReadinessMessage: string;
+  formReadinessMessage: string | null;
   scopeHelpMessage: string | null;
   onToggleExpanded: (next: boolean) => void;
   onUpdateForm: <K extends keyof RegisterEntryFormState>(
@@ -38,7 +37,7 @@ const FIELD_LABEL = "flex min-w-0 flex-col gap-1 text-xs font-medium text-foregr
 /** The outline action that opens the form, at the start of the card's foot. */
 export function RegisterAddPointButton({ onOpen }: Readonly<{ onOpen: () => void }>) {
   return (
-    <Button variant="outline" size="lg" className="px-4 text-sm" onClick={onOpen}>
+    <Button variant="outline" onClick={onOpen}>
       <Plus aria-hidden="true" />
       Ajouter un point
     </Button>
@@ -55,7 +54,6 @@ export function RegisterEntryForm({
   versionId,
   isMutationPending,
   canCreateEntry,
-  formHint,
   formReadinessMessage,
   scopeHelpMessage,
   onToggleExpanded,
@@ -69,13 +67,7 @@ export function RegisterEntryForm({
   return (
     <section aria-labelledby={headingId} className="border-t border-border-subtle">
       <div className="flex max-w-3xl flex-col gap-4 px-6 py-6">
-        <div>
-          <h3 id={headingId} className="text-sm font-semibold text-foreground">Ajouter un point manuel</h3>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Utilisez ce formulaire pour tracer une hypothèse métier ou une pièce manquante non détectée automatiquement.
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">{formHint}</p>
-        </div>
+        <h3 id={headingId} className="text-sm font-semibold text-foreground">Ajouter un point manuel</h3>
         <div className="grid gap-4 sm:grid-cols-3">
           <label className={FIELD_LABEL}>
             Type
@@ -108,7 +100,7 @@ export function RegisterEntryForm({
             </NativeSelect>
           </label>
           <label className={FIELD_LABEL}>
-            Scope
+            Portée
             <NativeSelect
               name="register-scope"
               autoComplete="off"
@@ -196,24 +188,18 @@ export function RegisterEntryForm({
           id={readinessId}
           className={cn(
             "m-0 min-w-0 flex-[1_1_16rem] text-sm",
-            canCreateEntry
-              ? "text-success"
-              : scopeHelpMessage || form.text.trim().length > 0
-                ? "text-warning"
-                : "text-muted-foreground"
+            scopeHelpMessage || form.text.trim().length > 0 ? "text-warning" : "text-muted-foreground"
           )}
           aria-live="polite"
         >
           {formReadinessMessage}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="lg" className="px-4 text-sm" onClick={() => onToggleExpanded(false)}>
+          <Button variant="outline" onClick={() => onToggleExpanded(false)}>
             Fermer
           </Button>
           <Button
-            size="lg"
-            className="px-4 text-sm"
-            aria-describedby={readinessId}
+            aria-describedby={formReadinessMessage ? readinessId : undefined}
             disabled={!canCreateEntry || isMutationPending}
             onClick={onCreateEntry}
           >

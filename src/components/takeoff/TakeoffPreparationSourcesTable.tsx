@@ -218,7 +218,7 @@ export function TakeoffPreparationSourcesTable(props: SourcesProps) {
         </div>
       </div>
       {batch && <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle bg-surface-subtle px-4 py-2 text-sm">
-        <span className="min-w-0 flex-1 basis-52">{plural(checked.length, "plan sélectionné", "plans sélectionnés")} · Seules les lignes cochées et affichées seront modifiées.</span>
+        <span className="min-w-0 flex-1 basis-52">{plural(checked.length, "plan sélectionné", "plans sélectionnés")}</span>
         <NativeSelect size="sm" wrapperClassName="w-auto max-w-full" aria-label="Lecture des plans du lot" value="" disabled={!checked.length}
           onChange={event => apply(checked, event.target.value as PlanScopeChoice | "restore", true)}>
           <option value="" disabled>Appliquer un rôle</option>

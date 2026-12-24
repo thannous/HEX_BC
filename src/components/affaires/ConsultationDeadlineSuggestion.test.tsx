@@ -20,7 +20,7 @@ const rules: DossierDocument = {
 beforeEach(() => { vi.clearAllMocks(); });
 
 function editor(portal: HTMLElement, deadline = "") {
-  return <AffaireHubHeader projectId="projet" section="overview" stage="Étude" currentVersion={null}
+  return <AffaireHubHeader projectId="projet" section="overview" currentVersion={null}
     values={{ projectName: "École", clientName: "Commune", reference: "26-041", deadline }}
     readOnlyReview={false} editing onEditingChange={vi.fn()} editPortalTarget={portal} documents={[rules]} />;
 }

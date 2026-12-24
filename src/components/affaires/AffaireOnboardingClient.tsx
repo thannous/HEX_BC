@@ -5,6 +5,7 @@ import { DirectNavigation } from "./DirectNavigation";
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import { AFFAIRE_INTAKE_ALLOWED_EXTENSIONS, AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL, affaireSelectionError } from "@/lib/affaires/intake";
 import { deadlineFromInput, INVALID_DEADLINE } from "@/lib/affaires/submission-deadline";
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
@@ -16,9 +17,10 @@ import {
 } from "@/components/affaires/AffaireProjectDetailsCard";
 import { BlueprintCreationAnimation } from "@/components/affaires/BlueprintCreationAnimation";
 import { ProjectIconPicker, type ProjectIconKey } from "@/components/affaires/ProjectIconPicker";
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
+import { JourneyPageHead } from "@/components/journey/JourneyPage";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
+import { accepted } from "@/lib/http/action-refusal";
 
 const INITIAL_METADATA: AffaireProjectDetailsValues = {
   projectName: "",
@@ -89,7 +91,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
       setRedirectUrl(dossierUrl);
       setShowAnimation(true);
     } catch (error) {
-      setSaveError(actionErrorMessage(error, "Impossible de créer l'affaire."));
+      setSaveError(userErrorMessage(error, "Impossible de créer l'affaire.", OUTCOME_UNKNOWN_MESSAGE));
       setSaveBusy(false);
     }
   }
@@ -101,11 +103,16 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
     }
   }, [redirectUrl, router]);
 
-  if (incomplete) return <section className="space-y-4">
-    <h2 className="text-lg font-semibold">Affaire créée · pièces à redéposer</h2>
-    <ul role="alert">{incomplete.failures.map((item, index) => <li key={index}>{item}</li>)}</ul>
+  if (incomplete) return <div className="space-y-4">
+    <JourneyPageHead trail={[{ label: "Affaires", href: "/dashboard/affaires" }]} title="Affaire créée" />
+    <Alert variant="warning" role="alert">
+      <AlertTitle>Pièces à redéposer</AlertTitle>
+      <AlertDescription>
+        <ul>{incomplete.failures.map((item, index) => <li key={index} className="wrap-anywhere">{item}</li>)}</ul>
+      </AlertDescription>
+    </Alert>
     <Button onClick={() => router.push(incomplete.url)}>Ouvrir l’affaire</Button>
-  </section>;
+  </div>;
   return (
     <div className="animate-fade-in">
       <AnimatePresence>
@@ -116,7 +123,7 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
           />
         )}
       </AnimatePresence>
-      <JourneyPageHeader meta="Affaires" title="Nouvelle affaire" stage="Cadrage" />
+      <JourneyPageHead trail={[{ label: "Affaires", href: "/dashboard/affaires" }]} title="Nouvelle affaire" />
 
       <DirectNavigation current="dossier" hint="La préparation sera disponible après la création." />
       <AffaireProjectDetailsCard
@@ -179,14 +186,12 @@ export function AffaireOnboardingClient({ files: initialFiles = [], onCancel }: 
           <>
             <Button
               variant="outline"
-              size="lg"
               onClick={() => onCancel ? onCancel() : router.push("/dashboard/affaires")}
               disabled={saveBusy}
             >
               Annuler
             </Button>
             <Button
-              size="lg"
               onClick={handleCreate}
               disabled={!hasProjectName || saveBusy}
               loading={saveBusy}

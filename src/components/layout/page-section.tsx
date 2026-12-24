@@ -46,16 +46,17 @@ export function PageSection({
     <section
       aria-labelledby={headingId}
       data-slot={isCard ? "card" : undefined}
-      className={cn(isCard && "min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card", className)}
+      className={cn(isCard && "min-w-0 overflow-hidden rounded-card border border-border bg-surface", className)}
     >
       <div
         className={cn(
-          "flex flex-wrap items-start justify-between gap-4",
+          "flex flex-wrap justify-between gap-4",
+          description ? "items-start" : "items-center",
           isCard ? "border-b border-border-subtle px-card py-section-y" : "mb-4"
         )}
       >
         <div className="min-w-0">
-          <Heading id={headingId} className="font-semibold text-foreground">
+          <Heading id={headingId} className="text-lg leading-snug font-semibold text-foreground">
             {headingContent ?? title}
           </Heading>
           {description ? <p className="mt-1 text-xs text-muted-foreground">{description}</p> : null}

@@ -6,7 +6,9 @@ import { AffaireSupplyCost } from "@/components/material-requests/AffaireSupplyC
 import { MaterialRequestsList } from "@/components/material-requests/MaterialRequestsList";
 
 import { loadMaterialRequestAffaire } from "./_lib/affaire";
+import { UiText } from "@/components/i18n/ui-copy";
 import { isAffaireId } from "@/lib/affaires/affaire-route";
+import { affairePurchasingLabel } from "@/lib/affaires/sections";
 import { notFound } from "next/navigation";
 
 type Props = {
@@ -25,15 +27,14 @@ export default async function AffaireMaterialRequestsPage({ params, searchParams
 
   return (
     <>
-      <AffairePageHead projectId={projectId} projectName={project.name} title={study ? "Consultations fournisseurs" : "Achats"}
+      <AffairePageHead projectId={projectId} projectName={project.name} title={<UiText value={affairePurchasingLabel(project.consultations?.estimating)} />}
         sections={<AffairePagesSections estimating={project.consultations?.estimating} />}
         actions={!study && project.canEditCatalogue ? <SupplierTariffImportLink /> : undefined}
-        facts={study ? "Préparez un brouillon par fournisseur, puis comparez les offres. Aucun envoi automatique."
-          : "Ce que les fournitures coûtent à l’affaire, et les demandes de matériel des techniciens, de l’original jusqu’au bon de commande."} />
+        facts={study ? "Aucun envoi automatique." : undefined} />
 
-      <div className="space-y-8">
+      <div className="space-y-4">
         {project.consultations && (requested || !project.consultations.estimating) && <ConsultationPage projectId={projectId} requested={requested} key={[projectId, project.consultations.tenantId, project.consultations.userId].join("/")} {...project.consultations} />}
-        {requested && !project.consultations?.versions.length && <p role="status">Aucune consultation accessible sur un devis V3 en brouillon ou accepté.</p>}
+        {requested && !project.consultations?.versions.length && <p role="status">Aucune consultation : il faut un devis en brouillon ou accepté.</p>}
         {!study && <>
           <AffaireSupplyCost projectId={projectId} />
           <MaterialRequestsList projectId={projectId} />

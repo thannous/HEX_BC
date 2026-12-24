@@ -8,12 +8,18 @@ import { ExternalLinkIcon } from "lucide-react";
 
 import { ListPagination } from "@/components/catalogue/ListPagination";
 import { useConfirm } from "@/components/feedback/confirm-provider";
+import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageLayout } from "@/components/layout/page-layout";
+import { FilterRow } from "@/components/TableFilterBar";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { NotFilled } from "@/components/ui/not-filled";
+import { OneLine } from "@/components/ui/one-line";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import { fetchPendingSupplierReferences, reviewSupplierReferences } from "@/lib/catalogue/import-review-client";
 import { PENDING_REFERENCE_PAGE_SIZES, REFERENCE_QUEUE_CHANGED } from "@/lib/catalogue/import-review-constants";
 import type {
@@ -135,7 +141,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
     }
     const confirmed = await confirm({
       title: `Valider ${count(total)} ${plural(total, "référence", "références")} ?`,
-      description: "Elles serviront aux achats telles que le classeur les donne. Une référence validée se corrige ensuite depuis la fiche de son article.",
+      description: "Elles serviront aux achats telles quelles. Correction possible ensuite sur la fiche de l’article.",
       confirmLabel: "Valider",
     });
     if (confirmed) await review({ action: "validate", filter, expected_count: total, expected_selection: expectedSelection }, total);
@@ -153,21 +159,28 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
   }
 
   return (
-    <div className="animate-fade-in">
-      <PageHeader
-        breadcrumbs={[
-          { label: "Produits", href: "/dashboard/products" },
-          { label: "Références à vérifier" },
-        ]}
-        title="Références fournisseur à vérifier"
-        description="Une référence importée ne sert aux achats qu’une fois vérifiée. Validez-les ensemble, par fournisseur ou par sélection."
-      />
+    <PageLayout
+      className="animate-fade-in"
+      header={(
+        <PageHeader
+          breadcrumbs={[
+            { label: "Produits", href: "/dashboard/products" },
+            { label: "Références à vérifier" },
+          ]}
+          title="Références fournisseur à vérifier"
+          description="Une référence importée ne sert aux achats qu’une fois vérifiée."
+        />
+      )}
+    >
+      <div aria-live="polite" className="mb-4 space-y-4 empty:hidden">
+        {message ? <Alert variant={message.tone}>{message.text}</Alert> : null}
+        {error ? <Alert variant="danger">{catalogueErrorMessage(error, "Les références à vérifier n’ont pas pu être chargées.")}</Alert> : null}
+      </div>
 
-      <div className="mb-4 flex flex-wrap items-end gap-4">
-        <div className="w-full sm:w-64">
-          <label htmlFor="pending-references-supplier" className="mb-1 block text-xs font-medium text-muted-foreground">Fournisseur</label>
+      <RegisterCard flush aria-label="Références à vérifier" aria-busy={busy}>
+        <FilterRow>
           <NativeSelect
-            id="pending-references-supplier"
+            aria-label="Fournisseur"
             size="sm"
             value={supplierId}
             onChange={(event) => changeFilter(() => setSupplierId(event.currentTarget.value))}
@@ -175,11 +188,8 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
             <option value="">Tous les fournisseurs</option>
             {directory.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
           </NativeSelect>
-        </div>
-        <div className="w-full sm:w-64">
-          <label htmlFor="pending-references-search" className="mb-1 block text-xs font-medium text-muted-foreground">Référence fournisseur</label>
           <Input
-            id="pending-references-search"
+            aria-label="Référence fournisseur"
             type="search"
             size="sm"
             placeholder="Partie du code"
@@ -189,79 +199,79 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
               setSelected(new Set());
             }}
           />
-        </div>
-        {importBatchId ? (
-          <Button variant="outline" size="sm" onClick={() => changeFilter(() => setImportBatchId(""))}>
-            Voir tous les imports
-          </Button>
-        ) : null}
-      </div>
-
-      <div aria-live="polite" className="mb-4 space-y-4 empty:hidden">
-        {message ? <Alert variant={message.tone}>{message.text}</Alert> : null}
-        {error ? <Alert variant="danger">{catalogueErrorMessage(error, "Les références à vérifier n’ont pas pu être chargées.")}</Alert> : null}
-      </div>
-
-      <section aria-label="Références à vérifier" aria-busy={busy} data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-card py-2">
-          <p className="text-sm text-muted-foreground">
-            {importBatchId ? "Import sélectionné · " : ""}
-            {`${count(total)} ${plural(total, "référence à vérifier", "références à vérifier")}`}
-            {selectedOnPage.length > 0 ? ` · ${count(selectedOnPage.length)} ${plural(selectedOnPage.length, "sélectionnée", "sélectionnées")}` : ""}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              disabled={busy || !ready || selectedOnPage.length === 0}
-              onClick={() => void review({ action: "validate", ids: selectedOnPage.map((item) => item.id) }, selectedOnPage.length)}
-            >
-              Valider la sélection
+          {importBatchId ? (
+            <Button variant="outline" size="sm" onClick={() => changeFilter(() => setImportBatchId(""))}>
+              Voir tous les imports
             </Button>
-            <Button variant="danger" size="sm" disabled={busy || !ready || selectedOnPage.length === 0} onClick={() => void withdrawSelection()}>
-              Retirer la sélection
-            </Button>
-            <Button variant="secondary" size="sm" loading={busy} disabled={busy || !ready || total === 0} onClick={() => void validateAll()}>
-              {`Valider les ${count(total)} ${plural(total, "référence", "références")}`}
-            </Button>
+          ) : null}
+          <div className="ms-auto flex flex-wrap items-center gap-2">
+            <p role="status" className="text-xs text-muted-foreground empty:hidden">
+              {selectedOnPage.length > 0 ? `${count(selectedOnPage.length)} ${plural(selectedOnPage.length, "sélectionnée", "sélectionnées")}` : null}
+            </p>
+            {selectedOnPage.length > 0 ? (
+              <Button variant="outline" size="sm" disabled={busy || !ready} onClick={() => void withdrawSelection()}>
+                Retirer la sélection
+              </Button>
+            ) : null}
+            {total > 0 ? (
+              <Button
+                variant={selectedOnPage.length > 0 ? "outline" : "primary"}
+                size="sm"
+                loading={busy}
+                disabled={busy || !ready}
+                onClick={() => void validateAll()}
+              >
+                {total === 1 ? "Valider la référence" : `Valider les ${count(total)} références`}
+              </Button>
+            ) : null}
+            {selectedOnPage.length > 0 ? (
+              <Button
+                size="sm"
+                disabled={busy || !ready}
+                onClick={() => void review({ action: "validate", ids: selectedOnPage.map((item) => item.id) }, selectedOnPage.length)}
+              >
+                Valider la sélection
+              </Button>
+            ) : null}
           </div>
-        </div>
+        </FilterRow>
 
         {isLoading && !data ? <LoadingState label="Chargement des références…" className="py-12" /> : null}
         {data && total === 0 ? (
-          <p className="px-4 py-12 text-center text-sm text-muted-foreground">
-            {supplierId || search || importBatchId ? "Aucune référence à vérifier ne correspond à ces filtres." : "Aucune référence à vérifier."}
-          </p>
+          <EmptyState
+            variant="plain"
+            title={supplierId || search || importBatchId ? "Aucune référence à vérifier ne correspond à ces filtres." : "Aucune référence à vérifier."}
+          />
         ) : null}
         {items.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table aria-label="Références fournisseur à vérifier" className="w-full min-w-160 text-left text-sm">
-              <thead className="border-b border-border bg-surface-subtle text-xs text-muted-foreground">
-                <tr className="[&>th]:px-4 [&>th]:py-2">
+          <RegisterTableScroll label="Références fournisseur à vérifier">
+            <table aria-label="Références fournisseur à vérifier" className="register-table min-w-160">
+              <thead>
+                <tr>
                   <th scope="col" className="w-10">
                     <input
                       type="checkbox"
-                      className="size-4 accent-primary"
                       aria-label="Sélectionner les références de cette page"
                       checked={allSelected}
                       disabled={reviewable.length === 0}
                       onChange={(event) => setSelected(event.currentTarget.checked ? new Set(reviewable.map((item) => item.id)) : new Set())}
                     />
                   </th>
+                  <th scope="col">Référence</th>
                   <th scope="col">Article</th>
                   <th scope="col">Fournisseur</th>
                   <th scope="col">Référence fournisseur</th>
                   <th scope="col">Importée le</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody>
                 {items.map((item) => {
                   const url = safeProductUrl(item.product_url);
                   return (
-                    <tr key={item.id} className="align-top wrap-anywhere [&>td]:px-4 [&>td]:py-2">
+                    <tr key={item.id}>
                       <td>
                         <input
                           type="checkbox"
-                          className="size-4 accent-primary"
                           aria-label={`Sélectionner ${item.supplier_sku ?? "la référence"} de ${item.supplier_name} pour ${item.product_reference ?? item.product_designation}`}
                           title={item.can_review ? undefined : "Seul l’auteur de l’article ou un administrateur peut vérifier cette référence."}
                           checked={selected.has(item.id)}
@@ -274,29 +284,32 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
                           })}
                         />
                       </td>
-                      <td>
+                      <td className="whitespace-nowrap">
                         <Link
                           href={`/dashboard/products?${new URLSearchParams({ product_id: item.product_id })}`}
                           prefetch={false}
-                          className="font-mono text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                          className="inline-flex items-center font-mono text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
                         >
                           {item.product_reference ?? "Sans référence"}
                         </Link>
-                        <p>{item.product_designation}</p>
                       </td>
-                      <td>{item.supplier_name}</td>
-                      <td>
-                        <p className="break-all font-mono text-xs">{item.supplier_sku ?? "—"}</p>
-                        {url ? (
-                          <a
-                            href={url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                          >
-                            Fiche fournisseur <ExternalLinkIcon className="size-3" aria-hidden="true" />
-                          </a>
-                        ) : null}
+                      <td className="max-w-80"><OneLine>{item.product_designation}</OneLine></td>
+                      <td className="max-w-48"><OneLine>{item.supplier_name}</OneLine></td>
+                      <td className="whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="font-mono text-xs">{item.supplier_sku ?? <NotFilled label="Sans code" />}</span>
+                          {url ? (
+                            <a
+                              href={url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label="Fiche fournisseur"
+                              className={buttonVariants({ variant: "ghost", size: "icon-xs", className: "pointer-coarse:size-11" })}
+                            >
+                              <ExternalLinkIcon aria-hidden="true" />
+                            </a>
+                          ) : null}
+                        </span>
                       </td>
                       <td className="whitespace-nowrap text-muted-foreground">{DAY.format(new Date(item.created_at))}</td>
                     </tr>
@@ -304,7 +317,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
                 })}
               </tbody>
             </table>
-          </div>
+          </RegisterTableScroll>
         ) : null}
         {total > 0 ? (
           <ListPagination
@@ -312,6 +325,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
             itemsLabel="Références"
             page={page}
             totalPages={Math.max(data?.pagination.totalPages ?? 1, 1)}
+            total={total}
             pageSize={size}
             pageSizes={PENDING_REFERENCE_PAGE_SIZES}
             onPageChange={(next) => {
@@ -325,7 +339,7 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
             }}
           />
         ) : null}
-      </section>
-    </div>
+      </RegisterCard>
+    </PageLayout>
   );
 }

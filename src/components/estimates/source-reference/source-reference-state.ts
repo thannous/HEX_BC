@@ -52,7 +52,7 @@ export function readSourceReferenceIntent(scope: SourceReferenceScope): SourceRe
   const parsed = intentSchema.safeParse(JSON.parse(value));
   if (!parsed.success || parsed.data.actorId !== scope.actorId || parsed.data.tenantId !== scope.tenantId || parsed.data.versionId !== scope.versionId ||
     (parsed.data.confirmation && parsed.data.confirmation.copyId !== parsed.data.copyId)) {
-    throw new Error("La reprise conservée est illisible. Aucune demande n’a été envoyée.");
+    throw new Error("Demande conservée illisible. Rien n’a été envoyé.");
   }
   return parsed.data;
 }

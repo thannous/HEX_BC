@@ -12,6 +12,7 @@ import {
   readEstimateV3SummaryMargin,
   type EstimateV3SummaryView,
 } from "@/lib/estimates/v3-editor";
+import { formatPercent } from "@/lib/format/fr";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { MoreHorizontalIcon, SettingsIcon } from "lucide-react";
 import type { EstimateSettingsSummaryBarProps } from "@/hooks/estimate-editor-view-props";
@@ -125,11 +126,14 @@ function V3SummaryItems({
   summary,
   currency,
   isExpert,
+  isCostIncomplete,
   openSection,
 }: {
   summary: EstimateV3SummaryView;
   currency: SupportedEstimateCurrency;
   isExpert: boolean;
+  /** Supply prices are missing: the margin would be false, so it is not shown. */
+  isCostIncomplete: boolean;
   openSection: (section: SettingsSection) => () => void;
 }) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
@@ -154,13 +158,13 @@ function V3SummaryItems({
   const margin = readEstimateV3SummaryMargin(summary);
   const marginNode = margin ? (
     <p
-      className={`estimate-summary-bar__margin${margin.marginCents < 0 ? " estimate-summary-bar__margin--negative" : ""}`}
+      className={`estimate-summary-bar__margin${!isCostIncomplete && margin.marginCents < 0 ? " estimate-summary-bar__margin--negative" : ""}`}
       title="Total HT, remise déduite, moins le déboursé sec (fournitures × K FO + main-d’œuvre × K MO). Le pourcentage est la marque : marge ÷ total HT."
       data-testid="estimate-summary-margin"
     >
       <span className="estimate-summary-bar__chip-label">Marge</span>{" "}
-      <strong>{money(margin.marginCents)}</strong>
-      {margin.markupBp !== null ? (
+      <strong>{isCostIncomplete ? "—" : money(margin.marginCents)}</strong>
+      {!isCostIncomplete && margin.markupBp !== null ? (
         <span className="estimate-summary-bar__chip-label"> · {formatMarkupRatio(margin.markupBp / 10000)}</span>
       ) : null}
     </p>
@@ -218,10 +222,8 @@ export function EstimateSettingsSummaryBar({
   const derived = useMemo(() => {
     if (!totals) return null;
 
-    const marginPercent = `${((totals.appliedMarginMultiplier - 1) * 100).toFixed(0)}%`;
-    const tvaPrecision =
-      taxRateBp % 100 === 0 ? 0 : taxRateBp % 10 === 0 ? 1 : 2;
-    const tvaPercent = `${(taxRateBp / 100).toFixed(tvaPrecision)}%`;
+    const marginPercent = formatPercent((totals.appliedMarginMultiplier - 1) * 100, 0);
+    const tvaPercent = formatPercent(taxRateBp / 100, 2);
     const discountDisplay = formatCurrency(totals.discountCents, currency);
     const totalHt = formatCurrency(totals.saleTotalCents, currency);
     const ttcBeforeRoundingCents =
@@ -259,12 +261,13 @@ export function EstimateSettingsSummaryBar({
     >
       {v3Summary !== undefined ? (
         v3Summary ? (
-          <V3SummaryItems summary={v3Summary} currency={currency} isExpert={isExpert} openSection={openSection} />
+          <V3SummaryItems summary={v3Summary} currency={currency} isExpert={isExpert}
+            isCostIncomplete={missingSupplyCostCount > 0} openSection={openSection} />
         ) : (
           <div className="estimate-summary-bar__items" role="status">
             {isFrozen
               ? "Montants figés de ce devis indisponibles. Rechargez la page."
-              : "Aperçu du moteur de calcul 3 indisponible : vérifiez les saisies et le paramétrage."}
+              : "Aperçu indisponible : vérifiez les saisies et le paramétrage."}
           </div>
         )
       ) : !derived ? (

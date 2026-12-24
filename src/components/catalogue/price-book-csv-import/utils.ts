@@ -1,6 +1,6 @@
 import type { ParsedImportRow } from "@/hooks/useFileParser";
 import {
-  PRICE_BOOK_SOURCE_DESIGNATION,
+  priceBookSourceCell,
   type PriceBookColumnMapping,
   type PriceBookProfile,
   type PriceBookValidationProgress,
@@ -76,6 +76,13 @@ export function buildTargetSources(mapping: PriceBookColumnMapping) {
   return targetToSource;
 }
 
+/** Writes a catalogue article over a column, whose own text stays beside it: the first one, whatever is written after. */
+function writeArticle(row: ParsedImportRow, column: string, article: string) {
+  const kept = priceBookSourceCell(column);
+  if (!(kept in row)) row[kept] = row[column] ?? "";
+  row[column] = article;
+}
+
 export function applyAutomaticResolutions(input: {
   rows: ParsedImportRow[];
   detectedProfile: PriceBookProfile;
@@ -110,7 +117,7 @@ export function applyAutomaticResolutions(input: {
       const currentProduct = String(nextRow.ID ?? "").trim();
       const replacementProduct = productReplacements.get(currentProduct);
       if (replacementProduct) {
-        nextRow.ID = replacementProduct;
+        writeArticle(nextRow, "ID", replacementProduct);
       }
 
       return nextRow;
@@ -128,7 +135,7 @@ export function applyAutomaticResolutions(input: {
       const currentProductRef = String(nextRow[productRefSource] ?? "").trim();
       const replacementRef = productReplacements.get(currentProductRef);
       if (replacementRef) {
-        nextRow[productRefSource] = replacementRef;
+        writeArticle(nextRow, productRefSource, replacementRef);
       }
     }
 
@@ -136,9 +143,7 @@ export function applyAutomaticResolutions(input: {
       const currentProductDesignation = String(nextRow[productDesignationSource] ?? "").trim();
       const replacementDesignation = productReplacements.get(currentProductDesignation);
       if (replacementDesignation) {
-        // The file's own designation stays where the unit of its price is read: never the article's name.
-        if (!(PRICE_BOOK_SOURCE_DESIGNATION in nextRow)) nextRow[PRICE_BOOK_SOURCE_DESIGNATION] = nextRow[productDesignationSource] ?? "";
-        nextRow[productDesignationSource] = replacementDesignation;
+        writeArticle(nextRow, productDesignationSource, replacementDesignation);
       }
     }
 

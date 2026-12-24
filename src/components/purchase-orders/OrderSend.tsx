@@ -56,7 +56,7 @@ export function OrderSendButton(props: OrderSendProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant={props.primary ? "primary" : "outline"} size="lg" type="button" onClick={() => setOpen(true)}>
+      <Button variant={props.primary ? "primary" : "outline"} type="button" onClick={() => setOpen(true)}>
         <MailIcon aria-hidden="true" />
         Envoyer au fournisseur…
       </Button>
@@ -83,9 +83,7 @@ function OrderSendDialog({
     if (inFlight.current) return;
     setError(null);
     if (!recipient.trim()) {
-      setError(supplierName
-        ? `${supplierName} n’a pas d’adresse e-mail : saisissez le destinataire, ou renseignez l’adresse sur la fiche du fournisseur.`
-        : "Saisissez l’adresse e-mail du destinataire.");
+      setError("Saisissez l’adresse e-mail du destinataire.");
       return;
     }
     if (!subject.trim()) {
@@ -127,19 +125,18 @@ function OrderSendDialog({
         <DialogHeader>
           <DialogTitle>Envoyer le bon {reference} au fournisseur</DialogTitle>
           <DialogDescription>
-            Le bon part par e-mail, en pièce jointe PDF ({attachmentFilename}). Il passe « Envoyée » dès que le service
-            d’e-mail a accepté le message.
+            Pièce jointe : {attachmentFilename}.
+            {routing === "unconfigured" ? null : " Le bon passera à « Envoyée » dès l’acceptation du message."}
           </DialogDescription>
         </DialogHeader>
         {routing === "redirect" ? (
           <Alert variant="info">
-            Mode test : les e-mails sont redirigés vers la boîte de test. Le fournisseur ne recevra rien ; son adresse
-            apparaîtra dans l’objet du message reçu par la boîte de test.
+            Mode test : le message part vers la boîte de test. Le fournisseur ne recevra rien.
           </Alert>
         ) : null}
         {routing === "unconfigured" ? (
           <Alert variant="warning">
-            L’envoi d’e-mails n’est pas configuré sur ce serveur : l’envoi sera refusé et le bon restera en brouillon.
+            L’envoi d’e-mails n’est pas configuré : le bon restera en brouillon.
           </Alert>
         ) : null}
         <div className="flex flex-col gap-1">
@@ -165,7 +162,7 @@ function OrderSendDialog({
           <Textarea id={`${fieldId}-message`} rows={9} maxLength={PURCHASE_ORDER_SEND_MESSAGE_MAX} value={message}
             onChange={(event) => setMessage(event.target.value)} />
         </div>
-        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+        {error ? <Alert variant="danger">{error}</Alert> : null}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" size="lg" type="button" disabled={sending} />}>Annuler</DialogClose>
           <Button variant="primary" size="lg" type="button" loading={sending} onClick={() => void submit()}>
@@ -184,7 +181,8 @@ export function OrderSendHistory({ sends }: Readonly<{ sends: PurchaseOrderSendR
     <ul aria-label="Envois au fournisseur" className="flex flex-col gap-1 text-sm text-muted-foreground">
       {sends.map((send) => (
         <li key={send.id} data-send-status={send.status}
-          className={send.status === "unconfirmed" || send.status === "failed" ? "text-warning" : undefined}>
+          // Whatever did not reach the supplier: refused, unconfirmed, or sent to the test mailbox.
+          className={send.status === "unconfirmed" || send.status === "failed" || send.redirected ? "text-warning" : undefined}>
           {describeSend(send)}
         </li>
       ))}

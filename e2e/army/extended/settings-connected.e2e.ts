@@ -163,7 +163,7 @@ armyTest("SET-C02 changing title preserves historical cascade discounts and exac
   const before = await readEstimate(ui.browser, versionId);
   const drawer = await connectedSettings(ui);
   await expect(drawer.getByText("Remises historiques conservées", { exact: true })).toBeVisible();
-  await expect(drawer.getByText(/Remises : 5 % puis 10 %/)).toBeVisible();
+  await expect(drawer.getByText(/Remises : 5\s% puis 10\s%/)).toBeVisible();
   const title = `${ui.army.runPrefix} Titre modifié`;
   await ui.browser.locator('[role="dialog"] #estimate-title').fill(title);
   await drawer.getByRole("button", "Enregistrer le paramétrage", { exact: true }).click();

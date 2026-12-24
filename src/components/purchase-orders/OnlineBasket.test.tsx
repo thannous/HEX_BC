@@ -40,7 +40,7 @@ it("copies the selected bills with their supplier reference, valid product link 
     ] } });
   });
   vi.stubGlobal("fetch", request);
-  render(<OnlineBasket orderId="order-1" />);
+  render(<OnlineBasket orderId="order-1">{(open) => <button type="button" onClick={open}>Panier en ligne</button>}</OnlineBasket>);
 
   await user.click(screen.getByRole("button", { name: "Panier en ligne" }));
   const dialog = within(screen.getByRole("dialog", { name: "Panier en ligne" }));

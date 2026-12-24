@@ -360,7 +360,7 @@ describe("the fiche read, and at the creation of an affaire", () => {
 
   it("says the interlocutor of the offers under the affaire's heading", () => {
     const heading = (interlocutor: string | null) => render(<AffaireHubHeader projectId="project-1" section="estimate"
-      values={{ ...BASE, clientName: "Ateliers Fictifs" }} stage={undefined} currentVersion={{ versionNumber: 1, status: "draft" }}
+      values={{ ...BASE, clientName: "Ateliers Fictifs" }} currentVersion={{ versionNumber: 1, status: "draft" }}
       readOnlyReview editing={false} onEditingChange={() => undefined} editPortalTarget={null} interlocutor={interlocutor} />);
     const { unmount } = heading("Léa Fictive");
     expect(screen.getByText("À l’attention de Léa Fictive")).toBeVisible();

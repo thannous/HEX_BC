@@ -147,7 +147,7 @@ export function itemSendPageItem(props: PageDecisionProps): NumberedItem {
   const settled = props.leftOut || (props.decision !== null && itemSendPageDecisionComplete(props.decision));
   const title = pageTitle(props.point.page);
   return { id: props.point.key, title, tag: <DecisionTag settled={settled} />,
-    sentence: "Une page n’entre qu’une fois au devis. Décidez de ce que ce plan y apporte.",
+    sentence: "Une page n’entre qu’une fois au devis.",
     // The whole item is the page's group: its title and sentence are read, and found, with its decision.
     bodyProps: { role: "group", "aria-label": title, "data-testid": `item-send-page-${props.point.page ?? "all"}` },
     action: <ItemSendPageDecision {...props} /> };

@@ -210,9 +210,9 @@ export function IntakeIfcModel({
                 {listed.length === 0 ? (
                   <p className="document-cad-hint">{noSelection ? "Aucun réseau retenu." : classes.length === 0 ? "Aucun élément sur ce niveau." : "Aucune classe n’est affichée."}</p>
                 ) : (
-                  <table aria-label="Quantités par type" className="sheet-table document-ifc-types">
+                  <table aria-label="Quantités par type" className="register-table document-ifc-types" data-register="atelier">
                     <thead>
-                      <tr><th scope="col">Type</th><th scope="col">Nombre</th><th scope="col">Longueur</th></tr>
+                      <tr><th scope="col">Type</th><th scope="col" data-figure>Nombre</th><th scope="col" data-figure>Longueur</th></tr>
                     </thead>
                     <tbody>
                       {listed.map((row, index) => {
@@ -222,15 +222,15 @@ export function IntakeIfcModel({
                           (index === 0 || listed[index - 1].cls !== row.cls) && (
                             <tr key={`class-${index}`} className="document-ifc-class">
                               <th scope="row">{cls?.label}{cls && cls.label !== cls.name && <> <small>{cls.name}</small></>}</th>
-                              <td>{sum?.count.toLocaleString("fr-FR")}</td>
-                              <td>{sum && ifcLengthLabel(sum)}</td>
+                              <td data-figure>{sum?.count.toLocaleString("fr-FR")}</td>
+                              <td data-figure>{sum && ifcLengthLabel(sum)}</td>
                             </tr>
                           ),
                           // Two rows may share a type once it is cut: the place in the list tells them apart.
                           <tr key={index}>
                             <td>{row.type || "Sans type"}{detail && <> <small>{detail}</small></>}</td>
-                            <td>{row.count.toLocaleString("fr-FR")}</td>
-                            <td>{ifcLengthLabel(row)}</td>
+                            <td data-figure>{row.count.toLocaleString("fr-FR")}</td>
+                            <td data-figure>{ifcLengthLabel(row)}</td>
                           </tr>,
                         ];
                       })}

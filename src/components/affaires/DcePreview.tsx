@@ -281,7 +281,7 @@ export default function DcePreview({
                   key={d}
                   type="button"
                   size="sm"
-                  variant={choice === d ? "secondary" : "outline"}
+                  variant="outline"
                   aria-pressed={choice === d}
                   disabled={d === "keep" && !canKeep}
                   onClick={() => {

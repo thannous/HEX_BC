@@ -77,9 +77,8 @@ describe("AffaireSupplyCost", () => {
     });
     render(<AffaireSupplyCost projectId={PROJECT_ID} />);
 
-    expect(await screen.findByText(
-      "Budget de la version 3, variante A, acceptée par le client. 2 versions sont acceptées : la plus haute fait le budget.",
-    )).toBeTruthy();
+    expect(await screen.findByText("Budget : version 3, variante A")).toBeVisible();
+    expect(screen.getByText("2 versions sont acceptées : la plus haute fait le budget.")).toBeVisible();
     // The affaire's totals are read at once, before the detail is opened.
     expect(totals()).toEqual(["Budget HT 1 200,00 €", "Commandé HT 875,50 €", "En cours HT 150,00 €", "Reste HT 174,50 €"]);
     await openDetail();
@@ -102,9 +101,7 @@ describe("AffaireSupplyCost", () => {
     });
     render(<AffaireSupplyCost projectId={PROJECT_ID} />);
 
-    expect(await screen.findByText(
-      "Budget en attente du devis accepté : le commandé et l’en-cours sont affichés sans budget.",
-    )).toBeTruthy();
+    expect(await screen.findByText("Budget en attente du devis accepté.")).toBeVisible();
     expect(totals()).toEqual(["Budget HT —", "Commandé HT 0,00 €", "En cours HT 119,28 €", "Reste HT —"]);
     await openDetail();
     expect(cells("Non classé")).toEqual(["—", "0,00 €", "119,28 €", "—"]);

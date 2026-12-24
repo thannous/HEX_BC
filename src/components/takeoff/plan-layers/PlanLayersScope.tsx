@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { planLayersResponseSchema, type PlanLayersResponse } from "@/lib/takeoff/plan-layers/contracts";
 
 export type PlanLayersSheetTarget = {
@@ -264,7 +265,7 @@ export function PlanLayersScope({
           sheetKey,
           data: current.sheetKey === sheetKey ? current.data : null,
           loading: false,
-          error: cause instanceof Error ? cause.message : "Impossible de lire les calques de cette feuille.",
+          error: userErrorMessage(cause, "Impossible de lire les calques de cette feuille."),
         }));
       });
 

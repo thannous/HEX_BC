@@ -6,10 +6,11 @@ import type {
   StructureDecision,
   StructurePreviewData,
 } from "./types";
+import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { NativeSelect } from "@/components/ui/native-select";
 import { workbookRowLabel, worksheetRow } from "@/lib/imports/row-location";
-import { UiText } from "@/components/i18n/ui-copy";
+import { plural } from "@/lib/text/plural";
 
 /** A candidate's row, worded as the item list words it (« Ligne 5 de la feuille (ligne du tableau 3) »). */
 function candidateRowLabel(candidate: StructurePreviewData["candidates"][number], sheetFirstRow: number | null | undefined) {
@@ -99,7 +100,7 @@ export function StructureReview({
 
   if (isLoading) {
     return (
-      <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card" aria-busy="true">
+      <div data-slot="card" className="rounded-card border border-border bg-surface p-card" aria-busy="true">
         <div className="h-4 w-44 animate-pulse rounded-tag bg-border" />
         <div className="mt-4 h-20 animate-pulse rounded-card bg-muted" />
       </div>
@@ -113,53 +114,53 @@ export function StructureReview({
   if (!preview.candidates.length && !notPricedRows && !validationError) {
     return (
       <p className="text-sm text-foreground-secondary">
-        {preview.summary.total_rows} ligne(s) lue(s)
+        {plural(preview.summary.total_rows, "ligne lue", "lignes lues")}
         {preview.summary.zero_price_rows > 0 && ` · ${preview.summary.zero_price_rows} sans prix source`}
-        {preview.summary.ignored_footer_rows > 0 && ` · ${preview.summary.ignored_footer_rows} en pied de tableau ignorée(s)`}
+        {preview.summary.ignored_footer_rows > 0 && ` · ${plural(preview.summary.ignored_footer_rows, "ligne")} de pied de tableau hors import`}
       </p>
     );
   }
 
   return (
-    <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card" aria-labelledby="structure-review-title">
+    <section data-slot="card" className="rounded-card border border-border bg-surface p-card" aria-labelledby="structure-review-title">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h3
             id="structure-review-title"
             className="text-sm font-semibold text-foreground"
           >
-            Structure du DPGF
+            Structure de la DPGF
           </h3>
           <p className="mt-1 max-w-2xl text-xs text-muted-foreground">
+            {preview.candidates.length > 0 && "Confirmez les titres détectés. "}
             {notPricedRows > 0
-              ? "Confirmez les titres détectés. Les lignes sans PU de vente imposé seront créées « Non chiffrée », jamais à 0 €."
-              : "Confirmez les titres détectés. Les lignes ordinaires sans prix seront conservées avec une valeur de 0 €."}
+              ? "Les lignes sans PU de vente imposé seront créées « Non chiffrée », jamais à 0 €."
+              : "Les lignes ordinaires sans prix seront conservées avec une valeur de 0 €."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
-          <span className="rounded-full bg-info-subtle px-2 py-1 font-medium text-info">
-            {preview.summary.candidate_rows} titre(s)
-          </span>
+          {preview.summary.candidate_rows > 0 && <Badge variant="info">
+            {plural(preview.summary.candidate_rows, "titre")}
+          </Badge>}
           {notPricedRows > 0 ? (
-            <span className="rounded-full bg-warning-subtle px-2 py-1 font-medium text-warning">
-              {notPricedRows} ligne(s) « Non chiffrée »
-            </span>
+            <Badge variant="warning">
+              {plural(notPricedRows, "ligne")} « Non chiffrée »
+            </Badge>
           ) : null}
           {preview.summary.zero_price_rows > 0 ? (
-            <span className="rounded-full bg-warning-subtle px-2 py-1 font-medium text-warning">
-              {preview.summary.zero_price_rows} ligne(s) sans prix source
-            </span>
+            <Badge variant="warning">
+              {plural(preview.summary.zero_price_rows, "ligne")} sans prix source
+            </Badge>
           ) : null}
-          <span className="rounded-full bg-muted px-2 py-1 font-medium text-muted-foreground">
-            <UiText value="{count} pied(s) ignoré(s)" values={{ count: preview.summary.ignored_footer_rows }} />
-          </span>
+          {preview.summary.ignored_footer_rows > 0 && <Badge>
+            {plural(preview.summary.ignored_footer_rows, "pied ignoré", "pieds ignorés")}
+          </Badge>}
         </div>
       </div>
 
       {preview.candidates.length === 0 ? (
-        <p className="mt-4 rounded-card border border-border bg-surface-subtle px-4 py-4 text-sm text-muted-foreground">
-          Aucun titre candidat n&apos;a été détecté. Toutes les lignes opérationnelles
-          seront importées dans la section racine.
+        <p className="mt-4 text-sm text-muted-foreground">
+          Aucun titre détecté : toutes les lignes vont dans la section racine.
         </p>
       ) : (
         <div className="mt-4 space-y-2">
@@ -185,15 +186,9 @@ export function StructureReview({
                     <p className="truncate text-sm font-medium text-foreground">
                       {candidate.title}
                     </p>
-                    <span
-                      className={`rounded-full px-2 py-1 text-micro font-semibold uppercase tracking-wide ${
-                        candidate.confidence === "high"
-                          ? "bg-success-subtle text-success"
-                          : "bg-warning-subtle text-warning"
-                      }`}
-                    >
+                    <Badge variant={candidate.confidence === "high" ? "success" : "warning"} size="sm">
                       Confiance {candidate.confidence === "high" ? "forte" : "moyenne"}
-                    </span>
+                    </Badge>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {sourceLabel || `Ligne importée ${candidate.row_index + 1}`}

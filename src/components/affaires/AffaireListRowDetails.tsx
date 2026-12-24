@@ -3,6 +3,8 @@
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { ArrowRightIcon } from "lucide-react";
 
+import { estimateStatusLabel } from "@/lib/estimates/status";
+import { formatPercent } from "@/lib/format/fr";
 import { formatEUR } from "@/lib/money";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
@@ -13,13 +15,6 @@ import type { AffaireListItem } from "./types";
 
 type BadgeVariant = NonNullable<BadgeProps["variant"]>;
 
-const VERSION_STATUS_LABEL: Record<string, string> = {
-  draft: "Brouillon",
-  sent: "Envoyé",
-  accepted: "Accepté",
-  archived: "Archivé",
-};
-
 const IMPORT_STATUS: Record<string, { label: string; variant: BadgeVariant }> = {
   done: { label: "Importé", variant: "success" },
   running: { label: "En cours", variant: "info" },
@@ -27,9 +22,9 @@ const IMPORT_STATUS: Record<string, { label: string; variant: BadgeVariant }> = 
 };
 
 const MAPPING_STATUS: Record<string, { label: string; variant: BadgeVariant }> = {
-  mapped: { label: "Mappé", variant: "success" },
-  partial: { label: "Partiel", variant: "warning" },
-  unmapped: { label: "Non mappé", variant: "neutral" },
+  mapped: { label: "Faites", variant: "success" },
+  partial: { label: "Partielles", variant: "warning" },
+  unmapped: { label: "À faire", variant: "neutral" },
 };
 
 /**
@@ -55,14 +50,14 @@ export function AffaireListRowDetails({
     const sameVersion = item.hasCurrentVersion && item.currentVersionId === current.id
       && item.currentVersionNumber === current.versionNumber && item.currentStatus === current.status;
     if (!sameVersion) {
-      figures.push({ term: "Version courante", value: `V${current.versionNumber} · ${VERSION_STATUS_LABEL[current.status] ?? current.status}` });
+      figures.push({ term: "Version courante", value: `V${current.versionNumber} · ${estimateStatusLabel(current.status)}` });
     }
     if (!sameVersion || current.totalHtCents !== item.currentTotalHtCents || !item.currentCurrency) {
       figures.push({ term: "Total HT", value: formatEUR(current.totalHtCents) });
     }
     if (expert) {
       figures.push(
-        { term: "Marge", value: current.marginPercent === null ? "indisponible" : `${current.marginPercent.toFixed(1)} %` },
+        { term: "Marge", value: current.marginPercent === null ? "indisponible" : formatPercent(current.marginPercent) },
         { term: "Lignes", value: summary.lineCount },
       );
     }
@@ -93,11 +88,11 @@ export function AffaireListRowDetails({
         <DefinitionList items={figures} />
         {!current && item.hasCurrentVersion ? <p className={styles.detailsNote}>Aucun chiffrage en cours</p> : null}
       </section>
-      <section aria-labelledby={`affaire-${projectId}-dpgf`}>
-        <h3 id={`affaire-${projectId}-dpgf`} className="typo-meta">Source DPGF</h3>
-        {dpgfSource && !expert ? (
-          <p className={styles.detailsNote}>DPGF importée</p>
-        ) : dpgfSource ? (
+      {!dpgfSource || !expert ? (
+        <p className={styles.detailsNote}>{dpgfSource ? "DPGF importée" : "Aucune DPGF importée"}</p>
+      ) : (
+        <section aria-labelledby={`affaire-${projectId}-dpgf`}>
+          <h3 id={`affaire-${projectId}-dpgf`} className="typo-meta">Source DPGF</h3>
           <DefinitionList
             items={[
               { term: "Fichier", value: dpgfSource.filename, mono: false },
@@ -109,37 +104,22 @@ export function AffaireListRowDetails({
                 value: <Badge variant={importStatus.variant} size="sm">{importStatus.label}</Badge>,
               }] : []),
               ...(mappingStatus ? [{
-                term: "Mapping",
+                term: "Colonnes",
                 mono: false,
                 value: <Badge variant={mappingStatus.variant} size="sm">{mappingStatus.label}</Badge>,
               }] : []),
               { term: "Importé le", value: formatAffaireListDate(dpgfSource.importedAt) },
             ]}
           />
-        ) : (
-          <p className={styles.detailsNote}>Aucune DPGF importée</p>
-        )}
-      </section>
-      <nav aria-label={`Actions rapides de ${projectName}`} className={styles.detailsLinks}>
-        <h3 className="typo-meta">Actions rapides</h3>
-        <Link href={`/dashboard/affaires/${projectId}`} className="journey-text-action">
-          Ouvrir l’affaire<ArrowRightIcon size={14} aria-hidden="true" />
-        </Link>
-        {current ? (
-          <Link
-            href={current.status === "draft" ? `/dashboard/estimates/${current.id}/edit` : `/dashboard/estimates/${current.id}`}
-            className="journey-text-action"
-          >
-            {current.status === "draft" ? "Éditer le chiffrage" : "Voir le chiffrage"}
-            <ArrowRightIcon size={14} aria-hidden="true" />
-          </Link>
-        ) : null}
-        {current ? (
-          <Link href={`/dashboard/estimates/${current.id}/print`} className="journey-text-action">
+        </section>
+      )}
+      {current ? (
+        <div>
+          <Link href={`/dashboard/estimates/${current.id}/print`} aria-label={`Exporter le chiffrage de ${projectName}`} className="journey-text-action">
             Exporter<ArrowRightIcon size={14} aria-hidden="true" />
           </Link>
-        ) : null}
-      </nav>
+        </div>
+      ) : null}
     </div>
   );
 }

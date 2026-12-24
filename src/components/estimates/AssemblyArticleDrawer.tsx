@@ -11,6 +11,7 @@ import { useOptionalUserContext } from "@/lib/auth/user-context";
 import type { ProductPackagings } from "@/lib/catalogue/packagings";
 import { fetchProductPackagings } from "@/lib/catalogue/packagings-client";
 import type { EstimateAssemblyLaborRole, EstimateAssemblySupplyType } from "@/lib/estimates/assemblies-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { AssemblyCostPreview } from "./assembly-cost-preview";
 import type { AssemblyDraftItem, LayingField } from "./assembly-editor-draft";
 import { ArticleComparison, ArticleCost, ArticleFacts } from "./AssemblyArticlePanels";
@@ -86,7 +87,7 @@ export function AssemblyArticleDrawer(props: Props) {
             </div>}
           </div>
           <SheetDescription className={editing ? "text-xs" : "sr-only"}>
-            {editing ? "Vous modifiez le catalogue. Le kit garde ses quantités et ses réglages de pose." : item.title}
+            {editing ? "Vous modifiez le catalogue ; le kit garde ses quantités et sa pose." : item.title}
           </SheetDescription>
         </SheetHeader>
         {item.productId && <ArticleView key={item.key + item.productId} {...props} productId={item.productId}
@@ -163,7 +164,7 @@ function ArticleView({
       if (!product) throw new Error("Article introuvable ou inaccessible.");
       setDetails({ product, packaging });
     }).catch((reason: unknown) => {
-      if (!signal.aborted) setError(reason instanceof Error ? reason.message : "Impossible de charger l’article.");
+      if (!signal.aborted) setError(userErrorMessage(reason, "Impossible de charger l’article."));
     });
     return () => controller.abort();
   }, [productId, attempt]);
@@ -195,7 +196,7 @@ function ArticleView({
       setSaved(true);
       finishEditing();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Impossible d’enregistrer l’article.");
+      setError(userErrorMessage(reason, "Impossible d’enregistrer l’article."));
     } finally {
       setSaving(false);
     }
@@ -218,7 +219,7 @@ function ArticleView({
       </TabsList>
       <div key={tab} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
         <div className="mb-4 grid gap-1 wrap-anywhere" aria-live="polite">
-          <h3 className="font-display text-xl leading-tight font-semibold text-balance">{title}</h3>
+          <h3 className="text-xl leading-tight font-semibold text-balance">{title}</h3>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="font-mono text-sm text-primary">{details?.product.reference || item.linkedArticle?.reference || "Sans référence"}</span>
             {designation && title !== designation && <span className="text-xs text-muted-foreground">Catalogue · {designation}</span>}

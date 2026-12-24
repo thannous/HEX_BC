@@ -84,7 +84,6 @@ function readinessTestFor(fixtureFileVariable: string) {
 const readinessTest = readinessTestFor("E2E_PURCHASE_READINESS_FIXTURE_PATH");
 const failureTest = readinessTestFor("E2E_PURCHASE_READINESS_FAILURE_FIXTURE_PATH");
 
-const preparedMessage = "Toutes les lignes fournisseur ont déjà été transférées. Consultez les commandes existantes.";
 const unavailableMessage = "Préparation indisponible. Rechargez pour vérifier les lignes.";
 function countText(counts: Counts) {
   return `${counts.draftable_lines} ligne${counts.draftable_lines > 1 ? "s" : ""} préparable${counts.draftable_lines > 1 ? "s" : ""} · ` +
@@ -127,7 +126,6 @@ async function assertCounts(browser: Browser, army: ArmyState, label: string, co
     expect.soft(surface.badge).toBe(badge);
     expect.soft(surface.text.includes("sont déjà commandables")).toBe(false);
     expect.soft(surface.text.includes("fournisseur preparables sans ressaisie")).toBe(false);
-    if (badge === "Déjà préparé") expect.soft(surface.text).toContain(preparedMessage);
   }
 }
 function sourceValues(source: Awaited<ReturnType<typeof readEstimate>>) {
@@ -188,7 +186,7 @@ readinessTest("local purchase readiness counts remaining blocked and transferred
   await screen.getByLabel("Chantier de livraison", { exact: true }).selectOption({ value: fixture.deliverySiteId });
   await panel.getByRole("checkbox", "J’ai vérifié les lignes, les montants et la livraison.", { exact: true }).check();
   await panel.getByRole("button", "Créer le brouillon", { exact: true }).tap();
-  await expect(panel.getByText("Brouillons créés", { exact: true })).toBeVisible();
+  await expect(panel.getByText(/^\d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
   await expect(panel.getByRole("listitem").filter({ hasText: "Quantité transférée :" })).toHaveCount(4);
   const after = await preview(browser, fixture, army);
   expect(after.summary).toMatchObject({ total_supplier_lines: 4, draftable_lines: 0, transferred_lines: 4, blocked_lines: 0 });

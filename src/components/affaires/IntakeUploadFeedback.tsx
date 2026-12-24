@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { LoaderCircleIcon } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { dossierDocumentState, type DossierDocument } from "@/lib/affaires/document-triage";
 import { useDossierPoll } from "./useAffaireDossier";
 
@@ -82,12 +83,12 @@ export type IntakeUploadFeedbackState = ReturnType<typeof useIntakeUploadFeedbac
 
 export function IntakeUploadFeedback({ feedback }: { feedback: IntakeUploadFeedbackState }) {
   if (feedback.files.length === 0) return null;
-  return <div className="mb-4 space-y-2 rounded-card border border-primary/20 bg-primary/5 p-4" aria-label="Ajout de documents">
-    <p className="text-sm font-medium" role="status">{feedback.files.some((file) => file.phase !== "failed") ? "Ajout des documents au dossier. Vous pouvez continuer à travailler." : "Certains documents n’ont pas pu être ajoutés."}</p>
+  return <div className="mb-4 space-y-2 rounded-card border border-border bg-surface p-4" aria-label="Ajout de documents">
+    <p className="text-sm font-medium" role="status">{feedback.files.some((file) => file.phase !== "failed") ? "Ajout des documents au dossier…" : "Certains documents n’ont pas pu être ajoutés."}</p>
     {feedback.files.map((file) => <div key={file.key} className="flex items-center gap-2 text-sm" role={file.phase === "failed" ? "alert" : undefined}>
       {file.phase !== "failed" ? <LoaderCircleIcon className="h-4 w-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" /> : null}
       <span className="min-w-0 flex-1 break-words">{file.fileName} — {file.label}</span>
-      {file.phase === "failed" ? <button type="button" className="text-xs underline" onClick={() => feedback.dismissFailure(file.key)}>Masquer</button> : null}
+      {file.phase === "failed" ? <Button type="button" variant="ghost" size="sm" onClick={() => feedback.dismissFailure(file.key)}>Masquer</Button> : null}
     </div>)}
   </div>;
 }

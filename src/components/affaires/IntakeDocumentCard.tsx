@@ -21,18 +21,21 @@ import {
   reclassifyAffaireDocument,
   setAffaireDocumentAsPrimary,
 } from "@/app/dashboard/affaires/_actions/intake";
-import { CircleAlertIcon, CircleIcon, HardDriveIcon, Trash2Icon } from "lucide-react";
+import { CircleAlertIcon, CircleIcon, Trash2Icon } from "lucide-react";
 import { IntakeDeleteDialog } from "./IntakeDeleteDialog";
 import type { DriveProvenance } from "@/lib/affaires/google-drive/contracts";
 import type { IntakePlanRevisionImpact, IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
+import { formatPercent } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { cn } from "@/lib/utils";
 import { IntakePlanRevision } from "./IntakePlanRevision";
 import { PLAN_EXPORT_SOURCES, isPlanExportDrawing } from "@/lib/affaires/plan-export-origin";
 import { PlanExportProvenance } from "./PlanExportProvenance";
 import { classificationChoice, dossierLabels, savedCategory, type DossierCategory } from "@/lib/affaires/document-triage";
-import { accepted, actionErrorMessage } from "@/lib/http/action-refusal";
+import { accepted } from "@/lib/http/action-refusal";
 
 export type IntakeDocumentData = {
   documentId: string;
@@ -151,7 +154,7 @@ export function IntakeDocumentCard({
         setIsEditing(false);
         onReclassified();
       } catch (err) {
-        setError(actionErrorMessage(err, "Erreur lors de la reclassification."));
+        setError(userErrorMessage(err, "Erreur lors de la reclassification."));
       }
     });
   }, [selectedCategory, doc, projectId, onReclassified]);
@@ -166,7 +169,7 @@ export function IntakeDocumentCard({
         }));
         onReclassified();
       } catch (err) {
-        setError(actionErrorMessage(err, "Erreur lors du changement de document principal."));
+        setError(userErrorMessage(err, "Erreur lors du changement de document principal."));
       }
     });
   }, [doc.documentId, onReclassified, projectId]);
@@ -184,7 +187,7 @@ export function IntakeDocumentCard({
         accepted(await reclassifyAffaireDocument({ projectId, documentId: doc.documentId, category: proposal.category }));
         setSelectedCategory(proposal.category);
         onReclassified();
-      } catch (cause) { setError(actionErrorMessage(cause, "Impossible d’appliquer cette catégorie.")); }
+      } catch (cause) { setError(userErrorMessage(cause, "Impossible d’appliquer cette catégorie.")); }
     });
   };
   const hasMetadata = meta.documentNature || meta.projectName || meta.clientName || meta.deadlineAt || meta.detectedLots.length > 0 || meta.detectedVariants.length > 0;
@@ -261,7 +264,7 @@ export function IntakeDocumentCard({
                     </Badge>
                   ) : null}
                   <Badge variant={confidenceDisplay.variant}>
-                    {confidenceDisplay.label} ({Math.round(doc.confidence * 100)}%)
+                    {confidenceDisplay.label} ({formatPercent(doc.confidence * 100, 0)})
                   </Badge>
                 </>
               )}
@@ -339,17 +342,12 @@ export function IntakeDocumentCard({
           <p className="text-sm font-semibold">Proposition IA : {CATEGORY_LABELS[proposal.category]}</p>
           {proposal.nature && <p className="mt-1 text-sm">{proposal.nature}</p>}
           <p className="mt-1 text-xs text-muted-foreground">
-            Confiance : {Math.round(proposal.confidence * 100)} % · Analyse du {new Date(proposal.analyzedAt).toLocaleString("fr-FR")}
+            Confiance : {formatPercent(proposal.confidence * 100, 0)} · Analyse du {new Date(proposal.analyzedAt).toLocaleString("fr-FR")}
           </p>
-          {proposal.category === doc.detectedCategory ? (
-            <p className="mt-2 text-xs">La proposition correspond à votre classement actuel.</p>
-          ) : (
-            <>
-              <p className="mt-2 text-xs">Votre classement « {CATEGORY_LABELS[savedCategory(doc)]} » reste inchangé sans validation.</p>
-              {canManage && canClassify && <Button type="button" variant="primary" size="md" className="mt-2" disabled={isPending} onClick={applyProposal}>
-                Appliquer la catégorie proposée
-              </Button>}
-            </>
+          {proposal.category !== doc.detectedCategory && canManage && canClassify && (
+            <Button type="button" variant="primary" size="md" className="mt-2" disabled={isPending} onClick={applyProposal}>
+              Appliquer la catégorie proposée
+            </Button>
           )}
         </section>
       )}
@@ -362,13 +360,13 @@ export function IntakeDocumentCard({
           <MetadataLine label="Échéance" value={meta.deadlineAt ? new Date(meta.deadlineAt).toLocaleDateString("fr-FR") : null} />
           {meta.detectedLots.length > 0 && (
             <span className="text-xs text-muted-foreground">
-              <span className="font-medium text-muted-foreground">Lots:</span>{" "}
+              <span className="font-medium text-muted-foreground">Lots :</span>{" "}
               {meta.detectedLots.join(", ")}
             </span>
           )}
           {meta.detectedVariants.length > 0 && (
             <span className="text-xs text-muted-foreground">
-              <span className="font-medium text-muted-foreground">Variantes:</span>{" "}
+              <span className="font-medium text-muted-foreground">Variantes :</span>{" "}
               {meta.detectedVariants.join(", ")}
             </span>
           )}
@@ -385,17 +383,16 @@ export function IntakeDocumentCard({
           ))}
         </ul>
       )}
-      {doc.driveSource && <details className="mt-4 rounded-control border border-border bg-surface-subtle p-4 text-xs">
-        <summary className="flex cursor-pointer items-center gap-2 font-medium text-primary"><HardDriveIcon size={14} aria-hidden="true" />Fichier dans Google Drive</summary>
-        <dl className="mt-4 grid grid-cols-[100px_minmax(0,1fr)] gap-x-4 gap-y-2 text-muted-foreground">
+      {doc.driveSource && <Disclosure className="mt-2 text-xs" label="Fichier dans Google Drive">
+        <dl className="grid grid-cols-[100px_minmax(0,1fr)] gap-x-4 gap-y-2 text-muted-foreground">
           <dt>Fichier</dt><dd className="break-all"><a href={doc.driveSource.sourceUrl} target="_blank" rel="noreferrer" className="text-primary underline">{doc.driveSource.sourceName}</a></dd>
           {doc.driveSource.folderId && <><dt>Dossier</dt><dd className="break-all"><a href={`https://drive.google.com/drive/folders/${doc.driveSource.folderId}`} target="_blank" rel="noreferrer" className="text-primary underline">{doc.driveSource.folderName ?? doc.driveSource.folderId}</a></dd></>}
           {doc.driveSource.revision && <><dt>Révision lue</dt><dd>{doc.driveSource.revision}</dd></>}<dt>Lié le</dt><dd>{new Date(doc.driveSource.linkedAt).toLocaleString("fr-FR")}</dd>
-        </dl><p className="mt-4 text-muted-foreground">Le fichier reste dans Google Drive. MergeOne conserve son lien et peut garder une copie pour le métré ou l’import DPGF. Une modification dans Drive n’est pas réanalysée automatiquement.</p>
+        </dl><p className="mt-4 text-muted-foreground">Le fichier reste dans Google Drive. Une modification dans Drive n’est pas réanalysée.</p>
         {doc.detectedCategory === "plans" && <p className="mt-2 text-muted-foreground">Pour le métré, un plan PDF lié garde une copie de travail, retirée avec le lien.</p>}
         {!doc.driveSource.connectionAvailable && <p className="mt-2 text-warning">Le compte Google qui a lié ce fichier a été retiré : sélectionnez de nouveau ce fichier dans Google Drive pour le rattacher à votre compte.</p>}
-      </details>}
-      {canManage && <button type="button" className="mt-4 inline-flex items-center gap-2 rounded-control px-2 py-1 text-xs text-danger hover:bg-danger/5" disabled={isPending || isProcessing} onClick={() => setConfirmDelete(true)}><Trash2Icon size={14} aria-hidden="true" />{doc.driveSource ? "Retirer le lien" : "Supprimer la copie"}</button>}
+      </Disclosure>}
+      {canManage && <Button type="button" variant="ghost" size="sm" className="mt-2 text-danger" disabled={isPending || isProcessing} onClick={() => setConfirmDelete(true)}><Trash2Icon aria-hidden="true" />{doc.driveSource ? "Retirer le lien" : "Supprimer la copie"}</Button>}
       {confirmDelete && canManage && (
         <IntakeDeleteDialog document={doc} projectId={projectId} disabled={isPending}
           onClose={() => setConfirmDelete(false)} onRemoved={onReclassified} onPendingChange={onPendingChange} />

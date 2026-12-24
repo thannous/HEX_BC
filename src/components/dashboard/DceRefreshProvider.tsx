@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { CONNECTION_LOST_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 
 type Refresh = {
   project: string;
@@ -51,8 +52,7 @@ function createTracker(scope: string | null = null) {
         completed.set(project, (completed.get(project) ?? 0) + 1);
         update({ state: "done", value: total });
       } catch (reason) {
-        update({ state: "failed", error: reason instanceof Error && !(reason instanceof TypeError)
-          ? reason.message : "Connexion interrompue. Réessayez." });
+        update({ state: "failed", error: userErrorMessage(reason, CONNECTION_LOST_MESSAGE) });
       } finally {
         if (pending.get(project) === request) pending.delete(project);
       }

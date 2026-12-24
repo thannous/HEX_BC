@@ -21,7 +21,7 @@ export function TakeoffDpgfTargetsPanel({ proposal, resolution }: Readonly<{
     <section aria-label={DPGF_TARGETS_TITLE} className="space-y-2 rounded-control border border-border bg-background px-4 py-4">
       <h2 className="text-sm font-semibold text-foreground">{DPGF_TARGETS_TITLE}</h2>
       <p className="text-sm text-foreground-secondary">
-        Une ligne DPGF tient la somme des métrés qu’elle garde, et au moins sa quantité du DPGF.
+        Quantité d’une ligne DPGF : la somme des métrés gardés, sans descendre sous la DPGF.
       </p>
       {resolution.dpgf.map((outcome) => {
         const fall = dpgfFall(outcome);
@@ -38,7 +38,7 @@ export function TakeoffDpgfTargetsPanel({ proposal, resolution }: Readonly<{
               <ul aria-label={`Composition de ${outcome.target.title}`} className="list-disc space-y-1 pl-6 text-xs text-foreground-secondary">
                 {composition.map((entry) => <li key={entry}>{entry}</li>)}
               </ul>
-            ) : <p className="text-xs text-foreground-secondary">Aucun métré ne l’alimente : elle tient sa quantité du DPGF.</p>}
+            ) : <p className="text-xs text-foreground-secondary">Aucun métré rattaché : la quantité de la DPGF est gardée.</p>}
           </div>
         );
       })}

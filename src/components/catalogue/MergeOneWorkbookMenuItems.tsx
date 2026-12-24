@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { downloadBlob } from "@/lib/browser-download";
 import { MERGEONE_TEMPLATE_URL } from "@/lib/catalogue/mergeone-workbook-urls";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 
 /** The file name the server gives, else a dated default. */
 function fileNameOf(response: Response, fallback: string) {
@@ -50,7 +51,7 @@ export function MergeOneWorkbookMenuItems({
     } catch (error) {
       toast.error({
         title: "Export Excel impossible.",
-        description: error instanceof Error ? error.message : "Le fichier Excel n’a pas pu être généré.",
+        description: userErrorMessage(error, "Le fichier Excel n’a pas pu être généré."),
       });
     }
   };

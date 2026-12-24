@@ -15,6 +15,7 @@ import { saleSubjects, type SaleSubject } from "@/lib/estimates/review/sales-his
 import { salePatches, saleTotal } from "@/lib/estimates/sale-references/allocation";
 import { statusLabels, type ReferenceList, type SaleQuery, type SaleRecord } from "@/lib/estimates/sale-references/contract";
 import { findEstimateV3Line } from "@/lib/estimates/v3-editor";
+import { displayUnit } from "@/lib/units/display";
 import { FormulaContext } from "../context/EstimateFormulas";
 import { useEstimateV3Grid } from "../v3/V3LineCells";
 import type { PanelProps } from "./LineSales";
@@ -51,7 +52,7 @@ export default function SalePanel(props: Props) {
       overlayProps={{ className: "bg-slate-950/15 supports-backdrop-filter:backdrop-blur-none" }}>
       <SheetHeader className="gap-2 border-b px-4">
         <div className="flex items-center justify-between gap-2 pr-12">
-          <SheetTitle className="font-serif text-2xl">Prix de vente</SheetTitle>
+          <SheetTitle className="text-lg font-semibold">Prix de vente</SheetTitle>
           {current && result.canRecord && !adding && <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
             <Plus /> Ajouter
           </Button>}
@@ -137,10 +138,10 @@ function Comparison({ query, currency, subject, result, flags, apply, close, sav
               <span className="block truncate">{row.project}</span>
               <span className="flex flex-wrap items-center gap-1 text-xs font-normal text-muted-foreground">
                 {row.visibility === "personal" && <LockKeyhole className="size-3" />}
-                {frenchDateOnly(row.date)} · {QUANTITY_FORMAT.format(row.quantity)} {row.unit}
+                {frenchDateOnly(row.date)} · {QUANTITY_FORMAT.format(row.quantity)} {displayUnit(row.unit)}
               </span>
             </span>
-            <span className="grid max-w-[50%] justify-items-end gap-1 text-right tabular-nums wrap-anywhere">{money(row.cents)} / {row.unit}
+            <span className="grid max-w-[50%] justify-items-end gap-1 text-right tabular-nums wrap-anywhere">{money(row.cents)} / {displayUnit(row.unit)}
               {row.comparable ?
                 <Badge size="sm" variant={row.status === "accepted" ? "success" : row.status === "sent" ? "info" : "neutral"}>{statusLabels[row.status]}</Badge> :
                 <span className="text-xs font-medium text-warning">Périmètre à vérifier</span>}
@@ -151,26 +152,26 @@ function Comparison({ query, currency, subject, result, flags, apply, close, sav
             {row.link ? <a href={row.link} className="underline" target="_blank" rel="noreferrer">{row.source}</a>
               : <span>Saisie · {row.visibility === "personal" ? "Moi uniquement" : "Entreprise"} · {row.source}</span>}
             <span>{row.note}</span>
-            {!row.comparable && <span className="text-warning">Unité, composition ou pose différentes ou non confirmées. Consultation seule.</span>}
+            {!row.comparable && <span className="text-warning">Unité, composition ou pose différentes ou non confirmées : consultation seule.</span>}
           </div>}
         </div>;
       }}</RecentSales>
     </div>
     <div className="grid gap-2 border-t pt-4">
       <div className="flex justify-between gap-2">
-        <div>Quantité du devis<strong className="block">{QUANTITY_FORMAT.format(subject.quantity)} {subject.unit}</strong></div>
+        <div>Quantité du devis<strong className="block">{QUANTITY_FORMAT.format(subject.quantity)} {displayUnit(subject.unit)}</strong></div>
         <div className="text-right">Total HT simulé<strong className="block text-xl tabular-nums" aria-live="polite">
           {selected?.comparable && total ? money(total) : "—"}</strong></div>
       </div>
       {incomplete && <span className="text-xs text-muted-foreground">Marge inconnue</span>}
       {selected?.comparable && total && cost > total && <p className="text-warning">Vente inférieure aux coûts connus.</p>}
-      {formula ? <p>Le PU est défini par une formule. Modifiez-la dans la grille.</p> :
+      {formula ? <p>PU calculé par une formule : modifiez-la dans la grille.</p> :
         !available ? <p>Attendez le calcul de la ligne avant d’appliquer un prix.</p> :
-        selected?.comparable && !patches && <p>Répartition exacte impossible. Vérifiez les quantités et les PU des composants.</p>}
+        selected?.comparable && !patches && <p>Répartition impossible. Vérifiez les quantités et les PU des composants.</p>}
       {error && <p role="alert">Modification refusée. Rouvrez les prix de vente.</p>}
       {confirm ? <>
         <p>{confirm === "reset" ? "Retirer tous les PU imposés de cette ligne et revenir au calcul ?" :
-          `Pose et prestations vérifiées ? Confirmez ${money(selected!.cents)} par ${subject.unit} avant remise.${subject.kit
+          `Pose et prestations vérifiées ? Confirmez ${money(selected!.cents)} par ${displayUnit(subject.unit)} avant remise.${subject.kit
             ? " Le montant sera réparti au prorata des ventes des composants." : ""}${imposed ? " Les PU imposés actuels seront remplacés." : ""}`}</p>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(undefined)}>Annuler</Button>

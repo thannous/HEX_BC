@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { assistTakeoffPreparationAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPreparationSourcePreview";
 import { Textarea } from "@/components/ui/textarea";
@@ -134,7 +135,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
   const found = result !== null && (result.proposals.length > 0 || result.questions.length > 0);
 
   return <section aria-labelledby={`${id}-title`} className="takeoff-prep-assist">
-    <h3 id={`${id}-title`} className="takeoff-prep-aside-title">Assistance au cadrage</h3>
+    <h3 id={`${id}-title`} className="sr-only">Assistance au cadrage</h3>
     <label className="grid gap-1 text-sm"><span className="font-medium">{draft.scope.instruction ? "Précision pour l’assistant" : "Consigne pour le métré"}</span>
       <Textarea maxLength={2000} value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Ex. Pas de locaux techniques."
         disabled={disabled || busy} className="min-h-20 px-4 py-2" /></label>
@@ -194,8 +195,8 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
               <p className="mt-1">{question.explanation}</p><p className="mt-1">Sources : {sources(question.source_document_ids)}</p></details>
           </li>)}
         </ul>}
-        {!stale && (result.decisions.status === "available" || result.decisions.status === "partial") && result.decisions.document_classifications.length > 0 && <details open={!submittedInstruction} className="grid gap-2 rounded-control border border-border bg-surface px-4 py-2 text-sm">
-          <summary className={`cursor-pointer font-medium ${TOUCH_SUMMARY}`}>Classement proposé des pièces</summary>
+        {!stale && (result.decisions.status === "available" || result.decisions.status === "partial") && result.decisions.document_classifications.length > 0 && <Disclosure key={String(!submittedInstruction)}
+          label="Classement proposé des pièces" defaultOpen={!submittedInstruction} contentClassName="pt-2 text-sm">
           <p className="text-xs text-muted-foreground">Decisions : {result.decisions.message}</p>
           <ul aria-label="Propositions de classement des pièces" className="mt-2 grid gap-2">
             {result.decisions.document_classifications.map((classification) => <li key={classification.document_id} className="grid">
@@ -203,7 +204,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
               <span className="text-xs text-muted-foreground">{classification.status === "proposed" && classification.document_kind ? `${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[classification.document_kind]} · À confirmer` : "À classer"}</span>
             </li>)}
           </ul>
-        </details>}
+        </Disclosure>}
         {result.decisions.next_action && !stale && <button type="button" className={`justify-self-start text-left text-sm text-primary underline ${TOUCH_TEXT}`} onClick={() => onGoTo(result.decisions.next_action!)}>Voir la prochaine étape proposée</button>}
       </>}
     </div>

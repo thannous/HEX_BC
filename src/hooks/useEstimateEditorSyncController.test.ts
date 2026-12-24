@@ -380,7 +380,7 @@ describe("useEstimateEditorSyncController contract", () => {
 
     expect(result.current.state).toMatchObject({
       autoSaveStatus: "pending",
-      autoSaveStatusLabel: "Non sauvegardé",
+      autoSaveStatusLabel: "Non enregistré",
       hasPendingChanges: true,
     });
     expect(mocks.useAutoSave).toHaveBeenLastCalledWith(
@@ -725,7 +725,7 @@ describe("useEstimateEditorSyncController buffered updates", () => {
       navigationGuardInput?.onBlockedNavigation();
     });
     expect(input.reportError).toHaveBeenLastCalledWith(
-      "La sauvegarde n’a pas abouti. Vos modifications sont conservées sur cette page. Réessayez la sauvegarde avant de quitter."
+      "L’enregistrement n’a pas abouti. Vos modifications sont conservées sur cette page. Enregistrez de nouveau avant de quitter."
     );
 
     let flushResult: string | undefined;
@@ -1479,7 +1479,7 @@ describe("the shared document owns save intentions", () => {
     );
     expect(reloaded.document.getSnapshot().confirmedItems[0]).toMatchObject(price);
     expect(window.localStorage.getItem(key)).toBeNull();
-    expect(result.current.state.autoSaveStatusLabel).toBe("Sauvegardé");
+    expect(result.current.state.autoSaveStatusLabel).toBe("Enregistré");
     act(() => result.current.actions.enqueueItemUpdate("line-1", { unit_price_ht_cents: 2100 }));
     expect(result.current.state.autoSaveStatusLabel).toBe("En attente");
   });

@@ -107,6 +107,9 @@ const ADVANCED_MARKS: Partial<Record<PreparationStep, string>> = {
   "Vérifier et lancer": "Destination des résultats",
 };
 
+/** What the recap's « Devis » row says of a launch that names no version. */
+export const NO_VERSION = /^Aucun lié · destinataire choisi à l’envoi/;
+
 /**
  * Opens a step's closed « Réglages avancés », by default the launch's destination; they may already
  * be open, by the member or by themselves.
@@ -115,12 +118,12 @@ export async function openAdvancedSettings(page: Container, step: PreparationSte
   await openPreparationStep(page, step);
   const content = openStepContent(page, step);
   const mark = content.getByRole("heading", ADVANCED_MARKS[step]!, { exact: true });
-  if (step === "Vérifier et lancer") {
+  if (step === "Vérifier et lancer" && await isPreparationPage(page)) {
     const destination = content.getByRole("button", /^Devis /);
-    if (await destination.isVisible()) {
-      if ((await destination.getAttribute("aria-expanded")) !== "true") await destination.click();
-      return;
-    }
+    // A launch without a version says all of it on the row: there is nothing to open.
+    await expect(destination.or(content.getByText(NO_VERSION)).first()).toBeVisible();
+    if (await destination.isVisible() && (await destination.getAttribute("aria-expanded")) !== "true") await destination.click();
+    return;
   }
   if (!(await mark.isVisible())) {
     if (await isPreparationPage(page)) {
@@ -133,8 +136,7 @@ export async function openAdvancedSettings(page: Container, step: PreparationSte
 /** The launch names none of the affaire's versions: the one that receives the quantities is chosen when they are sent. */
 export async function expectLaunchWithoutVersion(page: Container) {
   await openAdvancedSettings(page);
-  await expect(openStepContent(page, "Vérifier et lancer").getByRole("button", /^Devis /))
-    .toContainText("Aucun lié · destinataire choisi à l’envoi");
+  await expect(openStepContent(page, "Vérifier et lancer").getByText(NO_VERSION)).toBeVisible();
   await expect(page.getByLabel("Version cible", { exact: true })).toHaveCount(0);
 }
 
@@ -164,7 +166,13 @@ export async function openTakeoffPreparation(ui: Ui) {
   await waitForHydration(ui.browser);
   const page = takeoffPreparationPage(ui);
   const options = takeoffZone(ui).getByRole("button", "Options du métré", { exact: true });
-  await expect.poll(async () => await page.isVisible() || await options.isVisible()).toBe(true);
+  // On « Chiffrage », the zone is one line: its options stand under its fold.
+  const fold = takeoffZone(ui).getByRole("button", "Détails et actions du métré", { exact: true });
+  await expect.poll(async () => {
+    if (await page.isVisible() || await options.isVisible()) return true;
+    if (await fold.isVisible() && (await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+    return false;
+  }).toBe(true);
   if (!(await page.isVisible())) await options.click();
   return openTakeoffOptions(ui);
 }

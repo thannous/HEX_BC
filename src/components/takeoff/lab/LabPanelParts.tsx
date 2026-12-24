@@ -42,12 +42,12 @@ export function LabField({ label, htmlFor, className, children }: Readonly<{
 }
 
 /**
- * « Historique et comparaison », under a screen's results: collapsed until opened, the number of reports
+ * « Historique et comparaison », under a screen's results: collapsed until opened, the number of reports, if any,
  * describing its button, a register table running to the panel's edges.
  */
 export function LabHistoryPanel({ count, children }: Readonly<{ count: number; children: React.ReactNode }>) {
   return (
-    <WorkspacePanel title="Historique et comparaison" count={`${count} rapport${count > 1 ? "s" : ""}`} defaultCollapsed
+    <WorkspacePanel title="Historique et comparaison" count={count > 0 ? `${count} rapport${count > 1 ? "s" : ""}` : undefined} defaultCollapsed
       bodyClassName={cn(workspaceContent.flush, "relative")}>
       {children}
     </WorkspacePanel>

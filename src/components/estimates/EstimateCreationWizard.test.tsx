@@ -3,6 +3,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -148,6 +149,32 @@ describe("EstimateCreationWizard", () => {
     expect((taxInput as HTMLInputElement).value).toBe("5.5");
   });
 
+  it("recalls the sale coefficients just entered before creating", async () => {
+    const { user } = setup();
+    await user.type(screen.getByLabelText(/Nom du projet/), "Étude");
+    await user.click(screen.getByRole("button", { name: /Suivant/ }));
+    const coefficient = screen.getByLabelText("Coefficient de vente FO");
+    await user.clear(coefficient);
+    await user.type(coefficient, "1,45");
+    await user.click(screen.getByRole("button", { name: /Suivant/ }));
+    const recap = within(screen.getByRole("region", { name: "Récapitulatif" }));
+    expect(recap.getByText(/FO 1,45 · MO 1,2/)).toBeVisible();
+    expect(recap.queryByText("Marge")).toBeNull();
+  });
+
+  it("goes back to a step already done from the trail, and no further than the work", async () => {
+    const { user } = setup();
+    const trail = () => screen.getByRole("list", { name: "Étapes de création" });
+
+    expect(within(trail()).queryByRole("button")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Nom du projet/), "Étude");
+    await user.click(screen.getByRole("button", { name: /Suivant/ }));
+    expect(within(trail()).getAllByRole("button")).toHaveLength(1);
+
+    await user.click(within(trail()).getByRole("button", { name: "Projet" }));
+    expect(screen.getByLabelText(/Nom du projet/)).toHaveValue("Étude");
+  });
+
   it("falls back to blank creation and disables template mode when list is empty", async () => {
     localStorage.setItem(
       "est-wizard-draft",
@@ -168,7 +195,7 @@ describe("EstimateCreationWizard", () => {
       ).toBeDisabled();
     });
     expect(
-      screen.getByText(/Aucun modèle disponible actuellement/),
+      screen.getByText("Aucun modèle disponible."),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Créer le chiffrage/ }));

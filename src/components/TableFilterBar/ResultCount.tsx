@@ -1,6 +1,6 @@
 "use client";
 
-import { XIcon } from "lucide-react";
+import { FilterRowEnd } from "./FilterRow";
 
 type ResultCountProps = {
   filteredCount: number;
@@ -21,7 +21,7 @@ function countLabel(label: string, count: number) {
 export function ResultCount({
   filteredCount,
   totalCount,
-  label = "resultats",
+  label = "résultats",
   totalInHeader = false,
   activeFilterCount,
   searchValue,
@@ -30,36 +30,22 @@ export function ResultCount({
   const hasFilters = activeFilterCount > 0 || searchValue.length > 0;
   const isFiltered = filteredCount !== totalCount;
 
-  return (
-    <div className={totalInHeader && !isFiltered && !hasFilters ? "sr-only" : "table-filter-bar__status"}
-      role="status" aria-live="polite" aria-atomic="true">
-      <div className="table-filter-bar__count">
-        {isFiltered ? (
-          <>
-            Affichage de <strong>{filteredCount}</strong> sur{" "}
-            <strong>{totalCount}</strong> {countLabel(label, totalCount)}
-          </>
-        ) : (
-          <>
-            <strong>{totalCount}</strong> {countLabel(label, totalCount)}
-          </>
-        )}
-      </div>
+  const count = isFiltered ? (
+    <>
+      <strong>{filteredCount}</strong> sur <strong>{totalCount}</strong> {countLabel(label, totalCount)}
+    </>
+  ) : (
+    <>
+      <strong>{totalCount}</strong> {countLabel(label, totalCount)}
+    </>
+  );
 
-      {hasFilters && (
-        <button
-          type="button"
-          className="table-filter-bar__clear"
-          onClick={onClearAll}
-          aria-label="Effacer tous les filtres"
-        >
-          <XIcon aria-hidden="true" size={14} />
-          Effacer les filtres
-          {activeFilterCount > 0 && (
-            <span className="table-filter-bar__clear-count">({activeFilterCount})</span>
-          )}
-        </button>
-      )}
-    </div>
+  return (
+    <FilterRowEnd
+      count={count}
+      announcedOnly={totalInHeader && !isFiltered && !hasFilters}
+      onClear={hasFilters ? onClearAll : undefined}
+      clearCount={activeFilterCount}
+    />
   );
 }

@@ -30,6 +30,16 @@ import { launchWorkerVectorUpload, ownedWorkerJobOwner, startOwnedWorker, type W
 const options = { session: "army", tags: ["critical", "takeoff", "local"], timeout: 240_000 };
 const REGION = "Pages déjà au devis";
 
+/** The note over the plan shows its most important point; the coverage's may wait behind « n autres points ». */
+async function openCoverageFromNote(ui: WorkerUi) {
+  const open = ui.screen.getByRole("button", "Voir la couverture", { exact: true });
+  const others = ui.screen.getByRole("button", /autres? points?$/);
+  await expect.poll(async () => (await open.isVisible()) || (await others.isVisible())).toBe(true);
+  if (!(await open.isVisible())) await others.click();
+  await expect(ui.screen.getByText(/^(1 page de ce métré est déjà au devis\.|\d+ points de couverture à voir\.)$/)).toBeVisible();
+  await open.click();
+}
+
 type Envelope<T> = { ok: boolean; data: T };
 
 type Upload = Awaited<ReturnType<typeof launchWorkerVectorUpload>>;
@@ -126,12 +136,11 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     await ui.app.open(targeted);
     // A one-line note over the plan says it (with any other point of the coverage to see, as a count); its « Voir la
     // couverture » opens the coverage, where the banner lies.
-    await expect(ui.screen.getByText(/^(1 page de ce métré est déjà au devis\.|\d+ points de couverture à voir\.)$/)).toBeVisible();
-    await ui.screen.getByRole("button", "Voir la couverture", { exact: true }).click();
+    await openCoverageFromNote(ui);
     const banner = ui.screen.getByRole("region", REGION, { exact: true });
     await expect(banner).toBeVisible();
     await expect(banner).toContainText(pageRow);
-    await expect(banner).toContainText("À l’envoi au tableau de chiffrage, l’écran dit pour chaque page ce qui est possible : remplacer sa mesure précédente, garder les deux avec un motif ou, avec un DPGF, ce qui débloque la page");
+    await expect(banner).toContainText("Sans votre choix à l’envoi, une page n’entre qu’une fois au devis.");
     await expect(banner.getByRole("button")).toHaveCount(0);
     const screenshots = [await ui.app.screenshot("ti682-targeted-review-page-already-in-estimate")];
 
@@ -186,8 +195,7 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     // As on the first visit, the note over the plan says the page is in the estimate (with any other point to see), and
     // « Couverture », opened from it, holds the banner: its panel is folded on arrival.
     await ui.app.open(targeted);
-    await expect(ui.screen.getByText(/^(1 page de ce métré est déjà au devis\.|\d+ points de couverture à voir\.)$/)).toBeVisible();
-    await ui.screen.getByRole("button", "Voir la couverture", { exact: true }).click();
+    await openCoverageFromNote(ui);
     const twice = ui.screen.getByRole("region", REGION, { exact: true });
     await expect(twice).toContainText(pageRow);
     await expect(twice).toContainText("Mesures gardées toutes les deux à l’application : Autre zone de la même feuille.");

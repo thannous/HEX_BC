@@ -49,6 +49,14 @@ function renderModal(props: Partial<Parameters<typeof SendEstimateModal>[0]> = {
 }
 
 describe("SendEstimateModal", () => {
+  it("names the send as its button and its document do", () => {
+    const { unmount } = renderModal();
+    expect(screen.getByRole("dialog", { name: "Renvoyer le devis par e-mail" })).toBeVisible();
+    unmount();
+    renderModal({ versionStatus: "sending", preliminary: true });
+    expect(screen.getByRole("dialog", { name: "Envoyer le préchiffrage par e-mail" })).toBeVisible();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     global.fetch = vi.fn();
@@ -63,7 +71,7 @@ describe("SendEstimateModal", () => {
 
   // TI-691: a send redirected to the test mailbox must not read as a send to the client.
   it.each([
-    [false, { title: "Devis envoyé", description: "L'envoi du devis est confirmé." }],
+    [false, { title: "Devis envoyé" }],
     [true, { title: "Envoi de test", description: "Le devis est parti vers la boîte de test : client@test.com n’a rien reçu." }],
   ])("confirms a send redirected: %s as what the client received", async (redirected, toast) => {
     const user = userEvent.setup();

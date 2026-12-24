@@ -3,7 +3,6 @@
 import { dossierLabels, savedCategory } from "@/lib/affaires/document-triage";
 import type { ReactNode } from "react";
 
-import { Badge } from "@/components/ui/badge";
 import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/components/ui/register-card";
 import { type AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
@@ -15,12 +14,10 @@ import {
 } from "@/lib/affaires/register";
 import type { AffaireHubTimelineResult } from "@/lib/affaires/server";
 import type { EstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal";
-import { formatCurrency, formatEUR, normalizeEstimateCurrency } from "@/lib/money";
 import type { AffaireTakeoffZoneData, AffaireTakeoffZoneJob } from "@/lib/takeoff/affaire-takeoff-zone";
-import { plural } from "@/lib/text/plural";
 
+import { AffaireVersionsTable } from "./AffaireVersionsTable";
 import { OverviewLink, pieceHref } from "./AffaireOverviewCards";
-import { longDate, VERSION_STATUS_WORDS } from "./AffaireOverview.model";
 
 const DATE_TIME = new Intl.DateTimeFormat("fr-FR", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
@@ -43,8 +40,6 @@ export type ActivityEvent = {
   detail: string | null;
   href: string | null;
 };
-
-const capitalized = (text: string) => `${text[0]?.toUpperCase() ?? ""}${text.slice(1)}`;
 
 /**
  * The affaire's recent activity, most recent first, gathered from what the page already read: the dossier's pieces and
@@ -101,7 +96,7 @@ export function buildAffaireActivity(input: {
 /** « Activité »: the affaire's recent events in one table, each leading to where it happened. */
 export function OverviewActivityPanel({ events, pending }: { events: ActivityEvent[]; pending?: ReactNode }) {
   return (
-    <RegisterCard title="Activité récente" flush fact={events.length ? plural(events.length, "événement", "événements") : undefined}>
+    <RegisterCard title="Activité récente" flush>
       {pending ? <div className="px-6 pb-4">{pending}</div> : null}
       {events.length > 0 ? <RegisterTableScroll label="Activité récente">
         <table className="register-table" data-register="synthese" aria-label="Activité récente">
@@ -140,36 +135,7 @@ export function OverviewVersionsPanel({ versions, pending, currentVersionId, acc
     <RegisterCard title="Versions du devis" flush
       actions={versions && versions.pagination.total_pages > 1 ? <OverviewLink className="journey-text-action" href={allHref}>Tout l’historique</OverviewLink> : undefined}>
       {pending ? <div className="px-6 pb-4">{pending}</div> : null}
-      {items.length > 0 ? <RegisterTableScroll label="Versions du devis">
-        <table className="register-table" data-register="synthese" aria-label="Versions du devis">
-          <thead><tr><th scope="col">Version</th><th scope="col">État</th><th scope="col">Créée le</th><th scope="col" data-figure>Total HT</th></tr></thead>
-          <tbody>
-            {items.map((version) => {
-              const currency = normalizeEstimateCurrency(version.currency);
-              return (
-                <tr key={version.id} aria-current={version.id === currentVersionId ? "true" : undefined}>
-                  <th scope="row">
-                    <OverviewLink className="affaire-overview-piece" href={`/dashboard/estimates/${version.id}`}>
-                      <span className="typo-data">V{version.version_number}</span>
-                      {version.title ? <span className="truncate">{version.title}</span> : null}
-                    </OverviewLink>
-                  </th>
-                  <td>
-                    <span className="inline-flex flex-wrap items-center gap-2">
-                      {version.id === acceptedVersionId && version.status === "accepted"
-                        ? <Badge variant="success" size="sm">Dernière acceptée</Badge>
-                        : capitalized(VERSION_STATUS_WORDS[version.status])}
-                      {version.id === currentVersionId ? <Badge variant="info" size="sm">Courante</Badge> : null}
-                    </span>
-                  </td>
-                  <td className="typo-data">{longDate(version.created_at)}</td>
-                  <td data-figure className="typo-data">{currency ? formatCurrency(version.total_ht_cents, currency) : formatEUR(version.total_ht_cents)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </RegisterTableScroll> : !pending ? <RegisterCardNote>{versions ? "Aucune version pour l’instant." : "Les versions n’ont pas pu être lues."}</RegisterCardNote> : null}
+      {items.length > 0 ? <AffaireVersionsTable versions={items} currentVersionId={currentVersionId} acceptedVersionId={acceptedVersionId} /> : !pending ? <RegisterCardNote>{versions ? "Aucune version pour l’instant." : "Les versions n’ont pas pu être lues."}</RegisterCardNote> : null}
     </RegisterCard>
   );
 }

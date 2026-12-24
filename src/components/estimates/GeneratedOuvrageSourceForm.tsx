@@ -49,7 +49,7 @@ export function GeneratedOuvrageSourceForm({
     void readGeneratedOuvrageAiOptions(versionId).then((result) => {
       if (!ignore) setSettings(result.ok ? result.data : result.error.message);
     }).catch(() => {
-      if (!ignore) setSettings("Impossible de charger les réglages IA. Fermez cette fenêtre puis rouvrez-la pour réessayer.");
+      if (!ignore) setSettings("Impossible de charger les réglages IA. Rouvrez la fenêtre pour réessayer.");
     });
     return () => { ignore = true; };
   }, [versionId]);
@@ -123,8 +123,7 @@ export function GeneratedOuvrageSourceForm({
           ))}
         </NativeSelect>
         <FieldDescription id="gen-preferred-lot-hint" className="text-xs">
-          Sans lot choisi, l&apos;ouvrage sera inséré dans la section explicite{" "}
-          <span className="font-medium text-foreground-secondary">À classer</span>.
+          Sans lot, l’ouvrage va dans « À classer ».
         </FieldDescription>
       </div>
 

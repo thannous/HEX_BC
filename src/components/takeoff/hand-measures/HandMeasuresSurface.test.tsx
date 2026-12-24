@@ -56,7 +56,7 @@ describe("the tools of a poste in m²", () => {
     // The way in names the two gestures; nothing speaks of a printed line.
     const way = within(screen.getByRole("region", { name: "Poste" })).getByRole("region", { name: "Obtenir la quantité" });
     expect(within(way).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Tracer une surface", "Remplir une zone"]);
-    expect(way).toHaveTextContent("Touchez le plan point par point autour de la surface, ou l’intérieur d’une pièce fermée pour la remplir.");
+    expect(way).toHaveTextContent("Touchez le contour point par point, ou l’intérieur d’une pièce fermée.");
     expect(document.body).not.toHaveTextContent(/Suivre un trait|trait dessiné|Tracer une longueur/);
     // U is no key of this poste; L is.
     fireEvent.keyDown(document.body, { key: "u" });

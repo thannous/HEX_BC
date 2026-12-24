@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { plural } from "@/lib/text/plural";
 
 type ExclusionReasonDialogProps = {
   open: boolean;
@@ -50,10 +51,10 @@ export function ExclusionReasonDialog({
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>
-            Exclure {count} item{count > 1 ? "s" : ""}
+            Exclure {plural(count, "ligne")}
           </DialogTitle>
           <DialogDescription>
-            Le motif reste visible dans la revue et permet de réintégrer la ligne plus tard.
+            Le motif reste visible et la ligne peut être réintégrée.
           </DialogDescription>
         </DialogHeader>
         <Field>
@@ -63,7 +64,6 @@ export function ExclusionReasonDialog({
             rows={3}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="Indiquer le motif d'exclusion…"
             maxLength={500}
             required
           />

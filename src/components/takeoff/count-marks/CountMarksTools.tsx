@@ -138,13 +138,13 @@ export function CountMarksWindowTools({ bare = false }: {
   return (
     <div className={bare ? "flex flex-col gap-2 px-4 pt-2" : "flex flex-col gap-2 border-b border-border px-4 py-2"} data-testid="reperes-outils">
       <div role="group" aria-label="Outils des repères" className="flex flex-wrap gap-2">
-        <Button size="md" variant={adding ? "primary" : "outline"} aria-pressed={adding} className="h-11 flex-1 gap-2 px-4"
+        <Button size="md" variant="outline" aria-pressed={adding} className="h-11 flex-1 gap-2 px-4"
           disabled={Boolean(marks.pointingBlocked) || !marks.planFrame}
           onClick={() => (adding ? marks.cancelMode() : marks.startAdd())}>
           <MapPinPlus aria-hidden="true" className="size-4" />Ajouter un repère<KeyChip>N</KeyChip>
         </Button>
         {search?.source ? (
-          <Button size="md" variant={searching ? "primary" : "outline"} aria-pressed={searching} className="h-11 flex-1 gap-2 px-4"
+          <Button size="md" variant="outline" aria-pressed={searching} className="h-11 flex-1 gap-2 px-4"
             disabled={!sheetDrawn || search.busy || Boolean(marks.pointingBlocked)} onClick={() => search.start("example")}>
             <ScanSearch aria-hidden="true" className="size-4" />Chercher par exemple
           </Button>
@@ -155,7 +155,7 @@ export function CountMarksWindowTools({ bare = false }: {
         <p className="flex flex-wrap items-center gap-2 text-xs text-foreground" role="status" data-testid="reperes-pointage">
           <span className="min-w-0 flex-1">
             {marks.mode.kind === "move" ? "Touchez le plan à la nouvelle place de l’objet." : "Touchez le plan à l’endroit de l’objet."}
-            {" "}Au clavier : flèches 1 point, Maj + flèche 10 points, Entrée pour poser, Échap pour quitter.
+            {" "}Clavier : flèches (Maj : 10 points), Entrée pour poser, Échap pour quitter.
           </span>
           <Button size="md" variant="outline" className="h-11 px-4" onClick={marks.cancelMode}>Annuler</Button>
         </p>

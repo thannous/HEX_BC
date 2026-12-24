@@ -5,17 +5,17 @@ import Link from "next/link";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { allows } from "@/lib/auth/role-policy";
 import { estimateEditorRights } from "@/lib/estimates/editor-rights";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 
 import { ProductionRibbonHeader } from "@/components/dashboard/ProductionRibbon";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
-import { ExportDropdown } from "@/components/ExportDropdown";
+import { ExportDropdown, exportItemClass } from "@/components/ExportDropdown";
+import { EstimateStatusBadge } from "@/components/estimates/EstimateStatusBadge";
 import { Button } from "@/components/ui/button";
 import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
-import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
 import type { EstimateExportMode } from "@/lib/estimates/export-client";
-import type { Database } from "@/types/database";
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { CheckIcon, ChevronDownIcon, FileSpreadsheetIcon } from "lucide-react";
 import type { EstimateEditorToolbarProps } from "@/hooks/estimate-editor-view-props";
 import { AUTOSAVE_MAX_WAIT_MS } from "@/hooks/useEstimateEditorSyncController.types";
 
@@ -29,38 +29,6 @@ const SaveAsTemplateButton = dynamic(
     })),
   { ssr: false, loading: () => null }
 );
-
-type EstimateStatus = Database["public"]["Enums"]["estimate_status"];
-
-function estimateStatusLabel(status: EstimateStatus) {
-  switch (status) {
-    case "draft":
-      return "Brouillon";
-    case "sent":
-      return "Envoyée";
-    case "accepted":
-      return "Acceptée";
-    case "archived":
-      return "Archivée";
-    default:
-      return status;
-  }
-}
-
-function estimateStatusClass(status: EstimateStatus) {
-  switch (status) {
-    case "draft":
-      return "status-badge status-draft";
-    case "sent":
-      return "status-badge status-sent";
-    case "accepted":
-      return "status-badge status-accepted";
-    case "archived":
-      return "status-badge status-archived";
-    default:
-      return "status-badge status-draft";
-  }
-}
 
 function formatLastSavedAt(value: string | null) {
   if (!value) return null;
@@ -80,7 +48,7 @@ function formatLastSavedAt(value: string | null) {
 type ReviewAction = { onStudy?: () => void; onReview?: () => void; reviewDisabled?: boolean };
 
 type MoreActionsDropdownProps = ReviewAction & {
-  /** The server refuses their writes: neither a new PDF nor a saved model is offered; a sent quote's PDF still is. */
+  /** The server refuses their writes: no saved model is offered. */
   isConsultationOnly: boolean;
   showAutoSaveControls: boolean;
   isAutoSaveEnabled: boolean;
@@ -98,9 +66,7 @@ type MoreActionsDropdownProps = ReviewAction & {
   onExportExcel: () => void;
   onExportCSV: () => void;
   onOpenExclusions: () => void;
-  onExportDpgf: () => void;
-  onExportDpgfClient: () => void;
-  onExportBdc: () => void;
+  documentExports: DocumentExportsProps;
   onImportDpgfSource: () => void;
   showImportDpgfSource: boolean;
   onOpenVersionZeroDialog?: () => void;
@@ -108,24 +74,48 @@ type MoreActionsDropdownProps = ReviewAction & {
   isVersionZeroActionDisabled: boolean;
   isImportingDpgfSource: boolean;
   isImportDpgfSourceDisabled: boolean;
-  isExporting: boolean;
   isExcelExportDisabled: boolean;
   isCsvExportDisabled: boolean;
-  isDpgfExportDisabled: boolean;
-  isDpgfClientExportDisabled: boolean;
-  dpgfClientExportHint: string | null;
-  isBdcExportDisabled: boolean;
-  activeExportMode: EstimateExportMode | "csv" | null;
   versionId: string;
-  versionStatus: EstimateStatus;
-  onBeforeGeneratePdf?: () => Promise<boolean>;
-  onPdfPrepared?: (data: EstimateEditorData) => void;
-  /** A PDF is ready: the send gating is read again (TI-691, « PDF absent »). */
-  onPdfReady?: () => void;
   canArchive: boolean;
   onArchive: () => void;
   isArchiveDisabled: boolean;
 };
+
+type DocumentExportsProps = {
+  exports: { mode: "dpgf" | "dpgf_client" | "bdc"; label: string; pending: string; disabled: boolean; hint?: string | null; onSelect: () => void }[];
+  activeMode: EstimateExportMode | "csv" | null;
+  /** A read-only member gets no new PDF; a sent quote's PDF still is. */
+  pdf: Pick<ComponentProps<typeof EstimatePdfDownloadButton>, "versionId" | "versionStatus" | "onBeforeGenerate" | "onPrepared" | "onSuccess"> | null;
+};
+
+/** The DPGF, the purchase order and the PDF: under Excel and CSV in « Exporter », in « Plus d’actions » on a phone. */
+function DocumentExports({ exports, activeMode, pdf, itemClass, close, inMenu = false }: DocumentExportsProps & {
+  itemClass: string;
+  close: () => void;
+  inMenu?: boolean;
+}) {
+  return (
+    <>
+      {exports.map(({ mode, label, pending, disabled, hint, onSelect }) => (
+        <button key={mode} type="button" role={inMenu ? "menuitem" : undefined} className={itemClass} disabled={disabled}
+          // The phone's copy stays in the document, out of sight: a journey finds one entry.
+          data-testid={inMenu ? undefined : `estimate-page-toolbar-export-${mode.replace("_", "-")}-button`}
+          onClick={() => { close(); onSelect(); }}>
+          {inMenu ? null : <FileSpreadsheetIcon aria-hidden="true" />}
+          <span className="flex min-w-0 flex-col items-start">
+            <span>{activeMode === mode ? pending : label}</span>
+            {hint ? <span className="text-xs font-normal text-muted-foreground">{hint}</span> : null}
+          </span>
+        </button>
+      ))}
+      {/* Its layout dialog belongs to the button: the menu stays open under it. */}
+      {pdf ? <div className={cn("[&>div>button]:gap-4 [&>div>button]:font-medium", inMenu && "[&>div>button>svg]:hidden")}>
+        <EstimatePdfDownloadButton {...pdf} />
+      </div> : null}
+    </>
+  );
+}
 
 const MORE_ACTIONS_FOCUSABLE =
   "a[href], button:not([disabled]), [tabindex]:not([tabindex='-1'])";
@@ -168,9 +158,7 @@ function MoreActionsDropdown({
   onExportCSV,
   onOpenExclusions,
   onStudy, onReview, reviewDisabled,
-  onExportDpgf,
-  onExportDpgfClient,
-  onExportBdc,
+  documentExports,
   onImportDpgfSource,
   showImportDpgfSource,
   onOpenVersionZeroDialog,
@@ -178,19 +166,9 @@ function MoreActionsDropdown({
   isVersionZeroActionDisabled,
   isImportingDpgfSource,
   isImportDpgfSourceDisabled,
-  isExporting,
   isExcelExportDisabled,
   isCsvExportDisabled,
-  isDpgfExportDisabled,
-  isDpgfClientExportDisabled,
-  dpgfClientExportHint,
-  isBdcExportDisabled,
-  activeExportMode,
   versionId,
-  versionStatus,
-  onBeforeGeneratePdf,
-  onPdfPrepared,
-  onPdfReady,
   canArchive,
   onArchive,
   isArchiveDisabled,
@@ -236,7 +214,7 @@ function MoreActionsDropdown({
 
   const close = () => setIsOpen(false);
   const menuItemClass =
-    "flex w-full items-center gap-4 rounded-control px-4 py-2 text-left text-sm font-medium text-foreground-secondary transition-colors hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50";
+    "flex w-full items-center gap-4 rounded-control px-4 py-2 text-left text-sm font-medium text-foreground-secondary transition-colors hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11";
   const formattedLastSavedAt = formatLastSavedAt(lastSavedAt);
 
   const handlePanelKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -306,24 +284,16 @@ function MoreActionsDropdown({
         >
           {showAutoSaveControls ? (
             <div role="none">
-              <p className="px-4 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Synchronisation
-              </p>
               <button
                 type="button"
                 role="menuitemcheckbox"
                 aria-checked={isAutoSaveEnabled}
-                aria-label="Sauvegarde automatique"
+                aria-label="Enregistrement automatique"
                 className={menuItemClass}
                 onClick={() => onAutoSaveEnabledChange(!isAutoSaveEnabled)}
                 data-testid="estimate-page-toolbar-autosave-toggle"
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block">Sauvegarde automatique</span>
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    {isAutoSaveEnabled ? "Activée" : "Désactivée"}
-                  </span>
-                </span>
+                <span className="min-w-0 flex-1">Enregistrement automatique</span>
                 <span
                   className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
                     isAutoSaveEnabled
@@ -341,8 +311,8 @@ function MoreActionsDropdown({
               </button>
               <p className="px-4 pb-1 text-xs leading-reading text-muted-foreground">
                 {isAutoSaveEnabled
-                  ? `${autoSaveDelay}. Enregistrez les paramètres manuellement.`
-                  : "Les modifications restent en attente jusqu’à une sauvegarde manuelle."}
+                  ? `${autoSaveDelay}. Les paramètres s’enregistrent à la main.`
+                  : "Rien n’est enregistré sans vous."}
               </p>
               <button
                 type="button"
@@ -356,20 +326,20 @@ function MoreActionsDropdown({
                 aria-keyshortcuts="Control+S Meta+S"
                 data-testid="estimate-page-toolbar-save-now-button"
               >
-                <span className="flex-1">Sauvegarder maintenant</span>
+                <span className="flex-1">Enregistrer maintenant</span>
                 <kbd className="text-xs font-normal text-muted-foreground">
                   Ctrl+S
                 </kbd>
               </button>
               <p
-                className="px-4 pb-2 text-xs text-muted-foreground"
+                className="px-4 pb-2 text-xs text-muted-foreground empty:hidden"
                 data-testid="estimate-page-toolbar-last-saved-at"
               >
                 {formattedLastSavedAt
-                  ? `Dernière sauvegarde : ${formattedLastSavedAt}`
+                  ? `Dernier enregistrement :  ${formattedLastSavedAt}`
                   : hasPendingChanges
-                    ? "Aucune sauvegarde confirmée pour le moment."
-                    : "Aucune modification en attente."}
+                    ? "Pas encore enregistré."
+                    : null}
               </p>
               <div
                 className="my-1 border-t border-border"
@@ -430,6 +400,8 @@ function MoreActionsDropdown({
             >
               Exporter CSV
             </button>
+            {/* No « Exporter » button on a phone: its entries are here. */}
+            <DocumentExports {...documentExports} itemClass={menuItemClass} close={close} inMenu />
             <div className="my-1 border-t border-border" role="separator" />
           </div>
           {showImportDpgfSource ? (
@@ -482,68 +454,11 @@ function MoreActionsDropdown({
           >
             Exclusions
           </button>
-          <div className="my-1 border-t border-border" role="separator" />
-          <button
-            type="button"
-            role="menuitem"
-            className={menuItemClass}
-            onClick={() => {
-              close();
-              onExportDpgf();
-            }}
-            disabled={isDpgfExportDisabled}
-            data-testid="estimate-page-toolbar-export-dpgf-button"
-          >
-            {isExporting && activeExportMode === "dpgf"
-              ? "Export DPGF…"
-              : "Exporter DPGF"}
-          </button>
-          <Button
-            variant="ghost"
-            role="menuitem"
-            className={`${menuItemClass} h-auto justify-start`}
-            onClick={() => {
-              close();
-              onExportDpgfClient();
-            }}
-            disabled={isDpgfClientExportDisabled}
-            data-testid="estimate-page-toolbar-export-dpgf-client-button"
-          >
-            <span className="flex flex-col items-start">
-              <span>
-                {isExporting && activeExportMode === "dpgf_client"
-                  ? "Export DPGF client…"
-                  : "DPGF client (Excel)"}
-              </span>
-              {dpgfClientExportHint ? (
-                <span className="text-xs font-normal text-muted-foreground">{dpgfClientExportHint}</span>
-              ) : null}
-            </span>
-          </Button>
-          <button
-            type="button"
-            role="menuitem"
-            className={menuItemClass}
-            onClick={() => {
-              close();
-              onExportBdc();
-            }}
-            disabled={isBdcExportDisabled}
-            data-testid="estimate-page-toolbar-export-bdc-button"
-          >
-            {isExporting && activeExportMode === "bdc"
-              ? "Export BDC V1.1…"
-              : "Exporter BDC V1.1"}
-          </button>
-          {isConsultationOnly && versionStatus === "draft" ? null : <div role="none" className="my-1">
-            <EstimatePdfDownloadButton versionId={versionId} versionStatus={versionStatus}
-              onBeforeGenerate={onBeforeGeneratePdf} onPrepared={onPdfPrepared} onSuccess={() => onPdfReady?.()} />
-          </div>}
           {isConsultationOnly ? null : <div role="none" className="my-1">
-            <SaveAsTemplateButton versionId={versionId} />
+            <SaveAsTemplateButton versionId={versionId} className={`${menuItemClass} h-auto justify-start [&>svg]:hidden`} />
           </div>}
           {canSend && onAdvancedSend && (
-            <Button type="button" variant="ghost" role="menuitem" className={menuItemClass}
+            <Button type="button" variant="ghost" role="menuitem" className={`${menuItemClass} justify-start`}
               disabled={isStatusActionsDisabled} onClick={() => { close(); onAdvancedSend(); }}>
               Options avancées d’envoi…
             </Button>
@@ -637,14 +552,26 @@ export function EstimateEditorToolbar({
 }: EstimateEditorToolbarProps & ReviewAction & { sendBlockers?: React.ReactNode }) {
   const profile = useOptionalUserContext()?.profile;
   const canSend = canSendEstimate && (!profile || allows(profile, "send"));
+  const { isConsultationOnly } = estimateEditorRights(profile);
+  const documentExports: DocumentExportsProps = {
+    exports: [
+      { mode: "dpgf", label: "Exporter DPGF", pending: "Export DPGF…", disabled: isDpgfExportDisabled, onSelect: onExportDpgf },
+      { mode: "dpgf_client", label: "DPGF client (Excel)", pending: "Export DPGF client…", disabled: isDpgfClientExportDisabled,
+        hint: dpgfClientExportHint, onSelect: onExportDpgfClient },
+      { mode: "bdc", label: "Exporter BDC V1.1", pending: "Export BDC V1.1…", disabled: isBdcExportDisabled, onSelect: onExportBdc },
+    ],
+    activeMode: isExporting ? activeExportMode : null,
+    pdf: isConsultationOnly && status === "draft" ? null
+      : { versionId, versionStatus: status, onBeforeGenerate: onBeforeGeneratePdf, onPrepared: onPdfPrepared, onSuccess: () => onPdfReady?.() },
+  };
   const formattedLastSavedAt = formatLastSavedAt(lastSavedAt);
   const pendingHint = autoSaveStatus === "pending" && !isSaveNowDisabled
-    ? `${isAutoSaveEnabled ? autoSaveDelay : "Sauvegarde automatique désactivée"}. Ctrl+S pour enregistrer maintenant`
+    ? `${isAutoSaveEnabled ? autoSaveDelay : "Enregistrement automatique désactivé"}. Ctrl+S pour enregistrer maintenant`
     : null;
   const autoSaveStatusDescription = [
     `État de synchronisation : ${autoSaveStatusLabel}`,
     pendingHint,
-    formattedLastSavedAt && `Dernière sauvegarde : ${formattedLastSavedAt}`,
+    formattedLastSavedAt && `Dernier enregistrement :  ${formattedLastSavedAt}`,
   ].filter(Boolean).join(". ");
   // Un enregistrement à jour se lit sans attirer l'œil ; un envoi en cours, une erreur ou un conflit gardent leur badge.
   const isQuietAutoSaveStatus = autoSaveStatus === "saved" || autoSaveStatus === "idle";
@@ -670,12 +597,7 @@ export function EstimateEditorToolbar({
       ) : "Éditer le chiffrage"}
       titleMeta={
         <>
-          <span
-            className={estimateStatusClass(status)}
-            data-testid="estimate-page-toolbar-status-badge"
-          >
-            {estimateStatusLabel(status)}
-          </span>
+          <EstimateStatusBadge status={status} data-testid="estimate-page-toolbar-status-badge" />
           {showAutoSaveStatus ? (
             <span
               className={isQuietAutoSaveStatus ? "estimate-autosave-status" : autoSaveStatusClassName}
@@ -713,7 +635,7 @@ export function EstimateEditorToolbar({
           data-testid="estimate-page-toolbar-actions"
         >
           <MoreActionsDropdown
-            isConsultationOnly={estimateEditorRights(profile).isConsultationOnly}
+            isConsultationOnly={isConsultationOnly}
             showAutoSaveControls={showAutoSaveStatus}
             isAutoSaveEnabled={isAutoSaveEnabled}
             hasPendingChanges={hasPendingChanges}
@@ -731,9 +653,7 @@ export function EstimateEditorToolbar({
             onExportCSV={onExportCSV}
             onOpenExclusions={onOpenExclusions}
             onStudy={onStudy} onReview={onReview} reviewDisabled={reviewDisabled}
-            onExportDpgf={onExportDpgf}
-            onExportDpgfClient={onExportDpgfClient}
-            onExportBdc={onExportBdc}
+            documentExports={documentExports}
             onImportDpgfSource={onImportDpgfSource}
             showImportDpgfSource={showImportDpgfSource}
             onOpenVersionZeroDialog={onOpenVersionZeroDialog}
@@ -741,19 +661,9 @@ export function EstimateEditorToolbar({
             isVersionZeroActionDisabled={isVersionZeroActionDisabled}
             isImportingDpgfSource={isImportingDpgfSource}
             isImportDpgfSourceDisabled={isImportDpgfSourceDisabled}
-            isExporting={isExporting}
             isExcelExportDisabled={isExcelExportDisabled}
             isCsvExportDisabled={isCsvExportDisabled}
-            isDpgfExportDisabled={isDpgfExportDisabled}
-            isDpgfClientExportDisabled={isDpgfClientExportDisabled}
-            dpgfClientExportHint={dpgfClientExportHint}
-            isBdcExportDisabled={isBdcExportDisabled}
-            activeExportMode={activeExportMode}
             versionId={versionId}
-            versionStatus={status}
-            onBeforeGeneratePdf={onBeforeGeneratePdf}
-            onPdfPrepared={onPdfPrepared}
-            onPdfReady={onPdfReady}
             canArchive={canArchive}
             onArchive={onArchive}
             isArchiveDisabled={isStatusActionsDisabled}
@@ -765,7 +675,14 @@ export function EstimateEditorToolbar({
             csvDisabled={isCsvExportDisabled}
             loading={isExporting}
             loadingLabel={exportLoadingLabel}
-          />
+          >
+            {(close) => (
+              <>
+                <div className="my-1 border-t border-border" />
+                <DocumentExports {...documentExports} itemClass={exportItemClass} close={close} />
+              </>
+            )}
+          </ExportDropdown>
           {canSend ? sendBlockers : null}
           {canSend ? (
             <Button

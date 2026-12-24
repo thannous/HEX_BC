@@ -9,12 +9,12 @@ import { loadTakeoffVerticalRegisterAction } from "@/app/dashboard/affaires/_act
 import {
   countTakeoffVerticalsAction, loadPosteVerticalRegisterAction, writePosteVerticalPartAction,
 } from "@/app/dashboard/affaires/_actions/takeoff-vertical-register-poste";
-import { errorMessageOr } from "@/components/takeoff/error-message";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { PARIS_SHORT_DAY_FORMAT } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { fetchItemLine } from "@/lib/takeoff/item-table-client";
 import { itemPlansRetained, verticalPartInPosteUnit, type ItemLineVerticalPart, type ItemTableLine, type ItemVerticalPart } from "@/lib/takeoff/item-table";
@@ -139,7 +139,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
         setScope({ kind: "affaire" });
         setKeys(new Set(rubricDefaults(rubricView(data.register).lines ?? [], data.qualifiers, label).keys));
       }
-    }, (error: unknown) => { if (current) setFailure(errorMessageOr(error, READ_FAILED)); });
+    }, (error: unknown) => { if (current) setFailure(userErrorMessage(error, READ_FAILED)); });
     return () => { current = false; };
     // Read once per opening (and per « Réessayer »): a label or a callback renewed by the screen does not reset the ticks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -176,7 +176,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
       if (live.current) onWritten(result);
     } catch (error) {
       if (!live.current) return;
-      const message = errorMessageOr(error, "Impossible d’enregistrer les liaisons verticales du poste.");
+      const message = userErrorMessage(error, "Impossible d’enregistrer les liaisons verticales du poste.");
       if (message !== SAY.refusals.stale && message !== SAY.refusals.posteChanged) {
         setProblem(message);
         return;
@@ -197,7 +197,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
         setChanged(message === SAY.refusals.posteChanged ? "poste" : "rubric");
         if (!now.measure) setProblem(SAY.refusals.unit);
       } catch (reread) {
-        if (live.current) setProblem(errorMessageOr(reread, READ_FAILED));
+        if (live.current) setProblem(userErrorMessage(reread, READ_FAILED));
       }
     } finally {
       if (live.current) setBusy(false);
@@ -385,7 +385,7 @@ export function PosteVerticalPartSection({ projectId, itemId, line, wholeAffaire
   // A refusal (the poste or the rubric changed meanwhile, or none could be read): both are read again, so that the next
   // gesture expects what is shown then.
   const refusedNow = (error: unknown, fallback: string) => {
-    setProblem(errorMessageOr(error, fallback));
+    setProblem(userErrorMessage(error, fallback));
     setWritten((value) => value + 1);
     onStale();
   };

@@ -155,7 +155,7 @@ for (const format of ["pdf", "xls"] as const) {
       };
       await expect.poll(readQuantities, { timeout: 45_000 }).toEqual([7, 7, 4]);
       // The commit can be visible to the API before the editor receives its acknowledgement.
-      await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+      await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/);
       await browser.reload();
       await expect.poll(readQuantities).toEqual([7, 7, 4]);
       const edited = await readEstimate(browser, versionId);

@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { EstimateEditorAlertsProps } from "@/hooks/estimate-editor-view-props";
+import { plural } from "@/lib/text/plural";
 
 const EstimateMutationRecoveryAlert = dynamic(() =>
   import("./EstimateMutationRecoveryAlert").then((module) => module.EstimateMutationRecoveryAlert)
@@ -51,21 +52,21 @@ export function EstimateEditorAlerts({
     <div data-testid="estimate-editor-alerts">
       {batchRecovery?.message ? <EstimateMutationRecoveryAlert recovery={batchRecovery} /> : null}
       {statusError && (
-        <Alert variant="danger" className="mb-6" data-testid="estimate-editor-alert-status-error">
+        <Alert variant="danger" className="mb-4" data-testid="estimate-editor-alert-status-error">
           {statusError}
         </Alert>
       )}
 
       {isViewerReadOnly ? (
-        <Alert variant="info" className="mb-6" data-testid="estimate-editor-alert-viewer-read-only">
-          Mode consultation — vous ne pouvez pas modifier ce chiffrage.
+        <Alert variant="info" className="mb-4" data-testid="estimate-editor-alert-viewer-read-only">
+          Lecture seule : votre profil ne permet pas de modifier ce chiffrage.
         </Alert>
       ) : null}
 
       {isDraftLockedByOther && (
         <Alert
           variant="warning"
-          className="mb-6"
+          className="mb-4"
           data-testid="estimate-editor-alert-draft-locked"
         >
           <div className={ALERT_WITH_ACTION_CLASS}>
@@ -89,7 +90,7 @@ export function EstimateEditorAlerts({
       )}
 
       {draftLockError && !isDraftLockedByOther ? (
-        <Alert variant="warning" className="mb-6" data-testid="estimate-editor-alert-draft-lock-error">
+        <Alert variant="warning" className="mb-4" data-testid="estimate-editor-alert-draft-lock-error">
           <div className={ALERT_WITH_ACTION_CLASS}>
             <span>{draftLockError}</span>
             {retry}
@@ -100,12 +101,12 @@ export function EstimateEditorAlerts({
       {conflictMessage ? (
         <Alert
           variant="warning"
-          className="mb-6"
+          className="mb-4"
           data-testid="estimate-editor-alert-conflict"
         >
           <div className={ALERT_WITH_ACTION_CLASS}>
             <span>
-              {conflictMessage}. Rechargez la version pour récupérer les données serveur.
+              {conflictMessage}. Rechargez la version.
             </span>
             <Button
               type="button"
@@ -124,11 +125,11 @@ export function EstimateEditorAlerts({
       {hasRestorableDraft && !conflictMessage ? (
         <Alert
           variant="info"
-          className="mb-6"
+          className="mb-4"
           data-testid="estimate-editor-alert-restorable-draft"
         >
           <div className={ALERT_WITH_ACTION_CLASS}>
-            <span>Des modifications locales ont été conservées en mémoire de session.</span>
+            <span>Des modifications non enregistrées ont été conservées.</span>
             <Button
               type="button"
               variant="outline"
@@ -145,20 +146,18 @@ export function EstimateEditorAlerts({
       {isTotalCapped ? (
         <Alert
           variant="danger"
-          className="mb-6"
+          className="mb-4"
           data-testid="estimate-editor-alert-total-capped"
         >
-          Le total de ce devis dépasse la limite technique de 21 474 836,47 € :
-          le montant affiché est <strong>plafonné, donc inférieur au montant
-          réel</strong>. Ne l&apos;envoyez pas en l&apos;état — scindez le devis
-          (par lot ou par tranche) avant validation.
+          Total au-delà de la limite de 21 474 836,47 € : le montant affiché est{" "}
+          <strong>plafonné, donc inférieur au montant réel</strong>. Scindez le devis avant de l’envoyer.
         </Alert>
       ) : null}
       {totalsOutOfSync && !isSaveBlocked ? (
-        <Alert variant="warning" className="mb-6" data-testid="estimate-editor-alert-totals-out-of-sync">
+        <Alert variant="warning" className="mb-4" data-testid="estimate-editor-alert-totals-out-of-sync">
           <div className={ALERT_WITH_ACTION_CLASS}>
             <span>
-              Les totaux n&apos;ont pas pu être sauvegardés. Vos modifications locales sont conservées.
+              Totaux non enregistrés. Vos modifications sont conservées.
             </span>
             <Button
               type="button"
@@ -174,19 +173,19 @@ export function EstimateEditorAlerts({
       ) : null}
 
       {isStatusReadOnly ? (
-        <Alert variant="info" className="mb-6" data-testid="estimate-editor-alert-status-read-only">
-          Cette version est en lecture seule car son statut n&apos;est plus brouillon.
+        <Alert variant="info" className="mb-4" data-testid="estimate-editor-alert-status-read-only">
+          Lecture seule : ce devis n’est plus un brouillon.
         </Alert>
       ) : null}
 
       {bulkSuggestAppliedCount ? (
         <Alert
           variant="info"
-          className="mb-6"
+          className="mb-4"
           data-testid="estimate-editor-alert-bulk-suggest-applied"
         >
           <div className={ALERT_WITH_ACTION_CLASS}>
-            <span>Suggestions appliquées sur {bulkSuggestAppliedCount} ligne(s).</span>
+            <span>Suggestions appliquées sur {plural(bulkSuggestAppliedCount, "ligne")}.</span>
             <Button
               type="button"
               variant="outline"

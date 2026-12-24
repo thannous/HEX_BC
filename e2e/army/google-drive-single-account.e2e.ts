@@ -149,7 +149,7 @@ test(
       screen.getByRole("link", "Reconnecter la lecture", { exact: true }),
     ).toHaveAttribute("href", /purpose=read/);
     await expect(
-      screen.getByText("La reconnexion conserve l’écriture déjà activée. Pour la désactiver, choisissez « Revenir à la lecture seule ».", { exact: true }),
+      screen.getByText("Se reconnecter conserve l’écriture.", { exact: true }),
     ).toBeVisible();
     await expect(
       screen.getByRole("button", "Revenir à la lecture seule", { exact: true }),

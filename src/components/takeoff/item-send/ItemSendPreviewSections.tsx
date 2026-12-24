@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { sendVersionOf } from "@/components/takeoff/send-dialog/send-destination";
 import { Alert } from "@/components/ui/alert";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { TaskOutcome, TaskSection } from "@/components/ui/task-dialog";
@@ -72,13 +73,9 @@ export function ItemSendOutcome({ data, disabled, breakdownDisabled, onDestinati
         { term: "Devis", value: firstDraft ? "Nouveau devis" : version?.name ?? data.destination_label ?? "Brouillon choisi", mono: false },
         { term: "Statut", value: firstDraft ? "Créé à la confirmation" : version?.status ?? "Brouillon", mono: false },
       ] : undefined}>
+      {data.destination?.kind === "existing_draft"
+        ? <p className="m-0 text-xs text-muted-foreground">Seules les quantités de ce devis changent, jamais un prix.</p> : null}
       {data.destinations.length > 1 ? <ItemSendDestinationChoice data={data} disabled={disabled} onChange={onDestinationChange} /> : null}
-      {data.destination ? (
-        <p className="m-0 text-xs text-muted-foreground" data-testid="item-send-destination">
-          {firstDraft ? "La confirmation crée un brouillon avec le moteur de calcul 3 et y écrit les postes de ce plan."
-            : `Les postes de ce plan alimentent ${data.destination_label ?? "le brouillon choisi"} : seules leurs quantités changent, jamais un prix.`}
-        </p>
-      ) : null}
       <ItemSendBreakdownChoice value={data.breakdown} disabled={breakdownDisabled} onChange={onBreakdownChange} />
     </TaskOutcome>
   );
@@ -289,14 +286,7 @@ function NotSentGroups({ entries }: { entries: Preview["not_sent"] }) {
                 {names}
               </>
             ) : (
-              <details className="group">
-                <summary className="flex cursor-pointer list-none items-start gap-2 [&::-webkit-details-marker]:hidden">
-                  {sign}{reason}
-                  <span className="shrink-0 text-xs text-muted-foreground underline-offset-2 group-open:hidden hover:underline">Voir la liste</span>
-                  <span className="hidden shrink-0 text-xs text-muted-foreground underline-offset-2 group-open:inline hover:underline">Masquer</span>
-                </summary>
-                {names}
-              </details>
+              <Disclosure label={<span className="flex items-start gap-2">{sign}{reason}</span>} contentClassName="pt-2">{names}</Disclosure>
             )}
           </li>
         );

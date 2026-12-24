@@ -1,3 +1,5 @@
+import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
+
 /** The delivery site form, in the directory page and in the quick-create dialog. */
 export type DeliverySiteFormState = {
   name: string;
@@ -43,7 +45,7 @@ export function deliverySiteSaveError(
   projectCode: string | null,
   knownSites: readonly KnownSite[] = [],
 ) {
-  if (error.code !== "23505") return error.message;
+  if (error.code !== "23505") return userErrorMessage(error, "Le chantier n’a pas pu être enregistré.", OUTCOME_UNKNOWN_MESSAGE);
   const holder = knownSites.find((site) => site.project_code === projectCode);
   if (!holder) return `Le code projet « ${projectCode} » est déjà utilisé par un autre chantier, actif ou archivé.`;
   return holder.is_active

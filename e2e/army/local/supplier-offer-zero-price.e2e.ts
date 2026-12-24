@@ -253,7 +253,7 @@ armyTest("OZ02 an offer at 0 € marked Inclus from the offer form is usable and
     await offerList.getByRole("button", /^Actions pour le tarif /).first().tap();
     await screen.getByRole("menuitem", "Modifier le tarif", { exact: true }).click();
     await screen.getByLabel("Offre à 0 €", { exact: true }).selectOption({ value: "included" });
-    await screen.getByRole("button", "Enregistrer l’offre", { exact: true }).tap();
+    await screen.getByRole("button", "Enregistrer", { exact: true }).tap();
     await expect(offerList.getByText("Inclus / ml", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
 
     // Marked, the offer becomes P3's best price and moves P3 from "without supplier price" to "covered".

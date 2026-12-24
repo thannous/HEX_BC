@@ -63,7 +63,7 @@ export function EstimateEditorSkeleton() {
         </div>
       </ProductionRibbon>
 
-      <Card className="mt-6 overflow-hidden" aria-hidden="true">
+      <Card className="mt-4 overflow-hidden" aria-hidden="true">
         <div className="flex items-center gap-4 border-b border-border bg-surface-subtle px-4 py-4">
           {TABLE_COLUMN_WIDTHS.map((width, column) => (
             <Block

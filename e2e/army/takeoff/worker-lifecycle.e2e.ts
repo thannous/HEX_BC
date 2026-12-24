@@ -10,7 +10,7 @@ import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-co
 
 import { apiRequest, armyTest, createLineViaApi, ownEstimate, readEstimate, recordEvidence, resolveDownload } from "../critical/fixtures";
 import { ownedEstimateContext, querySql } from "../local/calculation-gate-support";
-import { TAKEOFF_SEND, TAKEOFF_SEND_CONFIRM, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
+import { TAKEOFF_SEND, TAKEOFF_SEND_CONFIRM, expectFailedRule, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS } from "../../../src/lib/takeoff/hypothesis";
 import { pressPlanPoint } from "./plan-pointing-support";
@@ -110,12 +110,12 @@ armyTest("TKW01 a stored PDF publishes one success and applies exact quantities 
   await expect(resultsLink).toHaveAttribute("href", reviewPath);
   await resultsLink.click();
   await expect(ui.browser).toHaveURL(reviewPath);
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("heading", "Revue du métré", { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Assisté : Revue guidée carte par carte", { exact: true }).click();
   for (const item of completed.items) {
     const card = ui.screen.getByRole("article", item.designation, { exact: true });
     await expect(card).toBeVisible();
-    await expect(card).toContainText(`${item.quantity} ${item.unit}`);
+    await expect(card).toContainText(`${String(item.quantity).replace(".", ",")} ${item.unit}`);
     await expect(card.getByText(fileName, { exact: true })).toBeVisible();
     await expect(card.getByText(`p. ${item.source_page}`, { exact: true })).toBeVisible();
   }
@@ -791,10 +791,10 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   await browser.keyboard.press("Escape");
   await expect(viewer.getByText("Détection 100 %", { exact: true })).toBeVisible();
   const networks = viewer.getByRole("group", "Réseaux", { exact: true });
-  await expect(networks).toContainText("EF 5.00 m");
-  await expect(networks).toContainText("EUV 3.00 m");
+  await expect(networks).toContainText("EF 5,00 m");
+  await expect(networks).toContainText("EUV 3,00 m");
   await expect(networks).not.toContainText("à revoir");
-  await expect(viewer.getByRole("group", "Surfaces", { exact: true })).toContainText("Surfaces (1) 14.00 m²");
+  await expect(viewer.getByRole("group", "Surfaces", { exact: true })).toContainText("Surfaces (1) 14,00 m²");
   const shown = viewer.getByText(/éléments affichés$/);
   await expect(shown).toHaveText("3 / 3 éléments affichés");
   // The plan itself is drawn under the geometry: a painted canvas, no rendering error, the EF centreline where the PDF draws it.
@@ -945,8 +945,8 @@ armyTest("TKW09 a directly uploaded vector plan is measured at its confirmed cal
   await expect(viewer).toBeVisible({ timeout: 30_000 });
   await expect(viewer.getByText("Échelle 1/50 calibrée", { exact: true })).toBeVisible();
   const networks = viewer.getByRole("group", "Réseaux", { exact: true });
-  await expect(networks).toContainText("EF 5.00 m");
-  await expect(networks).toContainText("EUV 3.00 m");
+  await expect(networks).toContainText("EF 5,00 m");
+  await expect(networks).toContainText("EUV 3,00 m");
   await expect(viewer.getByText(/éléments affichés$/)).toHaveText("3 / 3 éléments affichés");
   // The uploaded plan is painted under the geometry, without any message.
   const drawn = await readVectorViewerDrawing(ui);
@@ -1104,7 +1104,7 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
   await viewer.getByRole("button", "Réglages et preuves", { exact: true }).click();
   await expect(control.getByText("Dans la tolérance", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(control.getByText("Hors tolérance", { exact: true })).toBeVisible();
-  await expect(panel).toContainText("SCALE_DIMENSION_MISMATCH");
+  await expectFailedRule(panel, "Échelle et cotes", "SCALE_DIMENSION_MISMATCH");
   await expect(panel).toContainText("Accepter (V) exige un motif.");
   await panel.getByRole("button", /^Accepter/).click();
   const confirmation = screen.getByRole("dialog");
@@ -1186,9 +1186,9 @@ armyTest("TKW11 a non-observable quantity awaits justified entry and a count awa
   const panel = ui.screen.getByRole("region", "Décision sur la ligne", { exact: true });
   await expect(list.getByRole("option", /^Soudures inox/)).toContainText("Hypothèse");
   await expect(panel).toContainText(TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable);
-  await expect(panel).toContainText("NON_OBSERVABLE_TO_ENTER");
-  await expect(panel.getByRole("button", /^Accepter/)).toBeDisabled();
-  await expect(panel.getByRole("button", /^Inclure/)).toHaveCount(0);
+  await expectFailedRule(panel, "Quantité à saisir", "NON_OBSERVABLE_TO_ENTER");
+  // A line still to include has nothing to accept, and this one waits for its quantity.
+  await expect(panel.getByRole("button", /^(Accepter|Inclure)/)).toHaveCount(0);
 
   await panel.getByLabel("Quantité à saisir", { exact: true }).click();
   await ui.browser.keyboard.press("Enter");

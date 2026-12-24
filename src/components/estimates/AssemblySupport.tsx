@@ -47,7 +47,7 @@ export function AssemblySupport(props: Props) {
       </Button>
       {saved && matches
         ? <span>Entraxe {fr(saved.layout.spacing)} m · {plural(saved.layout.tubes, "tube")} par support · {fr(saved.layout.insulated)} % isolés</span>
-        : <span className="text-muted-foreground">Quantités manuelles · Calculer les colliers et les points par mètre.</span>}
+        : <span className="text-muted-foreground">Quantités manuelles · Calculer par mètre</span>}
       {open && <Settings {...props} clamps={clamps} points={points} close={() => setOpen(false)} />}
     </div>
   );
@@ -83,7 +83,7 @@ function Settings({ items, members, description, clamps, points, memberName, clo
       <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>Supportage par mètre de tube</DialogTitle>
-          <DialogDescription>Un collier par tube à chaque point. Les quantités sont arrondies séparément au millième. Le coût et le temps du point restent ceux du sous-kit choisi.</DialogDescription>
+          <DialogDescription>Un collier par tube à chaque point. Le coût et le temps du point viennent du sous-kit.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 overflow-y-auto p-1 text-sm">
           <label>Point de fixation
@@ -109,19 +109,19 @@ function Settings({ items, members, description, clamps, points, memberName, clo
           </div>
           <p aria-live="polite" className="rounded-control bg-surface-subtle p-4 tabular-nums">
             {q ? `Par mètre · Garnis ${fr(q.lined)} · Isolés ${fr(q.insulated)} · Points ${fr(q.point)}`
-              : "Saisissez un entraxe positif, un nombre entier de tubes et un pourcentage de 0 à 100. Précision au millième."}
+              : "Entraxe positif, nombre entier de tubes, pourcentage de 0 à 100."}
           </p>
           {lined && insulated && lined.productId === insulated.productId &&
             <p role="alert">Choisissez deux articles distincts.</p>}
           {q && ((!lined && q.lined > 0) || (!insulated && q.insulated > 0)) &&
-            <p>Choisissez un collier pour chaque part positive. Ajoutez les articles manquants dans la composition.</p>}
+            <p>Choisissez un collier pour chaque part. Ajoutez d’abord les articles manquants.</p>}
           {q && (manualTimeInexact(lined, q.lined) || manualTimeInexact(insulated, q.insulated)) &&
-            <p role="alert">Un temps manuel donne un temps unitaire de plus de quatre décimales. Ajustez-le avant utilisation en devis.</p>}
+            <p role="alert">Ce temps donne plus de quatre décimales par unité. Ajustez-le avant un usage en devis.</p>}
           {unassigned.length > 0 && <p className="text-warning">Restent comptés séparément dans l’ouvrage · {unassigned.join(", ")}.</p>}
           {saved && q && layout.tubes !== saved.layout.tubes &&
             <p className="text-warning">Vérifiez que le sous-kit convient au nouveau nombre de tubes.</p>}
           {removed && <p className="text-warning">La ligne « {removed.title} » sera retirée de cet ouvrage.</p>}
-          <p className="text-xs text-muted-foreground">Seules les quantités choisies et les heures calculées sont mises à jour. Les temps saisis manuellement sont conservés. Enregistrez ensuite l’ouvrage.</p>
+          <p className="text-xs text-muted-foreground">Les temps saisis à la main sont conservés. Enregistrez ensuite l’ouvrage.</p>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={close}>Annuler</Button>

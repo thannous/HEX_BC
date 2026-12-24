@@ -5,6 +5,11 @@ import type { UndoImportResult } from "@/lib/catalogue/import-review-contract";
  * Kept apart from the import panel so the products page's banner does not load the panel.
  */
 
+/** What the undo of a template import does, asked before it runs. */
+export const TEMPLATE_UNDO_WARNING = "Ce que l’import a créé est supprimé, ce qu’il a modifié retrouve ses valeurs. Si un article a servi ou changé depuis, rien n’est annulé.";
+/** The same for a MergeOne workbook, which also writes tariffs and assemblies. */
+export const MERGEONE_UNDO_WARNING = "Ce que l’import a créé est supprimé, ce qu’il a modifié retrouve ses valeurs. Si une ligne a servi ou changé depuis, rien n’est annulé.";
+
 const formatCount = (value: number) => value.toLocaleString("fr-FR");
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 

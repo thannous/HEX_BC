@@ -9,6 +9,7 @@ import type { IfcModel } from "@/lib/cad/ifc";
 import { ifcLengthLabel } from "@/lib/cad/ifc-quantities";
 import { ifcChoiceSchema, matchesIfcChoice, type IfcChoice, type IfcIdentity } from "@/lib/cad/ifc-selection";
 import { stripAccents } from "@/lib/text/fold";
+import { pluralCount } from "@/lib/text/plural";
 
 export type IfcDocument = { url: string; identity: IfcIdentity; canManage: boolean; reloadOriginal: () => void };
 
@@ -130,7 +131,7 @@ export function IntakeIfcNetworks({ model, choice }: { model: IfcModel; choice: 
         {outdated && <p className="document-cad-warnings" role="alert">La sélection précédente correspond à une autre version. Cochez les réseaux à garder.</p>}
         <p className="document-cad-hint">Le choix porte sur tous les niveaux et toutes les classes.</p>
         {multiple !== -1 && <p className="document-cad-hint">
-          Les éléments de plusieurs réseaux sont comptés une seule fois, à part. Écarter un réseau décoche aussi cette ligne. Vous pouvez la recocher après vérification.
+          Éléments communs à plusieurs réseaux : comptés une seule fois. Écarter un réseau décoche cette ligne.
         </p>}
         <fieldset disabled={saving || conflict}>
           <legend className="sr-only">Sélection des réseaux</legend>
@@ -152,7 +153,7 @@ export function IntakeIfcNetworks({ model, choice }: { model: IfcModel; choice: 
                 <label>
                   <input type="checkbox" checked={kept[index]} onChange={event => toggle(index, event.target.checked)} />
                   <span>{name}<small>{source}</small></span>
-                  <span>{row.count.toLocaleString("fr-FR")} élément{row.count > 1 ? "s" : ""}{row.runs.count > 0 && <small>{ifcLengthLabel(row.runs) || "Longueur inconnue"}</small>}</span>
+                  <span>{pluralCount(row.count, "élément")}{row.runs.count > 0 && <small>{ifcLengthLabel(row.runs) || "Longueur inconnue"}</small>}</span>
                 </label>
               </li>;
             })}

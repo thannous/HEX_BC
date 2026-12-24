@@ -4,6 +4,7 @@ import { settingsAnchor } from "@/lib/estimates/settings-anchor";
 import type { ReactNode } from "react";
 import { Loader2Icon } from "lucide-react";
 
+import { missingPricesLabel } from "@/components/affaires/missing-prices";
 import { TaxRatePropagationDialog } from "@/components/estimates/v3/TaxRatePropagationDialog";
 import { UiText } from "@/components/i18n/ui-copy";
 import { Alert } from "@/components/ui/alert";
@@ -36,6 +37,7 @@ type EstimateV3SettingsSectionProps = {
   commonSections?: ReactNode;
   /** Rendu à droite du titre « Prix et taxes » (bascule du glossaire) ; un enfant `basis-full` passe dessous. */
   headingAside?: ReactNode;
+  missingSupplyCostCount?: number;
 };
 
 const FIELD_CLASS = "flex min-w-0 flex-col gap-2";
@@ -178,13 +180,23 @@ function SummaryRow({ label, value, className }: Readonly<{ label: string; value
   );
 }
 
-function V3Summary({ breakdown, currency }: Readonly<{ breakdown: EstimateV3ShownBreakdown; currency: SupportedEstimateCurrency }>) {
+function V3Summary({ breakdown, currency, missingSupplyCostCount }: Readonly<{
+  breakdown: EstimateV3ShownBreakdown;
+  currency: SupportedEstimateCurrency;
+  missingSupplyCostCount: number;
+}>) {
   const { totals } = breakdown;
   const money = (cents: number) => formatCurrency(cents, currency);
   return (
     <div className="estimate-summary__list">
-      <SummaryRow label="Déboursé" value={money(totals.cost_subtotal_cents)} />
-      <SummaryRow label="HT brut" value={money(totals.gross_ht_cents)} />
+      <SummaryRow
+        label={missingSupplyCostCount > 0 ? `Déboursé · ${missingPricesLabel(missingSupplyCostCount)}` : "Déboursé"}
+        value={missingSupplyCostCount > 0 ? "—" : money(totals.cost_subtotal_cents)}
+      />
+      {/* Without a discount or a rounding, the gross amount is the total just below. */}
+      {totals.discount_applied_cents > 0 || totals.commercial_rounding_cents > 0 ? (
+        <SummaryRow label="HT brut" value={money(totals.gross_ht_cents)} />
+      ) : null}
       {totals.discount_applied_cents > 0 ? (
         <SummaryRow label="Remise commerciale" value={`−${money(totals.discount_applied_cents)}`} />
       ) : null}
@@ -195,7 +207,10 @@ function V3Summary({ breakdown, currency }: Readonly<{ breakdown: EstimateV3Show
       {!breakdown.params.reverse_charge && totals.tax_breakdown.map((row) => (
         <SummaryRow key={row.rate_bp} label={`TVA ${formatEstimateV3RatePercent(row.rate_bp)} %`} value={money(row.tax_cents)} />
       ))}
-      <SummaryRow label={breakdown.params.reverse_charge ? "TVA en autoliquidation" : "TVA"} value={money(totals.total_tax_cents)} />
+      {/* A single rate already gives the whole tax. */}
+      {breakdown.params.reverse_charge || totals.tax_breakdown.length !== 1 ? (
+        <SummaryRow label={breakdown.params.reverse_charge ? "TVA en autoliquidation" : "TVA"} value={money(totals.total_tax_cents)} />
+      ) : null}
       <SummaryRow label="TTC à payer" value={money(totals.total_ttc_cents)} className="estimate-summary__row--total" />
       <SummaryRow label="Coefficient de vente réalisé" value={formatRealizedCoefficient(totals.realized_sale_coefficient)} />
     </div>
@@ -216,6 +231,7 @@ export function EstimateV3SettingsSection({
   contractorRoleField,
   commonSections,
   headingAside,
+  missingSupplyCostCount = 0,
 }: Readonly<EstimateV3SettingsSectionProps>) {
   const { draft } = controller;
   const currency = draft?.currency ?? fallbackCurrency;
@@ -233,11 +249,11 @@ export function EstimateV3SettingsSection({
   return (
     <>
       <div
-        className="estimate-settings-grid flex flex-col-reverse gap-6 lg:grid lg:grid-cols-3 lg:gap-8"
+        className="estimate-settings-grid flex flex-col-reverse gap-4 lg:grid lg:grid-cols-3"
         data-testid="estimate-v3-settings-section"
       >
         <div className={SETTINGS_FIELDS_COLUMN_CLASS}>
-          <section aria-labelledby="estimate-v3-pricing-section-title" className="space-y-6">
+          <section aria-labelledby="estimate-v3-pricing-section-title" className="space-y-4">
           <div className={SETTINGS_SECTION_HEADER_CLASS}>
           <div className="flex items-center gap-1">
             <h3 id="estimate-v3-pricing-section-title" className={SETTINGS_SECTION_TITLE_CLASS}>Prix et taxes</h3>
@@ -254,17 +270,13 @@ export function EstimateV3SettingsSection({
                 <strong>TVA.</strong> Dans « Affichage », cochez « Afficher la TVA par ligne » pour voir les taux.
                 En autoliquidation, le devis affiche 0 % et conserve les taux initiaux.
               </p>
-              <p>
-                <strong>Arrondi.</strong> Le HT net est arrondi au palier inférieur ; l’écart est une remise HT
-                et la TVA est calculée après lui.
-              </p>
             </InfoPopover>
           </div>
           {headingAside}
           </div>
           {controller.unavailableMessage ? (
             <Alert variant="danger">
-              Réglages du moteur de calcul 3 illisibles : {controller.unavailableMessage}
+              Réglages illisibles : {controller.unavailableMessage}
             </Alert>
           ) : null}
 
@@ -368,7 +380,7 @@ export function EstimateV3SettingsSection({
             <p>{controller.isFrozen ? "Montants figés à l’émission" : "Aperçu avant enregistrement"}</p>
           </div>
           {breakdown ? (
-            <V3Summary breakdown={breakdown} currency={currency} />
+            <V3Summary breakdown={breakdown} currency={currency} missingSupplyCostCount={missingSupplyCostCount} />
           ) : (
             <p role="status" className="estimate-summary__placeholder">
               {!controller.preview?.error ? "Chargement…"
@@ -379,8 +391,8 @@ export function EstimateV3SettingsSection({
             <p className="mt-2 text-xs text-warning">
               <UiText
                 value={missingRates === 1
-                  ? "{count} ligne sans taux horaire. Son coût de main-d’œuvre reste à chiffrer."
-                  : "{count} lignes sans taux horaire. Leur coût de main-d’œuvre reste à chiffrer."}
+                  ? "{count} ligne sans taux horaire : main-d’œuvre à chiffrer."
+                  : "{count} lignes sans taux horaire : main-d’œuvre à chiffrer."}
                 values={{ count: missingRates }}
               />
             </p>

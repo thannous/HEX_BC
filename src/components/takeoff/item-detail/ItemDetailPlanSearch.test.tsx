@@ -201,7 +201,7 @@ describe("useItemDetailPlanSearch", () => {
     render(<Review plan={fakePlan()} />);
     expect(screen.queryByRole("region", CARD)).toBeNull();
     expect(screen.getByRole("searchbox", FIELD)).toHaveAccessibleDescription(
-      "Ctrl+F ou ⌘+F. Majuscules, accents et espaces ignorés. Entrée : résultat suivant.");
+      "Entrée : résultat suivant. Majuscules et accents ignorés.");
   });
 });
 

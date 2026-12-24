@@ -33,7 +33,7 @@ function DpgfChoice({ dpgf, disabled, annotated, choose }: {
       <Button type="button" disabled={!pending || disabled} onClick={() => choose(id)}>Comparer cette DPGF</Button>
     </div>
     {status}
-    {pending && annotated && <p className="text-warning">Copiez vos décisions si nécessaire. Le changement de pièce relance les contrôles liés à cette référence.</p>}
+    {pending && annotated && <p className="text-warning">Changer de pièce relance ses contrôles. Copiez d’abord vos décisions.</p>}
   </div>;
 }
 
@@ -63,7 +63,7 @@ export function BeforeSendSummary({ result, money, disabled, choose, show }: {
     </div>
     {details && <>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Filtrer les points de la revue">
-        {priorities.map(key => <Button key={key} type="button" variant={group === key ? "secondary" : "outline"}
+        {priorities.map(key => <Button key={key} type="button" variant="outline"
           aria-pressed={group === key} disabled={disabled || !details.groups[key].count}
           className="h-auto min-w-0 flex-col items-start gap-0 whitespace-normal px-2 py-2 text-left text-xs"
           onClick={() => show(group === key ? "overview" : key)}>

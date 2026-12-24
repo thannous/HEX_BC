@@ -14,6 +14,7 @@ import {
 } from "@/lib/takeoff/door-schedule-import";
 import { readDoorTableInWorker } from "@/lib/takeoff/door-table-file-client";
 import { DoorTableImportSettings } from "./DoorTableImportSettings";
+import { plural } from "@/lib/text/plural";
 
 const TABLES = {
   schedule: {
@@ -264,7 +265,7 @@ function ImportSummary({ note, order, text, onDismiss }: {
         {note.sources.map((read) => (
           <li key={read.sheet ?? ""} className="break-words">
             {read.sheet ? `Feuille « ${read.sheet} » · ` : ""}
-            {read.lines} ligne(s) retenue(s) ·{" "}
+            {plural(read.lines, "ligne retenue", "lignes retenues")} ·{" "}
             {read.columns.length
               ? `colonnes lues : ${read.columns.join(", ")}`
               : `aucun en-tête reconnu, colonnes lues dans l’ordre ${order}`}
@@ -293,7 +294,7 @@ function IssueList({ issues }: { issues: readonly DoorTableIssue[] }) {
   return (
     <details className="rounded-control bg-warning-subtle px-2 py-1">
       <summary>
-        {[lines && `${lines} ligne(s) écartée(s)`, sheets && `${sheets} feuille(s) non lue(s)`].filter(Boolean).join(" · ")}
+        {[lines && plural(lines, "ligne écartée", "lignes écartées"), sheets && plural(sheets, "feuille non lue", "feuilles non lues")].filter(Boolean).join(" · ")}
       </summary>
       <ul>
         {issues.slice(0, LISTED_ISSUES).map((issue) => (
@@ -340,12 +341,12 @@ function Reconciliation({ result, openingsByMark, hasHardware, source }: {
   return (
     <div className="space-y-4">
       <p>
-        {result.openings} ouverture(s) · {result.leaves} vantail(aux) identifiés
+        {plural(result.openings, "ouverture")} · {plural(result.leaves, "vantail", "vantaux")}
       </p>
       {result.matched < result.openings && (
         <p>
-          {result.matched} ouverture(s) sur {result.openings} rapprochée(s) : la quincaillerie des autres n’est pas
-          comptée.
+          {plural(result.matched, "ouverture rapprochée", "ouvertures rapprochées")} sur {result.openings} : la quincaillerie des autres
+          n’est pas comptée.
           {result.matched === 0 && " Vérifiez les repères des ouvertures dessinées."}
         </p>
       )}

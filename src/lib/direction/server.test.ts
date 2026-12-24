@@ -648,6 +648,20 @@ describe("fetchDirectionDashboardPageData", () => {
     expect(vi.mocked(buildDirectionSyntheticAlerts).mock.lastCall?.[0]?.sendTargetAt).toBe(instant);
   });
 
+  it("counts the lines of each file without a purchase price", async () => {
+    const line = (id: string, version_id: string, unit_price_ht_cents: number | null) =>
+      ({ id, version_id, item_type: "line", pricing_status: "priced", line_nature: "supply_only", unit_price_ht_cents });
+    const supabase = createSupabaseMock({
+      versions: [createVersionRow("partial", "v1", 1), createVersionRow("complete", "v2", 1)], jobs: [], alerts: [],
+      estimateItems: [line("a", "v1", null), line("b", "v1", 0), line("c", "v2", 1_250)],
+    });
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ tenantId: "tenant-1", tenantRole: "admin", userId: "owner-1", supabase } as never);
+    const { cards } = await fetchDirectionDashboardPageData({ page: 1, ownerUserId: null, lot: null, horizon: "all", onlyExceptions: false });
+    expect(cards.map((card) => [card.projectId, card.missingPrices]).toSorted()).toEqual([["complete", 0], ["partial", 2]]);
+    // One read for the whole page.
+    expect(supabase.from.mock.calls.filter(([table]) => table === "estimate_items")).toHaveLength(1);
+  });
+
   it("bounds client horizons from now and only prioritises late work that has not been submitted", async () => {
     const now = Date.parse("2026-12-12T12:00:00Z");
     const clock = vi.spyOn(Date, "now").mockReturnValue(now);

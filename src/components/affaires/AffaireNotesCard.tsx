@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { readAffaireNotesAction, saveAffaireNotesAction, type AffaireNotes, type NoteKind } from "@/app/dashboard/affaires/_actions/notes";
 import { Button } from "@/components/ui/button";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { RegisterCard } from "@/components/ui/register-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -45,8 +46,8 @@ export function AffaireNotesCard({ registerExit, ...props }: Props) {
     <RegisterCard title="Notes" fact={!props.canEdit ? "Lecture seule" : undefined}>
       <Tabs value={tab.kind} onValueChange={value => switchTo(value as NoteKind)}>
         <TabsList aria-label="Rubriques des notes" className="max-w-full group-data-horizontal/tabs:h-auto">
-          <TabsTrigger value="pricing" className="min-w-0 whitespace-normal"><NotebookPen aria-hidden className="hidden size-4 sm:inline" />{labels.pricing}</TabsTrigger>
-          <TabsTrigger value="internal" className="min-w-0 whitespace-normal"><LockKeyhole aria-hidden className="hidden size-4 sm:inline" />{labels.internal}</TabsTrigger>
+          <TabsTrigger value="pricing" aria-label={labels.pricing}><NotebookPen aria-hidden className="hidden size-4 sm:inline" />Chiffrage</TabsTrigger>
+          <TabsTrigger value="internal" aria-label={labels.internal}><LockKeyhole aria-hidden className="hidden size-4 sm:inline" />Internes</TabsTrigger>
         </TabsList>
         {(["pricing", "internal"] as const).map(kind => (
           <TabsContent key={kind} value={kind}>
@@ -86,15 +87,15 @@ function NotesPanel(props: PanelProps) {
 
   return (
     <div className="grid min-w-0 gap-4 pt-1">
-      <p className="text-sm leading-relaxed text-muted-foreground" id={descriptionId}>
-        {kind === "pricing" ? (
-          <><strong className="font-medium text-foreground">Informations prises en compte dans le brief</strong><br />
-            Quand vous préparez ou actualisez le brief avec l’IA, elle synthétise le périmètre dans « Ma consigne de chiffrage ». Relisez la proposition avant de l’enregistrer. Les règles de prix et les contradictions sont signalées dans les points de vigilance.</>
-        ) : (
-          <><strong className="font-medium text-foreground">Informations non prises en compte dans le parcours</strong><br />
-            Ces notes restent partagées avec l’équipe de l’affaire. Elles sont exclues de l’IA, du brief, des métrés, du devis et des exports.</>
-        )}
-      </p>
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <p id={descriptionId}>
+          {kind === "pricing" ? "Reprises dans le brief, après votre relecture."
+            : "Partagées avec l’équipe. Exclues de l’IA, du brief, des métrés, du devis et des exports."}
+        </p>
+        {kind === "pricing" && <InfoPopover size="sm" label="Usage des notes de chiffrage" title="Notes de chiffrage">
+          L’IA en tire votre consigne de chiffrage à la préparation du brief. Les règles de prix et les contradictions passent en points de vigilance.
+        </InfoPopover>}
+      </div>
       {!initial ? (
         <div className="flex items-center gap-2">
           <p className="text-sm text-muted-foreground" role="status">{failed ? "Impossible de charger les notes." : "Chargement des notes…"}</p>
@@ -227,7 +228,7 @@ function NotesEditor(props: PanelProps & { initial: AffaireNotes; descriptionId:
     onBlockedNavigation: () => field.current?.focus(),
   });
 
-  const label = conflict ? "Modifications simultanées" : isSaving ? "Enregistrement…"
+  const label = conflict ? null : isSaving ? "Enregistrement…"
     : dirty ? (!isOnline ? "Hors ligne" : "Non enregistré")
       : status === "saved" ? "Enregistré" : "Enregistrement automatique";
 
@@ -279,7 +280,7 @@ function NotesEditor(props: PanelProps & { initial: AffaireNotes; descriptionId:
             if (kind === "pricing") onPricingSaved?.();
             setConflict(null);
           }}>Utiliser la version enregistrée</Button>
-          <Button size="sm" variant="secondary" onClick={() => {
+          <Button size="sm" variant="outline" onClick={() => {
             confirmed.current = conflict.body;
             setSaved(conflict);
             setConflict(null);

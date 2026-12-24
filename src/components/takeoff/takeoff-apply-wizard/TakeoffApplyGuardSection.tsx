@@ -5,6 +5,7 @@ import { TAKEOFF_RULE_LABELS } from "@/lib/takeoff/rules/labels";
 
 import type { ForcedDrafts } from "./forced-drafts";
 import { GuardPanel } from "./GuardPanel";
+import { RecommendedControl } from "./RecommendedControl";
 
 /**
  * The guard's verdict on the lines sent, shown only when it has something to say: the blocked lines (with the
@@ -54,14 +55,7 @@ export function TakeoffApplyGuardSection({
 
   if (!isLevelC || !guardResult || !guardResult.passed || guardResult.medium_items.length === 0) return null;
   return (
-    <div>
-      <p className="m-0 text-xs font-semibold text-foreground">
-        Contrôle recommandé (non bloquant)
-      </p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        {guardResult.medium_items.length} élément(s) présentent une confiance à confirmer ou un avertissement de quantité.
-        Vous pouvez poursuivre sans acquittement individuel.
-      </p>
+    <RecommendedControl items={guardResult.medium_items}>
       <ul className="mt-2 max-h-40 space-y-2 overflow-y-auto text-xs">
         {guardResult.medium_items.filter(item => item.rule_failures?.length).map(item => <li key={item.item_id}>
           <strong>{item.designation}</strong>{item.source_file_name ? ` · ${item.source_file_name}` : ""}
@@ -69,6 +63,6 @@ export function TakeoffApplyGuardSection({
           {item.rule_failures?.map(failure => <p key={failure.code}>{TAKEOFF_RULE_LABELS[failure.rule]} : {failure.reason}</p>)}
         </li>)}
       </ul>
-    </div>
+    </RecommendedControl>
   );
 }

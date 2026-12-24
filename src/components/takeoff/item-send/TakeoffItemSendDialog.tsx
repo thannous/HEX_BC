@@ -15,6 +15,7 @@ import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { TaskDialogContent, TaskOutcome, TaskReason, TaskSection } from "@/components/ui/task-dialog";
 import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import { takeoffItemSendLandingHref } from "@/lib/takeoff/apply-landing";
 import { confirmTakeoffItemSend, isTakeoffApiError, previewTakeoffItemSend } from "@/lib/takeoff/client";
@@ -231,8 +232,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
         setAsk((current) => (current.read === read ? { ...current, destination: undefined, read: read + 1 } : current));
         return;
       }
-      setPreview({ read, data: null, error: isTakeoffApiError(error) || error instanceof Error ? error.message
-        : "Impossible de calculer l’aperçu de l’envoi des postes." });
+      setPreview({ read, data: null, error: userErrorMessage(error, "Impossible de calculer l’aperçu de l’envoi des postes.") });
     });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one read per request (`ask.read`), started on what it asks
@@ -367,13 +367,13 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
     }
     if (failure && !completion.ownScreen()) {
       // Refused, or its answer lost, while the member was elsewhere: said where they are.
-      const said = isTakeoffApiError(failure) || failure instanceof Error ? failure.message : "L’envoi des postes de ce plan a échoué.";
+      const said = userErrorMessage(failure, "L’envoi des postes de ce plan a échoué.");
       toast.error({ title: `Plan « ${shownPlan} » : envoi non confirmé`, description: lost
         ? `${said} La réponse n’est pas arrivée : rouvrez l’envoi de ce plan pour savoir s’il est écrit.` : said });
       return;
     }
     if (!failure || !completion.ownScreen()) return;
-    const message = isTakeoffApiError(failure) || failure instanceof Error ? failure.message : "L’envoi des postes de ce plan a échoué.";
+    const message = userErrorMessage(failure, "L’envoi des postes de ce plan a échoué.");
     const status = isTakeoffApiError(failure) ? failure.status : 0;
     const guard = guardOf(failure);
     if (lockGuards.has(String(guard)) || status === 408 || status >= 500) {
@@ -413,7 +413,8 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
   // lets only the reassurance give way to one).
   const note: ReactNode = receipt ? "Le devis s’ouvre sur la ligne écrite."
     : submitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
-      : current?.error ? <TaskReason kind="blocking">L’aperçu n’a pas pu être calculé.</TaskReason>
+      // A failed first reading and a reading awaited are said in the body, with their way out.
+      : current?.error || (loading && !data) ? null
         : loading ? "Calcul de l’aperçu de l’envoi…"
           : current?.disagree ? <TaskReason kind="blocking">Relisez l’aperçu avant de confirmer.</TaskReason>
             : data?.blocked ? itemSendBlockedNote(data.blocked)
@@ -472,7 +473,6 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <p className="min-w-0">
                   Le devis a changé pendant la lecture de l’aperçu : ce que montrent ses pages et ce que ferait l’envoi ne concordent pas.
-                  Rien ne peut être confirmé avant une nouvelle lecture.
                 </p>
                 <Button type="button" variant="outline" size="sm"
                   onClick={() => { disagreements.current = 0; update((currentAsk) => currentAsk, true); }}>Relire l’aperçu</Button>

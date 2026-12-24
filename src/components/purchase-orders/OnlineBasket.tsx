@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ClipboardCopy } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { formatDecimalInput, parseAmountCents } from "@/lib/numeric-input/parsers";
 import type { PurchaseOrderCheckout, sharedCheckoutChargesSchema } from "@/lib/purchase-orders/checkout-contracts";
 import { checkoutOrderLimit, isCheckoutCents } from "@/lib/purchase-orders/checkout-limits";
@@ -23,9 +23,14 @@ async function checkoutResponse<Data>(url: string, init?: RequestInit): Promise<
   return body.data;
 }
 
-export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
+export function OnlineBasket({ orderId, children }: Readonly<{
+  orderId: string;
+  /** What opens the basket, a button or an entry of a menu: it stands beside the dialog, not in it. */
+  children: (open: () => void) => ReactNode;
+}>) {
   const router = useRouter();
   const path = `/api/purchase-orders/${orderId}/checkout`;
+  const [open, setOpen] = useState(false);
   const [checkout, setCheckout] = useState<PurchaseOrderCheckout | null>(null);
   const [selection, setSelection] = useState<string[]>([]);
   const [shipping, setShipping] = useState("");
@@ -64,7 +69,7 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
       setShipping(current.shipping_cents ? formatDecimalInput(current.shipping_cents / 100) : "");
       setDiscount(current.discount_cents ? formatDecimalInput(current.discount_cents / 100) : "");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Impossible de charger le panier.");
+      setError(userErrorMessage(reason, "Impossible de charger le panier."));
     } finally {
       setPhase(null);
     }
@@ -87,7 +92,7 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
       });
       setSelection(ids.filter((id) => current.orders.some((order) => order.id === id && order.article_total_cents !== null)));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Impossible de charger la sélection.");
+      setError(userErrorMessage(reason, "Impossible de charger la sélection."));
     } finally {
       setPhase(null);
     }
@@ -143,7 +148,7 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
       });
       router.refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Impossible de répartir les frais.");
+      setError(userErrorMessage(reason, "Impossible de répartir les frais."));
     } finally {
       setPhase(null);
     }
@@ -159,23 +164,19 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
       router.refresh();
       await loadCheckout();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Impossible de retirer le bon.");
+      setError(userErrorMessage(reason, "Impossible de retirer le bon."));
       setPhase(null);
     }
   }
 
   return (
-    <Dialog onOpenChange={(open) => {
-      setFeedback(null);
-      if (open) { setAllocation(null); void loadCheckout(); }
-    }}>
-      <DialogTrigger render={<Button variant="outline" size="lg" />}>
-        <ClipboardCopy aria-hidden="true" /> Panier en ligne
-      </DialogTrigger>
+    <>
+    {children(() => { setFeedback(null); setOpen(true); void loadCheckout(); })}
+    <Dialog open={open} onOpenChange={(next) => { setFeedback(null); setOpen(next); }}>
       <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>Panier en ligne</DialogTitle>
-          <DialogDescription>Copiez la liste pour {checkout?.supplier ?? "le fournisseur"}. Chaque affaire garde son bon de commande.</DialogDescription>
+          <DialogDescription>Liste à coller sur le site {checkout?.supplier ? `de ${checkout.supplier}` : "du fournisseur"}.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4 overflow-y-auto">
           {phase === "loading" ? <p role="status">Chargement du panier…</p> : null}
@@ -224,7 +225,7 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
           {canEditCharges ? (
             <fieldset className="space-y-2">
               <legend className="font-medium">Port et remise communs</legend>
-              <p className="text-sm text-muted-foreground">Répartition au prorata du montant HT des articles de chaque bon. Si le fournisseur a corrigé ses prix, indiquez les montants réels avant de confirmer les bons.</p>
+              <p className="text-sm text-muted-foreground">Réparti au prorata du montant HT de chaque bon. Corrigez les montants si le fournisseur a changé ses prix.</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {selected.map((order) => (
                   <label key={order.id} className="space-y-1 text-sm">
@@ -276,5 +277,6 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    </>
   );
 }

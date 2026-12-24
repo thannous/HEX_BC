@@ -7,6 +7,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { SURFACE_BASIS_SOURCES, savePageSurfaceBasisSchema, type PageSurfaceBasis } from "@/lib/takeoff/page-surface-basis";
 import { SURFACE_BASES } from "@/lib/takeoff/quantity-policy";
 import type { TakeoffJobItem } from "@/lib/takeoff/types";
@@ -93,7 +94,7 @@ function SurfaceBasisDialog({ sheet, busy, onSave, onClose }: Readonly<{ sheet: 
             await onSave(sheet.id, expectedRevision, pending.data.declaration);
             onClose();
           } catch (caught) {
-            setError(caught instanceof Error ? caught.message : "Impossible d’enregistrer la base des surfaces.");
+            setError(userErrorMessage(caught, "Impossible d’enregistrer la base des surfaces."));
           }
         }}>
           <Field>

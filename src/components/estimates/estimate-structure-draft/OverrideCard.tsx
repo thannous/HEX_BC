@@ -41,10 +41,10 @@ export function OverrideCard({
       mergeGuidanceText = nodeMergeState.blockingReason;
     } else if (mergeCandidates.length === 0) {
       mergeGuidanceText =
-        "Aucune cible de fusion compatible n'existe sous le parent final.";
+        "Aucun lot compatible pour la fusion.";
     } else if (nodeMergeState?.requiresExplicitMergeTarget) {
       mergeGuidanceText =
-        "Sélectionnez une cible de fusion compatible avant application.";
+        "Choisissez le lot à fusionner.";
     } else if (nodeMergeState?.resolvedMergeTargetPath) {
       mergeGuidanceText = `Cible retenue : ${nodeMergeState.resolvedMergeTargetPath}`;
     }

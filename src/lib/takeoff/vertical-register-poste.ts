@@ -382,7 +382,7 @@ export const RUBRIC_POSTE_SENTENCES = {
     : `Le poste n’a plus d’unité : cette part en ${part} n’est plus comptée. Retirez-la, ou modifiez-la une fois l’unité du poste renseignée.`,
   planScope: "La part des liaisons verticales n’appartient à aucun plan : elle compte dans le total de l’affaire, pas dans celui d’un plan.",
   sendPreview: (figure: string) => `Liaisons verticales · ${figure} · envoi séparé depuis la rubrique.`,
-  rubricPage: "Les totaux de cette rubrique s’ajoutent à un poste depuis son détail, par « Liaisons verticales ».",
+  rubricPage: "Les totaux s’ajoutent à un poste depuis son détail.",
   refusals: {
     stale: "La rubrique a changé : relisez le total.",
     posteChanged: "Le poste a changé entre-temps : relisez-le avant de modifier ses liaisons verticales.",

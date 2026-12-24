@@ -2,7 +2,7 @@ import type { SettingsSection } from "./editor-settings-state";
 
 const legacy = {
   margin: "estimate-margin-mode-label", discount: "estimate-discount-section",
-  tax: "estimate-tax", rounding: "estimate-rounding", general: "estimate-project-name", exclusions: "estimate-exclusions",
+  tax: "estimate-tax", rounding: "estimate-rounding", general: "estimate-title", exclusions: "estimate-exclusions",
 } satisfies Record<SettingsSection, string>;
 const v3 = { ...legacy, margin: null, discount: "estimate-v3-discount-amount", tax: "estimate-v3-tax-rate", rounding: "estimate-v3-rounding" };
 

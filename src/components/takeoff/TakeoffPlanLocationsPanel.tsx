@@ -1,14 +1,18 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import useSWR from "swr";
 
 import { TakeoffPlanLocationDialog, TakeoffPlanLocationSummary } from "@/components/takeoff/TakeoffPlanLocationDialog";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { OneLine } from "@/components/ui/one-line";
+import { RegisterCard } from "@/components/ui/register-card";
 import { StateSign } from "@/components/ui/state-sign";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { fetchTakeoffJobPlanLocations } from "@/lib/takeoff/plan-location-client";
 import type { TakeoffJobPlanLocation } from "@/lib/takeoff/plan-location-contracts";
+import { plural } from "@/lib/text/plural";
 
 import "./review/takeoff-review-register.css";
 
@@ -34,7 +38,6 @@ const READING_NOTES: Record<NonNullable<TakeoffJobPlanLocation["reading_issue"]>
  * do not use it yet.
  */
 export function TakeoffPlanLocationsPanel({ jobId }: { jobId: string }) {
-  const regionId = useId();
   const [open, setOpen] = useState(false);
   const { data, error, isLoading, mutate } = useSWR(open ? `takeoff-job-plan-locations:${jobId}` : null,
     () => fetchTakeoffJobPlanLocations(jobId), { revalidateOnFocus: false, shouldRetryOnError: false });
@@ -43,28 +46,16 @@ export function TakeoffPlanLocationsPanel({ jobId }: { jobId: string }) {
   const planCount = data?.plans.length ?? 0;
 
   return (
-    <section className="review-card mt-6" data-testid="takeoff-plan-locations" aria-labelledby={`${regionId}-title`}>
-      <div className="review-card-heading">
-        <h2 id={`${regionId}-title`}>Bâtiment et niveau des plans</h2>
-        <span className="review-card-fact">
-          {planCount ? <span><span className="typo-data text-foreground">{planCount}</span> plan{planCount > 1 ? "s" : ""}</span> : null}
-          <Button type="button" variant="outline" size="sm" aria-expanded={open} aria-controls={regionId}
-            aria-label={`${open ? "Masquer" : "Afficher"} le bâtiment et le niveau des plans`}
-            onClick={() => setOpen((current) => !current)}>
-            {open ? "Masquer" : "Afficher"}
-          </Button>
-        </span>
-      </div>
-      <p className="review-note">
-        Pour chaque plan de cette analyse, la localisation lue sur le plan ou corrigée par un opérateur. Les pages gardent leur
-        propre localisation dans la revue.
-      </p>
-      {open ? <div id={regionId} className="grid gap-4">
+    <RegisterCard className="mt-4 px-6 py-2" data-testid="takeoff-plan-locations" aria-label="Bâtiment et niveau des plans">
+      <Disclosure label="Bâtiment et niveau des plans" count={planCount ? plural(planCount, "plan") : undefined}
+        open={open} onOpenChange={setOpen}>
+      {/* Rendered open only: reading it reads every plan. */}
+      {open ? <div className="grid gap-4">
       {isLoading && !data ? <p className="review-note" role="status">Lecture des cartouches…</p> : null}
       {error && !data ? (
         <p role="alert" className="review-state text-sm">
           <StateSign kind="proposed" />
-          {error instanceof Error ? error.message : "Impossible de lire la localisation des plans."}
+          {userErrorMessage(error, "Impossible de lire la localisation des plans.")}
         </p>
       ) : null}
       {data && !data.plans.length ? (
@@ -74,7 +65,7 @@ export function TakeoffPlanLocationsPanel({ jobId }: { jobId: string }) {
         </p>
       ) : null}
       {data?.plans.length ? (
-        <ul className="review-sections border-t border-border-subtle pt-4">
+        <ul className="review-sections">
           {data.plans.map((plan) => {
             const note = plan.replacement ? REPLACED_NOTE
               : [plan.read_state === "selected" ? SELECTED_NOTE : null, STATUS_NOTES[plan.status],
@@ -104,11 +95,12 @@ export function TakeoffPlanLocationsPanel({ jobId }: { jobId: string }) {
         </ul>
       ) : null}
       </div> : null}
+      </Disclosure>
       {editing?.plan_set_id ? (
         <TakeoffPlanLocationDialog setId={editing.replacement?.plan_set_id ?? editing.plan_set_id}
           fileId={editing.replacement?.plan_file_id ?? editing.plan_file_id} documentName={editing.document_name}
           open onOpenChange={(open) => { if (!open) setEditing(null); }} onSaved={() => { void mutate(); }} />
       ) : null}
-    </section>
+    </RegisterCard>
   );
 }

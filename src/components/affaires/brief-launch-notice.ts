@@ -60,9 +60,9 @@ export function waitingPiecesNotice(names: readonly string[]): string | null {
   if (!names.length) return null;
   const quoted = names.slice(0, NAMED_PIECES).map((name) => `« ${name} »`).join(", ");
   if (names.length === 1) {
-    return `${quoted} est encore à classer dans le dossier. Le brief ne se confirme pas et le métré ne se lance pas tant que cette pièce n’est pas classée ou retirée.`;
+    return `${quoted} reste à classer. Classez ou retirez cette pièce pour confirmer le brief et lancer le métré.`;
   }
   const others = names.length - NAMED_PIECES;
   const rest = others > 0 ? ` et ${others} ${others > 1 ? "autres" : "autre"}` : "";
-  return `${names.length} pièces sont encore à classer dans le dossier : ${quoted}${rest}. Le brief ne se confirme pas et le métré ne se lance pas tant qu’elles ne sont pas classées ou retirées.`;
+  return `${names.length} pièces restent à classer : ${quoted}${rest}. Classez-les ou retirez-les pour confirmer le brief et lancer le métré.`;
 }

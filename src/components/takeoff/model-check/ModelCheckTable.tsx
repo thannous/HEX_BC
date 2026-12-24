@@ -5,6 +5,7 @@ import { Fragment, memo, useEffect, useMemo, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { observeTableRows } from "@/components/ui/observe-table-rows";
+import { RegisterTableScroll } from "@/components/ui/register-card";
 import { MODEL_CHECK_STATUS_LABELS, type ModelCheckRow } from "@/lib/takeoff/model-check/model-comparison";
 import { cn } from "@/lib/utils";
 
@@ -44,26 +45,26 @@ function byLevel(rows: readonly ModelCheckRow[]) {
 const ComparisonRow = memo(function ComparisonRow({ row }: { row: ModelCheckRow }) {
   return (
     <tr role="row" data-status={row.status} className={cn(ROW_TONES[row.status])}>
-      <td role="cell" className="px-cell-x py-cell-y font-medium">{row.label}</td>
-      <td role="cell" className="px-cell-x py-cell-y text-right tabular-nums">
+      <td role="cell" className="font-medium">{row.label}</td>
+      <td role="cell" data-figure>
         {formatModelQuantity(row.takeoff, row.unit)}
         {row.partial && <span className="block text-xs text-muted-foreground">métré partiel</span>}
       </td>
-      <td role="cell" className="px-cell-x py-cell-y text-right tabular-nums">
+      <td role="cell" data-figure>
         {formatModelQuantity(row.model, row.unit)}
         {row.modelMissing > 0 && <span className="block text-xs text-muted-foreground">
           total partiel : {row.modelMissing} ligne{row.modelMissing > 1 ? "s" : ""} sans {row.measure === "length" ? "longueur" : "nombre"}
         </span>}
       </td>
-      <td role="cell" className="px-cell-x py-cell-y text-right tabular-nums">{formatModelGap(row.gap, row.unit)}</td>
-      <td role="cell" className={cn("px-cell-x py-cell-y text-right tabular-nums", isFlaggedModelRow(row.status) && row.gapPercent !== null
-        && "font-semibold")}>
+      <td role="cell" data-figure>{formatModelGap(row.gap, row.unit)}</td>
+      <td role="cell" data-figure
+        className={isFlaggedModelRow(row.status) && row.gapPercent !== null ? "font-semibold" : undefined}>
         {row.gapPercent === null ? "—" : `${formatModelGap(row.gapPercent, "", 1)} %`}
       </td>
-      <td role="cell" className="px-cell-x py-cell-y">
+      <td role="cell">
         <Badge variant={MODEL_CHECK_STATUS_TONES[row.status]} size="sm">{MODEL_CHECK_STATUS_LABELS[row.status]}</Badge>
       </td>
-      <td role="cell" className="px-cell-x py-cell-y text-xs text-muted-foreground">{row.postes.join(" · ") || "—"}</td>
+      <td role="cell" className="min-w-48 whitespace-normal py-1 text-muted-foreground">{row.postes.join(" · ") || "—"}</td>
     </tr>
   );
 });
@@ -83,7 +84,7 @@ const LevelRows = memo(function LevelRows({
         key={offset}
         data-table-end={atEnd ? "" : undefined}
         role="rowgroup"
-        className={cn(styles.batch, "divide-y divide-border-subtle")}
+        className={styles.batch}
         style={{ "--rows": group.length } as React.CSSProperties}
       >
         {group.map(renderRow)}
@@ -106,7 +107,7 @@ export function ModelCheckTable({ rows, notes, onNoteChange }: Props) {
   const body = levels.map((level) => {
     const heading = (
       <tr role="row" className="bg-surface">
-        <th role="columnheader" scope="colgroup" colSpan={7} className="px-cell-x py-cell-y">
+        <th role="columnheader" scope="colgroup" colSpan={7} className="py-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-foreground">{level.label}</span>
             <Input size="sm" className="max-w-md" value={notes[level.key] ?? ""} placeholder="Note du niveau"
@@ -124,26 +125,21 @@ export function ModelCheckTable({ rows, notes, onNoteChange }: Props) {
     );
   });
   return (
-    <div className="overflow-x-auto rounded-control border border-border" role="region" tabIndex={0}
-      aria-labelledby="model-check-table-title">
-      <table
-        ref={table}
-        role="table"
-        className={cn("sheet-table w-full min-w-[860px] text-left text-sm", grouped && styles.longTable)}
-      >
-        <thead role="rowgroup" className="bg-surface-subtle text-xs text-muted-foreground">
+    <RegisterTableScroll label="Comparaison avec la maquette">
+      <table ref={table} role="table" data-register="atelier" className={cn("register-table", grouped && styles.longTable)}>
+        <thead role="rowgroup">
           <tr role="row">
-            <th role="columnheader" scope="col" className="px-cell-x py-cell-y">Réseau et diamètre</th>
-            <th role="columnheader" scope="col" className="px-cell-x py-cell-y text-right">Métré MergeOne</th>
-            <th role="columnheader" scope="col" className="px-cell-x py-cell-y text-right">Maquette</th>
-            <th role="columnheader" scope="col" className="px-cell-x py-cell-y text-right">Écart</th>
-            <th role="columnheader" scope="col" className="px-cell-x py-cell-y text-right">Écart %</th>
-            <th role="columnheader" scope="col" className="px-cell-x py-cell-y">Statut</th>
-            <th role="columnheader" scope="col" className="px-cell-x py-cell-y">Postes MergeOne</th>
+            <th role="columnheader" scope="col">Réseau et diamètre</th>
+            <th role="columnheader" scope="col" data-figure>Métré MergeOne</th>
+            <th role="columnheader" scope="col" data-figure>Maquette</th>
+            <th role="columnheader" scope="col" data-figure>Écart</th>
+            <th role="columnheader" scope="col" data-figure>Écart %</th>
+            <th role="columnheader" scope="col">Statut</th>
+            <th role="columnheader" scope="col">Postes MergeOne</th>
           </tr>
         </thead>
-        {grouped ? body : <tbody role="rowgroup" className="divide-y divide-border-subtle">{body}</tbody>}
+        {grouped ? body : <tbody role="rowgroup">{body}</tbody>}
       </table>
-    </div>
+    </RegisterTableScroll>
   );
 }

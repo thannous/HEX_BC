@@ -26,16 +26,13 @@ export function ProjectStep({
 }: ProjectStepProps) {
   if (projectId) {
     return (
-      <div className="grid gap-6">
-        <p className="rounded-control border border-border-subtle bg-surface-subtle p-4 text-sm text-foreground-secondary">
-          Version ajoutée au projet existant.
-        </p>
+      <div className="grid gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <FieldLabel htmlFor="wiz-title">Titre de la version</FieldLabel>
           <Input
             id="wiz-title"
             ref={projectNameInputRef}
-            placeholder="Titre de la version (optionnel)"
+            placeholder="Facultatif"
             value={data.title}
             onChange={(event) => updateField("title", event.target.value)}
             autoFocus
@@ -46,7 +43,7 @@ export function ProjectStep({
   }
 
   return (
-    <div className="grid gap-6 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2">
       <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
         <FieldLabel htmlFor="wiz-project-name">
           Nom du projet <span aria-hidden="true">*</span>
@@ -54,7 +51,6 @@ export function ProjectStep({
         <Input
           id="wiz-project-name"
           ref={projectNameInputRef}
-          placeholder="Nom du projet"
           value={data.projectName}
           aria-required="true"
           aria-invalid={errors.projectName ? true : undefined}
@@ -73,7 +69,6 @@ export function ProjectStep({
         <FieldLabel htmlFor="wiz-client-name">Client</FieldLabel>
         <Input
           id="wiz-client-name"
-          placeholder="Nom du client"
           value={data.clientName}
           onChange={(event) => updateField("clientName", event.target.value)}
         />
@@ -83,13 +78,13 @@ export function ProjectStep({
         <FieldLabel htmlFor="wiz-reference">Référence projet</FieldLabel>
         <Input
           id="wiz-reference"
-          placeholder="Référence projet (optionnelle)"
+          placeholder="Facultatif"
           value={data.reference}
           aria-describedby="wiz-reference-hint"
           onChange={(event) => updateField("reference", event.target.value)}
         />
         <FieldDescription id="wiz-reference-hint" className="text-xs">
-          Sans saisie, la référence projet reprend le numéro de devis attribué par Nomenclature.
+          Vide : le numéro du devis est repris.
         </FieldDescription>
       </div>
 
@@ -97,7 +92,7 @@ export function ProjectStep({
         <FieldLabel htmlFor="wiz-title">Titre de la version</FieldLabel>
         <Input
           id="wiz-title"
-          placeholder="Titre de la version (optionnel)"
+          placeholder="Facultatif"
           value={data.title}
           onChange={(event) => updateField("title", event.target.value)}
         />

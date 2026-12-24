@@ -28,6 +28,7 @@ import {
   PROVISIONAL_QUANTITY_TEXT,
   type ProvisionalQuantityLine,
 } from "@/lib/estimates/provisional-quantity";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { noteText } from "@/lib/takeoff/rules/acceptance-note";
 
 type V3OfferProvisionalQuantityDialogProps = {
@@ -108,7 +109,7 @@ function ProvisionalQuantityForm({
     try {
       await onSave(choice);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "La quantité provisionnelle n'a pas pu être enregistrée.");
+      setError(userErrorMessage(cause, "La quantité provisionnelle n'a pas pu être enregistrée."));
     } finally {
       setIsSaving(false);
     }
@@ -140,9 +141,8 @@ function ProvisionalQuantityForm({
       <DialogHeader>
         <DialogTitle>Quantité provisionnelle dans l&apos;offre</DialogTitle>
         <DialogDescription>
-          La quantité de « {line.title} » repose sur une hypothèse du métré. La ligne part chiffrée, et l&apos;offre dit
-          dans ses précisions et limites de prestation que sa quantité est provisionnelle. La base et la note restent
-          internes.
+          « {line.title} » : quantité fondée sur une hypothèse du métré. La ligne part chiffrée et l’offre la dit
+          provisionnelle. La base et la note restent internes.
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
@@ -197,7 +197,7 @@ function ProvisionalQuantityForm({
               maxLength={2000}
               disabled={disabled}
               placeholder={basis === "indicative_quantities"
-                ? "Référence de l'article du règlement de la consultation (10 à 500 caractères)"
+                ? "Article du règlement de la consultation (10 à 500 caractères)"
                 : "10 à 500 caractères"}
               onChange={(event) => setNote(event.target.value)}
             />
@@ -208,8 +208,8 @@ function ProvisionalQuantityForm({
               {mention ?? "La ligne n'a pas de quantité : la phrase ne peut pas être écrite."}
             </p>
             <span className="text-xs text-muted-foreground">
-              Elle est insérée dans les précisions depuis les réglages du devis. Si la quantité, le titre ou l&apos;unité
-              changent, la phrase change et l&apos;envoi attend la nouvelle.
+              À insérer dans les précisions, depuis les réglages. Si la ligne change, insérez la nouvelle phrase : l’envoi
+              l’attend.
             </span>
           </div>
           {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}

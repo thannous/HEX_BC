@@ -18,7 +18,7 @@ test("canonical save keeps the discount and exact VAT when display order changes
   await restrictCriticalBrowser(browser, app);
   await app.open(`/dashboard/estimates/${f.versionId}/edit`);
   await expect(screen.getByRole("heading", "Éditer le chiffrage", { exact: true })).toBeVisible({ timeout: 45_000 });
-  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/À jour|Sauvegardé/);
+  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/À jour|Enregistré/);
   const before = await readEstimate(browser, f.versionId);
   expect(before.version.discount_bp).toBe(1667);
   expect(before.items.filter((i) => i.item_type === "line").sort((a, b) => a.position - b.position).map((i) => [i.id, i.position, i.tax_rate_bp])).toEqual([[f.lineA, 1, 2000], [f.lineB, 2, 0]]);
@@ -35,7 +35,7 @@ test("canonical save keeps the discount and exact VAT when display order changes
   const saved = await readEstimate(browser, f.versionId);
   await recordEvidence(army, "position-tax-saved", { saveAt, expected: [5, 1, 6], totals: [saved.version.total_ht_cents, saved.version.total_tax_cents, saved.version.total_ttc_cents], lines: saved.items.filter((i) => i.item_type === "line").map((i) => ({ id: i.id, position: i.position, price: i.unit_price_ht_cents, taxRate: i.tax_rate_bp })), directTotalsWrite: false });
   expect(saved.items.filter((i) => i.item_type === "line").map((i) => i.unit_price_ht_cents)).toEqual([3, 3]);
-  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/Sauvegardé|À jour/);
+  await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/Enregistré|À jour/);
   const dialogs: string[] = [];
   const dispose = await browser.onDialog(async (dialog) => { dialogs.push(dialog.message); await dialog.dismiss(); });
   try { await browser.reload({ timeout: 15_000 }); } finally { await dispose(); }

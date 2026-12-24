@@ -11,13 +11,16 @@ import { APPLY_GUARD_REASON_LABELS } from "@/lib/takeoff/guards";
 import { isUndecidedHypothesis } from "@/lib/takeoff/hypothesis";
 import { TAKEOFF_RULE_LABELS } from "@/lib/takeoff/rules/labels";
 import { TARGETED_REVIEW_CATEGORY_LABELS } from "@/lib/takeoff/targeted-review-filters";
+import { cn } from "@/lib/utils";
 
 import styles from "./targeted-review.module.css";
 
 /** Why a line is to review: its arrival's category and reason, else its first failed rule, else its doubt. */
 function lineReasons(line: TargetedLine, detailScale: boolean): string[] {
   const first = line.rule_failures[0];
-  const reasons = line.arrival ? [TARGETED_REVIEW_CATEGORY_LABELS[line.arrival.category], line.arrival.reason]
+  const category = line.arrival ? TARGETED_REVIEW_CATEGORY_LABELS[line.arrival.category] : "";
+  // Most reasons open with their category: said once.
+  const reasons = line.arrival ? line.arrival.reason.startsWith(category) ? [line.arrival.reason] : [category, line.arrival.reason]
     : first ? [TAKEOFF_RULE_LABELS[first.rule]]
       : isUndecidedHypothesis(line.item) ? ["Hypothèse non présélectionnée"]
         : line.tier === "uncertain" ? [detailScale ? "Échelle du plan de détail" : "Confiance moyenne"]
@@ -43,8 +46,6 @@ export type TargetedReviewLinesProps = {
   filters: ReactNode;
   /** The page's surface bases, the bulk inclusion and the notes about the list, above the rows. */
   tools: ReactNode;
-  /** Pinned under the rows: what the sending asks for, when it has something to say. */
-  foot: ReactNode;
 };
 
 /**
@@ -53,11 +54,12 @@ export type TargetedReviewLinesProps = {
  * is a listbox the keys act from (↑ ↓, E, Q or F2, V, I, a digit); its active line follows the focus.
  */
 export function TargetedReviewLines({ lines, selectedId, keptId, saving, contextChangedIds, detailScaleIds, status, listRef, onListKeyDown, onChoose, filters,
-  tools, foot }: Readonly<TargetedReviewLinesProps>) {
+  tools }: Readonly<TargetedReviewLinesProps>) {
   const active = status === "pricing" ? null : lines.find((line) => line.item.id === selectedId) ?? null;
   return (
     <div className={styles.lines} data-targeted-lines="">
-      <div className={styles.filters} data-targeted-filters="">{filters}</div>
+      {/* Unfolded, the filters scroll with the rows: pinned, they would hide them all. */}
+      <div className={cn(styles.filters, "has-[[data-slot=disclosure][data-open]]:static!")} data-targeted-filters="">{filters}</div>
       {tools}
       {status === "job" || status === "pricing" ? (
         <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground">
@@ -65,7 +67,7 @@ export function TargetedReviewLines({ lines, selectedId, keptId, saving, context
         </p>
       ) : status ? (
         <p role="status" className="m-0 text-sm text-muted-foreground">
-          {status === "empty" ? "Aucune recommandation affichée. Vérifiez aussi la couverture du périmètre attendu." : "Aucune ligne pour ces filtres."}
+          {status === "empty" ? "Aucune recommandation. Vérifiez aussi la couverture du périmètre." : "Aucune ligne pour ces filtres."}
         </p>
       ) : null}
       <ul ref={listRef} role="listbox" aria-label="Lignes à trancher" tabIndex={0} aria-keyshortcuts="ArrowUp ArrowDown E V Q F2 I Escape"
@@ -88,7 +90,7 @@ export function TargetedReviewLines({ lines, selectedId, keptId, saving, context
                 {saving.has(line.item.id) ? <Spinner aria-label="Enregistrement" className="size-3" /> : <StateSign kind={state.sign} />}
                 <span className="shrink-0">{state.word}</span>
                 {marks.map((mark) => (
-                  <span key={mark} className="flex min-w-0 items-center gap-1">
+                  <span key={mark} className={cn("flex items-center gap-1", mark.startsWith("+ ") ? "shrink-0" : "min-w-0")}>
                     <span>·</span><span className="truncate">{mark}</span>
                   </span>
                 ))}
@@ -97,7 +99,6 @@ export function TargetedReviewLines({ lines, selectedId, keptId, saving, context
           );
         })}
       </ul>
-      {foot ?<div className={styles.foot}>{foot}</div> : null}
     </div>
   );
 }

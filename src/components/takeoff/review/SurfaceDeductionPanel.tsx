@@ -70,7 +70,7 @@ export function SurfaceDeductionPanel({ surface, zoneId, canEdit, editor, select
     {zones.length > 0 && <ul aria-label="Zones déduites" className="space-y-1">
       {zones.map((zone) => <li key={zone.id}>
         <Button type="button" className="h-auto w-full justify-start whitespace-normal text-left" size="sm"
-          aria-pressed={zone.id === zoneId} variant={zone.id === zoneId ? "secondary" : "outline"}
+          aria-pressed={zone.id === zoneId} variant="outline"
           disabled={draft !== null || pending} onClick={() => selectZone(zone.id)}>
           <span className="min-w-0 break-words"><span className="block">{zone.reason}</span><ZoneAmounts zone={zone} /></span>
         </Button>

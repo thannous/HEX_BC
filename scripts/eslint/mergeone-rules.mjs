@@ -387,7 +387,7 @@ function isNarrowedToOwnClass(member, name) {
 
 /**
  * In production React replaces the text of an error a server action throws. A `catch` around the call of an
- * imported action therefore never reads `.message` itself: actionErrorMessage tells the server's error from
+ * imported action therefore never reads `.message` itself: userErrorMessage tells the server's error from
  * a refusal's own text. A `catch` that guards no such call, around a fetch for instance, is left alone, and so
  * is a text read from a class of ours. Not seen: an action received as a prop or called through a function of
  * the file, and an error handed whole to another function.
@@ -398,7 +398,7 @@ const noServerActionErrorText = {
     schema: [],
     messages: {
       text:
-        "In production React replaces the text of an error a server action throws (« Minified React error #441 »). Show actionErrorMessage(error, \"…\") from @/lib/http/action-refusal, and return an expected refusal from the action with answerRefusal.",
+        "In production React replaces the text of an error a server action throws (« Minified React error #441 »). Show userErrorMessage(error, \"…\") from @/lib/http/user-error-message, and return an expected refusal from the action with answerRefusal.",
     },
   },
   create(context) {

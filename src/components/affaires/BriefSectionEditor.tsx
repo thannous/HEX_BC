@@ -32,7 +32,7 @@ export function BriefSectionEditor({ section, initial, pending, error, onSave, o
             Reprendre le lot de la fiche · {projectLot}
           </Button>}
         {section === "lots" && <p className="brief-empty-text">
-          Les doublons sont regroupés avec leurs pièces. Supprimer un lot conserve les fichiers dans le dossier.
+          Supprimer un lot conserve ses fichiers.
         </p>}
         {section === "project_object" && <p className="brief-empty-text">
           Si vous modifiez l’objet, vous devrez valider à nouveau le périmètre.

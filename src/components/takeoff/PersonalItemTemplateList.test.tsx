@@ -35,8 +35,7 @@ describe("deleting several personal templates from the list", () => {
   it("keeps each title a link to its template and offers nothing to delete until a template is ticked", () => {
     render(<PersonalItemTemplateList tenantId={TENANT} templates={templates} />);
     expect(screen.getByRole("link", { name: "Sanitaires" })).toHaveAttribute("href", `/dashboard/takeoff/gabarits?gabarit=${templates[1]!.id}`);
-    expect(deleteSelection()).toBeDisabled();
-    expect(deleteSelection()).toHaveAccessibleName("Supprimer la sélection");
+    expect(screen.queryByRole("button", { name: /^Supprimer la sélection/ })).toBeNull();
   });
 
   it("deletes the ticked templates at the revisions shown once the member confirms, then says what was deleted", async () => {
@@ -47,9 +46,8 @@ describe("deleting several personal templates from the list", () => {
     expect(selectAll()).toHaveAttribute("aria-checked", "mixed");
     expect(selectAll()).toHaveProperty("indeterminate", true);
     fireEvent.click(deleteSelection());
-    expect(deleteSelection()).toBeDisabled();
 
-    const confirmation = screen.getByRole("region", { name: "Confirmer la suppression des gabarits" });
+    const confirmation = screen.getByRole("alertdialog");
     expect(confirmation).toHaveTextContent("Supprimer 2 gabarits personnels ?");
     expect(within(confirmation).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Chaufferie", "Ventilation"]);
     expect(confirmation).toHaveTextContent("Les listes déjà créées dans les affaires conservent leurs postes.");
@@ -61,7 +59,7 @@ describe("deleting several personal templates from the list", () => {
       { id: templates[0]!.id, revision: 2 }, { id: templates[2]!.id, revision: 5 },
     ]);
     expect(router.refresh).toHaveBeenCalled();
-    expect(screen.queryByRole("region", { name: "Confirmer la suppression des gabarits" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(screen.getAllByRole("checkbox").every(box => !(box as HTMLInputElement).checked)).toBe(true);
   });
 
@@ -71,7 +69,7 @@ describe("deleting several personal templates from the list", () => {
     fireEvent.click(selectAll());
     expect(deleteSelection()).toHaveAccessibleName("Supprimer la sélection (3)");
     fireEvent.click(deleteSelection());
-    expect(screen.getByRole("region", { name: "Confirmer la suppression des gabarits" }))
+    expect(screen.getByRole("alertdialog"))
       .toHaveTextContent("Supprimer tous vos gabarits personnels (3) ?");
     fireEvent.click(screen.getByRole("button", { name: "Confirmer la suppression" }));
     expect(await screen.findByRole("status")).toHaveTextContent("3 gabarits supprimés.");
@@ -82,7 +80,7 @@ describe("deleting several personal templates from the list", () => {
     vi.mocked(deletePersonalTemplatesAction).mockResolvedValue({ ok: true, data: { deleted: [templates[1]!.id], stale: [] } });
     tick("Sanitaires");
     fireEvent.click(deleteSelection());
-    expect(screen.getByRole("region", { name: "Confirmer la suppression des gabarits" })).toHaveTextContent("Supprimer 1 gabarit personnel ?");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Supprimer 1 gabarit personnel ?");
     fireEvent.click(screen.getByRole("button", { name: "Confirmer la suppression" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 gabarit supprimé."));
   });
@@ -118,12 +116,12 @@ describe("deleting several personal templates from the list", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("keeps every template and the selection when the member changes their mind", () => {
+  it("keeps every template and the selection when the member changes their mind", async () => {
     render(<PersonalItemTemplateList tenantId={TENANT} templates={templates} />);
     tick("Sanitaires");
     fireEvent.click(deleteSelection());
     fireEvent.click(screen.getByRole("button", { name: "Conserver les gabarits" }));
-    expect(screen.queryByRole("region", { name: "Confirmer la suppression des gabarits" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(deletePersonalTemplatesAction).not.toHaveBeenCalled();
     expect(screen.getByRole("checkbox", { name: "Sélectionner « Sanitaires »" })).toBeChecked();
     expect(deleteSelection()).toHaveAccessibleName("Supprimer la sélection (1)");
@@ -138,7 +136,7 @@ describe("deleting several personal templates from the list", () => {
       render(<PersonalItemTemplateList tenantId={TENANT} templates={many} />);
       fireEvent.click(selectAll());
       fireEvent.click(deleteSelection());
-      expect(screen.getByRole("region", { name: "Confirmer la suppression des gabarits" }))
+      expect(screen.getByRole("alertdialog"))
         .toHaveTextContent(`Supprimer tous vos gabarits personnels (${many.length}) ?`);
       fireEvent.click(screen.getByRole("button", { name: "Confirmer la suppression" }));
     };
@@ -174,7 +172,7 @@ describe("deleting several personal templates from the list", () => {
 
   it("says the list is empty and offers no selection when there is no template", () => {
     render(<PersonalItemTemplateList tenantId={TENANT} templates={[]} />);
-    expect(screen.getByText("Vous n’avez pas encore de gabarit personnel.")).toBeVisible();
+    expect(screen.getByText("Aucun gabarit personnel")).toBeVisible();
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });

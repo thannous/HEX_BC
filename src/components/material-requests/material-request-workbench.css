@@ -1,23 +1,7 @@
-.material-request-page .typo-h1 { font-size: var(--font-size-2xl); line-height: var(--line-height-tight); }
-.material-request-page { position: relative; }
 .material-request-editor { font-size: var(--font-size-md); }
 .material-request-editor .mr-quote-files { padding-top: var(--space-4); border-top: 1px solid var(--border); }
 .material-request-editor .mr-quote-files a { display: inline-flex; min-height: 2.5rem; align-items: center; padding: var(--space-2) var(--space-4); background: var(--surface-subtle); border-radius: var(--radius-control); }
-@media (max-width: 639px) {
-  .material-request-page .typo-h1 { font-size: var(--font-size-xl); }
-}
 
-/* Match the selected light mockups behind the content column, never under the shell. */
-:root:not(.dark) .material-request-page { isolation: isolate; }
-:root:not(.dark) .material-request-page::before {
-  content: "";
-  position: fixed;
-  /* The column's bounds: from 64rem a gutter from the screen's edge, and the bottom band's top. */
-  inset: var(--shell-top-offset) var(--shell-gutter) var(--shell-bottom-offset) var(--shell-inline-start);
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(145deg, color-mix(in oklab, var(--primary) 5%, var(--background)) 0%, var(--background) 75%);
-}
 .material-request-editor .mr-quote-card {
   display: flex;
   flex-direction: column;
@@ -34,6 +18,27 @@
 .material-request-editor .mr-quote-files a { padding: var(--space-1) 0; background: transparent; }
 :root:not(.dark) .material-request-editor .mr-workspace-choice[aria-pressed="true"],
 :root:not(.dark) .material-request-editor .mr-workbench li[data-inspected="true"] { background-color: color-mix(in oklab, var(--primary) 10%, var(--surface)); }
-@media (min-width: 1280px) {
-  .material-request-page { margin-top: calc(-1 * var(--space-4)); }
+
+/* The sheet of lines is chosen by the window, but the navigation columns may leave it less than its smallest columns:
+ * a line then stands on two rows, what it asks above, its article and its supplier under it, so that nothing is cut. */
+.material-request-editor .mr-workbench { container: mr-workbench / inline-size; }
+@media (width >= 67.5rem) {
+  @container mr-workbench (width < 47.75rem) {
+    .mr-line-grid {
+      grid-template-columns: 2.25rem var(--mr-selection-width, 0px) 3.75rem 3.25rem minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1fr) 7.25rem;
+    }
+    .mr-line-grid > .mr-cell-state { grid-column: 8; }
+    .mr-line-grid .mr-cell-article,
+    .mr-line-grid .mr-cell-supplier { grid-row: 2; border-top: 1px solid var(--border); }
+    .mr-line-grid .mr-cell-article { grid-column: 3 / 7; }
+    .mr-line-grid .mr-cell-supplier { grid-column: 7 / -1; }
+    /* Unfolded, the details under the line hold both: the row does not name them first. */
+    .mr-line-grid > .mr-cell-echo { display: none; }
+    .mr-line-grid .mr-line-note { grid-row: 3; }
+    .mr-line-grid > .mr-line-error { grid-row: 4; }
+    .mr-line-grid > .mr-line-details { grid-row: 5; }
+    .mr-line-band { grid-template-columns: minmax(0, 1fr); }
+    .mr-line-band > *,
+    .mr-line-band > .mr-line-sourcing > * { grid-column: 1; grid-row: auto; }
+  }
 }

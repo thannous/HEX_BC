@@ -17,7 +17,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-export type InclusionFilter = "all" | "included" | "excluded";
+export type InclusionFilter = "all" | "included" | "awaiting" | "excluded";
 export type VerificationFilter = "all" | "verified" | "unverified";
 export type AnomalyFilter = "all" | "with_anomalies" | "without_anomalies";
 export type ConfidenceFilter = "all" | "high" | "medium" | "low" | "missing";
@@ -93,7 +93,7 @@ export function TakeoffReviewFilters({
   return (
     <div
       role="search"
-      aria-label="Filtres des items extraits"
+      aria-label="Filtres des lignes"
       className="flex flex-wrap items-end gap-4"
     >
       <div className="w-full min-w-0 sm:w-64">
@@ -119,6 +119,7 @@ export function TakeoffReviewFilters({
       >
         <option value="all">Toutes les lignes</option>
         <option value="included">Incluses</option>
+        <option value="awaiting">À inclure</option>
         <option value="excluded">Exclues</option>
       </NativeSelect>
 
@@ -278,7 +279,7 @@ export function TakeoffReviewFilters({
       </Popover>
 
       <span className="text-xs text-muted-foreground sm:ml-auto" role="status">
-        {filteredCount} / {totalCount} affiché{filteredCount > 1 ? "s" : ""}
+        {filteredCount === totalCount ? null : <>{filteredCount} / {totalCount} affiché{filteredCount > 1 ? "s" : ""}</>}
       </span>
     </div>
   );

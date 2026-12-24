@@ -227,7 +227,7 @@ describe("TakeoffRequestActivity", () => {
       [fixtureUnit("a", 1, { state: "succeeded", reviewable: true })], [fixtureActivityJob("a", { itemCount: 0 })])));
     expect(screen.getByText("Lu, aucune ligne retenue")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /^Détail de l’état de / }));
-    expect(screen.getByText(/rien n’est à envoyer au devis/)).toBeVisible();
+    expect(screen.getByText(/rien à envoyer au devis/)).toBeVisible();
     expect(screen.getByRole("link", { name: /Revoir/ })).toBeVisible();
   });
 

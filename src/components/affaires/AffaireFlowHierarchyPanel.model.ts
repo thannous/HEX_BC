@@ -254,7 +254,7 @@ export function buildAffaireFlowPanelModel(input: Readonly<AffaireFlowHierarchyP
     isEstimateAiDraftEnabled() &&
     (input.versionZeroSummary?.activeDraft || (!input.intakeWorkspace?.briefOutdated && input.versionZeroSummary?.canGenerate))
   ) {
-    aides.push(toHrefAction("version-zero", input.versionZeroSummary?.activeDraft ? "Revoir V0 IA" : "Ouvrir V0 IA",
+    aides.push(toHrefAction("version-zero", input.versionZeroSummary?.activeDraft ? "Revoir la version zéro" : "Ouvrir la version zéro",
       `/dashboard/estimates/${input.currentVersion.id}/edit?openVersionZero=1`, "ghost"));
   }
   if (allowSecondaryAides && analyzePlansSuggestion) {

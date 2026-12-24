@@ -137,8 +137,7 @@ export function SupplyTypeSuppliersDialog({
         <DialogHeader>
           <DialogTitle>Familles</DialogTitle>
           <DialogDescription>
-            Le fournisseur privilégié d’une famille est proposé sur les demandes de matériel pour tous ses articles,
-            après celui nommé par le technicien et l’exception de l’article. Enregistré dès qu’il est choisi.
+            Fournisseur proposé par défaut sur les demandes de matériel. Enregistré dès qu’il est choisi.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="min-h-0">

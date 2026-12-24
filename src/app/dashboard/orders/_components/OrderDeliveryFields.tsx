@@ -98,13 +98,13 @@ export function OrderDeliveryFields({ value, change, assignment, sites, addSite 
             assignment.change(id);
             change(projectDelivery(assignment.projects.find(p => p.id === id)));
           }}>
-          <option value="">Choisir une affaire ou les frais généraux</option>
+          <option value="">Affaire ou frais généraux</option>
           <option value="overhead">Frais généraux</option>
           <optgroup label="Affaires">
             {assignment.projects.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
           </optgroup>
         </NativeSelect>
-        <p className="mt-1 text-xs text-muted-foreground">Le rattachement sera définitif à la création du bon.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Définitif une fois le bon créé.</p>
       </div>}
       {(!assignment || assignment.value) && <>
         <div>
@@ -130,7 +130,7 @@ export function OrderDeliveryFields({ value, change, assignment, sites, addSite 
               onChange={e => change({ ...value, contactPhone: e.target.value })} /></div>
         </div>
         <div className="space-y-1">
-          <p className="text-xs text-muted-foreground">Les modifications ici ne valent que pour ce bon.</p>
+          <p className="text-xs text-muted-foreground">Valable pour ce bon seulement.</p>
           {project && assignment && <ProjectDeliveryActions project={project} value={value} change={change}
             canEdit={assignment.canEditProject} />}
         </div>

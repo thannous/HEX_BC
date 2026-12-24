@@ -2,20 +2,28 @@
 
 import Link from "next/link";
 import { useEffect, useId, useMemo, useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, ShieldCheckIcon } from "lucide-react";
+import { DownloadIcon } from "lucide-react";
 import useSWR from "swr";
 
+import { ListPagination } from "@/components/catalogue/ListPagination";
 import { EmptyState } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageSection } from "@/components/layout/page-section";
-import { StatCard, StatGrid } from "@/components/layout/stat-card";
+import { FilterPill, FilterRow, FilterSearch } from "@/components/TableFilterBar";
+import type { MultiSelectFilterConfig } from "@/components/TableFilterBar/types";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
 import { NativeSelect } from "@/components/ui/native-select";
+import { OneLine } from "@/components/ui/one-line";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
+import { COUNT_FORMAT } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 type CurrentAnomalyRow = {
@@ -72,16 +80,30 @@ type ApiEnvelope<T> = {
 };
 
 const PAGE_SIZES = [25, 50, 100] as const;
-const FLAG_TYPE_OPTIONS: { value: string; label: string }[] = [
-  { value: "missing_price", label: "Prix manquant" },
-  { value: "missing_quantity", label: "Quantité manquante" },
-  { value: "missing_labor_time", label: "Temps MO manquant" },
-  { value: "missing_labor_role", label: "Rôle MO manquant" },
-  { value: "supplier_price_outdated", label: "Prix fournisseur obsolète" },
-  { value: "labor_split_incomplete", label: "Répartition MO incomplète" },
-  { value: "price_outlier", label: "Prix atypique" },
-  { value: "quantity_outlier", label: "Quantité atypique" },
-];
+const FLAG_TYPE_FILTER: MultiSelectFilterConfig = {
+  type: "multi-select",
+  key: "flag_types",
+  label: "Types d’anomalies",
+  placeholder: "Tous les types",
+  options: [
+    { value: "missing_price", label: "Prix manquant" },
+    { value: "missing_quantity", label: "Quantité manquante" },
+    { value: "missing_labor_time", label: "Temps de main-d’œuvre manquant" },
+    { value: "missing_labor_role", label: "Rôle de main-d’œuvre manquant" },
+    { value: "supplier_price_outdated", label: "Prix fournisseur obsolète" },
+    { value: "labor_split_incomplete", label: "Répartition MO incomplète" },
+    { value: "price_outlier", label: "Prix atypique" },
+    { value: "quantity_outlier", label: "Quantité atypique" },
+  ],
+};
+
+const MONTH_FORMAT = new Intl.DateTimeFormat("fr-FR", { month: "short", year: "numeric", timeZone: "UTC" });
+
+/** « 2026-12 » reads « déc. 2026 ». */
+function monthLabel(period: string) {
+  const month = new Date(`${period}-01T00:00:00Z`);
+  return Number.isNaN(month.getTime()) ? period : MONTH_FORMAT.format(month);
+}
 
 type FetchKey = readonly [string, string, string];
 
@@ -107,7 +129,7 @@ function useDebouncedValue(value: string, delay: number) {
 
 function SeverityBadge({ severity }: { severity: CurrentAnomalyRow["severity"] }) {
   return (
-    <Badge variant={severity === "blocking" ? "danger" : "warning"} dot>
+    <Badge variant={severity === "blocking" ? "danger" : "warning"}>
       {severity === "blocking" ? "Bloquant" : "Avertissement"}
     </Badge>
   );
@@ -117,7 +139,7 @@ function TrendChart({ data }: { data: TrendPeriod[] }) {
   if (data.length === 0) {
     return (
       <div className="flex h-48 items-center justify-center text-center text-sm text-muted-foreground">
-        Aucune donnée de tendance disponible pour cette période.
+        Aucune donnée sur la période.
       </div>
     );
   }
@@ -126,7 +148,7 @@ function TrendChart({ data }: { data: TrendPeriod[] }) {
   const chartWidth = 600;
   const chartHeight = 200;
   const groupWidth = chartWidth / data.length;
-  const barWidth = Math.max(groupWidth * 0.35, 4);
+  const barWidth = Math.min(48, Math.max(groupWidth * 0.35, 4));
 
   return (
     <div
@@ -137,12 +159,12 @@ function TrendChart({ data }: { data: TrendPeriod[] }) {
     >
       <svg
         viewBox={`0 0 ${chartWidth} ${chartHeight + 30}`}
-        className="mx-auto block max-h-72 w-full min-w-[36rem]"
+        className="mx-auto block max-h-48 w-full min-w-[36rem]"
         role="img"
         aria-label="Tendance mensuelle des anomalies ouvertes et résolues"
       >
         {data.map((item, index) => {
-          const x = index * groupWidth + groupWidth * 0.15;
+          const x = index * groupWidth + groupWidth / 2 - barWidth - 1;
           const openedHeight = (item.opened / maxValue) * chartHeight;
           const resolvedHeight = (item.resolved / maxValue) * chartHeight;
           return (
@@ -169,7 +191,7 @@ function TrendChart({ data }: { data: TrendPeriod[] }) {
                 textAnchor="middle"
                 className="fill-muted-foreground text-micro"
               >
-                {item.period.slice(5)}
+                {monthLabel(item.period)}
               </text>
             </g>
           );
@@ -181,13 +203,8 @@ function TrendChart({ data }: { data: TrendPeriod[] }) {
 
 function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <Alert variant="danger">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <span>{message}</span>
-        <Button variant="outline" size="lg" className="min-h-11" onClick={onRetry}>
-          Réessayer
-        </Button>
-      </div>
+    <Alert variant="danger" action={<Button variant="outline" size="sm" onClick={onRetry}>Réessayer</Button>}>
+      {message}
     </Alert>
   );
 }
@@ -256,16 +273,6 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
     action();
   }
 
-  function handleFlagTypeToggle(flagType: string) {
-    updateCurrentFilters(() => {
-      setSelectedFlagTypes((current) =>
-        current.includes(flagType)
-          ? current.filter((value) => value !== flagType)
-          : [...current, flagType]
-      );
-    });
-  }
-
   function resetCurrentFilters() {
     setSearch("");
     setOwnerUserId("");
@@ -289,15 +296,13 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "anomaly-history.csv";
+      link.download = "historique-anomalies.csv";
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (error) {
-      setExportError(
-        error instanceof Error ? error.message : "Impossible d'exporter le fichier CSV."
-      );
+      setExportError(userErrorMessage(error, "Impossible d'exporter le fichier CSV."));
     } finally {
       setIsExporting(false);
     }
@@ -307,6 +312,9 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
     search.trim().length > 0 || ownerUserId.length > 0 || selectedFlagTypes.length > 0;
   const currentRows = currentData?.currentAnomalies ?? [];
   const pagination = currentData?.pagination;
+  const owners = currentData?.ownerOptions ?? [];
+  // One owner for the whole list (or the one chosen above): a column that repeats it on every row tells nothing.
+  const showOwner = !ownerUserId && owners.length > 1;
 
   return (
     <div className="animate-fade-in">
@@ -318,11 +326,9 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
         title="Historique des anomalies"
         actions={
           <Button
-            variant="primary"
-            size="lg"
+            variant="outline"
             onClick={() => void handleExportCsv()}
             disabled={isExporting || (isCurrentLoading && !currentData)}
-            className="min-h-11 w-full sm:w-auto"
             leftIcon={<DownloadIcon aria-hidden="true" />}
           >
             {isExporting ? "Export en cours…" : "Exporter CSV"}
@@ -330,120 +336,81 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
         }
       />
 
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         {exportError ? <Alert variant="danger">{exportError}</Alert> : null}
 
         {currentData ? (
-          <StatGrid label="Synthèse des anomalies">
-            <StatCard label="Anomalies" value={currentData.summary.totalAnomalies} />
-            <StatCard label="Bloquantes" value={currentData.summary.blockingCount} tone="danger" />
-            <StatCard label="Avertissements" value={currentData.summary.warningCount} tone="warning" />
-            <StatCard
+          <KeyFigureGrid framed label="Synthèse des anomalies">
+            <KeyFigure label="Anomalies" value={COUNT_FORMAT.format(currentData.summary.totalAnomalies)} />
+            <KeyFigure label="Bloquantes" value={COUNT_FORMAT.format(currentData.summary.blockingCount)} tone={currentData.summary.blockingCount > 0 ? "danger" : "default"} />
+            <KeyFigure label="Avertissements" value={COUNT_FORMAT.format(currentData.summary.warningCount)} tone={currentData.summary.warningCount > 0 ? "warning" : "default"} />
+            <KeyFigure
               label="Devis concernés"
               value={`${currentData.summary.estimatesAffected} / ${currentData.summary.estimatesTotal}`}
             />
-          </StatGrid>
+          </KeyFigureGrid>
         ) : null}
 
-        <PageSection
-          id="current-anomaly-filters"
-          title="Filtrer les anomalies courantes"
-          actions={
-            hasCurrentFilters ? (
-              <Button variant="link" className="min-h-11" onClick={resetCurrentFilters}>
-                Réinitialiser
-              </Button>
-            ) : null
-          }
-        >
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor="anomaly-search">Recherche</FieldLabel>
-              <Input
-                id="anomaly-search"
-                type="search"
-                value={search}
-                onChange={(event) => updateCurrentFilters(() => setSearch(event.target.value))}
-                placeholder="Projet ou version…"
-                className="min-h-11"
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="anomaly-owner">Chiffreur</FieldLabel>
-              <NativeSelect
-                id="anomaly-owner"
-                value={ownerUserId}
-                onChange={(event) => updateCurrentFilters(() => setOwnerUserId(event.target.value))}
-                className="min-h-11"
-              >
-                <option value="">Tous les chiffreurs</option>
-                {(currentData?.ownerOptions ?? []).map((owner) => (
-                  <option key={owner.id} value={owner.id}>{owner.name}</option>
-                ))}
-              </NativeSelect>
-            </Field>
-          </div>
-          <fieldset className="mt-4">
-            <legend className="text-sm font-medium text-foreground">Types d&apos;anomalies</legend>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {FLAG_TYPE_OPTIONS.map((option) => {
-                const selected = selectedFlagTypes.includes(option.value);
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => handleFlagTypeToggle(option.value)}
-                    className={cn(
-                      "min-h-11 rounded-full border px-4 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                      selected
-                        ? "border-info-border bg-info-subtle text-info"
-                        : "border-border-strong bg-surface text-muted-foreground hover:bg-surface-subtle"
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-        </PageSection>
-
-        {currentError && !currentData ? (
-          <LoadError
-            message={(currentError as Error).message ?? "Impossible de charger les anomalies."}
-            onRetry={() => void mutateCurrent()}
-          />
-        ) : null}
-
-        <PageSection
-          id="current-anomalies-title"
-          title="Anomalies courantes"
+        <RegisterCard
           flush
+          title="Anomalies courantes"
           className={cn("transition-opacity", isCurrentValidating && currentData && "opacity-60")}
-          actions={
-            pagination ? (
-              <p className="text-xs text-muted-foreground" aria-live="polite">
-                {pagination.totalItems} résultat{pagination.totalItems > 1 ? "s" : ""}
-              </p>
-            ) : null
-          }
         >
+          <FilterRow
+            label="Filtres des anomalies"
+            count={!pagination ? undefined : pagination.totalItems > 0 ? plural(pagination.totalItems, "résultat")
+              // The empty list already says it on screen: announced only.
+              : <span className="sr-only">0 résultat</span>}
+            // An empty result has the same way out in its place.
+            onClear={hasCurrentFilters && currentRows.length > 0 ? resetCurrentFilters : undefined}
+          >
+            <FilterSearch
+              value={search}
+              onChange={(value) => updateCurrentFilters(() => setSearch(value))}
+              placeholder="Rechercher un projet ou une version…"
+            />
+            <NativeSelect
+              id="anomaly-owner"
+              size="sm"
+              aria-label="Chiffreur"
+              value={ownerUserId}
+              onChange={(event) => updateCurrentFilters(() => setOwnerUserId(event.target.value))}
+            >
+              <option value="">Tous les chiffreurs</option>
+              {owners.map((owner) => (
+                <option key={owner.id} value={owner.id}>{owner.name}</option>
+              ))}
+            </NativeSelect>
+            <FilterPill
+              config={FLAG_TYPE_FILTER}
+              value={selectedFlagTypes}
+              onChange={(value) => updateCurrentFilters(() => setSelectedFlagTypes(value as string[]))}
+              onClear={() => updateCurrentFilters(() => setSelectedFlagTypes([]))}
+            />
+          </FilterRow>
           <div aria-busy={isCurrentValidating}>
             {isCurrentLoading && !currentData ? (
               <LoadingState label="Chargement des anomalies…" className="min-h-40" />
+            ) : currentError && !currentData ? (
+              <div className="p-6">
+                <LoadError
+                  message={userErrorMessage(currentError, "Impossible de charger les anomalies.")}
+                  onRetry={() => void mutateCurrent()}
+                />
+              </div>
             ) : currentRows.length === 0 ? (
               <EmptyState
                 variant="plain"
-                icon={<ShieldCheckIcon />}
-                title="Aucune anomalie détectée"
-                description="Modifiez les filtres ou actualisez les données."
+                title={hasCurrentFilters ? "Aucun résultat" : "Aucune anomalie détectée"}
+                action={hasCurrentFilters
+                  ? <Button variant="outline" onClick={resetCurrentFilters}>Réinitialiser les filtres</Button>
+                  : undefined}
               />
             ) : (
               <>
-                <div className="space-y-4 p-4 md:hidden">
+                <div className="md:hidden">
                   {currentRows.map((row) => (
-                    <article key={`${row.versionId}-${row.flagKey}`} className="rounded-control border border-border p-4">
+                    <article key={`${row.versionId}-${row.flagKey}`} className="border-t border-border-subtle p-4 first:border-t-0">
                       <div className="flex items-start justify-between gap-4">
                         <div className="min-w-0">
                           <Link href={`/dashboard/estimates/${row.versionId}`} className="font-semibold text-primary hover:underline">
@@ -471,128 +438,76 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
                   ))}
                 </div>
 
-                <div
-                  role="region"
-                  aria-label="Liste des anomalies courantes"
-                  tabIndex={0}
-                  className="hidden overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:block"
-                >
-                  <table className="sheet-table w-full text-left text-sm">
-                    <thead className="border-b border-border bg-surface-subtle">
+                <RegisterTableScroll label="Liste des anomalies courantes" className="hidden md:block">
+                  <table className="register-table" data-register="synthese">
+                    <thead>
                       <tr>
-                        {[
-                          ["Devis", ""],
-                          ["Projet", ""],
-                          ["Chiffreur", ""],
-                          ["Anomalie", ""],
-                          ["Sévérité", ""],
-                          ["Lignes", "text-right"],
-                        ].map(([label, className]) => (
-                          <th key={label} scope="col" className={cn("px-cell-x py-cell-y font-medium text-muted-foreground", className)}>
-                            {label}
-                          </th>
-                        ))}
+                        <th scope="col">Devis</th>
+                        <th scope="col">Projet</th>
+                        {showOwner ? <th scope="col">Chiffreur</th> : null}
+                        <th scope="col">Anomalie</th>
+                        <th scope="col">Sévérité</th>
+                        <th scope="col" data-figure>Lignes</th>
                       </tr>
                     </thead>
                     <tbody>
                       {currentRows.map((row) => (
-                        <tr key={`${row.versionId}-${row.flagKey}`} className="border-b border-border last:border-b-0 hover:bg-surface-subtle">
-                          <td className="px-cell-x py-cell-y font-mono text-xs">
-                            <Link href={`/dashboard/estimates/${row.versionId}`} className="font-semibold text-primary hover:underline">
-                              {row.versionLabel}
+                        <tr key={`${row.versionId}-${row.flagKey}`}>
+                          <td>
+                            <Link href={`/dashboard/estimates/${row.versionId}`} className="flex max-w-40 items-center font-semibold text-primary hover:underline pointer-coarse:min-h-11">
+                              <OneLine className="typo-data">{row.versionLabel}</OneLine>
                             </Link>
                           </td>
-                          <td className="max-w-64 px-cell-x py-cell-y [overflow-wrap:anywhere] text-foreground">{row.projectName}</td>
-                          <td className="px-cell-x py-cell-y text-foreground-secondary">{row.ownerName}</td>
-                          <td className="px-cell-x py-cell-y text-foreground-secondary">{row.flagLabel}</td>
-                          <td className="px-cell-x py-cell-y"><SeverityBadge severity={row.severity} /></td>
-                          <td className="px-cell-x py-cell-y text-right tabular-nums text-foreground">{row.itemCount}</td>
+                          <td className="w-full max-w-0 min-w-32"><OneLine>{row.projectName}</OneLine></td>
+                          {showOwner ? <td className="max-w-28 text-foreground-secondary"><OneLine>{row.ownerName}</OneLine></td> : null}
+                          <td className="text-foreground-secondary">{row.flagLabel}</td>
+                          <td><SeverityBadge severity={row.severity} /></td>
+                          <td data-figure>{row.itemCount}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </RegisterTableScroll>
               </>
             )}
           </div>
 
           {pagination ? (
-            <div className="flex flex-col gap-4 border-t border-border-subtle p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2">
-                <label htmlFor={`${fieldId}-page-size`} className="text-sm text-muted-foreground">
-                  Par page
-                </label>
-                <NativeSelect
-                  id={`${fieldId}-page-size`}
-                  size="sm"
-                  wrapperClassName="w-24"
-                  className="min-h-11 sm:min-h-0"
-                  value={pageSize}
-                  onChange={(event) => {
-                    setPageSize(Number(event.target.value) as 25 | 50 | 100);
-                    setPage(1);
-                  }}
-                >
-                  {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
-                </NativeSelect>
-              </div>
-              <nav aria-label="Pagination des anomalies" className="flex items-center justify-between gap-4 sm:justify-end">
-                <Button
-                  variant="outline"
-                  size="md"
-                  className="min-h-11 sm:min-h-0"
-                  leftIcon={<ChevronLeftIcon aria-hidden="true" />}
-                  disabled={pagination.page <= 1}
-                  onClick={() => setPage((value) => Math.max(1, value - 1))}
-                >
-                  Précédent
-                </Button>
-                <span className="text-sm tabular-nums text-muted-foreground">
-                  {pagination.page} / {pagination.totalPages}
-                </span>
-                <Button
-                  variant="outline"
-                  size="md"
-                  className="min-h-11 sm:min-h-0"
-                  rightIcon={<ChevronRightIcon aria-hidden="true" />}
-                  disabled={pagination.page >= pagination.totalPages}
-                  onClick={() => setPage((value) => Math.min(pagination.totalPages, value + 1))}
-                >
-                  Suivant
-                </Button>
-              </nav>
-            </div>
+            <ListPagination
+              label="Pagination des anomalies"
+              itemsLabel="Anomalies"
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              total={pagination.totalItems}
+              pageSize={pageSize}
+              pageSizes={PAGE_SIZES}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
           ) : null}
-        </PageSection>
+        </RegisterCard>
 
-        <PageSection
-          id="trend-title"
+        <RegisterCard
           title="Tendance mensuelle"
           actions={
-            <div className="grid w-full grid-cols-2 gap-4 sm:w-auto">
-              <Field className="gap-1">
-                <FieldLabel htmlFor={`${fieldId}-date-from`} className="text-xs">Du</FieldLabel>
-                <Input
-                  id={`${fieldId}-date-from`}
-                  type="date"
-                  size="sm"
-                  value={dateFrom}
-                  onChange={(event) => setDateFrom(event.target.value)}
-                  className="min-h-11 sm:min-h-0"
-                />
-              </Field>
-              <Field className="gap-1">
-                <FieldLabel htmlFor={`${fieldId}-date-to`} className="text-xs">Au</FieldLabel>
-                <Input
-                  id={`${fieldId}-date-to`}
-                  type="date"
-                  size="sm"
-                  value={dateTo}
-                  onChange={(event) => setDateTo(event.target.value)}
-                  className="min-h-11 sm:min-h-0"
-                />
-              </Field>
-            </div>
+            <>
+              {([["from", "Du", dateFrom, setDateFrom], ["to", "Au", dateTo, setDateTo]] as const).map(([key, label, value, onChange]) => (
+                <Field key={key} orientation="horizontal" className="w-auto gap-2">
+                  <FieldLabel htmlFor={`${fieldId}-date-${key}`} className="text-xs">{label}</FieldLabel>
+                  <Input
+                    id={`${fieldId}-date-${key}`}
+                    type="date"
+                    size="sm"
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
+                    className="pointer-coarse:min-h-11"
+                  />
+                </Field>
+              ))}
+            </>
           }
         >
           <div aria-busy={isTrendValidating}>
@@ -603,7 +518,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
 
             {trendError && !trendData ? (
               <div className="mt-4">
-                <LoadError message={(trendError as Error).message ?? "Impossible de charger la tendance."} onRetry={() => void mutateTrend()} />
+                <LoadError message={userErrorMessage(trendError, "Impossible de charger la tendance.")} onRetry={() => void mutateTrend()} />
               </div>
             ) : isTrendLoading && !trendData ? (
               <LoadingState label="Chargement de la tendance…" className="h-48" />
@@ -613,34 +528,29 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
               </div>
             )}
           </div>
-        </PageSection>
+        </RegisterCard>
 
         {trendData?.avgResolution.length ? (
-          <PageSection id="resolution-title" title="Temps moyen de résolution" flush>
-            <div
-              className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-              role="region"
-              aria-label="Temps moyen de résolution par type d'anomalie"
-              tabIndex={0}
-            >
-              <table className="sheet-table w-full text-left text-sm">
-                <thead className="border-b border-border bg-surface-subtle">
+          <RegisterCard flush title="Temps moyen de résolution">
+            <RegisterTableScroll label="Temps moyen de résolution par type d’anomalie">
+              <table className="register-table" data-register="synthese">
+                <thead>
                   <tr>
-                    <th scope="col" className="px-cell-x py-cell-y font-medium text-muted-foreground">Type d&apos;anomalie</th>
-                    <th scope="col" className="px-cell-x py-cell-y text-right font-medium text-muted-foreground">Délai moyen (jours)</th>
+                    <th scope="col">Type d’anomalie</th>
+                    <th scope="col" data-figure>Jours</th>
                   </tr>
                 </thead>
                 <tbody>
                   {trendData.avgResolution.map((row) => (
-                    <tr key={row.flagKey} className="border-b border-border last:border-b-0">
-                      <td className="px-cell-x py-cell-y text-foreground">{row.flagLabel}</td>
-                      <td className="px-cell-x py-cell-y text-right tabular-nums text-foreground">{row.avgDays}</td>
+                    <tr key={row.flagKey}>
+                      <td>{row.flagLabel}</td>
+                      <td data-figure>{row.avgDays.toLocaleString("fr-FR")}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
-          </PageSection>
+            </RegisterTableScroll>
+          </RegisterCard>
         ) : null}
       </div>
     </div>

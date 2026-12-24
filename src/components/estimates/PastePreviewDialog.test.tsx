@@ -86,8 +86,8 @@ describe("PastePreviewDialog over a virtualized table", () => {
     expect(screen.queryByLabelText("Inclure la ligne 1502")).toBeNull();
     expect(screen.getAllByTestId("paste-preview-row-include-checkbox").length).toBeLessThanOrEqual(10);
     expect(confirmButton()).toBeDisabled();
-    expect(screen.getByText("1 ligne(s) invalide(s) sont encore incluses.")).toBeTruthy();
-    expect(screen.getByText("1 type(s) d'erreur détecté(s) dans cet aperçu.")).toBeTruthy();
+    expect(screen.getByText("1 ligne invalide encore incluse.")).toBeTruthy();
+    expect(screen.getByText("1 type d’erreur détecté dans cet aperçu.")).toBeTruthy();
 
     view.rerender(dialog({ rows: makeRows(2161, (index) => index === 1500
       ? { include: false, invalidReasons: ["Quantité : Nombre invalide"] } : {}) }));
@@ -97,7 +97,7 @@ describe("PastePreviewDialog over a virtualized table", () => {
 
   it("counts every row in the description", () => {
     render(dialog({ rows: makeRows(2161, (index) => index === 1500 ? { include: false } : {}) }));
-    expect(screen.getAllByText("2160/2161 ligne(s) incluse(s)")).toHaveLength(1);
+    expect(screen.getAllByText("2160/2161 lignes incluses")).toHaveLength(1);
   });
 
   it("does not claim the error summary covers only the displayed rows", () => {

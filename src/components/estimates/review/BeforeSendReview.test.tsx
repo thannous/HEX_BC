@@ -228,7 +228,7 @@ it("ne présente pas la DPGF choisie comme contrôlée si elle est illisible et 
   render(<BeforeSendReview {...props} />);
   fireEvent.click(await screen.findByText("À revoir"));
   fireEvent.change(screen.getByLabelText("DPGF contractuelle de référence"), { target: { value: "b" } });
-  expect(screen.getByText(/Copiez vos décisions/)).toBeVisible();
+  expect(screen.getByText(/Copiez d’abord vos décisions/)).toBeVisible();
   expect(request).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByText("Comparer cette DPGF"));
   expect(await screen.findByText("DPGF non contrôlée · Lot B · Colonnes non validées")).toBeVisible();

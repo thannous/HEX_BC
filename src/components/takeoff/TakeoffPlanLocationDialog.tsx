@@ -15,7 +15,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   PLAN_LOCATION_FIELDS,
   normalizePlanLocationValue,
@@ -147,7 +149,7 @@ function LocationForm({ data, onSaved, onConflict }: {
       };
       choices = { building: choiceOf("building"), level: choiceOf("level") };
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Localisation invalide.");
+      setError(userErrorMessage(cause, "Localisation invalide."));
       return;
     }
     // Only the fields set to the earlier correction's values carry it, at the generation shown.
@@ -163,7 +165,7 @@ function LocationForm({ data, onSaved, onConflict }: {
       const conflict = planLocationConflict(cause);
       const rejected = `Votre saisie (bâtiment ${describeDraft(drafts.building)}, niveau ${describeDraft(drafts.level)}) n’a pas été enregistrée.`;
       if (conflict) await onConflict(conflict, rejected);
-      else setError(cause instanceof Error ? cause.message : "Impossible d’enregistrer la localisation de ce plan.");
+      else setError(userErrorMessage(cause, "Impossible d’enregistrer la localisation de ce plan."));
     } finally {
       setSaving(false);
     }
@@ -209,12 +211,13 @@ function LocationForm({ data, onSaved, onConflict }: {
           </fieldset>
         );
       })}
-      <FieldDescription>
-        Enregistrer fixe, pour cette version du plan, le choix de chaque champ : la lecture du plan (toujours à vérifier), la valeur
-        saisie, ou « À préciser » (ni la lecture ni une valeur ne s’appliquent). Un champ que vous ne modifiez pas reste sur la lecture
-        du plan ; pour confirmer la valeur lue, choisissez « Valeur saisie ». Le choix s’affiche dans les plans, la revue et toute
-        relance sur le même fichier.
-      </FieldDescription>
+      <div className="flex items-center gap-1">
+        <FieldDescription>Valable pour cette version du plan.</FieldDescription>
+        <InfoPopover size="sm" label="Ce que change ce choix" title="Ce que change ce choix">
+          « Lecture du plan » garde la valeur lue, toujours à vérifier. « Valeur saisie » la confirme ou la remplace.
+          « À préciser » n’applique ni l’une ni l’autre. Le choix suit ce fichier dans les plans, la revue et les relances.
+        </InfoPopover>
+      </div>
       {changed.length ? (
         <Alert variant="warning" data-testid="plan-location-proposal-changed">
           <AlertDescription>
@@ -285,7 +288,7 @@ export function TakeoffPlanLocationDialog({ setId, fileId, documentName, open, o
         </DialogHeader>
         <DialogBody>
           {isLoading && !data ? <p className="text-sm text-muted-foreground" role="status">Lecture du cartouche du plan…</p> : null}
-          {error && !data ? <Alert variant="danger"><AlertDescription>{error instanceof Error ? error.message : "Impossible de lire la localisation de ce plan."}</AlertDescription></Alert> : null}
+          {error && !data ? <Alert variant="danger"><AlertDescription>{userErrorMessage(error, "Impossible de lire la localisation de ce plan.")}</AlertDescription></Alert> : null}
           {data ? (
             <>
               {read?.replaced && !notice ? (

@@ -44,7 +44,7 @@ import { insertProjectMarginRule } from "./engine-v3-persistence-support";
 //  V3E12 — suggestions en lot appliquées et annulées par l'écrivain v3 ;
 //  V3E13 — collage de lignes écrit par l'écrivain v3 (unité du référentiel, jamais description ni heures totales), et
 //          son annulation (sous-lot 2.8, qui lève le refus nommé de la revue du 2.6) ;
-//  V3E14 — un enregistrement des réglages v3 (« Oui » à la propagation de la TVA) ferme l'annulation d'une majoration
+//  V3E14 — un enregistrement des réglages v3 (« Appliquer à toutes les lignes » à la propagation de la TVA) ferme l'annulation d'une majoration
 //          en lot et celle des suggestions, qui réécriraient l'ancien taux (fusion de la PR #41 avec 2.6,
 //          docs/testing/version-totals-after-bulk-actions.md).
 // Sous-lot 2.6b (docs/testing/estimate-engine-v3-2.6b.md), écrits rouges avant leurs corrections :
@@ -507,7 +507,7 @@ armyTest("V3E07 a labour rate changed in the v3 editor recomputes and stores the
     const dialog = await openSettings(ui, draft.versionId);
 
     // F26-23 : le rôle enregistré, l'éditeur fait recalculer et stocker les lignes et les totaux (D12) ; sinon la fiche,
-    // l'impression, la liste des affaires et les approbations gardent l'ancien HT sous un état « Sauvegardé ».
+    // l'impression, la liste des affaires et les approbations gardent l'ancien HT sous un état « Enregistré ».
     await fillCell(ui, "Taux horaire du rôle Tuyauteur (EUR)", "50");
     const roleRate = async () => {
       const details = await apiRequest<Envelope<{ labor_roles: Array<{ id: string; hourly_rate_cents: number }> }>>(
@@ -534,15 +534,15 @@ armyTest("V3E07 a labour rate changed in the v3 editor recomputes and stores the
     // The detail page reads the saved amounts in USD. Same-currency deltas run directly against EstimateTimeline in Vitest.
     const readTimeline = () => browser.evaluate(() => {
       const clean = (text: string | null | undefined) => (text ?? "").replace(/[\s  ]+/g, " ").trim();
-      const entries = Array.from(document.querySelectorAll("section[aria-labelledby=\"estimate-timeline-title\"] li > a"));
+      const entries = Array.from(document.querySelectorAll("[data-testid=\"estimate-timeline\"] li > a"));
       return entries.map((entry) => {
-        const label = (text: string) => Array.from(entry.querySelectorAll("p")).find(node => clean(node.textContent) === text);
-        const ht = label("Total HT")?.nextElementSibling;
+        const amount = (name: string) => entry.querySelector(`[data-amount="${name}"]`);
+        const ht = amount("ht"), delta = amount("delta");
         return {
           current: entry.getAttribute("aria-current") === "page",
-          ht: ht?.firstElementChild ? clean(ht.firstElementChild.textContent) : null,
-          delta: ht?.children[1] ? clean(ht.children[1].textContent) : null,
-          hasTtcLabel: Boolean(label("Total TTC")),
+          ht: ht ? clean(ht.textContent) : null,
+          delta: delta ? clean(delta.textContent) : null,
+          hasTtcLabel: clean(entry.textContent).includes("Total TTC"),
         };
       });
     });
@@ -552,25 +552,21 @@ armyTest("V3E07 a labour rate changed in the v3 editor recomputes and stores the
     await app.open(`/dashboard/estimates/${draft.versionId}`);
     const readCurrencies = () => browser.evaluate(() => {
       const clean = (text: string | null | undefined) => (text ?? "").replace(/[\s  ]+/g, " ").trim();
-      const headline = (label: string) => {
-        const term = Array.from(document.querySelectorAll("dt")).find(node => clean(node.textContent) === label);
-        return term?.nextElementSibling ? clean(term.nextElementSibling.textContent) : null;
-      };
       const summary = (label: string) => {
         const rows = Array.from(document.querySelectorAll("[data-testid=\"estimate-v3-draft-totals\"] > div"));
         const row = rows.find(node => clean(node.firstElementChild?.textContent) === label);
         return row?.lastElementChild ? clean(row.lastElementChild.textContent) : null;
       };
-      return { headlineHt: headline("Total HT"), headlineTtc: headline("Total TTC"), summaryHt: summary("HT net"), summaryTtc: summary("TTC à payer") };
+      return { summaryHt: summary("HT net"), summaryTtc: summary("TTC à payer") };
     });
-    const expectedCurrencies = { headlineHt: "$565.20", headlineTtc: "$678.24", summaryHt: "$565.20", summaryTtc: "$678.24" };
+    const expectedCurrencies = { summaryHt: "$565.20", summaryTtc: "$678.24" };
     await becomes(async () => JSON.stringify(await readCurrencies()) === JSON.stringify(expectedCurrencies), 30_000);
     const currencies = await readCurrencies();
     await recordEvidence(army, "v3e07-currency", { versionId: draft.versionId, expected: expectedCurrencies, actual: currencies, nativeDialogs: dialogs });
-    expect(currencies, "the v3 headline totals are formatted in the version currency, as the summary").toEqual(expectedCurrencies);
+    expect(currencies, "the v3 totals are formatted in the version currency").toEqual(expectedCurrencies);
 
     // L’historique compare les HT seuls. Chaque version conserve sa devise et aucun écart
-    // ne mélange les devises. Le TTC reste vérifié en base, dans l’en-tête et le résumé ci-dessus.
+    // ne mélange les devises. Le TTC reste vérifié en base, dans le résumé ci-dessus.
     const expectedTimelineUsd = [{ current: true, ht: "$565.20", delta: null, hasTtcLabel: false }, anchorEntry];
     await becomes(async () => JSON.stringify(await readTimeline()) === JSON.stringify(expectedTimelineUsd), 30_000);
     const timelineUsd = await readTimeline();
@@ -628,7 +624,7 @@ armyTest("V3E08 the cost, margin and markup columns of a v3 line read the engine
     await waitForAutoSave(ui, draft.versionId, (snapshot) =>
       Number(snapshot.items.find(item => item.id === lineQ.id)?.h_mo_per_unit) === 2 && sameTotals(snapshot, [22054, 4411, 26465]), army);
     await expect.poll(async () => normalized(await screen.getByTestId("estimate-page-toolbar-autosave-status").textContent()), { timeout: 30_000 })
-      .toMatch(/^(Sauvegardé|À jour)$/);
+      .toMatch(/^(Enregistré|À jour)$/);
     const afterSave = await missingLaborTime();
     await browser.reload();
     await expect(grid(ui)).toBeVisible({ timeout: 60_000 });
@@ -759,18 +755,18 @@ armyTest("V3E10 the VAT propagation question opens from every save path of the v
       return { version: Number(state.version.tax_rate_bp), line: Number(state.items.find(item => item.id === line.id)?.tax_rate_bp), totals: totalsOf(state) };
     };
 
-    // F26-27 : Ctrl+S depuis le tiroir ouvre la question (une ligne porte un autre taux), « Non » ne change que la version.
+    // F26-27 : Ctrl+S depuis le tiroir ouvre la question (une ligne porte un autre taux), « Nouvelles lignes seulement » ne change que la version.
     await openSettings(ui, draft.versionId);
     await fillCell(ui, "TVA par défaut des nouvelles lignes", "10");
     await browser.keyboard.press("ControlOrMeta+s");
     const shortcutOpened = await becomes(() => propagation().isVisible());
     await recordEvidence(army, "v3e10-shortcut", { versionId: draft.versionId, opened: shortcutOpened, text: await pageText(ui) });
     expect(shortcutOpened, "Ctrl+S opens the VAT propagation question").toBe(true);
-    await propagation().getByRole("button", "Non", { exact: true }).tap();
+    await propagation().getByRole("button", "Nouvelles lignes seulement", { exact: true }).tap();
     await expect(propagation()).toBeHidden({ timeout: 30_000 });
     await expect.poll(persistedRates, { timeout: 30_000 }).toEqual({ version: 1000, line: 2000, totals: [13260, 2652, 15912] });
 
-    // Fermer le tiroir puis « Enregistrer » ouvre la même question ; « Oui » applique le taux à la ligne dans la même sauvegarde.
+    // Fermer le tiroir puis « Enregistrer » ouvre la même question ; « Appliquer à toutes les lignes » applique le taux à la ligne dans la même sauvegarde.
     await openSettings(ui, draft.versionId);
     await fillCell(ui, "TVA par défaut des nouvelles lignes", "5,5");
     await settingsDialog(ui).getByRole("button", "Fermer", { exact: true }).tap();
@@ -780,7 +776,7 @@ armyTest("V3E10 the VAT propagation question opens from every save path of the v
     const closeOpened = await becomes(() => propagation().isVisible());
     await recordEvidence(army, "v3e10-close", { versionId: draft.versionId, opened: closeOpened, text: await pageText(ui) });
     expect(closeOpened, "saving on close opens the VAT propagation question").toBe(true);
-    await propagation().getByRole("button", "Oui", { exact: true }).tap();
+    await propagation().getByRole("button", "Appliquer à toutes les lignes", { exact: true }).tap();
     await expect.poll(persistedRates, { timeout: 30_000 }).toEqual({ version: 550, line: 550, totals: [13260, 729, 13989] });
     await expect(settingsDialog(ui)).toBeHidden({ timeout: 30_000 });
     await expect(closeConfirm).toBeHidden({ timeout: 30_000 });
@@ -817,7 +813,7 @@ armyTest("V3E11 a 0 % discount saves without a pending state, a stored rounding 
     await clickSaveSettings(ui);
     await expect.poll(settingsOf, { timeout: 30_000 }).toEqual({ discountBp: 0, discountAmountCents: null, rounding: ["none", 1], totals: initial });
     await closeSavedSettings(ui);
-    const settled = await becomes(async () => /^(Sauvegardé|À jour)$/.test(normalized(await status().textContent())));
+    const settled = await becomes(async () => /^(Enregistré|À jour)$/.test(normalized(await status().textContent())));
     await recordEvidence(army, "v3e11-zero-discount", { versionId: draft.versionId, settled, status: normalized(await status().textContent()) });
     expect.soft(settled, "a saved 0 % discount leaves nothing pending").toBe(true);
 
@@ -855,7 +851,7 @@ armyTest("V3E11 a 0 % discount saves without a pending state, a stored rounding 
       return (await button.count()) === 1 ? { present: true, enabled: await button.isEnabled() } : { present: false, enabled: false };
     };
     const detail = {
-      pdf: await actionView("Préparer le PDF pour l'envoi"), template: await actionView("Sauvegarder comme modèle"),
+      pdf: await actionView("Générer le PDF"), template: await actionView("Sauvegarder comme modèle"),
       duplicate: await actionView("Dupliquer"),
       reason: apostrophes(normalized(await actions.textContent())).includes(apostrophes(DETAIL_TEMPLATE_REASON)),
       pdfNamedClosed: apostrophes(normalized(await actions.textContent())).includes(apostrophes(DETAIL_ACTIONS_REASON_2_6)),
@@ -909,8 +905,8 @@ armyTest("V3E15 the v3 editor offers the Excel, DPGF, CSV and BDC exports; Excel
     await waitForDraftLease(ui);
 
     // P-20 (doc 2.7 §9.1) ne ferme que l'export CSV de l'éditeur (editor-export.ts) et le BDC ; Excel et DPGF appellent
-    // GET …/export, que 2.7 ouvre pour une v3 (v3-export.ts). À 1 280 px, Excel et CSV sont dans le menu compact
-    // « Exporter » ; leurs entrées de « Plus d'actions » (menu mobile, masqué à cette largeur) sont lues dans le DOM.
+    // GET …/export, que 2.7 ouvre pour une v3 (v3-export.ts). À 1 280 px, les exports sont dans le menu « Exporter » ;
+    // leurs entrées de « Plus d'actions » (menu mobile, masqué à cette largeur) sont lues dans le DOM.
     const compact = screen.getByRole("button", "Exporter", { exact: true });
     await expect(compact).toBeVisible({ timeout: 30_000 });
     const compactEnabled = await compact.isEnabled();
@@ -957,7 +953,7 @@ armyTest("V3E15 the v3 editor offers the Excel, DPGF, CSV and BDC exports; Excel
     await compact.tap();
     const standard = await exported(new RegExp(`/api/estimates/${draft.versionId}/export\\?format=xlsx$`),
       () => screen.getByRole("button", "Excel (.xlsx)", { exact: true }).tap());
-    await more.tap();
+    await compact.tap();
     const dpgf = await exported(new RegExp(`/api/estimates/${draft.versionId}/export\\?format=xlsx&mode=dpgf$`),
       () => screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap());
     const header = (rows: WorkbookRow[], sheet: string) => rows.find(row => row.sheet === sheet && row.row === 1)?.cells ?? null;
@@ -1109,7 +1105,7 @@ armyTest("V3E14 a v3 settings save that applies its VAT rate to every line close
     const [lineA, lineB, lineC] = await seedLines(ui, army, draft, "v3e14", [
       withLabor(title("A"), 2, 10000, 1, draft.tuyauteurId), supply(title("robinetterie"), 1, 5000), supply(title("C"), 1, 1000)]);
     expect([lineA.line_total_ht_cents, lineB.line_total_ht_cents, lineC.line_total_ht_cents]).toEqual([36120, 6630, 1326]);
-    // Majoration 150 % on A: 406,60 € (V3E06). Then K FO 1,3 on B: 85,35 € (V3E12). Then « Oui » at 10 %: 50,51 € of VAT.
+    // Majoration 150 % on A: 406,60 € (V3E06). Then K FO 1,3 on B: 85,35 € (V3E12). Then « Appliquer à toutes les lignes » at 10 %: 50,51 € of VAT.
     const majorated: Totals = [48876, 9775, 58651];
     const acted: Totals = [50696, 10139, 60835];
     const atTenPercent: Totals = [50696, 5070, 55766];
@@ -1154,14 +1150,14 @@ armyTest("V3E14 a v3 settings save that applies its VAT rate to every line close
     await expect(undoSuggestions).toBeVisible({ timeout: 30_000 });
 
     // The settings of the mounted editor, opened from the summary bar: a navigation would remount the editor and drop
-    // the undo state that the step judges. « Oui » rewrites every line at 10 % in the same save (D8).
+    // the undo state that the step judges. « Appliquer à toutes les lignes » rewrites every line at 10 % in the same save (D8).
     await screen.getByRole("button", "Ouvrir les paramètres", { exact: true }).tap();
     await expect(settingsDialog(ui)).toBeVisible({ timeout: 30_000 });
     await fillCell(ui, "TVA par défaut des nouvelles lignes", "10");
     await clickSaveSettings(ui);
     const propagation = screen.getByRole("alertdialog", /^Appliquer ce taux à toutes les lignes\s?\?$/);
     await expect(propagation).toBeVisible({ timeout: 30_000 });
-    await propagation.getByRole("button", "Oui", { exact: true }).tap();
+    await propagation.getByRole("button", "Appliquer à toutes les lignes", { exact: true }).tap();
     const rates = (state: ArmyEstimate) => ({
       version: Number(state.version.tax_rate_bp), lines: [lineA, lineB, lineC].map(line => Number(itemOf(state, line.id)?.tax_rate_bp)),
     });
@@ -1171,7 +1167,7 @@ armyTest("V3E14 a v3 settings save that applies its VAT rate to every line close
     await expect(settingsDialog(ui).getByRole("button", "Enregistrer le paramétrage", { exact: true })).toBeEnabled({ timeout: 30_000 });
     await screen.getByTestId("estimate-editor-drawer-close-button").tap();
     await expect(settingsDialog(ui)).toBeHidden({ timeout: 30_000 });
-    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/, { timeout: 30_000 });
+    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Enregistré|À jour)$/, { timeout: 30_000 });
 
     // Both undos hold A and B as they were at 20 %. Still offered here, each one is run, so that the step fails on the
     // VAT rate it writes back: the evidence of the stale undo.
@@ -1639,7 +1635,7 @@ armyTest("V3E17 at phone width the mobile line editor of a v3 writes unit_code f
     }
     await editor.getByRole("button", "Terminer", { exact: true }).tap();
     await expect(editor).toBeHidden({ timeout: 30_000 });
-    // Sur téléphone, « Sauvegarder maintenant » du menu « Plus d'actions » (l'enregistrement automatique attend 60 s).
+    // Sur téléphone, « Enregistrer maintenant » du menu « Plus d'actions » (l'enregistrement automatique attend 60 s).
     await screen.getByTestId("estimate-page-toolbar-more-actions-button", { visible: true }).tap();
     await screen.getByTestId("estimate-page-toolbar-save-now-button", { visible: true }).tap();
     const saved = await waitState(ui, draft.versionId, (state) => {
@@ -1714,7 +1710,7 @@ armyTest("V3E18 restoring a conflicting local draft on a v3 writes its v3 inputs
     await restore.tap();
     // Les lignes restaurées restent en attente : Ctrl+S les enregistre (l'enregistrement automatique attend 60 s).
     await expect(restore).toBeHidden({ timeout: 30_000 });
-    // Revue 2.6b (A14) : aucun réglage historique n'est repris ; sinon l'état passerait à « Non sauvegardé » et Ctrl+S
+    // Revue 2.6b (A14) : aucun réglage historique n'est repris ; sinon l'état passerait à « Non enregistré » et Ctrl+S
     // enregistrerait ce paramétrage (marge × 1,25) au lieu des lignes.
     const textOf = (testId: string) => browser.evaluate((id) =>
       document.querySelector(`[data-testid="${id}"]`)?.textContent?.replace(/\s+/g, " ").trim() ?? null, testId);
@@ -2404,7 +2400,7 @@ armyTest("V3E22 a queued line save cannot clear an undo recovery when its acknow
       await expect(redo).toBeEnabled();
       await expect(quantity).toBeEnabled();
       await expect(quantity).toHaveValue("2");
-      await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
+      await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Enregistré)$/);
       const expectedSiblingIds = before.items.filter(item => item.parent_id === lineB.parent_id)
         .sort((left, right) => left.position - right.position).map(item => item.id === lineB.id ? restoredId : item.id);
       expect(reorderRequests).toEqual([

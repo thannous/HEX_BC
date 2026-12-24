@@ -371,7 +371,7 @@ armyTest(
       title: line.title, values: [line.quantity, "Chiffrée", 20, line.price / 100, line.ht / 100],
     })));
     expect(standardFooter).toEqual({ "Version ID": ids.versionId, "Projet": army.projectName, "Total HT net": 200.04, [taxLabel]: 40.01, "Total TTC": 240.05 });
-    await screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+    await screen.getByRole("button", "Exporter", { exact: true }).tap();
     const dpgf = await downloadedWorkbook(await browser.waitForDownload(
       () => screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 }
     ));
@@ -387,7 +387,7 @@ armyTest(
     await recordEvidence(army, "dpgf-xlsx", { artifact: dpgf.artifact, rows: dpgfRows, versionMetadata });
     expect(dpgfRows).toEqual(expected.map((line) => ({ type: "line", title: line.title, values: [line.quantity, line.price / 100, 1, 0, 1] })));
     expect(versionMetadata).toBe(`v${snapshot.version.version_number} - ${snapshot.version.title}`);
-    await screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+    await screen.getByRole("button", "Exporter", { exact: true }).tap();
     const bdc = await downloadedWorkbook(await browser.waitForDownload(
       () => screen.getByTestId("estimate-page-toolbar-export-bdc-button").tap(), { timeout: 60_000 }
     ));
@@ -498,7 +498,7 @@ armyTest(
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     expect(await screen.getByLabel(`Unité pour ${designation}`, { exact: true }).inputValue()).toBe(`${expectedUnit} — ${unit.label.toLocaleLowerCase("fr-FR")}`);
 
-    await screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+    await screen.getByRole("button", "Exporter", { exact: true }).tap();
     const dpgf = await downloadedWorkbook(await browser.waitForDownload(
       () => screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 }
     ));

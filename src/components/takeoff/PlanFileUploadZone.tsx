@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { formatPercent } from "@/lib/format/fr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   deletePlanFile,
   isTakeoffApiError,
@@ -151,9 +155,7 @@ export function PlanFileUploadZone({
 
           const baseMessage = isTakeoffApiError(err)
             ? err.message
-            : err instanceof Error
-              ? err.message
-              : "Échec de l’envoi.";
+            : userErrorMessage(err, "Échec de l’envoi.");
           const msg = cleanupFailed
             ? `${baseMessage} Le fichier incomplet n’a pas pu être nettoyé : actualisez le jeu puis supprimez-le avant de réessayer.`
             : baseMessage;
@@ -331,7 +333,7 @@ export function PlanFileUploadZone({
             : "Glissez des PDF ici ou cliquez pour parcourir"}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          PDF uniquement — {PLAN_PDF_MAX_SIZE_LABEL} max par fichier
+          {PLAN_PDF_MAX_SIZE_LABEL} max par fichier
         </p>
         <span className="sr-only">Zone de dépôt PDF</span>
       </div>
@@ -361,7 +363,7 @@ export function PlanFileUploadZone({
                     aria-valuenow={entry.progress}
                     aria-valuemin={0}
                     aria-valuemax={100}
-                    aria-label={`Upload ${entry.file.name} ${entry.progress}%`}
+                    aria-label={`Envoi de ${entry.file.name}, ${formatPercent(entry.progress, 0)}`}
                   >
                     <div
                       className="h-full rounded-full bg-primary transition-[width] duration-200"
@@ -369,7 +371,7 @@ export function PlanFileUploadZone({
                     />
                   </div>
                   <span className="text-xs text-muted-foreground">
-                    {entry.progress}%
+                    {formatPercent(entry.progress, 0)}
                   </span>
                 </div>
               )}
@@ -407,11 +409,11 @@ export function PlanFileUploadZone({
       )}
 
       {dossierWarning && (
-        <div role="alert" className="mt-4 text-sm text-warning">
-          {dossierWarning}{" "}
-          <button
+        <Alert role="alert" variant="warning" className="mt-4" action={
+          <Button
             type="button"
-            className="font-semibold underline"
+            variant="outline"
+            size="sm"
             disabled={hasActiveUploads}
             onClick={() => {
               setIsReconciling(true);
@@ -421,9 +423,11 @@ export function PlanFileUploadZone({
                 .finally(() => setIsReconciling(false));
             }}
           >
-            Réessayer l&apos;actualisation
-          </button>
-        </div>
+            Réessayer
+          </Button>
+        }>
+          {dossierWarning}
+        </Alert>
       )}
 
       <div aria-live="polite" aria-atomic="true" className="sr-only">

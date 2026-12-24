@@ -158,7 +158,7 @@ function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClos
         <DialogHeader>
           <DialogTitle>Source du prix</DialogTitle>
           <DialogDescription>
-            {lineLabel}. Le prix de l’ouvrage se recalcule avec ses lignes ; un prix imposé reste imposé.
+            {lineLabel}. Le prix de l’ouvrage suit ses lignes ; un prix imposé reste imposé.
           </DialogDescription>
         </DialogHeader>
         <form className="flex min-h-0 flex-col gap-4" aria-label={`Source du prix de ${lineLabel}`} noValidate
@@ -170,9 +170,8 @@ function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClos
               <>
                 {current && currentExpiredSince ? (
                   <p className="text-warning" data-testid="kit-line-current-tariff-expired">
-                    Le tarif retenu ({current.supplier_name ?? "fournisseur"}) est expiré depuis le{" "}
-                    {formatKitTariffDay(currentExpiredSince)}. La ligne garde son prix tant que vous ne choisissez pas
-                    une autre source.
+                    Tarif {current.supplier_name ?? "fournisseur"} expiré le {formatKitTariffDay(currentExpiredSince)}. La ligne
+                    garde son prix jusqu’à un autre choix.
                   </p>
                 ) : null}
                 <fieldset className="flex flex-col gap-2">
@@ -199,7 +198,7 @@ function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClos
                     </label>
                   ))}
                   {sources.tariffs.length === 0 ? (
-                    <p className="text-muted-foreground">Aucun tarif fournisseur valable aujourd’hui pour cet article.</p>
+                    <p className="text-muted-foreground">Aucun tarif fournisseur valable aujourd’hui.</p>
                   ) : null}
                 </fieldset>
               </>

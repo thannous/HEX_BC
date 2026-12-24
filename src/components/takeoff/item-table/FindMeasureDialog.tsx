@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import { fetchFrozenItemSelection, previewItemRemeasure, sendItemRemeasure } from "@/lib/takeoff/item-table-client";
 import { ITEM_REVIEW_COMMAND_VERSION } from "@/lib/takeoff/item-table-contracts";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
@@ -46,12 +47,12 @@ export function FindMeasureDialog({ projectId, selection, onClose, onSent }: {
       }
     } catch (cause) {
       setPaymentStale(isTakeoffApiError(cause) && cause.code === TAKEOFF_PAYMENT_SETTINGS_CHANGED);
-      setFailure(cause instanceof Error ? cause.message : "Impossible de demander la mesure.");
+      setFailure(userErrorMessage(cause, "Impossible de demander la mesure."));
     }
     finally { setSending(false); }
   }
   return <RemeasureDialog scopeLabel={selection.name} busy={sending} preview={data?.preview ?? null}
-    loadError={failure || error?.message || null} onClose={onClose} onConfirm={() => void confirm()}
+    loadError={failure || (error ? userErrorMessage(error, "Impossible de préparer la mesure.") : null)} onClose={onClose} onConfirm={() => void confirm()}
     payment={payment} paymentStale={paymentStale || (isTakeoffApiError(error) && error.code === TAKEOFF_PAYMENT_SETTINGS_CHANGED)}
     onReloadPayment={() => { setFailure(""); setPaymentStale(false); void mutate(undefined, { revalidate: false }); payment.reload({ live: true }); }} />;
 }

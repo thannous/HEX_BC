@@ -1,7 +1,7 @@
 "use client";
 
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
-import { PlanDocumentTools } from "./PlanDocumentTools";
+import { PlanDocumentTools, PlanDocumentToolsDialog } from "./PlanDocumentTools";
 import { scaleSummary, type SheetZone } from "@/lib/takeoff/sheet-zones";
 import { DrawingComparison } from "./DrawingComparison";
 import { detectDrawingKind, drawingKindSchema, drawingLabels, drawingMethod, type DrawingKind } from "@/lib/takeoff/drawing-view";
@@ -9,21 +9,20 @@ import { planIndexLabel } from "@/lib/takeoff/plan-index-label";
 import { canBeCommercialQuote } from "@/lib/affaires/intake-commercial-quote";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
 
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   FileText,
+  FolderOpen,
   HardDrive,
   LoaderCircle,
   Monitor,
-  MoreHorizontal,
   Play,
   Plus,
+  Ruler,
   Search,
   RotateCw,
   Trash2,
@@ -56,11 +55,17 @@ import {
   type DossierDocument,
 } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
+import { ListPagination } from "@/components/catalogue/ListPagination";
+import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
+import { RowActionsMenu } from "@/components/data-table/RowActionsMenu";
+import { EmptyState } from "@/components/layout/empty-state";
+import { Alert } from "@/components/ui/alert";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ChoiceChips } from "@/components/ui/chips";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -78,6 +83,7 @@ import { useDossierPoll } from "./useAffaireDossier";
 import { formatFileSize } from "@/lib/file-validation";
 import { plural } from "@/lib/text/plural";
 import { GoogleDriveImport, openGoogleDriveImport } from "./GoogleDriveImport";
+import { DossierDeposits, holdsWholeDossier } from "./useAffairePieceSources";
 import { PlanDossierSyncNotice } from "@/components/takeoff/PlanDossierSyncNotice";
 import {
   COCKPIT_OPEN_SURFACE_EVENT,
@@ -90,6 +96,7 @@ import { IntakeAnalysisRetryDialog } from "./IntakeAiControls";
 import { IntakeAnalysisLaunch } from "./IntakeAnalysisLaunch";
 import { NativeSelect } from "@/components/ui/native-select";
 import { DossierSplit } from "./DossierSplit";
+import { AffairePageHead } from "./affaire-page-meta";
 import "./AffaireDocumentDesk.css";
 import "./DossierSplit.css";
 
@@ -129,6 +136,13 @@ const stateLabels = {
   processing: "En cours",
   unavailable: "Indisponible",
 };
+const stateTones: Record<keyof typeof stateLabels, BadgeProps["variant"]> = {
+  awaiting_launch: "neutral",
+  review: "warning",
+  valid: "success",
+  processing: "info",
+  unavailable: "neutral",
+};
 const PAGE_SIZE = 30;
 
 function coverCandidate(document: DossierDocument) {
@@ -140,7 +154,7 @@ function coverKey(document: DossierDocument) {
   return `${document.documentId}:${document.classificationUpdatedAt ?? ""}`;
 }
 function DeskColumns({ children }: { children: React.ReactNode }) {
-  return <div className="document-desk-columns">{children}</div>;
+  return <div className="document-desk-frame"><div className="document-desk-columns">{children}</div></div>;
 }
 
 type DeskProps = {
@@ -198,11 +212,13 @@ function useDeskOperations({ projectId, onReload }: DeskProps) {
 // its feedback and the follow-up read on the dossier until they finish.
 export function AffaireDocumentDesk({ documentScope, ...props }: DeskProps & { documentScope?: string }) {
   const operations = useDeskOperations(props);
-  return <DeskContents key={documentScope} {...props} operations={operations} />;
+  // The drawer names what it opened (its scope) and keeps its own title; the page does neither.
+  return <DeskContents key={documentScope} {...props} page={!props.embedded && documentScope === undefined} operations={operations} />;
 }
 
 function DeskContents({
   embedded = false,
+  page: standalone,
   plansHref,
   operations,
   projectId,
@@ -216,7 +232,7 @@ function DeskContents({
   initialAddFiles = false,
   uploadFeedback: sharedUploadFeedback,
   uploadRequestId = 0,
-}: DeskProps & { operations: ReturnType<typeof useDeskOperations> }) {
+}: DeskProps & { page: boolean; operations: ReturnType<typeof useDeskOperations> }) {
   const {
     analysis, refreshAfterAnalysis, running, saving, setSaving, busy,
     progress, setProgress, message, setMessage, failures, setFailures,
@@ -224,6 +240,8 @@ function DeskContents({
   } = operations;
   const params = useSearchParams();
   const driveHost = embedded ? "dossier" : "documents";
+  const offeredDeposits = useContext(DossierDeposits);
+  const deposits = embedded ? offeredDeposits : null;
   const Columns = embedded ? DossierSplit : DeskColumns;
   const batchPending = (workspace.pendingUploadIds?.length ?? 0) > 0;
   const localUploadFeedback = useIntakeUploadFeedback(projectId, workspace.documents, onReload, batchPending);
@@ -248,8 +266,10 @@ function DeskContents({
   const [zoneDrafts] = useState(() => new Map<string, SheetZone[]>());
   const [scaleLabels, setScaleLabels] = useState<Record<string, string>>({});
   const [addFiles, setAddFiles] = useState(initialAddFiles);
+  const [planTools, setPlanTools] = useState(false);
+  const preview = useRef<HTMLElement>(null);
   const addFilesTrigger = useRef<HTMLButtonElement>(null);
-  const chosenUploadSource = useRef<"local" | "drive" | null>(null);
+  const chosenUploadSource = useRef<"local" | "drive" | "folder" | null>(null);
   const previousUploadRequest = useRef(uploadRequestId);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
@@ -274,11 +294,11 @@ function DeskContents({
         .toLocaleLowerCase("fr")
         .includes(search.toLocaleLowerCase("fr")),
   );
-  const filters = [
+  const filters: [string, string][] = [
     ["review", "À vérifier"],
     ["valid", "Validés"],
-    ...(counts.awaiting_launch ? [["awaiting_launch", "Non validés"]] : []),
-    ...(counts.processing ? [["processing", "En cours"]] : []),
+    ...(counts.awaiting_launch ? [["awaiting_launch", "Non validés"] as [string, string]] : []),
+    ...(counts.processing ? [["processing", "En cours"] as [string, string]] : []),
     ["all", "Tous"],
   ];
   const lastPage = Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1);
@@ -442,6 +462,11 @@ function DeskContents({
       setProgress("");
     }
   }
+  /** Under a narrow list the preview is below the fold: the scales come into view. */
+  function showScales(id: string) {
+    setActiveId(id);
+    window.setTimeout(() => preview.current?.scrollIntoView?.({ block: "nearest" }));
+  }
   function showDepositedFiles() {
     chooseFilter("all");
     setSearch("");
@@ -546,6 +571,62 @@ function DeskContents({
   const batchChoice = selectedDocuments.length ? bulkCategory : "";
   const ready = batchChoice ? actions.length : actions.filter(document => categoryFor(document) !== "a_classer").length;
 
+  const pendingCount = canManage && ready > 0
+    ? <span role="status"><strong>{ready}</strong> choix à enregistrer</span> : null;
+  const validated = <><strong>{counts.valid}</strong> / {documents.length} validés</>;
+  // How many pieces there are is said once: by the head, or by « Tous » where the dossier's head says what waits instead.
+  // Nothing counts to zero.
+  const headCount = <>{pendingCount}{pendingCount ? " · " : null}{validated}</>;
+  const headSaysTotal = !embedded || (!pendingCount && (!counts.awaiting_launch || workspace.launchRunning));
+  const chipCount = (value: string) => (value === "all" && headSaysTotal ? 0 : counts[value as keyof typeof counts]) || undefined;
+  const planPdfs = documents.filter(d => !d.isBeingDeleted && (!d.uploadStatus || d.uploadStatus === "uploaded") && /\.pdf$/i.test(d.fileName));
+  const analysisLaunch = <IntakeAnalysisLaunch workspace={workspace} canManage={canManage} onReload={onReload} placement="toolbar"
+    onOpenBrief={embedded ? undefined : () => onOverview("brief")} disabled={busy} />;
+  // The dossier already holds the brief above its list: its row keeps the deposit, the rest goes in « Plus ».
+  const headerActions = embedded ? <>
+    {analysisLaunch}
+    {(plansHref || planPdfs.length > 0 || deposits?.referencesVersion) && <PageActionsMenu label="Autres actions du dossier" showText>
+      {plansHref && <DropdownMenuItem render={<Link href={plansHref} />}>Plans</DropdownMenuItem>}
+      {planPdfs.length > 0 && <DropdownMenuItem onSelect={() => setPlanTools(true)}>Outils des plans</DropdownMenuItem>}
+      {deposits?.referencesVersion && <DropdownMenuItem onSelect={deposits.openReferences}>
+        Références du devis V{deposits.referencesVersion}
+      </DropdownMenuItem>}
+    </PageActionsMenu>}
+    {canManage && (
+      <Button ref={addFilesTrigger} type="button" disabled={busy} onClick={() => setAddFiles(true)}>
+        <Plus aria-hidden="true" /> Ajouter des pièces
+      </Button>
+    )}
+  </> : <>
+    <PlanDocumentTools projectId={projectId} canManage={canManage} documents={planPdfs} />
+    {analysisLaunch}
+    {canManage && (
+      <DropdownMenu onOpenChangeComplete={(open) => {
+        if (open || !chosenUploadSource.current) return;
+        const source = chosenUploadSource.current;
+        chosenUploadSource.current = null;
+        if (source === "local") setAddFiles(true);
+        else openGoogleDriveImport(projectId, driveHost);
+      }}>
+        <DropdownMenuTrigger disabled={busy} render={<Button ref={addFilesTrigger} type="button" />}>
+          <Plus aria-hidden="true" />
+          Ajouter des fichiers
+          <ChevronDown className="size-3.5" aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem className="min-h-9 gap-2 px-2" onSelect={() => { chosenUploadSource.current = "local"; }}>
+            <Monitor aria-hidden="true" />
+            Fichiers locaux
+          </DropdownMenuItem>
+          <DropdownMenuItem className="min-h-9 gap-2 px-2" onSelect={() => { chosenUploadSource.current = "drive"; }}>
+            <HardDrive aria-hidden="true" />
+            Google Drive
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )}
+  </>;
+
   return (
     <section
       id={embedded ? undefined : "intake"}
@@ -561,83 +642,38 @@ function DeskContents({
           }}
         />
       )}
-      {!embedded && <div className="document-desk-breadcrumb">
-        <Link href="/dashboard/affaires">Affaires</Link>
-        <span>/</span>
-        <span>{projectName}</span>
-        <span>/ Documents</span>
-        <button disabled={saving} onClick={() => onOverview()}>
-          Vue d’ensemble de l’affaire
-        </button>
-      </div>}
-      <header className="document-desk-header">
-        {embedded ? <h2 className="dossier-title" aria-label="Pièces du dossier">Pièces du dossier <span>{documents.length}</span></h2> : <div>
-          <span className="document-desk-eyebrow">DOSSIER DE CONSULTATION</span>
-          <h1>
-            {projectName} <span>/ Documents</span>
-          </h1>
-        </div>}
-        <div className="document-desk-header-actions">
-          {embedded && plansHref && <Link className="document-desk-button" href={plansHref}>Plans</Link>}
-          <div className="document-desk-progress">
-            {embedded && awaitingCount > 0 && !workspace.launchRunning ? (
-              <span>{`${plural(awaitingCount, "pièce")} à classer`}</span>
-            ) : null}
-            {canManage && ready > 0 ? <span role="status"><strong>{ready}</strong> choix à enregistrer</span> : <>
-            {(!embedded || !awaitingCount || workspace.launchRunning) && (
-              <span><strong>{counts.valid}</strong> / {documents.length} documents validés</span>
-            )}
+      {standalone ? (
+        <AffairePageHead projectId={projectId} projectName={projectName} title="Documents"
+          context={headCount} actions={headerActions} />
+      ) : <header className="document-desk-header">
+        {embedded
+          ? <h2 className="dossier-title">Pièces du dossier</h2>
+          : <span className="document-desk-progress">{headCount}</span>}
+        {embedded && <div className="document-desk-progress">
+          {awaitingCount > 0 && !workspace.launchRunning ? (
+            <span>{`${plural(awaitingCount, "pièce")} à classer`}</span>
+          ) : null}
+          {pendingCount ?? <>
+            {(!awaitingCount || workspace.launchRunning) && <span>{validated}</span>}
             <progress
               value={counts.valid}
               max={Math.max(1, documents.length)}
               aria-label="Documents validés"
             />
-            </>}
-          </div>
-          {canManage && embedded && (
-            <Button ref={addFilesTrigger} type="button" className="text-xs" disabled={busy} onClick={() => setAddFiles(true)}>
-              <Plus aria-hidden="true" /> Ajouter des pièces
-            </Button>
-          )}
-          {canManage && !embedded && (
-            <DropdownMenu onOpenChangeComplete={(open) => {
-              if (open || !chosenUploadSource.current) return;
-              const source = chosenUploadSource.current;
-              chosenUploadSource.current = null;
-              if (source === "local") setAddFiles(true);
-              else openGoogleDriveImport(projectId, driveHost);
-            }}>
-              <DropdownMenuTrigger disabled={busy} render={<Button ref={addFilesTrigger} type="button" className="text-xs" />}>
-                <Plus aria-hidden="true" />
-                Ajouter des fichiers
-                <ChevronDown className="size-3.5" aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem className="min-h-9 gap-2 px-2" onSelect={() => { chosenUploadSource.current = "local"; }}>
-                  <Monitor aria-hidden="true" />
-                  Fichiers locaux
-                </DropdownMenuItem>
-                <DropdownMenuItem className="min-h-9 gap-2 px-2" onSelect={() => { chosenUploadSource.current = "drive"; }}>
-                  <HardDrive aria-hidden="true" />
-                  Google Drive
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          <PlanDocumentTools projectId={projectId} canManage={canManage} documents={documents.filter(d=>!d.isBeingDeleted && (!d.uploadStatus || d.uploadStatus==="uploaded") && /\.pdf$/i.test(d.fileName))} />
-          <IntakeAnalysisLaunch workspace={workspace} canManage={canManage} onReload={onReload} placement="toolbar"
-            onOpenBrief={() => onOverview("brief")} disabled={busy} />
+          </>}
+        </div>}
+        <div className="document-desk-header-actions">
+          {headerActions}
         </div>
-      </header>
+      </header>}
+      {embedded && <PlanDocumentToolsDialog projectId={projectId} canManage={canManage} documents={planPdfs}
+        open={planTools} onOpenChange={setPlanTools} />}
       {!canManage && (
-        <p className="document-desk-readonly">
-          Consultation du dossier. Le classement est réservé au responsable de
-          l’affaire et aux administrateurs.
-        </p>
+        <p className="document-desk-readonly">Classement réservé au responsable et aux administrateurs.</p>
       )}
       {canManage && fallbackCount > 0 && (
         <p className="document-desk-analysis-notice" role="status">
-          {`${fallbackCount} document${fallbackCount > 1 ? "s" : ""} classé${fallbackCount > 1 ? "s" : ""} d’après le nom après un échec de l’IA. Vous pouvez relancer l’analyse.`}
+          {`${fallbackCount > 1 ? `${fallbackCount} documents classés d’après leur nom` : "1 document classé d’après son nom"} : l’analyse IA a échoué. Vous pouvez la relancer.`}
         </p>
       )}
       {displayedCeiling && (
@@ -652,10 +688,10 @@ function DeskContents({
       {retryBudgetNotice && <p role="status">{retryBudgetNotice}</p>}
       {analysis === "reading" && <p className="document-desk-feedback" role="status">Actualisation du dossier…</p>}
       {analysis === "failed" && (
-        <div className="document-desk-errors" role="alert">
-          <p>Impossible d’actualiser le classement. Vous pouvez relire le dossier sans relancer l’analyse.</p>
-          <Button type="button" variant="outline" onClick={() => void refreshAfterAnalysis()}>Actualiser le dossier</Button>
-        </div>
+        <Alert variant="danger" role="alert" className="mb-4 shrink-0"
+          action={<Button type="button" size="sm" variant="outline" onClick={() => void refreshAfterAnalysis()}>Actualiser le dossier</Button>}>
+          Classement non actualisé.
+        </Alert>
       )}
       {!analysis && (message || progress) && (
         <p className="document-desk-feedback" role="status">
@@ -664,10 +700,7 @@ function DeskContents({
       )}
       {failures.length > 0 && (
         <div className="document-desk-errors" role="alert">
-          <strong>
-            Certaines pièces n’ont pas pu être traitées. Le motif est indiqué
-            ci-dessous.
-          </strong>
+          <strong>Pièces non traitées :</strong>
           <ul>
             {failures.map((failure) => (
               <li key={failure}>{failure}</li>
@@ -689,27 +722,13 @@ function DeskContents({
               <NativeSelect size="sm" wrapperClassName="desk-filter" aria-label="Filtrer les pièces" value={filter} disabled={busy}
                 onChange={event => chooseFilter(event.target.value)}>
                 {filters.map(([value, label]) => <option key={value} value={value}>
-                  {label} ({counts[value as keyof typeof counts]})
+                  {label}{chipCount(value) === undefined ? "" : ` (${chipCount(value)})`}
                 </option>)}
               </NativeSelect>
             ) : (
-              <div
-                className="document-desk-tabs"
-                role="group"
-                aria-label="Afficher les documents"
-              >
-                {filters.map(([value, label]) => (
-                  <button
-                    key={value}
-                    disabled={busy}
-                    aria-pressed={filter === value}
-                    onClick={() => chooseFilter(value)}
-                  >
-                    {label}
-                    <span>{counts[value as keyof typeof counts]}</span>
-                  </button>
-                ))}
-              </div>
+              <ChoiceChips variant="filter" label="Afficher les documents" value={filter} disabled={busy}
+                onValueChange={chooseFilter}
+                options={filters.map(([value, label]) => ({ value, label, count: chipCount(value) }))} />
             )}
             <label className="document-desk-search">
               <Search size={16} />
@@ -730,15 +749,15 @@ function DeskContents({
           </div>
           {canManage && (selectedDocuments.length > 0 || pendingRows.length > 1) && (
             <div className="document-desk-bulk" data-pending={embedded && !selectedDocuments.length || undefined}>
-              {embedded && selectedDocuments.length > 0 && (
+              {selectedDocuments.length > 0 && (
                 <span className="dossier-selected-count" role="status">
                   {selectedDocuments.length} {selectedDocuments.length === 1 ? "pièce" : "pièces"}
                   <span className="sr-only">{selectedDocuments.length === 1 ? " sélectionnée" : " sélectionnées"}</span>
                 </span>
               )}
               {hiddenSelection > 0 && <div className="dossier-hidden-selection">
-                <span role="status">{selectedDocuments.length} sélectionnés · {hiddenSelection} hors de cette page</span>
-                <Button type="button" variant="link" size="sm" className="document-desk-text" disabled={busy}
+                <span role="status">{hiddenSelection} hors de cette page</span>
+                <Button type="button" variant="link" size="sm" disabled={busy}
                   onClick={() => setSelection(ids => ids.filter(id => visibleIds.has(id)))}>
                   Retirer les pièces masquées
                 </Button>
@@ -752,45 +771,43 @@ function DeskContents({
                 <option value="">Catégories actuelles</option>
                 {categoryOptions(true)}
               </select>}
-              <button
-                className="document-desk-button document-desk-primary"
+              <Button type="button" variant="outline" size="sm" className="document-desk-validate"
                 aria-label={selectedDocuments.length ? "Valider la sélection" : undefined}
                 disabled={busy || ready !== actions.length}
                 onClick={() => void classify(actions, batchChoice || undefined)}
               >
-                <Check size={14} />
+                <Check aria-hidden="true" />
                 {embedded && selectedDocuments.length > 0 ? "Valider" : actions.length > 1 ? `Valider les ${actions.length} classements` : "Valider le classement"}
-              </button>
+              </Button>
               {selectedDocuments.length > 0 && <>
                 <DossierDownloadButton compact shortLabel={embedded} projectId={projectId} pieces={selectedDocuments} disabled={busy} />
-                <button type="button"
-                  className={embedded ? "document-desk-button dossier-retry" : "document-desk-text"}
+                <Button type="button" variant="outline" size="sm" className={embedded ? "dossier-retry" : undefined}
                   disabled={busy || selectedAnalyzableDocuments.length === 0}
                   title={canRelaunchSelection ? "Réanalyser avec les réglages IA de Mon profil" : "Vérifier les réglages avant de lancer"}
                   onClick={() => requestAnalysis(selectedAnalyzableDocuments)}
                 >
-                  {embedded && (canRelaunchSelection ? <RotateCw size={14} /> : <Play size={14} />)}
+                  {canRelaunchSelection ? <RotateCw aria-hidden="true" /> : <Play aria-hidden="true" />}
                   {canRelaunchSelection ? "Réanalyser" : embedded ? "Analyser" : "Analyser la sélection"}
                   {(!embedded || selectedAnalyzableDocuments.length !== selectedDocuments.length) && ` (${selectedAnalyzableDocuments.length})`}
-                </button>
-                <button type="button"
-                  className={embedded ? "document-desk-icon dossier-clear" : "document-desk-text"}
+                </Button>
+                <Button type="button" variant="ghost" size={embedded ? "icon-sm" : "sm"} className={embedded ? "dossier-clear" : undefined}
                   title="Désélectionner"
                   aria-label="Désélectionner"
                   disabled={busy}
                   onClick={() => { setSelection([]); setBulkCategory(""); }}
                 >
-                  {embedded ? <X size={16} /> : "Désélectionner"}
-                </button>
+                  {embedded ? <X aria-hidden="true" /> : "Désélectionner"}
+                </Button>
               </>}
             </div>
           )}
           <div className="document-desk-table-scroll" data-manage={canManage || undefined}>
-            <table className="sheet-table" aria-label={embedded ? "Documents reçus" : undefined}>
+            <table className="register-table" data-register="atelier" aria-label={embedded ? "Documents reçus" : undefined}>
               <thead>
                 <tr>
                   {canManage && (
                     <th className="document-desk-check">
+                      <label className="document-desk-check-target">
                       <input
                         type="checkbox"
                         aria-label={embedded ? "Sélectionner les pièces affichées" : "Sélectionner les documents de cette page"}
@@ -826,6 +843,8 @@ function DeskContents({
                           );
                         }}
                       />
+                        {embedded && <span className="dossier-select-all" aria-hidden="true">{lastPage ? "Sélectionner la page" : "Tout sélectionner"}</span>}
+                      </label>
                     </th>
                   )}
                   <th>{embedded ? "Pièce" : "Document"}</th>
@@ -844,11 +863,11 @@ function DeskContents({
                   <FileTypeCell fileName={file.fileName} />
                   <td>—</td>
                   <td colSpan={2}>
-                    <span className={`document-desk-status document-desk-status-${file.phase === "failed" ? "unavailable" : "processing"}`} role={file.phase === "failed" ? "alert" : "status"}>
-                      {file.phase !== "failed" ? <LoaderCircle size={14} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
+                    <Badge variant={file.phase === "failed" ? "danger" : "info"} size="sm" className="document-desk-upload" role={file.phase === "failed" ? "alert" : "status"}>
+                      {file.phase !== "failed" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
                       {file.label}
-                    </span>
-                    {file.phase === "failed" ? <button type="button" className="document-desk-text" onClick={() => uploadFeedback.dismissFailure(file.key)}>Masquer</button> : null}
+                    </Badge>
+                    {file.phase === "failed" ? <Button type="button" variant="ghost" size="xs" onClick={() => uploadFeedback.dismissFailure(file.key)}>Masquer</Button> : null}
                   </td>
                 </tr>)}
                 {rows.map((document) => {
@@ -859,7 +878,8 @@ function DeskContents({
                   const indexLabel = plan ? planIndexLabel(document.fileName) : null;
                   const saved = document.extractedMetadata.drawingView?.scaleSheets?.sheets;
                   const scaleLabel = scaleLabels[coverKey(document)] ?? (saved?.length === 1 && saved[0].page === 1
-                    ? scaleSummary(saved[0].zones) : "Échelles");
+                    ? scaleSummary(saved[0].zones) : null);
+                  const hasScales = plan && /\.pdf$/i.test(document.fileName);
                   const viewChanged = category === "plans" && Boolean(viewDrafts[document.documentId]);
                   const changed = category !== savedCategory(document) || viewChanged;
                   const aiConfidence = !changed
@@ -868,13 +888,11 @@ function DeskContents({
                   const showScore = embedded && state === "review" && !changed &&
                     !isAffaireIntakeDocumentProcessing(document) && Number.isFinite(document.confidence) &&
                     document.confidence >= 0 && document.confidence <= 1;
-                  const Status = embedded ? Button : "span";
                   const eligible =
                     canManage && canClassifyDossierDocument(document);
                   const hint = eligible && !drafts[document.documentId] ? depositHint(document) : undefined;
                   const hintId = hint ? "cover-hint-" + document.documentId : undefined;
                   const hasPreviousAnalysis = hasPreviousDossierDocumentAnalysis(document);
-                  const analysisLabel = hasPreviousAnalysis ? "Relancer l’analyse" : "Analyser";
                   return (
                     <tr
                       key={document.documentId}
@@ -888,13 +906,15 @@ function DeskContents({
                     >
                       {canManage && (
                         <td>
-                          <input
-                            type="checkbox"
-                            aria-label={`Sélectionner ${document.fileName}`}
-                            disabled={busy || !eligible}
-                            checked={selection.includes(document.documentId)}
-                            onChange={() => toggle(document.documentId)}
-                          />
+                          <label className="document-desk-check-target">
+                            <input
+                              type="checkbox"
+                              aria-label={`Sélectionner ${document.fileName}`}
+                              disabled={busy || !eligible}
+                              checked={selection.includes(document.documentId)}
+                              onChange={() => toggle(document.documentId)}
+                            />
+                          </label>
                         </td>
                       )}
                       <td>
@@ -912,10 +932,7 @@ function DeskContents({
                         {document.sizeBytes !== undefined && (
                           <small className="document-desk-file-size">
                             {formatFileSize(document.sizeBytes)}
-                            {plan && /\.pdf$/i.test(document.fileName) && <> · <Button type="button" variant="link" size="xs"
-                              className="max-w-full text-left text-xs font-medium whitespace-normal text-primary hover:underline" title={scaleLabel}
-                              aria-label={`Voir les échelles de ${document.fileName}`}
-                              onClick={() => setActiveId(document.documentId)}>{scaleLabel}</Button></>}
+                            {hasScales && scaleLabel && ` · ${scaleLabel}`}
                           </small>
                         )}
                         {canManage && state === "valid" && document.detectedCategory === "accepted_quote" && (
@@ -963,22 +980,16 @@ function DeskContents({
                         )}
                       </td>
                       <td>
-                        <Status
-                          {...(embedded ? {
-                            type: "button" as const,
-                            variant: "ghost" as const,
-                            size: "sm" as const,
-                            "aria-describedby": showScore ? `confidence-${document.documentId}` : undefined,
-                            onClick: () => setDetailsId(document.documentId),
-                            "aria-label": `Détails de ${document.fileName}`,
-                            "aria-haspopup": "dialog" as const,
-                          } : {})}
-                          className={`document-desk-status document-desk-status-${changed || showScore ? "review" : aiConfidence !== null ? "ai" : state}`}
-                          id={hintId}
-                          title={embedded ? "Voir les détails du classement" : aiConfidence !== null ? "Confiance de l’IA dans la catégorie proposée" : undefined}
+                        <Button type="button" variant="ghost" size="xs" className="document-desk-status"
+                          aria-label={`Détails de ${document.fileName}`}
+                          aria-haspopup="dialog"
+                          aria-describedby={showScore ? `confidence-${document.documentId}` : hintId ?? `state-${document.documentId}`}
+                          onClick={() => setDetailsId(document.documentId)}
+                          title={!embedded && aiConfidence !== null ? "Confiance de l’IA dans la catégorie proposée" : "Voir les détails du classement"}
                         >
-                          {state === "valid" && !changed && <Check size={12} />}
-                          {state === "processing" && <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                          <Badge size="sm" id={hintId ?? `state-${document.documentId}`}
+                            variant={changed || showScore ? "warning" : aiConfidence !== null ? "info" : stateTones[state]}>
+                          {state === "processing" && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
                           {showScore ? <>À vérifier <span className="dossier-score" id={`confidence-${document.documentId}`} title="Confiance du classement">{Math.round(document.confidence * 100)} %</span></>
                             : aiConfidence !== null ? <><span className="sr-only">Confiance de l’IA : </span><span>{aiConfidence} %</span></>
                             : hint ? <><span className="sr-only">Catégorie proposée d’après la première page du PDF.</span>
@@ -986,53 +997,38 @@ function DeskContents({
                             : changed
                               ? !drafts[document.documentId] && suggestedCategory(document) ? "Nom du fichier" : "À enregistrer"
                               : stateLabels[state]}
-                        </Status>
+                          </Badge>
+                        </Button>
                       </td>
                       <td>
                         <div className="document-desk-row-actions">
-                          {canManage && canRetryDossierDocument(document) && (
-                            <button
-                              className="document-desk-icon"
-                              aria-label={`${analysisLabel}${hasPreviousAnalysis ? " de" : ""} ${document.fileName}`}
-                              title={hasPreviousAnalysis ? "Relancer l’analyse avec les réglages IA de Mon profil" : analysisLabel}
-                              disabled={busy}
-                              onClick={() => requestAnalysis([document])}
-                            >
-                              {hasPreviousAnalysis ? <RotateCw size={15} /> : <Play size={15} />}
-                            </button>
-                          )}
                           {eligible && !selection.includes(document.documentId) &&
                             (state !== "valid" || changed) && (
-                              <button
-                                className="document-desk-button"
+                              <Button type="button" variant="outline" size={embedded ? "icon-xs" : "xs"}
                                 title={state === "valid" ? "Enregistrer" : "Valider"}
                                 aria-label={embedded ? (state === "valid" ? "Enregistrer" : "Valider") + " la classification de " + document.fileName : undefined}
                                 disabled={busy || category === "a_classer"}
                                 onClick={() => void classify([document])}
                               >
-                                {embedded && <Check aria-hidden="true" size={15} />}
+                                {embedded && <Check aria-hidden="true" />}
                                 <span className={embedded ? "sr-only" : undefined}>{state === "valid" ? "Enregistrer" : "Valider"}</span>
-                              </button>
+                              </Button>
                             )}
-                          {embedded ? canManage && (
-                            <Button type="button" variant="ghost" size="icon-xs" className="document-desk-icon dossier-remove"
-                              title={document.driveSource ? "Retirer le lien de l’affaire" : "Supprimer la copie de l’affaire"}
-                              aria-label={`${document.driveSource ? "Retirer le lien vers" : "Supprimer"} ${document.fileName}`}
-                              aria-haspopup="dialog"
-                              disabled={busy || document.isBeingDeleted || isAffaireIntakeDocumentProcessing(document)}
-                              onClick={() => setRemoveId(document.documentId)}
-                            >
-                              <Trash2 size={15} aria-hidden="true" />
-                            </Button>
-                          ) : (
-                            <button
-                              className="document-desk-icon"
-                              aria-label={`Détails de ${document.fileName}`}
-                              onClick={() => setDetailsId(document.documentId)}
-                            >
-                              <MoreHorizontal size={17} />
-                            </button>
-                          )}
+                          <RowActionsMenu name={document.fileName} disabled={busy} actions={[
+                            hasScales && { label: "Voir les échelles", icon: <Ruler />, onSelect: () => showScales(document.documentId) },
+                            canManage && canRetryDossierDocument(document) && {
+                              label: hasPreviousAnalysis ? "Relancer l’analyse" : "Analyser",
+                              icon: hasPreviousAnalysis ? <RotateCw /> : <Play />,
+                              onSelect: () => requestAnalysis([document]),
+                            },
+                            canManage && embedded && {
+                              label: document.driveSource ? "Retirer le lien de l’affaire" : "Supprimer la copie de l’affaire",
+                              icon: <Trash2 />,
+                              destructive: true,
+                              disabled: document.isBeingDeleted || isAffaireIntakeDocumentProcessing(document),
+                              onSelect: () => setRemoveId(document.documentId),
+                            },
+                          ]} />
                         </div>
                       </td>
                     </tr>
@@ -1041,60 +1037,18 @@ function DeskContents({
               </tbody>
             </table>
             {rows.length === 0 && uploadFeedback.files.length === 0 && (
-              <div className="document-desk-empty">
-                <Check size={25} />
-                <h2>
-                  {filter === "review" && !search
-                    ? "Aucune pièce à vérifier"
-                    : "Aucun document dans cette vue"}
-                </h2>
-                <p>
-                  {filter === "review" && !search
-                    ? "Retrouvez les pièces classées dans l’onglet Validés."
-                    : "Modifiez la recherche ou le filtre."}
-                </p>
-              </div>
+              <EmptyState variant="plain" headingLevel={embedded ? 3 : 2}
+                title={filter === "review" && !search ? "Aucune pièce à vérifier" : "Aucun document dans cette vue"} />
             )}
           </div>
-          <footer className="document-desk-list-footer">
-            <span>
-              {filtered.length} document{filtered.length > 1 ? "s" : ""}
-              {!embedded && selection.length
-                ? ` · ${selectedDocuments.length} sélectionné(s)`
-                : ""}
-            </span>
-            {lastPage > 0 && (
-              <div>
-                <button
-                  className="document-desk-icon"
-                  aria-label="Page précédente"
-                  disabled={currentPage === 0}
-                  onClick={() => {
-                    setPage(currentPage - 1);
-                    setActiveId(null);
-                  }}
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                <span>
-                  {currentPage + 1} / {lastPage + 1}
-                </span>
-                <button
-                  className="document-desk-icon"
-                  aria-label="Page suivante"
-                  disabled={currentPage === lastPage}
-                  onClick={() => {
-                    setPage(currentPage + 1);
-                    setActiveId(null);
-                  }}
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            )}
-          </footer>
+          {lastPage > 0 ? (
+            <ListPagination label="Pagination des documents" page={currentPage + 1} totalPages={lastPage + 1}
+              pageSize={PAGE_SIZE} total={filtered.length}
+              onPageChange={next => { setPage(next - 1); setActiveId(null); }} />
+          ) : search ? <footer className="document-desk-list-footer">{plural(filtered.length, "document")}</footer> : null}
         </div>
         <aside
+          ref={preview}
           className="document-desk-preview"
           aria-label="Aperçu de la pièce sélectionnée"
         >
@@ -1121,13 +1075,13 @@ function DeskContents({
                 onQuoteCover={canManage && activeKey && !quoteCovers.has(activeKey) ? rememberCover : undefined}
               />
               {categoryFor(active) === "reglement" && <div className="document-desk-preview-actions">
-                <p className="text-sm"><strong>Règlement de consultation</strong> · Vérifiez la date de remise, la limite des questions et les livrables avant de compléter la fiche.</p>
+                <p className="text-sm">Vérifiez la date de remise, la limite des questions et les livrables.</p>
               </div>}
               {canManage && categoryFor(active) === "commercial_quote" && (
                 <div className="document-desk-preview-actions">
                   <p className="text-sm">
                     {activeKey && quoteCovers.has(activeKey) ? "Offre commerciale repérée en première page. " : ""}
-                    Si le client a accepté ce devis, choisissez « Devis accepté » puis validez.
+                    Accepté par le client ? Choisissez « Devis accepté », puis validez.
                   </p>
                 </div>
               )}
@@ -1157,33 +1111,49 @@ function DeskContents({
         firstAnalysis={retrySelection.every(item => item.classificationStatus === "awaiting_launch")}
         onClose={() => setRetrySelection([])} onSubmit={choice => void retryAnalysis(retrySelection, choice)} />}
       <Dialog open={addFiles} onOpenChange={setAddFiles} onOpenChangeComplete={open => {
-        if (open || chosenUploadSource.current !== "drive") return;
+        const source = chosenUploadSource.current;
+        if (open || (source !== "drive" && source !== "folder")) return;
         chosenUploadSource.current = null;
-        openGoogleDriveImport(projectId, driveHost);
+        if (source === "folder") deposits?.open();
+        else openGoogleDriveImport(projectId, driveHost);
       }}>
         <DialogContent size="lg" finalFocus={addFilesTrigger}>
           <DialogHeader>
             <DialogTitle>Ajouter des documents</DialogTitle>
-            <DialogDescription>
-              Ajoutez les pièces du dossier de consultation.
-            </DialogDescription>
           </DialogHeader>
-          {canManage && <Button variant="outline" type="button" disabled={busy} onClick={() => {
-            chosenUploadSource.current = "drive";
-            setAddFiles(false);
-          }}>
-            <HardDrive aria-hidden="true" /> Google Drive
-          </Button>}
+          {canManage && <div className="flex flex-wrap gap-2">
+            <Button variant="outline" type="button" disabled={busy} onClick={() => {
+              chosenUploadSource.current = "drive";
+              setAddFiles(false);
+            }}>
+              <HardDrive aria-hidden="true" /> Google Drive
+            </Button>
+            {deposits && <Button variant="outline" type="button" disabled={busy} onClick={() => {
+              chosenUploadSource.current = "folder";
+              setAddFiles(false);
+            }}>
+              <FolderOpen aria-hidden="true" /> Dossier ou ZIP
+            </Button>}
+          </div>}
           <h3 className="text-sm font-semibold">Fichiers locaux</h3>
           <SupplierDocumentsHint />
-          <IntakeDropzone
-            projectId={projectId}
-            onUploadComplete={() => void onReload()}
-            onUploadEvent={(event) => {
-              uploadFeedback.onUploadEvent(event);
-              if (event.type === "started") showDepositedFiles();
-            }}
-          />
+          {/* A folder or a ZIP dropped here goes whole to the deposit, as from its button. */}
+          <div onDropCapture={(event) => {
+            if (!deposits || busy || !holdsWholeDossier(event.dataTransfer)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            deposits.drop(event.dataTransfer);
+            setAddFiles(false);
+          }}>
+            <IntakeDropzone
+              projectId={projectId}
+              onUploadComplete={() => void onReload()}
+              onUploadEvent={(event) => {
+                uploadFeedback.onUploadEvent(event);
+                if (event.type === "started") showDepositedFiles();
+              }}
+            />
+          </div>
         </DialogContent>
       </Dialog>
       {canManage && removal && (
@@ -1205,9 +1175,6 @@ function DeskContents({
         <DialogContent size="lg" className="max-h-[90dvh] overflow-y-auto" aria-busy={saving || analysis === "reading"}>
           <DialogHeader>
             <DialogTitle>Document et détails</DialogTitle>
-            <DialogDescription>
-              Provenance et actions complémentaires.
-            </DialogDescription>
           </DialogHeader>
           {details && (
             <IntakeDocumentCard

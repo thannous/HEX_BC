@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import labels from "@/lib/takeoff/trade-quantity-labels.json";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,7 +61,7 @@ export function OrderQuantities({ page }: { page: MetreDxfPage }) {
         parameters: { w, h, pack, main, hangers, stock, rotate, profiles }, result: quantities });
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Calcul impossible.");
+      setError(userErrorMessage(e, "Calcul impossible."));
       setOrder(null);
     }
   }

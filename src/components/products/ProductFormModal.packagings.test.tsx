@@ -117,20 +117,17 @@ describe("ProductFormModal, sale packagings", () => {
     expect(within(rows[0]).getByRole("checkbox", { name: "Usuel : Barre de 6 ml" })).toBeChecked();
     expect(within(rows[1]).getByRole("textbox", { name: "Quantité en ml : Touret de 100 ml" })).toHaveValue("100");
     expect(within(rows[1]).getByRole("checkbox", { name: "Usuel : Touret de 100 ml" })).not.toBeChecked();
-    expect(within(region).getByText(/Quantité d’unités de l’article dans un conditionnement/)).toBeVisible();
+    expect(within(region).getByText(/Quantité d’unités de l’article/)).toBeVisible();
   });
 
-  it("says what « usuel » drives, beside the rows' marks and the new packaging's (12)", async () => {
+  it("says what « usuel » drives, once, beside the title (12)", async () => {
     const user = userEvent.setup({ delay: null });
     routes = { [`GET ${URL}`]: answer([bar, reel]) };
     renderForm();
 
     const region = await section();
-    const usual = await within(region).findByRole("checkbox", { name: "Usuel : Barre de 6 ml" });
-    const drives = /arrondir les quantités des demandes de matériel.*\{conditionnement\} du message aux fournisseurs/;
-    expect(usual).toHaveAccessibleDescription(drives);
-    await user.click(within(region).getByRole("button", { name: "Ajouter un conditionnement" }));
-    expect(within(region).getByRole("checkbox", { name: "Conditionnement usuel" })).toHaveAccessibleDescription(drives);
+    await user.click(within(region).getByRole("button", { name: "À quoi sert le conditionnement usuel" }));
+    expect(await screen.findByText(/arrondir les quantités des demandes.*\{conditionnement\} dans le message aux fournisseurs/)).toBeVisible();
   });
 
   it("shows the list without any control to a member who may not change the article (2)", async () => {
@@ -141,11 +138,13 @@ describe("ProductFormModal, sale packagings", () => {
     const list = await within(region).findByRole("list", { name: "Conditionnements de l’article" });
     expect(within(list).getByText("Barre de 6 ml")).toBeVisible();
     expect(within(list).getByText("Touret de 100 ml")).toBeVisible();
-    expect(within(list).getByText("usuel")).toBeVisible();
+    expect(within(list).getByText("Usuel")).toBeVisible();
     expect(within(region).queryByRole("textbox")).not.toBeInTheDocument();
     expect(within(region).queryByRole("combobox")).not.toBeInTheDocument();
     expect(within(region).queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(within(region).queryByRole("button")).not.toBeInTheDocument();
+    // The help of the title only: nothing that writes.
+    expect(within(region).getAllByRole("button").map((button) => button.getAttribute("aria-label")))
+      .toEqual(["À quoi sert le conditionnement usuel"]);
   });
 
   it("adds two packagings, the second marked usual, sending French decimals as numbers (3, 4)", async () => {

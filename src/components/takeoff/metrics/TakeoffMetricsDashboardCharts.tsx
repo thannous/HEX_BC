@@ -56,10 +56,10 @@ function toPolyline(points: { x: number; y: number }[]) {
   return points.map((point) => `${point.x},${point.y}`).join(" ");
 }
 
-/** Created extractions in ink, failed ones in the colour of their state. */
+/** Created analyses in ink, failed ones in the colour of their state. */
 export function JobTrendChart({ trend }: { trend: TakeoffMetricsTrendPoint[] }) {
   if (trend.length === 0) {
-    return <RegisterCardNote flush={false}>Aucune donnée de tendance disponible.</RegisterCardNote>;
+    return <RegisterCardNote flush={false}>Aucune donnée sur la période.</RegisterCardNote>;
   }
 
   const chartWidth = 720;
@@ -78,18 +78,18 @@ export function JobTrendChart({ trend }: { trend: TakeoffMetricsTrendPoint[] }) 
       <div className="mb-2 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
         <span className="inline-flex items-center gap-2">
           <span aria-hidden="true" className="h-0.5 w-4 bg-brand-ink" />
-          Créés
+          Créées
         </span>
         <span className="inline-flex items-center gap-2">
           <span aria-hidden="true" className="h-0.5 w-4 bg-danger" />
-          Échoués
+          Échouées
         </span>
       </div>
       <svg
         viewBox={`0 0 ${chartWidth} ${chartHeight + 24}`}
         className="w-full"
         role="img"
-        aria-label="Tendance des extractions créées et échouées"
+        aria-label="Tendance des analyses créées et échouées"
       >
         {Array.from({ length: horizontalGuides + 1 }, (_, index) => {
           const y = 16 + ((chartHeight - 24) / horizontalGuides) * index;
@@ -155,19 +155,19 @@ export function TokenBreakdownBar({
 }) {
   const total = data.inputTokens + data.reasoningTokens + data.outputTokens;
   if (total === 0) {
-    return <RegisterCardNote flush={false}>Aucun token enregistré.</RegisterCardNote>;
+    return <RegisterCardNote flush={false}>Aucun jeton enregistré.</RegisterCardNote>;
   }
 
   const parts = [
-    { label: "Input", value: data.inputTokens, tone: "ink" },
-    { label: "Reasoning", value: data.reasoningTokens, tone: "strong" },
-    { label: "Output", value: data.outputTokens, tone: "soft" },
+    { label: "Entrée", value: data.inputTokens, tone: "ink" },
+    { label: "Raisonnement", value: data.reasoningTokens, tone: "strong" },
+    { label: "Sortie", value: data.outputTokens, tone: "soft" },
   ] as const;
 
   return (
     <div className="space-y-4">
       <StackedBar
-        label="Répartition des tokens"
+        label="Jetons consommés"
         segments={parts.map((part) => ({
           value: part.value,
           tone: part.tone,

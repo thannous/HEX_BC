@@ -1,20 +1,22 @@
 import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { calculate, sum, after, type Metrics } from "@/lib/finance/metrics";
 import type { Company } from "@/lib/finance/plan";
+import { formatDay } from "@/lib/format/fr";
 import { cn } from "@/lib/utils";
-import { companySource, date, eur, Figure, Figures, muted, Panel, signed, Table, type View } from "./shared";
+import { date, eur, Figure, Figures, muted, Panel, signed, Table, type View } from "./shared";
 
 export function cashHelp(c: Company, m: Metrics) {
   const w = m.lowest;
   return {
     meaning:
       "Le plus petit des 13 soldes de fin de semaine. Un découvert en cours de semaine peut passer inaperçu.",
-    formula: "Chaque semaine, solde précédent + entrées − sorties. On conserve le minimum de ces 13 résultats.",
+    formula: "Chaque semaine, solde précédent + entrées − sorties.",
     detail:
       w.balance === null
-        ? "Renseignez le solde de départ."
+        ? undefined
         : date(w.day, true) +
           " · " +
           eur(w.opening) +
@@ -49,7 +51,7 @@ function Trend({
   const y = (v: number) => ((ceiling - v) / (ceiling - floor)) * 100;
   const points = values.map((v, i) => (i * 100) / 12 + "," + y(v)).join(" ");
   return (
-    <div className="relative mx-4 mb-12 mt-6 h-40">
+    <div className="relative mx-4 mb-12 mt-4 h-40">
       <svg
         aria-hidden="true"
         className="absolute inset-0 size-full overflow-visible text-primary"
@@ -138,32 +140,23 @@ function Trend({
 export function Chart({
   metrics: m,
   company: c,
-  more,
+  compact = false,
 }: {
   metrics: Metrics;
   company: Company;
-  more?: () => void;
+  /** On the overview: without the movements of the week, which the cash tab lists. */
+  compact?: boolean;
 }) {
   const [picked, setPicked] = useState("");
   const week = m.weeks.find((w) => w.day === picked) ?? m.lowest;
   return (
-    <Panel
-      title="Trésorerie à 13 semaines"
-      help={cashHelp(c, m)}
-      actions={
-        more && (
-          <Button variant="link" onClick={more}>
-            Voir les flux
-          </Button>
-        )
-      }
-    >
+    <Panel title="Trésorerie à 13 semaines">
       {c.balance === null ? (
-        <p className={muted}>Renseignez le solde bancaire dans « Données entreprise » pour voir la prévision.</p>
+        <p className={muted}>Renseignez le solde bancaire dans « Données entreprise ».</p>
       ) : (
         <>
           <div className="flex flex-wrap justify-between gap-1 text-sm text-muted-foreground">
-            <span>Départ · {eur(c.balance)}</span>
+            {compact && <span>Départ · {eur(c.balance)}</span>}
             {c.threshold !== null && <span>Seuil · {eur(c.threshold)}</span>}
           </div>
           <Trend metrics={m} threshold={c.threshold} select={setPicked} />
@@ -173,13 +166,15 @@ export function Chart({
           >
             <b className="font-medium">
               {week === m.lowest ? "Minimum · " : ""}
-              {date(week.day, true)} · {eur(week.balance)}
+              {date(week.day, true)}
+              {/* The figure above already gives the lowest amount until a week is picked. */}
+              {picked && " · " + eur(week.balance)}
             </b>
             <span className="text-muted-foreground">
               + {eur(week.income)} / − {eur(week.expense)}
             </span>
           </div>
-          {!more && (
+          {!compact && (
             <ul className="mt-2 text-sm text-muted-foreground">
               {week.movements.map((f) => (
                 <li key={f.id} className="flex justify-between gap-4 py-1">
@@ -213,18 +208,16 @@ export function Cash({ plan, metrics, edit }: View) {
         <Figure
           label="Solde initial"
           value={eur(c.balance)}
-          note={date(c.day, true)}
           onClick={() => edit({ kind: "company" })}
           help={{
             meaning: "Trésorerie disponible au départ de la prévision.",
             formula: "Somme des soldes bancaires rapprochés à la date retenue, hors lignes de crédit non tirées.",
-            source: companySource,
           }}
         />
         <Figure
           label="Solde minimum"
           value={eur(low)}
-          note={low === null ? "Solde à compléter" : date(m.lowest.day, true)}
+          note={low === null ? undefined : date(m.lowest.day, true)}
           help={cashHelp(c, m)}
         />
         <Figure
@@ -232,17 +225,15 @@ export function Cash({ plan, metrics, edit }: View) {
           value={gap === null ? "—" : signed(gap)}
           note={
             gap === null
-              ? "Solde ou seuil à compléter"
+              ? (low === null ? undefined : "Seuil à compléter")
               : gap < 0
                 ? "Financement à prévoir"
                 : "Au-dessus du seuil ou à l’équilibre"
           }
           alert={gap !== null && gap < 0}
           help={{
-            meaning: "Marge disponible au point bas. Un écart négatif signale un besoin de financement.",
-            formula: "Minimum − seuil interne.",
-            detail: eur(low) + " − " + eur(c.threshold),
-            source: companySource,
+            meaning: "Marge disponible au point bas.",
+            formula: "Minimum − seuil de sécurité, saisi dans « Données entreprise ».",
           }}
         />
       </Figures>
@@ -269,34 +260,32 @@ export function Cash({ plan, metrics, edit }: View) {
               {eur(metrics.lowest.balance)}.
             </p>
           ) : (
-            <p className={muted}>
-              {candidates.length
-                ? "Choisissez une facture pour mesurer l’effet sur le solde minimum."
-                : "Aucune facture émise avec un encaissement prévu sur cette période."}
+            !candidates.length && <p className={muted}>Aucune facture émise à encaisser sur 13 semaines.</p>
+          )}
+          {metrics.open.length > metrics.expected.length && (
+            <p className="mt-4 text-xs text-muted-foreground">
+              Factures en litige ou sans prévision future · {metrics.open.length - metrics.expected.length}
             </p>
           )}
-          <p className="mt-4 text-xs text-muted-foreground">
-            Factures en litige ou sans prévision future · {metrics.open.length - metrics.expected.length}
-          </p>
         </Panel>
       </div>
       <Panel
         title="Prévision hebdomadaire"
         help={{
           meaning: "Solde en fin de période, y compris le retard simulé le cas échéant.",
-          formula: "Solde initial + entrées − sorties, reporté chaque semaine.",
           detail:
             "Entrées " + eur(sum(m.weeks, (w) => w.income)) + " · Sorties " + eur(sum(m.weeks, (w) => w.expense)),
           source,
         }}
       >
-        <Table title="Soldes hebdomadaires" headers={["Semaine au", "Entrées", "Sorties", "Solde"]}>
+        <Table title="Soldes hebdomadaires" headers={["Semaine au", ...["Entrées", "Sorties", "Solde"].map((label) => ({ label, figure: true as const }))]}>
           {m.weeks.map((w) => (
             <tr key={w.day}>
-              <th scope="row">{date(w.day, true)}</th>
-              <td>{eur(w.income)}</td>
-              <td>{eur(w.expense)}</td>
+              <th scope="row">{formatDay(w.day)}</th>
+              <td data-figure>{eur(w.income)}</td>
+              <td data-figure>{eur(w.expense)}</td>
               <td
+                data-figure
                 className={cn(
                   w === m.lowest && "font-semibold",
                   c.threshold !== null && w.balance !== null && w.balance < c.threshold && "text-danger",
@@ -316,28 +305,28 @@ export function Cash({ plan, metrics, edit }: View) {
           </Button>
         }
       >
-        <p className={muted}>
-          Saisissez les salaires, les échéances fournisseurs et les autres mouvements. Les factures clients et
-          retenues sont déjà traitées à part.
-        </p>
-        {movements.map((f) => (
-          <div
-            key={f.id}
-            className="flex items-center justify-between gap-2 border-b border-border py-2 text-sm last:border-0"
-          >
-            <Button
-              variant="link"
-              className="h-auto whitespace-normal text-left"
-              onClick={() => edit({ kind: "flows", item: f })}
-            >
-              {f.name}
-            </Button>
-            <span className="text-right tabular-nums">
-              {date(f.day, true)}
-              {f.day <= c.day || f.day > after(c.day, 91) ? " · hors période" : ""} · {signed(f.value)}
-            </span>
-          </div>
-        ))}
+        {movements.length > 0 && (
+          <Table title="Mouvements saisis" headers={["Mouvement", "Date", { label: "Montant", figure: true }]}>
+            {movements.map((f) => (
+              <tr key={f.id}>
+                <th scope="row">
+                  <Button variant="link" onClick={() => edit({ kind: "flows", item: f })}>
+                    {f.name}
+                  </Button>
+                </th>
+                <td>
+                  <span className="typo-data">{formatDay(f.day)}</span>
+                  {(f.day <= c.day || f.day > after(c.day, 91)) && (
+                    <Badge size="sm" className="ms-2">
+                      Hors période
+                    </Badge>
+                  )}
+                </td>
+                <td data-figure>{signed(f.value)}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
       </Panel>
     </>
   );

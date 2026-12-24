@@ -49,7 +49,6 @@ export function QuoteScopeReview({ rows, scope, choices, onChange, openPdf }: {
       </strong>}
       <Button type="button" variant="outline" onClick={() => openPdf(1)}>Consulter l’original</Button>
     </div>
-    {pending.size > 0 && <p className="text-muted-foreground">Vérifiez la page, puis rattachez la précision au poste concerné ou indiquez qu’elle est hors prestation vendue.</p>}
     {review.length > 1 && <div className="flex items-center gap-2">
       <Button type="button" variant="outline" disabled={!start} onClick={() => setOffset(start - 1)}>Précédente</Button>
       <span>{start + 1} / {review.length}</span>

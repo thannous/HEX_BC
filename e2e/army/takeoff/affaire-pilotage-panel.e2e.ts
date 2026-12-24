@@ -566,18 +566,18 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     let pilotageSection = await openAffaireHub(page, projectId);
 
-    // Each open point of the register is its own item, the blocking one first, counted as the affaire's column counts it.
+    // Each open point of the register is its own item, the blocking ones first and the only ones marked.
     const points = pilotageSection.getByRole("region", { name: "Points à traiter", exact: true });
     // The pending brief contributes one assumption alongside the two explicitly seeded points.
     // Technical checks join the register only when the brief is confirmed.
-    await expect(points.getByText("3 décisions · 1 suivi · 1 point critique", { exact: true })).toBeVisible();
+    await expect(points.getByRole("listitem")).toHaveCount(4);
     await expect(points.getByText("Acces chantier standard", { exact: true })).toHaveCount(1);
     await expect(points.getByText("Verifier les interfaces", { exact: true })).toHaveCount(0);
     const criticalPoint = points.getByRole("listitem").filter({ hasText: "Clarifier le perimetre exact avec le client" });
     await expect(criticalPoint.getByText("Bloquant", { exact: true })).toBeVisible();
     await expect(pilotageSection.getByRole("link", { name: "Consulter le brief" })).toBeVisible();
     await expect(
-      criticalPoint.getByRole("link", { name: "Dans le registre" })
+      criticalPoint.getByRole("link", { name: "Clarifier le perimetre exact avec le client" })
     ).toHaveAttribute(
       "href",
       `/dashboard/affaires/${projectId}?registerStatus=open&registerSeverity=critical&registerFocus=${criticalEntryId}#register`
@@ -591,7 +591,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(page.locator("#brief")).toBeVisible();
 
     pilotageSection = await openAffaireHub(page, projectId);
-    await clickWithin(pilotageSection.getByRole("listitem").filter({ hasText: "Clarifier le perimetre exact avec le client" }), "link", "Dans le registre");
+    await clickWithin(pilotageSection.getByRole("listitem").filter({ hasText: "Clarifier le perimetre exact avec le client" }), "link", "Clarifier le perimetre exact avec le client");
     await expect(
       page.locator("#register").getByText("Clarifier le perimetre exact avec le client", { exact: true }).first()
     ).toBeVisible();
@@ -605,11 +605,11 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
       )
     );
     await expect(
-      page.getByRole("heading", { name: /Revue des exceptions & preuves/i })
+      page.getByRole("heading", { name: /Revue du métré/i })
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /Revoir les écarts DPGF/i })).toBeVisible();
-    // The validation mode offers the DPGF gaps once, beside its summary, and the detailed review once.
-    await expect(page.getByRole("button", { name: "Revue détaillée", exact: true })).toBeVisible();
+    // The validation mode offers the DPGF gaps once, beside its summary; the detailed review is the tab « Production ».
+    await expect(page.getByRole("tab", { name: /^Production/ })).toBeVisible();
   });
 
   test("regroupe la remise et masque les achats prématurés", async ({ ui: page }) => {
@@ -625,12 +625,13 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     const overview = await openAffaireHub(page, projectId);
     // The zero-total draft stays in the estimate. Sending is available for inspection in Remise.
-    await expect(overview.getByRole("link", { name: "Reprendre le devis", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ouvrir le chiffrage", exact: true })).toBeVisible();
+    await expect(overview.getByText("1 ligne", { exact: true })).toBeVisible();
     await expect(page.locator("#finish-line-output")).toHaveCount(0);
     await page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
       .getByRole("link", { name: "Remise", exact: true }).click();
     const pilotageSection = page.getByRole("region", { name: "Remise et commandes", exact: true });
-    await expect(pilotageSection.getByText("Vérifiez la validation et les points bloquants, puis préparez le PDF et l'email client.", { exact: true })).toBeVisible();
+    await expect(pilotageSection.getByRole("heading", { name: "Documents et envoi", exact: true })).toBeVisible();
     await expect(page.locator("#finish-line-output")).toHaveCount(1);
     await expect(page.locator("#finish-line-orders")).toHaveCount(0);
     await expect(pilotageSection.getByText("Finish line", { exact: true })).toHaveCount(0);
@@ -658,7 +659,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
       pilotageSection.getByText("Documents et envoi", { exact: true })
     ).toBeVisible();
     await expect(
-      pilotageSection.getByRole("button", { name: "Préparer le PDF", exact: true })
+      pilotageSection.getByRole("button", { name: "Générer le PDF", exact: true })
     ).toBeVisible();
     await expect(
       pilotageSection.getByRole("button", { name: "Préparer l'envoi" })
@@ -669,12 +670,12 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     await clickWithin(pilotageSection, "button", "Préparer l'envoi");
     await expect(
-      page.getByRole("heading", { name: /Envoyer le devis par email/i })
+      page.getByRole("heading", { name: /Envoyer le devis par e-mail/i })
     ).toBeVisible();
     await expect(page.getByLabel("Objet *")).toHaveValue(`Devis - ${page.army.runPrefix} ${projectName} V1`);
     await page.getByRole("button", { name: "Annuler" }).click();
     await expect(
-      page.getByRole("heading", { name: /Envoyer le devis par email/i })
+      page.getByRole("heading", { name: /Envoyer le devis par e-mail/i })
     ).not.toBeVisible();
   });
 
@@ -712,10 +713,12 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(pilotageSection).toBeVisible({ timeout: 30_000 });
 
     await expect(
-      pilotageSection.getByText("Brouillons par fournisseur, sans ressaisie")
+      pilotageSection.getByRole("heading", { name: "Préparation des achats", exact: true })
     ).toBeVisible();
     await expect(pilotageSection.getByText("À traiter avant la création")).toBeVisible();
-    await expect(pilotageSection.getByText("Brouillons proposés")).toBeVisible();
+    await expect(
+      pilotageSection.getByRole("heading", { name: "Brouillons proposés · 1 fournisseur", exact: true })
+    ).toBeVisible();
     await expect(pilotageSection.getByText("Best Supplier")).toBeVisible();
 
     await pilotageSection
@@ -727,7 +730,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(createDraft).toBeEnabled();
     await clickWithin(pilotageSection, "button", "Créer le brouillon");
 
-    await expect(pilotageSection.getByText("Brouillons créés")).toBeVisible();
+    await expect(pilotageSection.getByText(/^\d+ brouillons? créés? pour \d+ lignes?\.$/)).toBeVisible();
     await expect(
       pilotageSection.getByRole("link", { name: "Ouvrir le brouillon" })
     ).toHaveAttribute("href", /\/dashboard\/orders\/.+/);
@@ -757,16 +760,19 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await page.goto(`/dashboard/affaires/${projectId}?view=overview`, { waitUntil: "domcontentloaded" });
 
     // The study's tools stay folded under the steps, whatever the step.
-    await page.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
+    await page.getByText("Base du devis et métrés", { exact: true }).click();
     await expect(page.getByRole("region", { name: "Base du devis", exact: true })).toBeVisible();
     await expect(page.getByText("Reprise par l’ancien parcours")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Ouvrir l’ancien parcours" })).toHaveCount(0);
     // The action bar and its link to the affaire's takeoffs belong to « Chiffrage ».
     const navigation = page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true });
     await navigation.getByRole("link", { name: "Chiffrage", exact: true }).click();
-    const affaireTakeoffLink = page.getByRole("link", { name: "Ouvrir les métrés", exact: true });
+    await page.getByRole("button", { name: "Plus", exact: true }).click();
+    const affaireTakeoffLink = page.getByRole("menuitem", { name: "Ouvrir les métrés", exact: true });
     await expect(affaireTakeoffLink).toBeVisible();
     await expect(affaireTakeoffLink).toHaveAttribute("href", `/dashboard/affaires/${projectId}?view=takeoff`);
+    await page.keyboard.press("Escape");
+    await expect(affaireTakeoffLink).not.toBeVisible();
 
     // The Métrés tab keeps the affaire's navigation visible after a version has been created.
     const metres = navigation.getByRole("link", { name: "Métrés", exact: true });

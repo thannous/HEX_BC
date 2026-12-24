@@ -5,6 +5,7 @@ import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { Run } from "@/lib/takeoff/vectors/measure";
 import type { PageModel, PageStrokes } from "@/lib/takeoff/vectors/page-model";
 import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
+import type { PrintedSize } from "@/lib/takeoff/vectors/run-bundling";
 import { endsApart, heldTogether, type Facing } from "@/lib/takeoff/vectors/side-by-side";
 import { isTubeSize, sizeSystems } from "@/lib/takeoff/vectors/tubes/outer-diameters";
 
@@ -46,8 +47,8 @@ const HELD_SHARE = 0.75;
 /** A printed size beside a pair: how far from its axis, in its own height, beyond half the pair's width. */
 const LABEL_REACH = 1.6;
 
-/** `dn`: as printed; `outers`: the widths it may stand for. */
-type Size = { at: Point; angle: number; height: number; dn: number; outers: readonly number[]; network: NetworkCode | null };
+/** `dn`, `notation`: as printed; `outers`: the widths it may stand for. */
+type Size = PrintedSize & { at: Point; angle: number; height: number; outers: readonly number[]; network: NetworkCode | null };
 /** Two runs facing each other: `edges[0]`, and those that face it on one side. `span`: along the first one; `slack`: how much the gap may vary, where an edge is itself two strokes. */
 type Pair = { edges: [number, ...number[]]; gap: number; slack: number; middle: number; span: [number, number]; ink: string; cost: number; facing: Facing };
 
@@ -96,12 +97,12 @@ function printedSizes(model: PageModel, labels: readonly LabelBlock[]): Size[] {
     const { label } = block;
     if (!isTubeSize(label)) return [];
     const outers = sizeSystems(label.material).flatMap((system) => system.outerDiameter(label.dn) ?? []);
-    return [{ at: block.centre, angle: block.angle, height: block.height, dn: label.dn, outers, network: label.network }];
+    return [{ at: block.centre, angle: block.angle, height: block.height, dn: label.dn, notation: label.notation, outers, network: label.network }];
   });
   for (const text of model.extraction.texts) {
     const dn = Number(/^\s*[ØøΦφ⌀∅]\s*(\d{2,3})(?![\d.,x×/])/.exec(text.str)?.[1]);
     const at = textCentre(text);
-    if (dn && !sizes.some((size) => Math.hypot(size.at.x - at.x, size.at.y - at.y) < text.height)) sizes.push({ at, angle: text.angle, height: text.height, dn, outers: [dn], network: null });
+    if (dn && !sizes.some((size) => Math.hypot(size.at.x - at.x, size.at.y - at.y) < text.height)) sizes.push({ at, angle: text.angle, height: text.height, dn, notation: "Ø", outers: [dn], network: null });
   }
   return sizes;
 }
@@ -242,7 +243,7 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
   };
   // The sizes printed beside the pairs: each goes to the nearest pair it runs along.
   const tolerance = (outer: number) => Math.max(0.18 * scale, 0.03 * outer);
-  const proven = new Map<string, { sizes: Map<number, number>; right: number; wrong: number }>();
+  const proven = new Map<string, { sizes: Map<number, PrintedSize>; right: number; wrong: number }>();
   const sizesPrinted = denominator ? printedSizes(model, page.labels) : [];
   for (const size of sizesPrinted) {
     let best: { pair: Pair; cost: number } | null = null;
@@ -255,17 +256,17 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
       if (!best || across + pair.cost / 1000 < best.cost) best = { pair, cost: across + pair.cost / 1000 };
     }
     if (!best) continue;
-    const known = proven.get(best.pair.ink) ?? { sizes: new Map<number, number>(), right: 0, wrong: 0 }, drawn = best.pair.gap * scale;
+    const known = proven.get(best.pair.ink) ?? { sizes: new Map<number, PrintedSize>(), right: 0, wrong: 0 }, drawn = best.pair.gap * scale;
     const outer = size.outers.find((value) => Math.abs(value - drawn) <= tolerance(value) + best.pair.slack * scale);
     if (outer === undefined) known.wrong += 1;
     else {
       known.right += 1;
-      known.sizes.set(outer, size.dn);
+      known.sizes.set(outer, { dn: size.dn, notation: size.notation });
     }
     proven.set(best.pair.ink, known);
   }
   /** The size a pair draws, among those the page proves for its pen: the nearest to its width. */
-  const sizeOf = ({ ink, gap, slack }: Pair): number | null => {
+  const sizeOf = ({ ink, gap, slack }: Pair): PrintedSize | null => {
     const known = proven.get(ink), away = (outer: number) => Math.max(0, Math.abs(outer - gap * scale) - slack * scale);
     if (!known || known.right < 2 || known.right <= known.wrong) return null;
     const [best] = [...known.sizes].filter(([outer]) => away(outer) <= tolerance(outer)).sort(([one], [other]) => away(one) - away(other));
@@ -285,7 +286,7 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
 
   // The width of a pipe is as well the gap of two (side-by-side.ts): the pairs as wide as a printed size are one pipe where
   // their ends say so, or those of nearly every such pair of their pen.
-  const sized = new Map(pairs.flatMap((pair) => { const dn = sizeOf(pair); return dn === null ? [] : [[pair, dn] as const]; }));
+  const sized = new Map(pairs.flatMap((pair) => { const size = sizeOf(pair); return size === null ? [] : [[pair, size] as const]; }));
   const bySize = (pair: Pair) => sized.has(pair) && !endsApart(pair.facing) && (held(pair) || heldInk(pair.ink));
   const heldInk = (ink: string) => {
     const drawn = [...sized.keys()].filter((pair) => pair.ink === ink), together = drawn.filter(held).length;
@@ -297,10 +298,16 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
     return drawn.some(({ facing }) => endsApart(facing)) && !drawn.some(held);
   };
 
+  /** Where the size of an axis may change: at the joints of its edges, and of the line between them unless it is dashed. */
+  const jointsOf = (axis: Run, { edges }: Pair, own: readonly number[]) => {
+    const on = (run: Run, places: readonly number[]) => places.map((t) => alongOf(axis, point(run, t, run.offset)));
+    return [...edges.map((id) => read[id]).flatMap((run) => on(run, [run.a, ...run.breaks, run.b])), ...own.map((id) => read[id]).flatMap((run) => (run.dashGaps ? [] : on(run, run.breaks)))];
+  };
+
   const taken = new Set<number>(), unproven: Pair[] = [], axes: Array<{ axis: Run; made: number[] }> = [], axisOf = new Map<number, Run>();
   for (const pair of pairs) {
     if (pair.edges.some((id, at) => taken.has(id) || (at > 0 && page.apart(pair.edges[0], id)))) continue;
-    const middle = middles.get(pair) as ReturnType<typeof middleOf>, dn = sized.get(pair) ?? null;
+    const middle = middles.get(pair) as ReturnType<typeof middleOf>, size = sized.get(pair) ?? null;
     // Nor where the line between them prints another pipe than one of them: it is no axis, they are three pipes.
     if (middle.own.some((id) => pair.edges.some((edge) => page.apart(edge, id)))) continue;
     const read = middle.read && middle.pens.some(({ style }) => named.has(`${model.groupOf[style]}|${runs[pair.edges[0]].network}`));
@@ -314,11 +321,12 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
     const run = joined ?? runs[pair.edges[0]];
     const ends = [...pair.span.map((t) => point(runs[pair.edges[0]], t, pair.middle)), ...own.flatMap((id) => [{ x: segments[id].x0, y: segments[id].y0 }, { x: segments[id].x1, y: segments[id].y1 }])].map((end) => alongOf(run, end));
     [...pair.edges, ...own].forEach((id) => taken.add(id));
-    const axis: Run = joined ?? { a: Infinity, b: -Infinity, offset: pair.middle, width: pair.gap, u: run.u, n: run.n, network: run.network, candidates: [], breaks: [], styles: [], printed: [], labelRails: [], drawnSize: dn };
+    const axis: Run = joined ?? { a: Infinity, b: -Infinity, offset: pair.middle, width: pair.gap, u: run.u, n: run.n, network: run.network, candidates: [], breaks: [], styles: [], printed: [], labelRails: [], drawnSize: size };
     axis.a = Math.min(axis.a, ...ends);
     axis.b = Math.max(axis.b, ...ends);
     axis.candidates = [...new Set([...axis.candidates, ...all.flatMap((entry) => entry.candidates)])];
     axis.styles = [...new Set([...axis.styles, ...all.flatMap((entry) => entry.styles)])];
+    axis.breaks = [...axis.breaks, ...jointsOf(axis, pair, own)].sort((one, other) => one - other);
     axis.printed.push(...printed);
     axis.labelRails?.push(...printed);
     own.forEach((id) => axisOf.set(id, axis));
@@ -347,7 +355,7 @@ export function joinPipeEdges(read: readonly Run[], page: { model: PageModel; al
   // What lies between the two edges, joints and closings, is the pipe's, but a line that prints another pipe than theirs.
   const inside = (id: number) => axes.some(({ axis, made }) => networkOf(runs[id]) === networkOf(axis) && !made.some((one) => page.apart(one, id)) && [{ x: segments[id].x0, y: segments[id].y0 }, { x: segments[id].x1, y: segments[id].y1 }]
     .every((end) => Math.abs(acrossOf(axis, end) - axis.offset) <= axis.width / 2 + PLACE_PT && alongOf(axis, end) >= axis.a - axis.width / 2 - PLACE_PT && alongOf(axis, end) <= axis.b + axis.width / 2 + PLACE_PT));
-  return [...lines.filter((_, id) => !taken.has(id) && !inside(id)), ...axes.map(({ axis }) => axis)];
+  return [...lines.filter((_, id) => !taken.has(id) && !inside(id)), ...axes.map(({ axis }) => ({ ...axis, breaks: axis.breaks.filter((at) => at > axis.a && at < axis.b) }))];
 }
 
 /** Two strokes this close are one line on paper: how far beyond the wider of two bands the other may reach. */

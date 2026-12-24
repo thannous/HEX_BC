@@ -1,13 +1,15 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRightIcon } from "lucide-react";
 
 import { EstimateExplanationTrigger } from "@/components/estimates/EstimateExplanationTrigger";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { RegisterCard, RegisterCardNote } from "@/components/ui/register-card";
+import { formatPercent } from "@/lib/format/fr";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import reading from "./estimate-reading.module.css";
-import { cn } from "@/lib/utils";
+import { displayUnit } from "@/lib/units/display";
 import type {
   EstimateDiffEntry,
   EstimateDiffFieldChange,
@@ -15,6 +17,7 @@ import type {
   EstimateDiffResult,
 } from "@/lib/estimates/diff";
 
+import { NO_LINE_CHANGED, changeCounts } from "./version-changes";
 import type { VariantPlanEvidence } from "@/lib/estimates/variant-plan-evidence-server";
 
 type EstimateDiffViewProps = {
@@ -26,14 +29,12 @@ type EstimateDiffViewProps = {
   previousVersionLabel: string;
   currentVersionLabel: string;
   currency?: SupportedEstimateCurrency;
+  /** The choice between the two layouts, at the head of the list. */
+  modes?: ReactNode;
 };
 
 const NUMERIC_FORMATTER = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 3,
-});
-
-const PERCENT_FORMATTER = new Intl.NumberFormat("fr-FR", {
-  maximumFractionDigits: 2,
 });
 
 function formatNumericValue(value: number) {
@@ -41,7 +42,7 @@ function formatNumericValue(value: number) {
 }
 
 function formatPercentValue(value: number) {
-  return `${PERCENT_FORMATTER.format(value / 100)}%`;
+  return formatPercent(value / 100, 2);
 }
 
 function formatFieldValue(
@@ -50,7 +51,7 @@ function formatFieldValue(
   currency: SupportedEstimateCurrency,
   unit?: string | null,
 ) {
-  if (value === null) return "-";
+  if (value === null) return "—";
   if (change.kind === "money") {
     if (typeof value !== "number") return value;
     return <span className={reading.money}>{formatCurrency(value, currency)}</span>;
@@ -62,7 +63,7 @@ function formatFieldValue(
   if (change.kind === "number") {
     if (typeof value !== "number") return value;
     return change.field === "quantity" && unit
-      ? `${formatNumericValue(value)} ${unit}`
+      ? `${formatNumericValue(value)} ${displayUnit(unit)}`
       : formatNumericValue(value);
   }
   return String(value);
@@ -80,35 +81,17 @@ function changeBadgeVariant(changeType: EstimateDiffEntry["changeType"]): BadgeP
   return "warning";
 }
 
-/** Coloured left edge: the change type stays readable without relying on a tinted background. */
-function changeCardClass(changeType: EstimateDiffEntry["changeType"]) {
-  if (changeType === "added") return "border-l-success";
-  if (changeType === "removed") return "border-l-danger";
-  return "border-l-warning";
-}
-
 function EntryHeader({ entry }: { entry: EstimateDiffEntry }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={changeBadgeVariant(entry.changeType)} size="sm">
-            {changeLabel(entry.changeType)}
-          </Badge>
-          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {formatItemType(entry.entityType)}
-          </span>
-        </div>
-        <h3 className="break-words text-sm font-semibold text-foreground">{entry.title}</h3>
-        <p className="text-xs text-muted-foreground">
-          Section : {formatSectionPath(entry.sectionPath)}
-        </p>
-      </div>
+    <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+      <Badge variant={changeBadgeVariant(entry.changeType)} size="sm">
+        {changeLabel(entry.changeType)}
+      </Badge>
+      <h3 className="min-w-0 text-sm font-medium break-words text-foreground">{entry.title}</h3>
+      <p className="typo-meta">{formatItemType(entry.entityType)} · {formatSectionPath(entry.sectionPath)}</p>
     </header>
   );
 }
-
-const entryCardClass = "rounded-card border border-l-4 border-border bg-surface p-4 shadow-card";
 
 function formatItemType(itemType: EstimateDiffEntry["entityType"]) {
   return itemType === "section" ? "Section" : "Ligne";
@@ -117,11 +100,6 @@ function formatItemType(itemType: EstimateDiffEntry["entityType"]) {
 function formatSectionPath(sectionPath: string[]) {
   if (sectionPath.length === 0) return "Racine";
   return sectionPath.join(" / ");
-}
-
-function formatDelta(cents: number, currency: SupportedEstimateCurrency) {
-  const prefix = cents > 0 ? "+" : "";
-  return `${prefix}${formatCurrency(cents, currency)}`;
 }
 
 function renderSnapshotLine(entry: EstimateDiffEntry, currency: SupportedEstimateCurrency) {
@@ -134,8 +112,8 @@ function renderSnapshotLine(entry: EstimateDiffEntry, currency: SupportedEstimat
     : item.pu_ht_cents ?? item.unit_price_ht_cents;
 
   return (
-    <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[length:var(--type-table)] text-foreground-secondary">
-      <span>Quantité : {quantity} {item.unit_code}</span>
+    <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-foreground-secondary">
+      <span>Quantité : {quantity} {displayUnit(item.unit_code)}</span>
       <span>PU HT : <span className={reading.money}>{money(unitPrice)}</span></span>
       <span>Total HT : <span className={reading.money}>{money(item.line_total_ht_cents)}</span></span>
       <span>Total TTC : <span className={reading.money}>{money(item.line_total_ttc_cents)}</span></span>
@@ -154,7 +132,7 @@ const proofStatus = {
 function EquipmentPlanEvidence({ title, proofs }: { title: string; proofs?: VariantPlanEvidence[] }) {
   if (!proofs?.length) return null;
   return (
-    <div className="mt-4 space-y-1 text-sm">
+    <div className="mt-2 space-y-1 text-sm">
       <p className="font-medium">Équipements sur le plan</p>
       <ul className="list-disc space-y-1 pl-4">
         {proofs.map(({ key, href, fileName, page, state, scope }) => (
@@ -172,34 +150,33 @@ function EquipmentPlanEvidence({ title, proofs }: { title: string; proofs?: Vari
 
 function InlineEntry({ entry, currency, proofs }: { entry: EstimateDiffEntry; currency: SupportedEstimateCurrency; proofs?: VariantPlanEvidence[] }) {
   return (
-    <article className={cn(entryCardClass, changeCardClass(entry.changeType))}>
+    <li className="px-6 py-4">
       <EntryHeader entry={entry} />
 
       {entry.changeType === "modified" ? (
-        <div className="mt-4 space-y-2">
+        <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm tabular-nums">
           {entry.fieldChanges.map((change) => (
-            <div
-              key={`${entry.key}:${change.field}`}
-              className={reading.inlineChange}
-            >
-              <span className="font-medium text-foreground-secondary">{change.label}</span>
-              <span className="text-muted-foreground">
-                <span className="sr-only">Avant : </span>
-                {formatFieldValue(change, change.beforeValue, currency, entry.beforeItem?.unit_code)}
-              </span>
-              <ArrowRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-              <span className="font-medium text-foreground">
-                <span className="sr-only">Après : </span>
-                {formatFieldValue(change, change.afterValue, currency, entry.afterItem?.unit_code)}
-              </span>
+            <div key={`${entry.key}:${change.field}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <dt className="text-muted-foreground">{change.label}</dt>
+              <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <span className="text-muted-foreground">
+                  <span className="sr-only">Avant : </span>
+                  {formatFieldValue(change, change.beforeValue, currency, entry.beforeItem?.unit_code)}
+                </span>
+                <ArrowRightIcon aria-hidden="true" className="size-3.5 self-center text-muted-foreground" />
+                <span className="font-medium text-foreground">
+                  <span className="sr-only">Après : </span>
+                  {formatFieldValue(change, change.afterValue, currency, entry.afterItem?.unit_code)}
+                </span>
+              </dd>
             </div>
           ))}
-        </div>
+        </dl>
       ) : (
         renderSnapshotLine(entry, currency)
       )}
       <EquipmentPlanEvidence title={entry.title} proofs={proofs} />
-    </article>
+    </li>
   );
 }
 
@@ -217,7 +194,7 @@ function SideBySideEntry({
   currency: SupportedEstimateCurrency;
 }) {
   return (
-    <article className={cn(entryCardClass, changeCardClass(entry.changeType))}>
+    <li className="px-6 py-4">
       <EntryHeader entry={entry} />
 
       {entry.changeType === "modified" ? (
@@ -246,33 +223,13 @@ function SideBySideEntry({
           </table>
         </div>
       ) : (
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          {entry.changeType !== "added" ? (
-            <div className="rounded-control border border-border bg-surface p-4 text-sm">
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {previousVersionLabel}
-              </p>
-              <p className="font-medium text-foreground">
-                {entry.beforeItem ? entry.beforeItem.title : "-"}
-              </p>
-              {renderSnapshotLine(entry, currency)}
-            </div>
-          ) : null}
-          {entry.changeType !== "removed" ? (
-            <div className="rounded-control border border-border bg-surface p-4 text-sm">
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {currentVersionLabel}
-              </p>
-              <p className="font-medium text-foreground">
-                {entry.afterItem ? entry.afterItem.title : "-"}
-              </p>
-              {renderSnapshotLine(entry, currency)}
-            </div>
-          ) : null}
+        <div>
+          <p className="typo-meta mt-2">{entry.changeType === "added" ? currentVersionLabel : previousVersionLabel}</p>
+          {renderSnapshotLine(entry, currency)}
         </div>
       )}
       <EquipmentPlanEvidence title={entry.title} proofs={proofs} />
-    </article>
+    </li>
   );
 }
 
@@ -285,6 +242,7 @@ export function EstimateDiffView({
   previousVersionLabel,
   currentVersionLabel,
   currency = "EUR",
+  modes,
 }: Readonly<EstimateDiffViewProps>) {
   // Une remise, un coefficient global ou un arrondi modifie le total de version
   // sans changer aucune ligne (diff.entries reste vide). Ne masquer le résumé
@@ -296,97 +254,51 @@ export function EstimateDiffView({
     return (
       <EmptyState
         title="Aucun changement détecté"
-        description="Les deux versions sélectionnées ont le même contenu et les mêmes totaux."
         headingLevel={2}
       />
     );
   }
 
   return (
-    <div className="space-y-4">
-      <Card className="p-card">
-        <section aria-labelledby="estimate-diff-summary-title">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <h2 id="estimate-diff-summary-title" className={reading.panelTitle}>
-              Résumé des changements
-            </h2>
-            {currency === "EUR" ? <EstimateExplanationTrigger
-              kind="delta"
-              versionId={versionId}
-              compareVersionId={compareVersionId}
-              currentVersionLabel={currentVersionLabel}
-              compareVersionLabel={previousVersionLabel}
-              triggerLabel="Expliquer l’écart"
-              surfaceLabel="Explication de l’écart entre versions"
-            /> : null}
-          </div>
-          <dl className={reading.changeStats}>
-            <div className="rounded-control border border-border bg-surface px-4 py-2">
-              <dt className="text-xs text-muted-foreground">Ajouts</dt>
-              <dd className="text-lg font-semibold tabular-nums text-success">
-                {diff.summary.addedCount}
-              </dd>
-            </div>
-            <div className="rounded-control border border-border bg-surface px-4 py-2">
-              <dt className="text-xs text-muted-foreground">Suppressions</dt>
-              <dd className="text-lg font-semibold tabular-nums text-danger">
-                {diff.summary.removedCount}
-              </dd>
-            </div>
-            <div className="rounded-control border border-border bg-surface px-4 py-2">
-              <dt className="text-xs text-muted-foreground">Modifications</dt>
-              <dd className="text-lg font-semibold tabular-nums text-warning">
-                {diff.summary.modifiedCount}
-              </dd>
-            </div>
-            <div className="rounded-control border border-border bg-surface px-4 py-2">
-              <dt className="text-xs text-muted-foreground">Écart net HT</dt>
-              <dd
-                className={cn(
-                  "text-lg font-semibold tabular-nums",
-                  diff.summary.deltaHtCents >= 0 ? "text-success" : "text-danger"
-                )}
-              >
-                {formatDelta(diff.summary.deltaHtCents, currency)}
-              </dd>
-            </div>
-            <div className="rounded-control border border-border bg-surface px-4 py-2">
-              <dt className="text-xs text-muted-foreground">Écart TTC</dt>
-              <dd
-                className={cn(
-                  "text-lg font-semibold tabular-nums",
-                  diff.summary.deltaTtcCents >= 0 ? "text-success" : "text-danger"
-                )}
-              >
-                {formatDelta(diff.summary.deltaTtcCents, currency)}
-              </dd>
-            </div>
-          </dl>
-        </section>
-      </Card>
-
-      <section className="space-y-4">
-        {diff.entries.length === 0 ? (
-          <Card className="p-card text-sm text-foreground-secondary">
-            Aucune ligne modifiée. L&apos;écart de total provient des paramètres
-            globaux du devis (remise, coefficient global ou arrondi).
-          </Card>
-        ) : null}
-        {diff.entries.map((entry) =>
-          mode === "inline" ? (
-            <InlineEntry key={entry.key} entry={entry} currency={currency} proofs={planEvidence?.get(entry.key)} />
-          ) : (
-            <SideBySideEntry
-              key={entry.key}
-              entry={entry}
-              proofs={planEvidence?.get(entry.key)}
-              previousVersionLabel={previousVersionLabel}
-              currentVersionLabel={currentVersionLabel}
-              currency={currency}
-            />
-          )
-        )}
-      </section>
-    </div>
+    <RegisterCard
+      flush
+      title="Résumé des changements"
+      fact={changeCounts(diff.summary)}
+      actions={
+        <>
+          {modes}
+          {currency === "EUR" ? <EstimateExplanationTrigger
+            kind="delta"
+            versionId={versionId}
+            compareVersionId={compareVersionId}
+            currentVersionLabel={currentVersionLabel}
+            compareVersionLabel={previousVersionLabel}
+            triggerLabel="Expliquer l’écart"
+            surfaceLabel="Explication de l’écart entre versions"
+          /> : null}
+        </>
+      }
+    >
+      {diff.entries.length === 0 ? (
+        <RegisterCardNote>{NO_LINE_CHANGED}</RegisterCardNote>
+      ) : (
+        <ul className="divide-y divide-border-subtle border-t border-border-subtle">
+          {diff.entries.map((entry) =>
+            mode === "inline" ? (
+              <InlineEntry key={entry.key} entry={entry} currency={currency} proofs={planEvidence?.get(entry.key)} />
+            ) : (
+              <SideBySideEntry
+                key={entry.key}
+                entry={entry}
+                proofs={planEvidence?.get(entry.key)}
+                previousVersionLabel={previousVersionLabel}
+                currentVersionLabel={currentVersionLabel}
+                currency={currency}
+              />
+            )
+          )}
+        </ul>
+      )}
+    </RegisterCard>
   );
 }

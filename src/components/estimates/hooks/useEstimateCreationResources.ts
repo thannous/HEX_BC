@@ -12,6 +12,7 @@ import {
 import type { StepErrors } from "@/components/estimates/estimate-creation-wizard/shared";
 import type { AffaireLinkedDpgfSource } from "@/lib/estimates/linked-dpgf-contracts";
 import type { EstimateTemplateSummary } from "@/lib/estimates/templates-client";
+import { userErrorMessage } from "@/lib/http/user-error-message";
 import type { Dispatch, SetStateAction } from "react";
 
 type UseEstimateCreationResourcesArgs = {
@@ -51,11 +52,7 @@ export function useEstimateCreationResources({
         setTemplates(list);
       } catch (error) {
         if (!mounted) return;
-        setTemplatesError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de charger les templates."
-        );
+        setTemplatesError(userErrorMessage(error, "Impossible de charger les templates."));
       } finally {
         if (mounted) setIsLoadingTemplates(false);
       }
@@ -109,11 +106,7 @@ export function useEstimateCreationResources({
       } catch (error) {
         if (!mounted) return;
         setLinkedDpgfSource(null);
-        setLinkedDpgfSourceError(
-          error instanceof Error
-            ? error.message
-            : "Impossible de charger la source DPGF de l'affaire."
-        );
+        setLinkedDpgfSourceError(userErrorMessage(error, "Impossible de charger la source DPGF de l'affaire."));
       } finally {
         if (mounted) setIsLoadingLinkedDpgfSource(false);
       }

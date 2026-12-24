@@ -36,6 +36,7 @@ import type { PlanSheet, PlanSheetRow } from "@/lib/takeoff/plan-sheet";
 import { formatTakeoffObjectives, TAKEOFF_PREPARATION_OBJECTIVES } from "@/lib/takeoff/preparation";
 import { useTakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
 import { TakeoffPaymentFields } from "./TakeoffPaymentFields";
+import { plural } from "@/lib/text/plural";
 
 function pagesFromText(text: string) {
   if (!text.trim()) return [];
@@ -293,7 +294,7 @@ export function PlanReadingDialog({
             <label className="grid gap-1">
               Que mesurer ?
               <NativeSelect
-                className="rounded border p-2"
+                size="sm"
                 value={objective ?? ""}
                 onChange={(e) => setObjective((e.target.value as PlanReadingChoices["objective"]) || null)}
               >
@@ -319,7 +320,7 @@ export function PlanReadingDialog({
                   Toute la liste
                 </label>
                 {items && (
-                  <div className="max-h-48 overflow-auto rounded border p-2">
+                  <div className="max-h-48 overflow-auto rounded-control border border-border p-2">
                     {sheet.items.map((item) => (
                       <label key={item.id} className="block">
                         <input
@@ -339,14 +340,14 @@ export function PlanReadingDialog({
             <fieldset>
               <legend>Pages à lire</legend>
               <p className="text-sm text-muted-foreground">
-                Séparez les pages par des virgules. Un champ vide sélectionne toutes les pages de ce plan.
+                Séparez les pages par des virgules. Vide : toutes les pages.
               </p>
               {rows.map((r) => (
                 <label key={r.id} className="grid gap-1">
                   {r.name}
-                  {r.pageCount ? ` · ${r.pageCount} page(s)` : ""}
+                  {r.pageCount ? ` · ${plural(r.pageCount, "page")}` : ""}
                   <Input
-                    className="rounded border p-2"
+                    size="sm"
                     value={pages[r.id] ?? ""}
                     onChange={(e) => setPages({ ...pages, [r.id]: e.target.value })}
                   />
@@ -357,14 +358,13 @@ export function PlanReadingDialog({
             <label className="grid gap-1">
               Consigne du chiffreur
               <Textarea
-                className="rounded border p-2"
                 rows={3}
                 maxLength={2000}
                 value={instruction}
                 onChange={(e) => setInstruction(e.target.value)}
               />
               <span className="text-sm text-muted-foreground">
-                Elle complète les règles de mesure de MergeOne et ne peut pas les contredire. 2 000 caractères maximum.
+                Complète les règles de mesure sans les contredire. 2 000 caractères maximum.
               </span>
             </label>
             <Button type="button" variant="link" onClick={reset}>

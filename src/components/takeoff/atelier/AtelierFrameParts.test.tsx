@@ -24,8 +24,9 @@ const measured = (extra: Partial<ItemTableResponseLine> = {}): ItemTableResponse
   ...extra,
 });
 
+/** The rows under the figure: the figure's own label and value are a term and its definition too. */
 function details() {
-  return Object.fromEntries(screen.queryAllByRole("term").map(term => [term.textContent, term.nextElementSibling?.textContent]));
+  return Object.fromEntries(screen.queryAllByRole("term").filter(term => !term.closest("[data-slot=key-figure]")).map(term => [term.textContent, term.nextElementSibling?.textContent]));
 }
 
 describe("the post's panel of the workshop", () => {

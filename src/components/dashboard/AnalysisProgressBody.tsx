@@ -61,7 +61,6 @@ export default function AnalysisProgressBody({ viewerKey, questions = [], contro
       className="px-2 text-sm font-medium text-primary underline">Vérifier cet ouvrage dans la revue</NavigationLink>}
     {count > 0 && <section className="max-h-[24dvh] space-y-2 overflow-y-auto rounded-control border border-border bg-muted p-2">
       <h3 className="text-sm font-semibold">{controlLabel}</h3>
-      <p className="text-xs text-muted-foreground">Les autres ouvrages restent disponibles. Les mesures sont conservées.</p>
       <HeldItems key={viewerKey} viewerKey={viewerKey} controls={controls} more={moreControls}
         select={item => { setReceipt(""); setReview(undefined); setControl({ ...item, viewerKey }); }} />
     </section>}

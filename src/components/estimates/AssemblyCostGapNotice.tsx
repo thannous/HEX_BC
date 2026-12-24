@@ -9,7 +9,7 @@ export function AssemblyCostGapNotice({ assembly, className }: {
   const lines = assemblyCostGap(assembly);
   return lines === null ? null : (
     <Alert variant="warning" className={className}>
-      Les lignes donnent {formatEUR(lines)}, pas le coût enregistré. Un devis est chiffré depuis les lignes.
+      Les lignes donnent {formatEUR(lines)}, pas le coût enregistré. Le devis suit les lignes.
     </Alert>
   );
 }

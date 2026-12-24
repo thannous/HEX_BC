@@ -11,6 +11,7 @@
 @import "../styles/animations.css";
 @import "../styles/print.css";
 @import "../styles/legacy.css";
+@import "../components/journey/journey.css";
 @import "../styles/sheet-cells.css";
 @import "../styles/estimate-frozen.css";
 @import "../styles/assistant.css";

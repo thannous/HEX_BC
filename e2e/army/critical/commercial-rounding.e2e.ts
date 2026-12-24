@@ -63,11 +63,11 @@ async function openSettings(ui: Ui, versionId: string) {
 // A reloaded editor renders before it holds its draft lease: it stays read-only and its sync
 // status reads « Connexion… » (« Verrouillé » while the unloaded page still holds it) until then.
 // apiRequest sends the page's lock session, so an API write waits for the state in which the
-// user could write, « À jour » or « Sauvegardé ». Otherwise it gets 409: LOCK_REQUIRED, or
+// user could write, « À jour » or « Enregistré ». Otherwise it gets 409: LOCK_REQUIRED, or
 // CONFLICT while the unloaded page still holds the lease.
 async function waitForEditorLease(ui: Ui) {
   await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status"))
-    .toHaveText(/^(À jour|Sauvegardé)$/, { timeout: 30_000 });
+    .toHaveText(/^(À jour|Enregistré)$/, { timeout: 30_000 });
 }
 
 async function saveSettings(ui: Ui) {
@@ -155,7 +155,7 @@ armyTest(
     const actualFooter = Object.fromEntries(Object.keys(expectedFooter).map((key) => [key, footer[key]]));
     await recordEvidence(army, "rounding-xlsx", { artifact: standard.artifact, expected: expectedFooter, actual: actualFooter });
     expect(actualFooter).toEqual(expectedFooter);
-    await screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
+    await screen.getByRole("button", "Exporter", { exact: true }).tap();
     const dpgf = await downloadWorkbook(await browser.waitForDownload(
       () => screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 },
     ));

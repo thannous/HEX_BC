@@ -36,7 +36,7 @@ export function CorrectionsJournal({ entries, rows, mapped, busy, onUndo, onUndo
             {`${formatCount(entries.length)} ${plural(entries.length, "correction appliquée", "corrections appliquées")} à l’aperçu.`}
           </span>{" "}
           <span className="text-foreground-secondary">
-            {`Le fichier Excel n’est pas modifié : exportez-les pour les y reporter. ${PAGE_ONLY_WORK}`}
+            {`Le fichier Excel n’est pas modifié. ${PAGE_ONLY_WORK}`}
           </span>
         </p>
         <div className="flex flex-wrap items-center gap-2">
