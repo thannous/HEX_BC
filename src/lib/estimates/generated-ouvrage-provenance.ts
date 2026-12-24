@@ -91,8 +91,8 @@ export function readGeneratedOuvrageApplicationsForVersion(input: {
   versionId: string;
 }) {
   return readAllRows(() => input.supabase
-    .from("estimate_generated_ouvrage_applications" as never)
-    .select("*, estimate_items!inner(version_id)" as never, { count: "exact" })
+    .from("estimate_generated_ouvrage_applications")
+    .select("*, estimate_items!inner(version_id)", { count: "exact" })
     .eq("tenant_id", input.tenantId)
     .eq("estimate_items.version_id", input.versionId));
 }
@@ -114,8 +114,8 @@ export async function enrichEstimateItemsWithGeneratedOuvrageProvenance(input: {
   const { data: applicationData, error: applicationError } = input.versionId
     ? await (input.versionApplications ?? readGeneratedOuvrageApplicationsForVersion({ supabase: input.supabase, tenantId: input.tenantId, versionId: input.versionId }))
     : await selectInChunks(itemIds, (chunk) => input.supabase
-      .from("estimate_generated_ouvrage_applications" as never)
-      .select("*" as never)
+      .from("estimate_generated_ouvrage_applications")
+      .select("*")
       .eq("tenant_id", input.tenantId)
       .in("estimate_item_id", chunk));
 
@@ -140,32 +140,32 @@ export async function enrichEstimateItemsWithGeneratedOuvrageProvenance(input: {
   ] = await Promise.all([
     selectInChunks(candidateIds, (chunk) =>
       input.supabase
-        .from("estimate_generated_ouvrage_candidates" as never)
-        .select("*" as never)
+        .from("estimate_generated_ouvrage_candidates")
+        .select("*")
         .eq("tenant_id", input.tenantId)
         .in("id", chunk)
     ),
     readAllRowsInChunks(draftIds, (pageIds) => input.supabase
-      .from("estimate_generated_ouvrage_drafts" as never)
-      .select("id, created_at, generation_metadata" as never, { count: "exact" })
+      .from("estimate_generated_ouvrage_drafts")
+      .select("id, created_at, generation_metadata", { count: "exact" })
       .eq("tenant_id", input.tenantId)
       .in("id", pageIds)),
     selectInChunks(candidateIds, (chunk) =>
       input.supabase
-        .from("estimate_generated_ouvrage_candidate_sources" as never)
-        .select("*" as never)
+        .from("estimate_generated_ouvrage_candidate_sources")
+        .select("*")
         .eq("tenant_id", input.tenantId)
         .in("candidate_id", chunk)
     ),
     readAllRowsInChunks(draftIds, (pageIds) => input.supabase
-      .from("estimate_generated_ouvrage_source_fragments" as never)
-      .select("*" as never, { count: "exact" })
+      .from("estimate_generated_ouvrage_source_fragments")
+      .select("*", { count: "exact" })
       .eq("tenant_id", input.tenantId)
       .in("draft_id", pageIds)),
     selectInChunks(itemIds, (chunk) =>
       input.supabase
-        .from("estimate_generated_ouvrage_work_snapshots" as never)
-        .select("*" as never)
+        .from("estimate_generated_ouvrage_work_snapshots")
+        .select("*")
         .eq("tenant_id", input.tenantId)
         .in("estimate_item_id", chunk)
     ),

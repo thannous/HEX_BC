@@ -286,6 +286,11 @@ jobs:
           MERGEONE_TYPECHECK_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
         run: npm run typecheck
 
+      # The compiler accepts a wrong column whose rows are parsed: this reads every query.
+      - name: Read database queries against the schema
+        if: ${{ !cancelled() }}
+        run: npm run check:database-queries
+
       # Only a green Typecheck from a push to main can supply a reusable result.
       - name: Typecheck verified inputs ${{ steps.typecheck.outputs.verified_inputs }}
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.typecheck.conclusion == 'success' && steps.typecheck.outputs.verified_inputs != '' }}

@@ -144,9 +144,9 @@ export async function fetchApprovalQueue(
     return [];
   }
 
-  const { data, error } = await supabase.rpc("list_approval_queue" as never, {
+  const { data, error } = await supabase.rpc("list_approval_queue", {
     p_sort_by: query.sortBy,
-  } as never);
+  });
 
   if (error) {
     throw new Error(`Erreur lors du chargement de la file d'approbation: ${error.message}`);
@@ -248,7 +248,7 @@ export async function markApprovalQueueItemState(
         cycle_id: cycleId,
         reviewer_id: userId,
         state,
-      } as never,
+      },
       { onConflict: "tenant_id,cycle_id,reviewer_id" }
     );
 

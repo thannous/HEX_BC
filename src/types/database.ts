@@ -123,6 +123,22 @@ type NullableArguments = NullableArgumentSpec<{
   transition_estimate_draft_to_sent: "p_seal_hash";
   transition_estimate_version_status: "p_seal_hash";
   update_affaire_register_entry_with_event: "p_reason" | "p_before_payload" | "p_after_payload" | "p_actor_user_id";
+  apply_takeoff_job_with_page_decisions: "p_target_section_id" | "p_dpgf_authorization_token";
+  // No lease held is answered as a lost lease: nothing is written.
+  finalize_local_takeoff_result: "p_lease_token";
+  record_local_takeoff_failure: "p_lease_token";
+  import_mergeone_workbook_batch: "p_source_name";
+  import_product_price_template_batch: "source_name";
+  // None for a first analysis, which refuses one.
+  launch_manual_takeoff_request: "p_predecessor_job_id";
+  launch_manual_takeoff_plan_request: "p_predecessor_job_id";
+  replay_manual_takeoff_plan_request: "p_predecessor_job_id";
+  list_affaire_takeoff_completions: "p_job_id";
+  read_takeoff_send_context: "p_version_id";
+  reconcile_affaire_plan_gap: "p_actor_user_id";
+  record_dpgf_import_confirmation: "p_estimate_version_id";
+  // An answer read without a quantity records the review alone.
+  review_takeoff_outline_answer: "p_source" | "p_quantity" | "p_unit";
 }>;
 
 type RefineColumns<Row, Overrides> = {
@@ -154,6 +170,20 @@ type RefineRpc<Rpc, NullableNames> = Rpc extends { Args: infer Args; Returns: in
 type CompatibleRow<K, Row> = K extends "estimate_items"
   ? Omit<Row, "k_fo_manual" | "imposed_pu_ht_cents"> & { k_fo_manual?: boolean | null; imposed_pu_ht_cents?: number | null } : K extends "estimate_template_items" ? Omit<Row, "k_fo_manual" | "kit_metier"> & { k_fo_manual?: boolean | null; kit_metier?: boolean } : Row;
 
+// An insert trigger copies these columns from the row's parent (its upload, document, register entry or suggestion), or
+// takes the member's tenant: a client may leave them out.
+type FilledOnInsert = {
+  affaire_intake_documents: "project_id";
+  affaire_intake_events: "project_id";
+  affaire_register_events: "project_id";
+  material_indices: "tenant_id";
+  takeoff_price_suggestion_sources: "project_id" | "version_id" | "takeoff_job_id" | "estimate_item_id";
+};
+
+// The validity trigger replaces a null end by the start plus six months, on every update as on every insert.
+type CompatibleUpdate<K, Update> = K extends "supplier_pricebook"
+  ? Omit<Update, "valid_to"> & { valid_to?: string | null } : Update;
+
 // The job scope trigger derives project_id for clients with a version. The packaging trigger gives a sale packaging
 // its article's tenant and unit, its label key and its position, whatever the client sends. The trigger of a member's
 // consultation message template (TI-691) sets its tenant and member: a client never sends them.
@@ -167,6 +197,11 @@ type CompatibleInsert<K, Insert> = K extends "takeoff_jobs"
       // The member is the database's; the tenant may be named, and is refused when it is not the active one.
       : K extends "client_mail_personal_templates"
         ? Omit<Insert, "tenant_id" | "user_id"> & { tenant_id?: string; user_id?: never }
+        // The scope trigger takes the tenant of the version, whatever is sent.
+        : K extends "estimate_explanations"
+          ? Omit<Insert, "tenant_id"> & { tenant_id?: string | null }
+          : K extends keyof FilledOnInsert
+            ? Omit<Insert, FilledOnInsert[K]> & Partial<Pick<Insert, Extract<keyof Insert, FilledOnInsert[K]>>>
     : Insert;
 
 export type Database = Omit<GeneratedDatabase, "public"> & {
@@ -176,7 +211,7 @@ export type Database = Omit<GeneratedDatabase, "public"> & {
         ? Omit<GeneratedTables[K], "Row" | "Insert" | "Update"> & {
           Row: CompatibleRow<K, JsonReadColumns<RefineColumns<GeneratedTables[K]["Row"], CheckedColumns[K]>>>;
           Insert: RefineColumns<GeneratedTables[K]["Insert"], CheckedColumns[K]>;
-          Update: RefineColumns<GeneratedTables[K]["Update"], CheckedColumns[K]>;
+          Update: CompatibleUpdate<K, RefineColumns<GeneratedTables[K]["Update"], CheckedColumns[K]>>;
         }
         : Omit<GeneratedTables[K], "Row" | "Insert"> & {
           Row: JsonReadColumns<GeneratedTables[K]["Row"]>;

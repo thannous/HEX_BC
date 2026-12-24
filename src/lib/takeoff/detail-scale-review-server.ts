@@ -4,7 +4,7 @@ import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { detailScaleReasonSchema, type DetailScaleWarning } from "@/lib/takeoff/review-context-contracts";
-import { detailScaleMatches, hasOverviewDrawing, type DetailScalePage } from "@/lib/takeoff/rules/detail-scale";
+import { detailScaleMatches, hasOverviewDrawing } from "@/lib/takeoff/rules/detail-scale";
 import { takeoffPlanLevel, TakeoffSendContextSchema, takeoffSendPlanLevels } from "@/lib/takeoff/rules/recompute-server";
 import { lengthWithin, type OverlapLine } from "@/lib/takeoff/rules/zone-overlap";
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
@@ -38,13 +38,13 @@ export async function readDetailScaleWarnings(auth: AuthenticatedTakeoffContext,
   const { supabase, tenantId } = auth;
   const readPages = async (ids: string[], onlyUnscaled: boolean) => {
     const result = await readAllRowsInChunks(ids, chunk => {
-      const query = supabase.from("takeoff_vector_pages" as never).select(pageSelect as never, { count: "exact" })
-        .eq("tenant_id" as never, tenantId as never).in("job_id" as never, chunk as never)
-        .not("rule_anchors" as never, "is", null);
-      return onlyUnscaled ? query.in("reading->scale->>reason" as never, detailScaleReasonSchema.options as never) : query;
+      const query = supabase.from("takeoff_vector_pages").select(pageSelect, { count: "exact" })
+        .eq("tenant_id", tenantId).in("job_id", chunk)
+        .not("rule_anchors", "is", null);
+      return onlyUnscaled ? query.in("reading->scale->>reason", detailScaleReasonSchema.options) : query;
     });
     if (result.error) throw result.error;
-    return (result.data ?? []) as unknown as DetailScalePage[];
+    return result.data ?? [];
   };
   const own = await readPages([job.id], false);
   const { project_id: projectId, estimate_version_id: versionId } = job;
@@ -52,9 +52,9 @@ export async function readDetailScaleWarnings(auth: AuthenticatedTakeoffContext,
 
   // The job itself was already authorized. Use the send's plan revisions and locations only for pages read by the member.
   const readSendContext = async (projectId: string) => {
-    const { data, error } = await createServiceRoleClient().rpc("read_takeoff_send_context" as never, {
+    const { data, error } = await createServiceRoleClient().rpc("read_takeoff_send_context", {
       p_tenant_id: tenantId, p_project_id: projectId, p_job_id: job.id, p_version_id: versionId,
-    } as never);
+    });
     if (error) throw error;
     return TakeoffSendContextSchema.parse(data);
   };
@@ -72,15 +72,15 @@ export async function readDetailScaleWarnings(auth: AuthenticatedTakeoffContext,
   const matches = detailScaleMatches(job.id, pages.map(page => ({ ...page, level: page.level ?? takeoffPlanLevel(page, planLevels) })));
   const geometries = await readAllRowsInChunks(
     matches.map(match => match.vectorPageId),
-    pageIds => supabase.from("takeoff_item_geometries" as never)
-      .select("takeoff_item_id, vector_page_id, segments_m:geometry->segments_m" as never, { count: "exact" })
-      .eq("tenant_id" as never, tenantId as never).eq("job_id" as never, job.id as never)
-      .in("vector_page_id" as never, pageIds as never).in("geometry->>kind" as never, geometryKinds as never),
+    pageIds => supabase.from("takeoff_item_geometries")
+      .select("takeoff_item_id, vector_page_id, segments_m:geometry->segments_m", { count: "exact" })
+      .eq("tenant_id", tenantId).eq("job_id", job.id)
+      .in("vector_page_id", pageIds).in("geometry->>kind", geometryKinds),
     { primaryKey: "takeoff_item_id" },
   );
   if (geometries.error) throw geometries.error;
   const byPage = new Map<string, OverlapLine[]>();
-  for (const row of (geometries.data ?? []) as unknown as Array<{ takeoff_item_id: string; vector_page_id: string; segments_m: unknown }>) {
+  for (const row of geometries.data ?? []) {
     const parsed = centrelineSchema.safeParse({ segments_m: row.segments_m });
     if (!parsed.success) continue;
     const lines = byPage.get(row.vector_page_id) ?? [];

@@ -21,6 +21,7 @@ import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { buildTakeoffVectorPersistence, type VectorReadingLeftOut } from "@/lib/takeoff/vectors/worker-persistence-server";
 import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
+import type { Database } from "@/types/database";
 
 /**
  * The input of the publication command of one unit of the second measuring order (lot 4 PR 3a's command, its contract in
@@ -275,6 +276,10 @@ const FAILURE_REASONS: Record<TakeoffErrorCode.CONFLICT | TakeoffErrorCode.INTER
   [TakeoffErrorCode.TAKEOFF_LEVEL_C_INVALID_SCHEMA]: "publication_answers_refused",
 };
 
+/** The publication's own type is stricter than the command's: only its jsonb arguments lose their shape here. */
+type PublicationArguments = Database["public"]["Functions"]["publish_takeoff_item_answers"]["Args"];
+type JsonArgument = "p_exchange" | "p_answers" | "p_findings" | "p_result" | "p_items" | "p_vector";
+
 /**
  * The one call of the command (public.publish_takeoff_item_answers, migration 20261122080845_takeoff_item_answers.sql):
  * the answers, the result, its rows and the job's end in one transaction under the attempt's lease. Its digest covers every
@@ -293,7 +298,7 @@ export async function publishTakeoffItemAnswers(supabase: Supabase, publication:
   const startedAt = now();
   let lost: string | null = null;
   for (let wait: number = TAKEOFF_ITEM_ANSWERS_RESEND.firstWaitMs, sendings = 1; ; sendings += 1) {
-    const { data, error } = await supabase.rpc("publish_takeoff_item_answers", publication as never);
+    const { data, error } = await supabase.rpc("publish_takeoff_item_answers", publication as Omit<typeof publication, JsonArgument> as PublicationArguments);
     if (!error) {
       const [row] = (data ?? []) as Array<{ result_id?: string; replayed?: boolean; answer_count?: number }>;
       if (row?.result_id) return row.result_id;

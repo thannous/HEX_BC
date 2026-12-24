@@ -31,6 +31,8 @@ import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { coerceNumericSearchParam } from "@/lib/takeoff/schemas";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
+import { selectColumns } from "@/lib/supabase/select-columns";
+import type { Json } from "@/types/database";
 
 const PLAN_FILE_ALLOWED_MIME_TYPE = "application/pdf";
 const PLAN_FILE_ALLOWED_EXTENSION = ".pdf";
@@ -126,7 +128,7 @@ export function inspectPlanSetResourceBudget(
   };
 }
 
-const PLAN_SET_SELECT = [
+const PLAN_SET_SELECT = selectColumns(
   "id",
   "created_at",
   "updated_at",
@@ -137,9 +139,9 @@ const PLAN_SET_SELECT = [
   "description",
   "metadata",
   "created_by",
-].join(", ");
+);
 
-const PLAN_FILE_SELECT = [
+const PLAN_FILE_SELECT = selectColumns(
   "id",
   "created_at",
   "updated_at",
@@ -153,7 +155,7 @@ const PLAN_FILE_SELECT = [
   "file_hash",
   "metadata",
   "created_by",
-].join(", ");
+);
 
 const requiredTextSchema = z
   .string()
@@ -497,10 +499,10 @@ async function resolveProjectIdForEstimateVersion(input: {
   estimateVersionId: string;
 }): Promise<string | null> {
   const { data, error } = await input.supabase
-    .from("estimate_versions" as never)
-    .select("id, project_id" as never)
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("id" as never, input.estimateVersionId as never)
+    .from("estimate_versions")
+    .select("id, project_id")
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.estimateVersionId)
     .maybeSingle();
 
   if (error) {
@@ -519,9 +521,9 @@ async function getPlanSetByIdOrThrow(input: {
   setId: string;
 }): Promise<PlanSet> {
   const { data, error } = await input.supabase
-    .from("plan_sets" as never)
-    .select(PLAN_SET_SELECT as never)
-    .eq("id" as never, input.setId as never)
+    .from("plan_sets")
+    .select(PLAN_SET_SELECT)
+    .eq("id", input.setId)
     .maybeSingle();
 
   if (error) {
@@ -546,10 +548,10 @@ async function getPlanFileByIdOrThrow(input: {
   fileId: string;
 }): Promise<PlanFile> {
   const { data, error } = await input.supabase
-    .from("plan_files" as never)
-    .select(PLAN_FILE_SELECT as never)
-    .eq("plan_set_id" as never, input.setId as never)
-    .eq("id" as never, input.fileId as never)
+    .from("plan_files")
+    .select(PLAN_FILE_SELECT)
+    .eq("plan_set_id", input.setId)
+    .eq("id", input.fileId)
     .maybeSingle();
 
   if (error) {
@@ -574,10 +576,10 @@ async function listPlanFilesBySetId(input: {
   setId: string;
 }): Promise<PlanFile[]> {
   const { data, error } = await readAllRows(() => input.supabase
-    .from("plan_files" as never)
-    .select(PLAN_FILE_SELECT as never, { count: "exact" })
-    .eq("plan_set_id" as never, input.setId as never)
-    .order("created_at" as never, { ascending: false }));
+    .from("plan_files")
+    .select(PLAN_FILE_SELECT, { count: "exact" })
+    .eq("plan_set_id", input.setId)
+    .order("created_at", { ascending: false }));
 
   if (error) {
     throw mapSupabaseError(error, "Impossible de lister les fichiers de plan.");
@@ -595,9 +597,9 @@ async function getPlanFileStatsBySetIds(input: {
   }
 
   const { data, error } = await readAllRowsInChunks(input.setIds, (ids) => input.supabase
-    .from("plan_files" as never)
-    .select("id, plan_set_id, file_size_bytes" as never, { count: "exact" })
-    .in("plan_set_id" as never, ids as never));
+    .from("plan_files")
+    .select("id, plan_set_id, file_size_bytes", { count: "exact" })
+    .in("plan_set_id", ids));
 
   if (error) {
     throw mapSupabaseError(error, "Impossible de compter les fichiers de plan.");
@@ -621,10 +623,10 @@ async function deletePlanFileMetadataById(input: {
   fileId: string;
 }) {
   const { error } = await input.supabase
-    .from("plan_files" as never)
+    .from("plan_files")
     .delete()
-    .eq("plan_set_id" as never, input.setId as never)
-    .eq("id" as never, input.fileId as never);
+    .eq("plan_set_id", input.setId)
+    .eq("id", input.fileId);
 
   if (error) {
     return {
@@ -643,7 +645,7 @@ async function restoreDeletedPlanFile(input: {
   planFile: PlanFile;
 }): Promise<CompensationSuccess | CompensationFailure> {
   const { error } = await input.supabase
-    .from("plan_files" as never)
+    .from("plan_files")
     .insert(
       {
         id: input.planFile.id,
@@ -657,9 +659,9 @@ async function restoreDeletedPlanFile(input: {
         file_size_bytes: input.planFile.file_size_bytes,
         page_count: input.planFile.page_count,
         file_hash: input.planFile.file_hash,
-        metadata: input.planFile.metadata,
+        metadata: input.planFile.metadata as NonNullable<Json>,
         created_by: input.planFile.created_by,
-      } as never
+      }
     );
 
   if (error) {
@@ -681,7 +683,7 @@ async function restoreDeletedPlanSet(input: {
   planFiles: PlanFile[];
 }): Promise<CompensationSuccess | CompensationFailure> {
   const { error: restoreSetError } = await input.supabase
-    .from("plan_sets" as never)
+    .from("plan_sets")
     .insert(
       {
         id: input.planSet.id,
@@ -692,9 +694,9 @@ async function restoreDeletedPlanSet(input: {
         estimate_version_id: input.planSet.estimate_version_id,
         name: input.planSet.name,
         description: input.planSet.description,
-        metadata: input.planSet.metadata,
+        metadata: input.planSet.metadata as NonNullable<Json>,
         created_by: input.planSet.created_by,
-      } as never
+      }
     );
 
   if (restoreSetError) {
@@ -712,7 +714,7 @@ async function restoreDeletedPlanSet(input: {
   }
 
   const { error: restoreFilesError } = await input.supabase
-    .from("plan_files" as never)
+    .from("plan_files")
     .insert(
       input.planFiles.map((file) => ({
         id: file.id,
@@ -726,9 +728,9 @@ async function restoreDeletedPlanSet(input: {
         file_size_bytes: file.file_size_bytes,
         page_count: file.page_count,
         file_hash: file.file_hash,
-        metadata: file.metadata,
+        metadata: file.metadata as NonNullable<Json>,
         created_by: file.created_by,
-      })) as never
+      }))
     );
 
   if (restoreFilesError) {
@@ -811,15 +813,15 @@ export async function listPlanSets(input: ListPlanSetsQuery) {
   }
 
   let query = supabase
-    .from("plan_sets" as never)
-    .select(PLAN_SET_SELECT as never, { count: "exact" })
-    .eq("tenant_id" as never, tenantId as never)
-    .order("created_at" as never, { ascending: false });
+    .from("plan_sets")
+    .select(PLAN_SET_SELECT, { count: "exact" })
+    .eq("tenant_id", tenantId)
+    .order("created_at", { ascending: false });
 
   if (targetProjectId) {
     query = query.eq(
-      "project_id" as never,
-      targetProjectId as never
+      "project_id",
+      targetProjectId
     );
   }
 
@@ -827,7 +829,7 @@ export async function listPlanSets(input: ListPlanSetsQuery) {
     throw unprocessableEntity("La recherche du jeu d'import nécessite une affaire, sans limite ni version.");
   }
   const { data, error } = input.import_default_only
-    ? await readAllRows(() => query.is("estimate_version_id" as never, null))
+    ? await readAllRows(() => query.is("estimate_version_id", null))
     : await query.limit(input.limit ?? DEFAULT_PLAN_SETS_LIST_LIMIT);
 
   if (error) {
@@ -978,7 +980,7 @@ export async function createPlanSet(input: CreatePlanSetInput) {
     : null;
 
   const { data, error } = await supabase
-    .from("plan_sets" as never)
+    .from("plan_sets")
     .insert(
       {
         ...(canonicalImportId ? { id: canonicalImportId } : {}),
@@ -987,11 +989,11 @@ export async function createPlanSet(input: CreatePlanSetInput) {
         estimate_version_id: estimateVersionId,
         name: input.name,
         description: input.description,
-        metadata: input.metadata,
+        metadata: input.metadata as NonNullable<Json>,
         created_by: userId,
-      } as never
+      }
     )
-    .select(PLAN_SET_SELECT as never)
+    .select(PLAN_SET_SELECT)
     .single();
 
   if (error) {
@@ -1058,9 +1060,9 @@ export async function deletePlanSet(setId: string) {
   const storagePaths = planFiles.map(assertCanonicalPlanFileStoragePath);
 
   const { error: deleteError } = await supabase
-    .from("plan_sets" as never)
+    .from("plan_sets")
     .delete()
-    .eq("id" as never, setId as never);
+    .eq("id", setId);
 
   if (deleteError) {
     throw mapSupabaseError(deleteError, "Impossible de supprimer le jeu de plans.");
@@ -1219,7 +1221,7 @@ export async function createPlanFile(setId: string, input: CreatePlanFileInput) 
   });
 
   const { data, error } = await supabase
-    .from("plan_files" as never)
+    .from("plan_files")
     .insert(
       {
         id: fileId,
@@ -1231,11 +1233,11 @@ export async function createPlanFile(setId: string, input: CreatePlanFileInput) 
         file_size_bytes: input.file_size_bytes,
         page_count: input.page_count ?? null,
         file_hash: input.file_hash,
-        metadata: withPlanFileOriginalName(input.metadata, input.file_name),
+        metadata: withPlanFileOriginalName(input.metadata, input.file_name) as NonNullable<Json>,
         created_by: userId,
-      } as never
+      }
     )
-    .select(PLAN_FILE_SELECT as never)
+    .select(PLAN_FILE_SELECT)
     .single();
 
   if (error) {
@@ -1402,10 +1404,10 @@ export async function deletePlanFile(setId: string, fileId: string) {
   const storagePath = assertCanonicalPlanFileStoragePath(planFile);
 
   const { error: deleteError } = await supabase
-    .from("plan_files" as never)
+    .from("plan_files")
     .delete()
-    .eq("plan_set_id" as never, setId as never)
-    .eq("id" as never, fileId as never);
+    .eq("plan_set_id", setId)
+    .eq("id", fileId);
 
   if (deleteError) {
     throw mapSupabaseError(deleteError, "Impossible de supprimer le fichier de plan.");

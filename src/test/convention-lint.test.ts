@@ -80,6 +80,92 @@ describe("convention lint rules", () => {
     });
   });
 
+  describe("the arguments of a database call", () => {
+    const lint = (code: string, path = "src/lib/probe/server.ts") => reported(code, path, "no-unchecked-query-argument");
+
+    it.each([
+      ["the table", 'supabase.from("products" as never)'],
+      ["the function", 'supabase.rpc("read_role_policy" as never)'],
+      ["the arguments of a function", 'supabase.rpc("read_role_policy", { p_tenant_id: tenantId } as never)'],
+      ["one argument of a function", 'supabase.rpc("read_role_policy", { p_tenant_id: tenantId as never })'],
+      ["the client", '(supabase as never).from("products")'],
+      ["the builder", '(supabase.from("products") as any).select("id")'],
+      ["the columns", 'supabase.from("products").select("id" as never)'],
+      ["columns joined first", 'supabase.from("products").select(["id"].join(", ") as never)'],
+      ["an inserted row", 'supabase.from("products").insert({ reference } as never)'],
+      ["one column of a row", 'supabase.from("products").insert([{ reference: reference as never }])'],
+      ["an update", 'supabase.from("products").update(patch as never)'],
+      ["an upsert", 'supabase.from("products").upsert(row as any)'],
+      ...["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "is", "in", "contains", "containedBy", "overlaps",
+        "likeAnyOf", "likeAllOf", "ilikeAnyOf", "ilikeAllOf", "regexMatch", "regexIMatch", "textSearch", "notIn", "isDistinct",
+        "rangeGt", "rangeGte", "rangeLt", "rangeLte", "rangeAdjacent"].flatMap((name) => [
+        [`the column of ${name}`, `query.${name}("id" as never, value)`], [`the value of ${name}`, `query.${name}("id", value as never)`]]),
+      ["a match", "query.match({ id } as never)"],
+      ["a negated filter", 'query.not("id" as never, "is", null)'],
+      ["an or filter", "query.or(condition as never)"],
+      ["a raw filter", 'query.filter("id", "eq", value as never)'],
+      ["an order", 'query.order("id" as never, { ascending: true })'],
+      ["a limit", "query.limit(count as never)"],
+      ["a range", "query.range(from, to as never)"],
+      ["a cast through unknown", 'query.eq("id", value as unknown as never)'],
+      ["the schema", 'supabase.schema("private" as never)'],
+      ["a list of any type", 'query.in("id", ids as never[])'],
+      ["a list of any type, read only", 'query.in("id", ids as readonly any[])'],
+      ["an update of a builder that a function returns", 'table().update(patch as never)'],
+      ["an insert into a builder kept in a property", 'input.table.insert(row as never)'],
+      ["a filter of a client kept in a property", 'input.query.in("id", ids as never)'],
+      ["a filter further in the chain", 'supabase.from("products").select("id").filter("id", "eq", value as never)'],
+    ])("are refused when a cast hides %s", async (_name, call) => {
+      expect(await lint(`export const run = () => ${call};`)).toEqual([expect.stringContaining("Do not cast an argument of a database call")]);
+    });
+
+    it("are refused behind a function of the file that returns the query", async () => {
+      expect(await lint('const rows = () => client.from("products").select("id");\nexport const run = () => rows().in("id", ids as never);')).toHaveLength(1);
+      expect(await lint('function rows() { const from = 1; return client.from("products"); }\nexport const run = () => rows().select("id" as never);')).toHaveLength(1);
+    });
+
+    it("reports each cast of a chain once", async () => {
+      expect(await lint('export const run = () => supabase.from("a" as never).select("id" as never).eq("id" as never, id as never);')).toHaveLength(4);
+    });
+
+    it("accept a named type, and code that is no argument of theirs", async () => {
+      expect(await lint([
+        'export const row = supabase.from("products").insert(payload as Insert).select(COLUMNS).eq("status", status as Status);',
+        "export const kept = rows.filter((row) => accepts(row as never));",
+        "export const other = accepts(value as never);",
+        "export const copied = [Array.from(rows as never), Buffer.from(bytes as never), Readable.from(parts as never)];",
+        'export const digest = createHash("sha256").update(bytes as never).digest("hex");',
+        "export const running = this.hash.update(bytes as never);",
+        "export const same = Object.is(left, right as never);",
+        "export const built = build(value as never).filter(Boolean);",
+        "export const found = text.match(pattern as never);",
+        "export const either = z.string().or(schema as never);",
+      ].join("\n"))).toEqual([]);
+    });
+
+    it("are free in a test, whose fakes are no client", async () => {
+      expect(await lint('supabase.from("products" as never);', "src/lib/probe/server.test.ts")).toEqual([]);
+    });
+  });
+
+  describe("a client of the database", () => {
+    const lint = (...lines: string[]) => reported(lines.join("\n"), "src/lib/probe/server.ts", "no-untyped-database-client");
+
+    it.each([
+      ["by its name", 'import type { SupabaseClient } from "@supabase/supabase-js";', "SupabaseClient"],
+      ["under another name", 'import { type SupabaseClient as Client } from "@supabase/supabase-js";', "Client"],
+      ["inside another type", 'import type { SupabaseClient } from "@supabase/supabase-js";', 'Pick<SupabaseClient, "auth">'],
+    ])("is refused without its schema, %s", async (_name, line, type) => {
+      expect(await lint(line, `export function read(client: ${type}) { return client; }`)).toEqual([expect.stringContaining("SupabaseClient<Database>")]);
+    });
+
+    it("is accepted with its schema, or when the type is one of ours", async () => {
+      expect(await lint('import type { SupabaseClient } from "@supabase/supabase-js";', 'import type { Database } from "@/types/database";',
+        "export function read(client: SupabaseClient<Database>) { return client; }")).toEqual([]);
+      expect(await lint("type SupabaseClient = { rows: string[] };", "export function read(client: SupabaseClient) { return client; }")).toEqual([]);
+    });
+  });
+
   it("refuses a snapshot assertion in a test", async () => {
     const code = 'import { expect, it } from "vitest";\nit("x", () => { expect({ a: 1 }).toMatchInlineSnapshot(); });\n';
     expect(await reported(code, "src/lib/probe.test.ts", "no-snapshot-assertion")).toHaveLength(1);

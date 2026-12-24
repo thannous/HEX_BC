@@ -37,12 +37,12 @@ const LANES = [
     commands: [
       "supabase:migrations:git-guard",
       "audit:dependencies", "audit:signatures", "check:repository-hygiene", "check:database-types",
-      "check:architecture", "check:conventions", "validate-openapi", ...(workstation ? [] : ["typecheck"]),
+      "check:architecture", "check:conventions", "validate-openapi", ...(workstation ? [] : ["typecheck", "check:database-queries"]),
       "check:army-recipes",
     ],
   },
   { name: "lint", commands: ["lint", ...(workstation ? [] : jsdomChecks)] },
-  ...(workstation ? [{ name: "types", commands: ["typecheck"] }, { name: "jsdom", commands: jsdomChecks }] : []),
+  ...(workstation ? [{ name: "types", commands: ["typecheck", "check:database-queries"] }, { name: "jsdom", commands: jsdomChecks }] : []),
   { name: "node", commands: ["test:ci:node"] },
 ];
 

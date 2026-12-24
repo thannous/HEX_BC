@@ -40,7 +40,7 @@ export async function savePlanZones(input: z.infer<typeof request>) {
   if (!book.success) return { error: "Limite de 100 feuilles annotées par fichier atteinte." };
   const drawingView = { ...previous, scaleSheets: sheets.length ? book.data : undefined };
   const result = await context.supabase.from("affaire_intake_documents")
-    .update({ extracted_metadata: { ...document.extracted_metadata, drawingView } } as never)
+    .update({ extracted_metadata: { ...document.extracted_metadata, drawingView } })
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", documentId)
     .eq("updated_at", updatedAt).eq("document_kind", "plans").eq("upload_status", "uploaded")
     .is("deleted_at", null).is("deletion_token", null).select("updated_at").maybeSingle();

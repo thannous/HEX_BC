@@ -378,11 +378,11 @@ export async function listEstimateApprovalDecisionJournal(input: {
     );
   }
 
-  const events = (((data ?? []) as unknown) as EstimateApprovalDecisionEventRow[]).map((row) =>
+  const events = (data ?? []).map((row) =>
     normalizeEstimateApprovalDecisionEventRow(row)
   );
   const availableAuthors = [...new Map(
-    ((((authorRows ?? []) as unknown) as Pick<
+    (((authorRows ?? []) as Pick<
       EstimateApprovalDecisionEventRow,
       "created_by" | "profiles"
     >[]))

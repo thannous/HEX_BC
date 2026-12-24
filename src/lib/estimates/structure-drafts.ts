@@ -1498,17 +1498,17 @@ async function loadConfirmedBriefAndClassifiedCctpDocuments(input: {
     primaryCctpDocumentsResult,
   ] = await Promise.all([
     supabase
-      .from("affaire_briefs" as never)
+      .from("affaire_briefs")
       .select(
-        "id, project_id, status, summary, project_object, generation_metadata, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements" as never
+        "id, project_id, status, summary, project_object, generation_metadata, scope, lots, received_pieces, assumptions, vigilance_points, missing_elements"
       )
       .eq("project_id", projectId)
       .eq("status", "confirme")
       .maybeSingle(),
     readAllRows(() => supabase
-      .from("affaire_intake_documents" as never)
+      .from("affaire_intake_documents")
       .select(
-        "id, file_name, document_kind, upload_status, classification_status, document_priority, extracted_metadata" as never,
+        "id, file_name, document_kind, upload_status, classification_status, document_priority, extracted_metadata",
         { count: "exact" }
       )
       .eq("tenant_id", tenantId)
@@ -1674,9 +1674,9 @@ async function loadConfirmedBriefSource(input: {
 
   const { data: confirmedBriefSourceData, error: confirmedBriefSourceError } =
     await supabase
-      .from("affaire_brief_source_links" as never)
+      .from("affaire_brief_source_links")
       .select(
-        "source_document_id, block_key, entry_index, source_file_name" as never
+        "source_document_id, block_key, entry_index, source_file_name"
       )
       .eq("brief_id", confirmedBrief.id);
 

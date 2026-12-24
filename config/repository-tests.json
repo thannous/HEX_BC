@@ -28,6 +28,7 @@
       "src/test/dependency-audit-alert.test.ts",
       "src/test/dependency-audit-scope.test.ts",
       "src/test/dev-ai-local.test.ts",
+      "src/test/database-queries.test.ts",
       "src/test/minimatch-compat.test.ts",
       "src/test/native-stack-guard.test.ts",
       "src/test/pre-push.test.ts",

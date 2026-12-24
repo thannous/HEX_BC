@@ -111,7 +111,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
   }>(
     context.supabase
       .from("affaire_intake_uploads")
-      .select(UPLOAD_SELECT as never)
+      .select(UPLOAD_SELECT)
       .eq("project_id", project.id)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
@@ -158,7 +158,7 @@ export const fetchAffaireIntakeWorkspace = cache(async (
   }>(
     readAllRows(() => context.supabase
       .from("affaire_intake_documents")
-      .select(DOCUMENT_SELECT as never, { count: "exact" })
+      .select(DOCUMENT_SELECT, { count: "exact" })
       .eq("project_id", project.id)
       .is("deleted_at", null)
       .order("created_at", { ascending: true })
@@ -277,7 +277,7 @@ async function readPendingUploads(supabase: Awaited<ReturnType<typeof requireAff
   const { data, error } = await resolveSupabaseQuery<{ data: unknown[] | null; error: unknown }>(
     supabase
       .from("affaire_intake_uploads")
-      .select("id, status" as never)
+      .select("id, status")
       .eq("project_id", projectId)
       .in("status", ["queued", "processing", "launch_queued", "launch_processing"])
       .order("created_at", { ascending: true })
@@ -345,12 +345,8 @@ export async function fetchAffaireIntakeManagerSignals(input: {
 
   const projects = ((projectData ?? []) as AffaireAccessProject[]).filter((project) =>
     !project.is_archived && canAccessAffaire(context, project.user_id, "read"));
-  const readByProject = async (table: string, columns: string, live = false) => {
-    const { data, error } = await readAllRowsInChunks(projects.map((project) => project.id), (ids) => {
-      const query = context.supabase.from(table as never).select(columns as never, { count: "exact" })
-        .in("project_id", ids as never);
-      return (live ? query.is("deleted_at", null) : query) as never;
-    }, { order: table === "affaire_intake_uploads"
+  const readByProject = async (query: Parameters<typeof readAllRowsInChunks<unknown, unknown>>[1], latestFirst = false) => {
+    const { data, error } = await readAllRowsInChunks(projects.map((project) => project.id), query, { order: latestFirst
       ? [{ column: "created_at", ascending: false }, { column: "id", ascending: false }]
       : [{ column: "created_at", ascending: true }] });
     if (error) throw internalError("Impossible de charger les dossiers des affaires.", error);
@@ -362,16 +358,18 @@ export async function fetchAffaireIntakeManagerSignals(input: {
     return rowsByProjectId;
   };
   const [briefRows, uploadRows, documentRows] = await Promise.all([
-    readByProject("affaire_briefs", BRIEF_SELECT),
+    readByProject((ids) => context.supabase.from("affaire_briefs").select(BRIEF_SELECT, { count: "exact" }).in("project_id", ids)),
     // Only the latest upload opens the dossier, as in the workspace: its identity and status are enough.
-    readByProject("affaire_intake_uploads", "id, project_id, status, created_at"),
-    readByProject("affaire_intake_documents", DOCUMENT_SELECT, true),
+    readByProject((ids) => context.supabase.from("affaire_intake_uploads")
+      .select("id, project_id, status, created_at", { count: "exact" }).in("project_id", ids), true),
+    readByProject((ids) => context.supabase.from("affaire_intake_documents").select(DOCUMENT_SELECT, { count: "exact" })
+      .in("project_id", ids).is("deleted_at", null)),
   ]);
   const opened = projects.filter((project) => normalizeUploadRow(uploadRows.get(project.id)?.[0]));
   // Access is established above: the server client gives a director the owner's presence boolean. Affaires
   // without a dossier have no missing piece to lift, so their plan files are not read.
   const planRows = opened.length === 0 ? new Map<string, StandalonePlanRow[]>() : await readStandalonePlanRowsByProject({
-    supabase: createServiceRoleClient() as never, tenantId: context.tenantId, projectIds: opened.map((project) => project.id),
+    supabase: createServiceRoleClient(), tenantId: context.tenantId, projectIds: opened.map((project) => project.id),
   });
 
   const signals = new Map<string, AffaireIntakeManagerSignal>();

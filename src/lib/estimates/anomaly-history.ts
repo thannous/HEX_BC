@@ -28,7 +28,6 @@ import { mapSupabaseError } from "@/lib/http/api-response";
 
 type Supabase = SupabaseClient<Database>;
 type EstimateItemRow = Database["public"]["Tables"]["estimate_items"]["Row"];
-type AuditLogRow = Database["public"]["Tables"]["audit_logs"]["Row"];
 
 export type AnomalyFilters = {
   flag_types?: string[];
@@ -156,47 +155,7 @@ export async function getCurrentAnomalySummary(
   }
 
   // Filter out archived projects client-side (is_archived applied via join)
-  type ItemWithJoins = EstimateItemRow & {
-    estimate_versions: {
-      id: string;
-      title: string | null;
-      version_number: number;
-      tenant_id: string;
-      estimate_projects: {
-        id: string;
-        name: string;
-        is_archived: boolean;
-        user_id: string;
-        profiles: { id: string; full_name: string } | { id: string; full_name: string }[];
-      } | {
-        id: string;
-        name: string;
-        is_archived: boolean;
-        user_id: string;
-        profiles: { id: string; full_name: string } | { id: string; full_name: string }[];
-      }[];
-    } | {
-      id: string;
-      title: string | null;
-      version_number: number;
-      tenant_id: string;
-      estimate_projects: {
-        id: string;
-        name: string;
-        is_archived: boolean;
-        user_id: string;
-        profiles: { id: string; full_name: string } | { id: string; full_name: string }[];
-      } | {
-        id: string;
-        name: string;
-        is_archived: boolean;
-        user_id: string;
-        profiles: { id: string; full_name: string } | { id: string; full_name: string }[];
-      }[];
-    }[];
-  };
-
-  const allItems = (rawItems ?? []) as unknown as ItemWithJoins[];
+  const allItems = rawItems ?? [];
 
   const versionMetaMap = new Map<string, VersionMeta>();
   const itemsByVersionId = new Map<string, EstimateItemRow[]>();
@@ -247,7 +206,7 @@ export async function getCurrentAnomalySummary(
     }
 
     const versionItems = itemsByVersionId.get(version.id) ?? [];
-    versionItems.push(item as unknown as EstimateItemRow);
+    versionItems.push(item);
     itemsByVersionId.set(version.id, versionItems);
   }
 
@@ -281,10 +240,10 @@ export async function getCurrentAnomalySummary(
       : Promise.resolve({ data: [], error: null }),
     allVersionIds.length > 0
       ? readAllRowsInChunks(allVersionIds, (pageIds) => supabase
-          .from("estimate_item_outlier_dismissals" as never)
-          .select("version_id, item_id, flag_key, id" as never, { count: "exact" })
-          .eq("tenant_id" as never, tenantId as never)
-          .in("version_id" as never, pageIds as never))
+          .from("estimate_item_outlier_dismissals")
+          .select("version_id, item_id, flag_key, id", { count: "exact" })
+          .eq("tenant_id", tenantId)
+          .in("version_id", pageIds))
       : Promise.resolve({ data: [], error: null }),
     getStalePriceDaysForTenant(tenantId, { supabase }),
     getFeatureFlagValueForTenant(tenantId, GATING_BLOCKING_FLAGS_KEY, {
@@ -319,12 +278,11 @@ export async function getCurrentAnomalySummary(
     }
   }
 
-  type DismissalRaw = { version_id: string; item_id: string; flag_key: string };
   const dismissedByVersion = new Map<
     string,
     Record<string, EstimateOutlierFlagKey[]>
   >();
-  const dismissalRows = (dismissalsResult.data ?? []) as unknown as DismissalRaw[];
+  const dismissalRows = dismissalsResult.data ?? [];
   for (const row of dismissalRows) {
     const vMap = dismissedByVersion.get(row.version_id) ?? {};
     const existing = vMap[row.item_id] ?? [];
@@ -546,7 +504,7 @@ export async function getAnomalyTrend(
   }
 
   // Query keeps newest rows; replay in chronological order for correct transitions.
-  const logs = ((rawLogs ?? []) as AuditLogRow[]).sort(
+  const logs = (rawLogs ?? []).sort(
     (a, b) =>
       new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
   );

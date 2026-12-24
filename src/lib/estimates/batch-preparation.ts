@@ -27,6 +27,7 @@ import {
   clampMaxSectionDepth, getDefaultSectionTitleForLevel,
   isAncestorOrSelf, resolveSectionLevel, type HierarchyIndex,
 } from "@/lib/estimates/hierarchy";
+import { estimateVersionItems } from "@/lib/estimates/read-all-items-server";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { resolveEstimateLineNature, resolvePromotedEstimateLineNature } from "@/lib/estimates/line-nature";
@@ -330,12 +331,11 @@ export async function prepareEstimateBatch(input: {
     }
     const resize = input.operations.some(op => op.op === "update" && op.data.assembly_quantity !== undefined);
     const page = { pageSize: 1000, concurrency: 4 } as const;
-    const items = () => supabase.from("estimate_items");
+    // The signal keeps Next from answering with a read of the same URL made before another write.
+    const items = () => estimateVersionItems({ supabase, tenantId, versionId }).abortSignal(new AbortController().signal);
     const rows = resize
-      ? readAllRows(() => items().select("*", { count: "exact" })
-          .eq("tenant_id", tenantId).eq("version_id", versionId), page)
-      : readAllRows(() => items().select(BATCH_FIELDS, { count: "exact" })
-          .eq("tenant_id", tenantId).eq("version_id", versionId), page);
+      ? readAllRows(() => items().select("*"), page)
+      : readAllRows(() => items().select(BATCH_FIELDS), page);
     const result = await rows.catch(() => null);
     if (!result?.data || result.error) {
       // A concurrent edit can change the count or remove a page. Report a stale

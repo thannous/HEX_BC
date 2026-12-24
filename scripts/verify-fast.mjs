@@ -6,6 +6,7 @@
 //   - types  : conditional `next typegen` (when `src/app/**` or `next.config.*`
 //              changed vs base) followed by `npm run typecheck` (reusing the
 //              TS7 verified-inputs receipt when compiler inputs are unchanged)
+//              then the columns of every database query (~18 s)
 //   - lint   : ESLint only on changed JS/TS/TSX/MJS/MTS/CJS/CTS/JSX files vs
 //              base (committed, staged, unstaged, and untracked)
 //   - tests  : `vitest run --changed <base> --passWithNoTests`
@@ -381,9 +382,12 @@ export async function runVerifyFast(argv = process.argv.slice(2), options = {}) 
       reportResult(typegenResult, verbose);
       laneResults.push(typegenResult);
     }
-    const typecheckResult = await runNpmScript("types", "typecheck");
-    reportResult(typecheckResult, verbose);
-    laneResults.push(typecheckResult);
+    // One after the other: together with the tests they need more memory than a CI runner has.
+    for (const command of ["typecheck", "check:database-queries"]) {
+      const result = await runNpmScript("types", command);
+      reportResult(result, verbose);
+      laneResults.push(result);
+    }
     return laneResults;
   };
 

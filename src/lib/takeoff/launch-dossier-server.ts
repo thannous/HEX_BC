@@ -22,11 +22,10 @@ export type DossierPlanSet = { id: string; files: Array<PlanFileRow & { file_nam
 
 export async function readDossierPlanSet(service: Service, tenantId: string, projectId: string): Promise<DossierPlanSet | null> {
   const sets = await readAllRows(() => service.from("plan_sets")
-    .select("id, estimate_version_id, name, metadata, updated_at, plan_files(count)" as never, { count: "exact" })
+    .select("id, estimate_version_id, name, metadata, updated_at, plan_files(count)", { count: "exact" })
     .eq("tenant_id", tenantId).eq("project_id", projectId).order("id"));
   if (sets.error) databaseError(sets.error, "Impossible de lire les plans de l’affaire.");
-  const chosen = selectProjectImportPlanSet(((sets.data ?? []) as unknown as Array<{ id: string; estimate_version_id: string | null; name: string;
-    metadata: unknown; updated_at: string; plan_files?: Array<{ count: number }> }>)
+  const chosen = selectProjectImportPlanSet((sets.data ?? [])
     .map((set) => ({ ...set, file_count: set.plan_files?.[0]?.count ?? 0 })));
   if (!chosen) return null;
   return { id: chosen.id, files: await readPlanSetFiles(service, tenantId, chosen.id) };
@@ -41,8 +40,8 @@ export async function readPlanSetFiles(service: Service, tenantId: string, planS
 }
 
 export async function readDossierDocuments(service: Service, tenantId: string, projectId: string) {
-  const rows = await readAllRows(() => service.from("affaire_intake_documents").select(DOCUMENT_SELECT as never, { count: "exact" })
-    .eq("tenant_id", tenantId).eq("project_id", projectId).is("deleted_at", null).order("id" as never));
+  const rows = await readAllRows(() => service.from("affaire_intake_documents").select(DOCUMENT_SELECT, { count: "exact" })
+    .eq("tenant_id", tenantId).eq("project_id", projectId).is("deleted_at", null).order("id"));
   if (rows.error) databaseError(rows.error, "Impossible de lire le dossier de l’affaire.");
   return ((rows.data ?? []) as unknown[]).map(normalizeDocumentRow).filter((row) => row !== null);
 }

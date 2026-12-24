@@ -30,6 +30,7 @@ import {
 } from "./register";
 import { isRecord, toStringOrNull } from "@/lib/value-guards";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
+import { selectColumns } from "@/lib/supabase/select-columns";
 
 type TenantRole = Database["public"]["Enums"]["tenant_role"];
 export type Supabase = SupabaseClient<Database>;
@@ -73,7 +74,7 @@ export type AffaireRegisterEntryWithProfilesRow = AffaireRegisterEntryRow & {
 };
 
 export const REGISTER_ACCESS = { forbiddenMessage: "Accès refusé à ce registre affaire." };
-export const ENTRY_SELECT = [
+export const ENTRY_SELECT = selectColumns(
   "id",
   "tenant_id",
   "project_id",
@@ -99,7 +100,7 @@ export const ENTRY_SELECT = [
   "updated_at",
   "created_by_profile:created_by(full_name)",
   "updated_by_profile:updated_by(full_name)",
-].join(", ");
+);
 
 export function normalizeAffaireRegisterEntryRow(
   row: unknown
@@ -286,7 +287,7 @@ export async function insertAffaireRegisterEvent(input: {
     reason: input.reason ?? null,
     before_payload: input.beforePayload ?? null,
     after_payload: input.afterPayload ?? null,
-  } as never);
+  });
 
   if (error) {
     throw mapSupabaseError(error, "Impossible d'historiser l'action du registre.");
@@ -305,7 +306,7 @@ export async function updateAffaireRegisterEntryWithEvent(input: {
   fallbackMessage: string;
 }) {
   const { data, error } = await createServiceRoleClient().rpc(
-    "update_affaire_register_entry_with_event" as never,
+    "update_affaire_register_entry_with_event",
     {
       p_entry_id: input.entryId,
       p_patch: input.patch,
@@ -314,7 +315,7 @@ export async function updateAffaireRegisterEntryWithEvent(input: {
       p_before_payload: input.beforePayload ?? null,
       p_after_payload: input.afterPayload ?? null,
       p_actor_user_id: input.actorUserId,
-    } as never
+    }
   );
 
   if (error) {

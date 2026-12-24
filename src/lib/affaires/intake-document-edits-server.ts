@@ -120,7 +120,7 @@ export async function reclassifyAffaireDocument(input: {
         // Its own author and timestamp are recorded independently below and in the audit event.
         classified_at: confirmsExistingClassification ? document.classified_at : manuallyOverriddenAt,
         manually_overridden_at: manuallyOverriddenAt,
-      } as never)
+      })
       .eq("id", document.id)
       .eq("tenant_id", context.tenantId)
       .eq("project_id", project.id)
@@ -128,7 +128,7 @@ export async function reclassifyAffaireDocument(input: {
       .in("classification_status", ["awaiting_launch", "classified", "ambiguous", "failed", "processing"])
       .eq("updated_at", document.updated_at)
       .is("deleted_at", null).is("deletion_token", null)
-      .select("id" as never).maybeSingle()
+      .select("id").maybeSingle()
   );
 
   if (updateError) {
@@ -193,7 +193,7 @@ export async function setAffaireDocumentAsPrimary(input: {
   }>(
     context.supabase
       .from("affaire_intake_documents")
-      .select(DOCUMENT_SELECT as never)
+      .select(DOCUMENT_SELECT)
       .eq("id", input.documentId)
       .is("deleted_at", null).is("deletion_token", null)
       .eq("project_id", project.id)
@@ -226,7 +226,7 @@ export async function setAffaireDocumentAsPrimary(input: {
     }>(
       readAllRows(() => context.supabase
         .from("affaire_intake_documents")
-        .select(DOCUMENT_SELECT as never, { count: "exact" })
+        .select(DOCUMENT_SELECT, { count: "exact" })
         .eq("project_id", project.id)
         .eq("document_kind", document.document_kind)
         .order("created_at", { ascending: true }))
@@ -253,7 +253,7 @@ export async function setAffaireDocumentAsPrimary(input: {
         .from("affaire_intake_documents")
         .update({
           document_priority: "secondary",
-        } as never)
+        })
         .eq("project_id", project.id)
         .eq("document_kind", document.document_kind)
         .eq("document_priority", "primary")
@@ -273,7 +273,7 @@ export async function setAffaireDocumentAsPrimary(input: {
         .from("affaire_intake_documents")
         .update({
           document_priority: "primary",
-        } as never)
+        })
         .eq("id", document.id)
     );
 

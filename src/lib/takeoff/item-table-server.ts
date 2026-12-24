@@ -284,7 +284,7 @@ async function countMarksRevisions(client: Client, answerIds: readonly string[],
 
 async function markedQuantities(access: AffaireAccess, revisions: ReadonlyMap<string, number>, answers: ReadonlyMap<string, TakeoffItemAnswer>,
   scopedItemIds: string[] | null, concurrency?: number) {
-  const client = access.context.supabase as unknown as Client;
+  const client = access.context.supabase;
   const marks = new Map<string, NonNullable<ItemReadingInput["verifiedMarks"]>>();
   const decisions = new Map<string, NonNullable<ItemReadingInput["quantityDecision"]>>();
   const whole = new Map<string, ItemEntryView>();
@@ -325,7 +325,7 @@ async function markedQuantities(access: AffaireAccess, revisions: ReadonlyMap<st
 async function verticalParts(access: AffaireAccess, itemIds: readonly string[], concurrency?: number) {
   const parts = new Map<string, ItemVerticalPart>();
   if (!itemIds.length) return parts;
-  const { data, error } = await selectInChunks(itemIds, (ids) => (access.context.supabase as unknown as Client)
+  const { data, error } = await selectInChunks(itemIds, (ids) => access.context.supabase
     .from("takeoff_item_vertical_parts").select(ITEM_VERTICAL_PART_COLUMNS)
     .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).in("item_id", ids), { concurrency });
   if (error) readFailure(error);
@@ -408,7 +408,7 @@ function laterAttempt(reading: Record<string, unknown>, answerJobId: string | nu
 
 /** The rows of the database as the model reads them, with each answer's anomalies. */
 async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope: ItemTableScope, includeDrawingPages: PageEvidence = false, concurrency?: number): Promise<Array<ItemTableRow & { wholeEntryFacts?: ItemEntryView }>> {
-  const client = access.context.supabase as unknown as Client;
+  const client = access.context.supabase;
   const answers = new Map<string, TakeoffItemAnswer>();
   for (const row of rows) {
     for (const reading of rawReadings(row)) {
@@ -515,7 +515,7 @@ async function readFacets(access: AffaireAccess, scope: ItemTableScope): Promise
   // families loses none of them (the section filter is built on this list).
   const rows: FacetRow[] = [];
   for (let offset = 0; ; offset += ROWS_PER_READ) {
-    const { data, error } = await (access.context.supabase as unknown as Client).rpc("count_takeoff_item_table", {
+    const { data, error } = await access.context.supabase.rpc("count_takeoff_item_table", {
       p_tenant_id: access.context.tenantId, p_project_id: access.project.id,
       ...(scope.kind === "plan" ? { p_plan_logical_id: scope.planKey } : {}),
     }).order("facet").order("value").range(offset, offset + ROWS_PER_READ - 1);
@@ -542,7 +542,7 @@ async function readFacets(access: AffaireAccess, scope: ItemTableScope): Promise
 async function readRows(access: AffaireAccess, input: { scope: ItemTableScope; filter?: ItemTableFilter; itemIds?: readonly string[];
   focusItemId?: string | null; offset: number; limit: number }) {
   const filter = input.filter ?? {};
-  const { data, error } = await (access.context.supabase as unknown as Client).rpc("read_takeoff_item_table", {
+  const { data, error } = await access.context.supabase.rpc("read_takeoff_item_table", {
     p_tenant_id: access.context.tenantId, p_project_id: access.project.id,
     ...(input.scope.kind === "plan" ? { p_plan_logical_id: input.scope.planKey } : {}),
     ...(filter.states?.length ? { p_states: filter.states } : {}),
@@ -588,7 +588,7 @@ const FAMILY_SEPARATOR = " / ";
 async function readFamilyRoots(access: AffaireAccess, list: ItemList, families: ItemTableFacets["families"]) {
   const roots = new Map<string, Map<string, string[]>>();
   if (!list || !families.some(({ value }) => value.includes(FAMILY_SEPARATOR))) return roots;
-  const client = access.context.supabase as unknown as Client;
+  const client = access.context.supabase;
   for (let offset = 0; offset < list.itemCount; offset += ROWS_PER_READ) {
     const { data, error } = await client.from("takeoff_list_revision_entries").select("item_id, sections")
       .eq("revision_id", list.revisionId).order("position").range(offset, offset + ROWS_PER_READ - 1);
@@ -675,7 +675,7 @@ async function findProofItem(access: AffaireAccess, list: NonNullable<ItemList>,
   if ("itemId" in lookup) return { status: "found", itemId: lookup.itemId.toLowerCase() } as const;
   const label = proofName(lookup.label);
   const section = lookup.section && proofName(lookup.section);
-  const client = access.context.supabase as unknown as Client;
+  const client = access.context.supabase;
   let itemId: string | undefined;
   for (let offset = 0; offset < list.itemCount; offset += ROWS_PER_READ) {
     const { data, error } = await client.from("takeoff_list_revision_entries").select("item_id, label, sections")
@@ -780,7 +780,7 @@ export async function loadAnalysisReviewLines(access: AffaireAccess, planKey: st
     loadItemLines(access, { scope: { kind: "plan", planKey }, itemIds, withPlans: true, includeDrawingPages: "quantities" }),
     reviewerRight(access),
   ]);
-  return { ...page, canReview, names: await memberNames(access.context.supabase as unknown as Client, page.lines) };
+  return { ...page, canReview, names: await memberNames(access.context.supabase, page.lines) };
 }
 
 /**
@@ -885,7 +885,7 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
   const [detailPlans, names, proofPlanNames, referencePresent] = await Promise.all([
     detail && canReview && list && lines.some((line) => line.coverage.answered === 0)
       ? readFirstMeasurePlans(access.context, access.project.id) : plans,
-    memberNames(access.context.supabase as unknown as Client, lines),
+    memberNames(access.context.supabase, lines),
     (options?.includeProofPlanNames || proofPlanRevisions) ? itemProofPlanNames(access, rows, lines, proofPlanRevisions) : undefined,
     referenceRead,
   ]);
@@ -958,7 +958,7 @@ export async function readAffaireItemLine(projectId: string, itemId: string, det
     ...(detail && { listRevisionId: list?.revisionId ?? null }),
     // Asked for by name: a tab still running the client from before it refuses a property it does not know.
     ...(includeListOrigin && { listOrigin }),
-    names: await memberNames(access.context.supabase as unknown as Client, lines) };
+    names: await memberNames(access.context.supabase, lines) };
 }
 
 /**
@@ -994,7 +994,7 @@ export async function freezeAffaireItemSelection(projectId: string, input: {
     const frozen = freezeItemSelection(lines, input.selection.kind === "items" ? input.selection.itemIds : null);
     if (!input.entryPlans) return frozen;
     const totals = new Map(scopedRows.map(row => [row.item.id, input.scope.kind === "plan" ? row.wholeEntryFacts ?? null : row.entry]));
-    const names = await memberNames(access.context.supabase as unknown as Client, lines,
+    const names = await memberNames(access.context.supabase, lines,
       lines.flatMap(({ itemId }) => totals.get(itemId)?.actorId ?? []));
     return { ...frozen, items: frozen.items.map((item, index) => ({
       ...item, entryPlans: entryPlans(lines[index], names), wholeEntry: entryFacts(totals.get(item.itemId) ?? null, names),
@@ -1037,7 +1037,7 @@ async function newestEvents<Row>(read: (from: number, to: number) => PromiseLike
 export async function readAffaireItemHistory(projectId: string, itemId: string,
   page: { offset: number; limit: number; verticalPart?: boolean }): Promise<ItemHistoryResponse> {
   const access = await requireAffaireAccess(projectId, "read");
-  const client = access.context.supabase as unknown as Client;
+  const client = access.context.supabase;
   const scoped = <T extends { eq: (column: string, value: string) => T }>(query: T) =>
     query.eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).eq("item_id", itemId);
   const reviewColumns = "id, event, plan_logical_id, takeoff_item_id, before, after, actor_id, at";

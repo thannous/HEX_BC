@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { reportError } from "@/lib/observability/error-reporter";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import {
@@ -15,38 +16,13 @@ import { processLevelC, type ProcessLevelCOptions } from "@/lib/takeoff/processo
 import type {
   TakeoffJobAttemptOutcome,
   TakeoffJobAttemptTrigger,
+  TakeoffJobStatus,
 } from "@/lib/takeoff/types";
-import {
-  isWorkflowTenantActive,
-  type WorkflowTenantClient,
-} from "@/lib/workflows/active-tenant";
+import { isWorkflowTenantActive } from "@/lib/workflows/active-tenant";
+import type { Database } from "@/types/database";
 
 const FORMER_LEVEL_MESSAGE = "Cet ancien métré ne peut plus être relancé. Préparez une nouvelle analyse.";
 const TAKEOFF_TERMINAL_JOB_STATUSES = new Set(["completed", "canceled", "applied"]);
-
-type SupabaseMutationResult = {
-  data: unknown;
-  error: unknown;
-};
-
-type SupabaseSelectBuilderLike = {
-  eq: (column: string, value: unknown) => SupabaseSelectBuilderLike;
-  maybeSingle: () => Promise<SupabaseMutationResult>;
-};
-
-type SupabaseUpdateBuilderLike = PromiseLike<SupabaseMutationResult> & {
-  eq: (column: string, value: unknown) => SupabaseUpdateBuilderLike;
-  select: (columns: string) => SupabaseUpdateBuilderLike;
-  maybeSingle: () => Promise<SupabaseMutationResult>;
-};
-
-type SupabaseClientLike = {
-  from: (table: string) => {
-    select: (columns: string) => SupabaseSelectBuilderLike;
-    update: (payload: Record<string, unknown>) => SupabaseUpdateBuilderLike;
-  };
-  rpc?: (fn: string, args: Record<string, unknown>) => Promise<SupabaseMutationResult>;
-};
 
 type TakeoffWorkerRepository = {
   getJobById: (jobId: string) => Promise<TakeoffWorkerJobRow | null>;
@@ -97,27 +73,14 @@ function isUuidLike(value: string) {
 }
 
 function createSupabaseTakeoffWorkerRepository(
-  supabase: SupabaseClientLike
+  supabase: SupabaseClient<Database>
 ): TakeoffWorkerRepository {
   return {
     async getJobById(jobId) {
       const { data, error } = await supabase
         .from("takeoff_jobs")
         .select(
-          [
-            "id",
-            "tenant_id",
-            "level",
-            "status",
-            "execution_provider",
-            "analysis_outcome",
-            "retry_count",
-            "error_code",
-            "error_message",
-            "created_by",
-            "next_retry_at",
-            "last_error_at",
-          ].join(",")
+          "id,tenant_id,level,status,execution_provider,analysis_outcome,retry_count,error_code,error_message,created_by,next_retry_at,last_error_at"
         )
         .eq("id", jobId)
         .maybeSingle();
@@ -136,7 +99,7 @@ function createSupabaseTakeoffWorkerRepository(
 
     async isTenantActive(tenantId) {
       return isWorkflowTenantActive(
-        supabase as unknown as WorkflowTenantClient,
+        supabase,
         tenantId
       );
     },
@@ -155,7 +118,7 @@ function createSupabaseTakeoffWorkerRepository(
         })
         .eq("id", input.jobId)
         .eq("tenant_id", input.tenantId)
-        .eq("status", input.status)
+        .eq("status", input.status as TakeoffJobStatus)
         .select("id")
         .maybeSingle();
 
@@ -171,7 +134,7 @@ function createSupabaseTakeoffWorkerRepository(
     },
 
     async clearRetrySchedule(input) {
-      const payload: Record<string, unknown> = {
+      const payload: Database["public"]["Tables"]["takeoff_jobs"]["Update"] = {
         next_retry_at: null,
       };
 
@@ -196,9 +159,7 @@ function createSupabaseTakeoffWorkerRepository(
     },
 
     async renewLease(input) {
-      const { data, error } = await (supabase as unknown as {
-        rpc: (fn: string, args: Record<string, unknown>) => Promise<SupabaseMutationResult>;
-      }).rpc(
+      const { data, error } = await supabase.rpc(
         "renew_takeoff_processing_lease",
         {
           p_job_id: input.jobId,
@@ -263,7 +224,7 @@ type TakeoffJobAttempt = {
   correlationId: string;
   logger: Pick<typeof console, "info" | "warn" | "error">;
   repository: TakeoffWorkerRepository;
-  serviceRoleClient: SupabaseClientLike;
+  serviceRoleClient: SupabaseClient<Database>;
   assertTenantActive: (tenantId: string) => Promise<void>;
 };
 
@@ -374,7 +335,7 @@ function takeoffProcessorOptions(
   return {
     tenantId: attempt.job.tenant_id,
     userId: attempt.job.created_by ?? undefined,
-    supabase: attempt.serviceRoleClient as never,
+    supabase: attempt.serviceRoleClient,
     now: attempt.now,
     assertTenantActive: attempt.assertTenantActive,
     renewLease,
@@ -603,7 +564,7 @@ export async function processTakeoffJobAttempt(
   const now = options.now ?? (() => new Date());
   const startedAt = now();
   const serviceRoleClient =
-    createServiceRoleClient() as unknown as SupabaseClientLike;
+    createServiceRoleClient();
   const repository =
     options.repository ??
     createSupabaseTakeoffWorkerRepository(serviceRoleClient);

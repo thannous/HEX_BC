@@ -34,6 +34,7 @@ import {
 import { catalogueStatusError, importUndoRefusal, PRODUCT_WRITE_REFUSAL } from "@/lib/catalogue/product-writes";
 import { ApiError, badRequest, conflict, forbidden, mapSupabaseError, notFound, type SupabaseErrorLike } from "@/lib/http/api-response";
 import { readAllRows } from "@/lib/supabase/read-all";
+import type { SelectList } from "@/lib/supabase/select-columns";
 
 /**
  * Server side of what follows an import of the costing workbook (TI-711). The database functions decide who
@@ -116,7 +117,7 @@ async function catalogueAccessOf({ supabase, tenantId, tenantRole, userId }: Con
   return buildCatalogueAccess({ userId, role: tenantRole, engineersCanEditShared });
 }
 
-function pendingReferencesQuery<Columns extends string>({ supabase, tenantId }: Context, filter: ReferenceFilter, columns: Columns) {
+function pendingReferencesQuery<Columns extends SelectList<"supplier_catalog_items">>({ supabase, tenantId }: Context, filter: ReferenceFilter, columns: Columns) {
   let request = supabase.from("supplier_catalog_items").select(columns, { count: "exact" })
     .eq("tenant_id", tenantId).eq("reference_needs_review", true);
   if (filter.supplier_id) request = request.eq("supplier_id", filter.supplier_id);

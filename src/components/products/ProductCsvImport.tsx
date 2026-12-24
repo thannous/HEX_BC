@@ -106,15 +106,14 @@ export function ProductCsvImport({ open, onClose, onImported }: Readonly<Product
     setSuccess(null);
     setIsImporting(true);
 
-    // The generated database type can lag behind additive catalogue migrations.
     const { error: insertError } = await supabase
       .from("products")
       // `family` is the preview's wording of supply_type_id, not a column.
       .insert(result.acceptedRows.map((row) => {
         const columns: Partial<typeof row> = { ...row };
         delete columns.family;
-        return columns;
-      }) as never);
+        return columns as Omit<typeof row, "family">;
+      }));
 
     if (insertError) {
       setError(productInsertRefusal(insertError, "Impossible d’importer les produits. Réessayez."));

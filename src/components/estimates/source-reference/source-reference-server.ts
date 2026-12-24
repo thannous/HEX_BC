@@ -1,6 +1,5 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
@@ -13,23 +12,6 @@ const documentSchema = z.strictObject({
   created_at: z.iso.datetime({ offset: true }),
   size_bytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 });
-
-// The intake tables predate the generated Database surface. Keep this read-only
-// projection local and validate every returned row; never import the AI intake service.
-type IntakeReadDatabase = {
-  public: {
-    Tables: {
-      affaire_intake_documents: {
-        Row: z.infer<typeof documentSchema> & { tenant_id: string; project_id: string; document_kind: string; upload_status: string; mime_type: string | null; storage_path: string | null };
-        Insert: Record<string, never>;
-        Update: Record<string, never>;
-        Relationships: [];
-      };
-    };
-    Views: Record<string, never>;
-    Functions: Record<string, never>;
-  };
-};
 
 export async function readSourceReferenceDocuments(
   context: AuthenticatedTenantContext,
@@ -44,9 +26,8 @@ export async function readSourceReferenceDocuments(
   if (version.error || !version.data) return { ...base, state: "error" };
   if (version.data.status !== "draft") return { ...base, state: "readonly" };
 
-  const client = context.supabase as unknown as SupabaseClient<IntakeReadDatabase>;
   const offset = (page - 1) * 20;
-  const result = await client.from("affaire_intake_documents")
+  const result = await context.supabase.from("affaire_intake_documents")
     .select("id, file_name, created_at, size_bytes")
     .eq("tenant_id", context.tenantId).eq("project_id", review.projectId)
     .eq("document_kind", "cctp").eq("upload_status", "uploaded")

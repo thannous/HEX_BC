@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { columnsOf, selectColumns } from "@/lib/supabase/select-columns";
+
 import type { Database } from "./database";
 
 type Rule = Database["public"]["Tables"]["estimate_rules"]["Row"];
@@ -38,6 +40,39 @@ export async function checkDatabaseContracts(client: SupabaseClient<Database>, r
   const approvalSummary: Database["public"]["Functions"]["patch_estimate_contractor_role"]["Returns"]["approval_summary"] = null;
   const frozenApprovalSummary: Database["public"]["Functions"]["freeze_estimate_v3_snapshot"]["Returns"]["approval_summary"] = null;
 
+  // A null that the SQL accepts, and the columns a trigger fills (one case per kind of correction).
+  client.rpc("read_takeoff_send_context", { p_tenant_id: rule.id, p_project_id: rule.id, p_job_id: rule.id, p_version_id: null });
+  client.rpc("review_takeoff_outline_answer", { p_tenant: rule.id, p_project: rule.id, p_job: rule.id, p_actor: rule.id, p_target: rule.id,
+    p_revision: 1, p_question: "", p_title: "", p_section: "", p_source: null, p_quantity: null, p_unit: null });
+  client.from("affaire_register_events").insert({ entry_id: rule.id, event_type: "created" });
+  client.from("supplier_pricebook").update({ valid_to: null });
+  // @ts-expect-error The null is for the named argument only.
+  client.rpc("read_takeoff_send_context", { p_tenant_id: rule.id, p_project_id: null, p_job_id: rule.id, p_version_id: null });
+  // @ts-expect-error An argument left out takes its SQL default: a null never becomes undefined.
+  client.rpc("read_takeoff_send_context", { p_tenant_id: rule.id, p_project_id: rule.id, p_job_id: rule.id, p_version_id: undefined });
+  // @ts-expect-error A column that no trigger fills stays required.
+  client.from("affaire_register_events").insert({ entry_id: rule.id });
+  // @ts-expect-error A column that does not exist stays refused in such a row.
+  client.from("affaire_register_events").insert({ entry_id: rule.id, event_type: "created", project: rule.id });
+  // @ts-expect-error The start of a price keeps its constraint.
+  client.from("supplier_pricebook").update({ valid_from: null });
+
+  // The text of a select list stays in its type; a list of unknown length is a plain string, never the part known.
+  const known: "id, threshold_value" = selectColumns("id", "threshold_value");
+  const some: string[] = [rule.id];
+  const list = selectColumns("id", ...some);
+  const anyText: typeof list = rule.id;
+  // @ts-expect-error So it cannot pass for a known list.
+  const partial: "id" = list;
+  const named = columnsOf<"estimate_rules">(["id", "threshold_value"]);
+  // @ts-expect-error A column of another table is refused.
+  columnsOf<"estimate_rules">(["id", "source_kind"]);
+  const typed = await client.from("estimate_rules").select(selectColumns("id", "threshold_value")).single();
+  const typedThreshold: number | undefined = typed.data?.threshold_value;
+  const wrong = await client.from("estimate_rules").select(selectColumns("id", "threshold_cents")).single();
+  // @ts-expect-error The rows of a list naming an unknown column are an error, not rows.
+  const wrongId: string | undefined = wrong.data?.id;
+
   // @ts-expect-error A misspelled SQL column must never become an accepted write.
   client.from("estimate_rules").update({ threshold_cents: 100 });
   // @ts-expect-error SQL numeric values cannot be supplied as arbitrary text.
@@ -49,5 +84,6 @@ export async function checkDatabaseContracts(client: SupabaseClient<Database>, r
   // @ts-expect-error Read compatibility must not relax generated write constraints.
   client.from("estimate_versions").update({ approval_summary: null });
 
-  return { rules: rules.data, drafts: drafts.data, threshold, sourceKind, approvalSummary, frozenApprovalSummary };
+  return { rules: rules.data, drafts: drafts.data, threshold, sourceKind, approvalSummary, frozenApprovalSummary,
+    known, anyText, partial, named, typedThreshold, wrongId };
 }

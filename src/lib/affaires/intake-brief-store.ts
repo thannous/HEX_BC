@@ -3,8 +3,9 @@ import { briefLotLabels, remapLotSources } from "./brief-lots";
 import { restoreBriefEdits } from "./intake-brief-edits";
 import { readScopeInstruction } from "./scope-instruction";
 import { AFFAIRE_BRIEF_PROMPT_VERSION, type IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
+import { selectColumns } from "@/lib/supabase/select-columns";
 import type { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { readAllRows, type CompleteRowsQuery } from "@/lib/supabase/read-all";
+import { readAllRows } from "@/lib/supabase/read-all";
 import { AffaireIntakeLeaseUnavailableError } from "@/lib/workflows/affaire-intake-lifecycle";
 import { IntakePayerAccessLost } from "@/lib/affaires/intake-payer-server";
 import { conflict, internalError } from "@/lib/http/api-response";
@@ -65,7 +66,7 @@ type AffaireBriefSourceRow = {
   created_at: string;
 };
 
-export const BRIEF_SELECT = [
+export const BRIEF_SELECT = selectColumns(
   "id",
   "tenant_id",
   "project_id",
@@ -87,8 +88,8 @@ export const BRIEF_SELECT = [
   "confirmed_at",
   "created_at",
   "updated_at",
-].join(", ");
-const BRIEF_SOURCE_SELECT = [
+);
+const BRIEF_SOURCE_SELECT = selectColumns(
   "id",
   "tenant_id",
   "project_id",
@@ -100,7 +101,7 @@ const BRIEF_SOURCE_SELECT = [
   "source_file_name",
   "rationale",
   "created_at",
-].join(", ");
+);
 
 function readJsonTextArray(value: unknown): string[] {
   const values = Array.isArray(value)
@@ -267,23 +268,11 @@ export async function fetchAffaireBriefForProject(input: {
   supabase: AffaireIntakeSupabaseClient;
   projectId: string;
 }) {
-  const briefTable = input.supabase.from("affaire_briefs") as {
-    select: (columns: string) => {
-      eq: (column: string, value: string) => {
-        order: (
-          column: string,
-          options: { ascending: boolean }
-        ) => {
-          maybeSingle: () => PromiseLike<unknown>;
-        };
-      };
-    };
-  };
   const { data, error } = await resolveSupabaseQuery<{
     data: unknown;
     error: unknown;
   }>(
-    briefTable
+    input.supabase.from("affaire_briefs")
       .select(BRIEF_SELECT)
       .eq("project_id", input.projectId)
       .order("updated_at", { ascending: false })
@@ -299,13 +288,8 @@ export async function fetchAffaireBriefForProject(input: {
     return null;
   }
 
-  const sourceTable = input.supabase.from("affaire_brief_source_links") as {
-    select: (columns: string, options: { count: "exact" }) => {
-      eq: (column: string, value: string) => CompleteRowsQuery<unknown, unknown>;
-    };
-  };
   const { data: sourceData, error: sourceError } = await readAllRows(() =>
-    sourceTable.select(BRIEF_SOURCE_SELECT, { count: "exact" }).eq("brief_id", brief.id)
+    input.supabase.from("affaire_brief_source_links").select(BRIEF_SOURCE_SELECT, { count: "exact" }).eq("brief_id", brief.id)
   );
 
   if (sourceError) {

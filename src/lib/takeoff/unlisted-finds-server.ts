@@ -1,6 +1,4 @@
 import "server-only";
-
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { conflict, mapSupabaseError, unprocessableEntity } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -15,8 +13,6 @@ import { posteSourceId } from "./poste-list";
 import { parseTakeoffRequestManifest } from "./request-activity";
 import { readTakeoffVisibleSources } from "./source-visibility-server";
 import { designationKey, type FindCommand, type FindsView } from "./unlisted-finds";
-
-type Client = SupabaseClient<Database>;
 type Publication = { job_id: string; launch_unit_key: string; answer_count: number; pages: number[];
   takeoff_launch_requests: { manifest: Json }; takeoff_list_revisions: { item_count: number } };
 const DECISION_COLUMNS = "id,job_id,finding_index,plan_logical_id,plan_file_id,intake_document_id,plan_name,page,evidence,designation,designation_key,reason,detail,item_id,decided_by,decided_at";
@@ -43,7 +39,7 @@ export async function readUnlistedFinds(projectId: string, reading?: FindsReadin
   const { context, project } = await requireFindsAccess(projectId);
   const only = reading && { jobId: reading.jobId.toLowerCase(), planKey: reading.planKey.toLowerCase() };
   const scope = { tenantId: context.tenantId, projectId: project.id };
-  const member = context.supabase as unknown as Client;
+  const member = context.supabase;
   const service = createServiceRoleClient();
   const [list, right, decisions, publications] = await Promise.all([
     readItemListOverview(member, service, scope),

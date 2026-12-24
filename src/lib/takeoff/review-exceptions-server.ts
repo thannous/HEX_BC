@@ -1,8 +1,9 @@
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
+import type { Database } from "@/types/database";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export async function listJobsWithBlockingExceptions(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient<Database>,
   tenantId: string,
   jobIds: string[]
 ): Promise<Set<string>> {
@@ -18,7 +19,10 @@ export async function listJobsWithBlockingExceptions(
     .eq("tenant_id", tenantId)
     .in("takeoff_job_id", pageIds));
 
-  if (error) return new Set();
+  if (error) {
+    console.error("takeoff.review_exceptions.read_failed", { tenant_id: tenantId, code: error.code ?? null, message: error.message });
+    return new Set();
+  }
   for (const row of data ?? []) {
     jobsWithExceptions.add(row.takeoff_job_id);
   }

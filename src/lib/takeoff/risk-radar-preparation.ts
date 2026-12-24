@@ -1,4 +1,4 @@
-import type { Database } from "@/types/database";
+import type { Database, Json } from "@/types/database";
 import type { AffaireIntakeWorkspaceMissingPiece } from "@/lib/affaires/intake";
 import { isPriceStale } from "@/lib/catalogue/stale-prices";
 import { computeEstimateQualityFlagsByItemId } from "@/lib/estimate-quality";
@@ -263,6 +263,8 @@ function hasSameStoredContent(existing: ExistingRiskAlertRecord, candidate: Take
     canonicalRiskAlertValue(existing[field]) === canonicalRiskAlertValue(candidate[field]));
 }
 
+type RiskAlerts = Database["public"]["Tables"]["estimate_risk_alerts"];
+
 /**
  * An existing alert detected again is rewritten only when its content changed or it was inactive.
  * The others only get their detection refreshed, by id, so reopening a large radar costs a few
@@ -289,8 +291,8 @@ export function buildTakeoffRiskRadarProjectionPlan(input: {
   );
   const now = input.now;
   const nextKeys = new Set<string>();
-  const inserts: Record<string, unknown>[] = [];
-  const updates: Array<{ id: string; payload: Record<string, unknown> }> = [];
+  const inserts: RiskAlerts["Insert"][] = [];
+  const updates: Array<{ id: string; payload: RiskAlerts["Update"] }> = [];
   const refreshAlertIds: string[] = [];
 
   for (const candidate of input.candidates) {
@@ -319,11 +321,11 @@ export function buildTakeoffRiskRadarProjectionPlan(input: {
       lot_id: candidate.lot_id,
       reason_labels: candidate.reason_labels,
       provenance: candidate.provenance,
-      metadata: candidate.metadata,
+      metadata: candidate.metadata as NonNullable<Json>,
       is_active: true,
       last_detected_at: now,
       updated_at: now,
-    } satisfies Record<string, unknown>;
+    } satisfies RiskAlerts["Update"];
 
     if (existing?.is_active && hasSameStoredContent(existing, candidate)) {
       refreshAlertIds.push(existing.alert_id);
