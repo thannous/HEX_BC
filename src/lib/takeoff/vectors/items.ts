@@ -4,7 +4,7 @@ import { AIR_DUCT_CATEGORY } from "@/lib/takeoff/vectors/alternatives";
 import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
 import { bridgeSummary } from "./pipe-gaps";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
-import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
+import type { MeasuredNetwork, NetworkRun, ReviewExtent } from "@/lib/takeoff/vectors/measure";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import type { RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import type { TakeoffItem } from "@/lib/takeoff/types";
@@ -26,7 +26,8 @@ import { supportsPrintedAreaComparison, surfaceBasis } from "@/lib/takeoff/quant
 
 // 3 (TI-749): confidence from the retained doubts of the total, no longer from its DN and material alone.
 // 4 (TI-788): a length and its insulation say in their evidence how much of them is branches whose DN is inherited at a tee.
-export const VECTOR_ITEMS_VERSION = 4;
+// 5: a length in the grey of the sheet's background is a line of its own, to be checked, its sizes in its evidence.
+export const VECTOR_ITEMS_VERSION = 5;
 export const VECTOR_ITEM_CONFIDENCE = { labelled: 0.9, review: 0.5 } as const;
 
 /** The category of an insulation line, which no other vector line carries. */
@@ -38,9 +39,9 @@ export const VECTOR_NETWORK_CATEGORY = "réseau (lecture vectorielle)";
  */
 export { AIR_DUCT_CATEGORY };
 
-/** The confidence of a vector line with these doubts: high only when the rule retains none of them. */
-export function vectorLineConfidence(doubts: readonly ConfidenceDoubtCode[]) {
-  return hasRetainedDoubt(doubts) ? VECTOR_ITEM_CONFIDENCE.review : VECTOR_ITEM_CONFIDENCE.labelled;
+/** The confidence of a vector line with these doubts: high only when the rule retains none of them, never in the background's grey. */
+export function vectorLineConfidence(doubts: readonly ConfidenceDoubtCode[], reviewExtent?: ReviewExtent) {
+  return reviewExtent === "background" || hasRetainedDoubt(doubts) ? VECTOR_ITEM_CONFIDENCE.review : VECTOR_ITEM_CONFIDENCE.labelled;
 }
 
 /** Geometry remains the measured net floor; only an explicitly comparable label can raise the priced quantity. */
@@ -56,12 +57,28 @@ const MATERIAL_LABELS: Record<string, string> = {
   "acier-galvanise": "acier galvanisé", "acier-noir": "acier noir", acier: "acier",
 };
 
-/**
- * The designation of a network line as vectorItems prints it (« EF cuivre DN 22 », « EU fonte SMU Ø 110 »): the
- * network's code, its material and its size as the plan prints it (printedSize, TI-683). Shared with the bench's
- * vision pass (TI-664), which rewrites a line it corrected.
- */
 export const UNRESOLVED_EXTENT = "Tracé hors des faces mesurées, à vérifier";
+export const BACKGROUND_EXTENT = "En gris, comme l’existant, à vérifier";
+/** What a line whose length is only to be checked says instead of a size: no hand measure starts from one (pipe-trace-sheet-server.ts). */
+export const EXTENTS_TO_CHECK = [UNRESOLVED_EXTENT, BACKGROUND_EXTENT] as const;
+export function extentToCheck({ network, subNetwork, reviewExtent }: Pick<MeasuredNetwork, "network" | "subNetwork" | "reviewExtent">) {
+  return reviewExtent ? `${vectorNetworkName(network, subNetwork)} · ${reviewExtent === "background" ? BACKGROUND_EXTENT : UNRESOLVED_EXTENT}` : null;
+}
+const UNSIZED = "sans taille";
+/** What is read along a length in the background's grey, material, size and insulation, each with its length: its line prints none of them. */
+export function backgroundSizesEvidence(runs: readonly NetworkRun[], denominator: number | null) {
+  const sizes = new Map<string, { metres: number; insulated: number }>();
+  for (const { reviewExtent, material, dn, notation, insulated, length_pt } of runs) {
+    if (reviewExtent !== "background" || denominator === null) continue;
+    const size = [material && (MATERIAL_LABELS[material] ?? material), dn === null ? null : printedSize(dn, notation)].filter(Boolean).join(" ") || UNSIZED;
+    const known = sizes.get(size) ?? { metres: 0, insulated: 0 }, metres = pointsToMetres(length_pt, denominator);
+    sizes.set(size, { metres: known.metres + metres, insulated: known.insulated + (insulated ? metres : 0) });
+  }
+  if (sizes.size === 0 || (sizes.size === 1 && sizes.has(UNSIZED))) return "";
+  const shown = (metres: number) => `${metres.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
+  return ` Tailles lues : ${[...sizes].sort(([, left], [, right]) => right.metres - left.metres)
+    .map(([size, { metres, insulated }]) => `${size} (${shown(metres)}${insulated > 0 ? `, dont ${shown(insulated)} calorifugés` : ""})`).join(", ")}.`;
+}
 export function bridgeEvidence(runs: readonly NetworkRun[]) {
   const summary = bridgeSummary(runs.flatMap(run => run.bridges ?? []));
   return summary ? ` Raccords déduits à vérifier — ${summary}.` : "";
@@ -88,6 +105,11 @@ export function vectorNetworkName(network: keyof typeof NETWORKS, subNetwork?: s
   const code = NETWORKS[network].aliases[0];
   return subNetwork ? `${code} · ${subNetwork}` : code;
 }
+/**
+ * The designation of a network line as vectorItems prints it (« EF cuivre DN 22 », « EU fonte SMU Ø 110 »): the
+ * network's code, its material and its size as the plan prints it (printedSize, TI-683). Shared with the bench's
+ * vision pass (TI-664), which rewrites a line it corrected.
+ */
 export function vectorNetworkDesignation(network: keyof typeof NETWORKS, material: string | null, size: string | null, subNetwork?: string | null) {
   const label = material ? MATERIAL_LABELS[material] ?? material : null;
   return [vectorNetworkName(network, subNetwork), label, size].filter(Boolean).join(" ");
@@ -116,10 +138,9 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
     const scale = zone ? `1/${zone.denominator} · ${zone.title}` : pageScale;
     const code = vectorNetworkName(total.network, total.subNetwork);
     const size = total.dn === null ? null : printedSize(total.dn, total.notation);
-    const designation = total.reviewExtent ? code + " · " + UNRESOLVED_EXTENT
-      : vectorNetworkDesignation(total.network, total.material, size, total.subNetwork);
+    const designation = extentToCheck(total) ?? vectorNetworkDesignation(total.network, total.material, size, total.subNetwork);
     const totalDoubts = vectorTotalDoubts(reading, total);
-    const confidence = vectorLineConfidence(totalDoubts);
+    const confidence = vectorLineConfidence(totalDoubts, total.reviewExtent);
     // The denominator the measure read this total at (pipeline.ts): its zone's, else the page's.
     const denominator = zone?.denominator ?? reading.scale.denominator ?? reading.scale.calibration?.denominator ?? null;
     const runs = totalRuns(reading.networks?.runs ?? [], total);
@@ -127,7 +148,7 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
     items.push({
       designation, quantity: round(total.length_m, 2), unit: "ml", category: isAirNetwork(total.network) ? AIR_DUCT_CATEGORY : VECTOR_NETWORK_CATEGORY, source_page: reading.page,
       source_file: sourceFile, confidence,
-      evidence: `Lecture vectorielle : ${total.runs} tronçon${total.runs > 1 ? "s" : ""} d’axe, échelle ${scale}.${materialLegendEvidence(total.materialLegend)}${inheritedBranchEvidence(runs, denominator)}${bridgeEvidence(runs)}`,
+      evidence: `Lecture vectorielle : ${total.runs} tronçon${total.runs > 1 ? "s" : ""} d’axe, échelle ${scale}.${materialLegendEvidence(total.materialLegend)}${backgroundSizesEvidence(runs, denominator)}${inheritedBranchEvidence(runs, denominator)}${bridgeEvidence(runs)}`,
     });
     if (total.insulated_m !== null && total.insulated_m >= 0.01 && total.dn !== null && !isAirNetwork(total.network)) {
       doubts.push([...totalDoubts]);

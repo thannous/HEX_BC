@@ -70,14 +70,14 @@ describe("a pen of the colour the legend gives to the pipes already there", () =
     for (const texts of [[], [written("EP", 420, 703)], [written("EP Ø 200 existant", 420, 511), written("EP Ø 200 à déposer", 620, 703)]]) {
       const plan = planOf(drawn, [...legend, ...texts]);
       expect(asked(plan)).toEqual([id("#c000c0")]);
-      expect([id(BLUE), thick].map((pen) => reasonOf(plan, pen))).toEqual(Array(2).fill("la légende le dit existant ou à déposer"));
+      expect([id(BLUE), thick].map((pen) => reasonOf(plan, pen))).toEqual(Array(2).fill("dit par la légende"));
     }
   });
 
   it("is asked when it prints the size of a pipe to lay, and that pen only", () => {
     const plan = planOf(drawn, [...legend, written("EP Ø 315 PVC", 420, 511)]);
     expect(asked(plan)).toContain(id(BLUE));
-    expect(reasonOf(plan, thick)).toBe("la légende le dit existant ou à déposer");
+    expect(reasonOf(plan, thick)).toBe("dit par la légende");
   });
 });
 

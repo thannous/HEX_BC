@@ -9,9 +9,9 @@ import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import { getAuthenticatedTakeoffContext, getTakeoffJobDetailByIdOrThrow, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { assertTakeoffOperatorActionRole, parseWithSchema } from "@/lib/takeoff/server-helpers";
 import { getVectorReviewPermissions } from "@/lib/takeoff/vector-review-permissions-server";
-import type { NetworkCode } from "@/lib/takeoff/trade-keys";
+import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { questionListSchema, type QuestionList } from "@/lib/takeoff/vectors/question-sheet";
-import { offeredNetworks, officeQuestions, signSentences, type OfficeQuestion, type ReviewAnswer } from "@/lib/takeoff/vectors/review-questions";
+import { agreed, offeredNetworks, officeQuestions, signSentences, type OfficeQuestion, type ReviewAnswer } from "@/lib/takeoff/vectors/review-questions";
 import {
   ASIDE_PENS, questionStrokesSchema, reviewAnswerCommandSchema, reviewAnswerSchema,
   type QuestionPageStrokes, type ReviewQuestionsView,
@@ -94,6 +94,12 @@ function namedPen(group: string) {
   return { colors: color ? [color] : [], width: Number(width ?? 0), dash: dash || null, layer: null };
 }
 
+/** The one network these name, if any. */
+function namedIn(networks: readonly NetworkCode[]) {
+  const named = agreed(networks);
+  return named && !isAirNetwork(named) ? { named } : {};
+}
+
 function questionsView(sheets: readonly Sheet[], said: ReadonlyMap<string, Said>, canAnswer: boolean): ReviewQuestionsView {
   const pens = new Map(sheets.flatMap(({ id, list }) => (list?.pens ?? []).map((pen) => [at(id, pen.id), pen] as const)));
   const drawn = (targets: Targets) => {
@@ -124,11 +130,13 @@ function questionsView(sheets: readonly Sheet[], said: ReadonlyMap<string, Said>
       if (targets.length === 0) continue;
       const evidence = signSentences(proposal?.evidence ?? []).map(({ text, pages }) => ({ text, pages: pages.map((page) => idOf.get(page)!) }));
       if (framed > 0) evidence.push({ text: framedSentence(framed), pages: targets.map(({ page }) => page) });
-      questions.push([probable_pt * (ink(targets) / Math.max(ink(every), 1)), { ...drawn(targets), evidence, choices: offered(proposal?.choices ?? []), shared }]);
+      questions.push([probable_pt * (ink(targets) / Math.max(ink(every), 1)), { ...drawn(targets), evidence, choices: offered(proposal?.choices ?? []), shared,
+        ...namedIn((proposal?.evidence ?? []).flatMap(({ kind, network }) => (kind === "status" && network ? [network] : []))) }]);
     }
-    for (const { sheets: on, reason, answerable, length_pt } of office.aside) {
+    for (const { sheets: on, reason, answerable, length_pt, existing } of office.aside) {
       const targets = open(targetsOf(on));
-      if (targets.length > 0) aside.push([length_pt, { ...drawn(targets), reason, answerable, choices: offered([]) }]);
+      if (targets.length > 0) aside.push([length_pt, { ...drawn(targets), reason, answerable, choices: offered(existing ?? []),
+        ...(existing && { existing: true as const, ...namedIn(existing) }) }]);
     }
   }
 
@@ -206,7 +214,7 @@ async function onceSaid(context: AuthenticatedTakeoffContext, sheets: readonly S
 }
 
 export async function answerReviewQuestion(rawJobId: string, input: unknown): Promise<ReviewQuestionsView> {
-  const jobId = parseJobId(rawJobId), { answer, seen, targets } = parseWithSchema(reviewAnswerCommandSchema, input, "Choisissez un réseau, ou « Ce n’est pas du tuyau ».");
+  const jobId = parseJobId(rawJobId), { answer, seen, targets } = parseWithSchema(reviewAnswerCommandSchema, input, "Choisissez un réseau, ou « Ne pas compter ».");
   const context = await getAuthenticatedTakeoffContext();
   assertTakeoffOperatorActionRole(context.tenantRole);
   const { sheets, canAnswer } = await readJob(context, jobId);
@@ -224,7 +232,7 @@ export async function answerReviewQuestion(rawJobId: string, input: unknown): Pr
   if (error?.message === "TAKEOFF_VECTOR_CORRESPONDENCE_LIMIT") {
     const full = sheets.find(({ id }) => id === error.details);
     throw conflict(jobId, `Trop de réponses sur ${full ? `la page ${full.page} de « ${full.file ?? "ce plan"} »` : "une feuille"} : ${
-      USER_CORRESPONDENCE_LIMITS.perPage.toLocaleString("fr-FR")} traits ${answer === "autre" ? "qui ne sont pas du tuyau" : "associés à un réseau"} au plus. Rien n’a été enregistré.`);
+      USER_CORRESPONDENCE_LIMITS.perPage.toLocaleString("fr-FR")} traits ${answer === "autre" ? "à ne pas compter" : "associés à un réseau"} au plus. Rien n’a été enregistré.`);
   }
   if (error) throw mapSupabaseError(error, "Impossible d’enregistrer la réponse.");
   if (!data) throw conflict(jobId, SENTENCES.refused);

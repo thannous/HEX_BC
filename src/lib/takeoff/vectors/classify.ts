@@ -1,9 +1,9 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
-import { NETWORK_CODES } from "@/lib/takeoff/trade-keys";
+import { isAirNetwork, NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, matchLegendGroups, type LegendReviewReason, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
-import { classOfLayerName, OTHER_CLASSES, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
+import { classOfLayerName, OTHER_CLASSES, statusOfLayer, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // Class of each group (TI-662 step 3). Keywords first: the layer name
 // (vocabulary.ts), else the legend colour (legend.ts), else the labels whose
@@ -49,10 +49,15 @@ export type GroupClass = {
   confidence: number | null;
   /** Networks a shared legend colour hesitates between: the labels decide per run. */
   candidates: NetworkCode[];
-  /** A non-project style or detached tint the legend leaves for manual review. */
+  /**
+   * A detached tint the legend leaves for manual review, or a mark (« non_project »): the legend, or the name of its layer,
+   * says that nobody has to lay it. A mark wins over every automatic name, never over a member's network.
+   */
   legendReview?: LegendReviewReason;
-  /** Networks the legend associates with the ink in review, for matching inline labels only. */
+  /** Networks the legend, or the layer, associates with the ink in review. */
   legendReviewNetworks?: NetworkCode[];
+  /** The layer has a word of status, but of a place or of works (« EU bâtiment existant »): asked, never set aside. */
+  unclearStatus?: true;
   /** A group left « à revoir » with what the classification proposes in words (TI-704 « hors_liste »). */
   proposal?: string;
   /**
@@ -181,6 +186,11 @@ export function isMeasuredNetwork(entry: GroupClass): entry is GroupClass & { cl
   return isNetworkClass(entry.class) && accepted(entry);
 }
 
+/** What the legend or the layer says nobody has to lay. */
+export const isMarked = (entry: Pick<GroupClass, "legendReview">) => entry.legendReview === "non_project";
+/** A mark that names its network: the lines of this network alone wait for a person. Under any other, the whole sheet does. */
+export const marksNetwork = (entry: Pick<GroupClass, "legendReview" | "legendReviewNetworks">) => isMarked(entry) && (entry.legendReviewNetworks?.length ?? 0) > 0;
+
 /** True when the class counts as « classé » in the detection badge. */
 export function isClassified(entry: GroupClass) {
   if (entry.class === null || entry.class === "autre") return false;
@@ -194,6 +204,10 @@ export function classifyByKeywords(model: PageModel, legend: PageLegend): GroupC
     if (group.hidden) return none;
     if (group.layer !== null) {
       const found = group.layerName ? classOfLayerName(group.layerName) : null;
+      const said = group.layerName && !group.nearWhite && (found === null || isNetworkClass(found)) ? statusOfLayer(group.layerName) : null;
+      if (said && (said.status === "out" || said.networks.some((network) => !isAirNetwork(network)))) {
+        return { ...none, source: "keyword", legendReview: "non_project", legendReviewNetworks: said.networks, ...(said.status === "unclear" && { unclearStatus: true }) };
+      }
       if (found === null || (isNetworkClass(found) && group.grey)) return none;
       return { class: found, source: "keyword", confidence: null, candidates: [] };
     }
@@ -210,7 +224,7 @@ export function classifyByKeywords(model: PageModel, legend: PageLegend): GroupC
  * Applies document or user correspondences (group id → class) over keywords; never a network on a near-white group.
  * A member answers for what the page leaves open: a colour the legend gives to several networks keeps its labels, the
  * answer goes to the strokes none names (`rest`); and « pas du tuyau » (« autre ») only takes a network out, it never undoes
- * a wall or a text, nor what the labels say run by run.
+ * a wall or a text, nor what the labels say run by run. Said of a mark, it only agrees with the plan: the mark stays.
  */
 export function applyCorrespondences(model: PageModel, classes: readonly GroupClass[], correspondences: ReadonlyMap<string, VectorClass>,
   source: "document" | "user"): GroupClass[] {
@@ -225,7 +239,8 @@ export function applyCorrespondences(model: PageModel, classes: readonly GroupCl
       if (chosen === "autre" && (entry.sharedLabelStyle || (entry.class !== null && !isNetworkClass(entry.class) && accepted(entry)))) return entry;
       if (entry.class === null && entry.candidates.length > 0) return { ...entry, source, rest: chosen };
     }
-    return { class: chosen, source, confidence: null, candidates: [] };
+    const mark = chosen === "autre" && isMarked(entry) ? { legendReview: entry.legendReview, legendReviewNetworks: entry.legendReviewNetworks } : {};
+    return { class: chosen, source, confidence: null, candidates: [], ...mark };
   });
 }
 
@@ -259,7 +274,8 @@ export function applyDecisions(model: PageModel, classes: readonly GroupClass[],
 /**
  * Groups the review must still decide (TI-662 L3d): visible (neither hidden nor near-white), without legend candidates
  * (the labels decide them per run), of at least DECISIONS_MIN_SHARE of the page's visible stroke length, with no class
- * or a Decisions class under its accepted margin. Counted on the whole page, before the page record keeps its longest groups.
+ * or a Decisions class under its accepted margin. The page does not wait for a mark that names its network: only the lines
+ * of this network do (worker-server.ts). Counted on the whole page, before the page record keeps its longest groups.
  */
 export function groupsToReview(model: PageModel, classes: readonly GroupClass[]) {
   return undecidedGroups(model, classes).length;
@@ -270,7 +286,7 @@ export function undecidedGroups(model: PageModel, classes: readonly GroupClass[]
   if (model.visibleLength_pt <= 0) return [];
   return model.groups.flatMap((group, index) => {
     const entry = classes[index];
-    if (group.hidden || group.nearWhite || (entry.candidates.length > 0 && !entry.sharedLabelStyle)) return [];
+    if (group.hidden || group.nearWhite || marksNetwork(entry) || (entry.candidates.length > 0 && !entry.sharedLabelStyle)) return [];
     if (group.visibleLength_pt / model.visibleLength_pt < DECISIONS_MIN_SHARE) return [];
     return entry.class === null || !accepted(entry) ? [index] : [];
   });

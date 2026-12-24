@@ -169,7 +169,7 @@ function reconcile(ids: number[], steps: RouteStep[], result: readonly NetworkRu
     const append = (t: number, end: number, priced: boolean) => {
       if (end - t <= 1e-7) return;
       const segment = edge(axis.point(t, 0), axis.point(end, 0));
-      pieces.push({ ...old, ...(!priced && { reviewExtent: true as const, dn: null, notation: null, material: null, insulated: false, attached: null }),
+      pieces.push({ ...old, ...(!priced && !old.reviewExtent && { reviewExtent: true as const, dn: null, notation: null, material: null, insulated: false, attached: null }),
         segment, length_pt: segmentLength(segment) });
     };
     const intervals = steps.filter(s => s.id === id).map(s => ends(s.segment).map(axis.along).sort((x, y) => x - y))

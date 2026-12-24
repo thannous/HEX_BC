@@ -532,6 +532,52 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     expect(decided.questions!.list.questions.flatMap(({ ids }) => ids)).toEqual([pen]);
   });
 
+  it.each(["EU EXISTANT", "EU BATIMENT EXISTANT"])("names the network of the layer %s, for its lines alone to wait: the rest of the sheet does not", async (existing) => {
+    const y = [300, 400, 500], drawn: VectorPageExtraction = { ...page(1, 0, { scale: true }), layers: ["EF", "EU", existing].map((name, at) => ({ id: `L${at}`, name, visible: true })),
+      groups: ["#0000ff", "#a05000", "#a05000"].map((color, at) => ({ layer: `L${at}`, color, width: 0.5, dash: null })),
+      points: Float32Array.from(y.flatMap((at) => [100, at, 700, at])), paths: y.map((_, group) => ({ group, start: 2 * group, count: 2, closed: false })) };
+    const { source, extract } = job([[drawn]]);
+    const read = async (answer?: "EU" | "autre") => {
+      const [{ marked, dismissed, record, items }] = await readTakeoffVectorPages(source, { extract, ...(answer && { correspondences: new Map([["plan-fixture-1", new Map([[1, new Map([["oc:L2", answer]])]])]]) }) });
+      return { marked, dismissed, left: record!.to_review, lines: items.map(({ item }) => [item.designation, Math.round(item.quantity!)]) };
+    };
+    for (const answer of [undefined, "autre"] as const) expect(await read(answer)).toEqual({ marked: ["EU"], dismissed: undefined, left: 0, lines: [["EF", 11], ["EU", 11]] });
+    expect(await read("EU")).toEqual({ marked: undefined, dismissed: undefined, left: 0, lines: [["EU", 21], ["EF", 11]] });
+  });
+
+  it.each([["leaves out", 700, undefined], ["measures", 500, ["EU"]]] as const)(
+    "names the network of an existing layer from the views the preparation %s", async (_, y1, marked) => {
+      const lines = [[100, 300, 700, 300], [100, 400, 700, 400], [100, y1, 700, y1], [100, 720, 700, 720]], drawn: VectorPageExtraction = { ...page(1, 0, { scale: true }),
+        layers: ["EF", "EU", "EU EXISTANT"].map((name, at) => ({ id: `L${at}`, name, visible: true })), groups: ["#0000ff", "#a05000", "#a05000"].map((color, at) => ({ layer: `L${at}`, color, width: 0.5, dash: null })),
+        points: Float32Array.from(lines.flat()), paths: lines.map((_line, at) => ({ group: Math.min(at, 2), start: 2 * at, count: 2, closed: false })) };
+      const { source, extract } = job([[drawn]]), hash = sha256Hex(new Uint8Array(source.originalPdfSources![0].bytes)), preparation = createEmptyTakeoffPreparation();
+      preparation.conventions.measurement_basis = "dimensioned";
+      preparation.sources = [takeoffPreparationSourceSchema.parse({ kind: "plan", document_id: "plan-fixture-1", document_name: "Plan fictif R+1.pdf", revision: null, source_version: "v1",
+        pages: [1], active: true, confirmed: true, content_hash: hash, drawing_view: { kind: "implantation" }, view_scales: { sha256: hash, sheets: [{ page: 1, ...A3, zones: [
+          { ratio: 50, include: true, bounds: { x0: 0, x1: 1190, y0: 200, y1: 600 }, reference: { from: { x: 100, y: 300 }, to: { x: 700, y: 300 }, metres: 600 * 25.4 / 72 / 1000 * 50 } },
+          { ratio: 20, include: false, bounds: { x0: 0, x1: 1190, y0: 650, y1: 780 } }] }] } })];
+      source.preparationSnapshot = { schema_version: 1, preparation_revision: 1, confirmed_at: new Date().toISOString(), confirmed_by: crypto.randomUUID(), preparation, readiness: evaluateTakeoffPreparation(preparation) };
+      const [outcome] = await readTakeoffVectorPages(source, { extract });
+      expect(outcome.items.map(({ item }) => [item.designation, Math.round(item.quantity!)])).toEqual([["EF", 11], ["EU", 11]]);
+      expect(outcome.marked).toEqual(marked);
+    });
+
+  it.each(["EXISTANT", "A DEMOLIR", "RESEAUX EXISTANTS", "PLAN|EXISTANT"])("holds back the whole sheet for the layer %s, which names no network", async (existing) => {
+    const y = [300, 500], drawn: VectorPageExtraction = { ...page(1, 0, { scale: true }), layers: ["EF", existing].map((name, at) => ({ id: `L${at}`, name, visible: true })),
+      groups: ["#0000ff", "#a05000"].map((color, at) => ({ layer: `L${at}`, color, width: 0.5, dash: null })),
+      points: Float32Array.from(y.flatMap((at) => [100, at, 700, at])), paths: y.map((_, group) => ({ group, start: 2 * group, count: 2, closed: false })),
+      texts: [...cartouche(), text("EF cuivre DN 40", 300, 296)] };
+    const { source, extract } = job([[drawn]]);
+    for (const answer of [undefined, "autre"] as const) {
+      const outcomes = await readTakeoffVectorPages(source, { extract, ...(answer && { correspondences: new Map([["plan-fixture-1", new Map([[1, new Map([["oc:L1", answer]])]])]]) }) });
+      // The scale is proven here: only the layer holds the line back, then the member's word on it, which nobody checked.
+      Object.assign(outcomes[0].record!.scale, { status: "verified" });
+      const { items: [line], choices } = buildTakeoffVectorPersistence(outcomes, [], { arrivalPolicy: true });
+      expect(line).toMatchObject({ designation: "EF cuivre DN 40", metadata: { quantity_source: { exploitable: false }, arrival_evidence: false } });
+      expect(choices).toEqual([]);
+    }
+  });
+
   // A colour the legend gives to two networks: 500 pt labelled ECS, 200 pt no label names, on a sheet at one scale or beyond
   // the only frame that has one. A member's word on these strokes moves no length towards the estimate: the ECS line was held
   // back before the answer, and still is.
