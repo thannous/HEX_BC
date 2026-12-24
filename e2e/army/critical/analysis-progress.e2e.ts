@@ -9,7 +9,7 @@ import type { Database } from "@/types/database";
 
 import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
 
-import { openOwnedSqlSession, querySql } from "../local/calculation-gate-support";
+import { EMPTY_V3, openOwnedSqlSession, querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { apiRequest, armyTest, recordEvidence } from "./fixtures";
 
@@ -85,12 +85,12 @@ armyTest("Analysis progress follows readable affaires while working elsewhere", 
       size_bytes, storage_path, upload_status, classification_status)
       SELECT id, created_by, 'piece-fictive.txt', 'text/plain', 14, project_id || '/piece-fictive.txt', 'uploaded', 'processing'
       FROM public.affaire_intake_uploads WHERE project_id IN ('${own}', '${denied}', '${foreign}', '${archived}');
-    INSERT INTO public.estimate_versions (id, project_id, version_number, calc_engine_version)
-      VALUES ('${version}', '${own}', 1, 1);
+    INSERT INTO public.estimate_versions (id, project_id, version_number, ${EMPTY_V3.columns})
+      VALUES ('${version}', '${own}', 1, ${EMPTY_V3.values});
     INSERT INTO public.takeoff_jobs (id, project_id, estimate_version_id, tenant_id, created_by, level, status, source_file_name)
       VALUES ('${job}', '${own}', '${version}', '${member.tenantId}', '${member.userId}', 'B', 'pending', 'plan-fictif.pdf');
-    INSERT INTO public.estimate_versions (project_id, version_number, calc_engine_version)
-      SELECT id, 1, 1 FROM public.estimate_projects WHERE id IN ('${denied}', '${foreign}', '${archived}');
+    INSERT INTO public.estimate_versions (project_id, version_number, ${EMPTY_V3.columns})
+      SELECT id, 1, ${EMPTY_V3.values} FROM public.estimate_projects WHERE id IN ('${denied}', '${foreign}', '${archived}');
     INSERT INTO public.takeoff_jobs (project_id, estimate_version_id, tenant_id, created_by, level, status, source_file_name)
       SELECT p.id, v.id, p.tenant_id, p.user_id, 'B', 'pending', 'plan-fictif-restreint.pdf'
       FROM public.estimate_projects p JOIN public.estimate_versions v ON v.project_id = p.id
@@ -222,7 +222,7 @@ armyTest("Analysis progress resolves only the held item, even after the plan lef
     UPDATE public.feature_flags SET enabled = true WHERE tenant_id = '${owner.tenantId}' AND flag_key = 'TAKEOFF_MODULE_ENABLED';
     INSERT INTO public.estimate_projects (id,tenant_id,user_id,name)
       VALUES ('${project}','${owner.tenantId}','${owner.userId}','Atelier fictif');
-    INSERT INTO public.estimate_versions (id,project_id,version_number,calc_engine_version) VALUES ('${version}','${project}',1,1);
+    INSERT INTO public.estimate_versions (id,project_id,version_number,${EMPTY_V3.columns}) VALUES ('${version}','${project}',1,${EMPTY_V3.values});
     INSERT INTO public.takeoff_jobs (id,tenant_id,project_id,estimate_version_id,created_by,level,status,created_at,completed_at)
       VALUES ('${job}','${owner.tenantId}','${project}','${version}','${owner.userId}','C','completed',now()-interval '3 days',now()-interval '2 days');
     INSERT INTO public.takeoff_results (id,tenant_id,job_id) VALUES ('${result}','${owner.tenantId}','${job}');
@@ -269,7 +269,7 @@ armyTest("Analysis progress opens a question without a quantity from another pag
     UPDATE public.feature_flags SET enabled = true WHERE tenant_id = '${owner.tenantId}' AND flag_key = 'TAKEOFF_MODULE_ENABLED';
     INSERT INTO public.estimate_projects (id,tenant_id,user_id,name)
       VALUES ('${project}','${owner.tenantId}','${owner.userId}','Atelier fictif');
-    INSERT INTO public.estimate_versions (id,project_id,version_number,calc_engine_version) VALUES ('${version}','${project}',1,1);
+    INSERT INTO public.estimate_versions (id,project_id,version_number,${EMPTY_V3.columns}) VALUES ('${version}','${project}',1,${EMPTY_V3.values});
     INSERT INTO public.takeoff_jobs (id,tenant_id,project_id,estimate_version_id,created_by,level,execution_provider,execution_host_id)
       VALUES ('${job}','${owner.tenantId}','${project}','${version}','${owner.userId}','C','chatgpt_local','urn:uuid:${job}');
     SELECT count(*) FROM public.claim_observed_local_takeoff_job('${job}','${owner.tenantId}',
@@ -310,7 +310,7 @@ armyTest("Analysis progress groups three plans and preserves the open renamed ch
     UPDATE public.feature_flags SET enabled = true WHERE tenant_id = '${owner.tenantId}' AND flag_key = 'TAKEOFF_MODULE_ENABLED';
     INSERT INTO public.estimate_projects (id,tenant_id,user_id,name,lot_name)
       VALUES ('${project}','${owner.tenantId}','${owner.userId}','École fictive','08 · Plomberie sanitaire');
-    INSERT INTO public.estimate_versions (id,project_id,version_number,calc_engine_version) VALUES ('${version}','${project}',1,1);
+    INSERT INTO public.estimate_versions (id,project_id,version_number,${EMPTY_V3.columns}) VALUES ('${version}','${project}',1,${EMPTY_V3.values});
     INSERT INTO public.takeoff_jobs (id,tenant_id,project_id,estimate_version_id,created_by,level,execution_provider,execution_host_id)
       VALUES ('${job}','${owner.tenantId}','${project}','${version}','${owner.userId}','C','chatgpt_local','urn:uuid:${job}');
     SELECT count(*) FROM public.claim_observed_local_takeoff_job('${job}','${owner.tenantId}',
@@ -361,7 +361,7 @@ armyTest("Analysis progress adds a provisional replacement after completion with
     UPDATE public.feature_flags SET enabled = true WHERE tenant_id = '${owner.tenantId}' AND flag_key = 'TAKEOFF_MODULE_ENABLED';
     INSERT INTO public.estimate_projects (id,tenant_id,user_id,name)
       VALUES ('${project}','${owner.tenantId}','${owner.userId}','Vestiaires fictifs');
-    INSERT INTO public.estimate_versions (id,project_id,version_number,calc_engine_version) VALUES ('${version}','${project}',1,1);
+    INSERT INTO public.estimate_versions (id,project_id,version_number,${EMPTY_V3.columns}) VALUES ('${version}','${project}',1,${EMPTY_V3.values});
     INSERT INTO public.takeoff_jobs (id,tenant_id,project_id,estimate_version_id,created_by,level,status,completed_at)
       VALUES ('${job}','${owner.tenantId}','${project}','${version}','${owner.userId}','C','completed',now());
     INSERT INTO private.takeoff_outline_dialogues (job_id,tenant_id,project_id,body)
@@ -400,7 +400,7 @@ armyTest("Analysis progress round 2 keeps a late completion visible after reload
     UPDATE public.feature_flags SET enabled = true WHERE tenant_id = '${member.tenantId}' AND flag_key = 'TAKEOFF_MODULE_ENABLED';
     INSERT INTO public.estimate_projects (id, tenant_id, user_id, name)
       VALUES ('${project}', '${member.tenantId}', '${member.userId}', 'Affaire fictive hors instantané');
-    INSERT INTO public.estimate_versions (id, project_id, version_number, calc_engine_version) VALUES ('${version}', '${project}', 1, 1);
+    INSERT INTO public.estimate_versions (id, project_id, version_number, ${EMPTY_V3.columns}) VALUES ('${version}', '${project}', 1, ${EMPTY_V3.values});
     INSERT INTO public.takeoff_jobs (id, project_id, estimate_version_id, tenant_id, created_by, level, status)
       VALUES ('${job}', '${project}', '${version}', '${member.tenantId}', '${member.userId}', 'B', 'processing');
   `);
@@ -454,8 +454,8 @@ armyTest("Analysis progress round 2 bounds the poll on a large tenant and offers
       SELECT n, gen_random_uuid() project, gen_random_uuid() version FROM generate_series(1,240) n;
     INSERT INTO public.estimate_projects (id, tenant_id, user_id, name)
       SELECT project, '${member.tenantId}', '${member.userId}', 'Affaire fictive ' || n FROM progress_projects;
-    INSERT INTO public.estimate_versions (id, project_id, version_number, calc_engine_version)
-      SELECT version, project, 1, 1 FROM progress_projects;
+    INSERT INTO public.estimate_versions (id, project_id, version_number, ${EMPTY_V3.columns})
+      SELECT version, project, 1, ${EMPTY_V3.values} FROM progress_projects;
     INSERT INTO public.takeoff_jobs (project_id, estimate_version_id, tenant_id, created_by, level, status, created_at, completed_at)
       SELECT project, version, '${member.tenantId}', '${member.userId}', 'B', 'completed',
         now() - interval '3 hours', CASE WHEN j = 10 THEN now() - interval '2 days' ELSE now() - interval '1 hour' END
@@ -696,8 +696,8 @@ armyTest("Analysis progress excludes archived jobs before paging", {
     INSERT INTO public.estimate_projects (id, tenant_id, user_id, name) VALUES
       ('${open}', '${member.tenantId}', '${member.userId}', 'Affaire fictive lisible'),
       ('${archived}', '${member.tenantId}', '${member.userId}', 'Affaire fictive archivée');
-    INSERT INTO public.estimate_versions (id, project_id, version_number, calc_engine_version) VALUES
-      ('${openVersion}', '${open}', 1, 1), ('${archivedVersion}', '${archived}', 1, 1);
+    INSERT INTO public.estimate_versions (id, project_id, version_number, ${EMPTY_V3.columns}) VALUES
+      ('${openVersion}', '${open}', 1, ${EMPTY_V3.values}), ('${archivedVersion}', '${archived}', 1, ${EMPTY_V3.values});
     SET LOCAL session_replication_role = replica;
     INSERT INTO public.takeoff_jobs (id, tenant_id, project_id, estimate_version_id, created_by, level, status,
       created_at, completed_at, updated_at)
@@ -744,7 +744,7 @@ armyTest("Analysis progress bounds undated job history and keeps recently restar
     UPDATE public.feature_flags SET enabled = true WHERE tenant_id = '${member.tenantId}' AND flag_key = 'TAKEOFF_MODULE_ENABLED';
     INSERT INTO public.estimate_projects (id, tenant_id, user_id, name)
       VALUES ('${project}', '${member.tenantId}', '${member.userId}', 'Affaire fictive historique');
-    INSERT INTO public.estimate_versions (id, project_id, version_number, calc_engine_version) VALUES ('${version}', '${project}', 1, 1);
+    INSERT INTO public.estimate_versions (id, project_id, version_number, ${EMPTY_V3.columns}) VALUES ('${version}', '${project}', 1, ${EMPTY_V3.values});
     SET LOCAL session_replication_role = replica;
     INSERT INTO public.takeoff_jobs (id, tenant_id, project_id, estimate_version_id, created_by, level, status, created_at, updated_at)
     SELECT id::uuid, '${member.tenantId}', '${project}', '${version}', '${member.userId}', 'B', status::public.takeoff_job_status,

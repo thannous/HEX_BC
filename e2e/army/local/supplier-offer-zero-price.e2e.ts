@@ -15,7 +15,7 @@ import { waitForAutoSave } from "../critical/wait-for-auto-save";
 //   or is applied from the article sheet (the line is priced 0 €);
 // - the popover writes the article designation into the line unit;
 // - an offer at 0 € marked "Inclus" from the offer form is not usable or not labelled;
-// - a line in "ML" linked to an offer in "ml" cannot be ordered, and a line linked to an
+// - a line in "ml" linked to an offer in "ML" cannot be ordered, and a line linked to an
 //   unmarked 0 € offer can.
 type Fixture = {
   schemaVersion: string; status: string; prefix: string; apiUrl: string;
@@ -26,10 +26,10 @@ type Fixture = {
   deliverySite: { id: string; updatedAt: string };
   estimates: Record<EstimateKey, { projectId: string; versionId: string; sectionId: string }>;
   lines: Record<"compareP1" | "compareP2" | "popover" | "sheet" | "linkedZero" | "popoverSquare" | "compareP3" | "sheetIncluded" |
-    "purchaseMl" | "purchaseZero" | "legacyV1",
+    "purchaseMl" | "purchaseZero",
     { id: string; title: string; unit: string; estimate: EstimateKey }>;
 };
-type EstimateKey = "oz01" | "oz02" | "oz03" | "oz04";
+type EstimateKey = "oz01" | "oz02" | "oz03";
 type Envelope<T> = { ok: boolean; data: T; error?: { code: string; message: string } };
 type Alternative = { supplier_price_id: string; adjusted_unit_price_cents: number; zero_price_kind?: string | null };
 type Comparisons = {
@@ -66,13 +66,13 @@ async function loadFixture(): Promise<Fixture> {
 
 const lineOf = (snapshot: ArmyEstimate, id: string) => snapshot.items.find((item) => item.id === id) as ArmyItem;
 const priced = (item: ArmyItem) => ({
-  title: item.title, unit: item.description, price: item.unit_price_ht_cents,
+  title: item.title, unit: item.unit_code, price: item.unit_price_ht_cents,
   selected: item.selected_supplier_price_id, product: item.product_id,
 });
 
 // Polls the persisted estimate and records the stored version totals without asserting them.
 // Applying a supplier preselection now writes its lines and the version totals in one RPC
-// (fixed in 0bc35c46); OZ04 and V1PT01 (V1) and the critical P1 journey assert those totals
+// (fixed in 0bc35c46); V1PT01 (V1) and the critical P1 journey assert those totals
 // right after the write: docs/testing/version-totals-after-preselection.md.
 async function waitForPersisted(browser: Parameters<typeof apiRequest>[0], army: ArmyState, versionId: string,
   label: string, predicate: (snapshot: ArmyEstimate) => boolean, flush?: Parameters<typeof saveEditorNowIfPending>[0]) {
@@ -148,7 +148,7 @@ armyTest("OZ01 an unmarked 0 € offer never prices a line: best price, preselec
     await screen.getByRole("button", "Appliquer la sélection", { exact: true }).tap();
     const preselected = await waitForPersisted(browser, army, estimate.versionId, "oz01-preselection", (snapshot) =>
       lineOf(snapshot, lines.compareP1.id).selected_supplier_price_id === offers.p1Priced.id);
-    expect(priced(lineOf(preselected, lines.compareP1.id))).toMatchObject({ unit: "ML", price: 1240, selected: offers.p1Priced.id });
+    expect(priced(lineOf(preselected, lines.compareP1.id))).toMatchObject({ unit: "ml", price: 1240, selected: offers.p1Priced.id });
     expect(priced(lineOf(preselected, lines.compareP2.id))).toMatchObject({ unit: "ml", price: 0, selected: null });
     const preselectedLine = lineOf(preselected, lines.compareP1.id);
     expect([preselectedLine.line_total_ht_cents, preselectedLine.line_tax_cents, preselectedLine.line_total_ttc_cents])
@@ -165,7 +165,7 @@ armyTest("OZ01 an unmarked 0 € offer never prices a line: best price, preselec
     await browser.keyboard.press("Enter");
     const suggested = await waitForAutoSave({ screen, browser }, estimate.versionId, (snapshot) =>
       lineOf(snapshot, lines.popover.id).product_id === products.p1.id, army, { flush: true });
-    expect(priced(lineOf(suggested, lines.popover.id))).toEqual({ title: products.p1.designation, unit: "ML", price: 1240,
+    expect(priced(lineOf(suggested, lines.popover.id))).toEqual({ title: products.p1.designation, unit: "ml", price: 1240,
       selected: offers.p1Priced.id, product: products.p1.id });
 
     // Comparison panel: the linked 0 € offer is shown ineligible and the 12,40 € offer can be retained.
@@ -304,7 +304,7 @@ armyTest("OZ02 an offer at 0 € marked Inclus from the offer form is usable and
     await recordEvidence(army, "oz02-lines", { sheet: priced(lineOf(associated, lines.sheetIncluded.id)), reference: reference.body.data });
   });
 
-armyTest("OZ03 purchase preparation orders an ML line on an ml offer and refuses a line on an unmarked 0 € offer", options,
+armyTest("OZ03 purchase preparation orders an ml line on an ML offer and refuses a line on an unmarked 0 € offer", options,
   async ({ app, browser, army }) => {
     const fixture = await loadFixture();
     const estimate = fixture.estimates.oz03;
@@ -318,7 +318,7 @@ armyTest("OZ03 purchase preparation orders an ML line on an ml offer and refuses
     const blocked = preview.body.data.blocked_lines.find((entry) => entry.item_id === lines.purchaseZero.id);
     expect(blocked?.reason_detail).toBe("Offre à 0 € non marquée");
     const group = preview.body.data.groups.find((entry) => entry.lines.some((entry2) => entry2.item_id === lines.purchaseMl.id));
-    expect(group, "the ML line on the ml offer is draftable").toBeDefined();
+    expect(group, "the ml line on the ML offer is draftable").toBeDefined();
     expect(group!.supplier_id).toBe(suppliers.priced);
     expect(preview.body.data.groups.flatMap((entry) => entry.lines.map((entry2) => entry2.item_id))).not.toContain(lines.purchaseZero.id);
 
@@ -337,7 +337,7 @@ armyTest("OZ03 purchase preparation orders an ML line on an ml offer and refuses
     const persisted = await apiRequest<Envelope<{ items: Array<Record<string, unknown>> }>>(browser, "GET",
       `/api/orders?view=items&order_id=${order.purchase_order_id}`);
     expect(persisted.status).toBe(200);
-    expect(persisted.body.data.items).toEqual([expect.objectContaining({ quantity: 2, unit: "ML",
+    expect(persisted.body.data.items).toEqual([expect.objectContaining({ quantity: 2, unit: "ml",
       unit_price_ht_cents: 1240, line_total_ht_cents: 2480 })]);
     const after = await readEstimate(browser, estimate.versionId);
     expect(priced(lineOf(after, lines.purchaseZero.id))).toMatchObject({ price: 500, selected: offers.p2Zero.id });

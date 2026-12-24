@@ -86,6 +86,7 @@
     "e2e:army:dev-loop": "node --import tsx scripts/tester-army/dev-loop.ts",
     "engine:frozen-corpus": "node --import tsx scripts/engine-v3/frozen-corpus.ts",
     "engine:document-fingerprints": "node --import tsx scripts/engine-v3/document-fingerprints.ts",
+    "engine:v3:reference": "node --conditions=react-server --import tsx scripts/engine-v3/reference.ts",
     "engine:v3:parity": "node --import tsx scripts/engine-v3/parity.ts",
     "engine:v3:optima-lot-check": "node --import tsx scripts/engine-v3/optima-lot-check.ts",
     "engine:v3:performance": "node --import tsx scripts/engine-v3/performance.ts",

@@ -12,6 +12,11 @@ export const DEFAULT_LABOR_ROLE_NAMES = [
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const literal = (value: unknown) => `'${JSON.stringify(value).replaceAll("'", "''")}'::jsonb`;
+/** The engine 3 columns of an empty draft that sells at cost, for the SQL seeds that only need a parent version. */
+export const EMPTY_V3 = {
+  columns: "calc_engine_version, sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents, commercial_rounding_cents",
+  values: "3, 1, 1, 0, 0, 0",
+} as const;
 type SqlOutcome = { code: number | null; stdout: string[]; state: string; timedOut: boolean };
 
 export function openOwnedSqlSession(timeoutMs: number) {
