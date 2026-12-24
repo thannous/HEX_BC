@@ -181,17 +181,15 @@ export function ProjectPlanCenter({ projectId, projectName, initialPlanSets, has
             </div>
           ) : undefined
         }
-        footer={
-          <>
-            <span className="typo-meta">
-              {loaded?.length ? [
-                plural(loaded.length, "jeu", "jeux"),
-                plural(totalFiles, "plan"),
-                ...(totalSizeBytes > 0 ? [formatFileSize(totalSizeBytes)] : []),
-              ].join(" · ") : null}
-            </span>
-          </>
-        }
+        footer={loaded?.length ? (
+          <span className="typo-meta">
+            {[
+              plural(loaded.length, "jeu", "jeux"),
+              plural(totalFiles, "plan"),
+              ...(totalSizeBytes > 0 ? [formatFileSize(totalSizeBytes)] : []),
+            ].join(" · ")}
+          </span>
+        ) : undefined}
       >
         {waiting ? (
           <PlanCenterSkeleton slow={isSlowLoading} />

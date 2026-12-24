@@ -99,8 +99,8 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
     router.refresh();
   });
 
-  // While a change is not saved, « Publier » waits for it: the bar says so.
-  const draftState = dirty ? "Modifications non enregistrées." : revision > 0 ? "Brouillon enregistré." : null;
+  // « Publier » waits for a saved draft: the bar says what it lacks.
+  const draftState = dirty ? "Modifications non enregistrées." : revision > 0 ? "Brouillon enregistré." : "Aucune modification à publier.";
   const changes = diff.added.length + diff.removed.length + diff.changed.length;
   return (
     <div className="space-y-4">

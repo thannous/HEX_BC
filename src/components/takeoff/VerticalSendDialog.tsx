@@ -34,6 +34,8 @@ const receiptDecision = {
   detach: "Part détachée sans recalcul",
 } satisfies Record<VerticalPreview["lines"][number]["action"], string>;
 
+const LOST_ANSWER = "La réponse est incertaine. Retrouvez le reçu de cette confirmation.";
+
 function send<T>(project: string, action: "preview" | "confirm", body: unknown, schema: z.ZodType<T>, signal?: AbortSignal) {
   return callTakeoffApi(`/api/affaires/${project}/takeoff/verticals/${action}`, {
     method: "POST", body: JSON.stringify(body), signal,
@@ -128,7 +130,7 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
     } catch (failure) {
       if (!isTakeoffApiError(failure) || failure.status < 400 || failure.status === 408 || failure.status >= 500) {
         setPending(command);
-        setError("La réponse est incertaine. Retrouvez le reçu de cette confirmation.");
+        setError(LOST_ANSWER);
       } else {
         sessionStorage.removeItem(key);
         setPending(null);
@@ -145,8 +147,8 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
   }
 
   const finished = Boolean(copyReceipt || receipt);
-  // Nothing could be read: the failure is the dialog's content, not a note beside a confirmation.
-  const unread = Boolean(error) && !finished && !pending && !preview;
+  // Nothing to choose from: the failure, or the answer still to find, is the dialog's content, not a note beside a confirmation.
+  const unread = !finished && (Boolean(pending) || (Boolean(error) && !preview));
   const totals = copyReceipt ? null : receipt ? receipt.amounts : pending ? null : preview?.amounts;
 
   return <>
@@ -161,7 +163,7 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
             : !finished && preview && <Button disabled={busy || !preview.digest || !choices.length || preview.lines.some(line=>line.selected && line.reason)}
               onClick={()=>void confirm()}>{busy ? "Envoi en cours…" : "Confirmer la sélection"}</Button>}
         </>}>
-        {unread && <Alert variant="danger">{error}</Alert>}
+        {unread && <Alert variant="danger">{error || LOST_ANSWER}</Alert>}
         {copyReceipt ? <section role="status" className="space-y-2 text-sm">
           <h3 className="font-semibold">Reçu de duplication</h3>
           <p>La version a repris la part verticale envoyée. Reçu {copyReceipt.id}.</p>

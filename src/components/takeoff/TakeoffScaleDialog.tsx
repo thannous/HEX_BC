@@ -228,7 +228,8 @@ export function TakeoffScaleDialog({ workspace, projectId, target, source, calib
       {pointing && result && <p role="status" className={conflict ? "shrink-0 text-danger" : "shrink-0 text-foreground"}>
         Échelle calculée à partir du pointage · 1:{formatDenominator(result.denominator)}.
         {conflict ? " Elle diffère de l’échelle saisie. Vérifiez le pointage, la longueur et le cartouche."
-          : result.comparison ? " Elle correspond à l’échelle saisie dans la tolérance de mesure." : ""}
+          : result.comparison ? " Elle correspond à l’échelle saisie dans la tolérance de mesure."
+          : !reading && !onApply ? " Saisissez l’échelle indiquée sur le plan pour la retenir." : ""}
       </p>}
       <ActionBar className={workspace ? "flex shrink-0 flex-wrap justify-end gap-2" : "shrink-0"}>
         {frames && source.view_scales?.sheets.some(s => s.page === target.page) && (

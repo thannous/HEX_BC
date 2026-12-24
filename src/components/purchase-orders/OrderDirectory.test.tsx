@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { OrderStatusDialog } from "@/app/dashboard/orders/_components/OrderStatusDialog";
 import OrdersPageClient from "@/app/dashboard/orders/OrdersPageClient";
 import { ToastProvider } from "@/components/feedback/toast-provider";
 
@@ -280,4 +281,13 @@ it.each(["lookups", "page", "csv", "xlsx"])("closes the old directory if %s find
   expect(screen.queryByRole("button", { name: "Exporter" })).toBeNull();
   expect(screen.queryAllByText("BC-001")).toHaveLength(0);
   expect(seen).toEqual([[action === "csv" || action === "xlsx" ? "export" : action, scope]]);
+});
+
+it.each([
+  ["confirmed", /enregistrez sa réception depuis sa page/],
+  ["received", /Bon réceptionné : son statut ne change plus/],
+] as const)("says what an affaire's %s order still allows, without a choice of status", (status, sentence) => {
+  render(<OrderStatusDialog order={{ id: "BC-003", reference: "BC-003", status, affaire: true }} onClose={vi.fn()} onSaved={vi.fn()} />);
+  expect(screen.getByText(sentence)).toBeVisible();
+  expect(screen.queryByLabelText("Statut")).toBeNull();
 });

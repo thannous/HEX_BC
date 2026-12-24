@@ -81,7 +81,7 @@ export function TargetedReviewSend({ itemList, canSendItems, blocked, statusId, 
 }>) {
   if (itemList) return canSendItems ? <Button size="sm" className="shrink-0" onClick={onSendItems}>Envoyer ce plan au devis</Button> : null;
   return (
-    <Button size="sm" className="shrink-0" variant={blocked ? "outline" : "primary"} disabled={blocked} aria-describedby={statusId}
+    <Button size="sm" className="shrink-0" variant={blocked ? "outline" : "primary"} disabled={blocked} aria-describedby={blocked ? statusId : undefined}
       onClick={onSendTable}>Envoyer au tableau de chiffrage</Button>
   );
 }

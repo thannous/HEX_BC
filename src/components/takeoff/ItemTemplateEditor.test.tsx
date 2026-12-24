@@ -38,6 +38,8 @@ describe("the company template corrected from a file", () => {
   it("shows the file's references and new lines in the publication preview, never reusing a retired identifier", async () => {
     render(<ItemTemplateEditor templateKey="plomberie" draft={null}
       published={{ version: 2, definition: published, publishedAt: "2026-12-01T08:00:00Z", usedLineIds: ["lavabo", "baignoire"] }} />);
+    expect(screen.getByRole("button", { name: "Publier la version 3" })).toBeDisabled();
+    expect(screen.getByText("Aucune modification à publier.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Importer un fichier" }));
     const dialog = await screen.findByRole("dialog", { name: "Importer un fichier" });
     fireEvent.change(pickerOf(dialog), { target: { files: [csvFile("bible.csv", [

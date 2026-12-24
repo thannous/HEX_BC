@@ -983,7 +983,7 @@ function DeskContents({
                         <Button type="button" variant="ghost" size="xs" className="document-desk-status"
                           aria-label={`Détails de ${document.fileName}`}
                           aria-haspopup="dialog"
-                          aria-describedby={showScore ? `confidence-${document.documentId}` : `state-${document.documentId}`}
+                          aria-describedby={showScore ? `confidence-${document.documentId}` : hintId ?? `state-${document.documentId}`}
                           onClick={() => setDetailsId(document.documentId)}
                           title={!embedded && aiConfidence !== null ? "Confiance de l’IA dans la catégorie proposée" : "Voir les détails du classement"}
                         >

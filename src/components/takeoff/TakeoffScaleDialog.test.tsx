@@ -133,7 +133,7 @@ describe("TakeoffScaleDialog", () => {
     const { dialog, point, onRetain } = await openCheck();
     await point("1");
 
-    expect(dialog.getByText(/Pour retenir l’échelle de cette feuille, vérifiez le rapport du cartouche/)).toBeVisible();
+    expect(dialog.getByText(/Saisissez l’échelle indiquée sur le plan pour la retenir/)).toBeVisible();
     expect(dialog.getByRole("button", { name: "Retenir cette échelle" })).toBeDisabled();
     expect(onRetain).not.toHaveBeenCalled();
   });

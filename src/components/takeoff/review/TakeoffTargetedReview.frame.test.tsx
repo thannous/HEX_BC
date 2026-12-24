@@ -352,6 +352,7 @@ describe("TakeoffTargetedReview, why the send waits", () => {
     rerender(<TakeoffTargetedReview jobId={JOB_ID} projectId={PROJECT_ID} versionId={null} canEdit />);
     expect(screen.queryByText(/Rapprochement DPGF indisponible/)).toBeNull();
     expect(send()).toBeEnabled();
+    expect(send()).not.toHaveAttribute("aria-describedby");
     expect(fetchTakeoffDpgfSummary).toHaveBeenCalledOnce();
   });
 

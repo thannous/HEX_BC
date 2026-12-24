@@ -172,6 +172,11 @@
   padding-block: var(--space-2) var(--space-6);
 }
 
+/* A step may have nothing to add under its row: no room is kept for it. */
+.content:empty {
+  display: none;
+}
+
 /* The open step of a navigation, after the list: the card's full width, a hairline apart from the steps. */
 .panel {
   margin-block-start: var(--space-4);

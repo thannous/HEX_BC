@@ -257,6 +257,13 @@ it("shows the same rounded confidence as details next to review, never on a manu
   expect(details).not.toHaveTextContent("%");
 });
 
+it("describes a piece's details by what its first page suggests, before any analysis", () => {
+  const metadata = createEmptyAffaireIntakeExtractedMetadata();
+  showSharedList([{ ...row("a", "Lot.pdf"), classificationSource: "heuristic", classificationStatus: "awaiting_launch",
+    detectedCategory: "a_classer", extractedMetadata: { ...metadata, coverHint: "nomenclature" } }]);
+  expect(screen.getByRole("button", { name: "Détails de Lot.pdf" })).toHaveAccessibleDescription(/Nomenclature p. 1/);
+});
+
 it("keeps a manually confirmed CCTP editable in the dossier until its next explicit save", async () => {
   const reload = showSharedList([{ ...row("a", "Cahier.pdf"), detectedCategory: "cctp" }]);
   const category = await screen.findByRole("combobox", { name: "Catégorie de Cahier.pdf" });

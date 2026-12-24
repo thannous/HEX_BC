@@ -259,7 +259,11 @@ export function ProductReferencePricePanel({ productId, onValidated, offersRevis
             </Button>
           ) : null}
         </div>
-        {basisChanged && (quantity !== null || transport !== null) ? <p role="status" className="text-sm text-warning">Recalculez la moyenne après avoir modifié la quantité ou le filtre.</p> : null}
+        {basisChanged && (quantity !== null || transport !== null)
+          ? <p role="status" className="text-sm text-warning">Recalculez la moyenne après avoir modifié la quantité ou le filtre.</p>
+          // Nothing entered yet: the article has no reference quantity, which the validation below waits for.
+          : basisChanged && data.can_validate
+            ? <p className="text-sm text-muted-foreground">Indiquez la quantité de référence, puis calculez la moyenne.</p> : null}
         {warnings.length > 0 ? (
           <Alert variant="warning" role="alert">
             {warnings.length === 1 ? warnings[0] : (

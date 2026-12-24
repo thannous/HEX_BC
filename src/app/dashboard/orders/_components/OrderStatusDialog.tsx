@@ -46,7 +46,7 @@ export function OrderStatusDialog({ order, onClose, onSaved }: OrderStatusDialog
             </DialogHeader>
             {statuses && statuses.length < 2 ? (
               <p className="text-sm text-muted-foreground">
-                Bon confirmé : enregistrez sa réception depuis sa page.
+                {order.status === "received" ? "Bon réceptionné : son statut ne change plus." : "Bon confirmé : enregistrez sa réception depuis sa page."}
               </p>
             ) : (
               <div className="flex flex-col gap-2">
