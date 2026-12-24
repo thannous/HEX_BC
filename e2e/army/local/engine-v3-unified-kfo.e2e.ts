@@ -599,9 +599,12 @@ armyTest("FO53417 a library ouvrage inserted in a v3 draft keeps the amount its 
   const details = await connectedApi<{ supply_types: Array<{ id: string; code: string }> }>(ui, "GET", `/api/estimates/${draft.versionId}`);
   const family = (code: string) => details.supply_types.find((row) => row.code === code)!.id;
   const anchorTitle = `${ui.army.runPrefix} ligne voisine`;
-  const [anchor] = await seedLines(ui, ui.army, draft, "library-anchor", [{ title: anchorTitle, quantity: 1, unit_code: "u",
-    unit_price_ht_cents: 1000, k_fo: 1, k_fo_manual: true, k_mo: 1, h_mo_per_unit: 0, pricing_status: "priced" }]);
-  expect(anchor.line_total_ht_cents).toBe(1300);
+  // Two lines follow the one the ouvrage goes after: both have to make room, where a single one always could.
+  const lotTitles = [anchorTitle, `${ui.army.runPrefix} ligne suivante`, `${ui.army.runPrefix} ligne finale`];
+  const lines = await seedLines(ui, ui.army, draft, "library-anchor", lotTitles.map((title) => ({ title, quantity: 1, unit_code: "u",
+    unit_price_ht_cents: 1000, k_fo: 1, k_fo_manual: true, k_mo: 1, h_mo_per_unit: 0, pricing_status: "priced" })));
+  const [anchor] = lines;
+  expect(lines.map((line) => line.line_total_ht_cents)).toEqual([1300, 1300, 1300]);
   // The production kit sat inside a lot, after a line: the draft allows that second section level.
   await querySql(`select set_config('miaouffrage.estimate_v3_writer','${draft.versionId}',false); update public.estimate_versions set max_section_depth=3 where id='${draft.versionId}';`);
   const name = `${ui.army.runPrefix} tuyauterie complete`;
@@ -643,7 +646,7 @@ armyTest("FO53417 a library ouvrage inserted in a v3 draft keeps the amount its 
   const response = await insertion;
   const receipt = await response.json<{ ok: boolean; error?: unknown; data?: { totals: Record<string, number> } }>();
   await recordEvidence(ui.army, "fo534-library-kit-receipt", { created, status: response.status, receipt });
-  expect([response.status, receipt.ok, receipt.data?.totals.total_ht_cents]).toEqual([200, true, 20928]);
+  expect([response.status, receipt.ok, receipt.data?.totals.total_ht_cents]).toEqual([200, true, 23528]);
   await expect(picker).toBeHidden();
   const inserted = await readEstimate(ui.browser, draft.versionId);
   const kit = inserted.items.find((row) => row.item_type === "section" && row.title === name)!;
@@ -652,22 +655,24 @@ armyTest("FO53417 a library ouvrage inserted in a v3 draft keeps the amount its 
   expect([kit.parent_id, kit.source_metadata]).toEqual([draft.sectionId, {
     kit_metier: true, assembly_id: created.assembly.id, ouvrage_unit: "ens", ouvrage_quantity: 1,
   }]);
-  // 100 x 1.13 x 1.30 + 0.2 h x 40 x 1.20 = 156.50 ; 30 x 1.02 x 1.30 = 39.78 ; kit 196.28 ; with the 13.00 neighbour 209.28.
+  expect(inserted.items.filter((row) => row.parent_id === draft.sectionId).sort((left, right) => left.position - right.position)
+    .map((row) => [row.position, row.title])).toEqual([[1, anchorTitle], [2, name], [3, lotTitles[1]], [4, lotTitles[2]]]);
+  // 100 x 1.13 x 1.30 + 0.2 h x 40 x 1.20 = 156.50 ; 30 x 1.02 x 1.30 = 39.78 ; kit 196.28 ; with the three 13.00 lines 235.28.
   expect(inserted.items.filter((row) => row.parent_id === kit.id)
     .map((row) => [row.title, row.unit_code, row.k_fo, row.k_fo_manual, row.h_mo_per_unit, row.line_total_ht_cents])).toEqual([
     [tubeTitle, "ml", 1.13, false, 0.2, 15650], [fittingTitle, "u", 1.02, false, 0, 3978]]);
-  expect(inserted.version.total_ht_cents).toBe(20928);
+  expect(inserted.version.total_ht_cents).toBe(23528);
   const kitRow = ui.browser.locator(`[data-estimate-item-id="${kit.id}"]`);
   await expect(kitRow.getByLabel(`Quantité de l’ouvrage ${name}`, { exact: true })).toHaveValue("1");
   await expect(ui.browser.locator(`[data-estimate-item-id="${kit.id}"] [data-estimate-column="unit"]`)).toHaveText("ens");
   const footer = ui.browser.locator('[data-testid="estimate-editor-table-footer"] [data-estimate-column="total_price"]');
   await expect(kitRow).toContainText(/HT\s*196[,.]28/);
-  await expect(footer).toHaveText(/209[,.]28/);
-  await expect(ui.screen.getByTestId("estimate-line-title-input")).toHaveCount(1);
+  await expect(footer).toHaveText(/235[,.]28/);
+  await expect(ui.screen.getByTestId("estimate-line-title-input")).toHaveCount(3);
   await ui.browser.reload();
   await expect(ui.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
   await expect(kitRow).toContainText(/HT\s*196[,.]28/);
-  await expect(footer).toHaveText(/209[,.]28/);
+  await expect(footer).toHaveText(/235[,.]28/);
   expect((await readEstimate(ui.browser, draft.versionId)).items).toEqual(inserted.items);
   await ui.app.open("/dashboard/affaires");
   await generatePdf(ui.browser, (label, data) => recordEvidence(ui.army, label, data), "fo534-library-kit", draft.versionId,
@@ -677,6 +682,6 @@ armyTest("FO53417 a library ouvrage inserted in a v3 draft keeps the amount its 
   expect(downloaded.text).not.toContain(tubeTitle);
   expect(downloaded.text).not.toContain(fittingTitle);
   expect(downloaded.text).toMatch(/196[,.]28/);
-  expect(downloaded.text).toMatch(/209[,.]28/);
+  expect(downloaded.text).toMatch(/235[,.]28/);
   await recordEvidence(ui.army, "fo534-library-kit", { kitId: kit.id, components: inserted.items.filter((row) => row.parent_id === kit.id), pdf: downloaded });
 });
