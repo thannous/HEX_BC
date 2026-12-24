@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 
 import ts from "typescript";
 
-import { type FunctionFiles, FUNCTIONS_DIRECTORY, mergeFunctionFiles, readFunctionFiles } from "./database-functions";
+import { type AddedMigrations, type FunctionFiles, FUNCTIONS_DIRECTORY, mergeFunctionFiles, readFunctionFiles } from "./database-functions";
 import { databaseTypesBody, renderDatabaseTypes, TYPE_FILE, verifiedDatabaseTypesBody, writeDatabaseFiles } from "./database-types";
 import { requireGitSuccess, runSupabaseMigrationGitGuard } from "./supabase-migration-git-guard";
 import {
@@ -19,10 +19,13 @@ import {
 // types is a digest of every migration and function file: two branches that each add a migration therefore always
 // conflict on it and on the manifest. The schema of the merge is the two schemas put together, so the types can be
 // merged as text, without a database, when each side carries the types of its own migrations and nothing copied from an
-// entry the other side changed. A function file comes from the side that changed it: Git alone would also put together
-// two changes of one function, a text no migration may give. Whenever the merged schema is not established, this module
-// refuses and names `npm run supabase:types`.
-// The rls-matrix check still compares the merged files with a migrated database.
+// entry the other side changed. A function file comes from the side that changed it, when the other leaves the function
+// alone (mergeFunctionFiles). Whenever the merged schema is not established, this module refuses and names
+// `npm run supabase:types`.
+// Only the rls-matrix check, which compares the merged files with a migrated database, sees the rest: a statement on
+// every function of a schema (grant, revoke) beside a function of the other side, a function a migration names only in
+// pieces, the nine functions whose body Postgres rebuilds from the tables it reads, and the same change of a table made
+// by both sides, which fails when the migrations run.
 
 const MIGRATIONS = "supabase/migrations";
 const CONFIG = "supabase/config.toml";
@@ -77,7 +80,8 @@ function verifiedSide(directory: string, label: string) {
   try {
     return verifiedDatabaseTypesBody(directory);
   } catch (error) {
-    throw new Error(`the generated types of ${label} are not those of its migrations; ${REGENERATE} (${messageOf(error)})`);
+    const reason = messageOf(error);
+    throw new Error(`the generated files of ${label} cannot be merged as they are: ${reason}${reason.includes(REGENERATE) ? "" : `; ${REGENERATE}`}`);
   }
 }
 
@@ -183,29 +187,56 @@ function assertOnlyMergedInputs(root: string, ours: string, theirs: string) {
   if (config(root) !== config(ours) && config(root) !== config(theirs)) {
     throw new Error(`${CONFIG} is that of neither side; ${REGENERATE}`);
   }
+  return {
+    ours: Object.keys(left).filter((name) => !(name in right)),
+    theirs: Object.keys(right).filter((name) => !(name in left)),
+    shared: Object.keys(left).filter((name) => name in right),
+  };
 }
 
-/** Computes the derived files without writing anything; throws when only a database can tell the types. */
-export function planSupabaseDerivedFiles(root = process.cwd()): SupabaseDerivedFiles {
+/** A migration restamped before it was merged stays under its former name in a branch stacked on it. */
+export function mergedUnderAnotherName(root: string, ours: string[], theirs: string[]) {
+  // A restamp also rewrites the timestamps a migration mentions.
+  const contents = (name: string) => fs.readFileSync(path.join(root, MIGRATIONS, name), "utf8").replace(/\r\n/g, "\n").replace(/\d{14}/g, "");
+  const present = (name: string) => fs.existsSync(path.join(root, MIGRATIONS, name));
+  const merged = new Map(theirs.filter(present).map((name) => [contents(name), name]));
+  return ours.filter(present).flatMap((name) => {
+    const other = merged.get(contents(name));
+    return other ? [{ name, other }] : [];
+  });
+}
+
+/**
+ * Computes the derived files without writing anything; throws when only a database can tell them.
+ * `overtaken`: the merged migrations that a restamp is about to move those of this branch past. The files as they are say
+ * nothing of another order, so the two sides are compared again: the result holds in any order (mergeFunctionFiles) when
+ * these migrations all came with that merge.
+ */
+export function planSupabaseDerivedFiles(root = process.cwd(), overtaken: readonly string[] = []): SupabaseDerivedFiles {
   const unmerged = git(root, ["diff", "--name-only", "--diff-filter=U", "-z", "--", MIGRATIONS, CONFIG], "Cannot read the conflicts")
     .split("\0").filter(Boolean);
   if (unmerged.length > 0) throw new Error(`resolve these conflicts first: ${unmerged.join(", ")}`);
 
-  try {
-    const typesBody = verifiedDatabaseTypesBody(root);
-    return {
-      merged: null,
-      manifest: fs.readFileSync(path.join(root, MANIFEST_PATH), "utf8"),
-      typesBody,
-      types: fs.readFileSync(path.join(root, TYPE_FILE), "utf8"),
-      functions: readFunctionFiles(root),
-    };
-  } catch {
-    // Conflict markers, or a receipt that is not the one of these migrations: the merge below settles it or refuses.
+  if (overtaken.length === 0) {
+    try {
+      const typesBody = verifiedDatabaseTypesBody(root);
+      return {
+        merged: null,
+        manifest: fs.readFileSync(path.join(root, MANIFEST_PATH), "utf8"),
+        typesBody,
+        types: fs.readFileSync(path.join(root, TYPE_FILE), "utf8"),
+        functions: readFunctionFiles(root),
+      };
+    } catch {
+      // Conflict markers, or a receipt that is not the one of these migrations: the merge below settles it or refuses.
+    }
   }
 
   const sides = mergeSides(root);
-  if (!sides) throw new Error(`the generated types are not those of the migrations and no merge explains it; ${REGENERATE}`);
+  if (!sides) {
+    throw new Error(overtaken.length === 0 ? `the generated types are not those of the migrations and no merge explains it; ${REGENERATE}`
+      : `running after ${overtaken.slice(0, 5).join(", ")} may change a function; ${REGENERATE}`);
+  }
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "supabase-derived-files-"));
   try {
     const ancestor = commonAncestor(root, sides);
@@ -215,9 +246,15 @@ export function planSupabaseDerivedFiles(root = process.cwd()): SupabaseDerivedF
     extractCommit(root, ancestor, base);
     extractCommit(root, sides.ours, ours);
     extractCommit(root, sides.theirs, theirs);
-    assertOnlyMergedInputs(root, ours, theirs);
+    const added = assertOnlyMergedInputs(root, ours, theirs);
+    const [twice] = mergedUnderAnotherName(root, added.ours, added.theirs);
+    if (twice) throw new Error(`${twice.name} is already merged as ${twice.other} and would run twice; delete it, then ${REGENERATE}`);
+    const earlier = overtaken.filter((name) => !added.theirs.includes(name));
+    if (earlier.length > 0) {
+      throw new Error(`running after ${earlier.slice(0, 5).join(", ")}, which the last merge did not bring, may change a function; ${REGENERATE}`);
+    }
     const typesBody = mergeTypesBodies(root, temporary, ancestor, verifiedSide(ours, "this branch"), verifiedSide(theirs, "the merged branch"));
-    const { files: functions, conflicts } = mergeFunctionFiles(readFunctionFiles(base), readFunctionFiles(ours), readFunctionFiles(theirs));
+    const { files: functions, conflicts } = mergeFunctionFiles(readFunctionFiles(base), readFunctionFiles(ours), readFunctionFiles(theirs), sinceAncestor(root, base, added));
     if (conflicts.length > 0) {
       throw new Error(`both sides change the same functions: ${conflicts.slice(0, 5).join(", ")}` +
         `${conflicts.length > 5 ? ` and ${conflicts.length - 5} more` : ""}; ${REGENERATE}`);
@@ -237,6 +274,42 @@ export function planSupabaseDerivedFiles(root = process.cwd()): SupabaseDerivedF
   }
 }
 
+function sinceAncestor(root: string, ancestor: string, added: { ours: string[]; theirs: string[]; shared: string[] }): AddedMigrations {
+  const known = computeSupabaseMigrationHashes(ancestor);
+  const contents = (names: string[]) => names.filter((name) => !(name in known)).map((name) => fs.readFileSync(path.join(root, MIGRATIONS, name), "utf8"));
+  return { ours: contents(added.ours), theirs: contents(added.theirs), shared: contents(added.shared) };
+}
+
+/** The commands that lead from a refused merge to files read from a database, whatever state the merge is in. */
+function regenerationSteps(root: string) {
+  const sides = mergeSides(root);
+  const steps: string[] = [];
+  const names = (commit: string) => git(root, ["ls-tree", "--name-only", "-z", commit, `${MIGRATIONS}/`], "Cannot list the migrations")
+    .split("\0").filter(Boolean).map((file) => path.basename(file));
+  const theirs = sides ? names(sides.theirs) : [];
+  const added = sides ? names(sides.ours).filter((name) => !theirs.includes(name) && fs.existsSync(path.join(root, MIGRATIONS, name))) : [];
+  const twice = mergedUnderAnotherName(root, added, theirs).map(({ name }) => name);
+  steps.push(...twice.map((name) => `git rm -f ${MIGRATIONS}/${name}`));
+  // The generation and manifest:add read the manifest first, and stop on the conflict markers of the merge.
+  let readable = true;
+  try {
+    readMigrationManifest(root);
+  } catch {
+    readable = false;
+  }
+  if (sides && (!readable || twice.length > 0)) {
+    steps.push(`git checkout ${sides.inProgress ? "MERGE_HEAD" : sides.theirs.slice(0, 12)} -- ${MANIFEST_PATH} ${TYPE_FILE} ${FUNCTIONS_DIRECTORY}`,
+      "npm run supabase:manifest:add");
+  }
+  const newest = theirs.sort().at(-1) ?? "";
+  const overtaken = added.filter((name) => !twice.includes(name) && name.slice(0, 14) <= newest.slice(0, 14));
+  if (overtaken.length > 0) {
+    if (sides?.inProgress) steps.push("settle any other conflict (git add), then commit the merge");
+    steps.push(`npm run supabase:migrations:restamp -- ${overtaken.map((name) => `${MIGRATIONS}/${name}`).join(" ")}`);
+  }
+  return [...steps, "npm run supabase:types", "read the changes of supabase/current against the merged branch: a lost line shows as deleted"];
+}
+
 export function writeSupabaseDerivedFiles(files: SupabaseDerivedFiles, root = process.cwd()) {
   if (!files.merged) return;
   fs.writeFileSync(path.join(root, MANIFEST_PATH), files.manifest, "utf8");
@@ -253,6 +326,7 @@ export function runSupabaseMigrationSyncCli(
     files = planSupabaseDerivedFiles(root);
   } catch (caught) {
     error(`Sync refused, nothing changed: ${messageOf(caught)}`);
+    if (messageOf(caught).includes(REGENERATE)) error(["In this order:", ...regenerationSteps(root)].join("\n  "));
     return 1;
   }
   if (!files.merged) {
@@ -270,7 +344,7 @@ export function runSupabaseMigrationSyncCli(
     runSupabaseMigrationGitGuard(["--base", files.merged.theirs, "--mode", "push"], { environment: {}, rootDirectory: root });
     log("The migrations of this branch are newer than those merged. Commit the merge.");
   } catch (caught) {
-    log(`Commit the merge, then settle this with npm run supabase:migrations:restamp:\n${messageOf(caught)}`);
+    log(`Commit the merge, then settle this with npm run supabase:migrations:restamp (delete instead a migration already merged under another name):\n${messageOf(caught)}`);
   }
   return 0;
 }

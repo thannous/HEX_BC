@@ -72,6 +72,9 @@ export function databaseTypesBody(artifact: string) {
 export function verifiedDatabaseTypesBody(root = process.cwd()) {
   const { body, receipt } = parseDatabaseTypes(fs.readFileSync(path.join(root, TYPE_FILE), "utf8"));
   const { output, functions, ...source } = JSON.parse(receipt) as Record<string, unknown>;
+  if (source.version === 1) {
+    throw new SafeDiagnosticError(`These types predate the files of ${FUNCTIONS_DIRECTORY}: nothing is wrong with them, run npm run supabase:types once`);
+  }
   if (JSON.stringify(source) !== JSON.stringify(databaseTypeSource(root)) || output !== hash(body)) {
     throw new SafeDiagnosticError("Database types differ from their schema or generation receipt; run npm run supabase:types");
   }
