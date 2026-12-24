@@ -34,8 +34,10 @@ const ANSWER_MS = 12 * 60_000;
 const PIECE_BYTES = 64 * 1024;
 const MAX_ANSWER_BYTES = 8 * 1024 * 1024;
 const PROVIDER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
-/** Connection failures that prove the request never left this machine. */
+/** A failure to connect proves the request never left this machine. The same codes, on a « read », end a connection already open. */
 const NOT_SENT = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+/** The system calls that connect. Undefined: Node names none when several addresses refuse together, nor on a timeout. */
+const CONNECTING = new Set<unknown>(["getaddrinfo", "connect", undefined]);
 const UNREADABLE_FILE = "Le descriptif local de la clé était illisible : aucune clé n’est considérée comme enregistrée. Enregistrez-la de nouveau.";
 const REMOVAL_DEFERRED = "Clé retirée de MergeOne : aucun nouvel appel ne l’utilisera. Sa clé de chiffrement sera supprimée à la prochaine ouverture du Trousseau.";
 
@@ -91,8 +93,8 @@ async function guarded<T>(effect: () => Promise<T>): Promise<T> {
 // Transport: the only code that sends a key.
 
 function notSent(error: unknown) {
-  const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
-  return typeof code === "string" && NOT_SENT.has(code);
+  const cause = (error as { cause?: { code?: unknown; syscall?: unknown } } | null)?.cause;
+  return typeof cause?.code === "string" && NOT_SENT.has(cause.code) && CONNECTING.has(cause.syscall);
 }
 
 /** A short provider field that may leave this module: never the key, nothing credential-shaped. */

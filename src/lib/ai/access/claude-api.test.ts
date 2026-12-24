@@ -411,15 +411,20 @@ describe("one request", () => {
     ["an error in the stream", () => answered(started + event({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }))],
     ["an answer without end", () => answered(started + said("x".repeat(9 * 1024 * 1024)) + ended("end_turn"))],
     ["a connection that breaks", () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("socket"), { code: "ECONNRESET" }) }); }],
+    ["a route that drops once it has left", () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("read"), { code: "EHOSTUNREACH", syscall: "read" }) }); }],
   ])("lost by %s has an unknown cost, and is not resent", async (_name, reply) => {
     const { access, provider } = setUp(fakeClaude(reply));
     const { connection } = await saved(access);
     expect(await failure(access.send(OWNER, connection, request, { beforeSend }))).toMatchObject({ code: "AI_KEY_RESPONSE_LOST", costNanoUsd: null, provider: "claude" });
     expect(provider.sent).toHaveLength(1);
+    expect(await access.state(OWNER)).toMatchObject({ connection: { lastUsedAt: NOW.toISOString() } });
   });
 
-  it.each(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"])("that cannot reach Claude (%s) was not sent", async (code) => {
-    const { access } = setUp(fakeClaude(() => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("connect"), { code }) }); }));
+  it.each([
+    ["ENOTFOUND", "getaddrinfo"], ["EAI_AGAIN", "getaddrinfo"], ["ECONNREFUSED", "connect"], ["ENETUNREACH", "connect"], ["EHOSTUNREACH", "connect"],
+    ["ECONNREFUSED", undefined], ["UND_ERR_CONNECT_TIMEOUT", undefined],
+  ])("that cannot reach Claude (%s, %s) was not sent", async (code, syscall) => {
+    const { access } = setUp(fakeClaude(() => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("connect"), { code, syscall }) }); }));
     const { connection } = await saved(access);
     expect(await failure(access.send(OWNER, connection, request, { beforeSend }))).toMatchObject({ code: "AI_KEY_UNREACHABLE", costNanoUsd: 0 });
     expect(await access.state(OWNER)).toMatchObject({ connection: { lastUsedAt: null } });
