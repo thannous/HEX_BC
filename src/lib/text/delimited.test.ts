@@ -10,7 +10,7 @@ import {
   createPreparationReferenceBudget, PreparationReferenceRefusal, readPreparationReference,
 } from "@/lib/takeoff/preparation-reference-loader";
 
-import { countSeparators, decodeTextFile, rowsPastHeadings, splitDelimited } from "./delimited";
+import { countSeparators, decodeTextFile, type PastHeadings, rowsPastHeadings, shiftedRows, splitDelimited } from "./delimited";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** A line as every reader gives it: its designation, its price. */
@@ -26,7 +26,7 @@ const HEADINGS = headings("Désignation");
 const table = (rows: Array<[written: string, price: string]>, lineEnd = "\n", blanks = "") => (heading: string) =>
   [headings(heading), ...rows.map(([written, price]) => `${blanks}${written};RDC;;${price};${price}`)].join(lineEnd) + lineEnd;
 
-const workerResponses: Array<{ rows?: Record<string, string>[]; rowLineNumbers?: number[]; pastHeadingsLines?: number[]; detectedEncoding?: string; error?: string; openQuoteRow?: number }> = [];
+const workerResponses: Array<{ rows?: Record<string, string>[]; rowLineNumbers?: number[]; pastHeadings?: PastHeadings; detectedEncoding?: string; error?: string; openQuoteRow?: number }> = [];
 beforeAll(async () => {
   vi.stubGlobal("self", { postMessage: (response: never) => workerResponses.push(response) });
   await import("@/workers/csv-parser.worker");
@@ -146,11 +146,16 @@ describe("what each reader keeps of its own", () => {
     const file = `Désignation,Niveau,Diamètre,Nombre,Prix HT\nCoude,RDC,20,25,3.00\n${row}\n`;
     const { acceptedRows, rejectedRows } = parseProductCsv(file);
     expect(acceptedRows.map((product) => [product.designation, product.unit_price_cents])).toEqual([["Coude", 300]]);
-    expect(rejectedRows).toMatchObject([{ line: 3, reasons: ["La ligne dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs"] }]);
-    expect(readWithWorker(utf8(file)).pastHeadingsLines).toEqual([3]);
+    expect(rejectedRows).toMatchObject([{ line: 3, reasons: ["La ligne continue après la dernière colonne titrée : donnez un titre à la colonne en plus, ou vérifiez les guillemets et les séparateurs de la ligne"] }]);
+    expect(readWithWorker(utf8(file)).pastHeadings).toEqual({ lines: [3], shiftedLines: [3], firstColumn: 6 });
     const model = readModelCsv(file.replace("Désignation", "Catégorie ou réseau"));
     expect(model.rows.map(({ line, count }) => [line, count])).toEqual([[2, 25]]);
-    expect(model.issues).toEqual([{ line: 3, message: "La ligne dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs." }]);
+    expect(model.issues).toEqual([{ line: 3, message: "La ligne continue après la dernière colonne titrée : donnez un titre à la colonne en plus, ou vérifiez les guillemets et les séparateurs de la ligne." }]);
+  });
+
+  it("tells the worker's screens which rows a total without a heading explains", () => {
+    expect(readWithWorker(utf8("N°;Désignation;U;Qté;Prix;\n;;;;Unitaire;Total\n1;Tube;u;1;2;2\n2;Coude;u;1;3;3\n")).pastHeadings)
+      .toEqual({ lines: [2, 3, 4], shiftedLines: [], firstColumn: 6 });
   });
 
   it("finds the separator after a line break between quotes in the first heading", () => {
@@ -221,6 +226,24 @@ describe("rowsPastHeadings", () => {
 
   it("looks under the headings only", () => {
     expect(past("Devis;fictif;du;chantier\nDésignation;Prix\nTube;2\nCoude;3;4\n", 1)).toEqual([3]);
+  });
+});
+
+describe("shiftedRows", () => {
+  const shifted = (text: string, headingIndex = 0) => [...shiftedRows(splitDelimited(text, ";").rows, headingIndex)];
+
+  it("leaves out a column without a heading, the titles and the rows not priced aside", () => {
+    const lots = "Lot;;;\n".repeat(20);
+    expect(shifted(`Désignation;U;Qté;Prix;\n;;;Unitaire;Total\n${lots}Tube 1/2";u;1;2;2\nCoude;u;3;1;3\nRobinet;u;1;;\n`)).toEqual([]);
+    expect(shifted(`Désignation;Qté;Prix\n${lots}Tube;1;2;2\nCoude;3;1;3\nClapet;1;2\n`)).toEqual([]);
+    // A shifted row of that table still has one cell more than the others.
+    expect(shifted(`Désignation;Qté;Prix\nTube;1;2;2\n"Tube 1/2"; cuivre";1;2;2\nCoude;3;1;3\n`)).toEqual([2]);
+  });
+
+  it("names the shifted rows of a small file", () => {
+    for (const others of ["", "Coude;3;1\n", "Coude;3;1\nClapet;1;2\n"]) expect(shifted(`Désignation;Qté;Prix\n"Tube 1/2"; cuivre";1;2\n${others}`)).toEqual([1]);
+    expect(shifted("Désignation;Qté;Prix\nTube;1;12;50\nCoude;3;1\n")).toEqual([1]);
+    expect(shifted("Désignation;Qté;Prix\nTube;1;12;50\nCoude;3;1;50\nClapet;1;2\n")).toEqual([]);
   });
 });
 

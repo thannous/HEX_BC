@@ -275,8 +275,8 @@ function pastHeadingsSentence(lines: readonly number[]) {
   const named = lines.slice(0, 5).map(String);
   if (lines.length > named.length) named.push(plural(lines.length - named.length, "autre"));
   return lines.length > 1
-    ? `Les lignes ${listOf(named)} du fichier dépassent la dernière colonne : vérifiez leurs guillemets et leurs séparateurs, leurs quantités et leurs prix peuvent être décalés.`
-    : `La ligne ${lines[0]} du fichier dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs, sa quantité et son prix peuvent être décalés.`;
+    ? `Les lignes ${listOf(named)} du fichier continuent après la dernière colonne titrée : vérifiez leurs guillemets et leurs séparateurs, leurs quantités et leurs prix peuvent être décalés.`
+    : `La ligne ${lines[0]} du fichier continue après la dernière colonne titrée : vérifiez ses guillemets et ses séparateurs, sa quantité et son prix peuvent être décalés.`;
 }
 
 async function postWorkerImport(
@@ -577,7 +577,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
               projectId,
               parsed.sheetFirstRow
             );
-            if (parsed.pastHeadingsLines?.length) setPastHeadingsNotice(pastHeadingsSentence(parsed.pastHeadingsLines));
+            if (parsed.pastHeadings?.shiftedLines.length) setPastHeadingsNotice(pastHeadingsSentence(parsed.pastHeadings.shiftedLines));
             setModeMessage(
               "Fichier traité dans votre navigateur, envoi terminé."
             );

@@ -153,7 +153,7 @@ describe("PriceBookCsvImport", () => {
     analyzeSelectedFile();
 
     const refused = (await screen.findByText("ROW_PAST_HEADINGS")).closest("tr")!;
-    expect(refused).toHaveTextContent("La ligne dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs.");
+    expect(refused).toHaveTextContent("La ligne continue après la dernière colonne titrée : donnez un titre à la colonne en plus, ou vérifiez les guillemets et les séparateurs de la ligne.");
     expect(refused).toHaveTextContent(/^2/);
     expect(document.body).toHaveTextContent(/Importables ?1Ignorées/);
   });

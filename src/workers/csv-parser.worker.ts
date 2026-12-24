@@ -1,5 +1,8 @@
 import { resolveHeaderRowIndex } from "../lib/imports/header-row";
-import { countSeparators, decodeTextFile, OpenQuoteError, rowsPastHeadings, splitDelimited, type TextFileEncoding } from "../lib/text/delimited";
+import {
+  countSeparators, decodeTextFile, OpenQuoteError, rowsPastHeadings, shiftedRows, splitDelimited, titledColumns, type PastHeadings,
+  type TextFileEncoding,
+} from "../lib/text/delimited";
 
 type ParsedImportScalar = string | number | boolean | null;
 type ParsedImportRow = Record<string, ParsedImportScalar>;
@@ -15,8 +18,7 @@ type ParseWorkerSuccessResponse = {
   ok: true;
   rows: ParsedImportRow[];
   rowLineNumbers?: number[];
-  /** Those of `rowLineNumbers` whose values may stand under another heading (rowsPastHeadings). */
-  pastHeadingsLines: number[];
+  pastHeadings: PastHeadings;
   detectedEncoding: TextFileEncoding;
 };
 
@@ -60,12 +62,12 @@ function detectDelimiter(text: string): string {
 function toImportRows(
   matrix: string[][],
   headerRowNumber?: number | null
-): { rows: ParsedImportRow[]; rowLineNumbers: number[]; pastHeadingsLines: number[] } {
+): { rows: ParsedImportRow[]; rowLineNumbers: number[]; pastHeadings: PastHeadings } {
   if (matrix.length === 0) {
     return {
       rows: [],
       rowLineNumbers: [],
-      pastHeadingsLines: [],
+      pastHeadings: { lines: [], shiftedLines: [], firstColumn: 1 },
     };
   }
 
@@ -98,7 +100,11 @@ function toImportRows(
   return {
     rows,
     rowLineNumbers,
-    pastHeadingsLines: [...rowsPastHeadings(matrix, headerIndex)].map((index) => index + 1),
+    pastHeadings: {
+      lines: [...rowsPastHeadings(matrix, headerIndex)].map((index) => index + 1),
+      shiftedLines: [...shiftedRows(matrix, headerIndex)].map((index) => index + 1),
+      firstColumn: titledColumns(matrix[headerIndex]) + 1,
+    },
   };
 }
 
@@ -130,7 +136,7 @@ if (typeof self !== "undefined") {
         ok: true,
         rows: parsed.rows,
         rowLineNumbers: parsed.rowLineNumbers,
-        pastHeadingsLines: parsed.pastHeadingsLines,
+        pastHeadings: parsed.pastHeadings,
         detectedEncoding,
       });
     } catch (error) {

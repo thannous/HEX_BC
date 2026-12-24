@@ -3,7 +3,7 @@ import {
   type BulkCreateSupplierPricesInput,
 } from "@/lib/catalogue/schemas";
 import { parseEuroToCents } from "@/lib/money";
-import { ROW_PAST_HEADINGS } from "@/lib/text/delimited";
+import { ROW_PAST_HEADINGS, type PastHeadings } from "@/lib/text/delimited";
 import { foldWords } from "@/lib/text/fold";
 import { measurementUnitToken, normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { unitFromDesignationEnd } from "@/lib/units/stated-unit";
@@ -131,8 +131,8 @@ export type ValidatePriceBookRowsOptions = {
   previewLimit?: number;
   chunkSize?: number;
   rowLineNumbers?: number[];
-  /** The lines whose values may stand under another heading (rowsPastHeadings): none is priced. */
-  pastHeadingsLines?: readonly number[];
+  /** The lines whose values may stand under another heading: none is priced. */
+  pastHeadings?: Pick<PastHeadings, "lines" | "firstColumn">;
   lookups?: PriceBookLookups;
   profile?: PriceBookProfile;
   sourceImportId?: string | null;
@@ -425,7 +425,7 @@ function suggestFixForIssue(code: PriceBookRowIssueCode): string | null {
     case "ZOD_VALIDATION_ERROR":
       return "Vérifier les champs obligatoires de la ligne.";
     case "ROW_PAST_HEADINGS":
-      return "Doubler les guillemets écrits dans une cellule, ou retirer la valeur en trop.";
+      return "Donner un titre à la colonne en plus ; sinon, doubler les guillemets écrits dans la cellule ou retirer la valeur en trop.";
     case "UNIT_CONFLICT":
       return "Garder une seule des offres dans le fichier, avec l'unité de son prix, puis le recharger.";
     default:
@@ -877,9 +877,10 @@ export async function validatePriceBookRows(
     ? buildPriceBookLookupIndex(options.lookups)
     : null;
   let duplicateCandidatesCount = 0;
-  // A member who maps a column without a heading reads past the last one on purpose.
-  const pastHeadings = new Set(Object.entries(mapping).some(([column, target]) => target && /^col_\d+$/.test(column))
-    ? [] : options.pastHeadingsLines);
+  // A member who maps a column after the last titled one reads there on purpose; one without a heading before it changes nothing.
+  const { lines: linesPast = [], firstColumn = Infinity } = options.pastHeadings ?? {};
+  const pastHeadings = new Set(Object.entries(mapping).some(([column, target]) =>
+    target && Number(/^col_(\d+)$/.exec(column)?.[1]) >= firstColumn) ? [] : linesPast);
 
   const totalRows = normalizedRows.candidates.length + baseIgnoredRowsCount;
 

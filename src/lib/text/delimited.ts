@@ -27,28 +27,67 @@ export class OpenQuoteError extends Error {
   }
 }
 
-/** Why a row of `rowsPastHeadings` is not taken. */
-export const ROW_PAST_HEADINGS = "La ligne dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs";
+/** Why a row of `rowsPastHeadings` is not taken: it holds for a value there and for a separator too many. */
+export const ROW_PAST_HEADINGS = "La ligne continue après la dernière colonne titrée : donnez un titre à la colonne en plus, ou vérifiez les guillemets et les séparateurs de la ligne";
+
+/** What a CSV's reader tells of the rows past the headings, by line of the file. */
+export type PastHeadings = {
+  /** `rowsPastHeadings`. */
+  lines: number[];
+  /** `shiftedRows`. */
+  shiftedLines: number[];
+  /** The first column after the last titled one, from 1. */
+  firstColumn: number;
+};
+
+/** The columns of a table up to its last titled one. */
+export function titledColumns(headings: readonly string[] = []): number {
+  return headings.findLastIndex((heading) => heading.trim()) + 1;
+}
+
+const holdsQuote = (row: readonly string[]) => row.some((cell) => cell.includes("\""));
+const filledFrom = (row: readonly string[], column: number) => row.some((cell, at) => at >= column && cell.trim());
+
+/** The most cells of the headings and of the rows under them without a quote: a quoted row with more was shifted. */
+function plainWidth(rows: readonly (readonly string[])[], headingIndex: number): number {
+  let width = rows[headingIndex]?.length ?? 0;
+  for (let index = headingIndex + 1; index < rows.length; index += 1) {
+    if (rows[index]!.length > width && !holdsQuote(rows[index]!)) width = rows[index]!.length;
+  }
+  return width;
+}
 
 /**
  * The rows under the headings (indexes) whose values may stand under another heading, a price or a quantity among them:
  * a cell of the file held the separator (`"Tube 1/2", cuivre"`, `12,50` between commas). Such a row fills a cell past the
  * last heading, or holds a quote and more cells than the rows without one: only separators past the table shift nothing.
+ * Not seen: a shift that stays within the headings, or within the widest row without a quote (`R1,Tube,12,50,` under
+ * Référence, Désignation, Prix, Unité: the unit was empty, the price reads 12).
  */
 export function rowsPastHeadings(rows: readonly (readonly string[])[], headingIndex: number): Set<number> {
-  const headings = rows[headingIndex] ?? [];
-  const named = headings.findLastIndex((heading) => heading.trim()) + 1;
-  const quoted = (row: readonly string[]) => row.some((cell) => cell.includes("\""));
-  let width = headings.length;
-  for (let index = headingIndex + 1; index < rows.length; index += 1) {
-    if (rows[index]!.length > width && !quoted(rows[index]!)) width = rows[index]!.length;
-  }
+  const titled = titledColumns(rows[headingIndex]);
+  const width = plainWidth(rows, headingIndex);
   const past = new Set<number>();
   for (let index = headingIndex + 1; index < rows.length; index += 1) {
     const row = rows[index]!;
-    if (row.length > named && (row.some((cell, at) => at >= named && cell.trim()) || (row.length > width && quoted(row)))) past.add(index);
+    if (row.length > titled && (filledFrom(row, titled) || (row.length > width && holdsQuote(row)))) past.add(index);
   }
   return past;
+}
+
+/**
+ * Those of `rowsPastHeadings` a column without a heading does not explain. When more than half of the rows that reach the
+ * last titled column go on after it, the table has such a column (a total, a merged « Prix »): only the quoted rows longer
+ * than the others are left. Titles and rows not priced reach no price: they do not count.
+ */
+export function shiftedRows(rows: readonly (readonly string[])[], headingIndex: number): Set<number> {
+  const past = rowsPastHeadings(rows, headingIndex);
+  const titled = titledColumns(rows[headingIndex]);
+  const reaching = rows.filter((row, index) => index > headingIndex && filledFrom(row, titled - 1)).length;
+  const filled = [...past].filter((index) => filledFrom(rows[index]!, titled)).length;
+  if (filled * 2 <= reaching) return past;
+  const width = plainWidth(rows, headingIndex);
+  return new Set([...past].filter((index) => rows[index]!.length > width && holdsQuote(rows[index]!)));
 }
 
 const QUOTE = 34;

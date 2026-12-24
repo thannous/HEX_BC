@@ -30,7 +30,7 @@ import {
 } from "@/lib/takeoff/item-template-import";
 import { mergeItemTemplateImport, type ItemTemplateImportMode, type ItemTemplateMergeOptions } from "@/lib/takeoff/item-template-merge";
 import { fillPlaceholders, say } from "@/lib/takeoff/item-template-messages";
-import { rowsPastHeadings } from "@/lib/text/delimited";
+import { rowsPastHeadings, titledColumns } from "@/lib/text/delimited";
 
 const EXAMPLES = 3;
 /** A select a finger chooses: 44 px high and 16 px text on a touch screen, so that iOS does not zoom on its focus. */
@@ -189,8 +189,9 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
     if (!loaded) return null;
     const read = loaded.content.kind === "definition" ? readItemTemplateDefinition(loaded.content.value, uiText)
       : sheet ? readItemTemplateRows(sheet.matrix, columns, headerIndex, (index) => sheet.firstRow + index, uiText,
-        // A member who maps a column without a heading reads past the last one on purpose.
-        sheet.separated && !columns.some((column) => column.role && !column.heading) ? rowsPastHeadings(sheet.matrix, headerIndex) : undefined) : null;
+        // A member who maps a column after the last titled one reads there on purpose.
+        sheet.separated && !columns.some((column) => column.role && column.index >= titledColumns(sheet.matrix[headerIndex]))
+          ? rowsPastHeadings(sheet.matrix, headerIndex) : undefined) : null;
     if (!read) return null;
     // « Remplacer » would retire the lines of the rows in error, or of rows the reading may not have reached: only
     // « Ajouter » is offered while there are some.

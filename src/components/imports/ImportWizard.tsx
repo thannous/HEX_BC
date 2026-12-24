@@ -92,12 +92,14 @@ export function ImportWizard() {
 
   return (
     <div className="space-y-6">
-      {pastHeadingsNotice && !isSubmitting ? <Alert variant="warning">{pastHeadingsNotice}</Alert> : null}
       {lastImportId && !isSubmitting && !dismissedSuccess ? (
-        <ImportSuccessCta
-          importId={lastImportId}
-          onDismiss={() => setDismissedSuccess(true)}
-        />
+        <>
+          {pastHeadingsNotice ? <Alert variant="warning">{pastHeadingsNotice}</Alert> : null}
+          <ImportSuccessCta
+            importId={lastImportId}
+            onDismiss={() => setDismissedSuccess(true)}
+          />
+        </>
       ) : (
         <ImportWizardFileStageSection
           approvedPdfTables={approvedPdfTables}

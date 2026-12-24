@@ -18,6 +18,7 @@ import {
 } from "@/lib/catalogue/csv-import";
 import { restoreNeutralizedText } from "@/lib/catalogue/mergeone-workbook-format";
 import { toSemicolonCsvLine } from "@/lib/csv-security";
+import type { PastHeadings } from "@/lib/text/delimited";
 
 import type {
   BulkCreatePricesResponse,
@@ -50,7 +51,7 @@ export function usePriceBookCsvWorkflow({
   const [selectedFile, setSelectedFileState] = useState<File | null>(null);
   const [rows, setRows] = useState<ParsedImportRow[]>([]);
   const [rowLineNumbers, setRowLineNumbers] = useState<number[]>([]);
-  const pastHeadingsLines = useRef<number[]>([]);
+  const pastHeadings = useRef<PastHeadings | undefined>(undefined);
   const [sourceColumns, setSourceColumns] = useState<string[]>([]);
   const [mapping, setMappingState] = useState<PriceBookColumnMapping>({});
   const [validation, setValidation] = useState<PriceBookValidationResult | null>(null);
@@ -182,7 +183,7 @@ export function usePriceBookCsvWorkflow({
           previewLimit: 10,
           chunkSize: 200,
           rowLineNumbers: nextRowLineNumbers,
-          pastHeadingsLines: pastHeadingsLines.current,
+          pastHeadings: pastHeadings.current,
           lookups: nextLookups ?? lookups,
           sourceImportId: nextSourceImportId ?? sourceImportId,
           onProgress: (nextProgress) => {
@@ -230,7 +231,7 @@ export function usePriceBookCsvWorkflow({
       }
 
       const nextRowLineNumbers = parsed.rowLineNumbers;
-      pastHeadingsLines.current = parsed.pastHeadingsLines ?? [];
+      pastHeadings.current = parsed.pastHeadings;
       const nextSourceColumns = extractPriceBookSourceColumns(nextRows);
       if (nextSourceColumns.length === 0) {
         throw new Error("Aucune colonne exploitable n'a été détectée.");

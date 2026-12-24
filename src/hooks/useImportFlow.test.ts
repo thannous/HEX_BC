@@ -137,15 +137,16 @@ describe("useImportFlow", () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => jsonResponse({ ok: true, data: { id: "import-created" } })));
     const { result } = renderHook(() => useImportFlow());
     await waitFor(() => expect(result.current.isLoadingImports).toBe(false));
-    const importWith = async (pastHeadingsLines: number[]) => {
-      parseFileMock.mockResolvedValue({ mode: "worker", parser: "csv", rows: [{ a: "1" }], rowLineNumbers: [2], pastHeadingsLines });
+    const importWith = async (shiftedLines: number[]) => {
+      parseFileMock.mockResolvedValue({ mode: "worker", parser: "csv", rows: [{ a: "1" }], rowLineNumbers: [2],
+        pastHeadings: { lines: [2, 3, ...shiftedLines], shiftedLines, firstColumn: 5 } });
       await act(async () => { await result.current.importFile(new File(["x"], "dpgf.csv")); });
       expect(result.current.lastImportId).toBe("import-created");
       return result.current.pastHeadingsNotice;
     };
 
-    expect(await importWith([3])).toBe("La ligne 3 du fichier dépasse la dernière colonne : vérifiez ses guillemets et ses séparateurs, sa quantité et son prix peuvent être décalés.");
-    expect(await importWith([3, 5, 6, 7, 8, 9, 12])).toBe("Les lignes 3, 5, 6, 7, 8 et 2 autres du fichier dépassent la dernière colonne : vérifiez leurs guillemets et leurs séparateurs, leurs quantités et leurs prix peuvent être décalés.");
+    expect(await importWith([3])).toBe("La ligne 3 du fichier continue après la dernière colonne titrée : vérifiez ses guillemets et ses séparateurs, sa quantité et son prix peuvent être décalés.");
+    expect(await importWith([3, 5, 6, 7, 8, 9, 12])).toBe("Les lignes 3, 5, 6, 7, 8 et 2 autres du fichier continuent après la dernière colonne titrée : vérifiez leurs guillemets et leurs séparateurs, leurs quantités et leurs prix peuvent être décalés.");
     expect(await importWith([])).toBeNull();
   });
 
